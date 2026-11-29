@@ -4,6 +4,7 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
+  Logger,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
@@ -17,6 +18,8 @@ type ErrorResponse = {
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger("ApiExceptionFilter");
+
   catch(exception: unknown, host: ArgumentsHost): void {
     if (
       (exception instanceof Prisma.PrismaClientKnownRequestError ||
@@ -49,6 +52,15 @@ export class ApiExceptionFilter implements ExceptionFilter {
       exception instanceof HttpException
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
+    // Un error inesperado se registra siempre (SISTEMA-124): sin esto, un 500 no
+    // dejaba rastro en los logs y no había cómo saber qué pasó.
+    if (status >= 500)
+      this.logger.error(
+        `${request.method} ${request.originalUrl ?? request.url} → ${status}${
+          request.requestId ? ` (requestId ${request.requestId})` : ""
+        }`,
+        exception instanceof Error ? exception.stack : String(exception),
+      );
     const body = this.toBody(exception, status, request.requestId);
     response.status(status).json(body);
   }

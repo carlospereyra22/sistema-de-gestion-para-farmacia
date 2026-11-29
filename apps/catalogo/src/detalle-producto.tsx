@@ -104,7 +104,7 @@ export function DetalleProducto({
             />
           </div>
           {producto.ofertas.length ? (
-            <div className="mt-1 flex flex-col gap-2.5 rounded-2xl border border-rose-100 bg-rose-50/70 p-3">
+            <div className="mt-1 flex flex-col gap-2.5 rounded-2xl border border-oferta-100 bg-oferta-50/70 p-3">
               {producto.ofertas.map((oferta) => (
                 <div
                   key={oferta.id}
@@ -119,7 +119,7 @@ export function DetalleProducto({
                 </div>
               ))}
               {sugerencia ? (
-                <p className="flex items-center gap-1.5 text-sm font-semibold text-rose-700">
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-oferta-700">
                   <Sparkles size={15} aria-hidden /> {sugerencia.mensaje}
                 </p>
               ) : null}

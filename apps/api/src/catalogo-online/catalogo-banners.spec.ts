@@ -1,0 +1,125 @@
+import {
+  avisosDelCatalogo,
+  decodificarBanner,
+  faltaParaMinimo,
+  minimoDeCompra,
+  normalizarDestino,
+  ordenValido,
+  separacionDeAvisos,
+  tituloBanner,
+  versionBanner,
+} from "./catalogo-banners";
+import { decodeProductImage } from "../catalog/product-image";
+
+function jpeg(ancho: number, alto: number, relleno = 0) {
+  const cabecera = Buffer.from([
+    0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 0, 0, 0, 1, 1, 0x11, 0, 0xff, 0xda, 0,
+    8, 1, 1, 0, 0, 63, 0,
+  ]);
+  cabecera.writeUInt16BE(alto, 7);
+  cabecera.writeUInt16BE(ancho, 9);
+  const bytes = Buffer.concat([
+    cabecera,
+    Buffer.alloc(relleno, 1),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+  return `data:image/jpeg;base64,${bytes.toString("base64")}`;
+}
+
+const UUID = "0b6f1e9c-3f7a-4b8e-9c2d-1a2b3c4d5e6f";
+
+describe("banners del catálogo (SISTEMA-124)", () => {
+  it("acepta imágenes apaisadas hasta 2000 × 1200 y 300 KB", () => {
+    expect(decodificarBanner(jpeg(2000, 1200)).length).toBeGreaterThan(0);
+    expect(() => decodificarBanner(jpeg(2001, 600))).toThrow("2000 × 1200");
+    expect(() => decodificarBanner(jpeg(1600, 1201))).toThrow("2000 × 1200");
+    expect(() => decodificarBanner(jpeg(1600, 600, 301 * 1024))).toThrow(
+      "300 KB",
+    );
+  });
+
+  it("la foto de producto conserva sus límites de siempre", () => {
+    expect(() => decodeProductImage(jpeg(1025, 600))).toThrow("1024 × 1024");
+    expect(() => decodeProductImage(jpeg(800, 600, 61 * 1024))).toThrow();
+  });
+
+  it("normaliza el destino de cada tipo", () => {
+    expect(normalizarDestino(null, "x")).toBeNull();
+    expect(normalizarDestino("", null)).toBeNull();
+    expect(normalizarDestino("ALL_OFFERS", "lo que sea")).toEqual({
+      tipo: "ALL_OFFERS",
+      valor: null,
+    });
+    expect(normalizarDestino("SEARCH", "  agua   mineral ")).toEqual({
+      tipo: "SEARCH",
+      valor: "agua mineral",
+    });
+    expect(normalizarDestino("LABORATORY", UUID.toUpperCase())).toEqual({
+      tipo: "LABORATORY",
+      valor: UUID,
+    });
+    expect(normalizarDestino("PRODUCT", UUID)).toEqual({
+      tipo: "PRODUCT",
+      valor: UUID,
+    });
+  });
+
+  it("rechaza destinos incompletos o desconocidos", () => {
+    expect(() => normalizarDestino("OTRO", UUID)).toThrow("a dónde lleva");
+    expect(() => normalizarDestino("SEARCH", "   ")).toThrow("qué se busca");
+    expect(() => normalizarDestino("SEARCH", "a".repeat(81))).toThrow();
+    expect(() => normalizarDestino("OFFER", "no-es-un-id")).toThrow("oferta");
+    expect(() => normalizarDestino("PRODUCT", "")).toThrow("producto");
+  });
+
+  it("valida el nombre del banner", () => {
+    expect(tituloBanner("  Promo   de verano ")).toBe("Promo de verano");
+    expect(() => tituloBanner("  ")).toThrow("nombre");
+    expect(() => tituloBanner("a".repeat(81))).toThrow("80");
+  });
+
+  it("limpia los avisos y respeta el tope", () => {
+    expect(avisosDelCatalogo(["  Envío  gratis ", "", "  "])).toEqual([
+      "Envío gratis",
+    ]);
+    expect(avisosDelCatalogo([])).toEqual([]);
+    expect(() => avisosDelCatalogo(["a", "b", "c", "d", "e", "f"])).toThrow(
+      "hasta 5",
+    );
+    expect(() => avisosDelCatalogo(["a".repeat(121)])).toThrow("120");
+  });
+
+  it("valida la separación entre avisos", () => {
+    expect(separacionDeAvisos("WIDE")).toBe("WIDE");
+    expect(() => separacionDeAvisos("ENORME")).toThrow("separación");
+  });
+
+  it("el orden tiene que traer todos los banners una vez", () => {
+    expect(ordenValido(["a", "b", "c"], ["c", "a", "b"])).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+    expect(() => ordenValido(["a", "b"], ["a"])).toThrow("cambiaron");
+    expect(() => ordenValido(["a", "b"], ["a", "a"])).toThrow("cambiaron");
+    expect(() => ordenValido(["a", "b"], ["a", "c"])).toThrow("cambiaron");
+  });
+
+  it("lee el pedido mínimo en centavos y dice cuánto falta", () => {
+    expect(minimoDeCompra(null)).toBeNull();
+    expect(minimoDeCompra(" ")).toBeNull();
+    expect(minimoDeCompra("0")).toBeNull();
+    expect(minimoDeCompra("5000000")).toBe(5_000_000n);
+    expect(() => minimoDeCompra("-100")).toThrow("mínimo");
+    expect(() => minimoDeCompra("12,5")).toThrow("mínimo");
+    expect(faltaParaMinimo(3_000_000n, 5_000_000n)).toBe(2_000_000n);
+    expect(faltaParaMinimo(5_000_000n, 5_000_000n)).toBe(0n);
+    expect(faltaParaMinimo(100n, null)).toBe(0n);
+  });
+
+  it("la versión cambia con la fecha", () => {
+    const antes = versionBanner(new Date("2026-11-28T12:00:00Z"));
+    const despues = versionBanner(new Date("2026-11-28T12:00:01Z"));
+    expect(antes).not.toBe(despues);
+  });
+});

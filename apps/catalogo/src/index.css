@@ -5,6 +5,57 @@
    el celular. */
 @theme {
   --font-sans: "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
+  /* Los de la barra de desplazamiento de la gestión (apps/web/src/tema.css). */
+  --color-marca-971: #f1f7f6;
+  --color-marca-754: #94b8b2;
+  --color-marca-648: #6c9991;
+  /* Degradé de marca (SISTEMA-124): con la paleta de la farmacia toma sus colores. */
+  --color-degrade-1: var(--color-teal-600);
+  --color-degrade-2: var(--color-teal-700);
+  --color-degrade-3: var(--color-teal-800);
+  /*
+   * Ofertas (SISTEMA-124, pedido del usuario: el rosa no combinaba con su color).
+   * Sin paleta, el rosa de siempre; con paleta, toman el Acento.
+   */
+  --color-oferta-50: oklch(96.9% 0.015 12.422);
+  --color-oferta-100: oklch(94.1% 0.03 12.58);
+  --color-oferta-200: oklch(89.2% 0.058 10.001);
+  --color-oferta-300: oklch(81% 0.117 11.638);
+  --color-oferta-500: oklch(64.5% 0.246 16.439);
+  --color-oferta-600: oklch(58.6% 0.253 17.585);
+  --color-oferta-700: oklch(51.4% 0.222 16.935);
+  --color-oferta-800: oklch(45.5% 0.188 13.697);
+  --color-oferta-900: oklch(41% 0.159 10.272);
+  --color-oferta-fin: oklch(70.5% 0.213 47.604);
+}
+
+/* Barras de desplazamiento finas, iguales a las de la gestión (SISTEMA-124). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-marca-754) var(--color-marca-971);
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: var(--color-marca-971);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-marca-754);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-marca-648);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto;
+  }
 }
 
 html {
@@ -28,4 +79,53 @@ body {
 /* Espacio para la barra inferior del celular y el borde del iPhone. */
 .pie-seguro {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Cinta corrida de las franjas de aviso (SISTEMA-124): dos mitades iguales
+   que se corren media cinta y vuelven a empezar sin que se note el salto. */
+@keyframes cinta-avisos {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.cinta-avisos {
+  animation: cinta-avisos var(--duracion-cinta, 30s) linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cinta-avisos {
+    animation: none;
+  }
+}
+
+/* Carrito lateral (SISTEMA-124): entra desde la derecha sobre un velo. */
+@keyframes carrito-entra {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes velo-entra {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.carrito-lateral {
+  animation: carrito-entra 0.25s ease-out;
+}
+.velo-carrito {
+  animation: velo-entra 0.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .carrito-lateral,
+  .velo-carrito {
+    animation: none;
+  }
 }

@@ -105,6 +105,16 @@
   --color-violeta-960: #f3effe;
   --color-violeta-541: #7c3aed;
   --color-violeta-530: #7954b3;
+
+  /*
+   * Paleta de la farmacia (SISTEMA-124). Sin paleta valen lo de siempre (el verde
+   * azulado); con paleta, @gestion/tema los pisa al ingresar. Los degradés de
+   * marca van con from-degrade-1 via-degrade-2 to-degrade-3.
+   */
+  --color-degrade-1: var(--color-teal-600);
+  --color-degrade-2: var(--color-teal-700);
+  --color-degrade-3: var(--color-teal-800);
+  --color-acento: var(--color-teal-500);
 }
 
 :root.dark {
@@ -118,35 +128,50 @@
 
 /*
  * Encabezado y barra lateral con el verde azulado de la marca: le dan
- * identidad al modo oscuro y separan la navegación del contenido.
+ * identidad al modo oscuro y separan la navegación del contenido. Los tonos
+ * son variables de la familia marca: con la paleta de la farmacia (SISTEMA-124)
+ * toman su color.
  */
+:root.dark {
+  --color-marca-oscuro-1: oklch(27% 0.05 194);
+  --color-marca-oscuro-2: oklch(25.5% 0.034 226);
+  --color-marca-oscuro-3: oklch(25.5% 0.034 232);
+  --color-marca-oscuro-4: oklch(26.5% 0.05 192);
+  --color-marca-oscuro-5: oklch(23% 0.034 228);
+  --color-marca-oscuro-borde: oklch(35% 0.045 204);
+  --color-marca-oscuro-activo-borde: oklch(52% 0.1 182 / 55%);
+  --color-marca-oscuro-activo-1: oklch(42% 0.09 182 / 55%);
+  --color-marca-oscuro-activo-2: oklch(36% 0.07 190 / 30%);
+  --color-marca-oscuro-activo-texto: oklch(90% 0.07 180);
+  --color-marca-oscuro-activo-barra: oklch(78% 0.13 180);
+}
 :root.dark .workspace-header {
   background: linear-gradient(
     90deg,
-    oklch(27% 0.05 194),
-    oklch(25.5% 0.034 226) 45%,
-    oklch(25.5% 0.034 232)
+    var(--color-marca-oscuro-1),
+    var(--color-marca-oscuro-2) 45%,
+    var(--color-marca-oscuro-3)
   );
-  border-color: oklch(35% 0.045 204);
+  border-color: var(--color-marca-oscuro-borde);
 }
 :root.dark .workspace-navigation {
   background: linear-gradient(
     180deg,
-    oklch(26.5% 0.05 192),
-    oklch(23% 0.034 228) 70%
+    var(--color-marca-oscuro-4),
+    var(--color-marca-oscuro-5) 70%
   );
-  border-color: oklch(35% 0.045 204);
+  border-color: var(--color-marca-oscuro-borde);
 }
 :root.dark .workspace-navigation [aria-current="page"] {
-  border-color: oklch(52% 0.1 182 / 55%);
+  border-color: var(--color-marca-oscuro-activo-borde);
   background: linear-gradient(
     90deg,
-    oklch(42% 0.09 182 / 55%),
-    oklch(36% 0.07 190 / 30%)
+    var(--color-marca-oscuro-activo-1),
+    var(--color-marca-oscuro-activo-2)
   );
-  color: oklch(90% 0.07 180);
+  color: var(--color-marca-oscuro-activo-texto);
   box-shadow:
-    inset 3px 0 0 oklch(78% 0.13 180),
+    inset 3px 0 0 var(--color-marca-oscuro-activo-barra),
     0 4px 14px oklch(10% 0.03 200 / 35%);
 }
 

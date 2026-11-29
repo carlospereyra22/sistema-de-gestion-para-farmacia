@@ -379,6 +379,43 @@
   - Integraciones futuras con obras sociales, PAMI y recetas electrónicas: módulos del monolito con el patrón de Fiscal y reintentos en el worker; no se diseñaron todavía.
   - Nada se aplicó en el servidor. El pase a Docker se hace primero en test y requiere autorización. Ver `DOCKER.md`.
 
+- **Vitrina del catálogo online (SISTEMA-124, 28/11/2026).** Se trae lo que se
+  hizo en el sistema de droguerías (DRO-20 y los avisos y destinos de DRO-25),
+  adaptado a farmacias.
+  - Los banners se guardan en la base (`CatalogBanner.content`, JPEG de hasta
+    300 KB y 2000 × 1200 px), como las fotos de producto y el logo: no hay
+    almacenamiento de archivos aparte y la copia de la base los incluye.
+  - La imagen viaja en el JSON. El límite de cuerpo de Nest (100 KB) no alcanza,
+    así que sólo las rutas de alta y edición de banners aceptan 600 KB, con un
+    `json({ limit: "600kb" })` de `express` que se registra antes que el de Nest.
+    El resto de la API sigue con 100 KB. Por eso `express` pasa a ser
+    dependencia directa de la API, con la misma versión que trae
+    `@nestjs/platform-express` (5.2.1).
+  - Banners y avisos los ve quien puede ver el catálogo: sin sesión cuando el
+    catálogo no pide ingresar. La imagen del banner sigue la regla de acceso de
+    las fotos de producto. Las ofertas (destacadas, filtro, "todas las
+    ofertas") sólo con precios a la vista.
+  - Un producto de venta bajo receta no puede ser destino de un banner: la regla
+    de no publicarlos no cambia.
+  - El filtro "Con stock" sólo aparece si la farmacia muestra también los
+    productos sin stock.
+  - El mismo día el usuario sumó a la tarea el resto de las ramas de la
+    droguería (DRO-18 a DRO-27). Decisiones del usuario: **no** traer las
+    cotizaciones (DRO-19) ni la cuenta corriente y ficha del cliente de la
+    droguería (DRO-18: "no tocar Cuentas corrientes"); **sí** "Mi cuenta" para los
+    clientes con cuenta corriente, el carrito lateral y el pedido mínimo. Quedan
+    afuera por no existir en farmacias: remitos, hoja de preparación, entrega
+    completa con remito y el rediseño del detalle del pedido de preventa (el de
+    la droguería está armado sobre su circuito de remitos). Tampoco se cambia
+    "Tarjeta" por "Cheque" ni "Envío a domicilio" por "Envío a la farmacia".
+  - Paquetes nuevos sin lógica de negocio: `@gestion/documentos` (diseño único
+    de documentos A4, `DOCUMENTOS.md`) y `@gestion/tema` (paleta de 10 colores
+    por farmacia, `COLORES.md`). La letra Inter se usa sólo en los documentos
+    (`@fontsource-variable/inter`, anda sin internet); la de la pantalla no cambia.
+  - Errores 500 al log con ruta y `requestId`; sin bóveda, el código del
+    superadmin responde 503 con un mensaje claro y `docker-local.ps1` crea la
+    clave local si falta.
+
 ## OPEN
 
 - Credential recovery policy for production.

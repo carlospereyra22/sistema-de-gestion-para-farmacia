@@ -18,9 +18,11 @@ import { SVGRenderer } from "echarts/renderers";
 import type { EChartsCoreOption, ECElementEvent } from "echarts/core";
 import {
   adaptarOpcionAlTema,
+  opcionConPaleta,
   reportChartTheme,
   reportChartThemeOscuro,
 } from "./lib/report-chart-theme";
+import { paletaActiva } from "./lib/paleta-activa";
 import { useTema } from "./use-tema";
 import {
   ajusteDeTamano,
@@ -141,7 +143,12 @@ export default function ReportChart({
         : entrada.current
           ? "entrada"
           : "sin";
-    const opcion = adaptarOpcionAlTema(option, tema);
+    // Con la paleta de la farmacia (SISTEMA-124), sus colores; después, el tema.
+    const paleta = paletaActiva();
+    const opcion = adaptarOpcionAlTema(
+      paleta ? opcionConPaleta(option, paleta, tema) : option,
+      tema,
+    );
     instance.setOption(
       animacion ? opcionAnimada(opcion, animacion, fase) : opcion,
       { notMerge: true },

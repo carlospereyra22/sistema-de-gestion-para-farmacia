@@ -293,3 +293,15 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
 - Comisión = total del pedido entregado × porcentaje (del pedido si se puso a mano; si no, el del preventista hasta que se paga). Al pagarla el porcentaje queda fijo. Pagar comisiones no mueve la caja.
 - Un pedido tomado sin señal espera en el teléfono y se manda solo; su total es estimado hasta que el servidor lo recalcula.
 - Ver `PREVENTA.md`.
+
+## Catálogo online: pedido mínimo y Mi cuenta (28/11/2026, SISTEMA-124)
+
+- **Pedido mínimo** (opcional, por farmacia): el total a pagar del pedido, con las
+  ofertas ya descontadas, tiene que llegar al mínimo. Si no llega, la API rechaza el
+  pedido ("El pedido mínimo es de $X: te faltan $Y.") y el catálogo no deja
+  confirmarlo. Vacío o cero: sin mínimo.
+- **Mi cuenta**: el cliente del portal ve su cuenta corriente sólo si tiene cuenta
+  (habilitada o con movimientos). Ve saldo, lo que debe con su vencimiento, sus
+  pagos con recibo y sus facturas autorizadas. Nunca notas internas, motivos de
+  ajustes, quién cargó ni la caja. No cambia cómo se cobra ni cómo se calcula la
+  deuda.

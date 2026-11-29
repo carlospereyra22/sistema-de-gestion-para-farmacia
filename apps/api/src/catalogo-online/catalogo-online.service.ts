@@ -19,6 +19,11 @@ import {
   type EstadoPedido,
 } from "./catalogo-reglas";
 import { serializarPedido } from "./catalogo-publico.service";
+import {
+  avisosDelCatalogo,
+  minimoDeCompra,
+  separacionDeAvisos,
+} from "./catalogo-banners";
 
 export type ConfiguracionCatalogo = {
   slug: string;
@@ -32,6 +37,12 @@ export type ConfiguracionCatalogo = {
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   deductStockOnDelivery: boolean;
+  /** Franjas de aviso (SISTEMA-124). Sin el campo, no cambian. */
+  announcements?: string[];
+  /** Espacio entre los avisos. Sin el campo, no cambia. */
+  announcementSpacing?: string;
+  /** Pedido mínimo en centavos; vacío, sin mínimo. Sin el campo, no cambia. */
+  minimumOrderMinor?: string | null;
 };
 
 export type UsuarioPortalNuevo = {
@@ -98,6 +109,9 @@ export class CatalogoOnlineService {
       pickupEnabled: true,
       deliveryEnabled: false,
       deductStockOnDelivery: false,
+      announcements: [],
+      announcementSpacing: "NORMAL",
+      minimumOrderMinor: null,
       updatedAt: null,
     };
   }
@@ -153,6 +167,17 @@ export class CatalogoOnlineService {
       pickupEnabled: datos.pickupEnabled,
       deliveryEnabled: datos.deliveryEnabled,
       deductStockOnDelivery: datos.deductStockOnDelivery,
+      ...(datos.announcements !== undefined
+        ? { announcements: avisosDelCatalogo(datos.announcements) }
+        : {}),
+      ...(datos.announcementSpacing !== undefined
+        ? {
+            announcementSpacing: separacionDeAvisos(datos.announcementSpacing),
+          }
+        : {}),
+      ...(datos.minimumOrderMinor !== undefined
+        ? { minimumOrderMinor: minimoDeCompra(datos.minimumOrderMinor) }
+        : {}),
     };
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -514,6 +539,9 @@ export class CatalogoOnlineService {
       pickupEnabled: valor.pickupEnabled,
       deliveryEnabled: valor.deliveryEnabled,
       deductStockOnDelivery: valor.deductStockOnDelivery,
+      announcements: valor.announcements,
+      announcementSpacing: valor.announcementSpacing,
+      minimumOrderMinor: valor.minimumOrderMinor?.toString() ?? null,
       updatedAt: valor.updatedAt.toISOString(),
     };
   }
@@ -535,7 +563,8 @@ export class CatalogoOnlineService {
     };
   }
 
-  private async exigir(
+  /** Público para reutilizarlo en los banners (SISTEMA-124). */
+  async exigir(
     actorId: string,
     organizationId: string,
     alguno: readonly string[],

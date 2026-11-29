@@ -26,6 +26,10 @@ Monorepo pnpm (Node 24, pnpm 11), monolito modular:
 - `apps/catalogo`: catalogo online publico de cada farmacia (React + Vite +
   Tailwind), sitio aparte de la gestion. Ver `docs/CATALOGO_ONLINE.md`.
 - `packages/contracts`: solo tipos compartidos, sin logica.
+- `packages/documentos`: diseño unico de los documentos impresos (remito, factura,
+  comprobantes) que usan la gestion y el catalogo. Ver `docs/DOCUMENTOS.md`.
+- `packages/tema`: paleta de 10 colores de cada farmacia y como se aplica a la
+  gestion y al catalogo. Ver `docs/COLORES.md`.
 - `scripts/`: agente de impresion termica (Node, ESC/POS), lanzadores PowerShell,
   herramientas Python del catalogo externo.
 - `deploy/oracle/`: despliegue del backend en VPS Oracle (systemd + nginx). La web
@@ -65,7 +69,7 @@ la web (`localhost:5173`). Los datos de la PC son los de esa base, no los de
 - Compras y proveedores: `PURCHASES_V2.md`, `SUPPLIERS.md`, `SUPPLIER_PAYABLES.md`,
   `DISTRIBUTION.md`.
 - Fiscal: `FISCAL_BILLING.md`, `PRODUCTION_FISCAL_CHECKLIST.md`, `FISCAL_*.md`.
-- Impresion: `THERMAL_TICKETS.md`, `LOCAL_PRINT_AGENT.md`, `PRODUCTION_PRINTING.md`.
+- Impresion: `DOCUMENTOS.md` (diseño unico de factura y comprobantes A4), `THERMAL_TICKETS.md`, `LOCAL_PRINT_AGENT.md`, `PRODUCTION_PRINTING.md`.
 - Reportes: `REPORTS_PLAN.md`, `REPORTS_INTERACTIVE_SPEC.md`.
 - Ofertas y promociones: `OFFERS.md`.
 - Catálogo online (página pública y pedidos de clientes): `CATALOGO_ONLINE.md`.
@@ -73,7 +77,7 @@ la web (`localhost:5173`). Los datos de la PC son los de esa base, no los de
 - Pedidos del catálogo y de preventa en una sola pantalla (opcional): `PEDIDOS.md`.
 - Landing comercial: `LANDING.md`.
 - Plataforma y cobro a farmacias: `PLATFORM.md`.
-- Interfaz: `WORKSPACE.md`, `DASHBOARD_OVERVIEW.md`, `NOTIFICATIONS.md`,
+- Interfaz: `COLORES.md` (paleta de cada farmacia), `WORKSPACE.md`, `DASHBOARD_OVERVIEW.md`, `NOTIFICATIONS.md`,
   `MODO_OSCURO.md` (colores por tokens; nada de hex sueltos).
 - Modo sin internet: `OFFLINE.md`.
 - Rendimiento y volumen (catálogo por partes, mediciones): `RENDIMIENTO.md`.

@@ -11,7 +11,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "5.2.6",
     "@gestion/contracts": "workspace:*",
+    "@gestion/documentos": "workspace:*",
+    "@gestion/tema": "workspace:*",
     "@vitejs/plugin-react": "^4.6.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

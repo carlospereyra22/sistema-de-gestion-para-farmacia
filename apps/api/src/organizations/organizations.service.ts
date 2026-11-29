@@ -17,6 +17,7 @@ import {
   type DocumentTemplateDto,
   type PrintFormat,
 } from "./document-template";
+import { acentoDeDocumentos } from "./paleta";
 import { decodeProductImage } from "../catalog/product-image";
 import {
   readFiscalProfile,
@@ -342,6 +343,7 @@ export class OrganizationsService {
           documentTemplate: true,
           documentLogo: true,
           documentLogoUpdatedAt: true,
+          paleta: true,
         },
       }),
       branchId
@@ -354,6 +356,11 @@ export class OrganizationsService {
     if (branchId && !branch)
       throw new NotFoundException("La sucursal no está disponible.");
     const template = readDocumentTemplate(organization.documentTemplate);
+    // Con la paleta de la farmacia (SISTEMA-124), el color de los documentos es el principal.
+    template.accentColor = acentoDeDocumentos(
+      organization.paleta,
+      template.accentColor,
+    );
     const branchFormat = readPrintFormat(branch?.printFormat);
     return {
       ...template,

@@ -135,6 +135,8 @@ export type PlatformOrganizationDetail = {
   catalogEnabled?: boolean;
   /** Módulo Preventa habilitado (SISTEMA-108). */
   preventaEnabled?: boolean;
+  /** Colores de la farmacia (SISTEMA-124); null = los de siempre. */
+  paleta?: unknown;
   billing: PlatformBilling;
   subscription: PlatformSubscription | null;
   branches: { id: string; name: string; code: string; active: boolean }[];
@@ -345,6 +347,19 @@ export const updatePlatformModules = (
     `/organizations/${organizationId}/modules`,
     input,
     "PATCH",
+  );
+
+/** Guarda la paleta de la farmacia (SISTEMA-124); null vuelve a los colores de siempre. */
+export const updatePlatformPaleta = (
+  token: string,
+  organizationId: string,
+  paleta: Record<string, string> | null,
+) =>
+  platformRequest<{ paleta: Record<string, string> | null }>(
+    token,
+    `/organizations/${organizationId}/paleta`,
+    { paleta },
+    "PUT",
   );
 
 export const getPlatformPayments = (token: string) =>

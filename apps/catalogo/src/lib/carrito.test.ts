@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   actualizarPrecios,
   agregarAlCarrito,
+  avanceAlMinimo,
   cambiarCantidad,
   guardarCarrito,
   iniciales,
@@ -77,5 +78,35 @@ describe("catálogo online: carrito", () => {
     expect(iniciales("Alcohol en gel 500 ml")).toBe("AE");
     expect(iniciales("Óleo calcáreo")).toBe("OC");
     expect(iniciales("x 1")).toBe("?");
+  });
+});
+
+describe("pedido mínimo (SISTEMA-124)", () => {
+  it("sin mínimo no hay barra", () => {
+    expect(avanceAlMinimo("1000", null)).toBeNull();
+    expect(avanceAlMinimo("1000", "0")).toBeNull();
+    expect(avanceAlMinimo("1000", "")).toBeNull();
+  });
+
+  it("dice cuánto falta y cuánto lleva", () => {
+    expect(avanceAlMinimo("1500000", "5000000")).toEqual({
+      porcentaje: 30,
+      faltaMinor: "3500000",
+      alcanzado: false,
+    });
+    expect(avanceAlMinimo(null, "5000000")).toEqual({
+      porcentaje: 0,
+      faltaMinor: "5000000",
+      alcanzado: false,
+    });
+  });
+
+  it("al llegar, la barra queda llena", () => {
+    expect(avanceAlMinimo("5000000", "5000000")).toEqual({
+      porcentaje: 100,
+      faltaMinor: "0",
+      alcanzado: true,
+    });
+    expect(avanceAlMinimo("9000000", "5000000")?.alcanzado).toBe(true);
   });
 });

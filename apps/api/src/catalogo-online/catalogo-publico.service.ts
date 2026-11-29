@@ -14,16 +14,33 @@ import {
   aplicaEn,
   calcularOfertas,
   etiquetaOferta,
+  pesos,
   type ContextoOfertas,
   type OfertaMotor,
 } from "../offers/ofertas-motor";
 import { PrismaService } from "../prisma/prisma.service";
+import { AccountsService } from "../accounts/accounts.service";
+import {
+  cuentaDelPortal,
+  hoyEnArgentina,
+  nombreDeFactura,
+  type CuentaDelPortal,
+} from "./cuenta-portal";
+import { facturaParaElPortal } from "./comprobante-portal";
+import { readDocumentTemplate } from "../organizations/document-template";
+import { readFiscalProfile } from "../organizations/fiscal-profile";
+import { acentoDeDocumentos, leerPaleta } from "../organizations/paleta";
 import {
   etiquetaCatalogo,
   mensajeSugerencia,
   ofertasDeLaCompra,
   ofertasDelProducto,
 } from "./catalogo-ofertas";
+import {
+  faltaParaMinimo,
+  versionBanner,
+  type TipoDestino,
+} from "./catalogo-banners";
 import {
   categoriasConRuta,
   correoNormalizado,
@@ -41,6 +58,26 @@ import {
   secretoCoincide,
 } from "./portal-sesion";
 
+/**
+ * Productos que se pueden mostrar en el catálogo: activos, sin receta y
+ * vendibles en la sucursal. También lo usan los banners (SISTEMA-124) para
+ * validar el destino "un producto".
+ */
+export function productosVisibles(catalogo: {
+  organizationId: string;
+  branchId: string;
+}): Prisma.ProductWhereInput {
+  return {
+    organizationId: catalogo.organizationId,
+    active: true,
+    // Los medicamentos bajo receta no se publican (normativa; DECISIONS).
+    prescriptionRequired: false,
+    branchStates: {
+      none: { branchId: catalogo.branchId, status: { not: "ACTIVE" } },
+    },
+  };
+}
+
 /** Productos por página del catálogo público. */
 export const PRODUCTOS_POR_PAGINA = 40;
 /** Renovar la sesión si le queda menos que esto (evita escribir en cada pedido). */
@@ -49,7 +86,12 @@ const RENOVAR_SI_QUEDA_MS = DURACION_SESION_PORTAL_MS - 24 * 60 * 60 * 1000;
 type Catalogo = Prisma.CatalogSettingsGetPayload<{
   include: {
     organization: {
-      select: { name: true; active: true; catalogEnabled: true };
+      select: {
+        name: true;
+        active: true;
+        catalogEnabled: true;
+        paleta: true;
+      };
     };
   };
 }>;
@@ -89,7 +131,10 @@ export class CatalogoPublicoService {
   /** Hash de relleno: un correo inexistente tarda lo mismo que uno real. */
   private hashDeRelleno?: Promise<string>;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cuentas: AccountsService,
+  ) {}
 
   /** Catálogo publicado de una farmacia activa, o 404. */
   async catalogo(slug: string): Promise<Catalogo> {
@@ -98,7 +143,12 @@ export class CatalogoPublicoService {
       // Sin el logo: son bytes y no hacen falta en cada pedido.
       include: {
         organization: {
-          select: { name: true, active: true, catalogEnabled: true },
+          select: {
+            name: true,
+            active: true,
+            catalogEnabled: true,
+            paleta: true,
+          },
         },
       },
     });
@@ -132,6 +182,9 @@ export class CatalogoPublicoService {
   async portada(slug: string, cookie: unknown) {
     const catalogo = await this.catalogo(slug);
     const sesion = await this.sesion(catalogo, cookie);
+    // Avisos y banners (SISTEMA-124): sólo para quien puede ver el catálogo.
+    const puedeVer = !catalogo.requireLogin || Boolean(sesion);
+    const vigentes = await this.ofertasVigentes(catalogo, sesion);
     const sucursal = await this.prisma.branch.findUnique({
       where: { id: catalogo.branchId },
       select: { address: true, city: true, phone: true },
@@ -150,21 +203,48 @@ export class CatalogoPublicoService {
       deliveryEnabled: catalogo.deliveryEnabled,
       address: [sucursal?.address, sucursal?.city].filter(Boolean).join(", "),
       phone: sucursal?.phone ?? "",
-      user: sesion ? { name: sesion.name, email: sesion.email } : null,
+      user: sesion
+        ? {
+            name: sesion.name,
+            email: sesion.email,
+            // "Mi cuenta" sólo para quien tiene cuenta corriente (SISTEMA-124).
+            cuentaCorriente: await this.tieneCuentaCorriente(
+              catalogo.organizationId,
+              sesion.customerId,
+            ),
+          }
+        : null,
       // El apartado Ofertas aparece sólo si hay alguna vigente para mostrar.
-      hayOfertas: await this.hayOfertas(catalogo, sesion),
+      hayOfertas: vigentes.length > 0,
+      // El filtro "Con stock" sólo tiene sentido si se muestran los que no tienen.
+      showOutOfStock: catalogo.showOutOfStock,
+      announcements: puedeVer ? (catalogo.announcements ?? []) : [],
+      announcementSpacing: catalogo.announcementSpacing,
+      banners: puedeVer ? await this.banners(catalogo, vigentes) : [],
+      // Pedido mínimo, sobre el total a pagar: la barra del carrito muestra
+      // cuánto falta y la API no acepta un pedido menor.
+      minimumOrderMinor: catalogo.minimumOrderMinor?.toString() ?? null,
+      // Colores de la farmacia (SISTEMA-124): también en la pantalla de ingreso.
+      paleta: leerPaleta(catalogo.organization.paleta),
     };
   }
 
-  private async hayOfertas(catalogo: Catalogo, sesion: SesionPortal | null) {
-    if (!catalogo.showPricesPublic && !sesion) return false;
+  /**
+   * Ofertas que se le muestran al cliente ahora (sin las de medio de pago ni
+   * las agotadas). Sin precios a la vista, ninguna.
+   */
+  private async ofertasVigentes(
+    catalogo: Catalogo,
+    sesion: SesionPortal | null,
+  ): Promise<OfertaMotor[]> {
+    if (!catalogo.showPricesPublic && !sesion) return [];
     const ofertas = await this.ofertas(this.prisma, catalogo);
-    if (!ofertas.length) return false;
+    if (!ofertas.length) return [];
     const contexto = this.contextoOfertas(
       catalogo,
       await this.listas(catalogo, sesion),
     );
-    return ofertas.some(
+    return ofertas.filter(
       (o) =>
         o.type !== "PAYMENT_METHOD" &&
         o.remainingUnits !== 0 &&
@@ -172,17 +252,150 @@ export class CatalogoPublicoService {
     );
   }
 
+  /**
+   * Banners del carrusel (SISTEMA-124) con su destino resuelto. Si el destino
+   * ya no está (oferta vencida, laboratorio dado de baja, producto que dejó
+   * de publicarse), el banner se ve igual pero no lleva a ningún lado.
+   */
+  private async banners(catalogo: Catalogo, vigentes: OfertaMotor[]) {
+    const banners = await this.prisma.catalogBanner.findMany({
+      where: { organizationId: catalogo.organizationId },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        title: true,
+        linkType: true,
+        linkValue: true,
+        updatedAt: true,
+      },
+    });
+    if (!banners.length) return [];
+    const ids = (tipo: TipoDestino) =>
+      banners
+        .filter((b) => b.linkType === tipo && b.linkValue)
+        .map((b) => b.linkValue!);
+    const productoIds = ids("PRODUCT");
+    const stock =
+      productoIds.length && !catalogo.showOutOfStock
+        ? await this.conStock(catalogo, productoIds)
+        : null;
+    const [laboratorios, categorias, productos] = await Promise.all([
+      this.prisma.laboratory.findMany({
+        where: {
+          organizationId: catalogo.organizationId,
+          active: true,
+          id: { in: ids("LABORATORY") },
+        },
+        select: { id: true, name: true },
+      }),
+      this.prisma.category.findMany({
+        where: {
+          organizationId: catalogo.organizationId,
+          active: true,
+          id: { in: ids("CATEGORY") },
+        },
+        select: { id: true, name: true },
+      }),
+      this.prisma.product.findMany({
+        where: {
+          ...this.filtroBase(catalogo),
+          id: {
+            in: stock ? productoIds.filter((id) => stock.has(id)) : productoIds,
+          },
+        },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const nombres = new Map<string, string>([
+      ...vigentes.map((o) => [`OFFER:${o.id}`, o.name] as const),
+      ...laboratorios.map((l) => [`LABORATORY:${l.id}`, l.name] as const),
+      ...categorias.map((c) => [`CATEGORY:${c.id}`, c.name] as const),
+      ...productos.map((p) => [`PRODUCT:${p.id}`, p.name] as const),
+    ]);
+    return banners.map((banner) => {
+      const tipo = banner.linkType as TipoDestino | null;
+      const etiqueta =
+        tipo === "SEARCH"
+          ? banner.linkValue
+          : tipo === "ALL_OFFERS"
+            ? vigentes.length
+              ? "Ofertas"
+              : null
+            : nombres.get(`${tipo}:${banner.linkValue}`);
+      return {
+        id: banner.id,
+        title: banner.title,
+        version: versionBanner(banner.updatedAt),
+        destino:
+          tipo && etiqueta ? { tipo, valor: banner.linkValue, etiqueta } : null,
+      };
+    });
+  }
+
+  /** Imagen de un banner: la misma regla de acceso que las fotos. */
+  async imagenBanner(slug: string, cookie: unknown, bannerId: string) {
+    const catalogo = await this.catalogo(slug);
+    this.exigirAcceso(catalogo, await this.sesion(catalogo, cookie));
+    const banner = await this.prisma.catalogBanner.findFirst({
+      where: { id: bannerId, organizationId: catalogo.organizationId },
+      select: { content: true },
+    });
+    if (!banner) throw new NotFoundException("No encontramos ese banner.");
+    return Buffer.from(banner.content);
+  }
+
+  /** Ofertas vigentes para filtrar el catálogo (columna de la izquierda). */
+  async listaDeOfertas(slug: string, cookie: unknown) {
+    const catalogo = await this.catalogo(slug);
+    const sesion = await this.sesion(catalogo, cookie);
+    this.exigirAcceso(catalogo, sesion);
+    return (await this.ofertasVigentes(catalogo, sesion))
+      .map((oferta) => ({ id: oferta.id, name: oferta.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  }
+
+  /** Laboratorios que tienen al menos un producto visible, con cuántos. */
+  async laboratorios(slug: string, cookie: unknown) {
+    const catalogo = await this.catalogo(slug);
+    const sesion = await this.sesion(catalogo, cookie);
+    this.exigirAcceso(catalogo, sesion);
+    const stock = catalogo.showOutOfStock
+      ? null
+      : await this.conStock(catalogo);
+    const grupos = await this.prisma.product.groupBy({
+      by: ["laboratoryId"],
+      where: {
+        ...this.filtroBase(catalogo),
+        laboratoryId: { not: null },
+        ...(stock ? { id: { in: [...stock] } } : {}),
+      },
+      _count: { _all: true },
+    });
+    const cantidad = new Map(
+      grupos.map((g) => [g.laboratoryId, g._count._all] as const),
+    );
+    const laboratorios = await this.prisma.laboratory.findMany({
+      where: {
+        organizationId: catalogo.organizationId,
+        active: true,
+        id: {
+          in: [...cantidad.keys()].filter((id): id is string => Boolean(id)),
+        },
+      },
+      select: { id: true, name: true },
+    });
+    return laboratorios
+      .map((l) => ({
+        id: l.id,
+        name: l.name,
+        productos: cantidad.get(l.id) ?? 0,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  }
+
   /** Productos que se pueden mostrar: activos, sin receta y vendibles en la sucursal. */
   private filtroBase(catalogo: Catalogo): Prisma.ProductWhereInput {
-    return {
-      organizationId: catalogo.organizationId,
-      active: true,
-      // Los medicamentos bajo receta no se publican (normativa; DECISIONS).
-      prescriptionRequired: false,
-      branchStates: {
-        none: { branchId: catalogo.branchId, status: { not: "ACTIVE" } },
-      },
-    };
+    return productosVisibles(catalogo);
   }
 
   /** Listas que dan el precio: la del cliente o la del catálogo, su respaldo y la general. */
@@ -304,6 +517,12 @@ export class CatalogoPublicoService {
       pagina?: number;
       ids?: string[];
       soloOfertas?: boolean;
+      /** Sólo de un laboratorio (columna de la izquierda y banners, SISTEMA-124). */
+      laboratorio?: string;
+      /** Sólo los productos que toca una oferta (SISTEMA-124). */
+      oferta?: string;
+      /** Sólo lo que tiene stock; sin efecto si el catálogo ya los oculta. */
+      soloConStock?: boolean;
     },
   ) {
     const catalogo = await this.catalogo(slug);
@@ -325,10 +544,11 @@ export class CatalogoPublicoService {
       // Los del carrito se piden aunque no tengan stock, para avisarlo.
       ...(filtro.ids
         ? { id: { in: filtro.ids } }
-        : catalogo.showOutOfStock
+        : catalogo.showOutOfStock && !filtro.soloConStock
           ? {}
           : { id: { in: [...stock] } }),
       ...(filtro.categoria ? { categoryId: filtro.categoria } : {}),
+      ...(filtro.laboratorio ? { laboratoryId: filtro.laboratorio } : {}),
       ...(q
         ? {
             OR: [
@@ -339,15 +559,20 @@ export class CatalogoPublicoService {
           }
         : {}),
     };
-    // Apartado Ofertas: sólo los productos que tienen alguna vigente.
-    const where: Prisma.ProductWhereInput = filtro.soloOfertas
-      ? {
-          AND: [
-            base,
-            { id: { in: await this.conOferta(base, ofertas, contexto) } },
-          ],
-        }
-      : base;
+    // Apartado Ofertas: sólo los productos que tienen alguna vigente. Con
+    // una oferta elegida (banner o columna de la izquierda), sólo los suyos.
+    const deLaOferta = filtro.oferta
+      ? ofertas.filter((o) => o.id === filtro.oferta)
+      : ofertas;
+    const where: Prisma.ProductWhereInput =
+      filtro.soloOfertas || filtro.oferta
+        ? {
+            AND: [
+              base,
+              { id: { in: await this.conOferta(base, deLaOferta, contexto) } },
+            ],
+          }
+        : base;
     const pagina = Math.max(1, filtro.pagina ?? 1);
     const [total, productos] = await this.prisma.$transaction([
       this.prisma.product.count({ where }),
@@ -652,6 +877,13 @@ export class CatalogoPublicoService {
         )
           throw new ConflictException(
             "Los precios cambiaron. Revisá el carrito y volvé a confirmar.",
+          );
+        // Pedido mínimo de la farmacia, sobre el total a pagar (con las
+        // ofertas ya descontadas).
+        const falta = faltaParaMinimo(total, catalogo.minimumOrderMinor);
+        if (falta > 0n)
+          throw new BadRequestException(
+            `El pedido mínimo es de ${pesos(catalogo.minimumOrderMinor ?? 0n)}: te faltan ${pesos(falta)}.`,
           );
         const { lastOrderNumber } = await tx.catalogSettings.update({
           where: { organizationId: catalogo.organizationId },
@@ -1043,6 +1275,309 @@ export class CatalogoPublicoService {
       });
       return serializarPedido(actualizado);
     });
+  }
+
+  /**
+   * "Mi cuenta" (SISTEMA-124, viene de DRO-21 de la droguería): saldo, comprobantes por pagar,
+   * pagos y movimientos de la cuenta corriente del cliente que ingresó. Mira
+   * todas las sucursales: la cuenta del cliente es una sola.
+   */
+  async miCuenta(
+    slug: string,
+    cookie: unknown,
+    /** Sin tope de pagos y movimientos (para buscar un recibo viejo). */
+    completa = false,
+  ): Promise<CuentaDelPortal> {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const organizationId = catalogo.organizationId;
+    const customerId = sesion.customerId;
+    if (!(await this.tieneCuentaCorriente(organizationId, customerId)))
+      throw new NotFoundException("No tenés cuenta corriente en la farmacia.");
+    return this.prisma.$transaction(
+      async (tx) => {
+        const [cliente, sucursales] = await Promise.all([
+          tx.customer.findFirstOrThrow({
+            where: { id: customerId, organizationId },
+            select: { creditLimitMinor: true, accountTermDays: true },
+          }),
+          tx.branch.findMany({
+            where: { organizationId },
+            select: { id: true },
+          }),
+        ]);
+        const detalle = await this.cuentas.itemBalances(
+          tx,
+          "",
+          organizationId,
+          customerId,
+          sucursales.map((s) => s.id),
+        );
+        const movimientos = await tx.customerAccountMovement.findMany({
+          where: { organizationId, customerId },
+          select: {
+            id: true,
+            type: true,
+            amountMinor: true,
+            createdAt: true,
+            paymentMethod: true,
+            saleId: true,
+            allocations: true,
+          },
+        });
+        const saleIds = [
+          ...new Set([
+            ...detalle.items.map((i) => i.saleId),
+            ...movimientos.flatMap((m) => (m.saleId ? [m.saleId] : [])),
+          ]),
+        ];
+        const factura = {
+          organizationId,
+          kind: "INVOICE",
+          status: "AUTHORIZED",
+          sourceSaleId: { in: saleIds },
+        };
+        const datosDeFactura = {
+          sourceSaleId: true,
+          voucherType: true,
+          point: true,
+          number: true,
+        } as const;
+        const [ventas, facturas, pruebas] = await Promise.all([
+          tx.sale.findMany({
+            where: { id: { in: saleIds }, organizationId, customerId },
+            select: { id: true, completedAt: true, accountDueDate: true },
+          }),
+          tx.fiscalDocument.findMany({
+            where: factura,
+            select: datosDeFactura,
+          }),
+          // Facturas de prueba (homologación), si la farmacia no factura en producción.
+          tx.fiscalTrial.findMany({
+            where: factura,
+            select: datosDeFactura,
+          }),
+        ]);
+        const facturaDe = new Map<string, string>();
+        // La de producción pisa a la de prueba.
+        for (const f of [...pruebas, ...facturas])
+          if (f.sourceSaleId && f.number !== null)
+            facturaDe.set(
+              f.sourceSaleId,
+              nombreDeFactura(f.voucherType, f.point, f.number),
+            );
+        return cuentaDelPortal({
+          movimientos,
+          items: detalle.items,
+          // Farmacias no emite remitos: cada comprobante es la venta, con su
+          // factura si la tiene.
+          comprobantes: ventas.map((v) => ({
+            saleId: v.id,
+            date: v.completedAt,
+            dueDate: v.accountDueDate,
+            remito: null,
+            remitoAnulado: false,
+            pedidoNumero: null,
+            pedidoId: null,
+            factura: facturaDe.get(v.id) ?? null,
+          })),
+          hoy: hoyEnArgentina(),
+          limiteMinor: cliente.creditLimitMinor,
+          plazoDias: cliente.accountTermDays,
+          completa,
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  /**
+   * Factura de un comprobante de la cuenta (SISTEMA-124, viene de DRO-21 de la droguería),
+   * para verla e imprimirla desde "Mi cuenta". Sólo de una venta del cliente
+   * que ingresó, y sólo lo que autorizó ARCA (farmacias no emite remitos).
+   */
+  async miComprobante(slug: string, cookie: unknown, saleId: string) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const organizationId = catalogo.organizationId;
+    const venta = await this.prisma.sale.findFirst({
+      where: { id: saleId, organizationId, customerId: sesion.customerId },
+      select: { id: true },
+    });
+    if (!venta) throw new NotFoundException("No encontramos ese comprobante.");
+    const datosDeFactura = {
+      environment: true,
+      status: true,
+      voucherType: true,
+      point: true,
+      number: true,
+      date: true,
+      totalMinor: true,
+      cae: true,
+      caeExpires: true,
+      issuer: true,
+      saleSnapshot: true,
+      docType: true,
+      docNumber: true,
+    } as const;
+    const deLaVenta = {
+      organizationId,
+      sourceSaleId: venta.id,
+      kind: "INVOICE",
+      status: "AUTHORIZED",
+    };
+    const [produccion, prueba, organizacion] = await Promise.all([
+      this.prisma.fiscalDocument.findFirst({
+        where: deLaVenta,
+        select: datosDeFactura,
+      }),
+      this.prisma.fiscalTrial.findFirst({
+        where: deLaVenta,
+        select: datosDeFactura,
+      }),
+      this.plantillaDeDocumentos(organizationId),
+    ]);
+    const guardada = produccion ?? prueba;
+    const factura = guardada ? facturaParaElPortal(guardada) : null;
+    if (!factura)
+      throw new NotFoundException("Ese comprobante no tiene factura para ver.");
+    return {
+      remito: null,
+      factura,
+      emisor: organizacion.nombre,
+      plantilla: organizacion.plantilla,
+    };
+  }
+
+  /**
+   * Recibo de un pago del cliente (SISTEMA-124, viene de DRO-21 de la droguería): medios,
+   * comprobantes que canceló y el saldo después del pago. Sólo un pago del
+   * cliente que ingresó. Farmacias no numera los recibos ("Recibo s/n").
+   */
+  async miRecibo(slug: string, cookie: unknown, movementId: string) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const cuenta = await this.miCuenta(slug, cookie, true);
+    const pago = cuenta.pagos.find((p) => p.id === movementId);
+    if (!pago) throw new NotFoundException("No encontramos ese pago.");
+    const [datos, organizacion] = await Promise.all([
+      this.datosDeImpresion(catalogo.organizationId, sesion.customerId),
+      this.plantillaDeDocumentos(catalogo.organizationId),
+    ]);
+    return {
+      recibo: {
+        numero: pago.recibo ? `Recibo ${pago.recibo}` : "Recibo s/n",
+        fecha: pago.fecha,
+        importeMinor: pago.importeMinor,
+        medios: pago.medios,
+        comprobantes: pago.aplicadoA.map((a) => ({
+          nombre: a.comprobante,
+          importeMinor: a.importeMinor,
+        })),
+        referencia: null,
+        saldoDespuesMinor: pago.saldoDespuesMinor,
+      },
+      emisor: datos.emisor,
+      cliente: datos.cliente,
+      plantilla: organizacion.plantilla,
+    };
+  }
+
+  /**
+   * El cliente tiene cuenta corriente: habilitada o con movimientos (aunque
+   * después se la hayan cerrado, puede ver lo que debe y lo que pagó).
+   */
+  private async tieneCuentaCorriente(
+    organizationId: string,
+    customerId: string,
+  ) {
+    const cliente = await this.prisma.customer.findFirst({
+      where: { id: customerId, organizationId },
+      select: {
+        creditEnabled: true,
+        _count: { select: { accountMovements: true } },
+      },
+    });
+    return Boolean(
+      cliente && (cliente.creditEnabled || cliente._count.accountMovements > 0),
+    );
+  }
+
+  /**
+   * Emisor y cliente para el recibo de "Mi cuenta" (SISTEMA-124): los datos
+   * fiscales de la farmacia y los de facturación del cliente.
+   */
+  private async datosDeImpresion(organizationId: string, customerId: string) {
+    const [organizacion, cliente] = await Promise.all([
+      this.prisma.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        select: { name: true, fiscalProfile: true },
+      }),
+      this.prisma.customer.findFirst({
+        where: { id: customerId, organizationId },
+        select: {
+          name: true,
+          billingName: true,
+          billingTaxId: true,
+          document: true,
+          billingVatCondition: true,
+          billingAddress: true,
+          billingCity: true,
+          billingProvince: true,
+          billingPhone: true,
+          billingEmail: true,
+        },
+      }),
+    ]);
+    if (!cliente) throw new NotFoundException("No se encontró el cliente.");
+    const fiscal = readFiscalProfile(organizacion.fiscalProfile);
+    return {
+      emisor: {
+        nombre: organizacion.name,
+        razonSocial: fiscal.legalName || null,
+        cuit: fiscal.cuit || null,
+        condicionIva: fiscal.vatCondition || null,
+        domicilio: fiscal.address || null,
+        localidad:
+          [fiscal.city, fiscal.province].filter(Boolean).join(", ") || null,
+      },
+      cliente: {
+        nombre: cliente.name,
+        razonSocial: cliente.billingName || null,
+        cuit: cliente.billingTaxId || cliente.document || null,
+        condicionIva: cliente.billingVatCondition || null,
+        domicilio:
+          [cliente.billingAddress, cliente.billingCity, cliente.billingProvince]
+            .filter(Boolean)
+            .join(", ") || null,
+        telefono: cliente.billingPhone || null,
+        email: cliente.billingEmail || null,
+      },
+    };
+  }
+
+  /** Plantilla del Comprobante A4: el documento se ve como el impreso (SISTEMA-124). */
+  private async plantillaDeDocumentos(organizationId: string) {
+    const organizacion = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: {
+        name: true,
+        documentTemplate: true,
+        documentLogo: true,
+        paleta: true,
+      },
+    });
+    const plantilla = readDocumentTemplate(organizacion.documentTemplate);
+    return {
+      nombre: organizacion.name,
+      plantilla: {
+        accentColor: acentoDeDocumentos(
+          organizacion.paleta,
+          plantilla.accentColor,
+        ),
+        footerText: plantilla.footerText,
+        logo: organizacion.documentLogo
+          ? `data:image/jpeg;base64,${Buffer.from(organizacion.documentLogo).toString("base64")}`
+          : null,
+      },
+    };
   }
 
   private relleno() {

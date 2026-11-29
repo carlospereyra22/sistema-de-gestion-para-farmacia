@@ -1,0 +1,204 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, BadgePercent, Check, Plus } from "lucide-react";
+
+import { FotoProducto } from "./foto-producto";
+import {
+  getProductosCatalogo,
+  type OfertaDelProducto,
+  type ProductoCatalogo,
+} from "./lib/api";
+import { pesos } from "./lib/carrito";
+
+/** Una por fila: se reparten el alto de la pantalla. */
+const CUANTAS = 4;
+
+/**
+ * Columna de la derecha del catálogo (SISTEMA-124): algunos productos en oferta,
+ * para agregarlos sin ir al apartado Ofertas. Sólo en pantallas muy anchas.
+ */
+export function OfertasDestacadas({
+  slug,
+  usuario,
+  cantidadDe,
+  onAgregar,
+  onAmpliar,
+}: {
+  slug: string;
+  /** Cambia al iniciar o cerrar sesión: los precios son del cliente. */
+  usuario: string;
+  cantidadDe: (id: string) => number;
+  onAgregar: (producto: ProductoCatalogo) => void;
+  onAmpliar: (producto: ProductoCatalogo) => void;
+}) {
+  const [productos, setProductos] = useState<ProductoCatalogo[]>();
+
+  useEffect(() => {
+    let vigente = true;
+    void getProductosCatalogo(slug, { soloOfertas: true, soloConStock: true })
+      .then((datos) => {
+        if (vigente) setProductos(datos.items.slice(0, CUANTAS));
+      })
+      .catch(() => {
+        if (vigente) setProductos([]);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [slug, usuario]);
+
+  if (!productos?.length) return null;
+
+  return (
+    <section
+      aria-labelledby="ofertas-destacadas"
+      // Ocupa hasta abajo de la pantalla; las 4 filas se reparten el alto.
+      // No se achica con productos en el carrito: la tarjeta de "Ver carrito"
+      // pasa por encima (pedido del usuario, SISTEMA-124).
+      // Alto: de top-20 (abajo del encabezado) hasta 1rem del borde de abajo al
+      // bajar; antes sobraba espacio (SISTEMA-124).
+      className="flex h-[calc(100dvh-6rem)] min-h-[32rem] flex-col overflow-hidden rounded-2xl border border-oferta-200 bg-white"
+    >
+      <header className="flex items-center gap-2.5 bg-gradient-to-r from-oferta-500 to-oferta-600 px-4 py-3 text-white">
+        <BadgePercent size={20} aria-hidden />
+        <h2 id="ofertas-destacadas" className="text-sm font-bold">
+          Ofertas destacadas
+        </h2>
+      </header>
+      {/* Una oferta por fila, todas del mismo alto (SISTEMA-124). Ninguna más chica
+          que su contenido (SISTEMA-124: el nombre quedaba tapado por el precio); si
+          no entran, la lista se desplaza adentro, sin barra visible (SISTEMA-124). */}
+      <ul className="grid min-h-0 flex-1 grid-rows-[repeat(4,minmax(min-content,1fr))] sin-barra gap-2 overflow-y-auto overscroll-contain p-2">
+        {productos.map((producto) => {
+          const cantidad = cantidadDe(producto.id);
+          const oferta = producto.ofertas[0];
+          return (
+            <li
+              key={producto.id}
+              className={`flex gap-3 overflow-hidden rounded-xl border bg-white p-2.5 transition-shadow hover:shadow-md ${
+                cantidad
+                  ? "border-teal-400 ring-1 ring-teal-400"
+                  : "border-slate-200"
+              }`}
+            >
+              <button
+                type="button"
+                aria-label={`Ver ${producto.name}`}
+                onClick={() => onAmpliar(producto)}
+                className="w-20 shrink-0 self-stretch overflow-hidden rounded-lg border border-slate-100"
+              >
+                <FotoProducto
+                  slug={slug}
+                  productId={producto.id}
+                  name={producto.name}
+                  hasImage={producto.hasImage}
+                  version={producto.imageVersion}
+                  className="size-full min-h-20"
+                  chica
+                />
+              </button>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                {oferta ? (
+                  <span className="shrink-0 self-start rounded-md bg-oferta-100 px-1.5 py-0.5 text-[11px] font-bold leading-4 text-oferta-700">
+                    {oferta.corta}
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  title={producto.name}
+                  onClick={() => onAmpliar(producto)}
+                  className="line-clamp-2 shrink-0 text-left text-[13px] font-medium leading-[18px] text-slate-800 hover:text-teal-800"
+                >
+                  {producto.name}
+                </button>
+                <div className="mt-auto shrink-0">
+                  <PrecioDestacado
+                    priceMinor={producto.priceMinor}
+                    oferta={oferta}
+                  />
+                </div>
+                <button
+                  type="button"
+                  aria-label={
+                    cantidad
+                      ? `${producto.name}: ${cantidad} en el carrito, agregar uno más`
+                      : `Agregar ${producto.name} al carrito`
+                  }
+                  onClick={() => onAgregar(producto)}
+                  className={`mt-1 flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold text-white transition-colors ${
+                    cantidad ? "bg-teal-600" : "bg-teal-700 hover:bg-teal-800"
+                  }`}
+                >
+                  {cantidad ? (
+                    <>
+                      <Check size={15} aria-hidden /> {cantidad} en el carrito
+                    </>
+                  ) : (
+                    <>
+                      <Plus size={15} aria-hidden /> Agregar
+                    </>
+                  )}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <Link
+        to={`/${slug}/ofertas`}
+        className="flex items-center justify-center gap-1.5 border-t border-slate-100 px-4 py-3 text-sm font-semibold text-oferta-700 hover:bg-oferta-50"
+      >
+        Ver todas las ofertas <ArrowRight size={16} aria-hidden />
+      </Link>
+    </section>
+  );
+}
+
+/**
+ * Precio de la tarjeta angosta:
+ * - oferta desde 1 unidad: precio de lista tachado y el de la oferta;
+ * - oferta por cantidad: el precio de lista y "Llevando N, cada uno:" con el
+ *   precio de cada unidad en grande;
+ * - sin oferta: sólo el precio.
+ */
+function PrecioDestacado({
+  priceMinor,
+  oferta,
+}: {
+  priceMinor: string | null;
+  oferta: OfertaDelProducto | undefined;
+}) {
+  if (priceMinor === null) return null;
+  if (oferta?.precioOfertaMinor)
+    return (
+      <div className="leading-tight">
+        <p className="text-xs text-slate-400 line-through">
+          {pesos(priceMinor)}
+        </p>
+        <p className="text-lg font-bold tabular-nums text-oferta-700">
+          {pesos(oferta.precioOfertaMinor)}
+        </p>
+      </div>
+    );
+  if (oferta?.porCantidad)
+    return (
+      <div className="leading-tight">
+        <p className="text-xs tabular-nums text-slate-500">
+          {pesos(priceMinor)} c/u
+        </p>
+        <p className="text-[11px] font-semibold text-oferta-700">
+          Llevando {oferta.porCantidad.cantidad}, cada uno:
+        </p>
+        <p className="text-lg font-bold tabular-nums text-oferta-700">
+          {pesos(oferta.porCantidad.precioUnitarioMinor)}
+        </p>
+      </div>
+    );
+  return (
+    <div className="leading-tight">
+      <p className="text-lg font-bold tabular-nums text-slate-900">
+        {pesos(priceMinor)}
+      </p>
+    </div>
+  );
+}

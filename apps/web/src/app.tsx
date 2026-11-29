@@ -49,6 +49,8 @@ import {
   type CatalogProduct,
 } from "./lib/api";
 import { WorkspaceShell } from "./workspace-shell";
+import { aplicarPaleta, leerPaleta, type Paleta } from "@gestion/tema";
+import { fijarPaletaActiva } from "./lib/paleta-activa";
 import { PreventaApp } from "./preventa-app";
 import {
   abrePreventaMovil,
@@ -173,6 +175,8 @@ export function App(): ReactElement {
   const [accountName, setAccountName] = useState<string>();
   const [organizationName, setOrganizationName] = useState<string>();
   const [catalogoHabilitado, setCatalogoHabilitado] = useState(false);
+  // Colores de la farmacia (SISTEMA-124): los elige el superadmin.
+  const [paleta, setPaleta] = useState<Paleta | null>(null);
   // Preventa (SISTEMA-108): módulo aparte y, para quien sólo vende o
   // reparte, la versión celular a pantalla completa.
   const [preventaHabilitada, setPreventaHabilitada] = useState(false);
@@ -323,6 +327,7 @@ export function App(): ReactElement {
         membership?.organization?.name,
     );
     setCatalogoHabilitado(Boolean(membership?.organization?.catalogEnabled));
+    setPaleta(leerPaleta(membership?.organization?.paleta));
     setPreventaHabilitada(Boolean(membership?.organization?.preventaEnabled));
     setPedidosUnificados(Boolean(membership?.organization?.unifiedOrders));
     setAccessToken(token);
@@ -386,6 +391,12 @@ export function App(): ReactElement {
   };
 
   useEffect(() => iniciarSondeo(`${apiBaseUrl}/health`), []);
+  // La paleta de la farmacia tiñe toda la gestión; al salir, los colores de siempre.
+  useEffect(() => {
+    const activa = organizationId ? paleta : null;
+    fijarPaletaActiva(activa);
+    aplicarPaleta(document, activa);
+  }, [organizationId, paleta]);
 
   useEffect(() => {
     let active = true;

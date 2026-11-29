@@ -102,6 +102,23 @@ function MantenerWslEncendido {
   Set-Content $archivoWsl $proceso.Id
 }
 
+# Clave de la bóveda de la API en Docker (DRO-23). En Linux no hay DPAPI: sin
+# esta clave la API no puede guardar cifrado el código del superadmin ni las
+# credenciales fiscales, y falla con un error. Es propia de esta PC, no se sube
+# a git y es la misma que usa copiar-datos (docker-local-recifrar.cjs la
+# reutiliza si ya existe).
+function AsegurarClaveDeBoveda {
+  $carpeta = Join-Path $raiz ".cache\docker-local"
+  $archivo = Join-Path $carpeta "clave-fiscal.env"
+  if (Test-Path $archivo) { return }
+  New-Item -ItemType Directory -Force $carpeta | Out-Null
+  $bytes = New-Object byte[] 32
+  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $hex = -join ($bytes | ForEach-Object { $_.ToString("x2") })
+  [System.IO.File]::WriteAllText($archivo, "FISCAL_VAULT_KEY=$hex`n")
+  Escribir "Clave de la bóveda creada para esta PC (.cache/docker-local/clave-fiscal.env)." "Yellow"
+}
+
 function Iniciar {
   Escribir "== Iniciar la prueba con Docker ==" "Cyan"
   $dueno = DuenoDelPuerto3000
@@ -111,6 +128,8 @@ function Iniciar {
   }
   ComprobarWsl
   MantenerWslEncendido
+
+  AsegurarClaveDeBoveda
 
   Escribir "Levantando base, migraciones, dos copias de la API y worker..."
   $argumentos = @("up", "-d")

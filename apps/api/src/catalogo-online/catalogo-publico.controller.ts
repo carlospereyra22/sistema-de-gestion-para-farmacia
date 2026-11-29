@@ -52,6 +52,12 @@ class FiltroProductosDto {
   @IsString()
   @Matches(/^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,99}$/i)
   ids?: string;
+  /** Sólo de un laboratorio (SISTEMA-124). */
+  @IsOptional() @IsUUID() laboratorio?: string;
+  /** Sólo los productos que toca una oferta (SISTEMA-124). */
+  @IsOptional() @IsUUID() oferta?: string;
+  /** Sólo los que tienen stock (SISTEMA-124). */
+  @IsOptional() @IsIn(["1"]) stock?: "1";
 }
 
 class IngresoDto {
@@ -123,12 +129,48 @@ export class CatalogoPublicoController {
       ...query,
       ids: query.ids?.split(","),
       soloOfertas: query.ofertas === "1",
+      soloConStock: query.stock === "1",
     });
   }
 
   @Get("categorias")
   categorias(@Param("slug") slug: string, @Req() request: Request) {
     return this.catalogo.categorias(slugDe(slug), this.cookie(request));
+  }
+
+  /** Laboratorios con productos visibles (SISTEMA-124). */
+  @Get("laboratorios")
+  laboratorios(@Param("slug") slug: string, @Req() request: Request) {
+    return this.catalogo.laboratorios(slugDe(slug), this.cookie(request));
+  }
+
+  /** Ofertas vigentes, para filtrar (SISTEMA-124). */
+  @Get("ofertas")
+  ofertas(@Param("slug") slug: string, @Req() request: Request) {
+    return this.catalogo.listaDeOfertas(slugDe(slug), this.cookie(request));
+  }
+
+  /** Imagen de un banner: misma regla de acceso y caché que las fotos. */
+  @Get("banners/:bannerId/imagen")
+  async imagenBanner(
+    @Param("slug") slug: string,
+    @Param("bannerId", new ParseUUIDPipe()) bannerId: string,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const contenido = await this.catalogo.imagenBanner(
+      slugDe(slug),
+      this.cookie(request),
+      bannerId,
+    );
+    response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    response.setHeader(
+      "Cache-Control",
+      typeof request.query.v === "string"
+        ? "private, max-age=86400"
+        : "private, no-cache",
+    );
+    return new StreamableFile(contenido, { type: "image/jpeg" });
   }
 
   @Get("productos/:productId/imagen")
@@ -220,6 +262,40 @@ export class CatalogoPublicoController {
       slugDe(slug),
       this.cookie(request),
       body.items,
+    );
+  }
+
+  /** Cuenta corriente de la farmacia: saldo, comprobantes y pagos (SISTEMA-124). */
+  @Get("cuenta")
+  miCuenta(@Param("slug") slug: string, @Req() request: Request) {
+    return this.catalogo.miCuenta(slugDe(slug), this.cookie(request));
+  }
+
+  /** Recibo de un pago de la farmacia (SISTEMA-124). */
+  @Get("cuenta/recibos/:movementId")
+  miRecibo(
+    @Param("slug") slug: string,
+    @Param("movementId", new ParseUUIDPipe()) movementId: string,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.miRecibo(
+      slugDe(slug),
+      this.cookie(request),
+      movementId,
+    );
+  }
+
+  /** Remito y factura de un comprobante de la cuenta (SISTEMA-124). */
+  @Get("cuenta/comprobantes/:saleId")
+  miComprobante(
+    @Param("slug") slug: string,
+    @Param("saleId", new ParseUUIDPipe()) saleId: string,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.miComprobante(
+      slugDe(slug),
+      this.cookie(request),
+      saleId,
     );
   }
 

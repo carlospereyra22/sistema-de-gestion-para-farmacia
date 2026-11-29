@@ -282,7 +282,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
       </Link>
 
       {params.get("enviado") ? (
-        <div className="flex gap-3 rounded-2xl bg-gradient-to-br from-teal-600 to-teal-800 p-4 text-white shadow-lg shadow-teal-900/10">
+        <div className="flex gap-3 rounded-2xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 p-4 text-white shadow-lg shadow-teal-900/10">
           <CircleCheck size={26} className="shrink-0" aria-hidden />
           <div>
             <p className="font-semibold">¡Pedido enviado!</p>

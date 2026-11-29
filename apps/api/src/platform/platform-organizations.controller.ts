@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -17,6 +18,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -100,6 +102,11 @@ class PlanPricesDto {
   @IsString() @Matches(MINOR) extraBranchMinor!: string;
 }
 
+/** Paleta de 10 colores (SISTEMA-124); null vuelve a los colores de siempre. */
+class PaletaDto {
+  @IsOptional() @IsObject() paleta!: Record<string, string> | null;
+}
+
 class ModulesDto {
   @IsOptional() @IsBoolean() catalogEnabled?: boolean;
   @IsOptional() @IsBoolean() preventaEnabled?: boolean;
@@ -176,6 +183,20 @@ export class PlatformOrganizationsController {
     @Body() body: ModulesDto,
   ) {
     return this.organizations.updateModules(request.auth!.sub, id, body);
+  }
+
+  /** Colores de la farmacia (SISTEMA-124): gestión, catálogo, celular y documentos. */
+  @Put("organizations/:id/paleta")
+  updatePaleta(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: PaletaDto,
+  ) {
+    return this.organizations.updatePaleta(
+      request.auth!.sub,
+      id,
+      body.paleta ?? null,
+    );
   }
 
   @Get("payments")

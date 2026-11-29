@@ -360,6 +360,8 @@ export type CurrentUserProfile = {
       preventaEnabled?: boolean;
       /** Pedidos del catálogo y de preventa juntos (SISTEMA-119). */
       unifiedOrders?: boolean;
+      /** Paleta de colores de la farmacia (SISTEMA-124); null = los de siempre. */
+      paleta?: unknown;
     };
   }[];
 };

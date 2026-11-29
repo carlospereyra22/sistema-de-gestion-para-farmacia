@@ -1,10 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { hash } from "@node-rs/argon2";
-import { ConflictException, UnauthorizedException } from "@nestjs/common";
+import {
+  ConflictException,
+  NotFoundException,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 
+import { AccountsService } from "../src/accounts/accounts.service";
 import { AppModule } from "../src/app.module";
+import { AuditService } from "../src/audit/audit.service";
+import { CatalogoBannersService } from "../src/catalogo-online/catalogo-banners.service";
 import { CatalogoOnlineService } from "../src/catalogo-online/catalogo-online.service";
 import { CatalogoPublicoService } from "../src/catalogo-online/catalogo-publico.service";
 import type { EnvironmentService } from "../src/config/environment.service";
@@ -15,6 +22,7 @@ import { PrismaService } from "../src/prisma/prisma.service";
 describe("catálogo online", () => {
   let app: TestingModule, db: PrismaService;
   let gestion: CatalogoOnlineService, publico: CatalogoPublicoService;
+  let banners: CatalogoBannersService;
   const schema = `catalogo_online_${randomUUID().replaceAll("-", "")}`;
 
   beforeAll(async () => {
@@ -45,7 +53,11 @@ describe("catálogo online", () => {
     } as EnvironmentService);
     await db.$connect();
     gestion = new CatalogoOnlineService(db);
-    publico = new CatalogoPublicoService(db);
+    publico = new CatalogoPublicoService(
+      db,
+      new AccountsService(db, new AuditService(db)),
+    );
+    banners = new CatalogoBannersService(db, gestion);
   }, 100000);
 
   afterAll(async () => {
@@ -518,5 +530,444 @@ describe("catálogo online", () => {
     await expect(
       publico.ingresar(config.slug, "compras@sol.test", "clave-segura-1"),
     ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+  /** JPEG mínimo válido de las medidas pedidas (sin imagen real). */
+  function jpeg(ancho = 1600, alto = 533) {
+    const bytes = Buffer.from([
+      0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 0, 0, 0, 1, 1, 0x11, 0, 0xff, 0xda,
+      0, 8, 1, 1, 0, 0, 63, 0, 0xff, 0xd9,
+    ]);
+    bytes.writeUInt16BE(alto, 7);
+    bytes.writeUInt16BE(ancho, 9);
+    return `data:image/jpeg;base64,${bytes.toString("base64")}`;
+  }
+
+  it("vitrina: banners con destino, avisos y filtros (SISTEMA-124)", async () => {
+    const f = await farmacia(`vitrina-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    const slug = config.slug;
+    const lab = await db.laboratory.create({
+      data: { organizationId: f.org.id, name: "Laboratorio Sur" },
+    });
+    await db.product.update({
+      where: { id: f.conStock.id },
+      data: { laboratoryId: lab.id },
+    });
+
+    // Avisos: se limpian; sin el campo, no cambian.
+    await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      priceListId: null,
+      announcements: ["  Envío   gratis ", "", "Abierto 24 h"],
+      announcementSpacing: "WIDE",
+    });
+    const sinAvisos = await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      priceListId: null,
+      announcements: undefined,
+      announcementSpacing: undefined,
+    });
+    expect(sinAvisos).toMatchObject({
+      announcements: ["Envío gratis", "Abierto 24 h"],
+      announcementSpacing: "WIDE",
+    });
+
+    // Alta con destino laboratorio, búsqueda, producto y todas las ofertas.
+    const deLab = await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "Laboratorio Sur",
+      linkType: "LABORATORY",
+      linkValue: lab.id,
+    });
+    const deBusqueda = await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "Agua",
+      linkType: "SEARCH",
+      linkValue: "  agua ",
+    });
+    const deProducto = await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "El agua",
+      linkType: "PRODUCT",
+      linkValue: f.conStock.id,
+    });
+    const deOfertas = await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "Ofertas",
+      linkType: "ALL_OFFERS",
+    });
+    expect(deBusqueda.linkValue).toBe("agua");
+    expect(deOfertas).toMatchObject({
+      linkType: "ALL_OFFERS",
+      linkValue: null,
+    });
+    expect(
+      [deLab, deBusqueda, deProducto, deOfertas].map((b) => b.position),
+    ).toEqual([0, 1, 2, 3]);
+
+    // Destinos rechazados: producto con receta, oferta de mostrador, ajenos.
+    await expect(
+      banners.crear(f.user.id, f.org.id, {
+        image: jpeg(),
+        title: "Receta",
+        linkType: "PRODUCT",
+        linkValue: f.receta.id,
+      }),
+    ).rejects.toThrow("bajo receta");
+    const deMostrador = await db.offer.create({
+      data: {
+        organizationId: f.org.id,
+        name: "Sólo mostrador",
+        status: "PUBLISHED",
+        startsAt: new Date("2026-01-01T00:00:00Z"),
+        createdById: f.user.id,
+        channel: "POS",
+        type: "PERCENT",
+        percentBps: 1000,
+      },
+    });
+    await expect(
+      banners.crear(f.user.id, f.org.id, {
+        image: jpeg(),
+        title: "Mostrador",
+        linkType: "OFFER",
+        linkValue: deMostrador.id,
+      }),
+    ).rejects.toThrow("no es del catálogo");
+    const otra = await farmacia(`ajena-${randomUUID().slice(0, 8)}`);
+    const labAjeno = await db.laboratory.create({
+      data: { organizationId: otra.org.id, name: "Ajeno" },
+    });
+    await expect(
+      banners.crear(f.user.id, f.org.id, {
+        image: jpeg(),
+        title: "Ajeno",
+        linkType: "LABORATORY",
+        linkValue: labAjeno.id,
+      }),
+    ).rejects.toThrow("no existe");
+    await expect(
+      banners.crear(f.user.id, f.org.id, {
+        image: jpeg(2400, 600),
+        title: "Muy ancho",
+      }),
+    ).rejects.toThrow("2000 × 1200");
+
+    // Portada sin sesión (el catálogo no pide ingresar): avisos y banners.
+    // Sin precios a la vista no hay ofertas: "todas las ofertas" no lleva a
+    // ningún lado.
+    const portada = await publico.portada(slug, undefined);
+    expect(portada.announcements).toEqual(["Envío gratis", "Abierto 24 h"]);
+    expect(portada.banners.map((b) => b.destino)).toEqual([
+      { tipo: "LABORATORY", valor: lab.id, etiqueta: "Laboratorio Sur" },
+      { tipo: "SEARCH", valor: "agua", etiqueta: "agua" },
+      { tipo: "PRODUCT", valor: f.conStock.id, etiqueta: "Agua" },
+      null,
+    ]);
+    const imagen = await publico.imagenBanner(slug, undefined, deLab.id);
+    expect(imagen.length).toBeGreaterThan(0);
+
+    // Con "pedir ingresar" y sin sesión: ni avisos ni banners, y la imagen
+    // pide ingresar. Con sesión, se ven.
+    await db.catalogSettings.update({
+      where: { organizationId: f.org.id },
+      data: { requireLogin: true },
+    });
+    const bloqueada = await publico.portada(slug, undefined);
+    expect(bloqueada.announcements).toEqual([]);
+    expect(bloqueada.banners).toEqual([]);
+    await expect(
+      publico.imagenBanner(slug, undefined, deLab.id),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect((await publico.portada(slug, f.cookie)).banners).toHaveLength(4);
+    expect(
+      (await publico.imagenBanner(slug, f.cookie, deLab.id)).length,
+    ).toBeGreaterThan(0);
+
+    // Filtro por laboratorio y la lista de laboratorios.
+    const delLab = await publico.productos(slug, f.cookie, {
+      laboratorio: lab.id,
+    });
+    expect(delLab.items.map((p) => p.name)).toEqual(["Agua"]);
+    expect(await publico.laboratorios(slug, f.cookie)).toEqual([
+      { id: lab.id, name: "Laboratorio Sur", productos: 1 },
+    ]);
+
+    // "Con stock": con el catálogo mostrando todo, deja sólo lo que hay.
+    await db.catalogSettings.update({
+      where: { organizationId: f.org.id },
+      data: { showOutOfStock: true },
+    });
+    const todos = await publico.productos(slug, f.cookie, {});
+    expect(todos.items.map((p) => p.name)).toEqual(["Agua", "Jabón"]);
+    const conStock = await publico.productos(slug, f.cookie, {
+      soloConStock: true,
+    });
+    expect(conStock.items.map((p) => p.name)).toEqual(["Agua"]);
+
+    // Filtro por oferta: sólo los productos que toca, y la lista de ofertas.
+    const delCatalogo = await db.offer.create({
+      data: {
+        organizationId: f.org.id,
+        name: "Jabón -10%",
+        status: "PUBLISHED",
+        startsAt: new Date("2026-01-01T00:00:00Z"),
+        createdById: f.user.id,
+        channel: "CATALOG",
+        type: "PERCENT",
+        percentBps: 1000,
+      },
+    });
+    await db.offerTarget.create({
+      data: {
+        organizationId: f.org.id,
+        offerId: delCatalogo.id,
+        kind: "PRODUCT",
+        productId: f.sinStock.id,
+      },
+    });
+    const deLaOferta = await publico.productos(slug, f.cookie, {
+      oferta: delCatalogo.id,
+    });
+    expect(deLaOferta.items.map((p) => p.name)).toEqual(["Jabón"]);
+    expect(await publico.listaDeOfertas(slug, f.cookie)).toEqual([
+      { id: delCatalogo.id, name: "Jabón -10%" },
+    ]);
+    // Con ofertas vigentes, "todas las ofertas" ya lleva a algún lado.
+    expect(
+      (await publico.portada(slug, f.cookie)).banners[3]?.destino,
+    ).toMatchObject({ tipo: "ALL_OFFERS", valor: null });
+
+    // Orden: completo funciona; incompleto se rechaza.
+    const ordenados = await banners.ordenar(f.user.id, f.org.id, [
+      deOfertas.id,
+      deProducto.id,
+      deBusqueda.id,
+      deLab.id,
+    ]);
+    expect(ordenados.map((b) => b.id)).toEqual([
+      deOfertas.id,
+      deProducto.id,
+      deBusqueda.id,
+      deLab.id,
+    ]);
+    await expect(
+      banners.ordenar(f.user.id, f.org.id, [deLab.id]),
+    ).rejects.toThrow("cambiaron");
+
+    // Ordenar cambió la versión: editar con la vieja da 409.
+    await expect(
+      banners.cambiar(f.user.id, f.org.id, deLab.id, {
+        title: "Otro nombre",
+        expectedUpdatedAt: deLab.updatedAt,
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    const actual = ordenados.find((b) => b.id === deLab.id)!;
+    const sinDestino = await banners.cambiar(f.user.id, f.org.id, deLab.id, {
+      title: "Otro nombre",
+      linkType: null,
+      linkValue: null,
+      expectedUpdatedAt: actual.updatedAt,
+    });
+    expect(sinDestino).toMatchObject({
+      title: "Otro nombre",
+      linkType: null,
+      linkValue: null,
+      position: 3,
+    });
+
+    // Borrar: los siguientes suben un lugar.
+    await banners.borrar(f.user.id, f.org.id, deOfertas.id);
+    const quedan = await banners.listar(f.user.id, f.org.id);
+    expect(quedan.map((b) => [b.id, b.position])).toEqual([
+      [deProducto.id, 0],
+      [deBusqueda.id, 1],
+      [deLab.id, 2],
+    ]);
+    expect(quedan[0]?.image).toMatch(/^data:image\/jpeg;base64,/);
+
+    const auditorias = await db.auditLog.groupBy({
+      by: ["action"],
+      where: { organizationId: f.org.id, entityType: "CatalogBanner" },
+      _count: { _all: true },
+    });
+    expect(
+      Object.fromEntries(auditorias.map((a) => [a.action, a._count._all])),
+    ).toEqual({
+      CATALOG_BANNER_CREATED: 4,
+      CATALOG_BANNERS_REORDERED: 1,
+      CATALOG_BANNER_UPDATED: 1,
+      CATALOG_BANNER_DELETED: 1,
+    });
+  });
+  it("Mi cuenta: el cliente ve su saldo, lo que debe y sus pagos (SISTEMA-124)", async () => {
+    const f = await farmacia(`cuenta-${randomUUID().slice(0, 8)}`);
+    const slug = (await gestion.configuracion(f.user.id, f.org.id)).slug;
+    // Una venta a cuenta de 2 aguas ($ 20) que vence el 10/11 y un pago de $ 5.
+    const venta = await db.sale.create({
+      data: {
+        organizationId: f.org.id,
+        branchId: f.branch.id,
+        customerId: f.cliente.id,
+        status: "COMPLETED",
+        totalMinor: 2000n,
+        completedAt: new Date("2026-11-01T13:00:00Z"),
+        accountDueDate: new Date("2026-11-10"),
+        items: {
+          create: {
+            productId: f.conStock.id,
+            quantity: 2,
+            unitPriceMinor: 1000n,
+          },
+        },
+        payments: { create: { method: "ACCOUNT", amountMinor: 2000n } },
+      },
+      include: { items: true },
+    });
+    await db.customerAccountMovement.create({
+      data: {
+        organizationId: f.org.id,
+        branchId: f.branch.id,
+        customerId: f.cliente.id,
+        saleId: venta.id,
+        type: "DEBIT",
+        amountMinor: 2000n,
+        createdAt: new Date("2026-11-01T13:00:00Z"),
+      },
+    });
+    const pago = await db.customerAccountMovement.create({
+      data: {
+        organizationId: f.org.id,
+        branchId: f.branch.id,
+        customerId: f.cliente.id,
+        type: "CREDIT",
+        amountMinor: 500n,
+        paymentMethod: "CASH",
+        note: "Nota interna de la farmacia",
+        createdAt: new Date("2026-11-05T13:00:00Z"),
+        allocations: [{ saleItemId: venta.items[0]!.id, amountMinor: 500 }],
+      },
+    });
+
+    // Sin sesión no hay cuenta.
+    await expect(publico.miCuenta(slug, undefined)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    // Con movimientos tiene cuenta corriente: la portada lo dice.
+    expect((await publico.portada(slug, f.cookie)).user?.cuentaCorriente).toBe(
+      true,
+    );
+    const cuenta = await publico.miCuenta(slug, f.cookie);
+    expect(cuenta).toMatchObject({
+      saldoMinor: "1500",
+      porPagarMinor: "1500",
+      vencidoMinor: "1500",
+      comprobantesVencidos: 1,
+    });
+    expect(cuenta.pendientes).toEqual([
+      expect.objectContaining({
+        saleId: venta.id,
+        vence: "2026-11-10",
+        estado: "VENCIDO",
+        totalMinor: "2000",
+        pagadoMinor: "500",
+        saldoMinor: "1500",
+      }),
+    ]);
+    expect(cuenta.pagos).toEqual([
+      expect.objectContaining({
+        id: pago.id,
+        recibo: null,
+        importeMinor: "500",
+        medios: [{ medio: "Efectivo", importeMinor: "500" }],
+      }),
+    ]);
+    expect(cuenta.movimientos.map((m) => m.concepto)).toEqual([
+      "Pago",
+      "Compra",
+    ]);
+    // Nunca las notas internas de la farmacia.
+    expect(JSON.stringify(cuenta)).not.toContain("Nota interna");
+
+    // El recibo del pago, con los datos del cliente.
+    const recibo = await publico.miRecibo(slug, f.cookie, pago.id);
+    expect(recibo.recibo).toMatchObject({
+      numero: "Recibo s/n",
+      importeMinor: "500",
+      saldoDespuesMinor: "1500",
+    });
+    expect(recibo.cliente.nombre).toBe("Geriátrico Sol");
+
+    // La venta no se facturó en ARCA: no hay comprobante para ver.
+    await expect(
+      publico.miComprobante(slug, f.cookie, venta.id),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    // Un cliente sin cuenta corriente no tiene "Mi cuenta", y lo de otro
+    // cliente no se ve.
+    const otra = await farmacia(`cuenta-otra-${randomUUID().slice(0, 8)}`);
+    const otroSlug = (await gestion.configuracion(otra.user.id, otra.org.id))
+      .slug;
+    expect(
+      (await publico.portada(otroSlug, otra.cookie)).user?.cuentaCorriente,
+    ).toBe(false);
+    await expect(
+      publico.miCuenta(otroSlug, otra.cookie),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      publico.miRecibo(otroSlug, otra.cookie, pago.id),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    // Con la cuenta habilitada, aunque no deba nada, la ve en cero.
+    await db.customer.update({
+      where: { id: otra.cliente.id },
+      data: { creditEnabled: true },
+    });
+    expect((await publico.miCuenta(otroSlug, otra.cookie)).saldoMinor).toBe(
+      "0",
+    );
+  });
+  it("no acepta un pedido por debajo del mínimo (SISTEMA-124)", async () => {
+    const f = await farmacia(`minimo-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    const guardada = await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      priceListId: null,
+      minimumOrderMinor: "2000",
+    });
+    expect(guardada.minimumOrderMinor).toBe("2000");
+    expect(
+      (await publico.portada(config.slug, f.cookie)).minimumOrderMinor,
+    ).toBe("2000");
+    const pedido = (quantity: number) => ({
+      requestId: randomUUID(),
+      items: [{ productId: f.conStock.id, quantity }],
+      delivery: "PICKUP" as const,
+    });
+    // El cliente compra a la lista mayorista ($ 8): 2 × $ 8 = $ 16, faltan $ 4.
+    await expect(
+      publico.crearPedido(config.slug, f.cookie, pedido(2)),
+    ).rejects.toThrow("El pedido mínimo es de $20: te faltan $4.");
+    expect(
+      (await publico.crearPedido(config.slug, f.cookie, pedido(3))).totalMinor,
+    ).toBe("2400");
+    // Sin el campo no cambia; vacío, sin mínimo.
+    expect(
+      (
+        await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+          ...config,
+          priceListId: null,
+          minimumOrderMinor: undefined,
+        })
+      ).minimumOrderMinor,
+    ).toBe("2000");
+    const sinMinimo = await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      priceListId: null,
+      minimumOrderMinor: "",
+    });
+    expect(sinMinimo.minimumOrderMinor).toBeNull();
+    expect(
+      (await publico.crearPedido(config.slug, f.cookie, pedido(1))).totalMinor,
+    ).toBe("800");
   });
 });

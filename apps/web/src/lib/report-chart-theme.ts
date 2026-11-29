@@ -1,3 +1,11 @@
+import {
+  enGama,
+  hexAOklch,
+  oklchAHex,
+  teñirDeMarca,
+  type Paleta,
+} from "@gestion/tema";
+
 import type { Tema } from "./tema";
 
 /**
@@ -144,4 +152,72 @@ export function adaptarOpcionAlTema<T>(opcion: T, tema: Tema): T {
     return valor;
   };
   return adaptar(opcion) as T;
+}
+
+/**
+ * Colores del gráfico con la paleta de la farmacia (SISTEMA-124): los tonos de
+ * marca (`reportPalette`) toman el tono del principal y conservan su
+ * luminosidad; los de categorías pasan a ser los "Gráfico 1 a 5" de la paleta.
+ * En modo oscuro se aclaran para que se vean sobre el fondo oscuro.
+ */
+export function coloresConPaleta(
+  paleta: Paleta,
+  tema: Tema,
+): Record<string, string> {
+  const principal = hexAOklch(paleta.principal);
+  const paraTema = (hex: string) => {
+    if (tema === "claro") return hex;
+    const c = hexAOklch(hex);
+    return oklchAHex(enGama({ ...c, l: Math.max(c.l, 0.72) }));
+  };
+  const mapa: Record<string, string> = {};
+  for (const hex of reportPalette.slice(0, -1)) {
+    const c = hexAOklch(hex);
+    mapa[hex] = paraTema(
+      // Igual que el resto del sistema: el tono más fuerte es el principal.
+      oklchAHex(teñirDeMarca(c, principal, false)),
+    );
+  }
+  const graficos = [
+    paleta.grafico1,
+    paleta.grafico2,
+    paleta.grafico3,
+    paleta.grafico4,
+    paleta.grafico5,
+  ];
+  reportCategorical
+    .slice(0, graficos.length)
+    .forEach((hex, i) => (mapa[hex] = paraTema(graficos[i]!)));
+  return mapa;
+}
+
+/** La opción del gráfico con los colores de la paleta (antes de pasarla al tema). */
+export function opcionConPaleta<T>(opcion: T, paleta: Paleta, tema: Tema): T {
+  const mapa = coloresConPaleta(paleta, tema);
+  const cambiar = (valor: unknown): unknown => {
+    if (typeof valor === "string") return mapa[valor.toLowerCase()] ?? valor;
+    if (Array.isArray(valor)) return valor.map(cambiar);
+    if (
+      valor !== null &&
+      typeof valor === "object" &&
+      Object.getPrototypeOf(valor) === Object.prototype
+    )
+      return Object.fromEntries(
+        Object.entries(valor).map(([clave, dato]) => [clave, cambiar(dato)]),
+      );
+    return valor;
+  };
+  const cambiada = cambiar(opcion) as T;
+  // Sin colores propios, las series usan la paleta del tema: va la de la farmacia.
+  if (
+    cambiada &&
+    typeof cambiada === "object" &&
+    !Array.isArray(cambiada) &&
+    !("color" in cambiada)
+  )
+    return {
+      ...cambiada,
+      color: reportPalette.map((hex) => mapa[hex] ?? hex),
+    } as T;
+  return cambiada;
 }

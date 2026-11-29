@@ -2,6 +2,7 @@ import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import * as cookieParser from "cookie-parser";
+import { json, type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
 
 import { AppModule } from "./app.module";
@@ -13,6 +14,14 @@ import { ApiExceptionFilter } from "./common/http/api-exception.filter";
 import { requestIdMiddleware } from "./common/http/request-id.middleware";
 import { errorDeValidacion } from "./common/http/mensajes-validacion";
 import { EnvironmentService } from "./config/environment.service";
+
+const UUID_RUTA =
+  "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** Alta y edición de banners: las únicas rutas con cuerpo de 600 KB. */
+const RUTA_BANNERS = new RegExp(
+  `^/api/v1/organizations/${UUID_RUTA}/catalogo-online/banners(/${UUID_RUTA})?$`,
+  "i",
+);
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -35,6 +44,17 @@ async function bootstrap(): Promise<void> {
       credentials: true,
       exposedHeaders: ["Date"],
     }),
+  );
+  // Banners del catálogo (SISTEMA-124): la imagen llega en el JSON (hasta
+  // 300 KB en base64). Sólo esas rutas aceptan 600 KB; el resto sigue con los
+  // 100 KB de siempre. Va antes del lector de Nest, que saltea un cuerpo ya leído.
+  const cuerpoGrande = json({ limit: "600kb" });
+  app.use(
+    (request: Request, response: Response, siguiente: NextFunction): void => {
+      if (RUTA_BANNERS.test(request.path))
+        cuerpoGrande(request, response, siguiente);
+      else siguiente();
+    },
   );
   app.use(cookieParser());
   app.use(requestIdMiddleware);

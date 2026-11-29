@@ -13,7 +13,7 @@ export function PildoraOferta({
 }) {
   return (
     <span
-      className={`inline-flex max-w-full items-center gap-1 rounded-2xl text-left leading-tight bg-rose-100 font-bold text-rose-700 shadow-sm ring-1 ring-rose-200 ${
+      className={`inline-flex max-w-full items-center gap-1 rounded-2xl text-left leading-tight bg-oferta-100 font-bold text-oferta-700 shadow-sm ring-1 ring-oferta-200 ${
         chica ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"
       }`}
     >
@@ -46,7 +46,7 @@ export function PrecioConOferta({
         >
           {pesos(priceMinor)}
         </p>
-        <p className={`${tamano} font-bold tabular-nums text-rose-700`}>
+        <p className={`${tamano} font-bold tabular-nums text-oferta-700`}>
           {pesos(oferta.precioOfertaMinor)}
         </p>
       </div>
@@ -58,7 +58,7 @@ export function PrecioConOferta({
       </p>
       {oferta?.porCantidad ? (
         <p
-          className={`font-semibold text-rose-700 ${grande ? "text-sm" : "text-xs"}`}
+          className={`font-semibold text-oferta-700 ${grande ? "text-sm" : "text-xs"}`}
         >
           Llevando {oferta.porCantidad.cantidad}:{" "}
           {pesos(oferta.porCantidad.precioUnitarioMinor)} c/u

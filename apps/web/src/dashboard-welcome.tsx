@@ -66,6 +66,7 @@ export function DashboardWelcome({ branchName }: { branchName: string }) {
           </p>
         </div>
       </div>
+      {/* Colores de la familia de marca (SISTEMA-124): toman la paleta de la farmacia. */}
       <svg
         viewBox="0 0 330 120"
         className="pointer-events-none absolute bottom-0 right-4 hidden h-28 w-80 opacity-80 lg:block"
@@ -73,30 +74,33 @@ export function DashboardWelcome({ branchName }: { branchName: string }) {
       >
         <defs>
           <linearGradient id="home-cross" x1="0" y1="0" x2="1" y2="1">
-            <stop stopColor="#a7f3d0" />
-            <stop offset=".5" stopColor="#10b99a" />
-            <stop offset="1" stopColor="#047c70" />
+            <stop style={{ stopColor: "var(--color-teal-200)" }} />
+            <stop offset=".5" style={{ stopColor: "var(--color-teal-500)" }} />
+            <stop offset="1" style={{ stopColor: "var(--color-teal-700)" }} />
           </linearGradient>
         </defs>
-        <path d="M0 120 65 64 110 89 180 20 240 120Z" fill="#d6f5ec" />
+        <path
+          d="M0 120 65 64 110 89 180 20 240 120Z"
+          style={{ fill: "var(--color-teal-50)" }}
+        />
         <path
           d="M60 120 142 55 202 81 259 27 330 120Z"
-          fill="#b9efdf"
+          style={{ fill: "var(--color-teal-100)" }}
           opacity=".6"
         />
         <path
           d="M125 112C99 79 98 48 90 32M239 115C263 88 280 61 286 32"
           fill="none"
-          stroke="#74cdb5"
+          style={{ stroke: "var(--color-teal-300)" }}
           strokeWidth="2"
         />
         <path
           d="M108 82Q68 77 74 55Q98 55 108 82M98 57Q72 40 86 21Q108 37 98 57M256 89Q267 56 291 60Q286 86 256 89M276 58Q271 29 293 18Q301 42 276 58"
-          fill="#9ae3c9"
+          style={{ fill: "var(--color-teal-200)" }}
         />
         <path
           d="M164 28h27q7 0 7 7v19h19q7 0 7 7v26q0 7-7 7h-19v19h-41V94h-19q-7 0-7-7V61q0-7 7-7h19V35q0-7 7-7Z"
-          fill="#087f70"
+          style={{ fill: "var(--color-teal-700)" }}
           opacity=".2"
           transform="translate(5 4)"
         />
@@ -105,7 +109,13 @@ export function DashboardWelcome({ branchName }: { branchName: string }) {
           fill="url(#home-cross)"
         />
         <g transform="translate(226 69) rotate(32)">
-          <rect width="22" height="64" rx="11" fill="white" stroke="#b3e4d8" />
+          <rect
+            width="22"
+            height="64"
+            rx="11"
+            fill="white"
+            style={{ stroke: "var(--color-teal-200)" }}
+          />
           <path d="M0 32V11a11 11 0 0 1 22 0v21Z" fill="url(#home-cross)" />
           <path
             d="M5 12v15"

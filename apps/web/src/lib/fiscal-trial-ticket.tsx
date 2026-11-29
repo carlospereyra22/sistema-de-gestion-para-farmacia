@@ -69,7 +69,13 @@ export function trialTicketData(trial: FiscalTrial): {
   };
   const document = trial.saleSnapshot?.recipient.docNumber;
   const fiscal: ThermalFiscalDetails = {
-    letter: [11, 13].includes(trial.voucherType) ? "C" : "B",
+    // La letra sale del tipo de comprobante (SISTEMA-124): una factura A salía "B".
+    letter: [1, 3].includes(trial.voucherType)
+      ? "A"
+      : [11, 13].includes(trial.voucherType)
+        ? "C"
+        : "B",
+    voucherType: trial.voucherType,
     number: `${String(trial.point).padStart(5, "0")}-${String(trial.number).padStart(8, "0")}`,
     date: date(trial.date),
     legalName: trial.issuer.legalName,

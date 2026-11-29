@@ -46,7 +46,7 @@ export function CatalogoPublicoIngresar({
         onSubmit={(event) => void enviar(event)}
         className="flex w-full max-w-sm flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
       >
-        <span className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-teal-800 text-white">
+        <span className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white">
           <Store size={24} aria-hidden />
         </span>
         <div>
