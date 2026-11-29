@@ -98,7 +98,7 @@ export function AlfaBetaMedicineCard({
         className={
           compact
             ? "group bg-white open:bg-slate-50/40"
-            : "group rounded-xl border border-slate-200 bg-white open:border-emerald-300"
+            : "group rounded-xl border border-slate-200 bg-white open:border-teal-300"
         }
       >
         <summary
@@ -111,10 +111,10 @@ export function AlfaBetaMedicineCard({
           onFocus={() => {
             if (!error) void load();
           }}
-          className={`${showPresentations && detail ? "hidden" : "flex"} cursor-pointer list-none items-center gap-3 focus-visible:outline-2 focus-visible:outline-emerald-700 ${compact ? `transition hover:bg-slate-50 ${onSelect ? "px-3 py-2.5" : "p-4"}` : "rounded-xl p-4"}`}
+          className={`${showPresentations && detail ? "hidden" : "flex"} cursor-pointer list-none items-center gap-3 focus-visible:outline-2 focus-visible:outline-teal-700 ${compact ? `transition hover:bg-slate-50 ${onSelect ? "px-3 py-2.5" : "p-4"}` : "rounded-xl p-4"}`}
         >
           {!compact && (
-            <span className="rounded-xl bg-emerald-50 p-3 text-emerald-700">
+            <span className="rounded-xl bg-teal-50 p-3 text-teal-700">
               <Pill size={22} aria-hidden="true" />
             </span>
           )}
@@ -175,7 +175,7 @@ export function AlfaBetaMedicineCard({
               <button
                 type="button"
                 onClick={() => void load()}
-                className="mt-2 text-sm font-semibold text-emerald-700 underline"
+                className="mt-2 text-sm font-semibold text-teal-700 underline"
               >
                 Reintentar
               </button>
@@ -269,8 +269,8 @@ export function AlfaBetaMedicineCard({
                     <p
                       className={
                         compact
-                          ? "text-lg font-semibold tabular-nums text-emerald-800"
-                          : "mt-1 text-xl font-semibold text-emerald-800"
+                          ? "text-lg font-semibold tabular-nums text-teal-800"
+                          : "mt-1 text-xl font-semibold text-teal-800"
                       }
                     >
                       {referenceMoney(presentation.priceMinor)}
@@ -284,7 +284,7 @@ export function AlfaBetaMedicineCard({
                     <button
                       type="button"
                       disabled={presentation.priceMinor === null}
-                      className="mt-3 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                      className="mt-3 rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
                       onClick={() =>
                         onSelect({
                           source: "alfabeta",

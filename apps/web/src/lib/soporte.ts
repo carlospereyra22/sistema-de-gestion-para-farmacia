@@ -1,3 +1,4 @@
+import { leerPaleta } from "@gestion/tema";
 import type { CurrentUserProfile } from "./api";
 
 /** Lo que la app necesita del perfil para mostrarse como ese usuario. */
@@ -14,6 +15,8 @@ export function datosDelPerfil(profile: CurrentUserProfile) {
       membership?.roles?.flatMap(({ role }) =>
         role.permissions.map(({ permission }) => permission.code),
       ) ?? [],
+    // Los colores de la farmacia (SISTEMA-125): el soporte la ve como ella.
+    paleta: leerPaleta(membership?.organization?.paleta),
   };
 }
 

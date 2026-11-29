@@ -1222,7 +1222,7 @@ export function WorkspaceShell({
       ? view === "Organización"
       : view === "Administración" && administrationTab === tab;
   const administrationButtonClass = (tab: "users" | "roles" | "branches") =>
-    `flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${administrationActive(tab) ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_rgb(8_127_112_/_7%)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`;
+    `flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${administrationActive(tab) ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`;
   // Ícono del título de arriba: el mismo que la sección activa del menú.
   const imagenTitulo =
     view === "Administración"
@@ -1513,7 +1513,7 @@ export function WorkspaceShell({
                     aria-current={active ? "page" : undefined}
                     // Con ícono propio (28 px, 4 px más ancho) el espacio al texto baja
                     // de 12 a 8 px: el nombre queda donde estaba.
-                    className={`flex min-h-11 w-full items-center ${color || imagen ? "gap-2" : "gap-3"} rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${active ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_rgb(8_127_112_/_7%)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`}
+                    className={`flex min-h-11 w-full items-center ${color || imagen ? "gap-2" : "gap-3"} rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${active ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`}
                   >
                     <span
                       // Íconos propios en 25 px con margen negativo arriba y
@@ -9592,27 +9592,24 @@ function Transfers({
             El código coincide con varios productos. Elegí el correcto.
           </p>
         ) : null}
-        <div className="mt-4">
-          <label className="text-xs font-semibold text-slate-600">
-            Nombre del producto
-          </label>
-          <SearchableSaleSelect
-            label="Nombre del producto"
-            value={productId}
-            onChange={(value) => {
-              setProductId(value);
-              if (!barcodeMatches.some((product) => product.id === value))
-                setBarcode("");
-              setLotId(singleAvailableTransferLotId(availableLots, value));
-            }}
-            placeholder="Buscar producto…"
-            floatingOptions
-            options={(barcodeMatches.length > 1
-              ? barcodeMatches
-              : availableProducts
-            ).map((product) => ({ value: product.id, label: product.name }))}
-          />
-        </div>
+        {/* Igual que Recibir de Inventario: nombre completo y, abajo,
+            laboratorio · presentación · unidad (SISTEMA-125). */}
+        <InventorySearchSelect
+          label="Nombre del producto"
+          labelClassName="block text-xs font-semibold text-slate-600"
+          value={productId}
+          onChange={(value) => {
+            setProductId(value);
+            if (!barcodeMatches.some((product) => product.id === value))
+              setBarcode("");
+            setLotId(singleAvailableTransferLotId(availableLots, value));
+          }}
+          placeholder="Nombre, laboratorio o código…"
+          options={(barcodeMatches.length > 1
+            ? barcodeMatches
+            : availableProducts
+          ).map(inventoryProductOption)}
+        />
         <div className="mt-4">
           <label className="text-xs font-semibold text-slate-600">
             Lote de origen

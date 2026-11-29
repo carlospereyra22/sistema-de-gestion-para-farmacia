@@ -9,6 +9,7 @@ import {
 } from "./lib/preventa-api";
 import { EFECTOS, bpsATexto, mensajeDe, porcentajeABps } from "./lib/preventa";
 import { ProductFilterSelect } from "./product-filter-select";
+import { StatusToast } from "./status-toast";
 import {
   Aviso,
   Interruptor,
@@ -204,7 +205,14 @@ export function PreventaConfiguracion({
           </label>
         </Tarjeta>
         {error ? <Aviso tipo="error">{error}</Aviso> : null}
-        {aviso ? <Aviso tipo="bien">{aviso}</Aviso> : null}
+        {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
+        {aviso && (
+          <StatusToast
+            key={aviso}
+            message={aviso}
+            onClose={() => setAviso("")}
+          />
+        )}
         <button
           type="button"
           className={`${botonPrimario} justify-self-end`}

@@ -1,10 +1,11 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { Building2, Copy, ExternalLink, Save, Tags } from "lucide-react";
+import { Building2, Copy, ExternalLink, Save, Tags, Truck } from "lucide-react";
 
 import { getPriceLists, type PriceList } from "./lib/api";
 import {
   getConfiguracionCatalogo,
   guardarConfiguracionCatalogo,
+  type AlcanceMinimo,
   type ConfiguracionCatalogo,
 } from "./lib/catalogo-online-api";
 import {
@@ -13,8 +14,10 @@ import {
   sitioDelCatalogo,
 } from "./lib/catalogo-online";
 import { pesosAMinor } from "./lib/oferta-formulario";
+import { CatalogoLogo } from "./catalogo-logo";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
+import { StatusToast } from "./status-toast";
 
 const campo =
   "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm";
@@ -138,6 +141,7 @@ export function CatalogoConfiguracion({
           deliveryEnabled: datos.deliveryEnabled,
           deductStockOnDelivery: datos.deductStockOnDelivery,
           minimumOrderMinor: minimoMinor ? String(minimoMinor) : null,
+          minimumOrderScope: datos.minimumOrderScope,
         },
       );
       setDatos(guardada);
@@ -200,6 +204,13 @@ export function CatalogoConfiguracion({
         </div>
       </section>
 
+      <CatalogoLogo
+        token={token}
+        organizationId={organizationId}
+        onError={onError}
+        onGuardado={setAviso}
+      />
+
       <section className="grid gap-x-8 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
         <div>
           <Interruptor
@@ -235,8 +246,8 @@ export function CatalogoConfiguracion({
             onChange={(v) => cambiar("pickupEnabled", v)}
           />
           <Interruptor
-            label="Envío a la farmacia"
-            hint="La droguería le lleva el pedido a la farmacia. Apagado, en el catálogo sólo se ofrece el retiro."
+            label="Envío a domicilio"
+            hint="La farmacia le lleva el pedido al cliente. Apagado, en el catálogo sólo se ofrece el retiro."
             checked={datos.deliveryEnabled}
             onChange={(v) => cambiar("deliveryEnabled", v)}
           />
@@ -250,7 +261,7 @@ export function CatalogoConfiguracion({
               El cliente ve una barra que se llena hasta el mínimo. */}
           <Interruptor
             label="Pedido mínimo"
-            hint="El cliente no puede confirmar un pedido por debajo de este total (con las ofertas descontadas). Mientras carga el carrito ve cuánto le falta."
+            hint="El cliente no puede confirmar un pedido por debajo de este total (con las ofertas descontadas). Puede valer para todos los pedidos o sólo para el envío a domicilio. Mientras carga el carrito ve cuánto le falta."
             checked={conMinimo}
             onChange={(v) => {
               setAviso("");
@@ -258,7 +269,7 @@ export function CatalogoConfiguracion({
             }}
           />
           {conMinimo ? (
-            <div className="pb-3">
+            <div className="grid gap-3 pb-3 sm:grid-cols-2">
               <MoneyInput
                 label="Monto mínimo"
                 ariaLabel="Monto del pedido mínimo"
@@ -269,6 +280,32 @@ export function CatalogoConfiguracion({
                   setMinimo(valor);
                 }}
               />
+              {/* SISTEMA-125: el mínimo puede valer sólo para el envío. */}
+              <div className="text-sm">
+                <p className="font-medium text-slate-700">Aplica a</p>
+                <div className="mt-1">
+                  <ProductFilterSelect
+                    compact
+                    label="A qué pedidos aplica el mínimo"
+                    value={datos.minimumOrderScope}
+                    icon={<Truck size={16} aria-hidden />}
+                    options={[
+                      { value: "ALL", label: "Todos los pedidos" },
+                      { value: "DELIVERY", label: "Sólo envío a domicilio" },
+                    ]}
+                    onChange={(valor) =>
+                      cambiar("minimumOrderScope", valor as AlcanceMinimo)
+                    }
+                  />
+                </div>
+                {datos.minimumOrderScope === "DELIVERY" &&
+                !datos.deliveryEnabled ? (
+                  <p className="mt-1 text-xs text-amber-700">
+                    El envío a domicilio está apagado: el mínimo no se va a
+                    pedir.
+                  </p>
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>
@@ -341,10 +378,13 @@ export function CatalogoConfiguracion({
       </p>
 
       <div className="flex items-center justify-end gap-3">
+        {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
         {aviso ? (
-          <p role="status" className="text-sm text-emerald-700">
-            {aviso}
-          </p>
+          <StatusToast
+            key={aviso}
+            message={aviso}
+            onClose={() => setAviso("")}
+          />
         ) : null}
         <button
           type="submit"

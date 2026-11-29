@@ -14,8 +14,11 @@ export function InventorySearchSelect({
   inputRef,
   placeholder = "Nombre, laboratorio o código…",
   disabled = false,
+  labelClassName = "block text-sm",
 }: {
   label: string;
+  /** Para igualar las etiquetas del formulario donde se usa. */
+  labelClassName?: string;
   value: string;
   options: InventoryOption[];
   onChange: (value: string) => void;
@@ -83,7 +86,7 @@ export function InventorySearchSelect({
         }
       }}
     >
-      <label htmlFor={id} className="block text-sm">
+      <label htmlFor={id} className={labelClassName}>
         {label}
       </label>
       <div className="relative mt-1">

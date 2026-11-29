@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import { aplicarPaleta } from "@gestion/tema";
 import { getCurrentUser } from "./lib/api";
+import { fijarPaletaActiva } from "./lib/paleta-activa";
 import type { SesionSoporte } from "./lib/platform-api";
 import { datosDelPerfil, msHastaVencer } from "./lib/soporte";
 import { ProductImageSession } from "./product-image-session";
@@ -35,6 +37,18 @@ export function SoporteSesion({
       activo = false;
     };
   }, [sesion.accessToken]);
+
+  // La farmacia se ve con sus colores; al volver al panel, los de siempre
+  // (SISTEMA-125: antes el soporte la veía siempre en verde).
+  const paleta = datos?.paleta ?? null;
+  useEffect(() => {
+    fijarPaletaActiva(paleta);
+    aplicarPaleta(document, paleta);
+    return () => {
+      fijarPaletaActiva(null);
+      aplicarPaleta(document, null);
+    };
+  }, [paleta]);
 
   // Al vencer, de vuelta al panel.
   useEffect(() => {

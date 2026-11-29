@@ -362,7 +362,8 @@ export function AccountCustomerProfile({
       value: money(Math.abs(balance)),
       note: balance > 0 ? "Deuda actual del cliente" : "Sin deuda pendiente",
       icon: Wallet,
-      color: balance > 0 ? "#be4563" : "#0f766e",
+      // Variables (no hex): sin deuda va con la marca y toma la paleta.
+      color: balance > 0 ? "var(--color-rosa-564)" : "var(--color-marca-511)",
     },
     {
       label: "Crédito disponible",

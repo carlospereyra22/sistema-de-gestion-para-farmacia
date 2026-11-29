@@ -35,7 +35,7 @@ export function PlatformPageHeader({
       <div className="flex min-w-0 items-start gap-3.5">
         <span
           aria-hidden="true"
-          className="grid size-11 shrink-0 place-items-center rounded-xl border border-marca-908 bg-white text-marca-535 shadow-[0_3px_10px_rgb(8_127_112_/_8%)]"
+          className="grid size-11 shrink-0 place-items-center rounded-xl border border-marca-908 bg-white text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_8%,transparent)]"
         >
           {icon}
         </span>

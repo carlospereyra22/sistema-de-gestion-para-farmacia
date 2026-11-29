@@ -51,7 +51,11 @@ export function CarritoLateral({
   const subtotal = total !== null ? (BigInt(total) + ahorro).toString() : null;
   const deRenglon = (productId: string) =>
     cotizacion?.items.find((item) => item.productId === productId);
+  // Si el mínimo es sólo para el envío, todavía no se sabe cómo lo recibe:
+  // se informa pero no se frena (SISTEMA-125).
+  const soloEnvio = portada.minimumOrderScope === "DELIVERY";
   const faltaMinimo =
+    !soloEnvio &&
     avanceAlMinimo(total, portada.minimumOrderMinor)?.alcanzado === false;
 
   return (
@@ -257,6 +261,7 @@ export function CarritoLateral({
             <BarraMinimo
               totalMinor={total}
               minimoMinor={portada.minimumOrderMinor}
+              soloEnvio={soloEnvio}
             />
             <dl className="flex flex-col gap-1.5 text-sm">
               <div className="flex justify-between text-slate-600">

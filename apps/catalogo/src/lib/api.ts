@@ -64,6 +64,8 @@ export type PortadaCatalogo = {
   name: string;
   organizationName: string;
   hasLogo: boolean;
+  /** Cambia al reemplazar el logo: evita ver el anterior guardado (SISTEMA-125). */
+  logoVersion?: string | null;
   requireLogin: boolean;
   showPrices: boolean;
   pickupEnabled: boolean;
@@ -89,6 +91,8 @@ export type PortadaCatalogo = {
   announcementSpacing?: string;
   /** Pedido mínimo en centavos, sobre el total a pagar. Null: sin mínimo. */
   minimumOrderMinor?: string | null;
+  /** A qué pedidos aplica el mínimo (SISTEMA-125): todos o sólo envío a domicilio. */
+  minimumOrderScope?: "ALL" | "DELIVERY";
   /** Banners del carrusel, en orden (SISTEMA-124). */
   banners?: BannerCatalogo[];
 };
@@ -101,10 +105,12 @@ export type DestinoBanner = {
     | "SEARCH"
     /** El apartado Ofertas completo: sin valor. */
     | "ALL_OFFERS"
-    /** Un producto solo: abre su ficha. */
+    /** Uno o varios productos; uno solo abre su ficha. */
     | "PRODUCT";
-  /** Null sólo en ALL_OFFERS. */
+  /** Texto de la búsqueda o el primer id; null en ALL_OFFERS. */
   valor: string | null;
+  /** Todos los ids del destino (SISTEMA-125). */
+  valores?: string[];
   /** Nombre del destino: "Bayer", "Solares", lo que se busca. */
   etiqueta: string;
 };
@@ -212,7 +218,9 @@ export const imagenDeProducto = (
     slug,
     `/productos/${productId}/imagen${version ? `?v=${encodeURIComponent(version)}` : ""}`,
   );
-export const logoDelCatalogo = (slug: string) => publico(slug, "/logo");
+/** La versión cambia la dirección al reemplazar el logo (SISTEMA-125). */
+export const logoDelCatalogo = (slug: string, version?: string | null) =>
+  publico(slug, version ? `/logo?v=${encodeURIComponent(version)}` : "/logo");
 export const imagenDeBanner = (slug: string, banner: BannerCatalogo) =>
   publico(
     slug,
@@ -249,16 +257,19 @@ export function getProductosCatalogo(
     soloOfertas?: boolean;
     /** Sólo lo que tiene stock (interruptor "Con stock"). */
     soloConStock?: boolean;
-    /** Sólo de un laboratorio (SISTEMA-124). */
+    /** Sólo de estos laboratorios, separados por coma (SISTEMA-124). */
     laboratorio?: string;
-    /** Sólo los productos de una oferta (SISTEMA-124). */
+    /** Sólo los productos de estas ofertas (SISTEMA-124). */
     oferta?: string;
+    /** Sólo estos productos, separados por coma (banner, SISTEMA-125). */
+    productos?: string;
   },
 ) {
   const params = new URLSearchParams();
   if (filtro.soloOfertas) params.set("ofertas", "1");
   if (filtro.laboratorio) params.set("laboratorio", filtro.laboratorio);
   if (filtro.oferta) params.set("oferta", filtro.oferta);
+  if (filtro.productos) params.set("productos", filtro.productos);
   if (filtro.soloConStock) params.set("stock", "1");
   if (filtro.ids?.length) params.set("ids", filtro.ids.slice(0, 100).join(","));
   if (filtro.q?.trim()) params.set("q", filtro.q.trim());

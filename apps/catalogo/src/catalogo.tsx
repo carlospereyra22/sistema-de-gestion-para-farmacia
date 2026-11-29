@@ -147,10 +147,32 @@ function CatalogoDeFarmacia() {
     if (portada) document.title = portada.name;
   }, [portada]);
 
+  // El ícono de la pestaña es el logo del catálogo (SISTEMA-125): el propio o
+  // el de la farmacia. Sin logo, el ícono de siempre.
+  const iconoDePestana =
+    portada?.hasLogo && slug
+      ? logoDelCatalogo(slug, portada.logoVersion)
+      : "/icons/app-192.png";
+  useEffect(() => {
+    for (const enlace of document.querySelectorAll<HTMLLinkElement>(
+      'link[rel="icon"]',
+    )) {
+      enlace.type = iconoDePestana.endsWith(".png")
+        ? "image/png"
+        : "image/jpeg";
+      enlace.href = iconoDePestana;
+    }
+  }, [iconoDePestana]);
+
   // Los colores de la farmacia (SISTEMA-124) tiñen todo el catálogo.
   const paletaGuardada = portada?.paleta;
   useEffect(() => {
-    aplicarPaleta(document, leerPaleta(paletaGuardada));
+    const paleta = leerPaleta(paletaGuardada);
+    aplicarPaleta(document, paleta);
+    // La barra del navegador del celular, con el principal (SISTEMA-125).
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", paleta?.principal ?? "#0f766e");
   }, [paletaGuardada]);
 
   // Cada página nueva arranca arriba (en el celular se nota mucho).
@@ -401,7 +423,7 @@ function Logo({ portada, slug }: { portada: PortadaCatalogo; slug: string }) {
   if (portada.hasLogo && !roto)
     return (
       <img
-        src={logoDelCatalogo(slug)}
+        src={logoDelCatalogo(slug, portada.logoVersion)}
         alt=""
         onError={() => setRoto(true)}
         className="size-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"

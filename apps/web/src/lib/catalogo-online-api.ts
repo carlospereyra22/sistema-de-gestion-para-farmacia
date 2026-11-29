@@ -31,8 +31,13 @@ export type ConfiguracionCatalogo = {
   announcementSpacing: SeparacionAvisos;
   /** Pedido mínimo en centavos, sobre el total a pagar; null, sin mínimo. */
   minimumOrderMinor: string | null;
+  /** A qué pedidos aplica el mínimo (SISTEMA-125): todos o sólo envío a domicilio. */
+  minimumOrderScope: AlcanceMinimo;
   updatedAt: string | null;
 };
+
+/** ALL: todo pedido; DELIVERY: sólo envío a domicilio (el retiro no tiene mínimo). */
+export type AlcanceMinimo = "ALL" | "DELIVERY";
 
 /**
  * Lo que se manda al guardar la configuración. Los avisos son opcionales:
@@ -45,11 +50,13 @@ export type ConfiguracionParaGuardar = Omit<
   | "announcements"
   | "announcementSpacing"
   | "minimumOrderMinor"
+  | "minimumOrderScope"
 > & {
   announcements?: string[];
   announcementSpacing?: SeparacionAvisos;
   /** Sin el campo, el pedido mínimo no cambia. */
   minimumOrderMinor?: string | null;
+  minimumOrderScope?: AlcanceMinimo;
 };
 
 /** Espacio entre las franjas de aviso de la cinta (SISTEMA-124). */
@@ -63,7 +70,7 @@ export type TipoDestinoBanner =
   | "SEARCH"
   /** El apartado Ofertas completo: sin valor. */
   | "ALL_OFFERS"
-  /** Un producto solo: abre su ficha. */
+  /** Uno o varios productos; uno solo abre su ficha. */
   | "PRODUCT";
 
 export type BannerCatalogo = {
@@ -72,6 +79,8 @@ export type BannerCatalogo = {
   title: string;
   linkType: TipoDestinoBanner | null;
   linkValue: string | null;
+  /** Uno o varios ids del destino (SISTEMA-125). */
+  linkValues: string[];
   version: string;
   updatedAt: string;
   /** Data URL JPEG (sólo al listar). */
@@ -82,6 +91,7 @@ export type DatosBanner = {
   title: string;
   linkType: TipoDestinoBanner | null;
   linkValue: string | null;
+  linkValues: string[];
   /** Data URL JPEG; al cambiar, sólo si se reemplaza. */
   image?: string;
 };
@@ -93,6 +103,8 @@ export type UsuarioPortal = {
   customerId: string;
   customerName: string;
   active: boolean;
+  /** Mínimo propio en centavos; null, el de la farmacia (SISTEMA-125). */
+  minimumOrderMinor: string | null;
   lastLoginAt: string | null;
   createdAt: string;
 };
@@ -179,6 +191,40 @@ export async function guardarConfiguracionCatalogo(
   if (!response.ok)
     throw await error(response, "No se pudo guardar la configuración.");
   return (await response.json()) as ConfiguracionCatalogo;
+}
+
+/** Logo del catálogo (SISTEMA-125): el propio y el de la farmacia, en data URL. */
+export type LogosCatalogo = {
+  propio: string | null;
+  deLaFarmacia: string | null;
+};
+
+export async function getLogoCatalogo(
+  token: string,
+  organizationId: string,
+): Promise<LogosCatalogo> {
+  const response = await apiFetch(gestion(organizationId, "logo"), {
+    headers: conToken(token),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudo ver el logo del catálogo.");
+  return (await response.json()) as LogosCatalogo;
+}
+
+/** Elegir el logo propio; null vuelve al de la farmacia. */
+export async function guardarLogoCatalogo(
+  token: string,
+  organizationId: string,
+  dataUrl: string | null,
+): Promise<LogosCatalogo> {
+  const response = await apiFetch(gestion(organizationId, "logo"), {
+    method: "PUT",
+    headers: conToken(token),
+    body: JSON.stringify({ dataUrl }),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudo guardar el logo del catálogo.");
+  return (await response.json()) as LogosCatalogo;
 }
 
 /** Banners del catálogo con su imagen (SISTEMA-124). */
@@ -282,7 +328,13 @@ export async function cambiarUsuarioPortal(
   token: string,
   organizationId: string,
   userId: string,
-  cambio: { name?: string; active?: boolean; password?: string },
+  cambio: {
+    name?: string;
+    active?: boolean;
+    password?: string;
+    /** Vacío o null: el de la farmacia. */
+    minimumOrderMinor?: string | null;
+  },
 ): Promise<UsuarioPortal> {
   const response = await apiFetch(
     gestion(organizationId, `usuarios/${userId}`),

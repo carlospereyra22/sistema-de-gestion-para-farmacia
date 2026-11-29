@@ -1,4 +1,4 @@
-import type { EstadoPedido } from "./api";
+import type { Entrega, EstadoPedido } from "./api";
 
 /**
  * Lógica de vista del catálogo online (SISTEMA-107). El carrito es sólo una
@@ -218,6 +218,21 @@ export type AvanceMinimo = {
  * Se mide sobre el total a pagar, con las ofertas ya descontadas, igual que
  * la API, que es la que no acepta un pedido menor. Null si no hay mínimo.
  */
+/**
+ * El mínimo que se le pide a este pedido (SISTEMA-125). Si la farmacia lo pide
+ * sólo para el envío a domicilio, el retiro no tiene mínimo; mientras no se
+ * eligió la entrega, todavía no bloquea.
+ */
+export function minimoParaEntrega(
+  minimoMinor: string | null | undefined,
+  alcance: "ALL" | "DELIVERY" | undefined,
+  entrega: Entrega | "" | null,
+): string | null {
+  if (!minimoMinor) return null;
+  if (alcance !== "DELIVERY") return minimoMinor;
+  return entrega === "DELIVERY" ? minimoMinor : null;
+}
+
 export function avanceAlMinimo(
   totalMinor: string | null,
   minimoMinor: string | null | undefined,

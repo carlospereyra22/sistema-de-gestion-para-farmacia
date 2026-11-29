@@ -516,7 +516,7 @@ export function BloqueFiltro({
 export function BarraTotal({ children }: { children: ReactNode }) {
   return (
     <div className="sticky bottom-[calc(var(--preventa-pie,0px)+0.5rem)] z-10 mt-auto pt-2">
-      <div className="flex min-h-14 items-center justify-center gap-3 rounded-2xl bg-emerald-700 px-4 text-white shadow-lg">
+      <div className="flex min-h-14 items-center justify-center gap-3 rounded-2xl bg-teal-700 px-4 text-white shadow-lg">
         {children}
       </div>
     </div>

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  BadgePercent,
+  Check,
   FileUp,
   GalleryHorizontal,
   Image as ImageIcon,
@@ -11,6 +13,7 @@ import {
   Pencil,
   Plus,
   Save,
+  Tag,
   Trash2,
   X,
 } from "lucide-react";
@@ -18,19 +21,25 @@ import {
 import { Boton } from "./boton";
 import { getCatalogOptions, getCatalogProducts } from "./lib/api";
 import {
+  alternarElegido,
   avisosCambiaron,
   avisosLimpios,
+  destinoEnEditor,
+  destinoParaGuardar,
   DESTINOS_BANNER,
   ESPACIO_AVISOS_REM,
   faltaEnBanner,
   LARGO_AVISO,
   MAX_AVISOS,
   MAX_BANNERS,
+  MAX_DESTINOS,
   MEDIDA_BANNER,
   SEPARACIONES_AVISO,
   moverBanner,
   ofertasParaBanner,
   textoDestino,
+  type DestinoEnEditor,
+  type TipoEnEditor,
 } from "./lib/catalogo-banners";
 import {
   borrarBannerCatalogo,
@@ -43,12 +52,13 @@ import {
   type BannerCatalogo,
   type SeparacionAvisos,
   type ConfiguracionCatalogo,
-  type TipoDestinoBanner,
+  type DatosBanner,
 } from "./lib/catalogo-online-api";
 import { getOfertas } from "./lib/ofertas-api";
 import { prepareBannerImage } from "./lib/prepare-banner-image";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
+import { StatusToast } from "./status-toast";
 import { SeccionVentana, VentanaPopup } from "./ventana-popup";
 
 type Opcion = { value: string; label: string };
@@ -56,18 +66,14 @@ type Opciones = Record<
   "OFFER" | "LABORATORY" | "CATEGORY" | "PRODUCT",
   Opcion[]
 >;
-/** Destinos que se eligen de una lista (no búsqueda ni todas las ofertas). */
-type DestinoConLista = keyof Opciones;
-const conLista = (tipo: TipoDestinoBanner | ""): tipo is DestinoConLista =>
-  tipo === "OFFER" ||
-  tipo === "LABORATORY" ||
-  tipo === "CATEGORY" ||
-  tipo === "PRODUCT";
-const NOMBRE_DESTINO: Record<DestinoConLista, string> = {
-  OFFER: "Oferta",
-  LABORATORY: "Laboratorio",
-  CATEGORY: "Categoría",
-  PRODUCT: "Producto",
+/** Destinos que se buscan y suman de a uno (SISTEMA-125). */
+type DestinoConBuscador = "LABORATORY" | "CATEGORY" | "PRODUCT";
+const conBuscador = (tipo: TipoEnEditor): tipo is DestinoConBuscador =>
+  tipo === "LABORATORY" || tipo === "CATEGORY" || tipo === "PRODUCT";
+const NOMBRE_DESTINO: Record<DestinoConBuscador, string> = {
+  LABORATORY: "Laboratorios",
+  CATEGORY: "Categorías",
+  PRODUCT: "Productos",
 };
 
 const campo =
@@ -231,6 +237,7 @@ export function CatalogoVitrina({
       await borrarBannerCatalogo(token, organizationId, id);
       setBanners(await getBannersCatalogo(token, organizationId));
       setBorrando("");
+      setListo("Banner borrado.");
     } catch (cause) {
       falla(cause);
     } finally {
@@ -243,11 +250,9 @@ export function CatalogoVitrina({
     separacion !== config.announcementSpacing;
   const escritos = avisosLimpios(avisos);
   const cambiarAviso = (indice: number, texto: string) => {
-    setListo("");
     setAvisos(avisos.map((a, i) => (i === indice ? texto : a)));
   };
   const quitarAviso = (indice: number) => {
-    setListo("");
     const quedan = avisos.filter((_, i) => i !== indice);
     setAvisos(quedan.length ? quedan : [""]);
   };
@@ -310,10 +315,7 @@ export function CatalogoVitrina({
             variante="suave"
             icono={<Plus size={15} />}
             disabled={ocupado || avisos.length >= MAX_AVISOS}
-            onClick={() => {
-              setListo("");
-              setAvisos([...avisos, ""]);
-            }}
+            onClick={() => setAvisos([...avisos, ""])}
           >
             Agregar aviso
           </Boton>
@@ -326,10 +328,7 @@ export function CatalogoVitrina({
                 value={separacion}
                 icon={<MoveHorizontal size={16} aria-hidden />}
                 options={SEPARACIONES_AVISO}
-                onChange={(valor) => {
-                  setListo("");
-                  setSeparacion(valor as SeparacionAvisos);
-                }}
+                onChange={(valor) => setSeparacion(valor as SeparacionAvisos)}
               />
             </div>
           </div>
@@ -353,11 +352,6 @@ export function CatalogoVitrina({
               </span>
             ))}
           </div>
-        ) : null}
-        {listo ? (
-          <p role="status" className="mt-2 text-sm text-emerald-700">
-            {listo}
-          </p>
         ) : null}
       </section>
 
@@ -434,7 +428,7 @@ export function CatalogoVitrina({
                   </p>
                   <p className="flex items-center gap-1.5 truncate text-xs text-slate-500">
                     <Link2 size={13} aria-hidden className="shrink-0" />
-                    {textoDestino(banner.linkType, banner.linkValue, nombres)}
+                    {textoDestino(banner, nombres)}
                   </p>
                 </div>
                 {borrando === banner.id ? (
@@ -505,9 +499,16 @@ export function CatalogoVitrina({
                 expectedUpdatedAt: editando.updatedAt,
               });
             setBanners(await getBannersCatalogo(token, organizationId));
+            setListo(
+              editando === "nuevo" ? "Banner agregado." : "Banner guardado.",
+            );
             setEditando(undefined);
           }}
         />
+      ) : null}
+      {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
+      {listo ? (
+        <StatusToast key={listo} message={listo} onClose={() => setListo("")} />
       ) : null}
     </div>
   );
@@ -522,20 +523,17 @@ function EditorBanner({
   banner?: BannerCatalogo;
   opciones: Opciones;
   onCerrar: () => void;
-  onGuardar: (datos: {
-    title: string;
-    linkType: TipoDestinoBanner | null;
-    linkValue: string | null;
-    image?: string;
-  }) => Promise<void>;
+  onGuardar: (datos: DatosBanner) => Promise<void>;
 }) {
   const archivo = useRef<HTMLInputElement>(null);
   const [imagen, setImagen] = useState<string>();
   const [title, setTitle] = useState(banner?.title ?? "");
-  const [linkType, setLinkType] = useState<TipoDestinoBanner | "">(
-    banner?.linkType ?? "",
+  // A dónde lleva: uno o varios (SISTEMA-125).
+  const [destino, setDestino] = useState<DestinoEnEditor>(() =>
+    destinoEnEditor(banner),
   );
-  const [linkValue, setLinkValue] = useState(banner?.linkValue ?? "");
+  const cambiarDestino = (cambio: Partial<DestinoEnEditor>) =>
+    setDestino((actual) => ({ ...actual, ...cambio }));
   const [preparando, setPreparando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -543,8 +541,7 @@ function EditorBanner({
   const vistaPrevia = imagen ?? banner?.image;
   const falta = faltaEnBanner({
     title,
-    linkType,
-    linkValue,
+    destino,
     tieneImagen: Boolean(vistaPrevia),
   });
 
@@ -572,9 +569,7 @@ function EditorBanner({
     try {
       await onGuardar({
         title,
-        linkType: linkType || null,
-        linkValue:
-          linkType && linkType !== "ALL_OFFERS" ? linkValue.trim() : null,
+        ...destinoParaGuardar(destino),
         ...(imagen ? { image: imagen } : {}),
       });
     } catch (cause) {
@@ -687,63 +682,81 @@ function EditorBanner({
               <ProductFilterSelect
                 compact
                 label="A dónde lleva"
-                value={linkType}
+                value={destino.tipo}
                 icon={<Link2 size={16} aria-hidden />}
                 options={DESTINOS_BANNER}
-                onChange={(valor) => {
-                  setLinkType(valor as TipoDestinoBanner | "");
-                  setLinkValue("");
-                }}
+                onChange={(valor) =>
+                  setDestino({
+                    tipo: valor as TipoEnEditor,
+                    elegidos: [],
+                    busqueda: "",
+                    todas: false,
+                  })
+                }
               />
             </div>
           </div>
-          {linkType === "SEARCH" ? (
+          {destino.tipo === "SEARCH" ? (
             <label className="text-sm font-medium text-slate-700 md:col-span-2">
               Qué se busca
               <input
                 className={`${campo} mt-1`}
-                value={linkValue}
+                value={destino.busqueda}
                 maxLength={80}
                 placeholder="protector solar"
-                onChange={(event) => setLinkValue(event.target.value)}
+                onChange={(event) =>
+                  cambiarDestino({ busqueda: event.target.value })
+                }
               />
             </label>
-          ) : linkType === "ALL_OFFERS" ? (
-            <p className="text-xs text-slate-500 md:col-span-2">
-              Abre el apartado Ofertas del catálogo con todas las vigentes. Si
-              no hay ninguna, el banner se ve igual pero no lleva a ningún lado.
-            </p>
-          ) : conLista(linkType) ? (
+          ) : destino.tipo === "OFERTAS" ? (
             <div className="text-sm font-medium text-slate-700 md:col-span-2">
-              {NOMBRE_DESTINO[linkType]}
-              {linkType === "PRODUCT" ? (
-                <span className="block text-xs font-normal text-slate-500">
-                  Al tocarlo se abre la ficha del producto para agregarlo al
-                  carrito. Los de venta bajo receta no se publican.
-                </span>
-              ) : null}
-              {opciones[linkType].length ? (
-                <div className="mt-1">
-                  <SearchableSaleSelect
-                    compact
-                    floatingOptions
-                    label={`${NOMBRE_DESTINO[linkType]} del banner`}
-                    placeholder={
-                      linkType === "PRODUCT"
-                        ? "Buscá por nombre o código"
-                        : "Buscá por nombre"
-                    }
-                    maxResults={linkType === "PRODUCT" ? 50 : undefined}
-                    value={linkValue}
-                    options={opciones[linkType]}
-                    onChange={setLinkValue}
-                  />
-                </div>
+              Ofertas
+              <span className="block text-xs font-normal text-slate-500">
+                Marcá una, varias o todas. El cliente ve los productos de esas
+                ofertas.
+              </span>
+              <ListaParaMarcar
+                etiqueta="Ofertas del banner"
+                todas={destino.todas}
+                onTodas={(todas) => cambiarDestino({ todas, elegidos: [] })}
+                textoTodas="Todas las ofertas"
+                ayudaTodas="Las vigentes en cada momento, también las que crees después."
+                opciones={opciones.OFFER}
+                elegidos={destino.elegidos}
+                onAlternar={(id) =>
+                  cambiarDestino({
+                    todas: false,
+                    elegidos: alternarElegido(destino.elegidos, id),
+                  })
+                }
+                vacio="No hay ofertas del catálogo online. Creá una en Ofertas con canal Catálogo online o Ambos."
+              />
+            </div>
+          ) : conBuscador(destino.tipo) ? (
+            <div className="text-sm font-medium text-slate-700 md:col-span-2">
+              {NOMBRE_DESTINO[destino.tipo]}
+              <span className="block text-xs font-normal text-slate-500">
+                {destino.tipo === "PRODUCT"
+                  ? "Buscá y sumá uno o varios. Con uno solo se abre su ficha; con varios, la lista. Los de venta bajo receta no se publican."
+                  : "Buscá y sumá uno o varios: el cliente ve todos sus productos juntos."}
+              </span>
+              {opciones[destino.tipo].length ? (
+                <ElegirVarios
+                  etiqueta={`${NOMBRE_DESTINO[destino.tipo]} del banner`}
+                  placeholder={
+                    destino.tipo === "PRODUCT"
+                      ? "Buscá por nombre o código y sumalo"
+                      : "Buscá por nombre y sumalo"
+                  }
+                  maxResults={destino.tipo === "PRODUCT" ? 50 : undefined}
+                  opciones={opciones[destino.tipo]}
+                  elegidos={destino.elegidos}
+                  onCambiar={(elegidos) => cambiarDestino({ elegidos })}
+                />
               ) : (
                 <p className="mt-1 text-xs font-normal text-amber-700">
-                  {linkType === "OFFER"
-                    ? "No hay ofertas del catálogo online. Creá una en Ofertas con canal Catálogo online o Ambos."
-                    : "No hay ninguna cargada todavía."}
+                  No hay ninguno cargado todavía.
                 </p>
               )}
             </div>
@@ -751,5 +764,190 @@ function EditorBanner({
         </div>
       </SeccionVentana>
     </VentanaPopup>
+  );
+}
+
+/**
+ * Elegir ofertas (SISTEMA-125): "Todas" como tarjeta destacada arriba y cada
+ * oferta como tarjeta elegible. Marcar una oferta saca "Todas"; marcar
+ * "Todas" limpia las elegidas.
+ */
+function ListaParaMarcar({
+  etiqueta,
+  todas,
+  onTodas,
+  textoTodas,
+  ayudaTodas,
+  opciones,
+  elegidos,
+  onAlternar,
+  vacio,
+}: {
+  etiqueta: string;
+  todas: boolean;
+  onTodas: (todas: boolean) => void;
+  textoTodas: string;
+  ayudaTodas: string;
+  opciones: Opcion[];
+  elegidos: string[];
+  onAlternar: (id: string) => void;
+  vacio: string;
+}) {
+  // Sin clases "border" + "bg-white" juntas: index.css les pone otro radio.
+  const tarjeta = (activa: boolean) =>
+    `group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 ${
+      activa
+        ? "bg-teal-50 ring-2 ring-teal-600"
+        : "bg-slate-50/60 ring-slate-200 hover:bg-white hover:ring-slate-300"
+    }`;
+  const tilde = (activa: boolean) => (
+    <span
+      aria-hidden
+      className={`ml-auto grid size-5 shrink-0 place-items-center rounded-md transition-colors ${
+        activa
+          ? "bg-teal-700 text-white"
+          : "text-transparent ring-1 ring-slate-300 group-hover:ring-slate-400"
+      }`}
+    >
+      <Check size={13} strokeWidth={3} />
+    </span>
+  );
+  const cuantas = todas ? opciones.length : elegidos.length;
+  return (
+    <div
+      role="group"
+      aria-label={etiqueta}
+      className="mt-2 flex flex-col gap-2 font-normal"
+    >
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={todas}
+        onClick={() => onTodas(!todas)}
+        className={tarjeta(todas)}
+      >
+        <span
+          className={`grid size-9 shrink-0 place-items-center rounded-lg ${
+            todas ? "bg-teal-700 text-white" : "bg-marca-970 text-marca-535"
+          }`}
+        >
+          <BadgePercent size={18} aria-hidden />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-slate-800">
+            {textoTodas}
+          </span>
+          <span className="block text-xs text-slate-500">{ayudaTodas}</span>
+        </span>
+        {tilde(todas)}
+      </button>
+      {opciones.length ? (
+        <>
+          <p className="mt-1 flex items-center justify-between text-xs text-slate-500">
+            <span>O elegí cuáles</span>
+            <span className="tabular-nums">
+              {todas ? "Todas" : `${cuantas} de ${opciones.length}`}
+            </span>
+          </p>
+          <div className="grid max-h-64 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
+            {opciones.map((opcion) => {
+              const activa = !todas && elegidos.includes(opcion.value);
+              return (
+                <button
+                  key={opcion.value}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={activa}
+                  onClick={() => onAlternar(opcion.value)}
+                  className={tarjeta(activa)}
+                >
+                  <Tag
+                    size={15}
+                    aria-hidden
+                    className={activa ? "text-teal-700" : "text-slate-400"}
+                  />
+                  <span className="min-w-0 truncate text-sm font-medium text-slate-700">
+                    {opcion.label}
+                  </span>
+                  {tilde(activa)}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <p className="text-xs text-amber-700">{vacio}</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Buscar y sumar de a uno, con los elegidos como etiquetas que se sacan con
+ * la X (SISTEMA-125).
+ */
+function ElegirVarios({
+  etiqueta,
+  placeholder,
+  maxResults,
+  opciones,
+  elegidos,
+  onCambiar,
+}: {
+  etiqueta: string;
+  placeholder: string;
+  maxResults?: number;
+  opciones: Opcion[];
+  elegidos: string[];
+  onCambiar: (elegidos: string[]) => void;
+}) {
+  const nombres = new Map(opciones.map((o) => [o.value, o.label] as const));
+  const libres = opciones.filter((o) => !elegidos.includes(o.value));
+  const lleno = elegidos.length >= MAX_DESTINOS;
+  return (
+    <div className="mt-1 flex flex-col gap-2 font-normal">
+      <SearchableSaleSelect
+        compact
+        floatingOptions
+        label={etiqueta}
+        placeholder={lleno ? `Hasta ${MAX_DESTINOS}` : placeholder}
+        maxResults={maxResults}
+        disabled={lleno}
+        value=""
+        options={libres}
+        onChange={(id) => {
+          if (id) onCambiar([...elegidos, id]);
+        }}
+      />
+      {elegidos.length ? (
+        <ul
+          aria-label={`${etiqueta}: elegidos`}
+          className="flex flex-wrap gap-1.5"
+        >
+          {elegidos.map((id) => (
+            <li
+              key={id}
+              className="inline-flex max-w-full items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 py-1 pl-2.5 pr-1 text-xs text-teal-900"
+            >
+              <span className="truncate">
+                {nombres.get(id) ?? "Ya no existe"}
+              </span>
+              <button
+                type="button"
+                aria-label={`Quitar ${nombres.get(id) ?? "elemento"}`}
+                onClick={() =>
+                  onCambiar(elegidos.filter((otro) => otro !== id))
+                }
+                className="grid size-5 place-items-center rounded text-teal-700 hover:bg-teal-100"
+              >
+                <X size={12} aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-slate-500">Todavía no sumaste ninguno.</p>
+      )}
+    </div>
   );
 }

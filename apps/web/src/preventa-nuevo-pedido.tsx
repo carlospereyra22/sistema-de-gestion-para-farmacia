@@ -746,7 +746,7 @@ function ElegirProductos({
                     .join(" · ")}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span className="text-base font-bold tabular-nums text-emerald-700">
+                  <span className="text-base font-bold tabular-nums text-teal-700">
                     {producto.priceMinor
                       ? pesos(producto.priceMinor)
                       : "Sin precio"}

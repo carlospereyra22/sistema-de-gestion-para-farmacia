@@ -304,7 +304,7 @@ export function SaleCheckoutDialog({
         {/* Total siempre visible; los pagos ya cargados se ven acá mismo para
             no sumar bloques al cuerpo. */}
         <div className="px-7 pt-4">
-          <div className="rounded-2xl bg-gradient-to-br from-teal-50 via-emerald-50/70 to-white px-6 py-4 ring-1 ring-teal-100">
+          <div className="rounded-2xl bg-gradient-to-br from-teal-50 via-teal-50/70 to-white px-6 py-4 ring-1 ring-teal-100">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
               <div>
                 <p className="text-sm font-semibold text-slate-700">

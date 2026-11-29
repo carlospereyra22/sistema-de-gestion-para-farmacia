@@ -1,8 +1,12 @@
 import {
+  alcanceDelMinimo,
   avisosDelCatalogo,
   decodificarBanner,
+  etiquetaDeVarios,
   faltaParaMinimo,
+  idsDelBanner,
   minimoDeCompra,
+  minimoQueAplica,
   normalizarDestino,
   ordenValido,
   separacionDeAvisos,
@@ -49,19 +53,50 @@ describe("banners del catálogo (SISTEMA-124)", () => {
     expect(normalizarDestino("ALL_OFFERS", "lo que sea")).toEqual({
       tipo: "ALL_OFFERS",
       valor: null,
+      valores: [],
     });
     expect(normalizarDestino("SEARCH", "  agua   mineral ")).toEqual({
       tipo: "SEARCH",
       valor: "agua mineral",
+      valores: [],
     });
+    // Un solo id como antes: queda en la lista.
     expect(normalizarDestino("LABORATORY", UUID.toUpperCase())).toEqual({
       tipo: "LABORATORY",
-      valor: UUID,
+      valor: null,
+      valores: [UUID],
     });
     expect(normalizarDestino("PRODUCT", UUID)).toEqual({
       tipo: "PRODUCT",
-      valor: UUID,
+      valor: null,
+      valores: [UUID],
     });
+  });
+
+  it("lleva a varios: sin repetir y con tope (SISTEMA-125)", () => {
+    const otro = "0d9f6c2e-8a51-4b1f-9e2a-3c4d5e6f7a8b";
+    expect(
+      normalizarDestino("OFFER", null, [UUID, otro, UUID.toUpperCase()]),
+    ).toEqual({ tipo: "OFFER", valor: null, valores: [UUID, otro] });
+    expect(() => normalizarDestino("CATEGORY", null, [])).toThrow("categorías");
+    expect(() => normalizarDestino("PRODUCT", null, [UUID, "x"])).toThrow(
+      "productos",
+    );
+    const muchos = Array.from(
+      { length: 51 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    expect(() => normalizarDestino("PRODUCT", null, muchos)).toThrow("50");
+    expect(
+      idsDelBanner({ linkType: "OFFER", linkValue: UUID, linkValues: [] }),
+    ).toEqual([UUID]);
+    expect(
+      idsDelBanner({ linkType: "SEARCH", linkValue: "agua", linkValues: [] }),
+    ).toEqual([]);
+    expect(etiquetaDeVarios(["Bayer"])).toBe("Bayer");
+    expect(etiquetaDeVarios(["Bayer", "Roemmers"])).toBe("Bayer y Roemmers");
+    expect(etiquetaDeVarios(["A", "B", "C", "D"])).toBe("A, B y 2 más");
+    expect(etiquetaDeVarios([])).toBeNull();
   });
 
   it("rechaza destinos incompletos o desconocidos", () => {
@@ -115,6 +150,16 @@ describe("banners del catálogo (SISTEMA-124)", () => {
     expect(faltaParaMinimo(3_000_000n, 5_000_000n)).toBe(2_000_000n);
     expect(faltaParaMinimo(5_000_000n, 5_000_000n)).toBe(0n);
     expect(faltaParaMinimo(100n, null)).toBe(0n);
+  });
+
+  it("el mínimo puede valer sólo para el envío a domicilio (SISTEMA-125)", () => {
+    expect(minimoQueAplica(5000n, "ALL", "PICKUP")).toBe(5000n);
+    expect(minimoQueAplica(5000n, "ALL", "DELIVERY")).toBe(5000n);
+    expect(minimoQueAplica(5000n, "DELIVERY", "PICKUP")).toBeNull();
+    expect(minimoQueAplica(5000n, "DELIVERY", "DELIVERY")).toBe(5000n);
+    expect(minimoQueAplica(null, "DELIVERY", "DELIVERY")).toBeNull();
+    expect(alcanceDelMinimo("DELIVERY")).toBe("DELIVERY");
+    expect(() => alcanceDelMinimo("OTRO")).toThrow("mínimo");
   });
 
   it("la versión cambia con la fecha", () => {

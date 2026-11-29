@@ -32,7 +32,9 @@ import {
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import {
+  ALCANCES_MINIMO,
   MAX_BANNERS,
+  MAX_DESTINOS,
   SEPARACIONES_AVISO,
   TIPOS_DESTINO,
 } from "./catalogo-banners";
@@ -77,6 +79,13 @@ class ConfiguracionDto {
   @IsString()
   @MaxLength(20)
   minimumOrderMinor?: string | null;
+  // A qué pedidos aplica el mínimo (SISTEMA-125): ALL o DELIVERY.
+  @IsOptional() @IsIn(ALCANCES_MINIMO) minimumOrderScope?: string;
+}
+
+class LogoDto {
+  // JPEG en data URL, como la foto de un producto (hasta 60 KB).
+  @IsOptional() @IsString() @MaxLength(82_000) dataUrl?: string | null;
 }
 
 class BannerNuevoDto {
@@ -86,6 +95,12 @@ class BannerNuevoDto {
   // Sin tipo (o null), el banner no lleva a ningún lado.
   @IsOptional() @IsIn(TIPOS_DESTINO) linkType?: string | null;
   @IsOptional() @IsString() @MaxLength(200) linkValue?: string | null;
+  // Uno o varios ids del destino (SISTEMA-125).
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_DESTINOS)
+  @IsUUID("all", { each: true })
+  linkValues?: string[] | null;
 }
 
 class CambioBannerDto {
@@ -94,6 +109,12 @@ class CambioBannerDto {
   @IsString() @MaxLength(200) title!: string;
   @IsOptional() @IsIn(TIPOS_DESTINO) linkType?: string | null;
   @IsOptional() @IsString() @MaxLength(200) linkValue?: string | null;
+  // Uno o varios ids del destino (SISTEMA-125).
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_DESTINOS)
+  @IsUUID("all", { each: true })
+  linkValues?: string[] | null;
   @IsISO8601() expectedUpdatedAt!: string;
 }
 
@@ -109,12 +130,15 @@ class UsuarioNuevoDto {
   @IsString() @MinLength(1) @MaxLength(120) name!: string;
   @IsEmail() @MaxLength(254) email!: string;
   @IsString() @MinLength(8) @MaxLength(200) password!: string;
+  // Mínimo propio en centavos (SISTEMA-125); vacío o null, el de la farmacia.
+  @IsOptional() @IsString() @MaxLength(20) minimumOrderMinor?: string | null;
 }
 
 class CambioUsuarioDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(120) name?: string;
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsString() @MinLength(8) @MaxLength(200) password?: string;
+  @IsOptional() @IsString() @MaxLength(20) minimumOrderMinor?: string | null;
 }
 
 class FiltroPedidosDto {
@@ -164,6 +188,29 @@ export class CatalogoOnlineController {
         ...body,
         priceListId: body.priceListId ?? null,
       },
+    );
+  }
+
+  /** Logo del catálogo: el propio y el de la farmacia (SISTEMA-125). */
+  @Get("logo")
+  logo(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.logo(request.auth!.sub, organizationId);
+  }
+
+  /** Elegir el logo propio; dataUrl null vuelve al de la farmacia. */
+  @Put("logo")
+  guardarLogo(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: LogoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.guardarLogo(
+      request.auth!.sub,
+      organizationId,
+      body.dataUrl ?? null,
     );
   }
 

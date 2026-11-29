@@ -37,7 +37,7 @@ export function MedicineSearchResults({
     <div className="overflow-hidden rounded-xl border border-slate-200 divide-y divide-slate-200">
       {groupMedicines(results).map((group) => (
         <details key={group.id} className="group bg-white open:bg-slate-50/40">
-          <summary className="flex cursor-pointer list-none items-center gap-3 p-4 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-700">
+          <summary className="flex cursor-pointer list-none items-center gap-3 p-4 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-teal-700">
             <span className="min-w-0 flex-1">
               <span className="block font-semibold text-slate-900">
                 {group.name}

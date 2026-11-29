@@ -9,6 +9,7 @@ import {
   FlaskConical,
   LayoutGrid,
   Minus,
+  Package,
   Plus,
   Search,
   ShoppingBag,
@@ -46,7 +47,9 @@ import {
 import {
   filtrosDeDestino,
   hayFiltros,
+  idsDe,
   leerFiltros,
+  nombresDe,
   paramsDeFiltros,
   SIN_FILTROS,
   type Filtros,
@@ -118,7 +121,7 @@ export function CatalogoPublicoProductos({
   }, [busqueda, filtros, cambiarFiltros]);
 
   // Con otros filtros se vuelve a la primera página.
-  const claveFiltros = `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${conStock}`;
+  const claveFiltros = `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}|${conStock}`;
   useEffect(() => {
     setPagina(1);
   }, [claveFiltros]);
@@ -143,6 +146,7 @@ export function CatalogoPublicoProductos({
       categoria: filtros.categoria,
       laboratorio: filtros.laboratorio,
       oferta: filtros.oferta,
+      productos: filtros.productos,
       pagina,
       soloOfertas,
       soloConStock: conStock,
@@ -171,6 +175,7 @@ export function CatalogoPublicoProductos({
     filtros.categoria,
     filtros.laboratorio,
     filtros.oferta,
+    filtros.productos,
     pagina,
     soloOfertas,
     conStock,
@@ -196,7 +201,12 @@ export function CatalogoPublicoProductos({
       navigate(`/${slug}/ofertas`);
       return;
     }
-    if (destino.tipo === "PRODUCT" && destino.valor) {
+    // Un producto solo abre su ficha; varios, la lista (SISTEMA-125).
+    if (
+      destino.tipo === "PRODUCT" &&
+      destino.valor &&
+      (destino.valores?.length ?? 1) <= 1
+    ) {
       void getProductosCatalogo(slug, { ids: [destino.valor] })
         .then(({ items }) => {
           if (items[0]) setAmpliado(items[0]);
@@ -252,25 +262,31 @@ export function CatalogoPublicoProductos({
       ? {
           clave: "oferta" as const,
           icono: <BadgePercent size={14} aria-hidden />,
-          texto: ofertas.find((o) => o.id === filtros.oferta)?.name ?? "Oferta",
+          texto: nombresDe(ofertas, filtros.oferta) ?? "Ofertas",
         }
       : null,
     filtros.categoria
       ? {
           clave: "categoria" as const,
           icono: <LayoutGrid size={14} aria-hidden />,
-          texto:
-            categorias.find((c) => c.id === filtros.categoria)?.name ??
-            "Categoría",
+          texto: nombresDe(categorias, filtros.categoria) ?? "Categorías",
         }
       : null,
     filtros.laboratorio
       ? {
           clave: "laboratorio" as const,
           icono: <FlaskConical size={14} aria-hidden />,
+          texto: nombresDe(laboratorios, filtros.laboratorio) ?? "Laboratorios",
+        }
+      : null,
+    filtros.productos
+      ? {
+          clave: "productos" as const,
+          icono: <Package size={14} aria-hidden />,
           texto:
-            laboratorios.find((l) => l.id === filtros.laboratorio)?.name ??
-            "Laboratorio",
+            idsDe(filtros.productos).length === 1
+              ? "1 producto"
+              : `${idsDe(filtros.productos).length} productos`,
         }
       : null,
   ].filter((a) => a !== null);
@@ -525,6 +541,7 @@ export function CatalogoPublicoProductos({
             <BarraMinimo
               totalMinor={estimado}
               minimoMinor={portada.minimumOrderMinor}
+              soloEnvio={portada.minimumOrderScope === "DELIVERY"}
               compacta
             />
           ) : null}

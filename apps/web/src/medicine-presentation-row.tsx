@@ -28,7 +28,7 @@ export function MedicinePresentationRow({
       <p className="min-w-0 text-sm font-medium text-slate-800">
         {presentation || "Presentación no informada"}
       </p>
-      <p className="text-base font-semibold tabular-nums text-emerald-800 sm:text-right">
+      <p className="text-base font-semibold tabular-nums text-teal-800 sm:text-right">
         {referenceMoney(priceMinor)}
       </p>
       <p className="text-xs text-slate-500 sm:text-right">

@@ -86,6 +86,7 @@ model Organization {
   preventaSettings PreventaSettings?
   catalogSettings CatalogSettings?
   catalogBanners CatalogBanner[]
+  catalogLogo CatalogLogo?
   productionConfigurations FiscalProductionConfiguration[]
   fiscalDocuments FiscalDocument[]
   fiscalTrials FiscalTrial[]
@@ -1890,6 +1891,8 @@ model CatalogSettings {
   announcementSpacing String @default("NORMAL") @db.VarChar(10)
   /// Pedido mínimo del catálogo en centavos, sobre el total a pagar (SISTEMA-124). Null = sin mínimo.
   minimumOrderMinor BigInt?
+  /// A qué pedidos aplica el mínimo (SISTEMA-125): ALL (todos) o DELIVERY (sólo envío a domicilio).
+  minimumOrderScope String @default("ALL") @db.VarChar(10)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -1912,13 +1915,25 @@ model CatalogBanner {
   title String @db.VarChar(80)
   /// OFFER, LABORATORY, CATEGORY, SEARCH, PRODUCT o ALL_OFFERS; null = no lleva a ningún lado.
   linkType String? @db.VarChar(20)
-  /// Id del destino o texto de la búsqueda; null sin destino o con ALL_OFFERS.
+  /// Texto de la búsqueda (SEARCH). En banners anteriores a SISTEMA-125, también el id del único destino.
   linkValue String? @db.VarChar(80)
+  /// Ids de las ofertas, productos, laboratorios o categorías a los que lleva (SISTEMA-125): uno o varios.
+  linkValues String[] @default([]) @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, position])
+}
+
+/// Logo propio del catálogo online (SISTEMA-125). Sin fila, el catálogo usa el
+/// logo de la farmacia (el del Comprobante A4). Tabla aparte: los bytes no viajan
+/// con cada lectura de la configuración del catálogo.
+model CatalogLogo {
+  organizationId String @id @db.Uuid
+  content Bytes
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 }
 
 /// Usuario del portal: un cliente de la farmacia que entra al catálogo a pedir.
@@ -1931,6 +1946,8 @@ model CatalogPortalUser {
   email String @db.VarChar(254)
   passwordHash String
   active Boolean @default(true)
+  /// Pedido mínimo propio en centavos (SISTEMA-125); null = el de la farmacia.
+  minimumOrderMinor BigInt?
   lastLoginAt DateTime? @db.Timestamptz(6)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)

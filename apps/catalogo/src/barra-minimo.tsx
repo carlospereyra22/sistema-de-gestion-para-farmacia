@@ -11,16 +11,31 @@ export function BarraMinimo({
   totalMinor,
   minimoMinor,
   compacta = false,
+  soloEnvio = false,
 }: {
   /** Total a pagar del carrito (con ofertas). */
   totalMinor: string | null;
   minimoMinor: string | null | undefined;
   /** Una sola línea, para la barra fija del carrito en el celular. */
   compacta?: boolean;
+  /** El mínimo vale sólo para el envío a domicilio (SISTEMA-125). */
+  soloEnvio?: boolean;
 }) {
   const avance = avanceAlMinimo(totalMinor, minimoMinor);
   if (!avance || !minimoMinor) return null;
-  const texto = avance.alcanzado ? (
+  const texto = soloEnvio ? (
+    avance.alcanzado ? (
+      <>
+        <b>Llegaste al mínimo para envío a domicilio</b> de {pesos(minimoMinor)}
+        .
+      </>
+    ) : (
+      <>
+        Te faltan <b>{pesos(avance.faltaMinor)}</b> para el envío a domicilio
+        (mínimo {pesos(minimoMinor)}). Retirando en la farmacia no hay mínimo.
+      </>
+    )
+  ) : avance.alcanzado ? (
     <>
       <b>Llegaste al pedido mínimo</b> de {pesos(minimoMinor)}.
     </>

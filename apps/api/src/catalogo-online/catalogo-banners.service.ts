@@ -9,6 +9,7 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   decodificarBanner,
+  idsDelBanner,
   MAX_BANNERS,
   normalizarDestino,
   ordenValido,
@@ -24,12 +25,15 @@ export type BannerNuevo = {
   title: string;
   linkType?: string | null;
   linkValue?: string | null;
+  /** Uno o varios ids del destino (SISTEMA-125). */
+  linkValues?: string[] | null;
 };
 
 export type CambioBanner = {
   title: string;
   linkType?: string | null;
   linkValue?: string | null;
+  linkValues?: string[] | null;
   /** Sólo si se reemplaza la imagen. */
   image?: string;
   /** Para no pisar un cambio de otra persona. */
@@ -42,6 +46,7 @@ const sinImagen = {
   title: true,
   linkType: true,
   linkValue: true,
+  linkValues: true,
   updatedAt: true,
 } as const;
 
@@ -77,7 +82,11 @@ export class CatalogoBannersService {
     await this.catalogo.exigir(actorId, organizationId, PERMISO);
     const contenido = decodificarBanner(datos.image);
     const title = tituloBanner(datos.title);
-    const destino = normalizarDestino(datos.linkType, datos.linkValue);
+    const destino = normalizarDestino(
+      datos.linkType,
+      datos.linkValue,
+      datos.linkValues,
+    );
     return this.prisma.$transaction(async (tx) => {
       await this.bloquear(tx, organizationId);
       await this.validarDestino(tx, organizationId, destino);
@@ -100,6 +109,7 @@ export class CatalogoBannersService {
           title,
           linkType: destino?.tipo ?? null,
           linkValue: destino?.valor ?? null,
+          linkValues: destino?.valores ?? [],
         },
         select: sinImagen,
       });
@@ -121,7 +131,11 @@ export class CatalogoBannersService {
     const contenido =
       datos.image !== undefined ? decodificarBanner(datos.image) : undefined;
     const title = tituloBanner(datos.title);
-    const destino = normalizarDestino(datos.linkType, datos.linkValue);
+    const destino = normalizarDestino(
+      datos.linkType,
+      datos.linkValue,
+      datos.linkValues,
+    );
     return this.prisma.$transaction(async (tx) => {
       await this.bloquear(tx, organizationId);
       const antes = await this.buscar(tx, organizationId, bannerId);
@@ -136,6 +150,7 @@ export class CatalogoBannersService {
           title,
           linkType: destino?.tipo ?? null,
           linkValue: destino?.valor ?? null,
+          linkValues: destino?.valores ?? [],
           ...(contenido ? { content: new Uint8Array(contenido) } : {}),
         },
         select: sinImagen,
@@ -219,7 +234,10 @@ export class CatalogoBannersService {
     return banner;
   }
 
-  /** El destino tiene que ser de la farmacia y poder verse en el catálogo. */
+  /**
+   * El destino tiene que ser de la farmacia y poder verse en el catálogo.
+   * Con varios (SISTEMA-125), todos.
+   */
   private async validarDestino(
     tx: Prisma.TransactionClient,
     organizationId: string,
@@ -230,62 +248,71 @@ export class CatalogoBannersService {
       !destino ||
       destino.tipo === "SEARCH" ||
       destino.tipo === "ALL_OFFERS" ||
-      !destino.valor
+      !destino.valores.length
     )
       return;
-    const id = destino.valor;
+    const ids = destino.valores;
+    const uno = ids.length === 1;
     if (destino.tipo === "OFFER") {
-      const existe = await tx.offer.count({
+      const existen = await tx.offer.count({
         where: {
-          id,
+          id: { in: ids },
           organizationId,
           channel: { in: ["CATALOG", "BOTH"] },
           status: { in: ["DRAFT", "PUBLISHED", "PAUSED"] },
           OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }],
         },
       });
-      if (!existe)
+      if (existen !== ids.length)
         throw new BadRequestException(
-          "Esa oferta no existe, ya terminó o no es del catálogo online.",
+          uno
+            ? "Esa oferta no existe, ya terminó o no es del catálogo online."
+            : "Alguna de las ofertas no existe, ya terminó o no es del catálogo online.",
         );
       return;
     }
     if (destino.tipo === "PRODUCT") {
-      // Sólo un producto que se publica: activo, vendible y sin receta.
+      // Sólo productos que se publican: activos, vendibles y sin receta.
       const ajustes = await tx.catalogSettings.findUnique({
         where: { organizationId },
         select: { branchId: true },
       });
-      const existe = ajustes
+      const existen = ajustes
         ? await tx.product.count({
             where: {
               ...productosVisibles({
                 organizationId,
                 branchId: ajustes.branchId,
               }),
-              id,
+              id: { in: ids },
             },
           })
         : 0;
-      if (!existe)
+      if (existen !== ids.length)
         throw new BadRequestException(
-          "Ese producto no se muestra en el catálogo (está de baja o es de venta bajo receta).",
+          uno
+            ? "Ese producto no se muestra en el catálogo (está de baja o es de venta bajo receta)."
+            : "Alguno de los productos no se muestra en el catálogo (está de baja o es de venta bajo receta).",
         );
       return;
     }
-    const existe =
+    const existen =
       destino.tipo === "LABORATORY"
         ? await tx.laboratory.count({
-            where: { id, organizationId, active: true },
+            where: { id: { in: ids }, organizationId, active: true },
           })
         : await tx.category.count({
-            where: { id, organizationId, active: true },
+            where: { id: { in: ids }, organizationId, active: true },
           });
-    if (!existe)
+    if (existen !== ids.length)
       throw new BadRequestException(
         destino.tipo === "LABORATORY"
-          ? "Ese laboratorio no existe o está dado de baja."
-          : "Esa categoría no existe o está dada de baja.",
+          ? uno
+            ? "Ese laboratorio no existe o está dado de baja."
+            : "Alguno de los laboratorios no existe o está dado de baja."
+          : uno
+            ? "Esa categoría no existe o está dada de baja."
+            : "Alguna de las categorías no existe o está dada de baja.",
       );
   }
 
@@ -318,6 +345,7 @@ export class CatalogoBannersService {
       title: banner.title,
       linkType: banner.linkType,
       linkValue: banner.linkValue,
+      linkValues: idsDelBanner(banner),
       version: versionBanner(banner.updatedAt),
       updatedAt: banner.updatedAt.toISOString(),
     };

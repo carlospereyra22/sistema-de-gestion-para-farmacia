@@ -54,7 +54,8 @@ Configuración:
 - **Pedido mínimo** (SISTEMA-124): interruptor y monto. Se mide sobre el total a
   pagar, con las ofertas descontadas; el cliente ve una barra que se llena y no
   puede confirmar por debajo (la API también lo rechaza: "El pedido mínimo es de
-  $X: te faltan $Y.").
+  $X: te faltan $Y."). **Aplica a** (SISTEMA-125): "Todos los pedidos" o "Sólo
+  envío a domicilio"; en el segundo caso el retiro en la farmacia no tiene mínimo.
 - **Lista de precios**: la de quien no ingresó o cuyo cliente no tiene lista propia.
 
 ## Qué productos se muestran
@@ -116,10 +117,26 @@ y no coincide, el pedido se rechaza con "Los precios cambiaron" para que lo revi
 Gestión (`JwtAccessGuard`), bajo `organizations/:organizationId/catalogo-online/`:
 `GET|PUT configuracion`, `GET|POST usuarios`, `PATCH usuarios/:id`, `GET pedidos?estado=`,
 `POST pedidos/:id/(confirmar|rechazar|entregar)`, `GET|POST banners`,
-`PUT banners/orden`, `PUT|DELETE banners/:id`.
+`PUT banners/orden`, `PUT|DELETE banners/:id`, `GET|PUT logo` (SISTEMA-125).
+
+**Logo del catálogo** (SISTEMA-125): Configuración → "Logo del catálogo". Por
+defecto el catálogo usa el logo de la farmacia (el del Comprobante A4); se puede
+elegir uno propio (JPEG, como la foto de un producto: hasta 60 KB) y volver al de
+la farmacia. Se guarda en la tabla `CatalogLogo` (aparte de `CatalogSettings`,
+para que los bytes no viajen en cada lectura de la configuración) y queda en la
+auditoría (`CATALOG_LOGO_UPDATED` / `CATALOG_LOGO_REMOVED`). La portada manda
+`logoVersion`, que cambia la dirección de `GET logo` al reemplazarlo.
+
+**Pedido mínimo por usuario** (SISTEMA-125): Usuarios del portal → "Pedido
+mínimo". Cada usuario del catálogo puede tener su propio monto, que reemplaza al
+de la farmacia (más alto o más bajo); vacío, usa el de la farmacia. Vale según
+"Aplica a" de la configuración. La portada, con el usuario ingresado, ya manda
+su mínimo, y la API lo exige al confirmar.
 
 Público, bajo `catalogo/:slug/`: `GET` (portada),
-`GET productos?q&categoria&laboratorio&oferta&stock&pagina&ids`, `GET categorias`,
+`GET productos?q&categoria&laboratorio&oferta&productos&stock&pagina&ids`
+(categoría, laboratorio, oferta y productos: uno o varios ids separados por coma),
+`GET categorias`,
 `GET laboratorios`, `GET ofertas`, `GET productos/:id/imagen`,
 `GET banners/:id/imagen`, `GET logo`, `POST ingresar`, `POST salir`,
 `GET|POST pedidos`, `GET pedidos/:id`, `POST pedidos/:id/cancelar`,
@@ -218,13 +235,26 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
   "Guardar avisos" (el PUT de configuración; sin los campos, no cambian).
 - Banners: hasta 10, con imagen JPEG apaisada (se prepara en el navegador: hasta
   1600 px de ancho y 300 KB; la API acepta hasta 2000 × 1200 px), nombre y a
-  dónde lleva al tocarlo:
-  - una oferta del catálogo (canal Catálogo online o Ambos, no terminada);
-  - todas las ofertas (abre el apartado Ofertas);
-  - un producto (abre su ficha);
-  - un laboratorio o una categoría activos;
-  - una búsqueda;
+  dónde lleva al tocarlo. Desde SISTEMA-125 (28/11/2026, pedido del usuario: "tiene
+  que ser más abierto") el destino puede tener uno o varios elementos:
+  - **Ofertas**: "Todas las ofertas" (abre el apartado Ofertas, también con las
+    que se creen después) o una o varias ofertas del catálogo (canal Catálogo
+    online o Ambos, no terminadas), marcadas en tarjetas;
+  - **Productos**: uno o varios (con uno solo se abre su ficha; con varios, la
+    lista con esos productos);
+  - **Laboratorios** o **Categorías** activos: uno o varios (la lista muestra los
+    productos de todos);
+  - **Búsqueda**;
   - a ningún lado.
+
+  Hasta 50 elementos por banner, sin repetir. Se guardan en
+  `CatalogBanner.linkValues`; los banners de antes conservan su único id en
+  `linkValue` y siguen andando igual. Si uno de los elegidos no existe o no se
+  publica, la API rechaza el banner entero. En el catálogo, los filtros de la
+  dirección aceptan varios ids separados por coma (`laboratorio=a,b`,
+  `categoria=…`, `oferta=…`, `productos=…`), la etiqueta del filtro dice "Bayer y
+  Roemmers" o "Bayer, Roemmers y 2 más" y la columna marca todos los elegidos.
+
 - Los banners se ordenan con flechas y se borran con confirmación en la fila.
   Ordenar cambia la versión de todos: quien edite después tiene que partir de la
   nueva (409 si no).
@@ -238,6 +268,8 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
   pide ingresar. La imagen del banner sigue la regla de las fotos de producto.
 - Si el destino ya no existe o no se ve (oferta vencida, laboratorio de baja,
   producto que dejó de publicarse), el banner se ve pero no lleva a ningún lado.
+  Con varios destinos, lleva a los que todavía se ven; si no queda ninguno, a
+  ningún lado.
   "Todas las ofertas" lleva sólo si hay alguna vigente.
 - Ofertas destacadas, la lista de ofertas y "todas las ofertas" sólo con precios
   a la vista (sin precios, no hay ofertas vigentes).
@@ -307,5 +339,11 @@ Viene de DRO-25 del sistema de droguerías.
   (`CatalogSettings.minimumOrderMinor`). Se mide sobre el total a pagar, con las
   ofertas descontadas. Sin llegar, "Confirmar pedido" queda deshabilitado y la API
   lo rechaza.
+- **Mínimo sólo para envío** (SISTEMA-125, `CatalogSettings.minimumOrderScope =
+DELIVERY`): la barra dice "para el envío a domicilio" y que retirando no hay
+  mínimo. El carrito lateral y la barra de la lista no frenan (todavía no se eligió
+  la entrega); en la página del carrito frena sólo con "Envío a domicilio" y con
+  "Retiro" la barra no se muestra. La API rechaza: "El mínimo para envío a domicilio
+  es de $X: te faltan $Y. Podés retirarlo en la farmacia."
 - Se mantiene lo de farmacias: "Retiro en la farmacia" y "Envío a domicilio", y
   sin topes de stock por producto (eso es de la droguería).

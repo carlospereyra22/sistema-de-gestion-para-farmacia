@@ -11,7 +11,7 @@ const ESTILOS: Record<
 > = {
   primario: {
     boton:
-      "bg-teal-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_6px_14px_-6px_rgb(8_127_112/0.6)] hover:bg-teal-800",
+      "bg-teal-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_6px_14px_-6px_color-mix(in_oklab,var(--color-marca-535)_60%,transparent)] hover:bg-teal-800",
     icono: "bg-white/15 text-white",
     tecla: "border-white/40 text-teal-50",
   },
