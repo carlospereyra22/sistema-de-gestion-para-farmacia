@@ -27,6 +27,7 @@ import {
 import {
   actualizarPrecios,
   avanceAlMinimo,
+  minimoParaEntrega,
   cambiarCantidad,
   pesos,
   totalEstimado,
@@ -183,8 +184,18 @@ export function CatalogoPublicoCarrito({
   const puedeConfirmar = Boolean(portada.user) && noDisponibles.size === 0;
   // Pedido mínimo de la farmacia (SISTEMA-124): sin llegar, no se confirma
   // (la API también lo rechaza).
-  const faltaMinimo =
-    avanceAlMinimo(total, portada.minimumOrderMinor)?.alcanzado === false;
+  // Puede valer sólo para el envío a domicilio (SISTEMA-125): con retiro no
+  // se pide y hasta elegir la entrega se informa sin frenar.
+  const soloEnvio = portada.minimumOrderScope === "DELIVERY";
+  const minimo = minimoParaEntrega(
+    portada.minimumOrderMinor,
+    portada.minimumOrderScope,
+    entrega,
+  );
+  const faltaMinimo = avanceAlMinimo(total, minimo)?.alcanzado === false;
+  // La barra: con retiro y mínimo sólo para envío, no se muestra.
+  const minimoDeLaBarra =
+    soloEnvio && entrega === "PICKUP" ? null : portada.minimumOrderMinor;
   const subtotal =
     total !== null ? (BigInt(total) + BigInt(ahorro)).toString() : null;
 
@@ -544,7 +555,8 @@ export function CatalogoPublicoCarrito({
             <h2 className="text-base font-bold">Resumen del pedido</h2>
             <BarraMinimo
               totalMinor={total}
-              minimoMinor={portada.minimumOrderMinor}
+              minimoMinor={minimoDeLaBarra}
+              soloEnvio={soloEnvio}
             />
             <dl className="flex flex-col gap-2 text-sm">
               <div className="flex justify-between text-slate-600">
@@ -580,7 +592,9 @@ export function CatalogoPublicoCarrito({
             <div className="hidden lg:block">{boton}</div>
             <p className="text-xs text-slate-500">
               {faltaMinimo
-                ? "Sumá productos hasta llegar al pedido mínimo para confirmarlo."
+                ? soloEnvio
+                  ? "Sumá productos hasta el mínimo para envío a domicilio, o elegí retirarlo en la farmacia."
+                  : "Sumá productos hasta llegar al pedido mínimo para confirmarlo."
                 : "La farmacia revisa el pedido y te avisa si lo confirma. Pagás al retirarlo o al recibirlo."}
             </p>
           </section>
@@ -593,7 +607,8 @@ export function CatalogoPublicoCarrito({
           {faltaMinimo ? (
             <BarraMinimo
               totalMinor={total}
-              minimoMinor={portada.minimumOrderMinor}
+              minimoMinor={minimo}
+              soloEnvio={soloEnvio}
               compacta
             />
           ) : null}

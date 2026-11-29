@@ -8,6 +8,7 @@ import {
 import { hash } from "@node-rs/argon2";
 import { Prisma } from "@prisma/client";
 
+import { decodeProductImage } from "../catalog/product-image";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   correoNormalizado,
@@ -21,6 +22,7 @@ import {
 import { serializarPedido } from "./catalogo-publico.service";
 import {
   avisosDelCatalogo,
+  alcanceDelMinimo,
   minimoDeCompra,
   separacionDeAvisos,
 } from "./catalogo-banners";
@@ -43,6 +45,8 @@ export type ConfiguracionCatalogo = {
   announcementSpacing?: string;
   /** Pedido mínimo en centavos; vacío, sin mínimo. Sin el campo, no cambia. */
   minimumOrderMinor?: string | null;
+  /** A qué pedidos aplica el mínimo: ALL o DELIVERY. Sin el campo, no cambia. */
+  minimumOrderScope?: string;
 };
 
 export type UsuarioPortalNuevo = {
@@ -50,12 +54,16 @@ export type UsuarioPortalNuevo = {
   name: string;
   email: string;
   password: string;
+  /** Mínimo propio en centavos; vacío o null, el de la farmacia (SISTEMA-125). */
+  minimumOrderMinor?: string | null;
 };
 
 export type CambioUsuarioPortal = {
   name?: string;
   active?: boolean;
   password?: string;
+  /** Mínimo propio; vacío o null, el de la farmacia. Sin el campo, no cambia. */
+  minimumOrderMinor?: string | null;
 };
 
 /** Acciones de la farmacia sobre un pedido (cancelar es sólo del cliente). */
@@ -76,6 +84,67 @@ const pedidoConRenglones = {
 @Injectable()
 export class CatalogoOnlineService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Logo del catálogo (SISTEMA-125): el propio, si se eligió uno, y el de la
+   * farmacia, que es el que se usa si no hay propio.
+   */
+  async logo(actorId: string, organizationId: string) {
+    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    return this.leerLogos(organizationId);
+  }
+
+  /** Elegir el logo propio del catálogo; null vuelve al de la farmacia. */
+  async guardarLogo(
+    actorId: string,
+    organizationId: string,
+    dataUrl: string | null,
+  ) {
+    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    const contenido =
+      dataUrl === null ? null : new Uint8Array(decodeProductImage(dataUrl));
+    await this.prisma.$transaction(async (tx) => {
+      if (contenido)
+        await tx.catalogLogo.upsert({
+          where: { organizationId },
+          create: { organizationId, content: contenido },
+          update: { content: contenido },
+        });
+      else await tx.catalogLogo.deleteMany({ where: { organizationId } });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorId,
+          action: contenido ? "CATALOG_LOGO_UPDATED" : "CATALOG_LOGO_REMOVED",
+          entityType: "CatalogLogo",
+          entityId: organizationId,
+          after: { propio: Boolean(contenido) },
+        },
+      });
+    });
+    return this.leerLogos(organizationId);
+  }
+
+  private async leerLogos(organizationId: string) {
+    const [propio, organizacion] = await Promise.all([
+      this.prisma.catalogLogo.findUnique({
+        where: { organizationId },
+        select: { content: true },
+      }),
+      this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { documentLogo: true },
+      }),
+    ]);
+    const comoDataUrl = (bytes: Uint8Array | null | undefined) =>
+      bytes
+        ? `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}`
+        : null;
+    return {
+      propio: comoDataUrl(propio?.content),
+      deLaFarmacia: comoDataUrl(organizacion?.documentLogo),
+    };
+  }
 
   async configuracion(actorId: string, organizationId: string) {
     await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
@@ -112,6 +181,7 @@ export class CatalogoOnlineService {
       announcements: [],
       announcementSpacing: "NORMAL",
       minimumOrderMinor: null,
+      minimumOrderScope: "ALL",
       updatedAt: null,
     };
   }
@@ -177,6 +247,9 @@ export class CatalogoOnlineService {
         : {}),
       ...(datos.minimumOrderMinor !== undefined
         ? { minimumOrderMinor: minimoDeCompra(datos.minimumOrderMinor) }
+        : {}),
+      ...(datos.minimumOrderScope !== undefined
+        ? { minimumOrderScope: alcanceDelMinimo(datos.minimumOrderScope) }
         : {}),
     };
     try {
@@ -251,6 +324,7 @@ export class CatalogoOnlineService {
             name: name.slice(0, 120),
             email,
             passwordHash,
+            minimumOrderMinor: minimoDeCompra(datos.minimumOrderMinor),
           },
           include: { customer: { select: { name: true } } },
         });
@@ -303,6 +377,9 @@ export class CatalogoOnlineService {
           ...(name ? { name: name.slice(0, 120) } : {}),
           ...(cambio.active !== undefined ? { active: cambio.active } : {}),
           ...(passwordHash ? { passwordHash } : {}),
+          ...(cambio.minimumOrderMinor !== undefined
+            ? { minimumOrderMinor: minimoDeCompra(cambio.minimumOrderMinor) }
+            : {}),
         },
         include: { customer: { select: { name: true } } },
       });
@@ -319,10 +396,16 @@ export class CatalogoOnlineService {
           entityType: "CatalogPortalUser",
           entityId: antes.id,
           action: "CATALOG_PORTAL_USER_UPDATED",
-          before: { name: antes.name, active: antes.active },
+          before: {
+            name: antes.name,
+            active: antes.active,
+            minimumOrderMinor: antes.minimumOrderMinor?.toString() ?? null,
+          },
           after: {
             name: actualizado.name,
             active: actualizado.active,
+            minimumOrderMinor:
+              actualizado.minimumOrderMinor?.toString() ?? null,
             passwordChanged: Boolean(passwordHash),
           },
         },
@@ -542,6 +625,7 @@ export class CatalogoOnlineService {
       announcements: valor.announcements,
       announcementSpacing: valor.announcementSpacing,
       minimumOrderMinor: valor.minimumOrderMinor?.toString() ?? null,
+      minimumOrderScope: valor.minimumOrderScope,
       updatedAt: valor.updatedAt.toISOString(),
     };
   }
@@ -558,6 +642,7 @@ export class CatalogoOnlineService {
       customerId: usuario.customerId,
       customerName: usuario.customer.name,
       active: usuario.active,
+      minimumOrderMinor: usuario.minimumOrderMinor?.toString() ?? null,
       lastLoginAt: usuario.lastLoginAt?.toISOString() ?? null,
       createdAt: usuario.createdAt.toISOString(),
     };

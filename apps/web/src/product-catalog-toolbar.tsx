@@ -61,7 +61,7 @@ export function ProductCatalogToolbar({
     value: string,
   ) => onAdditionalChange({ ...additional, [key]: value });
   return (
-    <div className="product-catalog-toolbar rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 px-4 pb-4 pt-4 shadow-[0_8px_20px_-18px_rgba(15,80,90,.3)]">
+    <div className="product-catalog-toolbar rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 px-4 pb-4 pt-4 shadow-[0_8px_20px_-18px_color-mix(in_oklab,var(--color-marca-386)_30%,transparent)]">
       <div className="product-catalog-controls grid grid-cols-2 gap-3">
         <label className="product-catalog-search col-span-2 flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500">
           <Search size={17} className="shrink-0 text-teal-600" />

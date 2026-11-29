@@ -296,7 +296,7 @@ export function PedidosWorkspace({
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 p-4 shadow-[0_8px_20px_-18px_rgba(15,80,90,.3)]">
+      <div className="rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 p-4 shadow-[0_8px_20px_-18px_color-mix(in_oklab,var(--color-marca-386)_30%,transparent)]">
         {/* Arriba la búsqueda y las acciones; abajo, los filtros parejos. */}
         <div className="flex flex-wrap gap-3">
           <label className="flex h-12 min-w-[min(100%,16rem)] flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500">

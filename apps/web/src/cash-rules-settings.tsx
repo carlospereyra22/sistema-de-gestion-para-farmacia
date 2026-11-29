@@ -5,6 +5,7 @@ import {
   type CashRegister,
 } from "./lib/api";
 import { SearchableSaleSelect } from "./searchable-sale-select";
+import { StatusToast } from "./status-toast";
 
 export function CashRulesSettings({
   token,
@@ -190,9 +191,11 @@ export function CashRulesSettings({
         </p>
       )}
       {notice && (
-        <p role="status" className="mt-3 text-sm text-teal-700">
-          {notice}
-        </p>
+        <StatusToast
+          key={notice}
+          message={notice}
+          onClose={() => setNotice("")}
+        />
       )}
       <footer className="mt-4 flex justify-end gap-2">
         <button

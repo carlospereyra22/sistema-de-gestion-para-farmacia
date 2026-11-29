@@ -17,6 +17,7 @@ import {
   saveDocumentLogo,
   saveDocumentTemplate,
 } from "./lib/document-template-api";
+import { StatusToast } from "./status-toast";
 import { prepareProductImage } from "./lib/prepare-product-image";
 
 const ACCENTS = [
@@ -80,6 +81,7 @@ export function OrganizationDocumentTemplate({
   const [draft, setDraft] = useState<Draft>();
   const [store, setStore] = useState<ThermalTicket["store"]>({ name: "" });
   const [message, setMessage] = useState("");
+  const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const [fullPreview, setFullPreview] = useState(false);
   const pending = useRef(false);
@@ -145,7 +147,9 @@ export function OrganizationDocumentTemplate({
       });
       setDraft({ ...draft, ...saved, logoChanged: false });
       dirty.current = false;
-      setMessage("Plantilla A4 guardada. Se usa en los próximos comprobantes.");
+      setGuardado(
+        "Plantilla A4 guardada. Se usa en los próximos comprobantes.",
+      );
     } catch (cause) {
       setMessage(
         cause instanceof Error ? cause.message : "No se pudo guardar.",
@@ -355,9 +359,17 @@ export function OrganizationDocumentTemplate({
         <p className="mt-4 text-sm">Cargando plantilla…</p>
       )}
       {message && (
-        <p role="status" className="mt-3 text-sm text-teal-800">
+        <p role="alert" className="mt-3 text-sm text-rose-700">
           {message}
         </p>
+      )}
+      {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
+      {guardado && (
+        <StatusToast
+          key={guardado}
+          message={guardado}
+          onClose={() => setGuardado("")}
+        />
       )}
     </section>
   );

@@ -13,6 +13,7 @@ import {
   arbolDeCategorias,
   buscarCategorias,
   contieneCategoria,
+  incluye,
   normalizarBusqueda,
   SIN_FILTROS,
   type Filtros,
@@ -42,7 +43,10 @@ export function ColumnaFiltros({
   const elegir = (cambio: Partial<Filtros>) =>
     onFiltros({ ...filtros, ...cambio });
   const algunFiltro =
-    filtros.categoria || filtros.laboratorio || filtros.oferta;
+    filtros.categoria ||
+    filtros.laboratorio ||
+    filtros.oferta ||
+    filtros.productos;
 
   return (
     // Ocupa el alto que le da la página: el último grupo (laboratorios) llena
@@ -73,7 +77,7 @@ export function ColumnaFiltros({
           {ofertas.map((oferta) => (
             <Opcion
               key={oferta.id}
-              activa={filtros.oferta === oferta.id}
+              activa={incluye(filtros.oferta, oferta.id)}
               onClick={() =>
                 elegir({
                   oferta: filtros.oferta === oferta.id ? "" : oferta.id,
@@ -226,7 +230,7 @@ function RamaCategoria({
   if (!nodo.hijos.length)
     return (
       <Opcion
-        activa={elegida === nodo.id}
+        activa={incluye(elegida, nodo.id)}
         sangria={nivel}
         onClick={() => onElegir(nodo.id)}
       >
@@ -252,7 +256,7 @@ function RamaCategoria({
         </button>
         {nodo.id ? (
           <Opcion
-            activa={elegida === nodo.id}
+            activa={incluye(elegida, nodo.id)}
             onClick={() => onElegir(nodo.id)}
           >
             {nodo.nombre}
@@ -381,7 +385,7 @@ function ListaCategorias({
           encontradas.map((categoria) => (
             <Opcion
               key={categoria.id}
-              activa={elegida === categoria.id}
+              activa={incluye(elegida, categoria.id)}
               onClick={() => alternar(categoria.id)}
             >
               {categoria.name}
@@ -446,7 +450,7 @@ function ListaLaboratorios({
       {visibles.map((laboratorio) => (
         <Opcion
           key={laboratorio.id}
-          activa={elegido === laboratorio.id}
+          activa={incluye(elegido, laboratorio.id)}
           onClick={() => onElegir(laboratorio.id)}
           extra={
             <span className="text-xs tabular-nums text-slate-400">

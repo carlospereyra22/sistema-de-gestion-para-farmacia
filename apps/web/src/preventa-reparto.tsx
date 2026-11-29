@@ -285,7 +285,7 @@ export function PreventaReparto({
                     {pedido.deliveryAddress ?? "Sin dirección"}
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-bold tabular-nums text-emerald-700">
+                    <span className="text-sm font-bold tabular-nums text-teal-700">
                       {pesos(pedido.totalMinor)}
                     </span>
                     <span className="text-xs text-slate-500">

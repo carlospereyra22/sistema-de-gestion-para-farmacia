@@ -36,8 +36,19 @@ export function decodificarBanner(valor: string): Buffer {
   return decodificarJpeg(valor, LIMITES_BANNER);
 }
 
-/** `valor` es null sólo en ALL_OFFERS: el apartado Ofertas no lleva id. */
-export type Destino = { tipo: TipoDestino; valor: string | null } | null;
+/**
+ * A dónde lleva el banner. `valor` es el texto de la búsqueda (SEARCH);
+ * `valores`, los ids de las ofertas, productos, laboratorios o categorías:
+ * uno o varios (SISTEMA-125). ALL_OFFERS no lleva ninguno.
+ */
+export type Destino = {
+  tipo: TipoDestino;
+  valor: string | null;
+  valores: string[];
+} | null;
+
+/** Tope de elementos de un destino: más no se pueden mostrar juntos. */
+export const MAX_DESTINOS = 50;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,35 +56,68 @@ const PIDE_ELEGIR: Record<
   Exclude<TipoDestino, "SEARCH" | "ALL_OFFERS">,
   string
 > = {
-  OFFER: "Elegí la oferta a la que lleva el banner.",
-  LABORATORY: "Elegí el laboratorio al que lleva el banner.",
-  CATEGORY: "Elegí la categoría a la que lleva el banner.",
-  PRODUCT: "Elegí el producto al que lleva el banner.",
+  OFFER: "Elegí las ofertas a las que lleva el banner.",
+  LABORATORY: "Elegí los laboratorios a los que lleva el banner.",
+  CATEGORY: "Elegí las categorías a las que lleva el banner.",
+  PRODUCT: "Elegí los productos a los que lleva el banner.",
 };
 
 /** A dónde lleva el banner al tocarlo; sin tipo, a ningún lado. */
 export function normalizarDestino(
   tipo: string | null | undefined,
   valor: string | null | undefined,
+  /** Varios ids (SISTEMA-125). Sin la lista, vale `valor` (como antes). */
+  valores?: readonly string[] | null,
 ): Destino {
   if (!tipo) return null;
   if (!(TIPOS_DESTINO as readonly string[]).includes(tipo))
     throw new BadRequestException("Elegí a dónde lleva el banner.");
   const texto = (valor ?? "").trim();
-  if (tipo === "ALL_OFFERS") return { tipo, valor: null };
+  if (tipo === "ALL_OFFERS") return { tipo, valor: null, valores: [] };
   if (tipo === "SEARCH") {
     const busqueda = texto.replace(/\s+/g, " ");
     if (!busqueda || busqueda.length > 80)
       throw new BadRequestException(
         "Escribí qué se busca al tocar el banner (hasta 80 letras).",
       );
-    return { tipo, valor: busqueda };
+    return { tipo, valor: busqueda, valores: [] };
   }
-  if (!UUID.test(texto))
+  const pedidos = valores?.length ? valores : texto ? [texto] : [];
+  const ids = [...new Set(pedidos.map((id) => id.trim().toLowerCase()))];
+  if (!ids.length || ids.some((id) => !UUID.test(id)))
     throw new BadRequestException(
       PIDE_ELEGIR[tipo as keyof typeof PIDE_ELEGIR],
     );
-  return { tipo: tipo as TipoDestino, valor: texto.toLowerCase() };
+  if (ids.length > MAX_DESTINOS)
+    throw new BadRequestException(
+      `Un banner lleva a ${MAX_DESTINOS} elementos como máximo.`,
+    );
+  return { tipo: tipo as TipoDestino, valor: null, valores: ids };
+}
+
+/**
+ * Los ids a los que lleva un banner guardado. Los de antes de SISTEMA-125
+ * tienen uno solo, en `linkValue`.
+ */
+export function idsDelBanner(banner: {
+  linkType: string | null;
+  linkValue: string | null;
+  linkValues: readonly string[];
+}): string[] {
+  if (!banner.linkType || banner.linkType === "SEARCH") return [];
+  if (banner.linkValues.length) return [...banner.linkValues];
+  return banner.linkValue ? [banner.linkValue] : [];
+}
+
+/**
+ * Cómo se nombra un destino con varios elementos: "Bayer", "Bayer y Roemmers",
+ * "Bayer, Roemmers y 3 más". Sin ninguno, null.
+ */
+export function etiquetaDeVarios(nombres: readonly string[]): string | null {
+  if (!nombres.length) return null;
+  if (nombres.length === 1) return nombres[0]!;
+  if (nombres.length === 2) return `${nombres[0]} y ${nombres[1]}`;
+  return `${nombres[0]}, ${nombres[1]} y ${nombres.length - 2} más`;
 }
 
 /** Nombre del banner (texto alternativo de la imagen): obligatorio. */
@@ -130,6 +174,29 @@ export function minimoDeCompra(valor: string | null | undefined) {
     throw new BadRequestException("Escribí el pedido mínimo en pesos.");
   const minimo = BigInt(texto);
   return minimo > 0n ? minimo : null;
+}
+
+/**
+ * A qué pedidos aplica el mínimo (SISTEMA-125): a todos o sólo a los de envío
+ * a domicilio (el retiro en la farmacia no tiene mínimo).
+ */
+export const ALCANCES_MINIMO = ["ALL", "DELIVERY"] as const;
+export type AlcanceMinimo = (typeof ALCANCES_MINIMO)[number];
+
+export function alcanceDelMinimo(valor: string): AlcanceMinimo {
+  if (!(ALCANCES_MINIMO as readonly string[]).includes(valor))
+    throw new BadRequestException("Elegí a qué pedidos aplica el mínimo.");
+  return valor as AlcanceMinimo;
+}
+
+/** El mínimo que corresponde a un pedido según cómo se entrega (null: ninguno). */
+export function minimoQueAplica(
+  minimo: bigint | null,
+  alcance: string,
+  entrega: "PICKUP" | "DELIVERY",
+) {
+  if (alcance === "DELIVERY" && entrega !== "DELIVERY") return null;
+  return minimo;
 }
 
 /**

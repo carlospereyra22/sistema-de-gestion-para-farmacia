@@ -4,11 +4,16 @@
  * compartir o volver atrás con el navegador.
  */
 
+/**
+ * Categoría, laboratorio, oferta y productos pueden traer uno o varios ids
+ * separados por coma: un banner puede llevar a varios (SISTEMA-125).
+ */
 export type Filtros = {
   q: string;
   categoria: string;
   laboratorio: string;
   oferta: string;
+  productos: string;
 };
 
 export const SIN_FILTROS: Filtros = {
@@ -16,10 +21,46 @@ export const SIN_FILTROS: Filtros = {
   categoria: "",
   laboratorio: "",
   oferta: "",
+  productos: "",
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const id = (valor: string | null) => (valor && UUID.test(valor) ? valor : "");
+/** Hasta 50 ids válidos, sin repetir (como los destinos de un banner). */
+const id = (valor: string | null) =>
+  [
+    ...new Set(
+      (valor ?? "")
+        .split(",")
+        .map((parte) => parte.trim())
+        .filter((parte) => UUID.test(parte)),
+    ),
+  ]
+    .slice(0, 50)
+    .join(",");
+
+/** Los ids de un filtro (vacío: ninguno). */
+export const idsDe = (valor: string) => (valor ? valor.split(",") : []);
+
+/**
+ * Cómo se lee un filtro en su etiqueta: "Bayer", "Bayer y Roemmers" o
+ * "Bayer, Roemmers y 3 más". Null si no se conoce ninguno.
+ */
+export function nombresDe(
+  lista: readonly { id: string; name: string }[],
+  valor: string,
+): string | null {
+  const nombres = idsDe(valor)
+    .map((buscado) => lista.find((item) => item.id === buscado)?.name)
+    .filter((nombre): nombre is string => Boolean(nombre));
+  if (!nombres.length) return null;
+  if (nombres.length === 1) return nombres[0]!;
+  if (nombres.length === 2) return `${nombres[0]} y ${nombres[1]}`;
+  return `${nombres[0]}, ${nombres[1]} y ${nombres.length - 2} más`;
+}
+
+/** El filtro incluye ese id. */
+export const incluye = (valor: string, buscado: string) =>
+  idsDe(valor).includes(buscado);
 
 export function leerFiltros(params: URLSearchParams): Filtros {
   return {
@@ -27,13 +68,20 @@ export function leerFiltros(params: URLSearchParams): Filtros {
     categoria: id(params.get("categoria")),
     laboratorio: id(params.get("laboratorio")),
     oferta: id(params.get("oferta")),
+    productos: id(params.get("productos")),
   };
 }
 
 /** Parámetros de la dirección: sólo los filtros que tienen algo. */
 export function paramsDeFiltros(filtros: Filtros): URLSearchParams {
   const params = new URLSearchParams();
-  for (const clave of ["q", "categoria", "laboratorio", "oferta"] as const)
+  for (const clave of [
+    "q",
+    "categoria",
+    "laboratorio",
+    "oferta",
+    "productos",
+  ] as const)
     if (filtros[clave].trim()) params.set(clave, filtros[clave].trim());
   return params;
 }
@@ -42,21 +90,30 @@ export const hayFiltros = (filtros: Filtros) =>
   Object.values(filtros).some((valor) => valor.trim());
 
 /**
- * A dónde lleva un banner: el filtro que arma. Todas las ofertas y un
- * producto solo no son filtros: los abre la página de productos.
+ * A dónde lleva un banner: el filtro que arma, con uno o varios ids
+ * (SISTEMA-125). Todas las ofertas y un producto solo no son filtros: los abre
+ * la página de productos.
  */
 export function filtrosDeDestino(destino: {
   tipo:
     "OFFER" | "LABORATORY" | "CATEGORY" | "SEARCH" | "ALL_OFFERS" | "PRODUCT";
   valor: string | null;
+  valores?: string[];
 }): Filtros {
-  const valor = destino.valor ?? "";
+  const ids = (
+    destino.valores?.length
+      ? destino.valores
+      : destino.valor
+        ? [destino.valor]
+        : []
+  ).join(",");
   return {
     ...SIN_FILTROS,
-    ...(destino.tipo === "OFFER" ? { oferta: valor } : {}),
-    ...(destino.tipo === "LABORATORY" ? { laboratorio: valor } : {}),
-    ...(destino.tipo === "CATEGORY" ? { categoria: valor } : {}),
-    ...(destino.tipo === "SEARCH" ? { q: valor } : {}),
+    ...(destino.tipo === "OFFER" ? { oferta: ids } : {}),
+    ...(destino.tipo === "LABORATORY" ? { laboratorio: ids } : {}),
+    ...(destino.tipo === "CATEGORY" ? { categoria: ids } : {}),
+    ...(destino.tipo === "PRODUCT" ? { productos: ids } : {}),
+    ...(destino.tipo === "SEARCH" ? { q: destino.valor ?? "" } : {}),
   };
 }
 

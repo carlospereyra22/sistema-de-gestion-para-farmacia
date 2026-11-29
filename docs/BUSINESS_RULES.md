@@ -300,6 +300,13 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
   ofertas ya descontadas, tiene que llegar al mínimo. Si no llega, la API rechaza el
   pedido ("El pedido mínimo es de $X: te faltan $Y.") y el catálogo no deja
   confirmarlo. Vacío o cero: sin mínimo.
+- **A qué pedidos aplica el mínimo** (28/11/2026, SISTEMA-125): a todos (lo de
+  siempre) o sólo al envío a domicilio. Con "sólo envío", un pedido para retirar en
+  la farmacia no tiene mínimo. Lo decide la API según la entrega del pedido.
+- **Mínimo propio de cada usuario del catálogo** (28/11/2026, SISTEMA-125): un
+  usuario del portal puede tener su propio monto, que reemplaza al de la farmacia
+  (puede ser más alto o más bajo). Vacío, usa el de la farmacia. A qué pedidos
+  aplica lo sigue diciendo la configuración de la farmacia.
 - **Mi cuenta**: el cliente del portal ve su cuenta corriente sólo si tiene cuenta
   (habilitada o con movimientos). Ve saldo, lo que debe con su vencimiento, sus
   pagos con recibo y sus facturas autorizadas. Nunca notas internas, motivos de

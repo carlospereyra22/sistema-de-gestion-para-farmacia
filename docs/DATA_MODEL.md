@@ -98,6 +98,14 @@ Transferencias, devoluciones, ajustes explícitos, balances materializados, audi
 
 `20261128140000_catalogo_pedido_minimo` (SISTEMA-124): `CatalogSettings.minimumOrderMinor` (BIGINT, nullable, CHECK > 0): pedido mínimo del catálogo en centavos, sobre el total a pagar. Null = sin mínimo. Aditiva.
 
+`20261128220000_catalogo_alcance_minimo` (SISTEMA-125): `CatalogSettings.minimumOrderScope` (VARCHAR(10), default `ALL`, CHECK `ALL`/`DELIVERY`): a qué pedidos aplica el pedido mínimo; `DELIVERY` = sólo envío a domicilio. Las configuraciones existentes quedan en `ALL` (como hasta ahora). Aditiva.
+
+`20261128230000_catalogo_banner_varios_destinos` (SISTEMA-125): `CatalogBanner.linkValues` (UUID[], default vacío, hasta 50): ids de las ofertas, productos, laboratorios o categorías a los que lleva el banner. Los banners anteriores conservan su id en `linkValue`. Reemplaza `CatalogBanner_link_check` para aceptar el destino en `linkValue` (antes) o en `linkValues` (ahora). Aditiva.
+
+`20261128235000_catalogo_logo` (SISTEMA-125): tabla `CatalogLogo` (`organizationId` PK, `content` BYTEA, `updatedAt`): logo propio del catálogo online. Sin fila, el catálogo usa `Organization.documentLogo`. Aditiva.
+
+`20261128235500_portal_minimo_propio` (SISTEMA-125): `CatalogPortalUser.minimumOrderMinor` (BIGINT, nullable, CHECK > 0): pedido mínimo propio del usuario del catálogo; null = el de la farmacia. Aditiva.
+
 `20261128120000_catalogo_vitrina` (SISTEMA-124): vitrina del catálogo online. `CatalogSettings.announcements` (lista de textos, vacía por defecto, CHECK hasta 5) y `announcementSpacing` (`NORMAL` por defecto, CHECK `COMPACT`/`NORMAL`/`WIDE`/`EXTRA`): franjas de aviso en cinta corrida. `CatalogBanner` (por organización: `position` ≥ 0, imagen JPEG en `content`, `title`, destino `linkType`/`linkValue` con CHECK: los dos nulos, `ALL_OFFERS` sin valor, u `OFFER`/`LABORATORY`/`CATEGORY`/`SEARCH`/`PRODUCT` con valor; índice `(organizationId, position)`). El destino no tiene FK porque es de varios tipos: se valida al guardar y al mostrar. Aditiva. Ver CATALOGO_ONLINE.md.
 
 `20261115150000_catalogo_modulo` (SISTEMA-107): `Organization.catalogEnabled` (falso por defecto). El catálogo online es un módulo que habilita el panel de plataforma. Aditiva.

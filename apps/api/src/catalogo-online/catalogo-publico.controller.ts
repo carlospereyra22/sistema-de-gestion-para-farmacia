@@ -41,9 +41,16 @@ import {
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+/** Uno o varios ids separados por coma (hasta 50, como los destinos de un banner). */
+const LISTA_DE_IDS = /^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,49}$/i;
+
 class FiltroProductosDto {
   @IsOptional() @IsString() @MaxLength(80) q?: string;
-  @IsOptional() @IsUUID() categoria?: string;
+  /** Sólo de estas categorías. Uno o varios ids, separados por coma (SISTEMA-125). */
+  @IsOptional()
+  @IsString()
+  @Matches(LISTA_DE_IDS)
+  categoria?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(500) pagina?: number;
   /** Sólo productos con alguna oferta vigente (apartado Ofertas). */
   @IsOptional() @IsIn(["1"]) ofertas?: "1";
@@ -52,10 +59,21 @@ class FiltroProductosDto {
   @IsString()
   @Matches(/^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,99}$/i)
   ids?: string;
-  /** Sólo de un laboratorio (SISTEMA-124). */
-  @IsOptional() @IsUUID() laboratorio?: string;
-  /** Sólo los productos que toca una oferta (SISTEMA-124). */
-  @IsOptional() @IsUUID() oferta?: string;
+  /** Sólo de estos laboratorios (SISTEMA-124). Uno o varios ids, separados por coma (SISTEMA-125). */
+  @IsOptional()
+  @IsString()
+  @Matches(LISTA_DE_IDS)
+  laboratorio?: string;
+  /** Sólo los productos que tocan estas ofertas (SISTEMA-124). Uno o varios ids, separados por coma (SISTEMA-125). */
+  @IsOptional()
+  @IsString()
+  @Matches(LISTA_DE_IDS)
+  oferta?: string;
+  /** Sólo estos productos (banner con varios productos). Uno o varios ids, separados por coma (SISTEMA-125). */
+  @IsOptional()
+  @IsString()
+  @Matches(LISTA_DE_IDS)
+  productos?: string;
   /** Sólo los que tienen stock (SISTEMA-124). */
   @IsOptional() @IsIn(["1"]) stock?: "1";
 }
@@ -128,6 +146,10 @@ export class CatalogoPublicoController {
     return this.catalogo.productos(slugDe(slug), this.cookie(request), {
       ...query,
       ids: query.ids?.split(","),
+      categoria: query.categoria?.split(","),
+      laboratorio: query.laboratorio?.split(","),
+      oferta: query.oferta?.split(","),
+      productos: query.productos?.split(","),
       soloOfertas: query.ofertas === "1",
       soloConStock: query.stock === "1",
     });

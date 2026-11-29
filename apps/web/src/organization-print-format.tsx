@@ -8,6 +8,7 @@ import {
   type BranchPrintFormat,
   type PrintFormat,
 } from "./lib/document-template-api";
+import { StatusToast } from "./status-toast";
 
 const LABELS: Record<PrintFormat, string> = {
   TICKET: "Ticket térmico",
@@ -40,6 +41,7 @@ export function OrganizationPrintFormat({
   const [format, setFormat] = useState<PrintFormat>();
   const [branches, setBranches] = useState<BranchPrintFormat[]>([]);
   const [message, setMessage] = useState("");
+  const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   useEffect(() => {
@@ -75,7 +77,7 @@ export function OrganizationPrintFormat({
         defaultFormat: value,
       });
       setFormat(saved.defaultFormat);
-      setMessage("Preferencia guardada.");
+      setGuardado("Preferencia guardada.");
     } catch (cause) {
       setFormat(previous);
       setMessage(
@@ -102,7 +104,7 @@ export function OrganizationPrintFormat({
     );
     try {
       await saveBranchPrintFormat(token, organizationId, branchId, value);
-      setMessage("Preferencia de la sucursal guardada.");
+      setGuardado("Preferencia de la sucursal guardada.");
     } catch (cause) {
       setBranches(previous);
       setMessage(
@@ -210,9 +212,17 @@ export function OrganizationPrintFormat({
         </div>
       )}
       {message && (
-        <p role="status" className="mt-3 text-sm text-teal-800">
+        <p role="alert" className="mt-3 text-sm text-rose-700">
           {message}
         </p>
+      )}
+      {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
+      {guardado && (
+        <StatusToast
+          key={guardado}
+          message={guardado}
+          onClose={() => setGuardado("")}
+        />
       )}
     </section>
   );

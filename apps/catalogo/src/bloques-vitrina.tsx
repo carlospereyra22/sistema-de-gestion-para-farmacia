@@ -1,5 +1,7 @@
 import { ArrowRight, BadgePercent, Check } from "lucide-react";
 
+import { incluye } from "./lib/filtros";
+
 /**
  * Bloques de la vitrina del catálogo (SISTEMA-124): el encabezado del apartado
  * Ofertas, con una tarjeta por oferta para filtrar.
@@ -49,7 +51,7 @@ export function EncabezadoOfertas({
             <TarjetaOferta
               key={oferta.id}
               titulo={oferta.name}
-              activa={elegida === oferta.id}
+              activa={incluye(elegida, oferta.id)}
               onClick={() => onElegir(elegida === oferta.id ? "" : oferta.id)}
             />
           ))}

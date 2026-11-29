@@ -24,6 +24,7 @@ export {
 } from "./paleta";
 export {
   ANCLA_DE_MARCA,
+  SELECTOR_DE_LA_PALETA,
   FAMILIAS_DE_MARCA,
   teñirDeMarca,
   aplicarPaleta,

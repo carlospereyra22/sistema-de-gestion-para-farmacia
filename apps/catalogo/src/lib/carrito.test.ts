@@ -4,6 +4,7 @@ import {
   actualizarPrecios,
   agregarAlCarrito,
   avanceAlMinimo,
+  minimoParaEntrega,
   cambiarCantidad,
   guardarCarrito,
   iniciales,
@@ -82,6 +83,15 @@ describe("catálogo online: carrito", () => {
 });
 
 describe("pedido mínimo (SISTEMA-124)", () => {
+  it("sólo para envío: el retiro no tiene mínimo (SISTEMA-125)", () => {
+    expect(minimoParaEntrega("5000", "ALL", "PICKUP")).toBe("5000");
+    expect(minimoParaEntrega("5000", undefined, "")).toBe("5000");
+    expect(minimoParaEntrega("5000", "DELIVERY", "PICKUP")).toBeNull();
+    expect(minimoParaEntrega("5000", "DELIVERY", "")).toBeNull();
+    expect(minimoParaEntrega("5000", "DELIVERY", "DELIVERY")).toBe("5000");
+    expect(minimoParaEntrega(null, "ALL", "DELIVERY")).toBeNull();
+  });
+
   it("sin mínimo no hay barra", () => {
     expect(avanceAlMinimo("1000", null)).toBeNull();
     expect(avanceAlMinimo("1000", "0")).toBeNull();

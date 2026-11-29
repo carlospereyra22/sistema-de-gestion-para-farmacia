@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Plus, UserRound } from "lucide-react";
+import { Plus, RotateCcw, Save, ShoppingBag, UserRound, X } from "lucide-react";
+
+import { Boton } from "./boton";
 
 import { getParties, type Party } from "./lib/api";
 import {
@@ -8,7 +10,19 @@ import {
   getUsuariosPortal,
   type UsuarioPortal,
 } from "./lib/catalogo-online-api";
+import { minimoParaEscribir } from "./lib/catalogo-online";
+import { pesosAMinor } from "./lib/oferta-formulario";
+import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
+import { StatusToast } from "./status-toast";
+import { VentanaPopup } from "./ventana-popup";
+
+const pesos = (minor: string) =>
+  new Intl.NumberFormat("es-AR", {
+    style: "currency",
+    currency: "ARS",
+    maximumFractionDigits: 2,
+  }).format(Number(minor) / 100);
 
 const fecha = (iso: string | null) =>
   iso
@@ -39,6 +53,9 @@ export function CatalogoUsuarios({
   const [clientes, setClientes] = useState<Party[]>([]);
   const [creando, setCreando] = useState(false);
   const [claveDe, setClaveDe] = useState<string>();
+  // Mínimo propio del usuario (SISTEMA-125).
+  const [minimoDe, setMinimoDe] = useState<UsuarioPortal>();
+  const [guardado, setGuardado] = useState("");
   const falla = useCallback(
     (cause: unknown) =>
       onError(cause instanceof Error ? cause.message : String(cause)),
@@ -101,6 +118,7 @@ export function CatalogoUsuarios({
               <th className="px-4 py-2.5 font-medium">Correo</th>
               <th className="px-4 py-2.5 font-medium">Cliente</th>
               <th className="px-4 py-2.5 font-medium">Estado</th>
+              <th className="px-4 py-2.5 font-medium">Pedido mínimo</th>
               <th className="px-4 py-2.5 font-medium">Último ingreso</th>
               <th className="px-4 py-2.5 font-medium">
                 <span className="sr-only">Acciones</span>
@@ -128,6 +146,15 @@ export function CatalogoUsuarios({
                     {usuario.active ? "Activo" : "Inactivo"}
                   </span>
                 </td>
+                <td className="px-4 py-3 tabular-nums">
+                  {usuario.minimumOrderMinor ? (
+                    <span className="font-medium text-slate-800">
+                      {pesos(usuario.minimumOrderMinor)}
+                    </span>
+                  ) : (
+                    <span className="text-slate-500">El de la farmacia</span>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-slate-600">
                   {fecha(usuario.lastLoginAt)}
                 </td>
@@ -153,6 +180,13 @@ export function CatalogoUsuarios({
                     />
                   ) : (
                     <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setMinimoDe(usuario)}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
+                      >
+                        Pedido mínimo
+                      </button>
                       <button
                         type="button"
                         onClick={() => setClaveDe(usuario.id)}
@@ -191,7 +225,131 @@ export function CatalogoUsuarios({
           </div>
         ) : null}
       </div>
+      {minimoDe ? (
+        <MinimoDelUsuario
+          usuario={minimoDe}
+          onCerrar={() => setMinimoDe(undefined)}
+          onGuardar={async (minimumOrderMinor) => {
+            try {
+              reemplazar(
+                await cambiarUsuarioPortal(token, organizationId, minimoDe.id, {
+                  minimumOrderMinor,
+                }),
+              );
+              setMinimoDe(undefined);
+              setGuardado(
+                minimumOrderMinor
+                  ? `Pedido mínimo de ${minimoDe.name}: ${pesos(minimumOrderMinor)}.`
+                  : `${minimoDe.name} usa el pedido mínimo de la farmacia.`,
+              );
+            } catch (cause) {
+              falla(cause);
+            }
+          }}
+        />
+      ) : null}
+      {guardado ? (
+        <StatusToast
+          key={guardado}
+          message={guardado}
+          onClose={() => setGuardado("")}
+        />
+      ) : null}
     </section>
+  );
+}
+
+/**
+ * Pedido mínimo propio de un usuario del catálogo (SISTEMA-125): reemplaza al
+ * de la farmacia. Vacío, usa el de la farmacia. Vale según "Aplica a" de la
+ * configuración (todos los pedidos o sólo envío a domicilio).
+ */
+function MinimoDelUsuario({
+  usuario,
+  onCerrar,
+  onGuardar,
+}: {
+  usuario: UsuarioPortal;
+  onCerrar: () => void;
+  onGuardar: (minimumOrderMinor: string | null) => Promise<void>;
+}) {
+  const [monto, setMonto] = useState(
+    minimoParaEscribir(usuario.minimumOrderMinor),
+  );
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState("");
+  const guardar = async (valor: string | null) => {
+    setGuardando(true);
+    await onGuardar(valor);
+    setGuardando(false);
+  };
+  return (
+    <VentanaPopup
+      titulo="Pedido mínimo del usuario"
+      subtitulo={`${usuario.name} · ${usuario.customerName}`}
+      icono={<ShoppingBag size={20} />}
+      ancho="640px"
+      ocupado={guardando}
+      onCerrar={onCerrar}
+      pie={
+        <>
+          {error ? (
+            <p role="alert" className="mr-auto text-sm text-rose-700">
+              {error}
+            </p>
+          ) : null}
+          {usuario.minimumOrderMinor ? (
+            <Boton
+              icono={<RotateCcw size={15} />}
+              disabled={guardando}
+              onClick={() => void guardar(null)}
+            >
+              Usar el de la farmacia
+            </Boton>
+          ) : null}
+          <Boton
+            icono={<X size={15} />}
+            tecla="Esc"
+            disabled={guardando}
+            onClick={onCerrar}
+          >
+            Cancelar
+          </Boton>
+          <Boton
+            variante="primario"
+            icono={<Save size={15} />}
+            disabled={guardando}
+            onClick={() => {
+              if (!monto.trim()) return void guardar(null);
+              const minor = pesosAMinor(monto);
+              if (!minor) {
+                setError("Escribí el monto en pesos (por ejemplo 50.000).");
+                return;
+              }
+              setError("");
+              void guardar(String(minor));
+            }}
+          >
+            Guardar
+          </Boton>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2 p-1">
+        <MoneyInput
+          label="Monto mínimo"
+          ariaLabel="Pedido mínimo del usuario"
+          labelClassName="block text-sm font-medium text-slate-700"
+          value={monto}
+          onChange={setMonto}
+        />
+        <p className="text-xs text-slate-500">
+          Reemplaza al pedido mínimo de la farmacia para este usuario. Vacío,
+          usa el de la farmacia. Vale para los pedidos que indica "Aplica a" en
+          Configuración.
+        </p>
+      </div>
+    </VentanaPopup>
   );
 }
 

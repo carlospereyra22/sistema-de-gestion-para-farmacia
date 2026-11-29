@@ -57,6 +57,49 @@ degradés del modo oscuro `--color-marca-oscuro-*`) con `teñirDeMarca`:
 
 Sin paleta no se toca nada.
 
+### Que se vea en todas las pantallas (SISTEMA-125, 28/11/2026)
+
+Se recorrieron las 19 vistas del menú, la preventa del celular y el catálogo
+online en 1920, 1440, 1280, 1024, 768 y 390 px, en claro y en oscuro, con un
+detector que marca todo elemento que siga en el tono verde azulado. Lo que se
+encontró y cómo quedó:
+
+- **Modo oscuro sin paleta.** El bloque inyectado era `html:root`
+  (especificidad 0,1,1) y el modo oscuro define las variables en `:root.dark`
+  (0,2,0), que le ganaba: en oscuro todo seguía verde, en cualquier ancho. Ahora
+  el bloque usa `:root:root:root` (0,3,0, `SELECTOR_DE_LA_PALETA`), con test.
+- **Soporte del superadmin.** Al entrar a una farmacia como uno de sus usuarios
+  se la veía en verde: `SoporteSesion` ahora aplica su paleta y al volver al panel
+  deja los colores de siempre.
+- **Sombras con verde fijo** (`rgb(8 127 112 / …)` y parecidas) en los botones
+  principales, el menú activo, los campos con foco y las barras de filtros: pasan a
+  `color-mix(in oklab, var(--color-marca-535) 18%, transparent)` (la variable que
+  corresponde a cada color). En Tailwind:
+  `shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]`.
+- **`emerald` usado como marca** (no como estado): tarjeta de AlfaBeta del
+  buscador de medicamentos (precio, botón, foco), precio de las presentaciones,
+  encabezado de la foto del producto, recuadro del total al cobrar y, en la
+  preventa, la barra del total y los importes. Pasan a `teal`.
+- **Hex en componentes:** el saldo de la ficha de cuenta corriente va con
+  `var(--color-rosa-564)` / `var(--color-marca-511)`. El comprobante de preventa
+  (imagen para WhatsApp, en canvas) usa el principal como los documentos impresos
+  (`coloresDeMarca`).
+
+Quedan con color propio, a propósito: los estados (`emerald` de Activo, Abierta,
+Completada, Al día, cobrado; ámbar; rojo), el ícono de Cajas en Inicio, los
+colores por categoría (Categorías y laboratorios, secciones de la preventa), los
+acentos que se eligen para el Comprobante A4, el punto azul "Estás acá" del mapa,
+los gráficos del panel de plataforma (el panel no toma paleta) y el estado de
+cuenta impreso (azul propio). Los diálogos se montan en `document.body` y heredan
+las variables; las vistas previas en iframe son documentos de papel
+(`DOCUMENTOS.md`).
+
+Para revisar algo nuevo: con una paleta bien distinta al verde (por ejemplo
+`#be123c` o `#072883`), nada de marca debería quedar en el tono verde azulado (h
+150-215 en OKLCH) salvo los estados. Ojo al probar: el Vite de `apps/web` en
+marcha puede seguir sirviendo la versión vieja de `packages/tema` después de
+editarla (pasó en SISTEMA-125); reiniciarlo antes de mirar.
+
 - Degradés: clases `from-degrade-1 via-degrade-2 to-degrade-3` (variables
   `--color-degrade-*`; sin paleta valen los teal de siempre).
 - Ofertas del catálogo: familia `oferta-*` (sin paleta, el rosa de siempre); con

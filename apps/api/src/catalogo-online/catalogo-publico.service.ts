@@ -38,6 +38,9 @@ import {
 } from "./catalogo-ofertas";
 import {
   faltaParaMinimo,
+  minimoQueAplica,
+  etiquetaDeVarios,
+  idsDelBanner,
   versionBanner,
   type TipoDestino,
 } from "./catalogo-banners";
@@ -103,7 +106,20 @@ export type SesionPortal = {
   customerPriceListId: string | null;
   name: string;
   email: string;
+  /** Mínimo propio del usuario (SISTEMA-125); null, el de la farmacia. */
+  minimumOrderMinor: bigint | null;
 };
+
+/**
+ * El pedido mínimo de quien compra (SISTEMA-125): el propio del usuario del
+ * portal si tiene uno; si no, el de la farmacia.
+ */
+export function minimoDelUsuario(
+  deLaFarmacia: bigint | null,
+  sesion: Pick<SesionPortal, "minimumOrderMinor"> | null,
+): bigint | null {
+  return sesion?.minimumOrderMinor ?? deLaFarmacia;
+}
 
 export type PedidoNuevo = {
   requestId: string;
@@ -193,10 +209,9 @@ export class CatalogoPublicoService {
       slug: catalogo.slug,
       name: catalogo.displayName,
       organizationName: catalogo.organization.name,
-      hasLogo:
-        (await this.prisma.organization.count({
-          where: { id: catalogo.organizationId, documentLogo: { not: null } },
-        })) > 0,
+      // El logo propio del catálogo o, si no hay, el de la farmacia
+      // (SISTEMA-125). La versión cambia la dirección al reemplazarlo.
+      ...(await this.datosDelLogo(catalogo.organizationId)),
       requireLogin: catalogo.requireLogin,
       showPrices: catalogo.showPricesPublic || Boolean(sesion),
       pickupEnabled: catalogo.pickupEnabled,
@@ -223,7 +238,12 @@ export class CatalogoPublicoService {
       banners: puedeVer ? await this.banners(catalogo, vigentes) : [],
       // Pedido mínimo, sobre el total a pagar: la barra del carrito muestra
       // cuánto falta y la API no acepta un pedido menor.
-      minimumOrderMinor: catalogo.minimumOrderMinor?.toString() ?? null,
+      // Con usuario que tiene mínimo propio, ése (SISTEMA-125).
+      minimumOrderMinor:
+        minimoDelUsuario(catalogo.minimumOrderMinor, sesion)?.toString() ??
+        null,
+      // ALL: todo pedido; DELIVERY: sólo el envío a domicilio (SISTEMA-125).
+      minimumOrderScope: catalogo.minimumOrderScope,
       // Colores de la farmacia (SISTEMA-124): también en la pantalla de ingreso.
       paleta: leerPaleta(catalogo.organization.paleta),
     };
@@ -266,14 +286,16 @@ export class CatalogoPublicoService {
         title: true,
         linkType: true,
         linkValue: true,
+        linkValues: true,
         updatedAt: true,
       },
     });
     if (!banners.length) return [];
+    // Uno o varios destinos por banner (SISTEMA-125).
     const ids = (tipo: TipoDestino) =>
       banners
-        .filter((b) => b.linkType === tipo && b.linkValue)
-        .map((b) => b.linkValue!);
+        .filter((b) => b.linkType === tipo)
+        .flatMap((b) => idsDelBanner(b));
     const productoIds = ids("PRODUCT");
     const stock =
       productoIds.length && !catalogo.showOutOfStock
@@ -314,6 +336,11 @@ export class CatalogoPublicoService {
     ]);
     return banners.map((banner) => {
       const tipo = banner.linkType as TipoDestino | null;
+      // Sólo los destinos que todavía se ven; si no queda ninguno, el banner
+      // no lleva a ningún lado.
+      const visibles = idsDelBanner(banner).filter((id) =>
+        nombres.has(`${tipo}:${id}`),
+      );
       const etiqueta =
         tipo === "SEARCH"
           ? banner.linkValue
@@ -321,13 +348,24 @@ export class CatalogoPublicoService {
             ? vigentes.length
               ? "Ofertas"
               : null
-            : nombres.get(`${tipo}:${banner.linkValue}`);
+            : etiquetaDeVarios(
+                visibles.map((id) => nombres.get(`${tipo}:${id}`)!),
+              );
       return {
         id: banner.id,
         title: banner.title,
         version: versionBanner(banner.updatedAt),
         destino:
-          tipo && etiqueta ? { tipo, valor: banner.linkValue, etiqueta } : null,
+          tipo && etiqueta
+            ? {
+                tipo,
+                // Texto de la búsqueda, o el primer id (compatibilidad).
+                valor:
+                  tipo === "SEARCH" ? banner.linkValue : (visibles[0] ?? null),
+                valores: visibles,
+                etiqueta,
+              }
+            : null,
       };
     });
   }
@@ -513,14 +551,17 @@ export class CatalogoPublicoService {
     cookie: unknown,
     filtro: {
       q?: string;
-      categoria?: string;
+      /** Una o varias categorías (SISTEMA-125). */
+      categoria?: string[];
       pagina?: number;
       ids?: string[];
       soloOfertas?: boolean;
-      /** Sólo de un laboratorio (columna de la izquierda y banners, SISTEMA-124). */
-      laboratorio?: string;
-      /** Sólo los productos que toca una oferta (SISTEMA-124). */
-      oferta?: string;
+      /** Sólo de estos laboratorios (columna de la izquierda y banners, SISTEMA-124). */
+      laboratorio?: string[];
+      /** Sólo los productos que tocan estas ofertas (SISTEMA-124). */
+      oferta?: string[];
+      /** Sólo estos productos, paginados y con la regla de stock (banner, SISTEMA-125). */
+      productos?: string[];
       /** Sólo lo que tiene stock; sin efecto si el catálogo ya los oculta. */
       soloConStock?: boolean;
     },
@@ -547,8 +588,12 @@ export class CatalogoPublicoService {
         : catalogo.showOutOfStock && !filtro.soloConStock
           ? {}
           : { id: { in: [...stock] } }),
-      ...(filtro.categoria ? { categoryId: filtro.categoria } : {}),
-      ...(filtro.laboratorio ? { laboratoryId: filtro.laboratorio } : {}),
+      ...(filtro.categoria?.length
+        ? { categoryId: { in: filtro.categoria } }
+        : {}),
+      ...(filtro.laboratorio?.length
+        ? { laboratoryId: { in: filtro.laboratorio } }
+        : {}),
       ...(q
         ? {
             OR: [
@@ -561,18 +606,27 @@ export class CatalogoPublicoService {
     };
     // Apartado Ofertas: sólo los productos que tienen alguna vigente. Con
     // una oferta elegida (banner o columna de la izquierda), sólo los suyos.
-    const deLaOferta = filtro.oferta
-      ? ofertas.filter((o) => o.id === filtro.oferta)
+    const elegidas = filtro.oferta ?? [];
+    const deLaOferta = elegidas.length
+      ? ofertas.filter((o) => elegidas.includes(o.id))
       : ofertas;
+    // Un banner con varios productos (SISTEMA-125).
+    const conProductos: Prisma.ProductWhereInput = filtro.productos?.length
+      ? { AND: [base, { id: { in: filtro.productos } }] }
+      : base;
     const where: Prisma.ProductWhereInput =
-      filtro.soloOfertas || filtro.oferta
+      filtro.soloOfertas || elegidas.length
         ? {
             AND: [
-              base,
-              { id: { in: await this.conOferta(base, deLaOferta, contexto) } },
+              conProductos,
+              {
+                id: {
+                  in: await this.conOferta(conProductos, deLaOferta, contexto),
+                },
+              },
             ],
           }
-        : base;
+        : conProductos;
     const pagina = Math.max(1, filtro.pagina ?? 1);
     const [total, productos] = await this.prisma.$transaction([
       this.prisma.product.count({ where }),
@@ -680,6 +734,12 @@ export class CatalogoPublicoService {
 
   async logo(slug: string) {
     const catalogo = await this.catalogo(slug);
+    // El propio del catálogo (SISTEMA-125) o el de la farmacia.
+    const propio = await this.prisma.catalogLogo.findUnique({
+      where: { organizationId: catalogo.organizationId },
+      select: { content: true },
+    });
+    if (propio) return Buffer.from(propio.content);
     const organizacion = await this.prisma.organization.findUnique({
       where: { id: catalogo.organizationId },
       select: { documentLogo: true },
@@ -687,6 +747,25 @@ export class CatalogoPublicoService {
     if (!organizacion?.documentLogo)
       throw new NotFoundException("La farmacia no tiene logo.");
     return Buffer.from(organizacion.documentLogo);
+  }
+
+  /** Si hay logo para mostrar y su versión (sin leer los bytes). */
+  private async datosDelLogo(organizationId: string) {
+    const [propio, organizacion] = await Promise.all([
+      this.prisma.catalogLogo.findUnique({
+        where: { organizationId },
+        select: { updatedAt: true },
+      }),
+      this.prisma.organization.findFirst({
+        where: { id: organizationId, documentLogo: { not: null } },
+        select: { documentLogoUpdatedAt: true },
+      }),
+    ]);
+    const fecha = propio?.updatedAt ?? organizacion?.documentLogoUpdatedAt;
+    return {
+      hasLogo: Boolean(propio || organizacion),
+      logoVersion: fecha ? fecha.getTime().toString(36) : null,
+    };
   }
 
   /** Ingreso de un usuario del portal. Devuelve el valor de la cookie. */
@@ -788,6 +867,7 @@ export class CatalogoPublicoService {
       customerPriceListId: usuario.customer.priceListId,
       name: usuario.name,
       email: usuario.email,
+      minimumOrderMinor: usuario.minimumOrderMinor,
     };
   }
 
@@ -879,11 +959,19 @@ export class CatalogoPublicoService {
             "Los precios cambiaron. Revisá el carrito y volvé a confirmar.",
           );
         // Pedido mínimo de la farmacia, sobre el total a pagar (con las
-        // ofertas ya descontadas).
-        const falta = faltaParaMinimo(total, catalogo.minimumOrderMinor);
+        // ofertas ya descontadas). Puede aplicar sólo al envío a domicilio.
+        // El mínimo propio del usuario reemplaza al de la farmacia.
+        const minimo = minimoQueAplica(
+          minimoDelUsuario(catalogo.minimumOrderMinor, sesion),
+          catalogo.minimumOrderScope,
+          pedido.delivery,
+        );
+        const falta = faltaParaMinimo(total, minimo);
         if (falta > 0n)
           throw new BadRequestException(
-            `El pedido mínimo es de ${pesos(catalogo.minimumOrderMinor ?? 0n)}: te faltan ${pesos(falta)}.`,
+            catalogo.minimumOrderScope === "DELIVERY"
+              ? `El mínimo para envío a domicilio es de ${pesos(minimo ?? 0n)}: te faltan ${pesos(falta)}. Podés retirarlo en la farmacia.`
+              : `El pedido mínimo es de ${pesos(minimo ?? 0n)}: te faltan ${pesos(falta)}.`,
           );
         const { lastOrderNumber } = await tx.catalogSettings.update({
           where: { organizationId: catalogo.organizationId },

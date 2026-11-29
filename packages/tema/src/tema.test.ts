@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   CLAVES,
   PRINCIPALES_SUGERIDOS,
+  SELECTOR_DE_LA_PALETA,
   avisosDePaleta,
+  cssDeLaPaleta,
   contraste,
   hexAOklch,
   leerColor,
@@ -193,6 +195,28 @@ describe("ofertas con el acento (pedido del usuario)", () => {
     expect(leerColor(variables["--color-teal-700"]!)!.l).toBeCloseTo(
       hexAOklch("#072883").l,
       2,
+    );
+  });
+});
+
+describe("la paleta le gana al modo oscuro (SISTEMA-125)", () => {
+  /** Especificidad de un selector simple de pseudo-clases, clases y etiquetas. */
+  const especificidad = (selector: string) => {
+    const clases = (selector.match(/[.:][a-z-]+/g) ?? []).length;
+    const etiquetas = (selector.match(/(^|[\s>+~])[a-z]+/g) ?? []).length;
+    return clases * 100 + etiquetas;
+  };
+
+  it("el bloque inyectado es más específico que :root.dark", () => {
+    expect(especificidad(SELECTOR_DE_LA_PALETA)).toBeGreaterThan(
+      especificidad(":root.dark"),
+    );
+    // El selector de antes (html:root) perdía: por eso el oscuro quedaba verde.
+    expect(especificidad("html:root")).toBeLessThan(
+      especificidad(":root.dark"),
+    );
+    expect(cssDeLaPaleta({ "--color-teal-700": "red" })).toBe(
+      `${SELECTOR_DE_LA_PALETA}{--color-teal-700:red}`,
     );
   });
 });

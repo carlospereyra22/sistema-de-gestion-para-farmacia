@@ -189,7 +189,7 @@ export function PreventaComisiones({
               <div className="grid grid-cols-2 border-t border-slate-100 px-3 py-2">
                 <div>
                   <p className="text-xs text-slate-500">Pendiente de pago</p>
-                  <p className="text-base font-bold tabular-nums text-emerald-700">
+                  <p className="text-base font-bold tabular-nums text-teal-700">
                     {pesos(v.pendienteMinor)}
                   </p>
                 </div>

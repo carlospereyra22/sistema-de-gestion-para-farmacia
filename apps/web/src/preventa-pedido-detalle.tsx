@@ -337,7 +337,7 @@ export function PreventaPedidoDetalle({
                   </p>
                 ) : null}
               </div>
-              <p className="text-base font-bold tabular-nums text-emerald-700">
+              <p className="text-base font-bold tabular-nums text-teal-700">
                 {pesos(item.totalMinor)}
               </p>
             </li>
@@ -513,7 +513,7 @@ export function PreventaPedidoDetalle({
         acciones={<MenuAcciones acciones={acciones} />}
         pie={
           principal ?? (
-            <div className="flex min-h-12 items-center justify-center rounded-2xl bg-emerald-700 text-lg font-bold text-white">
+            <div className="flex min-h-12 items-center justify-center rounded-2xl bg-teal-700 text-lg font-bold text-white">
               Total: {pesos(pedido.totalMinor)}
             </div>
           )

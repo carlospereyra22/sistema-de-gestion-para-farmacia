@@ -10,6 +10,7 @@ import {
   saveTicketHeader,
   type TicketHeaderSettings,
 } from "./lib/api";
+import { StatusToast } from "./status-toast";
 
 const fields: {
   key: Exclude<
@@ -48,6 +49,7 @@ export function OrganizationTicketSettings({
   const [data, setData] = useState<TicketHeaderSettings>();
   const formId = useId();
   const [message, setMessage] = useState("");
+  const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const dirty = useRef(false);
   const pending = useRef(false);
@@ -77,7 +79,7 @@ export function OrganizationTicketSettings({
       setData(saved);
       onSaved?.(saved);
       dirty.current = false;
-      setMessage(
+      setGuardado(
         "Datos guardados. El logo se actualizó en la cabecera y la pestaña; también se usará en los próximos tickets.",
       );
     } catch (cause) {
@@ -337,9 +339,17 @@ export function OrganizationTicketSettings({
         <p className="mt-4 text-sm">Cargando configuración…</p>
       )}
       {message && (
-        <p role="status" className="mt-3 text-sm text-teal-800">
+        <p role="alert" className="mt-3 text-sm text-rose-700">
           {message}
         </p>
+      )}
+      {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
+      {guardado && (
+        <StatusToast
+          key={guardado}
+          message={guardado}
+          onClose={() => setGuardado("")}
+        />
       )}
     </section>
   );

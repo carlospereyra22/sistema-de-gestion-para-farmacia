@@ -16,6 +16,7 @@ import { OrganizationPrintFormat } from "./organization-print-format";
 import { FiscalSettingsPanel } from "./fiscal-settings";
 import { UserTicketNameDialog } from "./user-ticket-names";
 import { OrganizacionVistaPedidos } from "./organizacion-vista-pedidos";
+import { StatusToast } from "./status-toast";
 import {
   changeBranchStatus,
   createBranch,
@@ -211,6 +212,7 @@ function OrganizationBranches({
   const [data, setData] = useState<BranchInput>(emptyBranch);
   const [editing, setEditing] = useState<string>();
   const [message, setMessage] = useState("");
+  const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     branch: BranchListItem;
@@ -258,7 +260,7 @@ function OrganizationBranches({
       else await createBranch(token, organizationId, data);
       reset();
       await load();
-      setMessage("Sucursal guardada.");
+      setGuardado("Sucursal guardada.");
     } catch (cause) {
       setMessage(errorText(cause));
     } finally {
@@ -281,7 +283,7 @@ function OrganizationBranches({
       if (editing === confirmation.branch.id) reset();
       setConfirmation(undefined);
       await load();
-      setMessage("Sucursal actualizada.");
+      setGuardado("Sucursal actualizada.");
     } catch (cause) {
       setMessage(errorText(cause));
       setConfirmation(undefined);
@@ -294,11 +296,19 @@ function OrganizationBranches({
     <>
       {message && (
         <p
-          role="status"
-          className="mb-4 rounded-lg border border-teal-100 bg-teal-50 px-4 py-3 text-sm text-teal-900"
+          role="alert"
+          className="mb-4 rounded-lg border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-800"
         >
           {message}
         </p>
+      )}
+      {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
+      {guardado && (
+        <StatusToast
+          key={guardado}
+          message={guardado}
+          onClose={() => setGuardado("")}
+        />
       )}
       <div className="workspace-split grid items-start gap-5">
         <section className={`${card} min-w-0`}>

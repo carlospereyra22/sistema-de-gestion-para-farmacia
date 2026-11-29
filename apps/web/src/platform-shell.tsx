@@ -317,7 +317,7 @@ function PanelVerificado({
                         aria-label={nombre}
                         aria-current={activa ? "page" : undefined}
                         onClick={() => onSection(valor)}
-                        className={`flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${activa ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_rgb(8_127_112_/_7%)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`}
+                        className={`flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${activa ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`}
                       >
                         <span
                           className={`grid size-6 shrink-0 place-items-center rounded-md ${activa ? "bg-white text-marca-535 shadow-sm" : "text-slate-500"}`}

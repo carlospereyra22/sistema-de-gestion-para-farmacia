@@ -109,9 +109,17 @@ export function variablesDeLaPaleta(
   return salida;
 }
 
-/** El bloque CSS que pisa las variables (más específico que `.dark`). */
+/**
+ * Selector del bloque que pisa las variables. El modo oscuro define las suyas
+ * en `:root.dark` (especificidad 0,2,0); `html:root` (0,1,1) perdía contra eso
+ * y en modo oscuro no se veía la paleta (SISTEMA-125). `:root:root:root`
+ * (0,3,0) le gana en los dos modos y en cualquier `@media`.
+ */
+export const SELECTOR_DE_LA_PALETA = ":root:root:root";
+
+/** El bloque CSS que pisa las variables (más específico que `:root.dark`). */
 export const cssDeLaPaleta = (variables: Record<string, string>) =>
-  `html:root{${Object.entries(variables)
+  `${SELECTOR_DE_LA_PALETA}{${Object.entries(variables)
     .map(([nombre, valor]) => `${nombre}:${valor}`)
     .join(";")}}`;
 

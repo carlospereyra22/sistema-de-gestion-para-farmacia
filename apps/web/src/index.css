@@ -1210,7 +1210,8 @@ html {
 }
 .discount-amount-field:focus-within {
   border-color: var(--color-marca-600);
-  box-shadow: 0 0 0 2px rgb(13 148 136 / 12%);
+  box-shadow: 0 0 0 2px
+    color-mix(in oklab, var(--color-marca-600) 12%, transparent);
 }
 .discount-amount-field input,
 /* El recuadro del importe ya marca el foco: el input interno no suma otro. */
@@ -1231,7 +1232,8 @@ html {
 .money-input-field:focus-within,
 .inventory-scan-field:focus-within {
   border-color: var(--color-marca-550);
-  box-shadow: 0 0 0 3px rgb(49 130 106 / 14%);
+  box-shadow: 0 0 0 3px
+    color-mix(in oklab, var(--color-marca-550) 14%, transparent);
 }
 /* Recibir, Ajustar y Devolver: una sola distancia entre campos. Los avisos
    flotan dentro de ese espacio, así el formulario no cambia de alto. */
@@ -1342,7 +1344,8 @@ input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--color-marca-550);
-  box-shadow: 0 0 0 3px rgb(49 130 106 / 14%);
+  box-shadow: 0 0 0 3px
+    color-mix(in oklab, var(--color-marca-550) 14%, transparent);
 }
 
 /* V2 visual system: clean healthcare palette and quiet surfaces. */
@@ -1357,12 +1360,14 @@ textarea:focus {
 [class*="bg-teal-700"] {
   background-color: var(--color-marca-535);
   border-radius: 0.65rem;
-  box-shadow: 0 1px 2px rgb(8 127 112 / 18%);
+  box-shadow: 0 1px 2px
+    color-mix(in oklab, var(--color-marca-535) 18%, transparent);
 }
 
 [class*="bg-teal-700"]:hover:not(:disabled) {
   background-color: var(--color-marca-474);
-  box-shadow: 0 4px 12px rgb(8 127 112 / 20%);
+  box-shadow: 0 4px 12px
+    color-mix(in oklab, var(--color-marca-535) 20%, transparent);
 }
 
 [class~="text-teal-700"]:hover {

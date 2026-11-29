@@ -659,9 +659,19 @@ describe("catálogo online", () => {
     const portada = await publico.portada(slug, undefined);
     expect(portada.announcements).toEqual(["Envío gratis", "Abierto 24 h"]);
     expect(portada.banners.map((b) => b.destino)).toEqual([
-      { tipo: "LABORATORY", valor: lab.id, etiqueta: "Laboratorio Sur" },
-      { tipo: "SEARCH", valor: "agua", etiqueta: "agua" },
-      { tipo: "PRODUCT", valor: f.conStock.id, etiqueta: "Agua" },
+      {
+        tipo: "LABORATORY",
+        valor: lab.id,
+        valores: [lab.id],
+        etiqueta: "Laboratorio Sur",
+      },
+      { tipo: "SEARCH", valor: "agua", valores: [], etiqueta: "agua" },
+      {
+        tipo: "PRODUCT",
+        valor: f.conStock.id,
+        valores: [f.conStock.id],
+        etiqueta: "Agua",
+      },
       null,
     ]);
     const imagen = await publico.imagenBanner(slug, undefined, deLab.id);
@@ -686,7 +696,7 @@ describe("catálogo online", () => {
 
     // Filtro por laboratorio y la lista de laboratorios.
     const delLab = await publico.productos(slug, f.cookie, {
-      laboratorio: lab.id,
+      laboratorio: [lab.id],
     });
     expect(delLab.items.map((p) => p.name)).toEqual(["Agua"]);
     expect(await publico.laboratorios(slug, f.cookie)).toEqual([
@@ -727,7 +737,7 @@ describe("catálogo online", () => {
       },
     });
     const deLaOferta = await publico.productos(slug, f.cookie, {
-      oferta: delCatalogo.id,
+      oferta: [delCatalogo.id],
     });
     expect(deLaOferta.items.map((p) => p.name)).toEqual(["Jabón"]);
     expect(await publico.listaDeOfertas(slug, f.cookie)).toEqual([
@@ -969,5 +979,224 @@ describe("catálogo online", () => {
     expect(
       (await publico.crearPedido(config.slug, f.cookie, pedido(1))).totalMinor,
     ).toBe("800");
+  });
+  it("un banner lleva a varios laboratorios o productos (SISTEMA-125)", async () => {
+    const f = await farmacia(`varios-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      priceListId: null,
+      showOutOfStock: true,
+    });
+    const [sur, norte] = await Promise.all(
+      ["Sur", "Norte"].map((name) =>
+        db.laboratory.create({ data: { organizationId: f.org.id, name } }),
+      ),
+    );
+    await db.product.update({
+      where: { id: f.conStock.id },
+      data: { laboratoryId: sur!.id },
+    });
+    await db.product.update({
+      where: { id: f.sinStock.id },
+      data: { laboratoryId: norte!.id },
+    });
+    const deLabs = await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "Los dos",
+      linkType: "LABORATORY",
+      linkValues: [sur!.id, norte!.id, sur!.id],
+    });
+    // Se guardan sin repetir.
+    expect(deLabs.linkValues).toEqual([sur!.id, norte!.id]);
+    const deProductos = await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "Dos productos",
+      linkType: "PRODUCT",
+      linkValues: [f.conStock.id, f.sinStock.id],
+    });
+    // Uno que no se publica (receta) frena todo el banner.
+    await expect(
+      banners.crear(f.user.id, f.org.id, {
+        image: jpeg(),
+        title: "Con receta",
+        linkType: "PRODUCT",
+        linkValues: [f.conStock.id, f.receta.id],
+      }),
+    ).rejects.toThrow("Alguno de los productos");
+    const portada = await publico.portada(config.slug, f.cookie);
+    const destinos = portada.banners.map((b) => b.destino);
+    expect(destinos).toEqual([
+      {
+        tipo: "LABORATORY",
+        valor: sur!.id,
+        valores: [sur!.id, norte!.id],
+        etiqueta: "Sur y Norte",
+      },
+      {
+        tipo: "PRODUCT",
+        valor: f.conStock.id,
+        valores: [f.conStock.id, f.sinStock.id],
+        etiqueta: "Agua y Jabón",
+      },
+    ]);
+    // El listado filtra por varios laboratorios o productos a la vez.
+    const nombres = async (filtro: {
+      laboratorio?: string[];
+      productos?: string[];
+    }) =>
+      (await publico.productos(config.slug, f.cookie, filtro)).items
+        .map((p) => p.name)
+        .sort();
+    expect(await nombres({ laboratorio: [sur!.id, norte!.id] })).toEqual([
+      "Agua",
+      "Jabón",
+    ]);
+    expect(await nombres({ laboratorio: [norte!.id] })).toEqual(["Jabón"]);
+    expect(await nombres({ productos: deProductos.linkValues })).toEqual([
+      "Agua",
+      "Jabón",
+    ]);
+  });
+
+  it("el catálogo usa su logo propio o el de la farmacia (SISTEMA-125)", async () => {
+    const f = await farmacia(`logo-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    // Sin ningún logo, el catálogo no muestra.
+    expect((await publico.portada(config.slug, f.cookie)).hasLogo).toBe(false);
+    expect(await gestion.logo(f.user.id, f.org.id)).toEqual({
+      propio: null,
+      deLaFarmacia: null,
+    });
+    // El de la farmacia, por defecto.
+    const deLaFarmacia = jpeg(200, 100);
+    await db.organization.update({
+      where: { id: f.org.id },
+      data: {
+        documentLogo: new Uint8Array(
+          Buffer.from(deLaFarmacia.split(",")[1]!, "base64"),
+        ),
+        documentLogoUpdatedAt: new Date(),
+      },
+    });
+    expect((await publico.portada(config.slug, f.cookie)).hasLogo).toBe(true);
+    expect((await publico.logo(config.slug)).toString("base64")).toBe(
+      deLaFarmacia.split(",")[1],
+    );
+    // Uno propio tiene prioridad; con null se vuelve al de la farmacia.
+    const propio = jpeg(300, 120);
+    const guardado = await gestion.guardarLogo(f.user.id, f.org.id, propio);
+    expect(guardado.propio).toBe(propio);
+    expect((await publico.logo(config.slug)).toString("base64")).toBe(
+      propio.split(",")[1],
+    );
+    const version = (await publico.portada(config.slug, f.cookie)).logoVersion;
+    expect(version).toBeTruthy();
+    await gestion.guardarLogo(f.user.id, f.org.id, null);
+    expect((await publico.logo(config.slug)).toString("base64")).toBe(
+      deLaFarmacia.split(",")[1],
+    );
+    // Una imagen que no es JPEG válido no se guarda.
+    await expect(
+      gestion.guardarLogo(f.user.id, f.org.id, "data:image/png;base64,AAAA"),
+    ).rejects.toThrow();
+  });
+
+  it("cada usuario del catálogo puede tener su propio mínimo (SISTEMA-125)", async () => {
+    const f = await farmacia(`minuser-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      priceListId: null,
+      minimumOrderMinor: "2000",
+    });
+    const [usuario] = await gestion.usuarios(f.user.id, f.org.id);
+    expect(usuario!.minimumOrderMinor).toBeNull();
+    const pedido = () => ({
+      requestId: randomUUID(),
+      items: [{ productId: f.conStock.id, quantity: 1 }],
+      delivery: "PICKUP" as const,
+    });
+    // Con el de la farmacia ($ 20), $ 8 no alcanza.
+    await expect(
+      publico.crearPedido(config.slug, f.cookie, pedido()),
+    ).rejects.toThrow("El pedido mínimo es de $20");
+    // Uno propio más bajo para este usuario: entra, y la portada lo muestra.
+    const cambiado = await gestion.cambiarUsuario(
+      f.user.id,
+      f.org.id,
+      usuario!.id,
+      { minimumOrderMinor: "500" },
+    );
+    expect(cambiado.minimumOrderMinor).toBe("500");
+    expect(
+      (await publico.portada(config.slug, f.cookie)).minimumOrderMinor,
+    ).toBe("500");
+    // Sin ingresar se ve el de la farmacia.
+    expect(
+      (await publico.portada(config.slug, undefined)).minimumOrderMinor,
+    ).toBe("2000");
+    expect(
+      (await publico.crearPedido(config.slug, f.cookie, pedido())).totalMinor,
+    ).toBe("800");
+    // Más alto que el de la farmacia también vale.
+    await gestion.cambiarUsuario(f.user.id, f.org.id, usuario!.id, {
+      minimumOrderMinor: "900000",
+    });
+    await expect(
+      publico.crearPedido(config.slug, f.cookie, pedido()),
+    ).rejects.toThrow("El pedido mínimo es de $9.000");
+    // Vacío: vuelve al de la farmacia. Sin el campo, no cambia.
+    await gestion.cambiarUsuario(f.user.id, f.org.id, usuario!.id, {
+      name: "Otro nombre",
+    });
+    expect(
+      (await gestion.usuarios(f.user.id, f.org.id))[0]!.minimumOrderMinor,
+    ).toBe("900000");
+    await gestion.cambiarUsuario(f.user.id, f.org.id, usuario!.id, {
+      minimumOrderMinor: "",
+    });
+    expect(
+      (await gestion.usuarios(f.user.id, f.org.id))[0]!.minimumOrderMinor,
+    ).toBeNull();
+  });
+
+  it("el mínimo sólo para envío a domicilio no frena el retiro (SISTEMA-125)", async () => {
+    const f = await farmacia(`minenvio-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    const guardada = await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      priceListId: null,
+      deliveryEnabled: true,
+      minimumOrderMinor: "2000",
+      minimumOrderScope: "DELIVERY",
+    });
+    expect(guardada.minimumOrderScope).toBe("DELIVERY");
+    expect(
+      (await publico.portada(config.slug, f.cookie)).minimumOrderScope,
+    ).toBe("DELIVERY");
+    const pedido = (delivery: "PICKUP" | "DELIVERY") => ({
+      requestId: randomUUID(),
+      items: [{ productId: f.conStock.id, quantity: 1 }],
+      delivery,
+      deliveryAddress: delivery === "DELIVERY" ? "San Martín 123" : undefined,
+    });
+    // $ 8 con envío: no llega al mínimo de $ 20.
+    await expect(
+      publico.crearPedido(config.slug, f.cookie, pedido("DELIVERY")),
+    ).rejects.toThrow("El mínimo para envío a domicilio es de $20");
+    // El mismo pedido para retirar en la farmacia sí entra.
+    expect(
+      (await publico.crearPedido(config.slug, f.cookie, pedido("PICKUP")))
+        .totalMinor,
+    ).toBe("800");
+    // Un alcance que no existe no se guarda.
+    await expect(
+      gestion.guardarConfiguracion(f.user.id, f.org.id, {
+        ...config,
+        priceListId: null,
+        minimumOrderScope: "CUALQUIERA",
+      }),
+    ).rejects.toThrow("mínimo");
   });
 });

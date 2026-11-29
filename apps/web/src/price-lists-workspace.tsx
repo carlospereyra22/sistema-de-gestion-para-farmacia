@@ -34,6 +34,7 @@ import { defaultPriceListTitle } from "./lib/default-price-list-title";
 import { Pagination } from "./pagination";
 import { PriceAdjustmentControls } from "./price-adjustment-controls";
 import { ProductFilterSelect } from "./product-filter-select";
+import { StatusToast } from "./status-toast";
 import { ListPriceInput } from "./list-price-input";
 import { preservePriceListSelection } from "./lib/price-list-selection";
 
@@ -115,6 +116,7 @@ export function PriceListsWorkspace({
   const pending = useRef(false);
   const requestId = useRef(crypto.randomUUID());
   const [message, setMessage] = useState("");
+  const [guardado, setGuardado] = useState("");
   const [modal, setModal] = useState<
     "create" | "edit" | "add" | "increase" | "export" | null
   >(null);
@@ -363,7 +365,7 @@ export function PriceListsWorkspace({
       requestId.current = crypto.randomUUID();
       setSelection([]);
       await load();
-      setMessage("Cambios guardados.");
+      setGuardado("Cambios guardados.");
     });
   if (!active) return null;
   return (
@@ -801,6 +803,14 @@ export function PriceListsWorkspace({
           {message}
         </p>
       )}
+      {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
+      {guardado && (
+        <StatusToast
+          key={guardado}
+          message={guardado}
+          onClose={() => setGuardado("")}
+        />
+      )}
       {modal && (
         <Modal
           title={
@@ -831,7 +841,7 @@ export function PriceListsWorkspace({
                   );
                   await load();
                   setModal(null);
-                  setMessage("Lista actualizada.");
+                  setGuardado("Lista actualizada.");
                 });
               }}
             >

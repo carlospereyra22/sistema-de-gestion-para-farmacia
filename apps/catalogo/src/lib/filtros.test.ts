@@ -6,7 +6,10 @@ import {
   contieneCategoria,
   filtrosDeDestino,
   hayFiltros,
+  idsDe,
+  incluye,
   leerFiltros,
+  nombresDe,
   paramsDeFiltros,
   SIN_FILTROS,
 } from "./filtros";
@@ -38,13 +41,36 @@ describe("filtros del catálogo", () => {
     expect(filtrosDeDestino({ tipo: "SEARCH", valor: "solar" }).q).toBe(
       "solar",
     );
-    // Todas las ofertas y un producto solo no arman filtro: los abre la página.
+    // Todas las ofertas no arma filtro: la abre la página.
     expect(filtrosDeDestino({ tipo: "ALL_OFFERS", valor: null })).toEqual(
       SIN_FILTROS,
     );
-    expect(filtrosDeDestino({ tipo: "PRODUCT", valor: ID })).toEqual(
-      SIN_FILTROS,
+  });
+
+  it("un banner con varios destinos filtra por todos (SISTEMA-125)", () => {
+    const OTRO = "0d9f6c2e-8a51-4b1f-9e2a-3c4d5e6f7a8b";
+    expect(
+      filtrosDeDestino({ tipo: "LABORATORY", valor: ID, valores: [ID, OTRO] }),
+    ).toEqual({ ...SIN_FILTROS, laboratorio: `${ID},${OTRO}` });
+    expect(
+      filtrosDeDestino({ tipo: "PRODUCT", valor: ID, valores: [ID, OTRO] }),
+    ).toEqual({ ...SIN_FILTROS, productos: `${ID},${OTRO}` });
+    // La dirección acepta la lista y descarta lo que no es un id.
+    const leidos = leerFiltros(
+      new URLSearchParams(
+        `laboratorio=${ID},basura,${OTRO},${ID}&productos=${OTRO}`,
+      ),
     );
+    expect(leidos.laboratorio).toBe(`${ID},${OTRO}`);
+    expect(leidos.productos).toBe(OTRO);
+    expect(incluye(leidos.laboratorio, OTRO)).toBe(true);
+    expect(idsDe("")).toEqual([]);
+    const labs = [
+      { id: ID, name: "Bayer" },
+      { id: OTRO, name: "Roemmers" },
+    ];
+    expect(nombresDe(labs, `${ID},${OTRO}`)).toBe("Bayer y Roemmers");
+    expect(nombresDe(labs, "")).toBeNull();
   });
 
   it("arma el árbol de categorías desde sus rutas", () => {

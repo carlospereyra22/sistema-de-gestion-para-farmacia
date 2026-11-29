@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sugerirPaleta } from "@gestion/tema";
 import type { CurrentUserProfile } from "./api";
 import { datosDelPerfil, msHastaVencer } from "./soporte";
 
@@ -30,7 +31,19 @@ describe("sesión de soporte", () => {
       displayName: "Ana",
       organizationName: "Farmacia Centro",
       permissionCodes: ["SALE_READ", "SALE_MANAGE"],
+      paleta: null,
     });
+  });
+
+  it("trae la paleta de la farmacia para verla con sus colores (SISTEMA-125)", () => {
+    const paleta = sugerirPaleta("#072883");
+    const perfil = {
+      email: "ana@farmacia.com",
+      organizations: [
+        { organizationId: "o1", organization: { name: "Centro", paleta } },
+      ],
+    } as unknown as CurrentUserProfile;
+    expect(datosDelPerfil(perfil).paleta).toEqual(paleta);
   });
 
   it("calcula cuánto falta para que venza, sin pasar a negativo", () => {

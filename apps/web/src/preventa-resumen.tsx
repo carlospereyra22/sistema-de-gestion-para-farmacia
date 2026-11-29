@@ -143,7 +143,7 @@ export function PreventaResumen({
                         {v.pedidos} pedidos · {v.clientes} clientes
                       </span>
                     </span>
-                    <span className="font-bold tabular-nums text-emerald-700">
+                    <span className="font-bold tabular-nums text-teal-700">
                       {pesos(v.totalMinor)}
                     </span>
                   </li>
