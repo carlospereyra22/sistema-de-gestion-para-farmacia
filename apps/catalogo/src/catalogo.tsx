@@ -23,6 +23,7 @@ import {
   ShoppingBag,
   Store,
   UserRound,
+  Wallet,
 } from "lucide-react";
 
 import {
@@ -40,7 +41,15 @@ import {
   unidadesEnCarrito,
   type RenglonCarrito,
 } from "./lib/carrito";
+import { aplicarPaleta, leerPaleta } from "@gestion/tema";
+
 import { CatalogoPublicoCarrito } from "./pagina-carrito";
+import {
+  CatalogoPublicoComprobante,
+  CatalogoPublicoRecibo,
+} from "./pagina-comprobante";
+import { CatalogoPublicoCuenta } from "./pagina-cuenta";
+import { FranjaAvisos } from "./franja-avisos";
 import { CatalogoPublicoIngresar } from "./pagina-ingresar";
 import { CatalogoPublicoPedidos } from "./pagina-pedidos";
 import { CatalogoPublicoProductos } from "./pagina-productos";
@@ -138,6 +147,12 @@ function CatalogoDeFarmacia() {
     if (portada) document.title = portada.name;
   }, [portada]);
 
+  // Los colores de la farmacia (SISTEMA-124) tiñen todo el catálogo.
+  const paletaGuardada = portada?.paleta;
+  useEffect(() => {
+    aplicarPaleta(document, leerPaleta(paletaGuardada));
+  }, [paletaGuardada]);
+
   // Cada página nueva arranca arriba (en el celular se nota mucho).
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -167,11 +182,23 @@ function CatalogoDeFarmacia() {
       .then(recargar)
       .then(() => navigate(raiz));
   const bloqueado = portada.requireLogin && !portada.user;
+  // El encabezado y el pie tienen siempre el mismo ancho: no saltan al
+  // cambiar de página (SISTEMA-124, pedido del usuario). Usan todo el ancho las
+  // páginas de productos (SISTEMA-124), Mi cuenta y el carrito (SISTEMA-124, que
+  // adentro se limita a 1440 px); el resto se centra.
+  const ancho = "max-w-[1920px] lg:px-8";
+  const anchoCompleto =
+    !bloqueado &&
+    (pathname === raiz ||
+      pathname === `${raiz}/ofertas` ||
+      pathname === `${raiz}/cuenta` ||
+      pathname === `${raiz}/carrito`);
+  const anchoDelContenido = anchoCompleto ? ancho : "max-w-6xl";
 
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
+        <div className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4`}>
           <NavLink to={raiz} end className="flex min-w-0 items-center gap-3">
             <Logo portada={portada} slug={slug} />
             <span className="min-w-0">
@@ -210,6 +237,14 @@ function CatalogoDeFarmacia() {
                   Mis pedidos
                 </EnlaceArriba>
               ) : null}
+              {portada.user?.cuentaCorriente ? (
+                <EnlaceArriba
+                  to={`${raiz}/cuenta`}
+                  icono={<Wallet size={18} />}
+                >
+                  Mi cuenta
+                </EnlaceArriba>
+              ) : null}
               <EnlaceArriba
                 to={`${raiz}/carrito`}
                 icono={<ShoppingBag size={18} />}
@@ -223,6 +258,8 @@ function CatalogoDeFarmacia() {
           <div className="ml-auto flex items-center gap-2 md:ml-2">
             {portada.user ? (
               <MenuCuenta
+                inicio={raiz}
+                cuentaCorriente={Boolean(portada.user.cuentaCorriente)}
                 nombre={portada.user.name}
                 email={portada.user.email}
                 onSalir={salir}
@@ -239,7 +276,17 @@ function CatalogoDeFarmacia() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-8 pt-4 md:pb-12 md:pt-6">
+      {/* Franjas de aviso de la farmacia, en cinta corrida (SISTEMA-124). */}
+      {!bloqueado ? (
+        <FranjaAvisos
+          avisos={portada.announcements ?? []}
+          separacion={portada.announcementSpacing}
+        />
+      ) : null}
+
+      <main
+        className={`mx-auto ${anchoDelContenido} px-4 pb-8 pt-4 md:pb-12 md:pt-6`}
+      >
         {bloqueado ? (
           <CatalogoPublicoIngresar contexto={contexto} />
         ) : (
@@ -267,6 +314,18 @@ function CatalogoDeFarmacia() {
               element={<CatalogoPublicoPedidos contexto={contexto} />}
             />
             <Route
+              path="cuenta"
+              element={<CatalogoPublicoCuenta contexto={contexto} />}
+            />
+            <Route
+              path="cuenta/comprobante/:saleId"
+              element={<CatalogoPublicoComprobante contexto={contexto} />}
+            />
+            <Route
+              path="cuenta/recibo/:movementId"
+              element={<CatalogoPublicoRecibo contexto={contexto} />}
+            />
+            <Route
               path="ingresar"
               element={<CatalogoPublicoIngresar contexto={contexto} />}
             />
@@ -278,7 +337,9 @@ function CatalogoDeFarmacia() {
         )}
       </main>
 
-      <footer className="mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex max-w-6xl flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6">
+      <footer
+        className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex ${ancho} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
+      >
         <DatosFarmacia portada={portada} />
         <span>
           Los medicamentos de venta bajo receta se piden en el mostrador.
@@ -291,7 +352,7 @@ function CatalogoDeFarmacia() {
           className="pie-seguro fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
         >
           <div
-            className={`grid h-16 ${portada.hayOfertas ? "grid-cols-4" : "grid-cols-3"}`}
+            className={`grid h-16 ${COLUMNAS_ABAJO[(portada.hayOfertas ? 1 : 0) + (portada.user?.cuentaCorriente ? 1 : 0)]}`}
           >
             <EnlaceAbajo to={raiz} end icono={<Store size={22} />}>
               Catálogo
@@ -316,6 +377,11 @@ function CatalogoDeFarmacia() {
                 Ingresar
               </EnlaceAbajo>
             )}
+            {portada.user?.cuentaCorriente ? (
+              <EnlaceAbajo to={`${raiz}/cuenta`} icono={<Wallet size={22} />}>
+                Cuenta
+              </EnlaceAbajo>
+            ) : null}
             <EnlaceAbajo
               to={`${raiz}/carrito`}
               icono={<ShoppingBag size={22} />}
@@ -342,7 +408,7 @@ function Logo({ portada, slug }: { portada: PortadaCatalogo; slug: string }) {
       />
     );
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-teal-800 text-white shadow-sm">
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white shadow-sm">
       <Store size={20} aria-hidden />
     </span>
   );
@@ -461,11 +527,19 @@ function EnlaceAbajo({
   );
 }
 
+/** Columnas de la barra de abajo: 3 fijas, más Ofertas y Cuenta si están. */
+const COLUMNAS_ABAJO = ["grid-cols-3", "grid-cols-4", "grid-cols-5"] as const;
+
 function MenuCuenta({
+  inicio,
+  cuentaCorriente,
   nombre,
   email,
   onSalir,
 }: {
+  inicio: string;
+  /** "Mi cuenta" sólo para quien tiene cuenta corriente (SISTEMA-124). */
+  cuentaCorriente: boolean;
   nombre: string;
   email: string;
   onSalir: () => void;
@@ -497,10 +571,26 @@ function MenuCuenta({
             <p className="truncate text-sm font-semibold">{nombre}</p>
             <p className="truncate text-xs text-slate-500">{email}</p>
           </div>
+          {cuentaCorriente ? (
+            <NavLink
+              to={`${inicio}/cuenta`}
+              onClick={() => setAbierto(false)}
+              className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <Wallet size={16} aria-hidden /> Mi cuenta
+            </NavLink>
+          ) : null}
+          <NavLink
+            to={`${inicio}/pedidos`}
+            onClick={() => setAbierto(false)}
+            className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            <Package size={16} aria-hidden /> Mis pedidos
+          </NavLink>
           <button
             type="button"
             onClick={onSalir}
-            className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
+            className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
           >
             <LogOut size={16} aria-hidden /> Salir
           </button>

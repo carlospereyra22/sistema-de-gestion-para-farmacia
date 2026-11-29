@@ -25,7 +25,65 @@ export type ConfiguracionCatalogo = {
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   deductStockOnDelivery: boolean;
+  /** Franjas de aviso arriba del catálogo, en cinta corrida (SISTEMA-124). */
+  announcements: string[];
+  /** Espacio entre los avisos de la cinta (SISTEMA-124). */
+  announcementSpacing: SeparacionAvisos;
+  /** Pedido mínimo en centavos, sobre el total a pagar; null, sin mínimo. */
+  minimumOrderMinor: string | null;
   updatedAt: string | null;
+};
+
+/**
+ * Lo que se manda al guardar la configuración. Los avisos son opcionales:
+ * sin el campo, la API no los cambia (los maneja la pestaña Vitrina).
+ */
+export type ConfiguracionParaGuardar = Omit<
+  ConfiguracionCatalogo,
+  | "exists"
+  | "updatedAt"
+  | "announcements"
+  | "announcementSpacing"
+  | "minimumOrderMinor"
+> & {
+  announcements?: string[];
+  announcementSpacing?: SeparacionAvisos;
+  /** Sin el campo, el pedido mínimo no cambia. */
+  minimumOrderMinor?: string | null;
+};
+
+/** Espacio entre las franjas de aviso de la cinta (SISTEMA-124). */
+export type SeparacionAvisos = "COMPACT" | "NORMAL" | "WIDE" | "EXTRA";
+
+/** A dónde lleva un banner del catálogo al tocarlo (SISTEMA-124). */
+export type TipoDestinoBanner =
+  | "OFFER"
+  | "LABORATORY"
+  | "CATEGORY"
+  | "SEARCH"
+  /** El apartado Ofertas completo: sin valor. */
+  | "ALL_OFFERS"
+  /** Un producto solo: abre su ficha. */
+  | "PRODUCT";
+
+export type BannerCatalogo = {
+  id: string;
+  position: number;
+  title: string;
+  linkType: TipoDestinoBanner | null;
+  linkValue: string | null;
+  version: string;
+  updatedAt: string;
+  /** Data URL JPEG (sólo al listar). */
+  image?: string;
+};
+
+export type DatosBanner = {
+  title: string;
+  linkType: TipoDestinoBanner | null;
+  linkValue: string | null;
+  /** Data URL JPEG; al cambiar, sólo si se reemplaza. */
+  image?: string;
 };
 
 export type UsuarioPortal = {
@@ -111,7 +169,7 @@ export async function getConfiguracionCatalogo(
 export async function guardarConfiguracionCatalogo(
   token: string,
   organizationId: string,
-  datos: Omit<ConfiguracionCatalogo, "exists" | "updatedAt">,
+  datos: ConfiguracionParaGuardar,
 ): Promise<ConfiguracionCatalogo> {
   const response = await apiFetch(gestion(organizationId, "configuracion"), {
     method: "PUT",
@@ -121,6 +179,77 @@ export async function guardarConfiguracionCatalogo(
   if (!response.ok)
     throw await error(response, "No se pudo guardar la configuración.");
   return (await response.json()) as ConfiguracionCatalogo;
+}
+
+/** Banners del catálogo con su imagen (SISTEMA-124). */
+export async function getBannersCatalogo(
+  token: string,
+  organizationId: string,
+): Promise<BannerCatalogo[]> {
+  const response = await apiFetch(gestion(organizationId, "banners"), {
+    headers: conToken(token),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudieron ver los banners.");
+  return (await response.json()) as BannerCatalogo[];
+}
+
+export async function crearBannerCatalogo(
+  token: string,
+  organizationId: string,
+  datos: DatosBanner & { image: string },
+): Promise<BannerCatalogo> {
+  const response = await apiFetch(gestion(organizationId, "banners"), {
+    method: "POST",
+    headers: conToken(token),
+    body: JSON.stringify(datos),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudo agregar el banner.");
+  return (await response.json()) as BannerCatalogo;
+}
+
+export async function cambiarBannerCatalogo(
+  token: string,
+  organizationId: string,
+  id: string,
+  datos: DatosBanner & { expectedUpdatedAt: string },
+): Promise<BannerCatalogo> {
+  const response = await apiFetch(gestion(organizationId, `banners/${id}`), {
+    method: "PUT",
+    headers: conToken(token),
+    body: JSON.stringify(datos),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudo guardar el banner.");
+  return (await response.json()) as BannerCatalogo;
+}
+
+export async function borrarBannerCatalogo(
+  token: string,
+  organizationId: string,
+  id: string,
+): Promise<void> {
+  const response = await apiFetch(gestion(organizationId, `banners/${id}`), {
+    method: "DELETE",
+    headers: conToken(token),
+  });
+  if (!response.ok) throw await error(response, "No se pudo borrar el banner.");
+}
+
+export async function ordenarBannersCatalogo(
+  token: string,
+  organizationId: string,
+  ids: string[],
+): Promise<BannerCatalogo[]> {
+  const response = await apiFetch(gestion(organizationId, "banners/orden"), {
+    method: "PUT",
+    headers: conToken(token),
+    body: JSON.stringify({ ids }),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudo cambiar el orden de los banners.");
+  return (await response.json()) as BannerCatalogo[];
 }
 
 export async function getUsuariosPortal(

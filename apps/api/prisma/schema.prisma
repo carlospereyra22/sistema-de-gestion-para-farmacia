@@ -85,6 +85,7 @@ model PrintJob {
 model Organization {
   preventaSettings PreventaSettings?
   catalogSettings CatalogSettings?
+  catalogBanners CatalogBanner[]
   productionConfigurations FiscalProductionConfiguration[]
   fiscalDocuments FiscalDocument[]
   fiscalTrials FiscalTrial[]
@@ -96,6 +97,8 @@ model Organization {
   documentLogo          Bytes?
   documentLogoUpdatedAt DateTime? @db.Timestamptz(6)
   documentTemplate      Json?
+  /// Paleta de 10 colores de la farmacia (SISTEMA-124), la elige el superadmin. Null = los de siempre.
+  paleta                Json?
   id              String             @id @default(uuid()) @db.Uuid
   name            String
   active          Boolean            @default(true)
@@ -1881,6 +1884,12 @@ model CatalogSettings {
   deductStockOnDelivery Boolean @default(false)
   /// Último número de pedido entregado (correlativo por organización).
   lastOrderNumber Int @default(0)
+  /// Franjas de aviso arriba del catálogo (SISTEMA-124): hasta 5, en cinta corrida.
+  announcements String[] @default([])
+  /// Espacio entre los avisos de la cinta: COMPACT, NORMAL, WIDE o EXTRA.
+  announcementSpacing String @default("NORMAL") @db.VarChar(10)
+  /// Pedido mínimo del catálogo en centavos, sobre el total a pagar (SISTEMA-124). Null = sin mínimo.
+  minimumOrderMinor BigInt?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -1888,6 +1897,28 @@ model CatalogSettings {
   priceList PriceList? @relation("CatalogSettingsPriceList", fields: [priceListId, organizationId], references: [id, organizationId], onDelete: Restrict)
 
   @@index([branchId])
+}
+
+/// Banner del carrusel del catálogo online (SISTEMA-124): imagen JPEG apaisada
+/// que carga la farmacia. Puede llevar a una oferta, un laboratorio, una
+/// categoría, una búsqueda, un producto o al apartado Ofertas. El destino no
+/// tiene FK (es de varios tipos): se valida al guardar y al mostrar.
+model CatalogBanner {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  /// Orden en el carrusel, desde 0.
+  position Int
+  content Bytes
+  title String @db.VarChar(80)
+  /// OFFER, LABORATORY, CATEGORY, SEARCH, PRODUCT o ALL_OFFERS; null = no lleva a ningún lado.
+  linkType String? @db.VarChar(20)
+  /// Id del destino o texto de la búsqueda; null sin destino o con ALL_OFFERS.
+  linkValue String? @db.VarChar(80)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, position])
 }
 
 /// Usuario del portal: un cliente de la farmacia que entra al catálogo a pedir.

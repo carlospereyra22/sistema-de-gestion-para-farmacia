@@ -3,6 +3,7 @@ import { useState } from "react";
 import { CatalogoConfiguracion } from "./catalogo-configuracion";
 import { CatalogoPedidos } from "./catalogo-pedidos";
 import { CatalogoUsuarios } from "./catalogo-usuarios";
+import { CatalogoVitrina } from "./catalogo-vitrina";
 import { pestanasVisibles, type PestanaCatalogo } from "./lib/catalogo-online";
 
 /**
@@ -69,6 +70,13 @@ export function CatalogoOnlineWorkspace({
       ) : null}
       {pestana === "usuarios" && canConfigure ? (
         <CatalogoUsuarios
+          token={token}
+          organizationId={organizationId}
+          onError={onError}
+        />
+      ) : null}
+      {pestana === "vitrina" && canConfigure ? (
+        <CatalogoVitrina
           token={token}
           organizationId={organizationId}
           onError={onError}

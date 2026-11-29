@@ -428,7 +428,7 @@ export function PriceListsWorkspace({
                 key={list.id}
                 className="flex flex-wrap items-center gap-3 text-left"
               >
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-teal-700">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-teal-100 text-teal-700">
                   <Tags size={20} />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -436,7 +436,7 @@ export function PriceListsWorkspace({
                     <h3 className="text-lg font-semibold break-words">
                       {list.name}
                     </h3>
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-sm font-medium text-teal-700">
+                    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-sm font-medium text-teal-700">
                       Activa
                     </span>
                   </div>

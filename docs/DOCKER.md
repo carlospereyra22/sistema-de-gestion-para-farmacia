@@ -126,6 +126,12 @@ en la PC no se usan.
 Si al facturar en Docker aparece "No se pudo abrir la clave técnica protegida",
 volver a correr `copiar-datos`. Si se borra `clave-fiscal.env`, también.
 
+Desde SISTEMA-124, `docker-local.ps1 iniciar` crea `clave-fiscal.env` si no existe: sin
+esa clave la API en Docker (Linux, sin DPAPI) no puede guardar cifrado el código
+del superadmin y el panel de plataforma fallaba al configurarlo. Si igual falta,
+la API responde con un mensaje que dice qué falta (`FISCAL_VAULT_KEY`) y todo error
+inesperado (500) queda registrado en el log con la ruta y el `requestId`.
+
 En la PC no hay nginx: la web habla sólo con `api-1` (puerto 3000). Detener
 `api-1` hace que la web pase a sin conexión, lo que sirve para probar ese modo.
 

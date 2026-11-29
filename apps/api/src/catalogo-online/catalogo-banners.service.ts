@@ -1,0 +1,325 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
+
+import { PrismaService } from "../prisma/prisma.service";
+import {
+  decodificarBanner,
+  MAX_BANNERS,
+  normalizarDestino,
+  ordenValido,
+  tituloBanner,
+  versionBanner,
+  type Destino,
+} from "./catalogo-banners";
+import { CatalogoOnlineService } from "./catalogo-online.service";
+import { productosVisibles } from "./catalogo-publico.service";
+
+export type BannerNuevo = {
+  image: string;
+  title: string;
+  linkType?: string | null;
+  linkValue?: string | null;
+};
+
+export type CambioBanner = {
+  title: string;
+  linkType?: string | null;
+  linkValue?: string | null;
+  /** Sólo si se reemplaza la imagen. */
+  image?: string;
+  /** Para no pisar un cambio de otra persona. */
+  expectedUpdatedAt: string;
+};
+
+const sinImagen = {
+  id: true,
+  position: true,
+  title: true,
+  linkType: true,
+  linkValue: true,
+  updatedAt: true,
+} as const;
+
+type FilaBanner = Prisma.CatalogBannerGetPayload<{ select: typeof sinImagen }>;
+
+const PERMISO = ["ORGANIZATION_MANAGE"] as const;
+
+/**
+ * Banners del catálogo online desde la gestión (SISTEMA-124). Los maneja quien
+ * configura el catálogo (ORGANIZATION_MANAGE). Ver docs/CATALOGO_ONLINE.md.
+ */
+@Injectable()
+export class CatalogoBannersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly catalogo: CatalogoOnlineService,
+  ) {}
+
+  async listar(actorId: string, organizationId: string) {
+    await this.catalogo.exigir(actorId, organizationId, PERMISO);
+    const banners = await this.prisma.catalogBanner.findMany({
+      where: { organizationId },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      select: { ...sinImagen, content: true },
+    });
+    return banners.map(({ content, ...banner }) => ({
+      ...this.serializar(banner),
+      image: `data:image/jpeg;base64,${Buffer.from(content).toString("base64")}`,
+    }));
+  }
+
+  async crear(actorId: string, organizationId: string, datos: BannerNuevo) {
+    await this.catalogo.exigir(actorId, organizationId, PERMISO);
+    const contenido = decodificarBanner(datos.image);
+    const title = tituloBanner(datos.title);
+    const destino = normalizarDestino(datos.linkType, datos.linkValue);
+    return this.prisma.$transaction(async (tx) => {
+      await this.bloquear(tx, organizationId);
+      await this.validarDestino(tx, organizationId, destino);
+      const actuales = await tx.catalogBanner.count({
+        where: { organizationId },
+      });
+      if (actuales >= MAX_BANNERS)
+        throw new BadRequestException(
+          `Podés tener hasta ${MAX_BANNERS} banners. Borrá alguno para sumar otro.`,
+        );
+      const ultimo = await tx.catalogBanner.aggregate({
+        where: { organizationId },
+        _max: { position: true },
+      });
+      const banner = await tx.catalogBanner.create({
+        data: {
+          organizationId,
+          position: (ultimo._max.position ?? -1) + 1,
+          content: new Uint8Array(contenido),
+          title,
+          linkType: destino?.tipo ?? null,
+          linkValue: destino?.valor ?? null,
+        },
+        select: sinImagen,
+      });
+      await this.auditar(tx, organizationId, actorId, banner.id, {
+        action: "CATALOG_BANNER_CREATED",
+        after: this.serializar(banner),
+      });
+      return this.serializar(banner);
+    });
+  }
+
+  async cambiar(
+    actorId: string,
+    organizationId: string,
+    bannerId: string,
+    datos: CambioBanner,
+  ) {
+    await this.catalogo.exigir(actorId, organizationId, PERMISO);
+    const contenido =
+      datos.image !== undefined ? decodificarBanner(datos.image) : undefined;
+    const title = tituloBanner(datos.title);
+    const destino = normalizarDestino(datos.linkType, datos.linkValue);
+    return this.prisma.$transaction(async (tx) => {
+      await this.bloquear(tx, organizationId);
+      const antes = await this.buscar(tx, organizationId, bannerId);
+      if (antes.updatedAt.toISOString() !== datos.expectedUpdatedAt)
+        throw new ConflictException(
+          "Alguien cambió este banner. Actualizá y volvé a intentarlo.",
+        );
+      await this.validarDestino(tx, organizationId, destino);
+      const banner = await tx.catalogBanner.update({
+        where: { id: bannerId },
+        data: {
+          title,
+          linkType: destino?.tipo ?? null,
+          linkValue: destino?.valor ?? null,
+          ...(contenido ? { content: new Uint8Array(contenido) } : {}),
+        },
+        select: sinImagen,
+      });
+      await this.auditar(tx, organizationId, actorId, bannerId, {
+        action: "CATALOG_BANNER_UPDATED",
+        before: this.serializar(antes),
+        // La imagen no va a la auditoría: sólo si cambió.
+        after: { ...this.serializar(banner), imageChanged: Boolean(contenido) },
+      });
+      return this.serializar(banner);
+    });
+  }
+
+  async borrar(actorId: string, organizationId: string, bannerId: string) {
+    await this.catalogo.exigir(actorId, organizationId, PERMISO);
+    await this.prisma.$transaction(async (tx) => {
+      await this.bloquear(tx, organizationId);
+      const antes = await this.buscar(tx, organizationId, bannerId);
+      await tx.catalogBanner.delete({ where: { id: bannerId } });
+      // Los que siguen suben un lugar: el orden queda sin huecos.
+      await tx.catalogBanner.updateMany({
+        where: { organizationId, position: { gt: antes.position } },
+        data: { position: { decrement: 1 } },
+      });
+      await this.auditar(tx, organizationId, actorId, bannerId, {
+        action: "CATALOG_BANNER_DELETED",
+        before: this.serializar(antes),
+      });
+    });
+  }
+
+  /**
+   * Nuevo orden del carrusel. Cambia el `updatedAt` de todos: quien edite un
+   * banner después tiene que partir de la versión nueva.
+   */
+  async ordenar(actorId: string, organizationId: string, ids: string[]) {
+    await this.catalogo.exigir(actorId, organizationId, PERMISO);
+    return this.prisma.$transaction(async (tx) => {
+      await this.bloquear(tx, organizationId);
+      const actuales = await tx.catalogBanner.findMany({
+        where: { organizationId },
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+        select: { id: true },
+      });
+      const orden = ordenValido(
+        actuales.map(({ id }) => id),
+        ids,
+      );
+      for (const [position, id] of orden.entries())
+        await tx.catalogBanner.update({ where: { id }, data: { position } });
+      await this.auditar(tx, organizationId, actorId, organizationId, {
+        action: "CATALOG_BANNERS_REORDERED",
+        before: { order: actuales.map(({ id }) => id) },
+        after: { order: orden },
+      });
+      const banners = await tx.catalogBanner.findMany({
+        where: { organizationId },
+        orderBy: { position: "asc" },
+        select: sinImagen,
+      });
+      return banners.map((banner) => this.serializar(banner));
+    });
+  }
+
+  /** Un cambio de banners a la vez por farmacia: el orden no se cruza. */
+  private async bloquear(tx: Prisma.TransactionClient, organizationId: string) {
+    await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId}::uuid FOR UPDATE`;
+  }
+
+  private async buscar(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    bannerId: string,
+  ) {
+    const banner = await tx.catalogBanner.findFirst({
+      where: { id: bannerId, organizationId },
+      select: sinImagen,
+    });
+    if (!banner) throw new NotFoundException("No encontramos ese banner.");
+    return banner;
+  }
+
+  /** El destino tiene que ser de la farmacia y poder verse en el catálogo. */
+  private async validarDestino(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    destino: Destino,
+  ) {
+    // Búsqueda y apartado Ofertas no señalan nada que validar.
+    if (
+      !destino ||
+      destino.tipo === "SEARCH" ||
+      destino.tipo === "ALL_OFFERS" ||
+      !destino.valor
+    )
+      return;
+    const id = destino.valor;
+    if (destino.tipo === "OFFER") {
+      const existe = await tx.offer.count({
+        where: {
+          id,
+          organizationId,
+          channel: { in: ["CATALOG", "BOTH"] },
+          status: { in: ["DRAFT", "PUBLISHED", "PAUSED"] },
+          OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }],
+        },
+      });
+      if (!existe)
+        throw new BadRequestException(
+          "Esa oferta no existe, ya terminó o no es del catálogo online.",
+        );
+      return;
+    }
+    if (destino.tipo === "PRODUCT") {
+      // Sólo un producto que se publica: activo, vendible y sin receta.
+      const ajustes = await tx.catalogSettings.findUnique({
+        where: { organizationId },
+        select: { branchId: true },
+      });
+      const existe = ajustes
+        ? await tx.product.count({
+            where: {
+              ...productosVisibles({
+                organizationId,
+                branchId: ajustes.branchId,
+              }),
+              id,
+            },
+          })
+        : 0;
+      if (!existe)
+        throw new BadRequestException(
+          "Ese producto no se muestra en el catálogo (está de baja o es de venta bajo receta).",
+        );
+      return;
+    }
+    const existe =
+      destino.tipo === "LABORATORY"
+        ? await tx.laboratory.count({
+            where: { id, organizationId, active: true },
+          })
+        : await tx.category.count({
+            where: { id, organizationId, active: true },
+          });
+    if (!existe)
+      throw new BadRequestException(
+        destino.tipo === "LABORATORY"
+          ? "Ese laboratorio no existe o está dado de baja."
+          : "Esa categoría no existe o está dada de baja.",
+      );
+  }
+
+  private auditar(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    actorId: string,
+    entityId: string,
+    datos: {
+      action: string;
+      before?: Prisma.InputJsonValue;
+      after?: Prisma.InputJsonValue;
+    },
+  ) {
+    return tx.auditLog.create({
+      data: {
+        organizationId,
+        actorId,
+        entityType: "CatalogBanner",
+        entityId,
+        ...datos,
+      },
+    });
+  }
+
+  private serializar(banner: FilaBanner) {
+    return {
+      id: banner.id,
+      position: banner.position,
+      title: banner.title,
+      linkType: banner.linkType,
+      linkValue: banner.linkValue,
+      version: versionBanner(banner.updatedAt),
+      updatedAt: banner.updatedAt.toISOString(),
+    };
+  }
+}

@@ -126,7 +126,9 @@ export interface ThermalFiscalDetails {
   creditNote?: boolean;
   originalNumber?: string;
   recipientVatCondition?: string;
-  letter: "B" | "C";
+  letter: "A" | "B" | "C";
+  /** Tipo de comprobante de ARCA (1 = factura A, 3 = nota de crédito A...). */
+  voucherType?: number;
   number: string;
   date: string;
   legalName: string;

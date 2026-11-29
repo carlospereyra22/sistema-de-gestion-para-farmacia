@@ -14,6 +14,7 @@ import {
   Truck,
 } from "lucide-react";
 
+import { BarraMinimo } from "./barra-minimo";
 import type { ContextoCatalogo } from "./catalogo";
 import { FotoProducto } from "./foto-producto";
 import {
@@ -25,10 +26,12 @@ import {
 } from "./lib/api";
 import {
   actualizarPrecios,
+  avanceAlMinimo,
   cambiarCantidad,
   pesos,
   totalEstimado,
   unidadesEnCarrito,
+  type RenglonCarrito,
 } from "./lib/carrito";
 
 const nuevoId = () => crypto.randomUUID();
@@ -53,6 +56,7 @@ export function CatalogoPublicoCarrito({
   const [sinStock, setSinStock] = useState<Set<string>>(new Set());
   const [noDisponibles, setNoDisponibles] = useState<Set<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
+  const [vaciando, setVaciando] = useState(false);
   const [falla, setFalla] = useState("");
   // Un mismo intento conserva su id: si se corta la red, reenviar no duplica.
   const intento = useRef<{ id: string; firma: string } | undefined>(undefined);
@@ -177,10 +181,38 @@ export function CatalogoPublicoCarrito({
         : "border-slate-200 bg-white hover:border-slate-300"
     }`;
   const puedeConfirmar = Boolean(portada.user) && noDisponibles.size === 0;
+  // Pedido mínimo de la farmacia (SISTEMA-124): sin llegar, no se confirma
+  // (la API también lo rechaza).
+  const faltaMinimo =
+    avanceAlMinimo(total, portada.minimumOrderMinor)?.alcanzado === false;
+  const subtotal =
+    total !== null ? (BigInt(total) + BigInt(ahorro)).toString() : null;
+
+  // Aviso de por qué un renglón no se puede pedir.
+  const avisoDe = (r: RenglonCarrito) =>
+    noDisponibles.has(r.productId) ? (
+      <p className="text-xs font-medium text-rose-700">
+        Ya no está disponible: quitalo para seguir.
+      </p>
+    ) : sinStock.has(r.productId) ? (
+      <p className="text-xs font-medium text-amber-700">
+        Sin stock: la farmacia te confirma si lo consigue.
+      </p>
+    ) : null;
+
+  const boton = (
+    <BotonConfirmar
+      slug={slug}
+      conUsuario={Boolean(portada.user)}
+      habilitado={puedeConfirmar && !faltaMinimo && !enviando}
+      enviando={enviando}
+      onConfirmar={() => void confirmar()}
+    />
+  );
 
   return (
-    <div className="flex flex-col gap-4 pb-24 lg:pb-0">
-      <div className="flex items-center gap-3">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 pb-28 lg:pb-0">
+      <div className="flex flex-wrap items-center gap-3">
         <Link
           to={`/${slug}`}
           aria-label="Seguir comprando"
@@ -188,149 +220,257 @@ export function CatalogoPublicoCarrito({
         >
           <ArrowLeft size={18} aria-hidden />
         </Link>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold sm:text-2xl">Tu carrito</h1>
           <p className="text-xs text-slate-500">
-            {unidades === 1 ? "1 unidad" : `${unidades} unidades`}
+            {unidades === 1 ? "1 unidad" : `${unidades} unidades`} ·{" "}
+            {carrito.length === 1
+              ? "1 producto"
+              : `${carrito.length} productos`}
           </p>
         </div>
+        <Link
+          to={`/${slug}`}
+          className="hidden h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:inline-flex"
+        >
+          <Store size={16} aria-hidden /> Seguir comprando
+        </Link>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
-        <ul className="flex flex-col gap-3">
-          {carrito.map((r) => (
-            <li
-              key={r.productId}
-              className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3"
-            >
-              <FotoProducto
-                slug={slug}
-                productId={r.productId}
-                name={r.name}
-                hasImage={r.hasImage}
-                version={r.imageVersion}
-                chica
-                className="size-20 shrink-0 overflow-hidden rounded-xl border border-slate-100"
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <div className="flex items-start gap-2">
-                  <p className="line-clamp-2 flex-1 text-sm font-medium leading-snug">
-                    {r.name}
-                  </p>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] xl:gap-6">
+        <div className="flex min-w-0 flex-col gap-3">
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            {/* Encabezado de columnas: sólo en pantallas anchas. */}
+            <div className="hidden grid-cols-[minmax(0,1fr)_8rem_8.5rem_8.5rem_2.5rem] items-center gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid">
+              <span>Producto</span>
+              <span className="text-right">Precio unitario</span>
+              <span className="text-center">Cantidad</span>
+              <span className="text-right">Subtotal</span>
+              <span />
+            </div>
+            <ul className="divide-y divide-slate-100">
+              {carrito.map((r) => {
+                const renglon = deRenglon(r.productId);
+                const conDescuento =
+                  renglon !== undefined && renglon.discountMinor !== "0";
+                const importe = renglon
+                  ? pesos(renglon.totalMinor)
+                  : r.priceMinor !== null
+                    ? pesos(BigInt(r.priceMinor) * BigInt(r.quantity))
+                    : "";
+                return (
+                  <li
+                    key={r.productId}
+                    className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 p-3 sm:p-4 md:grid-cols-[minmax(0,1fr)_8rem_8.5rem_8.5rem_2.5rem] md:items-center md:gap-4 md:px-5"
+                  >
+                    <div className="contents md:flex md:min-w-0 md:items-center md:gap-4">
+                      <FotoProducto
+                        slug={slug}
+                        productId={r.productId}
+                        name={r.name}
+                        hasImage={r.hasImage}
+                        version={r.imageVersion}
+                        chica
+                        className="row-span-2 size-[4.5rem] shrink-0 overflow-hidden rounded-xl border border-slate-100 md:row-span-1 md:size-20"
+                      />
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <div className="flex items-start gap-2">
+                          <p className="line-clamp-2 flex-1 text-sm font-medium leading-snug text-slate-800 md:text-[15px]">
+                            {r.name}
+                          </p>
+                          <button
+                            type="button"
+                            aria-label={`Quitar ${r.name} del carrito`}
+                            onClick={() =>
+                              setCarrito(
+                                cambiarCantidad(carrito, r.productId, 0),
+                              )
+                            }
+                            className="-mr-1 -mt-1 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700 md:hidden"
+                          >
+                            <Trash2 size={16} aria-hidden />
+                          </button>
+                        </div>
+                        {r.presentation ? (
+                          <p className="truncate text-xs text-slate-500">
+                            {r.presentation}
+                          </p>
+                        ) : null}
+                        {r.priceMinor !== null ? (
+                          <p className="text-xs text-slate-500 md:hidden">
+                            {pesos(r.priceMinor)} c/u
+                          </p>
+                        ) : null}
+                        {renglon?.labels.length ? (
+                          <p className="flex flex-wrap gap-1">
+                            {renglon.labels.map((label) => (
+                              <span
+                                key={label}
+                                className="rounded-full bg-oferta-100 px-2 py-0.5 text-[11px] font-bold text-oferta-700 ring-1 ring-oferta-200"
+                              >
+                                {label}
+                              </span>
+                            ))}
+                          </p>
+                        ) : null}
+                        {sugerenciasDe(r.productId).map((sugerencia) => (
+                          <p
+                            key={sugerencia.offerId}
+                            className="flex items-center gap-1.5 text-xs font-semibold text-oferta-700"
+                          >
+                            <Sparkles
+                              size={14}
+                              className="shrink-0"
+                              aria-hidden
+                            />
+                            {sugerencia.mensaje}
+                          </p>
+                        ))}
+                        {avisoDe(r)}
+                      </div>
+                    </div>
+
+                    <p className="hidden text-right text-sm tabular-nums text-slate-600 md:block">
+                      {r.priceMinor !== null ? pesos(r.priceMinor) : "—"}
+                    </p>
+
+                    <div className="col-start-2 flex items-center justify-between gap-2 md:col-start-auto md:justify-center">
+                      <div className="flex h-9 items-center rounded-xl bg-slate-100">
+                        <button
+                          type="button"
+                          aria-label={`Quitar uno de ${r.name}`}
+                          onClick={() =>
+                            setCarrito(
+                              cambiarCantidad(
+                                carrito,
+                                r.productId,
+                                r.quantity - 1,
+                              ),
+                            )
+                          }
+                          className="flex h-full w-9 items-center justify-center rounded-l-xl text-slate-700 hover:bg-slate-200 active:bg-slate-200"
+                        >
+                          <Minus size={15} aria-hidden />
+                        </button>
+                        <span className="min-w-8 text-center text-sm font-bold tabular-nums">
+                          {r.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Agregar uno de ${r.name}`}
+                          onClick={() =>
+                            setCarrito(
+                              cambiarCantidad(
+                                carrito,
+                                r.productId,
+                                r.quantity + 1,
+                              ),
+                            )
+                          }
+                          className="flex h-full w-9 items-center justify-center rounded-r-xl text-slate-700 hover:bg-slate-200 active:bg-slate-200"
+                        >
+                          <Plus size={15} aria-hidden />
+                        </button>
+                      </div>
+                      {/* En el celular el subtotal va al lado de la cantidad. */}
+                      <p className="text-right tabular-nums md:hidden">
+                        {conDescuento ? (
+                          <span className="block text-xs text-slate-400 line-through">
+                            {pesos(
+                              BigInt(renglon.totalMinor) +
+                                BigInt(renglon.discountMinor),
+                            )}
+                          </span>
+                        ) : null}
+                        <span className="text-base font-bold">{importe}</span>
+                      </p>
+                    </div>
+
+                    <p className="hidden text-right tabular-nums md:block">
+                      {conDescuento ? (
+                        <span className="block text-xs text-slate-400 line-through">
+                          {pesos(
+                            BigInt(renglon.totalMinor) +
+                              BigInt(renglon.discountMinor),
+                          )}
+                        </span>
+                      ) : null}
+                      <span className="text-base font-bold text-slate-900">
+                        {importe}
+                      </span>
+                    </p>
+
+                    <button
+                      type="button"
+                      aria-label={`Quitar ${r.name} del carrito`}
+                      onClick={() =>
+                        setCarrito(cambiarCantidad(carrito, r.productId, 0))
+                      }
+                      className="hidden size-9 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-700 md:flex"
+                    >
+                      <Trash2 size={17} aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 sm:px-5">
+              <Link
+                to={`/${slug}`}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800"
+              >
+                <ArrowLeft size={15} aria-hidden /> Agregar más productos
+              </Link>
+              {vaciando ? (
+                <span className="flex items-center gap-3 text-sm">
+                  <span className="text-slate-600">¿Vaciás el carrito?</span>
                   <button
                     type="button"
-                    aria-label={`Quitar ${r.name} del carrito`}
-                    onClick={() =>
-                      setCarrito(cambiarCantidad(carrito, r.productId, 0))
-                    }
-                    className="-mr-1 -mt-1 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                    onClick={() => setVaciando(false)}
+                    className="font-medium text-slate-600 hover:text-slate-900"
                   >
-                    <Trash2 size={16} aria-hidden />
+                    No
                   </button>
-                </div>
-                {r.priceMinor !== null ? (
-                  <p className="text-xs text-slate-500">
-                    {pesos(r.priceMinor)} c/u
-                  </p>
-                ) : null}
-                {deRenglon(r.productId)?.labels.length ? (
-                  <p className="flex flex-wrap gap-1">
-                    {deRenglon(r.productId)!.labels.map((label) => (
-                      <span
-                        key={label}
-                        className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200"
-                      >
-                        {label}
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-                {sugerenciasDe(r.productId).map((sugerencia) => (
-                  <p
-                    key={sugerencia.offerId}
-                    className="flex items-center gap-1.5 text-xs font-semibold text-rose-700"
+                  <button
+                    type="button"
+                    onClick={() => setCarrito([])}
+                    className="font-semibold text-rose-700 hover:text-rose-800"
                   >
-                    <Sparkles size={14} className="shrink-0" aria-hidden />
-                    {sugerencia.mensaje}
-                  </p>
-                ))}
-                {noDisponibles.has(r.productId) ? (
-                  <p className="text-xs font-medium text-rose-700">
-                    Ya no está disponible: quitalo para seguir.
-                  </p>
-                ) : sinStock.has(r.productId) ? (
-                  <p className="text-xs font-medium text-amber-700">
-                    Sin stock: la farmacia te confirma si lo consigue.
-                  </p>
-                ) : null}
-                <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-                  <div className="flex h-9 items-center rounded-xl bg-slate-100">
-                    <button
-                      type="button"
-                      aria-label={`Quitar uno de ${r.name}`}
-                      onClick={() =>
-                        setCarrito(
-                          cambiarCantidad(carrito, r.productId, r.quantity - 1),
-                        )
-                      }
-                      className="flex h-full w-9 items-center justify-center rounded-l-xl text-slate-700 active:bg-slate-200"
-                    >
-                      <Minus size={15} aria-hidden />
-                    </button>
-                    <span className="min-w-7 text-center text-sm font-bold tabular-nums">
-                      {r.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Agregar uno de ${r.name}`}
-                      onClick={() =>
-                        setCarrito(
-                          cambiarCantidad(carrito, r.productId, r.quantity + 1),
-                        )
-                      }
-                      className="flex h-full w-9 items-center justify-center rounded-r-xl text-slate-700 active:bg-slate-200"
-                    >
-                      <Plus size={15} aria-hidden />
-                    </button>
-                  </div>
-                  <p className="text-right tabular-nums">
-                    {deRenglon(r.productId) &&
-                    deRenglon(r.productId)!.discountMinor !== "0" ? (
-                      <span className="block text-xs text-slate-400 line-through">
-                        {pesos(
-                          BigInt(deRenglon(r.productId)!.totalMinor) +
-                            BigInt(deRenglon(r.productId)!.discountMinor),
-                        )}
-                      </span>
-                    ) : null}
-                    <span className="text-base font-bold">
-                      {deRenglon(r.productId)
-                        ? pesos(deRenglon(r.productId)!.totalMinor)
-                        : r.priceMinor !== null
-                          ? pesos(BigInt(r.priceMinor) * BigInt(r.quantity))
-                          : ""}
-                    </span>
-                  </p>
-                </div>
-              </div>
-            </li>
-          ))}
-          {cotizacion?.ofertasDeLaCompra.map((oferta) => (
-            <MetaDeCompra
-              key={oferta.id}
-              oferta={oferta}
-              totalMinor={cotizacion.totalMinor}
-              ahorroMinor={
-                cotizacion.aplicadas.find((a) => a.offerId === oferta.id)
-                  ?.discountMinor ?? null
-              }
-            />
-          ))}
-        </ul>
+                    Sí, vaciar
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setVaciando(true)}
+                  className="text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline"
+                >
+                  Vaciar carrito
+                </button>
+              )}
+            </div>
+          </section>
 
-        <aside className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 lg:sticky lg:top-24">
-          <div>
-            <p className="mb-2 text-sm font-semibold">¿Cómo lo recibís?</p>
+          {cotizacion?.ofertasDeLaCompra.length ? (
+            <ul className="flex flex-col gap-3">
+              {cotizacion.ofertasDeLaCompra.map((oferta) => (
+                <MetaDeCompra
+                  key={oferta.id}
+                  oferta={oferta}
+                  totalMinor={cotizacion.totalMinor}
+                  ahorroMinor={
+                    cotizacion.aplicadas.find((a) => a.offerId === oferta.id)
+                      ?.discountMinor ?? null
+                  }
+                />
+              ))}
+            </ul>
+          ) : null}
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
+          <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <h2 className="text-base font-bold">Entrega</h2>
             <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
               {portada.pickupEnabled ? (
                 <button
@@ -373,84 +513,98 @@ export function CatalogoPublicoCarrito({
                 </button>
               ) : null}
             </div>
-          </div>
-          {entrega === "DELIVERY" ? (
+            {entrega === "DELIVERY" ? (
+              <label className="text-sm font-semibold">
+                Dirección de entrega
+                <input
+                  value={direccion}
+                  maxLength={200}
+                  autoComplete="street-address"
+                  onChange={(event) => setDireccion(event.target.value)}
+                  placeholder="Calle, número, piso"
+                  className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-[15px] font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+                />
+              </label>
+            ) : null}
             <label className="text-sm font-semibold">
-              Dirección de entrega
-              <input
-                value={direccion}
-                maxLength={200}
-                autoComplete="street-address"
-                onChange={(event) => setDireccion(event.target.value)}
-                placeholder="Calle, número, piso"
-                className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-[15px] font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+              Notas{" "}
+              <span className="font-normal text-slate-500">(opcional)</span>
+              <textarea
+                value={notas}
+                maxLength={500}
+                rows={2}
+                onChange={(event) => setNotas(event.target.value)}
+                placeholder="Horario, referencias…"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[15px] font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
               />
             </label>
-          ) : null}
-          <label className="text-sm font-semibold">
-            Notas <span className="font-normal text-slate-500">(opcional)</span>
-            <textarea
-              value={notas}
-              maxLength={500}
-              rows={2}
-              onChange={(event) => setNotas(event.target.value)}
-              placeholder="Horario, referencias…"
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[15px] font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+          </section>
+
+          <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <h2 className="text-base font-bold">Resumen del pedido</h2>
+            <BarraMinimo
+              totalMinor={total}
+              minimoMinor={portada.minimumOrderMinor}
             />
-          </label>
-          {ahorro !== "0" ? (
-            <div className="flex items-baseline justify-between border-t border-slate-100 pt-3 text-sm font-medium text-emerald-700">
-              <span>Ahorro por ofertas</span>
-              <span className="tabular-nums">-{pesos(ahorro)}</span>
-            </div>
-          ) : null}
-          <div className="flex items-baseline justify-between border-t border-slate-100 pt-3">
-            <span className="text-sm text-slate-600">Total</span>
-            <span className="text-2xl font-bold tabular-nums">
-              {total !== null ? pesos(total) : "—"}
-            </span>
-          </div>
-          {falla ? (
-            <p
-              role="alert"
-              className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800"
-            >
-              {falla}
+            <dl className="flex flex-col gap-2 text-sm">
+              <div className="flex justify-between text-slate-600">
+                <dt>
+                  Subtotal (
+                  {unidades === 1 ? "1 unidad" : `${unidades} unidades`})
+                </dt>
+                <dd className="tabular-nums">
+                  {subtotal !== null ? pesos(subtotal) : "—"}
+                </dd>
+              </div>
+              {ahorro !== "0" ? (
+                <div className="flex justify-between font-medium text-emerald-700">
+                  <dt>Ahorro por ofertas</dt>
+                  <dd className="tabular-nums">-{pesos(ahorro)}</dd>
+                </div>
+              ) : null}
+              <div className="mt-1 flex items-baseline justify-between border-t border-slate-100 pt-3">
+                <dt className="font-semibold text-slate-900">Total</dt>
+                <dd className="text-2xl font-bold tabular-nums">
+                  {total !== null ? pesos(total) : "—"}
+                </dd>
+              </div>
+            </dl>
+            {falla ? (
+              <p
+                role="alert"
+                className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800"
+              >
+                {falla}
+              </p>
+            ) : null}
+            <div className="hidden lg:block">{boton}</div>
+            <p className="text-xs text-slate-500">
+              {faltaMinimo
+                ? "Sumá productos hasta llegar al pedido mínimo para confirmarlo."
+                : "La farmacia revisa el pedido y te avisa si lo confirma. Pagás al retirarlo o al recibirlo."}
             </p>
-          ) : null}
-          <div className="hidden lg:block">
-            <BotonConfirmar
-              slug={slug}
-              conUsuario={Boolean(portada.user)}
-              habilitado={puedeConfirmar && !enviando}
-              enviando={enviando}
-              onConfirmar={() => void confirmar()}
-            />
-          </div>
-          <p className="text-xs text-slate-500">
-            La farmacia revisa el pedido y te avisa si lo confirma. Pagás al
-            retirarlo o al recibirlo.
-          </p>
+          </section>
         </aside>
       </div>
 
       {/* En el celular el botón queda siempre a mano, sobre la barra de abajo. */}
       <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur-md lg:hidden">
-        <div className="mx-auto flex max-w-md items-center gap-3">
-          <div className="min-w-0">
-            <p className="text-xs text-slate-500">Total</p>
-            <p className="text-lg font-bold tabular-nums">
-              {total !== null ? pesos(total) : "—"}
-            </p>
-          </div>
-          <div className="flex-1">
-            <BotonConfirmar
-              slug={slug}
-              conUsuario={Boolean(portada.user)}
-              habilitado={puedeConfirmar && !enviando}
-              enviando={enviando}
-              onConfirmar={() => void confirmar()}
+        <div className="mx-auto flex max-w-md flex-col gap-2">
+          {faltaMinimo ? (
+            <BarraMinimo
+              totalMinor={total}
+              minimoMinor={portada.minimumOrderMinor}
+              compacta
             />
+          ) : null}
+          <div className="flex items-center gap-3">
+            <div className="min-w-0">
+              <p className="text-xs text-slate-500">Total</p>
+              <p className="text-lg font-bold tabular-nums">
+                {total !== null ? pesos(total) : "—"}
+              </p>
+            </div>
+            <div className="flex-1">{boton}</div>
           </div>
         </div>
       </div>
@@ -517,12 +671,12 @@ function MetaDeCompra({
       className={`flex flex-col gap-2 rounded-2xl border p-3.5 ${
         alcanzada
           ? "border-emerald-200 bg-emerald-50"
-          : "border-rose-200 bg-rose-50"
+          : "border-oferta-200 bg-oferta-50"
       }`}
     >
       <p
         className={`flex items-start gap-2 text-sm ${
-          alcanzada ? "text-emerald-900" : "text-rose-900"
+          alcanzada ? "text-emerald-900" : "text-oferta-900"
         }`}
       >
         {alcanzada ? (
@@ -552,13 +706,13 @@ function MetaDeCompra({
       >
         <div
           className={`h-full rounded-full transition-all duration-500 ${
-            alcanzada ? "bg-emerald-500" : "bg-rose-500"
+            alcanzada ? "bg-emerald-500" : "bg-oferta-500"
           }`}
           style={{ width: `${avance}%` }}
         />
       </div>
       {!alcanzada ? (
-        <p className="text-xs text-rose-800">
+        <p className="text-xs text-oferta-800">
           Llevás {pesos(compra.toString())} de {pesos(minimo.toString())}.
         </p>
       ) : null}

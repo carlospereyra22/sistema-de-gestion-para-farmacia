@@ -2,21 +2,50 @@ import { BadRequestException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 export function decodeProductImage(value: string): Buffer {
-  if (value.length > 82000)
-    throw new BadRequestException("La foto supera el tamaño permitido.");
+  return decodificarJpeg(value, {
+    que: "La foto",
+    maxKb: 60,
+    maxLargo: 82000,
+    maxAncho: 1024,
+    maxAlto: 1024,
+  });
+}
+
+/**
+ * Valida una imagen JPEG en data URL (base64) y devuelve sus bytes: largo del
+ * texto, firma del archivo y medidas. Lo usan las fotos de producto, el logo
+ * y los banners del catálogo online (SISTEMA-124), cada uno con sus límites.
+ */
+export function decodificarJpeg(
+  value: string,
+  limites: {
+    /** Sujeto de los mensajes: "La foto", "La imagen". */
+    que: string;
+    maxKb: number;
+    /** Largo máximo del data URL (el base64 ocupa 4/3 de los bytes). */
+    maxLargo: number;
+    maxAncho: number;
+    maxAlto: number;
+  },
+): Buffer {
+  const { que, maxKb, maxLargo, maxAncho, maxAlto } = limites;
+  if (value.length > maxLargo)
+    throw new BadRequestException(
+      `${que} supera el tamaño permitido (${maxKb} KB).`,
+    );
   const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
   if (!match)
-    throw new BadRequestException("La foto debe ser una imagen JPEG válida.");
+    throw new BadRequestException(`${que} debe ser una imagen JPEG válida.`);
   const bytes = Buffer.from(match[1]!, "base64");
   if (
-    bytes.length > 61440 ||
+    bytes.length > maxKb * 1024 ||
     bytes.length < 4 ||
     bytes.toString("base64") !== match[1] ||
     bytes.readUInt16BE(0) !== 0xffd8 ||
     bytes.readUInt16BE(bytes.length - 2) !== 0xffd9
   )
     throw new BadRequestException(
-      "La foto no es válida o supera el tamaño permitido (60 KB).",
+      `${que} no es válida o supera el tamaño permitido (${maxKb} KB).`,
     );
   let offset = 2;
   let dimensions = false;
@@ -35,9 +64,9 @@ export function decodeProductImage(value: string): Buffer {
       if (length < 8) break;
       const height = bytes.readUInt16BE(offset + 3);
       const width = bytes.readUInt16BE(offset + 5);
-      if (!height || !width || width > 1024 || height > 1024)
+      if (!height || !width || width > maxAncho || height > maxAlto)
         throw new BadRequestException(
-          "La foto debe medir como máximo 1024 × 1024 píxeles.",
+          `${que} debe medir como máximo ${maxAncho} × ${maxAlto} píxeles.`,
         );
       dimensions = true;
     }

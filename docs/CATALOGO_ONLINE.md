@@ -51,6 +51,10 @@ Configuración:
 - **Mostrar precios sin iniciar sesión** e **Ingreso sólo con usuario y contraseña**.
 - **Retiro** y **Envío a domicilio**: al menos uno. Con envío, el cliente escribe la
   dirección.
+- **Pedido mínimo** (SISTEMA-124): interruptor y monto. Se mide sobre el total a
+  pagar, con las ofertas descontadas; el cliente ve una barra que se llena y no
+  puede confirmar por debajo (la API también lo rechaza: "El pedido mínimo es de
+  $X: te faltan $Y.").
 - **Lista de precios**: la de quien no ingresó o cuyo cliente no tiene lista propia.
 
 ## Qué productos se muestran
@@ -111,11 +115,16 @@ y no coincide, el pedido se rechaza con "Los precios cambiaron" para que lo revi
 
 Gestión (`JwtAccessGuard`), bajo `organizations/:organizationId/catalogo-online/`:
 `GET|PUT configuracion`, `GET|POST usuarios`, `PATCH usuarios/:id`, `GET pedidos?estado=`,
-`POST pedidos/:id/(confirmar|rechazar|entregar)`.
+`POST pedidos/:id/(confirmar|rechazar|entregar)`, `GET|POST banners`,
+`PUT banners/orden`, `PUT|DELETE banners/:id`.
 
-Público, bajo `catalogo/:slug/`: `GET` (portada), `GET productos?q&categoria&pagina&ids`,
-`GET categorias`, `GET productos/:id/imagen`, `GET logo`, `POST ingresar`,
-`POST salir`, `GET|POST pedidos`, `GET pedidos/:id`, `POST pedidos/:id/cancelar`.
+Público, bajo `catalogo/:slug/`: `GET` (portada),
+`GET productos?q&categoria&laboratorio&oferta&stock&pagina&ids`, `GET categorias`,
+`GET laboratorios`, `GET ofertas`, `GET productos/:id/imagen`,
+`GET banners/:id/imagen`, `GET logo`, `POST ingresar`, `POST salir`,
+`GET|POST pedidos`, `GET pedidos/:id`, `POST pedidos/:id/cancelar`,
+`GET cuenta`, `GET cuenta/comprobantes/:saleId`, `GET cuenta/recibos/:movementId`
+(ver "Mi cuenta").
 
 Código: `apps/api/src/catalogo-online/`; gestión en `apps/web/src/catalogo-*.tsx`.
 
@@ -169,7 +178,7 @@ Para publicar en producción (pendiente, requiere autorización):
 - Convertir un pedido confirmado en venta del POS con un clic (hoy se carga a mano).
 - Aviso al cliente (correo o WhatsApp) cuando cambia el estado, y aviso en la campana
   de la farmacia cuando llega un pedido.
-- Vitrina: orden de marcas, categorías ocultas por tipo de cliente, banners, color.
+- Vitrina: orden de marcas, categorías ocultas por tipo de cliente, color.
 - Registro del cliente desde el catálogo (hoy el usuario lo crea la farmacia).
 - Dominio o subdominio propio por farmacia.
 - Revisión legal de qué productos de venta libre se pueden ofrecer.
@@ -195,3 +204,108 @@ medio de pago.
 - Las unidades de los pedidos cuentan para el tope total de la oferta.
 - Ventas no aplica las ofertas que son sólo del catálogo: para que el precio del
   pedido valga al entregarlo, usar "Descontar stock al entregar".
+
+## Vitrina: banners, avisos y filtros (SISTEMA-124)
+
+Viene de lo que se hizo en el sistema de droguerías (DRO-20 y parte de DRO-25),
+adaptado a farmacias.
+
+**Gestión.** Catálogo online → pestaña **Vitrina**, entre Usuarios del portal y
+Configuración, para quien configura (`ORGANIZATION_MANAGE`).
+
+- Franjas de aviso: hasta 5, de hasta 120 letras, con la separación entre ellas
+  (Juntos, Normal, Separados, Muy separados) y vista previa. Se guardan con
+  "Guardar avisos" (el PUT de configuración; sin los campos, no cambian).
+- Banners: hasta 10, con imagen JPEG apaisada (se prepara en el navegador: hasta
+  1600 px de ancho y 300 KB; la API acepta hasta 2000 × 1200 px), nombre y a
+  dónde lleva al tocarlo:
+  - una oferta del catálogo (canal Catálogo online o Ambos, no terminada);
+  - todas las ofertas (abre el apartado Ofertas);
+  - un producto (abre su ficha);
+  - un laboratorio o una categoría activos;
+  - una búsqueda;
+  - a ningún lado.
+- Los banners se ordenan con flechas y se borran con confirmación en la fila.
+  Ordenar cambia la versión de todos: quien edite después tiene que partir de la
+  nueva (409 si no).
+- Todo va en transacción, con bloqueo de la organización y auditoría
+  (`CatalogBanner`: `CATALOG_BANNER_CREATED`, `CATALOG_BANNER_UPDATED`,
+  `CATALOG_BANNER_DELETED`, `CATALOG_BANNERS_REORDERED`), sin la imagen.
+
+**Quién ve qué.**
+
+- Avisos y banners: quien puede ver el catálogo. Sin sesión, si el catálogo no
+  pide ingresar. La imagen del banner sigue la regla de las fotos de producto.
+- Si el destino ya no existe o no se ve (oferta vencida, laboratorio de baja,
+  producto que dejó de publicarse), el banner se ve pero no lleva a ningún lado.
+  "Todas las ofertas" lleva sólo si hay alguna vigente.
+- Ofertas destacadas, la lista de ofertas y "todas las ofertas" sólo con precios
+  a la vista (sin precios, no hay ofertas vigentes).
+- Un producto de venta bajo receta no puede ser destino: no se publica.
+
+**Sitio del catálogo.**
+
+- La cinta de avisos va debajo del encabezado. Corre sin fin, no se frena con el
+  mouse y queda quieta si el sistema pide menos animaciones.
+- En inicio y Ofertas el contenido usa hasta 1920 px. El resto de las páginas
+  sigue en `max-w-6xl`.
+- Tres columnas en pantallas anchas:
+  - a la izquierda, filtros: Ofertas (si hay), Categorías en árbol y Laboratorios
+    con buscador y su propia barra;
+  - al centro, el carrusel, el buscador y la grilla;
+  - a la derecha, 4 ofertas destacadas con stock, una por fila.
+
+  Las columnas de los costados acompañan al bajar y terminan a la misma altura.
+
+- El carrusel pasa con fundido cada 6 s. Se frena con el mouse encima, con el foco
+  adentro o con la pestaña oculta, y no se mueve solo si el sistema pide menos
+  animaciones. Tocar un banner arma el filtro y baja a la grilla.
+- Los filtros viven en la dirección (`?q=&categoria=&laboratorio=&oferta=`) y se
+  ven como etiquetas con su cruz, más "Quitar todos".
+- En el celular: buscador, categoría, laboratorio y "Con stock". "Con stock" sólo
+  aparece si la farmacia muestra también los productos sin stock.
+- Los productos sin foto muestran un ícono chico en lugar de las iniciales.
+- Las barras de desplazamiento son las de la gestión.
+
+## Mi cuenta (SISTEMA-124)
+
+Viene de DRO-21 del sistema de droguerías. El cliente que ingresó y **tiene cuenta
+corriente** (habilitada o con movimientos) ve su cuenta en el catálogo; a los demás
+no se les muestra (la API responde 404). La portada lo indica en
+`user.cuentaCorriente`.
+
+- **Mi cuenta** arriba, junto a Mis pedidos; también en el menú del avatar y en la
+  barra de abajo del celular ("Cuenta").
+- Resumen: saldo, por pagar y vencido (en rojo si hay deuda vencida), crédito
+  disponible, plazo y último pago.
+- Pestañas **Por pagar**, **Pagos** y **Movimientos**, con el saldo después de cada
+  movimiento.
+- **Ver factura**: la factura de ARCA autorizada de la venta, con el diseño único de
+  documentos (`DOCUMENTOS.md`), en un marco con "Imprimir o guardar PDF". Una venta
+  sin factura no tiene documento para ver.
+- **Ver recibo**: el recibo de cada pago, con los medios, lo que canceló y el saldo
+  después. Farmacias no numera los recibos ("Recibo s/n").
+- Sale de los saldos de Cuentas corrientes, que siguen siendo la autoridad; la
+  pantalla de Cuentas corrientes de la gestión no cambia.
+- **Nunca** se muestran las notas internas, el motivo de los ajustes, quién cargó
+  cada cosa ni la caja.
+- Diferencias con la droguería: sin remitos ni pedidos enlazados, sin número de
+  recibo y sin la ficha del cliente de DRO-18 (decisión del usuario: no tocar
+  Cuentas corrientes).
+
+## Carrito y pedido mínimo (SISTEMA-124)
+
+Viene de DRO-25 del sistema de droguerías.
+
+- **Carrito lateral**: "Ver carrito" (en una tarjeta blanca pegada abajo a la
+  derecha, con la barra del mínimo) abre un panel a la derecha con los productos,
+  sus ofertas, cantidades, "Vaciar carrito", subtotal, ahorro, total y "Finalizar
+  pedido". El botón **Carrito** del encabezado sigue yendo a la página.
+- **Página del carrito**: hasta 1440 px; productos en tabla (Producto, Precio
+  unitario, Cantidad, Subtotal) y a la derecha Entrega y Resumen del pedido.
+- **Pedido mínimo**: Configuración → "Pedido mínimo" y el monto
+  (`CatalogSettings.minimumOrderMinor`). Se mide sobre el total a pagar, con las
+  ofertas descontadas. Sin llegar, "Confirmar pedido" queda deshabilitado y la API
+  lo rechaza.
+- Se mantiene lo de farmacias: "Retiro en la farmacia" y "Envío a domicilio", y
+  sin topes de stock por producto (eso es de la droguería).

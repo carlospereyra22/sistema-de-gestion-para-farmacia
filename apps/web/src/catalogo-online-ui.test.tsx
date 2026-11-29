@@ -43,6 +43,7 @@ describe("catálogo online: pantallas", () => {
     ]);
     expect(pestanasVisibles(false, true).map(({ id }) => id)).toEqual([
       "usuarios",
+      "vitrina",
       "configuracion",
     ]);
   });

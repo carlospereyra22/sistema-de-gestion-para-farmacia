@@ -4,6 +4,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 
 import { CredentialVault } from "../fiscal/credential-vault";
@@ -19,6 +20,10 @@ const MAX_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60 * 1000;
 
 const vaultContext = (userId: string) => `platform-totp:${userId}`;
+
+/** Sin bóveda el código no se puede guardar ni leer: se avisa qué falta. */
+export const SIN_BOVEDA =
+  "Este servidor no tiene la clave para guardar códigos cifrados (FISCAL_VAULT_KEY). En la PC, iniciá Docker con scripts/docker-local.ps1 iniciar, que la crea; en un servidor, cargala en su entorno.";
 
 @Injectable()
 export class PlatformIdentityService {
@@ -55,6 +60,8 @@ export class PlatformIdentityService {
       throw new ConflictException(
         "Esta cuenta ya tiene su código configurado. Para reemplazarlo hay que resetearlo desde el servidor.",
       );
+    if (this.vault.provider() === "UNAVAILABLE")
+      throw new ServiceUnavailableException(SIN_BOVEDA);
     const secret = generateTotpSecret();
     await this.prisma.platformAdmin.update({
       where: { userId },
@@ -141,6 +148,8 @@ export class PlatformIdentityService {
         "Demasiados intentos. Esperá unos minutos y volvé a probar.",
         HttpStatus.TOO_MANY_REQUESTS,
       );
+    if (this.vault.provider() === "UNAVAILABLE")
+      throw new ServiceUnavailableException(SIN_BOVEDA);
     const secret = await this.vault.open(
       admin.totpSecret,
       vaultContext(userId),

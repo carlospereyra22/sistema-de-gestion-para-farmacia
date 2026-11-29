@@ -93,7 +93,8 @@ export function sitioDelCatalogo(
 export const direccionDelCatalogo = (sitio: string, slug: string) =>
   `${sitio.replace(/\/+$/, "")}/${slug}`;
 
-export type PestanaCatalogo = "pedidos" | "usuarios" | "configuracion";
+export type PestanaCatalogo =
+  "pedidos" | "usuarios" | "vitrina" | "configuracion";
 
 /** Pestañas de Catálogo online según los permisos del usuario. */
 export function pestanasVisibles(
@@ -105,8 +106,22 @@ export function pestanasVisibles(
     ...(canConfigure
       ? [
           { id: "usuarios" as const, label: "Usuarios del portal" },
+          // Banners y avisos de la página pública (SISTEMA-124).
+          { id: "vitrina" as const, label: "Vitrina" },
           { id: "configuracion" as const, label: "Configuración" },
         ]
       : []),
   ];
+}
+
+/**
+ * Pedido mínimo guardado (centavos) como se escribe en el campo de importe:
+ * 5000000 → "50.000", 5000050 → "50.000,50". Sin mínimo, vacío (SISTEMA-124).
+ */
+export function minimoParaEscribir(minor: string | null): string {
+  if (!minor || !/^\d+$/.test(minor) || BigInt(minor) === 0n) return "";
+  const valor = BigInt(minor);
+  const pesos = (valor / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const centavos = valor % 100n;
+  return centavos ? `${pesos},${centavos.toString().padStart(2, "0")}` : pesos;
 }

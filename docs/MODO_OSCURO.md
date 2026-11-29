@@ -49,6 +49,12 @@ más vivos que la conversión directa.
 Consecuencia: un botón `bg-teal-700 text-white` pasa a ser verde claro con texto
 oscuro. Es intencional y mantiene el contraste.
 
+## Paleta de la farmacia (SISTEMA-124)
+
+Con paleta, `@gestion/tema` pisa las variables de la familia de marca
+(`--color-teal-*`, `--color-marca-*`) conservando su luminosidad, también las del
+modo oscuro. Ver `COLORES.md`. Los degradés de marca usan `degrade-1/2/3`.
+
 ## Reglas para código nuevo
 
 - **No usar hex sueltos** en clases (`bg-[#e8faf5]`) ni `#fff`/`white` en

@@ -42,6 +42,12 @@ export const ESTADOS_PEDIDO: Record<
   },
 };
 
+/** Fecha civil "AAAA-MM-DD" como "dd/mm/aaaa", sin correrse de día. */
+export function fechaCivil(texto: string): string {
+  const [anio, mes, dia] = texto.split("-");
+  return `${dia}/${mes}/${anio}`;
+}
+
 export type Tono = "aviso" | "info" | "bien" | "mal" | "neutro";
 
 /** Clases de la etiqueta de estado (tokens de Tailwind, sirven en modo oscuro). */
@@ -197,4 +203,33 @@ export function guardarCarrito(
   } catch {
     // Sin almacenamiento (modo privado): el carrito vive mientras la pestaña.
   }
+}
+
+export type AvanceMinimo = {
+  /** De 0 a 100, para la barra. */
+  porcentaje: number;
+  /** Lo que falta para llegar (en centavos); "0" si ya llegó. */
+  faltaMinor: string;
+  alcanzado: boolean;
+};
+
+/**
+ * Cuánto lleva el carrito hacia el pedido mínimo de la farmacia (SISTEMA-124).
+ * Se mide sobre el total a pagar, con las ofertas ya descontadas, igual que
+ * la API, que es la que no acepta un pedido menor. Null si no hay mínimo.
+ */
+export function avanceAlMinimo(
+  totalMinor: string | null,
+  minimoMinor: string | null | undefined,
+): AvanceMinimo | null {
+  const minimo = BigInt(minimoMinor || "0");
+  if (minimo <= 0n) return null;
+  const total = BigInt(totalMinor ?? "0");
+  if (total >= minimo)
+    return { porcentaje: 100, faltaMinor: "0", alcanzado: true };
+  return {
+    porcentaje: Math.max(0, Number((total * 100n) / minimo)),
+    faltaMinor: (minimo - total).toString(),
+    alcanzado: false,
+  };
 }

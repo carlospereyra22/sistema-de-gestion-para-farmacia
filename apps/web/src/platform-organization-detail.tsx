@@ -49,6 +49,7 @@ import { MoneyInput } from "./money-input";
 import { OperationConfirmDialog } from "./operation-confirm-dialog";
 import { PlatformBillingSection } from "./platform-billing";
 import { PlatformCredentialsDialog } from "./platform-credentials-dialog";
+import { PlatformColores } from "./platform-colores";
 import { PlatformModulos } from "./platform-modulos";
 import { PlatformMoneyConfirm } from "./platform-money-confirm";
 import {
@@ -681,6 +682,17 @@ export function PlatformOrganizationDetail({
         organizationId={organizationId}
         catalogEnabled={Boolean(data.catalogEnabled)}
         preventaEnabled={Boolean(data.preventaEnabled)}
+        onChanged={(message) => {
+          setNotice(message);
+          reload();
+        }}
+        onError={setNotice}
+      />
+      <PlatformColores
+        key={JSON.stringify(data.paleta ?? null)}
+        token={token}
+        organizationId={organizationId}
+        paleta={data.paleta}
         onChanged={(message) => {
           setNotice(message);
           reload();

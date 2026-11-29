@@ -1384,15 +1384,23 @@ export class AccountsService {
     actorId: string,
     organizationId: string,
     customerId: string,
+    /**
+     * Sucursales a mirar en lugar de las del usuario: "Mi cuenta" del catálogo
+     * (SISTEMA-124) no tiene un usuario de la gestión; la cuenta del cliente
+     * es una sola para todas las sucursales.
+     */
+    sucursales?: readonly string[],
   ) {
     const customer = await tx.customer.findFirst({
       where: { id: customerId, organizationId },
     });
     if (!customer) throw new NotFoundException("No se encontró el cliente.");
-    const memberships = await tx.userBranch.findMany({
-      where: { userId: actorId },
-      select: { branchId: true },
-    });
+    const memberships = sucursales
+      ? sucursales.map((branchId) => ({ branchId }))
+      : await tx.userBranch.findMany({
+          where: { userId: actorId },
+          select: { branchId: true },
+        });
     const sales = await tx.sale.findMany({
       where: {
         organizationId,

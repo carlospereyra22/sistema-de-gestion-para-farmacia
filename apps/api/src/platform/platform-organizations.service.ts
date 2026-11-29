@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -13,6 +14,7 @@ import {
 } from "../organizations/organization-provisioning";
 import { PrismaService } from "../prisma/prisma.service";
 import { generateBranchCode } from "../organizations/branch-code";
+import { leerPaleta } from "../organizations/paleta";
 import { recordPlatformAudit } from "./platform-audit";
 import { PlatformBillingService } from "./platform-billing.service";
 import { assertQuotaAvailable } from "./subscription-quota";
@@ -136,6 +138,7 @@ export class PlatformOrganizationsService {
         // Módulos aparte (SISTEMA-107): el switch del detalle lo muestra.
         catalogEnabled: true,
         preventaEnabled: true,
+        paleta: true,
         subscription: { include: subscriptionInclude },
         branches: {
           where: { deletedAt: null },
@@ -526,6 +529,39 @@ export class PlatformOrganizationsService {
         });
       }
       return after;
+    });
+  }
+
+  /**
+   * Paleta de la farmacia (SISTEMA-124). Se guarda completa (los 10 colores) o
+   * null para volver a los de siempre. Queda en la auditoría de plataforma.
+   */
+  async updatePaleta(actorId: string, organizationId: string, valor: unknown) {
+    const paleta = valor === null ? null : leerPaleta(valor);
+    if (valor !== null && !paleta)
+      throw new BadRequestException(
+        "La paleta tiene que tener los 10 colores en formato #rrggbb.",
+      );
+    return this.prisma.$transaction(async (tx) => {
+      const antes = await tx.organization.findUnique({
+        where: { id: organizationId },
+        select: { paleta: true },
+      });
+      if (!antes) throw new NotFoundException("Farmacia no encontrada.");
+      await tx.organization.update({
+        where: { id: organizationId },
+        data: { paleta: paleta ?? Prisma.DbNull },
+      });
+      await recordPlatformAudit(tx, {
+        actorId,
+        action: "PLATFORM_PALETA_UPDATED",
+        entityType: "Organization",
+        entityId: organizationId,
+        organizationId,
+        before: { paleta: leerPaleta(antes.paleta) },
+        after: { paleta },
+      });
+      return { paleta };
     });
   }
 

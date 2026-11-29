@@ -108,9 +108,18 @@ export function Hoja({
   onClose,
   children,
   pie,
+  acciones,
+  subtitulo,
+  icono,
   ancho = "max-w-lg",
 }: {
   titulo: string;
+  /** Botones del encabezado, a la izquierda de la X (SISTEMA-124). */
+  acciones?: ReactNode;
+  /** Debajo del título, como en las demás ventanas (SISTEMA-124). */
+  subtitulo?: string;
+  /** Ícono en recuadro a la izquierda del título (SISTEMA-124). */
+  icono?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   pie?: ReactNode;
@@ -134,9 +143,25 @@ export function Hoja({
       }}
       className={`mx-auto mb-0 mt-auto max-h-[92dvh] w-full rounded-t-3xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-velo/40 sm:m-auto sm:rounded-3xl ${ancho}`}
     >
-      <div className="flex max-h-[92dvh] flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <h2 className="text-base font-bold text-slate-900">{titulo}</h2>
+      <div className="flex max-h-[calc(92dvh-2px)] flex-col">
+        {/* El encabezado de las demás ventanas (VentanaPopup), SISTEMA-124. */}
+        <header className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+          {icono ? (
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
+              {icono}
+            </span>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-lg font-semibold text-slate-800">
+              {titulo}
+            </h2>
+            {subtitulo ? (
+              <p className="mt-0.5 text-sm text-slate-500">{subtitulo}</p>
+            ) : null}
+          </div>
+          {acciones ? (
+            <div className="flex shrink-0 items-center gap-2">{acciones}</div>
+          ) : null}
           <button
             type="button"
             onClick={onClose}
@@ -365,6 +390,8 @@ export type AccionMenu = {
   icono: ReactNode;
   onClick: () => void;
   peligro?: boolean;
+  /** En la PC va en el encabezado, a la izquierda de la X (SISTEMA-124). */
+  arriba?: boolean;
 };
 
 /** Menú ⋮ con las acciones de una pantalla (Editar, Compartir, Cancelar…). */

@@ -4,6 +4,14 @@
  * El cliente se identifica con la cookie del portal (credentials: include).
  */
 
+import type {
+  ClienteDeCuenta,
+  EmisorDeCuenta,
+  FotoRemito,
+  Plantilla,
+  ReciboParaImprimir,
+} from "@gestion/documentos";
+
 const base = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 
 export type EstadoPedido =
@@ -50,6 +58,8 @@ async function error(response: Response, fallback: string): Promise<Error> {
 }
 
 export type PortadaCatalogo = {
+  /** Colores de la farmacia (SISTEMA-124); null = los de siempre. */
+  paleta?: unknown;
   slug: string;
   name: string;
   organizationName: string;
@@ -60,9 +70,51 @@ export type PortadaCatalogo = {
   deliveryEnabled: boolean;
   address: string;
   phone: string;
-  user: { name: string; email: string } | null;
+  user: {
+    name: string;
+    email: string;
+    /** Tiene cuenta corriente: ve "Mi cuenta" (SISTEMA-124). */
+    cuentaCorriente?: boolean;
+  } | null;
   /** Hay ofertas vigentes: se muestra el apartado Ofertas. */
   hayOfertas: boolean;
+  /**
+   * La farmacia muestra también los productos sin stock: se ofrece el filtro
+   * "Con stock" (SISTEMA-124).
+   */
+  showOutOfStock?: boolean;
+  /** Franjas de aviso arriba del catálogo, en cinta corrida (SISTEMA-124). */
+  announcements?: string[];
+  /** Espacio entre los avisos: COMPACT, NORMAL, WIDE o EXTRA. */
+  announcementSpacing?: string;
+  /** Pedido mínimo en centavos, sobre el total a pagar. Null: sin mínimo. */
+  minimumOrderMinor?: string | null;
+  /** Banners del carrusel, en orden (SISTEMA-124). */
+  banners?: BannerCatalogo[];
+};
+
+export type DestinoBanner = {
+  tipo:
+    | "OFFER"
+    | "LABORATORY"
+    | "CATEGORY"
+    | "SEARCH"
+    /** El apartado Ofertas completo: sin valor. */
+    | "ALL_OFFERS"
+    /** Un producto solo: abre su ficha. */
+    | "PRODUCT";
+  /** Null sólo en ALL_OFFERS. */
+  valor: string | null;
+  /** Nombre del destino: "Bayer", "Solares", lo que se busca. */
+  etiqueta: string;
+};
+
+export type BannerCatalogo = {
+  id: string;
+  title: string;
+  version: string;
+  /** Null: el banner no lleva a ningún lado. */
+  destino: DestinoBanner | null;
 };
 
 export type ProductoCatalogo = {
@@ -161,6 +213,25 @@ export const imagenDeProducto = (
     `/productos/${productId}/imagen${version ? `?v=${encodeURIComponent(version)}` : ""}`,
   );
 export const logoDelCatalogo = (slug: string) => publico(slug, "/logo");
+export const imagenDeBanner = (slug: string, banner: BannerCatalogo) =>
+  publico(
+    slug,
+    `/banners/${banner.id}/imagen?v=${encodeURIComponent(banner.version)}`,
+  );
+
+/** Laboratorios con productos visibles (SISTEMA-124). */
+export const getLaboratoriosCatalogo = (slug: string) =>
+  pedirPublico<{ id: string; name: string; productos: number }[]>(
+    publico(slug, "/laboratorios"),
+    "No se pudieron ver los laboratorios.",
+  );
+
+/** Ofertas vigentes, para filtrar (SISTEMA-124). */
+export const getOfertasCatalogo = (slug: string) =>
+  pedirPublico<{ id: string; name: string }[]>(
+    publico(slug, "/ofertas"),
+    "No se pudieron ver las ofertas.",
+  );
 
 export const getPortada = (slug: string) =>
   pedirPublico<PortadaCatalogo>(
@@ -176,10 +247,19 @@ export function getProductosCatalogo(
     pagina?: number;
     ids?: string[];
     soloOfertas?: boolean;
+    /** Sólo lo que tiene stock (interruptor "Con stock"). */
+    soloConStock?: boolean;
+    /** Sólo de un laboratorio (SISTEMA-124). */
+    laboratorio?: string;
+    /** Sólo los productos de una oferta (SISTEMA-124). */
+    oferta?: string;
   },
 ) {
   const params = new URLSearchParams();
   if (filtro.soloOfertas) params.set("ofertas", "1");
+  if (filtro.laboratorio) params.set("laboratorio", filtro.laboratorio);
+  if (filtro.oferta) params.set("oferta", filtro.oferta);
+  if (filtro.soloConStock) params.set("stock", "1");
   if (filtro.ids?.length) params.set("ids", filtro.ids.slice(0, 100).join(","));
   if (filtro.q?.trim()) params.set("q", filtro.q.trim());
   if (filtro.categoria) params.set("categoria", filtro.categoria);
@@ -266,4 +346,151 @@ export const cotizarCarrito = (
     publico(slug, "/cotizar"),
     "No se pudieron calcular los precios.",
     { method: "POST", body: JSON.stringify({ items }) },
+  );
+
+// --- Mi cuenta (SISTEMA-124) ------------------------------------------------------
+
+export type EstadoComprobante = "VENCIDO" | "VENCE_PRONTO" | "AL_DIA";
+export type TipoMovimiento =
+  "REMITO" | "VENTA" | "COBRO" | "DEVOLUCION" | "AJUSTE";
+
+/** Cuenta corriente del cliente en la farmacia. Importes en centavos. */
+/** Qué documentos se pueden abrir de un comprobante (remito, factura). */
+export type DocumentosDeComprobante = {
+  saleId: string;
+  remito: boolean;
+  factura: boolean;
+} | null;
+
+export type MiCuenta = {
+  /** Positivo: lo que debe; negativo: saldo a favor. */
+  saldoMinor: string;
+  porPagarMinor: string;
+  vencidoMinor: string;
+  comprobantesVencidos: number;
+  /** Límite de crédito (null: sin límite). */
+  limiteMinor: string | null;
+  disponibleMinor: string | null;
+  /** Plazo de pago en días (null: sin plazo; 0: contado). */
+  plazoDias: number | null;
+  ultimoPago: { fecha: string; importeMinor: string } | null;
+  pendientes: {
+    saleId: string;
+    comprobante: string;
+    factura: string | null;
+    documentos: DocumentosDeComprobante;
+    /** `id` sólo si el pedido lo hizo este usuario (se abre en Mis pedidos). */
+    pedido: { numero: number; id: string | null } | null;
+    fecha: string | null;
+    /** AAAA-MM-DD. */
+    vence: string | null;
+    estado: EstadoComprobante;
+    /** Días hasta el vencimiento (negativo: vencido hace tantos días). */
+    dias: number | null;
+    totalMinor: string;
+    pagadoMinor: string;
+    saldoMinor: string;
+  }[];
+  pagos: {
+    id: string;
+    fecha: string;
+    recibo: string | null;
+    importeMinor: string;
+    /** Saldo de la cuenta después del pago. */
+    saldoDespuesMinor: string | null;
+    medios: { medio: string; importeMinor: string }[];
+    aplicadoA: {
+      comprobante: string;
+      documentos: DocumentosDeComprobante;
+      importeMinor: string;
+    }[];
+  }[];
+  /** Del más nuevo al más viejo, con el saldo después de cada uno. */
+  movimientos: {
+    id: string;
+    fecha: string;
+    tipo: TipoMovimiento;
+    concepto: string;
+    comprobante: string;
+    factura: string | null;
+    documentos: DocumentosDeComprobante;
+    /** Un pago abre su recibo. */
+    reciboId: string | null;
+    debeMinor: string | null;
+    haberMinor: string | null;
+    saldoMinor: string;
+  }[];
+  movimientosTotales: number;
+};
+
+export const getMiCuenta = (slug: string) =>
+  pedirPublico<MiCuenta>(publico(slug, "/cuenta"), "No se pudo ver tu cuenta.");
+
+/** Factura de ARCA autorizada, con lo que guardó la farmacia al emitirla. */
+export type FacturaDelPortal = {
+  letra: "A" | "B" | "C";
+  codigo: string;
+  numero: string;
+  fecha: string | null;
+  /** Homologación: factura de prueba, sin validez fiscal. */
+  prueba: boolean;
+  emisor: {
+    razonSocial: string | null;
+    cuit: string | null;
+    condicionIva: string | null;
+    domicilio: string | null;
+    ingresosBrutos: string | null;
+    inicioActividades: string | null;
+  };
+  receptor: {
+    nombre: string | null;
+    documento: string | null;
+    condicionIva: string | null;
+  };
+  renglones: {
+    descripcion: string;
+    cantidad: number;
+    precioUnitarioMinor: string;
+    descuentoMinor: string;
+    importeMinor: string;
+  }[];
+  subtotalMinor: string;
+  descuentoMinor: string;
+  totalMinor: string;
+  cae: string;
+  vencimientoCae: string | null;
+  qrUrl: string | null;
+};
+
+export type ComprobanteDeCuenta = {
+  remito: {
+    foto: FotoRemito;
+    anulado: boolean;
+    motivoAnulacion: string | null;
+  } | null;
+  factura: FacturaDelPortal | null;
+  /** Nombre de la farmacia. */
+  emisor: string;
+  /** Plantilla del Comprobante A4: el documento se ve como el impreso (SISTEMA-124). */
+  plantilla: Plantilla;
+};
+
+export const getMiComprobante = (slug: string, saleId: string) =>
+  pedirPublico<ComprobanteDeCuenta>(
+    publico(slug, `/cuenta/comprobantes/${saleId}`),
+    "No se pudo ver el comprobante.",
+  );
+
+/** Recibo de un pago, con los datos del recibo impreso (SISTEMA-124). */
+export type ReciboDeCuenta = {
+  recibo: ReciboParaImprimir;
+  emisor: EmisorDeCuenta;
+  cliente: ClienteDeCuenta;
+  plantilla: Plantilla;
+};
+
+export const getMiRecibo = (slug: string, movementId: string) =>
+  pedirPublico<ReciboDeCuenta>(
+    publico(slug, `/cuenta/recibos/${movementId}`),
+    "No se pudo ver el recibo.",
   );

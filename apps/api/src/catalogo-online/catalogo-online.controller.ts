@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -14,9 +16,12 @@ import {
   type PipeTransform,
 } from "@nestjs/common";
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsEmail,
   IsIn,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
@@ -26,6 +31,12 @@ import {
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import {
+  MAX_BANNERS,
+  SEPARACIONES_AVISO,
+  TIPOS_DESTINO,
+} from "./catalogo-banners";
+import { CatalogoBannersService } from "./catalogo-banners.service";
 import type { EstadoPedido } from "./catalogo-reglas";
 import {
   CatalogoOnlineService,
@@ -53,6 +64,44 @@ class ConfiguracionDto {
   @IsBoolean() pickupEnabled!: boolean;
   @IsBoolean() deliveryEnabled!: boolean;
   @IsBoolean() deductStockOnDelivery!: boolean;
+  // Franjas de aviso (SISTEMA-124): sin el campo, no cambian.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  announcements?: string[];
+  @IsOptional() @IsIn(SEPARACIONES_AVISO) announcementSpacing?: string;
+  // Pedido mínimo en centavos (SISTEMA-124); vacío o null, sin mínimo.
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  minimumOrderMinor?: string | null;
+}
+
+class BannerNuevoDto {
+  // El data URL de la imagen (hasta 300 KB en base64).
+  @IsString() @MaxLength(410_000) image!: string;
+  @IsString() @MaxLength(200) title!: string;
+  // Sin tipo (o null), el banner no lleva a ningún lado.
+  @IsOptional() @IsIn(TIPOS_DESTINO) linkType?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) linkValue?: string | null;
+}
+
+class CambioBannerDto {
+  // Sólo si se reemplaza la imagen.
+  @IsOptional() @IsString() @MaxLength(410_000) image?: string;
+  @IsString() @MaxLength(200) title!: string;
+  @IsOptional() @IsIn(TIPOS_DESTINO) linkType?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) linkValue?: string | null;
+  @IsISO8601() expectedUpdatedAt!: string;
+}
+
+class OrdenBannersDto {
+  @IsArray()
+  @ArrayMaxSize(MAX_BANNERS)
+  @IsUUID("all", { each: true })
+  ids!: string[];
 }
 
 class UsuarioNuevoDto {
@@ -89,7 +138,10 @@ class ParseDecisionPipe implements PipeTransform<string, DecisionPedido> {
 @Controller("organizations/:organizationId/catalogo-online")
 @UseGuards(JwtAccessGuard)
 export class CatalogoOnlineController {
-  constructor(private readonly catalogo: CatalogoOnlineService) {}
+  constructor(
+    private readonly catalogo: CatalogoOnlineService,
+    private readonly banners: CatalogoBannersService,
+  ) {}
 
   @Get("configuracion")
   configuracion(
@@ -113,6 +165,60 @@ export class CatalogoOnlineController {
         priceListId: body.priceListId ?? null,
       },
     );
+  }
+
+  // Banners de la vitrina (SISTEMA-124). Estas rutas aceptan cuerpos de
+  // hasta 600 KB (main.ts); el resto de la API sigue con 100 KB.
+  @Get("banners")
+  listarBanners(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.banners.listar(request.auth!.sub, organizationId);
+  }
+
+  @Post("banners")
+  crearBanner(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: BannerNuevoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.banners.crear(request.auth!.sub, organizationId, body);
+  }
+
+  // Antes de "banners/:bannerId" para que "orden" no se lea como un id.
+  @Put("banners/orden")
+  ordenarBanners(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: OrdenBannersDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.banners.ordenar(request.auth!.sub, organizationId, body.ids);
+  }
+
+  @Put("banners/:bannerId")
+  cambiarBanner(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("bannerId", new ParseUUIDPipe()) bannerId: string,
+    @Body() body: CambioBannerDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.banners.cambiar(
+      request.auth!.sub,
+      organizationId,
+      bannerId,
+      body,
+    );
+  }
+
+  @Delete("banners/:bannerId")
+  @HttpCode(204)
+  async borrarBanner(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("bannerId", new ParseUUIDPipe()) bannerId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    await this.banners.borrar(request.auth!.sub, organizationId, bannerId);
   }
 
   @Get("usuarios")

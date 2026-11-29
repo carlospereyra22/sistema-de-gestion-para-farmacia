@@ -7,7 +7,13 @@ import {
   guardarConfiguracionCatalogo,
   type ConfiguracionCatalogo,
 } from "./lib/catalogo-online-api";
-import { direccionDelCatalogo, sitioDelCatalogo } from "./lib/catalogo-online";
+import {
+  direccionDelCatalogo,
+  minimoParaEscribir,
+  sitioDelCatalogo,
+} from "./lib/catalogo-online";
+import { pesosAMinor } from "./lib/oferta-formulario";
+import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 
 const campo =
@@ -70,12 +76,19 @@ export function CatalogoConfiguracion({
   const [listas, setListas] = useState<PriceList[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
+  // Pedido mínimo (SISTEMA-124) como se escribe: "50.000" o "50.000,50".
+  const [minimo, setMinimo] = useState("");
+  const [conMinimo, setConMinimo] = useState(false);
 
   useEffect(() => {
     const falla = (cause: unknown) =>
       onError(cause instanceof Error ? cause.message : String(cause));
     void getConfiguracionCatalogo(token, organizationId)
-      .then(setDatos)
+      .then((leidos) => {
+        setDatos(leidos);
+        setMinimo(minimoParaEscribir(leidos.minimumOrderMinor));
+        setConMinimo(leidos.minimumOrderMinor !== null);
+      })
       .catch(falla);
     void getPriceLists(token, organizationId).then(setListas).catch(falla);
   }, [token, organizationId, onError]);
@@ -99,10 +112,20 @@ export function CatalogoConfiguracion({
 
   const guardar = async (event: FormEvent) => {
     event.preventDefault();
+    // Apagado, sin mínimo (aunque haya un monto escrito).
+    const minimoMinor = conMinimo ? pesosAMinor(minimo) : null;
+    if (conMinimo && !minimoMinor) {
+      onError(
+        "Escribí el monto del pedido mínimo en pesos (por ejemplo 50.000) o apagá el interruptor.",
+      );
+      return;
+    }
     setGuardando(true);
     try {
-      setDatos(
-        await guardarConfiguracionCatalogo(token, organizationId, {
+      const guardada = await guardarConfiguracionCatalogo(
+        token,
+        organizationId,
+        {
           slug: datos.slug,
           branchId: datos.branchId,
           published: datos.published,
@@ -114,8 +137,12 @@ export function CatalogoConfiguracion({
           pickupEnabled: datos.pickupEnabled,
           deliveryEnabled: datos.deliveryEnabled,
           deductStockOnDelivery: datos.deductStockOnDelivery,
-        }),
+          minimumOrderMinor: minimoMinor ? String(minimoMinor) : null,
+        },
       );
+      setDatos(guardada);
+      setMinimo(minimoParaEscribir(guardada.minimumOrderMinor));
+      setConMinimo(guardada.minimumOrderMinor !== null);
       setAviso("Configuración guardada.");
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
@@ -208,8 +235,8 @@ export function CatalogoConfiguracion({
             onChange={(v) => cambiar("pickupEnabled", v)}
           />
           <Interruptor
-            label="Envío a domicilio"
-            hint="El cliente escribe la dirección de entrega."
+            label="Envío a la farmacia"
+            hint="La droguería le lleva el pedido a la farmacia. Apagado, en el catálogo sólo se ofrece el retiro."
             checked={datos.deliveryEnabled}
             onChange={(v) => cambiar("deliveryEnabled", v)}
           />
@@ -219,6 +246,31 @@ export function CatalogoConfiguracion({
             checked={datos.deductStockOnDelivery}
             onChange={(v) => cambiar("deductStockOnDelivery", v)}
           />
+          {/* Pedido mínimo (SISTEMA-124): interruptor y, prendido, el monto.
+              El cliente ve una barra que se llena hasta el mínimo. */}
+          <Interruptor
+            label="Pedido mínimo"
+            hint="El cliente no puede confirmar un pedido por debajo de este total (con las ofertas descontadas). Mientras carga el carrito ve cuánto le falta."
+            checked={conMinimo}
+            onChange={(v) => {
+              setAviso("");
+              setConMinimo(v);
+            }}
+          />
+          {conMinimo ? (
+            <div className="pb-3">
+              <MoneyInput
+                label="Monto mínimo"
+                ariaLabel="Monto del pedido mínimo"
+                labelClassName="block text-sm font-medium text-slate-700"
+                value={minimo}
+                onChange={(valor) => {
+                  setAviso("");
+                  setMinimo(valor);
+                }}
+              />
+            </div>
+          ) : null}
         </div>
       </section>
 

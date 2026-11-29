@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Pill } from "lucide-react";
 
 import { imagenDeProducto } from "./lib/api";
 import { iniciales } from "./lib/carrito";
@@ -25,19 +26,30 @@ export function FotoProducto({
   chica?: boolean;
 }) {
   const [rota, setRota] = useState(false);
+  // Sin foto (SISTEMA-124): un ícono chico sobre fondo suave, en vez de iniciales
+  // gigantes que se comían la tarjeta.
   if (!hasImage || rota)
     return (
       <div
         aria-hidden
-        className={`${className} flex items-center justify-center bg-gradient-to-br from-teal-50 via-white to-slate-100`}
+        className={`${className} relative flex flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-br from-teal-50/80 via-white to-slate-50`}
       >
-        <span
-          className={`font-semibold tracking-tight text-teal-700/40 ${
-            chica ? "text-lg" : "text-4xl sm:text-5xl"
-          }`}
-        >
-          {iniciales(name)}
-        </span>
+        {chica ? (
+          <span className="text-sm font-bold tracking-wide text-teal-700/45">
+            {iniciales(name)}
+          </span>
+        ) : (
+          <>
+            <span className="absolute -right-8 -top-8 size-28 rounded-full bg-teal-100/40" />
+            <span className="absolute -bottom-10 -left-6 size-24 rounded-full bg-slate-100/70" />
+            <span className="relative flex size-14 items-center justify-center rounded-2xl bg-white text-teal-600/70 shadow-sm ring-1 ring-teal-100">
+              <Pill size={26} strokeWidth={1.75} />
+            </span>
+            <span className="relative text-[11px] font-semibold uppercase tracking-[0.2em] text-teal-700/40">
+              {iniciales(name)}
+            </span>
+          </>
+        )}
       </div>
     );
   return (

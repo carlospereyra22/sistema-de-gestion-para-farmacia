@@ -1,7 +1,9 @@
 import { Module } from "@nestjs/common";
 
+import { AccountsModule } from "../accounts/accounts.module";
 import { AuthModule } from "../auth/auth.module";
 import { LimiteDeLogin } from "../auth/limite-login";
+import { CatalogoBannersService } from "./catalogo-banners.service";
 import { CatalogoOnlineController } from "./catalogo-online.controller";
 import { CatalogoOnlineService } from "./catalogo-online.service";
 import { CatalogoPublicoController } from "./catalogo-publico.controller";
@@ -12,9 +14,14 @@ import { CatalogoPublicoService } from "./catalogo-publico.service";
  * farmacia, usuarios del portal y pedidos. Ver docs/CATALOGO_ONLINE.md.
  */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, AccountsModule],
   controllers: [CatalogoOnlineController, CatalogoPublicoController],
-  providers: [CatalogoOnlineService, CatalogoPublicoService, LimiteDeLogin],
+  providers: [
+    CatalogoOnlineService,
+    CatalogoPublicoService,
+    CatalogoBannersService,
+    LimiteDeLogin,
+  ],
   // La pantalla Pedidos (SISTEMA-119) lee los pedidos con este servicio.
   exports: [CatalogoOnlineService],
 })

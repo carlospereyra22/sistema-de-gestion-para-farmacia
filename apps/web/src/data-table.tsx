@@ -27,6 +27,7 @@ export function DataTable({
   columns,
   minWidthClass = "",
   large = false,
+  maxHeightClass = "",
   footer,
   children,
 }: {
@@ -35,18 +36,29 @@ export function DataTable({
   // Clase de Tailwind con el ancho mínimo antes de desplazar, por ejemplo "min-w-235".
   minWidthClass?: string;
   large?: boolean;
+  /**
+   * Alto máximo (clase de Tailwind, por ejemplo "max-h-96"): con muchos
+   * renglones la tabla se desplaza adentro y el encabezado queda fijo (SISTEMA-124).
+   */
+  maxHeightClass?: string;
   footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div className="overflow-x-auto">
+      <div
+        className={
+          maxHeightClass
+            ? `overflow-auto overscroll-contain ${maxHeightClass}`
+            : "overflow-x-auto"
+        }
+      >
         <table
           aria-label={label}
           className={`w-full ${large ? "text-base" : "text-sm"} text-slate-700 ${minWidthClass}`}
         >
           <thead
-            className={`border-b border-slate-200 bg-niebla-973 ${large ? "text-sm" : "text-xs"} font-semibold uppercase tracking-wide text-slate-500`}
+            className={`${maxHeightClass ? "sticky top-0 z-10 " : ""}border-b border-slate-200 bg-niebla-973 ${large ? "text-sm" : "text-xs"} font-semibold uppercase tracking-wide text-slate-500`}
           >
             <tr>
               {columns.map((column, index) => (

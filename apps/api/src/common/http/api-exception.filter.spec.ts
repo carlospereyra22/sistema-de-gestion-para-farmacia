@@ -64,3 +64,54 @@ describe("ofertas que cambiaron (SISTEMA-103)", () => {
     );
   });
 });
+
+describe("errores inesperados (SISTEMA-124)", () => {
+  it("un 500 queda en el log con la ruta y no muestra el detalle al usuario", () => {
+    const json = jest.fn();
+    const status = jest.fn().mockReturnValue({ json });
+    const host = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          method: "POST",
+          originalUrl: "/api/v1/platform/totp/enroll",
+          requestId: "r1",
+        }),
+        getResponse: () => ({ status }),
+      }),
+    } as unknown as ArgumentsHost;
+    const filtro = new ApiExceptionFilter();
+    const registrar = jest
+      .spyOn(
+        (filtro as unknown as { logger: { error: () => void } }).logger,
+        "error",
+      )
+      .mockImplementation(() => undefined);
+    filtro.catch(new Error("Vault unavailable"), host);
+    expect(status).toHaveBeenCalledWith(500);
+    expect(registrar).toHaveBeenCalledWith(
+      "POST /api/v1/platform/totp/enroll → 500 (requestId r1)",
+      expect.stringContaining("Vault unavailable"),
+    );
+    expect(JSON.stringify(json.mock.calls)).not.toContain("Vault");
+  });
+
+  it("un error esperado (4xx) no ensucia el log", () => {
+    const json = jest.fn();
+    const status = jest.fn().mockReturnValue({ json });
+    const host = {
+      switchToHttp: () => ({
+        getRequest: () => ({}),
+        getResponse: () => ({ status }),
+      }),
+    } as unknown as ArgumentsHost;
+    const filtro = new ApiExceptionFilter();
+    const registrar = jest
+      .spyOn(
+        (filtro as unknown as { logger: { error: () => void } }).logger,
+        "error",
+      )
+      .mockImplementation(() => undefined);
+    filtro.catch(new ConflictException("Ya existe."), host);
+    expect(registrar).not.toHaveBeenCalled();
+  });
+});

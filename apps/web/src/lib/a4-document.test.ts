@@ -62,15 +62,16 @@ describe("A4 document", () => {
   it("renders an internal voucher with logo, items, totals and footer", () => {
     const html = a4DocumentHtml(ticket, template);
     expect(html).toContain("size:A4");
-    expect(html).toContain("Comprobante interno");
+    // Diseño único de documentos (SISTEMA-124).
+    expect(html).toContain(">Comprobante</div>");
     expect(html).toContain("<strong>X</strong>");
-    expect(html).toContain("No válido como factura");
+    expect(html).toContain("Documento no válido como factura</small>");
     expect(html).toContain("Documento no válido como factura.");
     expect(html).toContain('<img src="data:image/jpeg;base64,/9j/AAAA"');
     expect(html).toContain("Farmacia &lt;Juncos&gt;");
     expect(html).toContain("Amoxicilina 500 mg");
     expect(html).toContain("$ 16.900,00");
-    expect(html).toContain("- $ 478,02");
+    expect(html).toContain("− $ 478,02");
     expect(html).toContain("$ 30.000,00");
     expect(html).toContain("Efectivo");
     // En la hoja sólo va la forma de pago: sin recibido ni vuelto.
@@ -86,7 +87,8 @@ describe("A4 document", () => {
     const html = a4DocumentHtml(ticket, template, fiscal);
     expect(html).toContain("Factura C");
     expect(html).toContain("<strong>C</strong>");
-    expect(html).toContain("N.º 00003-00000123");
+    expect(html).toContain("N° 00003-00000123");
+    expect(html).toContain("Cód. 011");
     expect(html).toContain("Monotributista");
     expect(html).toContain("23/06/2021");
     expect(html).toContain("86440277226023");
@@ -108,8 +110,8 @@ describe("A4 document", () => {
       template,
     );
     expect(html).toContain("thead{display:table-header-group}");
-    expect(html).toContain("tr{break-inside:avoid}");
-    expect(html.match(/<tr><td>Producto /g)).toHaveLength(80);
+    expect(html).toContain("tbody tr{break-inside:avoid");
+    expect(html.match(/<div class="prod">Producto /g)).toHaveLength(80);
   });
 
   it("drops an unsafe accent, logo or markup", () => {
@@ -135,12 +137,12 @@ describe("A4 document", () => {
       logo: null,
     });
     expect(html).not.toContain("<img");
-    expect(html).not.toContain("<footer>");
+    expect(html).not.toContain('class="pie"');
   });
 
   it("marks a cancelled sale", () => {
     expect(a4DocumentHtml({ ...ticket, cancelled: true }, template)).toContain(
-      "ANULADA",
+      ">Anulada</div>",
     );
   });
 });
