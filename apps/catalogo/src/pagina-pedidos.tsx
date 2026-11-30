@@ -12,8 +12,10 @@ import {
   Check,
   ChevronRight,
   CircleCheck,
+  FileText,
   MapPin,
   Package,
+  ReceiptText,
   RotateCcw,
   Store,
   Truck,
@@ -23,6 +25,7 @@ import type { ContextoCatalogo } from "./catalogo";
 import { EstadoPedidoEtiqueta } from "./estado-pedido";
 import { FotoProducto } from "./foto-producto";
 import { useRefresco } from "./use-refresco";
+import { rutaDelDocumento } from "./lib/cuenta";
 import {
   cancelarMiPedido,
   getMiPedido,
@@ -411,6 +414,52 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
           <span>Total</span>
           <span className="tabular-nums">{pesos(pedido.totalMinor)}</span>
         </p>
+        {pedido.venta ? (
+          // Pedido vendido (SISTEMA-129): la factura si se facturó; si no,
+          // su comprobante.
+          <div className="flex flex-wrap gap-2 border-t border-slate-200 px-4 py-3 sm:px-5">
+            <Link
+              to={rutaDelDocumento(
+                slug,
+                pedido.venta.saleId,
+                pedido.venta.factura ? "factura" : "interno",
+              )}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+            >
+              {pedido.venta.factura ? (
+                <>
+                  <ReceiptText size={15} aria-hidden /> Ver factura
+                </>
+              ) : (
+                <>
+                  <FileText size={15} aria-hidden /> Ver comprobante
+                </>
+              )}
+            </Link>
+          </div>
+        ) : null}
+        {pedido.paymentMethod ? (
+          <p className="border-t border-slate-200 px-4 py-3 text-sm text-slate-700 sm:px-5">
+            Forma de pago:{" "}
+            <span className="font-semibold">
+              {
+                {
+                  CASH: "Efectivo",
+                  TRANSFER: "Transferencia",
+                  ACCOUNT: "Cuenta corriente",
+                }[pedido.paymentMethod]
+              }
+            </span>
+          </p>
+        ) : null}
+        {pedido.pointsReserved ? (
+          // Puntos apartados (SISTEMA-129): se descuentan al cobrarlo.
+          <p className="border-t border-slate-200 px-4 py-3 text-sm text-teal-800 sm:px-5">
+            Apartaste {pedido.pointsReserved.toLocaleString("es-AR")}{" "}
+            {pedido.pointsReserved === 1 ? "punto" : "puntos"}: la farmacia los
+            descuenta cuando te cobra el pedido.
+          </p>
+        ) : null}
       </section>
     </div>
   );

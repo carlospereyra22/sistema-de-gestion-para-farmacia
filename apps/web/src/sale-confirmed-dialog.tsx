@@ -8,6 +8,7 @@ import {
   CreditCard,
   Eye,
   FileText,
+  Gift,
   History,
   Plus,
   Printer,
@@ -19,6 +20,7 @@ import { A4PreviewDialog } from "./a4-preview-dialog";
 import { a4DocumentHtml, type A4Template } from "./lib/a4-document";
 import type { PrintFormat } from "./lib/document-template-api";
 import { thermalTicketHtml } from "./lib/thermal-ticket";
+import { textoPuntosVenta } from "./lib/puntos-texto";
 import type { SalesPaymentMethod } from "./lib/sales-shortcuts";
 
 const money = (minor: number) =>
@@ -65,7 +67,10 @@ export function SaleConfirmedDialog({
   aviso,
   storeName,
   documentType,
+  points,
 }: {
+  /** Puntos de la venta (SISTEMA-129): sumados, canjeados y saldo. */
+  points?: { earned: number; redeemed?: number; balance: number };
   /** Nombre de la farmacia en el encabezado. */
   storeName?: string;
   documentType?: "INTERNAL" | "INVOICE";
@@ -212,6 +217,12 @@ export function SaleConfirmedDialog({
                 El cliente ahorró {money(savingsMinor)}
               </p>
             )}
+            {points && (points.earned > 0 || (points.redeemed ?? 0) > 0) ? (
+              <p className="mt-2 flex items-center justify-center gap-1.5 text-sm font-semibold text-teal-800">
+                <Gift size={16} aria-hidden="true" className="text-teal-600" />
+                {textoPuntosVenta(points)}
+              </p>
+            ) : null}
           </div>
           <dl className="mt-5 grid gap-3 rounded-2xl bg-slate-50 px-5 py-3.5 text-sm sm:grid-cols-2 sm:gap-0">
             <div className="flex min-w-0 items-center gap-3 sm:pr-4">

@@ -204,6 +204,7 @@ import {
 import { TooltipFlotante } from "./tooltip-flotante";
 import { Pagination } from "./pagination";
 import { getSaleTicket } from "./lib/api";
+import { ReintentarFactura } from "./reintentar-factura";
 import { useSearchParams } from "react-router-dom";
 import {
   readWorkspaceLocation,
@@ -324,6 +325,7 @@ import { ConexionChip } from "./conexion-chip";
 import {
   facturaEnEspera,
   facturaEsperaCaja,
+  facturaRechazada,
   numeroDeVenta,
 } from "./lib/numero-venta";
 import {
@@ -337,6 +339,15 @@ import { shouldRouteSalesSearchKey } from "./lib/sales-search-key";
 import { salesShortcut, type SalesShortcut } from "./lib/sales-shortcuts";
 import { cashAmountDraft } from "./lib/sale-quick-amounts";
 import { SaleCurrentPanel } from "./sale-current-panel";
+import { SalePoints } from "./sale-points";
+import {
+  getEstadoPuntos,
+  getPuntosCliente,
+  reglasDe,
+  type EstadoPuntos,
+  type PuntosCliente,
+} from "./lib/puntos-api";
+import { descuentoDePuntos, maximoCanjeable } from "./lib/puntos-reglas";
 import { SaleGeneralDiscount } from "./sale-general-discount";
 import { SaleCheckoutDialog } from "./sale-checkout-dialog";
 import { SaleConfirmedDialog } from "./sale-confirmed-dialog";
@@ -410,6 +421,7 @@ import {
   BadgePercent,
   Store,
   Route,
+  RotateCcw,
   Inbox,
   Smartphone,
   Info,
@@ -585,6 +597,7 @@ export function WorkspaceShell({
   preventaHabilitada = false,
   pedidosUnificados = false,
   onPedidosUnificadosChange,
+  puntosHabilitados = false,
   onAbrirPreventaMovil,
   volverAPreventaSiempre = false,
   onLogout,
@@ -602,6 +615,8 @@ export function WorkspaceShell({
   /** Pedidos del catálogo y de preventa en una sola pantalla (SISTEMA-119). */
   pedidosUnificados?: boolean;
   onPedidosUnificadosChange?: (unificados: boolean) => void;
+  /** La farmacia tiene el módulo Puntos de clientes (SISTEMA-129). */
+  puntosHabilitados?: boolean;
   /** Abre la preventa a pantalla completa (versión celular). */
   onAbrirPreventaMovil?: () => void;
   /** Quien trabaja en la preventa ve "Volver a Preventa" en cualquier tamaño. */
@@ -1856,6 +1871,7 @@ export function WorkspaceShell({
               branchName={
                 branches.find((item) => item.id === branchId)?.name ?? ""
               }
+              puntosHabilitados={puntosHabilitados}
             />
           ) : null}
           {ready && (view === "Caja" || visitedCashScope === accountsScope) ? (
@@ -1909,6 +1925,15 @@ export function WorkspaceShell({
               token={accessToken!}
               organizationId={organizationId!}
               branchId={branchId}
+              puntos={
+                puntosHabilitados
+                  ? {
+                      puedeAjustar: permissionCodes.includes(
+                        "ORGANIZATION_MANAGE",
+                      ),
+                    }
+                  : undefined
+              }
             />
           ) : null}
           {ready &&
@@ -1968,6 +1993,16 @@ export function WorkspaceShell({
                       ),
                       onCambio: (unificados) =>
                         onPedidosUnificadosChange?.(unificados),
+                    }
+                  : undefined
+              }
+              puntos={
+                puntosHabilitados
+                  ? {
+                      puedeCambiar: permissionCodes.includes(
+                        "ORGANIZATION_MANAGE",
+                      ),
+                      conCatalogo: catalogoHabilitado,
                     }
                   : undefined
               }
@@ -3786,6 +3821,7 @@ function Products({
                           productId={product.id}
                           name={product.name}
                           version={product.image?.updatedAt}
+                          ficha={fichaDeProducto(product)}
                           value={undefined}
                           onChange={() => undefined}
                           onBusy={() => undefined}
@@ -6019,7 +6055,10 @@ function Sales({
   cajero,
   storeName,
   branchName = "",
+  puntosHabilitados = false,
 }: {
+  /** Puntos de clientes (SISTEMA-129): sólo con clientes cargados. */
+  puntosHabilitados?: boolean;
   /** Para el ticket provisorio sin conexión (SISTEMA-64). */
   cajero?: string;
   storeName?: string;
@@ -6336,6 +6375,50 @@ function Sales({
     ofertasVenta,
     contextoOfertas,
   );
+  // Puntos de clientes (SISTEMA-129): sólo con un cliente cargado (nunca
+  // Público general) y con conexión. Se usan como descuento después de las
+  // ofertas y del descuento general; la API revalida todo al cobrar.
+  const [puntosEstado, setPuntosEstado] = useState<EstadoPuntos | null>(null);
+  const [puntosCliente, setPuntosCliente] = useState<PuntosCliente | null>(
+    null,
+  );
+  const [puntosAUsar, setPuntosAUsar] = useState(0);
+  const [pedidoCatalogoId, setPedidoCatalogoId] = useState("");
+  const { enLinea: puntosEnLinea } = useConectividad();
+  const pedidoCatalogo = puntosCliente?.pedidosCatalogo.find(
+    (pedido) => pedido.id === pedidoCatalogoId,
+  );
+  const reglasPuntos = puntosEstado?.reglas
+    ? reglasDe(puntosEstado.reglas)
+    : null;
+  // Vender un pedido del catálogo usa las reglas del canal Catálogo.
+  const canalPuntosActivo = pedidoCatalogo
+    ? Boolean(puntosEstado?.catalogo)
+    : Boolean(puntosEstado?.pos);
+  const puntosDisponiblesVenta = puntosCliente
+    ? Math.max(
+        0,
+        Math.min(
+          puntosCliente.saldo,
+          puntosCliente.disponible + (pedidoCatalogo?.pointsReserved ?? 0),
+        ),
+      )
+    : 0;
+  const maximoPuntos =
+    customerId && reglasPuntos && canalPuntosActivo && puntosEnLinea
+      ? maximoCanjeable(
+          reglasPuntos,
+          puntosDisponiblesVenta,
+          BigInt(
+            Math.max(0, subtotal - ofertasBase.totalMinor - discountMinor),
+          ),
+        )
+      : 0;
+  const puntosVenta = Math.min(puntosAUsar, maximoPuntos);
+  const pointsDiscountMinor =
+    reglasPuntos && puntosVenta > 0
+      ? Number(descuentoDePuntos(reglasPuntos, puntosVenta))
+      : 0;
   // Ofertas por medio de pago (SISTEMA-103): dependen de cómo se cobra. El
   // total de la venta incluye lo que no pasa por el motor (conceptos, precios
   // especiales, descuento general), igual que en la API.
@@ -6360,12 +6443,17 @@ function Sales({
           method: pago.method,
           amountMinor: BigInt(pago.amountMinor),
         })),
-        otrosMinor: BigInt(subtotal - discountMinor - brutoMotorMinor),
+        otrosMinor: BigInt(
+          subtotal - discountMinor - pointsDiscountMinor - brutoMotorMinor,
+        ),
       },
     });
   };
   const totalConPagos = (pagos: readonly PagoCobro[]) =>
-    subtotal - ofertasConPagos(pagos).totalMinor - discountMinor;
+    subtotal -
+    ofertasConPagos(pagos).totalMinor -
+    discountMinor -
+    pointsDiscountMinor;
   // Con la ventana de cobro abierta, el total se calcula con los pagos
   // cargados y el que se está cargando (sin importe escrito, el que salda).
   const montoAutomatico = useRef("");
@@ -6588,6 +6676,46 @@ function Sales({
     );
     setMethod((current) => (current === "ACCOUNT" ? "CASH" : current));
   }, [customerId]);
+  // Puntos (SISTEMA-129): estado del programa y saldo del cliente elegido.
+  useEffect(() => {
+    if (!active || !puntosHabilitados) {
+      setPuntosEstado(null);
+      return;
+    }
+    let vigente = true;
+    getEstadoPuntos(token, organizationId)
+      .then((estado) => {
+        if (vigente) setPuntosEstado(estado);
+      })
+      .catch(() => {
+        if (vigente) setPuntosEstado(null);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [active, puntosHabilitados, token, organizationId]);
+  useEffect(() => {
+    setPuntosAUsar(0);
+    setPedidoCatalogoId("");
+    setPuntosCliente(null);
+    if (!customerId || !puntosEstado?.habilitado || !puntosEstado.configurado)
+      return;
+    let vigente = true;
+    getPuntosCliente(token, organizationId, customerId)
+      .then((datos) => {
+        if (vigente) setPuntosCliente(datos);
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [customerId, puntosEstado, token, organizationId, receipt]);
+  const mostrarPuntos = Boolean(
+    customerId &&
+    puntosCliente &&
+    (puntosEstado?.pos ||
+      (puntosEstado?.catalogo && puntosCliente.pedidosCatalogo.length)),
+  );
   const [clientOperationId, setClientOperationId] = useState(() =>
     crypto.randomUUID(),
   );
@@ -6626,7 +6754,7 @@ function Sales({
   const productStock = (id: string) =>
     stockByProduct.get(id) ?? { available: 0, expired: 0 };
   const available = (id: string) => productStock(id).available;
-  const total = subtotal - offerSavings - discountMinor;
+  const total = subtotal - offerSavings - discountMinor - pointsDiscountMinor;
   const searchTerm = productQuery.trim().toLocaleLowerCase();
   const exactBarcodeProduct = products.find(
     (item) =>
@@ -7314,7 +7442,8 @@ function Sales({
     const ofertasEnvio = ofertasConPagos(finalPayments);
     const ahorroEnvio = (productId: string) =>
       ofertasEnvio.porProducto.get(productId)?.ahorroMinor ?? 0;
-    const totalEnvio = subtotal - ofertasEnvio.totalMinor - discountMinor;
+    const totalEnvio =
+      subtotal - ofertasEnvio.totalMinor - discountMinor - pointsDiscountMinor;
     try {
       if (
         finalPayments.reduce((sum, payment) => sum + payment.amountMinor, 0) <
@@ -7387,9 +7516,30 @@ function Sales({
           cashSessionId: payment.method !== "ACCOUNT" ? session?.id : undefined,
         })),
       };
+      // Puntos (SISTEMA-129): van sólo con conexión; la API los revalida.
+      const cuerpoConPuntos = {
+        ...cuerpo,
+        ...(customerId && pedidoCatalogo
+          ? { catalogOrderId: pedidoCatalogo.id }
+          : {}),
+        ...(puntosVenta > 0
+          ? {
+              pointsToRedeem: puntosVenta,
+              expectedPointsDiscountMinor: String(pointsDiscountMinor),
+            }
+          : {}),
+      };
+      const sinConexion =
+        token === TOKEN_SIN_CONEXION || !conectividad().enLinea;
+      if (sinConexion && puntosVenta > 0) {
+        setSubmitting(false);
+        return reportPayment(
+          "Sin conexión no se pueden usar puntos. Quitalos para cobrar.",
+        );
+      }
       // Sin conexión (o si el envío se corta) la venta queda en la bandeja de
       // la PC con el mismo id: el servidor no la duplica si sí había llegado.
-      if (token === TOKEN_SIN_CONEXION || !conectividad().enLinea) {
+      if (sinConexion) {
         await cobrarSinConexion(cuerpo, finalPayments);
         return;
       }
@@ -7399,10 +7549,11 @@ function Sales({
           token,
           organizationId,
           branchId,
-          cuerpo,
+          cuerpoConPuntos,
         );
       } catch (cause) {
-        if (!(cause instanceof SinConexionError)) throw cause;
+        if (!(cause instanceof SinConexionError) || puntosVenta > 0)
+          throw cause;
         await cobrarSinConexion(cuerpo, finalPayments);
         return;
       }
@@ -7424,6 +7575,11 @@ function Sales({
         setOfertasVersion((version) => version + 1);
         setAhoraOfertas(new Date());
       }
+      // Puntos (SISTEMA-129): si cambió el valor o el saldo, se releen.
+      if (puntosVenta > 0 && puntosHabilitados)
+        void getEstadoPuntos(token, organizationId)
+          .then(setPuntosEstado)
+          .catch(() => undefined);
       // El mismo clientOperationId se conserva: reintentar no duplica la venta.
       reportPayment(
         cause instanceof Error
@@ -7464,7 +7620,8 @@ function Sales({
             : (ofertasEnvio.porProducto.get(line.productId)?.ahorroMinor ?? 0)),
       })),
       subtotalMinor: subtotal,
-      discountMinor: discountMinor + ofertasEnvio.totalMinor,
+      discountMinor:
+        discountMinor + ofertasEnvio.totalMinor + pointsDiscountMinor,
       payments: finalPayments,
     };
   }
@@ -7637,6 +7794,10 @@ function Sales({
           onBack={() => onSalesScreenChange("pos")}
           onCancel={cancel}
           onCreditNote={() => void loadHistory()}
+          onRetryInvoice={() => {
+            // El historial se actualiza solo mientras ARCA responde.
+            void loadHistory();
+          }}
           onPrint={(sale) =>
             sale.ticketLocal
               ? setTicketSinConexion(sale.ticketLocal)
@@ -7972,6 +8133,33 @@ function Sales({
             onApply={applyDiscount}
             onInvalid={error}
           />
+        }
+        points={
+          mostrarPuntos && puntosCliente ? (
+            <SalePoints
+              disponibles={puntosDisponiblesVenta}
+              maximo={maximoPuntos}
+              minimo={reglasPuntos?.minRedeemPoints ?? 0}
+              usados={puntosVenta}
+              descuentoMinor={pointsDiscountMinor}
+              disabled={!lines.length || submitting}
+              sinConexion={!puntosEnLinea}
+              canalActivo={canalPuntosActivo}
+              pedidos={
+                puntosEstado?.catalogo ? puntosCliente.pedidosCatalogo : []
+              }
+              pedidoId={pedidoCatalogoId}
+              onUsar={setPuntosAUsar}
+              onPedido={(id) => {
+                setPedidoCatalogoId(id);
+                // Vender el pedido propone usar los puntos que apartó.
+                setPuntosAUsar(
+                  puntosCliente.pedidosCatalogo.find((p) => p.id === id)
+                    ?.pointsReserved ?? 0,
+                );
+              }}
+            />
+          ) : undefined
         }
         context={
           <>
@@ -8510,6 +8698,7 @@ function Sales({
           savingsMinor={receipt.discountMinor}
           customerName={receipt.customerName}
           payments={receipt.payments}
+          points={receipt.sale.points}
           storeName={storeName}
           documentType={receipt.sale.documentType}
           aviso={
@@ -8539,6 +8728,46 @@ function Sales({
   );
 }
 
+/** Origen en texto, para el CSV del historial (SISTEMA-129). */
+const NOMBRE_ORIGEN = {
+  MOSTRADOR: "Mostrador",
+  CATALOGO: "Catálogo online",
+  PREVENTA: "Preventa",
+  // Cobrada en el mostrador sin internet; se envió al volver la conexión.
+  SIN_CONEXION: "Mostrador (sin internet)",
+} as const;
+const origenTexto = (origen?: Sale["origen"]) =>
+  NOMBRE_ORIGEN[origen?.tipo ?? "MOSTRADOR"] +
+  (origen?.numero ? ` · Pedido #${origen.numero}` : "");
+
+/** De dónde vino una venta del historial (SISTEMA-129). */
+function OrigenDeVenta({ origen }: { origen?: Sale["origen"] }) {
+  const tipo = origen?.tipo ?? "MOSTRADOR";
+  const { texto, Icono } = {
+    MOSTRADOR: { texto: "Mostrador", Icono: ShoppingCart },
+    CATALOGO: { texto: "Catálogo online", Icono: Store },
+    PREVENTA: { texto: "Preventa", Icono: Route },
+    SIN_CONEXION: { texto: "Mostrador", Icono: ShoppingCart },
+  }[tipo];
+  // Segundo renglón: el pedido, o si se cobró sin internet.
+  const detalle = origen?.numero
+    ? `Pedido #${origen.numero}`
+    : tipo === "SIN_CONEXION"
+      ? "Sin internet, se envió después"
+      : null;
+  return (
+    <span className="flex items-start gap-1.5">
+      <Icono size={14} aria-hidden className="mt-0.5 shrink-0 text-teal-600" />
+      <span>
+        <span className="block text-slate-700">{texto}</span>
+        {detalle ? (
+          <span className="block text-[10px] text-slate-400">{detalle}</span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
 function SalesHistory({
   token,
   organizationId,
@@ -8551,6 +8780,7 @@ function SalesHistory({
   onBack,
   onCancel,
   onCreditNote,
+  onRetryInvoice,
   onPrint,
   fiscalCapabilities,
   onInvoiced,
@@ -8575,6 +8805,8 @@ function SalesHistory({
   onCancel: (sale: Sale) => Promise<string>;
   /** Se hizo una nota de crédito: hay que refrescar el historial. */
   onCreditNote: () => void;
+  /** Se volvió a emitir una factura rechazada (SISTEMA-129). */
+  onRetryInvoice: (sale: VentaDelHistorial) => void;
   onPrint: (sale: VentaDelHistorial) => void;
   /** Para "Enviar a ARCA" un comprobante interno (SISTEMA-65). */
   fiscalCapabilities?: SaleFiscalCapabilities | null;
@@ -8604,6 +8836,8 @@ function SalesHistory({
   const actionPending = useRef(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState("");
+  // Reintentar una factura rechazada eligiendo a quién (SISTEMA-129).
+  const [reintentarFactura, setReintentarFactura] = useState(false);
   const runAction = async (action: () => Promise<string>) => {
     if (actionPending.current) return;
     actionPending.current = true;
@@ -8709,6 +8943,7 @@ function SalesHistory({
             })
           : "",
         customerName(sale),
+        origenTexto(sale.origen),
         money(sale.totalMinor),
         (() => {
           const descuento = descuentosDeVenta(sale.items);
@@ -8729,6 +8964,7 @@ function SalesHistory({
         "Código interno",
         "Fecha",
         "Cliente",
+        "Origen",
         "Total",
         "Ahorro",
         "Pago",
@@ -8939,6 +9175,7 @@ function SalesHistory({
                     <th className="px-4 py-3">#</th>
                     <th className="px-4 py-3">Fecha</th>
                     <th className="px-4 py-3">Cliente</th>
+                    <th className="px-4 py-3">Origen</th>
                     <th className="px-4 py-3">Total</th>
                     <th className="px-4 py-3">Ahorro</th>
                     <th className="px-4 py-3">Pago</th>
@@ -8973,13 +9210,18 @@ function SalesHistory({
                             {/* Comprobante interno: tipo y número en una línea.
                             Factura: número de ARCA y abajo el interno
                             (SISTEMA-104). */}
+                            {/* Siempre tres renglones (el tercero, "Facturada
+                            después", vacío si no corresponde): todas las filas
+                            miden lo mismo que la más alta (SISTEMA-129). */}
                             {numero.texto === numero.interno ? (
-                              <span className="font-semibold text-slate-700">
-                                Compr. interno{" "}
-                                <span className="font-mono">
+                              <>
+                                <span className="font-semibold text-slate-700">
+                                  Compr. interno
+                                </span>
+                                <span className="mt-0.5 block font-mono text-[10px] text-slate-400">
                                   {numero.interno}
                                 </span>
-                              </span>
+                              </>
                             ) : (
                               <>
                                 <span className="font-semibold text-slate-700">
@@ -8991,9 +9233,16 @@ function SalesHistory({
                                 </span>
                               </>
                             )}
-                            {numero.despues && (
+                            {numero.despues ? (
                               <span className="mt-0.5 block text-[10px] font-medium text-amber-700">
                                 Facturada después
+                              </span>
+                            ) : (
+                              <span
+                                aria-hidden
+                                className="invisible mt-0.5 block text-[10px]"
+                              >
+                                &nbsp;
                               </span>
                             )}
                           </button>
@@ -9008,7 +9257,26 @@ function SalesHistory({
                               )
                             : "—"}
                         </td>
-                        <td className="px-4 py-3">{customerName(sale)}</td>
+                        <td className="px-4 py-3">
+                          {/* Cliente cargado o venta a Público general. */}
+                          {sale.customerId ? (
+                            <span className="flex items-center gap-1.5 text-slate-800">
+                              <UserRound
+                                size={14}
+                                aria-hidden
+                                className="shrink-0 text-teal-600"
+                              />
+                              {customerName(sale)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">
+                              {customerName(sale)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <OrigenDeVenta origen={sale.origen} />
+                        </td>
                         <td className="px-4 py-3 font-semibold">
                           {money(sale.totalMinor)}
                         </td>
@@ -9100,6 +9368,8 @@ function SalesHistory({
             {selectedSale && (
               <p className="mt-1 text-sm text-slate-500">
                 {customerName(selectedSale)} ·{" "}
+                {/* De dónde vino (SISTEMA-129). */}
+                {origenTexto(selectedSale.origen)} ·{" "}
                 {selectedSale.completedAt
                   ? new Date(selectedSale.completedAt).toLocaleString("es-AR", {
                       hourCycle: "h23",
@@ -9292,6 +9562,26 @@ function SalesHistory({
                         ) : undefined
                       }
                     />
+                    {facturaRechazada(selectedSale) ? (
+                      // Factura rechazada (SISTEMA-129): se avisa y se puede
+                      // volver a emitir para la misma venta.
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        {/* El motivo técnico de ARCA queda guardado en la
+                        auditoría; acá sólo el aviso. */}
+                        <p className="font-semibold">
+                          Ocurrió un error al emitir la factura
+                        </p>
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => setReintentarFactura(true)}
+                          className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                        >
+                          <RotateCcw size={16} aria-hidden="true" />
+                          Reintentar facturar
+                        </button>
+                      </div>
+                    ) : null}
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -9299,9 +9589,11 @@ function SalesHistory({
                         className="flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50"
                       >
                         <ReceiptText size={17} aria-hidden="true" />
-                        {selectedSale.documentType === "INVOICE"
-                          ? "Ver / imprimir factura"
-                          : "Imprimir comprobante"}
+                        {facturaRechazada(selectedSale)
+                          ? "Ver la factura rechazada"
+                          : selectedSale.documentType === "INVOICE"
+                            ? "Ver / imprimir factura"
+                            : "Imprimir comprobante"}
                       </button>
                     </div>
                     <EnviarAArca
@@ -9318,6 +9610,28 @@ function SalesHistory({
                       }
                       onSent={() => onInvoiced(selectedSale)}
                     />
+                    {reintentarFactura && (
+                      <ReintentarFactura
+                        token={token}
+                        organizationId={organizationId}
+                        branchId={branchId}
+                        sale={selectedSale}
+                        customerName={
+                          customers.find(
+                            (customer) =>
+                              customer.id === selectedSale.customerId,
+                          )?.name
+                        }
+                        onClose={() => setReintentarFactura(false)}
+                        onDone={() => {
+                          setReintentarFactura(false);
+                          setActionMessage(
+                            "Se volvió a enviar la factura a ARCA. El estado se actualiza solo.",
+                          );
+                          onRetryInvoice(selectedSale);
+                        }}
+                      />
+                    )}
                     {/* Devolución de toda la venta o de productos, con la
                         plata y el stock (SISTEMA-110). */}
                     <NotaCreditoBoton

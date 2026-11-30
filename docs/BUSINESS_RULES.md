@@ -323,3 +323,23 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
 
 - "Se puede pedir sin stock" es una sola regla para el catálogo y la preventa. Apagada, nadie pide más de lo que hay en la sucursal del catálogo: lo valida la API al cotizar y al crear el pedido.
 - Un cliente está en un solo grupo de clientes. Un banner con grupos lo ven sólo los clientes de esos grupos; sin grupos, todos. Un grupo que usa un banner no se puede dar de baja.
+
+## Puntos de clientes (30/11/2026, SISTEMA-129)
+
+- Módulo aparte: lo habilita el superadmin y lo configura la farmacia en Organización › Datos generales. Sin configuración guardada, nadie suma.
+- Sólo clientes cargados por la farmacia: una venta a Público general no suma ni canjea.
+- Un saldo por cliente para toda la organización (todas las sucursales).
+- Suma por lo cobrado en el momento (`total − cuenta corriente`); lo de cuenta corriente suma cuando se cobra. Forma de sumar: porcentaje de lo cobrado o 1 punto cada $X. Lo que no llega a un punto no se acumula.
+- El canje es un descuento repartido entre los renglones (la factura sale por lo cobrado), con mínimo y tope configurables; sólo con conexión. La API es la autoridad del saldo, el tope y el valor del punto.
+- Canales Farmacia y Catálogo con pausa general o por canal: pausado no suma ni canjea; los saldos se conservan.
+- Anulación y nota de crédito revierten lo sumado y devuelven lo usado (proporcional en la nota). El saldo puede quedar negativo y bloquea el canje.
+- Los puntos apartados en un pedido del catálogo se aplican al venderlo en el POS eligiendo ese pedido; un pedido se vende una sola vez.
+- Vencimiento opcional en meses; vence primero lo más viejo. Ver `PUNTOS.md`.
+
+## Catálogo online: forma de pago y venta al entregar (30/11/2026, SISTEMA-129)
+
+- El cliente elige cómo paga al confirmar el pedido: efectivo, transferencia o cuenta corriente (esta última sólo si la tiene habilitada).
+- Con forma de pago, marcar el pedido **Entregado registra la venta** (reemplaza a "se vende después en Ventas" para estos pedidos): precios del pedido (si la lista bajó, el de hoy), sus ofertas, los puntos apartados como descuento y el stock.
+- Efectivo o transferencia entran a la caja abierta de la sucursal (la de quien entrega o la última abierta); sin caja abierta, quedan en Cobros pendientes. Cuenta corriente suma a la deuda y respeta el límite.
+- La venta suma puntos por el canal Catálogo (la cuenta corriente, al cobrarse). Entregar dos veces no registra dos ventas.
+- Los pedidos anteriores, sin forma de pago, siguen como antes: se venden a mano en Ventas.

@@ -3,9 +3,11 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { Prisma, type FiscalDocument, type FiscalTrial } from "@prisma/client";
 import { AccountsService } from "../accounts/accounts.service";
+import { PuntosService } from "../accounts/puntos.service";
 import { AuditService } from "../audit/audit.service";
 import { SALDO_A_FAVOR } from "../accounts/item-allocations";
 import { lockCashSession } from "../cash/lock-cash-session";
@@ -64,6 +66,8 @@ export class NotasCreditoService {
     private readonly fiscal: FiscalSalesService,
     private readonly production: ProductionSalesService,
     private readonly productionCredits: ProductionCreditService,
+    /** Puntos de clientes (SISTEMA-129): la nota revierte su parte. */
+    @Optional() private readonly puntos?: PuntosService,
   ) {}
 
   /** Tipo de nota que corresponde y por qué no se puede hacer, si no se puede. */
@@ -541,6 +545,19 @@ export class NotasCreditoService {
           });
         }
 
+        // Puntos (SISTEMA-129): se revierte la parte de los sumados y vuelve
+        // la de los canjeados en los artículos devueltos.
+        const puntos = this.puntos
+          ? await this.puntos.revertirVenta(tx, {
+              org,
+              branchId: branch,
+              saleId,
+              actorId: actor,
+              motivo: `Nota de crédito ${numero}: ${reason}`,
+              customerReturnId: nota.id,
+            })
+          : { revertidos: 0, devueltos: 0 };
+
         let fiscalId: string | null = null;
         if (tipo !== "INTERNA") {
           const nombre = await this.nombres(tx, org, sale.items);
@@ -614,6 +631,14 @@ export class NotasCreditoService {
             refundMethod: metodo,
             cashSessionId,
             fiscalId,
+            ...(puntos.revertidos || puntos.devueltos
+              ? {
+                  points: {
+                    reversed: puntos.revertidos,
+                    returned: puntos.devueltos,
+                  },
+                }
+              : {}),
             items: renglones.map((r) => ({
               saleItemId: r.saleItemId,
               quantity: r.quantity,

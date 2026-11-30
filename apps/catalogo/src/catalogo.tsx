@@ -268,7 +268,7 @@ function CatalogoDeFarmacia() {
                   Mis pedidos
                 </EnlaceArriba>
               ) : null}
-              {portada.user?.cuentaCorriente ? (
+              {portada.user?.cuentaCorriente || portada.user?.puntos ? (
                 <EnlaceArriba
                   to={`${raiz}/cuenta`}
                   icono={<Wallet size={18} />}
@@ -290,7 +290,9 @@ function CatalogoDeFarmacia() {
             {portada.user ? (
               <MenuCuenta
                 inicio={raiz}
-                cuentaCorriente={Boolean(portada.user.cuentaCorriente)}
+                cuentaCorriente={Boolean(
+                  portada.user.cuentaCorriente || portada.user.puntos,
+                )}
                 nombre={portada.user.name}
                 email={portada.user.email}
                 onSalir={salir}
@@ -380,7 +382,7 @@ function CatalogoDeFarmacia() {
           className="pie-seguro fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
         >
           <div
-            className={`grid h-16 ${COLUMNAS_ABAJO[(portada.hayOfertas ? 1 : 0) + (portada.user?.cuentaCorriente ? 1 : 0)]}`}
+            className={`grid h-16 ${COLUMNAS_ABAJO[(portada.hayOfertas ? 1 : 0) + (portada.user?.cuentaCorriente || portada.user?.puntos ? 1 : 0)]}`}
           >
             <EnlaceAbajo to={raiz} end icono={<Store size={22} />}>
               Catálogo
@@ -405,7 +407,7 @@ function CatalogoDeFarmacia() {
                 Ingresar
               </EnlaceAbajo>
             )}
-            {portada.user?.cuentaCorriente ? (
+            {portada.user?.cuentaCorriente || portada.user?.puntos ? (
               <EnlaceAbajo to={`${raiz}/cuenta`} icono={<Wallet size={22} />}>
                 Cuenta
               </EnlaceAbajo>

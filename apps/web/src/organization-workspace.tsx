@@ -16,6 +16,7 @@ import { OrganizationPrintFormat } from "./organization-print-format";
 import { FiscalSettingsPanel } from "./fiscal-settings";
 import { UserTicketNameDialog } from "./user-ticket-names";
 import { OrganizacionVistaPedidos } from "./organizacion-vista-pedidos";
+import { OrganizacionPuntos } from "./organizacion-puntos";
 import { StatusToast } from "./status-toast";
 import {
   changeBranchStatus,
@@ -61,6 +62,7 @@ export function OrganizationWorkspace({
   onLogoSaved,
   onUsers,
   vistaPedidos,
+  puntos,
 }: {
   token: string;
   organizationId: string;
@@ -76,6 +78,8 @@ export function OrganizationWorkspace({
     puedeCambiar: boolean;
     onCambio: (unificados: boolean) => void;
   };
+  /** Con el módulo Puntos de clientes (SISTEMA-129). */
+  puntos?: { puedeCambiar: boolean; conCatalogo: boolean };
 }) {
   return (
     // El título va en la barra de arriba, como en los demás módulos
@@ -143,6 +147,15 @@ export function OrganizationWorkspace({
             token={token}
             organizationId={organizationId}
             {...vistaPedidos}
+          />
+        </div>
+      ) : null}
+      {tab === "general" && puntos ? (
+        <div className="mt-5">
+          <OrganizacionPuntos
+            token={token}
+            organizationId={organizationId}
+            {...puntos}
           />
         </div>
       ) : null}

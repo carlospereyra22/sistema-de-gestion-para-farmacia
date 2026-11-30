@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 
 import { AccountsModule } from "../accounts/accounts.module";
 import { AuthModule } from "../auth/auth.module";
+import { SalesModule } from "../sales/sales.module";
 import { LimiteDeLogin } from "../auth/limite-login";
 import { CatalogoBannersService } from "./catalogo-banners.service";
 import { CatalogoGruposService } from "./catalogo-grupos.service";
@@ -15,7 +16,7 @@ import { CatalogoPublicoService } from "./catalogo-publico.service";
  * farmacia, usuarios del portal y pedidos. Ver docs/CATALOGO_ONLINE.md.
  */
 @Module({
-  imports: [AuthModule, AccountsModule],
+  imports: [AuthModule, AccountsModule, SalesModule],
   controllers: [CatalogoOnlineController, CatalogoPublicoController],
   providers: [
     CatalogoOnlineService,

@@ -1,3 +1,4 @@
+import type { ComprobanteParaImprimir } from "@gestion/documentos";
 /**
  * Llamadas del catálogo online público (SISTEMA-107). Sólo las rutas
  * /catalogo/... de la API: el sitio del catálogo no llega a nada de la gestión.
@@ -17,6 +18,8 @@ const base = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 export type EstadoPedido =
   "RECEIVED" | "CONFIRMED" | "REJECTED" | "DELIVERED" | "CANCELLED";
 export type Entrega = "PICKUP" | "DELIVERY";
+/** Cómo paga el pedido (SISTEMA-129). */
+export type FormaDePago = "CASH" | "TRANSFER" | "ACCOUNT";
 
 export type RenglonDePedido = {
   productId: string;
@@ -41,6 +44,12 @@ export type Pedido = {
   createdAt: string;
   decidedAt: string | null;
   deliveredAt: string | null;
+  /** Puntos apartados para usar al pagarlo (SISTEMA-129). */
+  pointsReserved?: number;
+  /** Cómo lo paga; null en los pedidos anteriores (SISTEMA-129). */
+  paymentMethod?: FormaDePago | null;
+  /** La venta del pedido ya vendido: su comprobante y su factura (SISTEMA-129). */
+  venta?: { saleId: string; factura: boolean } | null;
   items: RenglonDePedido[];
 };
 
@@ -79,6 +88,10 @@ export type PortadaCatalogo = {
     email: string;
     /** Tiene cuenta corriente: ve "Mi cuenta" (SISTEMA-124). */
     cuentaCorriente?: boolean;
+    /** La farmacia tiene puntos en el catálogo (SISTEMA-129). */
+    puntos?: boolean;
+    /** Puede pagar sus pedidos a cuenta corriente (SISTEMA-129). */
+    cuentaCorrienteHabilitada?: boolean;
   } | null;
   /** Hay ofertas vigentes: se muestra el apartado Ofertas. */
   hayOfertas: boolean;
@@ -204,6 +217,25 @@ export type Cotizacion = {
   }[];
   ahorroMinor: string;
   totalMinor: string;
+  /** Puntos del cliente (SISTEMA-129); null sin sesión o sin puntos. */
+  puntos?: PuntosDelCarrito | null;
+};
+
+export type PuntosDelCarrito = {
+  saldo: number;
+  disponible: number;
+  /** Lo máximo que puede usar en esta compra. */
+  maximo: number;
+  minimo: number;
+  valorPuntoMinor: string;
+  /** Cuántos puntos valen valorPuntoMinor ("5 puntos = $1"). */
+  puntosPorValor?: number;
+  /** Lo que descuenta el máximo. */
+  maximoMinor?: string;
+  /** Cuántos suma con esta compra. */
+  aSumar: number;
+  canje: { puntos: number; descuentoMinor: string } | null;
+  error: string | null;
 };
 
 /** El catálogo pidió iniciar sesión (o la sesión venció). */
@@ -351,6 +383,10 @@ export const enviarPedido = (
     deliveryAddress?: string;
     notes?: string;
     expectedTotalMinor?: string;
+    /** Puntos que aparta para este pedido (SISTEMA-129). */
+    pointsToRedeem?: number;
+    /** Cómo paga (SISTEMA-129). */
+    paymentMethod?: FormaDePago;
   },
 ) =>
   pedirPublico<Pedido>(
@@ -372,11 +408,53 @@ export const cancelarMiPedido = (slug: string, id: string) =>
 export const cotizarCarrito = (
   slug: string,
   items: { productId: string; quantity: number }[],
+  /** Puntos que quiere usar (SISTEMA-129). */
+  pointsToRedeem = 0,
 ) =>
   pedirPublico<Cotizacion>(
     publico(slug, "/cotizar"),
     "No se pudieron calcular los precios.",
-    { method: "POST", body: JSON.stringify({ items }) },
+    {
+      method: "POST",
+      body: JSON.stringify(
+        pointsToRedeem ? { items, pointsToRedeem } : { items },
+      ),
+    },
+  );
+
+// --- Puntos (SISTEMA-129) ---------------------------------------------------------
+
+export type MovimientoDePuntos = {
+  id: string;
+  type: "EARN" | "REDEEM" | "REVERSAL" | "EXPIRE" | "ADJUSTMENT";
+  channel: "POS" | "CATALOG" | null;
+  points: number;
+  expiresAt: string | null;
+  createdAt: string;
+  pedidoNumero: number | null;
+};
+
+export type MisPuntos = {
+  saldo: number;
+  reservado: number;
+  disponible: number;
+  porVencer: { puntos: number; fecha: string } | null;
+  valorPuntoMinor: string;
+  puntosPorValor?: number;
+  /** Cuánto valen los disponibles como descuento. */
+  disponibleMinor?: string;
+  forma:
+    | { tipo: "PER_AMOUNT"; cadaMinor: string | null }
+    | { tipo: "PERCENT"; porcentajeBps: number | null };
+  minimo: number;
+  vencenEnMeses: number | null;
+  movimientos: MovimientoDePuntos[];
+};
+
+export const getMisPuntos = (slug: string) =>
+  pedirPublico<MisPuntos>(
+    publico(slug, "/puntos"),
+    "No se pudieron ver tus puntos.",
   );
 
 // --- Mi cuenta (SISTEMA-124) ------------------------------------------------------
@@ -391,6 +469,8 @@ export type DocumentosDeComprobante = {
   saleId: string;
   remito: boolean;
   factura: boolean;
+  /** Comprobante interno de la venta (SISTEMA-129). */
+  interno?: boolean;
 } | null;
 
 export type MiCuenta = {
@@ -500,6 +580,8 @@ export type ComprobanteDeCuenta = {
     motivoAnulacion: string | null;
   } | null;
   factura: FacturaDelPortal | null;
+  /** Comprobante interno de la venta (SISTEMA-129). */
+  interno?: ComprobanteParaImprimir | null;
   /** Nombre de la farmacia. */
   emisor: string;
   /** Plantilla del Comprobante A4: el documento se ve como el impreso (SISTEMA-124). */

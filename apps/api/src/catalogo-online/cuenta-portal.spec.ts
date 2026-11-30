@@ -135,13 +135,24 @@ describe("Mi cuenta del catálogo (SISTEMA-124)", () => {
         ],
         aplicadoA: [
           {
-            comprobante: "Factura C 00003-00000012",
-            documentos: { saleId: "v1", remito: false, factura: true },
+            comprobante: "Venta V1 · Factura C 00003-00000012",
+            documentos: {
+              saleId: "v1",
+              remito: false,
+              factura: true,
+              interno: true,
+            },
             importeMinor: "100000",
           },
           {
             comprobante: "Venta V2",
-            documentos: null,
+            // Sin factura: se abre su comprobante interno (SISTEMA-129).
+            documentos: {
+              saleId: "v2",
+              remito: false,
+              factura: false,
+              interno: true,
+            },
             importeMinor: "20000",
           },
         ],
@@ -154,7 +165,7 @@ describe("Mi cuenta del catálogo (SISTEMA-124)", () => {
     ).toEqual([
       ["Pago", "Recibo", "30000"],
       ["Compra", "Venta V2", "150000"],
-      ["Compra", "Factura C 00003-00000012", "100000"],
+      ["Compra", "Venta V1 · Factura C 00003-00000012", "100000"],
     ]);
     // El pago abre su recibo; la venta facturada abre su factura; la que
     // no tiene factura no abre nada.
@@ -164,8 +175,13 @@ describe("Mi cuenta del catálogo (SISTEMA-124)", () => {
       saleId: "v1",
       remito: false,
       factura: true,
+      interno: true,
     });
-    expect(cuenta.pendientes[0]!.documentos).toBeNull();
+    // Sin factura: su comprobante interno (SISTEMA-129).
+    expect(cuenta.pendientes[0]!.documentos).toMatchObject({
+      saleId: "v2",
+      interno: true,
+    });
   });
 
   it("no muestra las notas internas ni el motivo de un ajuste", () => {

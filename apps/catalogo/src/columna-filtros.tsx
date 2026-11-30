@@ -172,7 +172,10 @@ function Grupo({
       {abierto ? (
         <div
           className={`flex flex-col gap-0.5 border-t border-slate-100 px-2 py-2 ${
-            ocupa ? "min-h-0 flex-1 overflow-y-auto overscroll-contain" : ""
+            // Sólo se desplaza hacia abajo: lo largo baja de línea.
+            ocupa
+              ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
+              : ""
           }`}
         >
           {children}
@@ -187,12 +190,15 @@ function Opcion({
   onClick,
   sangria = 0,
   extra,
+  ancho = "w-full",
   children,
 }: {
   activa: boolean;
   onClick: () => void;
   sangria?: number;
   extra?: ReactNode;
+  /** Al lado de la flecha de una rama ocupa sólo lo que queda de la fila. */
+  ancho?: string;
   children: ReactNode;
 }) {
   return (
@@ -201,13 +207,16 @@ function Opcion({
       aria-pressed={activa}
       onClick={onClick}
       style={{ paddingLeft: `${0.625 + sangria * 0.875}rem` }}
-      className={`flex w-full items-center gap-2 rounded-lg py-1.5 pr-2.5 text-left text-sm transition-colors ${
+      className={`flex ${ancho} items-center gap-2 rounded-lg py-1.5 pr-2.5 text-left text-sm transition-colors ${
         activa
           ? "bg-teal-50 font-semibold text-teal-800"
           : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
       }`}
     >
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {/* Un nombre largo baja de línea: nunca se corta ni se desplaza. */}
+      <span className="min-w-0 flex-1 break-words leading-snug">
+        {children}
+      </span>
       {extra}
     </button>
   );
@@ -239,14 +248,14 @@ function RamaCategoria({
     );
   return (
     <div>
-      <div className="flex items-center">
+      <div className="flex items-start">
         <button
           type="button"
           aria-label={`${abierta ? "Cerrar" : "Abrir"} ${nodo.nombre}`}
           aria-expanded={abierta}
           onClick={() => setAbierta(!abierta)}
           style={{ marginLeft: `${nivel * 0.875}rem` }}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
         >
           <ChevronRight
             size={15}
@@ -257,6 +266,7 @@ function RamaCategoria({
         {nodo.id ? (
           <Opcion
             activa={incluye(elegida, nodo.id)}
+            ancho="min-w-0 flex-1"
             onClick={() => onElegir(nodo.id)}
           >
             {nodo.nombre}
@@ -265,9 +275,12 @@ function RamaCategoria({
           <button
             type="button"
             onClick={() => setAbierta(!abierta)}
-            className="min-w-0 flex-1 truncate rounded-lg px-1 py-1.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="min-w-0 flex-1 rounded-lg px-1 py-1.5 text-left text-slate-700 hover:bg-slate-50"
           >
-            {nodo.nombre}
+            {/* En un span: "font: inherit" de los botones pisaría la letra. */}
+            <span className="block break-words text-sm font-medium leading-snug">
+              {nodo.nombre}
+            </span>
           </button>
         )}
       </div>

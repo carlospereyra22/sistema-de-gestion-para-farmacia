@@ -15,6 +15,7 @@ import {
   ChevronRight,
   CircleCheck,
   FileText,
+  Gift,
   HandCoins,
   ReceiptText,
   TriangleAlert,
@@ -23,6 +24,7 @@ import {
 
 import type { ContextoCatalogo } from "./catalogo";
 import { useRefresco } from "./use-refresco";
+import { PuntosDeLaCuenta } from "./puntos-cuenta";
 import { SelectorFiltro } from "./selector-filtro";
 import {
   FILTRO_INICIAL,
@@ -71,6 +73,10 @@ export function CatalogoPublicoCuenta({
     : "pendientes";
   const [cuenta, setCuenta] = useState<MiCuenta>();
   const [falla, setFalla] = useState("");
+  // Mi cuenta también es para ver los puntos (SISTEMA-129): la cuenta
+  // corriente se carga sólo si el cliente la tiene.
+  const conCuenta = Boolean(portada.user?.cuentaCorriente);
+  const conPuntos = Boolean(portada.user?.puntos);
 
   const cargar = useCallback(
     (silencioso = false) =>
@@ -86,11 +92,11 @@ export function CatalogoPublicoCuenta({
     [slug],
   );
   useEffect(() => {
-    if (portada.user) cargar();
-  }, [cargar, portada.user]);
+    if (portada.user && conCuenta) cargar();
+  }, [cargar, portada.user, conCuenta]);
   // Un cobro que carga la farmacia se ve sin recargar.
   useRefresco(() => {
-    if (portada.user) cargar(true);
+    if (portada.user && conCuenta) cargar(true);
   }, 60_000);
 
   if (!portada.user)
@@ -108,23 +114,55 @@ export function CatalogoPublicoCuenta({
 
   const elegir = (nueva: Vista) =>
     setParams(nueva === "pendientes" ? {} : { ver: nueva }, { replace: true });
+  // Cuenta corriente y puntos son cosas distintas (SISTEMA-129): se ve una
+  // sección a la vez. Con una sola, va directo a esa.
+  const verPuntos =
+    conPuntos && (!conCuenta || params.get("seccion") === "puntos");
+  const verCuenta = conCuenta && !verPuntos;
 
   return (
     <div className="flex w-full flex-col gap-5">
       <div>
         <h1 className="text-xl font-bold sm:text-2xl">Mi cuenta</h1>
         <p className="text-sm text-slate-500">
-          Tu cuenta corriente con {portada.name}: comprobantes, pagos y saldo.
+          {verCuenta
+            ? `Tu cuenta corriente con ${portada.name}: comprobantes, pagos y saldo.`
+            : `Tus puntos en ${portada.name}: cuántos tenés y cómo los sumás.`}
         </p>
       </div>
 
-      {falla ? (
+      {conCuenta && conPuntos ? (
+        <div
+          role="tablist"
+          aria-label="Sección de Mi cuenta"
+          className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1 sm:w-fit"
+        >
+          <Seccion
+            activa={verCuenta}
+            icono={<Wallet size={17} aria-hidden />}
+            onClick={() => setParams({}, { replace: true })}
+          >
+            Cuenta corriente
+          </Seccion>
+          <Seccion
+            activa={verPuntos}
+            icono={<Gift size={17} aria-hidden />}
+            onClick={() => setParams({ seccion: "puntos" }, { replace: true })}
+          >
+            Mis puntos
+          </Seccion>
+        </div>
+      ) : null}
+
+      {verPuntos ? <PuntosDeLaCuenta slug={slug} /> : null}
+
+      {verCuenta && falla ? (
         <p className="rounded-2xl bg-rose-50 p-4 text-sm text-rose-800">
           {falla}
         </p>
       ) : null}
 
-      {!cuenta && !falla ? (
+      {verCuenta && !cuenta && !falla ? (
         <div className={COLUMNAS}>
           <div className="h-80 animate-pulse rounded-3xl bg-slate-200/70" />
           <div className="flex flex-col gap-3">
@@ -139,7 +177,7 @@ export function CatalogoPublicoCuenta({
         </div>
       ) : null}
 
-      {cuenta ? (
+      {verCuenta && cuenta ? (
         <div className={COLUMNAS}>
           {/* En la computadora el resumen queda a la izquierda y acompaña al bajar. */}
           <aside className="lg:sticky lg:top-24">
@@ -321,6 +359,36 @@ function Dato({
       <p className="text-lg font-bold tabular-nums">{valor}</p>
       {children}
     </div>
+  );
+}
+
+/** Cuenta corriente o puntos (SISTEMA-129). */
+function Seccion({
+  activa,
+  icono,
+  onClick,
+  children,
+}: {
+  activa: boolean;
+  icono: ReactNode;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={activa}
+      onClick={onClick}
+      className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors ${
+        activa
+          ? "bg-teal-50 text-teal-800 ring-1 ring-teal-600"
+          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      }`}
+    >
+      {icono}
+      {children}
+    </button>
   );
 }
 
@@ -602,6 +670,13 @@ function BotonesDocumento({
         >
           <FileText size={15} aria-hidden /> Ver remito
         </Link>
+      ) : documentos.interno ? (
+        <Link
+          to={rutaDelDocumento(slug, documentos.saleId, "interno")}
+          className={clase}
+        >
+          <FileText size={15} aria-hidden /> Ver comprobante
+        </Link>
       ) : null}
       {documentos.factura ? (
         <Link
@@ -636,14 +711,18 @@ function EnlaceDocumento({
       ? rutaDelDocumento(
           slug,
           documentos.saleId,
-          documentos.remito ? "remito" : "factura",
+          documentos.remito
+            ? "remito"
+            : documentos.factura
+              ? "factura"
+              : "interno",
         )
       : null;
   if (!destino) return <span className={className}>{children}</span>;
   return (
     <Link
       to={destino}
-      className={`${className} text-slate-900 hover:text-teal-700 hover:underline`}
+      className={`${className} font-medium text-teal-700 underline decoration-teal-300 underline-offset-2 hover:decoration-teal-700`}
     >
       {children}
     </Link>

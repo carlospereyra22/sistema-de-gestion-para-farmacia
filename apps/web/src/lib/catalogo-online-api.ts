@@ -146,6 +146,13 @@ export type Pedido = {
   decidedAt: string | null;
   deliveredAt: string | null;
   stockDeducted: boolean;
+  /** Puntos que el cliente apartó (SISTEMA-129); se usan al venderlo. */
+  pointsReserved?: number;
+  /**
+   * Cómo paga el cliente (SISTEMA-129). Con forma de pago, entregarlo
+   * registra la venta; null en los pedidos anteriores.
+   */
+  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT" | null;
   items: RenglonDePedido[];
 };
 

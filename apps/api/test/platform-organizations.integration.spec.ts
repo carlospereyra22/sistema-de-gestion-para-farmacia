@@ -367,6 +367,8 @@ describe("farmacias desde el panel por HTTP (esquema aislado)", () => {
         "name",
         // Colores de la farmacia (SISTEMA-124): los elige el superadmin.
         "paleta",
+        // Puntos de clientes (SISTEMA-129).
+        "pointsEnabled",
         "preventaEnabled",
         "roles",
         "subscription",

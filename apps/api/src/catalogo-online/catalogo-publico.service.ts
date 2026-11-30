@@ -3,10 +3,19 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import { hash, verify } from "@node-rs/argon2";
 import { Prisma } from "@prisma/client";
+
+import { PuntosService, mensajeDeCanje } from "../accounts/puntos.service";
+import {
+  canjear,
+  descuentoDePuntos,
+  maximoCanjeable,
+  puntosPorMonto,
+} from "../accounts/puntos-reglas";
 
 import { resolveSubscriptionAccess } from "../platform/subscription-access";
 import { cargarOfertasMotor, parametrosOferta } from "../offers/ofertas-carga";
@@ -132,6 +141,10 @@ export type PedidoNuevo = {
   deliveryAddress?: string;
   notes?: string;
   expectedTotalMinor?: string;
+  /** Puntos que el cliente aparta para este pedido (SISTEMA-129). */
+  pointsToRedeem?: number;
+  /** Cómo paga: efectivo, transferencia o cuenta corriente (SISTEMA-129). */
+  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT";
 };
 
 const pedidoConRenglones = {
@@ -154,6 +167,8 @@ export class CatalogoPublicoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cuentas: AccountsService,
+    /** Puntos de clientes (SISTEMA-129): saldo, "vas a sumar" y reserva. */
+    @Optional() private readonly puntos?: PuntosService,
   ) {}
 
   /** Catálogo publicado de una farmacia activa, o 404. */
@@ -232,6 +247,30 @@ export class CatalogoPublicoService {
             cuentaCorriente: await this.tieneCuentaCorriente(
               catalogo.organizationId,
               sesion.customerId,
+            ),
+            // Puede pagar sus pedidos a cuenta corriente (SISTEMA-129).
+            cuentaCorrienteHabilitada: Boolean(
+              await this.prisma.customer.findFirst({
+                where: {
+                  id: sesion.customerId,
+                  organizationId: catalogo.organizationId,
+                  creditEnabled: true,
+                  // Con crédito: límite mayor a $0 o sin límite (SISTEMA-129).
+                  OR: [
+                    { creditLimitMinor: null },
+                    { creditLimitMinor: { gt: 0 } },
+                  ],
+                },
+                select: { id: true },
+              }),
+            ),
+            // Puntos (SISTEMA-129): "Mi cuenta" también muestra los puntos.
+            puntos: Boolean(
+              await this.puntos?.reglasDelCanal(
+                this.prisma,
+                catalogo.organizationId,
+                "CATALOG",
+              ),
             ),
           }
         : null,
@@ -1004,6 +1043,29 @@ export class CatalogoPublicoService {
           "Los medicamentos bajo receta se retiran en la farmacia. Elegí retiro o sacalos del pedido.",
         );
     }
+    // Forma de pago (SISTEMA-129): con ella, al entregarlo se registra la
+    // venta. Cuenta corriente sólo para quien la tiene habilitada.
+    const formaDePago = pedido.paymentMethod;
+    if (!formaDePago || !["CASH", "TRANSFER", "ACCOUNT"].includes(formaDePago))
+      throw new BadRequestException(
+        "Elegí cómo vas a pagar: efectivo, transferencia o cuenta corriente.",
+      );
+    if (
+      formaDePago === "ACCOUNT" &&
+      !(await this.prisma.customer.findFirst({
+        where: {
+          id: sesion.customerId,
+          organizationId: catalogo.organizationId,
+          creditEnabled: true,
+          // Con crédito: límite mayor a $0 o sin límite (SISTEMA-129).
+          OR: [{ creditLimitMinor: null }, { creditLimitMinor: { gt: 0 } }],
+        },
+        select: { id: true },
+      }))
+    )
+      throw new BadRequestException(
+        "No tenés cuenta corriente habilitada en la farmacia: elegí efectivo o transferencia.",
+      );
     const notas = pedido.notes?.trim() || null;
     const requestHash = huellaDelPedido({
       items: renglones,
@@ -1027,7 +1089,9 @@ export class CatalogoPublicoService {
         if (previo) {
           if (
             previo.requestHash !== requestHash ||
-            previo.portalUserId !== sesion.portalUserId
+            previo.portalUserId !== sesion.portalUserId ||
+            previo.pointsReserved !== (pedido.pointsToRedeem ?? 0) ||
+            previo.paymentMethod !== formaDePago
           )
             throw new ConflictException(
               "Este pedido ya se envió con otros datos. Revisá Mis pedidos.",
@@ -1076,6 +1140,29 @@ export class CatalogoPublicoService {
               ? `El mínimo para envío a domicilio es de ${pesos(minimo ?? 0n)}: te faltan ${pesos(falta)}. Podés retirarlo en la farmacia.`
               : `El pedido mínimo es de ${pesos(minimo ?? 0n)}: te faltan ${pesos(falta)}.`,
           );
+        // Puntos (SISTEMA-129): quedan apartados en el pedido y se aplican
+        // como descuento cuando la farmacia lo vende en el POS.
+        const puntosReservados = pedido.pointsToRedeem ?? 0;
+        if (puntosReservados) {
+          const reglas = await this.puntos?.reglasDelCanal(
+            tx,
+            catalogo.organizationId,
+            "CATALOG",
+          );
+          if (!reglas || !this.puntos)
+            throw new BadRequestException(
+              "Ahora no se pueden usar puntos en el catálogo.",
+            );
+          await this.puntos.bloquearCliente(tx, sesion.customerId);
+          const { disponible } = await this.puntos.saldoDe(
+            tx,
+            catalogo.organizationId,
+            sesion.customerId,
+          );
+          const canje = canjear(reglas, puntosReservados, disponible, total);
+          if ("error" in canje)
+            throw new BadRequestException(mensajeDeCanje(canje.error));
+        }
         const { lastOrderNumber } = await tx.catalogSettings.update({
           where: { organizationId: catalogo.organizationId },
           data: { lastOrderNumber: { increment: 1 } },
@@ -1095,6 +1182,8 @@ export class CatalogoPublicoService {
             totalMinor: total,
             requestId: pedido.requestId,
             requestHash,
+            pointsReserved: puntosReservados,
+            paymentMethod: formaDePago,
             items: { create: items },
           },
           include: pedidoConRenglones,
@@ -1121,6 +1210,8 @@ export class CatalogoPublicoService {
               totalMinor: total.toString(),
               ahorroMinor: carrito.ahorroMinor.toString(),
               items: items.length,
+              ...(puntosReservados ? { pointsReserved: puntosReservados } : {}),
+              paymentMethod: formaDePago,
             },
           },
         });
@@ -1361,7 +1452,13 @@ export class CatalogoPublicoService {
    * Cotización del carrito (SISTEMA-107): precios, ofertas, ahorro y lo que
    * falta para la próxima oferta. No guarda nada.
    */
-  async cotizar(slug: string, cookie: unknown, items: RenglonPedido[]) {
+  async cotizar(
+    slug: string,
+    cookie: unknown,
+    items: RenglonPedido[],
+    /** Puntos que el cliente quiere usar (SISTEMA-129). */
+    puntosAUsar = 0,
+  ) {
     const catalogo = await this.catalogo(slug);
     const sesion = await this.sesion(catalogo, cookie);
     this.exigirAcceso(catalogo, sesion);
@@ -1417,6 +1514,143 @@ export class CatalogoPublicoService {
       })),
       ahorroMinor: carrito.ahorroMinor.toString(),
       totalMinor: carrito.totalMinor.toString(),
+      puntos: sesion
+        ? await this.puntosDelCarrito(
+            catalogo.organizationId,
+            sesion.customerId,
+            carrito.totalMinor,
+            puntosAUsar,
+          )
+        : null,
+    };
+  }
+
+  /**
+   * Puntos en el carrito (SISTEMA-129): cuántos va a sumar con esta compra y
+   * cuántos puede usar. Null si el canal Catálogo no está activo.
+   */
+  private async puntosDelCarrito(
+    organizationId: string,
+    customerId: string,
+    totalMinor: bigint,
+    puntosAUsar: number,
+  ) {
+    const reglas = await this.puntos?.reglasDelCanal(
+      this.prisma,
+      organizationId,
+      "CATALOG",
+    );
+    if (!reglas || !this.puntos) return null;
+    const saldo = await this.puntos.saldoDe(
+      this.prisma,
+      organizationId,
+      customerId,
+    );
+    const canje =
+      puntosAUsar > 0
+        ? canjear(reglas, puntosAUsar, saldo.disponible, totalMinor)
+        : null;
+    const descuentoMinor =
+      canje && "descuentoMinor" in canje ? canje.descuentoMinor : 0n;
+    return {
+      saldo: saldo.saldo,
+      disponible: saldo.disponible,
+      maximo: maximoCanjeable(reglas, saldo.disponible, totalMinor),
+      minimo: reglas.minRedeemPoints,
+      valorPuntoMinor: reglas.pointValueMinor.toString(),
+      puntosPorValor: reglas.pointsPerValue,
+      // Lo que descuenta el máximo (SISTEMA-129).
+      maximoMinor: descuentoDePuntos(
+        reglas,
+        maximoCanjeable(reglas, saldo.disponible, totalMinor),
+      ).toString(),
+      // Lo que suma se calcula sobre lo que paga (sin el descuento por puntos).
+      aSumar: puntosPorMonto(reglas, totalMinor - descuentoMinor),
+      canje:
+        canje && "descuentoMinor" in canje
+          ? { puntos: puntosAUsar, descuentoMinor: descuentoMinor.toString() }
+          : null,
+      error: canje && "error" in canje ? mensajeDeCanje(canje.error) : null,
+    };
+  }
+
+  /**
+   * Apartado "Puntos" de Mi cuenta (SISTEMA-129): saldo, vencimientos y
+   * movimientos. Lo ve cualquier usuario del portal, tenga o no cuenta
+   * corriente, mientras el canal Catálogo esté activo.
+   */
+  async misPuntos(slug: string, cookie: unknown) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const reglas = await this.puntos?.reglasDelCanal(
+      this.prisma,
+      catalogo.organizationId,
+      "CATALOG",
+    );
+    if (!reglas || !this.puntos)
+      throw new NotFoundException("La farmacia no tiene puntos activos.");
+    const saldo = await this.puntos.saldoDe(
+      this.prisma,
+      catalogo.organizationId,
+      sesion.customerId,
+    );
+    const movimientos = await this.prisma.customerPointsMovement.findMany({
+      where: {
+        organizationId: catalogo.organizationId,
+        customerId: sesion.customerId,
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 50,
+      select: {
+        id: true,
+        type: true,
+        channel: true,
+        points: true,
+        expiresAt: true,
+        createdAt: true,
+        catalogOrderId: true,
+      },
+    });
+    const pedidos = await this.prisma.catalogOrder.findMany({
+      where: {
+        organizationId: catalogo.organizationId,
+        id: {
+          in: movimientos.flatMap((m) =>
+            m.catalogOrderId ? [m.catalogOrderId] : [],
+          ),
+        },
+      },
+      select: { id: true, number: true },
+    });
+    const numero = new Map(pedidos.map((p) => [p.id, p.number]));
+    return {
+      ...saldo,
+      valorPuntoMinor: reglas.pointValueMinor.toString(),
+      puntosPorValor: reglas.pointsPerValue,
+      // Cuánto valen los disponibles como descuento.
+      disponibleMinor: descuentoDePuntos(
+        reglas,
+        Math.max(0, saldo.disponible),
+      ).toString(),
+      forma:
+        reglas.earnMode === "PER_AMOUNT"
+          ? {
+              tipo: "PER_AMOUNT" as const,
+              cadaMinor: reglas.earnStepMinor?.toString() ?? null,
+            }
+          : { tipo: "PERCENT" as const, porcentajeBps: reglas.earnPercentBps },
+      minimo: reglas.minRedeemPoints,
+      vencenEnMeses: reglas.expiryMonths,
+      movimientos: movimientos.map((m) => ({
+        id: m.id,
+        type: m.type,
+        channel: m.channel,
+        points: m.points,
+        expiresAt: m.expiresAt?.toISOString() ?? null,
+        createdAt: m.createdAt.toISOString(),
+        pedidoNumero: m.catalogOrderId
+          ? (numero.get(m.catalogOrderId) ?? null)
+          : null,
+      })),
     };
   }
 
@@ -1431,7 +1665,55 @@ export class CatalogoPublicoService {
       take: 100,
       include: pedidoConRenglones,
     });
-    return pedidos.map(serializarPedido);
+    const ventas = await this.ventasDePedidos(
+      catalogo.organizationId,
+      pedidos.map((p) => p.id),
+    );
+    return pedidos.map((pedido) => ({
+      ...serializarPedido(pedido),
+      venta: ventas.get(pedido.id) ?? null,
+    }));
+  }
+
+  /**
+   * Venta de cada pedido ya vendido (SISTEMA-129): su comprobante y, si se
+   * facturó en ARCA, su factura, para verlos desde Mis pedidos.
+   */
+  private async ventasDePedidos(organizationId: string, ids: string[]) {
+    if (!ids.length)
+      return new Map<string, { saleId: string; factura: boolean }>();
+    const ventas = await this.prisma.sale.findMany({
+      where: { organizationId, catalogOrderId: { in: ids } },
+      select: { id: true, catalogOrderId: true },
+    });
+    const conFactura = new Set(
+      [
+        ...(await this.prisma.fiscalDocument.findMany({
+          where: {
+            organizationId,
+            kind: "INVOICE",
+            status: "AUTHORIZED",
+            sourceSaleId: { in: ventas.map((v) => v.id) },
+          },
+          select: { sourceSaleId: true },
+        })),
+        ...(await this.prisma.fiscalTrial.findMany({
+          where: {
+            organizationId,
+            kind: "INVOICE",
+            status: "AUTHORIZED",
+            sourceSaleId: { in: ventas.map((v) => v.id) },
+          },
+          select: { sourceSaleId: true },
+        })),
+      ].map((f) => f.sourceSaleId),
+    );
+    return new Map(
+      ventas.map((v) => [
+        v.catalogOrderId!,
+        { saleId: v.id, factura: conFactura.has(v.id) },
+      ]),
+    );
   }
 
   async miPedido(slug: string, cookie: unknown, orderId: string) {
@@ -1445,7 +1727,13 @@ export class CatalogoPublicoService {
       include: pedidoConRenglones,
     });
     if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
-    return serializarPedido(pedido);
+    const ventas = await this.ventasDePedidos(catalogo.organizationId, [
+      pedido.id,
+    ]);
+    return {
+      ...serializarPedido(pedido),
+      venta: ventas.get(pedido.id) ?? null,
+    };
   }
 
   /** El cliente cancela su pedido mientras la farmacia no lo confirmó. */
@@ -1616,7 +1904,10 @@ export class CatalogoPublicoService {
     const organizationId = catalogo.organizationId;
     const venta = await this.prisma.sale.findFirst({
       where: { id: saleId, organizationId, customerId: sesion.customerId },
-      select: { id: true },
+      include: {
+        items: true,
+        payments: true,
+      },
     });
     if (!venta) throw new NotFoundException("No encontramos ese comprobante.");
     const datosDeFactura = {
@@ -1653,11 +1944,16 @@ export class CatalogoPublicoService {
     ]);
     const guardada = produccion ?? prueba;
     const factura = guardada ? facturaParaElPortal(guardada) : null;
-    if (!factura)
-      throw new NotFoundException("Ese comprobante no tiene factura para ver.");
     return {
       remito: null,
       factura,
+      // Comprobante interno de la venta (SISTEMA-129): toda compra se puede
+      // ver, tenga o no factura de ARCA.
+      interno: await this.comprobanteInterno(
+        organizationId,
+        venta,
+        organizacion.nombre,
+      ),
       emisor: organizacion.nombre,
       plantilla: organizacion.plantilla,
     };
@@ -1770,6 +2066,132 @@ export class CatalogoPublicoService {
   }
 
   /** Plantilla del Comprobante A4: el documento se ve como el impreso (SISTEMA-124). */
+  /**
+   * El comprobante interno de una venta (SISTEMA-129), en el modelo del
+   * documento único (`ComprobanteParaImprimir` de @gestion/documentos):
+   * renglones, descuentos, puntos y formas de pago, como lo imprime la gestión.
+   */
+  private async comprobanteInterno(
+    organizationId: string,
+    venta: Prisma.SaleGetPayload<{
+      include: {
+        items: true;
+        payments: true;
+      };
+    }>,
+    emisor: string,
+  ) {
+    const productos = await this.prisma.product.findMany({
+      where: {
+        organizationId,
+        id: {
+          in: venta.items.flatMap((i) => (i.productId ? [i.productId] : [])),
+        },
+      },
+      select: { id: true, name: true },
+    });
+    const nombre = new Map(productos.map((p) => [p.id, p.name]));
+    const [cliente, sucursal] = await Promise.all([
+      venta.customerId
+        ? this.prisma.customer.findFirst({
+            where: { id: venta.customerId, organizationId },
+            select: {
+              name: true,
+              billingName: true,
+              billingTaxId: true,
+              document: true,
+              billingVatCondition: true,
+            },
+          })
+        : null,
+      this.prisma.branch.findFirst({
+        where: { id: venta.branchId, organizationId },
+        select: { name: true },
+      }),
+    ]);
+    // Un producto vendido de varios lotes va en un solo renglón.
+    const renglones = new Map<
+      string,
+      { descripcion: string; cantidad: number; unit: bigint; descuento: bigint }
+    >();
+    for (const item of venta.items) {
+      const clave = `${item.productId ?? item.description ?? item.id}:${item.unitPriceMinor}`;
+      const previo = renglones.get(clave);
+      renglones.set(clave, {
+        descripcion:
+          item.description ??
+          (item.productId ? nombre.get(item.productId) : undefined) ??
+          "Producto",
+        cantidad: (previo?.cantidad ?? 0) + item.quantity,
+        unit: item.unitPriceMinor,
+        descuento: (previo?.descuento ?? 0n) + item.discountMinor,
+      });
+    }
+    const subtotal = [...renglones.values()].reduce(
+      (suma, r) => suma + r.unit * BigInt(r.cantidad),
+      0n,
+    );
+    const puntos = venta.pointsDiscountMinor;
+    const descuentos = subtotal - venta.totalMinor - puntos;
+    const medios: Record<string, string> = {
+      CASH: "Efectivo",
+      CARD: "Tarjeta",
+      TRANSFER: "Transferencia",
+      ACCOUNT: "Cuenta corriente",
+      OTHER: "Otro",
+    };
+    return {
+      clase: "INTERNO" as const,
+      letra: "X",
+      numero: venta.id.slice(0, 8).toUpperCase(),
+      fecha: (venta.completedAt ?? venta.createdAt).toISOString(),
+      emisor: { nombre: emisor },
+      cliente: {
+        nombre: cliente?.billingName || cliente?.name || "Consumidor final",
+        documento: cliente?.billingTaxId || cliente?.document || null,
+        condicionIva: cliente?.billingVatCondition ?? null,
+      },
+      operacion: [["Sucursal", sucursal?.name ?? ""]] as [string, string][],
+      renglones: [...renglones.values()].map((r) => ({
+        descripcion: r.descripcion,
+        cantidad: r.cantidad,
+        precioUnitarioMinor: r.unit.toString(),
+        descuentoMinor: r.descuento.toString(),
+        importeMinor: (r.unit * BigInt(r.cantidad) - r.descuento).toString(),
+      })),
+      totales: [
+        { etiqueta: "Subtotal", minor: subtotal.toString() },
+        ...(descuentos > 0n
+          ? [
+              {
+                etiqueta: "Descuentos",
+                minor: descuentos.toString(),
+                resta: true,
+              },
+            ]
+          : []),
+        ...(puntos > 0n
+          ? [
+              {
+                etiqueta: `Puntos (${venta.pointsRedeemed})`,
+                minor: puntos.toString(),
+                resta: true,
+              },
+            ]
+          : []),
+        { etiqueta: "Total", minor: venta.totalMinor.toString(), fuerte: true },
+      ],
+      pagos: venta.payments.map((p) => ({
+        medio: medios[p.method] ?? p.method,
+        importeMinor: p.amountMinor.toString(),
+      })),
+      nota: venta.pointsEarned
+        ? `Con esta compra sumaste ${venta.pointsEarned} ${venta.pointsEarned === 1 ? "punto" : "puntos"}.`
+        : null,
+      anulado: venta.status === "CANCELLED",
+    };
+  }
+
   private async plantillaDeDocumentos(organizationId: string) {
     const organizacion = await this.prisma.organization.findUniqueOrThrow({
       where: { id: organizationId },
@@ -1821,6 +2243,9 @@ export function serializarPedido(pedido: PedidoConRenglones) {
     decidedAt: pedido.decidedAt?.toISOString() ?? null,
     deliveredAt: pedido.deliveredAt?.toISOString() ?? null,
     stockDeducted: pedido.stockDeductedAt !== null,
+    // Puntos apartados para usar al pagarlo y forma de pago (SISTEMA-129).
+    pointsReserved: pedido.pointsReserved,
+    paymentMethod: pedido.paymentMethod,
     items: pedido.items.map((item) => ({
       productId: item.productId,
       productName: item.productName,

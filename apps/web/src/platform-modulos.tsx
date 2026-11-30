@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Puzzle, Route, Store } from "lucide-react";
+import { Gift, Puzzle, Route, Store } from "lucide-react";
 
 import { updatePlatformModules } from "./lib/platform-api";
 import { PlatformPanel } from "./platform-ui";
 
-type Modulo = "catalogEnabled" | "preventaEnabled";
+type Modulo = "catalogEnabled" | "preventaEnabled" | "pointsEnabled";
 
 const MODULOS: {
   clave: Modulo;
@@ -26,17 +26,26 @@ const MODULOS: {
       "Pedidos de preventistas desde el celular, reparto con mapa, cobros y comisiones. Al prenderlo se crean los roles Preventista y Repartidor.",
     icono: Route,
   },
+  {
+    clave: "pointsEnabled",
+    nombre: "Puntos de clientes",
+    detalle:
+      "Los clientes suman puntos con sus compras y los usan como descuento, en la farmacia y en el catálogo. Al apagarlo los saldos quedan guardados.",
+    icono: Gift,
+  },
 ];
 
 /**
  * Módulos que se contratan aparte (catálogo online SISTEMA-107, preventa
- * SISTEMA-108). Apagado no se borra nada: vuelve como estaba al prenderlo.
+ * SISTEMA-108, puntos SISTEMA-129). Apagado no se borra nada: vuelve como
+ * estaba al prenderlo.
  */
 export function PlatformModulos({
   token,
   organizationId,
   catalogEnabled,
   preventaEnabled = false,
+  pointsEnabled = false,
   onChanged,
   onError,
 }: {
@@ -44,11 +53,16 @@ export function PlatformModulos({
   organizationId: string;
   catalogEnabled: boolean;
   preventaEnabled?: boolean;
+  pointsEnabled?: boolean;
   onChanged: (message: string) => void;
   onError: (message: string) => void;
 }) {
   const [guardando, setGuardando] = useState<Modulo | null>(null);
-  const estado: Record<Modulo, boolean> = { catalogEnabled, preventaEnabled };
+  const estado: Record<Modulo, boolean> = {
+    catalogEnabled,
+    preventaEnabled,
+    pointsEnabled,
+  };
   const cambiar = async (clave: Modulo, nombre: string) => {
     setGuardando(clave);
     try {

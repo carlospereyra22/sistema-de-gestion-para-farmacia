@@ -69,3 +69,7 @@ API: `GET/PATCH organizations/:id/document-template` (`?branchId=` devuelve el f
 El contrato `ThermalTicket` suma `offerDiscountMinor`, `offers` (etiqueta, nombre e importe) y `savingsMinor`. ESC/POS, el ticket del navegador y el A4 imprimen un renglón por oferta ("OFERTA 2X1 SHAMPOO − $X"), el resto como DESCUENTO y "USTED AHORRÓ $X" al pie. `discountMinor` sigue siendo el descuento total: un agente anterior ignora los campos nuevos e imprime SUBTOTAL − DESCUENTO = TOTAL. El agrupado de renglones no cambia. El componente de impresión debe reiniciarse para tomar el nuevo renglón.
 
 En el ticket del navegador (vista previa e impresión por navegador), los renglones con importe reservan el ancho completo del número y es el texto el que baja de línea, así una oferta con nombre largo no parte el importe; ofertas y descuento llevan "- " como en ESC/POS (SISTEMA-104).
+
+## Puntos en el ticket (SISTEMA-129, 30/11/2026)
+
+El contrato `ThermalTicket` suma `pointsDiscountMinor` (parte del descuento que vino de puntos canjeados) y `points` (`earned`, `redeemed`, `balance`). ESC/POS y el ticket del navegador imprimen "PUNTOS CANJEADOS (N) − $X" aparte del DESCUENTO y, al pie, "SUMASTE N PUNTOS" con el saldo. El recibo de cuenta corriente también dice cuántos sumó el cobro. Un agente anterior ignora los campos nuevos e imprime los puntos dentro de DESCUENTO, con las mismas cuentas. El saldo del ticket es el del momento de la venta (instantánea de la auditoría). Ver `PUNTOS.md`.

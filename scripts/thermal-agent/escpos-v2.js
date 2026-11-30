@@ -382,10 +382,21 @@ function buildTicketV2(input, options = {}) {
       `OFERTA ${offer.label} ${offer.name}`.toUpperCase(),
       `- ${moneyText(offer.amountMinor)}`,
     );
-  const otherDiscount = BigInt(s.discountMinor || "0") - offerDiscount;
+  // Puntos canjeados (SISTEMA-129): aparte del descuento general.
+  const pointsDiscount = BigInt(s.pointsDiscountMinor || "0");
+  const otherDiscount =
+    BigInt(s.discountMinor || "0") - offerDiscount - pointsDiscount;
   if (otherDiscount > 0n) {
     printMoneyLine(b, "DESCUENTO", `- ${moneyText(otherDiscount.toString())}`);
   }
+  if (pointsDiscount > 0n)
+    printMoneyLine(
+      b,
+      s.points?.redeemed
+        ? `PUNTOS CANJEADOS (${s.points.redeemed})`
+        : "PUNTOS CANJEADOS",
+      `- ${moneyText(pointsDiscount.toString())}`,
+    );
 
   b.line("-".repeat(WIDTH));
 
@@ -432,6 +443,17 @@ function buildTicketV2(input, options = {}) {
       "SALDO PENDIENTE AL COBRAR",
       moneyText(s.balanceAfterMinor),
     );
+  // Puntos que sumó la compra o el cobro (SISTEMA-129).
+  if (s.points && s.points.earned > 0) {
+    b.line();
+    b.alignCenter().bold(true);
+    b.line(
+      `SUMASTE ${s.points.earned} ${s.points.earned === 1 ? "PUNTO" : "PUNTOS"}`,
+    );
+    b.bold(false);
+    if (s.points.balance != null) b.line(`SALDO: ${s.points.balance} PUNTOS`);
+    b.alignLeft();
+  }
   if (s.note)
     for (const line of wrap(s.note))
       printSegmentsLine(b, splitMoneySegments(line));

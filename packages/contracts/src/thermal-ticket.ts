@@ -34,6 +34,13 @@ export interface ThermalTicket {
   offers?: { label: string; name: string; amountMinor: string }[];
   /** "Usted ahorró": ofertas + descuentos. */
   savingsMinor?: string;
+  /**
+   * Parte del descuento que viene de puntos canjeados (SISTEMA-129). Los
+   * renderizadores anteriores lo siguen imprimiendo dentro de "Descuento".
+   */
+  pointsDiscountMinor?: string;
+  /** Puntos de la operación: sumados, canjeados y saldo después (si se conoce). */
+  points?: { earned: number; redeemed?: number; balance?: number };
   totalMinor: string;
   payments: { method: string; amountMinor: string }[];
   receivedMinor?: string;

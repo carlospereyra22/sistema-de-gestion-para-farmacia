@@ -94,6 +94,13 @@ class CotizacionDto {
   @ValidateNested({ each: true })
   @Type(() => RenglonDto)
   items!: RenglonDto[];
+  /** Puntos que quiere usar (SISTEMA-129). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  pointsToRedeem?: number;
 }
 
 class PedidoDto {
@@ -108,6 +115,17 @@ class PedidoDto {
   @IsOptional() @IsString() @MaxLength(200) deliveryAddress?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
   @IsOptional() @IsString() @Matches(/^\d{1,15}$/) expectedTotalMinor?: string;
+  /** Puntos que aparta para este pedido (SISTEMA-129). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  pointsToRedeem?: number;
+  /** Cómo paga (SISTEMA-129); el servicio exige elegir una. */
+  @IsOptional()
+  @IsIn(["CASH", "TRANSFER", "ACCOUNT"])
+  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT";
 }
 
 /** Valida la dirección pública antes de ir a la base. */
@@ -284,7 +302,14 @@ export class CatalogoPublicoController {
       slugDe(slug),
       this.cookie(request),
       body.items,
+      body.pointsToRedeem ?? 0,
     );
+  }
+
+  /** Puntos del cliente en la farmacia (SISTEMA-129). */
+  @Get("puntos")
+  misPuntos(@Param("slug") slug: string, @Req() request: Request) {
+    return this.catalogo.misPuntos(slugDe(slug), this.cookie(request));
   }
 
   /** Cuenta corriente de la farmacia: saldo, comprobantes y pagos (SISTEMA-124). */

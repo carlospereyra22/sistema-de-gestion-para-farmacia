@@ -104,6 +104,7 @@ export class PlatformOrganizationsService {
         createdAt: true,
         catalogEnabled: true,
         preventaEnabled: true,
+        pointsEnabled: true,
         subscription: { include: subscriptionInclude },
         // Para el selector de Soporte: farmacia o sucursal (SISTEMA-89).
         branches: {
@@ -138,6 +139,7 @@ export class PlatformOrganizationsService {
         // Módulos aparte (SISTEMA-107): el switch del detalle lo muestra.
         catalogEnabled: true,
         preventaEnabled: true,
+        pointsEnabled: true,
         paleta: true,
         subscription: { include: subscriptionInclude },
         branches: {
@@ -477,13 +479,21 @@ export class PlatformOrganizationsService {
   async updateModules(
     actorId: string,
     organizationId: string,
-    input: { catalogEnabled?: boolean; preventaEnabled?: boolean },
+    input: {
+      catalogEnabled?: boolean;
+      preventaEnabled?: boolean;
+      pointsEnabled?: boolean;
+    },
   ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${organizationId}::uuid FOR UPDATE`;
       const before = await tx.organization.findUnique({
         where: { id: organizationId },
-        select: { catalogEnabled: true, preventaEnabled: true },
+        select: {
+          catalogEnabled: true,
+          preventaEnabled: true,
+          pointsEnabled: true,
+        },
       });
       if (!before) throw new NotFoundException("Farmacia no encontrada.");
       const after = await tx.organization.update({
@@ -495,9 +505,29 @@ export class PlatformOrganizationsService {
           ...(input.preventaEnabled !== undefined
             ? { preventaEnabled: input.preventaEnabled }
             : {}),
+          ...(input.pointsEnabled !== undefined
+            ? { pointsEnabled: input.pointsEnabled }
+            : {}),
         },
-        select: { catalogEnabled: true, preventaEnabled: true },
+        select: {
+          catalogEnabled: true,
+          preventaEnabled: true,
+          pointsEnabled: true,
+        },
       });
+      // Puntos (SISTEMA-129): apagado no se borra nada; los saldos quedan.
+      if (before.pointsEnabled !== after.pointsEnabled)
+        await recordPlatformAudit(tx, {
+          actorId,
+          action: after.pointsEnabled
+            ? "PLATFORM_POINTS_ENABLED"
+            : "PLATFORM_POINTS_DISABLED",
+          entityType: "Organization",
+          entityId: organizationId,
+          organizationId,
+          before: { pointsEnabled: before.pointsEnabled },
+          after: { pointsEnabled: after.pointsEnabled },
+        });
       if (before.catalogEnabled !== after.catalogEnabled)
         await recordPlatformAudit(tx, {
           actorId,

@@ -19,6 +19,7 @@ export function SaleCurrentPanel({
   context,
   lines,
   discount,
+  points,
   onClear,
   onCheckout,
 }: {
@@ -37,6 +38,8 @@ export function SaleCurrentPanel({
   context: ReactNode;
   lines: ReactNode;
   discount: ReactNode;
+  /** Puntos del cliente (SISTEMA-129); sin cliente o sin el módulo, nada. */
+  points?: ReactNode;
   onClear: () => void;
   onCheckout: () => void;
 }) {
@@ -81,6 +84,7 @@ export function SaleCurrentPanel({
       {/* Pie en una sola fila: deja el alto disponible para las líneas. */}
       <footer className="sale-current-footer flex shrink-0 flex-wrap items-center gap-x-5 gap-y-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
         {discount}
+        {points}
         {(offerSavingsMinor > 0 || offerControl) && (
           <div className="text-xs font-semibold text-rose-700">
             {offerControl ?? <span>Ahorro por ofertas</span>}

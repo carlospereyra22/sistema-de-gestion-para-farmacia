@@ -7,10 +7,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PaymentMethod, Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { PuntosService } from "./puntos.service";
 import { organizationTicketStore } from "../organizations/ticket-header";
 import { createHash } from "node:crypto";
 import { priceAdjustments, priceIncrease } from "./price-adjustment";
@@ -168,6 +170,8 @@ export class AccountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    /** Puntos de clientes (SISTEMA-129): los cobros suman puntos. */
+    @Optional() private readonly puntos?: PuntosService,
   ) {}
   async list(actorId: string, organizationId: string) {
     await this.assert(actorId, organizationId, "ACCOUNT_READ");
@@ -1159,6 +1163,27 @@ export class AccountsService {
               reason: `Cobro cuenta corriente · ${customer.name} · Recibo ${movement.id}`,
             },
           });
+        // Puntos (SISTEMA-129): lo de cuenta corriente suma cuando se cobra.
+        const puntosSumados =
+          (await this.puntos?.sumarPorCobro(tx, {
+            org: organizationId,
+            branchId,
+            customerId,
+            accountMovementId: movement.id,
+            amountMinor: BigInt(amountMinor),
+            actorId,
+            at: contexto?.occurredAt,
+          })) ?? 0;
+        const points = puntosSumados
+          ? {
+              earned: puntosSumados,
+              balance: await this.puntos!.saldoActual(
+                tx,
+                organizationId,
+                customerId,
+              ),
+            }
+          : undefined;
         await this.audit.recordInTransaction(tx, {
           organizationId,
           branchId,
@@ -1170,17 +1195,20 @@ export class AccountsService {
             customerId,
             amountMinor,
             method,
-            receipt: await this.receiptData(
-              tx,
-              organizationId,
-              movement,
-              customer.name,
-              (
-                this.balance(customer.accountMovements) +
-                adjustmentTotal -
-                BigInt(amountMinor)
-              ).toString(),
-            ),
+            receipt: {
+              ...(await this.receiptData(
+                tx,
+                organizationId,
+                movement,
+                customer.name,
+                (
+                  this.balance(customer.accountMovements) +
+                  adjustmentTotal -
+                  BigInt(amountMinor)
+                ).toString(),
+              )),
+              ...(points ? { points } : {}),
+            },
             ...(contexto
               ? { origen: "SIN_CONEXION", deviceId: contexto.deviceId }
               : {}),
@@ -1209,11 +1237,13 @@ export class AccountsService {
             id: movement.id,
             amountMinor: movement.amountMinor.toString(),
             offlineIssues,
+            ...(points ? { points } : {}),
           };
         }
         return {
           id: movement.id,
           amountMinor: movement.amountMinor.toString(),
+          ...(points ? { points } : {}),
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

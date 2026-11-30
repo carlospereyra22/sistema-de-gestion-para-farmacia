@@ -110,6 +110,8 @@ class PaletaDto {
 class ModulesDto {
   @IsOptional() @IsBoolean() catalogEnabled?: boolean;
   @IsOptional() @IsBoolean() preventaEnabled?: boolean;
+  /** Puntos de clientes (SISTEMA-129). */
+  @IsOptional() @IsBoolean() pointsEnabled?: boolean;
 }
 
 @Controller("platform")
