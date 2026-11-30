@@ -40,6 +40,8 @@ export type ConsultaEquivalentes = {
   concentracion?: string | null;
   nombre?: string | null;
   presentacion?: string | null;
+  // El producto consultado: no se ofrece como alternativa de sí mismo.
+  productoId?: string | null;
 };
 
 export function parametrosEquivalentes(
@@ -65,6 +67,7 @@ export function parametrosEquivalentes(
     const texto = valor?.trim().slice(0, maximo);
     if (texto) search.set(clave, texto);
   }
+  if (consulta.productoId) search.set("productoId", consulta.productoId);
   return search;
 }
 
@@ -127,6 +130,7 @@ export function getEquivalentes(
 // Consulta desde un producto de la farmacia: sus códigos, su principio activo
 // y, si no tiene código en la base, su nombre.
 export function consultaEquivalentes(producto: {
+  id?: string;
   name: string;
   presentation?: string | null;
   activeIngredient?: string | null;
@@ -141,6 +145,7 @@ export function consultaEquivalentes(producto: {
     concentracion: producto.concentration,
     nombre: producto.name,
     presentacion: producto.presentation,
+    productoId: producto.id,
   };
 }
 
@@ -158,7 +163,17 @@ export function unidadesDe(
   // Los volúmenes de cada unidad no cuentan ("a.x 25 x 2 ml" → 25
   // ampollas); si solo hay volumen ("jbe.x 120 ml"), no se cuenta.
   const cantidades = partes.filter(([, , volumen]) => !volumen);
-  if (!cantidades.length) return null;
+  if (!cantidades.length) {
+    // Cargada a mano (SISTEMA-128): "15 comprimidos", "20 cápsulas".
+    const escrita =
+      /^\s*(\d+)\s*(?:comp|c[aá]ps|tab|grag|sob|amp|[oó]vulo|supos|parch|unid)/.exec(
+        texto,
+      );
+    const valor = Number(escrita?.[1]);
+    return Number.isInteger(valor) && valor > 0 && valor < 10_000
+      ? valor
+      : null;
+  }
   let total = 1;
   for (const [, numero] of cantidades) {
     const valor = Number((numero ?? "").replace(",", "."));

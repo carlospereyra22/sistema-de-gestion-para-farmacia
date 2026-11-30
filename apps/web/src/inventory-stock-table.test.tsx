@@ -108,6 +108,29 @@ it("un producto sin stock no ofrece desplegar lotes", () => {
   expect(html).not.toContain("lotes de Loratadina");
 });
 
+it("un producto sin lotes se puede tocar para recibirlo si hay onReceiveProduct", () => {
+  const rows = inventoryRows([product], [], emptyInventoryFilters);
+  const props = {
+    rows,
+    lotQuery: "",
+    token: "fixture",
+    organizationId: "org",
+    branchId: "branch",
+    done: () => {},
+    onAdjust: () => {},
+    onReceive: () => {},
+    onReturn: () => {},
+  };
+  expect(
+    renderToStaticMarkup(<InventoryStockTable {...props} />),
+  ).not.toContain("cursor-pointer");
+  expect(
+    renderToStaticMarkup(
+      <InventoryStockTable {...props} onReceiveProduct={() => {}} />,
+    ),
+  ).toContain("cursor-pointer");
+});
+
 it("conserva el nombre de lotes sin ficha en el catálogo sin inventar datos", () => {
   const html = render([{ ...lot, expiresAt: null }], "", []);
   expect(html).toContain("Loratadina");

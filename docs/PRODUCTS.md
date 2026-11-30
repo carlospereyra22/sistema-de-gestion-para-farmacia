@@ -276,6 +276,27 @@ principio activo del padrón manda sobre el cargado en el producto. Cada fila ma
 la farmacia ya tiene el producto (precio de "Precio general" y stock de la sucursal).
 Precio por unidad: "comp. x 20" → 20; "a. x 25 x 2 ml" → 25 ampollas; jarabes y cremas no se cuentan. Hasta 30 por grupo.
 
+### Medicamentos cargados a mano (SISTEMA-128)
+
+Un genérico cargado sin código de la base (por ejemplo "Ketorolac" de Microsules
+o dos "Omeprazol" de distintos laboratorios) también tiene ficha y alternativas:
+
+- **Droga escrita en castellano**: `principio-activo.ts` compara lo cargado con
+  las claves del padrón sin tildes ni mayúsculas, sin la vocal final
+  ("ketorolaco" = "ketorolac", "atorvastatina" = "atorvastatin"), sin "ácido"
+  ("ácido clavulánico" = "clavulanico,ac."), con abreviaturas del padrón
+  ("hidroclorot."), combinaciones con "+" en cualquier orden y sinónimos
+  (metamizol = dipirona, acetaminofeno = paracetamol, aspirina = AAS, sulfato
+  ferroso = hierro). Las sales (sódico, potásico, clorhidrato, maleato…) no
+  cambian la droga, pero dos sales distintas sólo quedan como relacionados.
+  `ClavesDrogaService` guarda el índice de claves una hora. Lo usan la ficha
+  (guía por principio activo) y las equivalencias.
+- **Productos propios sin código del padrón**: entran con su precio y stock si
+  tienen la misma droga (mismas reglas de forma y dosis). La forma se compara por
+  categoría ("Comprimido" = "Comprimidos/Pastillas/Tabletas/Grageas") y la
+  cantidad escrita a mano ("15 comprimidos") cuenta unidades, no es la dosis. El
+  producto consultado (`productoId`) nunca aparece como alternativa de sí mismo.
+
 Dónde se ve: Ventas (una pastilla junto al nombre del producto elegido, solo si hay
 alternativas; abre un panel y permite elegir uno propio con stock, sin cambiar la
 caja del producto), Productos (debajo de la Ficha del medicamento) e Inicio (botón

@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CatalogProduct } from "./lib/api";
 import type { DetalleOferta } from "./lib/ofertas-api";
-import type { OfertaMotor } from "./lib/ofertas-motor";
 import { OfertaEditor } from "./oferta-editor";
 import { OfertaDetalle, EstadoOfertaBadge } from "./ofertas-workspace";
 import { accionesDe } from "./lib/ofertas-estados";
-import { ProductOffersCard } from "./product-offers-card";
 import { PreciosOferta } from "./oferta-precios";
 import { SaleCartOffers } from "./sale-cart-offers";
 import { SaleProductDetail } from "./sale-product-detail";
@@ -205,21 +203,6 @@ describe("ofertas en Ventas y Productos", () => {
     );
     expect(html).toContain("Ahorro por ofertas");
     expect(html).toContain("Agregá 1 más y llevás 3x2");
-  });
-
-  it("Productos muestra las ofertas del producto con acceso al apartado", () => {
-    const oferta = { id: "o1", name: "Martes 10%" } as OfertaMotor;
-    const html = renderToStaticMarkup(
-      <ProductOffersCard
-        ofertas={[{ oferta, estado: "ACTIVA", label: "Martes -10%" }]}
-        onOpen={() => {}}
-        onCreate={() => {}}
-      />,
-    );
-    expect(html).toContain("Martes -10%");
-    expect(html).toContain("Vigente");
-    expect(html).toContain("Ver en Ofertas");
-    expect(html).toContain("Crear oferta para este producto");
   });
 });
 

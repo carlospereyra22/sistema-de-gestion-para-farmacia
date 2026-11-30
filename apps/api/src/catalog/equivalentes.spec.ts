@@ -3,6 +3,7 @@ import {
   compararDosis,
   dosisDe,
   dosisPorNombre,
+  formaCanonica,
   formaDePresentacion,
   separarAlternativas,
   unidadesDe,
@@ -395,6 +396,58 @@ describe("equivalentes de un medicamento", () => {
       stock: 5,
     });
     expect(equivalentes[0]?.precioPorUnidadMinor).toBe("120");
+  });
+
+  it("ofrece los productos cargados a mano sin código, con su stock (SISTEMA-128)", () => {
+    const { equivalentes, mismaDroga } = separarAlternativas(
+      {
+        ...sinBase,
+        forma: "Comprimido",
+        dosis: dosisDe("Omeprazol", "20 mg"),
+        nombre: "Omeprazol",
+        presentacion: "14 comprimidos",
+      },
+      [
+        item({
+          id: "producto:p2",
+          name: "Omeprazol",
+          presentation: "15 comprimidos",
+          laboratory: "Savant",
+          pharmaceuticalForm: "Comprimidos",
+          doseText: "20 mg",
+          priceMinor: 260_000n,
+          producto: {
+            id: "p2",
+            nombre: "Omeprazol",
+            precioMinor: 260_000n,
+            stock: 15,
+          },
+        }),
+        item({
+          id: "producto:p3",
+          name: "Omeprazol sódico",
+          presentation: "14 comprimidos",
+          pharmaceuticalForm: "Comprimidos",
+          doseText: "20 mg",
+          soloRelacionado: true,
+        }),
+      ],
+      new Map(),
+    );
+    expect(equivalentes.map((fila) => fila.itemId)).toEqual(["producto:p2"]);
+    expect(equivalentes[0]?.producto?.stock).toBe(15);
+    expect(equivalentes[0]?.unidades).toBe(15);
+    expect(mismaDroga.map((fila) => fila.itemId)).toEqual(["producto:p3"]);
+  });
+
+  it("compara la forma cargada a mano con la categoría del padrón", () => {
+    expect(formaCanonica("Comprimido")).toBe(formaCanonica(COMP));
+    expect(formaCanonica("Cápsulas")).toBe(formaCanonica(CAPS));
+    expect(formaCanonica("Cáps./Comp. de Liberación Controlada")).not.toBe(
+      formaCanonica(CAPS),
+    );
+    expect(unidadesDe("15 comprimidos")).toBe(15);
+    expect(unidadesDe("20 cápsulas")).toBe(20);
   });
 });
 

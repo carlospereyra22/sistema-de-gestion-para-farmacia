@@ -48,6 +48,7 @@ export function InventoryStockTable({
   onReturn,
   onSplit,
   canSplit,
+  onReceiveProduct,
   footer,
 }: {
   rows: InventoryRow[];
@@ -62,6 +63,11 @@ export function InventoryStockTable({
   /** Abrir cajas (SISTEMA-103): sólo productos vinculados con stock vendible. */
   onSplit?: (lot: StockLot) => void;
   canSplit?: (lot: StockLot) => boolean;
+  /**
+   * Clic en un producto sin lotes (por ejemplo, uno recién cargado): lo deja
+   * elegido en Recibir mercadería.
+   */
+  onReceiveProduct?: (productId: string) => void;
   footer?: ReactNode;
 }) {
   // Al buscar por lote el detalle arranca abierto: estar en toggled significa
@@ -94,7 +100,13 @@ export function InventoryStockTable({
         return (
           <Fragment key={row.productId}>
             <DataTableRow
-              onToggle={canExpand ? () => toggle(row.productId) : undefined}
+              onToggle={
+                canExpand
+                  ? () => toggle(row.productId)
+                  : onReceiveProduct
+                    ? () => onReceiveProduct(row.productId)
+                    : undefined
+              }
             >
               <DataTableCell>
                 <span className="flex min-w-0 items-start gap-2">

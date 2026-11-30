@@ -11,6 +11,11 @@ export type ItemBase = {
   pharmaceuticalForm: string;
   priceMinor: bigint;
   codigos: string[];
+  // Producto de la farmacia que no está en el padrón (cargado a mano, sin
+  // código de la base): se ofrece igual, con su precio y stock (SISTEMA-128).
+  producto?: ProductoPropio;
+  // Misma droga con otra sal (diclofenac sódico y potásico): nunca equivalente.
+  soloRelacionado?: boolean;
 };
 
 export type ProductoPropio = {
@@ -120,9 +125,10 @@ export function dosisDe(nombre: string, presentacion: string): Dosis {
     dosisEscrita(normalizado(presentacion)) ??
     dosisEscrita(normalizado(nombre));
   if (escrita) return escrita;
-  // Número sin unidad al principio de la presentación: "500 comp.x 10".
+  // Número sin unidad al principio de la presentación: "500 comp.x 10". No la
+  // cantidad escrita a mano con la palabra entera: "15 comprimidos" (SISTEMA-128).
   const inicial =
-    /^(\d+(?:[.,]\d+)?(?:\/\d+(?:[.,]\d+)?)*)\s*(?!ml|l\b|cc|x)(?=[a-z])/.exec(
+    /^(\d+(?:[.,]\d+)?(?:\/\d+(?:[.,]\d+)?)*)\s*(?!ml|l\b|cc|x|comprimid|capsul|tablet|gragea|sobre|ampolla|ovulo|supositori|parche|unidad)(?=[a-z])/.exec(
       normalizado(presentacion).trim(),
     );
   if (inicial?.[1]) return dosis(inicial[1].split("/").map(numero), "");
@@ -299,7 +305,7 @@ export function formaDePresentacion(presentacion: string): string {
   const texto = normalizado(presentacion);
   const reglas: [RegExp, string][] = [
     [
-      /lib\.?\s*(prol|contr|mod|ret)|retard|\bxr\b|\bap\b/,
+      /lib\.?\s*(prol|contr|mod|ret)|liberacion\s*(prol|contr|mod)|retard|\bxr\b|\bap\b/,
       "Cáps./Comp. de Liberación Controlada",
     ],
     [/\bov\.|ovulo|vag/, "Ovulos/Comprimidos vaginales"],
@@ -323,8 +329,16 @@ export function formaDePresentacion(presentacion: string): string {
   return reglas.find(([regla]) => regla.test(texto))?.[1] ?? "";
 }
 
+// Forma llevada a la categoría del padrón (SISTEMA-128): "Comprimido" cargado
+// a mano y "Comprimidos/Pastillas/Tabletas/Grageas" del padrón son la misma.
+// Lo que no se reconoce se compara como está escrito.
+export function formaCanonica(forma: string): string {
+  const texto = forma.trim();
+  return normalizado(formaDePresentacion(texto) || texto);
+}
+
 function formaDe(item: Pick<ItemBase, "pharmaceuticalForm" | "presentation">) {
-  return normalizado(
+  return formaCanonica(
     item.pharmaceuticalForm.trim() || formaDePresentacion(item.presentation),
   );
 }
@@ -346,7 +360,7 @@ export function unidadesDe(presentacion: string): number | null {
   // Los volúmenes de cada unidad no cuentan ("a.x 25 x 2 ml" → 25
   // ampollas); si solo hay volumen ("jbe.x 120 ml"), no se cuenta.
   const cantidades = partes.filter(([, , volumen]) => !volumen);
-  if (!cantidades.length) return null;
+  if (!cantidades.length) return unidadesEscritas(texto);
   let total = 1;
   for (const [, numero] of cantidades) {
     const valor = Number((numero ?? "").replace(",", "."));
@@ -354,6 +368,16 @@ export function unidadesDe(presentacion: string): number | null {
     total *= valor;
   }
   return total > 0 && total < 10_000 ? total : null;
+}
+
+// Presentación cargada a mano (SISTEMA-128): "15 comprimidos", "20 cápsulas".
+function unidadesEscritas(texto: string): number | null {
+  const coincidencia =
+    /^\s*(\d+)\s*(?:comp|c[aá]ps|tab|grag|sob|amp|[oó]vulo|supos|parch|unid)/.exec(
+      texto,
+    );
+  const valor = Number(coincidencia?.[1]);
+  return Number.isInteger(valor) && valor > 0 && valor < 10_000 ? valor : null;
 }
 
 function alternativa(
@@ -432,7 +456,7 @@ export function separarAlternativas(
 ): { equivalentes: Alternativa[]; mismaDroga: Alternativa[] } {
   const equivalentes: Alternativa[] = [];
   const mismaDroga: Alternativa[] = [];
-  const forma = normalizado(base.forma.trim());
+  const forma = formaCanonica(base.forma);
   const vistos = new Set<string>();
   const codigosVistos = new Set<string>();
   for (const item of items) {
@@ -451,9 +475,9 @@ export function separarAlternativas(
       continue;
     vistos.add(clave);
     for (const codigo of item.codigos) codigosVistos.add(codigo);
-    const producto = item.codigos
-      .map((codigo) => productoPorCodigo.get(codigo))
-      .find(Boolean);
+    const producto =
+      item.producto ??
+      item.codigos.map((codigo) => productoPorCodigo.get(codigo)).find(Boolean);
     const mismaForma = !!forma && formaDe(item) === forma;
     // Equivalente sólo con la concentración conocida y la misma en los dos
     // (SISTEMA-123): sin el dato no se da por igual ni se deja para confirmar.
@@ -482,7 +506,8 @@ export function separarAlternativas(
       modoDeTomar(base.nombre ?? "", base.presentacion ?? "") ===
         modoDeTomar(item.name, item.presentation) &&
       mismasVariantes &&
-      !base.composicionAbierta
+      !base.composicionAbierta &&
+      !item.soloRelacionado
     )
       equivalentes.push(alternativa(item, producto, null));
     else mismaDroga.push(alternativa(item, producto, null));
