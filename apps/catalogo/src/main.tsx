@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import CatalogoPublico from "./catalogo";
+// La misma letra que la gestión (SISTEMA-127, como en la droguería).
+import "@fontsource-variable/inter";
 import "./index.css";
 
 createRoot(document.getElementById("root")!).render(

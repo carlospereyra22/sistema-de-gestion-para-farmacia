@@ -17,6 +17,7 @@ export type AltaDeProducto = {
   generateInternalBarcode?: boolean;
   brand?: string;
   isMedication?: boolean;
+  isGeneric?: boolean;
   priceDivisor?: number | null;
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
@@ -50,6 +51,7 @@ export type EdicionDeProducto = {
   generateInternalBarcode?: boolean;
   brand?: string | null;
   isMedication?: boolean;
+  isGeneric?: boolean;
   priceDivisor?: number | null;
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
@@ -225,6 +227,7 @@ export function camposCambiadosDelProducto(
     name: antes.name,
     brand: antes.brand ?? null,
     isMedication: antes.isMedication ?? false,
+    isGeneric: antes.isGeneric ?? false,
     activeIngredient: antes.activeIngredient,
     pharmaceuticalForm: antes.pharmaceuticalForm,
     concentration: antes.concentration,
@@ -531,6 +534,7 @@ export function productosConPendientes(
           name: c.name.trim(),
           brand: texto(c.brand),
           isMedication: c.isMedication ?? false,
+          isGeneric: (c.isMedication ?? false) && c.isGeneric === true,
           active: true,
           branchStatus: "ACTIVE",
           priceDivisor: c.priceDivisor ?? null,
@@ -599,6 +603,8 @@ export function productosConPendientes(
           if (c[campo] !== undefined) p[campo] = texto(c[campo]);
         if (c.name !== undefined) p.name = c.name.trim();
         if (c.isMedication !== undefined) p.isMedication = c.isMedication;
+        if (c.isGeneric !== undefined) p.isGeneric = c.isGeneric;
+        if (p.isMedication === false) p.isGeneric = false;
         if (c.saleUnit !== undefined) p.saleUnit = c.saleUnit;
         if (c.prescriptionRequired !== undefined)
           p.prescriptionRequired = c.prescriptionRequired;

@@ -1,4 +1,5 @@
 import {
+  ordenAlternativas,
   compararDosis,
   dosisDe,
   dosisPorNombre,
@@ -394,5 +395,47 @@ describe("equivalentes de un medicamento", () => {
       stock: 5,
     });
     expect(equivalentes[0]?.precioPorUnidadMinor).toBe("120");
+  });
+});
+
+describe("orden por tamaño del envase (SISTEMA-127)", () => {
+  const fila = (id: string, unidades: number | null, porUnidad: string) => ({
+    itemId: id,
+    nombre: id,
+    presentacion: "",
+    laboratorio: "",
+    forma: "Cápsulas",
+    concentracion: "400 mg",
+    dosisConfirmada: true,
+    aviso: null,
+    unidades,
+    precioMinor: "100000",
+    precioPorUnidadMinor: unidades ? porUnidad : null,
+    producto: null,
+  });
+  it("buscando x 10, primero las x 10 y después las más parecidas, aunque la x 60 sea más barata", () => {
+    const filas = [
+      fila("x60", 60, "35488"),
+      fila("x20", 20, "42200"),
+      fila("x10b", 10, "44300"),
+      fila("sin", null, "0"),
+      fila("x10a", 10, "40000"),
+      fila("x12", 12, "40225"),
+    ];
+    expect(filas.sort(ordenAlternativas(10)).map((f) => f.itemId)).toEqual([
+      "x10a",
+      "x10b",
+      "x12",
+      "x20",
+      "x60",
+      "sin",
+    ]);
+  });
+  it("sin unidades del elegido ordena sólo por precio por unidad", () => {
+    const filas = [fila("caro", 10, "50000"), fila("barato", 60, "30000")];
+    expect(filas.sort(ordenAlternativas(null)).map((f) => f.itemId)).toEqual([
+      "barato",
+      "caro",
+    ]);
   });
 });

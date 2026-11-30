@@ -18,6 +18,7 @@ import {
   type Destino,
 } from "./catalogo-banners";
 import { CatalogoOnlineService } from "./catalogo-online.service";
+import { exigirGrupos, gruposElegidos } from "../parties/grupos-clientes";
 import { productosVisibles } from "./catalogo-publico.service";
 
 export type BannerNuevo = {
@@ -27,6 +28,8 @@ export type BannerNuevo = {
   linkValue?: string | null;
   /** Uno o varios ids del destino (SISTEMA-125). */
   linkValues?: string[] | null;
+  /** Grupos de clientes que lo ven (SISTEMA-127); vacío o sin el campo, todos. */
+  customerGroupIds?: string[];
 };
 
 export type CambioBanner = {
@@ -34,6 +37,8 @@ export type CambioBanner = {
   linkType?: string | null;
   linkValue?: string | null;
   linkValues?: string[] | null;
+  /** Grupos de clientes (SISTEMA-127). Sin el campo, no cambian. */
+  customerGroupIds?: string[];
   /** Sólo si se reemplaza la imagen. */
   image?: string;
   /** Para no pisar un cambio de otra persona. */
@@ -47,6 +52,7 @@ const sinImagen = {
   linkType: true,
   linkValue: true,
   linkValues: true,
+  customerGroupIds: true,
   updatedAt: true,
 } as const;
 
@@ -87,9 +93,11 @@ export class CatalogoBannersService {
       datos.linkValue,
       datos.linkValues,
     );
+    const grupos = gruposElegidos(datos.customerGroupIds);
     return this.prisma.$transaction(async (tx) => {
       await this.bloquear(tx, organizationId);
       await this.validarDestino(tx, organizationId, destino);
+      await exigirGrupos(tx, organizationId, grupos);
       const actuales = await tx.catalogBanner.count({
         where: { organizationId },
       });
@@ -110,6 +118,7 @@ export class CatalogoBannersService {
           linkType: destino?.tipo ?? null,
           linkValue: destino?.valor ?? null,
           linkValues: destino?.valores ?? [],
+          customerGroupIds: grupos,
         },
         select: sinImagen,
       });
@@ -144,6 +153,11 @@ export class CatalogoBannersService {
           "Alguien cambió este banner. Actualizá y volvé a intentarlo.",
         );
       await this.validarDestino(tx, organizationId, destino);
+      const grupos =
+        datos.customerGroupIds !== undefined
+          ? gruposElegidos(datos.customerGroupIds)
+          : undefined;
+      if (grupos) await exigirGrupos(tx, organizationId, grupos);
       const banner = await tx.catalogBanner.update({
         where: { id: bannerId },
         data: {
@@ -151,6 +165,7 @@ export class CatalogoBannersService {
           linkType: destino?.tipo ?? null,
           linkValue: destino?.valor ?? null,
           linkValues: destino?.valores ?? [],
+          ...(grupos ? { customerGroupIds: grupos } : {}),
           ...(contenido ? { content: new Uint8Array(contenido) } : {}),
         },
         select: sinImagen,
@@ -272,10 +287,11 @@ export class CatalogoBannersService {
       return;
     }
     if (destino.tipo === "PRODUCT") {
-      // Sólo productos que se publican: activos, vendibles y sin receta.
+      // Sólo productos que se publican: activos y vendibles en la sucursal
+      // (desde SISTEMA-127, también los de venta bajo receta).
       const ajustes = await tx.catalogSettings.findUnique({
         where: { organizationId },
-        select: { branchId: true },
+        select: { branchId: true, showPrescription: true },
       });
       const existen = ajustes
         ? await tx.product.count({
@@ -283,6 +299,7 @@ export class CatalogoBannersService {
               ...productosVisibles({
                 organizationId,
                 branchId: ajustes.branchId,
+                showPrescription: ajustes.showPrescription,
               }),
               id: { in: ids },
             },
@@ -291,8 +308,8 @@ export class CatalogoBannersService {
       if (existen !== ids.length)
         throw new BadRequestException(
           uno
-            ? "Ese producto no se muestra en el catálogo (está de baja o es de venta bajo receta)."
-            : "Alguno de los productos no se muestra en el catálogo (está de baja o es de venta bajo receta).",
+            ? "Ese producto no se muestra en el catálogo (está de baja o es bajo receta y no se publican)."
+            : "Alguno de los productos no se muestra en el catálogo (está de baja o es bajo receta y no se publican).",
         );
       return;
     }
@@ -346,6 +363,7 @@ export class CatalogoBannersService {
       linkType: banner.linkType,
       linkValue: banner.linkValue,
       linkValues: idsDelBanner(banner),
+      customerGroupIds: banner.customerGroupIds,
       version: versionBanner(banner.updatedAt),
       updatedAt: banner.updatedAt.toISOString(),
     };

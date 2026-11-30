@@ -388,15 +388,29 @@ function alternativa(
 
 export const AVISO_DOSIS = "Dosis no informada: confirmá la concentración.";
 
-// Como Previta: primero las de dosis confirmada y, dentro, por precio por
-// unidad (o del envase si no se puede contar).
-function orden(a: Alternativa, b: Alternativa): number {
-  const confirmada = Number(b.dosisConfirmada) - Number(a.dosisConfirmada);
-  if (confirmada) return confirmada;
-  const precio = (x: Alternativa) =>
-    BigInt(x.precioPorUnidadMinor ?? x.producto?.precioMinor ?? x.precioMinor);
-  const diferencia = precio(a) - precio(b);
-  return diferencia < 0n ? -1 : diferencia > 0n ? 1 : 0;
+// Primero las de dosis confirmada. Después, el envase más parecido al elegido
+// (SISTEMA-127): si se busca una caja x 10, antes las x 10 que una x 60
+// aunque esa salga más barata por unidad; las que no se cuentan, al final.
+// Dentro de cada tamaño, por precio por unidad (o del envase).
+export function ordenAlternativas(unidadesBase: number | null) {
+  const distancia = (x: Alternativa) =>
+    !unidadesBase
+      ? 0
+      : x.unidades
+        ? Math.abs(Math.log(x.unidades / unidadesBase))
+        : Number.POSITIVE_INFINITY;
+  return (a: Alternativa, b: Alternativa): number => {
+    const confirmada = Number(b.dosisConfirmada) - Number(a.dosisConfirmada);
+    if (confirmada) return confirmada;
+    const tamano = distancia(a) - distancia(b);
+    if (tamano && !Number.isNaN(tamano)) return tamano < 0 ? -1 : 1;
+    const precio = (x: Alternativa) =>
+      BigInt(
+        x.precioPorUnidadMinor ?? x.producto?.precioMinor ?? x.precioMinor,
+      );
+    const diferencia = precio(a) - precio(b);
+    return diferencia < 0n ? -1 : diferencia > 0n ? 1 : 0;
+  };
 }
 
 // Equivalentes: misma forma y misma dosis. Si a uno le falta la dosis
@@ -473,6 +487,7 @@ export function separarAlternativas(
       equivalentes.push(alternativa(item, producto, null));
     else mismaDroga.push(alternativa(item, producto, null));
   }
+  const orden = ordenAlternativas(unidadesDe(base.presentacion ?? ""));
   return {
     equivalentes: equivalentes.sort(orden),
     mismaDroga: mismaDroga.sort(orden),

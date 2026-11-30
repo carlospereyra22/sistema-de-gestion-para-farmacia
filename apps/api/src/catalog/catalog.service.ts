@@ -48,6 +48,7 @@ const CATALOG_PRODUCT_FIELDS = {
   name: true,
   brand: true,
   isMedication: true,
+  isGeneric: true,
   categoryId: true,
   laboratoryId: true,
   activeIngredient: true,
@@ -804,6 +805,7 @@ export class CatalogService {
       generateInternalBarcode?: boolean;
       brand?: string | null;
       isMedication?: boolean;
+      isGeneric?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -920,6 +922,7 @@ export class CatalogService {
       generateInternalBarcode?: boolean;
       brand?: string | null;
       isMedication?: boolean;
+      isGeneric?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -988,6 +991,7 @@ export class CatalogService {
       generateInternalBarcode?: boolean;
       brand?: string | null;
       isMedication?: boolean;
+      isGeneric?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -1074,6 +1078,10 @@ export class CatalogService {
       where: { id: productId },
       data: {
         isMedication,
+        // Sólo un medicamento es genérico: al dejar de serlo se apaga.
+        isGeneric: isMedication
+          ? (input.isGeneric ?? beforeProduct.isGeneric)
+          : false,
         ...(input.brand !== undefined
           ? { brand: input.brand?.trim().replace(/\s+/g, " ") || null }
           : {}),
@@ -1196,7 +1204,11 @@ export class CatalogService {
         });
       }
     }
-    if (input.isMedication !== undefined || input.brand !== undefined)
+    if (
+      input.isMedication !== undefined ||
+      input.isGeneric !== undefined ||
+      input.brand !== undefined
+    )
       await tx.auditLog.create({
         data: {
           actorId,
@@ -1206,11 +1218,13 @@ export class CatalogService {
           action: "PRODUCT_CLASSIFICATION_UPDATED",
           before: {
             isMedication: beforeProduct.isMedication,
+            isGeneric: beforeProduct.isGeneric,
             brand: beforeProduct.brand,
             externalReferenceSource: beforeProduct.externalReferenceSource,
           },
           after: {
             isMedication: updatedProduct.isMedication,
+            isGeneric: updatedProduct.isGeneric,
             brand: updatedProduct.brand,
             externalReferenceSource: updatedProduct.externalReferenceSource,
           },
@@ -1801,6 +1815,7 @@ export class CatalogService {
       generateInternalBarcode?: boolean;
       brand?: string;
       isMedication?: boolean;
+      isGeneric?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -1855,6 +1870,7 @@ export class CatalogService {
       generateInternalBarcode?: boolean;
       brand?: string;
       isMedication?: boolean;
+      isGeneric?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -1930,6 +1946,7 @@ export class CatalogService {
       generateInternalBarcode?: boolean;
       brand?: string;
       isMedication?: boolean;
+      isGeneric?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -1994,6 +2011,7 @@ export class CatalogService {
         // Sin conexión, el id es la clave de la PC (SISTEMA-79).
         ...(id ? { id } : {}),
         isMedication,
+        isGeneric: isMedication && input.isGeneric === true,
         brand: input.brand?.trim().replace(/\s+/g, " ") || null,
         priceDivisor: input.priceDivisor,
         priceMarkupBps: input.priceDivisor ? (input.priceMarkupBps ?? 0) : 0,

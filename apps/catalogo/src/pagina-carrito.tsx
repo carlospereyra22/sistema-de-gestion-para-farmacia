@@ -55,7 +55,16 @@ export function CatalogoPublicoCarrito({
   const [direccion, setDireccion] = useState("");
   const [notas, setNotas] = useState("");
   const [sinStock, setSinStock] = useState<Set<string>>(new Set());
+  // Venta bajo receta (SISTEMA-127): se piden y se avisa que lleve la receta.
+  const [conReceta, setConReceta] = useState<Set<string>>(new Set());
+  // Con algo bajo receta y sin envío para ellos, sólo retiro (SISTEMA-127).
+  const recetaSinEnvio =
+    portada.recetaConEnvio === false &&
+    carrito.some((r) => conReceta.has(r.productId));
   const [noDisponibles, setNoDisponibles] = useState<Set<string>>(new Set());
+  // Hasta cuánto se puede pedir de cada uno (SISTEMA-127; vacío si se deja pedir
+  // sin stock).
+  const [maximos, setMaximos] = useState<Map<string, number>>(new Map());
   const [enviando, setEnviando] = useState(false);
   const [vaciando, setVaciando] = useState(false);
   const [falla, setFalla] = useState("");
@@ -73,6 +82,14 @@ export function CatalogoPublicoCarrito({
           new Set(ids.split(",").filter((id) => !vigentes.has(id))),
         );
         setSinStock(new Set(items.filter((p) => !p.inStock).map((p) => p.id)));
+        setConReceta(new Set(items.filter((p) => p.receta).map((p) => p.id)));
+        setMaximos(
+          new Map(
+            items.flatMap((p) =>
+              p.disponible != null ? [[p.id, p.disponible] as const] : [],
+            ),
+          ),
+        );
         setCarrito(
           actualizarPrecios(
             carrito,
@@ -140,6 +157,12 @@ export function CatalogoPublicoCarrito({
       setFalla("Elegí si retirás en la farmacia o preferís envío.");
       return;
     }
+    if (entrega === "DELIVERY" && recetaSinEnvio) {
+      setFalla(
+        "Los medicamentos bajo receta se retiran en la farmacia. Elegí retiro o sacalos del pedido.",
+      );
+      return;
+    }
     if (entrega === "DELIVERY" && !direccion.trim()) {
       setFalla("Escribí la dirección de entrega.");
       return;
@@ -181,11 +204,29 @@ export function CatalogoPublicoCarrito({
         ? "border-teal-600 bg-teal-50 ring-1 ring-teal-600"
         : "border-slate-200 bg-white hover:border-slate-300"
     }`;
-  const puedeConfirmar = Boolean(portada.user) && noDisponibles.size === 0;
-  // Pedido mínimo de la farmacia (SISTEMA-124): sin llegar, no se confirma
-  // (la API también lo rechaza).
-  // Puede valer sólo para el envío a domicilio (SISTEMA-125): con retiro no
-  // se pide y hasta elegir la entrega se informa sin frenar.
+  // Sin stock para la cantidad pedida, cuando la farmacia no deja pedir
+  // sin stock (SISTEMA-127). Lo dice el servidor al cotizar.
+  const faltaStock = new Set(cotizacion?.faltaStock ?? []);
+  const maximo = (productId: string) => maximos.get(productId);
+  const pasado = (productId: string, cantidad: number) => {
+    const tope = maximo(productId);
+    return tope !== undefined && cantidad > tope;
+  };
+  const noSePide = (productId: string) =>
+    pasado(
+      productId,
+      carrito.find((r) => r.productId === productId)?.quantity ?? 0,
+    ) ||
+    faltaStock.has(productId) ||
+    (portada.pedirSinStock === false && sinStock.has(productId));
+  const puedeConfirmar =
+    Boolean(portada.user) &&
+    noDisponibles.size === 0 &&
+    !carrito.some((r) => noSePide(r.productId));
+  // Pedido mínimo de la farmacia (SISTEMA-124): sin llegar, no se confirma (la
+  // API también lo rechaza). Puede valer sólo para el envío a domicilio
+  // (SISTEMA-125): con retiro no se pide y hasta elegir la entrega se informa sin
+  // frenar.
   const soloEnvio = portada.minimumOrderScope === "DELIVERY";
   const minimo = minimoParaEntrega(
     portada.minimumOrderMinor,
@@ -205,9 +246,25 @@ export function CatalogoPublicoCarrito({
       <p className="text-xs font-medium text-rose-700">
         Ya no está disponible: quitalo para seguir.
       </p>
+    ) : noSePide(r.productId) ? (
+      <p className="text-xs font-medium text-rose-700">
+        {sinStock.has(r.productId)
+          ? "Sin stock: quitalo para seguir."
+          : maximo(r.productId) !== undefined
+            ? `Sólo hay ${maximo(r.productId)} disponible${maximo(r.productId) === 1 ? "" : "s"}: bajá la cantidad para seguir.`
+            : "No hay stock para esa cantidad: bajala para seguir."}
+      </p>
     ) : sinStock.has(r.productId) ? (
       <p className="text-xs font-medium text-amber-700">
         Sin stock: la farmacia te confirma si lo consigue.
+      </p>
+    ) : r.quantity === maximo(r.productId) ? (
+      <p className="text-xs font-medium text-amber-700">
+        No hay más disponibles.
+      </p>
+    ) : conReceta.has(r.productId) ? (
+      <p className="text-xs font-medium text-sky-700">
+        Bajo receta: presentala al retirar o recibir el pedido.
       </p>
     ) : null;
 
@@ -264,6 +321,7 @@ export function CatalogoPublicoCarrito({
                 const renglon = deRenglon(r.productId);
                 const conDescuento =
                   renglon !== undefined && renglon.discountMinor !== "0";
+                const tope = r.quantity >= (maximo(r.productId) ?? Infinity);
                 const importe = renglon
                   ? pesos(renglon.totalMinor)
                   : r.priceMinor !== null
@@ -369,6 +427,8 @@ export function CatalogoPublicoCarrito({
                         <button
                           type="button"
                           aria-label={`Agregar uno de ${r.name}`}
+                          title={tope ? "No hay más disponibles" : undefined}
+                          disabled={tope}
                           onClick={() =>
                             setCarrito(
                               cambiarCantidad(
@@ -378,7 +438,7 @@ export function CatalogoPublicoCarrito({
                               ),
                             )
                           }
-                          className="flex h-full w-9 items-center justify-center rounded-r-xl text-slate-700 hover:bg-slate-200 active:bg-slate-200"
+                          className="flex h-full w-9 items-center justify-center rounded-r-xl text-slate-700 hover:bg-slate-200 active:bg-slate-200 disabled:text-slate-300 disabled:hover:bg-transparent"
                         >
                           <Plus size={15} aria-hidden />
                         </button>
@@ -507,8 +567,9 @@ export function CatalogoPublicoCarrito({
                 <button
                   type="button"
                   aria-pressed={entrega === "DELIVERY"}
+                  disabled={recetaSinEnvio}
                   onClick={() => setEntrega("DELIVERY")}
-                  className={opcion(entrega === "DELIVERY")}
+                  className={`${opcion(entrega === "DELIVERY")} disabled:cursor-not-allowed disabled:opacity-50`}
                 >
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 ring-1 ring-slate-200">
                     <Truck size={19} aria-hidden />
@@ -518,7 +579,9 @@ export function CatalogoPublicoCarrito({
                       Envío a domicilio
                     </span>
                     <span className="block text-xs text-slate-500">
-                      Te lo llevan a tu dirección
+                      {recetaSinEnvio
+                        ? "Los medicamentos bajo receta se retiran en la farmacia"
+                        : "Te lo llevan a tu dirección"}
                     </span>
                   </span>
                 </button>

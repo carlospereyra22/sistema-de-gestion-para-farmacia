@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   BadgeCheck,
   CalendarClock,
+  CalendarDays,
+  Search,
+  X,
   ChevronRight,
   CircleCheck,
   FileText,
@@ -14,6 +23,17 @@ import {
 
 import type { ContextoCatalogo } from "./catalogo";
 import { useRefresco } from "./use-refresco";
+import { SelectorFiltro } from "./selector-filtro";
+import {
+  FILTRO_INICIAL,
+  PERIODOS,
+  filtrarMovimientos,
+  hayFiltros,
+  opcionesDeTipo,
+  type FiltroMovimientos,
+  type Periodo,
+  type TipoComprobante,
+} from "./lib/filtro-movimientos";
 import {
   getMiCuenta,
   type DocumentosDeComprobante,
@@ -527,7 +547,7 @@ function Pagos({ cuenta, slug }: { cuenta: MiCuenta; slug: string }) {
                 to={rutaDelRecibo(slug, pago.id)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
               >
-                <ReceiptText size={15} aria-hidden /> Ver recibo
+                <ReceiptText size={15} aria-hidden /> Ver pago
               </Link>
             </div>
           </div>
@@ -640,11 +660,42 @@ function Importe({ minor, tono }: { minor: string | null; tono?: string }) {
   );
 }
 
-/** El concepto, si no lo dice ya el comprobante ("Remito R 0001-…"). */
-const detalleDe = (m: MiCuenta["movimientos"][number]) =>
-  m.comprobante.startsWith(m.concepto) ? "" : m.concepto;
+/** El concepto, si no lo dice ya el comprobante ("Ticket 0001-…"). */
+const detalleDe = (
+  m: MiCuenta["movimientos"][number],
+  /** Lo que canceló un pago, para decir qué se pagó (SISTEMA-127). */
+  pagados?: readonly string[],
+) =>
+  m.tipo === "COBRO" && pagados?.length
+    ? `Pago de ${pagados.join(", ")}`
+    : m.comprobante.startsWith(m.concepto)
+      ? ""
+      : m.concepto;
+
+/** Hoy en la Argentina, como AAAA-MM-DD. */
+const hoyEnArgentina = () =>
+  new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 function Movimientos({ cuenta, slug }: { cuenta: MiCuenta; slug: string }) {
+  const [filtro, setFiltro] = useState<FiltroMovimientos>(FILTRO_INICIAL);
+  // Qué canceló cada pago: "Pago de Factura A 00001-…" en vez de sólo "Pago".
+  const pagadoPor = useMemo(
+    () =>
+      new Map(
+        cuenta.pagos.map((p) => [p.id, p.aplicadoA.map((a) => a.comprobante)]),
+      ),
+    [cuenta.pagos],
+  );
+  const detalle = (m: MiCuenta["movimientos"][number]) =>
+    detalleDe(m, m.reciboId ? pagadoPor.get(m.reciboId) : undefined);
+  const tipos = useMemo(
+    () => opcionesDeTipo(cuenta.movimientos),
+    [cuenta.movimientos],
+  );
+  const movimientos = useMemo(
+    () => filtrarMovimientos(cuenta.movimientos, filtro, hoyEnArgentina()),
+    [cuenta.movimientos, filtro],
+  );
   if (!cuenta.movimientos.length)
     return (
       <Vacio
@@ -654,109 +705,176 @@ function Movimientos({ cuenta, slug }: { cuenta: MiCuenta; slug: string }) {
       />
     );
   const recortado = cuenta.movimientosTotales > cuenta.movimientos.length;
+  const filtrando = hayFiltros(filtro);
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      {/* Computadora: tabla con debe, haber y saldo. */}
-      <table className="hidden w-full text-sm md:table">
-        <thead className="bg-slate-50 text-left text-xs font-medium text-slate-500">
-          <tr>
-            <th className="px-5 py-3 font-medium">Fecha</th>
-            <th className="px-3 py-3 font-medium">Comprobante</th>
-            <th className="px-3 py-3 text-right font-medium">Debe</th>
-            <th className="px-3 py-3 text-right font-medium">Haber</th>
-            <th className="px-5 py-3 text-right font-medium">Saldo</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {cuenta.movimientos.map((m) => (
-            <tr key={m.id} className="hover:bg-slate-50/60">
-              <td className="whitespace-nowrap px-5 py-3 text-slate-600">
-                {fechaDelMovimiento(m.fecha)}
-              </td>
-              <td className="px-3 py-3">
-                <EnlaceDocumento
-                  slug={slug}
-                  documentos={m.documentos}
-                  reciboId={m.reciboId}
-                  className="whitespace-nowrap font-medium"
-                >
-                  {m.comprobante}
-                </EnlaceDocumento>
-                <p className="text-xs text-slate-500">
-                  {detalleDe(m)}
-                  {detalleDe(m) && m.factura ? " · " : null}
-                  {m.factura && m.documentos?.factura ? (
-                    <Link
-                      to={rutaDelDocumento(
-                        slug,
-                        m.documentos.saleId,
-                        "factura",
-                      )}
-                      className="hover:text-teal-700 hover:underline"
-                    >
-                      {m.factura}
-                    </Link>
-                  ) : (
-                    m.factura
-                  )}
-                </p>
-              </td>
-              <td className="whitespace-nowrap px-3 py-3 text-right">
-                <Importe minor={m.debeMinor} />
-              </td>
-              <td className="whitespace-nowrap px-3 py-3 text-right">
-                <Importe minor={m.haberMinor} tono="text-emerald-700" />
-              </td>
-              <td className="whitespace-nowrap px-5 py-3 text-right font-semibold">
-                <Importe minor={m.saldoMinor} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {/* Celular: una fila por movimiento. */}
-      <ul className="divide-y divide-slate-100 md:hidden">
-        {cuenta.movimientos.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <EnlaceDocumento
-                slug={slug}
-                documentos={m.documentos}
-                reciboId={m.reciboId}
-                className="block truncate text-sm font-medium"
-              >
-                {m.comprobante}
-              </EnlaceDocumento>
-              <p className="text-xs text-slate-500">
-                {[fechaDelMovimiento(m.fecha), detalleDe(m)]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-            <div className="text-right">
-              <p
-                className={`text-sm font-semibold tabular-nums ${
-                  m.haberMinor ? "text-emerald-700" : ""
-                }`}
-              >
-                {m.haberMinor
-                  ? `− ${pesos(m.haberMinor)}`
-                  : pesos(m.debeMinor ?? "0")}
-              </p>
-              <p className="text-xs tabular-nums text-slate-500">
-                Saldo {pesos(m.saldoMinor)}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {recortado ? (
-        <p className="border-t border-slate-100 px-4 py-3 text-center text-xs text-slate-500">
-          Se muestran los últimos {cuenta.movimientos.length} movimientos de{" "}
-          {cuenta.movimientosTotales}.
-        </p>
+    <div className="flex flex-col gap-3">
+      {/* Filtros (SISTEMA-127, de DRO-32 de la droguería): tipo de
+          comprobante, período y número. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative min-w-0 flex-1 basis-56">
+          <span className="sr-only">Buscar por número</span>
+          <Search
+            size={17}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-teal-700"
+            aria-hidden
+          />
+          <input
+            value={filtro.buscar}
+            onChange={(e) =>
+              setFiltro((f) => ({ ...f, buscar: e.target.value }))
+            }
+            placeholder="Buscar por número (Ticket 0001-…, Factura C…)"
+            className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+          />
+        </label>
+        <SelectorFiltro
+          etiqueta="Comprobante"
+          icono={<FileText size={17} aria-hidden />}
+          value={filtro.tipo}
+          className="min-w-0 flex-1 basis-44 sm:max-w-64"
+          options={[{ value: "", label: "Todos" }, ...tipos]}
+          onChange={(tipo) =>
+            setFiltro((f) => ({ ...f, tipo: tipo as TipoComprobante | "" }))
+          }
+        />
+        <SelectorFiltro
+          etiqueta="Período"
+          icono={<CalendarDays size={17} aria-hidden />}
+          value={filtro.periodo}
+          className="min-w-0 flex-1 basis-44 sm:max-w-56"
+          options={PERIODOS}
+          onChange={(periodo) =>
+            setFiltro((f) => ({ ...f, periodo: periodo as Periodo }))
+          }
+        />
+      </div>
+      {filtrando ? (
+        <div className="flex items-center justify-between gap-3 px-1 text-sm text-slate-600">
+          <span>
+            {movimientos.length}{" "}
+            {movimientos.length === 1 ? "movimiento" : "movimientos"} de{" "}
+            {cuenta.movimientos.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => setFiltro(FILTRO_INICIAL)}
+            className="inline-flex items-center gap-1 font-medium text-teal-700 hover:underline"
+          >
+            <X size={15} aria-hidden /> Limpiar filtros
+          </button>
+        </div>
       ) : null}
-    </section>
+      {!movimientos.length ? (
+        <Vacio
+          icono={<Search size={26} aria-hidden />}
+          titulo="No hay movimientos con estos filtros"
+          texto="Probá con otro tipo de comprobante o con un período más largo."
+        />
+      ) : (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          {/* Computadora: tabla con debe, haber y saldo. */}
+          <table className="hidden w-full text-sm md:table">
+            <thead className="bg-slate-50 text-left text-xs font-medium text-slate-500">
+              <tr>
+                <th className="px-5 py-3 font-medium">Fecha</th>
+                <th className="px-3 py-3 font-medium">Comprobante</th>
+                <th className="px-3 py-3 text-right font-medium">Debe</th>
+                <th className="px-3 py-3 text-right font-medium">Haber</th>
+                <th className="px-5 py-3 text-right font-medium">Saldo</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {movimientos.map((m) => (
+                <tr key={m.id} className="hover:bg-slate-50/60">
+                  <td className="whitespace-nowrap px-5 py-3 text-slate-600">
+                    {fechaDelMovimiento(m.fecha)}
+                  </td>
+                  <td className="px-3 py-3">
+                    <EnlaceDocumento
+                      slug={slug}
+                      documentos={m.documentos}
+                      reciboId={m.reciboId}
+                      className="whitespace-nowrap font-medium"
+                    >
+                      {m.comprobante}
+                    </EnlaceDocumento>
+                    <p className="text-xs text-slate-500">
+                      {detalle(m)}
+                      {detalle(m) && m.factura ? " · " : null}
+                      {m.factura && m.documentos?.factura ? (
+                        <Link
+                          to={rutaDelDocumento(
+                            slug,
+                            m.documentos.saleId,
+                            "factura",
+                          )}
+                          className="hover:text-teal-700 hover:underline"
+                        >
+                          {m.factura}
+                        </Link>
+                      ) : (
+                        m.factura
+                      )}
+                    </p>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right">
+                    <Importe minor={m.debeMinor} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right">
+                    <Importe minor={m.haberMinor} tono="text-emerald-700" />
+                  </td>
+                  <td className="whitespace-nowrap px-5 py-3 text-right font-semibold">
+                    <Importe minor={m.saldoMinor} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* Celular: una fila por movimiento. */}
+          <ul className="divide-y divide-slate-100 md:hidden">
+            {movimientos.map((m) => (
+              <li key={m.id} className="flex items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <EnlaceDocumento
+                    slug={slug}
+                    documentos={m.documentos}
+                    reciboId={m.reciboId}
+                    className="block truncate text-sm font-medium"
+                  >
+                    {m.comprobante}
+                  </EnlaceDocumento>
+                  <p className="text-xs text-slate-500">
+                    {[fechaDelMovimiento(m.fecha), detalle(m)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p
+                    className={`text-sm font-semibold tabular-nums ${
+                      m.haberMinor ? "text-emerald-700" : ""
+                    }`}
+                  >
+                    {m.haberMinor
+                      ? `− ${pesos(m.haberMinor)}`
+                      : pesos(m.debeMinor ?? "0")}
+                  </p>
+                  <p className="text-xs tabular-nums text-slate-500">
+                    Saldo {pesos(m.saldoMinor)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {recortado ? (
+            <p className="border-t border-slate-100 px-4 py-3 text-center text-xs text-slate-500">
+              Se muestran los últimos {cuenta.movimientos.length} movimientos de{" "}
+              {cuenta.movimientosTotales}.
+            </p>
+          ) : null}
+        </section>
+      )}
+    </div>
   );
 }

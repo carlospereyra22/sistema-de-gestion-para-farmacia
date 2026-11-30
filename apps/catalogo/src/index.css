@@ -4,7 +4,7 @@
    paleta de Tailwind (teal y slate) igual que la gestión. Pensado primero para
    el celular. */
 @theme {
-  --font-sans: "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
   /* Los de la barra de desplazamiento de la gestión (apps/web/src/tema.css). */
   --color-marca-971: #f1f7f6;
   --color-marca-754: #94b8b2;

@@ -14,4 +14,9 @@ describe("index.html del catálogo", () => {
   it("no tiene letras con la codificación rota", () => {
     expect(html).not.toMatch(/Ã[\u0080-¿]/);
   });
+
+  it("pone enseguida el último ícono visto del catálogo, sin el genérico (SISTEMA-127)", () => {
+    expect(html).toContain("catalogo-icono:");
+    expect(html).not.toContain("/icons/app-192.png");
+  });
 });

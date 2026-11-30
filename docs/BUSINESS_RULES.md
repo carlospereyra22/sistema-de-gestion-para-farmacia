@@ -274,7 +274,7 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
 
 ## Catálogo online (15/11/2026, SISTEMA-107)
 
-- La farmacia publica sus productos en `/catalogo/<dirección>`. Se muestran los activos, no archivados en la sucursal del catálogo, con precio y **sin receta**: un medicamento bajo receta nunca aparece ni se puede pedir.
+- La farmacia publica sus productos en `/catalogo/<dirección>`. Se muestran los activos, no archivados en la sucursal del catálogo, y con precio. Desde el 30/11/2026 (SISTEMA-127, decisión del usuario) también los de venta bajo receta, si la farmacia prende "Publicar medicamentos bajo receta" (apagado por defecto): se ven con la marca "Bajo receta", se piden y la receta se presenta al entregar. Si además apaga "Envío a domicilio de medicamentos bajo receta", un pedido con alguno sólo se retira en la farmacia (lo valida la API).
 - Un switch decide si se muestran los productos sin stock en esa sucursal; si se muestran, se pueden pedir y la farmacia confirma si los consigue. El cliente nunca ve cantidades ni costos.
 - Pide sólo un usuario del portal, que crea la farmacia y queda atado a un cliente activo; ve la lista de precios de ese cliente (o la del catálogo, con respaldo y Precio general, como en Ventas).
 - El precio y el total los calcula el servidor al recibir el pedido; si el cliente vio otro total, se le pide revisar el carrito.
@@ -312,3 +312,14 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
   pagos con recibo y sus facturas autorizadas. Nunca notas internas, motivos de
   ajustes, quién cargó ni la caja. No cambia cómo se cobra ni cómo se calcula la
   deuda.
+
+## Medicamento genérico (29/11/2026, SISTEMA-127)
+
+- Un producto es genérico sólo si es medicamento; al dejar de ser medicamento deja de ser genérico. Lo validan la API y la base (`CHECK`).
+- Los productos existentes quedan como no genéricos: la farmacia los marca a mano.
+- Ser genérico no cambia precios, stock ni ofertas; sirve para identificarlos y filtrarlos al vender.
+
+## Catálogo online: grupos y pedir sin stock (30/11/2026, SISTEMA-127)
+
+- "Se puede pedir sin stock" es una sola regla para el catálogo y la preventa. Apagada, nadie pide más de lo que hay en la sucursal del catálogo: lo valida la API al cotizar y al crear el pedido.
+- Un cliente está en un solo grupo de clientes. Un banner con grupos lo ven sólo los clientes de esos grupos; sin grupos, todos. Un grupo que usa un banner no se puede dar de baja.

@@ -70,6 +70,8 @@ export type PortadaCatalogo = {
   showPrices: boolean;
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
+  /** Los bajo receta se pueden enviar (SISTEMA-127); false: sólo retiro. */
+  recetaConEnvio?: boolean;
   address: string;
   phone: string;
   user: {
@@ -85,6 +87,8 @@ export type PortadaCatalogo = {
    * "Con stock" (SISTEMA-124).
    */
   showOutOfStock?: boolean;
+  /** Se puede pedir más de lo que hay (SISTEMA-127); sin el dato, sí. */
+  pedirSinStock?: boolean;
   /** Franjas de aviso arriba del catálogo, en cinta corrida (SISTEMA-124). */
   announcements?: string[];
   /** Espacio entre los avisos: COMPACT, NORMAL, WIDE o EXTRA. */
@@ -134,6 +138,20 @@ export type ProductoCatalogo = {
   imageVersion: string | null;
   priceMinor: string | null;
   inStock: boolean;
+  /** Unidades que hay, si no se puede pedir sin stock; null, sin tope (SISTEMA-127). */
+  disponible?: number | null;
+  /** Venta bajo receta (SISTEMA-127): se pide igual y se presenta al retirar. */
+  receta?: boolean;
+  /** Ficha del producto al ampliarlo (SISTEMA-127); sólo los datos cargados. */
+  ficha?: {
+    marca: string | null;
+    laboratorio: string | null;
+    categoria: string | null;
+    concentracion: string | null;
+    forma: string | null;
+    droga: string | null;
+    codigo: string | null;
+  };
   /** Ofertas del catálogo que tocan al producto (SISTEMA-107). */
   ofertas: OfertaDelProducto[];
 };
@@ -167,6 +185,8 @@ export type Cotizacion = {
     inStock: boolean;
   }[];
   noDisponibles: string[];
+  /** Pedidos de más cuando no se puede pedir sin stock (SISTEMA-127). */
+  faltaStock?: string[];
   sugerencias: {
     offerId: string;
     label: string;

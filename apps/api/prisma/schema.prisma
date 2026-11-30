@@ -253,6 +253,8 @@ model Product {
   catalogOrderItems CatalogOrderItem[]
   brand          String?         @db.VarChar(120)
   isMedication   Boolean         @default(false)
+  /// Medicamento genérico (SISTEMA-127). Sólo puede valer true si isMedication.
+  isGeneric      Boolean         @default(false)
   id             String          @id @default(uuid()) @db.Uuid
   organizationId String          @db.Uuid
   categoryId     String?         @db.Uuid
@@ -1181,8 +1183,25 @@ model Customer {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   priceList PriceList? @relation(fields: [priceListId], references: [id], onDelete: Restrict)
   accountMovements CustomerAccountMovement[]
+  /// Grupo de clientes (SISTEMA-127, de DRO-30 de la droguería): a quién se
+  /// dirige cada banner del catálogo. Vale para todos sus usuarios del portal.
+  groupId String? @db.Uuid
+  group CustomerGroup? @relation(fields: [groupId], references: [id], onDelete: Restrict)
   @@index([organizationId, name])
   @@index([priceListId])
+  @@index([groupId])
+}
+
+/// Grupo de clientes (SISTEMA-127): "Clientes del barrio", "Obras sociales".
+/// Un cliente está en un solo grupo. Dar de baja deja sus clientes sin grupo.
+model CustomerGroup {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String @db.VarChar(80)
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  customers Customer[]
+  @@unique([organizationId, name])
 }
 
 model CustomerAccountMovement {
@@ -1893,6 +1912,10 @@ model CatalogSettings {
   minimumOrderMinor BigInt?
   /// A qué pedidos aplica el mínimo (SISTEMA-125): ALL (todos) o DELIVERY (sólo envío a domicilio).
   minimumOrderScope String @default("ALL") @db.VarChar(10)
+  /// Publicar los medicamentos bajo receta (SISTEMA-127). Apagado, no aparecen.
+  showPrescription Boolean @default(false)
+  /// Los bajo receta se pueden enviar (SISTEMA-127). Apagado, sólo retiro.
+  prescriptionDelivery Boolean @default(false)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -1919,6 +1942,8 @@ model CatalogBanner {
   linkValue String? @db.VarChar(80)
   /// Ids de las ofertas, productos, laboratorios o categorías a los que lleva (SISTEMA-125): uno o varios.
   linkValues String[] @default([]) @db.Uuid
+  /// Grupos de clientes que lo ven (SISTEMA-127); vacío = todos.
+  customerGroupIds String[] @default([]) @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)

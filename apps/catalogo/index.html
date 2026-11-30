@@ -9,12 +9,24 @@
     <title>Catálogo</title>
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#0f766e" />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="192x192"
-      href="/icons/app-192.png"
-    />
+    <link rel="icon" />
+    <script>
+      // El ícono de la pestaña es el logo de cada catálogo (SISTEMA-125), pero
+      // llega con la portada. Para no mostrar antes otro ícono (SISTEMA-127, de
+      // DRO-33 de la droguería), se usa el último que vio este navegador para
+      // ese catálogo y, la primera vez, uno transparente hasta la portada.
+      (function () {
+        var enlace = document.querySelector('link[rel="icon"]');
+        var slug = location.pathname.split("/")[1] || "";
+        var guardado = null;
+        try {
+          guardado = localStorage.getItem("catalogo-icono:" + slug);
+        } catch (e) {}
+        enlace.href =
+          guardado ||
+          "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

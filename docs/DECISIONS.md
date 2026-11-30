@@ -601,3 +601,12 @@ Se reutiliza el formato térmico de ventas (80 mm) para imprimir luego de cobrar
 
 - **Íconos propios del menú lateral en 25 px (SISTEMA-111, 22/11/2026).** A 28 px
   se veían grandes; se achicaron a 25 px, con los de Administración también.
+
+## Pantallas sin titileos (30/11/2026, SISTEMA-127)
+
+- Al volver a la ventana (Alt+Tab, otra pestaña) la sesión se renueva sólo si el token tiene 10 minutos o más (`renovarAlVolver` en `lib/sesion-entre-pestanas.ts`). Un token nuevo hace que las pantallas vuelvan a pedir sus datos.
+- Al recargar con datos en pantalla no se muestra "Cargando…" ni se vacía la lista: se actualiza en silencio. "Cargando" sólo cuando todavía no hay nada que mostrar.
+- Una pantalla que se desmonta al salir recuerda lo último visto en memoria (por organización/sucursal) y lo muestra al volver mientras actualiza (Cuentas por pagar, Datos generales de Organización).
+- Lo que llega tarde reserva su lugar (franjas, botones que dependen de permisos): nada empuja la tabla.
+- Las animaciones de entrada de pantallas que quedan montadas y ocultas corren sólo la primera vez: el navegador las repite al volver a mostrarlas (Inicio).
+- Los diálogos que se abren desde un botón propio escuchan `onClose` y se vuelven a abrir si se recrean estando abiertos.

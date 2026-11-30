@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { selectListPlacement } from "./lib/select-list-placement";
 
@@ -10,6 +17,7 @@ export function ProductFilterSelect({
   onChange,
   compact = false,
   disabled = false,
+  flotante = false,
 }: {
   label: string;
   value: string;
@@ -18,6 +26,11 @@ export function ProductFilterSelect({
   onChange: (value: string) => void;
   compact?: boolean;
   disabled?: boolean;
+  /**
+   * La lista flota con posición fija (SISTEMA-127): dentro de una tabla con su
+   * propio desplazamiento, la lista normal quedaba cortada.
+   */
+  flotante?: boolean;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -25,6 +38,7 @@ export function ProductFilterSelect({
   const [open, setOpen] = useState(false);
   const [above, setAbove] = useState(false);
   const [maxHeight, setMaxHeight] = useState<number>();
+  const [fija, setFija] = useState<CSSProperties>();
   const [active, setActive] = useState(0);
   const search = useRef({ text: "", time: 0 });
   const selected = options.findIndex((option) => option.value === value);
@@ -33,6 +47,25 @@ export function ProductFilterSelect({
     const body = root.current
       ?.closest("[data-product-editor-body]")
       ?.getBoundingClientRect();
+    if (flotante && bounds) {
+      // Con el lugar que queda en la ventana, abajo o arriba del campo.
+      const abajo = window.innerHeight - bounds.bottom - 12;
+      const arriba = bounds.top - 12;
+      const haciaArriba = abajo < 160 && arriba > abajo;
+      setFija({
+        position: "fixed",
+        left: bounds.left,
+        width: bounds.width,
+        ...(haciaArriba
+          ? { bottom: window.innerHeight - bounds.top + 8 }
+          : { top: bounds.bottom + 8 }),
+      });
+      setMaxHeight(Math.max(120, Math.min(256, haciaArriba ? arriba : abajo)));
+      setAbove(haciaArriba);
+      setActive(Math.max(0, selected));
+      setOpen(true);
+      return;
+    }
     const placement =
       bounds && body
         ? selectListPlacement(
@@ -57,8 +90,18 @@ export function ProductFilterSelect({
         setOpen(false);
     };
     document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+    // Flotando, si se desplaza lo de atrás la lista quedaría descolgada.
+    const alDesplazar = (event: Event) => {
+      if (event.target instanceof Node && list.current?.contains(event.target))
+        return;
+      setOpen(false);
+    };
+    if (flotante) window.addEventListener("scroll", alDesplazar, true);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      window.removeEventListener("scroll", alDesplazar, true);
+    };
+  }, [open, flotante]);
   useEffect(() => {
     if (!open || !list.current) return;
     const item = list.current.children[active] as HTMLElement | undefined;
@@ -169,7 +212,8 @@ export function ProductFilterSelect({
       </button>
       {open && (
         <div
-          className={`absolute inset-x-0 z-50 min-w-0 rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_12px_32px_-8px_rgba(15,60,80,.25)] ${above ? "bottom-full mb-2" : "top-full mt-2"}`}
+          style={flotante ? fija : undefined}
+          className={`${flotante ? "" : `absolute inset-x-0 ${above ? "bottom-full mb-2" : "top-full mt-2"}`} z-50 min-w-0 rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_12px_32px_-8px_rgba(15,60,80,.25)]`}
         >
           <ul
             ref={list}

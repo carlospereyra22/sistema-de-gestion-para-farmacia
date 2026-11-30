@@ -13,6 +13,7 @@ import type { DetalleOfertaVenta } from "./lib/ofertas-carrito";
 import type { CatalogProduct } from "./lib/api";
 import { ProductThumbnail } from "./product-image";
 import { saleProductDetail } from "./lib/sale-catalog";
+import { fichaDeProducto } from "./lib/ficha-producto";
 import { SaleQuantityInput } from "./sale-quantity-input";
 
 const money = (minor: string | number) =>
@@ -222,10 +223,10 @@ export function SaleProductDetail({
               type="button"
               disabled={available <= 0}
               onClick={onAdd}
-              className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] border border-marca-619 bg-white px-3 text-sm font-semibold text-marca-535 hover:bg-teal-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
+              className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] bg-teal-700 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
               <Plus size={16} /> Agregar
-              <kbd className="rounded border border-current px-1 text-[10px] font-medium">
+              <kbd className="rounded border border-white/60 px-1 text-[10px] font-medium">
                 Enter
               </kbd>
             </button>
@@ -255,6 +256,7 @@ export function SaleProductDetail({
           name={product.name}
           version={product.image?.updatedAt}
           large
+          ficha={fichaDeProducto(product, { stock: available })}
         />
       </div>
       <div className="min-w-0 flex-1">
@@ -333,10 +335,10 @@ export function SaleProductDetail({
           type="button"
           disabled={available <= 0}
           onClick={onAdd}
-          className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] border border-marca-619 bg-white px-3 text-sm font-semibold text-marca-535 hover:bg-teal-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
+          className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] bg-teal-700 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           <Plus size={16} /> Agregar
-          <kbd className="rounded border border-current px-1 text-[10px] font-medium">
+          <kbd className="rounded border border-white/60 px-1 text-[10px] font-medium">
             Enter
           </kbd>
         </button>

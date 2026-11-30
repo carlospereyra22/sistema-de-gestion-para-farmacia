@@ -10,6 +10,7 @@ import {
   escucharOtrasPestanas,
   frenaPedido,
   pausarPedidos,
+  renovarAlVolver,
   reanudarPedidos,
   usuarioDelToken,
 } from "./sesion-entre-pestanas";
@@ -131,5 +132,16 @@ describe("pestaña pausada", () => {
     expect(JSON.parse(String(red.mock.calls[0]![1].body))).toMatchObject({
       usuarioEsperado: "cajero",
     });
+  });
+});
+
+describe("renovar al volver a la ventana", () => {
+  it("con un token reciente no se renueva (no recarga las pantallas)", () => {
+    expect(renovarAlVolver(0, 30_000)).toBe(false);
+    expect(renovarAlVolver(0, 9 * 60_000)).toBe(false);
+  });
+  it("con 10 minutos o más, o después de suspender la PC, se renueva", () => {
+    expect(renovarAlVolver(0, 10 * 60_000)).toBe(true);
+    expect(renovarAlVolver(0, 3 * 60 * 60_000)).toBe(true);
   });
 });

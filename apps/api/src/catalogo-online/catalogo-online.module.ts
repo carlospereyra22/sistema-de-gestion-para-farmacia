@@ -4,6 +4,7 @@ import { AccountsModule } from "../accounts/accounts.module";
 import { AuthModule } from "../auth/auth.module";
 import { LimiteDeLogin } from "../auth/limite-login";
 import { CatalogoBannersService } from "./catalogo-banners.service";
+import { CatalogoGruposService } from "./catalogo-grupos.service";
 import { CatalogoOnlineController } from "./catalogo-online.controller";
 import { CatalogoOnlineService } from "./catalogo-online.service";
 import { CatalogoPublicoController } from "./catalogo-publico.controller";
@@ -20,6 +21,7 @@ import { CatalogoPublicoService } from "./catalogo-publico.service";
     CatalogoOnlineService,
     CatalogoPublicoService,
     CatalogoBannersService,
+    CatalogoGruposService,
     LimiteDeLogin,
   ],
   // La pantalla Pedidos (SISTEMA-119) lee los pedidos con este servicio.

@@ -106,6 +106,8 @@ export function ProductInternalBarcode({
           event.preventDefault();
           if (!busy) setOpen(false);
         }}
+        // Si Chrome lo cierra igual (Esc repetido), el estado lo acompaña.
+        onClose={() => setOpen(false)}
         aria-labelledby="barcode-title"
         style={{ width: "min(560px, calc(100vw - 32px))" }}
         tabIndex={-1}

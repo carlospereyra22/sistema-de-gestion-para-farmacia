@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -64,6 +64,14 @@ function DueBadge({ status }: { status: string }) {
     </span>
   );
 }
+// Lo último visto, por organización y sucursal (SISTEMA-127): la pantalla se
+// desmonta al salir y, al volver, arrancaba vacía ("Consultando facturas…")
+// y titilaba. Ahora muestra esto al instante y lo actualiza por detrás.
+const ultimoVisto = new Map<
+  string,
+  { options?: PayableOptions; data?: InvoicePage }
+>();
+
 export function SupplierPayablesWorkspace({
   token,
   organizationId,
@@ -85,9 +93,22 @@ export function SupplierPayablesWorkspace({
 }) {
   const scope: PayableScope = { token, organizationId, branchId };
   const storageKey = `payable-invoice-draft:${userKey}:${organizationId}:${branchId}`;
-  const [options, setOptions] = useState<PayableOptions>(),
-    [data, setData] = useState<InvoicePage>(),
+  const claveVisto = `${organizationId}:${branchId}`;
+  const visto = ultimoVisto.get(claveVisto);
+  const [options, setOptions] = useState<PayableOptions | undefined>(
+      visto?.options,
+    ),
+    [data, setData] = useState<InvoicePage | undefined>(visto?.data),
     [detail, setDetail] = useState<Invoice>();
+  const sinFiltros = useRef(true);
+  useEffect(() => {
+    // La página sólo si es la de entrada (sin filtros, como se abre siempre).
+    const antes = ultimoVisto.get(claveVisto);
+    ultimoVisto.set(claveVisto, {
+      options,
+      data: sinFiltros.current ? data : antes?.data,
+    });
+  }, [claveVisto, options, data]);
   const [paying, setPaying] = useState<Invoice>(),
     [voiding, setVoiding] = useState<string>();
   const [paymentFilter, setPaymentFilter] = useState("ALL");
@@ -135,6 +156,12 @@ export function SupplierPayablesWorkspace({
         controller.signal,
       )
         .then((result) => {
+          sinFiltros.current =
+            !search &&
+            !supplier &&
+            due === "ALL" &&
+            paymentFilter === "ALL" &&
+            page === 1;
           setData(result);
           setError("");
         })
@@ -207,21 +234,20 @@ export function SupplierPayablesWorkspace({
       <section className="purchases-table-panel flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
         {/* El título "Cuentas por pagar" ya está en la barra de arriba: acá
             sólo el saldo del listado. */}
-        {data && (
-          <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
-            <p className="text-sm text-slate-500">
-              Saldo del listado{" "}
-              <strong className="ml-1 text-lg tabular-nums text-teal-800">
-                {ars(data.totalMinor)}
-              </strong>
-              {BigInt(data.overdueMinor) > 0n && (
-                <span className="ml-3 tabular-nums text-rose-600">
-                  Vencido {ars(data.overdueMinor)}
-                </span>
-              )}
-            </p>
-          </header>
-        )}
+        {/* Siempre ocupa su lugar: al llegar el saldo no baja la tabla. */}
+        <header className="flex min-h-[57px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
+          <p className="text-sm text-slate-500">
+            Saldo del listado{" "}
+            <strong className="ml-1 text-lg tabular-nums text-teal-800">
+              {data ? ars(data.totalMinor) : "—"}
+            </strong>
+            {data && BigInt(data.overdueMinor) > 0n && (
+              <span className="ml-3 tabular-nums text-rose-600">
+                Vencido {ars(data.overdueMinor)}
+              </span>
+            )}
+          </p>
+        </header>
         <div className="grid shrink-0 items-center gap-2 border-b border-slate-100 p-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,2fr)_1fr_1fr_1fr_auto_auto]">
           <label className="relative block min-w-0">
             <Search
@@ -291,10 +317,14 @@ export function SupplierPayablesWorkspace({
           >
             <RefreshCw size={16} />
           </button>
-          {options?.canCreate && (
+          {/* Mientras se consultan los permisos el botón guarda su lugar
+              (invisible): al aparecer no corre los filtros. */}
+          {(!options || options.canCreate) && (
             <button
               type="button"
-              className={`${primary} h-12!`}
+              disabled={!options}
+              aria-hidden={!options}
+              className={`${primary} h-12! ${options ? "" : "invisible"}`}
               onClick={() => {
                 setRelated(undefined);
                 setEditing(true);

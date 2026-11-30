@@ -35,6 +35,11 @@ const fields: {
   { key: "taxId", label: "CUIT", max: 32 },
   { key: "phone", label: "Teléfono", max: 40 },
 ];
+// Lo último que confirmó el servidor, por organización (SISTEMA-127): al volver
+// a la pantalla se muestra al instante en vez de "Cargando configuración…",
+// que hacía saltar todo lo de abajo. Nunca guarda cambios sin confirmar.
+const ultimoGuardado = new Map<string, TicketHeaderSettings>();
+
 export function OrganizationTicketSettings({
   token,
   organizationId,
@@ -46,7 +51,9 @@ export function OrganizationTicketSettings({
   variant?: "general" | "tickets";
   onSaved?: (data: TicketHeaderSettings) => void;
 }) {
-  const [data, setData] = useState<TicketHeaderSettings>();
+  const [data, setData] = useState<TicketHeaderSettings | undefined>(() =>
+    ultimoGuardado.get(organizationId),
+  );
   const formId = useId();
   const [message, setMessage] = useState("");
   const [guardado, setGuardado] = useState("");
@@ -57,6 +64,7 @@ export function OrganizationTicketSettings({
     let active = true;
     void getTicketHeader(token, organizationId)
       .then((value) => {
+        ultimoGuardado.set(organizationId, value);
         if (active && !dirty.current) setData(value);
       })
       .catch((cause) => {
@@ -76,6 +84,7 @@ export function OrganizationTicketSettings({
     setMessage("");
     try {
       const saved = await saveTicketHeader(token, organizationId, data);
+      ultimoGuardado.set(organizationId, saved);
       setData(saved);
       onSaved?.(saved);
       dirty.current = false;

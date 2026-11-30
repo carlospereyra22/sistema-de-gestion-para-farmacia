@@ -1,15 +1,27 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Plus, RotateCcw, Save, ShoppingBag, UserRound, X } from "lucide-react";
+import {
+  Plus,
+  RotateCcw,
+  Save,
+  ShoppingBag,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
 
 import { Boton } from "./boton";
 
 import { getParties, type Party } from "./lib/api";
 import {
+  asignarGrupoDeCliente,
   cambiarUsuarioPortal,
   crearUsuarioPortal,
+  getGruposDeClientes,
   getUsuariosPortal,
+  type GrupoDeClientes,
   type UsuarioPortal,
 } from "./lib/catalogo-online-api";
+import { CatalogoGrupos } from "./catalogo-grupos";
 import { minimoParaEscribir } from "./lib/catalogo-online";
 import { pesosAMinor } from "./lib/oferta-formulario";
 import { MoneyInput } from "./money-input";
@@ -56,11 +68,55 @@ export function CatalogoUsuarios({
   // Mínimo propio del usuario (SISTEMA-125).
   const [minimoDe, setMinimoDe] = useState<UsuarioPortal>();
   const [guardado, setGuardado] = useState("");
+  // Grupos de clientes (SISTEMA-127): se arman acá y dirigen banners.
+  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
+  const [viendoGrupos, setViendoGrupos] = useState(false);
   const falla = useCallback(
     (cause: unknown) =>
       onError(cause instanceof Error ? cause.message : String(cause)),
     [onError],
   );
+
+  const cargarGrupos = useCallback(
+    () =>
+      getGruposDeClientes(token, organizationId).then(setGrupos).catch(falla),
+    [token, organizationId, falla],
+  );
+  useEffect(() => {
+    void cargarGrupos();
+  }, [cargarGrupos]);
+
+  // El grupo es del cliente: cambia en todos sus usuarios.
+  const elegirGrupo = async (usuario: UsuarioPortal, groupId: string) => {
+    const grupo = grupos.find((g) => g.id === groupId) ?? null;
+    try {
+      await asignarGrupoDeCliente(
+        token,
+        organizationId,
+        usuario.customerId,
+        grupo?.id ?? null,
+      );
+      setUsuarios((lista) =>
+        lista.map((u) =>
+          u.customerId === usuario.customerId
+            ? {
+                ...u,
+                groupId: grupo?.id ?? null,
+                groupName: grupo?.name ?? null,
+              }
+            : u,
+        ),
+      );
+      await cargarGrupos();
+      setGuardado(
+        grupo
+          ? `${usuario.customerName} está en "${grupo.name}".`
+          : `${usuario.customerName} quedó sin grupo.`,
+      );
+    } catch (cause) {
+      falla(cause);
+    }
+  };
 
   useEffect(() => {
     void getUsuariosPortal(token, organizationId)
@@ -86,13 +142,21 @@ export function CatalogoUsuarios({
           Cada usuario queda atado a un cliente: pide con la lista de precios de
           ese cliente y sus pedidos aparecen a su nombre.
         </p>
-        <button
-          type="button"
-          onClick={() => setCreando(true)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800"
-        >
-          <Plus size={16} aria-hidden /> Agregar usuario
-        </button>
+        <div className="flex shrink-0 gap-2">
+          <Boton
+            icono={<Users size={15} />}
+            onClick={() => setViendoGrupos(true)}
+          >
+            Grupos
+          </Boton>
+          <button
+            type="button"
+            onClick={() => setCreando(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+          >
+            <Plus size={16} aria-hidden /> Agregar usuario
+          </button>
+        </div>
       </div>
       {creando ? (
         <NuevoUsuario
@@ -117,6 +181,7 @@ export function CatalogoUsuarios({
               <th className="px-4 py-2.5 font-medium">Nombre</th>
               <th className="px-4 py-2.5 font-medium">Correo</th>
               <th className="px-4 py-2.5 font-medium">Cliente</th>
+              <th className="px-4 py-2.5 font-medium">Grupo</th>
               <th className="px-4 py-2.5 font-medium">Estado</th>
               <th className="px-4 py-2.5 font-medium">Pedido mínimo</th>
               <th className="px-4 py-2.5 font-medium">Último ingreso</th>
@@ -134,6 +199,24 @@ export function CatalogoUsuarios({
                 <td className="px-4 py-3 text-slate-600">{usuario.email}</td>
                 <td className="px-4 py-3 text-slate-700">
                   {usuario.customerName}
+                </td>
+                <td className="w-52 px-4 py-2">
+                  {grupos.length ? (
+                    <ProductFilterSelect
+                      compact
+                      flotante
+                      label={`Grupo de ${usuario.customerName}`}
+                      icon={null}
+                      value={usuario.groupId ?? ""}
+                      options={[
+                        { value: "", label: "Sin grupo" },
+                        ...grupos.map((g) => ({ value: g.id, label: g.name })),
+                      ]}
+                      onChange={(groupId) => void elegirGrupo(usuario, groupId)}
+                    />
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
                 </td>
                 <td className="px-4 py-3">
                   <span
@@ -245,6 +328,20 @@ export function CatalogoUsuarios({
             } catch (cause) {
               falla(cause);
             }
+          }}
+        />
+      ) : null}
+      {viendoGrupos ? (
+        <CatalogoGrupos
+          token={token}
+          organizationId={organizationId}
+          grupos={grupos}
+          onCerrar={() => setViendoGrupos(false)}
+          onCambio={async (aviso) => {
+            await cargarGrupos();
+            // Un grupo dado de baja deja a sus clientes sin grupo.
+            setUsuarios(await getUsuariosPortal(token, organizationId));
+            setGuardado(aviso);
           }}
         />
       ) : null}
