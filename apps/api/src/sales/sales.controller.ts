@@ -130,6 +130,25 @@ class CompleteSaleDto {
   @ArrayMaxSize(100)
   @IsUUID("all", { each: true })
   skippedOfferIds?: string[];
+  // Puntos de clientes (SISTEMA-129): canje como descuento.
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  pointsToRedeem?: number;
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,15}$/)
+  expectedPointsDiscountMinor?: string;
+  @IsOptional() @IsUUID() catalogOrderId?: string;
+}
+/** Volver a emitir una factura rechazada, eligiendo a quién (SISTEMA-129). */
+class RequeueInvoiceDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SaleFiscalOptionsDto)
+  fiscalOptions?: SaleFiscalOptionsDto;
 }
 /** Mandar a ARCA una venta hecha con comprobante interno (SISTEMA-65). */
 class InvoiceInternalDto {
@@ -392,9 +411,16 @@ export class SalesController {
     @Param("organizationId") org: string,
     @Param("branchId") branch: string,
     @Param("saleId", ParseUUIDPipe) id: string,
+    @Body() body: RequeueInvoiceDto,
   ) {
     assertNoEsSoporte(req);
-    return this.sales.requeueInvoice(req.auth!.sub, org, branch, id);
+    return this.sales.requeueInvoice(
+      req.auth!.sub,
+      org,
+      branch,
+      id,
+      body?.fiscalOptions,
+    );
   }
   /** Comprobante interno → factura C, a mano y hasta 30 días después. */
   @Post(":saleId/invoice/emitir")

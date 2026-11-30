@@ -5,6 +5,8 @@ import {
 } from "@nestjs/common";
 import type { FiscalTrial } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { destinatarioParaReintento } from "./destinatario-reintento";
+import type { SaleFiscalOptions } from "@gestion/contracts";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { readFiscalProfile } from "../organizations/fiscal-profile";
 import { fiscalReadiness } from "../organizations/fiscal-readiness";
@@ -291,6 +293,9 @@ export class FiscalTrialService {
             environment: "HOMOLOGATION",
             number: trial.number,
             cae: cae ?? null,
+            // Motivo de ARCA: queda guardado aunque después se reintente
+            // (SISTEMA-129).
+            ...(status === "AUTHORIZED" ? {} : { detail }),
             ...origenAuditoria(actor),
           },
         },
@@ -420,6 +425,8 @@ export class FiscalTrialService {
     branch: string,
     saleId: string,
     creditId?: string,
+    /** A quién facturar al reintentar (SISTEMA-129); sin esto, como estaba. */
+    opciones?: SaleFiscalOptions,
   ) {
     await this.organizations.authorizeFiscalSale(actor, org);
     await this.prisma.$transaction(async (tx) => {
@@ -454,6 +461,16 @@ export class FiscalTrialService {
             ? "Sólo se puede volver a emitir una nota rechazada o que no llegó a ARCA."
             : "Sólo se puede volver a emitir una factura rechazada o que no llegó a ARCA.",
         );
+      // La factura toma los datos fiscales de hoy del cliente (SISTEMA-129).
+      const destinatario = creditId
+        ? null
+        : await destinatarioParaReintento(
+            tx,
+            org,
+            sale.customerId,
+            trial.saleSnapshot,
+            opciones,
+          );
       await tx.fiscalTrial.update({
         where: { id: trial.id },
         data: {
@@ -462,6 +479,13 @@ export class FiscalTrialService {
           cae: null,
           caeExpires: null,
           detail: null,
+          ...(destinatario
+            ? {
+                docType: destinatario.recipient.docType,
+                docNumber: destinatario.recipient.docNumber,
+                saleSnapshot: destinatario.snapshot,
+              }
+            : {}),
         },
       });
       await tx.auditLog.create({

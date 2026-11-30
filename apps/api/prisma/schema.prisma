@@ -110,6 +110,9 @@ model Organization {
   /// Pedidos del catálogo y de preventa en una sola pantalla (SISTEMA-119).
   /// Lo elige la farmacia; sólo vale con los dos módulos habilitados.
   unifiedOrders   Boolean            @default(false)
+  /// Módulo Puntos de clientes (SISTEMA-129): lo habilita el panel de plataforma.
+  pointsEnabled   Boolean            @default(false)
+  pointsSettings  PointsSettings?
   createdAt       DateTime           @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime           @updatedAt @db.Timestamptz(6)
   branches        Branch[]
@@ -1187,6 +1190,7 @@ model Customer {
   /// dirige cada banner del catálogo. Vale para todos sus usuarios del portal.
   groupId String? @db.Uuid
   group CustomerGroup? @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  pointsMovements CustomerPointsMovement[]
   @@index([organizationId, name])
   @@index([priceListId])
   @@index([groupId])
@@ -1443,6 +1447,14 @@ model Sale {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   completedAt DateTime? @db.Timestamptz(6)
   accountDueDate DateTime? @db.Date
+  /// Puntos de clientes (SISTEMA-129): sumados por lo cobrado en el momento
+  /// (lo de cuenta corriente suma al cobrarse) y canjeados como descuento.
+  pointsEarned Int @default(0)
+  pointsRedeemed Int @default(0)
+  /// Descuento por los puntos canjeados; ya está dentro de discountMinor de los renglones.
+  pointsDiscountMinor BigInt @default(0)
+  /// Pedido del catálogo que se vendió con esta venta (sus puntos reservados).
+  catalogOrderId String? @db.Uuid @unique
   items SaleItem[]
   payments SalePayment[]
   customerReturns CustomerReturn[]
@@ -1571,6 +1583,8 @@ model SaleItem {
   discountMinor BigInt @default(0)
   /// Parte de discountMinor que viene de ofertas (SISTEMA-103). discountMinor sigue siendo el total.
   offerDiscountMinor BigInt @default(0)
+  /// Parte de discountMinor que viene de puntos canjeados (SISTEMA-129).
+  pointsDiscountMinor BigInt @default(0)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
   customerReturnItems CustomerReturnItem[]
@@ -2022,6 +2036,13 @@ model CatalogOrder {
   deliveredAt DateTime? @db.Timestamptz(6)
   /// Cuándo se descontó su stock al entregarlo (null: no se descontó).
   stockDeductedAt DateTime? @db.Timestamptz(6)
+  /// Puntos que el cliente apartó para usar en este pedido (SISTEMA-129).
+  /// Se aplican al venderlo en el POS; rechazado o cancelado, dejan de contar.
+  pointsReserved Int @default(0)
+  /// Cómo paga el cliente (efectivo, transferencia o cuenta corriente). Con
+  /// forma de pago, al entregarlo se registra la venta (SISTEMA-129). Null en
+  /// los pedidos anteriores, que se vendían a mano en Ventas.
+  paymentMethod PaymentMethod?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   branch Branch @relation("CatalogOrderBranch", fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
@@ -2311,4 +2332,90 @@ model PreventaCommissionPayment {
 
   @@unique([organizationId, requestId])
   @@index([organizationId, sellerId, createdAt])
+}
+
+/// Puntos de clientes (SISTEMA-129). Ver docs/PUNTOS.md.
+enum PointsEarnMode {
+  /// Un porcentaje de lo cobrado vuelve en puntos (según el valor del punto).
+  PERCENT
+  /// Un punto cada tantos pesos cobrados.
+  PER_AMOUNT
+}
+
+enum PointsMovementType {
+  EARN
+  REDEEM
+  REVERSAL
+  EXPIRE
+  ADJUSTMENT
+}
+
+/// Dónde se originó el movimiento: la farmacia (POS y cobros) o el catálogo online.
+enum PointsChannel {
+  POS
+  CATALOG
+}
+
+/// Configuración de puntos de la farmacia: una fila por organización, vale
+/// para todas sus sucursales.
+model PointsSettings {
+  organizationId String @id @db.Uuid
+  /// Pausa general: nadie suma ni canjea; los saldos se conservan.
+  paused Boolean @default(false)
+  /// Canal Farmacia: ventas del POS y cobros de cuenta corriente.
+  posActive Boolean @default(true)
+  /// Canal Catálogo: reservar en el carrito y ventas de pedidos del catálogo.
+  catalogActive Boolean @default(false)
+  earnMode PointsEarnMode @default(PERCENT)
+  /// Modo porcentaje: puntos básicos (1000 = 10 %).
+  earnPercentBps Int?
+  /// Modo "1 punto cada $X": X en centavos.
+  earnStepMinor BigInt?
+  /// Cuánto descuentan `pointsPerValue` puntos al canjearlos, en centavos
+  /// ("5 puntos = $1": pointsPerValue 5, pointValueMinor 100).
+  pointValueMinor BigInt @default(100)
+  pointsPerValue Int @default(1)
+  /// Puntos mínimos para canjear (0 = sin mínimo).
+  minRedeemPoints Int @default(0)
+  /// Parte máxima de una compra que se paga con puntos (10000 = 100 %).
+  maxRedeemPercentBps Int @default(10000)
+  /// Meses hasta que vencen los puntos sumados (null = no vencen).
+  expiryMonths Int?
+  updatedById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+/// Libro de puntos del cliente: el saldo es la suma de `points`. Nada se
+/// borra; anular o devolver genera otro movimiento. Cada EARN es un lote con
+/// `remaining` (lo que queda sin usar) y `expiresAt`; canjear y vencer
+/// consumen los lotes más viejos primero.
+model CustomerPointsMovement {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  customerId String @db.Uuid
+  /// Sucursal donde pasó (informativo: el saldo es de toda la organización).
+  branchId String? @db.Uuid
+  type PointsMovementType
+  channel PointsChannel?
+  /// Con signo: suma (+) o resta (-).
+  points Int
+  /// Sólo en lotes que suman: lo que todavía no se usó ni venció.
+  remaining Int?
+  expiresAt DateTime? @db.Timestamptz(6)
+  saleId String? @db.Uuid
+  /// Cobro de cuenta corriente que sumó los puntos.
+  accountMovementId String? @db.Uuid
+  /// Nota de crédito que revirtió o devolvió puntos.
+  customerReturnId String? @db.Uuid
+  catalogOrderId String? @db.Uuid
+  note String? @db.VarChar(300)
+  actorId String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, customerId, createdAt])
+  @@index([saleId])
+  @@index([accountMovementId])
 }

@@ -183,6 +183,8 @@ export function App(): ReactElement {
   const [preventaHabilitada, setPreventaHabilitada] = useState(false);
   // Pedidos del catálogo y de preventa juntos (SISTEMA-119).
   const [pedidosUnificados, setPedidosUnificados] = useState(false);
+  // Puntos de clientes (SISTEMA-129): módulo aparte.
+  const [puntosHabilitados, setPuntosHabilitados] = useState(false);
   const [modoPreventa, setModoPreventa] = useState<ModoPreventa | null>(
     leerModoPreventa,
   );
@@ -331,6 +333,7 @@ export function App(): ReactElement {
     setPaleta(leerPaleta(membership?.organization?.paleta));
     setPreventaHabilitada(Boolean(membership?.organization?.preventaEnabled));
     setPedidosUnificados(Boolean(membership?.organization?.unifiedOrders));
+    setPuntosHabilitados(Boolean(membership?.organization?.pointsEnabled));
     setAccessToken(token);
     setOrganizationId(profile.organizations[0]?.organizationId);
   };
@@ -884,6 +887,7 @@ export function App(): ReactElement {
               preventaHabilitada={preventaHabilitada}
               pedidosUnificados={pedidosUnificados}
               onPedidosUnificadosChange={setPedidosUnificados}
+              puntosHabilitados={puntosHabilitados}
               onAbrirPreventaMovil={() => elegirModoPreventa("movil")}
               volverAPreventaSiempre={abrePreventaMovil({
                 habilitada: preventaHabilitada,

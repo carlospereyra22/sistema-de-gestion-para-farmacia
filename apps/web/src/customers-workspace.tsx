@@ -24,6 +24,7 @@ import { Pagination } from "./pagination";
 import { StatusToast } from "./status-toast";
 import { CatalogItemDialog } from "./catalog-item-dialog";
 import { CustomerEditor } from "./customer-editor";
+import { ClientePuntos } from "./cliente-puntos";
 import { ProductFilterSelect } from "./product-filter-select";
 import { primary, secondary } from "./supplier-payables/dialog";
 
@@ -54,11 +55,14 @@ export function CustomersWorkspace({
   token,
   organizationId,
   branchId,
+  puntos,
 }: {
   token: string;
   organizationId: string;
   /** Sin conexión, las altas quedan en la PC a nombre de esta sucursal. */
   branchId?: string;
+  /** Con el módulo Puntos de clientes (SISTEMA-129): la ficha los muestra. */
+  puntos?: { puedeAjustar: boolean };
 }) {
   const [items, setItems] = useState<Party[]>([]),
     [lists, setLists] = useState<PriceList[]>([]),
@@ -427,6 +431,15 @@ export function CustomersWorkspace({
                 </div>
               )}
             </div>
+            {puntos ? (
+              <ClientePuntos
+                token={token}
+                organizationId={organizationId}
+                customerId={selected.id}
+                puedeAjustar={puntos.puedeAjustar}
+                onAviso={notify}
+              />
+            ) : null}
             <footer className="mt-auto border-t border-slate-100 p-4">
               <button
                 className={`${secondary} w-full`}

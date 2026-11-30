@@ -1,10 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
+import {
+  ArrowRight,
+  Gift,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { BarraMinimo } from "./barra-minimo";
 import type { ContextoCatalogo } from "./catalogo";
 import { FotoProducto } from "./foto-producto";
+import { textoPuntos } from "./lib/puntos";
 import {
   avanceAlMinimo,
   cambiarCantidad,
@@ -283,6 +292,24 @@ export function CarritoLateral({
                 </dd>
               </div>
             </dl>
+            {/* Puntos (SISTEMA-129): sólo con sesión y el canal activo. */}
+            {cotizacion?.puntos && cotizacion.puntos.aSumar > 0 ? (
+              <p className="flex items-center gap-2 rounded-xl bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900">
+                <Gift
+                  size={16}
+                  aria-hidden
+                  className="shrink-0 text-teal-700"
+                />
+                <span>
+                  Con esta compra sumás {textoPuntos(cotizacion.puntos.aSumar)}
+                  {cotizacion.puntos.saldo > 0 ? (
+                    <span className="block text-xs font-normal text-teal-800">
+                      Tenés {textoPuntos(cotizacion.puntos.saldo)}
+                    </span>
+                  ) : null}
+                </span>
+              </p>
+            ) : null}
             <Link
               to={`/${slug}/carrito`}
               onClick={onCerrar}

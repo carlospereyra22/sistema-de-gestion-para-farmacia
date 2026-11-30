@@ -349,8 +349,11 @@ export function ProductImageEditor({
   onChange,
   onBusy,
   onSave,
+  ficha,
   ...props
 }: ImageProps & {
+  /** Datos del producto al lado de la foto, como en Ventas. */
+  ficha?: DatoFicha[];
   value: string | null | undefined;
   onChange: (value: string | null | undefined) => void;
   onBusy: (busy: boolean) => void;
@@ -399,6 +402,7 @@ export function ProductImageEditor({
       {open && (
         <ProductImageDialog
           name={props.name}
+          ficha={ficha}
           existing={existing}
           initialValue={value}
           hasExisting={Boolean(props.version)}
@@ -531,7 +535,10 @@ export function ProductImageDialog({
   onClose,
   onCommit,
   laboratory = false,
+  ficha,
 }: {
+  /** Datos del producto al lado de la foto, como en Ventas. */
+  ficha?: DatoFicha[];
   name: string;
   existing?: string;
   initialValue?: string | null;
@@ -586,6 +593,7 @@ export function ProductImageDialog({
       onClose={onClose}
       busy={busy}
       emptyMessage={laboratory ? "Este laboratorio no tiene logo" : undefined}
+      lado={ficha?.length ? <FichaAlLado datos={ficha} /> : undefined}
     >
       <div className="space-y-4 border-t border-slate-100 p-5">
         <div className="flex flex-wrap items-center justify-center gap-2">

@@ -59,6 +59,10 @@ describe("catálogo online", () => {
       db,
       new AccountsService(db, new AuditService(db)),
     );
+    // Forma de pago por defecto (SISTEMA-129): estos casos no la prueban.
+    const crear = publico.crearPedido.bind(publico);
+    publico.crearPedido = (slug, cookie, pedido) =>
+      crear(slug, cookie, { paymentMethod: "CASH", ...pedido });
     banners = new CatalogoBannersService(db, gestion);
     grupos = new CatalogoGruposService(db, gestion);
   }, 100000);
@@ -991,10 +995,14 @@ describe("catálogo online", () => {
     });
     expect(recibo.cliente.nombre).toBe("Geriátrico Sol");
 
-    // La venta no se facturó en ARCA: no hay comprobante para ver.
-    await expect(
-      publico.miComprobante(slug, f.cookie, venta.id),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    // La venta no se facturó en ARCA: se ve su comprobante interno
+    // (SISTEMA-129), sin factura.
+    const comprobante = await publico.miComprobante(slug, f.cookie, venta.id);
+    expect(comprobante.factura).toBeNull();
+    expect(comprobante.interno).toMatchObject({
+      clase: "INTERNO",
+      numero: venta.id.slice(0, 8).toUpperCase(),
+    });
 
     // Un cliente sin cuenta corriente no tiene "Mi cuenta", y lo de otro
     // cliente no se ve.

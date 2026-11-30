@@ -43,10 +43,22 @@ function validateTicket(ticket) {
     ticket.discountMinor,
     ticket.offerDiscountMinor,
     ticket.savingsMinor,
+    ticket.pointsDiscountMinor,
     ticket.receivedMinor,
     ticket.changeMinor,
   ])
     if (value != null && !money(value)) throw new Error("Importe inválido.");
+  // Puntos (SISTEMA-129): enteros; el saldo puede ser negativo.
+  const puntos = (value, negativo = false) =>
+    Number.isSafeInteger(value) && (negativo || value >= 0);
+  if (
+    ticket.points != null &&
+    (typeof ticket.points !== "object" ||
+      !puntos(ticket.points.earned) ||
+      (ticket.points.redeemed != null && !puntos(ticket.points.redeemed)) ||
+      (ticket.points.balance != null && !puntos(ticket.points.balance, true)))
+  )
+    throw new Error("Puntos inválidos.");
   if (
     ticket.offers != null &&
     (!Array.isArray(ticket.offers) ||

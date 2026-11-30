@@ -31,6 +31,11 @@ import { CashMovementType, PaymentMethod, Prisma } from "@prisma/client";
 
 import { AuditService } from "../audit/audit.service";
 import { AccountsService } from "../accounts/accounts.service";
+import { PuntosService, type CanalPuntos } from "../accounts/puntos.service";
+import {
+  descuentoDePuntos,
+  repartirDescuento,
+} from "../accounts/puntos-reglas";
 import { PrismaService } from "../prisma/prisma.service";
 import { stockAvailability } from "../inventory/stock-availability";
 import { allocateSaleLots } from "./sale-lot-allocation";
@@ -100,6 +105,12 @@ type SaleInput = {
   appliedOffers?: OfertaAplicadaEnPc[];
   /** Ofertas que la cajera quitó de esta venta: no se aplican. */
   skippedOfferIds?: string[];
+  /** Puntos del cliente que se usan como descuento (SISTEMA-129). */
+  pointsToRedeem?: number;
+  /** Descuento por puntos que vio la cajera, en centavos. */
+  expectedPointsDiscountMinor?: string;
+  /** Pedido del catálogo que se vende: aplica sus puntos apartados. */
+  catalogOrderId?: string;
 };
 
 /** Venta pedida por otro módulo: siempre comprobante interno y con clave de reintento. */
@@ -111,6 +122,9 @@ export type ModuleSaleInput = Omit<
   | "documentType"
   | "confirmHomologation"
   | "appliedOffers"
+  | "pointsToRedeem"
+  | "expectedPointsDiscountMinor"
+  | "catalogOrderId"
 > & { clientOperationId: string };
 
 export type OfflineSaleInput = SaleInput & {
@@ -130,6 +144,8 @@ export class SalesService {
     private readonly productionConfiguration?: ProductionConfigurationService,
     /** Para descontar el saldo a favor del cliente (SISTEMA-110). */
     @Optional() private readonly accounts?: AccountsService,
+    /** Puntos de clientes (SISTEMA-129): suma, canje y reversión. */
+    @Optional() private readonly puntos?: PuntosService,
   ) {}
 
   async fiscalOptions(
@@ -289,6 +305,8 @@ export class SalesService {
               number: true,
               voucherType: true,
               deferredReason: true,
+              // Motivo de un rechazo de ARCA (SISTEMA-129).
+              detail: true,
             },
           },
           // Para marcar en el historial las ventas con nota de crédito.
@@ -319,9 +337,55 @@ export class SalesService {
       select: { id: true, name: true },
     });
     const nombre = new Map(productos.map((p) => [p.id, p.name]));
+    // De dónde vino cada venta (SISTEMA-129): pedido del catálogo, pedido de
+    // preventa, cobrada sin conexión o en el mostrador.
+    const ids = sales.map((sale) => sale.id);
+    const [pedidosCatalogo, pedidosPreventa, sinConexion] = await Promise.all([
+      this.prisma.catalogOrder.findMany({
+        where: {
+          organizationId,
+          id: {
+            in: sales.flatMap((s) =>
+              s.catalogOrderId ? [s.catalogOrderId] : [],
+            ),
+          },
+        },
+        select: { id: true, number: true },
+      }),
+      this.prisma.preventaOrder.findMany({
+        where: { organizationId, saleId: { in: ids } },
+        select: { saleId: true, number: true },
+      }),
+      this.prisma.offlineOperation.findMany({
+        where: { organizationId, kind: "SALE", entityId: { in: ids } },
+        select: { entityId: true },
+      }),
+    ]);
+    const numeroCatalogo = new Map(
+      pedidosCatalogo.map((p) => [p.id, p.number]),
+    );
+    const numeroPreventa = new Map(
+      pedidosPreventa.map((p) => [p.saleId, p.number]),
+    );
+    const offline = new Set(sinConexion.map((o) => o.entityId));
+    const origen = (sale: { id: string; catalogOrderId: string | null }) =>
+      sale.catalogOrderId
+        ? {
+            tipo: "CATALOGO" as const,
+            numero: numeroCatalogo.get(sale.catalogOrderId) ?? null,
+          }
+        : numeroPreventa.has(sale.id)
+          ? {
+              tipo: "PREVENTA" as const,
+              numero: numeroPreventa.get(sale.id) ?? null,
+            }
+          : offline.has(sale.id)
+            ? { tipo: "SIN_CONEXION" as const, numero: null }
+            : { tipo: "MOSTRADOR" as const, numero: null };
     return {
       items: sales.map(({ customerReturns, ...sale }) => ({
         ...this.serialize(sale),
+        origen: origen(sale),
         items: this.serialize(sale).items.map((item) => ({
           ...item,
           productName: item.productId
@@ -409,6 +473,8 @@ export class SalesService {
     organizationId: string,
     branchId: string,
     saleId: string,
+    /** A quién facturar, como al vender (SISTEMA-129). */
+    fiscalOptions?: SaleFiscalOptions,
   ) {
     await this.assert(actorId, organizationId, "SALE_MANAGE");
     const sale = await this.prisma.sale.findFirst({
@@ -428,9 +494,23 @@ export class SalesService {
         })
       : null;
     if (document && this.production)
-      await this.production.requeue(actorId, organizationId, branchId, saleId);
+      await this.production.requeue(
+        actorId,
+        organizationId,
+        branchId,
+        saleId,
+        undefined,
+        fiscalOptions,
+      );
     else if (sale.fiscalTrial && this.fiscal)
-      await this.fiscal.requeue(actorId, organizationId, branchId, saleId);
+      await this.fiscal.requeue(
+        actorId,
+        organizationId,
+        branchId,
+        saleId,
+        undefined,
+        fiscalOptions,
+      );
     else throw new NotFoundException("La venta no tiene factura.");
     return this.invoice(actorId, organizationId, branchId, saleId, true);
   }
@@ -708,9 +788,11 @@ export class SalesService {
           action: "COMPLETED",
         },
         orderBy: { createdAt: "asc" },
-        select: { actorId: true },
+        select: { actorId: true, after: true },
       }),
     ]);
+    // Puntos (SISTEMA-129): el saldo es el de ese momento (instantánea).
+    const saldoPuntos = obj(obj(audit?.after).points).balance;
     const cashier = audit?.actorId
       ? await this.prisma.userOrganization.findUnique({
           where: {
@@ -821,6 +903,20 @@ export class SalesService {
         ? { offerDiscountMinor: offerDiscount.toString(), offers: offerLines }
         : {}),
       ...(discount > 0n ? { savingsMinor: discount.toString() } : {}),
+      ...(sale.pointsDiscountMinor > 0n
+        ? { pointsDiscountMinor: sale.pointsDiscountMinor.toString() }
+        : {}),
+      ...(sale.pointsEarned || sale.pointsRedeemed
+        ? {
+            points: {
+              earned: sale.pointsEarned,
+              redeemed: sale.pointsRedeemed,
+              ...(typeof saldoPuntos === "number"
+                ? { balance: saldoPuntos }
+                : {}),
+            },
+          }
+        : {}),
       totalMinor: sale.totalMinor.toString(),
       payments: sale.payments.map((payment) => ({
         method: payment.method,
@@ -1096,7 +1192,44 @@ export class SalesService {
         })),
       },
       undefined,
-      { cobroSinCaja: true },
+      // Las ventas de otros módulos (Preventa) no suman puntos en esta
+      // versión (SISTEMA-129, ver docs/PUNTOS.md).
+      { cobroSinCaja: true, sinPuntos: true },
+    );
+  }
+
+  /**
+   * Venta de un pedido del catálogo online al entregarlo (SISTEMA-129). Lo que
+   * no es cuenta corriente entra a la caja abierta que se indique; sin caja,
+   * queda en Cobros pendientes. Usa los puntos apartados en el pedido y suma
+   * por el canal Catálogo. El id del pedido es la clave de reintento.
+   */
+  async completeFromCatalog(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    input: ModuleSaleInput & {
+      catalogOrderId: string;
+      pointsToRedeem?: number;
+    },
+    cashSessionId?: string,
+  ) {
+    return this.registrarVenta(
+      actorId,
+      organizationId,
+      branchId,
+      {
+        ...input,
+        payments: input.payments.map(({ method, amountMinor }) => ({
+          method,
+          amountMinor,
+          ...(method !== PaymentMethod.ACCOUNT && cashSessionId
+            ? { cashSessionId }
+            : {}),
+        })),
+      },
+      undefined,
+      cashSessionId ? {} : { cobroSinCaja: true },
     );
   }
 
@@ -1106,7 +1239,7 @@ export class SalesService {
     branchId: string,
     input: SaleInput,
     offline?: OfflineSaleContext,
-    opciones?: { cobroSinCaja?: boolean },
+    opciones?: { cobroSinCaja?: boolean; sinPuntos?: boolean },
   ) {
     const isProduction = input.fiscalEnvironment === "PRODUCTION";
     if (
@@ -1130,6 +1263,21 @@ export class SalesService {
       throw new BadRequestException(
         "La venta necesita al menos un producto y un pago.",
       );
+    // Puntos (SISTEMA-129): se canjean con un cliente elegido y conexión. Sin
+    // conexión no se pide canje (la PC no conoce el saldo); si llegara, se
+    // ignora y la venta suma sus puntos al sincronizar.
+    const puntosACanjear = offline ? 0 : (input.pointsToRedeem ?? 0);
+    if (
+      puntosACanjear &&
+      (!Number.isSafeInteger(puntosACanjear) || puntosACanjear < 0)
+    )
+      throw new BadRequestException("Ingresá una cantidad de puntos válida.");
+    if ((puntosACanjear || input.catalogOrderId) && !input.customerId)
+      throw new BadRequestException(
+        "Para usar puntos o vender un pedido del catálogo elegí el cliente.",
+      );
+    if (puntosACanjear && !this.puntos)
+      throw new BadRequestException("Los puntos no están disponibles.");
     if (
       new Set(
         input.items
@@ -1267,6 +1415,50 @@ export class SalesService {
                 },
               })
             : null;
+          // Pedido del catálogo que se vende (SISTEMA-129): sus puntos
+          // apartados se pueden usar y la venta suma por el canal Catálogo.
+          let pedidoCatalogo: string | undefined;
+          if (input.catalogOrderId) {
+            const pedido = await tx.catalogOrder.findFirst({
+              where: {
+                id: input.catalogOrderId,
+                organizationId,
+                customerId: input.customerId,
+                status: { in: ["RECEIVED", "CONFIRMED", "DELIVERED"] },
+              },
+              select: { id: true },
+            });
+            if (!pedido)
+              throw new BadRequestException(
+                "El pedido del catálogo no está disponible para vender a este cliente.",
+              );
+            if (
+              await tx.sale.findFirst({
+                where: { organizationId, catalogOrderId: pedido.id },
+                select: { id: true },
+              })
+            )
+              throw new BadRequestException(
+                "Ese pedido del catálogo ya se vendió.",
+              );
+            pedidoCatalogo = pedido.id;
+          }
+          const canalPuntos: CanalPuntos = pedidoCatalogo ? "CATALOG" : "POS";
+          // El descuento por puntos es puntos × valor: se conoce antes de las
+          // ofertas, que lo necesitan para las de medio de pago.
+          let descuentoPuntosMinor = 0n;
+          if (puntosACanjear) {
+            const reglas = await this.puntos!.reglasDelCanal(
+              tx,
+              organizationId,
+              canalPuntos,
+            );
+            if (!reglas)
+              throw new BadRequestException(
+                "Los puntos no se pueden usar ahora: el programa está en pausa o apagado en este canal.",
+              );
+            descuentoPuntosMinor = descuentoDePuntos(reglas, puntosACanjear);
+          }
           const items: {
             productId: string | null;
             description?: string;
@@ -1275,6 +1467,7 @@ export class SalesService {
             unitPriceMinor: bigint;
             discountMinor: bigint;
             offerDiscountMinor?: bigint;
+            pointsDiscountMinor?: bigint;
           }[] = [];
           const priceOverrides: {
             productId: string;
@@ -1489,7 +1682,8 @@ export class SalesService {
                   pendientes.reduce(
                     (suma, { line }) => suma + BigInt(line.discountMinor ?? 0),
                     0n,
-                  ),
+                  ) -
+                  descuentoPuntosMinor,
               },
             },
           );
@@ -1644,6 +1838,39 @@ export class SalesService {
                 },
               });
             }
+          }
+          // Canje de puntos (SISTEMA-129): después de ofertas y descuento
+          // general, se valida contra el saldo y el tope, y se reparte entre
+          // los renglones como un descuento más (las notas de crédito lo
+          // prorratean solas y la factura sale por lo cobrado).
+          if (puntosACanjear) {
+            const netos = items.map(
+              (item) =>
+                item.unitPriceMinor * BigInt(item.quantity) -
+                item.discountMinor,
+            );
+            const canje = await this.puntos!.validarCanje(tx, {
+              org: organizationId,
+              customerId: input.customerId!,
+              canal: canalPuntos,
+              puntos: puntosACanjear,
+              totalMinor: netos.reduce((suma, neto) => suma + neto, 0n),
+              pedidoId: pedidoCatalogo,
+            });
+            if (
+              input.expectedPointsDiscountMinor !== undefined &&
+              input.expectedPointsDiscountMinor !==
+                canje.descuentoMinor.toString()
+            )
+              throw PuntosService.puntosCambiaron(canje.descuentoMinor);
+            descuentoPuntosMinor = canje.descuentoMinor;
+            repartirDescuento(netos, descuentoPuntosMinor).forEach(
+              (parte, indice) => {
+                const item = items[indice]!;
+                item.discountMinor += parte;
+                item.pointsDiscountMinor = parte;
+              },
+            );
           }
           const total = items.reduce(
             (sum, item) =>
@@ -1815,6 +2042,9 @@ export class SalesService {
               totalMinor: total,
               completedAt,
               accountDueDate: dueDate,
+              pointsRedeemed: puntosACanjear,
+              pointsDiscountMinor: descuentoPuntosMinor,
+              catalogOrderId: pedidoCatalogo,
             },
           });
           if (documentType === "INVOICE") {
@@ -1944,6 +2174,48 @@ export class SalesService {
               input.customerId,
             );
           }
+          // Puntos (SISTEMA-129): primero el canje y después lo que suma lo
+          // cobrado en el momento (la parte a cuenta corriente suma al
+          // cobrarse). Un saldo que vale en todas las sucursales.
+          let puntosSumados = 0;
+          if (input.customerId && this.puntos && !opciones?.sinPuntos) {
+            if (puntosACanjear)
+              await this.puntos.registrarCanje(tx, {
+                org: organizationId,
+                branchId,
+                customerId: input.customerId,
+                saleId: sale.id,
+                canal: canalPuntos,
+                puntos: puntosACanjear,
+                descuentoMinor: descuentoPuntosMinor,
+                actorId,
+                catalogOrderId: pedidoCatalogo,
+              });
+            puntosSumados = await this.puntos.sumarPorVenta(tx, {
+              org: organizationId,
+              branchId,
+              customerId: input.customerId,
+              saleId: sale.id,
+              baseMinor: total - accountAmount,
+              canal: canalPuntos,
+              actorId,
+              at: offline ? completedAt : undefined,
+              catalogOrderId: pedidoCatalogo,
+            });
+          }
+          const puntosVenta =
+            input.customerId && this.puntos && (puntosSumados || puntosACanjear)
+              ? {
+                  earned: puntosSumados,
+                  redeemed: puntosACanjear,
+                  discountMinor: descuentoPuntosMinor.toString(),
+                  balance: await this.puntos.saldoActual(
+                    tx,
+                    organizationId,
+                    input.customerId,
+                  ),
+                }
+              : undefined;
           if (!collectionSessionId)
             await recordPendingCollection(
               tx,
@@ -2039,6 +2311,15 @@ export class SalesService {
                     : (collectionSessionId ?? null),
               })),
               changeMinor: changeMinor.toString(),
+              ...(puntosVenta
+                ? {
+                    points: {
+                      ...puntosVenta,
+                      channel: canalPuntos,
+                      catalogOrderId: pedidoCatalogo ?? null,
+                    },
+                  }
+                : {}),
               ...(offline
                 ? {
                     // Igual que el resto de los módulos: se filtra por origen.
@@ -2052,12 +2333,15 @@ export class SalesService {
                 : {}),
             },
           });
-          return this.serialize(
-            await tx.sale.findUniqueOrThrow({
-              where: { id: sale.id },
-              include: { items: true, payments: true, fiscalTrial: true },
-            }),
-          );
+          return {
+            ...this.serialize(
+              await tx.sale.findUniqueOrThrow({
+                where: { id: sale.id },
+                include: { items: true, payments: true, fiscalTrial: true },
+              }),
+            ),
+            ...(puntosVenta ? { points: puntosVenta } : {}),
+          };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
@@ -2304,9 +2588,20 @@ export class SalesService {
               reason: `Anulación de vuelto · Venta ${sale.id}: ${reason.trim()}`,
             },
           });
+        // Puntos (SISTEMA-129): se revierten los sumados y vuelven los
+        // canjeados. El pedido del catálogo queda libre para venderse de nuevo.
+        const puntos = this.puntos
+          ? await this.puntos.revertirVenta(tx, {
+              org: organizationId,
+              branchId,
+              saleId: sale.id,
+              actorId,
+              motivo: `Anulación de venta: ${reason.trim()}`,
+            })
+          : { revertidos: 0, devueltos: 0 };
         const cancelled = await tx.sale.update({
           where: { id: sale.id },
-          data: { status: "CANCELLED" },
+          data: { status: "CANCELLED", catalogOrderId: null },
         });
         // Una venta sin conexión anulada ya no tiene nada que revisar: sus
         // avisos abiertos se cierran solos (SISTEMA-64).
@@ -2338,6 +2633,15 @@ export class SalesService {
               : {}),
             ...(closedIssues.count
               ? { offlineIssuesResolved: closedIssues.count }
+              : {}),
+            ...(puntos.revertidos || puntos.devueltos
+              ? {
+                  points: {
+                    reversed: puntos.revertidos,
+                    returned: puntos.devueltos,
+                    catalogOrderId: sale.catalogOrderId,
+                  },
+                }
               : {}),
           },
         });
@@ -2442,10 +2746,12 @@ export class SalesService {
   private serialize<
     T extends {
       totalMinor: bigint;
+      pointsDiscountMinor: bigint;
       items: {
         unitPriceMinor: bigint;
         discountMinor: bigint;
         offerDiscountMinor: bigint;
+        pointsDiscountMinor: bigint;
       }[];
       payments: { amountMinor: bigint }[];
     },
@@ -2453,11 +2759,13 @@ export class SalesService {
     return {
       ...sale,
       totalMinor: sale.totalMinor.toString(),
+      pointsDiscountMinor: sale.pointsDiscountMinor.toString(),
       items: sale.items.map((item) => ({
         ...item,
         unitPriceMinor: item.unitPriceMinor.toString(),
         discountMinor: item.discountMinor.toString(),
         offerDiscountMinor: item.offerDiscountMinor.toString(),
+        pointsDiscountMinor: item.pointsDiscountMinor.toString(),
       })),
       payments: sale.payments.map((payment) => ({
         ...payment,

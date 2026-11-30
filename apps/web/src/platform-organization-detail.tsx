@@ -682,6 +682,7 @@ export function PlatformOrganizationDetail({
         organizationId={organizationId}
         catalogEnabled={Boolean(data.catalogEnabled)}
         preventaEnabled={Boolean(data.preventaEnabled)}
+        pointsEnabled={Boolean(data.pointsEnabled)}
         onChanged={(message) => {
           setNotice(message);
           reload();

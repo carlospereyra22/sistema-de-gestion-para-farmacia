@@ -136,7 +136,9 @@ function nombreDelComprobante(c: ComprobanteDeVenta | undefined) {
   if (!c) return "Comprobante";
   if (c.remito)
     return `Remito ${c.remito}${c.remitoAnulado ? " (anulado)" : ""}`;
-  if (c.factura) return c.factura;
+  // Facturada: la venta y su factura (SISTEMA-129); el enlace abre la factura.
+  if (c.factura)
+    return `Venta ${c.saleId.slice(0, 8).toUpperCase()} · ${c.factura}`;
   return `Venta ${c.saleId.slice(0, 8).toUpperCase()}`;
 }
 
@@ -145,11 +147,13 @@ function nombreDelComprobante(c: ComprobanteDeVenta | undefined) {
  * (su foto fija) y la factura de ARCA, si los tiene.
  */
 function documentosDe(c: ComprobanteDeVenta | undefined) {
-  return c && (c.remito || c.factura)
+  return c
     ? {
         saleId: c.saleId,
         remito: Boolean(c.remito),
         factura: Boolean(c.factura),
+        // El comprobante interno de la venta, siempre (SISTEMA-129).
+        interno: true,
       }
     : null;
 }

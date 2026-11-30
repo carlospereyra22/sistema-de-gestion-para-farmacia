@@ -146,11 +146,13 @@ export function SaleInvoiceDialog({
               " Se envía sola cuando ARCA responde; esta ventana se actualiza sola."}
           </p>
         )}
-        {trial?.deferredReason && trial.ticket && (
-          <p className="text-xs text-slate-500">
-            Facturada después · venta del {fechaVenta(trial.ticket.date)}
-          </p>
-        )}
+        {trial?.deferredReason &&
+          trial.ticket &&
+          trial.status !== "REJECTED" && (
+            <p className="text-xs text-slate-500">
+              Facturada después · venta del {fechaVenta(trial.ticket.date)}
+            </p>
+          )}
         {!trial && !error && <p role="status">Consultando comprobante…</p>}
         {error && (
           <p role="alert" className="my-3 text-red-700">

@@ -45,6 +45,12 @@ const fecha = (iso: string) =>
     hourCycle: "h23",
   }).format(new Date(iso));
 
+const FORMA_DE_PAGO = {
+  CASH: "Efectivo",
+  TRANSFER: "Transferencia",
+  ACCOUNT: "Cuenta corriente",
+} as const;
+
 export function EstadoPedidoEtiqueta({
   estado,
   para,
@@ -351,21 +357,56 @@ export function DetallePedidoCatalogo({
         <span>Total</span>
         <span className="tabular-nums">{pesos(pedido.totalMinor)}</span>
       </p>
-      <p
-        className={`rounded-lg p-2.5 text-xs ${
-          pedido.stockDeducted
-            ? "bg-emerald-50 text-emerald-800"
-            : "bg-slate-50 text-slate-600"
-        }`}
-      >
-        {pedido.stockDeducted
-          ? "El stock de este pedido se descontó al entregarlo."
-          : pedido.status === "DELIVERED"
-            ? "Se entregó sin descontar stock: registrá la venta en Ventas."
-            : descuentaStock
-              ? "Al marcarlo entregado se descuenta el stock de la sucursal. No pasa por caja."
-              : "No descuenta stock ni pasa por caja: cuando lo entregues, registrá la venta en Ventas."}
-      </p>
+      {pedido.paymentMethod ? (
+        <p className="flex justify-between text-sm text-slate-600">
+          <span>Forma de pago</span>
+          <span className="font-semibold text-slate-900">
+            {FORMA_DE_PAGO[pedido.paymentMethod]}
+          </span>
+        </p>
+      ) : null}
+      {pedido.pointsReserved ? (
+        // Puntos apartados (SISTEMA-129): se descuentan en la venta.
+        <p className="rounded-lg bg-teal-50 p-2.5 text-xs text-teal-900">
+          El cliente apartó {pedido.pointsReserved.toLocaleString("es-AR")}{" "}
+          {pedido.pointsReserved === 1 ? "punto" : "puntos"}:{" "}
+          {pedido.paymentMethod
+            ? "se descuentan al entregarlo."
+            : "al cobrarlo en Ventas, elegí el cliente y este pedido para descontarlos."}
+        </p>
+      ) : null}
+      {pedido.paymentMethod ? (
+        // Con forma de pago, entregar registra la venta (SISTEMA-129).
+        <p
+          className={`rounded-lg p-2.5 text-xs ${
+            pedido.status === "DELIVERED"
+              ? "bg-emerald-50 text-emerald-800"
+              : "bg-slate-50 text-slate-600"
+          }`}
+        >
+          {pedido.status === "DELIVERED"
+            ? "Al entregarlo se registró la venta: está en Ventas con su cobro."
+            : pedido.paymentMethod === "ACCOUNT"
+              ? "Al marcarlo entregado se registra la venta y se suma a la cuenta corriente del cliente. Descuenta el stock."
+              : "Al marcarlo entregado se registra la venta: el cobro entra a la caja abierta o, si no hay, queda en Cobros pendientes. Descuenta el stock."}
+        </p>
+      ) : (
+        <p
+          className={`rounded-lg p-2.5 text-xs ${
+            pedido.stockDeducted
+              ? "bg-emerald-50 text-emerald-800"
+              : "bg-slate-50 text-slate-600"
+          }`}
+        >
+          {pedido.stockDeducted
+            ? "El stock de este pedido se descontó al entregarlo."
+            : pedido.status === "DELIVERED"
+              ? "Se entregó sin descontar stock: registrá la venta en Ventas."
+              : descuentaStock
+                ? "Al marcarlo entregado se descuenta el stock de la sucursal. No pasa por caja."
+                : "No descuenta stock ni pasa por caja: cuando lo entregues, registrá la venta en Ventas."}
+        </p>
+      )}
       {pedido.decisionNote ? (
         <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
           Motivo del rechazo: {pedido.decisionNote}

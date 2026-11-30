@@ -33,9 +33,11 @@ export function numeroDeVenta(
   if (sale.documentType !== "INVOICE" || !factura)
     return { texto: interno, interno, prueba: false, despues: false };
   const prueba = !produccion;
+  // Rechazada no está facturada: no dice "Facturada después" (SISTEMA-129).
   const despues =
     Boolean(factura.deferredReason) &&
     factura.status !== "HELD" &&
+    factura.status !== "REJECTED" &&
     sale.status !== "CANCELLED";
   const tipo = `Fact. ${letra(factura.voucherType)}`.trim();
   if (factura.status === "AUTHORIZED" && factura.number)
@@ -54,6 +56,27 @@ export function numeroDeVenta(
           ? "rechazada"
           : "pendiente";
   return { texto: `${tipo} · ${estado}`, interno, prueba, despues };
+}
+
+/**
+ * La factura rechazada por ARCA de una venta vigente, con el motivo, o null
+ * (SISTEMA-129): el detalle ofrece reintentarla.
+ */
+export function facturaRechazada(
+  sale: Pick<
+    Sale,
+    "status" | "documentType" | "fiscalTrial" | "fiscalDocuments"
+  >,
+): { motivo: string } | null {
+  if (sale.status !== "COMPLETED" || sale.documentType !== "INVOICE")
+    return null;
+  const factura = sale.fiscalDocuments?.[0] ?? sale.fiscalTrial ?? undefined;
+  if (factura?.status !== "REJECTED") return null;
+  return {
+    motivo:
+      (factura as { detail?: string | null }).detail?.trim() ||
+      "ARCA no la aceptó.",
+  };
 }
 
 /**

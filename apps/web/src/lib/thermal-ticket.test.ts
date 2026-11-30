@@ -137,3 +137,29 @@ describe("ofertas en el ticket (SISTEMA-103)", () => {
     );
   });
 });
+
+describe("puntos en el ticket (SISTEMA-129)", () => {
+  it("separa el canje del descuento y muestra lo que sumó", () => {
+    const html = thermalTicketHtml(
+      {
+        ...ticket,
+        discountMinor: "3000",
+        pointsDiscountMinor: "2000",
+        points: { earned: 8, redeemed: 20, balance: 28 },
+        totalMinor: "8000",
+      },
+      "https://gestion.test",
+    );
+    expect(html).toContain("PUNTOS CANJEADOS (20)");
+    expect(html).toContain(
+      '<div class="row amount"><span>DESCUENTO</span><span>- <span style="font-weight:400">$</span> 10,00</span></div>',
+    );
+    expect(html).toContain("SUMASTE 8 PUNTOS · SALDO 28");
+  });
+
+  it("sin puntos no agrega nada", () => {
+    expect(thermalTicketHtml(ticket, "https://gestion.test")).not.toContain(
+      "PUNTOS",
+    );
+  });
+});

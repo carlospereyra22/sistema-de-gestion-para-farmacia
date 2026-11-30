@@ -4,9 +4,19 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { hash } from "@node-rs/argon2";
-import { Prisma } from "@prisma/client";
+import { PaymentMethod, Prisma } from "@prisma/client";
+
+import { PuntosService } from "../accounts/puntos.service";
+import { descuentoDePuntos, maximoCanjeable } from "../accounts/puntos-reglas";
+import { listasDelCliente, precioEnListas } from "../preventa/preventa-comun";
+import {
+  descuentoParaLaVenta,
+  precioParaLaVenta,
+} from "../preventa/preventa-reglas";
+import { SalesService } from "../sales/sales.service";
 
 import { decodeProductImage } from "../catalog/product-image";
 import { PrismaService } from "../prisma/prisma.service";
@@ -93,7 +103,12 @@ const pedidoConRenglones = {
  */
 @Injectable()
 export class CatalogoOnlineService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    /** Pedidos con forma de pago: al entregarlos se registra la venta (SISTEMA-129). */
+    @Optional() private readonly sales?: SalesService,
+    @Optional() private readonly puntos?: PuntosService,
+  ) {}
 
   /**
    * Logo del catálogo (SISTEMA-125): el propio, si se eligió uno, y el de la
@@ -566,6 +581,18 @@ export class CatalogoOnlineService {
     datos: { expectedStatus: EstadoPedido; note?: string },
   ) {
     await this.exigir(actorId, organizationId, ["SALE_MANAGE"]);
+    // Con forma de pago, entregar registra la venta (SISTEMA-129): Ventas es
+    // la autoridad de precios, stock, caja, cuenta corriente y puntos. El id
+    // del pedido es la clave de reintento: entregar dos veces no duplica.
+    const saleId =
+      accion === "entregar"
+        ? await this.ventaDelPedido(
+            actorId,
+            organizationId,
+            orderId,
+            datos.expectedStatus,
+          )
+        : null;
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
       const pedido = await tx.catalogOrder.findFirst({
@@ -574,15 +601,19 @@ export class CatalogoOnlineService {
       if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
       if (pedido.status !== datos.expectedStatus)
         throw new ConflictException(
-          "El pedido cambió mientras lo mirabas. Actualizá y volvé a intentarlo.",
+          saleId
+            ? "El pedido cambió mientras lo mirabas, pero la venta ya quedó registrada: revisala en Ventas."
+            : "El pedido cambió mientras lo mirabas. Actualizá y volvé a intentarlo.",
         );
       const estado = siguienteEstado(pedido.status, accion);
       if (!estado)
         throw new ConflictException("Este pedido ya no admite ese cambio.");
       const nota = datos.note?.trim() || null;
       const ahora = new Date();
+      // La venta ya descontó el stock: no se descuenta otra vez.
       const descontar =
         accion === "entregar" &&
+        !saleId &&
         Boolean(
           (
             await tx.catalogSettings.findUnique({
@@ -619,7 +650,12 @@ export class CatalogoOnlineService {
           entityId: pedido.id,
           action: `CATALOG_ORDER_${estado}`,
           before: { status: pedido.status },
-          after: { status: estado, note: nota, stockDeducted: descontar },
+          after: {
+            status: estado,
+            note: nota,
+            stockDeducted: descontar,
+            ...(saleId ? { saleId, paymentMethod: pedido.paymentMethod } : {}),
+          },
         },
       });
       return {
@@ -629,6 +665,160 @@ export class CatalogoOnlineService {
         branchName: actualizado.branch.name,
       };
     });
+  }
+
+  /**
+   * Venta de un pedido con forma de pago (SISTEMA-129), con los precios del
+   * pedido (si la lista bajó, el de hoy) y sus ofertas, los puntos apartados
+   * como descuento y el cobro en la caja abierta de la sucursal o, sin caja,
+   * en Cobros pendientes. Null si el pedido es de antes (sin forma de pago).
+   */
+  private async ventaDelPedido(
+    actorId: string,
+    organizationId: string,
+    orderId: string,
+    estadoEsperado: EstadoPedido,
+  ): Promise<string | null> {
+    const pedido = await this.prisma.catalogOrder.findFirst({
+      where: { id: orderId, organizationId },
+      include: {
+        items: true,
+        customer: { select: { name: true, creditEnabled: true } },
+      },
+    });
+    if (
+      !pedido?.paymentMethod ||
+      pedido.status !== estadoEsperado ||
+      !siguienteEstado(pedido.status, "entregar")
+    )
+      return null;
+    // Sin Ventas (comandos de servidor) se entrega como antes.
+    if (!this.sales) return null;
+    const metodo = pedido.paymentMethod;
+    if (metodo === PaymentMethod.ACCOUNT && !pedido.customer.creditEnabled)
+      throw new BadRequestException(
+        `${pedido.customer.name} no tiene cuenta corriente habilitada: habilitásela en Cuentas corrientes para entregar este pedido.`,
+      );
+    const listas = await listasDelCliente(
+      this.prisma,
+      organizationId,
+      pedido.priceListId,
+    );
+    const precios = await this.prisma.productPrice.findMany({
+      where: {
+        productId: { in: pedido.items.map((i) => i.productId) },
+        priceListId: {
+          in: [listas.elegida, listas.respaldo, listas.general].filter(
+            (id): id is string => Boolean(id),
+          ),
+        },
+      },
+      select: { productId: true, priceListId: true, amountMinor: true },
+    });
+    let subtotal = 0n;
+    const items = pedido.items.map((item) => {
+      const hoy = precioEnListas(
+        precios.filter((p) => p.productId === item.productId),
+        listas,
+      );
+      if (hoy === null)
+        throw new BadRequestException(
+          `${item.productName} ya no tiene precio. Cargalo para entregar el pedido.`,
+        );
+      const especial = precioParaLaVenta(item.unitPriceMinor, hoy);
+      const unit = especial ?? hoy;
+      const discount = descuentoParaLaVenta(
+        item.discountMinor,
+        unit,
+        item.quantity,
+      );
+      subtotal += unit * BigInt(item.quantity) - discount;
+      return {
+        productId: item.productId,
+        quantity: item.quantity,
+        expectedUnitPriceMinor: hoy.toString(),
+        ...(especial !== undefined
+          ? { requestedUnitPriceMinor: Number(especial) }
+          : {}),
+        discountMinor: Number(discount),
+        // La oferta ya está en el descuento del pedido: no se aplica dos veces.
+        skipOffers: true,
+      };
+    });
+    // Puntos apartados: se usan los que todavía se pueden (si el programa
+    // se pausó o el saldo bajó, los que alcancen).
+    let puntos = 0;
+    let descuento = 0n;
+    if (pedido.pointsReserved > 0 && this.puntos) {
+      const reglas = await this.puntos.reglasDelCanal(
+        this.prisma,
+        organizationId,
+        "CATALOG",
+      );
+      if (reglas) {
+        const saldo = await this.puntos.saldoDe(
+          this.prisma,
+          organizationId,
+          pedido.customerId,
+        );
+        const usar = Math.min(
+          pedido.pointsReserved,
+          maximoCanjeable(
+            reglas,
+            Math.min(saldo.saldo, saldo.disponible + pedido.pointsReserved),
+            subtotal,
+          ),
+        );
+        if (usar > 0) {
+          puntos = usar;
+          descuento = descuentoDePuntos(reglas, usar);
+        }
+      }
+    }
+    const caja =
+      metodo === PaymentMethod.ACCOUNT
+        ? undefined
+        : await this.cajaAbierta(pedido.branchId, actorId);
+    const venta = await this.sales.completeFromCatalog(
+      actorId,
+      organizationId,
+      pedido.branchId,
+      {
+        clientOperationId: pedido.id,
+        customerId: pedido.customerId,
+        priceListId: pedido.priceListId,
+        items,
+        payments: [
+          { method: metodo, amountMinor: Number(subtotal - descuento) },
+        ],
+        catalogOrderId: pedido.id,
+        ...(puntos ? { pointsToRedeem: puntos } : {}),
+      },
+      caja,
+    );
+    return venta.id;
+  }
+
+  /**
+   * Caja abierta de la sucursal para el cobro: la de quien entrega o, si no
+   * tiene, la que se abrió último. Sin caja abierta, el cobro queda pendiente.
+   */
+  private async cajaAbierta(branchId: string, actorId: string) {
+    const cajas = await this.prisma.cashRegister.findMany({
+      where: { branchId, active: true },
+      select: { id: true },
+    });
+    const abiertas = await this.prisma.cashSession.findMany({
+      where: {
+        cashRegisterId: { in: cajas.map((c) => c.id) },
+        closedAt: null,
+      },
+      orderBy: { openedAt: "desc" },
+      select: { id: true, openedById: true },
+    });
+    return (
+      abiertas.find((sesion) => sesion.openedById === actorId) ?? abiertas[0]
+    )?.id;
   }
 
   /**

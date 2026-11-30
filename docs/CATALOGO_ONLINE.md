@@ -303,7 +303,22 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
 - Los productos sin foto muestran un ícono chico en lugar de las iniciales.
 - Las barras de desplazamiento son las de la gestión.
 
+## Forma de pago y venta al entregar (SISTEMA-129)
+
+El cliente elige cómo paga al confirmar: efectivo, transferencia o cuenta corriente
+(si la tiene habilitada). Con forma de pago, marcar el pedido **Entregado** registra la
+venta (`SalesService.completeFromCatalog`): precios del pedido, ofertas, puntos
+apartados y stock. Efectivo o transferencia entran a la caja abierta de la sucursal o,
+sin caja, a Cobros pendientes; cuenta corriente suma a la deuda. Ya no hace falta
+cargarlo a mano en Ventas; los pedidos anteriores, sin forma de pago, siguen así.
+
 ## Mi cuenta (SISTEMA-124)
+
+Con el módulo de puntos y el canal Catálogo activo (SISTEMA-129), Mi cuenta también
+muestra **Mis puntos** a cualquier usuario del portal, tenga o no cuenta corriente
+(`user.puntos` en la portada). El carrito dice cuántos puntos suma la compra y deja
+apartarlos en el pedido; se descuentan cuando la farmacia lo vende en Ventas. Ver
+`PUNTOS.md`.
 
 Viene de DRO-21 del sistema de droguerías. El cliente que ingresó y **tiene cuenta
 corriente** (habilitada o con movimientos) ve su cuenta en el catálogo; a los demás

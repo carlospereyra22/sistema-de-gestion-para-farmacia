@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AccountCustomerHome } from "./account-customer-home";
 import { CustomerEditor } from "./customer-editor";
+import { textoPuntosVenta } from "./lib/puntos-texto";
 import { AccountItemSelector } from "./account-item-selector";
 import { Pagination } from "./pagination";
 import { AccountCollectionDialog } from "./account-collection-dialog";
@@ -178,6 +179,7 @@ export function CustomerAccounts({
     id: string;
     amountMinor: string;
     customerName: string;
+    points?: { earned: number; balance: number };
   } | null>(null);
   const [ticketTarget, setTicketTarget] = useState<{
     receiptId: string;
@@ -1274,7 +1276,13 @@ function PaymentConfirmedDialog({
   onClose,
   onPrint,
 }: {
-  receipt: { id: string; customerName: string; amountMinor: string };
+  receipt: {
+    id: string;
+    customerName: string;
+    amountMinor: string;
+    /** Puntos que sumó el cobro (SISTEMA-129). */
+    points?: { earned: number; balance: number };
+  };
   onClose: () => void;
   onPrint: () => void;
 }) {
@@ -1311,6 +1319,14 @@ function PaymentConfirmedDialog({
             {receipt.id.slice(0, 8).toUpperCase()}
           </span>
         </div>
+        {receipt.points?.earned ? (
+          <div className="mt-2 flex justify-between gap-3">
+            <span className="text-slate-500">Puntos</span>
+            <span className="text-right font-medium text-teal-800">
+              {textoPuntosVenta(receipt.points)}
+            </span>
+          </div>
+        ) : null}
       </div>
       <p className="mt-4 text-xs text-slate-500">
         Podés imprimir el ticket ahora o reimprimirlo desde Historial. Es un

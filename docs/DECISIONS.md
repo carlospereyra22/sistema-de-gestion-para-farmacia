@@ -416,6 +416,27 @@
     superadmin responde 503 con un mensaje claro y `docker-local.ps1` crea la
     clave local si falta.
 
+- **Puntos de clientes (SISTEMA-129, 30/11/2026).** Decisiones del usuario:
+  - Módulo aparte que habilita el superadmin; la farmacia elige dónde vale
+    (farmacia, catálogo o los dos) y puede pausarlo todo o un canal.
+  - La configuración va en Organización › Datos generales y no en el catálogo
+    online: también la usa el POS y una farmacia puede no tener catálogo. No hay
+    módulo Nest nuevo ni ítem de menú: el libro de puntos vive en `accounts/`,
+    junto a la cuenta corriente.
+  - Forma de sumar a elección: porcentaje de lo cobrado o 1 punto cada $X; el
+    valor del punto al canjear va aparte.
+  - Sólo clientes cargados (nunca Público general), un saldo para todas las
+    sucursales, la cuenta corriente suma al cobrarse.
+  - Canje como descuento (no como medio de pago): la factura de ARCA sale por lo
+    cobrado.
+  - En el catálogo los puntos se apartan en el pedido y se aplican al venderlo en
+    el POS (los pedidos no son ventas); el carrito dice cuántos va a sumar.
+  - Vencimiento configurable. Preventa no suma en esta versión.
+  - El pedido del catálogo lleva forma de pago elegida por el cliente (efectivo,
+    transferencia o cuenta corriente) y al marcarlo Entregado se registra la venta,
+    como Preventa. El cobro va a la caja abierta; sin caja, a Cobros pendientes.
+    Ver `PUNTOS.md`.
+
 ## OPEN
 
 - Credential recovery policy for production.

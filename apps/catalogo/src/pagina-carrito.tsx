@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   BadgePercent,
+  Banknote,
   PartyPopper,
   LogIn,
   Minus,
@@ -12,17 +14,22 @@ import {
   Store,
   Trash2,
   Truck,
+  Wallet,
 } from "lucide-react";
 
 import { BarraMinimo } from "./barra-minimo";
+import { CarritoPuntos } from "./carrito-puntos";
 import type { ContextoCatalogo } from "./catalogo";
 import { FotoProducto } from "./foto-producto";
 import {
+  cotizarCarrito,
   enviarPedido,
   getProductosCatalogo,
   IngresoRequeridoError,
   type Entrega,
+  type FormaDePago,
   type OfertaDelProducto,
+  type PuntosDelCarrito,
 } from "./lib/api";
 import {
   actualizarPrecios,
@@ -54,6 +61,10 @@ export function CatalogoPublicoCarrito({
   );
   const [direccion, setDireccion] = useState("");
   const [notas, setNotas] = useState("");
+  // Cómo paga (SISTEMA-129): con eso la farmacia registra la venta al
+  // entregarlo. Cuenta corriente, sólo si la tiene habilitada.
+  const [formaDePago, setFormaDePago] = useState<FormaDePago | "">("");
+  const conCuentaCorriente = Boolean(portada.user?.cuentaCorrienteHabilitada);
   const [sinStock, setSinStock] = useState<Set<string>>(new Set());
   // Venta bajo receta (SISTEMA-127): se piden y se avisa que lleve la receta.
   const [conReceta, setConReceta] = useState<Set<string>>(new Set());
@@ -116,6 +127,48 @@ export function CatalogoPublicoCarrito({
   const deRenglon = (productId: string) =>
     cotizacion?.items.find((item) => item.productId === productId);
   const ahorro = cotizacion?.ahorroMinor ?? "0";
+  // Puntos (SISTEMA-129): con puntos a usar, el servidor recalcula cuánto
+  // descuentan y cuántos suma la compra.
+  const [usarPuntos, setUsarPuntos] = useState(0);
+  const [conCanje, setConCanje] = useState<PuntosDelCarrito | null>(null);
+  const claveCanje = `${usarPuntos}|${carrito
+    .map((r) => `${r.productId}:${r.quantity}`)
+    .join(",")}`;
+  useEffect(() => {
+    if (!usarPuntos || !cotizacion?.puntos) {
+      setConCanje(null);
+      return;
+    }
+    let vigente = true;
+    void cotizarCarrito(
+      slug,
+      carrito.map(({ productId, quantity }) => ({ productId, quantity })),
+      usarPuntos,
+    )
+      .then((resultado) => {
+        if (vigente) setConCanje(resultado.puntos ?? null);
+      })
+      .catch(() => {
+        if (vigente) setConCanje(null);
+      });
+    return () => {
+      vigente = false;
+    };
+    // El carrito entra por su clave.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, claveCanje, Boolean(cotizacion?.puntos)]);
+  const puntos = conCanje ?? cotizacion?.puntos ?? null;
+  // Si el carrito bajó y ya no alcanza, se ajusta a lo que se puede usar.
+  useEffect(() => {
+    if (cotizacion?.puntos && usarPuntos > cotizacion.puntos.maximo)
+      setUsarPuntos(cotizacion.puntos.maximo);
+  }, [cotizacion?.puntos, usarPuntos]);
+  const descuentoPuntos =
+    usarPuntos && puntos?.canje ? puntos.canje.descuentoMinor : null;
+  const aPagar =
+    total !== null && descuentoPuntos
+      ? String(BigInt(total) - BigInt(descuentoPuntos))
+      : total;
   // Los avisos de "agregá N más" van debajo del producto al que se refieren.
   const sugerenciasDe = (productId: string) =>
     (cotizacion?.sugerencias ?? []).filter(
@@ -157,6 +210,10 @@ export function CatalogoPublicoCarrito({
       setFalla("Elegí si retirás en la farmacia o preferís envío.");
       return;
     }
+    if (!formaDePago) {
+      setFalla("Elegí cómo vas a pagar.");
+      return;
+    }
     if (entrega === "DELIVERY" && recetaSinEnvio) {
       setFalla(
         "Los medicamentos bajo receta se retiran en la farmacia. Elegí retiro o sacalos del pedido.",
@@ -175,8 +232,10 @@ export function CatalogoPublicoCarrito({
       delivery: entrega,
       deliveryAddress: entrega === "DELIVERY" ? direccion : undefined,
       notes: notas || undefined,
+      paymentMethod: formaDePago,
       // Sólo si la cotización corresponde a este carrito (puede estar llegando).
       expectedTotalMinor: cotizacionAlDia ? (total ?? undefined) : undefined,
+      ...(descuentoPuntos ? { pointsToRedeem: usarPuntos } : {}),
     };
     const firma = JSON.stringify(pedido);
     if (intento.current?.firma !== firma)
@@ -600,6 +659,52 @@ export function CatalogoPublicoCarrito({
                 />
               </label>
             ) : null}
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-semibold">Forma de pago</h3>
+              <div className="flex flex-col gap-2">
+                {(
+                  [
+                    ["CASH", "Efectivo", "Al retirarlo o recibirlo", Banknote],
+                    [
+                      "TRANSFER",
+                      "Transferencia",
+                      "A la cuenta de la farmacia",
+                      ArrowLeftRight,
+                    ],
+                    ...(conCuentaCorriente
+                      ? ([
+                          [
+                            "ACCOUNT",
+                            "Cuenta corriente",
+                            "Se suma a tu cuenta",
+                            Wallet,
+                          ],
+                        ] as const)
+                      : []),
+                  ] as const
+                ).map(([valor, nombre, ayuda, Icono]) => (
+                  <button
+                    key={valor}
+                    type="button"
+                    aria-pressed={formaDePago === valor}
+                    onClick={() => setFormaDePago(valor)}
+                    className={opcion(formaDePago === valor)}
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 ring-1 ring-slate-200">
+                      <Icono size={19} aria-hidden />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">
+                        {nombre}
+                      </span>
+                      <span className="block text-xs text-slate-500">
+                        {ayuda}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <label className="text-sm font-semibold">
               Notas{" "}
               <span className="font-normal text-slate-500">(opcional)</span>
@@ -637,13 +742,26 @@ export function CatalogoPublicoCarrito({
                   <dd className="tabular-nums">-{pesos(ahorro)}</dd>
                 </div>
               ) : null}
+              {descuentoPuntos ? (
+                <div className="flex justify-between font-medium text-teal-700">
+                  <dt>Puntos ({usarPuntos.toLocaleString("es-AR")})</dt>
+                  <dd className="tabular-nums">-{pesos(descuentoPuntos)}</dd>
+                </div>
+              ) : null}
               <div className="mt-1 flex items-baseline justify-between border-t border-slate-100 pt-3">
                 <dt className="font-semibold text-slate-900">Total</dt>
                 <dd className="text-2xl font-bold tabular-nums">
-                  {total !== null ? pesos(total) : "—"}
+                  {aPagar !== null ? pesos(aPagar) : "—"}
                 </dd>
               </div>
             </dl>
+            {puntos ? (
+              <CarritoPuntos
+                puntos={puntos}
+                usar={usarPuntos}
+                onUsar={setUsarPuntos}
+              />
+            ) : null}
             {falla ? (
               <p
                 role="alert"
@@ -658,7 +776,11 @@ export function CatalogoPublicoCarrito({
                 ? soloEnvio
                   ? "Sumá productos hasta el mínimo para envío a domicilio, o elegí retirarlo en la farmacia."
                   : "Sumá productos hasta llegar al pedido mínimo para confirmarlo."
-                : "La farmacia revisa el pedido y te avisa si lo confirma. Pagás al retirarlo o al recibirlo."}
+                : formaDePago === "ACCOUNT"
+                  ? "La farmacia revisa el pedido y te avisa si lo confirma. Al entregártelo se suma a tu cuenta corriente."
+                  : formaDePago === "TRANSFER"
+                    ? "La farmacia revisa el pedido y te avisa si lo confirma. Pagás por transferencia al retirarlo o al recibirlo."
+                    : "La farmacia revisa el pedido y te avisa si lo confirma. Pagás al retirarlo o al recibirlo."}
             </p>
           </section>
         </aside>
@@ -679,7 +801,7 @@ export function CatalogoPublicoCarrito({
             <div className="min-w-0">
               <p className="text-xs text-slate-500">Total</p>
               <p className="text-lg font-bold tabular-nums">
-                {total !== null ? pesos(total) : "—"}
+                {aPagar !== null ? pesos(aPagar) : "—"}
               </p>
             </div>
             <div className="flex-1">{boton}</div>

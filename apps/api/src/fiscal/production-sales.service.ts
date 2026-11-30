@@ -6,6 +6,8 @@ import {
 import type { FiscalDocument, Prisma } from "@prisma/client";
 import type { SaleFiscalOptions } from "@gestion/contracts";
 import { PrismaService } from "../prisma/prisma.service";
+import { destinatarioParaReintento } from "./destinatario-reintento";
+import type { SaleFiscalOptions as OpcionesDeReintento } from "@gestion/contracts";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { organizationTicketStore } from "../organizations/ticket-header";
 import { ArcaConnectionService, authXml } from "./arca-connection.service";
@@ -412,6 +414,9 @@ export class ProductionSalesService {
               voucherType: doc.voucherType,
               number: doc.number,
               cae: cae ?? null,
+              // Motivo de ARCA: queda guardado aunque después se reintente
+              // (SISTEMA-129).
+              ...(status === "AUTHORIZED" ? {} : { detail }),
               ...origenAuditoria(actor),
             },
           },
@@ -515,6 +520,8 @@ export class ProductionSalesService {
     saleId: string,
     /** Nota de crédito de la venta; sin esto, la factura. */
     creditId?: string,
+    /** A quién facturar al reintentar (SISTEMA-129); sin esto, como estaba. */
+    opciones?: OpcionesDeReintento,
   ) {
     await this.organizations.authorizeFiscalSale(actor, org);
     await this.prisma.$transaction(async (tx) => {
@@ -545,6 +552,16 @@ export class ProductionSalesService {
             ? "Sólo se puede volver a emitir una nota rechazada o que no llegó a ARCA."
             : "Sólo se puede volver a emitir una factura rechazada o que no llegó a ARCA.",
         );
+      // La factura toma los datos fiscales de hoy del cliente (SISTEMA-129).
+      const destinatario = creditId
+        ? null
+        : await destinatarioParaReintento(
+            tx,
+            org,
+            sale.customerId,
+            doc.saleSnapshot,
+            opciones,
+          );
       await tx.fiscalDocument.update({
         where: { id: doc.id },
         data: {
@@ -553,6 +570,14 @@ export class ProductionSalesService {
           cae: null,
           caeExpires: null,
           detail: null,
+          ...(destinatario
+            ? {
+                docType: destinatario.recipient.docType,
+                docNumber: destinatario.recipient.docNumber,
+                recipientVatId: destinatario.recipient.vatId,
+                saleSnapshot: destinatario.snapshot,
+              }
+            : {}),
         },
       });
       await tx.auditLog.create({

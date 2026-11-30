@@ -29,7 +29,22 @@ export function accountTicket(receipt: AccountReceipt): ThermalTicket {
         ],
     balanceAfterMinor: receipt.balanceAfterMinor,
     note: receipt.note,
+    // Puntos que sumó el cobro (SISTEMA-129).
+    ...(receipt.points ? { points: receipt.points } : {}),
   };
+}
+
+/** Renglón de puntos del pie del ticket (SISTEMA-129); "" si no hubo. */
+export function lineaPuntos(points: ThermalTicket["points"]): string {
+  if (!points || (!points.earned && !points.redeemed)) return "";
+  const partes: string[] = [];
+  if (points.earned)
+    partes.push(
+      `SUMASTE ${points.earned.toLocaleString("es-AR")} ${points.earned === 1 ? "PUNTO" : "PUNTOS"}`,
+    );
+  if (points.balance != null)
+    partes.push(`SALDO ${points.balance.toLocaleString("es-AR")}`);
+  return partes.join(" · ");
 }
 export const paymentName = (method: string) =>
   ({
@@ -187,7 +202,7 @@ export function thermalTicketHtml(
   ${ticket.kind === "account" ? "<p>RECIBO DE CUENTA CORRIENTE</p>" : ""}${credit ? "<p>NOTA DE CRÉDITO INTERNA</p><p>NO VÁLIDO COMO FACTURA</p>" : ""}${ticket.cancelled ? "<p>*** VENTA ANULADA ***</p>" : ""}
   ${fiscalHeader}${row(title, fiscal ? fiscal.number : "#" + ticket.number)}${row("FECHA", fiscal ? fiscal.date : new Date(ticket.date).toLocaleString("es-AR", { hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" }))}${ticket.cashier ? row("ATENDIÓ", ticket.cashier) : ""}${row("SUCURSAL", ticket.branch)}${row("CLIENTE", ticket.customer)}${fiscal?.recipientDocument ? row("DOCUMENTO", fiscal.recipientDocument) : ""}${rule}<div class="row columns"><span>PRODUCTO</span><span>${ticket.kind === "account" ? "PAGADO" : "IMPORTE"}</span></div>
   ${ticket.items.map((item) => `<div class="item"><div class="name">${escape(item.name)}</div><div class="row"><span>${item.quantity == null ? "Pagado" : `${item.quantity} x ${money(item.unitPriceMinor!)}`}</span><span>${money(item.amountMinor)}</span></div></div>`).join("")}${!ticket.items.length && ticket.kind === "account" ? "<p>Pago a cuenta corriente</p>" : ""}${rule}
-  ${ticket.subtotalMinor != null ? monetary("SUBTOTAL", ticket.subtotalMinor) : ""}${(ticket.offers ?? []).map((offer) => deduction(`Oferta ${offer.label} ${offer.name}`, offer.amountMinor)).join("")}${BigInt(ticket.discountMinor ?? "0") - BigInt(ticket.offerDiscountMinor ?? "0") > 0n ? deduction("DESCUENTO", (BigInt(ticket.discountMinor ?? "0") - BigInt(ticket.offerDiscountMinor ?? "0")).toString()) : ""}${rule}<div class="total">${monetary(ticket.kind === "account" ? "RECIBIDO" : credit ? "TOTAL ACREDITADO" : "TOTAL", ticket.totalMinor)}</div>${rule}<p class="payment-title">${credit ? "DEVOLUCIÓN" : "FORMA DE PAGO"}</p>
-  ${ticket.payments.map((p) => monetary(paymentName(p.method), p.amountMinor)).join("")}${ticket.receivedMinor != null ? monetary("Recibido efectivo", ticket.receivedMinor) : ""}${ticket.changeMinor != null ? monetary("Vuelto", ticket.changeMinor) : ""}${BigInt(ticket.savingsMinor ?? "0") > 0n ? `<p class="savings">${escape("USTED AHORRÓ")} ${money(ticket.savingsMinor!)}</p>` : ""}${ticket.balanceAfterMinor != null ? monetary("Saldo pendiente al cobrar", ticket.balanceAfterMinor) : ""}${ticket.note ? `<p>${escape(ticket.note)}</p>` : ""}${rule}
+  ${ticket.subtotalMinor != null ? monetary("SUBTOTAL", ticket.subtotalMinor) : ""}${(ticket.offers ?? []).map((offer) => deduction(`Oferta ${offer.label} ${offer.name}`, offer.amountMinor)).join("")}${BigInt(ticket.discountMinor ?? "0") - BigInt(ticket.offerDiscountMinor ?? "0") - BigInt(ticket.pointsDiscountMinor ?? "0") > 0n ? deduction("DESCUENTO", (BigInt(ticket.discountMinor ?? "0") - BigInt(ticket.offerDiscountMinor ?? "0") - BigInt(ticket.pointsDiscountMinor ?? "0")).toString()) : ""}${BigInt(ticket.pointsDiscountMinor ?? "0") > 0n ? deduction(`PUNTOS CANJEADOS${ticket.points?.redeemed ? ` (${ticket.points.redeemed.toLocaleString("es-AR")})` : ""}`, ticket.pointsDiscountMinor!) : ""}${rule}<div class="total">${monetary(ticket.kind === "account" ? "RECIBIDO" : credit ? "TOTAL ACREDITADO" : "TOTAL", ticket.totalMinor)}</div>${rule}<p class="payment-title">${credit ? "DEVOLUCIÓN" : "FORMA DE PAGO"}</p>
+  ${ticket.payments.map((p) => monetary(paymentName(p.method), p.amountMinor)).join("")}${ticket.receivedMinor != null ? monetary("Recibido efectivo", ticket.receivedMinor) : ""}${ticket.changeMinor != null ? monetary("Vuelto", ticket.changeMinor) : ""}${BigInt(ticket.savingsMinor ?? "0") > 0n ? `<p class="savings">${escape("USTED AHORRÓ")} ${money(ticket.savingsMinor!)}</p>` : ""}${ticket.balanceAfterMinor != null ? monetary("Saldo pendiente al cobrar", ticket.balanceAfterMinor) : ""}${lineaPuntos(ticket.points) ? `<p class="savings">${escape(lineaPuntos(ticket.points))}</p>` : ""}${ticket.note ? `<p>${escape(ticket.note)}</p>` : ""}${rule}
   <footer>${fiscalFooter}${credit ? "" : `<p>¡GRACIAS POR TU ${ticket.kind === "account" ? "PAGO" : "COMPRA"}!</p>`}<p>Conservá este comprobante.</p>${barcode(ticket.number)}<p class="reference">#${escape(ticket.number)}</p></footer></main></body></html>`;
 }

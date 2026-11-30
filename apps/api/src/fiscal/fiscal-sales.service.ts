@@ -192,8 +192,9 @@ export class FiscalSalesService {
     branch: string,
     saleId: string,
     creditId?: string,
+    opciones?: SaleFiscalOptions,
   ) {
-    return this.trials.requeue(actor, org, branch, saleId, creditId);
+    return this.trials.requeue(actor, org, branch, saleId, creditId, opciones);
   }
   /**
    * Nota de crédito C de prueba (SISTEMA-110): queda en cola dentro de la

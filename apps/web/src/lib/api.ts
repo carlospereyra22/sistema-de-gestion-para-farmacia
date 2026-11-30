@@ -360,6 +360,8 @@ export type CurrentUserProfile = {
       preventaEnabled?: boolean;
       /** Pedidos del catálogo y de preventa juntos (SISTEMA-119). */
       unifiedOrders?: boolean;
+      /** Módulo Puntos de clientes (SISTEMA-129), lo habilita la plataforma. */
+      pointsEnabled?: boolean;
       /** Paleta de colores de la farmacia (SISTEMA-124); null = los de siempre. */
       paleta?: unknown;
     };
@@ -1861,7 +1863,11 @@ async function createCustomerAccountReceiptEnLinea(
   clientOperationId: string = crypto.randomUUID(),
   allocations: ItemAllocation[] = [],
   payments?: { method: "CASH" | "CARD" | "TRANSFER"; amountMinor: number }[],
-): Promise<{ id: string; amountMinor: string }> {
+): Promise<{
+  id: string;
+  amountMinor: string;
+  points?: { earned: number; balance: number };
+}> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/customer-accounts/${customerId}/receipts`,
     {
@@ -1901,6 +1907,8 @@ export interface AccountReceipt {
   note: string | null;
   balanceAfterMinor: string | null;
   items: { name: string; saleId: string; amountMinor: string }[];
+  /** Puntos que sumó el cobro y saldo después (SISTEMA-129). */
+  points?: { earned: number; balance: number };
 }
 
 async function getAccountReceiptDelServidor(
@@ -3191,6 +3199,22 @@ export type Sale = {
   status: "COMPLETED" | "CANCELLED";
   totalMinor: string;
   completedAt: string | null;
+  /** De dónde vino la venta; lo trae el historial (SISTEMA-129). */
+  origen?: {
+    tipo: "MOSTRADOR" | "CATALOGO" | "PREVENTA" | "SIN_CONEXION";
+    numero: number | null;
+  };
+  /** Puntos de clientes (SISTEMA-129). */
+  pointsEarned?: number;
+  pointsRedeemed?: number;
+  pointsDiscountMinor?: string;
+  /** Sólo en la venta recién confirmada: sumados, canjeados y saldo después. */
+  points?: {
+    earned: number;
+    redeemed?: number;
+    discountMinor?: string;
+    balance: number;
+  };
   items: {
     id: string;
     productId: string | null;
@@ -3247,10 +3271,16 @@ export async function requeueSaleInvoice(
   organizationId: string,
   branchId: string,
   saleId: string,
+  /** A quién facturar, como al vender (SISTEMA-129); sin esto, como estaba. */
+  fiscalOptions?: SaleFiscalOptions,
 ): Promise<FiscalTrial> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/sales/${saleId}/invoice/reencolar`,
-    { method: "POST", headers: authJson(token) },
+    {
+      method: "POST",
+      headers: authJson(token),
+      body: JSON.stringify(fiscalOptions ? { fiscalOptions } : {}),
+    },
   );
   if (!response.ok)
     throw await responseError(
@@ -3606,6 +3636,12 @@ export async function createSale(
     /** Sin conexión: ofertas que aplicó la PC (SISTEMA-103). */
     /** Ofertas que la cajera quitó de esta venta. */
     skippedOfferIds?: string[];
+    /** Puntos del cliente que se usan como descuento (SISTEMA-129). */
+    pointsToRedeem?: number;
+    /** Descuento por puntos que ve la cajera; la API lo revalida. */
+    expectedPointsDiscountMinor?: string;
+    /** Pedido del catálogo que se vende con esta venta. */
+    catalogOrderId?: string;
     appliedOffers?: {
       offerId: string;
       version: number;
@@ -4905,7 +4941,11 @@ export async function createCustomerAccountReceipt(
   clientOperationId: string = crypto.randomUUID(),
   allocations: ItemAllocation[] = [],
   payments?: { method: "CASH" | "CARD" | "TRANSFER"; amountMinor: number }[],
-): Promise<{ id: string; amountMinor: string }> {
+): Promise<{
+  id: string;
+  amountMinor: string;
+  points?: { earned: number; balance: number };
+}> {
   return cuentaConRespaldo(
     token,
     organizationId,

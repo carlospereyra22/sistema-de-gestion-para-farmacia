@@ -140,3 +140,23 @@ test("ofertas (SISTEMA-103): un renglón por oferta, el resto como descuento y e
     validateTicket({ ...conOfertas, offers: [{ label: "x", name: "y" }] }),
   );
 });
+
+test("puntos (SISTEMA-129): el canje aparte del descuento y lo que sumó", () => {
+  const conPuntos = {
+    ...ticket,
+    discountMinor: "500",
+    pointsDiscountMinor: "300",
+    points: { earned: 15, redeemed: 3, balance: 42 },
+  };
+  validateTicket(conPuntos);
+  const text = buildTicketV2(conPuntos).toString("latin1");
+  assert.ok(text.includes("PUNTOS CANJEADOS (3)"));
+  assert.ok(text.includes("SUMASTE 15 PUNTOS"));
+  assert.ok(text.includes("SALDO: 42 PUNTOS"));
+  assert.throws(() =>
+    validateTicket({ ...conPuntos, points: { earned: 1.5 } }),
+  );
+  assert.throws(() =>
+    validateTicket({ ...conPuntos, pointsDiscountMinor: "-1" }),
+  );
+});

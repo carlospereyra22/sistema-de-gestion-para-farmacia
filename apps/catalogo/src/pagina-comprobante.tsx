@@ -11,7 +11,13 @@ import {
 } from "./lib/api";
 import { documentoDeCuenta, documentoDeRecibo } from "./lib/documento";
 
-type Documento = "remito" | "factura";
+type Documento = "remito" | "factura" | "interno";
+
+const NOMBRE: Record<Documento, string> = {
+  remito: "Remito",
+  factura: "Factura",
+  interno: "Comprobante",
+};
 
 /** Pide un dato del portal una vez por dirección. */
 function useDato<T>(pedir: () => Promise<T>, clave: string) {
@@ -54,15 +60,19 @@ export function CatalogoPublicoComprobante({
     () => getMiComprobante(slug, saleId),
     `${slug}/${saleId}`,
   );
+  const doc = params.get("doc");
   const pedido: Documento =
-    params.get("doc") === "factura" ? "factura" : "remito";
+    doc === "factura" || doc === "interno" ? doc : "remito";
+  // Los que tiene esta venta (SISTEMA-129: el comprobante interno siempre).
+  // Facturada, se ve la factura; si no, el comprobante interno (SISTEMA-129).
+  const disponibles = (["remito", "interno", "factura"] as const).filter(
+    (d) => datos?.[d] && !(d === "interno" && datos.factura),
+  );
   const visible: Documento | null = !datos
     ? null
-    : datos[pedido]
+    : disponibles.includes(pedido)
       ? pedido
-      : datos.remito
-        ? "remito"
-        : "factura";
+      : (disponibles[0] ?? null);
   const html = datos && visible ? documentoDeCuenta(datos, visible) : null;
   return (
     <VisorDeDocumento
@@ -70,12 +80,12 @@ export function CatalogoPublicoComprobante({
       html={html}
       falla={falla}
       cargando={!datos && !falla}
-      titulo={visible === "factura" ? "Factura" : "Remito"}
+      titulo={visible ? NOMBRE[visible] : "Comprobante"}
       clave={visible ?? ""}
       opciones={
-        datos?.remito && datos.factura ? (
+        disponibles.length > 1 ? (
           <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-            {(["remito", "factura"] as const).map((doc) => (
+            {disponibles.map((doc) => (
               <button
                 key={doc}
                 type="button"
@@ -88,12 +98,12 @@ export function CatalogoPublicoComprobante({
                     : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
-                {doc === "remito" ? (
+                {doc !== "factura" ? (
                   <FileText size={15} aria-hidden />
                 ) : (
                   <ReceiptText size={15} aria-hidden />
                 )}
-                {doc === "remito" ? "Remito" : "Factura"}
+                {NOMBRE[doc]}
               </button>
             ))}
           </div>

@@ -39,6 +39,25 @@ describe("preventa en el panel de plataforma", () => {
     expect(html).toContain("Preventa");
     expect(html).toContain('aria-label="Preventa"');
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
-    expect(html.match(/role="switch"/g)).toHaveLength(2);
+    // Catálogo, Preventa y Puntos de clientes (SISTEMA-129).
+    expect(html.match(/role="switch"/g)).toHaveLength(3);
+  });
+});
+
+describe("puntos de clientes en el panel de plataforma (SISTEMA-129)", () => {
+  it("tiene su propio switch, apagado por defecto", () => {
+    const props = {
+      token: "t",
+      organizationId: "o",
+      catalogEnabled: false,
+      onChanged: () => undefined,
+      onError: () => undefined,
+    };
+    const apagado = renderToStaticMarkup(<PlatformModulos {...props} />);
+    expect(apagado).toContain('aria-label="Puntos de clientes"');
+    expect(apagado).not.toContain('aria-checked="true"');
+    expect(
+      renderToStaticMarkup(<PlatformModulos {...props} pointsEnabled />),
+    ).toContain('aria-checked="true"');
   });
 });

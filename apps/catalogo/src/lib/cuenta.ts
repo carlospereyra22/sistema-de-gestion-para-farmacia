@@ -75,9 +75,9 @@ export const fechaDelMovimiento = (iso: string) =>
 export const rutaDelDocumento = (
   slug: string,
   saleId: string,
-  documento: "remito" | "factura",
+  documento: "remito" | "factura" | "interno",
 ) =>
-  `/${slug}/cuenta/comprobante/${saleId}${documento === "factura" ? "?doc=factura" : ""}`;
+  `/${slug}/cuenta/comprobante/${saleId}${documento === "remito" ? "" : `?doc=${documento}`}`;
 
 /** Dirección del recibo de un pago. */
 export const rutaDelRecibo = (slug: string, movementId: string) =>

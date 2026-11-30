@@ -85,8 +85,13 @@ export function facturaParaImprimir(
 /** El documento completo (HTML) del remito o de la factura. */
 export function documentoDeCuenta(
   datos: ComprobanteDeCuenta,
-  documento: "remito" | "factura",
+  documento: "remito" | "factura" | "interno",
 ): string | null {
+  if (documento === "interno" && datos.interno)
+    return comprobanteHtml(datos.interno, {
+      plantilla: datos.plantilla,
+      fuente: fuente(),
+    });
   if (documento === "remito" && datos.remito)
     return remitosHtml([datos.remito], {
       plantilla: datos.plantilla,
