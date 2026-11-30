@@ -20,6 +20,7 @@ export type CuerpoAltaProducto = {
   generateInternalBarcode?: boolean;
   brand?: string;
   isMedication?: boolean;
+  isGeneric?: boolean;
   priceDivisor?: number | null;
   priceMarkupBps?: number;
   priceBaseMinor?: number | null;
@@ -53,6 +54,7 @@ export type CuerpoEdicionProducto = {
   generateInternalBarcode?: boolean;
   brand?: string | null;
   isMedication?: boolean;
+  isGeneric?: boolean;
   priceDivisor?: number | null;
   priceMarkupBps?: number;
   priceBaseMinor?: number | null;
@@ -199,6 +201,7 @@ export const COLUMNAS_DEL_PRODUCTO = [
   "name",
   "brand",
   "isMedication",
+  "isGeneric",
   "categoryId",
   "laboratoryId",
   "activeIngredient",

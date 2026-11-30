@@ -5,6 +5,7 @@ import { ContenidoAviso } from "./contenido-aviso";
 import { saleCatalogRowId, saleProductDetail } from "./lib/sale-catalog";
 import { stockLevel } from "./lib/stock-level";
 import { ProductThumbnail } from "./product-image";
+import { fichaDeProducto } from "./lib/ficha-producto";
 
 const money = (minor: string | number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(
@@ -103,6 +104,7 @@ export function SaleCatalogTable({
                       name={product.name}
                       version={product.image?.updatedAt}
                       preview={false}
+                      ficha={fichaDeProducto(product, { stock: available })}
                     />
                     <div className="min-w-0">
                       <span

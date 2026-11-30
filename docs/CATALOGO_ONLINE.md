@@ -60,12 +60,16 @@ Configuración:
 
 ## Qué productos se muestran
 
-Los de **Productos** que estén activos, no archivados en la sucursal elegida, con
-precio en alguna de las listas que corresponden y **sin receta**
-(`prescriptionRequired = false`). Los medicamentos bajo receta no se publican nunca: la
-normativa no permite publicitarlos ni venderlos a distancia sin receta. Falta
-confirmarlo con alguien que conozca la normativa de cada provincia (venta libre
-incluida).
+Los de **Productos** que estén activos, no archivados en la sucursal elegida y con
+precio en alguna de las listas que corresponden. **Desde el 30/11/2026 (SISTEMA-127),
+también los de venta bajo receta si la farmacia prende "Publicar medicamentos bajo
+receta"** (`CatalogSettings.showPrescription`, apagado por defecto): se ven con la
+marca "Bajo receta" y se piden; la receta se presenta al entregar. Con "Envío a
+domicilio de medicamentos bajo receta" (`prescriptionDelivery`) apagado, un pedido con
+alguno se retira en la farmacia: el carrito no ofrece envío y la API lo rechaza. Antes no se publicaban porque la normativa no permite
+publicitarlos ni venderlos a distancia sin receta: el usuario lo decidió sabiendo
+ese riesgo, y sigue pendiente confirmarlo con alguien que conozca la normativa de
+cada provincia.
 
 El cliente nunca ve cantidades de stock, costos ni datos de la gestión: sólo
 "hay / sin stock".
@@ -273,7 +277,7 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
   "Todas las ofertas" lleva sólo si hay alguna vigente.
 - Ofertas destacadas, la lista de ofertas y "todas las ofertas" sólo con precios
   a la vista (sin precios, no hay ofertas vigentes).
-- Un producto de venta bajo receta no puede ser destino: no se publica.
+- Un producto de venta bajo receta puede ser destino si la farmacia los publica (SISTEMA-127).
 
 **Sitio del catálogo.**
 
@@ -347,3 +351,34 @@ DELIVERY`): la barra dice "para el envío a domicilio" y que retirando no hay
   es de $X: te faltan $Y. Podés retirarlo en la farmacia."
 - Se mantiene lo de farmacias: "Retiro en la farmacia" y "Envío a domicilio", y
   sin topes de stock por producto (eso es de la droguería).
+
+## Lo que vino de la droguería (30/11/2026, SISTEMA-127)
+
+Traído de DRO-28 a DRO-33 del sistema de droguerías, adaptado a farmacias.
+
+- **Ícono de la pestaña sin parpadeo** (DRO-30/33): `index.html` pone el último
+  logo que vio ese navegador para ese catálogo (`localStorage`
+  `catalogo-icono:<dirección>`) o uno transparente, hasta que llega la portada.
+- **`public/sw.js`** (DRO-28): el catálogo no usa service worker; si quedó el de la
+  gestión (se subió la carpeta equivocada), éste borra lo guardado, se da de baja y
+  recarga.
+- **Ofertas destacadas enteras** (DRO-28/29): siempre las 4, compactas, sin barra.
+- **Letra Inter**, la misma de la gestión.
+- **Filtros en Mi cuenta** (DRO-32): tipo de comprobante (facturas, recibos, notas de
+  crédito, ajustes, compras), período (7/30/90 días, este mes) y búsqueda por número.
+  "Ver pago" en lugar de "Ver recibo"; un pago dice qué canceló ("Pago de …").
+- **Se puede pedir sin stock** (DRO-9): es `PreventaSettings.allowOutOfStock`, una sola
+  regla para catálogo y preventa; se cambia desde Configuración del catálogo. Apagado,
+  cada producto trae `disponible` (unidades en la sucursal), la tarjeta y la ficha no
+  dejan sumar más ("No hay más disponibles"), el carrito avisa "Sólo hay N" y la API
+  rechaza el pedido. Sin stock separado: disponible = stock de la sucursal.
+- **Ficha del producto** al ampliarlo, con el formato de la gestión: nombre arriba,
+  foto a la izquierda; a la derecha precio y stock ("Hay stock"; el número sólo sin
+  pedir sin stock), marca, presentación, laboratorio, categoría, concentración, forma,
+  principio activo y código de barras, las ofertas y el carrito.
+- **Grupos de clientes** (DRO-30, sólo la parte de banners): se arman en Usuarios del
+  portal → Grupos; el grupo es del cliente (`Customer.groupId`) y vale para todos sus
+  usuarios. Cada banner elige "Qué clientes lo ven" (`customerGroupIds`; vacío =
+  todos): sin sesión se ven sólo los de todos. Un grupo usado por un banner no se da de
+  baja; dado de baja, sus clientes quedan sin grupo. No se trajeron la lista de precios,
+  el pedido mínimo ni las ofertas por grupo de la droguería.

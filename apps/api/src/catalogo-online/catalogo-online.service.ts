@@ -47,6 +47,16 @@ export type ConfiguracionCatalogo = {
   minimumOrderMinor?: string | null;
   /** A qué pedidos aplica el mínimo: ALL o DELIVERY. Sin el campo, no cambia. */
   minimumOrderScope?: string;
+  /**
+   * Se puede pedir más de lo que hay (SISTEMA-127, de DRO-9 de la droguería).
+   * Es el ajuste de la preventa: una sola regla para los dos. Sin el campo,
+   * no cambia.
+   */
+  allowOutOfStock?: boolean;
+  /** Publicar los bajo receta (SISTEMA-127). Sin el campo, no cambia. */
+  showPrescription?: boolean;
+  /** Los bajo receta se pueden enviar (SISTEMA-127). Sin el campo, no cambia. */
+  prescriptionDelivery?: boolean;
 };
 
 export type UsuarioPortalNuevo = {
@@ -151,8 +161,13 @@ export class CatalogoOnlineService {
     const actual = await this.prisma.catalogSettings.findUnique({
       where: { organizationId },
     });
+    const allowOutOfStock = await this.sePuedePedirSinStock(organizationId);
     if (actual)
-      return { exists: true, ...this.serializarConfiguracion(actual) };
+      return {
+        exists: true,
+        ...this.serializarConfiguracion(actual),
+        allowOutOfStock,
+      };
     // Todavía no se configuró: se propone una con los datos de la farmacia.
     const [organizacion, sucursal] = await Promise.all([
       this.prisma.organization.findUniqueOrThrow({
@@ -182,8 +197,20 @@ export class CatalogoOnlineService {
       announcementSpacing: "NORMAL",
       minimumOrderMinor: null,
       minimumOrderScope: "ALL",
+      allowOutOfStock,
+      showPrescription: false,
+      prescriptionDelivery: false,
       updatedAt: null,
     };
+  }
+
+  /** La regla única de pedidos sin stock (SISTEMA-127); sin configurar, se puede. */
+  private async sePuedePedirSinStock(organizationId: string) {
+    const ajustes = await this.prisma.preventaSettings.findUnique({
+      where: { organizationId },
+      select: { allowOutOfStock: true },
+    });
+    return ajustes?.allowOutOfStock ?? true;
   }
 
   async guardarConfiguracion(
@@ -251,6 +278,12 @@ export class CatalogoOnlineService {
       ...(datos.minimumOrderScope !== undefined
         ? { minimumOrderScope: alcanceDelMinimo(datos.minimumOrderScope) }
         : {}),
+      ...(datos.showPrescription !== undefined
+        ? { showPrescription: datos.showPrescription }
+        : {}),
+      ...(datos.prescriptionDelivery !== undefined
+        ? { prescriptionDelivery: datos.prescriptionDelivery }
+        : {}),
     };
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -262,6 +295,20 @@ export class CatalogoOnlineService {
           create: { organizationId, ...valores },
           update: valores,
         });
+        const sinStockAntes = await tx.preventaSettings.findUnique({
+          where: { organizationId },
+          select: { allowOutOfStock: true },
+        });
+        if (datos.allowOutOfStock !== undefined) {
+          // La configuración de la preventa puede no existir todavía.
+          await tx.$executeRaw`INSERT INTO "PreventaSettings" ("organizationId", "branchId", "updatedAt") VALUES (${organizationId}::uuid, ${datos.branchId}::uuid, now()) ON CONFLICT ("organizationId") DO NOTHING`;
+          await tx.preventaSettings.update({
+            where: { organizationId },
+            data: { allowOutOfStock: datos.allowOutOfStock },
+          });
+        }
+        const allowOutOfStock =
+          datos.allowOutOfStock ?? sinStockAntes?.allowOutOfStock ?? true;
         await tx.auditLog.create({
           data: {
             organizationId,
@@ -271,11 +318,23 @@ export class CatalogoOnlineService {
             action: antes
               ? "CATALOG_SETTINGS_UPDATED"
               : "CATALOG_SETTINGS_CREATED",
-            before: antes ? this.serializarConfiguracion(antes) : Prisma.DbNull,
-            after: this.serializarConfiguracion(guardado),
+            before: antes
+              ? {
+                  ...this.serializarConfiguracion(antes),
+                  allowOutOfStock: sinStockAntes?.allowOutOfStock ?? true,
+                }
+              : Prisma.DbNull,
+            after: {
+              ...this.serializarConfiguracion(guardado),
+              allowOutOfStock,
+            },
           },
         });
-        return { exists: true, ...this.serializarConfiguracion(guardado) };
+        return {
+          exists: true,
+          ...this.serializarConfiguracion(guardado),
+          allowOutOfStock,
+        };
       });
     } catch (error) {
       if (
@@ -294,7 +353,15 @@ export class CatalogoOnlineService {
     const usuarios = await this.prisma.catalogPortalUser.findMany({
       where: { organizationId },
       orderBy: [{ active: "desc" }, { name: "asc" }],
-      include: { customer: { select: { name: true } } },
+      include: {
+        customer: {
+          select: {
+            name: true,
+            groupId: true,
+            group: { select: { name: true, active: true } },
+          },
+        },
+      },
     });
     return usuarios.map((usuario) => this.serializarUsuario(usuario));
   }
@@ -326,7 +393,15 @@ export class CatalogoOnlineService {
             passwordHash,
             minimumOrderMinor: minimoDeCompra(datos.minimumOrderMinor),
           },
-          include: { customer: { select: { name: true } } },
+          include: {
+            customer: {
+              select: {
+                name: true,
+                groupId: true,
+                group: { select: { name: true, active: true } },
+              },
+            },
+          },
         });
         await tx.auditLog.create({
           data: {
@@ -381,7 +456,15 @@ export class CatalogoOnlineService {
             ? { minimumOrderMinor: minimoDeCompra(cambio.minimumOrderMinor) }
             : {}),
         },
-        include: { customer: { select: { name: true } } },
+        include: {
+          customer: {
+            select: {
+              name: true,
+              groupId: true,
+              group: { select: { name: true, active: true } },
+            },
+          },
+        },
       });
       // Desactivarlo o cambiarle la clave cierra sus sesiones abiertas.
       if (cambio.active === false || passwordHash)
@@ -626,13 +709,23 @@ export class CatalogoOnlineService {
       announcementSpacing: valor.announcementSpacing,
       minimumOrderMinor: valor.minimumOrderMinor?.toString() ?? null,
       minimumOrderScope: valor.minimumOrderScope,
+      showPrescription: valor.showPrescription,
+      prescriptionDelivery: valor.prescriptionDelivery,
       updatedAt: valor.updatedAt.toISOString(),
     };
   }
 
   private serializarUsuario(
     usuario: Prisma.CatalogPortalUserGetPayload<{
-      include: { customer: { select: { name: true } } };
+      include: {
+        customer: {
+          select: {
+            name: true;
+            groupId: true;
+            group: { select: { name: true; active: true } };
+          };
+        };
+      };
     }>,
   ) {
     return {
@@ -641,6 +734,11 @@ export class CatalogoOnlineService {
       email: usuario.email,
       customerId: usuario.customerId,
       customerName: usuario.customer.name,
+      // Grupo del cliente (SISTEMA-127); dado de baja, sin grupo.
+      groupId: usuario.customer.group?.active ? usuario.customer.groupId : null,
+      groupName: usuario.customer.group?.active
+        ? usuario.customer.group.name
+        : null,
       active: usuario.active,
       minimumOrderMinor: usuario.minimumOrderMinor?.toString() ?? null,
       lastLoginAt: usuario.lastLoginAt?.toISOString() ?? null,

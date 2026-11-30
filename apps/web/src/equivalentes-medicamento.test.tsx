@@ -60,6 +60,7 @@ describe("lista de equivalentes", () => {
     };
     const html = renderToStaticMarkup(
       <ListaEquivalentes
+        filtroInicial="todos"
         referenciaPorUnidad="20000"
         datos={{
           principioActivo: "dipirona",
@@ -77,9 +78,9 @@ describe("lista de equivalentes", () => {
         }}
       />,
     );
-    // "Para confirmar" arranca plegado: se ve el título, no la fila.
+    // Todos los grupos arrancan abiertos, también "Para confirmar".
     expect(html).toContain("Para confirmar");
-    expect(html).not.toContain("SIN DOSIS");
+    expect(html).toContain("SIN DOSIS");
     expect(html).toContain("Otros con dipirona");
     expect(html).toContain("JARABE");
     expect(html).not.toContain("Mejor $/u");
@@ -89,6 +90,7 @@ describe("lista de equivalentes", () => {
   it("en fórmulas abiertas titula productos relacionados", () => {
     const html = renderToStaticMarkup(
       <ListaEquivalentes
+        filtroInicial="todos"
         datos={{
           principioActivo: "vit.+minerales",
           composicionAbierta: true,
@@ -114,5 +116,145 @@ describe("lista de equivalentes", () => {
     );
     expect(html).toContain("Productos relacionados");
     expect(html).not.toContain("Otros con vit.");
+  });
+
+  it("arranca en Con stock y esconde lo que no se puede vender", () => {
+    const html = renderToStaticMarkup(
+      <ListaEquivalentes
+        datos={{
+          principioActivo: "dipirona",
+          composicionAbierta: false,
+          equivalentes: [],
+          mismaDroga: [
+            {
+              itemId: "c",
+              nombre: "NO CARGADO",
+              presentacion: "comp.x 10",
+              laboratorio: "Lab",
+              forma: "Comprimidos",
+              concentracion: "",
+              dosisConfirmada: true,
+              aviso: null,
+              unidades: 10,
+              precioMinor: "100000",
+              precioPorUnidadMinor: "10000",
+              producto: null,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toMatch(/aria-checked="true"[^>]*>Con stock/);
+    expect(html).not.toContain("NO CARGADO");
+    expect(html).toContain("Ninguna alternativa tiene stock en esta sucursal.");
+  });
+});
+
+describe("equivalentes por tamaño", () => {
+  const alternativa = (
+    itemId: string,
+    unidades: number,
+    precioPorU: string,
+  ) => ({
+    itemId,
+    nombre: `ACTRON x ${unidades}`,
+    presentacion: `caps.x ${unidades}`,
+    laboratorio: "Bayer",
+    forma: "Cápsulas",
+    concentracion: "400 mg",
+    dosisConfirmada: true,
+    aviso: null,
+    unidades,
+    precioMinor: String(Number(precioPorU) * unidades),
+    precioPorUnidadMinor: precioPorU,
+    producto: {
+      id: `p-${itemId}`,
+      nombre: "ACTRON",
+      precioMinor: null,
+      stock: 5,
+    },
+  });
+  const datos = {
+    principioActivo: "ibuprofeno",
+    composicionAbierta: false,
+    equivalentes: [
+      alternativa("x10", 10, "44300"),
+      alternativa("x60", 60, "35488"),
+    ],
+    mismaDroga: [],
+  };
+
+  it("muestra primero el mismo tamaño y después los demás", () => {
+    const html = renderToStaticMarkup(
+      <ListaEquivalentes
+        datos={datos}
+        unidadesBase={10}
+        onElegir={() => undefined}
+      />,
+    );
+    const mismo = html.indexOf("Mismo tamaño (x 10)");
+    const otros = html.indexOf("Otros tamaños");
+    expect(mismo).toBeGreaterThan(-1);
+    expect(otros).toBeGreaterThan(mismo);
+    expect(html.indexOf("ACTRON x 10")).toBeLessThan(otros);
+    expect(html.indexOf("ACTRON x 60")).toBeGreaterThan(otros);
+  });
+
+  it("sin unidades del elegido queda un solo grupo", () => {
+    const html = renderToStaticMarkup(<ListaEquivalentes datos={datos} />);
+    expect(html).not.toContain("Mismo tamaño");
+    expect(html).toContain("Equivalentes");
+  });
+});
+
+describe("ir a un grupo", () => {
+  const fila = (itemId: string, unidades: number) => ({
+    itemId,
+    nombre: itemId,
+    presentacion: `comp.x ${unidades}`,
+    laboratorio: "Lab",
+    forma: "Comprimidos",
+    concentracion: "400 mg",
+    dosisConfirmada: true,
+    aviso: null,
+    unidades,
+    precioMinor: "100000",
+    precioPorUnidadMinor: "10000",
+    producto: {
+      id: `p-${itemId}`,
+      nombre: itemId,
+      precioMinor: null,
+      stock: 3,
+    },
+  });
+
+  it("ofrece Ir a con varios grupos, cada uno con su id para llegar", () => {
+    const html = renderToStaticMarkup(
+      <ListaEquivalentes
+        unidadesBase={10}
+        datos={{
+          principioActivo: "ibuprofeno",
+          composicionAbierta: false,
+          equivalentes: [fila("A", 10), fila("B", 60)],
+          mismaDroga: [],
+        }}
+      />,
+    );
+    expect(html).toContain("Ir a");
+    expect(html.match(/<section id="/g)).toHaveLength(2);
+  });
+
+  it("con un solo grupo no muestra Ir a", () => {
+    const html = renderToStaticMarkup(
+      <ListaEquivalentes
+        datos={{
+          principioActivo: "ibuprofeno",
+          composicionAbierta: false,
+          equivalentes: [fila("A", 10)],
+          mismaDroga: [],
+        }}
+      />,
+    );
+    expect(html).not.toContain("Ir a");
   });
 });

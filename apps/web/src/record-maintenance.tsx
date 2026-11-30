@@ -50,6 +50,8 @@ function MaintenanceDialog({
         event.preventDefault();
         if (!pending.current) close();
       }}
+      // Si Chrome lo cierra igual (Esc repetido), el estado lo acompaña.
+      onClose={close}
     >
       <form
         onSubmit={(event) => {
@@ -286,6 +288,10 @@ export function RegisterManager({
         onCancel={(event) => {
           if (pendingCreate.current || rulesDirty) event.preventDefault();
           else setOpen(false);
+        }}
+        // Si Chrome lo cierra igual (Esc repetido), el estado lo acompaña.
+        onClose={(event) => {
+          if (event.target === event.currentTarget) setOpen(false);
         }}
         className="m-auto h-[min(720px,85dvh)] max-h-[85dvh] w-[calc(100%-2rem)] max-w-5xl overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-xl backdrop:bg-velo/35 open:flex open:flex-col sm:p-6"
       >

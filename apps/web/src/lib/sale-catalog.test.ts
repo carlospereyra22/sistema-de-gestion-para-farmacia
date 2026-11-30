@@ -79,6 +79,21 @@ describe("sale catalog", () => {
       ),
     ).toEqual(["p1", "p3"]);
   });
+  it("con Genéricos prendido muestra sólo los medicamentos genéricos", () => {
+    const conGenerico = [
+      product("g1", "Omeprazol genérico", {
+        isMedication: true,
+        isGeneric: true,
+      }),
+      ...products,
+    ];
+    expect(
+      filterSaleCatalog(conGenerico, stock, { ...none, genericOnly: true }).map(
+        (p) => p.id,
+      ),
+    ).toEqual(["g1"]);
+    expect(filterSaleCatalog(conGenerico, stock, none)).toHaveLength(4);
+  });
   it("shows only concentration and presentation, and only for medicines", () => {
     const medicine = product("m", "Amoxicilina", {
       isMedication: true,

@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { ImagePlus, ImageOff, X } from "lucide-react";
@@ -12,6 +13,7 @@ import { isOutsideDialog } from "./lib/dialog-bounds";
 import { productImageCache, productImageKey } from "./lib/product-image-cache";
 import { useContext } from "react";
 import { ImageCacheContext } from "./lib/image-cache-context";
+import type { DatoFicha } from "./lib/ficha-producto";
 
 type ImageProps = {
   token: string;
@@ -66,6 +68,7 @@ export function ImagePreview({
   name,
   onClose,
   children,
+  lado,
   busy = false,
   emptyMessage = "Este producto no tiene foto",
 }: {
@@ -73,6 +76,8 @@ export function ImagePreview({
   name: string;
   onClose: () => void;
   children?: ReactNode;
+  /** A la derecha de la foto: la ficha del producto (SISTEMA-127). */
+  lado?: ReactNode;
   busy?: boolean;
   emptyMessage?: string;
 }) {
@@ -128,7 +133,7 @@ export function ImagePreview({
           onClose();
         pressedOutside.current = false;
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl outline-none backdrop:bg-velo/40 backdrop:backdrop-blur-sm"
+      className={`m-auto w-[calc(100%-2rem)] ${lado ? "max-w-4xl" : "max-w-lg"} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl outline-none backdrop:bg-velo/40 backdrop:backdrop-blur-sm`}
     >
       <div className="grid grid-cols-[2.25rem_minmax(0,1fr)_2.25rem] items-center gap-2 border-b border-teal-100 bg-gradient-to-r from-teal-50 to-white px-4 py-4">
         <span aria-hidden="true" />
@@ -145,21 +150,28 @@ export function ImagePreview({
           <X size={18} />
         </button>
       </div>
-      <div
-        className={`grid w-full shrink-0 place-items-center overflow-hidden ${children ? "h-[min(45dvh,420px)]" : "h-[min(70dvh,560px)]"}`}
-      >
-        {src ? (
-          <img
-            ref={previewImage}
-            src={src}
-            alt={name}
-            decoding="sync"
-            className="h-full min-h-0 w-full object-contain p-5 sm:p-7"
-          />
-        ) : (
-          <div className="grid h-full w-full place-content-center justify-items-center gap-3 bg-slate-50 text-slate-400">
-            <ImagePlus size={48} />
-            <p className="text-sm">{emptyMessage}</p>
+      <div className={lado ? "grid md:grid-cols-2" : undefined}>
+        <div
+          className={`grid w-full shrink-0 place-items-center overflow-hidden ${lado ? "h-[min(40dvh,320px)] md:h-[min(62dvh,460px)]" : children ? "h-[min(45dvh,420px)]" : "h-[min(70dvh,560px)]"}`}
+        >
+          {src ? (
+            <img
+              ref={previewImage}
+              src={src}
+              alt={name}
+              decoding="sync"
+              className="h-full min-h-0 w-full object-contain p-5 sm:p-7"
+            />
+          ) : (
+            <div className="grid h-full w-full place-content-center justify-items-center gap-3 bg-slate-50 text-slate-400">
+              <ImagePlus size={48} />
+              <p className="text-sm">{emptyMessage}</p>
+            </div>
+          )}
+        </div>
+        {lado && (
+          <div className="max-h-[min(62dvh,460px)] overflow-y-auto border-t border-slate-100 md:border-l md:border-t-0">
+            {lado}
           </div>
         )}
       </div>
@@ -168,8 +180,69 @@ export function ImagePreview({
   );
 }
 
+/**
+ * Ficha del producto a la derecha de la foto (SISTEMA-127): precio y stock
+ * destacados arriba y los datos en dos columnas, con la etiqueta chica arriba
+ * del valor; un valor largo ocupa el renglón entero.
+ */
+function FichaAlLado({ datos }: { datos: DatoFicha[] }) {
+  const de = (etiqueta: string) =>
+    datos.find((dato) => dato.etiqueta === etiqueta)?.valor;
+  const precio = de("Precio");
+  const stock = de("Stock");
+  const resto = datos.filter(
+    (dato) => dato.etiqueta !== "Precio" && dato.etiqueta !== "Stock",
+  );
+  return (
+    <div className="space-y-4 p-5 sm:p-6">
+      {(precio || stock) && (
+        <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-teal-100 bg-teal-50/60 px-4 py-3">
+          {precio && (
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Precio
+              </p>
+              <p className="text-2xl font-bold tabular-nums text-teal-800">
+                {precio}
+              </p>
+            </div>
+          )}
+          {stock && (
+            <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold tabular-nums text-slate-700 shadow-sm">
+              {stock}
+            </span>
+          )}
+        </div>
+      )}
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-3">
+        {resto.map((dato) => (
+          <div
+            key={dato.etiqueta}
+            className={dato.valor.length > 26 ? "col-span-2" : undefined}
+          >
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              {dato.etiqueta}
+            </dt>
+            <dd className="break-words text-sm font-medium text-slate-800">
+              {dato.valor}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export function ProductThumbnail(
-  props: ImageProps & { preview?: boolean; large?: boolean },
+  props: ImageProps & {
+    preview?: boolean;
+    large?: boolean;
+    /**
+     * Ficha completa (SISTEMA-127): con ella la miniatura se toca siempre,
+     * tenga foto o no, y muestra la foto con todos los datos debajo.
+     */
+    ficha?: DatoFicha[];
+  },
 ) {
   // `large` sólo agranda la miniatura ampliable (80 px), p. ej. el detalle de Ventas.
   const box = props.large ? "size-20" : "size-12";
@@ -192,12 +265,46 @@ export function ProductThumbnail(
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const chica = props.preview === false;
+  const abrir = (event: MouseEvent) => {
+    // En una fila que se elige al tocarla, la foto sólo abre la foto.
+    event.stopPropagation();
+    setOpen(true);
+  };
+  if (props.ficha)
+    return (
+      <div ref={container} className={chica ? "size-9 shrink-0" : box}>
+        <button
+          type="button"
+          onClick={abrir}
+          onDoubleClick={(event) => event.stopPropagation()}
+          aria-label={`Ver foto y datos de ${props.name}`}
+          title="Ver foto y datos"
+          className={`grid place-items-center overflow-hidden border bg-white hover:border-teal-400 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-600 ${chica ? "size-9 rounded-lg p-0.5" : `${box} rounded-xl p-1`} ${src ? "border-slate-200" : "border-slate-100 bg-slate-50 text-slate-300"}`}
+        >
+          {src ? (
+            <img
+              src={src}
+              alt={props.name}
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <ImageOff size={props.large ? 28 : 20} aria-hidden="true" />
+          )}
+        </button>
+        {open && (
+          <ImagePreview
+            src={src}
+            name={props.name}
+            onClose={() => setOpen(false)}
+            lado={<FichaAlLado datos={props.ficha} />}
+          />
+        )}
+      </div>
+    );
   return (
-    <div
-      ref={container}
-      className={props.preview === false ? "size-9 shrink-0" : box}
-    >
-      {src && props.preview === false ? (
+    <div ref={container} className={chica ? "size-9 shrink-0" : box}>
+      {src && chica ? (
         <span className="block size-9 overflow-hidden rounded-lg border border-slate-200 bg-white p-0.5">
           <img
             src={src}

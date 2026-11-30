@@ -42,10 +42,13 @@ export function ProspectoPastilla({
   const [abierto, setAbierto] = useState(false);
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   const dialogo = useRef<HTMLDialogElement>(null);
+  // Sin dependencias: si el diálogo se volvió a crear estando abierto, se abre.
   useEffect(() => {
-    if (abierto) dialogo.current?.showModal();
-    else dialogo.current?.close();
-  }, [abierto]);
+    const elemento = dialogo.current;
+    if (!elemento) return;
+    if (abierto && !elemento.open) elemento.showModal();
+    else if (!abierto && elemento.open) elemento.close();
+  });
   useEffect(() => {
     if (!abierto) return;
     if (fichas.has(producto.id)) {
@@ -108,6 +111,9 @@ export function ProspectoPastilla({
           event.preventDefault();
           setAbierto(false);
         }}
+        // Chrome puede cerrarlo con Esc sin pasar por onCancel: si el estado
+        // quedara en abierto, el botón ya no lo volvería a abrir.
+        onClose={() => setAbierto(false)}
         className="m-auto max-h-[88dvh] w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-velo/40 backdrop:backdrop-blur-sm"
       >
         <div className="flex max-h-[88dvh] flex-col">

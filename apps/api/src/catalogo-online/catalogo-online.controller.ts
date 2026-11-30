@@ -39,6 +39,8 @@ import {
   TIPOS_DESTINO,
 } from "./catalogo-banners";
 import { CatalogoBannersService } from "./catalogo-banners.service";
+import { CatalogoGruposService } from "./catalogo-grupos.service";
+import { MAX_GRUPOS } from "../parties/grupos-clientes";
 import type { EstadoPedido } from "./catalogo-reglas";
 import {
   CatalogoOnlineService,
@@ -66,6 +68,11 @@ class ConfiguracionDto {
   @IsBoolean() pickupEnabled!: boolean;
   @IsBoolean() deliveryEnabled!: boolean;
   @IsBoolean() deductStockOnDelivery!: boolean;
+  // Pedir sin stock (SISTEMA-127): el ajuste de la preventa.
+  @IsOptional() @IsBoolean() allowOutOfStock?: boolean;
+  // Receta en el catálogo (SISTEMA-127): publicarlos y si se envían.
+  @IsOptional() @IsBoolean() showPrescription?: boolean;
+  @IsOptional() @IsBoolean() prescriptionDelivery?: boolean;
   // Franjas de aviso (SISTEMA-124): sin el campo, no cambian.
   @IsOptional()
   @IsArray()
@@ -101,6 +108,12 @@ class BannerNuevoDto {
   @ArrayMaxSize(MAX_DESTINOS)
   @IsUUID("all", { each: true })
   linkValues?: string[] | null;
+  // Grupos de clientes que lo ven (SISTEMA-127); vacío = todos.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_GRUPOS)
+  @IsUUID("all", { each: true })
+  customerGroupIds?: string[];
 }
 
 class CambioBannerDto {
@@ -115,7 +128,23 @@ class CambioBannerDto {
   @ArrayMaxSize(MAX_DESTINOS)
   @IsUUID("all", { each: true })
   linkValues?: string[] | null;
+  // Grupos de clientes que lo ven (SISTEMA-127); vacío = todos.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_GRUPOS)
+  @IsUUID("all", { each: true })
+  customerGroupIds?: string[];
   @IsISO8601() expectedUpdatedAt!: string;
+}
+
+/** Nombre de un grupo de clientes (SISTEMA-127). */
+class GrupoDto {
+  @IsString() @MaxLength(80) name!: string;
+}
+
+/** Grupo de un cliente: el id o null para dejarlo sin grupo (SISTEMA-127). */
+class GrupoDelClienteDto {
+  @IsOptional() @IsUUID() groupId!: string | null;
 }
 
 class OrdenBannersDto {
@@ -165,7 +194,65 @@ export class CatalogoOnlineController {
   constructor(
     private readonly catalogo: CatalogoOnlineService,
     private readonly banners: CatalogoBannersService,
+    private readonly grupos: CatalogoGruposService,
   ) {}
+
+  // Grupos de clientes (SISTEMA-127): se arman en Usuarios del portal.
+  @Get("grupos")
+  listarGrupos(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.grupos.listar(request.auth!.sub, organizationId);
+  }
+
+  @Post("grupos")
+  crearGrupo(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: GrupoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.grupos.crear(request.auth!.sub, organizationId, body.name);
+  }
+
+  @Patch("grupos/:groupId")
+  renombrarGrupo(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("groupId", new ParseUUIDPipe()) groupId: string,
+    @Body() body: GrupoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.grupos.renombrar(
+      request.auth!.sub,
+      organizationId,
+      groupId,
+      body.name,
+    );
+  }
+
+  @Delete("grupos/:groupId")
+  borrarGrupo(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("groupId", new ParseUUIDPipe()) groupId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.grupos.borrar(request.auth!.sub, organizationId, groupId);
+  }
+
+  @Put("clientes/:customerId/grupo")
+  grupoDelCliente(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("customerId", new ParseUUIDPipe()) customerId: string,
+    @Body() body: GrupoDelClienteDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.grupos.asignar(
+      request.auth!.sub,
+      organizationId,
+      customerId,
+      body.groupId ?? null,
+    );
+  }
 
   @Get("configuracion")
   configuracion(

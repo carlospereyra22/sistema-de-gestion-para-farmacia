@@ -166,9 +166,8 @@ export function SaleCartOffers({
           </>
         ) : null}
       </div>
-      {/* Con una sola tarjeta las flechas no se muestran, pero su lugar queda
-          reservado para que el recuadro no cambie de ancho (SISTEMA-104). */}
-      {total <= 1 && <span aria-hidden className="w-[96px] shrink-0" />}
+      {/* Con una sola tarjeta no hay flechas y el aviso usa todo el ancho
+          (SISTEMA-127; antes se reservaba su lugar, SISTEMA-104). */}
       {total > 1 && (
         <div className="flex w-[96px] shrink-0 items-center gap-0.5 text-xs tabular-nums text-slate-500">
           <button

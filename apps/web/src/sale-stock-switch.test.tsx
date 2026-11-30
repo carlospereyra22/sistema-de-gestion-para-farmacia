@@ -20,4 +20,19 @@ describe("SaleStockSwitch", () => {
     expect(html).toContain('aria-checked="false"');
     expect(html).toContain("translate-x-0");
   });
+
+  it("muestra la abreviatura y conserva el nombre completo", () => {
+    const html = renderToStaticMarkup(
+      <SaleStockSwitch
+        checked
+        label="Genéricos"
+        shortLabel="Gen."
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toContain('aria-label="Genéricos"');
+    expect(html).toContain('title="Genéricos"');
+    expect(html).toContain(">Gen.</button>");
+    expect(html).toContain("h-10");
+  });
 });

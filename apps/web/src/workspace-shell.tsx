@@ -70,6 +70,8 @@ import { SaleQuantityInput } from "./sale-quantity-input";
 import { SaleCatalogTable } from "./sale-catalog-table";
 import { SaleProductDetail } from "./sale-product-detail";
 import { SaleStockSwitch } from "./sale-stock-switch";
+import { ProductGenericSwitch } from "./product-generic-switch";
+import { fichaDeProducto } from "./lib/ficha-producto";
 import {
   filterSaleCatalog,
   nextSaleCatalogSelection,
@@ -2138,6 +2140,16 @@ function Home({
   const [summary, setSummary] = useState<ResumenDeInicio>();
   const [summaryError, setSummaryError] = useState("");
   const { enLinea } = useConectividad();
+  // La entrada animada, sólo la primera vez (SISTEMA-127): Inicio queda
+  // montado y oculto, y al volver a mostrarse el navegador repite las
+  // animaciones; parecía que la pantalla se recargaba.
+  const [entradaHecha, setEntradaHecha] = useState(false);
+  useEffect(() => {
+    if (entradaHecha || !active) return;
+    if (canReadReports && !summary && !summaryError) return;
+    const timer = window.setTimeout(() => setEntradaHecha(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [entradaHecha, active, canReadReports, summary, summaryError]);
   useEffect(() => {
     if (!active || !canReadReports) return;
     let current = true;
@@ -2205,7 +2217,7 @@ function Home({
       enLinea && canReadReports && !summary && !summaryError;
     return (
       <div
-        className={`dashboard-home space-y-3 pb-2 ${enLinea ? "dashboard-animado" : ""}`}
+        className={`dashboard-home space-y-3 pb-2 ${enLinea && !entradaHecha ? "dashboard-animado" : ""}`}
       >
         {summaryError && (
           <p role="status" className="text-xs text-amber-700">
@@ -2439,6 +2451,7 @@ function Products({
   const [brand, setBrand] = useState("");
   const externalBrand = useRef<string | null>(null);
   const [isMedication, setIsMedication] = useState(false);
+  const [isGeneric, setIsGeneric] = useState(false);
   const [medicationMode, setMedicationMode] = useState<
     "auto" | "medicine" | "other"
   >("auto");
@@ -2799,6 +2812,7 @@ function Products({
             generateInternalBarcode,
             brand,
             isMedication,
+            isGeneric: isMedication && isGeneric,
             ...fractionInput,
             ...splitInput,
             ...(priceManual !== (editingProduct.priceManual ?? false)
@@ -2843,6 +2857,7 @@ function Products({
             generateInternalBarcode,
             brand: brand || undefined,
             isMedication,
+            ...(isMedication && isGeneric ? { isGeneric: true } : {}),
             ...fractionInput,
             ...splitInput,
             ...(priceManual ? { priceManual: true } : {}),
@@ -3084,6 +3099,7 @@ function Products({
     setBrand("");
     externalBrand.current = null;
     setIsMedication(false);
+    setIsGeneric(false);
     setMedicationMode("auto");
     setDescription("");
     cancelReferenceSearch();
@@ -3365,6 +3381,7 @@ function Products({
           product.externalReferenceSource || product.prescriptionRequired,
         ),
     );
+    setIsGeneric(product.isGeneric ?? false);
     setFractionEnabled(product.priceDivisor != null);
     setFractionDivisor(String(product.priceDivisor ?? 2));
     setSplitEnabled(product.splitTargetProductId != null);
@@ -4766,7 +4783,7 @@ function Products({
                     )}
                   </div>
                   <div
-                    className={`mt-1 grid gap-x-6 gap-y-2 ${isMedication ? "sm:grid-cols-2" : "sm:grid-cols-1"}`}
+                    className={`mt-1 grid gap-x-6 gap-y-2 ${isMedication ? "sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]" : "sm:grid-cols-1"}`}
                   >
                     <CatalogOptionSelect
                       label="Categoría"
@@ -4785,6 +4802,13 @@ function Products({
                         Elegí una categoría: la ficha encontrada no tiene una
                         coincidencia clara con tus categorías actuales.
                       </p>
+                    )}
+                    {isMedication && (
+                      <ProductGenericSwitch
+                        checked={isGeneric}
+                        disabled={productSaving || optionCreating}
+                        onChange={setIsGeneric}
+                      />
                     )}
                     {isMedication && (
                       <CatalogOptionSelect
@@ -6044,7 +6068,9 @@ function Sales({
   const [productId, setProductId] = useState("");
   const [productQuery, setProductQuery] = useState("");
   const [catalogCategoryId, setCatalogCategoryId] = useState("");
-  const [catalogInStockOnly, setCatalogInStockOnly] = useState(false);
+  // Ventas arranca mostrando sólo lo que se puede vender (SISTEMA-127).
+  const [catalogInStockOnly, setCatalogInStockOnly] = useState(true);
+  const [catalogGenericOnly, setCatalogGenericOnly] = useState(false);
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [salePacks, setSalePacks] = useState<PurchasePack[]>([]);
   useEffect(() => {
@@ -6623,6 +6649,7 @@ function Sales({
     query: productQuery,
     categoryId: catalogCategoryId,
     inStockOnly: catalogInStockOnly,
+    genericOnly: catalogGenericOnly,
   });
   // El código del exhibidor no es de ningún producto: se muestra su envase base.
   const catalogRows = (
@@ -7757,6 +7784,16 @@ function Sales({
                 focusProductSearch();
               }}
             />
+            <SaleStockSwitch
+              label="Genéricos"
+              shortLabel="Gen."
+              checked={catalogGenericOnly}
+              onChange={(checked) => {
+                setCatalogGenericOnly(checked);
+                setProductId("");
+                focusProductSearch();
+              }}
+            />
           </div>
           <SaleCatalogTable
             token={token}
@@ -8047,6 +8084,13 @@ function Sales({
                               productId={line.productId}
                               name={product?.name ?? "Producto"}
                               version={product?.image?.updatedAt}
+                              ficha={
+                                product
+                                  ? fichaDeProducto(product, {
+                                      stock: available(product.id),
+                                    })
+                                  : undefined
+                              }
                             />
                           )}
                         </div>

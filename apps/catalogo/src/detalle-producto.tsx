@@ -6,15 +6,38 @@ import { PildoraOferta, PrecioConOferta } from "./oferta-ui";
 import type { Cotizacion, ProductoCatalogo } from "./lib/api";
 import { pesos } from "./lib/carrito";
 
+/** Datos de la ficha que se muestran, sólo los cargados (SISTEMA-127). */
+function datosDeLaFicha(producto: ProductoCatalogo) {
+  const f = producto.ficha;
+  return (
+    [
+      ["Marca", f?.marca],
+      ["Presentación", producto.presentation],
+      ["Laboratorio", f?.laboratorio],
+      ["Categoría", f?.categoria],
+      ["Concentración", f?.concentracion],
+      ["Forma farmacéutica", f?.forma],
+      ["Principio activo", f?.droga],
+      ["Código de barras", f?.codigo],
+    ] as const
+  ).flatMap(([etiqueta, valor]) =>
+    valor?.trim() ? [{ etiqueta, valor: valor.trim() }] : [],
+  );
+}
+
 /**
  * Producto ampliado al tocar su foto (SISTEMA-107). En el celular sube desde
  * abajo; en la compu se abre centrado. Se cierra con la X, tocando afuera o Esc.
+ * Desde SISTEMA-127, con el formato de la ficha de la gestión: el nombre
+ * arriba, la foto a la izquierda y, a la derecha, el precio destacado con el
+ * stock, los datos en dos columnas, las ofertas y el botón del carrito.
  */
 export function DetalleProducto({
   slug,
   producto,
   cotizacion,
   cantidad,
+  pedible = true,
   onCantidad,
   onCerrar,
 }: {
@@ -22,13 +45,26 @@ export function DetalleProducto({
   producto: ProductoCatalogo;
   cotizacion: Cotizacion | null;
   cantidad: number;
+  /** Sin stock y la farmacia no deja pedirlo (SISTEMA-127). */
+  pedible?: boolean;
   onCantidad: (cantidad: number) => void;
   onCerrar: () => void;
 }) {
   const enCarrito = cotizacion?.items.find((i) => i.productId === producto.id);
+  const tope =
+    producto.disponible != null &&
+    cantidad > 0 &&
+    cantidad >= producto.disponible;
   const sugerencia = cotizacion?.sugerencias.find((s) =>
     s.productIds.includes(producto.id),
   );
+  const datos = datosDeLaFicha(producto);
+  // El número exacto sólo cuando importa: si no se puede pedir sin stock.
+  const stock = !producto.inStock
+    ? "Sin stock"
+    : producto.disponible != null
+      ? `${producto.disponible} disponible${producto.disponible === 1 ? "" : "s"}`
+      : "Hay stock";
   useEffect(() => {
     const tecla = (event: KeyboardEvent) => {
       if (event.key === "Escape") onCerrar();
@@ -53,116 +89,162 @@ export function DetalleProducto({
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="pie-seguro relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-3xl sm:flex-row sm:rounded-3xl"
+        className="pie-seguro flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-4xl sm:rounded-3xl"
       >
-        <button
-          type="button"
-          aria-label="Cerrar"
-          onClick={onCerrar}
-          className="absolute right-3 top-3 z-10 flex size-10 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow ring-1 ring-slate-200 hover:text-slate-900"
-        >
-          <X size={20} aria-hidden />
-        </button>
-        <div className="relative shrink-0 border-b border-slate-100 sm:w-1/2 sm:border-b-0 sm:border-r">
-          <FotoProducto
-            slug={slug}
-            productId={producto.id}
-            name={producto.name}
-            hasImage={producto.hasImage}
-            version={producto.imageVersion}
-            className="aspect-square max-h-[50dvh] w-full sm:max-h-none"
-          />
-          {!producto.inStock ? (
-            <span className="absolute left-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-1 text-xs font-medium text-white">
-              Sin stock
-            </span>
-          ) : null}
-        </div>
-        <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-5 sm:p-7">
-          {producto.brand ? (
-            <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">
-              {producto.brand}
-            </p>
-          ) : null}
-          <h2 className="pr-10 text-xl font-bold leading-snug">
+        <header className="grid shrink-0 grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-teal-100 bg-gradient-to-r from-teal-50 to-white px-4 py-3.5">
+          <span aria-hidden />
+          <h2 className="break-words text-center text-lg font-semibold leading-snug text-slate-900">
             {producto.name}
           </h2>
-          {producto.presentation ? (
-            <p className="text-sm text-slate-500">{producto.presentation}</p>
-          ) : null}
-          {!producto.inStock ? (
-            <p className="text-sm text-amber-700">
-              Sin stock por ahora: si lo pedís, la farmacia te confirma si lo
-              consigue.
-            </p>
-          ) : null}
-          <div className="mt-2">
-            <PrecioConOferta
-              priceMinor={producto.priceMinor}
-              oferta={producto.ofertas[0]}
-              grande
+          <button
+            type="button"
+            aria-label="Cerrar"
+            onClick={onCerrar}
+            className="flex size-10 items-center justify-center rounded-full text-slate-500 hover:bg-white hover:text-slate-900"
+          >
+            <X size={20} aria-hidden />
+          </button>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:grid sm:grid-cols-2 sm:overflow-hidden">
+          <div className="relative shrink-0 border-b border-slate-100 sm:border-b-0 sm:border-r">
+            <FotoProducto
+              slug={slug}
+              productId={producto.id}
+              name={producto.name}
+              hasImage={producto.hasImage}
+              version={producto.imageVersion}
+              className="aspect-square max-h-[40dvh] w-full sm:h-full sm:max-h-none"
             />
+            {producto.ofertas[0] ? (
+              <span className="absolute left-3 top-3">
+                <PildoraOferta oferta={producto.ofertas[0]} />
+              </span>
+            ) : null}
           </div>
-          {producto.ofertas.length ? (
-            <div className="mt-1 flex flex-col gap-2.5 rounded-2xl border border-oferta-100 bg-oferta-50/70 p-3">
-              {producto.ofertas.map((oferta) => (
-                <div
-                  key={oferta.id}
-                  className="flex flex-col items-start gap-1"
-                >
-                  <PildoraOferta oferta={oferta} />
-                  {oferta.detalle.map((linea) => (
-                    <p key={linea} className="text-sm text-slate-700">
-                      {linea}
-                    </p>
-                  ))}
-                </div>
-              ))}
-              {sugerencia ? (
-                <p className="flex items-center gap-1.5 text-sm font-semibold text-oferta-700">
-                  <Sparkles size={15} aria-hidden /> {sugerencia.mensaje}
+          <div className="flex flex-col gap-4 p-5 sm:overflow-y-auto sm:p-6">
+            <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-teal-100 bg-teal-50/60 px-4 py-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Precio
                 </p>
-              ) : null}
-            </div>
-          ) : null}
-          {enCarrito && enCarrito.discountMinor !== "0" ? (
-            <p className="text-sm font-medium text-emerald-700">
-              Con {enCarrito.quantity} en el carrito ahorrás{" "}
-              {pesos(enCarrito.discountMinor)}
-            </p>
-          ) : null}
-          <div className="mt-auto pt-4">
-            {cantidad ? (
-              <div className="flex h-12 items-center justify-between rounded-xl bg-teal-50 ring-1 ring-teal-200">
-                <button
-                  type="button"
-                  aria-label={`Quitar uno de ${producto.name}`}
-                  onClick={() => onCantidad(cantidad - 1)}
-                  className="flex h-full w-14 items-center justify-center rounded-l-xl text-teal-800 active:bg-teal-100"
-                >
-                  <Minus size={18} aria-hidden />
-                </button>
-                <span className="text-base font-bold tabular-nums text-teal-900">
-                  {cantidad} en el carrito
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Agregar uno de ${producto.name}`}
-                  onClick={() => onCantidad(cantidad + 1)}
-                  className="flex h-full w-14 items-center justify-center rounded-r-xl bg-teal-700 text-white active:bg-teal-800"
-                >
-                  <Plus size={18} aria-hidden />
-                </button>
+                <PrecioConOferta
+                  priceMinor={producto.priceMinor}
+                  oferta={producto.ofertas[0]}
+                  grande
+                />
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onCantidad(1)}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-[15px] font-semibold text-white hover:bg-teal-800"
+              <span
+                className={`rounded-full px-3 py-1 text-sm font-semibold tabular-nums shadow-sm ${
+                  producto.inStock
+                    ? "bg-white text-slate-700"
+                    : "bg-slate-900/75 text-white"
+                }`}
               >
-                <Plus size={18} aria-hidden /> Agregar al carrito
-              </button>
-            )}
+                {stock}
+              </span>
+            </div>
+            {producto.receta ? (
+              <p className="-mt-1 rounded-lg bg-sky-50 px-3 py-2 text-sm font-medium text-sky-800">
+                Venta bajo receta: lo podés pedir y presentás la receta al
+                retirarlo o recibirlo.
+              </p>
+            ) : null}
+            {!producto.inStock ? (
+              <p className="-mt-1 text-sm text-amber-700">
+                {pedible
+                  ? "Sin stock por ahora: si lo pedís, la farmacia te confirma si lo consigue."
+                  : "Sin stock por ahora: todavía no se puede pedir."}
+              </p>
+            ) : null}
+            {datos.length ? (
+              <dl className="grid grid-cols-2 gap-x-5 gap-y-3">
+                {datos.map((dato) => (
+                  <div
+                    key={dato.etiqueta}
+                    className={
+                      dato.valor.length > 26 ? "col-span-2" : undefined
+                    }
+                  >
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {dato.etiqueta}
+                    </dt>
+                    <dd className="break-words text-sm font-medium text-slate-800">
+                      {dato.valor}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            {producto.ofertas.length ? (
+              <div className="flex flex-col gap-2.5 rounded-2xl border border-oferta-100 bg-oferta-50/70 p-3">
+                {producto.ofertas.map((oferta) => (
+                  <div
+                    key={oferta.id}
+                    className="flex flex-col items-start gap-1"
+                  >
+                    <PildoraOferta oferta={oferta} />
+                    {oferta.detalle.map((linea) => (
+                      <p key={linea} className="text-sm text-slate-700">
+                        {linea}
+                      </p>
+                    ))}
+                  </div>
+                ))}
+                {sugerencia ? (
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-oferta-700">
+                    <Sparkles size={15} aria-hidden /> {sugerencia.mensaje}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {enCarrito && enCarrito.discountMinor !== "0" ? (
+              <p className="text-sm font-medium text-emerald-700">
+                Con {enCarrito.quantity} en el carrito ahorrás{" "}
+                {pesos(enCarrito.discountMinor)}
+              </p>
+            ) : null}
+            {/* El carrito, siempre al pie de la columna de datos. */}
+            <div className="mt-auto pt-2">
+              {cantidad ? (
+                <div className="flex h-12 items-center justify-between rounded-xl bg-teal-50 ring-1 ring-teal-200">
+                  <button
+                    type="button"
+                    aria-label={`Quitar uno de ${producto.name}`}
+                    onClick={() => onCantidad(cantidad - 1)}
+                    className="flex h-full w-14 items-center justify-center rounded-l-xl text-teal-800 active:bg-teal-100"
+                  >
+                    <Minus size={18} aria-hidden />
+                  </button>
+                  <span className="text-base font-bold tabular-nums text-teal-900">
+                    {tope
+                      ? `${cantidad} · no hay más disponibles`
+                      : `${cantidad} en el carrito`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Agregar uno de ${producto.name}`}
+                    title={tope ? "No hay más disponibles" : undefined}
+                    disabled={!pedible || tope}
+                    onClick={() => onCantidad(cantidad + 1)}
+                    className="flex h-full w-14 items-center justify-center rounded-r-xl bg-teal-700 text-white active:bg-teal-800 disabled:bg-slate-300"
+                  >
+                    <Plus size={18} aria-hidden />
+                  </button>
+                </div>
+              ) : !pedible ? (
+                <span className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-slate-100 text-[15px] font-semibold text-slate-500">
+                  Sin stock
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onCantidad(1)}
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-[15px] font-semibold text-white hover:bg-teal-800"
+                >
+                  <Plus size={18} aria-hidden /> Agregar al carrito
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -111,6 +111,7 @@ import {
   pausarPedidos,
   pestanaPausada,
   reanudarPedidos,
+  renovarAlVolver,
   type AvisoDeSesion,
   type ResultadoDeRenovar,
 } from "./lib/sesion-entre-pestanas";
@@ -518,6 +519,8 @@ export function App(): ReactElement {
     let refreshing = false;
     let active = true;
     let retryTimer: number | undefined;
+    // Este efecto corre con cada token nuevo: desde acá se cuenta su edad.
+    const emitido = Date.now();
     const renewAccessToken = async (motivo?: AvisoDeSesion["tipo"]) => {
       if (refreshing || pestanaPausada()) return;
       refreshing = true;
@@ -571,7 +574,13 @@ export function App(): ReactElement {
       12 * 60 * 1000,
     );
     const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") void renewAccessToken();
+      // Sólo si el token ya tiene sus años: un token nuevo hace que las
+      // pantallas vuelvan a pedir sus datos y titilen (SISTEMA-127).
+      if (
+        document.visibilityState === "visible" &&
+        renovarAlVolver(emitido, Date.now())
+      )
+        void renewAccessToken();
     };
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {

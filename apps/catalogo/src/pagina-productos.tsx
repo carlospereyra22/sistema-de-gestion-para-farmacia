@@ -222,7 +222,15 @@ export function CatalogoPublicoProductos({
 
   const cantidadDe = (id: string) =>
     carrito.find((r) => r.productId === id)?.quantity ?? 0;
-  const fijarCantidad = (producto: ProductoCatalogo, cantidad: number) => {
+  // Sin pedir sin stock (SISTEMA-127, de DRO-9 de la droguería): lo que no
+  // tiene stock se ve pero no se agrega, y nunca más de lo que hay.
+  const esPedible = (producto: ProductoCatalogo) =>
+    producto.inStock || portada.pedirSinStock !== false;
+  const fijarCantidad = (producto: ProductoCatalogo, pedida: number) => {
+    const cantidad =
+      producto.disponible != null
+        ? Math.min(pedida, producto.disponible)
+        : pedida;
     const renglon: Omit<RenglonCarrito, "quantity"> = {
       productId: producto.id,
       name: producto.name,
@@ -474,6 +482,7 @@ export function CatalogoPublicoProductos({
                       slug={slug}
                       producto={producto}
                       cantidad={cantidadDe(producto.id)}
+                      pedible={esPedible(producto)}
                       onCantidad={(cantidad) =>
                         fijarCantidad(producto, cantidad)
                       }
@@ -517,6 +526,7 @@ export function CatalogoPublicoProductos({
                 slug={slug}
                 usuario={portada.user?.email ?? ""}
                 cantidadDe={cantidadDe}
+                pedible={esPedible}
                 onAgregar={(producto) =>
                   fijarCantidad(producto, cantidadDe(producto.id) + 1)
                 }
@@ -576,6 +586,7 @@ export function CatalogoPublicoProductos({
           producto={ampliado}
           cotizacion={cotizacion}
           cantidad={cantidadDe(ampliado.id)}
+          pedible={esPedible(ampliado)}
           onCantidad={(cantidad) => fijarCantidad(ampliado, cantidad)}
           onCerrar={cerrarAmpliado}
         />
@@ -654,15 +665,23 @@ function Tarjeta({
   slug,
   producto,
   cantidad,
+  pedible,
   onCantidad,
   onAmpliar,
 }: {
   slug: string;
   producto: ProductoCatalogo;
   cantidad: number;
+  /** Sin stock y la farmacia no deja pedirlo: se ve, no se agrega (SISTEMA-127). */
+  pedible: boolean;
   onCantidad: (cantidad: number) => void;
   onAmpliar: () => void;
 }) {
+  // Ya pidió todo lo que hay (sin pedir sin stock, SISTEMA-127).
+  const tope =
+    producto.disponible != null &&
+    cantidad > 0 &&
+    cantidad >= producto.disponible;
   return (
     <li
       className={`group flex flex-col overflow-hidden rounded-2xl border bg-white transition-shadow hover:shadow-md ${
@@ -693,6 +712,15 @@ function Tarjeta({
           {!producto.inStock ? (
             <span className="rounded-full bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white">
               Sin stock
+            </span>
+          ) : tope ? (
+            <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-white">
+              No hay más disponibles
+            </span>
+          ) : null}
+          {producto.receta ? (
+            <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+              Bajo receta
             </span>
           ) : null}
         </span>
@@ -742,12 +770,18 @@ function Tarjeta({
             <button
               type="button"
               aria-label={`Agregar uno de ${producto.name}`}
+              title={tope ? "No hay más disponibles" : undefined}
+              disabled={!pedible || tope}
               onClick={() => onCantidad(cantidad + 1)}
-              className="flex h-full w-10 items-center justify-center rounded-r-xl bg-teal-700 text-white active:bg-teal-800"
+              className="flex h-full w-10 items-center justify-center rounded-r-xl bg-teal-700 text-white active:bg-teal-800 disabled:bg-slate-300"
             >
               <Plus size={16} aria-hidden />
             </button>
           </div>
+        ) : !pedible ? (
+          <span className="inline-flex h-10 items-center justify-center rounded-xl bg-slate-100 text-sm font-semibold text-slate-500">
+            Sin stock
+          </span>
         ) : (
           <button
             type="button"

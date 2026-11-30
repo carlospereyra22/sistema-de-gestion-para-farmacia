@@ -54,6 +54,7 @@ export class CreateProductDto {
   @IsOptional() @IsBoolean() generateInternalBarcode?: boolean;
   @IsOptional() @IsString() @MaxLength(120) brand?: string;
   @IsOptional() @IsBoolean() isMedication?: boolean;
+  @IsOptional() @IsBoolean() isGeneric?: boolean;
   @IsOptional() @IsInt() @Min(1) @Max(1000000) priceDivisor?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(1000000) priceMarkupBps?: number;
   @IsOptional() @IsInt() @Min(0) @Max(999999999999) priceBaseMinor?:
@@ -143,6 +144,7 @@ export class UpdateProductDto {
   @IsOptional() @IsBoolean() generateInternalBarcode?: boolean;
   @IsOptional() @IsString() @MaxLength(120) brand?: string | null;
   @IsOptional() @IsBoolean() isMedication?: boolean;
+  @IsOptional() @IsBoolean() isGeneric?: boolean;
   @IsOptional() @IsInt() @Min(1) @Max(1000000) priceDivisor?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(1000000) priceMarkupBps?: number;
   @IsOptional() @IsInt() @Min(0) @Max(999999999999) priceBaseMinor?:

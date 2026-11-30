@@ -2,13 +2,16 @@ type SaleStockSwitchProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
+  /** Texto visible más corto (ej. "Gen."); el nombre completo queda en aria-label y title. */
+  shortLabel?: string;
 };
 
-// Interruptor tipo switch para filtrar el catálogo de ventas por stock disponible.
+// Interruptor tipo switch para filtrar el catálogo de ventas (stock, genéricos).
 export function SaleStockSwitch({
   checked,
   onChange,
   label = "Con stock",
+  shortLabel,
 }: SaleStockSwitchProps) {
   return (
     <button
@@ -16,6 +19,7 @@ export function SaleStockSwitch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      title={shortLabel ? label : undefined}
       onClick={() => onChange(!checked)}
       className={`group inline-flex h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 ${
         checked
@@ -35,7 +39,7 @@ export function SaleStockSwitch({
           }`}
         />
       </span>
-      {label}
+      {shortLabel ?? label}
     </button>
   );
 }

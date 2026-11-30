@@ -527,7 +527,9 @@ describe("pasador con ofertas cumplidas (SISTEMA-104)", () => {
     expect(html).toMatch(/ahorrás \$\s10\.625,00/);
     // Mismo ancho que una sugerencia: lugar de la ✕ y de las flechas.
     expect(html).toContain("size-[22px]");
-    expect(html).toContain("w-[96px]");
+    // Con una sola, sin lugar reservado para las flechas: el aviso usa todo
+    // el ancho (SISTEMA-127).
+    expect(html).not.toContain("w-[96px]");
   });
 
   it("las sugerencias van primero y las aplicadas suman al contador", () => {

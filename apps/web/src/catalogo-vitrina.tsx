@@ -15,6 +15,7 @@ import {
   Save,
   Tag,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 
@@ -47,13 +48,16 @@ import {
   crearBannerCatalogo,
   getBannersCatalogo,
   getConfiguracionCatalogo,
+  getGruposDeClientes,
   guardarConfiguracionCatalogo,
   ordenarBannersCatalogo,
   type BannerCatalogo,
   type SeparacionAvisos,
   type ConfiguracionCatalogo,
   type DatosBanner,
+  type GrupoDeClientes,
 } from "./lib/catalogo-online-api";
+import { ElegirGrupos } from "./elegir-grupos";
 import { getOfertas } from "./lib/ofertas-api";
 import { prepareBannerImage } from "./lib/prepare-banner-image";
 import { ProductFilterSelect } from "./product-filter-select";
@@ -106,6 +110,8 @@ export function CatalogoVitrina({
     PRODUCT: [],
   });
   const [editando, setEditando] = useState<BannerCatalogo | "nuevo">();
+  // Grupos de clientes para dirigir cada banner (SISTEMA-127).
+  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
   const [ocupado, setOcupado] = useState(false);
   const [borrando, setBorrando] = useState("");
   const [listo, setListo] = useState("");
@@ -126,6 +132,10 @@ export function CatalogoVitrina({
     void getBannersCatalogo(token, organizationId)
       .then(setBanners)
       .catch(fallar);
+    // Sin grupos (o sin poder verlos) el banner va a todos.
+    void getGruposDeClientes(token, organizationId)
+      .then(setGrupos)
+      .catch(() => setGrupos([]));
     void Promise.all([
       getCatalogOptions(token, organizationId),
       getOfertas(token, organizationId),
@@ -141,9 +151,9 @@ export function CatalogoVitrina({
           CATEGORY: catalogo.categories
             .map((c) => ({ value: c.id, label: c.path ?? c.name }))
             .sort((a, b) => a.label.localeCompare(b.label, "es")),
-          // Los de venta bajo receta no se publican: no pueden ser destino.
+          // Desde SISTEMA-127 también los de venta bajo receta.
           PRODUCT: productos
-            .filter((p) => p.active && !p.prescriptionRequired)
+            .filter((p) => p.active)
             .map((p) => ({
               value: p.id,
               label: [p.name, p.presentation, p.barcodes[0]?.code]
@@ -192,11 +202,14 @@ export function CatalogoVitrina({
           displayName: config.displayName,
           requireLogin: config.requireLogin,
           showPricesPublic: config.showPricesPublic,
+          showPrescription: config.showPrescription,
+          prescriptionDelivery: config.prescriptionDelivery,
           showOutOfStock: config.showOutOfStock,
           priceListId: config.priceListId,
           pickupEnabled: config.pickupEnabled,
           deliveryEnabled: config.deliveryEnabled,
           deductStockOnDelivery: config.deductStockOnDelivery,
+          allowOutOfStock: config.allowOutOfStock,
           announcements: avisosLimpios(avisos),
           announcementSpacing: separacion,
         },
@@ -485,6 +498,7 @@ export function CatalogoVitrina({
         <EditorBanner
           banner={editando === "nuevo" ? undefined : editando}
           opciones={opciones}
+          grupos={grupos}
           onCerrar={() => setEditando(undefined)}
           onGuardar={async (datos) => {
             if (editando === "nuevo") {
@@ -517,11 +531,13 @@ export function CatalogoVitrina({
 function EditorBanner({
   banner,
   opciones,
+  grupos,
   onCerrar,
   onGuardar,
 }: {
   banner?: BannerCatalogo;
   opciones: Opciones;
+  grupos: GrupoDeClientes[];
   onCerrar: () => void;
   onGuardar: (datos: DatosBanner) => Promise<void>;
 }) {
@@ -534,6 +550,10 @@ function EditorBanner({
   );
   const cambiarDestino = (cambio: Partial<DestinoEnEditor>) =>
     setDestino((actual) => ({ ...actual, ...cambio }));
+  // Qué clientes lo ven (SISTEMA-127): vacío, todos.
+  const [gruposElegidos, setGruposElegidos] = useState<string[]>(
+    banner?.customerGroupIds ?? [],
+  );
   const [preparando, setPreparando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -570,6 +590,7 @@ function EditorBanner({
       await onGuardar({
         title,
         ...destinoParaGuardar(destino),
+        customerGroupIds: gruposElegidos,
         ...(imagen ? { image: imagen } : {}),
       });
     } catch (cause) {
@@ -658,6 +679,14 @@ function EditorBanner({
         </p>
       </SeccionVentana>
 
+      <SeccionVentana titulo="Qué clientes lo ven" icono={<Users size={18} />}>
+        <ElegirGrupos
+          grupos={grupos}
+          elegidos={gruposElegidos}
+          onCambiar={setGruposElegidos}
+        />
+      </SeccionVentana>
+
       <SeccionVentana titulo="Datos" icono={<Link2 size={18} />}>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="text-sm font-medium text-slate-700">
@@ -738,7 +767,7 @@ function EditorBanner({
               {NOMBRE_DESTINO[destino.tipo]}
               <span className="block text-xs font-normal text-slate-500">
                 {destino.tipo === "PRODUCT"
-                  ? "Buscá y sumá uno o varios. Con uno solo se abre su ficha; con varios, la lista. Los de venta bajo receta no se publican."
+                  ? "Buscá y sumá uno o varios. Con uno solo se abre su ficha; con varios, la lista."
                   : "Buscá y sumá uno o varios: el cliente ve todos sus productos juntos."}
               </span>
               {opciones[destino.tipo].length ? (

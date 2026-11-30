@@ -6,6 +6,8 @@ export type SaleCatalogFilters = {
   query: string;
   categoryId: string;
   inStockOnly: boolean;
+  /** Sólo medicamentos genéricos (SISTEMA-127). */
+  genericOnly?: boolean;
 };
 
 type SaleCatalogProduct = Pick<
@@ -13,6 +15,7 @@ type SaleCatalogProduct = Pick<
   | "id"
   | "name"
   | "isMedication"
+  | "isGeneric"
   | "activeIngredient"
   | "concentration"
   | "pharmaceuticalForm"
@@ -62,6 +65,7 @@ export function filterSaleCatalog<T extends SaleCatalogProduct>(
     (product) =>
       (!filters.categoryId || product.category?.id === filters.categoryId) &&
       (!filters.inStockOnly || stockOf(product.id).available > 0) &&
+      (!filters.genericOnly || product.isGeneric === true) &&
       (!term || textoDeVenta(product).includes(term)),
   );
 }

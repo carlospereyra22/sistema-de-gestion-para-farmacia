@@ -19,6 +19,8 @@ import {
   type OfertaMotor,
 } from "../offers/ofertas-motor";
 import { PrismaService } from "../prisma/prisma.service";
+import { ajustesPreventa } from "../preventa/preventa-comun";
+import { grupoDelCliente, leTocaAlGrupo } from "../parties/grupos-clientes";
 import { AccountsService } from "../accounts/accounts.service";
 import {
   cuentaDelPortal,
@@ -69,12 +71,14 @@ import {
 export function productosVisibles(catalogo: {
   organizationId: string;
   branchId: string;
+  showPrescription: boolean;
 }): Prisma.ProductWhereInput {
   return {
     organizationId: catalogo.organizationId,
     active: true,
-    // Los medicamentos bajo receta no se publican (normativa; DECISIONS).
-    prescriptionRequired: false,
+    // Los de venta bajo receta, sólo si la farmacia los publica (SISTEMA-127):
+    // llevan la marca "Bajo receta" y la receta se presenta al entregar.
+    ...(catalogo.showPrescription ? {} : { prescriptionRequired: false }),
     branchStates: {
       none: { branchId: catalogo.branchId, status: { not: "ACTIVE" } },
     },
@@ -216,6 +220,8 @@ export class CatalogoPublicoService {
       showPrices: catalogo.showPricesPublic || Boolean(sesion),
       pickupEnabled: catalogo.pickupEnabled,
       deliveryEnabled: catalogo.deliveryEnabled,
+      // Los bajo receta se pueden enviar o sólo retirar (SISTEMA-127).
+      recetaConEnvio: catalogo.prescriptionDelivery,
       address: [sucursal?.address, sucursal?.city].filter(Boolean).join(", "),
       phone: sucursal?.phone ?? "",
       user: sesion
@@ -233,9 +239,12 @@ export class CatalogoPublicoService {
       hayOfertas: vigentes.length > 0,
       // El filtro "Con stock" sólo tiene sentido si se muestran los que no tienen.
       showOutOfStock: catalogo.showOutOfStock,
+      // Se puede pedir más de lo que hay (SISTEMA-127, de DRO-9 de la
+      // droguería): el mismo interruptor que la preventa.
+      pedirSinStock: await this.sePuedePedirSinStock(catalogo),
       announcements: puedeVer ? (catalogo.announcements ?? []) : [],
       announcementSpacing: catalogo.announcementSpacing,
-      banners: puedeVer ? await this.banners(catalogo, vigentes) : [],
+      banners: puedeVer ? await this.banners(catalogo, vigentes, sesion) : [],
       // Pedido mínimo, sobre el total a pagar: la barra del carrito muestra
       // cuánto falta y la API no acepta un pedido menor.
       // Con usuario que tiene mínimo propio, ése (SISTEMA-125).
@@ -277,8 +286,12 @@ export class CatalogoPublicoService {
    * ya no está (oferta vencida, laboratorio dado de baja, producto que dejó
    * de publicarse), el banner se ve igual pero no lleva a ningún lado.
    */
-  private async banners(catalogo: Catalogo, vigentes: OfertaMotor[]) {
-    const banners = await this.prisma.catalogBanner.findMany({
+  private async banners(
+    catalogo: Catalogo,
+    vigentes: OfertaMotor[],
+    sesion: SesionPortal | null,
+  ) {
+    const todos = await this.prisma.catalogBanner.findMany({
       where: { organizationId: catalogo.organizationId },
       orderBy: [{ position: "asc" }, { createdAt: "asc" }],
       select: {
@@ -287,9 +300,21 @@ export class CatalogoPublicoService {
         linkType: true,
         linkValue: true,
         linkValues: true,
+        customerGroupIds: true,
         updatedAt: true,
       },
     });
+    // Un banner con grupos lo ve sólo un cliente de esos grupos (SISTEMA-127).
+    const grupo = sesion
+      ? await grupoDelCliente(
+          this.prisma,
+          catalogo.organizationId,
+          sesion.customerId,
+        )
+      : null;
+    const banners = todos.filter((b) =>
+      leTocaAlGrupo(b.customerGroupIds, grupo),
+    );
     if (!banners.length) return [];
     // Uno o varios destinos por banner (SISTEMA-125).
     const ids = (tipo: TipoDestino) =>
@@ -492,6 +517,36 @@ export class CatalogoPublicoService {
     return new Set(grupos.map(({ productId }) => productId));
   }
 
+  /** Si se puede pedir más de lo que hay (SISTEMA-127): ajuste de la preventa. */
+  private async sePuedePedirSinStock(
+    catalogo: Catalogo,
+    cliente: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    return (await ajustesPreventa(cliente, catalogo.organizationId))
+      .allowOutOfStock;
+  }
+
+  /** Unidades en la sucursal del catálogo de cada producto (SISTEMA-127). */
+  private async unidadesEnStock(
+    catalogo: Catalogo,
+    productIds: string[],
+    cliente: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    const grupos = await cliente.productLot.groupBy({
+      by: ["productId"],
+      where: {
+        organizationId: catalogo.organizationId,
+        branchId: catalogo.branchId,
+        quantity: { gt: 0 },
+        productId: { in: productIds },
+      },
+      _sum: { quantity: true },
+    });
+    return new Map(
+      grupos.map(({ productId, _sum }) => [productId, _sum.quantity ?? 0]),
+    );
+  }
+
   /** Ids de los productos del filtro que tienen alguna oferta vigente. */
   private async conOferta(
     where: Prisma.ProductWhereInput,
@@ -643,8 +698,19 @@ export class CatalogoPublicoService {
           categoryId: true,
           laboratoryId: true,
           isMedication: true,
+          prescriptionRequired: true,
           laboratory: { select: { name: true } },
           image: { select: { updatedAt: true } },
+          // Ficha del producto en el catálogo (SISTEMA-127).
+          concentration: true,
+          pharmaceuticalForm: true,
+          activeIngredient: true,
+          category: { select: { name: true } },
+          barcodes: {
+            where: { primary: true },
+            select: { code: true },
+            take: 1,
+          },
           prices: {
             where: { priceListId: { in: idsListas } },
             select: { priceListId: true, amountMinor: true },
@@ -652,6 +718,14 @@ export class CatalogoPublicoService {
         },
       }),
     ]);
+    // Sin pedir sin stock (SISTEMA-127): cuántas unidades hay de cada uno,
+    // para no dejar sumar más al carrito. Con pedir sin stock, null.
+    const unidades = (await this.sePuedePedirSinStock(catalogo))
+      ? null
+      : await this.unidadesEnStock(
+          catalogo,
+          productos.map((p) => p.id),
+        );
     return {
       total,
       pagina,
@@ -674,6 +748,21 @@ export class CatalogoPublicoService {
             : null,
           priceMinor: verPrecios && precio !== null ? precio.toString() : null,
           inStock: stock.has(producto.id),
+          disponible: unidades ? (unidades.get(producto.id) ?? 0) : null,
+          // Venta bajo receta (SISTEMA-127): se ve y se pide; la receta se
+          // presenta al retirar o recibir.
+          receta: producto.prescriptionRequired,
+          // Ficha (SISTEMA-127): lo mismo que ve la farmacia al tocar la foto,
+          // sin costos ni stock exacto.
+          ficha: {
+            marca: producto.brand,
+            laboratorio: producto.laboratory?.name ?? null,
+            categoria: producto.category?.name ?? null,
+            concentracion: producto.concentration,
+            forma: producto.pharmaceuticalForm,
+            droga: producto.isMedication ? producto.activeIngredient : null,
+            codigo: producto.barcodes[0]?.code ?? null,
+          },
           ofertas: ofertasDelProducto(
             ofertas,
             {
@@ -901,6 +990,20 @@ export class CatalogoPublicoService {
         : undefined;
     if (pedido.delivery === "DELIVERY" && !direccion)
       throw new BadRequestException("Escribí la dirección de entrega.");
+    // Bajo receta y sin envío para ellos (SISTEMA-127): sólo retiro.
+    if (pedido.delivery === "DELIVERY" && !catalogo.prescriptionDelivery) {
+      const conReceta = await this.prisma.product.count({
+        where: {
+          organizationId: catalogo.organizationId,
+          id: { in: pedido.items.map((item) => item.productId) },
+          prescriptionRequired: true,
+        },
+      });
+      if (conReceta)
+        throw new BadRequestException(
+          "Los medicamentos bajo receta se retiran en la farmacia. Elegí retiro o sacalos del pedido.",
+        );
+    }
     const notas = pedido.notes?.trim() || null;
     const requestHash = huellaDelPedido({
       items: renglones,
@@ -1075,6 +1178,7 @@ export class CatalogoPublicoService {
         categoryId: true,
         laboratoryId: true,
         isMedication: true,
+        prescriptionRequired: true,
         prices: {
           where: { priceListId: { in: idsListas } },
           select: { priceListId: true, amountMinor: true },
@@ -1086,6 +1190,15 @@ export class CatalogoPublicoService {
       catalogo,
       renglones.map(({ productId }) => productId),
     );
+    // Sin pedir sin stock (SISTEMA-127): no más de lo que hay en la sucursal.
+    const unidades = (await this.sePuedePedirSinStock(catalogo, cliente))
+      ? null
+      : await this.unidadesEnStock(
+          catalogo,
+          renglones.map(({ productId }) => productId),
+          cliente,
+        );
+    const faltaStock: string[] = [];
     const noDisponibles: string[] = [];
     const validos: {
       productId: string;
@@ -1095,6 +1208,7 @@ export class CatalogoPublicoService {
       categoryId: string | null;
       laboratoryId: string | null;
       isMedication: boolean;
+      receta: boolean;
     }[] = [];
     for (const { productId, quantity } of renglones) {
       const producto = porId.get(productId);
@@ -1123,6 +1237,16 @@ export class CatalogoPublicoService {
         noDisponibles.push(productId);
         continue;
       }
+      const disponible = unidades ? (unidades.get(productId) ?? 0) : null;
+      if (disponible !== null && quantity > disponible) {
+        if (opciones.estricto)
+          throw new BadRequestException(
+            disponible
+              ? `De ${producto.name} sólo hay ${disponible}. Bajá la cantidad para seguir.`
+              : `${producto.name} no tiene stock. Quitalo del carrito para seguir.`,
+          );
+        faltaStock.push(productId);
+      }
       validos.push({
         productId,
         productName: producto.name.slice(0, 200),
@@ -1131,6 +1255,7 @@ export class CatalogoPublicoService {
         categoryId: producto.categoryId,
         laboratoryId: producto.laboratoryId,
         isMedication: producto.isMedication,
+        receta: producto.prescriptionRequired,
       });
     }
     const ofertas = await this.ofertas(cliente, catalogo, opciones.bloquear);
@@ -1168,6 +1293,7 @@ export class CatalogoPublicoService {
     return {
       items,
       noDisponibles,
+      faltaStock,
       ofertas,
       aplicaciones: resultado.aplicaciones,
       sugerencias: resultado.sugerencias,
@@ -1266,6 +1392,8 @@ export class CatalogoPublicoService {
         inStock: item.inStock,
       })),
       noDisponibles: carrito.noDisponibles,
+      // Pedidos de más cuando no se puede pedir sin stock (SISTEMA-127).
+      faltaStock: carrito.faltaStock,
       sugerencias: carrito.sugerencias.map((s) => ({
         offerId: s.offerId,
         label: s.label,

@@ -12,6 +12,7 @@ import { AccountsService } from "../src/accounts/accounts.service";
 import { AppModule } from "../src/app.module";
 import { AuditService } from "../src/audit/audit.service";
 import { CatalogoBannersService } from "../src/catalogo-online/catalogo-banners.service";
+import { CatalogoGruposService } from "../src/catalogo-online/catalogo-grupos.service";
 import { CatalogoOnlineService } from "../src/catalogo-online/catalogo-online.service";
 import { CatalogoPublicoService } from "../src/catalogo-online/catalogo-publico.service";
 import type { EnvironmentService } from "../src/config/environment.service";
@@ -23,6 +24,7 @@ describe("catálogo online", () => {
   let app: TestingModule, db: PrismaService;
   let gestion: CatalogoOnlineService, publico: CatalogoPublicoService;
   let banners: CatalogoBannersService;
+  let grupos: CatalogoGruposService;
   const schema = `catalogo_online_${randomUUID().replaceAll("-", "")}`;
 
   beforeAll(async () => {
@@ -58,6 +60,7 @@ describe("catálogo online", () => {
       new AccountsService(db, new AuditService(db)),
     );
     banners = new CatalogoBannersService(db, gestion);
+    grupos = new CatalogoGruposService(db, gestion);
   }, 100000);
 
   afterAll(async () => {
@@ -182,6 +185,9 @@ describe("catálogo online", () => {
       pickupEnabled: true,
       deliveryEnabled: false,
       deductStockOnDelivery: false,
+      // Los bajo receta se publican (SISTEMA-127); el test de los
+      // interruptores los apaga.
+      showPrescription: true,
     });
     await gestion.crearUsuario(user.id, org.id, {
       customerId: cliente.id,
@@ -197,11 +203,14 @@ describe("catálogo online", () => {
     return { org, branch, user, cliente, conStock, sinStock, receta, cookie };
   }
 
-  it("muestra sólo lo vendible, sin receta, y respeta el switch de stock", async () => {
+  it("muestra lo vendible, también lo de receta (SISTEMA-127), y respeta el switch de stock", async () => {
     const f = await farmacia(`stock-${randomUUID().slice(0, 8)}`);
     const slug = (await gestion.configuracion(f.user.id, f.org.id)).slug;
     const anonimo = await publico.productos(slug, undefined, {});
-    expect(anonimo.items.map((p) => p.name)).toEqual(["Agua"]);
+    expect(anonimo.items.map((p) => [p.name, p.receta])).toEqual([
+      ["Agua", false],
+      ["Antibiótico", true],
+    ]);
     // Sin sesión y con precios ocultos, no hay precio.
     expect(anonimo.items[0]?.priceMinor).toBeNull();
     // Con sesión, la lista del cliente (mayorista).
@@ -215,9 +224,67 @@ describe("catálogo online", () => {
     const todos = await publico.productos(slug, f.cookie, {});
     expect(todos.items.map((p) => [p.name, p.inStock, p.priceMinor])).toEqual([
       ["Agua", true, "800"],
+      ["Antibiótico", true, "3000"],
       // Sin precio en mayorista: cae a la lista de respaldo (general).
       ["Jabón", false, "500"],
     ]);
+  });
+
+  it("receta: se publica sólo con el interruptor y sin envío se retira (SISTEMA-127)", async () => {
+    const f = await farmacia(`receta-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    const guardar = (cambios: Record<string, boolean>) =>
+      gestion.guardarConfiguracion(f.user.id, f.org.id, {
+        ...config,
+        ...cambios,
+      });
+    // Apagado: no aparece ni se pide.
+    await guardar({ showPrescription: false });
+    const sin = await publico.productos(config.slug, f.cookie, {});
+    expect(sin.items.map((p) => p.name)).not.toContain("Antibiótico");
+    await expect(
+      publico.crearPedido(config.slug, f.cookie, {
+        requestId: randomUUID(),
+        items: [{ productId: f.receta.id, quantity: 1 }],
+        delivery: "PICKUP",
+      }),
+    ).rejects.toThrow("ya no está disponible");
+    // Prendido, con envío pero no para los de receta: sólo retiro.
+    await guardar({
+      showPrescription: true,
+      deliveryEnabled: true,
+      prescriptionDelivery: false,
+    });
+    expect((await publico.portada(config.slug, f.cookie)).recetaConEnvio).toBe(
+      false,
+    );
+    await expect(
+      publico.crearPedido(config.slug, f.cookie, {
+        requestId: randomUUID(),
+        items: [{ productId: f.receta.id, quantity: 1 }],
+        delivery: "DELIVERY",
+        deliveryAddress: "San Martín 123",
+      }),
+    ).rejects.toThrow("se retiran en la farmacia");
+    const retiro = await publico.crearPedido(config.slug, f.cookie, {
+      requestId: randomUUID(),
+      items: [{ productId: f.receta.id, quantity: 1 }],
+      delivery: "PICKUP",
+    });
+    expect(retiro.items).toHaveLength(1);
+    // Con envío para los de receta, se envían.
+    await guardar({
+      showPrescription: true,
+      deliveryEnabled: true,
+      prescriptionDelivery: true,
+    });
+    const envio = await publico.crearPedido(config.slug, f.cookie, {
+      requestId: randomUUID(),
+      items: [{ productId: f.receta.id, quantity: 1 }],
+      delivery: "DELIVERY",
+      deliveryAddress: "San Martín 123",
+    });
+    expect(envio.items).toHaveLength(1);
   });
 
   it("arma el pedido con los precios de la API y no lo duplica", async () => {
@@ -257,14 +324,16 @@ describe("catálogo online", () => {
         expectedTotalMinor: "1",
       }),
     ).rejects.toBeInstanceOf(ConflictException);
-    // Un medicamento bajo receta no se puede pedir.
-    await expect(
-      publico.crearPedido(slug, f.cookie, {
-        ...pedido,
-        requestId: randomUUID(),
-        items: [{ productId: f.receta.id, quantity: 1 }],
-      }),
-    ).rejects.toThrow("ya no está disponible");
+    // Un medicamento bajo receta se pide como cualquiera (SISTEMA-127):
+    // la receta se presenta al retirar o recibir.
+    const conReceta = await publico.crearPedido(slug, f.cookie, {
+      ...pedido,
+      requestId: randomUUID(),
+      items: [{ productId: f.receta.id, quantity: 1 }],
+    });
+    expect(conReceta.items).toEqual([
+      expect.objectContaining({ productId: f.receta.id, quantity: 1 }),
+    ]);
     // Sin sesión no se pide.
     await expect(
       publico.crearPedido(slug, undefined, {
@@ -605,15 +674,15 @@ describe("catálogo online", () => {
       [deLab, deBusqueda, deProducto, deOfertas].map((b) => b.position),
     ).toEqual([0, 1, 2, 3]);
 
-    // Destinos rechazados: producto con receta, oferta de mostrador, ajenos.
-    await expect(
-      banners.crear(f.user.id, f.org.id, {
-        image: jpeg(),
-        title: "Receta",
-        linkType: "PRODUCT",
-        linkValue: f.receta.id,
-      }),
-    ).rejects.toThrow("bajo receta");
+    // Un producto con receta puede ser destino (SISTEMA-127).
+    const deReceta = await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "Receta",
+      linkType: "PRODUCT",
+      linkValue: f.receta.id,
+    });
+    expect(deReceta).toMatchObject({ linkType: "PRODUCT", position: 4 });
+    // Destinos rechazados: oferta de mostrador, ajenos.
     const deMostrador = await db.offer.create({
       data: {
         organizationId: f.org.id,
@@ -673,6 +742,13 @@ describe("catálogo online", () => {
         etiqueta: "Agua",
       },
       null,
+      // El de receta también se publica (SISTEMA-127).
+      {
+        tipo: "PRODUCT",
+        valor: f.receta.id,
+        valores: [f.receta.id],
+        etiqueta: "Antibiótico",
+      },
     ]);
     const imagen = await publico.imagenBanner(slug, undefined, deLab.id);
     expect(imagen.length).toBeGreaterThan(0);
@@ -689,7 +765,7 @@ describe("catálogo online", () => {
     await expect(
       publico.imagenBanner(slug, undefined, deLab.id),
     ).rejects.toBeInstanceOf(UnauthorizedException);
-    expect((await publico.portada(slug, f.cookie)).banners).toHaveLength(4);
+    expect((await publico.portada(slug, f.cookie)).banners).toHaveLength(5);
     expect(
       (await publico.imagenBanner(slug, f.cookie, deLab.id)).length,
     ).toBeGreaterThan(0);
@@ -709,11 +785,15 @@ describe("catálogo online", () => {
       data: { showOutOfStock: true },
     });
     const todos = await publico.productos(slug, f.cookie, {});
-    expect(todos.items.map((p) => p.name)).toEqual(["Agua", "Jabón"]);
+    expect(todos.items.map((p) => p.name)).toEqual([
+      "Agua",
+      "Antibiótico",
+      "Jabón",
+    ]);
     const conStock = await publico.productos(slug, f.cookie, {
       soloConStock: true,
     });
-    expect(conStock.items.map((p) => p.name)).toEqual(["Agua"]);
+    expect(conStock.items.map((p) => p.name)).toEqual(["Agua", "Antibiótico"]);
 
     // Filtro por oferta: sólo los productos que toca, y la lista de ofertas.
     const delCatalogo = await db.offer.create({
@@ -754,12 +834,14 @@ describe("catálogo online", () => {
       deProducto.id,
       deBusqueda.id,
       deLab.id,
+      deReceta.id,
     ]);
     expect(ordenados.map((b) => b.id)).toEqual([
       deOfertas.id,
       deProducto.id,
       deBusqueda.id,
       deLab.id,
+      deReceta.id,
     ]);
     await expect(
       banners.ordenar(f.user.id, f.org.id, [deLab.id]),
@@ -793,6 +875,7 @@ describe("catálogo online", () => {
       [deProducto.id, 0],
       [deBusqueda.id, 1],
       [deLab.id, 2],
+      [deReceta.id, 3],
     ]);
     expect(quedan[0]?.image).toMatch(/^data:image\/jpeg;base64,/);
 
@@ -804,7 +887,7 @@ describe("catálogo online", () => {
     expect(
       Object.fromEntries(auditorias.map((a) => [a.action, a._count._all])),
     ).toEqual({
-      CATALOG_BANNER_CREATED: 4,
+      CATALOG_BANNER_CREATED: 5,
       CATALOG_BANNERS_REORDERED: 1,
       CATALOG_BANNER_UPDATED: 1,
       CATALOG_BANNER_DELETED: 1,
@@ -980,6 +1063,70 @@ describe("catálogo online", () => {
       (await publico.crearPedido(config.slug, f.cookie, pedido(1))).totalMinor,
     ).toBe("800");
   });
+  it("grupos de clientes: el banner de un grupo lo ve sólo ese grupo (SISTEMA-127)", async () => {
+    const f = await farmacia(`grupos-${randomUUID().slice(0, 8)}`);
+    const slug = (await gestion.configuracion(f.user.id, f.org.id)).slug;
+    const barrio = await grupos.crear(
+      f.user.id,
+      f.org.id,
+      "  Clientes del  barrio ",
+    );
+    expect(barrio).toMatchObject({ name: "Clientes del barrio", clientes: 0 });
+    await expect(
+      grupos.crear(f.user.id, f.org.id, "clientes del barrio"),
+    ).rejects.toBeInstanceOf(ConflictException);
+    const otro = await grupos.crear(f.user.id, f.org.id, "Obras sociales");
+
+    // El grupo es del cliente: lo ven sus usuarios en la lista del portal.
+    await grupos.asignar(f.user.id, f.org.id, f.cliente.id, barrio.id);
+    const usuarios = await gestion.usuarios(f.user.id, f.org.id);
+    expect(usuarios[0]).toMatchObject({
+      groupId: barrio.id,
+      groupName: "Clientes del barrio",
+    });
+    expect(
+      (await grupos.listar(f.user.id, f.org.id)).find((g) => g.id === barrio.id)
+        ?.clientes,
+    ).toBe(1);
+
+    // Un banner para el grupo y otro para todos.
+    const delBarrio = await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "Sólo el barrio",
+      customerGroupIds: [barrio.id],
+    });
+    expect(delBarrio.customerGroupIds).toEqual([barrio.id]);
+    await banners.crear(f.user.id, f.org.id, {
+      image: jpeg(),
+      title: "Para todos",
+    });
+    const titulos = async (cookie: string | undefined) =>
+      (await publico.portada(slug, cookie)).banners.map((b) => b.title);
+    expect(await titulos(f.cookie)).toEqual(["Sólo el barrio", "Para todos"]);
+    expect(await titulos(undefined)).toEqual(["Para todos"]);
+    // De otro grupo, no lo ve.
+    await grupos.asignar(f.user.id, f.org.id, f.cliente.id, otro.id);
+    expect(await titulos(f.cookie)).toEqual(["Para todos"]);
+
+    // Un grupo que usa un banner no se da de baja; sin uso, sí, y el cliente
+    // queda sin grupo.
+    await expect(grupos.borrar(f.user.id, f.org.id, barrio.id)).rejects.toThrow(
+      "Sólo el barrio",
+    );
+    await grupos.borrar(f.user.id, f.org.id, otro.id);
+    expect(
+      (await gestion.usuarios(f.user.id, f.org.id))[0]?.groupId,
+    ).toBeNull();
+    // Un grupo dado de baja no se puede elegir en un banner.
+    await expect(
+      banners.crear(f.user.id, f.org.id, {
+        image: jpeg(),
+        title: "Viejo",
+        customerGroupIds: [otro.id],
+      }),
+    ).rejects.toThrow("dado de baja");
+  });
+
   it("un banner lleva a varios laboratorios o productos (SISTEMA-125)", async () => {
     const f = await farmacia(`varios-${randomUUID().slice(0, 8)}`);
     const config = await gestion.configuracion(f.user.id, f.org.id);
@@ -1015,13 +1162,16 @@ describe("catálogo online", () => {
       linkType: "PRODUCT",
       linkValues: [f.conStock.id, f.sinStock.id],
     });
-    // Uno que no se publica (receta) frena todo el banner.
+    // Uno que no se publica (de baja) frena todo el banner.
+    const deBaja = await db.product.create({
+      data: { organizationId: f.org.id, name: "De baja", active: false },
+    });
     await expect(
       banners.crear(f.user.id, f.org.id, {
         image: jpeg(),
-        title: "Con receta",
+        title: "Con uno de baja",
         linkType: "PRODUCT",
-        linkValues: [f.conStock.id, f.receta.id],
+        linkValues: [f.conStock.id, deBaja.id],
       }),
     ).rejects.toThrow("Alguno de los productos");
     const portada = await publico.portada(config.slug, f.cookie);

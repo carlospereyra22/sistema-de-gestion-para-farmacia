@@ -20,11 +20,17 @@ export type ConfiguracionCatalogo = {
   displayName: string;
   requireLogin: boolean;
   showPricesPublic: boolean;
+  /** Publicar los medicamentos bajo receta (SISTEMA-127). */
+  showPrescription: boolean;
+  /** Los bajo receta se pueden enviar; si no, sólo retiro (SISTEMA-127). */
+  prescriptionDelivery: boolean;
   showOutOfStock: boolean;
   priceListId: string | null;
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   deductStockOnDelivery: boolean;
+  /** Se puede pedir más de lo que hay (SISTEMA-127): el ajuste de la preventa. */
+  allowOutOfStock: boolean;
   /** Franjas de aviso arriba del catálogo, en cinta corrida (SISTEMA-124). */
   announcements: string[];
   /** Espacio entre los avisos de la cinta (SISTEMA-124). */
@@ -81,6 +87,8 @@ export type BannerCatalogo = {
   linkValue: string | null;
   /** Uno o varios ids del destino (SISTEMA-125). */
   linkValues: string[];
+  /** Grupos de clientes que lo ven; vacío, todos (SISTEMA-127). */
+  customerGroupIds: string[];
   version: string;
   updatedAt: string;
   /** Data URL JPEG (sólo al listar). */
@@ -92,6 +100,8 @@ export type DatosBanner = {
   linkType: TipoDestinoBanner | null;
   linkValue: string | null;
   linkValues: string[];
+  /** Grupos de clientes que lo ven; vacío, todos (SISTEMA-127). */
+  customerGroupIds: string[];
   /** Data URL JPEG; al cambiar, sólo si se reemplaza. */
   image?: string;
 };
@@ -102,6 +112,9 @@ export type UsuarioPortal = {
   email: string;
   customerId: string;
   customerName: string;
+  /** Grupo del cliente (SISTEMA-127); null, sin grupo. */
+  groupId: string | null;
+  groupName: string | null;
   active: boolean;
   /** Mínimo propio en centavos; null, el de la farmacia (SISTEMA-125). */
   minimumOrderMinor: string | null;
@@ -385,4 +398,84 @@ export async function decidirPedido(
   if (!response.ok)
     throw await error(response, "No se pudo actualizar el pedido.");
   return (await response.json()) as PedidoDeLaFarmacia;
+}
+
+/** Grupo de clientes (SISTEMA-127). */
+export type GrupoDeClientes = { id: string; name: string; clientes: number };
+
+export async function getGruposDeClientes(
+  token: string,
+  organizationId: string,
+): Promise<GrupoDeClientes[]> {
+  const response = await apiFetch(gestion(organizationId, "grupos"), {
+    headers: conToken(token),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudieron ver los grupos de clientes.");
+  return (await response.json()) as GrupoDeClientes[];
+}
+
+export async function crearGrupoDeClientes(
+  token: string,
+  organizationId: string,
+  name: string,
+): Promise<GrupoDeClientes> {
+  const response = await apiFetch(gestion(organizationId, "grupos"), {
+    method: "POST",
+    headers: conToken(token),
+    body: JSON.stringify({ name }),
+  });
+  if (!response.ok) throw await error(response, "No se pudo crear el grupo.");
+  return (await response.json()) as GrupoDeClientes;
+}
+
+export async function renombrarGrupoDeClientes(
+  token: string,
+  organizationId: string,
+  groupId: string,
+  name: string,
+): Promise<GrupoDeClientes> {
+  const response = await apiFetch(
+    gestion(organizationId, `grupos/${groupId}`),
+    {
+      method: "PATCH",
+      headers: conToken(token),
+      body: JSON.stringify({ name }),
+    },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo cambiar el nombre del grupo.");
+  return (await response.json()) as GrupoDeClientes;
+}
+
+export async function borrarGrupoDeClientes(
+  token: string,
+  organizationId: string,
+  groupId: string,
+): Promise<void> {
+  const response = await apiFetch(
+    gestion(organizationId, `grupos/${groupId}`),
+    { method: "DELETE", headers: conToken(token) },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo dar de baja el grupo.");
+}
+
+/** El grupo de un cliente; null lo deja sin grupo (SISTEMA-127). */
+export async function asignarGrupoDeCliente(
+  token: string,
+  organizationId: string,
+  customerId: string,
+  groupId: string | null,
+): Promise<void> {
+  const response = await apiFetch(
+    gestion(organizationId, `clientes/${customerId}/grupo`),
+    {
+      method: "PUT",
+      headers: conToken(token),
+      body: JSON.stringify({ groupId }),
+    },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo cambiar el grupo del cliente.");
 }

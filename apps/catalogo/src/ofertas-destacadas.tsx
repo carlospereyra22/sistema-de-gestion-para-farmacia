@@ -10,7 +10,7 @@ import {
 } from "./lib/api";
 import { pesos } from "./lib/carrito";
 
-/** Una por fila: se reparten el alto de la pantalla. */
+/** Una por fila: se reparten el alto de la pantalla. Siempre las 4 (SISTEMA-127, de DRO-29 de la droguería). */
 const CUANTAS = 4;
 
 /**
@@ -21,6 +21,7 @@ export function OfertasDestacadas({
   slug,
   usuario,
   cantidadDe,
+  pedible,
   onAgregar,
   onAmpliar,
 }: {
@@ -28,6 +29,7 @@ export function OfertasDestacadas({
   /** Cambia al iniciar o cerrar sesión: los precios son del cliente. */
   usuario: string;
   cantidadDe: (id: string) => number;
+  pedible: (producto: ProductoCatalogo) => boolean;
   onAgregar: (producto: ProductoCatalogo) => void;
   onAmpliar: (producto: ProductoCatalogo) => void;
 }) {
@@ -56,26 +58,28 @@ export function OfertasDestacadas({
       // No se achica con productos en el carrito: la tarjeta de "Ver carrito"
       // pasa por encima (pedido del usuario, SISTEMA-124).
       // Alto: de top-20 (abajo del encabezado) hasta 1rem del borde de abajo al
-      // bajar; antes sobraba espacio (SISTEMA-124).
-      className="flex h-[calc(100dvh-6rem)] min-h-[32rem] flex-col overflow-hidden rounded-2xl border border-oferta-200 bg-white"
+      // bajar; antes sobraba espacio (SISTEMA-124). Es un mínimo: en una pantalla
+      // muy baja crece lo necesario y nunca corta la cuarta oferta (SISTEMA-127, de DRO-29 de la droguería).
+      className="flex min-h-[max(32rem,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border border-oferta-200 bg-white"
     >
-      <header className="flex items-center gap-2.5 bg-gradient-to-r from-oferta-500 to-oferta-600 px-4 py-3 text-white">
+      <header className="flex items-center gap-2.5 bg-gradient-to-r from-oferta-500 to-oferta-600 px-4 py-2.5 text-white">
         <BadgePercent size={20} aria-hidden />
         <h2 id="ofertas-destacadas" className="text-sm font-bold">
           Ofertas destacadas
         </h2>
       </header>
       {/* Una oferta por fila, todas del mismo alto (SISTEMA-124). Ninguna más chica
-          que su contenido (SISTEMA-124: el nombre quedaba tapado por el precio); si
-          no entran, la lista se desplaza adentro, sin barra visible (SISTEMA-124). */}
-      <ul className="grid min-h-0 flex-1 grid-rows-[repeat(4,minmax(min-content,1fr))] sin-barra gap-2 overflow-y-auto overscroll-contain p-2">
+          que su contenido (SISTEMA-124: el nombre quedaba tapado por el precio).
+          Siempre las 4 (SISTEMA-127, de DRO-29 de la droguería, pedido del usuario), con tarjetas compactas
+          para que entren enteras. */}
+      <ul className="grid flex-1 grid-rows-[repeat(4,minmax(min-content,1fr))] gap-1.5 p-1.5">
         {productos.map((producto) => {
           const cantidad = cantidadDe(producto.id);
           const oferta = producto.ofertas[0];
           return (
             <li
               key={producto.id}
-              className={`flex gap-3 overflow-hidden rounded-xl border bg-white p-2.5 transition-shadow hover:shadow-md ${
+              className={`flex gap-3 overflow-hidden rounded-xl border bg-white p-2 transition-shadow hover:shadow-md ${
                 cantidad
                   ? "border-teal-400 ring-1 ring-teal-400"
                   : "border-slate-200"
@@ -97,7 +101,7 @@ export function OfertasDestacadas({
                   chica
                 />
               </button>
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 {oferta ? (
                   <span className="shrink-0 self-start rounded-md bg-oferta-100 px-1.5 py-0.5 text-[11px] font-bold leading-4 text-oferta-700">
                     {oferta.corta}
@@ -124,8 +128,9 @@ export function OfertasDestacadas({
                       ? `${producto.name}: ${cantidad} en el carrito, agregar uno más`
                       : `Agregar ${producto.name} al carrito`
                   }
+                  disabled={!pedible(producto)}
                   onClick={() => onAgregar(producto)}
-                  className={`mt-1 flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold text-white transition-colors ${
+                  className={`mt-1 flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold text-white transition-colors disabled:bg-slate-300 ${
                     cantidad ? "bg-teal-600" : "bg-teal-700 hover:bg-teal-800"
                   }`}
                 >
@@ -146,7 +151,7 @@ export function OfertasDestacadas({
       </ul>
       <Link
         to={`/${slug}/ofertas`}
-        className="flex items-center justify-center gap-1.5 border-t border-slate-100 px-4 py-3 text-sm font-semibold text-oferta-700 hover:bg-oferta-50"
+        className="flex items-center justify-center gap-1.5 border-t border-slate-100 px-4 py-2 text-sm font-semibold text-oferta-700 hover:bg-oferta-50"
       >
         Ver todas las ofertas <ArrowRight size={16} aria-hidden />
       </Link>

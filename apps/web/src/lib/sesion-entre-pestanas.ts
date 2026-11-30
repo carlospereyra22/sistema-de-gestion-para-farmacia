@@ -179,3 +179,16 @@ export function frenaPedido(url: string): boolean {
   const ruta = new URL(url, "http://local").pathname;
   return !ruta.endsWith("/auth/login");
 }
+
+/**
+ * Al volver a la ventana (Alt+Tab, otra pestaña) se renueva el token sólo si
+ * ya tiene sus años (SISTEMA-127). Antes se renovaba siempre: cada token nuevo
+ * hacía que las pantallas volvieran a pedir sus datos y la pantalla titilaba.
+ * El token dura 15 minutos y se renueva solo a los 12; con 10 o más (por
+ * ejemplo, después de suspender la PC) conviene renovarlo ya.
+ */
+export const EDAD_PARA_RENOVAR_AL_VOLVER_MS = 10 * 60 * 1000;
+
+export function renovarAlVolver(emitidoMs: number, ahoraMs: number): boolean {
+  return ahoraMs - emitidoMs >= EDAD_PARA_RENOVAR_AL_VOLVER_MS;
+}

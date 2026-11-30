@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   consultaEquivalentes,
+  filtrarEquivalentesPorStock,
   mejorPorUnidad,
   parametrosEquivalentes,
   precioAlternativa,
@@ -70,5 +71,36 @@ describe("comparación por unidad", () => {
     expect(
       diferenciaPorUnidad(fila({ precioPorUnidadMinor: null }), "112000"),
     ).toBeNull();
+  });
+});
+
+describe("filtro de stock de las alternativas", () => {
+  const conStock = fila({
+    itemId: "c",
+    producto: { id: "p1", nombre: "N", precioMinor: "1", stock: 6 },
+  });
+  const sinStock = fila({
+    itemId: "s",
+    producto: { id: "p2", nombre: "N", precioMinor: "1", stock: 0 },
+  });
+  const noCargado = fila({ itemId: "n" });
+  const datos = {
+    principioActivo: "dipirona",
+    composicionAbierta: false,
+    equivalentes: [conStock, noCargado],
+    mismaDroga: [sinStock],
+  };
+  const ids = (filtro: "todos" | "con" | "sin") => {
+    const r = filtrarEquivalentesPorStock(datos, filtro);
+    return [...r.equivalentes, ...r.mismaDroga].map((f) => f.itemId);
+  };
+  it("Con stock deja sólo lo cargado con unidades", () => {
+    expect(ids("con")).toEqual(["c"]);
+  });
+  it("Sin stock incluye los sin unidades y los no cargados", () => {
+    expect(ids("sin")).toEqual(["n", "s"]);
+  });
+  it("Todos no filtra", () => {
+    expect(ids("todos")).toEqual(["c", "n", "s"]);
   });
 });

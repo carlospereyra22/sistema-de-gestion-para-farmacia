@@ -673,6 +673,7 @@ export type CatalogProduct = {
   porEnviar?: boolean;
   brand?: string | null;
   isMedication?: boolean;
+  isGeneric?: boolean;
   branchStateUpdatedAt?: string | null;
   branchStatus?: "ACTIVE" | "ARCHIVED" | "DELETED";
   priceDivisor?: number | null;
@@ -1147,6 +1148,7 @@ async function createCatalogProductEnLinea(
     generateInternalBarcode?: boolean;
     brand?: string;
     isMedication?: boolean;
+    isGeneric?: boolean;
     priceDivisor?: number | null;
     priceMarkupBps?: number;
     priceBaseMinor?: number | null;
@@ -1272,6 +1274,7 @@ async function updateCatalogProductEnLinea(
     generateInternalBarcode?: boolean;
     brand?: string | null;
     isMedication?: boolean;
+    isGeneric?: boolean;
     priceDivisor?: number | null;
     priceMarkupBps?: number;
     priceBaseMinor?: number | null;

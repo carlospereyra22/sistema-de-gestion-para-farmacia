@@ -18,6 +18,7 @@ import {
   type ReceiptDraft,
 } from "./lib/purchases";
 import { ProductThumbnail } from "./product-image";
+import { fichaDeProducto } from "./lib/ficha-producto";
 import { splitTarget } from "./lib/split-boxes";
 
 const inputClass =
@@ -212,6 +213,7 @@ export function PurchaseReceiptTable({
                         name={name}
                         version={product?.image?.updatedAt}
                         preview={false}
+                        ficha={product ? fichaDeProducto(product) : undefined}
                       />
                       <div className="min-w-0">
                         <strong className="block truncate font-semibold leading-5 text-slate-900">

@@ -74,10 +74,18 @@ export function precioAlternativa(alternativa: Alternativa): string {
   return alternativa.producto?.precioMinor ?? alternativa.precioMinor;
 }
 
-// La más barata por unidad entre las que se pueden contar.
-export function mejorPorUnidad(lista: Alternativa[]): string | undefined {
+// La más barata por unidad entre las que se pueden contar. Con las unidades
+// del elegido (SISTEMA-127), sólo entre los envases del mismo tamaño si los hay:
+// buscando una caja x 10 no se recomienda la x 60.
+export function mejorPorUnidad(
+  lista: Alternativa[],
+  unidadesBase?: number | null,
+): string | undefined {
+  const mismoTamano = unidadesBase
+    ? lista.filter((fila) => fila.unidades === unidadesBase)
+    : [];
   let mejor: Alternativa | undefined;
-  for (const fila of lista)
+  for (const fila of mismoTamano.length ? mismoTamano : lista)
     if (
       fila.precioPorUnidadMinor &&
       (!mejor ||
@@ -185,4 +193,25 @@ export function diferenciaPorUnidad(
   const referencia = Number(referenciaPorUnidadMinor ?? 0);
   if (porUnidad === null || !referencia) return null;
   return Math.round(((porUnidad - referencia) / referencia) * 100);
+}
+
+/** Filtro de stock de la lista de alternativas. */
+export type FiltroStockEquivalentes = "todos" | "con" | "sin";
+
+/** Con stock: cargado en la farmacia y con unidades. El resto (sin stock o no cargado) es "sin". */
+export const alternativaConStock = (fila: Alternativa) =>
+  !!fila.producto && fila.producto.stock > 0;
+
+export function filtrarEquivalentesPorStock(
+  datos: Equivalentes,
+  filtro: FiltroStockEquivalentes,
+): Equivalentes {
+  if (filtro === "todos") return datos;
+  const queda = (fila: Alternativa) =>
+    alternativaConStock(fila) === (filtro === "con");
+  return {
+    ...datos,
+    equivalentes: datos.equivalentes.filter(queda),
+    mismaDroga: datos.mismaDroga.filter(queda),
+  };
 }

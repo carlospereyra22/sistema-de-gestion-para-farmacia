@@ -135,11 +135,14 @@ export function CatalogoConfiguracion({
           displayName: datos.displayName,
           requireLogin: datos.requireLogin,
           showPricesPublic: datos.showPricesPublic,
+          showPrescription: datos.showPrescription,
+          prescriptionDelivery: datos.prescriptionDelivery,
           showOutOfStock: datos.showOutOfStock,
           priceListId: datos.priceListId,
           pickupEnabled: datos.pickupEnabled,
           deliveryEnabled: datos.deliveryEnabled,
           deductStockOnDelivery: datos.deductStockOnDelivery,
+          allowOutOfStock: datos.allowOutOfStock,
           minimumOrderMinor: minimoMinor ? String(minimoMinor) : null,
           minimumOrderScope: datos.minimumOrderScope,
         },
@@ -231,6 +234,22 @@ export function CatalogoConfiguracion({
             checked={datos.showPricesPublic}
             onChange={(v) => cambiar("showPricesPublic", v)}
           />
+          {/* Receta en el catálogo (SISTEMA-127): publicarlos y, si se
+              publican, si se envían o sólo se retiran. */}
+          <Interruptor
+            label="Publicar medicamentos bajo receta"
+            hint="Apagado, no aparecen en el catálogo. Prendido, se ven con la marca «Bajo receta» y se piden; la receta se presenta al entregar."
+            checked={datos.showPrescription}
+            onChange={(v) => cambiar("showPrescription", v)}
+          />
+          {datos.showPrescription ? (
+            <Interruptor
+              label="Envío a domicilio de medicamentos bajo receta"
+              hint="Apagado, un pedido con algún medicamento bajo receta se retira en la farmacia."
+              checked={datos.prescriptionDelivery}
+              onChange={(v) => cambiar("prescriptionDelivery", v)}
+            />
+          ) : null}
         </div>
         <div>
           <Interruptor
@@ -256,6 +275,14 @@ export function CatalogoConfiguracion({
             hint="Al marcar un pedido entregado se descuenta su stock de la sucursal."
             checked={datos.deductStockOnDelivery}
             onChange={(v) => cambiar("deductStockOnDelivery", v)}
+          />
+          {/* SISTEMA-127 (de DRO-9 de la droguería): la misma regla que la
+              preventa, guardada en un solo lugar. */}
+          <Interruptor
+            label="Se puede pedir sin stock"
+            hint="Vale para el catálogo y la preventa. Apagado, el cliente no puede pedir más de lo que hay en la sucursal."
+            checked={datos.allowOutOfStock}
+            onChange={(v) => cambiar("allowOutOfStock", v)}
           />
           {/* Pedido mínimo (SISTEMA-124): interruptor y, prendido, el monto.
               El cliente ve una barra que se llena hasta el mínimo. */}

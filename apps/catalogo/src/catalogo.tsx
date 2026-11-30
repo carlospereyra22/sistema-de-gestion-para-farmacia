@@ -148,21 +148,30 @@ function CatalogoDeFarmacia() {
   }, [portada]);
 
   // El ícono de la pestaña es el logo del catálogo (SISTEMA-125): el propio o
-  // el de la farmacia. Sin logo, el ícono de siempre.
-  const iconoDePestana =
-    portada?.hasLogo && slug
+  // el de la farmacia. Sin logo, el ícono de siempre. Hasta que llega la
+  // portada no se toca: antes ponía el de siempre y después cambiaba
+  // (SISTEMA-127, de DRO-33 de la droguería).
+  const iconoDePestana = !portada
+    ? undefined
+    : portada.hasLogo && slug
       ? logoDelCatalogo(slug, portada.logoVersion)
       : "/icons/app-192.png";
   useEffect(() => {
+    if (!iconoDePestana) return;
     for (const enlace of document.querySelectorAll<HTMLLinkElement>(
       'link[rel="icon"]',
     )) {
-      enlace.type = iconoDePestana.endsWith(".png")
-        ? "image/png"
-        : "image/jpeg";
+      // El logo puede ser PNG o JPG: el navegador reconoce el formato solo.
+      enlace.removeAttribute("type");
       enlace.href = iconoDePestana;
     }
-  }, [iconoDePestana]);
+    // Se recuerda para ponerlo apenas abre la próxima vez (index.html).
+    try {
+      localStorage.setItem(`catalogo-icono:${slug}`, iconoDePestana);
+    } catch {
+      // Sin almacenamiento: la próxima vez espera a la portada.
+    }
+  }, [iconoDePestana, slug]);
 
   // Los colores de la farmacia (SISTEMA-124) tiñen todo el catálogo.
   const paletaGuardada = portada?.paleta;
@@ -363,9 +372,6 @@ function CatalogoDeFarmacia() {
         className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex ${ancho} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
       >
         <DatosFarmacia portada={portada} />
-        <span>
-          Los medicamentos de venta bajo receta se piden en el mostrador.
-        </span>
       </footer>
 
       {!bloqueado ? (
