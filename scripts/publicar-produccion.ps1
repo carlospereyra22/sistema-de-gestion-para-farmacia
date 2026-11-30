@@ -56,7 +56,8 @@ try {
     foreach ($file in @('package.json','pnpm-lock.yaml','pnpm-workspace.yaml','.prettierignore','.gitignore','.editorconfig')) {
         Copy-Item -LiteralPath (Join-Path $project $file) -Destination (Join-Path $source $file)
     }
-    foreach ($app in @('apps\api','apps\web','packages\contracts')) {
+    # La web importa @gestion/tema y @gestion/documentos (SISTEMA-124); sin ellos no compila.
+    foreach ($app in @('apps\api','apps\web','packages\contracts','packages\tema','packages\documentos')) {
         New-Item -ItemType Directory -Path (Join-Path $source $app) -Force | Out-Null
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $project $app) -File) {
             if ($file.Name -eq 'package.json' -or $file.Name -like 'tsconfig*.json' -or $file.Name -in @('eslint.config.mjs','eslint.config.js','jest.config.cjs','nest-cli.json','vite.config.ts','index.html','components.json')) {
