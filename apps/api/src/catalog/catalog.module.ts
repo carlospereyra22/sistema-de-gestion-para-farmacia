@@ -18,6 +18,7 @@ import { FotosMedicamentosService } from "./fotos-medicamentos.service";
 import { ExternalCatalogController } from "./external-catalog.controller";
 import { EquivalentesController } from "./equivalentes.controller";
 import { EquivalentesService } from "./equivalentes.service";
+import { ClavesDrogaService } from "./claves-droga.service";
 
 @Module({
   imports: [AuthModule, AuditModule],
@@ -41,6 +42,7 @@ import { EquivalentesService } from "./equivalentes.service";
     MedicineCatalogService,
     CatalogPriceRefreshService,
     EquivalentesService,
+    ClavesDrogaService,
   ],
 })
 export class CatalogModule {}

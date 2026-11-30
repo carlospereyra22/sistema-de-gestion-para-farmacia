@@ -7,7 +7,13 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import {
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+} from "class-validator";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
@@ -24,6 +30,7 @@ class EquivalentesQueryDto {
   @IsOptional() @IsString() @MaxLength(60) concentracion?: string;
   @IsOptional() @IsString() @MaxLength(200) nombre?: string;
   @IsOptional() @IsString() @MaxLength(200) presentacion?: string;
+  @IsOptional() @IsUUID() productoId?: string;
 }
 
 // Equivalentes y otros productos con la misma droga (SISTEMA-108).
@@ -52,6 +59,7 @@ export class EquivalentesController {
         concentracion: query.concentracion,
         nombre: query.nombre,
         presentacion: query.presentacion,
+        productoId: query.productoId,
       },
     );
   }

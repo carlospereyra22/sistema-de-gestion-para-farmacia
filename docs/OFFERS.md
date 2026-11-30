@@ -195,8 +195,8 @@ la venta sin conexión.
   venta), se avisa. Un precio manual sobre un producto en oferta avisa que la
   oferta no se aplica.
 - Productos: etiqueta «En oferta»/programada en la fila, filtro «Con oferta
-  vigente», ofertas del producto en el editor y «Crear oferta para este
-  producto».
+  vigente» y «Crear oferta para este producto» en la fila. Desde SISTEMA-128 el
+  editor de producto (nuevo o editar) ya no muestra la tarjeta de ofertas.
 - El aviso de «por debajo del costo» se muestra en el alta (con permiso de
   costos), con el costo del lote más reciente de la sucursal; no bloquea.
 

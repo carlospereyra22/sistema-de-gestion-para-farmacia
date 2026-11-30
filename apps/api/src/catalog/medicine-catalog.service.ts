@@ -38,6 +38,7 @@ import {
 } from "./dosis-marcas";
 import { dosisDe } from "./equivalentes";
 import { sinEquivalencia } from "./equivalentes.service";
+import { ClavesDrogaService } from "./claves-droga.service";
 import {
   claveGuia,
   guiasDesdePadron,
@@ -204,6 +205,12 @@ export class MedicineCatalogService {
     private readonly prisma: PrismaService,
     private readonly alfabeta: AlfaBetaService,
   ) {}
+
+  // "Ketorolaco" cargado en la farmacia → "ketorolac" del padrón (SISTEMA-128).
+  private clavesDroga?: ClavesDrogaService;
+  private get claves() {
+    return (this.clavesDroga ??= new ClavesDrogaService(this.prisma));
+  }
 
   async byBarcode(code: string): Promise<MedicineReference[]> {
     const value = code.trim();
@@ -955,6 +962,8 @@ export class MedicineCatalogService {
     const candidatas = [
       ...filas.map((fila) => fila.item.guideKey),
       claveGuia(principioActivo ?? ""),
+      // "Ketorolaco" cargado a mano también encuentra la guía "ketorolac".
+      ...(await this.claves.clavesDe(principioActivo)),
       ...filas.map((fila) => claveGuia(fila.item.activeIngredient)),
     ].filter((clave, index, todas) => clave && todas.indexOf(clave) === index);
     for (const clave of candidatas) {

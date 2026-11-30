@@ -11,6 +11,14 @@ import {
   type ProductoPropio,
 } from "./equivalentes";
 import { claveGuia } from "./guias-principio-activo";
+import { ClavesDrogaService } from "./claves-droga.service";
+import {
+  drogaDe,
+  iniciosDeBusqueda,
+  mismaDroga,
+  salesCompatibles,
+  type Droga,
+} from "./principio-activo";
 import { gtinOf } from "./medicine-reference-snapshot";
 import { stockAvailability } from "../inventory/stock-availability";
 
@@ -51,6 +59,7 @@ export class EquivalentesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
+    private readonly claves: ClavesDrogaService,
   ) {}
 
   async buscar(
@@ -65,6 +74,8 @@ export class EquivalentesService {
       // Sin códigos (AlfaBeta): nombre y presentación exactos en la base.
       nombre?: string;
       presentacion?: string;
+      // El producto consultado, para no ofrecerlo como alternativa de sí mismo.
+      productoId?: string;
     },
   ) {
     await this.catalog.assertPermission(
@@ -103,9 +114,12 @@ export class EquivalentesService {
       propios.find((fila) => fila.item.guideKey)?.item ?? porNombre?.exacta;
     // El principio activo del padrón (por código o nombre) manda sobre el
     // texto cargado en el producto, que puede venir de otra fuente.
+    // "Ketorolaco" cargado a mano es "ketorolac" en el padrón (SISTEMA-128).
+    const delTexto = await this.claves.clavesDe(datos.principioActivo);
     const guideKey =
       base?.guideKey ||
       porNombre?.droga ||
+      delTexto[0] ||
       claveGuia(datos.principioActivo ?? "") ||
       "";
     const vacio = {
@@ -116,10 +130,20 @@ export class EquivalentesService {
     };
     if (!guideKey || sinEquivalencia(guideKey)) return vacio;
 
+    // La misma droga con otra forma de escribirla o con sal (diclofenac,
+    // diclofenac sodico): entra todo; sales distintas quedan como relacionados.
+    const familia = [
+      ...new Set([guideKey, ...(await this.claves.clavesDe(guideKey))]),
+    ];
+    const drogaBuscada = drogaDe(guideKey);
+    const drogaBase = drogaDe(
+      base?.guideKey || datos.principioActivo || guideKey,
+    );
     const items = await this.prisma.medicineCatalogItem.findMany({
-      where: { guideKey, officialDelisted: false },
+      where: { guideKey: { in: familia }, officialDelisted: false },
       select: {
         id: true,
+        guideKey: true,
         name: true,
         presentation: true,
         laboratory: true,
@@ -131,16 +155,35 @@ export class EquivalentesService {
       orderBy: { name: "asc" },
       take: MAX_ITEMS,
     });
-    const filas: ItemBase[] = items.map((item) => ({
+    const delPadron: ItemBase[] = items.map(({ guideKey: clave, ...item }) => ({
       ...item,
       codigos: item.barcodes.map((code) => code.barcode.replace(/^0+/, "")),
+      soloRelacionado: !salesCompatibles(drogaBase, drogaDe(clave)),
     }));
 
     const productoPorCodigo = await this.productosPropios(
       organizationId,
       branchId,
-      filas.flatMap((item) => item.codigos),
+      delPadron.flatMap((item) => item.codigos),
     );
+    // Los cargados a mano con la misma droga van primero: si repiten nombre y
+    // presentación de una fila del padrón, queda la de la farmacia.
+    const filas = [
+      ...(await this.propiosSinPadron(
+        organizationId,
+        branchId,
+        {
+          drogaBuscada,
+          drogaBase,
+          textos: [...familia, datos.principioActivo ?? ""],
+        },
+        new Set([
+          ...[...productoPorCodigo.values()].map((producto) => producto.id),
+          ...(datos.productoId ? [datos.productoId] : []),
+        ]),
+      )),
+      ...delPadron,
+    ];
     const guia = await this.prisma.medicineActiveGuide.findUnique({
       where: { activeKey: guideKey },
       select: { activeIngredient: true },
@@ -180,11 +223,15 @@ export class EquivalentesService {
       filas,
       productoPorCodigo,
     );
+    // El producto consultado nunca es alternativa de sí mismo, aunque comparta
+    // código con otra fila del padrón.
+    const otro = (fila: { producto: { id: string } | null }) =>
+      !datos.productoId || fila.producto?.id !== datos.productoId;
     return {
       principioActivo: guia?.activeIngredient ?? guideKey,
       composicionAbierta,
-      equivalentes: equivalentes.slice(0, MAX_POR_GRUPO),
-      mismaDroga: mismaDroga.slice(0, MAX_POR_GRUPO),
+      equivalentes: equivalentes.filter(otro).slice(0, MAX_POR_GRUPO),
+      mismaDroga: mismaDroga.filter(otro).slice(0, MAX_POR_GRUPO),
     };
   }
 
@@ -222,6 +269,106 @@ export class EquivalentesService {
     };
   }
 
+  // Medicamentos de la farmacia con la misma droga que no se reconocieron por
+  // código (cargados a mano, SISTEMA-128), con su precio y el stock de la
+  // sucursal. El principio activo se compara sin tildes ni mayúsculas.
+  private async propiosSinPadron(
+    organizationId: string,
+    branchId: string,
+    busqueda: { drogaBuscada: Droga; drogaBase: Droga; textos: string[] },
+    excluir: Set<string>,
+  ): Promise<ItemBase[]> {
+    const inicios = iniciosDeBusqueda(busqueda.textos);
+    if (!inicios.length) return [];
+    const candidatos = await this.prisma.product.findMany({
+      where: {
+        organizationId,
+        active: true,
+        id: { notIn: [...excluir] },
+        OR: inicios.map((inicio) => ({
+          activeIngredient: { contains: inicio, mode: "insensitive" },
+        })),
+      },
+      select: {
+        id: true,
+        name: true,
+        presentation: true,
+        pharmaceuticalForm: true,
+        concentration: true,
+        activeIngredient: true,
+        laboratory: { select: { name: true } },
+        prices: {
+          where: {
+            priceList: { organizationId, name: "Precio general", active: true },
+          },
+          select: { amountMinor: true },
+          take: 1,
+        },
+      },
+      orderBy: { name: "asc" },
+      take: MAX_ITEMS,
+    });
+    const propios = candidatos
+      .map((producto) => ({
+        ...producto,
+        droga: drogaDe(producto.activeIngredient ?? ""),
+      }))
+      .filter((producto) => mismaDroga(busqueda.drogaBuscada, producto.droga));
+    const stock = await this.stockVendible(
+      organizationId,
+      branchId,
+      propios.map((producto) => producto.id),
+    );
+    return propios.map((producto) => {
+      const precioMinor = producto.prices[0]?.amountMinor ?? null;
+      return {
+        id: `producto:${producto.id}`,
+        name: producto.name,
+        presentation: producto.presentation ?? "",
+        laboratory: producto.laboratory?.name ?? "",
+        pharmaceuticalForm: producto.pharmaceuticalForm ?? "",
+        doseText: producto.concentration ?? "",
+        priceMinor: precioMinor ?? 0n,
+        codigos: [],
+        soloRelacionado: !salesCompatibles(busqueda.drogaBase, producto.droga),
+        producto: {
+          id: producto.id,
+          nombre: producto.name,
+          precioMinor,
+          stock: stock.get(producto.id) ?? 0,
+        },
+      };
+    });
+  }
+
+  // Stock vendible por producto en la sucursal, como en Ventas: sin vencidos.
+  private async stockVendible(
+    organizationId: string,
+    branchId: string,
+    ids: string[],
+  ): Promise<Map<string, number>> {
+    const lotes = ids.length
+      ? await this.prisma.productLot.findMany({
+          where: {
+            organizationId,
+            branchId,
+            productId: { in: ids },
+            quantity: { gt: 0 },
+          },
+          select: { productId: true, quantity: true, expiresAt: true },
+        })
+      : [];
+    const ahora = new Date();
+    const stockPorProducto = new Map<string, number>();
+    for (const lote of lotes)
+      stockPorProducto.set(
+        lote.productId,
+        (stockPorProducto.get(lote.productId) ?? 0) +
+          stockAvailability(lote, ahora).sellableQuantity,
+      );
+    return stockPorProducto;
+  }
+
   // Productos activos de la organización que comparten código con la base,
   // con su precio general y el stock de la sucursal.
   private async productosPropios(
@@ -257,27 +404,11 @@ export class EquivalentesService {
         },
       },
     });
-    const ids = [...new Set(barras.map((fila) => fila.product.id))];
-    // Stock vendible, como en Ventas: sin lotes vencidos.
-    const lotes = ids.length
-      ? await this.prisma.productLot.findMany({
-          where: {
-            organizationId,
-            branchId,
-            productId: { in: ids },
-            quantity: { gt: 0 },
-          },
-          select: { productId: true, quantity: true, expiresAt: true },
-        })
-      : [];
-    const ahora = new Date();
-    const stockPorProducto = new Map<string, number>();
-    for (const lote of lotes)
-      stockPorProducto.set(
-        lote.productId,
-        (stockPorProducto.get(lote.productId) ?? 0) +
-          stockAvailability(lote, ahora).sellableQuantity,
-      );
+    const stockPorProducto = await this.stockVendible(
+      organizationId,
+      branchId,
+      [...new Set(barras.map((fila) => fila.product.id))],
+    );
     return new Map(
       barras.map((fila) => [
         fila.code.replace(/^0+/, ""),

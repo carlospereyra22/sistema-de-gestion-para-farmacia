@@ -87,7 +87,6 @@ import { PreventaWorkspace } from "./preventa-workspace";
 import { PedidosModulo } from "./pedidos-modulo";
 import type { PestanaPedidos } from "./lib/pedidos";
 import type { PedidoPreventa } from "./lib/preventa-api";
-import { ProductOffersCard } from "./product-offers-card";
 import { FichaMedicamento } from "./ficha-medicamento";
 import { ProspectoPastilla } from "./prospecto-venta";
 import {
@@ -1708,11 +1707,6 @@ export function WorkspaceShell({
               stock={stock}
               canManage={permissionCodes.includes("CATALOG_MANAGE")}
               canSeeCosts={permissionCodes.includes("COST_READ")}
-              onOffers={
-                canOpenView("Ofertas", permissionCodes)
-                  ? () => setPage("Ofertas")
-                  : undefined
-              }
               onCreateOffer={
                 permissionCodes.includes("OFFER_MANAGE")
                   ? (productId) => {
@@ -2401,11 +2395,8 @@ function Products({
   onEditorClose,
   canManage = true,
   canSeeCosts = true,
-  onOffers,
   onCreateOffer,
 }: {
-  /** Abre el apartado Ofertas (SISTEMA-103). */
-  onOffers?: () => void;
   /** "Crear oferta para este producto": abre el alta con el producto elegido. */
   onCreateOffer?: (productId: string) => void;
   token: string;
@@ -4897,17 +4888,6 @@ function Products({
                         </div>
                         <FractionalPriceOptions {...fractionProps} />
                         <SplitLinkOptions {...splitProps} />
-                        {editingProduct && (
-                          <ProductOffersCard
-                            ofertas={ofertasDe(editingProduct)}
-                            onOpen={onOffers}
-                            onCreate={
-                              onCreateOffer
-                                ? () => onCreateOffer(editingProduct.id)
-                                : undefined
-                            }
-                          />
-                        )}
                       </div>
                     );
                   })()}
@@ -5509,6 +5489,20 @@ function Inventory({
       receiveQuantityInputRef.current?.focus(),
     );
   };
+  // Clic en un producto sin lotes (por ejemplo, recién cargado): queda elegido
+  // en Recibir mercadería con sus datos, listo para cargar el lote.
+  const receiveProduct = (id: string) => {
+    setInventoryMode("receive");
+    if (id !== productId) {
+      setLotNumber("");
+      setCost("");
+      setExpiresAt("");
+    }
+    setProductId(id);
+    setScanStatus("");
+    setScanError(false);
+    window.requestAnimationFrame(() => lotInputRef.current?.focus());
+  };
   const adjustLot = (lot: StockLot, supplierId?: string) => {
     setInventoryMode("adjust");
     setAdjustmentProductId(lot.productId);
@@ -5689,6 +5683,7 @@ function Inventory({
             onReceive={receiveLot}
             onReturn={returnLot}
             onSplit={setSplitLot}
+            onReceiveProduct={receiveProduct}
             canSplit={(lot) =>
               Boolean(
                 products.find((product) => product.id === lot.productId)
