@@ -1,8 +1,4 @@
 import { useEffect, useState } from "react";
-import { Store } from "lucide-react";
-
-import { ProductFilterSelect } from "./product-filter-select";
-import type { PedidoCatalogoParaVender } from "./lib/puntos-api";
 
 const money = (minor: number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(
@@ -23,12 +19,9 @@ export function SalePoints({
   disabled,
   sinConexion,
   canalActivo,
-  pedidos,
-  pedidoId,
   onUsar,
-  onPedido,
 }: {
-  /** Puntos que puede usar en esta venta (con los del pedido elegido). */
+  /** Puntos que puede usar en esta venta. */
   disponibles: number;
   /** Lo máximo que se puede usar en esta compra (tope y saldo). */
   maximo: number;
@@ -37,12 +30,9 @@ export function SalePoints({
   descuentoMinor: number;
   disabled: boolean;
   sinConexion: boolean;
-  /** El canal de esta venta (Farmacia, o Catálogo si vende un pedido) está activo. */
+  /** El canal Farmacia de los puntos está activo. */
   canalActivo: boolean;
-  pedidos: PedidoCatalogoParaVender[];
-  pedidoId: string;
   onUsar: (puntos: number) => void;
-  onPedido: (id: string) => void;
 }) {
   const [texto, setTexto] = useState(usados ? String(usados) : "");
   useEffect(() => {
@@ -53,19 +43,24 @@ export function SalePoints({
     onUsar(Number.isInteger(numero) ? Math.min(numero, maximo) : 0);
   };
   const bloqueado = disabled || sinConexion || !canalActivo || maximo <= 0;
-  const ayuda = sinConexion
-    ? "Sin conexión no se usan puntos"
+  // Texto completo como ayuda al pasar el mouse; en la fila va el aviso corto,
+  // para que el pie de la venta entre en un solo renglón (SISTEMA-131).
+  const [ayuda, aviso] = sinConexion
+    ? ["Sin conexión no se usan puntos", "Sin conexión"]
     : !canalActivo
-      ? "Los puntos están en pausa"
+      ? ["Los puntos están en pausa", "En pausa"]
       : maximo <= 0
         ? minimo > disponibles
-          ? `Necesita ${minimo.toLocaleString("es-AR")} para canjear`
-          : "No alcanza para canjear"
-        : `Hasta ${maximo.toLocaleString("es-AR")} en esta compra`;
+          ? [
+              `Necesita ${minimo.toLocaleString("es-AR")} para canjear`,
+              `Mín. ${minimo.toLocaleString("es-AR")}`,
+            ]
+          : ["No alcanza para canjear", "No alcanza"]
+        : [`Hasta ${maximo.toLocaleString("es-AR")} en esta compra`, ""];
   return (
-    <div className="sale-points">
-      <p className="text-xs font-semibold text-slate-700">
-        Puntos del cliente{" "}
+    <div className="sale-points" title={ayuda}>
+      <p className="whitespace-nowrap text-xs font-semibold text-slate-700">
+        Puntos{" "}
         <span className="font-normal text-slate-500">
           · {disponibles.toLocaleString("es-AR")} disponibles
         </span>
@@ -96,7 +91,9 @@ export function SalePoints({
             pts
           </span>
         </label>
-        {!bloqueado && usados !== maximo ? (
+        {/* Con puntos ya usados se ve el descuento en su lugar: los dos juntos
+            no entran en el renglón del pie (SISTEMA-131). */}
+        {!bloqueado && usados === 0 ? (
           <button
             type="button"
             onClick={() => onUsar(maximo)}
@@ -115,31 +112,12 @@ export function SalePoints({
           >
             −{money(descuentoMinor)}
           </span>
-        ) : (
+        ) : aviso ? (
           <span className="ml-1 whitespace-nowrap text-xs text-slate-500">
-            {ayuda}
+            {aviso}
           </span>
-        )}
+        ) : null}
       </div>
-      {pedidos.length ? (
-        <div className="mt-2 w-60">
-          <ProductFilterSelect
-            compact
-            label="Pedido del catálogo"
-            value={pedidoId}
-            icon={<Store size={15} />}
-            disabled={disabled}
-            options={[
-              { value: "", label: "Sin pedido del catálogo" },
-              ...pedidos.map((pedido) => ({
-                value: pedido.id,
-                label: `Pedido #${pedido.number}${pedido.pointsReserved ? ` · ${pedido.pointsReserved.toLocaleString("es-AR")} pts apartados` : ""}`,
-              })),
-            ]}
-            onChange={onPedido}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -107,16 +107,16 @@ veces por la misma venta o el mismo cobro (reintentos idempotentes).
 - El cliente elige la forma de pago (efectivo, transferencia o cuenta corriente). Al
   marcar el pedido **Entregado** se registra la venta sola: los puntos apartados se
   descuentan, el cobro entra a la caja abierta (o a Cobros pendientes) y la venta suma
-  por el canal Catálogo. Los pedidos viejos, sin forma de pago, se venden en **Ventas**
-  eligiendo el cliente y el pedido. Un pedido se vende una sola vez.
+  por el canal Catálogo. Un pedido se vende una sola vez. Ventas no elige pedidos del
+  catálogo (SISTEMA-131): el selector rompía el pie de la venta y se sacó.
 
 ## Pantallas
 
 - Plataforma → detalle de la farmacia → Módulos: el switch.
 - Organización › Datos generales: la configuración, con un ejemplo en vivo.
 - Clientes → ficha: saldo, apartado, por vencer, movimientos y ajuste.
-- Ventas: con un cliente elegido, "Puntos del cliente" en el pie de la venta (y el
-  pedido del catálogo a vender). La confirmación y el ticket dicen cuántos sumó.
+- Ventas: con un cliente elegido, "Puntos del cliente" en el pie de la venta. La
+  confirmación y el ticket dicen cuántos sumó.
 - Cuentas corrientes: la confirmación del cobro y el recibo dicen cuántos sumó.
 - Catálogo: Mi cuenta, carrito y detalle del pedido.
 

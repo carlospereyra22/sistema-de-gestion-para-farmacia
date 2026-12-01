@@ -82,7 +82,9 @@ export function SaleCurrentPanel({
       {lines}
       {offerNotice}
       {/* Pie en una sola fila: deja el alto disponible para las líneas. */}
-      <footer className="sale-current-footer flex shrink-0 flex-wrap items-center gap-x-5 gap-y-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
+      {/* Desde 1024px no baja de renglón (SISTEMA-131): Cobrar quedaba abajo
+          aunque sobrara lugar en la fila. */}
+      <footer className="sale-current-footer flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 lg:flex-nowrap border-t border-slate-200 bg-slate-50 px-5 py-3">
         {discount}
         {points}
         {(offerSavingsMinor > 0 || offerControl) && (
