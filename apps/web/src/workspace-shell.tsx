@@ -6383,26 +6383,14 @@ function Sales({
     null,
   );
   const [puntosAUsar, setPuntosAUsar] = useState(0);
-  const [pedidoCatalogoId, setPedidoCatalogoId] = useState("");
   const { enLinea: puntosEnLinea } = useConectividad();
-  const pedidoCatalogo = puntosCliente?.pedidosCatalogo.find(
-    (pedido) => pedido.id === pedidoCatalogoId,
-  );
   const reglasPuntos = puntosEstado?.reglas
     ? reglasDe(puntosEstado.reglas)
     : null;
-  // Vender un pedido del catálogo usa las reglas del canal Catálogo.
-  const canalPuntosActivo = pedidoCatalogo
-    ? Boolean(puntosEstado?.catalogo)
-    : Boolean(puntosEstado?.pos);
+  // Ventas no elige pedidos del catálogo (SISTEMA-131): siempre canal Farmacia.
+  const canalPuntosActivo = Boolean(puntosEstado?.pos);
   const puntosDisponiblesVenta = puntosCliente
-    ? Math.max(
-        0,
-        Math.min(
-          puntosCliente.saldo,
-          puntosCliente.disponible + (pedidoCatalogo?.pointsReserved ?? 0),
-        ),
-      )
+    ? Math.max(0, Math.min(puntosCliente.saldo, puntosCliente.disponible))
     : 0;
   const maximoPuntos =
     customerId && reglasPuntos && canalPuntosActivo && puntosEnLinea
@@ -6696,7 +6684,6 @@ function Sales({
   }, [active, puntosHabilitados, token, organizationId]);
   useEffect(() => {
     setPuntosAUsar(0);
-    setPedidoCatalogoId("");
     setPuntosCliente(null);
     if (!customerId || !puntosEstado?.habilitado || !puntosEstado.configurado)
       return;
@@ -6711,10 +6698,7 @@ function Sales({
     };
   }, [customerId, puntosEstado, token, organizationId, receipt]);
   const mostrarPuntos = Boolean(
-    customerId &&
-    puntosCliente &&
-    (puntosEstado?.pos ||
-      (puntosEstado?.catalogo && puntosCliente.pedidosCatalogo.length)),
+    customerId && puntosCliente && puntosEstado?.pos,
   );
   const [clientOperationId, setClientOperationId] = useState(() =>
     crypto.randomUUID(),
@@ -7519,9 +7503,6 @@ function Sales({
       // Puntos (SISTEMA-129): van sólo con conexión; la API los revalida.
       const cuerpoConPuntos = {
         ...cuerpo,
-        ...(customerId && pedidoCatalogo
-          ? { catalogOrderId: pedidoCatalogo.id }
-          : {}),
         ...(puntosVenta > 0
           ? {
               pointsToRedeem: puntosVenta,
@@ -8145,19 +8126,7 @@ function Sales({
               disabled={!lines.length || submitting}
               sinConexion={!puntosEnLinea}
               canalActivo={canalPuntosActivo}
-              pedidos={
-                puntosEstado?.catalogo ? puntosCliente.pedidosCatalogo : []
-              }
-              pedidoId={pedidoCatalogoId}
               onUsar={setPuntosAUsar}
-              onPedido={(id) => {
-                setPedidoCatalogoId(id);
-                // Vender el pedido propone usar los puntos que apartó.
-                setPuntosAUsar(
-                  puntosCliente.pedidosCatalogo.find((p) => p.id === id)
-                    ?.pointsReserved ?? 0,
-                );
-              }}
             />
           ) : undefined
         }

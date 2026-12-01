@@ -15,10 +15,7 @@ const base = {
   disabled: false,
   sinConexion: false,
   canalActivo: true,
-  pedidos: [],
-  pedidoId: "",
   onUsar: () => undefined,
-  onPedido: () => undefined,
 };
 
 describe("puntos en Ventas (SISTEMA-129)", () => {
@@ -39,34 +36,25 @@ describe("puntos en Ventas (SISTEMA-129)", () => {
   });
 
   it("sin conexión o en pausa no deja usar", () => {
-    expect(
-      renderToStaticMarkup(<SalePoints {...base} sinConexion />),
-    ).toContain("Sin conexión no se usan puntos");
-    expect(
-      renderToStaticMarkup(<SalePoints {...base} canalActivo={false} />),
-    ).toContain("Los puntos están en pausa");
-    expect(
-      renderToStaticMarkup(<SalePoints {...base} maximo={0} minimo={2000} />),
-    ).toContain("Necesita 2.000 para canjear");
+    const sinRed = renderToStaticMarkup(<SalePoints {...base} sinConexion />);
+    expect(sinRed).toContain("Sin conexión no se usan puntos");
+    expect(sinRed).toContain(">Sin conexión<");
+    const pausa = renderToStaticMarkup(
+      <SalePoints {...base} canalActivo={false} />,
+    );
+    expect(pausa).toContain("Los puntos están en pausa");
+    expect(pausa).toContain(">En pausa<");
+    const minimo = renderToStaticMarkup(
+      <SalePoints {...base} maximo={0} minimo={2000} />,
+    );
+    expect(minimo).toContain("Necesita 2.000 para canjear");
+    expect(minimo).toContain(">Mín. 2.000<");
   });
 
-  it("ofrece vender un pedido del catálogo con sus puntos apartados", () => {
-    const html = renderToStaticMarkup(
-      <SalePoints
-        {...base}
-        pedidos={[
-          {
-            id: "p",
-            number: 12,
-            status: "CONFIRMED",
-            pointsReserved: 25,
-            totalMinor: "10000",
-            createdAt: "2026-11-30T12:00:00Z",
-          },
-        ]}
-      />,
-    );
-    expect(html).toContain("Pedido del catálogo");
+  it("no ofrece pedidos del catálogo en el pie de la venta (SISTEMA-131)", () => {
+    const html = renderToStaticMarkup(<SalePoints {...base} />);
+    expect(html).not.toContain("pedido del catálogo");
+    expect(html).not.toContain("Pedido del catálogo");
   });
 
   it("sin cliente o sin el módulo el pie de la venta no cambia", () => {
