@@ -670,6 +670,9 @@ export async function createBranch(
     throw await responseError(response, "No se pudo crear la sucursal.");
 }
 
+/** Alícuota de IVA de un producto (SISTEMA-132). */
+export type AlicuotaIva = "IVA_21" | "IVA_10_5" | "EXENTO";
+
 export type CatalogProduct = {
   /** Hecho sin conexión y todavía no enviado (SISTEMA-79). */
   porEnviar?: boolean;
@@ -685,6 +688,10 @@ export type CatalogProduct = {
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
   priceManual?: boolean;
+  /** Costo cargado a mano, para productos sin compras (SISTEMA-132). */
+  manualCostMinor?: string | null;
+  /** IVA del producto (SISTEMA-132). Farmacia factura C: no cambia la factura. */
+  vatRate?: AlicuotaIva | null;
   image?: { updatedAt: string } | null;
   id: string;
   name: string;
@@ -1157,6 +1164,8 @@ async function createCatalogProductEnLinea(
     splitTargetProductId?: string | null;
     splitFactor?: number | null;
     priceManual?: boolean;
+    manualCostMinor?: number | null;
+    vatRate?: AlicuotaIva;
     imageDataUrl?: string;
     name: string;
     barcode?: string;
@@ -1283,6 +1292,8 @@ async function updateCatalogProductEnLinea(
     splitTargetProductId?: string | null;
     splitFactor?: number | null;
     priceManual?: boolean;
+    manualCostMinor?: number | null;
+    vatRate?: AlicuotaIva;
     imageDataUrl?: string | null;
     name: string;
     barcode: string;
@@ -1547,6 +1558,8 @@ export type Party = CustomerBilling & {
   active: boolean;
   /** Dado de alta sin conexión y todavía no enviado (SISTEMA-70). */
   porEnviar?: boolean;
+  /** Cliente con cuenta activa en el catálogo online (SISTEMA-132). */
+  tieneCuentaCatalogo?: boolean;
 };
 export type AccountActor = { id: string; name: string | null };
 export type CustomerAccount = {
@@ -3642,6 +3655,10 @@ export async function createSale(
     expectedPointsDiscountMinor?: string;
     /** Pedido del catálogo que se vende con esta venta. */
     catalogOrderId?: string;
+    /** Código de un premio de descuento de los juegos (SISTEMA-132). */
+    prizeCode?: string;
+    /** Descuento del premio que ve la cajera; la API lo revalida. */
+    expectedPrizeDiscountMinor?: string;
     appliedOffers?: {
       offerId: string;
       version: number;

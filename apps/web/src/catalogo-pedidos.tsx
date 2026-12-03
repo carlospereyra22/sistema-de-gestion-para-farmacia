@@ -15,10 +15,16 @@ import { Boton } from "./boton";
 import {
   decidirPedido,
   getPedidosCatalogo,
+  marcarPedidosVistos,
   type DecisionPedido,
   type EstadoPedido,
   type PedidoDeLaFarmacia,
 } from "./lib/catalogo-online-api";
+import {
+  empezarVisita,
+  esPedidoNuevo,
+  terminarVisita,
+} from "./lib/pedidos-catalogo-sin-ver";
 import {
   CLASES_TONO,
   ESTADOS_PEDIDO,
@@ -86,6 +92,21 @@ export function CatalogoPedidos({
   const [elegido, setElegido] = useState<string>();
   const [cargando, setCargando] = useState(true);
   const [descuentaStock, setDescuentaStock] = useState(false);
+  // Pedidos sin ver (SISTEMA-132, como DRO-12 de la droguería): entrar los
+  // marca como vistos y los que llegaron desde la visita anterior se ven un
+  // momento como "Nuevo".
+  const [nuevosDesde, setNuevosDesde] = useState<string | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    const marcar = () => marcarPedidosVistos(token, organizationId);
+    void empezarVisita(marcar).then((desde) => {
+      if (vigente) setNuevosDesde(desde);
+    });
+    return () => {
+      vigente = false;
+      terminarVisita(marcar);
+    };
+  }, [token, organizationId]);
 
   // En segundo plano no muestra "cargando": sólo trae lo nuevo.
   const cargar = useCallback(
@@ -190,6 +211,14 @@ export function CatalogoPedidos({
                 >
                   <td className="px-4 py-3 font-mono text-slate-500">
                     {numeroDePedido(item.number)}
+                    {esPedidoNuevo(item, nuevosDesde) ? (
+                      <span
+                        className="pedido-nuevo ml-2 rounded-full border border-marca-908 bg-marca-970 px-1.5 py-px font-sans text-[11px] font-semibold text-marca-535"
+                        title="Llegó desde la última vez que entraste"
+                      >
+                        Nuevo
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 font-medium text-slate-800">
                     {item.customerName}

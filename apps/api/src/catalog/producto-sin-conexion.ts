@@ -1,4 +1,5 @@
 import type { BranchProductChange } from "./branch-product-lifecycle";
+import type { AlicuotaIva } from "./iva-producto";
 
 // Productos sin conexión (SISTEMA-79; categorías, laboratorios y listas de
 // precios en SISTEMA-80). Sin internet se puede dar de alta y
@@ -44,6 +45,8 @@ export type CuerpoAltaProducto = {
   description?: string;
   prescriptionRequired?: boolean;
   priceManual?: boolean;
+  manualCostMinor?: number | null;
+  vatRate?: AlicuotaIva | null;
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
   equivalentBarcodes?: string[];
@@ -78,6 +81,8 @@ export type CuerpoEdicionProducto = {
   description?: string;
   prescriptionRequired?: boolean;
   priceManual?: boolean;
+  manualCostMinor?: number | null;
+  vatRate?: AlicuotaIva | null;
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
 };
@@ -217,6 +222,8 @@ export const COLUMNAS_DEL_PRODUCTO = [
   "splitTargetProductId",
   "splitFactor",
   "priceManual",
+  "manualCostMinor",
+  "vatRate",
   "externalReferenceSource",
   "externalReferenceName",
   "externalReferencePresentation",

@@ -95,6 +95,8 @@ export type PortadaCatalogo = {
   } | null;
   /** Hay ofertas vigentes: se muestra el apartado Ofertas. */
   hayOfertas: boolean;
+  /** Hay algún juego activo: aparece el apartado Juegos (SISTEMA-132). */
+  hayJuegos?: boolean;
   /**
    * La farmacia muestra también los productos sin stock: se ofrece el filtro
    * "Con stock" (SISTEMA-124).
@@ -606,4 +608,97 @@ export const getMiRecibo = (slug: string, movementId: string) =>
   pedirPublico<ReciboDeCuenta>(
     publico(slug, `/cuenta/recibos/${movementId}`),
     "No se pudo ver el recibo.",
+  );
+
+// --- Juegos (SISTEMA-132) ---------------------------------------------------
+
+export type TipoDeJuego =
+  "RULETA" | "RASPADITA" | "CAJAS" | "GACHAPON" | "HUEVO";
+export type TipoDePremio =
+  | "DESCUENTO_PORCENTAJE"
+  | "DESCUENTO_MONTO"
+  | "ENVIO_GRATIS"
+  | "REGALO"
+  | "PUNTOS"
+  | "TICKETS"
+  | "NADA";
+export type EstadoJugada =
+  "SIN_PREMIO" | "ACREDITADO" | "PENDIENTE" | "CANJEADO" | "VENCIDO";
+
+export type JuegoPublico = {
+  id: string;
+  tipo: TipoDeJuego;
+  nombre: string;
+  descripcion: string;
+  /** Null: no se juega con tickets (o con puntos). */
+  costoTickets: number | null;
+  costoPuntos: number | null;
+  limiteDiario: number | null;
+  jugadasHoy: number;
+  premios: {
+    id: string;
+    nombre: string;
+    /** Qué se lleva o las condiciones (puede estar vacío). */
+    descripcion?: string;
+    tipo: TipoDePremio;
+    color: string | null;
+    /** Probabilidad en centésimos de %. */
+    probabilidadBps: number;
+  }[];
+};
+
+export type Juegos = {
+  ticketsActivos: boolean;
+  ticketCadaMinor: string | null;
+  /** Null sin sesión. */
+  tickets: number | null;
+  puntos: number | null;
+  juegos: JuegoPublico[];
+};
+
+export type Jugada = {
+  id: string;
+  juego: string;
+  pago: "TICKETS" | "PUNTOS";
+  costo: number;
+  premio: string;
+  premioTipo: TipoDePremio;
+  /** Qué se lleva o las condiciones del premio. */
+  premioDescripcion?: string;
+  premioDetalle: string;
+  estado: EstadoJugada;
+  codigo: string | null;
+  venceEn: string | null;
+  canjeadoEn: string | null;
+  createdAt: string;
+};
+
+export type ResultadoDeJugada = {
+  jugada: Jugada;
+  premioId: string | null;
+  tickets: number;
+  puntos: number | null;
+};
+
+export const getJuegos = (slug: string) =>
+  pedirPublico<Juegos>(
+    publico(slug, "/juegos"),
+    "No se pudieron ver los juegos.",
+  );
+
+export const getMisPremios = (slug: string) =>
+  pedirPublico<Jugada[]>(
+    publico(slug, "/juegos/premios"),
+    "No se pudieron ver tus premios.",
+  );
+
+export const jugar = (
+  slug: string,
+  juegoId: string,
+  datos: { requestId: string; pago: "TICKETS" | "PUNTOS" },
+) =>
+  pedirPublico<ResultadoDeJugada>(
+    publico(slug, `/juegos/${juegoId}/jugar`),
+    "No se pudo jugar. Volvé a intentarlo.",
+    { method: "POST", body: JSON.stringify(datos) },
   );

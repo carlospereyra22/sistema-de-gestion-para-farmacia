@@ -15,6 +15,7 @@ import {
 } from "react-router-dom";
 import {
   BadgePercent,
+  Dices,
   LogIn,
   LogOut,
   MapPin,
@@ -51,6 +52,7 @@ import {
 import { CatalogoPublicoCuenta } from "./pagina-cuenta";
 import { FranjaAvisos } from "./franja-avisos";
 import { CatalogoPublicoIngresar } from "./pagina-ingresar";
+import { CatalogoPublicoJuegos } from "./pagina-juegos";
 import { CatalogoPublicoPedidos } from "./pagina-pedidos";
 import { CatalogoPublicoProductos } from "./pagina-productos";
 
@@ -223,7 +225,9 @@ function CatalogoDeFarmacia() {
     (pathname === raiz ||
       pathname === `${raiz}/ofertas` ||
       pathname === `${raiz}/cuenta` ||
-      pathname === `${raiz}/carrito`);
+      pathname === `${raiz}/carrito` ||
+      // Juegos (SISTEMA-132): usa los costados, como el catálogo.
+      pathname.startsWith(`${raiz}/juegos`));
   const anchoDelContenido = anchoCompleto ? ancho : "max-w-6xl";
 
   return (
@@ -258,6 +262,11 @@ function CatalogoDeFarmacia() {
                   icono={<BadgePercent size={18} />}
                 >
                   Ofertas
+                </EnlaceArriba>
+              ) : null}
+              {portada.hayJuegos ? (
+                <EnlaceArriba to={`${raiz}/juegos`} icono={<Dices size={18} />}>
+                  Juegos
                 </EnlaceArriba>
               ) : null}
               {portada.user ? (
@@ -339,6 +348,10 @@ function CatalogoDeFarmacia() {
               }
             />
             <Route
+              path="juegos/*"
+              element={<CatalogoPublicoJuegos contexto={contexto} />}
+            />
+            <Route
               path="carrito"
               element={<CatalogoPublicoCarrito contexto={contexto} />}
             />
@@ -382,7 +395,7 @@ function CatalogoDeFarmacia() {
           className="pie-seguro fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
         >
           <div
-            className={`grid h-16 ${COLUMNAS_ABAJO[(portada.hayOfertas ? 1 : 0) + (portada.user?.cuentaCorriente || portada.user?.puntos ? 1 : 0)]}`}
+            className={`grid h-16 ${COLUMNAS_ABAJO[(portada.hayOfertas ? 1 : 0) + (portada.hayJuegos ? 1 : 0) + (portada.user?.cuentaCorriente || portada.user?.puntos ? 1 : 0)]}`}
           >
             <EnlaceAbajo to={raiz} end icono={<Store size={22} />}>
               Catálogo
@@ -393,6 +406,11 @@ function CatalogoDeFarmacia() {
                 icono={<BadgePercent size={22} />}
               >
                 Ofertas
+              </EnlaceAbajo>
+            ) : null}
+            {portada.hayJuegos ? (
+              <EnlaceAbajo to={`${raiz}/juegos`} icono={<Dices size={22} />}>
+                Juegos
               </EnlaceAbajo>
             ) : null}
             {portada.user ? (
@@ -558,7 +576,12 @@ function EnlaceAbajo({
 }
 
 /** Columnas de la barra de abajo: 3 fijas, más Ofertas y Cuenta si están. */
-const COLUMNAS_ABAJO = ["grid-cols-3", "grid-cols-4", "grid-cols-5"] as const;
+const COLUMNAS_ABAJO = [
+  "grid-cols-3",
+  "grid-cols-4",
+  "grid-cols-5",
+  "grid-cols-6",
+] as const;
 
 function MenuCuenta({
   inicio,

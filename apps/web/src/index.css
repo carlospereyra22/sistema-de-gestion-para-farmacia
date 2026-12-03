@@ -1735,6 +1735,42 @@ textarea:focus {
   > span:nth-child(2) {
   display: none;
 }
+/* Menú contraído: el numerito de pedidos nuevos del catálogo (SISTEMA-132)
+   queda sobre el ícono, como en la droguería. */
+.workspace-layout[data-sidebar="collapsed"]
+  .workspace-navigation
+  nav
+  button
+  > .menu-contador {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+}
+/* Marca "Nuevo" de la lista de pedidos (SISTEMA-132): aparece sutil y se va
+   sola en 3 segundos. */
+@keyframes pedido-nuevo {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.pedido-nuevo {
+  animation: pedido-nuevo 3s ease-in-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pedido-nuevo {
+    animation-timing-function: steps(1, end);
+  }
+}
 .workspace-navigation-backdrop {
   display: none;
 }

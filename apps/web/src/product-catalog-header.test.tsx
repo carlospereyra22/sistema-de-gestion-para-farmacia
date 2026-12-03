@@ -83,10 +83,10 @@ describe("product catalog header", () => {
       "Estado",
       "Stock",
       "Vencimiento",
-      "Lista de precios",
+      "Tipo",
     ])
       expect(html).toContain(`aria-label="${label}"`);
-    for (const label of ["Tipo", "Precio automático", "Foto"])
+    for (const label of ["Lista de precios", "Precio automático", "Foto"])
       expect(html).not.toContain(`aria-label="${label}"`);
     expect(html.match(/role="combobox"/g)).toHaveLength(6);
     expect(html).toMatch(/aria-expanded="false"[^>]*>.*?Más filtros/);
@@ -119,12 +119,17 @@ describe("product catalog header", () => {
         onAdditionalChange={() => {}}
       />,
     );
+    // Está en Más filtros (SISTEMA-132): con una lista elegida arranca abierto.
     expect(html).toContain("Mayorista");
+    expect(html).toMatch(
+      /aria-expanded="true"[^>]*>.*?Menos filtros.*?>1<\/span>/,
+    );
     expect(html).toMatch(/Limpiar filtros.*?>1<\/span>/);
     expect(
       renderToStaticMarkup(
         <ProductCatalogToolbar
           filters={emptyFilters}
+          additional={{ reference: "", image: "without", barcode: "" }}
           onChange={() => {}}
           onAdditionalChange={() => {}}
         />,

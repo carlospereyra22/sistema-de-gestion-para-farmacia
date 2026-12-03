@@ -1,4 +1,5 @@
 import { apiFetch } from "./api-fetch";
+import type { PedidoQueLlego } from "./pedidos-catalogo-sin-ver";
 
 /**
  * Catálogo online (SISTEMA-107): llamadas de la gestión (con la sesión de la
@@ -384,6 +385,44 @@ export async function getPedidosCatalogo(
     recibidos: number;
     descuentaStock: boolean;
     items: PedidoDeLaFarmacia[];
+  };
+}
+
+/** Numerito del menú: pedidos que llegaron sin ver (SISTEMA-132). */
+export async function getPedidosSinVer(
+  token: string,
+  organizationId: string,
+): Promise<{
+  cantidad: number;
+  vistosHasta: string;
+  ultimos: PedidoQueLlego[];
+}> {
+  const response = await apiFetch(gestion(organizationId, "pedidos/sin-ver"), {
+    headers: conToken(token),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudieron ver los pedidos nuevos.");
+  return (await response.json()) as {
+    cantidad: number;
+    vistosHasta: string;
+    ultimos: PedidoQueLlego[];
+  };
+}
+
+/** Abrir la lista marca los pedidos como vistos (SISTEMA-132). */
+export async function marcarPedidosVistos(
+  token: string,
+  organizationId: string,
+): Promise<{ anterior: string | null; vistosHasta: string }> {
+  const response = await apiFetch(gestion(organizationId, "pedidos/vistos"), {
+    method: "POST",
+    headers: conToken(token),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudieron marcar los pedidos vistos.");
+  return (await response.json()) as {
+    anterior: string | null;
+    vistosHasta: string;
   };
 }
 

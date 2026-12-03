@@ -75,6 +75,7 @@ la web (`localhost:5173`). Los datos de la PC son los de esa base, no los de
 - Catálogo online (página pública y pedidos de clientes): `CATALOGO_ONLINE.md`.
 - Preventa (preventistas, reparto, cobros y comisiones): `PREVENTA.md`.
 - Puntos de clientes (suma, canje, vencimiento, catálogo y POS): `PUNTOS.md`.
+- Juegos del catálogo online (ruleta, raspadita, cajas; tickets por compra, premios y canje): `JUEGOS.md`.
 - Pedidos del catálogo y de preventa en una sola pantalla (opcional): `PEDIDOS.md`.
 - Landing comercial: `LANDING.md`.
 - Plataforma y cobro a farmacias: `PLATFORM.md`.

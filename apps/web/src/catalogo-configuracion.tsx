@@ -1,4 +1,10 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Building2, Copy, ExternalLink, Save, Tags, Truck } from "lucide-react";
 
 import { getPriceLists, type PriceList } from "./lib/api";
@@ -14,6 +20,7 @@ import {
   sitioDelCatalogo,
 } from "./lib/catalogo-online";
 import { pesosAMinor } from "./lib/oferta-formulario";
+import { Ayuda } from "./ayuda";
 import { CatalogoLogo } from "./catalogo-logo";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
@@ -28,21 +35,35 @@ export function Interruptor({
   hint,
   checked,
   onChange,
+  ayuda,
 }: {
   label: string;
   hint: string;
   checked: boolean;
   onChange: (value: boolean) => void;
+  /** Explicación más larga en un "?" al lado del título (SISTEMA-132). */
+  ayuda?: ReactNode;
 }) {
   const id = useId();
   return (
     <div className="flex items-start justify-between gap-4 border-b border-slate-100 py-3 last:border-b-0">
-      <label htmlFor={id} className="min-w-0 cursor-pointer">
-        <span className="block text-sm font-medium text-slate-800">
-          {label}
+      <div className="min-w-0">
+        <span className="flex items-center gap-1.5">
+          <label
+            htmlFor={id}
+            className="cursor-pointer text-sm font-medium text-slate-800"
+          >
+            {label}
+          </label>
+          {ayuda ? <Ayuda titulo={label}>{ayuda}</Ayuda> : null}
         </span>
-        <span className="block text-xs text-slate-500">{hint}</span>
-      </label>
+        <label
+          htmlFor={id}
+          className="block cursor-pointer text-xs text-slate-500"
+        >
+          {hint}
+        </label>
+      </div>
       <button
         id={id}
         type="button"

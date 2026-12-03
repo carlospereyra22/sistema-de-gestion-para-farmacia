@@ -32,7 +32,12 @@ import {
   DataTableRow,
   StatusLabel,
 } from "./data-table";
-import { decidirPedido } from "./lib/catalogo-online-api";
+import { decidirPedido, marcarPedidosVistos } from "./lib/catalogo-online-api";
+import {
+  empezarVisita,
+  esPedidoNuevo,
+  terminarVisita,
+} from "./lib/pedidos-catalogo-sin-ver";
 import { useConectividad } from "./lib/conectividad";
 import {
   DETALLE_GRUPO,
@@ -129,6 +134,21 @@ export function PedidosWorkspace({
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
   const { enLinea } = useConectividad();
+  // Pedidos sin ver (SISTEMA-132, como DRO-12 de la droguería): entrar los
+  // marca como vistos y los que llegaron desde la visita anterior se ven un
+  // momento como "Nuevo".
+  const [nuevosDesde, setNuevosDesde] = useState<string | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    const marcar = () => marcarPedidosVistos(token, organizationId);
+    void empezarVisita(marcar).then((desde) => {
+      if (vigente) setNuevosDesde(desde);
+    });
+    return () => {
+      vigente = false;
+      terminarVisita(marcar);
+    };
+  }, [token, organizationId]);
 
   // En segundo plano no muestra "cargando" ni errores: sólo trae lo nuevo.
   const cargar = useCallback(
@@ -586,6 +606,15 @@ export function PedidosWorkspace({
                 <span className="font-semibold text-slate-800">
                   {numeroDe(item)}
                 </span>
+                {item.origen === "catalogo" &&
+                esPedidoNuevo(item.pedido, nuevosDesde) ? (
+                  <span
+                    className="pedido-nuevo ml-2 rounded-full border border-marca-908 bg-marca-970 px-1.5 py-px font-sans text-[11px] font-semibold text-marca-535"
+                    title="Llegó desde la última vez que entraste"
+                  >
+                    Nuevo
+                  </span>
+                ) : null}
               </DataTableCell>
               {ambos ? (
                 <DataTableCell>

@@ -1,0 +1,255 @@
+/* Juegos del catálogo (SISTEMA-132): el escenario de feria. Los colores salen
+   de la paleta de la farmacia (degradé y teal); el dorado es fijo. */
+
+.juego-escenario {
+  background:
+    radial-gradient(
+      circle at 50% 35%,
+      color-mix(in oklab, var(--color-degrade-2) 55%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      circle at 15% 100%,
+      color-mix(in oklab, var(--color-degrade-3) 35%, transparent),
+      transparent 45%
+    ),
+    linear-gradient(165deg, #111827, #0b1020 70%);
+}
+
+/* Ruleta: lamparitas del aro, encendidas de a una sí y otra no. */
+.ruleta-lampara {
+  fill: #fde68a;
+  filter: drop-shadow(0 0 3px #fbbf24);
+}
+.ruleta-girando .ruleta-lampara {
+  animation: lampara 0.35s steps(1) infinite;
+}
+.ruleta-girando .ruleta-lampara:nth-child(even) {
+  animation-delay: 0.175s;
+}
+@keyframes lampara {
+  50% {
+    fill: #78350f;
+    filter: none;
+  }
+}
+.ruleta-ganador {
+  animation: ganador 0.7s ease-in-out infinite alternate;
+}
+@keyframes ganador {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* Confeti al ganar. */
+.confeti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confeti span {
+  position: absolute;
+  top: -12px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation: confeti-cae 2.6s cubic-bezier(0.25, 0.6, 0.4, 1) forwards;
+}
+@keyframes confeti-cae {
+  to {
+    transform: translate3d(var(--x, 0), 560px, 0) rotate(var(--r, 540deg));
+    opacity: 0;
+  }
+}
+
+/* Aparece con un salto. */
+.juego-aparece {
+  animation: aparece 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes aparece {
+  from {
+    opacity: 0;
+    transform: scale(0.7) translateY(16px);
+  }
+}
+
+/* Cajas de regalo. */
+.caja-flota {
+  animation: flota 2.4s ease-in-out infinite;
+}
+.caja-flota:nth-child(2) {
+  animation-delay: 0.4s;
+}
+.caja-flota:nth-child(3) {
+  animation-delay: 0.8s;
+}
+@keyframes flota {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+.caja-tiembla {
+  animation: tiembla 0.12s linear infinite;
+}
+@keyframes tiembla {
+  25% {
+    transform: rotate(-4deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+}
+.caja-tapa {
+  transition:
+    transform 0.6s cubic-bezier(0.3, 1.5, 0.5, 1),
+    opacity 0.6s;
+}
+.caja-abierta .caja-tapa {
+  transform: translate(-10px, -70px) rotate(-28deg);
+  opacity: 0;
+}
+.caja-rayos {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgb(253 230 138 / 0.55) 0deg 10deg,
+    transparent 10deg 24deg
+  );
+  mask: radial-gradient(circle, #000 30%, transparent 70%);
+  animation: rayos 6s linear infinite;
+}
+@keyframes rayos {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Raspadita: brillo que recorre la lámina. */
+.raspadita-brillo {
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.55) 45%,
+    transparent 60%
+  );
+  background-size: 250% 100%;
+  animation: brillo 2.4s ease-in-out infinite;
+}
+@keyframes brillo {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ruleta-girando .ruleta-lampara,
+  .ruleta-ganador,
+  .confeti span,
+  .juego-aparece,
+  .caja-flota,
+  .caja-tiembla,
+  .caja-rayos,
+  .raspadita-brillo {
+    animation: none;
+  }
+  .caja-tapa {
+    transition: none;
+  }
+}
+
+/* Gachapón: la manija gira, las pelotitas se sacuden y cae una. */
+.gacha-manija {
+  transition: transform 0.9s cubic-bezier(0.4, 1.6, 0.5, 1);
+}
+.gacha-sacude {
+  animation: sacude 0.16s linear 6;
+}
+@keyframes sacude {
+  25% {
+    transform: translate(2px, -3px);
+  }
+  75% {
+    transform: translate(-2px, 2px);
+  }
+}
+.gacha-cae {
+  animation: cae 0.9s cubic-bezier(0.3, 0.9, 0.4, 1.2) both;
+}
+@keyframes cae {
+  0% {
+    transform: translate(0, -40px) scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: translate(0, 6px) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(0, -6px);
+  }
+}
+.gacha-tapa {
+  transition: transform 0.6s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.gacha-abierta .gacha-tapa {
+  transform: translate(-6px, -34px) rotate(-30deg);
+}
+
+/* Huevo sorpresa: se bambolea con cada toque y la cáscara se abre. */
+.huevo-toque {
+  animation: bambolea 0.35s ease-in-out;
+}
+@keyframes bambolea {
+  25% {
+    transform: rotate(-7deg);
+  }
+  75% {
+    transform: rotate(7deg);
+  }
+}
+.huevo-espera {
+  animation: espera 2.4s ease-in-out infinite;
+}
+@keyframes espera {
+  0%,
+  80%,
+  100% {
+    transform: rotate(0);
+  }
+  85% {
+    transform: rotate(-4deg);
+  }
+  92% {
+    transform: rotate(4deg);
+  }
+}
+.huevo-cascara {
+  transition:
+    transform 0.7s cubic-bezier(0.3, 1.4, 0.5, 1),
+    opacity 0.7s;
+}
+.huevo-abierto .huevo-cascara {
+  transform: translate(-18px, -70px) rotate(-35deg);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gacha-sacude,
+  .gacha-cae,
+  .huevo-toque,
+  .huevo-espera {
+    animation: none;
+  }
+  .gacha-manija,
+  .gacha-tapa,
+  .huevo-cascara {
+    transition: none;
+  }
+}

@@ -49,10 +49,16 @@ export function ProductCatalogToolbar({
   priceLists?: { id: string; name: string }[];
 }) {
   // Cuenta todo lo que se aparta de la vista inicial, incluida la búsqueda.
-  const moreCount = Object.values(additional).filter(Boolean).length;
-  const count = Object.values(filters).filter(Boolean).length + moreCount;
-  // Tipo, Precio automático, Foto y Código de barras se usan menos: quedan
-  // detrás de "Más filtros". Arranca abierto si alguno ya está activo.
+  const count =
+    Object.values(filters).filter(Boolean).length +
+    Object.values(additional).filter(Boolean).length;
+  // Lista de precios, Precio automático, Foto y Código de barras se usan
+  // menos: quedan detrás de "Más filtros"; Tipo va arriba (SISTEMA-132,
+  // pedido del usuario). Arranca abierto si alguno ya está activo.
+  const moreCount =
+    (filters.priceList ? 1 : 0) +
+    [additional.reference, additional.image, additional.barcode].filter(Boolean)
+      .length;
   const [moreOpen, setMoreOpen] = useState(moreCount > 0);
   const update = (key: keyof ProductCatalogFilters, value: string) =>
     onChange({ ...filters, [key]: value });
@@ -178,16 +184,14 @@ export function ProductCatalogToolbar({
           ]}
         />
         <ProductFilterSelect
-          label="Lista de precios"
-          icon={<ListOrdered size={18} />}
-          value={filters.priceList}
-          onChange={(v) => update("priceList", v)}
+          label="Tipo"
+          icon={<Pill size={18} />}
+          value={additional.kind ?? ""}
+          onChange={(v) => updateAdditional("kind", v)}
           options={[
-            { value: "", label: "Público" },
-            ...priceLists.map((list) => ({
-              value: list.id,
-              label: list.name,
-            })),
+            { value: "", label: "Todos" },
+            { value: "medicine", label: "Medicamentos" },
+            { value: "other", label: "Otros productos" },
           ]}
         />
       </div>
@@ -197,14 +201,16 @@ export function ProductCatalogToolbar({
           className="product-catalog-more mt-3 grid grid-cols-2 gap-3"
         >
           <ProductFilterSelect
-            label="Tipo"
-            icon={<Pill size={18} />}
-            value={additional.kind ?? ""}
-            onChange={(v) => updateAdditional("kind", v)}
+            label="Lista de precios"
+            icon={<ListOrdered size={18} />}
+            value={filters.priceList}
+            onChange={(v) => update("priceList", v)}
             options={[
-              { value: "", label: "Todos" },
-              { value: "medicine", label: "Medicamentos" },
-              { value: "other", label: "Otros productos" },
+              { value: "", label: "Público" },
+              ...priceLists.map((list) => ({
+                value: list.id,
+                label: list.name,
+              })),
             ]}
           />
           <ProductFilterSelect

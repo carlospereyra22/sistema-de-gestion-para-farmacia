@@ -6,8 +6,18 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { ImagePlus, ImageOff, X } from "lucide-react";
+import {
+  ImageOff,
+  ImagePlus,
+  ImageUp,
+  Save,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
+import { Boton } from "./boton";
 import { getProductImage } from "./lib/api";
+import { botonTexto } from "./lib/botones";
 import { prepareProductImage } from "./lib/prepare-product-image";
 import { isOutsideDialog } from "./lib/dialog-bounds";
 import { productImageCache, productImageKey } from "./lib/product-image-cache";
@@ -595,28 +605,38 @@ export function ProductImageDialog({
       emptyMessage={laboratory ? "Este laboratorio no tiene logo" : undefined}
       lado={ficha?.length ? <FichaAlLado datos={ficha} /> : undefined}
     >
-      <div className="space-y-4 border-t border-slate-100 p-5">
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <button
-            type="button"
+      {/* Un solo pie (SISTEMA-132): lo de la foto a la izquierda; Cancelar y
+          Guardar a la derecha, con los botones del sistema. */}
+      <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-5 py-4">
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700"
+          >
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Boton
+            variante="suave"
+            icono={<ImageUp size={15} />}
             disabled={busy}
             onClick={() => fileInput.current?.click()}
-            className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-700 disabled:opacity-50"
           >
             {hasPhoto ? "Cambiar foto" : "Subir foto"}
-          </button>
+          </Boton>
           {hasPhoto && (
-            <button
-              type="button"
+            <Boton
+              variante="peligro"
+              icono={<Trash2 size={15} />}
               disabled={busy}
               onClick={() => {
                 setDraft(null);
                 setError("");
               }}
-              className="rounded-lg px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 disabled:opacity-50"
             >
               Quitar foto
-            </button>
+            </Boton>
           )}
           {draft !== undefined && (
             <button
@@ -626,14 +646,33 @@ export function ProductImageDialog({
                 setDraft(undefined);
                 setError("");
               }}
-              className="rounded-lg px-3 py-2 text-sm text-slate-500"
+              className={botonTexto}
             >
-              Deshacer
+              <Undo2 size={14} aria-hidden /> Deshacer
             </button>
           )}
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
+            <Boton
+              icono={<X size={15} />}
+              tecla="Esc"
+              disabled={busy}
+              onClick={onClose}
+            >
+              Cancelar
+            </Boton>
+            <Boton
+              variante="primario"
+              icono={<Save size={15} />}
+              disabled={busy || draft === initialValue}
+              onClick={() => void commit()}
+            >
+              {busy ? "Procesando…" : immediate ? "Guardar foto" : "Aplicar"}
+            </Boton>
+          </div>
         </div>
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-xs text-slate-500">
           JPG, PNG o WebP · hasta 10 MB
+          {!immediate && " · La foto se guardará al guardar el producto."}
         </p>
         <input
           ref={fileInput}
@@ -652,37 +691,6 @@ export function ProductImageDialog({
             if (file) void select(file);
           }}
         />
-        {error && (
-          <p
-            role="alert"
-            className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700"
-          >
-            {error}
-          </p>
-        )}
-        {!immediate && (
-          <p className="text-center text-xs text-slate-500">
-            La foto se guardará al guardar el producto.
-          </p>
-        )}
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={busy || draft === initialValue}
-            onClick={() => void commit()}
-            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
-          >
-            {busy ? "Procesando…" : immediate ? "Guardar foto" : "Aplicar"}
-          </button>
-        </div>
       </div>
     </ImagePreview>
   );

@@ -11,6 +11,7 @@ import {
   leerColor,
   leerPaleta,
   oklchAHex,
+  sugerirAcento,
   sugerirPaleta,
   variablesDeLaPaleta,
 } from "./index";
@@ -218,5 +219,32 @@ describe("la paleta le gana al modo oscuro (SISTEMA-125)", () => {
     expect(cssDeLaPaleta({ "--color-teal-700": "red" })).toBe(
       `${SELECTOR_DE_LA_PALETA}{--color-teal-700:red}`,
     );
+  });
+});
+
+describe("acento de las ofertas (SISTEMA-132)", () => {
+  const distancia = (a: number, b: number) => {
+    const d = Math.abs(a - b) % 360;
+    return d > 180 ? 360 - d : d;
+  };
+  it("es un tono caliente, separado del principal y con texto blanco legible", () => {
+    for (const principal of PRINCIPALES_SUGERIDOS) {
+      const acento = sugerirAcento(principal);
+      const tono = hexAOklch(acento).h;
+      // Rojo-rosa, naranja o fucsia: nunca ocre, verde ni celeste.
+      expect([16, 42, 352].some((h) => distancia(tono, h) < 6)).toBe(true);
+      expect(distancia(tono, hexAOklch(principal).h)).toBeGreaterThan(20);
+      expect(contraste(acento, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+      expect(sugerirPaleta(principal).acento).toBe(acento);
+    }
+  });
+
+  it("azul o índigo: el rojo-rosa de siempre; rojo: naranja; naranja: fucsia", () => {
+    const tono = (hex: string) => hexAOklch(sugerirAcento(hex)).h;
+    expect(distancia(tono("#4338ca"), 16)).toBeLessThan(6);
+    expect(distancia(tono("#be123c"), 42)).toBeLessThan(6);
+    expect(distancia(tono("#c2410c"), 352)).toBeLessThan(6);
+    // Un gris sin tono propio: el de siempre.
+    expect(distancia(tono("#6b7280"), 16)).toBeLessThan(6);
   });
 });

@@ -110,6 +110,13 @@ veces por la misma venta o el mismo cobro (reintentos idempotentes).
   por el canal Catálogo. Un pedido se vende una sola vez. Ventas no elige pedidos del
   catálogo (SISTEMA-131): el selector rompía el pie de la venta y se sacó.
 
+## Juegos del catálogo (SISTEMA-132)
+
+Los puntos también sirven para jugar en el apartado Juegos del catálogo: una jugada
+con puntos es un canje del canal Catálogo (`REDEEM` con la nota del juego) y un premio
+de puntos suma un lote nuevo (`ADJUSTMENT`) con el vencimiento de siempre. Ver
+JUEGOS.md.
+
 ## Pantallas
 
 - Plataforma → detalle de la farmacia → Módulos: el switch.

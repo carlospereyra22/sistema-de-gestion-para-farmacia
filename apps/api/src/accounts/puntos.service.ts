@@ -784,6 +784,56 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /**
+   * Gasta puntos en una jugada del catálogo (SISTEMA-132): como un canje, con
+   * el canal Catálogo activo y sin tocar lo apartado en pedidos abiertos.
+   */
+  async gastarEnJuego(
+    tx: Prisma.TransactionClient,
+    datos: { org: string; customerId: string; puntos: number; nota: string },
+  ) {
+    const reglas = await this.reglasDelCanal(tx, datos.org, "CATALOG");
+    if (!reglas)
+      throw new BadRequestException(
+        "Los puntos no se pueden usar ahora: el programa está en pausa o apagado en el catálogo.",
+      );
+    await this.bloquearCliente(tx, datos.customerId);
+    const saldo = await this.saldoDe(tx, datos.org, datos.customerId);
+    if (Math.min(saldo.saldo, saldo.disponible) < datos.puntos)
+      throw new BadRequestException(
+        `Necesitás ${datos.puntos} puntos y tenés ${Math.max(0, saldo.disponible)} disponibles.`,
+      );
+    await this.restar(tx, {
+      org: datos.org,
+      customerId: datos.customerId,
+      branchId: null,
+      type: "REDEEM",
+      channel: "CATALOG",
+      points: datos.puntos,
+      note: datos.nota,
+      actorId: null,
+    });
+  }
+
+  /** Premio de puntos de un juego (SISTEMA-132): suma un lote, con su vencimiento. */
+  async acreditarPremioDeJuego(
+    tx: Prisma.TransactionClient,
+    datos: { org: string; customerId: string; puntos: number; nota: string },
+  ) {
+    const { configuracion } = await this.leer(tx, datos.org);
+    await this.agregar(tx, {
+      org: datos.org,
+      customerId: datos.customerId,
+      branchId: null,
+      type: "ADJUSTMENT",
+      channel: "CATALOG",
+      points: datos.puntos,
+      expiryMonths: configuracion.expiryMonths,
+      note: datos.nota,
+      actorId: null,
+    });
+  }
+
   /** Registra el canje de una venta ya creada. */
   async registrarCanje(
     tx: Prisma.TransactionClient,

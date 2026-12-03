@@ -32,6 +32,7 @@ import { CashMovementType, PaymentMethod, Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service";
 import { AccountsService } from "../accounts/accounts.service";
 import { PuntosService, type CanalPuntos } from "../accounts/puntos.service";
+import { JuegosTicketsService } from "../accounts/juegos-tickets.service";
 import {
   descuentoDePuntos,
   repartirDescuento,
@@ -111,6 +112,10 @@ type SaleInput = {
   expectedPointsDiscountMinor?: string;
   /** Pedido del catálogo que se vende: aplica sus puntos apartados. */
   catalogOrderId?: string;
+  /** Código de un premio de descuento de los juegos (SISTEMA-132). */
+  prizeCode?: string;
+  /** Descuento del premio que vio la cajera, en centavos. */
+  expectedPrizeDiscountMinor?: string;
 };
 
 /** Venta pedida por otro módulo: siempre comprobante interno y con clave de reintento. */
@@ -125,6 +130,8 @@ export type ModuleSaleInput = Omit<
   | "pointsToRedeem"
   | "expectedPointsDiscountMinor"
   | "catalogOrderId"
+  | "prizeCode"
+  | "expectedPrizeDiscountMinor"
 > & { clientOperationId: string };
 
 export type OfflineSaleInput = SaleInput & {
@@ -146,6 +153,8 @@ export class SalesService {
     @Optional() private readonly accounts?: AccountsService,
     /** Puntos de clientes (SISTEMA-129): suma, canje y reversión. */
     @Optional() private readonly puntos?: PuntosService,
+    /** Tickets de los juegos del catálogo (SISTEMA-132): suma y reversión. */
+    @Optional() private readonly tickets?: JuegosTicketsService,
   ) {}
 
   async fiscalOptions(
@@ -1278,6 +1287,18 @@ export class SalesService {
       );
     if (puntosACanjear && !this.puntos)
       throw new BadRequestException("Los puntos no están disponibles.");
+    // Premio de los juegos (SISTEMA-132): sólo con conexión, como los puntos.
+    const codigoPremio = input.prizeCode?.trim() || undefined;
+    if (codigoPremio && offline)
+      throw new BadRequestException(
+        "Sin conexión no se pueden canjear premios. Quitalo para cobrar.",
+      );
+    if (codigoPremio && !this.tickets)
+      throw new BadRequestException("Los premios no están disponibles.");
+    if (codigoPremio && !input.customerId)
+      throw new BadRequestException(
+        "Para canjear un premio elegí al cliente que lo ganó.",
+      );
     if (
       new Set(
         input.items
@@ -1839,6 +1860,38 @@ export class SalesService {
               });
             }
           }
+          // Premio de los juegos (SISTEMA-132): después de ofertas y
+          // descuento general y antes de los puntos, repartido entre los
+          // renglones como un descuento más (las notas de crédito lo
+          // prorratean solas).
+          let premio:
+            | Awaited<ReturnType<JuegosTicketsService["premioParaVenta"]>>
+            | undefined;
+          if (codigoPremio) {
+            const netos = items.map(
+              (item) =>
+                item.unitPriceMinor * BigInt(item.quantity) -
+                item.discountMinor,
+            );
+            premio = await this.tickets!.premioParaVenta(tx, {
+              org: organizationId,
+              codigo: codigoPremio,
+              customerId: input.customerId,
+              totalMinor: netos.reduce((suma, neto) => suma + neto, 0n),
+            });
+            if (
+              input.expectedPrizeDiscountMinor !== undefined &&
+              input.expectedPrizeDiscountMinor !==
+                premio.descuentoMinor.toString()
+            )
+              throw new ConflictException(
+                `El descuento del premio cambió: ahora es de $ ${(Number(premio.descuentoMinor) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2 })}. Revisá el total y volvé a cobrar.`,
+              );
+            const descuento = premio.descuentoMinor;
+            repartirDescuento(netos, descuento).forEach((parte, indice) => {
+              items[indice]!.discountMinor += parte;
+            });
+          }
           // Canje de puntos (SISTEMA-129): después de ofertas y descuento
           // general, se valida contra el saldo y el tope, y se reparte entre
           // los renglones como un descuento más (las notas de crédito lo
@@ -2203,6 +2256,32 @@ export class SalesService {
               catalogOrderId: pedidoCatalogo,
             });
           }
+          // El premio queda usado en esta venta (SISTEMA-132).
+          if (premio)
+            await this.tickets!.enlazarPremio(tx, {
+              org: organizationId,
+              branchId,
+              actorId,
+              saleId: sale.id,
+              jugadaId: premio.jugadaId,
+              codigo: premio.codigo,
+              nombre: premio.nombre,
+              descuentoMinor: premio.descuentoMinor,
+            });
+          // Tickets de los juegos (SISTEMA-132): la misma base que los puntos.
+          const ticketsGanados =
+            input.customerId && this.tickets && !opciones?.sinPuntos
+              ? await this.tickets.sumarPorVenta(tx, {
+                  org: organizationId,
+                  branchId,
+                  customerId: input.customerId,
+                  saleId: sale.id,
+                  baseMinor: total - accountAmount,
+                  canal: canalPuntos,
+                  actorId,
+                  at: offline ? completedAt : undefined,
+                })
+              : 0;
           const puntosVenta =
             input.customerId && this.puntos && (puntosSumados || puntosACanjear)
               ? {
@@ -2311,6 +2390,15 @@ export class SalesService {
                     : (collectionSessionId ?? null),
               })),
               changeMinor: changeMinor.toString(),
+              ...(premio
+                ? {
+                    prize: {
+                      code: premio.codigo,
+                      name: premio.nombre,
+                      discountMinor: premio.descuentoMinor.toString(),
+                    },
+                  }
+                : {}),
               ...(puntosVenta
                 ? {
                     points: {
@@ -2341,6 +2429,16 @@ export class SalesService {
               }),
             ),
             ...(puntosVenta ? { points: puntosVenta } : {}),
+            ...(ticketsGanados ? { gameTickets: ticketsGanados } : {}),
+            ...(premio
+              ? {
+                  prize: {
+                    code: premio.codigo,
+                    name: premio.nombre,
+                    discountMinor: premio.descuentoMinor.toString(),
+                  },
+                }
+              : {}),
           };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -2599,6 +2697,22 @@ export class SalesService {
               motivo: `Anulación de venta: ${reason.trim()}`,
             })
           : { revertidos: 0, devueltos: 0 };
+        // Tickets de los juegos (SISTEMA-132): se sacan los que sumó, y el
+        // premio de descuento usado vuelve a estar para canjear.
+        if (this.tickets) {
+          await this.tickets.revertirVenta(tx, {
+            org: organizationId,
+            branchId,
+            saleId: sale.id,
+            actorId,
+          });
+          await this.tickets.devolverPremio(tx, {
+            org: organizationId,
+            branchId,
+            actorId,
+            saleId: sale.id,
+          });
+        }
         const cancelled = await tx.sale.update({
           where: { id: sale.id },
           data: { status: "CANCELLED", catalogOrderId: null },

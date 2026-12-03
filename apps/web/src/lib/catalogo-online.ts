@@ -94,7 +94,7 @@ export const direccionDelCatalogo = (sitio: string, slug: string) =>
   `${sitio.replace(/\/+$/, "")}/${slug}`;
 
 export type PestanaCatalogo =
-  "pedidos" | "usuarios" | "vitrina" | "configuracion";
+  "pedidos" | "usuarios" | "vitrina" | "juegos" | "configuracion";
 
 /** Pestañas de Catálogo online según los permisos del usuario. */
 export function pestanasVisibles(
@@ -108,8 +108,14 @@ export function pestanasVisibles(
           { id: "usuarios" as const, label: "Usuarios del portal" },
           // Banners y avisos de la página pública (SISTEMA-124).
           { id: "vitrina" as const, label: "Vitrina" },
-          { id: "configuracion" as const, label: "Configuración" },
         ]
+      : []),
+    // Juegos (SISTEMA-132): quien ve pedidos también canjea premios.
+    ...(canConfigure || canSeeOrders
+      ? [{ id: "juegos" as const, label: "Juegos" }]
+      : []),
+    ...(canConfigure
+      ? [{ id: "configuracion" as const, label: "Configuración" }]
       : []),
   ];
 }

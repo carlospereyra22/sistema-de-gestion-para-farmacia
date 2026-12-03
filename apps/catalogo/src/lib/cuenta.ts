@@ -71,13 +71,34 @@ export const fechaDelMovimiento = (iso: string) =>
     year: "numeric",
   }).format(new Date(iso));
 
-/** Dirección de la hoja del remito o la factura de un comprobante. */
+/**
+ * Dirección de la hoja del remito o la factura de un comprobante. Abierta desde
+ * un pedido, lleva su id para que "volver" regrese a ese pedido (SISTEMA-132).
+ */
 export const rutaDelDocumento = (
   slug: string,
   saleId: string,
   documento: "remito" | "factura" | "interno",
-) =>
-  `/${slug}/cuenta/comprobante/${saleId}${documento === "remito" ? "" : `?doc=${documento}`}`;
+  pedidoId?: string,
+) => {
+  const params = new URLSearchParams();
+  if (documento !== "remito") params.set("doc", documento);
+  if (pedidoId) params.set("pedido", pedidoId);
+  const consulta = params.toString();
+  return `/${slug}/cuenta/comprobante/${saleId}${consulta ? `?${consulta}` : ""}`;
+};
+
+const ID_PEDIDO = /^[0-9a-f-]{36}$/i;
+
+/**
+ * A dónde vuelve la hoja de un documento (SISTEMA-132): al pedido desde el que
+ * se abrió o, si no, a Mi cuenta. Un valor que no es un id se ignora.
+ */
+export function volverDelDocumento(slug: string, pedidoId: string | null) {
+  return pedidoId && ID_PEDIDO.test(pedidoId)
+    ? { ruta: `/${slug}/pedidos/${pedidoId}`, texto: "Volver al pedido" }
+    : { ruta: `/${slug}/cuenta`, texto: "Mi cuenta" };
+}
 
 /** Dirección del recibo de un pago. */
 export const rutaDelRecibo = (slug: string, movementId: string) =>

@@ -101,6 +101,20 @@ y no coincide, el pedido se rechaza con "Los precios cambiaron" para que lo revi
   `stockDeductedAt`; en ese caso no se carga en Ventas (se descontaría dos veces).
 - La lista de la farmacia se actualiza cada 20 s y "Mis pedidos" del cliente cada
   15 s y al volver a la pestaña o a la app.
+- **Aviso de pedido nuevo** (02/12/2026, SISTEMA-132, pedido del usuario: "como lo
+  hace la droguería", DRO-12). Para quien tiene `SALE_READ`:
+  - **Numerito ámbar** en **Catálogo online** del menú (en **Pedidos** si la farmacia
+    ve los pedidos juntos, `PEDIDOS.md`): los pedidos que llegaron desde la última
+    vez que ese usuario abrió la lista, sin los cancelados. Con el menú contraído
+    queda sobre el ícono; más de 99 dice "99+".
+  - **Aviso chico** abajo a la derecha, "Llegó un pedido del catálogo · N° ·
+    cliente", con **Ver**; se va solo a los 3 s (se queda con el mouse encima).
+  - Abrir la lista (la pestaña Pedidos o la pantalla Pedidos) los marca como vistos.
+    Los que llegaron desde la visita anterior muestran **"Nuevo"** un momento.
+  - Se consulta cada minuto, al volver a la ventana y al abrir o cerrar la lista.
+    `GET catalogo-online/pedidos/sin-ver` (`cantidad`, `ultimos`) y
+    `POST catalogo-online/pedidos/vistos`; se guarda por usuario en
+    `CatalogPedidosVistos`. La primera consulta de un usuario arranca en cero.
 - Todo cambio queda en `AuditLog` (`CATALOG_ORDER_*`; los del cliente con `actorId`
   nulo y el `portalUserId` en `after`).
 
@@ -334,6 +348,10 @@ no se les muestra (la API responde 404). La portada lo indica en
 - **Ver factura**: la factura de ARCA autorizada de la venta, con el diseño único de
   documentos (`DOCUMENTOS.md`), en un marco con "Imprimir o guardar PDF". Una venta
   sin factura no tiene documento para ver.
+- **Volver (02/12/2026, SISTEMA-132):** el documento abierto desde un pedido de Mis
+  pedidos vuelve a ese pedido ("Volver al pedido"); la dirección lleva `?pedido=<id>`,
+  que se conserva al cambiar de hoja o recargar. Abierto desde Mi cuenta, o un
+  recibo, vuelve a Mi cuenta.
 - **Ver recibo**: el recibo de cada pago, con los medios, lo que canceló y el saldo
   después. Farmacias no numera los recibos ("Recibo s/n").
 - Sale de los saldos de Cuentas corrientes, que siguen siendo la autoridad; la
@@ -397,3 +415,10 @@ Traído de DRO-28 a DRO-33 del sistema de droguerías, adaptado a farmacias.
   todos): sin sesión se ven sólo los de todos. Un grupo usado por un banner no se da de
   baja; dado de baja, sus clientes quedan sin grupo. No se trajeron la lista de precios,
   el pedido mínimo ni las ofertas por grupo de la droguería.
+
+## Juegos (SISTEMA-132, 02/12/2026)
+
+Apartado **Juegos** del catálogo (ruleta, raspadita y cajas) y pestaña **Juegos** en
+Catálogo online de la gestión: tickets por compra, premios con probabilidades y canje de
+códigos en el mostrador. El menú lo muestra si hay algún juego activo (`hayJuegos` en la
+portada). Ver JUEGOS.md.

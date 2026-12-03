@@ -423,6 +423,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
                 slug,
                 pedido.venta.saleId,
                 pedido.venta.factura ? "factura" : "interno",
+                pedido.id,
               )}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
             >

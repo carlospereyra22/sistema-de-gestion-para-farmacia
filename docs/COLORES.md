@@ -32,8 +32,20 @@ o si algún color casi no se ve sobre blanco. Queda en la auditoría de platafor
 | Gráfico 1 a 5 | Series por categoría de Reportes                                          |
 
 Sugerencia (`sugerirPaleta`, en OKLCH): degradé análogo (el tono del principal
-±30°, de oscuro a claro), acento complementario dividido (+150°) y cinco tonos de
-gráfico repartidos a partir del principal con la misma luminosidad.
+±30°, de oscuro a claro), acento de ofertas y cinco tonos de gráfico repartidos a
+partir del principal con la misma luminosidad.
+
+**Acento de ofertas (02/12/2026, SISTEMA-132, pedido del usuario: "casi siempre
+no pega y lo cambio a mano").** Antes era el complementario dividido (+150°) con
+luminosidad 0,66: caía en ocres, oliva, verde agua o celeste según el principal, y
+el texto blanco de las etiquetas quedaba con contraste 2,9 a 3,3. Ahora
+`sugerirAcento` elige un tono caliente de oferta: rojo-rosa (16°, el de siempre),
+naranja (42°) o fucsia (352°), el primero que esté a 70° o más del principal (si
+ninguno, el más alejado; casi empatados, en ese orden), y lo oscurece hasta que el
+texto blanco tenga contraste 4,5. Con los sugeridos: verde azulado, azul, índigo,
+violeta, verde, celeste y pizarra → rojo-rosa; magenta y bordó → naranja; naranja
+→ fucsia. Las paletas ya guardadas no cambian: el acento nuevo sale al elegir el
+principal o tocar Sugerir de nuevo.
 
 ## Cómo se aplica
 
