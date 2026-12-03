@@ -9,6 +9,7 @@ import {
   type ComprobanteDeCuenta,
   type ReciboDeCuenta,
 } from "./lib/api";
+import { volverDelDocumento } from "./lib/cuenta";
 import { documentoDeCuenta, documentoDeRecibo } from "./lib/documento";
 
 type Documento = "remito" | "factura" | "interno";
@@ -61,6 +62,8 @@ export function CatalogoPublicoComprobante({
     `${slug}/${saleId}`,
   );
   const doc = params.get("doc");
+  // Abierto desde un pedido (SISTEMA-132): se conserva al cambiar de hoja.
+  const pedidoId = params.get("pedido");
   const pedido: Documento =
     doc === "factura" || doc === "interno" ? doc : "remito";
   // Los que tiene esta venta (SISTEMA-129: el comprobante interno siempre).
@@ -76,7 +79,7 @@ export function CatalogoPublicoComprobante({
   const html = datos && visible ? documentoDeCuenta(datos, visible) : null;
   return (
     <VisorDeDocumento
-      slug={slug}
+      volver={volverDelDocumento(slug, pedidoId)}
       html={html}
       falla={falla}
       cargando={!datos && !falla}
@@ -90,7 +93,13 @@ export function CatalogoPublicoComprobante({
                 key={doc}
                 type="button"
                 onClick={() =>
-                  setParams(doc === "remito" ? {} : { doc }, { replace: true })
+                  setParams(
+                    {
+                      ...(doc === "remito" ? {} : { doc }),
+                      ...(pedidoId ? { pedido: pedidoId } : {}),
+                    },
+                    { replace: true },
+                  )
                 }
                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium ${
                   visible === doc
@@ -127,7 +136,7 @@ export function CatalogoPublicoRecibo({
   );
   return (
     <VisorDeDocumento
-      slug={slug}
+      volver={volverDelDocumento(slug, null)}
       html={dato ? documentoDeRecibo(dato) : null}
       falla={falla}
       cargando={!dato && !falla}
@@ -142,7 +151,7 @@ export function CatalogoPublicoRecibo({
  * botón para imprimirlo o guardarlo como PDF: se imprime sólo la hoja.
  */
 function VisorDeDocumento({
-  slug,
+  volver,
   html,
   falla,
   cargando,
@@ -150,7 +159,7 @@ function VisorDeDocumento({
   clave,
   opciones,
 }: {
-  slug: string;
+  volver: { ruta: string; texto: string };
   html: string | null;
   falla: string;
   cargando: boolean;
@@ -189,10 +198,10 @@ function VisorDeDocumento({
     <div className="mx-auto flex w-full max-w-[860px] flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Link
-          to={`/${slug}/cuenta`}
+          to={volver.ruta}
           className="mr-auto inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900"
         >
-          <ArrowLeft size={16} aria-hidden /> Mi cuenta
+          <ArrowLeft size={16} aria-hidden /> {volver.texto}
         </Link>
         {opciones}
         {html ? (

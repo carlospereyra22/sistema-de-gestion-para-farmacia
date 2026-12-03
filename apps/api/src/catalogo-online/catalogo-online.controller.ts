@@ -387,6 +387,24 @@ export class CatalogoOnlineController {
     );
   }
 
+  /** Numerito del menú: pedidos que llegaron sin ver (SISTEMA-132). */
+  @Get("pedidos/sin-ver")
+  pedidosSinVer(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.pedidosSinVer(request.auth!.sub, organizationId);
+  }
+
+  /** Abrir la lista de pedidos los marca como vistos (SISTEMA-132). */
+  @Post("pedidos/vistos")
+  marcarPedidosVistos(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.marcarPedidosVistos(request.auth!.sub, organizationId);
+  }
+
   @Get("pedidos")
   pedidos(
     @Param("organizationId", new ParseUUIDPipe()) organizationId: string,

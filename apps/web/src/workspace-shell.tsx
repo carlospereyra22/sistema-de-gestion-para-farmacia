@@ -144,6 +144,8 @@ import { OrganizationWorkspace } from "./organization-workspace";
 import { OrganizationLogo } from "./organization-logo";
 import { SaleDocumentChoice } from "./sale-document-choice";
 import { SaleConceptDialog } from "./sale-concept-dialog";
+import { SalePrizeDialog, type PremioDeVenta } from "./sale-prize-dialog";
+import { descuentoDelPremio } from "./lib/juegos";
 import { SaleProductPricing } from "./sale-product-pricing";
 import { paymentsAfterDiscount } from "./lib/discount-editor";
 import { subscribeSalesDataRefresh } from "./lib/sales-data-refresh";
@@ -393,6 +395,7 @@ import {
   ArrowLeftRight,
   PackageOpen,
   Pencil,
+  Gift,
   X,
   ReceiptText,
   FileText,
@@ -466,6 +469,7 @@ import {
   receiveTransfer,
   updateCatalogProduct,
   type BranchListItem,
+  type AlicuotaIva,
   type CatalogProduct,
   type CatalogOptions,
   type MedicineReference,
@@ -688,6 +692,27 @@ export function WorkspaceShell({
     if (view !== "Pedidos" || pestanaPedidos !== "preventa")
       setPreventaParaEditar(null);
   }, [view, pestanaPedidos]);
+  // Pedidos del catálogo sin ver (SISTEMA-132, como DRO-12 de la droguería):
+  // numerito en el menú (Catálogo online, o Pedidos si se ven juntos) y aviso
+  // chico cuando llega uno.
+  const pedidosCatalogo = usePedidosCatalogoSinVer(
+    accessToken,
+    organizationId,
+    Boolean(catalogoHabilitado) && permissionCodes.includes("SALE_READ"),
+  );
+  const menuDePedidosCatalogo: View = pedidosJuntos
+    ? "Pedidos"
+    : "Catálogo online";
+  const verPedidosCatalogo = () => {
+    pedidosCatalogo.cerrarLlegada();
+    if (pedidosJuntos) {
+      setPestanaPedidos("pedidos");
+      setPage("Pedidos");
+    } else {
+      setPage("Catálogo online");
+      window.dispatchEvent(new Event(EVENTO_VER_PEDIDOS));
+    }
+  };
   const { administrationTab, organizationTab, salesScreen } = location;
   useLayoutEffect(() => {
     const previous = window.history.scrollRestoration;
@@ -1446,6 +1471,14 @@ export function WorkspaceShell({
               onNavigate={setPage}
             />
           )}
+          {pedidosCatalogo.llegada ? (
+            <AvisoPedidoNuevo
+              titulo={pedidosCatalogo.llegada.titulo}
+              mensaje={pedidosCatalogo.llegada.mensaje}
+              onClose={pedidosCatalogo.cerrarLlegada}
+              onVer={verPedidosCatalogo}
+            />
+          ) : null}
           <AccountMenu
             accessToken={accessToken}
             branchSelector={branchSelector}
@@ -1521,15 +1554,23 @@ export function WorkspaceShell({
                 // Prueba local de íconos a color (sólo en desarrollo).
                 const color = ICONOS_COLOR_PRUEBA[name];
                 const active = view === name;
+                const contador =
+                  name === menuDePedidosCatalogo
+                    ? textoDelContador(pedidosCatalogo.cantidad)
+                    : null;
                 return (
                   <button
                     key={name}
-                    aria-label={name}
+                    aria-label={
+                      contador
+                        ? `${name}, ${pedidosCatalogo.cantidad === 1 ? "1 pedido nuevo" : `${pedidosCatalogo.cantidad} pedidos nuevos`}`
+                        : name
+                    }
                     onClick={() => setPage(name)}
                     aria-current={active ? "page" : undefined}
                     // Con ícono propio (28 px, 4 px más ancho) el espacio al texto baja
                     // de 12 a 8 px: el nombre queda donde estaba.
-                    className={`flex min-h-11 w-full items-center ${color || imagen ? "gap-2" : "gap-3"} rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${active ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`}
+                    className={`relative flex min-h-11 w-full items-center ${color || imagen ? "gap-2" : "gap-3"} rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${active ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`}
                   >
                     <span
                       // Íconos propios en 25 px con margen negativo arriba y
@@ -1551,6 +1592,15 @@ export function WorkspaceShell({
                       )}
                     </span>
                     <span>{name}</span>
+                    {contador ? (
+                      <span
+                        aria-hidden="true"
+                        // Como en la droguería: ámbar suave, a la derecha.
+                        className="menu-contador ml-auto rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-amber-800"
+                      >
+                        {contador}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -1872,6 +1922,7 @@ export function WorkspaceShell({
                 branches.find((item) => item.id === branchId)?.name ?? ""
               }
               puntosHabilitados={puntosHabilitados}
+              premiosHabilitados={Boolean(catalogoHabilitado)}
             />
           ) : null}
           {ready && (view === "Caja" || visitedCashScope === accountsScope) ? (
@@ -2511,6 +2562,10 @@ function Products({
   const [splitFactor, setSplitFactor] = useState("");
   // Precio editado a mano en un medicamento vinculado (SISTEMA-103).
   const [priceManual, setPriceManual] = useState(false);
+  // Costo a mano mientras no hay compras e IVA del producto (SISTEMA-132).
+  const [manualCost, setManualCost] = useState("");
+  const [vatRate, setVatRate] = useState<AlicuotaIva | "">("");
+  const ivaElegido: AlicuotaIva = vatRate || ivaPredeterminado(isMedication);
   const [fractionMarkup, setFractionMarkup] = useState("0");
   const [fractionBase, setFractionBase] = useState("");
   const [productImage, setProductImage] = useState<string | null | undefined>();
@@ -2820,6 +2875,14 @@ function Products({
                 ? Number(fractionBaseMinor)
                 : null,
           };
+      // Costo a mano, sólo mientras el producto no tiene compras (SISTEMA-132).
+      const costoTipeado = manualCost.trim()
+        ? importeACentavos(manualCost)
+        : null;
+      if (manualCost.trim() && costoTipeado === null)
+        throw new Error("Revisá el costo: un importe con hasta dos decimales.");
+      const manualCostMinor =
+        costoTipeado === null ? null : Number(costoTipeado);
       if (editingProduct) {
         if (linkImported)
           await addEquivalentBarcode(
@@ -2843,6 +2906,15 @@ function Products({
             ...splitInput,
             ...(priceManual !== (editingProduct.priceManual ?? false)
               ? { priceManual }
+              : {}),
+            ...(canSeeCosts &&
+            !lastCosts.has(editingProduct.id) &&
+            String(manualCostMinor ?? "") !==
+              (editingProduct.manualCostMinor ?? "")
+              ? { manualCostMinor }
+              : {}),
+            ...(ivaElegido !== editingProduct.vatRate
+              ? { vatRate: ivaElegido }
               : {}),
             imageDataUrl: productImage,
             name,
@@ -2887,6 +2959,10 @@ function Products({
             ...fractionInput,
             ...splitInput,
             ...(priceManual ? { priceManual: true } : {}),
+            ...(canSeeCosts && manualCostMinor !== null
+              ? { manualCostMinor }
+              : {}),
+            vatRate: ivaElegido,
             imageDataUrl: productImage ?? undefined,
             name,
             priceMinor: fractionEnabled
@@ -3092,6 +3168,8 @@ function Products({
     setSplitTargetId("");
     setSplitFactor("");
     setPriceManual(false);
+    setManualCost("");
+    setVatRate("");
     setFractionMarkup("0");
     setFractionBase("");
     if (!keepOpen) onEditorClose?.();
@@ -3414,6 +3492,12 @@ function Products({
     setSplitTargetId(product.splitTargetProductId ?? "");
     setSplitFactor(product.splitFactor ? String(product.splitFactor) : "");
     setPriceManual(product.priceManual ?? false);
+    setManualCost(
+      product.manualCostMinor == null
+        ? ""
+        : String(Number(product.manualCostMinor) / 100),
+    );
+    setVatRate(product.vatRate ?? "");
     setFractionMarkup(String((product.priceMarkupBps ?? 0) / 100));
     setFractionBase(
       String(
@@ -3887,9 +3971,19 @@ function Products({
                       </DataTableCell>
                       {canSeeCosts && (
                         <DataTableCell align="right" numeric>
-                          {lastCosts.has(product.id)
-                            ? money(lastCosts.get(product.id)!)
-                            : "—"}
+                          {lastCosts.has(product.id) ? (
+                            money(lastCosts.get(product.id)!)
+                          ) : product.manualCostMinor ? (
+                            // Sin compras, el costo cargado a mano (SISTEMA-132).
+                            <>
+                              {money(product.manualCostMinor)}
+                              <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                                A mano
+                              </span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
                         </DataTableCell>
                       )}
                       <DataTableCell align="right" numeric>
@@ -4927,9 +5021,7 @@ function Products({
                       </div>
                     );
                   })()}
-                  <div
-                    className={`mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 ${isMedication ? "lg:grid-cols-3" : ""}`}
-                  >
+                  <div className="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                     <div>
                       <Input
                         label="Precio de venta"
@@ -4977,6 +5069,31 @@ function Products({
                         </p>
                       )}
                     </div>
+                    {canSeeCosts && (
+                      <ProductoCosto
+                        precioMinor={
+                          fractionEnabled
+                            ? fractionResult === null
+                              ? null
+                              : BigInt(fractionResult)
+                            : importeACentavos(price)
+                        }
+                        costoUltimaCompra={
+                          editingProduct
+                            ? (lastCosts.get(editingProduct.id) ?? null)
+                            : null
+                        }
+                        costoManual={manualCost}
+                        onCostoManual={setManualCost}
+                        onPrecio={(value) => {
+                          setPrice(value);
+                          // Como escribir el precio: en un vinculado queda fijo.
+                          if (priceLocked) setPriceManual(true);
+                        }}
+                        margenEditable={!fractionEnabled}
+                        deshabilitado={!!initialProduct}
+                      />
+                    )}
                     <div className="mt-0 block text-xs font-semibold text-slate-600">
                       <span className="mb-1 block">Se vende por</span>
                       <ProductFilterSelect
@@ -5018,6 +5135,11 @@ function Products({
                           : "Cómo se descuenta del stock al vender."}
                       </span>
                     </div>
+                    <ProductoIva
+                      iva={ivaElegido}
+                      onIva={setVatRate}
+                      deshabilitado={!!initialProduct}
+                    />
                     {isMedication && (
                       <label className="mt-0 block text-xs font-semibold text-slate-600">
                         Requiere receta
@@ -5358,6 +5480,34 @@ function Inventory({
   const [lotNumber, setLotNumber] = useState("");
   const [quantity, setQuantity] = useState("");
   const [cost, setCost] = useState("");
+  // Costo cargado a mano en Productos (SISTEMA-132): se propone al recibir un
+  // producto que nunca tuvo ingresos en la sucursal.
+  const [costFromProduct, setCostFromProduct] = useState<string | null>(null);
+  useEffect(() => {
+    setCostFromProduct(null);
+    const candidato = costoManualParaRecibir(
+      products.find((product) => product.id === productId),
+      stock,
+    );
+    if (!candidato) return;
+    let current = true;
+    // Un lote vacío no está en el stock: los costos dicen si hubo ingresos.
+    void getInventoryCosts(token, organizationId, branchId)
+      .then((costos) =>
+        costos.products.some((item) => item.productId === productId),
+      )
+      .catch(() => false)
+      .then((tuvoIngresos) => {
+        if (!current || tuvoIngresos) return;
+        setCost((actual) =>
+          actual ? actual : formatAmountTyping(lotCostInput(candidato)),
+        );
+        setCostFromProduct(candidato);
+      });
+    return () => {
+      current = false;
+    };
+  }, [productId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [expiresAt, setExpiresAt] = useState("");
   const [adjustmentProductId, setAdjustmentProductId] = useState("");
   const [adjustmentLotId, setAdjustmentLotId] = useState("");
@@ -5831,6 +5981,19 @@ function Inventory({
               value={cost}
               onChange={setCost}
             />
+            {costFromProduct !== null && cost && (
+              <p className="mt-1 text-xs text-slate-500">
+                {(() => {
+                  try {
+                    return typedCostMinor(cost) === costFromProduct;
+                  } catch {
+                    return false;
+                  }
+                })()
+                  ? "Costo cargado en Productos."
+                  : `Distinto del cargado en Productos (${money(costFromProduct)}): al confirmar, éste pasa a ser el costo actual.`}
+              </p>
+            )}
             <Input
               label="Vencimiento"
               type="date"
@@ -6056,9 +6219,12 @@ function Sales({
   storeName,
   branchName = "",
   puntosHabilitados = false,
+  premiosHabilitados = false,
 }: {
   /** Puntos de clientes (SISTEMA-129): sólo con clientes cargados. */
   puntosHabilitados?: boolean;
+  /** Canjear premios de los juegos del catálogo (SISTEMA-132). */
+  premiosHabilitados?: boolean;
   /** Para el ticket provisorio sin conexión (SISTEMA-64). */
   cajero?: string;
   storeName?: string;
@@ -6392,13 +6558,36 @@ function Sales({
   const puntosDisponiblesVenta = puntosCliente
     ? Math.max(0, Math.min(puntosCliente.saldo, puntosCliente.disponible))
     : 0;
+  // Premio de los juegos (SISTEMA-132): descuento sobre el total con
+  // ofertas y descuento general, antes de los puntos. La API lo revalida.
+  const [premioVenta, setPremioVenta] = useState<PremioDeVenta | null>(null);
+  const [premioOpen, setPremioOpen] = useState(false);
+  const premioSobre = (ofertasMinor: number) =>
+    premioVenta
+      ? descuentoDelPremio(
+          premioVenta.tipo,
+          premioVenta.valor,
+          subtotal - ofertasMinor - discountMinor,
+        )
+      : 0;
+  // El premio es del cliente que lo ganó: si cambian el cliente, se quita.
+  useEffect(() => {
+    if (premioVenta && customerId !== premioVenta.customerId)
+      setPremioVenta(null);
+  }, [customerId, premioVenta]);
   const maximoPuntos =
     customerId && reglasPuntos && canalPuntosActivo && puntosEnLinea
       ? maximoCanjeable(
           reglasPuntos,
           puntosDisponiblesVenta,
           BigInt(
-            Math.max(0, subtotal - ofertasBase.totalMinor - discountMinor),
+            Math.max(
+              0,
+              subtotal -
+                ofertasBase.totalMinor -
+                discountMinor -
+                premioSobre(ofertasBase.totalMinor),
+            ),
           ),
         )
       : 0;
@@ -6437,11 +6626,16 @@ function Sales({
       },
     });
   };
-  const totalConPagos = (pagos: readonly PagoCobro[]) =>
-    subtotal -
-    ofertasConPagos(pagos).totalMinor -
-    discountMinor -
-    pointsDiscountMinor;
+  const totalConPagos = (pagos: readonly PagoCobro[]) => {
+    const ofertasMinor = ofertasConPagos(pagos).totalMinor;
+    return (
+      subtotal -
+      ofertasMinor -
+      discountMinor -
+      premioSobre(ofertasMinor) -
+      pointsDiscountMinor
+    );
+  };
   // Con la ventana de cobro abierta, el total se calcula con los pagos
   // cargados y el que se está cargando (sin importe escrito, el que salda).
   const montoAutomatico = useRef("");
@@ -6738,7 +6932,13 @@ function Sales({
   const productStock = (id: string) =>
     stockByProduct.get(id) ?? { available: 0, expired: 0 };
   const available = (id: string) => productStock(id).available;
-  const total = subtotal - offerSavings - discountMinor - pointsDiscountMinor;
+  const premioDescuentoMinor = premioSobre(offerSavings);
+  const total =
+    subtotal -
+    offerSavings -
+    discountMinor -
+    premioDescuentoMinor -
+    pointsDiscountMinor;
   const searchTerm = productQuery.trim().toLocaleLowerCase();
   const exactBarcodeProduct = products.find(
     (item) =>
@@ -7051,6 +7251,14 @@ function Sales({
   };
   const openCheckout = () => {
     if (!lines.length || !pricingReady || submitting) return;
+    // Si sacaron productos después de aplicarlo, puede cubrir todo.
+    if (
+      premioVenta &&
+      premioDescuentoMinor >= subtotal - offerSavings - discountMinor
+    )
+      return error(
+        "El premio cubre toda la compra: agregá productos o quitá el premio.",
+      );
     setCheckoutError("");
     if (!payments.length) precargarMonto(total);
     setCheckoutOpen(true);
@@ -7253,6 +7461,7 @@ function Sales({
     }
   };
   const limpiarVenta = () => {
+    setPremioVenta(null);
     setLines([]);
     resetSaleParties();
     setLastAddedId("");
@@ -7426,8 +7635,13 @@ function Sales({
     const ofertasEnvio = ofertasConPagos(finalPayments);
     const ahorroEnvio = (productId: string) =>
       ofertasEnvio.porProducto.get(productId)?.ahorroMinor ?? 0;
+    const premioEnvio = premioSobre(ofertasEnvio.totalMinor);
     const totalEnvio =
-      subtotal - ofertasEnvio.totalMinor - discountMinor - pointsDiscountMinor;
+      subtotal -
+      ofertasEnvio.totalMinor -
+      discountMinor -
+      premioEnvio -
+      pointsDiscountMinor;
     try {
       if (
         finalPayments.reduce((sum, payment) => sum + payment.amountMinor, 0) <
@@ -7509,6 +7723,13 @@ function Sales({
               expectedPointsDiscountMinor: String(pointsDiscountMinor),
             }
           : {}),
+        // Premio de los juegos (SISTEMA-132): sólo con conexión.
+        ...(premioVenta
+          ? {
+              prizeCode: premioVenta.codigo,
+              expectedPrizeDiscountMinor: String(premioEnvio),
+            }
+          : {}),
       };
       const sinConexion =
         token === TOKEN_SIN_CONEXION || !conectividad().enLinea;
@@ -7516,6 +7737,12 @@ function Sales({
         setSubmitting(false);
         return reportPayment(
           "Sin conexión no se pueden usar puntos. Quitalos para cobrar.",
+        );
+      }
+      if (sinConexion && premioVenta) {
+        setSubmitting(false);
+        return reportPayment(
+          "Sin conexión no se pueden canjear premios. Quitalo para cobrar.",
         );
       }
       // Sin conexión (o si el envío se corta) la venta queda en la bandeja de
@@ -7533,7 +7760,11 @@ function Sales({
           cuerpoConPuntos,
         );
       } catch (cause) {
-        if (!(cause instanceof SinConexionError) || puntosVenta > 0)
+        if (
+          !(cause instanceof SinConexionError) ||
+          puntosVenta > 0 ||
+          premioVenta
+        )
           throw cause;
         await cobrarSinConexion(cuerpo, finalPayments);
         return;
@@ -7602,7 +7833,10 @@ function Sales({
       })),
       subtotalMinor: subtotal,
       discountMinor:
-        discountMinor + ofertasEnvio.totalMinor + pointsDiscountMinor,
+        discountMinor +
+        ofertasEnvio.totalMinor +
+        premioSobre(ofertasEnvio.totalMinor) +
+        pointsDiscountMinor,
       payments: finalPayments,
     };
   }
@@ -8073,6 +8307,7 @@ function Sales({
         checkoutDisabled={!lines.length || submitting || !pricingReady}
         onCheckout={openCheckout}
         onClear={() => {
+          setPremioVenta(null);
           setLines([]);
           resetSaleParties();
           setLastAddedId("");
@@ -8087,6 +8322,14 @@ function Sales({
           <SaleConceptMenu
             disabled={submitting}
             onAdd={() => setConceptOpen(true)}
+            onPrize={
+              premiosHabilitados &&
+              customers.some(
+                (c) => c.id === customerId && c.tieneCuentaCatalogo,
+              )
+                ? () => setPremioOpen(true)
+                : undefined
+            }
           />
         }
         discount={
@@ -8114,6 +8357,29 @@ function Sales({
             onApply={applyDiscount}
             onInvalid={error}
           />
+        }
+        prize={
+          premioVenta ? (
+            <div className="flex shrink-0 items-center gap-2 border-t border-marca-908 bg-marca-970 px-5 py-2 text-sm text-marca-535">
+              <Gift size={16} className="shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-semibold">{premioVenta.premio}</span> ·
+                Premio {premioVenta.codigo}
+              </span>
+              <span className="whitespace-nowrap font-semibold tabular-nums">
+                −{money(premioDescuentoMinor)}
+              </span>
+              <button
+                type="button"
+                aria-label="Quitar el premio de la venta"
+                disabled={submitting}
+                onClick={() => setPremioVenta(null)}
+                className="grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-700"
+              >
+                <X size={15} aria-hidden />
+              </button>
+            </div>
+          ) : undefined
         }
         points={
           mostrarPuntos && puntosCliente ? (
@@ -8547,7 +8813,10 @@ function Sales({
             )?.label ?? "Precio general",
           ].join(" · ")}
           subtotalMinor={subtotal}
-          discountMinor={discountMinor}
+          // Descuento general, premio de los juegos y puntos.
+          discountMinor={
+            discountMinor + premioDescuentoMinor + pointsDiscountMinor
+          }
           offerSavingsMinor={offerSavings}
           // Con ofertas por medio de pago el ahorro va y viene según el medio:
           // la columna queda fija para que el total no se corra.
@@ -8611,6 +8880,21 @@ function Sales({
           }
         />
       ) : null}
+      {premioOpen && (
+        <SalePrizeDialog
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          totalMinor={subtotal - offerSavings - discountMinor}
+          customerId={customerId}
+          onClose={() => setPremioOpen(false)}
+          onApply={(premio) => {
+            setPremioVenta(premio);
+            setPremioOpen(false);
+            focusProductSearch();
+          }}
+        />
+      )}
       {conceptOpen && (
         <SaleConceptDialog
           key={`${organizationId}:${userKey}`}
@@ -10152,6 +10436,18 @@ function Input({
   );
 }
 import { NotificationBell } from "./notification-bell";
+import { AvisoPedidoNuevo } from "./aviso-pedido-nuevo";
+import {
+  EVENTO_VER_PEDIDOS,
+  textoDelContador,
+} from "./lib/pedidos-catalogo-sin-ver";
+import { usePedidosCatalogoSinVer } from "./use-pedidos-catalogo-sin-ver";
+import { ProductoCosto, ProductoIva } from "./producto-costo-iva";
+import {
+  costoManualParaRecibir,
+  importeACentavos,
+  ivaPredeterminado,
+} from "./lib/costo-producto";
 import {
   customerIdentityDetail,
   matchingCustomerNames,

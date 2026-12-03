@@ -1,4 +1,4 @@
-import type { CatalogOptions, CatalogProduct } from "./api";
+import type { AlicuotaIva, CatalogOptions, CatalogProduct } from "./api";
 import type { VentaPendiente } from "./bandeja-ventas";
 import { guardarEnLaPc } from "./guardar-en-la-pc";
 import { categoryPath } from "./category-tree";
@@ -22,6 +22,8 @@ export type AltaDeProducto = {
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
   priceManual?: boolean;
+  manualCostMinor?: number | null;
+  vatRate?: AlicuotaIva;
   priceMarkupBps?: number;
   priceBaseMinor?: number | null;
   imageDataUrl?: string;
@@ -56,6 +58,8 @@ export type EdicionDeProducto = {
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
   priceManual?: boolean;
+  manualCostMinor?: number | null;
+  vatRate?: AlicuotaIva;
   priceMarkupBps?: number;
   priceBaseMinor?: number | null;
   imageDataUrl?: string | null;
@@ -247,6 +251,9 @@ export function camposCambiadosDelProducto(
     splitTargetProductId: antes.splitTargetProductId ?? null,
     splitFactor: antes.splitFactor ?? null,
     priceManual: antes.priceManual ?? false,
+    manualCostMinor:
+      antes.manualCostMinor == null ? null : Number(antes.manualCostMinor),
+    vatRate: antes.vatRate ?? undefined,
     priceMarkupBps: antes.priceMarkupBps ?? 0,
     priceBaseMinor:
       antes.priceBaseMinor == null ? null : Number(antes.priceBaseMinor),
@@ -541,6 +548,9 @@ export function productosConPendientes(
           splitTargetProductId: c.splitTargetProductId ?? null,
           splitFactor: c.splitFactor ?? null,
           priceManual: c.priceManual ?? false,
+          manualCostMinor:
+            c.manualCostMinor == null ? null : String(c.manualCostMinor),
+          vatRate: c.vatRate ?? null,
           priceMarkupBps: c.priceMarkupBps ?? 0,
           priceBaseMinor:
             c.priceBaseMinor == null ? null : String(c.priceBaseMinor),
@@ -620,6 +630,10 @@ export function productosConPendientes(
           p.splitTargetProductId = c.splitTargetProductId;
         if (c.splitFactor !== undefined) p.splitFactor = c.splitFactor;
         if (c.priceManual !== undefined) p.priceManual = c.priceManual;
+        if (c.manualCostMinor !== undefined)
+          p.manualCostMinor =
+            c.manualCostMinor === null ? null : String(c.manualCostMinor);
+        if (c.vatRate !== undefined) p.vatRate = c.vatRate;
         if (c.priceMarkupBps !== undefined) p.priceMarkupBps = c.priceMarkupBps;
         if (c.priceBaseMinor !== undefined)
           p.priceBaseMinor =

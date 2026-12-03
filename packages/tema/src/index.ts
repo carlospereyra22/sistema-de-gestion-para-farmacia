@@ -18,6 +18,7 @@ export {
   ROLES,
   avisosDePaleta,
   leerPaleta,
+  sugerirAcento,
   sugerirPaleta,
   type ClaveDeColor,
   type Paleta,

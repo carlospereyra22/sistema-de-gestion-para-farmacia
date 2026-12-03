@@ -199,6 +199,9 @@ export class CatalogOfflineService {
             "Ese producto ya existe con otros datos.",
           );
         const cuerpo = { ...op.cuerpo };
+        // Sin permiso de costos, el costo a mano no se guarda (SISTEMA-132).
+        if (!(await this.catalog.veCostos(actorId, organizationId)))
+          delete cuerpo.manualCostMinor;
         cuerpo.categoryId = await this.opcionDisponible(
           tx,
           organizationId,
@@ -287,6 +290,8 @@ export class CatalogOfflineService {
             },
           });
         const cuerpo = sinCamposPisados(op.cuerpo, pisados);
+        if (!(await this.catalog.veCostos(actorId, organizationId)))
+          delete cuerpo.manualCostMinor;
         if (cuerpo.categoryId)
           cuerpo.categoryId = await this.opcionDisponible(
             tx,

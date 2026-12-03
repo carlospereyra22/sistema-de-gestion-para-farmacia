@@ -20,6 +20,7 @@ export function SaleCurrentPanel({
   lines,
   discount,
   points,
+  prize,
   onClear,
   onCheckout,
 }: {
@@ -40,6 +41,8 @@ export function SaleCurrentPanel({
   discount: ReactNode;
   /** Puntos del cliente (SISTEMA-129); sin cliente o sin el módulo, nada. */
   points?: ReactNode;
+  /** Premio canjeado en esta venta (SISTEMA-132): franja sobre el pie. */
+  prize?: ReactNode;
   onClear: () => void;
   onCheckout: () => void;
 }) {
@@ -65,7 +68,8 @@ export function SaleCurrentPanel({
               : "Agregá productos para comenzar"}
           </p>
         </div>
-        {headerActions}
+        {/* "Vaciar venta" aparece a la izquierda: el "⋯" queda siempre en el
+            mismo lugar, a la derecha (SISTEMA-132). */}
         {lineCount ? (
           <button
             type="button"
@@ -75,12 +79,14 @@ export function SaleCurrentPanel({
             <Trash2 size={15} /> Vaciar venta
           </button>
         ) : null}
+        {headerActions}
       </header>
       <div className="sale-current-context grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-3 border-b border-slate-200 px-5 pb-4">
         {context}
       </div>
       {lines}
       {offerNotice}
+      {prize}
       {/* Pie en una sola fila: deja el alto disponible para las líneas. */}
       {/* Desde 1024px no baja de renglón (SISTEMA-131): Cobrar quedaba abajo
           aunque sobrara lugar en la fila. */}

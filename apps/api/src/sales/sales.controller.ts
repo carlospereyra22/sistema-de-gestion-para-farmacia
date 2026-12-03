@@ -142,6 +142,15 @@ class CompleteSaleDto {
   @Matches(/^\d{1,15}$/)
   expectedPointsDiscountMinor?: string;
   @IsOptional() @IsUUID() catalogOrderId?: string;
+  // Premio de descuento de los juegos (SISTEMA-132).
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  prizeCode?: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^d{1,15}$/)
+  expectedPrizeDiscountMinor?: string;
 }
 /** Volver a emitir una factura rechazada, eligiendo a quién (SISTEMA-129). */
 class RequeueInvoiceDto {

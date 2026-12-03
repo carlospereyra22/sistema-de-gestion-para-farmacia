@@ -512,6 +512,77 @@ export class CatalogoOnlineService {
     });
   }
 
+  /**
+   * Pedidos del catálogo sin ver (SISTEMA-132, como DRO-12 de la droguería):
+   * los que llegaron después de la última vez que el usuario abrió la lista,
+   * sin cancelar. Es el numerito del menú; `ultimos` alimenta el aviso de
+   * "Llegó un pedido nuevo". La primera consulta de un usuario arranca de cero.
+   */
+  async pedidosSinVer(actorId: string, organizationId: string) {
+    await this.exigir(actorId, organizationId, ["SALE_READ"]);
+    await this.prisma.catalogPedidosVistos.createMany({
+      data: [{ organizationId, userId: actorId, seenUntil: new Date() }],
+      skipDuplicates: true,
+    });
+    const visto = await this.prisma.catalogPedidosVistos.findUniqueOrThrow({
+      where: { organizationId_userId: { organizationId, userId: actorId } },
+    });
+    const nuevos = {
+      organizationId,
+      createdAt: { gt: visto.seenUntil },
+      status: { not: "CANCELLED" as const },
+    };
+    const [cantidad, ultimos] = await this.prisma.$transaction([
+      this.prisma.catalogOrder.count({ where: nuevos }),
+      this.prisma.catalogOrder.findMany({
+        where: nuevos,
+        orderBy: { number: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          number: true,
+          createdAt: true,
+          customer: { select: { name: true } },
+        },
+      }),
+    ]);
+    return {
+      cantidad,
+      vistosHasta: visto.seenUntil.toISOString(),
+      ultimos: ultimos.map((p) => ({
+        id: p.id,
+        number: p.number,
+        customerName: p.customer.name,
+        createdAt: p.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * Abrir la lista marca los pedidos como vistos. Devuelve hasta cuándo los
+   * había visto antes, para marcar "Nuevo" lo que llegó después (null: nunca
+   * abrió la lista, no se marca nada).
+   */
+  async marcarPedidosVistos(actorId: string, organizationId: string) {
+    await this.exigir(actorId, organizationId, ["SALE_READ"]);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "userId" FROM "CatalogPedidosVistos" WHERE "organizationId" = ${organizationId}::uuid AND "userId" = ${actorId}::uuid FOR UPDATE`;
+      const antes = await tx.catalogPedidosVistos.findUnique({
+        where: { organizationId_userId: { organizationId, userId: actorId } },
+      });
+      const ahora = new Date();
+      await tx.catalogPedidosVistos.upsert({
+        where: { organizationId_userId: { organizationId, userId: actorId } },
+        create: { organizationId, userId: actorId, seenUntil: ahora },
+        update: { seenUntil: ahora },
+      });
+      return {
+        anterior: antes?.seenUntil.toISOString() ?? null,
+        vistosHasta: ahora.toISOString(),
+      };
+    });
+  }
+
   async pedidos(
     actorId: string,
     organizationId: string,

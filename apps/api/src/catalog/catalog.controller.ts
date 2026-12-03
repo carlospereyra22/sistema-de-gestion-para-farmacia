@@ -46,6 +46,7 @@ import {
   PricePreviewDto,
 } from "./price-list-updates";
 import { AllowWhenReadOnly } from "../platform/subscription-gate";
+import { ALICUOTAS_IVA, type AlicuotaIva } from "./iva-producto";
 type SaleUnitValue = "BOX" | "BLISTER" | "UNIT";
 class EquivalentBarcodeDto {
   @IsString() @MinLength(8) @MaxLength(14) code!: string;
@@ -81,6 +82,11 @@ export class CreateProductDto {
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsBoolean() prescriptionRequired?: boolean;
   @IsOptional() @IsBoolean() priceManual?: boolean;
+  /** Costo a mano mientras el producto no tiene compras (SISTEMA-132, de DRO-17). */
+  @IsOptional() @IsInt() @Min(0) @Max(999999999999) manualCostMinor?:
+    number | null;
+  /** IVA del producto (SISTEMA-132). Farmacia factura C: no cambia la factura. */
+  @IsOptional() @IsIn([...ALICUOTAS_IVA, null]) vatRate?: AlicuotaIva | null;
   @IsOptional() @IsUUID() splitTargetProductId?: string | null;
   @IsOptional() @IsInt() @Min(2) @Max(1000) splitFactor?: number | null;
   @IsOptional()
@@ -171,6 +177,11 @@ export class UpdateProductDto {
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsBoolean() prescriptionRequired?: boolean;
   @IsOptional() @IsBoolean() priceManual?: boolean;
+  /** Costo a mano mientras el producto no tiene compras (SISTEMA-132, de DRO-17). */
+  @IsOptional() @IsInt() @Min(0) @Max(999999999999) manualCostMinor?:
+    number | null;
+  /** IVA del producto (SISTEMA-132). Farmacia factura C: no cambia la factura. */
+  @IsOptional() @IsIn([...ALICUOTAS_IVA, null]) vatRate?: AlicuotaIva | null;
   @IsOptional() @IsUUID() splitTargetProductId?: string | null;
   @IsOptional() @IsInt() @Min(2) @Max(1000) splitFactor?: number | null;
 }

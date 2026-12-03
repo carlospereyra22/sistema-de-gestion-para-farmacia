@@ -89,11 +89,59 @@ export const PRINCIPALES_SUGERIDOS = [
 const conLuz = (o: Oklch, l: number, c = o.c): Oklch => ({ ...o, l, c });
 
 /**
+ * Tonos de oferta (OKLCH), en orden de preferencia: rojo-rosa (el rose-600 de
+ * siempre), naranja y fucsia. Una oferta tiene que ser un color "caliente" que
+ * llame la atención; el complementario del principal caía en ocres, verdes o
+ * celestes (SISTEMA-132, pedido del usuario: "casi siempre no pega").
+ */
+const TONOS_DE_OFERTA = [16, 42, 352] as const;
+
+/** Cuánto se separa el tono de la oferta del principal, como mínimo. */
+const SEPARACION_DE_OFERTA = 70;
+
+/** Contraste del texto blanco sobre el acento (etiquetas de oferta). */
+const CONTRASTE_DE_OFERTA = 4.5;
+
+const distanciaDeTono = (a: number, b: number) => {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+};
+
+/**
+ * El acento de las ofertas: el primer tono caliente bien separado del
+ * principal (o, si ninguno llega, el más alejado) y lo bastante oscuro para
+ * que el texto blanco de las etiquetas se lea.
+ */
+export function sugerirAcento(principalHex: string): string {
+  const p = hexAOklch(principalHex);
+  // Un gris casi sin color no tiene tono propio: va el de siempre.
+  const masLejos = Math.max(
+    ...TONOS_DE_OFERTA.map((h) => distanciaDeTono(h, p.h)),
+  );
+  const tono =
+    p.c < 0.04
+      ? TONOS_DE_OFERTA[0]
+      : (TONOS_DE_OFERTA.find(
+          (h) => distanciaDeTono(h, p.h) >= SEPARACION_DE_OFERTA,
+        ) ??
+        // Ninguno llega: el más alejado; casi empatados, el de preferencia.
+        TONOS_DE_OFERTA.find((h) => distanciaDeTono(h, p.h) >= masLejos - 5)!);
+  let acento = oklchAHex({ l: 0.6, c: 0.21, h: tono });
+  for (
+    let l = 0.6;
+    contraste(acento, "#ffffff") < CONTRASTE_DE_OFERTA && l > 0.4;
+    l -= 0.01
+  )
+    acento = oklchAHex({ l, c: 0.21, h: tono });
+  return acento;
+}
+
+/**
  * Los 9 colores que combinan con el principal, en OKLCH:
  * - Degradé: tres pasos análogos (el tono se corre ±30°), del más oscuro al
  *   más claro, como un degradé de marca.
- * - Acento: el tono complementario dividido (+150°), para que resalte sin
- *   chocar.
+ * - Acento (ofertas): un tono caliente separado del principal, con texto
+ *   blanco legible (`sugerirAcento`, SISTEMA-132).
  * - Gráficos: cinco tonos repartidos a partir del principal, con la misma
  *   luminosidad para que ninguna serie domine.
  */
@@ -118,11 +166,7 @@ export function sugerirPaleta(principalHex: string): Paleta {
       ...conLuz(base, Math.min(0.78, l + 0.16), c * 0.9),
       h: girar(p.h, 32),
     }),
-    acento: oklchAHex({
-      l: 0.66,
-      c: Math.max(0.13, Math.min(0.18, c + 0.02)),
-      h: girar(p.h, 150),
-    }),
+    acento: sugerirAcento(principalHex),
     grafico1: graficos[0]!,
     grafico2: graficos[1]!,
     grafico3: graficos[2]!,

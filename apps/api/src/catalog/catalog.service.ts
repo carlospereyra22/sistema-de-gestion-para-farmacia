@@ -24,6 +24,7 @@ import {
   removeEquivalentBarcode,
 } from "./equivalent-barcode";
 import { assertMedicineReferenceBarcode } from "./medicine-reference-barcode";
+import { ivaPredeterminado, type AlicuotaIva } from "./iva-producto";
 import {
   branchProductAccess,
   changeBranchProduct,
@@ -66,6 +67,8 @@ const CATALOG_PRODUCT_FIELDS = {
   splitTargetProductId: true,
   splitFactor: true,
   priceManual: true,
+  manualCostMinor: true,
+  vatRate: true,
   externalReferenceUpdatedAt: true,
   externalReferenceCheckedAt: true,
   saleUnit: true,
@@ -173,8 +176,9 @@ export class CatalogService {
 
   async list(actorId: string, organizationId: string, branchId?: string) {
     await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    const verCostos = await this.veCostos(actorId, organizationId);
     const [productos, { categorias, laboratorios }] = await Promise.all([
-      this.armarCatalogo(organizationId, branchId),
+      this.armarCatalogo(organizationId, branchId, undefined, verCostos),
       this.diccionarioDelCatalogo(organizationId),
     ]);
     const categoria = new Map(categorias.map((c) => [c.id, c]));
@@ -235,6 +239,8 @@ export class CatalogService {
     organizationId: string,
     branchId?: string,
     partes?: string[],
+    /** Sin COST_READ no viaja el costo a mano (SISTEMA-132). */
+    verCostos = false,
   ) {
     const deLasPartes = partes
       ? { OR: partes.map((parte) => ({ productId: rangoDeParte(parte) })) }
@@ -311,6 +317,9 @@ export class CatalogService {
           estado?.status ?? (product.active ? "ACTIVE" : "ARCHIVED"),
         active: product.active && (!estado || estado.status === "ACTIVE"),
         priceBaseMinor: product.priceBaseMinor?.toString() ?? null,
+        manualCostMinor: verCostos
+          ? (product.manualCostMinor?.toString() ?? null)
+          : null,
         externalReferencePriceMinor:
           product.externalReferencePriceMinor?.toString() ?? null,
         prices:
@@ -406,6 +415,7 @@ export class CatalogService {
       organizationId,
       branchId,
       partes,
+      await this.veCostos(actorId, organizationId),
     );
     return {
       versiones: Object.fromEntries(
@@ -829,11 +839,14 @@ export class CatalogService {
       description?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      manualCostMinor?: number | null;
+      vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
       splitFactor?: number | null;
     },
   ) {
     await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    await this.permisoDelCostoManual(actorId, organizationId, input);
     const imageContent = await this.prepararEdicion(
       this.prisma,
       organizationId,
@@ -946,6 +959,8 @@ export class CatalogService {
       description?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      manualCostMinor?: number | null;
+      vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
       splitFactor?: number | null;
     },
@@ -1015,6 +1030,8 @@ export class CatalogService {
       description?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      manualCostMinor?: number | null;
+      vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
       splitFactor?: number | null;
     },
@@ -1155,6 +1172,15 @@ export class CatalogService {
         ...(input.saleUnit !== undefined ? { saleUnit: input.saleUnit } : {}),
         ...(input.priceManual !== undefined
           ? { priceManual: input.priceManual }
+          : {}),
+        ...(input.vatRate !== undefined ? { vatRate: input.vatRate } : {}),
+        ...(input.manualCostMinor !== undefined
+          ? {
+              manualCostMinor:
+                input.manualCostMinor === null
+                  ? null
+                  : BigInt(input.manualCostMinor),
+            }
           : {}),
         ...(input.description !== undefined
           ? { description: input.description.trim() || null }
@@ -1839,12 +1865,15 @@ export class CatalogService {
       description?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      manualCostMinor?: number | null;
+      vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
       splitFactor?: number | null;
       equivalentBarcodes?: string[];
     },
   ) {
     await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    await this.permisoDelCostoManual(actorId, organizationId, input);
     const preparado = await this.prepararAlta(
       this.prisma,
       organizationId,
@@ -1894,6 +1923,8 @@ export class CatalogService {
       description?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      manualCostMinor?: number | null;
+      vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
       splitFactor?: number | null;
       equivalentBarcodes?: string[];
@@ -1970,6 +2001,8 @@ export class CatalogService {
       description?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      manualCostMinor?: number | null;
+      vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
       splitFactor?: number | null;
       equivalentBarcodes?: string[];
@@ -2041,6 +2074,9 @@ export class CatalogService {
           : undefined,
         saleUnit: input.saleUnit,
         priceManual: input.priceManual ?? false,
+        manualCostMinor:
+          input.manualCostMinor == null ? null : BigInt(input.manualCostMinor),
+        vatRate: input.vatRate ?? ivaPredeterminado(isMedication),
         description: input.description?.trim(),
         prescriptionRequired: input.prescriptionRequired,
       },
@@ -2140,6 +2176,24 @@ export class CatalogService {
 
   private async assert(actorId: string, organizationId: string, code: string) {
     return this.assertPermission(actorId, organizationId, code);
+  }
+
+  /** Si el usuario ve costos (COST_READ): el costo a mano es un costo. */
+  async veCostos(actorId: string, organizationId: string) {
+    return this.assertPermission(actorId, organizationId, "COST_READ").then(
+      () => true,
+      () => false,
+    );
+  }
+
+  /** Cargar o cambiar el costo a mano pide permiso de costos (SISTEMA-132). */
+  private async permisoDelCostoManual(
+    actorId: string,
+    organizationId: string,
+    input: { manualCostMinor?: number | null },
+  ) {
+    if (input.manualCostMinor !== undefined)
+      await this.assert(actorId, organizationId, "COST_READ");
   }
 }
 

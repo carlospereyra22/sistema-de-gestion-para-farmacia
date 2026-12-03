@@ -276,6 +276,19 @@ export class CatalogoPublicoService {
         : null,
       // El apartado Ofertas aparece sólo si hay alguna vigente para mostrar.
       hayOfertas: vigentes.length > 0,
+      // Juegos (SISTEMA-132): el apartado aparece si hay alguno activo.
+      hayJuegos:
+        puedeVer &&
+        ((
+          await this.prisma.juegosConfiguracion.findUnique({
+            where: { organizationId: catalogo.organizationId },
+            select: { juegosVisibles: true },
+          })
+        )?.juegosVisibles ??
+          true) &&
+        (await this.prisma.juego.count({
+          where: { organizationId: catalogo.organizationId, activo: true },
+        })) > 0,
       // El filtro "Con stock" sólo tiene sentido si se muestran los que no tienen.
       showOutOfStock: catalogo.showOutOfStock,
       // Se puede pedir más de lo que hay (SISTEMA-127, de DRO-9 de la

@@ -10,6 +10,8 @@ import { CatalogoOnlineController } from "./catalogo-online.controller";
 import { CatalogoOnlineService } from "./catalogo-online.service";
 import { CatalogoPublicoController } from "./catalogo-publico.controller";
 import { CatalogoPublicoService } from "./catalogo-publico.service";
+import { JuegosController, JuegosPublicoController } from "./juegos.controller";
+import { JuegosService } from "./juegos.service";
 
 /**
  * Catálogo online (SISTEMA-107): página pública con los productos de la
@@ -17,12 +19,19 @@ import { CatalogoPublicoService } from "./catalogo-publico.service";
  */
 @Module({
   imports: [AuthModule, AccountsModule, SalesModule],
-  controllers: [CatalogoOnlineController, CatalogoPublicoController],
+  controllers: [
+    CatalogoOnlineController,
+    CatalogoPublicoController,
+    // Juegos del catálogo (SISTEMA-132).
+    JuegosController,
+    JuegosPublicoController,
+  ],
   providers: [
     CatalogoOnlineService,
     CatalogoPublicoService,
     CatalogoBannersService,
     CatalogoGruposService,
+    JuegosService,
     LimiteDeLogin,
   ],
   // La pantalla Pedidos (SISTEMA-119) lee los pedidos con este servicio.

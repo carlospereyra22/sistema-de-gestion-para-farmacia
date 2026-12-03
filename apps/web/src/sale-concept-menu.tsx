@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, ReceiptText } from "lucide-react";
+import { Ellipsis, Gift, ReceiptText } from "lucide-react";
 
 export function SaleConceptMenu({
   disabled,
   onAdd,
+  onPrize,
 }: {
   disabled: boolean;
   onAdd: () => void;
+  /** Canjear un premio de los juegos (SISTEMA-132); sin el módulo, no está. */
+  onPrize?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
@@ -69,6 +72,20 @@ export function SaleConceptMenu({
             <ReceiptText size={16} />
             Agregar concepto
           </button>
+          {onPrize ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                setOpen(false);
+                onPrize();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-teal-800 hover:bg-teal-50"
+            >
+              <Gift size={16} />
+              Canjear premio
+            </button>
+          ) : null}
         </div>
       )}
     </div>

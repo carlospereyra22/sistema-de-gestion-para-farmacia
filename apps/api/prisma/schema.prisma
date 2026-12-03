@@ -113,6 +113,12 @@ model Organization {
   /// Módulo Puntos de clientes (SISTEMA-129): lo habilita el panel de plataforma.
   pointsEnabled   Boolean            @default(false)
   pointsSettings  PointsSettings?
+  // Juegos del catálogo online (SISTEMA-132).
+  juegosConfiguracion JuegosConfiguracion?
+  catalogPedidosVistos CatalogPedidosVistos[]
+  juegos Juego[]
+  juegoJugadas JuegoJugada[]
+  juegoTickets JuegoTicketMovimiento[]
   createdAt       DateTime           @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime           @updatedAt @db.Timestamptz(6)
   branches        Branch[]
@@ -283,6 +289,11 @@ model Product {
   // Precio editado a mano en un medicamento vinculado (SISTEMA-103): la
   // actualización automática ya no cambia su precio de venta.
   priceManual Boolean @default(false)
+  // Costo cargado a mano (SISTEMA-132, de DRO-17 de la droguería), sólo para
+  // productos sin compras: en cuanto entra una compra manda la última compra.
+  manualCostMinor BigInt?
+  /// IVA del producto (SISTEMA-132, de DRO-31). Farmacia factura C: no cambia la factura.
+  vatRate AlicuotaIva?
   externalReferenceUpdatedAt DateTime? @db.Timestamptz(6)
   externalReferenceCheckedAt DateTime? @db.Timestamptz(6)
   // Foto de una tienda puesta sola por coincidir el código con la base de
@@ -794,6 +805,7 @@ model FiscalPoint {
 }
 
 model User {
+  catalogPedidosVistos CatalogPedidosVistos[]
   preventaSeller PreventaSeller[]
   preventaOrdersSold PreventaOrder[] @relation("PreventaOrderSeller")
   preventaOrdersDelivering PreventaOrder[] @relation("PreventaOrderDeliverer")
@@ -973,6 +985,13 @@ enum CustomerAccountMovementType {
 enum CashMovementType {
   IN
   OUT
+}
+
+/// Alícuota de IVA de un producto (SISTEMA-132, de DRO-31 de la droguería).
+enum AlicuotaIva {
+  IVA_21
+  IVA_10_5
+  EXENTO
 }
 
 enum SaleUnit {
@@ -1191,6 +1210,8 @@ model Customer {
   groupId String? @db.Uuid
   group CustomerGroup? @relation(fields: [groupId], references: [id], onDelete: Restrict)
   pointsMovements CustomerPointsMovement[]
+  juegoJugadas JuegoJugada[]
+  juegoTickets JuegoTicketMovimiento[]
   @@index([organizationId, name])
   @@index([priceListId])
   @@index([groupId])
@@ -1432,6 +1453,8 @@ model CashMovement {
 }
 
 model Sale {
+  /// Premio de los juegos canjeado como descuento en esta venta (SISTEMA-132).
+  juegoJugada JuegoJugada?
   offers SaleOffer[]
   offlineSyncIssues OfflineSyncIssue[]
   fiscalDocuments FiscalDocument[]
@@ -2058,6 +2081,20 @@ model CatalogOrder {
   @@index([portalUserId, createdAt])
 }
 
+/// Hasta cuándo vio cada usuario los pedidos del catálogo (SISTEMA-132): lo que
+/// llegó después es el numerito del menú y la marca "Nuevo" de la lista.
+model CatalogPedidosVistos {
+  organizationId String @db.Uuid
+  userId String @db.Uuid
+  seenUntil DateTime @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([organizationId, userId])
+  @@index([userId])
+}
+
 model CatalogOrderItem {
   id String @id @default(uuid()) @db.Uuid
   orderId String @db.Uuid
@@ -2418,4 +2455,173 @@ model CustomerPointsMovement {
   @@index([organizationId, customerId, createdAt])
   @@index([saleId])
   @@index([accountMovementId])
+}
+
+// ---------------------------------------------------------------------------
+// Juegos del catálogo online (SISTEMA-132). Ver docs/JUEGOS.md.
+// El cliente juega con tickets (que gana comprando) o con puntos; el sorteo es
+// en el servidor por pesos. Nada se borra: las jugadas guardan la foto del premio.
+
+/// Visual del juego: el sorteo es el mismo.
+enum JuegoTipo {
+  RULETA
+  RASPADITA
+  CAJAS
+  GACHAPON
+  HUEVO
+}
+
+enum JuegoPremioTipo {
+  DESCUENTO_PORCENTAJE
+  DESCUENTO_MONTO
+  ENVIO_GRATIS
+  REGALO
+  PUNTOS
+  TICKETS
+  NADA
+}
+
+enum JuegoPago {
+  TICKETS
+  PUNTOS
+}
+
+/// SIN_PREMIO: "Seguí participando". ACREDITADO: puntos o tickets sumados solos.
+/// PENDIENTE: código para canjear en la farmacia. CANJEADO: ya se entregó.
+enum JuegoJugadaEstado {
+  SIN_PREMIO
+  ACREDITADO
+  PENDIENTE
+  CANJEADO
+}
+
+enum JuegoTicketTipo {
+  EARN
+  USE
+  REVERSAL
+  PRIZE
+  ADJUSTMENT
+}
+
+/// Cómo se ganan los tickets: uno cada `ticketCadaMinor` cobrados en una compra.
+model JuegosConfiguracion {
+  organizationId String @id @db.Uuid
+  ticketsActivos Boolean @default(false)
+  ticketCadaMinor BigInt?
+  /// Canales donde las compras suman tickets.
+  ticketsEnFarmacia Boolean @default(true)
+  ticketsEnCatalogo Boolean @default(true)
+  /// Mostrar el apartado Juegos en el catálogo (el interruptor de todo el módulo).
+  juegosVisibles Boolean @default(true)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+model Juego {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  tipo JuegoTipo
+  nombre String @db.VarChar(80)
+  descripcion String @default("") @db.VarChar(300)
+  activo Boolean @default(false)
+  /// Cuántos tickets cuesta una jugada; null = no se juega con tickets.
+  costoTickets Int?
+  /// Cuántos puntos cuesta una jugada; null = no se juega con puntos.
+  costoPuntos Int?
+  /// Jugadas por cliente por día; null = sin límite.
+  limiteDiario Int?
+  /// Días que dura el código de un premio para canjear.
+  venceDias Int @default(30)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  premios JuegoPremio[]
+  jugadas JuegoJugada[]
+
+  @@index([organizationId])
+}
+
+model JuegoPremio {
+  id String @id @default(uuid()) @db.Uuid
+  juegoId String @db.Uuid
+  nombre String @db.VarChar(60)
+  /// Qué se lleva el cliente o las condiciones ("Protector solar 50 ml, retirar en el local").
+  descripcion String @default("") @db.VarChar(200)
+  tipo JuegoPremioTipo
+  /// % en centésimos (DESCUENTO_PORCENTAJE), centavos (DESCUENTO_MONTO),
+  /// puntos o tickets; null en los demás.
+  valor BigInt?
+  /// Peso del sorteo: la probabilidad es peso / suma de pesos.
+  peso Int
+  /// Cuántos se pueden ganar en total; null = sin cupo.
+  cupo Int?
+  entregados Int @default(0)
+  color String? @db.VarChar(7)
+  orden Int @default(0)
+  activo Boolean @default(true)
+  juego Juego @relation(fields: [juegoId], references: [id], onDelete: Restrict)
+  jugadas JuegoJugada[]
+
+  @@index([juegoId])
+}
+
+model JuegoJugada {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  juegoId String @db.Uuid
+  premioId String? @db.Uuid
+  customerId String @db.Uuid
+  portalUserId String? @db.Uuid
+  /// Una jugada por intento del cliente: reintentar no juega dos veces.
+  requestId String @db.Uuid
+  pago JuegoPago
+  costo Int
+  /// Foto del premio al momento de ganarlo.
+  premioNombre String @db.VarChar(60)
+  premioDescripcion String @default("") @db.VarChar(200)
+  premioTipo JuegoPremioTipo
+  premioValor BigInt?
+  estado JuegoJugadaEstado
+  /// Código para canjear en la farmacia (premios PENDIENTE).
+  codigo String? @unique @db.VarChar(12)
+  venceEn DateTime? @db.Timestamptz(6)
+  canjeadoEn DateTime? @db.Timestamptz(6)
+  canjeadoPor String? @db.Uuid
+  canjeadoSucursal String? @db.Uuid
+  /// Venta donde se usó el premio de descuento (SISTEMA-132): anularla lo
+  /// devuelve. Null si se entregó desde Catálogo online → Juegos.
+  saleId String? @unique @db.Uuid
+  /// Descuento que dio en esa venta, en centavos.
+  descuentoMinor BigInt?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sale Sale? @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  juego Juego @relation(fields: [juegoId], references: [id], onDelete: Restrict)
+  premio JuegoPremio? @relation(fields: [premioId], references: [id], onDelete: SetNull)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, requestId])
+  @@index([organizationId, customerId, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+/// Libro de tickets del cliente: el saldo es la suma de `tickets`.
+model JuegoTicketMovimiento {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  customerId String @db.Uuid
+  branchId String? @db.Uuid
+  tipo JuegoTicketTipo
+  /// Con signo: suma (+) o resta (-).
+  tickets Int
+  saleId String? @db.Uuid
+  jugadaId String? @db.Uuid
+  nota String? @db.VarChar(300)
+  actorId String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, customerId, createdAt])
+  @@index([saleId])
 }

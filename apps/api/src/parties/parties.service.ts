@@ -61,10 +61,19 @@ export class PartiesService {
           .findMany({
             where: { organizationId },
             orderBy: { name: "asc" },
+            include: {
+              catalogPortalUsers: {
+                where: { active: true },
+                select: { id: true },
+                take: 1,
+              },
+            },
           })
           .then((customers) =>
-            customers.map((customer) => ({
+            customers.map(({ catalogPortalUsers, ...customer }) => ({
               ...customer,
+              // Con cuenta en el catálogo online: puede tener premios (SISTEMA-132).
+              tieneCuentaCatalogo: catalogPortalUsers.length > 0,
               creditLimitMinor: customer.creditLimitMinor?.toString() ?? null,
             })),
           )

@@ -9,6 +9,7 @@ import {
   sinSigno,
   textoDelVencimiento,
   usoDelLimite,
+  volverDelDocumento,
 } from "./cuenta";
 
 describe("Mi cuenta del catálogo (SISTEMA-124)", () => {
@@ -75,5 +76,25 @@ describe("Mi cuenta del catálogo (SISTEMA-124)", () => {
       "/demo/cuenta/comprobante/v1?doc=factura",
     );
     expect(rutaDelRecibo("demo", "m1")).toBe("/demo/cuenta/recibo/m1");
+  });
+
+  it("desde un pedido, el documento vuelve a ese pedido (SISTEMA-132)", () => {
+    const pedido = "3f2b8c1e-7a4d-4e9b-9c1a-2d5e6f7a8b9c";
+    expect(rutaDelDocumento("demo", "v1", "interno", pedido)).toBe(
+      `/demo/cuenta/comprobante/v1?doc=interno&pedido=${pedido}`,
+    );
+    expect(rutaDelDocumento("demo", "v1", "remito", pedido)).toBe(
+      `/demo/cuenta/comprobante/v1?pedido=${pedido}`,
+    );
+    expect(volverDelDocumento("demo", pedido)).toEqual({
+      ruta: `/demo/pedidos/${pedido}`,
+      texto: "Volver al pedido",
+    });
+    // Sin pedido, o con un valor que no es un id, vuelve a Mi cuenta.
+    for (const valor of [null, "", "../cuenta", "abc"])
+      expect(volverDelDocumento("demo", valor)).toEqual({
+        ruta: "/demo/cuenta",
+        texto: "Mi cuenta",
+      });
   });
 });

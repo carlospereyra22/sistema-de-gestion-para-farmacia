@@ -40,10 +40,12 @@ describe("catálogo online: pantallas", () => {
   it("muestra sólo las pestañas que el usuario puede usar", () => {
     expect(pestanasVisibles(true, false).map(({ id }) => id)).toEqual([
       "pedidos",
+      "juegos",
     ]);
     expect(pestanasVisibles(false, true).map(({ id }) => id)).toEqual([
       "usuarios",
       "vitrina",
+      "juegos",
       "configuracion",
     ]);
   });

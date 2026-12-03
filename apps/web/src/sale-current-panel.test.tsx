@@ -39,3 +39,26 @@ it("invites to start and disables Cobrar on an empty sale", () => {
     /<button type="button" disabled=""[^>]*sale-checkout-button/,
   );
 });
+
+it("deja el ⋯ siempre a la derecha: Vaciar venta aparece a su izquierda", () => {
+  const html = renderToStaticMarkup(
+    <SaleCurrentPanel
+      lineCount={1}
+      unitCount={1}
+      totalMinor={100}
+      submitting={false}
+      checkoutDisabled={false}
+      headerActions={<button type="button">Más opciones</button>}
+      context={<span>Cliente</span>}
+      lines={<div>Líneas</div>}
+      discount={<span>Descuento general</span>}
+      prize={<span>Premio AAAA-2222</span>}
+      onClear={() => {}}
+      onCheckout={() => {}}
+    />,
+  );
+  expect(html.indexOf("Vaciar venta")).toBeLessThan(
+    html.indexOf("Más opciones"),
+  );
+  expect(html).toContain("Premio AAAA-2222");
+});
