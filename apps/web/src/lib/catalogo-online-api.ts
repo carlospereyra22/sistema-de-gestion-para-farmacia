@@ -25,6 +25,16 @@ export type ConfiguracionCatalogo = {
   showPrescription: boolean;
   /** Los bajo receta se pueden enviar; si no, sólo retiro (SISTEMA-127). */
   prescriptionDelivery: boolean;
+  /** Módulo Productos del catálogo (SISTEMA-133): lista y favoritos. */
+  productListEnabled: boolean;
+  /** Semáforo de stock, con su propio interruptor (SISTEMA-133). */
+  stockLevelsEnabled: boolean;
+  /**
+   * Semáforo de stock del catálogo (SISTEMA-133): hasta cuántas unidades el
+   * cliente ve "Bajo" y hasta cuántas "Medio"; más, "Alto".
+   */
+  stockLowMax: number;
+  stockMediumMax: number;
   showOutOfStock: boolean;
   priceListId: string | null;
   pickupEnabled: boolean;
@@ -58,12 +68,21 @@ export type ConfiguracionParaGuardar = Omit<
   | "announcementSpacing"
   | "minimumOrderMinor"
   | "minimumOrderScope"
+  | "productListEnabled"
+  | "stockLevelsEnabled"
+  | "stockLowMax"
+  | "stockMediumMax"
 > & {
   announcements?: string[];
   announcementSpacing?: SeparacionAvisos;
   /** Sin el campo, el pedido mínimo no cambia. */
   minimumOrderMinor?: string | null;
   minimumOrderScope?: AlcanceMinimo;
+  /** Sin los campos, la lista de Productos y el semáforo no cambian (SISTEMA-133). */
+  productListEnabled?: boolean;
+  stockLevelsEnabled?: boolean;
+  stockLowMax?: number;
+  stockMediumMax?: number;
 };
 
 /** Espacio entre las franjas de aviso de la cinta (SISTEMA-124). */

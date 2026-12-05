@@ -1,4 +1,5 @@
 import { apiBaseUrl, type SesionAbierta } from "./api";
+import { tokenVigente } from "./token-vigente";
 
 /*
  * Token de plataforma de esta pestaña (SISTEMA-94). Lo entrega el servidor al
@@ -137,6 +138,8 @@ export type PlatformOrganizationDetail = {
   preventaEnabled?: boolean;
   /** Módulo Puntos de clientes habilitado (SISTEMA-129). */
   pointsEnabled?: boolean;
+  /** Módulo Juegos del catálogo habilitado (SISTEMA-133). */
+  juegosEnabled?: boolean;
   /** Colores de la farmacia (SISTEMA-124); null = los de siempre. */
   paleta?: unknown;
   billing: PlatformBilling;
@@ -182,7 +185,7 @@ async function platformRequest<T>(
   const response = await fetch(`${apiBaseUrl}/platform${path}`, {
     method,
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${tokenVigente(token)}`,
       "Content-Type": "application/json",
       ...encabezadoDePlataforma(),
     },
@@ -346,12 +349,14 @@ export const updatePlatformModules = (
     catalogEnabled?: boolean;
     preventaEnabled?: boolean;
     pointsEnabled?: boolean;
+    juegosEnabled?: boolean;
   },
 ) =>
   platformRequest<{
     catalogEnabled: boolean;
     preventaEnabled: boolean;
     pointsEnabled: boolean;
+    juegosEnabled: boolean;
   }>(token, `/organizations/${organizationId}/modules`, input, "PATCH");
 
 /** Guarda la paleta de la farmacia (SISTEMA-124); null vuelve a los colores de siempre. */
@@ -524,7 +529,7 @@ export async function salirDeSoporte(token: string, sessionId: string) {
     {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${tokenVigente(token)}`,
         ...encabezadoDePlataforma(),
       },
     },

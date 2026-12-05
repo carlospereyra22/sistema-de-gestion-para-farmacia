@@ -20,6 +20,7 @@ export function CatalogoOnlineWorkspace({
   canManageOrders,
   canConfigure,
   incrustado = false,
+  juegosHabilitados = false,
   onError,
 }: {
   token: string;
@@ -30,9 +31,15 @@ export function CatalogoOnlineWorkspace({
   canConfigure: boolean;
   /** Dentro de Pedidos (SISTEMA-119): sin margen propio. */
   incrustado?: boolean;
+  /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
+  juegosHabilitados?: boolean;
   onError: (message: string) => void;
 }) {
-  const pestanas = pestanasVisibles(canSeeOrders, canConfigure);
+  const pestanas = pestanasVisibles(
+    canSeeOrders,
+    canConfigure,
+    juegosHabilitados,
+  );
   const [pestana, setPestana] = useState<PestanaCatalogo>(
     pestanas[0]?.id ?? "pedidos",
   );

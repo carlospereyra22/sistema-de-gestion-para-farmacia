@@ -19,6 +19,7 @@ import {
   textoTickets,
 } from "./lib/juegos";
 import { IconoDePremio, Mesa, type Partida } from "./mesa-de-juego";
+import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import "./juegos.css";
 
 const fecha = (iso: string | null) =>
@@ -47,18 +48,27 @@ export function CatalogoPublicoJuegos({
   const { slug } = contexto;
   const conSesion = Boolean(contexto.portada.user);
   const { pathname } = useLocation();
-  const [datos, setDatos] = useState<Juegos>();
-  const [premios, setPremios] = useState<Jugada[]>([]);
+  // Al volver se ve enseguida lo de la última vez (SISTEMA-133).
+  const clave = claveDeRecuerdo(slug, contexto.portada.user?.email, "juegos");
+  const [datos, setDatos] = useState<Juegos | undefined>(
+    () => recordado<{ datos: Juegos }>(clave)?.datos,
+  );
+  const [premios, setPremios] = useState<Jugada[]>(
+    () => recordado<{ premios: Jugada[] }>(clave)?.premios ?? [],
+  );
   const [falla, setFalla] = useState("");
   const [partida, setPartida] = useState<Partida>();
   const cargar = useCallback(async () => {
     try {
-      setDatos(await getJuegos(slug));
-      if (conSesion) setPremios(await getMisPremios(slug));
+      const juegos = await getJuegos(slug);
+      const misPremios = conSesion ? await getMisPremios(slug) : [];
+      recordar(clave, { datos: juegos, premios: misPremios });
+      setDatos(juegos);
+      setPremios(misPremios);
     } catch (causa) {
       setFalla(causa instanceof Error ? causa.message : String(causa));
     }
-  }, [slug, conSesion]);
+  }, [slug, conSesion, clave]);
   useEffect(() => {
     void cargar();
   }, [cargar]);

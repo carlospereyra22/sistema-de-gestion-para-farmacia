@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { focoVisible } from "./lib/foco-visible";
 
 const ANCHO = 320;
 const MARGEN = 8;
@@ -59,7 +60,11 @@ export function TooltipFlotante({
         aria-expanded={abierto}
         onMouseEnter={() => setAbierto(true)}
         onMouseLeave={() => setAbierto(false)}
-        onFocus={() => setAbierto(true)}
+        onFocus={(event) => {
+          // Sólo con teclado: el foco que devuelve el navegador al cerrar un
+          // popup lo dejaba abierto (SISTEMA-133).
+          if (focoVisible(event.currentTarget)) setAbierto(true);
+        }}
         onBlur={() => setAbierto(false)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && abierto) {

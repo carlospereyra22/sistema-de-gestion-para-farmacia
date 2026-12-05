@@ -345,3 +345,9 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
 - Efectivo o transferencia entran a la caja abierta de la sucursal (la de quien entrega o la última abierta); sin caja abierta, quedan en Cobros pendientes. Cuenta corriente suma a la deuda y respeta el límite.
 - La venta suma puntos por el canal Catálogo (la cuenta corriente, al cobrarse). Entregar dos veces no registra dos ventas.
 - Los pedidos anteriores, sin forma de pago, siguen como antes: se venden a mano en Ventas.
+
+## Catálogo online: módulo Productos y semáforo de stock (05/12/2026, SISTEMA-133)
+
+- La farmacia puede prender (apagado por defecto) una lista de **Productos** en el catálogo con precio, ofertas, stock y favoritos. No muestra PVP. El **semáforo de stock** tiene su propio interruptor (también apagado por defecto): se puede mostrar el nivel sin la lista y la lista sin el nivel.
+- El cliente ve el stock como **nivel** (Sin stock, Bajo, Medio, Alto), nunca en unidades, con los cortes que elige la farmacia para todos los productos. Si la farmacia no deja pedir sin stock, sigue valiendo el tope de lo disponible.
+- Cada usuario del portal tiene sus favoritos; sólo de productos que el catálogo muestra. Ver CATALOGO_ONLINE.md.

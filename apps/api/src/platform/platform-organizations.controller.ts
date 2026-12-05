@@ -112,6 +112,8 @@ class ModulesDto {
   @IsOptional() @IsBoolean() preventaEnabled?: boolean;
   /** Puntos de clientes (SISTEMA-129). */
   @IsOptional() @IsBoolean() pointsEnabled?: boolean;
+  /** Juegos del catálogo (SISTEMA-133). */
+  @IsOptional() @IsBoolean() juegosEnabled?: boolean;
 }
 
 @Controller("platform")

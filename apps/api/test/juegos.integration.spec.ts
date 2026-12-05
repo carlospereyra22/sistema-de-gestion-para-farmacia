@@ -73,7 +73,12 @@ describe("juegos del catálogo", () => {
 
   async function farmacia(slug: string) {
     const org = await db.organization.create({
-      data: { name: "Farmacia " + slug, catalogEnabled: true },
+      data: {
+        name: "Farmacia " + slug,
+        catalogEnabled: true,
+        // Módulo aparte (SISTEMA-133): los casos de abajo lo usan prendido.
+        juegosEnabled: true,
+      },
     });
     const branch = await db.branch.create({
       data: { organizationId: org.id, name: "Central", code: "C" },
@@ -334,4 +339,95 @@ describe("juegos del catálogo", () => {
     await juegos.cambiarVisible(f.user.id, f.org.id, true);
     expect((await publico.portada(slug, f.cookie)).hayJuegos).toBe(true);
   }, 60000);
+  it("sin el módulo de la plataforma no hay juegos, tickets ni canje y no se borra nada (SISTEMA-133)", async () => {
+    const slug = "juegos-" + randomUUID().slice(0, 8);
+    const f = await farmacia(slug);
+    await juegos.guardarConfiguracion(f.user.id, f.org.id, {
+      ticketsActivos: true,
+      ticketCadaMinor: "10000000",
+      ticketsEnFarmacia: true,
+      ticketsEnCatalogo: true,
+    });
+    const juego = await juegos.crearJuego(f.user.id, f.org.id, {
+      tipo: "RULETA",
+      nombre: "Ruleta",
+      activo: true,
+      costoTickets: 1,
+      premios: [
+        { nombre: "Regalo", tipo: "REGALO", peso: 1 },
+        { nombre: "Seguí participando", tipo: "NADA", peso: 1 },
+      ],
+    });
+    expect((await publico.portada(slug, f.cookie)).hayJuegos).toBe(true);
+
+    await db.organization.update({
+      where: { id: f.org.id },
+      data: { juegosEnabled: false },
+    });
+    // La gestión no lo abre.
+    await expect(juegos.panel(f.user.id, f.org.id)).rejects.toThrow(
+      "Juegos no está habilitado",
+    );
+    await expect(
+      juegos.crearJuego(f.user.id, f.org.id, {
+        tipo: "CAJAS",
+        nombre: "Cajas",
+        activo: true,
+        costoTickets: 1,
+        premios: [
+          { nombre: "Regalo", tipo: "REGALO", peso: 1 },
+          { nombre: "Seguí participando", tipo: "NADA", peso: 1 },
+        ],
+      }),
+    ).rejects.toThrow("Juegos no está habilitado");
+    await expect(
+      juegos.canjear(f.user.id, f.org.id, "ABCD-EFGH"),
+    ).rejects.toThrow("Juegos no está habilitado");
+    // El catálogo no lo muestra ni deja jugar.
+    expect((await publico.portada(slug, f.cookie)).hayJuegos).toBe(false);
+    expect((await juegos.juegosPublicos(slug, f.cookie)).juegos).toHaveLength(
+      0,
+    );
+    expect(await juegos.misPremios(slug, f.cookie)).toEqual([]);
+    await expect(
+      juegos.jugar(slug, f.cookie, juego.id, {
+        requestId: randomUUID(),
+        pago: "TICKETS",
+      }),
+    ).rejects.toThrow("no están disponibles");
+    // Las compras no suman tickets y Ventas no acepta premios.
+    expect(
+      await db.$transaction((tx) =>
+        tickets.sumarPorVenta(tx, {
+          org: f.org.id,
+          branchId: f.branch.id,
+          customerId: f.cliente.id,
+          saleId: randomUUID(),
+          baseMinor: 25_000_000n,
+          canal: "POS",
+          actorId: f.user.id,
+        }),
+      ),
+    ).toBe(0);
+    await expect(
+      db.$transaction((tx) =>
+        tickets.premioParaVenta(tx, {
+          org: f.org.id,
+          codigo: "ABCD-EFGH",
+          customerId: f.cliente.id,
+          totalMinor: 100_000n,
+        }),
+      ),
+    ).rejects.toThrow("Juegos no está habilitado");
+
+    // Al prenderlo vuelve todo como estaba.
+    await db.organization.update({
+      where: { id: f.org.id },
+      data: { juegosEnabled: true },
+    });
+    const panel = await juegos.panel(f.user.id, f.org.id);
+    expect(panel.juegos).toHaveLength(1);
+    expect(panel.configuracion.ticketsActivos).toBe(true);
+    expect((await publico.portada(slug, f.cookie)).hayJuegos).toBe(true);
+  });
 });

@@ -17,10 +17,11 @@ import {
   Wallet,
 } from "lucide-react";
 
+import { conAviso } from "./lib/aviso";
 import { BarraMinimo } from "./barra-minimo";
 import { CarritoPuntos } from "./carrito-puntos";
 import type { ContextoCatalogo } from "./catalogo";
-import { FotoProducto } from "./foto-producto";
+import { FotoConFicha } from "./foto-con-ficha";
 import {
   cotizarCarrito,
   enviarPedido,
@@ -392,13 +393,12 @@ export function CatalogoPublicoCarrito({
                     className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 p-3 sm:p-4 md:grid-cols-[minmax(0,1fr)_8rem_8.5rem_8.5rem_2.5rem] md:items-center md:gap-4 md:px-5"
                   >
                     <div className="contents md:flex md:min-w-0 md:items-center md:gap-4">
-                      <FotoProducto
-                        slug={slug}
+                      <FotoConFicha
+                        contexto={contexto}
                         productId={r.productId}
                         name={r.name}
                         hasImage={r.hasImage}
                         version={r.imageVersion}
-                        chica
                         className="row-span-2 size-[4.5rem] shrink-0 overflow-hidden rounded-xl border border-slate-100 md:row-span-1 md:size-20"
                       />
                       <div className="flex min-w-0 flex-col gap-1">
@@ -486,7 +486,9 @@ export function CatalogoPublicoCarrito({
                         <button
                           type="button"
                           aria-label={`Agregar uno de ${r.name}`}
-                          title={tope ? "No hay más disponibles" : undefined}
+                          {...conAviso(
+                            tope ? "No hay más disponibles" : undefined,
+                          )}
                           disabled={tope}
                           onClick={() =>
                             setCarrito(

@@ -24,6 +24,7 @@ import {
 
 import type { ContextoCatalogo } from "./catalogo";
 import { useRefresco } from "./use-refresco";
+import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { PuntosDeLaCuenta } from "./puntos-cuenta";
 import { SelectorFiltro } from "./selector-filtro";
 import {
@@ -71,7 +72,11 @@ export function CatalogoPublicoCuenta({
   const vista: Vista = VISTAS.includes(params.get("ver") as Vista)
     ? (params.get("ver") as Vista)
     : "pendientes";
-  const [cuenta, setCuenta] = useState<MiCuenta>();
+  // Al volver se ve enseguida la de la última vez (SISTEMA-133).
+  const clave = claveDeRecuerdo(slug, portada.user?.email, "cuenta");
+  const [cuenta, setCuenta] = useState<MiCuenta | undefined>(() =>
+    portada.user ? recordado(clave) : undefined,
+  );
   const [falla, setFalla] = useState("");
   // Mi cuenta también es para ver los puntos (SISTEMA-129): la cuenta
   // corriente se carga sólo si el cliente la tiene.
@@ -82,6 +87,7 @@ export function CatalogoPublicoCuenta({
     (silencioso = false) =>
       void getMiCuenta(slug)
         .then((datos) => {
+          recordar(clave, datos);
           setCuenta(datos);
           setFalla("");
         })
@@ -89,7 +95,7 @@ export function CatalogoPublicoCuenta({
           if (!silencioso)
             setFalla(cause instanceof Error ? cause.message : String(cause));
         }),
-    [slug],
+    [slug, clave],
   );
   useEffect(() => {
     if (portada.user && conCuenta) cargar();
@@ -154,7 +160,9 @@ export function CatalogoPublicoCuenta({
         </div>
       ) : null}
 
-      {verPuntos ? <PuntosDeLaCuenta slug={slug} /> : null}
+      {verPuntos ? (
+        <PuntosDeLaCuenta slug={slug} usuario={portada.user?.email} />
+      ) : null}
 
       {verCuenta && falla ? (
         <p className="rounded-2xl bg-rose-50 p-4 text-sm text-rose-800">

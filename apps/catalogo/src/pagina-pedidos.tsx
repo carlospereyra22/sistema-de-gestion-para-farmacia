@@ -23,7 +23,8 @@ import {
 
 import type { ContextoCatalogo } from "./catalogo";
 import { EstadoPedidoEtiqueta } from "./estado-pedido";
-import { FotoProducto } from "./foto-producto";
+import { FotoConFicha } from "./foto-con-ficha";
+import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { useRefresco } from "./use-refresco";
 import { rutaDelDocumento } from "./lib/cuenta";
 import {
@@ -77,12 +78,17 @@ export function CatalogoPublicoPedidos({
 
 function Lista({ contexto }: { contexto: ContextoCatalogo }) {
   const { slug } = contexto;
-  const [pedidos, setPedidos] = useState<Pedido[]>();
+  // Al volver se ven enseguida los de la última vez (SISTEMA-133).
+  const clave = claveDeRecuerdo(slug, contexto.portada.user?.email, "pedidos");
+  const [pedidos, setPedidos] = useState<Pedido[] | undefined>(() =>
+    recordado(clave),
+  );
   const [falla, setFalla] = useState("");
   const cargar = useCallback(
     (silencioso = false) =>
       void getMisPedidos(slug)
         .then((lista) => {
+          recordar(clave, lista);
           setPedidos(lista);
           setFalla("");
         })
@@ -90,7 +96,7 @@ function Lista({ contexto }: { contexto: ContextoCatalogo }) {
           if (!silencioso)
             setFalla(cause instanceof Error ? cause.message : String(cause));
         }),
-    [slug],
+    [slug, clave],
   );
   useEffect(() => cargar(), [cargar]);
   // El estado cambia cuando la farmacia confirma o entrega: se ve solo.
@@ -377,12 +383,11 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
               key={item.productId}
               className="flex items-center gap-3 px-4 py-3 sm:px-5"
             >
-              <FotoProducto
-                slug={slug}
+              <FotoConFicha
+                contexto={contexto}
                 productId={item.productId}
                 name={item.productName}
                 hasImage
-                chica
                 className="size-12 shrink-0 overflow-hidden rounded-lg border border-slate-100"
               />
               <span className="min-w-0 flex-1">

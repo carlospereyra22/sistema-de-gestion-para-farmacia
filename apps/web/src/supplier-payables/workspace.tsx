@@ -451,7 +451,9 @@ export function SupplierPayablesWorkspace({
               Consultando facturas…
             </p>
           )}
-          {!loading && !data?.items.length && !error && (
+          {/* Sin facturas: el aviso queda mientras se vuelve a consultar,
+              no desaparece y vuelve (SISTEMA-133). */}
+          {(!loading || data) && !data?.items.length && !error && (
             <div className="flex flex-col items-center px-4 py-12 text-center">
               <FileText size={28} className="mb-3 text-teal-300" />
               <p className="text-base font-medium text-slate-700">

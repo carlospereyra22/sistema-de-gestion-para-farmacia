@@ -100,6 +100,15 @@ export function detalleOferta(oferta: OfertaMotor): string[] {
   }
 }
 
+export type EscalonDelProducto = {
+  /** Desde cuántas unidades. */
+  cantidad: number;
+  /** "-5%" o "-$ 100,00". */
+  descuento: string;
+  /** Precio de cada unidad llevando `cantidad`. */
+  precioUnitarioMinor: string;
+};
+
 export type OfertaDelProducto = {
   id: string;
   /** Escalones completos: "x2 → 5% | x4 → 10%". */
@@ -111,10 +120,19 @@ export type OfertaDelProducto = {
   precioOfertaMinor?: string | null;
   /** Ofertas por cantidad: precio de cada unidad llevando `cantidad`. */
   porCantidad?: { cantidad: number; precioUnitarioMinor: string } | null;
+  /** Escalonadas con más de un escalón (SISTEMA-133): todos, de menor a mayor cantidad. */
+  escalones?: EscalonDelProducto[];
+  /** Hasta cuándo vale (SISTEMA-133, columna Oferta de la lista); null, sin fin. */
+  hasta?: string | null;
   /** Sólo las de toda la compra: desde cuánto y qué se lleva ("5% de descuento"). */
   minimoMinor?: string;
   beneficio?: string;
 };
+
+const descuentoDelEscalon = (t: OfertaMotor["tiers"][number]) =>
+  t.percentBps
+    ? `-${porcentaje(t.percentBps)}%`
+    : `-${pesos(t.amountMinor ?? 0n)}`;
 
 /** Etiqueta corta y clara para la píldora de la tarjeta. */
 export function etiquetaCorta(oferta: OfertaMotor): string {
@@ -130,15 +148,17 @@ export function etiquetaCorta(oferta: OfertaMotor): string {
     case "NTH_UNIT_PERCENT":
       return `${ordinal(oferta.nthUnit ?? 2)} al ${porcentaje(oferta.percentBps ?? 0)}%`;
     case "TIERED": {
-      const primero = [...oferta.tiers].sort(
-        (a, b) => a.minQuantity - b.minQuantity,
-      )[0];
+      const primero = oferta.tiers[0];
       if (!primero) return "Por cantidad";
-      return `Llevando ${primero.minQuantity}: ${
-        primero.percentBps
-          ? `-${porcentaje(primero.percentBps)}%`
-          : `-${pesos(primero.amountMinor ?? 0n)}`
-      }`;
+      if (oferta.tiers.length === 1)
+        return `Llevando ${primero.minQuantity}: ${descuentoDelEscalon(primero)}`;
+      // Con varios escalones, nombrar sólo el primero parecía todo el
+      // descuento (SISTEMA-133): se dice hasta cuánto llega.
+      if (oferta.tiers.every((t) => t.percentBps))
+        return `Por cantidad: hasta -${porcentaje(
+          Math.max(...oferta.tiers.map((t) => t.percentBps ?? 0)),
+        )}%`;
+      return "Descuento por cantidad";
     }
     case "BUNDLE":
       return "Combo";
@@ -172,9 +192,55 @@ export function preciosConOferta(
   >,
   precioMinor: bigint,
   contexto: ContextoOfertas,
-): Pick<OfertaDelProducto, "precioOfertaMinor" | "porCantidad"> {
+): Pick<OfertaDelProducto, "precioOfertaMinor" | "porCantidad" | "escalones"> {
   if (oferta.type === "BUNDLE") return {};
   const cantidad = unidadesDeLaOferta(oferta) ?? 1;
+  const unitario = precioLlevando(
+    oferta,
+    producto,
+    precioMinor,
+    contexto,
+    cantidad,
+  );
+  if (unitario === null) return {};
+  if (cantidad === 1) return { precioOfertaMinor: unitario.toString() };
+  const escalones =
+    oferta.type === "TIERED" && oferta.tiers.length > 1
+      ? [...oferta.tiers]
+          .sort((a, b) => a.minQuantity - b.minQuantity)
+          .flatMap((t) => {
+            const precio = precioLlevando(
+              oferta,
+              producto,
+              precioMinor,
+              contexto,
+              t.minQuantity,
+            );
+            return precio === null
+              ? []
+              : [
+                  {
+                    cantidad: t.minQuantity,
+                    descuento: descuentoDelEscalon(t),
+                    precioUnitarioMinor: precio.toString(),
+                  },
+                ];
+          })
+      : [];
+  return {
+    porCantidad: { cantidad, precioUnitarioMinor: unitario.toString() },
+    ...(escalones.length ? { escalones } : {}),
+  };
+}
+
+/** Precio de cada unidad llevando `cantidad`; null si la oferta no descuenta. */
+function precioLlevando(
+  oferta: OfertaMotor,
+  producto: Parameters<typeof preciosConOferta>[1],
+  precioMinor: bigint,
+  contexto: ContextoOfertas,
+  cantidad: number,
+): bigint | null {
   const resultado = calcularOfertas(
     [
       {
@@ -188,14 +254,9 @@ export function preciosConOferta(
     contexto,
   );
   const descuento = resultado.totalMinor;
-  if (descuento <= 0n) return {};
-  if (cantidad === 1)
-    return { precioOfertaMinor: (precioMinor - descuento).toString() };
+  if (descuento <= 0n) return null;
   const n = BigInt(cantidad);
-  const unitario = (precioMinor * n - descuento + n / 2n) / n;
-  return {
-    porCantidad: { cantidad, precioUnitarioMinor: unitario.toString() },
-  };
+  return (precioMinor * n - descuento + n / 2n) / n;
 }
 
 /**
@@ -226,6 +287,7 @@ export function ofertasDelProducto(
       label: etiquetaCatalogo(o),
       corta: etiquetaCorta(o),
       detalle: detalleOferta(o),
+      hasta: o.endsAt,
       ...(precioMinor !== null
         ? preciosConOferta(o, producto, precioMinor, contexto)
         : {}),

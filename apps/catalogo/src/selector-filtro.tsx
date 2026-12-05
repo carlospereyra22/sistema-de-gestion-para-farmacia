@@ -32,7 +32,7 @@ export function SelectorFiltro({
   onChange,
   buscable = false,
   className = "w-40 shrink-0 sm:w-64",
-  listaClassName = "right-0 w-72",
+  listaClassName = "right-0 w-72 sm:w-full",
 }: {
   etiqueta: string;
   icono: ReactNode;
@@ -131,12 +131,12 @@ export function SelectorFiltro({
             elegir(activa);
           } else teclas(event);
         }}
-        className={`flex h-12 w-full min-w-0 items-center gap-2 rounded-2xl border bg-white px-3 text-left shadow-sm transition-colors hover:border-teal-300 hover:bg-teal-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+        className={`flex h-12 w-full min-w-0 items-center gap-2 rounded-2xl border bg-white px-3 text-left shadow-sm transition-colors hover:border-teal-300 hover:bg-teal-50/40 focus-visible:outline-none ${
           abierto
             ? "border-teal-400 ring-2 ring-teal-500/10"
-            : filtrando
-              ? "border-teal-400"
-              : "border-slate-200"
+            : `focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                filtrando ? "border-teal-400" : "border-slate-200"
+              }`
         }`}
       >
         <span className="shrink-0 text-teal-600">{icono}</span>
@@ -187,7 +187,7 @@ export function SelectorFiltro({
             id={id}
             role="listbox"
             aria-label={etiqueta}
-            className="max-h-[min(20rem,60dvh)] overflow-y-auto overscroll-contain"
+            className="max-h-[min(20rem,60dvh)] overflow-y-auto overscroll-contain [scrollbar-width:thin]"
           >
             {visibles.map((opcion, indice) => (
               <li
@@ -198,7 +198,7 @@ export function SelectorFiltro({
                 onPointerMove={() => setActiva(indice)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => elegir(indice)}
-                className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
+                className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm ${
                   indice === activa
                     ? "bg-teal-50 text-teal-800"
                     : "text-slate-600"

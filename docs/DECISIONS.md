@@ -631,3 +631,14 @@ Se reutiliza el formato térmico de ventas (80 mm) para imprimir luego de cobrar
 - Lo que llega tarde reserva su lugar (franjas, botones que dependen de permisos): nada empuja la tabla.
 - Las animaciones de entrada de pantallas que quedan montadas y ocultas corren sólo la primera vez: el navegador las repite al volver a mostrarlas (Inicio).
 - Los diálogos que se abren desde un botón propio escuchan `onClose` y se vuelven a abrir si se recrean estando abiertos.
+
+## Sin titileos al renovar el token ni al volver a una pantalla (05/12/2026, SISTEMA-133)
+
+Traído de la droguería (DRO-36) y adaptado. Se midió antes y después en Edge sin ventana (cambios del DOM, textos "Cargando", esqueletos y pedidos a la API).
+
+- **Causa:** el token se renueva cada 12 minutos, al volver a la pestaña si está por vencer y cuando otra pestaña entra. Cada renovación llegaba a todas las pantallas como un token nuevo y volvían a pedir sus datos (unos 37 pedidos por renovación, 44 con un popup abierto en Clientes).
+- **Decisión:** las pantallas reciben el token con el que empezó la sesión (`tokenDePantallas` en `app.tsx`), que sólo cambia con una sesión nueva. `apiFetch`, la base de medicamentos y el panel de plataforma mandan siempre el último token renovado de esa sesión (`apps/web/src/lib/token-vigente.ts`). Un token de otra sesión no se toca.
+- Al volver a una pantalla se ve enseguida lo de la última vez y se actualiza por detrás: Inicio (último resumen de la sucursal), Clientes, Ofertas (listado sin filtros), Pedidos y Preventa, por sesión y organización. Inicio anima la entrada una sola vez por sesión de la página.
+- **Avisos flotantes que quedaban abiertos:** un aviso que se abre al enfocar sólo se muestra si el foco es de teclado (`:focus-visible`, `lib/foco-visible.ts`); al cerrar un popup el navegador devuelve el foco al botón y el aviso quedaba pegado. También se cierran cuando la ventana pierde el foco.
+- En el catálogo online, lo mismo por página (`apps/catalogo/src/lib/recuerdo.ts`): Catálogo, Ofertas, Productos, Mis pedidos, Mi cuenta, Puntos y Juegos no vuelven a los esqueletos de carga. La clave lleva la farmacia y el usuario.
+- Reportes no se tocó: cambia al volver porque recalcula con el rango elegido.

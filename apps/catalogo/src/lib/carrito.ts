@@ -128,6 +128,38 @@ export function cambiarCantidad(
     .filter((r) => r.quantity > 0);
 }
 
+/**
+ * Deja esa cantidad del producto en el carrito, nunca más de lo disponible si
+ * la farmacia no deja pedir sin stock (SISTEMA-133).
+ */
+export function fijarEnCarrito(
+  carrito: readonly RenglonCarrito[],
+  producto: Omit<RenglonCarrito, "quantity" | "productId"> & {
+    id: string;
+    disponible?: number | null;
+  },
+  pedida: number,
+): RenglonCarrito[] {
+  const cantidad = Math.max(
+    0,
+    Math.min(pedida, producto.disponible ?? Infinity),
+  );
+  if (carrito.some((r) => r.productId === producto.id))
+    return cambiarCantidad(carrito, producto.id, cantidad);
+  return agregarAlCarrito(
+    carrito,
+    {
+      productId: producto.id,
+      name: producto.name,
+      priceMinor: producto.priceMinor,
+      hasImage: producto.hasImage,
+      imageVersion: producto.imageVersion,
+      presentation: producto.presentation,
+    },
+    cantidad,
+  );
+}
+
 export const unidadesEnCarrito = (carrito: readonly RenglonCarrito[]) =>
   carrito.reduce((total, r) => total + r.quantity, 0);
 
@@ -247,4 +279,16 @@ export function avanceAlMinimo(
     faltaMinor: (minimo - total).toString(),
     alcanzado: false,
   };
+}
+
+/**
+ * Espacio que deja la tarjeta del carrito al final de la lista para que no
+ * tape el paginador (SISTEMA-133).
+ */
+export function altoBarraCarrito(unidades: number, conMinimo: boolean) {
+  return !unidades
+    ? "[--barra-carrito:0px]"
+    : conMinimo
+      ? "[--barra-carrito:7.25rem]"
+      : "[--barra-carrito:4.5rem]";
 }

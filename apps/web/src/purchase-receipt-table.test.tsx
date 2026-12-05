@@ -46,7 +46,7 @@ it("muestra cantidades y varios lotes en filas de la recepción", () => {
   expect(html).toContain("Pendiente");
   expect(html).toContain("Cant. ordenada");
   expect(html).toContain("Lote adicional");
-  expect(html).toContain('title="Sin foto"');
+  expect(html).toContain('aria-label="Sin foto"');
   expect(html).toContain("25% recibido");
   expect(html).toContain(
     'aria-label="Cantidad que recibo de Producto histórico, lote 1"',

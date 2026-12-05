@@ -2,7 +2,9 @@ import { useEffect } from "react";
 import { Minus, Plus, Sparkles, X } from "lucide-react";
 
 import { FotoProducto } from "./foto-producto";
+import { conAviso } from "./lib/aviso";
 import { PildoraOferta, PrecioConOferta } from "./oferta-ui";
+import { SemaforoStock } from "./semaforo-stock";
 import type { Cotizacion, ProductoCatalogo } from "./lib/api";
 import { pesos } from "./lib/carrito";
 
@@ -67,14 +69,17 @@ export function DetalleProducto({
       : "Hay stock";
   useEffect(() => {
     const tecla = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCerrar();
+      if (event.key !== "Escape") return;
+      // Esc cierra sólo la ficha, no el carrito lateral de atrás (SISTEMA-133).
+      event.stopPropagation();
+      onCerrar();
     };
-    document.addEventListener("keydown", tecla);
+    document.addEventListener("keydown", tecla, true);
     // Mientras está abierto, la página de atrás no se mueve.
     const antes = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", tecla);
+      document.removeEventListener("keydown", tecla, true);
       document.body.style.overflow = antes;
     };
   }, [onCerrar]);
@@ -84,16 +89,22 @@ export function DetalleProducto({
       role="dialog"
       aria-modal="true"
       aria-label={producto.name}
-      className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-6"
       onClick={onCerrar}
     >
       <div
         onClick={(event) => event.stopPropagation()}
         className="pie-seguro flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-4xl sm:rounded-3xl"
       >
-        <header className="grid shrink-0 grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-teal-100 bg-gradient-to-r from-teal-50 to-white px-4 py-3.5">
-          <span aria-hidden />
-          <h2 className="break-words text-center text-lg font-semibold leading-snug text-slate-900">
+        {/* En el celular (SISTEMA-133): la manija de la hoja y el nombre a la
+            izquierda con todo el ancho; en la compu, centrado. */}
+        <header className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-teal-100 bg-gradient-to-r from-teal-50 to-white px-4 pb-3 pt-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] sm:py-3.5">
+          <span
+            aria-hidden
+            className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-slate-300 sm:hidden"
+          />
+          <span aria-hidden className="hidden sm:block" />
+          <h2 className="break-words text-left text-base font-semibold leading-snug text-slate-900 sm:text-center sm:text-lg">
             {producto.name}
           </h2>
           <button
@@ -113,7 +124,12 @@ export function DetalleProducto({
               name={producto.name}
               hasImage={producto.hasImage}
               version={producto.imageVersion}
-              className="aspect-square max-h-[40dvh] w-full sm:h-full sm:max-h-none"
+              className={`w-full sm:aspect-square sm:h-full sm:max-h-none ${
+                // Sin foto, en el celular el lugar vacío es más bajo (SISTEMA-133).
+                producto.hasImage
+                  ? "aspect-square max-h-[40dvh]"
+                  : "aspect-[2/1] max-h-[24dvh]"
+              }`}
             />
             {producto.ofertas[0] ? (
               <span className="absolute left-3 top-3">
@@ -133,15 +149,23 @@ export function DetalleProducto({
                   grande
                 />
               </div>
-              <span
-                className={`rounded-full px-3 py-1 text-sm font-semibold tabular-nums shadow-sm ${
-                  producto.inStock
-                    ? "bg-white text-slate-700"
-                    : "bg-slate-900/75 text-white"
-                }`}
-              >
-                {stock}
-              </span>
+              {producto.stock ? (
+                // Con el semáforo prendido, el nivel, nunca las
+                // unidades (SISTEMA-133).
+                <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-slate-700 shadow-sm">
+                  <SemaforoStock nivel={producto.stock} conPalabraStock chico />
+                </span>
+              ) : (
+                <span
+                  className={`rounded-full px-3 py-1 text-sm font-semibold tabular-nums shadow-sm ${
+                    producto.inStock
+                      ? "bg-white text-slate-700"
+                      : "bg-slate-900/75 text-white"
+                  }`}
+                >
+                  {stock}
+                </span>
+              )}
             </div>
             {producto.receta ? (
               <p className="-mt-1 rounded-lg bg-sky-50 px-3 py-2 text-sm font-medium text-sky-800">
@@ -203,8 +227,9 @@ export function DetalleProducto({
                 {pesos(enCarrito.discountMinor)}
               </p>
             ) : null}
-            {/* El carrito, siempre al pie de la columna de datos. */}
-            <div className="mt-auto pt-2">
+            {/* El carrito, siempre al pie de la columna de datos. En el
+                celular queda fijo abajo mientras se leen los datos (SISTEMA-133). */}
+            <div className="sticky bottom-0 -mx-5 -mb-5 mt-auto border-t border-slate-100 bg-white/95 px-5 py-3 backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-2 sm:backdrop-blur-none">
               {cantidad ? (
                 <div className="flex h-12 items-center justify-between rounded-xl bg-teal-50 ring-1 ring-teal-200">
                   <button
@@ -223,7 +248,7 @@ export function DetalleProducto({
                   <button
                     type="button"
                     aria-label={`Agregar uno de ${producto.name}`}
-                    title={tope ? "No hay más disponibles" : undefined}
+                    {...conAviso(tope ? "No hay más disponibles" : undefined)}
                     disabled={!pedible || tope}
                     onClick={() => onCantidad(cantidad + 1)}
                     className="flex h-full w-14 items-center justify-center rounded-r-xl bg-teal-700 text-white active:bg-teal-800 disabled:bg-slate-300"

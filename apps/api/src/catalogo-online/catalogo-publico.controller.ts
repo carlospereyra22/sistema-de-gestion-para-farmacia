@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -76,6 +78,8 @@ class FiltroProductosDto {
   productos?: string;
   /** Sólo los que tienen stock (SISTEMA-124). */
   @IsOptional() @IsIn(["1"]) stock?: "1";
+  /** Sólo los favoritos de quien inició sesión (lista de Productos, SISTEMA-133). */
+  @IsOptional() @IsIn(["1"]) favoritos?: "1";
 }
 
 class IngresoDto {
@@ -170,7 +174,38 @@ export class CatalogoPublicoController {
       productos: query.productos?.split(","),
       soloOfertas: query.ofertas === "1",
       soloConStock: query.stock === "1",
+      soloFavoritos: query.favoritos === "1",
     });
+  }
+
+  /** Marca un producto como favorito de quien inició sesión (SISTEMA-133). */
+  @Put("favoritos/:productId")
+  marcarFavorito(
+    @Param("slug") slug: string,
+    @Param("productId", new ParseUUIDPipe()) productId: string,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.favorito(
+      slugDe(slug),
+      this.cookie(request),
+      productId,
+      true,
+    );
+  }
+
+  /** Lo desmarca: borra la fila, no es un registro comercial (SISTEMA-133). */
+  @Delete("favoritos/:productId")
+  quitarFavorito(
+    @Param("slug") slug: string,
+    @Param("productId", new ParseUUIDPipe()) productId: string,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.favorito(
+      slugDe(slug),
+      this.cookie(request),
+      productId,
+      false,
+    );
   }
 
   @Get("categorias")

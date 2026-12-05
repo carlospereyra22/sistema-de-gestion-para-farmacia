@@ -131,3 +131,9 @@ Juegos del catálogo (02/12/2026, SISTEMA-132): la migración `20261202190000_ju
 `20261202230000_pedidos_catalogo_vistos` (02/12/2026, SISTEMA-132, como DRO-12 de la droguería): `CatalogPedidosVistos` (clave organización + usuario, FK a `Organization` y `User`): `seenUntil`, hasta cuándo vio el usuario la lista de pedidos del catálogo; lo que llegó después es el numerito del menú y la marca "Nuevo". Aditiva.
 
 `20261202240000_premio_en_venta` (03/12/2026, SISTEMA-132): `JuegoJugada.saleId` (único, FK a `Sale`) y `JuegoJugada.descuentoMinor`: la venta donde se usó un premio de descuento y cuánto descontó. CHECK: van juntos y el descuento no es negativo. Aditiva.
+
+`20261205120000_catalogo_modulo_productos` (05/12/2026, SISTEMA-133, de DRO-34 de la droguería): `CatalogSettings.productListEnabled` (falso por defecto, interruptor del módulo Productos), `stockLowMax` y `stockMediumMax` (enteros, 10 y 50 por defecto, CHECK bajo ≥ 1 y medio > bajo): cortes del semáforo de stock del catálogo. Tabla `CatalogFavorite` (PK usuario del portal + producto, FKs compuestas con `organizationId` a `CatalogPortalUser` y `Product`, índice por producto): favoritos de cada usuario del portal; desmarcar borra la fila (no es un registro comercial). Aditiva. Ver CATALOGO_ONLINE.md, "En el celular y módulo Productos".
+
+`20261205130000_juegos_modulo` (05/12/2026, SISTEMA-133): `Organization.juegosEnabled` (falso por defecto): módulo Juegos que habilita el panel de plataforma. Queda en verdadero para las organizaciones que ya tenían algún `Juego` o `JuegosConfiguracion`. Aditiva. Ver JUEGOS.md.
+
+`20261205140000_catalogo_semaforo_aparte` (05/12/2026, SISTEMA-133): `CatalogSettings.stockLevelsEnabled` (falso por defecto): el semáforo de stock con su propio interruptor, aparte de la lista de Productos. Queda en verdadero donde la lista ya estaba prendida (ya veían el semáforo). Aditiva.

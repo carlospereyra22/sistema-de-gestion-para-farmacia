@@ -2,6 +2,7 @@ import { BadgePercent } from "lucide-react";
 
 import type { OfertaDelProducto } from "./lib/api";
 import { pesos } from "./lib/carrito";
+import { cortaParaTarjeta } from "./lib/oferta-corta";
 
 /** Píldora de la oferta: corta y con ícono ("-15%", "3x2", "Llevando 2: -5%"). */
 export function PildoraOferta({
@@ -18,7 +19,13 @@ export function PildoraOferta({
       }`}
     >
       <BadgePercent size={chica ? 13 : 15} className="shrink-0" aria-hidden />
-      <span className="min-w-0 break-words">{oferta.corta}</span>
+      {chica ? (
+        <span className="min-w-0 truncate">
+          {cortaParaTarjeta(oferta.corta)}
+        </span>
+      ) : (
+        <span className="min-w-0 break-words">{oferta.corta}</span>
+      )}
     </span>
   );
 }
@@ -56,12 +63,21 @@ export function PrecioConOferta({
       <p className={`${tamano} font-bold tabular-nums text-slate-900`}>
         {pesos(priceMinor)}
       </p>
-      {oferta?.porCantidad ? (
-        <p
-          className={`font-semibold text-oferta-700 ${grande ? "text-sm" : "text-xs"}`}
-        >
+      {oferta?.porCantidad && grande ? (
+        <p className="text-sm font-semibold text-oferta-700">
           Llevando {oferta.porCantidad.cantidad}:{" "}
           {pesos(oferta.porCantidad.precioUnitarioMinor)} c/u
+        </p>
+      ) : oferta?.porCantidad ? (
+        // En la tarjeta, dos líneas fijas: en el celular el "c/u" quedaba
+        // solo en otro renglón (SISTEMA-133).
+        <p className="mt-0.5 text-xs font-semibold leading-snug text-oferta-700">
+          <span className="block text-[11px] font-medium">
+            Llevando {oferta.porCantidad.cantidad}
+          </span>
+          <span className="block tabular-nums">
+            {pesos(oferta.porCantidad.precioUnitarioMinor)} c/u
+          </span>
         </p>
       ) : null}
     </div>

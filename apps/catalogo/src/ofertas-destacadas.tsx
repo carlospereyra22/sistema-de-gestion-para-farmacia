@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, BadgePercent, Check, Plus } from "lucide-react";
 
+import { conAviso } from "./lib/aviso";
 import { FotoProducto } from "./foto-producto";
 import {
   getProductosCatalogo,
@@ -109,7 +110,7 @@ export function OfertasDestacadas({
                 ) : null}
                 <button
                   type="button"
-                  title={producto.name}
+                  {...conAviso(producto.name)}
                   onClick={() => onAmpliar(producto)}
                   className="line-clamp-2 shrink-0 text-left text-[13px] font-medium leading-[18px] text-slate-800 hover:text-teal-800"
                 >

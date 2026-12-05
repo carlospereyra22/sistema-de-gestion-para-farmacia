@@ -50,6 +50,10 @@ import {
 } from "./lib/api";
 import { WorkspaceShell } from "./workspace-shell";
 import { aplicarPaleta, leerPaleta, type Paleta } from "@gestion/tema";
+import {
+  empezarSesionDeToken,
+  registrarTokenRenovado,
+} from "./lib/token-vigente";
 import { fijarPaletaActiva } from "./lib/paleta-activa";
 import { PreventaApp } from "./preventa-app";
 import {
@@ -185,6 +189,8 @@ export function App(): ReactElement {
   const [pedidosUnificados, setPedidosUnificados] = useState(false);
   // Puntos de clientes (SISTEMA-129): módulo aparte.
   const [puntosHabilitados, setPuntosHabilitados] = useState(false);
+  // Juegos del catálogo (SISTEMA-133): módulo aparte.
+  const [juegosHabilitados, setJuegosHabilitados] = useState(false);
   const [modoPreventa, setModoPreventa] = useState<ModoPreventa | null>(
     leerModoPreventa,
   );
@@ -192,7 +198,16 @@ export function App(): ReactElement {
     guardarModoPreventa(modo);
     setModoPreventa(modo);
   };
-  const [accessToken, setAccessToken] = useState<string>();
+  const [accessToken, setTokenVigente] = useState<string>();
+  // El token que ven las pantallas: cambia sólo con una sesión nueva. Al
+  // renovarse, los pedidos mandan el nuevo y nada vuelve a cargar
+  // (SISTEMA-133, de DRO-36 de la droguería).
+  const [tokenDePantallas, setTokenDePantallas] = useState<string>();
+  const setAccessToken = useCallback((token: string | undefined) => {
+    empezarSesionDeToken(token);
+    setTokenVigente(token);
+    setTokenDePantallas(token);
+  }, []);
   const [organizationId, setOrganizationId] = useState<string>();
   const [users, setUsers] = useState<UserListItem[]>([]);
   const [createOptions, setCreateOptions] = useState<UserCreateOptions>();
@@ -334,6 +349,7 @@ export function App(): ReactElement {
     setPreventaHabilitada(Boolean(membership?.organization?.preventaEnabled));
     setPedidosUnificados(Boolean(membership?.organization?.unifiedOrders));
     setPuntosHabilitados(Boolean(membership?.organization?.pointsEnabled));
+    setJuegosHabilitados(Boolean(membership?.organization?.juegosEnabled));
     setAccessToken(token);
     setOrganizationId(profile.organizations[0]?.organizationId);
   };
@@ -549,8 +565,12 @@ export function App(): ReactElement {
       }
       if (!active) return;
       const decision = decidirTrasRenovar(esperado?.id, resultado, motivo);
-      if (decision.accion === "seguir") setAccessToken(decision.token);
-      else if (decision.accion === "pausar") {
+      if (decision.accion === "seguir") {
+        // Renovación dentro de la misma sesión: las pantallas siguen con su
+        // token y `apiFetch` manda el nuevo (SISTEMA-133).
+        registrarTokenRenovado(decision.token);
+        setTokenVigente(decision.token);
+      } else if (decision.accion === "pausar") {
         pausarPedidos();
         setPausa({
           propioEmail: esperado?.email ?? "",
@@ -593,17 +613,17 @@ export function App(): ReactElement {
       window.clearTimeout(retryTimer);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [accessToken]);
+  }, [accessToken, setAccessToken]);
 
   useEffect(() => {
     // Solo lo usa la vista anterior: si no, pide datos de administración a cualquier rol.
     if (!showLegacyWorkspace) return;
-    if (!accessToken || !organizationId || mustChangePassword) return;
+    if (!tokenDePantallas || !organizationId || mustChangePassword) return;
     void Promise.all([
-      getUsers(accessToken, organizationId),
-      getUserCreateOptions(accessToken, organizationId),
-      getRoles(accessToken, organizationId),
-      getBranches(accessToken, organizationId),
+      getUsers(tokenDePantallas, organizationId),
+      getUserCreateOptions(tokenDePantallas, organizationId),
+      getRoles(tokenDePantallas, organizationId),
+      getBranches(tokenDePantallas, organizationId),
     ])
       .then(([listedUsers, options, listedRoles, listedBranches]) => {
         setUsers(listedUsers);
@@ -622,7 +642,12 @@ export function App(): ReactElement {
       .catch(() =>
         setMessage("No se pudo cargar la administracion de usuarios."),
       );
-  }, [accessToken, organizationId, mustChangePassword, showLegacyWorkspace]);
+  }, [
+    tokenDePantallas,
+    organizationId,
+    mustChangePassword,
+    showLegacyWorkspace,
+  ]);
 
   const submitNewUser = async (
     event: FormEvent<HTMLFormElement>,
@@ -819,16 +844,16 @@ export function App(): ReactElement {
     </>
   );
 
-  if (user && accessToken && mustChangePassword)
+  if (user && tokenDePantallas && mustChangePassword)
     return conPausa(
       <ForcedPasswordChange
-        token={accessToken}
+        token={tokenDePantallas}
         email={user}
         onDone={() => setMustChangePassword(false)}
         onLogout={endSession}
       />,
     );
-  if (user && accessToken && isPlatformAdmin && soporte)
+  if (user && tokenDePantallas && isPlatformAdmin && soporte)
     return conPausa(
       <SoporteSesion
         key={soporte.sesion.sessionId}
@@ -837,18 +862,18 @@ export function App(): ReactElement {
         onVolver={volverDeSoporte}
       />,
     );
-  if (user && accessToken && isPlatformAdmin)
+  if (user && tokenDePantallas && isPlatformAdmin)
     return conPausa(
       <Suspense fallback={<SessionStartup failed={false} />}>
         <PlatformShell
-          token={accessToken}
+          token={tokenDePantallas}
           email={user}
           onLogout={endSession}
           onEntrarComo={entrarComo}
         />
       </Suspense>,
     );
-  if (user && accessToken && !organizationId)
+  if (user && tokenDePantallas && !organizationId)
     return conPausa(
       <NoOrganizationScreen email={user} onLogout={endSession} />,
     );
@@ -856,12 +881,12 @@ export function App(): ReactElement {
     return conPausa(
       <ProductImageSession key={user}>
         <SubscriptionGate
-          token={accessToken}
+          token={tokenDePantallas}
           organizationId={organizationId}
           email={user}
           onLogout={endSession}
         >
-          {accessToken &&
+          {tokenDePantallas &&
           organizationId &&
           abrePreventaMovil({
             habilitada: preventaHabilitada,
@@ -869,7 +894,7 @@ export function App(): ReactElement {
             preferencia: modoPreventa,
           }) ? (
             <PreventaApp
-              token={accessToken}
+              token={tokenDePantallas}
               organizationId={organizationId}
               organizationName={organizationName}
               onIrAGestion={() => elegirModoPreventa("gestion")}
@@ -880,7 +905,7 @@ export function App(): ReactElement {
               email={user}
               displayName={accountName}
               organizationName={organizationName}
-              accessToken={accessToken}
+              accessToken={tokenDePantallas}
               organizationId={organizationId}
               permissionCodes={permissionCodes}
               catalogoHabilitado={catalogoHabilitado}
@@ -888,6 +913,7 @@ export function App(): ReactElement {
               pedidosUnificados={pedidosUnificados}
               onPedidosUnificadosChange={setPedidosUnificados}
               puntosHabilitados={puntosHabilitados}
+              juegosHabilitados={juegosHabilitados}
               onAbrirPreventaMovil={() => elegirModoPreventa("movil")}
               volverAPreventaSiempre={abrePreventaMovil({
                 habilitada: preventaHabilitada,

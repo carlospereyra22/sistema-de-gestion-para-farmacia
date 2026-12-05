@@ -36,7 +36,12 @@ describe("Premio de los juegos en una venta", () => {
       prisma.$transaction(
         async (tx) => {
           const org = await tx.organization.create({
-            data: { name: "Premio fixture", catalogEnabled: true },
+            // Juegos es un módulo aparte (SISTEMA-133).
+            data: {
+              name: "Premio fixture",
+              catalogEnabled: true,
+              juegosEnabled: true,
+            },
           });
           const branch = await tx.branch.create({
             data: { organizationId: org.id, name: "Centro", code: "C" },

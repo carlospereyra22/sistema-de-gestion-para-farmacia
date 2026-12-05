@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { focoVisible } from "./lib/foco-visible";
 
 export function NavigationRail({
   children,
@@ -38,7 +39,9 @@ export function NavigationRail({
     const hide = () => setHint(null);
     window.addEventListener("resize", hide);
     window.addEventListener("scroll", hide, true);
+    window.addEventListener("blur", hide);
     return () => {
+      window.removeEventListener("blur", hide);
       window.removeEventListener("resize", hide);
       window.removeEventListener("scroll", hide, true);
     };
@@ -59,7 +62,11 @@ export function NavigationRail({
         )
           setHint(null);
       }}
-      onFocus={(event) => show(event.target)}
+      onFocus={(event) => {
+        // Sólo con foco de teclado: al volver a la ventana el navegador
+        // devuelve el foco al botón y el aviso quedaba abierto (SISTEMA-133).
+        if (focoVisible(event.target)) show(event.target);
+      }}
       onBlur={() => setHint(null)}
       onClick={() => setHint(null)}
       onKeyDown={(event) => {

@@ -32,12 +32,19 @@ export function ColumnaFiltros({
   categorias,
   laboratorios,
   ofertas,
+  enHoja = false,
 }: {
   filtros: Filtros;
   onFiltros: (filtros: Filtros) => void;
   categorias: { id: string; name: string }[];
   laboratorios: { id: string; name: string; productos: number }[];
   ofertas: { id: string; name: string }[];
+  /**
+   * Dentro de la hoja del celular (SISTEMA-133): sin "Quitar filtros" (la hoja
+   * tiene su "Limpiar"), los grupos cerrados con lo elegido a la vista y cada
+   * lista con su alto, porque la hoja entera se desplaza.
+   */
+  enHoja?: boolean;
 }) {
   const arbol = arbolDeCategorias(categorias);
   const elegir = (cambio: Partial<Filtros>) =>
@@ -51,8 +58,11 @@ export function ColumnaFiltros({
   return (
     // Ocupa el alto que le da la página: el último grupo (laboratorios) llena
     // lo que queda y su lista se desplaza adentro de la tarjeta (SISTEMA-124).
-    <nav aria-label="Filtros" className="flex h-full min-h-0 flex-col gap-3">
-      {algunFiltro ? (
+    <nav
+      aria-label="Filtros"
+      className={`flex flex-col gap-3 ${enHoja ? "" : "h-full min-h-0"}`}
+    >
+      {algunFiltro && !enHoja ? (
         <button
           type="button"
           onClick={() => onFiltros({ ...SIN_FILTROS, q: filtros.q })}
@@ -66,7 +76,9 @@ export function ColumnaFiltros({
         <Grupo
           titulo="Ofertas"
           icono={<BadgePercent size={17} aria-hidden />}
-          abiertoAlEmpezar
+          abiertoAlEmpezar={!enHoja}
+          enHoja={enHoja}
+          resumen={nombreDe(ofertas, filtros.oferta) ?? "Todas"}
         >
           <Opcion
             activa={!filtros.oferta}
@@ -97,8 +109,10 @@ export function ColumnaFiltros({
         <Grupo
           titulo="Categorías"
           icono={<LayoutGrid size={17} aria-hidden />}
-          abiertoAlEmpezar
-          llenar
+          abiertoAlEmpezar={!enHoja}
+          llenar={!enHoja}
+          enHoja={enHoja}
+          resumen={nombreDe(categorias, filtros.categoria) ?? "Todas"}
         >
           <ListaCategorias
             categorias={categorias}
@@ -113,8 +127,10 @@ export function ColumnaFiltros({
         <Grupo
           titulo="Laboratorios"
           icono={<FlaskConical size={17} aria-hidden />}
-          abiertoAlEmpezar
-          llenar
+          abiertoAlEmpezar={!enHoja}
+          llenar={!enHoja}
+          enHoja={enHoja}
+          resumen={nombreDe(laboratorios, filtros.laboratorio) ?? "Todos"}
         >
           <ListaLaboratorios
             laboratorios={laboratorios}
@@ -134,11 +150,17 @@ function Grupo({
   icono,
   abiertoAlEmpezar = false,
   llenar = false,
+  enHoja = false,
+  resumen,
   children,
 }: {
   titulo: string;
   icono: ReactNode;
   abiertoAlEmpezar?: boolean;
+  /** En la hoja del celular: la lista abierta tiene alto propio. */
+  enHoja?: boolean;
+  /** Lo elegido, debajo del título (sólo en la hoja). */
+  resumen?: string;
   /** Abierto, ocupa el alto que queda y su contenido se desplaza adentro. */
   llenar?: boolean;
   children: ReactNode;
@@ -160,8 +182,15 @@ function Grupo({
         <span className="flex size-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
           {icono}
         </span>
-        <span className="flex-1 text-sm font-semibold text-slate-800">
-          {titulo}
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-slate-800">
+            {titulo}
+          </span>
+          {enHoja && resumen ? (
+            <span className="block truncate text-xs text-slate-500">
+              {resumen}
+            </span>
+          ) : null}
         </span>
         <ChevronDown
           size={17}
@@ -175,7 +204,9 @@ function Grupo({
             // Sólo se desplaza hacia abajo: lo largo baja de línea.
             ocupa
               ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
-              : ""
+              : enHoja
+                ? "max-h-[45dvh] overflow-y-auto overflow-x-hidden overscroll-contain"
+                : ""
           }`}
         >
           {children}
@@ -481,4 +512,15 @@ function ListaLaboratorios({
       ) : null}
     </>
   );
+}
+
+/** Nombre de lo elegido; con varios, cuántos (sólo para la hoja). */
+function nombreDe(
+  lista: { id: string; name: string }[],
+  valor: string,
+): string | undefined {
+  if (!valor) return undefined;
+  const ids = valor.split(",").filter(Boolean);
+  if (ids.length > 1) return `${ids.length} elegidos`;
+  return lista.find((item) => item.id === ids[0])?.name;
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CalendarClock, Gift } from "lucide-react";
 
 import { getMisPuntos, type MisPuntos } from "./lib/api";
+import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { pesos } from "./lib/carrito";
 import {
   comoSeSuman,
@@ -22,8 +23,19 @@ const fecha = (iso: string) =>
  * Apartado "Puntos" de Mi cuenta (SISTEMA-129): saldo, lo que vale, lo
  * apartado en pedidos, lo próximo a vencer y los últimos movimientos.
  */
-export function PuntosDeLaCuenta({ slug }: { slug: string }) {
-  const [puntos, setPuntos] = useState<MisPuntos>();
+export function PuntosDeLaCuenta({
+  slug,
+  usuario,
+}: {
+  slug: string;
+  /** Quien está adentro: lo recordado es de cada cliente (SISTEMA-133). */
+  usuario?: string;
+}) {
+  // Al volver se ven enseguida los de la última vez (SISTEMA-133).
+  const clave = claveDeRecuerdo(slug, usuario, "puntos");
+  const [puntos, setPuntos] = useState<MisPuntos | undefined>(() =>
+    recordado(clave),
+  );
   const [falla, setFalla] = useState("");
   const [todos, setTodos] = useState(false);
 
@@ -31,6 +43,7 @@ export function PuntosDeLaCuenta({ slug }: { slug: string }) {
     let vigente = true;
     getMisPuntos(slug)
       .then((datos) => {
+        recordar(clave, datos);
         if (vigente) setPuntos(datos);
       })
       .catch((causa: unknown) => {
@@ -40,7 +53,7 @@ export function PuntosDeLaCuenta({ slug }: { slug: string }) {
     return () => {
       vigente = false;
     };
-  }, [slug]);
+  }, [slug, clave]);
 
   if (falla)
     return (

@@ -2,6 +2,7 @@ import { CircleCheck, Circle } from "lucide-react";
 import { useId, useState } from "react";
 import type { CatalogProduct } from "./lib/api";
 import { medicineSources } from "./lib/medicine-search";
+import { focoVisible } from "./lib/foco-visible";
 
 type LinkedProduct = Pick<
   CatalogProduct,
@@ -40,7 +41,10 @@ export function ProductSyncStatus({
       <button
         type="button"
         aria-describedby={open ? tooltipId : undefined}
-        onFocus={() => setOpen(true)}
+        onFocus={(event) => {
+          // Sólo con teclado (SISTEMA-133): ver lib/foco-visible.ts.
+          if (focoVisible(event.currentTarget)) setOpen(true);
+        }}
         onBlur={() => setOpen(false)}
         onClick={() => setOpen(true)}
         onKeyDown={(event) => {

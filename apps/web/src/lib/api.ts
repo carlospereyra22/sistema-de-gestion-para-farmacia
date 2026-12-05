@@ -1,4 +1,5 @@
 import { apiFetch as fetch, SinConexionError } from "./api-fetch";
+import { tokenVigente } from "./token-vigente";
 import { idDeEstaPc } from "./venta-sin-conexion";
 import type { PurchasePack } from "./purchase-pack";
 import type { HealthResponse } from "@gestion/contracts";
@@ -362,6 +363,8 @@ export type CurrentUserProfile = {
       unifiedOrders?: boolean;
       /** Módulo Puntos de clientes (SISTEMA-129), lo habilita la plataforma. */
       pointsEnabled?: boolean;
+      /** Módulo Juegos del catálogo (SISTEMA-133), lo habilita la plataforma. */
+      juegosEnabled?: boolean;
       /** Paleta de colores de la farmacia (SISTEMA-124); null = los de siempre. */
       paleta?: unknown;
     };
@@ -1135,7 +1138,7 @@ export async function actualizarBaseMedicamentos(
   const version = await versionBaseMedicamentos();
   const response = await globalThis.fetch(
     `${apiBaseUrl}/organizations/${organizationId}/catalog/medicine-references/base-local?${new URLSearchParams(version ? { version } : {}).toString()}`,
-    { headers: { Authorization: `Bearer ${token}` } },
+    { headers: { Authorization: `Bearer ${tokenVigente(token)}` } },
   );
   if (!response.ok) return;
   const base = (await response.json()) as {

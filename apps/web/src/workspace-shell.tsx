@@ -602,6 +602,7 @@ export function WorkspaceShell({
   pedidosUnificados = false,
   onPedidosUnificadosChange,
   puntosHabilitados = false,
+  juegosHabilitados = false,
   onAbrirPreventaMovil,
   volverAPreventaSiempre = false,
   onLogout,
@@ -621,6 +622,8 @@ export function WorkspaceShell({
   onPedidosUnificadosChange?: (unificados: boolean) => void;
   /** La farmacia tiene el módulo Puntos de clientes (SISTEMA-129). */
   puntosHabilitados?: boolean;
+  /** La farmacia tiene el módulo Juegos (SISTEMA-133). */
+  juegosHabilitados?: boolean;
   /** Abre la preventa a pantalla completa (versión celular). */
   onAbrirPreventaMovil?: () => void;
   /** Quien trabaja en la preventa ve "Volver a Preventa" en cualquier tamaño. */
@@ -1793,6 +1796,7 @@ export function WorkspaceShell({
               canSeeOrders={permissionCodes.includes("SALE_READ")}
               canManageOrders={permissionCodes.includes("SALE_MANAGE")}
               canConfigure={permissionCodes.includes("ORGANIZATION_MANAGE")}
+              juegosHabilitados={juegosHabilitados}
               onError={setMessage}
             />
           ) : null}
@@ -1823,6 +1827,7 @@ export function WorkspaceShell({
               preventaParaEditar={preventaParaEditar}
               onEditarPreventa={setPreventaParaEditar}
               onAbrirPreventaMovil={onAbrirPreventaMovil}
+              juegosHabilitados={juegosHabilitados}
               onError={setMessage}
             />
           ) : null}
@@ -1922,7 +1927,9 @@ export function WorkspaceShell({
                 branches.find((item) => item.id === branchId)?.name ?? ""
               }
               puntosHabilitados={puntosHabilitados}
-              premiosHabilitados={Boolean(catalogoHabilitado)}
+              premiosHabilitados={Boolean(
+                catalogoHabilitado && juegosHabilitados,
+              )}
             />
           ) : null}
           {ready && (view === "Caja" || visitedCashScope === accountsScope) ? (
@@ -2192,6 +2199,15 @@ export function WorkspaceShell({
   );
 }
 
+/**
+ * Inicio sin titileos (SISTEMA-133, de DRO-36 de la droguería): la entrada
+ * animada corre una sola vez por carga de la página (también si Inicio se
+ * vuelve a armar), y al volver se ve enseguida el último resumen de esa
+ * sucursal mientras se actualiza por detrás.
+ */
+let inicioYaAnimado = false;
+const ultimoResumenDeInicio = new Map<string, ResumenDeInicio>();
+
 function Home({
   active,
   canReadReports,
@@ -2217,17 +2233,26 @@ function Home({
   session?: CashSession;
   onNavigate: (view: View) => void;
 }): ReactElement {
-  const [summary, setSummary] = useState<ResumenDeInicio>();
+  // Sólo quien puede verlo (otro usuario puede entrar en la misma pestaña).
+  const [summary, setSummary] = useState<ResumenDeInicio | undefined>(() =>
+    canReadReports
+      ? ultimoResumenDeInicio.get(`${organizationId}:${branchId}`)
+      : undefined,
+  );
   const [summaryError, setSummaryError] = useState("");
   const { enLinea } = useConectividad();
   // La entrada animada, sólo la primera vez (SISTEMA-127): Inicio queda
   // montado y oculto, y al volver a mostrarse el navegador repite las
   // animaciones; parecía que la pantalla se recargaba.
-  const [entradaHecha, setEntradaHecha] = useState(false);
+  // Si Inicio se vuelve a armar, la entrada no se repite (SISTEMA-133).
+  const [entradaHecha, setEntradaHecha] = useState(() => inicioYaAnimado);
   useEffect(() => {
     if (entradaHecha || !active) return;
     if (canReadReports && !summary && !summaryError) return;
-    const timer = window.setTimeout(() => setEntradaHecha(true), 2500);
+    const timer = window.setTimeout(() => {
+      inicioYaAnimado = true;
+      setEntradaHecha(true);
+    }, 2500);
     return () => window.clearTimeout(timer);
   }, [entradaHecha, active, canReadReports, summary, summaryError]);
   useEffect(() => {
@@ -2237,6 +2262,7 @@ function Home({
     void getResumenDeInicio(token, organizationId, branchId)
       .then((result) => {
         if (current) {
+          ultimoResumenDeInicio.set(`${organizationId}:${branchId}`, result);
           setSummary(result);
           setSummaryError("");
         }
