@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -29,17 +30,39 @@ export type CanalTickets = "POS" | "CATALOG";
 export class JuegosTicketsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Configuración de la farmacia; sin guardar, los tickets están apagados. */
-  async configuracion(db: Db, org: string) {
-    const fila = await db.juegosConfiguracion.findUnique({
-      where: { organizationId: org },
+  /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
+  async habilitado(db: Db, org: string) {
+    const organizacion = await db.organization.findUnique({
+      where: { id: org },
+      select: { juegosEnabled: true },
     });
+    return Boolean(organizacion?.juegosEnabled);
+  }
+
+  /** Rechaza si la plataforma no habilitó Juegos para la farmacia. */
+  async exigirHabilitado(db: Db, org: string) {
+    if (!(await this.habilitado(db, org)))
+      throw new ForbiddenException(
+        "Juegos no está habilitado para esta farmacia.",
+      );
+  }
+
+  /**
+   * Configuración de la farmacia; sin guardar, los tickets están apagados.
+   * Con el módulo deshabilitado (SISTEMA-133) no se suman tickets ni se
+   * muestran juegos, aunque lo guardado diga otra cosa: no se borra nada.
+   */
+  async configuracion(db: Db, org: string) {
+    const [fila, habilitado] = await Promise.all([
+      db.juegosConfiguracion.findUnique({ where: { organizationId: org } }),
+      this.habilitado(db, org),
+    ]);
     return {
-      ticketsActivos: fila?.ticketsActivos ?? false,
+      ticketsActivos: habilitado && (fila?.ticketsActivos ?? false),
       ticketCadaMinor: fila?.ticketCadaMinor ?? null,
       ticketsEnFarmacia: fila?.ticketsEnFarmacia ?? true,
       ticketsEnCatalogo: fila?.ticketsEnCatalogo ?? true,
-      juegosVisibles: fila?.juegosVisibles ?? true,
+      juegosVisibles: habilitado && (fila?.juegosVisibles ?? true),
     };
   }
 
@@ -210,6 +233,7 @@ export class JuegosTicketsService {
       totalMinor: bigint;
     },
   ) {
+    await this.exigirHabilitado(tx, datos.org);
     const codigo = normalizarCodigo(datos.codigo);
     if (!codigo)
       throw new BadRequestException("El código tiene 8 letras y números.");

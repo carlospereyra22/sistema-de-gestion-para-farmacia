@@ -51,6 +51,16 @@ function Avatar({ name }: { name: string }) {
     </span>
   );
 }
+/**
+ * Último listado de clientes y listas por sesión y farmacia (SISTEMA-133): al
+ * volver a Clientes se ve enseguida y se actualiza por detrás, sin
+ * "Cargando clientes…" en cada entrada.
+ */
+const ultimosClientes = new Map<
+  string,
+  { customers: Party[]; priceLists: PriceList[] }
+>();
+
 export function CustomersWorkspace({
   token,
   organizationId,
@@ -64,8 +74,9 @@ export function CustomersWorkspace({
   /** Con el módulo Puntos de clientes (SISTEMA-129): la ficha los muestra. */
   puntos?: { puedeAjustar: boolean };
 }) {
-  const [items, setItems] = useState<Party[]>([]),
-    [lists, setLists] = useState<PriceList[]>([]),
+  const recordado = ultimosClientes.get(`${token}:${organizationId}`);
+  const [items, setItems] = useState<Party[]>(recordado?.customers ?? []),
+    [lists, setLists] = useState<PriceList[]>(recordado?.priceLists ?? []),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
   const [query, setQuery] = useState(""),
@@ -89,6 +100,10 @@ export function CustomersWorkspace({
         getParties(token, organizationId, "customers"),
         getPriceLists(token, organizationId).catch(() => []),
       ]);
+      ultimosClientes.set(`${token}:${organizationId}`, {
+        customers,
+        priceLists,
+      });
       setItems(customers);
       setLists(priceLists);
     } catch (e) {

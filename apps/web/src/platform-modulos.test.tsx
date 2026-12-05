@@ -39,8 +39,8 @@ describe("preventa en el panel de plataforma", () => {
     expect(html).toContain("Preventa");
     expect(html).toContain('aria-label="Preventa"');
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
-    // Catálogo, Preventa y Puntos de clientes (SISTEMA-129).
-    expect(html.match(/role="switch"/g)).toHaveLength(3);
+    // Catálogo, Preventa, Puntos de clientes (SISTEMA-129) y Juegos (SISTEMA-133).
+    expect(html.match(/role="switch"/g)).toHaveLength(4);
   });
 });
 
@@ -59,5 +59,26 @@ describe("puntos de clientes en el panel de plataforma (SISTEMA-129)", () => {
     expect(
       renderToStaticMarkup(<PlatformModulos {...props} pointsEnabled />),
     ).toContain('aria-checked="true"');
+  });
+});
+
+describe("juegos en el panel de plataforma (SISTEMA-133)", () => {
+  it("tiene su propio switch, apagado por defecto", () => {
+    const props = {
+      token: "t",
+      organizationId: "o",
+      catalogEnabled: true,
+      onChanged: () => undefined,
+      onError: () => undefined,
+    };
+    const apagado = renderToStaticMarkup(<PlatformModulos {...props} />);
+    expect(apagado).toContain('aria-label="Juegos"');
+    // Sólo el catálogo está prendido.
+    expect(apagado.match(/aria-checked="true"/g)).toHaveLength(1);
+    expect(
+      renderToStaticMarkup(<PlatformModulos {...props} juegosEnabled />).match(
+        /aria-checked="true"/g,
+      ),
+    ).toHaveLength(2);
   });
 });

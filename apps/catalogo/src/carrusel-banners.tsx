@@ -88,7 +88,7 @@ export function CarruselBanners({
                 tabIndex={activo ? 0 : -1}
                 onClick={() => onAbrir(banner)}
                 className="block size-full cursor-pointer"
-                title={`Ver ${banner.destino.etiqueta}`}
+                aria-label={`${banner.title}: ver ${banner.destino.etiqueta}`}
               >
                 {imagen}
               </button>

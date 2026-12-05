@@ -95,6 +95,16 @@ export type PortadaCatalogo = {
   } | null;
   /** Hay ofertas vigentes: se muestra el apartado Ofertas. */
   hayOfertas: boolean;
+  /**
+   * Módulo Productos (SISTEMA-133): la lista y los favoritos. Apagado, no
+   * aparece nada de eso.
+   */
+  productosHabilitado?: boolean;
+  /**
+   * Semáforo de stock (SISTEMA-133), con su propio interruptor: los productos
+   * traen `stock` con el nivel.
+   */
+  semaforoHabilitado?: boolean;
   /** Hay algún juego activo: aparece el apartado Juegos (SISTEMA-132). */
   hayJuegos?: boolean;
   /**
@@ -142,10 +152,15 @@ export type BannerCatalogo = {
   destino: DestinoBanner | null;
 };
 
+/** Semáforo de stock (SISTEMA-133): el público ve el nivel, no las unidades. */
+export type NivelStock = "SIN" | "BAJO" | "MEDIO" | "ALTO";
+
 export type ProductoCatalogo = {
   id: string;
   name: string;
   brand: string | null;
+  /** Laboratorio del producto (lista de Productos, SISTEMA-133). */
+  laboratorio?: string | null;
   presentation: string | null;
   categoryId: string | null;
   hasImage: boolean;
@@ -153,6 +168,10 @@ export type ProductoCatalogo = {
   imageVersion: string | null;
   priceMinor: string | null;
   inStock: boolean;
+  /** Nivel del semáforo de stock, sólo con su interruptor prendido (SISTEMA-133). */
+  stock?: NivelStock;
+  /** Lo marcó como favorito quien inició sesión (SISTEMA-133). */
+  favorito?: boolean;
   /** Unidades que hay, si no se puede pedir sin stock; null, sin tope (SISTEMA-127). */
   disponible?: number | null;
   /** Venta bajo receta (SISTEMA-127): se pide igual y se presenta al retirar. */
@@ -181,6 +200,14 @@ export type OfertaDelProducto = {
   precioOfertaMinor?: string | null;
   /** Ofertas por cantidad: precio de cada unidad llevando `cantidad`. */
   porCantidad?: { cantidad: number; precioUnitarioMinor: string } | null;
+  /** Escalonadas (SISTEMA-133): cada escalón con su descuento y precio por unidad. */
+  escalones?: {
+    cantidad: number;
+    descuento: string;
+    precioUnitarioMinor: string;
+  }[];
+  /** Hasta cuándo vale (SISTEMA-133); null, sin fecha de fin. */
+  hasta?: string | null;
   /** Frases para el cliente: "Llevando 2 o más: 3% de descuento". */
   detalle: string[];
   /** Sólo las de toda la compra: desde cuánto y qué se lleva. */
@@ -311,6 +338,8 @@ export function getProductosCatalogo(
     soloOfertas?: boolean;
     /** Sólo lo que tiene stock (interruptor "Con stock"). */
     soloConStock?: boolean;
+    /** Sólo los favoritos de quien inició sesión (SISTEMA-133). */
+    soloFavoritos?: boolean;
     /** Sólo de estos laboratorios, separados por coma (SISTEMA-124). */
     laboratorio?: string;
     /** Sólo los productos de estas ofertas (SISTEMA-124). */
@@ -325,6 +354,7 @@ export function getProductosCatalogo(
   if (filtro.oferta) params.set("oferta", filtro.oferta);
   if (filtro.productos) params.set("productos", filtro.productos);
   if (filtro.soloConStock) params.set("stock", "1");
+  if (filtro.soloFavoritos) params.set("favoritos", "1");
   if (filtro.ids?.length) params.set("ids", filtro.ids.slice(0, 100).join(","));
   if (filtro.q?.trim()) params.set("q", filtro.q.trim());
   if (filtro.categoria) params.set("categoria", filtro.categoria);
@@ -341,6 +371,18 @@ export function getProductosCatalogo(
     "No se pudieron ver los productos.",
   );
 }
+
+/** Marca o desmarca un producto como favorito (SISTEMA-133). */
+export const marcarFavorito = (
+  slug: string,
+  productId: string,
+  favorito: boolean,
+) =>
+  pedirPublico<{ productId: string; favorito: boolean }>(
+    publico(slug, `/favoritos/${productId}`),
+    "No se pudo guardar el favorito.",
+    { method: favorito ? "PUT" : "DELETE" },
+  );
 
 export const getCategoriasCatalogo = (slug: string) =>
   pedirPublico<{ id: string; name: string }[]>(

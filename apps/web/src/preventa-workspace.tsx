@@ -56,6 +56,9 @@ const ICONOS: Record<SeccionPreventa, typeof Store> = {
   configuracion: Settings,
 };
 
+/** Último contexto de Preventa por sesión y farmacia (SISTEMA-133). */
+const ultimoContexto = new Map<string, ContextoPreventa>();
+
 /**
  * Preventa (SISTEMA-108). La misma pantalla sirve en la PC (pestañas arriba,
  * dentro de la gestión) y en el celular (menú lateral, a pantalla completa).
@@ -96,11 +99,20 @@ export function PreventaWorkspace({
   onVolverAPedidos?: () => void;
 }) {
   const ocultarPedidos = sinPedidos && !movil;
-  const [contexto, setContexto] = useState<ContextoPreventa | null>(null);
-  const [error, setError] = useState("");
-  const [seccion, setSeccion] = useState<SeccionPreventa | null>(
-    editarAlAbrir ? "nuevo" : null,
+  // Al volver a Preventa se ve enseguida lo de la última vez y se actualiza
+  // por detrás (SISTEMA-133: antes, "Cargando la preventa…" en cada entrada).
+  const claveContexto = `${token}:${organizationId}`;
+  const [contexto, setContexto] = useState<ContextoPreventa | null>(
+    () => ultimoContexto.get(claveContexto) ?? null,
   );
+  const [error, setError] = useState("");
+  const [seccion, setSeccion] = useState<SeccionPreventa | null>(() => {
+    if (editarAlAbrir) return "nuevo";
+    const guardado = ultimoContexto.get(claveContexto);
+    return guardado
+      ? seccionInicial(guardado.permisos, { sinPedidos: ocultarPedidos })
+      : null;
+  });
   const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
   const [editando, setEditando] = useState<PedidoPreventa | null>(
     editarAlAbrir,
@@ -119,6 +131,7 @@ export function PreventaWorkspace({
     preventaApi
       .contexto(token, organizationId)
       .then((datos) => {
+        ultimoContexto.set(`${token}:${organizationId}`, datos);
         setContexto(datos);
         setSeccion(
           (actual) =>

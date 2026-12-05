@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Gift, Puzzle, Route, Store } from "lucide-react";
+import { Dices, Gift, Puzzle, Route, Store } from "lucide-react";
 
 import { updatePlatformModules } from "./lib/platform-api";
 import { PlatformPanel } from "./platform-ui";
 
-type Modulo = "catalogEnabled" | "preventaEnabled" | "pointsEnabled";
+type Modulo =
+  "catalogEnabled" | "preventaEnabled" | "pointsEnabled" | "juegosEnabled";
 
 const MODULOS: {
   clave: Modulo;
@@ -33,11 +34,18 @@ const MODULOS: {
       "Los clientes suman puntos con sus compras y los usan como descuento, en la farmacia y en el catálogo. Al apagarlo los saldos quedan guardados.",
     icono: Gift,
   },
+  {
+    clave: "juegosEnabled",
+    nombre: "Juegos",
+    detalle:
+      "Ruleta, raspadita y cajas en el catálogo online: tickets por compra y premios que se canjean en la farmacia. Al apagarlo no se borra nada.",
+    icono: Dices,
+  },
 ];
 
 /**
  * Módulos que se contratan aparte (catálogo online SISTEMA-107, preventa
- * SISTEMA-108, puntos SISTEMA-129). Apagado no se borra nada: vuelve como
+ * SISTEMA-108, puntos SISTEMA-129, juegos SISTEMA-133). Apagado no se borra nada: vuelve como
  * estaba al prenderlo.
  */
 export function PlatformModulos({
@@ -46,6 +54,7 @@ export function PlatformModulos({
   catalogEnabled,
   preventaEnabled = false,
   pointsEnabled = false,
+  juegosEnabled = false,
   onChanged,
   onError,
 }: {
@@ -54,6 +63,7 @@ export function PlatformModulos({
   catalogEnabled: boolean;
   preventaEnabled?: boolean;
   pointsEnabled?: boolean;
+  juegosEnabled?: boolean;
   onChanged: (message: string) => void;
   onError: (message: string) => void;
 }) {
@@ -62,6 +72,7 @@ export function PlatformModulos({
     catalogEnabled,
     preventaEnabled,
     pointsEnabled,
+    juegosEnabled,
   };
   const cambiar = async (clave: Modulo, nombre: string) => {
     setGuardando(clave);

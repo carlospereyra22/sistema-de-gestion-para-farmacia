@@ -422,3 +422,31 @@ Apartado **Juegos** del catálogo (ruleta, raspadita y cajas) y pestaña **Juego
 Catálogo online de la gestión: tickets por compra, premios con probabilidades y canje de
 códigos en el mostrador. El menú lo muestra si hay algún juego activo (`hayJuegos` en la
 portada). Ver JUEGOS.md.
+
+## En el celular y módulo Productos (SISTEMA-133, 05/12/2026)
+
+Traído de la droguería (DRO-34 y DRO-36) y adaptado a farmacias: **sin PVP ni "Dto. PVP"** y nada mayorista.
+
+**En el celular:**
+
+- Los filtros (categoría, laboratorio, oferta, sólo con stock) se abren en una **hoja desde abajo** con un botón "Filtros" (`hoja-filtros.tsx`); los grupos se despliegan adentro.
+- Franja de **Ofertas** que se desliza de costado, sin barra visible (`.sin-barra`), y la etiqueta de oferta en las tarjetas es corta (`lib/oferta-corta.ts`).
+- La **ficha del producto** se abre como hoja desde abajo, con el botón de agregar fijo al pie; Esc la cierra sin cerrar lo que haya detrás. Se abre también desde las fotos del carrito y de los pedidos (`foto-con-ficha.tsx`).
+- La barra del carrito queda fija abajo (`barra-carrito.tsx`) y la página deja lugar para que no tape nada.
+- Sin `title` del navegador: los textos de ayuda usan los avisos propios (`aviso-flotante.tsx`, `lib/aviso.ts`).
+
+**Módulo Productos (lista):**
+
+- Ruta `<slug>/productos` (`pagina-lista.tsx`). En pantallas anchas (≥ 1280 px) es una tabla: favorito, foto, producto con presentación (y la marca "Receta" si la pide), laboratorio, **Precio**, **Oferta** (etiqueta, precio con la oferta, hasta cuándo vale y los escalones), **Stock** y **Cantidad**. En pantallas angostas, cada producto es un renglón compacto con lo mismo.
+- Filtros: búsqueda, categoría, laboratorio, oferta, **Con oferta**, **Favoritos** y **Con stock** (este último sólo si la farmacia muestra productos sin stock).
+- **Dos interruptores aparte** (pedido del usuario: tener el semáforo sin la lista), en Catálogo online → Configuración, columna izquierda de los interruptores; los dos **apagados por defecto**:
+  - "Lista de Productos" (`productListEnabled`): la pestaña, la lista y los favoritos. Apagado no hay pestaña ni favoritos y la API responde 404 a los favoritos. Los favoritos guardados se conservan.
+  - "Semáforo de stock" (`stockLevelsEnabled`): el nivel de stock en tarjetas, ficha y lista. Prendido, debajo del interruptor se despliega la escala con los cortes. Apagado, la API no manda el nivel: las tarjetas muestran el cartel "Sin stock" de siempre y la lista dice sólo "Con stock" o "Sin stock".
+- **Semáforo de stock:** el cliente ve el **nivel**, no las unidades: Sin stock, Bajo, Medio y Alto. Se calcula con lo que queda sin separar en la sucursal del catálogo y los cortes de la farmacia (`stockLowMax`, `stockMediumMax`; 10 y 50 por defecto; medio mayor que bajo). Regla pura: `catalogo-stock.ts`.
+- **Favoritos:** cada usuario del portal marca productos con el corazón (`CatalogFavorite`) y los filtra. Sólo con sesión y sólo productos que el catálogo muestra.
+- **Buscador** (Catálogo, Ofertas y Productos): nombre, marca, droga, laboratorio, presentación, concentración, forma, categoría y código de barras (desde 6 números). Palabras en cualquier orden, sin importar tildes ni mayúsculas (`catalogo-busqueda.ts`).
+- **Ofertas escalonadas:** la API manda los `escalones` y `hasta`; la etiqueta corta dice "Por cantidad: hasta -25%" en vez de nombrar sólo el primer escalón.
+
+API: `GET catalogo/:slug/productos` suma `laboratorio`, `stock` (`SIN`/`BAJO`/`MEDIO`/`ALTO`, sólo con el semáforo) y `favorito` (sólo con la lista), y acepta `favoritos=1`. `PUT` y `DELETE catalogo/:slug/favoritos/:productId` marcan y desmarcan (idempotentes). La configuración suma `productListEnabled`, `stockLevelsEnabled`, `stockLowMax` y `stockMediumMax`. La portada suma `productosHabilitado` y `semaforoHabilitado`.
+
+No se trajo: PVP y "Dto. PVP", la lista mayorista, el botón Equivalentes de Preventa/Pedidos.

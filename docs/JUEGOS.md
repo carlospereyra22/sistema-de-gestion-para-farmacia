@@ -77,6 +77,16 @@ pantalla.
 
 ## Interruptores
 
+- **Módulo de la plataforma** (SISTEMA-133, 05/12/2026): Juegos se contrata aparte,
+  como el catálogo online, la preventa y los puntos. Lo prende el superadmin en
+  Plataforma → farmacia → Módulos → "Juegos" (`Organization.juegosEnabled`,
+  **apagado por defecto**, auditado como `PLATFORM_JUEGOS_ENABLED`/`DISABLED`).
+  Apagado: no está la pestaña Juegos en Catálogo online ni en Pedidos, ni "Premio" en
+  Ventas; la API responde 403 a la gestión de juegos, al canje y al premio en una
+  venta; el catálogo no muestra el apartado, no deja jugar y "Mis premios" viene
+  vacío; las compras no suman tickets. No se borra nada: al prenderlo vuelve como
+  estaba. La migración lo deja prendido en las farmacias que ya habían armado juegos
+  o su configuración, para no cortarles lo que usaban.
 - **Cada juego**, en su tarjeta de la gestión: activo o apagado, sin abrir el editor
   (`PATCH juegos/:id/activo`, auditado).
 - **Todo el módulo**: "Mostrar los juegos en el catálogo"

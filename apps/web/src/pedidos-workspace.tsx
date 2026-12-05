@@ -105,6 +105,17 @@ const COLOR_ORIGEN: Record<OrigenPedido, string> = {
 };
 
 /**
+ * Último listado por sesión, farmacia y filtro (SISTEMA-133): al volver a
+ * Pedidos se ve enseguida y se actualiza por detrás, sin "Cargando pedidos…".
+ */
+const ultimosPedidos = new Map<string, ListaPedidosUnificados>();
+const claveDePedidos = (
+  token: string,
+  organizationId: string,
+  filtro: Filtro,
+) => `${token}:${organizationId}:${JSON.stringify(filtro)}`;
+
+/**
  * Pedidos del catálogo online y de preventa en una sola pantalla
  * (SISTEMA-119). Cada pedido se resuelve con las acciones de su módulo; la
  * lista sólo los junta. Ver docs/PEDIDOS.md.
@@ -124,7 +135,12 @@ export function PedidosWorkspace({
 }) {
   const [filtro, setFiltro] = useState<Filtro>(filtroInicial);
   const [buscar, setBuscar] = useState("");
-  const [datos, setDatos] = useState<ListaPedidosUnificados | null>(null);
+  const [datos, setDatos] = useState<ListaPedidosUnificados | null>(
+    () =>
+      ultimosPedidos.get(
+        claveDePedidos(token, organizationId, filtroInicial()),
+      ) ?? null,
+  );
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -155,15 +171,18 @@ export function PedidosWorkspace({
     async (silencioso = false) => {
       if (!silencioso) setCargando(true);
       try {
-        setDatos(
-          await getPedidosUnificados(token, organizationId, {
-            grupo: filtro.grupo || undefined,
-            origen: filtro.origen || undefined,
-            desde: filtro.desde || undefined,
-            hasta: filtro.hasta || undefined,
-            vendedor: filtro.vendedor || undefined,
-          }),
+        const lista = await getPedidosUnificados(token, organizationId, {
+          grupo: filtro.grupo || undefined,
+          origen: filtro.origen || undefined,
+          desde: filtro.desde || undefined,
+          hasta: filtro.hasta || undefined,
+          vendedor: filtro.vendedor || undefined,
+        });
+        ultimosPedidos.set(
+          claveDePedidos(token, organizationId, filtro),
+          lista,
         );
+        setDatos(lista);
         setError("");
       } catch (causa) {
         if (!silencioso) setError(mensajeDe(causa));

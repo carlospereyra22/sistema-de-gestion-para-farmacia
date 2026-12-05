@@ -28,6 +28,8 @@ import {
   type OfertaMotor,
 } from "../offers/ofertas-motor";
 import { PrismaService } from "../prisma/prisma.service";
+import { consultaDeBusqueda } from "./catalogo-busqueda";
+import { nivelDeStock } from "./catalogo-stock";
 import { ajustesPreventa } from "../preventa/preventa-comun";
 import { grupoDelCliente, leTocaAlGrupo } from "../parties/grupos-clientes";
 import { AccountsService } from "../accounts/accounts.service";
@@ -106,6 +108,7 @@ type Catalogo = Prisma.CatalogSettingsGetPayload<{
         name: true;
         active: true;
         catalogEnabled: true;
+        juegosEnabled: true;
         paleta: true;
       };
     };
@@ -182,6 +185,7 @@ export class CatalogoPublicoService {
             name: true,
             active: true,
             catalogEnabled: true,
+            juegosEnabled: true,
             paleta: true,
           },
         },
@@ -276,9 +280,15 @@ export class CatalogoPublicoService {
         : null,
       // El apartado Ofertas aparece sólo si hay alguna vigente para mostrar.
       hayOfertas: vigentes.length > 0,
-      // Juegos (SISTEMA-132): el apartado aparece si hay alguno activo.
+      // Módulo Productos (SISTEMA-133): la lista, el semáforo y los favoritos.
+      productosHabilitado: catalogo.productListEnabled,
+      // Semáforo de stock (SISTEMA-133), aparte de la lista.
+      semaforoHabilitado: catalogo.stockLevelsEnabled,
+      // Juegos (SISTEMA-132): el apartado aparece si hay alguno activo y la
+      // plataforma habilitó el módulo (SISTEMA-133).
       hayJuegos:
         puedeVer &&
+        catalogo.organization.juegosEnabled &&
         ((
           await this.prisma.juegosConfiguracion.findUnique({
             where: { organizationId: catalogo.organizationId },
@@ -671,17 +681,34 @@ export class CatalogoPublicoService {
       productos?: string[];
       /** Sólo lo que tiene stock; sin efecto si el catálogo ya los oculta. */
       soloConStock?: boolean;
+      /** Sólo los favoritos de quien inició sesión (lista de Productos, SISTEMA-133). */
+      soloFavoritos?: boolean;
     },
   ) {
     const catalogo = await this.catalogo(slug);
     const sesion = await this.sesion(catalogo, cookie);
     this.exigirAcceso(catalogo, sesion);
+    // Favoritos son del módulo Productos (SISTEMA-133): apagado, la API no
+    // los sirve. El semáforo tiene su propio interruptor.
+    const conModulo = catalogo.productListEnabled;
+    const conSemaforo = catalogo.stockLevelsEnabled;
+    if (filtro.soloFavoritos && !conModulo)
+      throw new NotFoundException("La lista de Productos no está habilitada.");
+    if (filtro.soloFavoritos && !sesion)
+      throw new UnauthorizedException("Ingresá para ver tus favoritos.");
     const listas = await this.listas(catalogo, sesion);
     const idsListas = [listas.elegida, listas.respaldo, listas.general].filter(
       (id): id is string => Boolean(id),
     );
     const stock = await this.conStock(catalogo);
-    const q = filtro.q?.trim();
+    // Por nombre, droga, laboratorio, presentación y código de barras, sin
+    // importar tildes ni el orden de las palabras (SISTEMA-133, de DRO-34).
+    const busqueda = filtro.q?.trim()
+      ? consultaDeBusqueda(catalogo.organizationId, filtro.q)
+      : null;
+    const encontrados = busqueda
+      ? await this.prisma.$queryRaw<{ id: string }[]>(busqueda)
+      : null;
     const verPrecios = catalogo.showPricesPublic || Boolean(sesion);
     // Ofertas del catálogo (SISTEMA-107): sólo si se ven los precios.
     const ofertas = verPrecios ? await this.ofertas(this.prisma, catalogo) : [];
@@ -701,14 +728,16 @@ export class CatalogoPublicoService {
       ...(filtro.laboratorio?.length
         ? { laboratoryId: { in: filtro.laboratorio } }
         : {}),
-      ...(q
+      ...(filtro.soloFavoritos && sesion
         ? {
-            OR: [
-              { name: { contains: q, mode: "insensitive" } },
-              { brand: { contains: q, mode: "insensitive" } },
-              { laboratory: { name: { contains: q, mode: "insensitive" } } },
-            ],
+            catalogFavorites: {
+              some: { portalUserId: sesion.portalUserId },
+            },
           }
+        : {}),
+      // En AND: "id" ya lo usan el stock y el carrito.
+      ...(encontrados
+        ? { AND: [{ id: { in: encontrados.map((p) => p.id) } }] }
         : {}),
     };
     // Apartado Ofertas: sólo los productos que tienen alguna vigente. Con
@@ -771,13 +800,35 @@ export class CatalogoPublicoService {
       }),
     ]);
     // Sin pedir sin stock (SISTEMA-127): cuántas unidades hay de cada uno,
-    // para no dejar sumar más al carrito. Con pedir sin stock, null.
-    const unidades = (await this.sePuedePedirSinStock(catalogo))
-      ? null
-      : await this.unidadesEnStock(
-          catalogo,
-          productos.map((p) => p.id),
-        );
+    // para no dejar sumar más al carrito. Con pedir sin stock, null. El
+    // semáforo (SISTEMA-133) también las necesita, pero sólo manda el nivel.
+    const sinTope = await this.sePuedePedirSinStock(catalogo);
+    const unidades =
+      sinTope && !conSemaforo
+        ? null
+        : await this.unidadesEnStock(
+            catalogo,
+            productos.map((p) => p.id),
+          );
+    const cortes = {
+      bajoHasta: catalogo.stockLowMax,
+      medioHasta: catalogo.stockMediumMax,
+    };
+    // Cuáles de la página marcó como favoritos quien inició sesión (SISTEMA-133).
+    const favoritos =
+      sesion && conModulo
+        ? new Set(
+            (
+              await this.prisma.catalogFavorite.findMany({
+                where: {
+                  portalUserId: sesion.portalUserId,
+                  productId: { in: productos.map((p) => p.id) },
+                },
+                select: { productId: true },
+              })
+            ).map((f) => f.productId),
+          )
+        : new Set<string>();
     return {
       total,
       pagina,
@@ -791,6 +842,8 @@ export class CatalogoPublicoService {
           id: producto.id,
           name: producto.name,
           brand: producto.brand ?? producto.laboratory?.name ?? null,
+          // Laboratorio (lista de Productos, SISTEMA-133).
+          laboratorio: producto.laboratory?.name ?? null,
           presentation: producto.presentation,
           categoryId: producto.categoryId,
           hasImage: Boolean(producto.image),
@@ -800,7 +853,15 @@ export class CatalogoPublicoService {
             : null,
           priceMinor: verPrecios && precio !== null ? precio.toString() : null,
           inStock: stock.has(producto.id),
-          disponible: unidades ? (unidades.get(producto.id) ?? 0) : null,
+          // Semáforo (SISTEMA-133), con su interruptor: el nivel, nunca las
+          // unidades.
+          ...(conSemaforo
+            ? { stock: nivelDeStock(unidades?.get(producto.id) ?? 0, cortes) }
+            : {}),
+          // Favorito, sólo con el módulo Productos (SISTEMA-133).
+          ...(conModulo ? { favorito: favoritos.has(producto.id) } : {}),
+          disponible:
+            unidades && !sinTope ? (unidades.get(producto.id) ?? 0) : null,
           // Venta bajo receta (SISTEMA-127): se ve y se pide; la receta se
           // presenta al retirar o recibir.
           receta: producto.prescriptionRequired,
@@ -829,6 +890,49 @@ export class CatalogoPublicoService {
         };
       }),
     };
+  }
+
+  /**
+   * Marca o desmarca un producto como favorito de quien inició sesión
+   * (SISTEMA-133). Sólo productos que el catálogo muestra; repetir la misma
+   * marca no cambia nada. Desmarcar borra la fila: no es un registro
+   * comercial. Con el módulo Productos apagado, no se puede.
+   */
+  async favorito(
+    slug: string,
+    cookie: unknown,
+    productId: string,
+    favorito: boolean,
+  ) {
+    const catalogo = await this.catalogo(slug);
+    if (!catalogo.productListEnabled)
+      throw new NotFoundException("La lista de Productos no está habilitada.");
+    const sesion = await this.sesion(catalogo, cookie);
+    if (!sesion)
+      throw new UnauthorizedException("Ingresá para guardar tus favoritos.");
+    if (favorito) {
+      const producto = await this.prisma.product.findFirst({
+        where: { id: productId, ...this.filtroBase(catalogo) },
+        select: { id: true },
+      });
+      if (!producto)
+        throw new NotFoundException("Ese producto ya no está en el catálogo.");
+      await this.prisma.catalogFavorite.createMany({
+        data: [
+          {
+            organizationId: catalogo.organizationId,
+            portalUserId: sesion.portalUserId,
+            productId,
+          },
+        ],
+        skipDuplicates: true,
+      });
+    } else {
+      await this.prisma.catalogFavorite.deleteMany({
+        where: { portalUserId: sesion.portalUserId, productId },
+      });
+    }
+    return { productId, favorito };
   }
 
   /** Categorías que tienen al menos un producto visible. */

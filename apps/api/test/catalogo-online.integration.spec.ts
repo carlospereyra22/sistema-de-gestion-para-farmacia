@@ -1357,4 +1357,171 @@ describe("catálogo online", () => {
       }),
     ).rejects.toThrow("mínimo");
   });
+  it("módulo Productos: apagado no sirve semáforo ni favoritos; prendido, el nivel y los favoritos de cada uno (SISTEMA-133)", async () => {
+    const f = await farmacia(`lista-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    // Arranca apagado: ni semáforo ni favoritos, y la API no los sirve.
+    expect(config.productListEnabled).toBe(false);
+    expect(config.stockLevelsEnabled).toBe(false);
+    expect(
+      (await publico.portada(config.slug, f.cookie)).productosHabilitado,
+    ).toBe(false);
+    const apagado = await publico.productos(config.slug, f.cookie, {});
+    expect(
+      apagado.items.every((p) => !("stock" in p) && !("favorito" in p)),
+    ).toBe(true);
+    await expect(
+      publico.productos(config.slug, f.cookie, { soloFavoritos: true }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      publico.favorito(config.slug, f.cookie, f.conStock.id, true),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    // Los cortes se validan: el bajo desde 1 y el medio mayor que el bajo.
+    await expect(
+      gestion.guardarConfiguracion(f.user.id, f.org.id, {
+        ...config,
+        productListEnabled: true,
+        stockLowMax: 10,
+        stockMediumMax: 10,
+      }),
+    ).rejects.toThrow("mayor que el de stock bajo");
+    const prendido = await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      productListEnabled: true,
+      stockLowMax: 3,
+      stockMediumMax: 8,
+    });
+    expect(prendido).toMatchObject({
+      productListEnabled: true,
+      stockLowMax: 3,
+      stockMediumMax: 8,
+    });
+    expect(
+      (await publico.portada(config.slug, f.cookie)).productosHabilitado,
+    ).toBe(true);
+
+    // La lista sola no trae el semáforo: tiene su propio interruptor.
+    const sinSemaforo = await publico.productos(config.slug, f.cookie, {});
+    expect(
+      sinSemaforo.items.map((p) => [p.name, "stock" in p, p.favorito]),
+    ).toEqual([
+      ["Agua", false, false],
+      ["Antibiótico", false, false],
+    ]);
+    await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      productListEnabled: true,
+      stockLevelsEnabled: true,
+      stockLowMax: 3,
+      stockMediumMax: 8,
+    });
+    expect(
+      (await publico.portada(config.slug, f.cookie)).semaforoHabilitado,
+    ).toBe(true);
+    // El nivel, nunca las unidades: Agua tiene 5 (Medio) y el antibiótico 9 (Alto).
+    const lista = await publico.productos(config.slug, f.cookie, {});
+    expect(lista.items.map((p) => [p.name, p.stock, p.favorito])).toEqual([
+      ["Agua", "MEDIO", false],
+      ["Antibiótico", "ALTO", false],
+    ]);
+
+    // Favoritos: sólo con sesión, sólo lo que el catálogo muestra, y repetir
+    // la marca no duplica.
+    await expect(
+      publico.favorito(config.slug, undefined, f.conStock.id, true),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(
+      publico.favorito(config.slug, f.cookie, f.sinStock.id, true),
+    ).resolves.toEqual({ productId: f.sinStock.id, favorito: true });
+    await publico.favorito(config.slug, f.cookie, f.conStock.id, true);
+    await publico.favorito(config.slug, f.cookie, f.conStock.id, true);
+    expect(
+      await db.catalogFavorite.count({
+        where: { organizationId: f.org.id, productId: f.conStock.id },
+      }),
+    ).toBe(1);
+    const otra = await farmacia(`otra-${randomUUID().slice(0, 8)}`);
+    const otroProducto = await db.product.findFirstOrThrow({
+      where: { organizationId: otra.org.id, name: "Agua" },
+    });
+    await expect(
+      publico.favorito(config.slug, f.cookie, otroProducto.id, true),
+    ).rejects.toThrow("ya no está en el catálogo");
+    await expect(
+      publico.productos(config.slug, undefined, { soloFavoritos: true }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    // Jabón no tiene stock y el catálogo no muestra lo que no tiene.
+    const favoritos = await publico.productos(config.slug, f.cookie, {
+      soloFavoritos: true,
+    });
+    expect(favoritos.items.map((p) => [p.name, p.favorito])).toEqual([
+      ["Agua", true],
+    ]);
+    // Desmarcar borra la fila.
+    await publico.favorito(config.slug, f.cookie, f.conStock.id, false);
+    expect(
+      (await publico.productos(config.slug, f.cookie, { soloFavoritos: true }))
+        .items,
+    ).toEqual([]);
+
+    // Apagarlo de nuevo corta la lista y los favoritos, pero no borra nada.
+    await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      productListEnabled: false,
+    });
+    await expect(
+      publico.favorito(config.slug, f.cookie, f.conStock.id, true),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(
+      await db.catalogFavorite.count({ where: { organizationId: f.org.id } }),
+    ).toBe(1);
+
+    // El semáforo sin la lista: las tarjetas traen el nivel, sin favoritos.
+    await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...config,
+      productListEnabled: false,
+      stockLevelsEnabled: true,
+      stockLowMax: 3,
+      stockMediumMax: 8,
+    });
+    const soloSemaforo = await publico.productos(config.slug, f.cookie, {});
+    expect(
+      soloSemaforo.items.map((p) => [p.name, p.stock, "favorito" in p]),
+    ).toEqual([
+      ["Agua", "MEDIO", false],
+      ["Antibiótico", "ALTO", false],
+    ]);
+  });
+
+  it("busca por droga, laboratorio y código, sin tildes ni orden (SISTEMA-133)", async () => {
+    const f = await farmacia(`busca-${randomUUID().slice(0, 8)}`);
+    const slug = (await gestion.configuracion(f.user.id, f.org.id)).slug;
+    const laboratorio = await db.laboratory.create({
+      data: { organizationId: f.org.id, name: "Bagó" },
+    });
+    await db.product.update({
+      where: { id: f.receta.id },
+      data: {
+        activeIngredient: "Amoxicilina",
+        presentation: "500 mg x 16",
+        laboratoryId: laboratorio.id,
+      },
+    });
+    await db.productBarcode.create({
+      data: {
+        organizationId: f.org.id,
+        productId: f.conStock.id,
+        code: "7791234567890",
+        primary: true,
+      },
+    });
+    const nombres = async (q: string) =>
+      (await publico.productos(slug, f.cookie, { q })).items.map((p) => p.name);
+    expect(await nombres("antibiotico")).toEqual(["Antibiótico"]);
+    expect(await nombres("AMOXICILINA bago")).toEqual(["Antibiótico"]);
+    expect(await nombres("x16 500mg")).toEqual(["Antibiótico"]);
+    expect(await nombres("779 1234567890")).toEqual(["Agua"]);
+    expect(await nombres("ibuprofeno")).toEqual([]);
+  });
 });

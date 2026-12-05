@@ -29,6 +29,7 @@ import {
   type AccionPedido,
   type EstadoPedido,
 } from "./catalogo-reglas";
+import { CORTES_STOCK_INICIALES, cortesDeStock } from "./catalogo-stock";
 import { serializarPedido } from "./catalogo-publico.service";
 import {
   avisosDelCatalogo,
@@ -67,6 +68,16 @@ export type ConfiguracionCatalogo = {
   showPrescription?: boolean;
   /** Los bajo receta se pueden enviar (SISTEMA-127). Sin el campo, no cambia. */
   prescriptionDelivery?: boolean;
+  /** Módulo Productos (SISTEMA-133). Sin el campo, no cambia. */
+  productListEnabled?: boolean;
+  /** Semáforo de stock, aparte de la lista (SISTEMA-133). Sin el campo, no cambia. */
+  stockLevelsEnabled?: boolean;
+  /**
+   * Semáforo de stock (SISTEMA-133): hasta cuántas unidades es "Bajo" y hasta
+   * cuántas "Medio". Sin el campo, no cambia.
+   */
+  stockLowMax?: number;
+  stockMediumMax?: number;
 };
 
 export type UsuarioPortalNuevo = {
@@ -215,6 +226,10 @@ export class CatalogoOnlineService {
       allowOutOfStock,
       showPrescription: false,
       prescriptionDelivery: false,
+      productListEnabled: false,
+      stockLevelsEnabled: false,
+      stockLowMax: CORTES_STOCK_INICIALES.bajoHasta,
+      stockMediumMax: CORTES_STOCK_INICIALES.medioHasta,
       updatedAt: null,
     };
   }
@@ -267,6 +282,12 @@ export class CatalogoOnlineService {
       if (!lista)
         throw new BadRequestException("Elegí una lista de precios activa.");
     }
+    // Cortes del semáforo (SISTEMA-133): si llega uno solo, se valida con el
+    // otro que ya estaba guardado.
+    const cortes =
+      datos.stockLowMax !== undefined || datos.stockMediumMax !== undefined
+        ? await this.cortesNuevos(organizationId, datos)
+        : {};
     const valores = {
       slug,
       branchId: datos.branchId,
@@ -299,6 +320,13 @@ export class CatalogoOnlineService {
       ...(datos.prescriptionDelivery !== undefined
         ? { prescriptionDelivery: datos.prescriptionDelivery }
         : {}),
+      ...(datos.productListEnabled !== undefined
+        ? { productListEnabled: datos.productListEnabled }
+        : {}),
+      ...(datos.stockLevelsEnabled !== undefined
+        ? { stockLevelsEnabled: datos.stockLevelsEnabled }
+        : {}),
+      ...cortes,
     };
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -951,6 +979,24 @@ export class CatalogoOnlineService {
     }
   }
 
+  private async cortesNuevos(
+    organizationId: string,
+    datos: Pick<ConfiguracionCatalogo, "stockLowMax" | "stockMediumMax">,
+  ) {
+    const guardados = await this.prisma.catalogSettings.findUnique({
+      where: { organizationId },
+      select: { stockLowMax: true, stockMediumMax: true },
+    });
+    return cortesDeStock(
+      datos.stockLowMax ??
+        guardados?.stockLowMax ??
+        CORTES_STOCK_INICIALES.bajoHasta,
+      datos.stockMediumMax ??
+        guardados?.stockMediumMax ??
+        CORTES_STOCK_INICIALES.medioHasta,
+    );
+  }
+
   private serializarConfiguracion(
     valor: Prisma.CatalogSettingsGetPayload<object>,
   ) {
@@ -972,6 +1018,10 @@ export class CatalogoOnlineService {
       minimumOrderScope: valor.minimumOrderScope,
       showPrescription: valor.showPrescription,
       prescriptionDelivery: valor.prescriptionDelivery,
+      productListEnabled: valor.productListEnabled,
+      stockLevelsEnabled: valor.stockLevelsEnabled,
+      stockLowMax: valor.stockLowMax,
+      stockMediumMax: valor.stockMediumMax,
       updatedAt: valor.updatedAt.toISOString(),
     };
   }

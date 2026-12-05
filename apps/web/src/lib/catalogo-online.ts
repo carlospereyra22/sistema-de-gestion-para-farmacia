@@ -100,6 +100,8 @@ export type PestanaCatalogo =
 export function pestanasVisibles(
   canSeeOrders: boolean,
   canConfigure: boolean,
+  /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
+  juegosHabilitados = false,
 ): { id: PestanaCatalogo; label: string }[] {
   return [
     ...(canSeeOrders ? [{ id: "pedidos" as const, label: "Pedidos" }] : []),
@@ -111,7 +113,7 @@ export function pestanasVisibles(
         ]
       : []),
     // Juegos (SISTEMA-132): quien ve pedidos también canjea premios.
-    ...(canConfigure || canSeeOrders
+    ...(juegosHabilitados && (canConfigure || canSeeOrders)
       ? [{ id: "juegos" as const, label: "Juegos" }]
       : []),
     ...(canConfigure

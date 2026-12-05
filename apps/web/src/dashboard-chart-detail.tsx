@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { focoVisible } from "./lib/foco-visible";
 
 export function DashboardChartDetail({
   title,
@@ -33,7 +34,10 @@ export function DashboardChartDetail({
         aria-label={title}
         aria-expanded={open}
         aria-controls={id}
-        onFocus={() => setOpen(true)}
+        onFocus={(event) => {
+          // Sólo con teclado (SISTEMA-133): ver lib/foco-visible.ts.
+          if (focoVisible(event.currentTarget)) setOpen(true);
+        }}
         onClick={() => setOpen(true)}
         className="block rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-4"
       >

@@ -139,9 +139,25 @@ describe("catálogo online: ofertas", () => {
     expect(mensajeSugerencia(base, original, 3)).toBe(original.mensaje);
   });
 
+  it("manda todos los escalones con su precio, de menor a mayor (SISTEMA-133)", () => {
+    const [oferta] = ofertasDelProducto(
+      [escalones],
+      omeprazol,
+      contexto,
+      10_000n,
+    );
+    expect(oferta?.escalones).toEqual([
+      { cantidad: 2, descuento: "-3%", precioUnitarioMinor: "9700" },
+      { cantidad: 4, descuento: "-5%", precioUnitarioMinor: "9500" },
+    ]);
+  });
+
   it("la etiqueta corta se entiende sola", () => {
     expect(etiquetaCorta(base)).toBe("-10%");
-    expect(etiquetaCorta(escalones)).toBe("Llevando 2: -3%");
+    expect(etiquetaCorta(escalones)).toBe("Por cantidad: hasta -5%");
+    expect(
+      etiquetaCorta({ ...escalones, tiers: escalones.tiers.slice(0, 1) }),
+    ).toBe("Llevando 4: -5%");
     expect(
       etiquetaCorta({
         ...base,
@@ -160,6 +176,10 @@ describe("catálogo online: ofertas", () => {
     // Escalón: llevando 2, cada una con 3 % menos.
     expect(preciosConOferta(escalones, omeprazol, 100_000n, contexto)).toEqual({
       porCantidad: { cantidad: 2, precioUnitarioMinor: "97000" },
+      escalones: [
+        { cantidad: 2, descuento: "-3%", precioUnitarioMinor: "97000" },
+        { cantidad: 4, descuento: "-5%", precioUnitarioMinor: "95000" },
+      ],
     });
   });
 });

@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { CircleHelp } from "lucide-react";
 
 import { ContenidoAviso } from "./contenido-aviso";
+import { focoVisible } from "./lib/foco-visible";
 
 /** Ancho máximo del aviso y margen contra el borde de la pantalla. */
 const ANCHO = 288;
@@ -84,7 +85,10 @@ export function Ayuda({
         aria-describedby={ancla ? id : undefined}
         onMouseEnter={abrir}
         onMouseLeave={cerrar}
-        onFocus={abrir}
+        onFocus={(event) => {
+          // Sólo con teclado (SISTEMA-133): ver lib/foco-visible.ts.
+          if (focoVisible(event.currentTarget)) abrir();
+        }}
         onBlur={cerrar}
         onKeyDown={(event) => {
           if (event.key === "Escape") cerrar();

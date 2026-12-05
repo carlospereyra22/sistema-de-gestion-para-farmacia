@@ -21,11 +21,14 @@ import {
   IsBoolean,
   IsEmail,
   IsIn,
+  IsInt,
   IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from "class-validator";
 
@@ -73,6 +76,13 @@ class ConfiguracionDto {
   // Receta en el catálogo (SISTEMA-127): publicarlos y si se envían.
   @IsOptional() @IsBoolean() showPrescription?: boolean;
   @IsOptional() @IsBoolean() prescriptionDelivery?: boolean;
+  // Módulo Productos (SISTEMA-133): lista y favoritos.
+  @IsOptional() @IsBoolean() productListEnabled?: boolean;
+  // Semáforo de stock (SISTEMA-133): interruptor propio.
+  @IsOptional() @IsBoolean() stockLevelsEnabled?: boolean;
+  // Semáforo de stock (SISTEMA-133): hasta cuántas unidades es Bajo y Medio.
+  @IsOptional() @IsInt() @Min(1) @Max(1_000_000) stockLowMax?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(1_000_000) stockMediumMax?: number;
   // Franjas de aviso (SISTEMA-124): sin el campo, no cambian.
   @IsOptional()
   @IsArray()

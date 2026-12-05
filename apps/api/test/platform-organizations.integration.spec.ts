@@ -364,6 +364,8 @@ describe("farmacias desde el panel por HTTP (esquema aislado)", () => {
         "catalogEnabled",
         "createdAt",
         "id",
+        // Juegos del catálogo (SISTEMA-133).
+        "juegosEnabled",
         "name",
         // Colores de la farmacia (SISTEMA-124): los elige el superadmin.
         "paleta",

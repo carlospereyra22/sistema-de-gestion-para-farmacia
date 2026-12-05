@@ -19,29 +19,34 @@ export function EncabezadoOfertas({
   onElegir: (id: string) => void;
 }) {
   return (
-    <section className="overflow-hidden rounded-3xl border border-oferta-200 bg-white shadow-sm">
-      <div className="relative overflow-hidden bg-gradient-to-r from-oferta-600 via-oferta-500 to-oferta-fin px-6 py-6 text-white sm:px-8 sm:py-7">
+    // En el celular (SISTEMA-133, pedido del usuario): sólo la franja de color;
+    // el tipo de oferta se elige en la hoja de filtros, junto al buscador.
+    <section className="flex flex-col sm:overflow-hidden sm:rounded-3xl sm:border sm:border-oferta-200 sm:bg-white sm:shadow-sm">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-oferta-600 via-oferta-500 to-oferta-fin px-4 py-3 text-white sm:rounded-none sm:px-8 sm:py-7">
         <span className="absolute -right-10 -top-16 size-56 rounded-full bg-white/10" />
         <span className="absolute -bottom-20 right-40 size-40 rounded-full bg-white/10" />
-        <div className="relative flex items-center gap-4">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/30">
-            <BadgePercent size={30} aria-hidden />
+        <div className="relative flex items-center gap-3 sm:gap-4">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/30 sm:size-14">
+            <BadgePercent size={26} aria-hidden />
           </span>
           <div className="min-w-0">
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <h1 className="text-xl font-extrabold tracking-tight sm:text-3xl">
               Ofertas
             </h1>
-            <p className="text-sm text-white/85">
+            <p className="text-xs text-white/85 sm:text-sm">
               Los productos con descuento de {nombre}.
-              {ofertas.length > 1
-                ? ` Elegí una oferta para ver sólo sus productos.`
-                : ""}
+              {ofertas.length > 1 ? (
+                <span className="hidden sm:inline">
+                  {" "}
+                  Elegí una oferta para ver sólo sus productos.
+                </span>
+              ) : null}
             </p>
           </div>
         </div>
       </div>
       {ofertas.length > 1 ? (
-        <div className="grid gap-2 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-4">
+        <div className="hidden gap-2 p-4 sm:grid sm:grid-cols-2 xl:grid-cols-4">
           <TarjetaOferta
             titulo="Todas las ofertas"
             activa={!elegida}

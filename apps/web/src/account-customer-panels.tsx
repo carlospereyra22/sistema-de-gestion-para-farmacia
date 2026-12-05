@@ -28,6 +28,7 @@ import {
   customerIdentityDetail,
   matchingCustomerNames,
 } from "./lib/customer-identity";
+import { focoVisible } from "./lib/foco-visible";
 
 const money = (value: number | string) =>
   (Number(value) / 100).toLocaleString("es-AR", {
@@ -480,7 +481,10 @@ export function AccountCustomerProfile({
                 aria-describedby={`${tooltipId}-${index}`}
                 onMouseEnter={() => setActiveHint(label)}
                 onMouseLeave={() => setActiveHint(null)}
-                onFocus={() => setActiveHint(label)}
+                onFocus={(event) => {
+                  // Sólo con teclado (SISTEMA-133): ver lib/foco-visible.ts.
+                  if (focoVisible(event.currentTarget)) setActiveHint(label);
+                }}
                 onBlur={() => setActiveHint(null)}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") setActiveHint(null);

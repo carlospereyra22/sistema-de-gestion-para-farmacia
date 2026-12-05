@@ -105,6 +105,7 @@ export class PlatformOrganizationsService {
         catalogEnabled: true,
         preventaEnabled: true,
         pointsEnabled: true,
+        juegosEnabled: true,
         subscription: { include: subscriptionInclude },
         // Para el selector de Soporte: farmacia o sucursal (SISTEMA-89).
         branches: {
@@ -140,6 +141,7 @@ export class PlatformOrganizationsService {
         catalogEnabled: true,
         preventaEnabled: true,
         pointsEnabled: true,
+        juegosEnabled: true,
         paleta: true,
         subscription: { include: subscriptionInclude },
         branches: {
@@ -483,6 +485,7 @@ export class PlatformOrganizationsService {
       catalogEnabled?: boolean;
       preventaEnabled?: boolean;
       pointsEnabled?: boolean;
+      juegosEnabled?: boolean;
     },
   ) {
     return this.prisma.$transaction(async (tx) => {
@@ -493,6 +496,7 @@ export class PlatformOrganizationsService {
           catalogEnabled: true,
           preventaEnabled: true,
           pointsEnabled: true,
+          juegosEnabled: true,
         },
       });
       if (!before) throw new NotFoundException("Farmacia no encontrada.");
@@ -508,11 +512,15 @@ export class PlatformOrganizationsService {
           ...(input.pointsEnabled !== undefined
             ? { pointsEnabled: input.pointsEnabled }
             : {}),
+          ...(input.juegosEnabled !== undefined
+            ? { juegosEnabled: input.juegosEnabled }
+            : {}),
         },
         select: {
           catalogEnabled: true,
           preventaEnabled: true,
           pointsEnabled: true,
+          juegosEnabled: true,
         },
       });
       // Puntos (SISTEMA-129): apagado no se borra nada; los saldos quedan.
@@ -527,6 +535,20 @@ export class PlatformOrganizationsService {
           organizationId,
           before: { pointsEnabled: before.pointsEnabled },
           after: { pointsEnabled: after.pointsEnabled },
+        });
+      // Juegos (SISTEMA-133): apagado no se borra nada; juegos, tickets y
+      // premios quedan guardados.
+      if (before.juegosEnabled !== after.juegosEnabled)
+        await recordPlatformAudit(tx, {
+          actorId,
+          action: after.juegosEnabled
+            ? "PLATFORM_JUEGOS_ENABLED"
+            : "PLATFORM_JUEGOS_DISABLED",
+          entityType: "Organization",
+          entityId: organizationId,
+          organizationId,
+          before: { juegosEnabled: before.juegosEnabled },
+          after: { juegosEnabled: after.juegosEnabled },
         });
       if (before.catalogEnabled !== after.catalogEnabled)
         await recordPlatformAudit(tx, {

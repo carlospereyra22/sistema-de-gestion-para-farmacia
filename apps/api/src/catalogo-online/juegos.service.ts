@@ -84,6 +84,12 @@ export class JuegosService {
     @Optional() private readonly puntos?: PuntosService,
   ) {}
 
+  /** Permiso del usuario y módulo habilitado por la plataforma (SISTEMA-133). */
+  private async exigir(actor: string, org: string, permiso: readonly string[]) {
+    await this.catalogo.exigir(actor, org, permiso);
+    await this.tickets.exigirHabilitado(this.prisma, org);
+  }
+
   private async puntosEnCatalogo(org: string) {
     return Boolean(
       await this.puntos?.reglasDelCanal(this.prisma, org, "CATALOG"),
@@ -122,7 +128,7 @@ export class JuegosService {
   // --- Gestión -------------------------------------------------------------
 
   async panel(actor: string, org: string) {
-    await this.catalogo.exigir(actor, org, CANJEAR);
+    await this.exigir(actor, org, CANJEAR);
     const [configuracion, juegos, jugadas] = await Promise.all([
       this.tickets.configuracion(this.prisma, org),
       this.prisma.juego.findMany({
@@ -169,7 +175,7 @@ export class JuegosService {
       ticketsEnCatalogo: boolean;
     },
   ) {
-    await this.catalogo.exigir(actor, org, CONFIGURAR);
+    await this.exigir(actor, org, CONFIGURAR);
     const cada =
       entrada.ticketCadaMinor && /^\d{1,15}$/.test(entrada.ticketCadaMinor)
         ? BigInt(entrada.ticketCadaMinor)
@@ -221,7 +227,7 @@ export class JuegosService {
 
   /** Mostrar u ocultar todo el apartado Juegos en el catálogo. */
   async cambiarVisible(actor: string, org: string, visible: boolean) {
-    await this.catalogo.exigir(actor, org, CONFIGURAR);
+    await this.exigir(actor, org, CONFIGURAR);
     return this.prisma.$transaction(async (tx) => {
       const antes = await this.tickets.configuracion(tx, org);
       await tx.juegosConfiguracion.upsert({
@@ -245,7 +251,7 @@ export class JuegosService {
   }
 
   async crearJuego(actor: string, org: string, entrada: JuegoEntrada) {
-    await this.catalogo.exigir(actor, org, CONFIGURAR);
+    await this.exigir(actor, org, CONFIGURAR);
     const juego = this.validar(entrada);
     return this.prisma.$transaction(async (tx) => {
       const creado = await tx.juego.create({
@@ -299,7 +305,7 @@ export class JuegosService {
     id: string,
     entrada: JuegoEntrada & { expectedUpdatedAt: string },
   ) {
-    await this.catalogo.exigir(actor, org, CONFIGURAR);
+    await this.exigir(actor, org, CONFIGURAR);
     const juego = this.validar(entrada);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Juego" WHERE id = ${id}::uuid FOR UPDATE`;
@@ -366,7 +372,7 @@ export class JuegosService {
 
   /** Prender o apagar un juego desde la lista, sin abrir el editor. */
   async cambiarActivo(actor: string, org: string, id: string, activo: boolean) {
-    await this.catalogo.exigir(actor, org, CONFIGURAR);
+    await this.exigir(actor, org, CONFIGURAR);
     return this.prisma.$transaction(async (tx) => {
       const juego = await tx.juego.findFirst({
         where: { id, organizationId: org },
@@ -396,7 +402,7 @@ export class JuegosService {
 
   /** Sólo un juego que nunca se jugó; si no, se apaga. */
   async eliminarJuego(actor: string, org: string, id: string) {
-    await this.catalogo.exigir(actor, org, CONFIGURAR);
+    await this.exigir(actor, org, CONFIGURAR);
     return this.prisma.$transaction(async (tx) => {
       const juego = await tx.juego.findFirst({
         where: { id, organizationId: org },
@@ -425,7 +431,7 @@ export class JuegosService {
 
   /** El mostrador busca un premio por su código. */
   async buscarPremio(actor: string, org: string, texto: string) {
-    await this.catalogo.exigir(actor, org, CANJEAR);
+    await this.exigir(actor, org, CANJEAR);
     const codigo = normalizarCodigo(texto);
     if (!codigo)
       throw new BadRequestException("El código tiene 8 letras y números.");
@@ -451,7 +457,7 @@ export class JuegosService {
 
   /** Marca el premio como entregado. Una sola vez, y sólo si no venció. */
   async canjear(actor: string, org: string, texto: string, branchId?: string) {
-    await this.catalogo.exigir(actor, org, CANJEAR);
+    await this.exigir(actor, org, CANJEAR);
     const codigo = normalizarCodigo(texto);
     if (!codigo)
       throw new BadRequestException("El código tiene 8 letras y números.");
@@ -786,6 +792,8 @@ export class JuegosService {
     const { catalogo, sesion } = await this.catalogoYSesion(slug, cookie);
     if (!sesion)
       throw new UnauthorizedException("Ingresá para ver tus premios.");
+    if (!(await this.tickets.habilitado(this.prisma, catalogo.organizationId)))
+      return [];
     const filas = await this.prisma.juegoJugada.findMany({
       where: {
         organizationId: catalogo.organizationId,

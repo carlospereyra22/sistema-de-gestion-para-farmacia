@@ -22,6 +22,7 @@ import {
 import { pesosAMinor } from "./lib/oferta-formulario";
 import { Ayuda } from "./ayuda";
 import { CatalogoLogo } from "./catalogo-logo";
+import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
@@ -136,6 +137,18 @@ export function CatalogoConfiguracion({
 
   const guardar = async (event: FormEvent) => {
     event.preventDefault();
+    // Los cortes se ven y se guardan sólo con el semáforo prendido.
+    if (
+      datos.stockLevelsEnabled &&
+      (!Number.isInteger(datos.stockLowMax) ||
+        datos.stockLowMax < 1 ||
+        datos.stockMediumMax <= datos.stockLowMax)
+    ) {
+      onError(
+        "Revisá el semáforo de stock: el stock bajo va desde 1 unidad y el medio tiene que ser mayor.",
+      );
+      return;
+    }
     // Apagado, sin mínimo (aunque haya un monto escrito).
     const minimoMinor = conMinimo ? pesosAMinor(minimo) : null;
     if (conMinimo && !minimoMinor) {
@@ -166,6 +179,14 @@ export function CatalogoConfiguracion({
           allowOutOfStock: datos.allowOutOfStock,
           minimumOrderMinor: minimoMinor ? String(minimoMinor) : null,
           minimumOrderScope: datos.minimumOrderScope,
+          productListEnabled: datos.productListEnabled,
+          stockLevelsEnabled: datos.stockLevelsEnabled,
+          ...(datos.stockLevelsEnabled
+            ? {
+                stockLowMax: datos.stockLowMax,
+                stockMediumMax: datos.stockMediumMax,
+              }
+            : {}),
         },
       );
       setDatos(guardada);
@@ -269,6 +290,28 @@ export function CatalogoConfiguracion({
               hint="Apagado, un pedido con algún medicamento bajo receta se retira en la farmacia."
               checked={datos.prescriptionDelivery}
               onChange={(v) => cambiar("prescriptionDelivery", v)}
+            />
+          ) : null}
+          {/* SISTEMA-133: la lista y el semáforo, cada uno con su interruptor. */}
+          <Interruptor
+            label="Lista de Productos"
+            hint="Agrega al catálogo una lista con precios, ofertas, stock y favoritos."
+            checked={datos.productListEnabled}
+            onChange={(v) => cambiar("productListEnabled", v)}
+          />
+          <Interruptor
+            label="Semáforo de stock"
+            hint="El cliente ve el nivel de stock (Sin stock, Bajo, Medio, Alto), no las unidades. En las tarjetas, la ficha y la lista."
+            checked={datos.stockLevelsEnabled}
+            onChange={(v) => cambiar("stockLevelsEnabled", v)}
+          />
+          {/* Los cortes se despliegan acá mismo, con el semáforo prendido. */}
+          {datos.stockLevelsEnabled ? (
+            <CatalogoSemaforoStock
+              bajoHasta={datos.stockLowMax}
+              medioHasta={datos.stockMediumMax}
+              onBajoHasta={(v) => cambiar("stockLowMax", v)}
+              onMedioHasta={(v) => cambiar("stockMediumMax", v)}
             />
           ) : null}
         </div>

@@ -106,6 +106,12 @@ const ACCION: Record<
   },
 };
 
+/**
+ * Último listado sin filtros por sesión y farmacia (SISTEMA-133): al volver a
+ * Ofertas se ve enseguida y se actualiza por detrás, sin "Cargando ofertas…".
+ */
+const ultimoListadoDeOfertas = new Map<string, Oferta[]>();
+
 /** Apartado Ofertas (SISTEMA-103): listado, alta, edición, acciones y detalle. */
 export function OfertasWorkspace({
   token,
@@ -145,25 +151,34 @@ export function OfertasWorkspace({
     tipo: TipoOferta | "";
     branchId: string;
   }>({ q: "", estado: "", tipo: "", branchId: "" });
-  const [ofertas, setOfertas] = useState<Oferta[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const claveListado = `${token}:${organizationId}:${catalogoHabilitado}`;
+  const [ofertas, setOfertas] = useState<Oferta[]>(
+    () => ultimoListadoDeOfertas.get(claveListado) ?? [],
+  );
+  const [cargando, setCargando] = useState(
+    () => !ultimoListadoDeOfertas.has(claveListado),
+  );
   const [editor, setEditor] = useState<
     { oferta?: Oferta; destinos?: DestinoFormulario[] } | undefined
   >();
   const [detalle, setDetalle] = useState<DetalleOferta>();
   const cargar = useCallback(async () => {
-    setCargando(true);
+    const clave = `${token}:${organizationId}:${catalogoHabilitado}`;
+    const sinFiltros =
+      !filtros.q && !filtros.estado && !filtros.tipo && !filtros.branchId;
+    // Sin filtros y con el listado de la última vez, se actualiza en silencio.
+    if (!sinFiltros || !ultimoListadoDeOfertas.has(clave)) setCargando(true);
     try {
       const todas = await getOfertas(token, organizationId, filtros);
       // Las archivadas salen del listado habitual: se ven filtrando por estado.
-      setOfertas(
-        ofertasVisibles(
-          filtros.estado
-            ? todas
-            : todas.filter((oferta) => oferta.estado !== "ARCHIVADA"),
-          catalogoHabilitado,
-        ),
+      const visibles = ofertasVisibles(
+        filtros.estado
+          ? todas
+          : todas.filter((oferta) => oferta.estado !== "ARCHIVADA"),
+        catalogoHabilitado,
       );
+      if (sinFiltros) ultimoListadoDeOfertas.set(clave, visibles);
+      setOfertas(visibles);
     } catch (cause) {
       // Sin conexión y sin copia de esta búsqueda: lo explica el aviso.
       if (cause instanceof SinConexionError) setOfertas([]);

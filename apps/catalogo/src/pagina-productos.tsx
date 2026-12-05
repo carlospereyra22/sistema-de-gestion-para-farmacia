@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  ArrowRight,
   BadgePercent,
   ChevronLeft,
   ChevronRight,
@@ -10,23 +9,26 @@ import {
   LayoutGrid,
   Minus,
   Package,
+  PackageCheck,
   Plus,
   Search,
-  ShoppingBag,
   X,
 } from "lucide-react";
 
+import { conAviso } from "./lib/aviso";
+import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { EncabezadoOfertas } from "./bloques-vitrina";
 import type { ContextoCatalogo } from "./catalogo";
-import { BarraMinimo } from "./barra-minimo";
+import { BarraCarrito } from "./barra-carrito";
 import { CarruselBanners } from "./carrusel-banners";
 import { CarritoLateral } from "./carrito-lateral";
-import { ColumnaFiltros, SelectorLaboratorio } from "./columna-filtros";
+import { ColumnaFiltros } from "./columna-filtros";
 import { DetalleProducto } from "./detalle-producto";
+import { BotonFiltros, HojaFiltros } from "./hoja-filtros";
 import { FotoProducto } from "./foto-producto";
 import { OfertasDestacadas } from "./ofertas-destacadas";
 import { PildoraOferta, PrecioConOferta } from "./oferta-ui";
-import { SelectorCategoria } from "./selector-categoria";
+import { SemaforoStock } from "./semaforo-stock";
 import {
   getCategoriasCatalogo,
   getLaboratoriosCatalogo,
@@ -38,8 +40,8 @@ import {
 } from "./lib/api";
 import {
   agregarAlCarrito,
+  altoBarraCarrito,
   cambiarCantidad,
-  pesos,
   totalEstimado,
   unidadesEnCarrito,
   type RenglonCarrito,
@@ -55,6 +57,8 @@ import {
   type Filtros,
 } from "./lib/filtros";
 import { paginasVisibles, totalDePaginas } from "./lib/paginas";
+
+type RespuestaProductos = Awaited<ReturnType<typeof getProductosCatalogo>>;
 
 /**
  * Catálogo de productos (SISTEMA-107): pensado primero para el celular. En
@@ -74,22 +78,47 @@ export function CatalogoPublicoProductos({
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const filtros = useMemo(() => leerFiltros(params), [params]);
+  // Lo último que se vio con estos filtros (SISTEMA-133): al volver, sin
+  // esqueletos de carga.
+  const usuario = portada.user?.email;
+  const inicial = recordado<RespuestaProductos>(
+    claveDeRecuerdo(
+      slug,
+      usuario,
+      "productos",
+      soloOfertas,
+      filtros.q,
+      filtros.categoria,
+      filtros.laboratorio,
+      filtros.oferta,
+      filtros.productos,
+      1,
+      false,
+    ),
+  );
   const [busqueda, setBusqueda] = useState(filtros.q);
   // Filtro "Con stock" (SISTEMA-124): sólo si la farmacia muestra también
   // los productos sin stock; prendido, deja sólo lo que hay en la sucursal.
   const [conStock, setConStock] = useState(false);
+  // Hoja de filtros del celular (SISTEMA-133).
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
+  const cerrarFiltros = useCallback(() => setFiltrosAbiertos(false), []);
   const [categorias, setCategorias] = useState<{ id: string; name: string }[]>(
-    [],
+    () => recordado(claveDeRecuerdo(slug, usuario, "categorias")) ?? [],
   );
   const [laboratorios, setLaboratorios] = useState<
     { id: string; name: string; productos: number }[]
-  >([]);
-  const [ofertas, setOfertas] = useState<{ id: string; name: string }[]>([]);
-  const [productos, setProductos] = useState<ProductoCatalogo[]>([]);
-  const [total, setTotal] = useState(0);
-  const [porPagina, setPorPagina] = useState(40);
+  >(() => recordado(claveDeRecuerdo(slug, usuario, "laboratorios")) ?? []);
+  const [ofertas, setOfertas] = useState<{ id: string; name: string }[]>(
+    () => recordado(claveDeRecuerdo(slug, usuario, "ofertas")) ?? [],
+  );
+  const [productos, setProductos] = useState<ProductoCatalogo[]>(
+    () => inicial?.items ?? [],
+  );
+  const [total, setTotal] = useState(() => inicial?.total ?? 0);
+  const [porPagina, setPorPagina] = useState(() => inicial?.porPagina ?? 40);
   const [pagina, setPagina] = useState(1);
-  const [cargando, setCargando] = useState(true);
+  const [cargando, setCargando] = useState(() => !inicial);
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
   // Carrito lateral (SISTEMA-124): se abre desde la barra de abajo.
@@ -127,20 +156,45 @@ export function CatalogoPublicoProductos({
   }, [claveFiltros]);
 
   useEffect(() => {
+    const guardar =
+      <T,>(nombre: string, poner: (valor: T) => void) =>
+      (valor: T) => {
+        recordar(claveDeRecuerdo(slug, usuario, nombre), valor);
+        poner(valor);
+      };
     void getCategoriasCatalogo(slug)
-      .then(setCategorias)
+      .then(guardar("categorias", setCategorias))
       .catch(() => setCategorias([]));
     void getLaboratoriosCatalogo(slug)
-      .then(setLaboratorios)
+      .then(guardar("laboratorios", setLaboratorios))
       .catch(() => setLaboratorios([]));
     void getOfertasCatalogo(slug)
-      .then(setOfertas)
+      .then(guardar("ofertas", setOfertas))
       .catch(() => setOfertas([]));
-  }, [slug, portada.user]);
+  }, [slug, usuario]);
 
   useEffect(() => {
     let vigente = true;
-    setCargando(true);
+    const clave = claveDeRecuerdo(
+      slug,
+      usuario,
+      "productos",
+      soloOfertas,
+      filtros.q,
+      filtros.categoria,
+      filtros.laboratorio,
+      filtros.oferta,
+      filtros.productos,
+      pagina,
+      conStock,
+    );
+    // Ya vista: se muestra tal cual y se actualiza sin atenuar la grilla.
+    const previa = recordado<RespuestaProductos>(clave);
+    if (previa) {
+      setProductos(previa.items);
+      setTotal(previa.total);
+      setPorPagina(previa.porPagina);
+    } else setCargando(true);
     void getProductosCatalogo(slug, {
       q: filtros.q,
       categoria: filtros.categoria,
@@ -153,6 +207,7 @@ export function CatalogoPublicoProductos({
     })
       .then((datos) => {
         if (!vigente) return;
+        recordar(clave, datos);
         setProductos(datos.items);
         setTotal(datos.total);
         setPorPagina(datos.porPagina);
@@ -171,6 +226,7 @@ export function CatalogoPublicoProductos({
     };
   }, [
     slug,
+    usuario,
     filtros.q,
     filtros.categoria,
     filtros.laboratorio,
@@ -251,15 +307,13 @@ export function CatalogoPublicoProductos({
   const unidades = unidadesEnCarrito(carrito);
   // Con ofertas, el total lo da el servidor; mientras tanto, la estimación.
   const estimado = cotizacion?.totalMinor ?? totalEstimado(carrito);
-  const conMinimo = Boolean(portada.minimumOrderMinor);
   // Alto de la tarjeta del carrito: deja ese espacio al final de la lista
   // para que no tape el paginador. Las columnas de los costados no se
   // achican: la tarjeta pasa por encima (pedido del usuario, SISTEMA-124).
-  const altoBarra = !unidades
-    ? "[--barra-carrito:0px]"
-    : conMinimo
-      ? "[--barra-carrito:7.25rem]"
-      : "[--barra-carrito:4.5rem]";
+  const altoBarra = altoBarraCarrito(
+    unidades,
+    Boolean(portada.minimumOrderMinor),
+  );
 
   const banners = portada.banners ?? [];
   const conCarrusel = !soloOfertas && banners.length > 0;
@@ -298,6 +352,11 @@ export function CatalogoPublicoProductos({
         }
       : null,
   ].filter((a) => a !== null);
+  const cantidadDeFiltros =
+    Number(!!filtros.oferta) +
+    Number(!!filtros.categoria) +
+    Number(!!filtros.laboratorio) +
+    Number(conStock);
 
   return (
     <div ref={arriba} className={`flex flex-col gap-4 lg:gap-5 ${altoBarra}`}>
@@ -343,8 +402,11 @@ export function CatalogoPublicoProductos({
             />
           ) : null}
           <div ref={grilla} className="flex min-w-0 flex-col gap-4">
-            <div className="sticky top-16 z-20 -mx-4 flex flex-wrap gap-2 bg-slate-50/95 px-4 pb-3 pt-1 backdrop-blur-md sm:flex-nowrap lg:mx-0 lg:px-0">
-              <label className="flex h-12 min-w-0 basis-full items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 shadow-sm focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-100 sm:flex-1 sm:basis-auto">
+            {/* En el celular y la tableta (SISTEMA-133): el buscador y, al lado, el
+                botón de filtros, que abre la hoja con categoría, laboratorio,
+                ofertas y stock. Los selectores en la barra quedaban cortados. */}
+            <div className="sticky top-16 z-20 -mx-4 flex gap-2 bg-slate-50/95 px-4 pb-2.5 pt-1 backdrop-blur-md lg:mx-0 lg:px-0 lg:pb-3">
+              <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 shadow-sm focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-100 lg:h-12">
                 <Search
                   size={18}
                   className="shrink-0 text-slate-400"
@@ -355,7 +417,7 @@ export function CatalogoPublicoProductos({
                   enterKeyHint="search"
                   value={busqueda}
                   onChange={(event) => setBusqueda(event.target.value)}
-                  placeholder="Buscá por producto o laboratorio"
+                  placeholder="Producto, droga, laboratorio o código"
                   aria-label="Buscar productos"
                   className="w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden"
                 />
@@ -371,36 +433,11 @@ export function CatalogoPublicoProductos({
                 ) : null}
               </label>
 
-              {/* En el celular, la categoría se elige acá; en pantallas
-                anchas, en la columna de la izquierda. */}
-              {categorias.length ? (
-                <div className="lg:hidden">
-                  <SelectorCategoria
-                    value={filtros.categoria}
-                    options={[
-                      { value: "", label: "Todas" },
-                      ...categorias.map((c) => ({
-                        value: c.id,
-                        label: c.name,
-                      })),
-                    ]}
-                    onChange={(valor) =>
-                      cambiarFiltros({ ...filtros, categoria: valor })
-                    }
-                  />
-                </div>
-              ) : null}
-              {laboratorios.length ? (
-                <div className="lg:hidden">
-                  <SelectorLaboratorio
-                    laboratorios={laboratorios}
-                    value={filtros.laboratorio}
-                    onChange={(id) =>
-                      cambiarFiltros({ ...filtros, laboratorio: id })
-                    }
-                  />
-                </div>
-              ) : null}
+              <BotonFiltros
+                activos={cantidadDeFiltros}
+                onAbrir={() => setFiltrosAbiertos(true)}
+                className="lg:hidden"
+              />
 
               {portada.showOutOfStock ? (
                 <button
@@ -408,7 +445,11 @@ export function CatalogoPublicoProductos({
                   role="switch"
                   aria-checked={conStock}
                   onClick={() => setConStock((v) => !v)}
-                  className="flex h-12 shrink-0 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-sm hover:border-teal-300"
+                  className={`hidden h-12 shrink-0 items-center gap-2.5 rounded-xl border bg-white px-3.5 text-sm font-medium shadow-sm hover:border-teal-300 lg:flex ${
+                    conStock
+                      ? "border-teal-300 text-teal-800"
+                      : "border-slate-200 text-slate-700"
+                  }`}
                 >
                   <span
                     aria-hidden
@@ -540,42 +581,44 @@ export function CatalogoPublicoProductos({
       {/* Espacio para que la barra del carrito no tape el paginador. */}
       {unidades ? <div className="h-[var(--barra-carrito)]" /> : null}
 
-      {/* Carrito abajo a la derecha (SISTEMA-124): una tarjeta pegada al borde de
-          abajo (sin hueco por donde se vean productos) y no una franja de
-          lado a lado. En el celular va a todo el ancho, sobre la barra de
-          navegación. Abre el carrito lateral; el botón Carrito de arriba va
-          a la página. */}
       {unidades ? (
-        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2.5 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-10px_30px_-18px_rgb(15_23_42/0.35)] backdrop-blur-md md:inset-x-auto md:bottom-0 md:right-8 md:w-[26rem] md:rounded-t-2xl md:border md:border-b-0 md:bg-white md:px-4 md:pt-3.5">
-          {conMinimo ? (
-            <BarraMinimo
-              totalMinor={estimado}
-              minimoMinor={portada.minimumOrderMinor}
-              soloEnvio={portada.minimumOrderScope === "DELIVERY"}
-              compacta
-            />
-          ) : null}
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => setCarritoAbierto(true)}
-            className="flex h-12 w-full items-center gap-3 rounded-xl bg-teal-700 px-4 text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.99]"
-          >
-            <span className="relative">
-              <ShoppingBag size={22} aria-hidden />
-              <span className="absolute -right-2 -top-2 min-w-5 rounded-full bg-white px-1 text-center text-[11px] font-bold leading-5 text-teal-800">
-                {unidades}
-              </span>
-            </span>
-            <span className="flex-1 text-left font-semibold">Ver carrito</span>
-            {estimado !== null ? (
-              <span className="font-bold tabular-nums">{pesos(estimado)}</span>
-            ) : null}
-            <ArrowRight size={18} aria-hidden />
-          </button>
-        </div>
+        <BarraCarrito
+          portada={portada}
+          unidades={unidades}
+          estimado={estimado}
+          onAbrir={() => setCarritoAbierto(true)}
+        />
       ) : null}
-
+      {filtrosAbiertos ? (
+        <HojaFiltros
+          filtros={filtros}
+          onFiltros={(nuevos) => cambiarFiltros(nuevos)}
+          categorias={categorias}
+          laboratorios={laboratorios}
+          ofertas={portada.hayOfertas ? ofertas : []}
+          interruptores={
+            // "Con stock" sólo si la farmacia muestra también lo que no tiene.
+            portada.showOutOfStock
+              ? [
+                  {
+                    texto: "Sólo con stock",
+                    detalle: "Lo que hay hoy en la farmacia",
+                    icono: <PackageCheck size={17} aria-hidden />,
+                    activo: conStock,
+                    onCambiar: setConStock,
+                  },
+                ]
+              : []
+          }
+          onLimpiar={() => {
+            setConStock(false);
+            cambiarFiltros({ ...SIN_FILTROS, q: filtros.q });
+          }}
+          total={total}
+          cargando={cargando}
+          onCerrar={cerrarFiltros}
+        />
+      ) : null}
       {carritoAbierto ? (
         <CarritoLateral contexto={contexto} onCerrar={cerrarCarrito} />
       ) : null}
@@ -595,7 +638,7 @@ export function CatalogoPublicoProductos({
   );
 }
 
-function Paginador({
+export function Paginador({
   pagina,
   paginas,
   deshabilitado,
@@ -709,7 +752,8 @@ function Tarjeta({
           {producto.ofertas[0] ? (
             <PildoraOferta oferta={producto.ofertas[0]} chica />
           ) : null}
-          {!producto.inStock ? (
+          {/* Sin el semáforo prendido: el cartel de siempre. */}
+          {!producto.stock && !producto.inStock ? (
             <span className="rounded-full bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white">
               Sin stock
             </span>
@@ -748,6 +792,11 @@ function Tarjeta({
             {producto.presentation}
           </p>
         ) : null}
+        {/* Semáforo de stock (SISTEMA-133): con su interruptor prendido,
+            reemplaza el "Sin stock" de la foto. */}
+        {producto.stock ? (
+          <SemaforoStock nivel={producto.stock} conPalabraStock chico />
+        ) : null}
         <div className="mt-auto pt-1">
           <PrecioConOferta
             priceMinor={producto.priceMinor}
@@ -770,7 +819,7 @@ function Tarjeta({
             <button
               type="button"
               aria-label={`Agregar uno de ${producto.name}`}
-              title={tope ? "No hay más disponibles" : undefined}
+              {...conAviso(tope ? "No hay más disponibles" : undefined)}
               disabled={!pedible || tope}
               onClick={() => onCantidad(cantidad + 1)}
               className="flex h-full w-10 items-center justify-center rounded-r-xl bg-teal-700 text-white active:bg-teal-800 disabled:bg-slate-300"

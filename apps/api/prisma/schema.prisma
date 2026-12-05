@@ -112,6 +112,8 @@ model Organization {
   unifiedOrders   Boolean            @default(false)
   /// Módulo Puntos de clientes (SISTEMA-129): lo habilita el panel de plataforma.
   pointsEnabled   Boolean            @default(false)
+  /// Módulo Juegos del catálogo (SISTEMA-133): lo habilita el panel de plataforma.
+  juegosEnabled   Boolean            @default(false)
   pointsSettings  PointsSettings?
   // Juegos del catálogo online (SISTEMA-132).
   juegosConfiguracion JuegosConfiguracion?
@@ -259,6 +261,7 @@ model Laboratory {
 
 model Product {
   preventaOrderItems PreventaOrderItem[]
+  catalogFavorites CatalogFavorite[]
   catalogOrderItems CatalogOrderItem[]
   brand          String?         @db.VarChar(120)
   isMedication   Boolean         @default(false)
@@ -1953,6 +1956,19 @@ model CatalogSettings {
   showPrescription Boolean @default(false)
   /// Los bajo receta se pueden enviar (SISTEMA-127). Apagado, sólo retiro.
   prescriptionDelivery Boolean @default(false)
+  /// Módulo Productos del catálogo (SISTEMA-133, de DRO-34 de la droguería): la
+  /// lista con precios, ofertas, stock y favoritos. Apagado no aparece y la
+  /// API no sirve los favoritos. Arranca apagado.
+  productListEnabled Boolean @default(false)
+  /// Semáforo de stock (SISTEMA-133): interruptor propio, independiente de la
+  /// lista. Prendido, el catálogo muestra el nivel (Sin stock, Bajo, Medio,
+  /// Alto) en tarjetas, ficha y lista. Arranca apagado.
+  stockLevelsEnabled Boolean @default(false)
+  /// Semáforo de stock (SISTEMA-133): hasta este número de unidades el stock se
+  /// ve "Bajo"; hasta `stockMediumMax`, "Medio"; más, "Alto". El público ve sólo
+  /// el nivel, nunca las unidades.
+  stockLowMax Int @default(10)
+  stockMediumMax Int @default(50)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -2016,10 +2032,26 @@ model CatalogPortalUser {
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   sessions CatalogPortalSession[]
   orders CatalogOrder[]
+  favorites CatalogFavorite[]
 
   @@unique([organizationId, email])
   @@unique([id, organizationId])
   @@index([customerId])
+}
+
+/// Producto que un usuario del portal marcó como favorito (SISTEMA-133), para
+/// encontrarlo rápido en la lista de Productos del catálogo. Desmarcarlo borra la
+/// fila: no es un registro comercial.
+model CatalogFavorite {
+  organizationId String @db.Uuid
+  portalUserId String @db.Uuid
+  productId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  portalUser CatalogPortalUser @relation(fields: [portalUserId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product Product @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@id([portalUserId, productId])
+  @@index([productId])
 }
 
 /// Sesión del portal (cookie propia). Se guarda en la base para que valga en

@@ -12,7 +12,7 @@ import {
 
 import { BarraMinimo } from "./barra-minimo";
 import type { ContextoCatalogo } from "./catalogo";
-import { FotoProducto } from "./foto-producto";
+import { FotoConFicha } from "./foto-con-ficha";
 import { textoPuntos } from "./lib/puntos";
 import {
   avanceAlMinimo,
@@ -41,7 +41,12 @@ export function CarritoLateral({
 
   // Escape cierra; el fondo no se desplaza mientras está abierto.
   useEffect(() => {
-    cerrar.current?.focus();
+    // Sin el anillo negro del navegador al abrir tocando (SISTEMA-133); con el
+    // teclado se sigue viendo el foco.
+    const sinAnillo: FocusOptions & { focusVisible?: boolean } = {
+      focusVisible: false,
+    };
+    cerrar.current?.focus(sinAnillo);
     const tecla = (event: KeyboardEvent) => {
       if (event.key === "Escape") onCerrar();
     };
@@ -97,7 +102,7 @@ export function CarritoLateral({
             type="button"
             aria-label="Cerrar"
             onClick={onCerrar}
-            className="ml-auto rounded-xl p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            className="ml-auto rounded-xl p-2 text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-teal-500"
           >
             <X size={20} aria-hidden />
           </button>
@@ -115,13 +120,12 @@ export function CarritoLateral({
                     key={r.productId}
                     className="flex gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200/70"
                   >
-                    <FotoProducto
-                      slug={slug}
+                    <FotoConFicha
+                      contexto={contexto}
                       productId={r.productId}
                       name={r.name}
                       hasImage={r.hasImage}
                       version={r.imageVersion}
-                      chica
                       className="size-16 shrink-0 overflow-hidden rounded-xl border border-slate-100"
                     />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">

@@ -38,14 +38,23 @@ describe("catálogo online: pantallas", () => {
   });
 
   it("muestra sólo las pestañas que el usuario puede usar", () => {
-    expect(pestanasVisibles(true, false).map(({ id }) => id)).toEqual([
+    expect(pestanasVisibles(true, false, true).map(({ id }) => id)).toEqual([
       "pedidos",
       "juegos",
     ]);
-    expect(pestanasVisibles(false, true).map(({ id }) => id)).toEqual([
+    expect(pestanasVisibles(false, true, true).map(({ id }) => id)).toEqual([
       "usuarios",
       "vitrina",
       "juegos",
+      "configuracion",
+    ]);
+  });
+
+  it("sin el módulo Juegos no muestra su pestaña (SISTEMA-133)", () => {
+    expect(pestanasVisibles(true, true).map(({ id }) => id)).toEqual([
+      "pedidos",
+      "usuarios",
+      "vitrina",
       "configuracion",
     ]);
   });

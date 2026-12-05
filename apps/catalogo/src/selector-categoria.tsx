@@ -10,10 +10,14 @@ export function SelectorCategoria({
   value,
   options,
   onChange,
+  className,
+  listaClassName,
 }: {
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
+  className?: string;
+  listaClassName?: string;
 }) {
   return (
     <SelectorFiltro
@@ -22,6 +26,8 @@ export function SelectorCategoria({
       value={value}
       options={options}
       onChange={onChange}
+      className={className}
+      listaClassName={listaClassName}
     />
   );
 }

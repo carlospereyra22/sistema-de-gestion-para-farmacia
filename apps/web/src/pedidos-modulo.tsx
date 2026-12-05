@@ -33,6 +33,7 @@ export function PedidosModulo({
   preventaParaEditar,
   onEditarPreventa,
   onAbrirPreventaMovil,
+  juegosHabilitados = false,
   onError,
 }: {
   token: string;
@@ -49,6 +50,8 @@ export function PedidosModulo({
   preventaParaEditar: PedidoPreventa | null;
   onEditarPreventa: (pedido: PedidoPreventa | null) => void;
   onAbrirPreventaMovil?: () => void;
+  /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
+  juegosHabilitados?: boolean;
   onError: (message: string) => void;
 }) {
   const visibles = pestanasDePedidos(acceso);
@@ -125,6 +128,7 @@ export function PedidosModulo({
           canManageOrders={canManageCatalog}
           canConfigure={acceso.configurarCatalogo}
           incrustado
+          juegosHabilitados={juegosHabilitados}
           onError={onError}
         />
       ) : null}

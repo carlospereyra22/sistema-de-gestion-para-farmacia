@@ -15,7 +15,9 @@ import {
   Undo2,
   X,
 } from "lucide-react";
+import { useAvisoFlotante } from "./aviso-flotante";
 import { Boton } from "./boton";
+import { ContenidoAviso } from "./contenido-aviso";
 import { getProductImage } from "./lib/api";
 import { botonTexto } from "./lib/botones";
 import { prepareProductImage } from "./lib/prepare-product-image";
@@ -276,9 +278,12 @@ export function ProductThumbnail(
     return () => observer.disconnect();
   }, []);
   const chica = props.preview === false;
+  // Aviso propio en lugar del `title` del navegador (SISTEMA-133).
+  const { disparadores, ocultar, aviso } = useAvisoFlotante();
   const abrir = (event: MouseEvent) => {
     // En una fila que se elige al tocarla, la foto sólo abre la foto.
     event.stopPropagation();
+    ocultar();
     setOpen(true);
   };
   if (props.ficha)
@@ -289,7 +294,7 @@ export function ProductThumbnail(
           onClick={abrir}
           onDoubleClick={(event) => event.stopPropagation()}
           aria-label={`Ver foto y datos de ${props.name}`}
-          title="Ver foto y datos"
+          {...disparadores}
           className={`grid place-items-center overflow-hidden border bg-white hover:border-teal-400 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-600 ${chica ? "size-9 rounded-lg p-0.5" : `${box} rounded-xl p-1`} ${src ? "border-slate-200" : "border-slate-100 bg-slate-50 text-slate-300"}`}
         >
           {src ? (
@@ -310,6 +315,7 @@ export function ProductThumbnail(
             lado={<FichaAlLado datos={props.ficha} />}
           />
         )}
+        {aviso(<ContenidoAviso titulo="Ver foto y datos" />)}
       </div>
     );
   return (
@@ -337,7 +343,8 @@ export function ProductThumbnail(
         </button>
       ) : (
         <span
-          title={props.version ? "Foto no disponible" : "Sin foto"}
+          role="img"
+          aria-label={props.version ? "Foto no disponible" : "Sin foto"}
           className={`grid place-items-center border border-slate-100 bg-slate-50 text-slate-300 ${props.preview === false ? "size-9 rounded-lg" : `${box} rounded-xl`}`}
         >
           <ImageOff size={props.large ? 28 : 20} aria-hidden="true" />
@@ -371,6 +378,10 @@ export function ProductImageEditor({
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  // Aviso propio en lugar del `title` del navegador (SISTEMA-133). Con el
+  // foco sólo se abre con el teclado: al cerrar la ficha el navegador le
+  // devuelve el foco al botón y el aviso quedaba abierto.
+  const { disparadores, ocultar, aviso } = useAvisoFlotante();
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const element = trigger.current;
@@ -394,9 +405,12 @@ export function ProductImageEditor({
       <button
         ref={trigger}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          ocultar();
+          setOpen(true);
+        }}
         aria-label={`Gestionar foto de ${props.name}`}
-        title="Ver y gestionar foto"
+        {...disparadores}
         className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-1 text-teal-600 hover:border-teal-400 focus-visible:outline-teal-600"
       >
         {src ? (
@@ -409,6 +423,7 @@ export function ProductImageEditor({
           <ImagePlus size={22} aria-hidden="true" />
         )}
       </button>
+      {aviso(<ContenidoAviso titulo="Ver y gestionar foto" />)}
       {open && (
         <ProductImageDialog
           name={props.name}

@@ -16,6 +16,7 @@ import {
 import {
   BadgePercent,
   Dices,
+  List,
   LogIn,
   LogOut,
   MapPin,
@@ -55,6 +56,7 @@ import { CatalogoPublicoIngresar } from "./pagina-ingresar";
 import { CatalogoPublicoJuegos } from "./pagina-juegos";
 import { CatalogoPublicoPedidos } from "./pagina-pedidos";
 import { CatalogoPublicoProductos } from "./pagina-productos";
+import { CatalogoPublicoLista } from "./pagina-lista";
 
 const almacen = () => {
   try {
@@ -223,6 +225,7 @@ function CatalogoDeFarmacia() {
   const anchoCompleto =
     !bloqueado &&
     (pathname === raiz ||
+      pathname === `${raiz}/productos` ||
       pathname === `${raiz}/ofertas` ||
       pathname === `${raiz}/cuenta` ||
       pathname === `${raiz}/carrito` ||
@@ -256,6 +259,16 @@ function CatalogoDeFarmacia() {
               <EnlaceArriba to={raiz} end icono={<Store size={18} />}>
                 Catálogo
               </EnlaceArriba>
+              {/* Lista de Productos (SISTEMA-133): en renglones, con precio, oferta y stock.
+                  La farmacia la prende o apaga en la configuración. */}
+              {portada.productosHabilitado ? (
+                <EnlaceArriba
+                  to={`${raiz}/productos`}
+                  icono={<List size={18} />}
+                >
+                  Productos
+                </EnlaceArriba>
+              ) : null}
               {portada.hayOfertas ? (
                 <EnlaceArriba
                   to={`${raiz}/ofertas`}
@@ -338,6 +351,16 @@ function CatalogoDeFarmacia() {
               element={<CatalogoPublicoProductos contexto={contexto} />}
             />
             <Route
+              path="productos"
+              element={
+                portada.productosHabilitado ? (
+                  <CatalogoPublicoLista contexto={contexto} />
+                ) : (
+                  <NoDisponible mensaje="Esta página no está disponible." />
+                )
+              }
+            />
+            <Route
               path="ofertas"
               element={
                 portada.hayOfertas ? (
@@ -395,11 +418,16 @@ function CatalogoDeFarmacia() {
           className="pie-seguro fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
         >
           <div
-            className={`grid h-16 ${COLUMNAS_ABAJO[(portada.hayOfertas ? 1 : 0) + (portada.hayJuegos ? 1 : 0) + (portada.user?.cuentaCorriente || portada.user?.puntos ? 1 : 0)]}`}
+            className={`grid h-16 ${COLUMNAS_ABAJO[(portada.productosHabilitado ? 1 : 0) + (portada.hayOfertas ? 1 : 0) + (portada.hayJuegos ? 1 : 0) + (portada.user?.cuentaCorriente || portada.user?.puntos ? 1 : 0)]}`}
           >
             <EnlaceAbajo to={raiz} end icono={<Store size={22} />}>
               Catálogo
             </EnlaceAbajo>
+            {portada.productosHabilitado ? (
+              <EnlaceAbajo to={`${raiz}/productos`} icono={<List size={22} />}>
+                Productos
+              </EnlaceAbajo>
+            ) : null}
             {portada.hayOfertas ? (
               <EnlaceAbajo
                 to={`${raiz}/ofertas`}
@@ -575,12 +603,16 @@ function EnlaceAbajo({
   );
 }
 
-/** Columnas de la barra de abajo: 3 fijas, más Ofertas y Cuenta si están. */
+/**
+ * Columnas de la barra de abajo: 3 fijas, más Productos (SISTEMA-133), Ofertas,
+ * Juegos y Cuenta si están.
+ */
 const COLUMNAS_ABAJO = [
   "grid-cols-3",
   "grid-cols-4",
   "grid-cols-5",
   "grid-cols-6",
+  "grid-cols-7",
 ] as const;
 
 function MenuCuenta({

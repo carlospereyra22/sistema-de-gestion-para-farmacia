@@ -29,6 +29,7 @@ function conTiempoMaximo(senal?: AbortSignal | null) {
     ? AbortSignal.any([senal, limite])
     : senal;
 }
+import { conTokenVigente } from "./token-vigente";
 import { registrarHoraServidor } from "./venta-sin-conexion";
 import { frenaPedido, PestanaPausadaError } from "./sesion-entre-pestanas";
 
@@ -110,6 +111,10 @@ export async function apiFetch(
 ): Promise<Response> {
   const url = urlDe(input);
   const metodo = metodoDe(input, init);
+  // Las pantallas tienen el token del inicio de la sesión: sale el último
+  // renovado (SISTEMA-133, sin recargas ni titileos al renovarse).
+  const headers = conTokenVigente(init?.headers);
+  if (headers !== init?.headers) init = { ...init, headers };
   // Pestaña pausada por la sesión de otro usuario (SISTEMA-92): no sale nada.
   if (frenaPedido(url)) throw new PestanaPausadaError();
   // Sin conexión conocida no se sale a la red: se responde con la copia de
