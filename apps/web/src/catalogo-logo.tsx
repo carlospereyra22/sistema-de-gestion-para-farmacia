@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { FileUp, RotateCcw, Store } from "lucide-react";
 
 import { Boton } from "./boton";
+import { getTicketHeader } from "./lib/api";
 import {
   getLogoCatalogo,
   guardarLogoCatalogo,
   type LogosCatalogo,
 } from "./lib/catalogo-online-api";
+import { logoDeLaFarmaciaParaCatalogo } from "./lib/logo-de-la-farmacia";
 import { prepareProductImage } from "./lib/prepare-product-image";
 
 /**
  * Logo del catálogo online (SISTEMA-125). Por defecto, el de la farmacia (el
- * del Comprobante A4); se puede elegir uno propio para el catálogo y volver
- * al de la farmacia. Se guarda al elegirlo, aparte del botón Guardar.
+ * del Comprobante A4); se puede elegir uno propio para el catálogo. "Usar el
+ * de la farmacia" está siempre y copia el logo de Organización → Datos
+ * generales (SISTEMA-133). Se guarda al elegirlo, aparte del botón Guardar.
  */
 export function CatalogoLogo({
   token,
@@ -61,6 +64,27 @@ export function CatalogoLogo({
     }
   };
 
+  const usarElDeLaFarmacia = async () => {
+    setOcupado(true);
+    try {
+      const encabezado = await getTicketHeader(token, organizationId);
+      const logo = await logoDeLaFarmaciaParaCatalogo(
+        encabezado.logoImage,
+        logos?.deLaFarmacia,
+      );
+      if (!logo)
+        throw new Error(
+          "La farmacia no tiene logo. Cargalo en Organización → Datos generales.",
+        );
+      setLogos(await guardarLogoCatalogo(token, organizationId, logo));
+      onGuardado("El catálogo usa el logo de la farmacia.");
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const actual = logos?.propio ?? logos?.deLaFarmacia ?? null;
   const origen = !logos
     ? "Cargando…"
@@ -98,20 +122,13 @@ export function CatalogoLogo({
         onChange={(event) => void elegir(event.target.files?.[0])}
       />
       <div className="flex flex-wrap gap-2">
-        {logos?.propio ? (
-          <Boton
-            icono={<RotateCcw size={15} />}
-            disabled={ocupado}
-            onClick={() =>
-              void guardar(
-                null,
-                "El catálogo vuelve a usar el logo de la farmacia.",
-              )
-            }
-          >
-            Usar el de la farmacia
-          </Boton>
-        ) : null}
+        <Boton
+          icono={<RotateCcw size={15} />}
+          disabled={ocupado || !logos}
+          onClick={() => void usarElDeLaFarmacia()}
+        >
+          Usar el de la farmacia
+        </Boton>
         <Boton
           variante="suave"
           icono={<FileUp size={15} />}

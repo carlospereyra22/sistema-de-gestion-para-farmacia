@@ -139,8 +139,11 @@ Gestión (`JwtAccessGuard`), bajo `organizations/:organizationId/catalogo-online
 
 **Logo del catálogo** (SISTEMA-125): Configuración → "Logo del catálogo". Por
 defecto el catálogo usa el logo de la farmacia (el del Comprobante A4); se puede
-elegir uno propio (JPEG, como la foto de un producto: hasta 60 KB) y volver al de
-la farmacia. Se guarda en la tabla `CatalogLogo` (aparte de `CatalogSettings`,
+elegir uno propio (JPEG, como la foto de un producto: hasta 60 KB). El botón
+**Usar el de la farmacia** está siempre (SISTEMA-133): copia como logo del
+catálogo el de Organización → Datos generales (`ticketHeader.logoImage`, pasado a
+JPEG en el navegador) o, si no hay, el del Comprobante A4; sin ninguno avisa que
+se cargue en Organización. Se guarda en la tabla `CatalogLogo` (aparte de `CatalogSettings`,
 para que los bytes no viajen en cada lectura de la configuración) y queda en la
 auditoría (`CATALOG_LOGO_UPDATED` / `CATALOG_LOGO_REMOVED`). La portada manda
 `logoVersion`, que cambia la dirección de `GET logo` al reemplazarlo.
