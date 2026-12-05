@@ -464,10 +464,6 @@ export function CatalogoConfiguracion({
         </div>
       </section>
 
-      <p className="text-xs text-slate-500">
-        Los medicamentos que llevan receta no se muestran en el catálogo.
-      </p>
-
       <div className="flex items-center justify-end gap-3">
         {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
         {aviso ? (
