@@ -5,6 +5,7 @@ import type { ComprobanteParaImprimir } from "@gestion/documentos";
  * El cliente se identifica con la cookie del portal (credentials: include).
  */
 
+import type { MensajeChat } from "./chat";
 import type {
   ClienteDeCuenta,
   EmisorDeCuenta,
@@ -124,6 +125,16 @@ export type PortadaCatalogo = {
   minimumOrderScope?: "ALL" | "DELIVERY";
   /** Banners del carrusel, en orden (SISTEMA-124). */
   banners?: BannerCatalogo[];
+  /**
+   * Chat con la droguería (DRO-39); null: apagado. Sin sesión, la ventanita
+   * pide ingresar y ofrece el WhatsApp, si hay.
+   */
+  chat?: {
+    bubble: string;
+    greeting: string;
+    quickReplies: string[];
+    whatsappPhone: string | null;
+  } | null;
 };
 
 export type DestinoBanner = {
@@ -743,4 +754,97 @@ export const jugar = (
     publico(slug, `/juegos/${juegoId}/jugar`),
     "No se pudo jugar. Volvé a intentarlo.",
     { method: "POST", body: JSON.stringify(datos) },
+  );
+
+/** Lo que devuelve el chat: los mensajes, cuántos no leyó y el aviso de horario. */
+export type ChatDeLaFarmacia = {
+  mensajes: MensajeChat[];
+  sinLeer: number;
+  fueraDeHorario: string | null;
+  /** El asistente está armando la respuesta: van los puntitos (DRO-40). */
+  asistenteEscribiendo?: boolean;
+  /** Alguien de la farmacia está escribiendo. */
+  equipoEscribiendo?: boolean;
+};
+
+/** Avisa que el cliente está escribiendo; si falla, no pasa nada. */
+export const avisarQueEscribo = (slug: string) =>
+  pedirPublico<void>(publico(slug, "/chat/escribiendo"), "", {
+    method: "POST",
+  }).catch(() => undefined);
+
+/**
+ * Mensajes del chat (DRO-39). `desde`: sólo lo nuevo; `leer`: con la
+ * ventanita abierta, marca leído lo de la farmacia.
+ */
+export const getChat = (
+  slug: string,
+  desde: string | undefined,
+  leer: boolean,
+) => {
+  const query = new URLSearchParams();
+  if (desde) query.set("desde", desde);
+  if (leer) query.set("leer", "1");
+  const texto = query.toString();
+  return pedirPublico<ChatDeLaFarmacia>(
+    publico(slug, `/chat${texto ? `?${texto}` : ""}`),
+    "No se pudo ver el chat.",
+  );
+};
+
+/** Manda un archivo: los bytes en el cuerpo, el nombre en la dirección. */
+export const adjuntarEnChat = (
+  slug: string,
+  requestId: string,
+  nombre: string,
+  contenido: Blob,
+) =>
+  pedirPublico<MensajeChat>(
+    publico(
+      slug,
+      `/chat/archivos?${new URLSearchParams({ requestId, nombre })}`,
+    ),
+    "No se pudo mandar el archivo.",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": contenido.type || "application/octet-stream",
+      },
+      body: contenido,
+    },
+  );
+
+/** Dirección de un archivo del chat (con la cookie de la farmacia). */
+export const archivoDelChat = (slug: string, messageId: string) =>
+  publico(slug, `/chat/archivos/${messageId}`);
+
+/** Sticker para el selector; la versión cambia la dirección de la imagen. */
+export type StickerDelCatalogo = { id: string; title: string; version: string };
+
+export const getStickers = (slug: string) =>
+  pedirPublico<StickerDelCatalogo[]>(
+    publico(slug, "/stickers"),
+    "No se pudieron ver los stickers.",
+  );
+
+export const imagenDeSticker = (
+  slug: string,
+  stickerId: string,
+  version?: string | null,
+) =>
+  publico(
+    slug,
+    `/stickers/${encodeURIComponent(stickerId)}/imagen${version ? `?v=${encodeURIComponent(version)}` : ""}`,
+  );
+
+export const escribirEnChat = (
+  slug: string,
+  mensaje:
+    | { requestId: string; body: string }
+    | { requestId: string; stickerId: string },
+) =>
+  pedirPublico<MensajeChat>(
+    publico(slug, "/chat"),
+    "No se pudo enviar el mensaje.",
+    { method: "POST", body: JSON.stringify(mensaje) },
   );

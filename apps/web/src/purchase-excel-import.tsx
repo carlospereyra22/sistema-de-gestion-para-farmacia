@@ -96,7 +96,15 @@ export function PurchaseExcelImport({
   onCreateProduct,
   onCreateProducts,
   packActions,
+  archivoInicial,
+  onArchivoInicialUsado,
 }: {
+  /**
+   * Un archivo que llega de afuera (la factura que se subió al asistente,
+   * DRO-46): se lee como si se hubiera elegido con el botón.
+   */
+  archivoInicial?: File;
+  onArchivoInicialUsado?: () => void;
   products: CatalogProduct[];
   existingLines: PurchaseDraftLine[];
   disabled?: boolean;
@@ -227,6 +235,16 @@ export function PurchaseExcelImport({
     }
   };
 
+  // Desde el asistente (DRO-46): se lee una vez, al llegar.
+  const leidoDeAfuera = useRef<File | null>(null);
+  useEffect(() => {
+    if (!archivoInicial || leidoDeAfuera.current === archivoInicial) return;
+    leidoDeAfuera.current = archivoInicial;
+    onArchivoInicialUsado?.();
+    void read(archivoInicial);
+    // read cambia en cada render; el archivo se lee una sola vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [archivoInicial, onArchivoInicialUsado]);
   const read = async (file: File) => {
     if (/\.pdf$/i.test(file.name)) return readPdf(file);
     if (!/\.xlsx$/i.test(file.name))

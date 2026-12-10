@@ -363,6 +363,9 @@ describe("farmacias desde el panel por HTTP (esquema aislado)", () => {
         "branches",
         "catalogEnabled",
         "createdAt",
+        // IA del catálogo y de la gestión, cada una aparte (DRO-46).
+        "iaCatalogoEnabled",
+        "iaGestionEnabled",
         "id",
         // Juegos del catálogo (SISTEMA-133).
         "juegosEnabled",

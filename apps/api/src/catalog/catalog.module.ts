@@ -44,5 +44,7 @@ import { ClavesDrogaService } from "./claves-droga.service";
     EquivalentesService,
     ClavesDrogaService,
   ],
+  // El asistente del chat del catálogo contesta el prospecto (DRO-42).
+  exports: [MonografiasService, MedicineCatalogService],
 })
 export class CatalogModule {}

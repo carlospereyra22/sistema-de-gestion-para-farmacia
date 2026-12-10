@@ -642,3 +642,19 @@ Traído de la droguería (DRO-36) y adaptado. Se midió antes y después en Edge
 - **Avisos flotantes que quedaban abiertos:** un aviso que se abre al enfocar sólo se muestra si el foco es de teclado (`:focus-visible`, `lib/foco-visible.ts`); al cerrar un popup el navegador devuelve el foco al botón y el aviso quedaba pegado. También se cierran cuando la ventana pierde el foco.
 - En el catálogo online, lo mismo por página (`apps/catalogo/src/lib/recuerdo.ts`): Catálogo, Ofertas, Productos, Mis pedidos, Mi cuenta, Puntos y Juegos no vuelven a los esqueletos de carga. La clave lleva la farmacia y el usuario.
 - Reportes no se tocó: cambia al volver porque recalcula con el rango elegido.
+
+## IA del chat del catálogo y de la gestión (SISTEMA-135, 09/12/2026)
+
+- Se trae de la droguería sin inventar: cada respuesta sale de un servicio que ya
+  existe en farmacia; lo que farmacia no tiene (cotizaciones, remitos, reparto de la
+  droguería) no se trae.
+- La IA no registra nada: entiende y redacta; las operaciones son borradores que se
+  confirman con los endpoints de siempre.
+- Asistente de la gestión «tipo MCP»: herramientas según módulos de la farmacia y
+  permisos del usuario. Venta (abre Ventas) y pedido de preventa (sólo con el módulo)
+  son herramientas distintas.
+- Precios: con PVP del padrón no se cambian desde el chat (el PVP es el precio de
+  venta y lo actualiza el padrón); los de precio manual sí.
+- El chat del catálogo es sólo para clientes con sesión iniciada.
+- Servicios de IA gratuitos en cadena, sin SDK (`ia/ia-cadena.ts`); claves fuera de
+  git.

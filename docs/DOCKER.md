@@ -37,8 +37,14 @@ Las tareas se apagan con las variables que ya existían:
 `SUBSCRIPTION_SCHEDULER=off`, y la de los aportes de las farmacias al catálogo
 externo (SISTEMA-112), `CATALOG_APORTES_SCHEDULER=off`, y la de fotos de
 medicamentos (SISTEMA-122), `MEDICINE_PHOTOS_SCHEDULER=off`, y el vencimiento de puntos
-de clientes (SISTEMA-129), `POINTS_EXPIRY_SCHEDULER=off`. Las acciones a pedido (actualizar precios de una
+de clientes (SISTEMA-129), `POINTS_EXPIRY_SCHEDULER=off`, y el asistente del chat del
+catálogo (SISTEMA-135), `CATALOG_CHAT_BOT_WORKER=off`: lo corre sólo el worker. Las acciones a pedido (actualizar precios de una
 farmacia, enviar una factura desde la web) siguen funcionando en la API.
+
+**IA del chat del catálogo y del asistente de la gestión (SISTEMA-135).** Las claves de
+los servicios (`CHAT_IA_*`, `CHAT_IA_2_*`…`CHAT_IA_10_*` y, si se quiere una cuenta aparte
+para la gestión, `GESTION_IA_*`) van en `.cache/docker-local/asistente-ia.env`, fuera de
+git; el compose local lo lee si existe. Sin él, no hay IA (ver `ASISTENTE_GESTION.md`).
 
 `/app/entrada` es un enlace que el Dockerfile crea hacia `dist/src` o `dist`,
 según dónde Nest deje `main.js`.

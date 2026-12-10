@@ -26,11 +26,14 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from "class-validator";
+import { Type } from "class-transformer";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
@@ -58,6 +61,29 @@ const ESTADOS: EstadoPedido[] = [
   "CANCELLED",
 ];
 const DECISIONES: DecisionPedido[] = ["confirmar", "rechazar", "entregar"];
+
+class FranjaHorarioDto {
+  @IsInt() @Min(0) @Max(6) day!: number;
+  @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) from!: string;
+  @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) to!: string;
+}
+
+class HorasDto {
+  @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) from!: string;
+  @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) to!: string;
+}
+
+/** Día especial del chat (DRO-39): cerrado o con horario especial. */
+class DiaEspecialDto {
+  @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
+  @IsString() @MaxLength(80) name!: string;
+  @IsIn(["cerrado", "especial"]) mode!: "cerrado" | "especial";
+  @IsArray()
+  @ArrayMaxSize(2)
+  @ValidateNested({ each: true })
+  @Type(() => HorasDto)
+  hours!: HorasDto[];
+}
 
 class ConfiguracionDto {
   @IsString() @MinLength(3) @MaxLength(60) slug!: string;
@@ -98,6 +124,36 @@ class ConfiguracionDto {
   minimumOrderMinor?: string | null;
   // A qué pedidos aplica el mínimo (SISTEMA-125): ALL o DELIVERY.
   @IsOptional() @IsIn(ALCANCES_MINIMO) minimumOrderScope?: string;
+  // Chat del catálogo (SISTEMA-135); las reglas finas, en catalogo-chat-reglas.ts.
+  @IsOptional() @IsBoolean() chatEnabled?: boolean;
+  @IsOptional() @IsString() @MaxLength(100) chatBubble?: string;
+  @IsOptional() @IsString() @MaxLength(400) chatGreeting?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  chatQuickReplies?: string[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(14)
+  @ValidateNested({ each: true })
+  @Type(() => FranjaHorarioDto)
+  chatHours?: FranjaHorarioDto[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(120)
+  @ValidateNested({ each: true })
+  @Type(() => DiaEspecialDto)
+  chatHolidays?: DiaEspecialDto[];
+  @IsOptional() @IsBoolean() chatBotEnabled?: boolean;
+  @IsOptional() @IsIn(["FUERA_DE_HORARIO", "SIEMPRE"]) chatBotMode?: string;
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  chatBotStaffSilenceMinutes?: number;
+  @IsOptional() @IsString() @MaxLength(60) whatsappPhone?: string | null;
 }
 
 class LogoDto {

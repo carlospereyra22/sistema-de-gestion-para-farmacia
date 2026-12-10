@@ -106,6 +106,8 @@ export class PlatformOrganizationsService {
         preventaEnabled: true,
         pointsEnabled: true,
         juegosEnabled: true,
+        iaCatalogoEnabled: true,
+        iaGestionEnabled: true,
         subscription: { include: subscriptionInclude },
         // Para el selector de Soporte: farmacia o sucursal (SISTEMA-89).
         branches: {
@@ -142,6 +144,9 @@ export class PlatformOrganizationsService {
         preventaEnabled: true,
         pointsEnabled: true,
         juegosEnabled: true,
+        // IA del catálogo y de la gestión, cada una aparte (DRO-46).
+        iaCatalogoEnabled: true,
+        iaGestionEnabled: true,
         paleta: true,
         subscription: { include: subscriptionInclude },
         branches: {
@@ -486,18 +491,23 @@ export class PlatformOrganizationsService {
       preventaEnabled?: boolean;
       pointsEnabled?: boolean;
       juegosEnabled?: boolean;
+      iaCatalogoEnabled?: boolean;
+      iaGestionEnabled?: boolean;
     },
   ) {
+    const modulos = {
+      catalogEnabled: true,
+      preventaEnabled: true,
+      pointsEnabled: true,
+      juegosEnabled: true,
+      iaCatalogoEnabled: true,
+      iaGestionEnabled: true,
+    } as const;
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${organizationId}::uuid FOR UPDATE`;
       const before = await tx.organization.findUnique({
         where: { id: organizationId },
-        select: {
-          catalogEnabled: true,
-          preventaEnabled: true,
-          pointsEnabled: true,
-          juegosEnabled: true,
-        },
+        select: modulos,
       });
       if (!before) throw new NotFoundException("Farmacia no encontrada.");
       const after = await tx.organization.update({
@@ -515,13 +525,14 @@ export class PlatformOrganizationsService {
           ...(input.juegosEnabled !== undefined
             ? { juegosEnabled: input.juegosEnabled }
             : {}),
+          ...(input.iaCatalogoEnabled !== undefined
+            ? { iaCatalogoEnabled: input.iaCatalogoEnabled }
+            : {}),
+          ...(input.iaGestionEnabled !== undefined
+            ? { iaGestionEnabled: input.iaGestionEnabled }
+            : {}),
         },
-        select: {
-          catalogEnabled: true,
-          preventaEnabled: true,
-          pointsEnabled: true,
-          juegosEnabled: true,
-        },
+        select: modulos,
       });
       // Puntos (SISTEMA-129): apagado no se borra nada; los saldos quedan.
       if (before.pointsEnabled !== after.pointsEnabled)
@@ -550,6 +561,21 @@ export class PlatformOrganizationsService {
           before: { juegosEnabled: before.juegosEnabled },
           after: { juegosEnabled: after.juegosEnabled },
         });
+      // IA del catálogo y de la gestión (SISTEMA-135): cada una por separado.
+      for (const [campo, accion] of [
+        ["iaCatalogoEnabled", "PLATFORM_IA_CATALOGO"],
+        ["iaGestionEnabled", "PLATFORM_IA_GESTION"],
+      ] as const)
+        if (before[campo] !== after[campo])
+          await recordPlatformAudit(tx, {
+            actorId,
+            action: `${accion}_${after[campo] ? "ENABLED" : "DISABLED"}`,
+            entityType: "Organization",
+            entityId: organizationId,
+            organizationId,
+            before: { [campo]: before[campo] },
+            after: { [campo]: after[campo] },
+          });
       if (before.catalogEnabled !== after.catalogEnabled)
         await recordPlatformAudit(tx, {
           actorId,

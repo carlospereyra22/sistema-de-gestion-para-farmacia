@@ -1,11 +1,24 @@
 import { useState } from "react";
-import { Dices, Gift, Puzzle, Route, Store } from "lucide-react";
+import {
+  Bot,
+  Dices,
+  Gift,
+  MessagesSquare,
+  Puzzle,
+  Route,
+  Store,
+} from "lucide-react";
 
 import { updatePlatformModules } from "./lib/platform-api";
 import { PlatformPanel } from "./platform-ui";
 
 type Modulo =
-  "catalogEnabled" | "preventaEnabled" | "pointsEnabled" | "juegosEnabled";
+  | "catalogEnabled"
+  | "preventaEnabled"
+  | "pointsEnabled"
+  | "juegosEnabled"
+  | "iaCatalogoEnabled"
+  | "iaGestionEnabled";
 
 const MODULOS: {
   clave: Modulo;
@@ -22,7 +35,7 @@ const MODULOS: {
   },
   {
     clave: "preventaEnabled",
-    nombre: "Preventa",
+    nombre: "App preventista",
     detalle:
       "Pedidos de preventistas desde el celular, reparto con mapa, cobros y comisiones. Al prenderlo se crean los roles Preventista y Repartidor.",
     icono: Route,
@@ -41,6 +54,20 @@ const MODULOS: {
       "Ruleta, raspadita y cajas en el catálogo online: tickets por compra y premios que se canjean en la farmacia. Al apagarlo no se borra nada.",
     icono: Dices,
   },
+  {
+    clave: "iaCatalogoEnabled",
+    nombre: "IA del catálogo",
+    detalle:
+      "El asistente del chat del catálogo contesta a los clientes. Además la farmacia lo prende en la configuración del catálogo.",
+    icono: MessagesSquare,
+  },
+  {
+    clave: "iaGestionEnabled",
+    nombre: "IA de la gestión",
+    detalle:
+      "Asistente para consultar y armar ventas, cobros, pagos, precios y ofertas desde un chat, siempre con confirmación. Además la farmacia lo prende en Organización.",
+    icono: Bot,
+  },
 ];
 
 /**
@@ -55,6 +82,8 @@ export function PlatformModulos({
   preventaEnabled = false,
   pointsEnabled = false,
   juegosEnabled = false,
+  iaCatalogoEnabled = false,
+  iaGestionEnabled = false,
   onChanged,
   onError,
 }: {
@@ -64,6 +93,8 @@ export function PlatformModulos({
   preventaEnabled?: boolean;
   pointsEnabled?: boolean;
   juegosEnabled?: boolean;
+  iaCatalogoEnabled?: boolean;
+  iaGestionEnabled?: boolean;
   onChanged: (message: string) => void;
   onError: (message: string) => void;
 }) {
@@ -73,8 +104,12 @@ export function PlatformModulos({
     preventaEnabled,
     pointsEnabled,
     juegosEnabled,
+    iaCatalogoEnabled,
+    iaGestionEnabled,
   };
   const cambiar = async (clave: Modulo, nombre: string) => {
+    // "IA del catálogo habilitada", "App preventista habilitada", "Catálogo online habilitado".
+    const a = clave.startsWith("ia") || clave === "preventaEnabled" ? "a" : "o";
     setGuardando(clave);
     try {
       const respuesta = await updatePlatformModules(token, organizationId, {
@@ -82,8 +117,8 @@ export function PlatformModulos({
       });
       onChanged(
         respuesta[clave]
-          ? `${nombre} habilitado.`
-          : `${nombre} deshabilitado. No se borró nada de lo cargado.`,
+          ? `${nombre} habilitad${a}.`
+          : `${nombre} deshabilitad${a}. No se borró nada de lo cargado.`,
       );
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));

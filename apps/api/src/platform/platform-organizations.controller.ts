@@ -114,6 +114,9 @@ class ModulesDto {
   @IsOptional() @IsBoolean() pointsEnabled?: boolean;
   /** Juegos del catálogo (SISTEMA-133). */
   @IsOptional() @IsBoolean() juegosEnabled?: boolean;
+  /** IA del chat del catálogo y del asistente de la gestión (DRO-46). */
+  @IsOptional() @IsBoolean() iaCatalogoEnabled?: boolean;
+  @IsOptional() @IsBoolean() iaGestionEnabled?: boolean;
 }
 
 @Controller("platform")

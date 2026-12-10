@@ -40,6 +40,10 @@ import {
   type CuentaDelPortal,
 } from "./cuenta-portal";
 import { facturaParaElPortal } from "./comprobante-portal";
+import type {
+  ComprobanteParaElAsistente,
+  RenglonDelComprobante,
+} from "./catalogo-chat-asistente";
 import { readDocumentTemplate } from "../organizations/document-template";
 import { readFiscalProfile } from "../organizations/fiscal-profile";
 import { acentoDeDocumentos, leerPaleta } from "../organizations/paleta";
@@ -109,6 +113,7 @@ type Catalogo = Prisma.CatalogSettingsGetPayload<{
         active: true;
         catalogEnabled: true;
         juegosEnabled: true;
+        iaCatalogoEnabled: true;
         paleta: true;
       };
     };
@@ -157,6 +162,16 @@ type PedidoConRenglones = Prisma.CatalogOrderGetPayload<{
   include: typeof pedidoConRenglones;
 }>;
 
+/** Lo que hace falta del cliente para armar una sesión del portal. */
+const CLIENTE_DE_LA_SESION = {
+  active: true,
+  organizationId: true,
+  priceListId: true,
+} as const;
+type UsuarioDeLaSesion = Prisma.CatalogPortalUserGetPayload<{
+  include: { customer: { select: typeof CLIENTE_DE_LA_SESION } };
+}>;
+
 /**
  * Lo que ve y hace el cliente en el catálogo online (SISTEMA-107). Rutas sin
  * sesión de farmacia: todo se busca por la dirección pública (slug) y nunca se
@@ -186,6 +201,7 @@ export class CatalogoPublicoService {
             active: true,
             catalogEnabled: true,
             juegosEnabled: true,
+            iaCatalogoEnabled: true,
             paleta: true,
           },
         },
@@ -214,7 +230,13 @@ export class CatalogoPublicoService {
       resolveSubscriptionAccess(suscripcion, new Date()).access !== "FULL"
     )
       throw new NotFoundException("Este catálogo no está disponible.");
-    return catalogo;
+    return {
+      ...catalogo,
+      // El asistente del chat contesta sólo si el superadmin habilitó la IA
+      // del catálogo y la farmacia lo prendió (SISTEMA-135).
+      chatBotEnabled:
+        catalogo.chatBotEnabled && catalogo.organization.iaCatalogoEnabled,
+    };
   }
 
   /** Datos de la portada: nombre, opciones y, si hay, quién inició sesión. */
@@ -315,6 +337,17 @@ export class CatalogoPublicoService {
         null,
       // ALL: todo pedido; DELIVERY: sólo el envío a domicilio (SISTEMA-125).
       minimumOrderScope: catalogo.minimumOrderScope,
+      // Chat del catálogo (SISTEMA-135): sólo con la sesión iniciada
+      // (decisión del usuario); sin sesión el botón no aparece.
+      chat:
+        catalogo.chatEnabled && sesion
+          ? {
+              bubble: catalogo.chatBubble,
+              greeting: catalogo.chatGreeting,
+              quickReplies: catalogo.chatQuickReplies,
+              whatsappPhone: catalogo.whatsappPhone,
+            }
+          : null,
       // Colores de la farmacia (SISTEMA-124): también en la pantalla de ingreso.
       paleta: leerPaleta(catalogo.organization.paleta),
     };
@@ -688,6 +721,19 @@ export class CatalogoPublicoService {
     const catalogo = await this.catalogo(slug);
     const sesion = await this.sesion(catalogo, cookie);
     this.exigirAcceso(catalogo, sesion);
+    return this.productosParaLaSesion(catalogo, sesion, filtro);
+  }
+
+  /**
+   * Los productos tal como los ve esa farmacia (su lista de precios, sus
+   * ofertas, el semáforo). También lo usa el asistente del chat (DRO-39), que
+   * no tiene la cookie: arma la sesión con `sesionDelUsuario`.
+   */
+  async productosParaLaSesion(
+    catalogo: Catalogo,
+    sesion: SesionPortal | null,
+    filtro: Parameters<CatalogoPublicoService["productos"]>[2],
+  ) {
     // Favoritos son del módulo Productos (SISTEMA-133): apagado, la API no
     // los sirve. El semáforo tiene su propio interruptor.
     const conModulo = catalogo.productListEnabled;
@@ -875,6 +921,8 @@ export class CatalogoPublicoService {
             forma: producto.pharmaceuticalForm,
             droga: producto.isMedication ? producto.activeIngredient : null,
             codigo: producto.barcodes[0]?.code ?? null,
+            // Condición de venta (la usa el asistente del chat, SISTEMA-135).
+            bajoReceta: producto.prescriptionRequired,
           },
           ofertas: ofertasDelProducto(
             ofertas,
@@ -1075,11 +1123,7 @@ export class CatalogoPublicoService {
       where: { id: partes.sessionId },
       include: {
         portalUser: {
-          include: {
-            customer: {
-              select: { active: true, organizationId: true, priceListId: true },
-            },
-          },
+          include: { customer: { select: CLIENTE_DE_LA_SESION } },
         },
       },
     });
@@ -1092,22 +1136,64 @@ export class CatalogoPublicoService {
     )
       return null;
     const usuario = sesion.portalUser;
-    if (
-      usuario.organizationId !== catalogo.organizationId ||
-      !usuario.active ||
-      !usuario.customer.active ||
-      usuario.customer.organizationId !== catalogo.organizationId
-    )
-      return null;
+    if (!this.usuarioVigente(catalogo, usuario)) return null;
     // Vencimiento deslizante: se renueva como mucho una vez por día.
     if (sesion.expiresAt.getTime() - ahora < RENOVAR_SI_QUEDA_MS)
       await this.prisma.catalogPortalSession.update({
         where: { id: sesion.id },
         data: { expiresAt: new Date(ahora + DURACION_SESION_PORTAL_MS) },
       });
+    return this.armarSesion(usuario, sesion.id);
+  }
+
+  /**
+   * La sesión de un usuario del portal sin su cookie, para el asistente del
+   * chat (DRO-39): contesta con lo que ese usuario ve. Null si ya no está
+   * activo (él o su farmacia).
+   */
+  async sesionDelUsuario(
+    catalogo: Catalogo,
+    portalUserId: string,
+  ): Promise<SesionPortal | null> {
+    const usuario = await this.prisma.catalogPortalUser.findFirst({
+      where: { id: portalUserId, organizationId: catalogo.organizationId },
+      include: { customer: { select: CLIENTE_DE_LA_SESION } },
+    });
+    if (!usuario || !this.usuarioVigente(catalogo, usuario)) return null;
+    return this.armarSesion(usuario, "");
+  }
+
+  /** Los pedidos de un usuario del portal, como en Mis pedidos. */
+  async pedidosDelUsuario(catalogo: Catalogo, portalUserId: string) {
+    const pedidos = await this.prisma.catalogOrder.findMany({
+      where: { organizationId: catalogo.organizationId, portalUserId },
+      orderBy: { createdAt: "desc" },
+      // Los 3 últimos para el resumen; más para encontrar uno por su número.
+      take: 10,
+      include: pedidoConRenglones,
+    });
+    return pedidos.map(serializarPedido);
+  }
+
+  private usuarioVigente(
+    catalogo: Catalogo,
+    usuario: UsuarioDeLaSesion,
+  ): boolean {
+    return (
+      usuario.organizationId === catalogo.organizationId &&
+      usuario.active &&
+      usuario.customer.active &&
+      usuario.customer.organizationId === catalogo.organizationId
+    );
+  }
+
+  private armarSesion(
+    usuario: UsuarioDeLaSesion,
+    sessionId: string,
+  ): SesionPortal {
     return {
       portalUserId: usuario.id,
-      sessionId: sesion.id,
+      sessionId,
       customerId: usuario.customerId,
       customerPriceListId: usuario.customer.priceListId,
       name: usuario.name,
@@ -1121,7 +1207,7 @@ export class CatalogoPublicoService {
       throw new UnauthorizedException("Ingresá para ver el catálogo.");
   }
 
-  private async exigirSesion(slug: string, cookie: unknown) {
+  async exigirSesion(slug: string, cookie: unknown) {
     const catalogo = await this.catalogo(slug);
     const sesion = await this.sesion(catalogo, cookie);
     if (!sesion)
@@ -1910,6 +1996,18 @@ export class CatalogoPublicoService {
     completa = false,
   ): Promise<CuentaDelPortal> {
     const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    return this.cuentaDeLaSesion(catalogo, sesion, completa);
+  }
+
+  /**
+   * La cuenta de la farmacia de una sesión ya validada: la usa "Mi cuenta" y
+   * el asistente del chat (DRO-39), que no tiene la cookie.
+   */
+  async cuentaDeLaSesion(
+    catalogo: Catalogo,
+    sesion: { customerId: string; portalUserId: string },
+    completa = false,
+  ): Promise<CuentaDelPortal> {
     const organizationId = catalogo.organizationId;
     const customerId = sesion.customerId;
     if (!(await this.tieneCuentaCorriente(organizationId, customerId)))
@@ -2017,6 +2115,235 @@ export class CatalogoPublicoService {
    * que ingresó, y sólo lo que autorizó ARCA (farmacias no emite remitos).
    */
   async miComprobante(slug: string, cookie: unknown, saleId: string) {
+    return this.comprobanteDeLaSesion(slug, cookie, saleId);
+  }
+
+  /**
+   * Las compras del cliente que el asistente del chat le puede pasar
+   * (SISTEMA-135, de DRO-39), de la más nueva a la más vieja: las mismas que
+   * abre {@link miComprobante}. Farmacias no emite remitos: cada compra tiene
+   * su comprobante interno y, si la tiene, su factura de ARCA. Con `numero`,
+   * las que tienen esa factura; con `pedido`, la venta de ese pedido del
+   * catálogo (`Sale.catalogOrderId`).
+   */
+  async comprobantesParaElAsistente(
+    catalogo: Catalogo,
+    sesion: { customerId: string },
+    buscar: { numero?: number; pedido?: number } = {},
+  ): Promise<ComprobanteParaElAsistente[]> {
+    const organizationId = catalogo.organizationId;
+    const customerId = sesion.customerId;
+    const cuantos = 20;
+    const factura = {
+      organizationId,
+      kind: "INVOICE",
+      status: "AUTHORIZED",
+    } as const;
+    const datosDeFactura = {
+      sourceSaleId: true,
+      voucherType: true,
+      point: true,
+      number: true,
+    } as const;
+    let saleIds: string[];
+    if (buscar.numero) {
+      const conEseNumero = {
+        ...factura,
+        sourceSale: { customerId },
+        number: buscar.numero,
+      };
+      const [facturas, pruebas] = await Promise.all([
+        this.prisma.fiscalDocument.findMany({
+          where: conEseNumero,
+          take: cuantos,
+          select: { sourceSaleId: true },
+        }),
+        this.prisma.fiscalTrial.findMany({
+          where: conEseNumero,
+          take: cuantos,
+          select: { sourceSaleId: true },
+        }),
+      ]);
+      saleIds = [
+        ...new Set(
+          [...facturas, ...pruebas].flatMap((f) =>
+            f.sourceSaleId ? [f.sourceSaleId] : [],
+          ),
+        ),
+      ];
+      if (!saleIds.length) return [];
+    } else if (buscar.pedido) {
+      const pedido = await this.prisma.catalogOrder.findFirst({
+        where: {
+          organizationId,
+          number: buscar.pedido,
+          portalUser: { customerId },
+        },
+        select: { id: true },
+      });
+      const venta = pedido
+        ? await this.prisma.sale.findFirst({
+            where: { organizationId, catalogOrderId: pedido.id },
+            select: { id: true },
+          })
+        : null;
+      if (!venta) return [];
+      saleIds = [venta.id];
+    } else saleIds = [];
+    const ventas = await this.prisma.sale.findMany({
+      where: {
+        organizationId,
+        customerId,
+        status: "COMPLETED",
+        ...(saleIds.length ? { id: { in: saleIds } } : {}),
+      },
+      orderBy: [{ completedAt: "desc" }, { createdAt: "desc" }],
+      take: cuantos,
+      select: {
+        id: true,
+        completedAt: true,
+        createdAt: true,
+        catalogOrderId: true,
+      },
+    });
+    if (!ventas.length) return [];
+    const pedidos = await this.prisma.catalogOrder.findMany({
+      where: {
+        organizationId,
+        id: {
+          in: ventas.flatMap((v) =>
+            v.catalogOrderId ? [v.catalogOrderId] : [],
+          ),
+        },
+      },
+      select: { id: true, number: true },
+    });
+    const numeroDePedido = new Map(pedidos.map((p) => [p.id, p.number]));
+    const deEsasVentas = {
+      ...factura,
+      sourceSaleId: { in: ventas.map((v) => v.id) },
+      number: { not: null },
+    };
+    const [facturas, pruebas] = await Promise.all([
+      this.prisma.fiscalDocument.findMany({
+        where: deEsasVentas,
+        select: datosDeFactura,
+      }),
+      // Mientras la farmacia factura en homologación.
+      this.prisma.fiscalTrial.findMany({
+        where: deEsasVentas,
+        select: datosDeFactura,
+      }),
+    ]);
+    // La de producción pisa a la de prueba.
+    const facturaDe = new Map<string, (typeof pruebas)[number]>();
+    for (const f of [...pruebas, ...facturas])
+      if (f.sourceSaleId) facturaDe.set(f.sourceSaleId, f);
+    return ventas.map((venta) => {
+      const fiscal = facturaDe.get(venta.id);
+      return {
+        saleId: venta.id,
+        fecha: (venta.completedAt ?? venta.createdAt)
+          .toISOString()
+          .slice(0, 10),
+        remito: null,
+        factura:
+          fiscal && fiscal.number !== null
+            ? {
+                nombre: nombreDeFactura(
+                  fiscal.voucherType,
+                  fiscal.point,
+                  fiscal.number,
+                ),
+                punto: fiscal.point,
+                numero: fiscal.number,
+              }
+            : null,
+        pedidoNumero: venta.catalogOrderId
+          ? (numeroDePedido.get(venta.catalogOrderId) ?? null)
+          : null,
+      };
+    });
+  }
+
+  /**
+   * Qué tenía una compra del cliente (SISTEMA-135, "¿qué tenía mi última
+   * factura?"): sus renglones y el total. Sólo de una venta de ese cliente.
+   */
+  async contenidoParaElAsistente(
+    catalogo: Catalogo,
+    sesion: { customerId: string },
+    saleId: string,
+  ): Promise<{
+    renglones: RenglonDelComprobante[];
+    totalMinor: string;
+  } | null> {
+    const venta = await this.prisma.sale.findFirst({
+      where: {
+        id: saleId,
+        organizationId: catalogo.organizationId,
+        customerId: sesion.customerId,
+      },
+      select: {
+        totalMinor: true,
+        items: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            productId: true,
+            description: true,
+            quantity: true,
+            unitPriceMinor: true,
+            discountMinor: true,
+          },
+        },
+      },
+    });
+    if (!venta) return null;
+    const productos = new Map(
+      (
+        await this.prisma.product.findMany({
+          where: {
+            organizationId: catalogo.organizationId,
+            id: {
+              in: venta.items.flatMap((r) =>
+                r.productId ? [r.productId] : [],
+              ),
+            },
+          },
+          select: { id: true, name: true, presentation: true },
+        })
+      ).map((p) => [p.id, p]),
+    );
+    return {
+      renglones: venta.items.map((r) => ({
+        productId: r.productId,
+        descripcion:
+          (r.productId ? productos.get(r.productId)?.name : undefined) ??
+          r.description ??
+          "Concepto",
+        presentacion:
+          (r.productId ? productos.get(r.productId)?.presentation : null) ??
+          null,
+        cantidad: r.quantity,
+        importeMinor: (
+          r.unitPriceMinor * BigInt(r.quantity) -
+          r.discountMinor
+        ).toString(),
+      })),
+      totalMinor: venta.totalMinor.toString(),
+    };
+  }
+
+  /**
+   * Remito y factura de un comprobante de la cuenta (DRO-21), para verlos e
+   * imprimirlos desde "Mi cuenta". Sólo de una venta de la farmacia que
+   * ingresó: el remito es su foto fija; la factura, lo que autorizó ARCA.
+   */
+  private async comprobanteDeLaSesion(
+    slug: string,
+    cookie: unknown,
+    saleId: string,
+  ) {
     const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
     const organizationId = catalogo.organizationId;
     const venta = await this.prisma.sale.findFirst({

@@ -74,6 +74,8 @@ export function PreventaWorkspace({
   incrustado = false,
   editarAlAbrir = null,
   onVolverAPedidos,
+  nuevoPedidoPara,
+  onNuevoPedidoParaUsado,
 }: {
   token: string;
   organizationId: string;
@@ -97,6 +99,12 @@ export function PreventaWorkspace({
   editarAlAbrir?: PedidoPreventa | null;
   /** Al terminar o cancelar esa edición, volver a la pantalla Pedidos. */
   onVolverAPedidos?: () => void;
+  /**
+   * Abrir Nuevo pedido con este cliente (desde el asistente, SISTEMA-135):
+   * su pedido a medio armar ya tiene los productos.
+   */
+  nuevoPedidoPara?: { cliente: ClientePreventa; avisos: string[] };
+  onNuevoPedidoParaUsado?: () => void;
 }) {
   const ocultarPedidos = sinPedidos && !movil;
   // Al volver a Preventa se ve enseguida lo de la última vez y se actualiza
@@ -123,6 +131,17 @@ export function PreventaWorkspace({
   const [bandeja, setBandeja] = useState<PedidoEnBandeja[]>([]);
   const [recarga, setRecarga] = useState(0);
   const [pedidoNuevo, setPedidoNuevo] = useState(0);
+  // Lo que el asistente no pudo cargar solo: se avisa en Nuevo pedido.
+  const [avisosDelAsistente, setAvisosDelAsistente] = useState<string[]>();
+  useEffect(() => {
+    if (!nuevoPedidoPara || !contexto) return;
+    setClienteParaPedido(nuevoPedidoPara.cliente);
+    setAvisosDelAsistente(nuevoPedidoPara.avisos);
+    setPedidoNuevo((n) => n + 1);
+    setEditando(null);
+    setSeccion("nuevo");
+    onNuevoPedidoParaUsado?.();
+  }, [nuevoPedidoPara, contexto, onNuevoPedidoParaUsado]);
   const [verMas, setVerMas] = useState(false);
   const { enLinea } = useConectividad();
   const cerrarMenu = useCallback(() => setVerMas(false), []);
@@ -215,6 +234,7 @@ export function PreventaWorkspace({
     setSeccion(destino);
     setAviso("");
     setVerMas(false);
+    setAvisosDelAsistente(undefined);
     if (destino !== "nuevo") {
       setEditando(null);
       setClienteParaPedido(null);
@@ -237,6 +257,7 @@ export function PreventaWorkspace({
         contexto={contexto}
         editando={editando}
         clienteInicial={clienteParaPedido}
+        avisosDelAsistente={avisosDelAsistente}
         onCancelarEdicion={alTerminarEdicion}
         onListo={(_pedido, mensaje) => {
           const eraEdicion = Boolean(editando);

@@ -11,8 +11,10 @@ import { AppModule } from "./app.module";
  * aplicación que la API pero sin puerto HTTP; los temporizadores arrancan solos
  * al iniciar los módulos. Las copias de la API corren con las tareas
  * apagadas (PRICE_REFRESH_SCHEDULER, FISCAL_QUEUE_WORKER,
- * SUBSCRIPTION_SCHEDULER, CATALOG_APORTES_SCHEDULER, MEDICINE_PHOTOS_SCHEDULER
- * y POINTS_EXPIRY_SCHEDULER en "off") y este proceso las deja encendidas.
+ * SUBSCRIPTION_SCHEDULER, CATALOG_APORTES_SCHEDULER, MEDICINE_PHOTOS_SCHEDULER,
+ * POINTS_EXPIRY_SCHEDULER y CATALOG_CHAT_BOT_WORKER en "off") y este proceso
+ * las deja encendidas. El asistente del chat del catálogo (SISTEMA-135)
+ * contesta desde acá los mensajes pendientes.
  * Debe haber una sola copia. Ver docs/DOCKER.md.
  */
 async function bootstrap(): Promise<void> {
@@ -24,6 +26,7 @@ async function bootstrap(): Promise<void> {
     "CATALOG_APORTES_SCHEDULER",
     "MEDICINE_PHOTOS_SCHEDULER",
     "POINTS_EXPIRY_SCHEDULER",
+    "CATALOG_CHAT_BOT_WORKER",
   ].filter((nombre) => process.env[nombre] === "off");
   if (apagadas.length)
     logger.warn(

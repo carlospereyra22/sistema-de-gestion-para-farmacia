@@ -382,6 +382,8 @@ farmacias, demos gratis y asistente de primer uso.
 En el detalle de cada farmacia, el panel **Módulos** prende o apaga funciones que se
 contratan aparte. Hoy: **Catálogo online** (`Organization.catalogEnabled`, apagado
 por defecto), **Preventa** (`preventaEnabled`), **Puntos de clientes**
-(`pointsEnabled`) y **Juegos** (`juegosEnabled`, SISTEMA-133, ver `JUEGOS.md`), todos
-apagados por defecto. Cambiarlo queda en la auditoría de plataforma y no borra datos. Ver
+(`pointsEnabled`), **Juegos** (`juegosEnabled`, SISTEMA-133, ver `JUEGOS.md`), **IA del
+catálogo** (`iaCatalogoEnabled`) e **IA de la gestión** (`iaGestionEnabled`, SISTEMA-135,
+ver `ASISTENTE_GESTION.md`), todos apagados por defecto. Las dos IA son independientes y
+además la farmacia las prende en su configuración. Cambiarlo queda en la auditoría de plataforma y no borra datos. Ver
 `CATALOGO_ONLINE.md`.

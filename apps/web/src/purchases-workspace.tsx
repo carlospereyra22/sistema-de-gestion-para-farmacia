@@ -106,6 +106,12 @@ import { Pagination } from "./pagination";
 import { ComprasPorEnviar } from "./compras-por-enviar";
 import { StatusToast } from "./status-toast";
 import {
+  avisarParteGuardada,
+  lineasDeLaCompra,
+  lotesDeLaCompra,
+  type CompraDelAsistente,
+} from "./lib/asistente-gestion";
+import {
   suscribirBandeja,
   ventasDeLaPc,
   type VentaPendiente,
@@ -178,7 +184,15 @@ export function PurchasesWorkspace({
   canBuy = true,
   canReceiveGoods = true,
   stockLots = [],
+  facturaDelAsistente,
+  onFacturaDelAsistenteUsada,
 }: {
+  /**
+   * Factura que se subió al asistente (DRO-46): abre una compra nueva con el
+   * proveedor (si se reconoció) y el archivo en el importador.
+   */
+  facturaDelAsistente?: CompraDelAsistente;
+  onFacturaDelAsistenteUsada?: () => void;
   token: string;
   organizationId: string;
   branchId: string;
@@ -424,6 +438,34 @@ export function PurchasesWorkspace({
       setBusy(false);
     }
   };
+  /**
+   * Lotes y vencimientos del archivo que leyó el asistente (DRO-46): se
+   * precargan al recibir la compra, sea en el mismo paso o después.
+   */
+  /** La compra en curso la abrió el asistente (hasta recibirla). */
+  const desdeElAsistente = useRef(false);
+  const lotesDelAsistente = useRef<
+    ReturnType<typeof lotesDeLaCompra> | undefined
+  >(undefined);
+  const filasConLotes = (
+    itemId: string,
+    productId: string,
+    pendiente: number,
+  ): ReceiptDraft[] => {
+    const lotes = lotesDelAsistente.current?.get(productId);
+    if (!lotes?.length) return [lotRow(itemId)];
+    let queda = pendiente;
+    return lotes.map((l) => {
+      const cantidad = Math.max(0, Math.min(l.quantity, queda));
+      queda -= cantidad;
+      return {
+        ...lotRow(itemId),
+        lotNumber: l.lotNumber,
+        expiresAt: l.expiresAt,
+        quantity: cantidad ? String(cantidad) : "",
+      };
+    });
+  };
   const startReceive = async (purchase: Purchase) => {
     setBusy(true);
     try {
@@ -441,8 +483,10 @@ export function PurchasesWorkspace({
             : suggestedDebt(suppliers.find((s) => s.id === p.supplierId)),
         lots: p.items
           .filter((i) => purchasePending(i) > 0)
-          .map((i) => lotRow(i.id)),
+          .flatMap((i) => filasConLotes(i.id, i.productId, purchasePending(i))),
       });
+      // Se usan una vez: la próxima compra no los arrastra.
+      lotesDelAsistente.current = undefined;
       setDetail(undefined);
       setReviewed(false);
       setError("");
@@ -475,6 +519,41 @@ export function PurchasesWorkspace({
     }
     await startReceive(purchase);
   };
+  // El archivo que pasa al importador (una vez).
+  const [archivoParaImportar, setArchivoParaImportar] = useState<File>();
+  useEffect(() => {
+    if (!facturaDelAsistente) return;
+    // No pisa una recepción ni una compra con renglones a medio armar.
+    if (draft?.step === "receive" || (draft?.lines.length ?? 0) > 0) {
+      setError(
+        "Hay una compra a medio armar: guardala o descartala y volvé a subir la factura al asistente.",
+      );
+      onFacturaDelAsistenteUsada?.();
+      return;
+    }
+    setDetail(undefined);
+    setDraft({
+      ...(draft ?? fresh()),
+      supplierId: facturaDelAsistente.supplierId ?? draft?.supplierId ?? "",
+      // Una compra en TXT o CSV: los renglones que leyó el asistente.
+      ...(facturaDelAsistente.renglones
+        ? { lines: lineasDeLaCompra(facturaDelAsistente.renglones) }
+        : {}),
+    });
+    desdeElAsistente.current = true;
+    lotesDelAsistente.current = facturaDelAsistente.renglones
+      ? lotesDeLaCompra(facturaDelAsistente.renglones)
+      : undefined;
+    setDiscard(false);
+    setOpen(true);
+    setError("");
+    setNotice("");
+    if (facturaDelAsistente.file)
+      setArchivoParaImportar(facturaDelAsistente.file);
+    onFacturaDelAsistenteUsada?.();
+    // Sólo cuando llega una factura nueva.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facturaDelAsistente]);
   const newPurchase = () => {
     if (draft?.step === "receive" && !draft.locked) {
       setPendingDraftAction({ kind: "new" });
@@ -584,7 +663,13 @@ export function PurchasesWorkspace({
                 const previous = draft.lots.filter(
                   (r) => r.itemId === l.productId,
                 );
-                return previous.length ? previous : [lotRow(l.productId)];
+                return previous.length
+                  ? previous
+                  : filasConLotes(
+                      l.productId,
+                      l.productId,
+                      Number(l.quantity) || 0,
+                    );
               }),
             });
             return;
@@ -680,6 +765,16 @@ export function PurchasesWorkspace({
               : "Recepción registrada sin generar deuda. Sólo se ingresaron las cantidades confirmadas."
             : "Pedido guardado sin modificar stock.",
       );
+      // La compra que abrió el asistente: la charla sigue sus dos pasos.
+      if (desdeElAsistente.current) {
+        const recibida = draft.step === "receive";
+        if (recibida) desdeElAsistente.current = false;
+        avisarParteGuardada({
+          que: "compras",
+          desde: "pantalla",
+          paso: recibida ? "recibida" : "guardada",
+        });
+      }
       // Sin conexión la lista sale de la copia guardada: si no hay, sigue la de pantalla.
       await load().catch(() => {});
       onChanged();
@@ -1238,6 +1333,8 @@ export function PurchasesWorkspace({
             draft?.step === "edit" &&
             !draft.locked && (
               <PurchaseExcelImport
+                archivoInicial={archivoParaImportar}
+                onArchivoInicialUsado={() => setArchivoParaImportar(undefined)}
                 products={products}
                 existingLines={draft.lines}
                 onCreateProduct={onCreateProduct}

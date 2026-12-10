@@ -94,7 +94,7 @@ export const direccionDelCatalogo = (sitio: string, slug: string) =>
   `${sitio.replace(/\/+$/, "")}/${slug}`;
 
 export type PestanaCatalogo =
-  "pedidos" | "usuarios" | "vitrina" | "juegos" | "configuracion";
+  "mensajes" | "pedidos" | "usuarios" | "vitrina" | "juegos" | "configuracion";
 
 /** Pestañas de Catálogo online según los permisos del usuario. */
 export function pestanasVisibles(
@@ -102,8 +102,11 @@ export function pestanasVisibles(
   canConfigure: boolean,
   /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
   juegosHabilitados = false,
+  /** Chat con los clientes (SISTEMA-135): quien ve pedidos o configura. Va primero. */
+  canSeeMessages = false,
 ): { id: PestanaCatalogo; label: string }[] {
   return [
+    ...(canSeeMessages ? [{ id: "mensajes" as const, label: "Mensajes" }] : []),
     ...(canSeeOrders ? [{ id: "pedidos" as const, label: "Pedidos" }] : []),
     ...(canConfigure
       ? [

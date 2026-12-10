@@ -14,4 +14,6 @@ El panel separa Nuevas e Historial. El historial conserva hasta seis versiones v
 
 La depuración se realiza al cargar, abrir y cada minuto con la aplicación montada. Con la aplicación cerrada, los registros vencidos se depuran en la próxima apertura; nunca se muestran vencidos. Eliminar del historial no elimina la huella de leído, por lo que un aviso sin cambios no reaparece como nuevo. Consultar Historial no marca avisos nuevos como vistos. Los filtros de categoría se aplican sobre los seis registros conservados, no crean cupos independientes.
 
+**Mensajes del chat del catálogo** (SISTEMA-135): con el chat prendido, quien ve los pedidos del catálogo o lo configura ve el renglón «Mensajes sin leer» (cuántos clientes escribieron) y un aviso emergente «Mensaje de <cliente>» con «Ver», que abre esa conversación en Catálogo online → Mensajes. El menú y la pestaña muestran el numerito hasta que se abre la conversación.
+
 No hay notificaciones push, correo, sonidos ni servicio en segundo plano con la aplicación cerrada. No se introdujeron migraciones ni infraestructura externa.

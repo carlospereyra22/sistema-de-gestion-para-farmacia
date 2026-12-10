@@ -186,3 +186,23 @@ body {
     display: none;
   }
 }
+
+/* Chat con la farmacia (SISTEMA-135): la burbuja y la ventanita aparecen suaves. */
+@keyframes chat-aparece {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.chat-aparece {
+  animation: chat-aparece 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-aparece {
+    animation: none;
+  }
+}

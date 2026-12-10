@@ -115,6 +115,7 @@ export function OfertaEditor({
   organizationId,
   oferta,
   destinosIniciales = [],
+  inicial,
   products,
   branches,
   costos,
@@ -127,6 +128,8 @@ export function OfertaEditor({
   /** Con oferta se edita; sin oferta es un alta. */
   oferta?: Oferta;
   destinosIniciales?: DestinoFormulario[];
+  /** Alta desde el asistente (DRO-46): nombre y porcentaje ya escritos. */
+  inicial?: Partial<Pick<FormularioOferta, "name" | "porcentaje">>;
   products: CatalogProduct[];
   branches: { id: string; name: string }[];
   /** Costo de la última recepción por producto (sólo con permiso de costos). */
@@ -141,7 +144,7 @@ export function OfertaEditor({
   const [formulario, setFormulario] = useState<FormularioOferta>(() =>
     oferta
       ? formularioDesdeOferta(oferta)
-      : formularioVacio(new Date(), destinosIniciales),
+      : { ...formularioVacio(new Date(), destinosIniciales), ...inicial },
   );
   const [paso, setPaso] = useState<Paso>("tipo");
   const [error, setError] = useState("");

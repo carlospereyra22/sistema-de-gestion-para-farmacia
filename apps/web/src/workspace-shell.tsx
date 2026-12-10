@@ -60,6 +60,7 @@ import {
   singleAvailableTransferLotId,
 } from "./lib/transfer-product-lookup";
 import { NavigationRail } from "./navigation-rail";
+import { useMensajesSinLeer } from "./use-mensajes-sin-leer";
 import { SidebarToggle } from "./sidebar-toggle";
 import { RolesPanel } from "./roles-panel";
 import { UsersPanel } from "./users-panel";
@@ -132,6 +133,13 @@ import {
 } from "./lib/price-lists-api";
 import { AccountMenu } from "./account-menu";
 import { BotonEncabezado } from "./boton-encabezado";
+import {
+  AsistenteGestion,
+  type OfertaDelAsistente,
+  type VentaDelAsistente,
+} from "./asistente-gestion";
+import type { ClientePreventa } from "./lib/preventa-api";
+import type { CustomerBilling, SupplierProfileInput } from "./lib/api";
 import { Boton } from "./boton";
 import { IconoImagen } from "./icono-imagen";
 import {
@@ -259,6 +267,20 @@ import {
 import { formatAmountTyping } from "./lib/amount-typing";
 import { lotCostInput, typedCostMinor } from "./lib/lot-cost";
 import {
+  accionDeLaCola,
+  completarLaCola,
+  faltaEnElPaso,
+  modoDelRenglon,
+  renglonDeLaCola,
+  siguienteDeLaCola,
+  textoDelPaso,
+  type ColaDelAsistente,
+  type DatoDeLaColaAplicado,
+  type DatoParaLaCola,
+  type PasoDeLaCola,
+  type RenglonDeLaCola,
+} from "./lib/cola-inventario";
+import {
   readCashRegisterChoice,
   ownRegisterId,
   resolveCashRegister,
@@ -317,6 +339,7 @@ import {
 } from "./lib/inventory-search";
 import { ProductFormSection } from "./product-form-section";
 import { StatusToast } from "./status-toast";
+import type { CompraDelAsistente } from "./lib/asistente-gestion";
 import { OperationHistory } from "./operation-history";
 import {
   canOpenAdministrationTab,
@@ -396,6 +419,7 @@ import {
   PackageOpen,
   Pencil,
   Gift,
+  SkipForward,
   X,
   ReceiptText,
   FileText,
@@ -426,6 +450,7 @@ import {
   Route,
   RotateCcw,
   Inbox,
+  MessagesSquare,
   Smartphone,
   Info,
   Trash2,
@@ -716,6 +741,29 @@ export function WorkspaceShell({
       window.dispatchEvent(new Event(EVENTO_VER_PEDIDOS));
     }
   };
+  // Chats con mensajes sin leer y aviso de mensaje nuevo (SISTEMA-135).
+  // Mensajes es la primera pestaña de Catálogo online (con los pedidos
+  // juntos, la del catálogo dentro de Pedidos): quien ve los pedidos del
+  // catálogo o lo configura.
+  const puedeVerMensajes =
+    catalogoHabilitado &&
+    (permissionCodes.includes("SALE_READ") ||
+      permissionCodes.includes("ORGANIZATION_MANAGE"));
+  const mensajesSinLeer = useMensajesSinLeer(
+    accessToken,
+    organizationId,
+    puedeVerMensajes,
+  );
+  const [irAMensajes, setIrAMensajes] = useState<{ chatId?: string }>();
+  const usarIrAMensajes = useCallback(() => setIrAMensajes(undefined), []);
+  /** Abre el chat del catálogo (y una conversación, si se dice cuál). */
+  const verMensajes = (chatId?: string) => {
+    setIrAMensajes(chatId ? { chatId } : {});
+    if (pedidosJuntos) {
+      setPestanaPedidos("catalogo");
+      setPage("Pedidos");
+    } else setPage("Catálogo online");
+  };
   const { administrationTab, organizationTab, salesScreen } = location;
   useLayoutEffect(() => {
     const previous = window.history.scrollRestoration;
@@ -798,6 +846,102 @@ export function WorkspaceShell({
   const [ofertaParaProducto, setOfertaParaProducto] = useState<string>();
   const limpiarOfertaParaProducto = useCallback(
     () => setOfertaParaProducto(undefined),
+    [],
+  );
+  // Oferta nueva que armó el asistente con IA (DRO-46).
+  const [ofertaDelAsistente, setOfertaDelAsistente] =
+    useState<OfertaDelAsistente>();
+  const limpiarOfertaDelAsistente = useCallback(
+    () => setOfertaDelAsistente(undefined),
+    [],
+  );
+  // Cliente del pedido de preventa que armó el asistente: abre Nuevo pedido.
+  const [pedidoDelAsistente, setPedidoDelAsistente] = useState<{
+    cliente: ClientePreventa;
+    avisos: string[];
+  }>();
+  // Venta que armó el asistente (SISTEMA-135): abre Ventas con el carrito.
+  const [ventaDelAsistente, setVentaDelAsistente] =
+    useState<VentaDelAsistente>();
+  const olvidarVentaDelAsistente = useCallback(
+    () => setVentaDelAsistente(undefined),
+    [],
+  );
+  // Archivo para mover stock: abre Inventario con el primero cargado y el
+  // chat pregunta lo que falta de cada producto (DRO-47).
+  const [colaDelAsistente, setColaDelAsistente] = useState<ColaDelAsistente>();
+  const [datoDeLaCola, setDatoDeLaCola] = useState<DatoDeLaColaAplicado>();
+  const pasoDeLaCola = useMemo<PasoDeLaCola | null>(() => {
+    if (!colaDelAsistente) return null;
+    const { id, cola, posicion } = colaDelAsistente;
+    const renglon = renglonDeLaCola(cola, posicion);
+    return renglon
+      ? {
+          id,
+          posicion,
+          total: cola.renglones.length,
+          modo: cola.modo,
+          direccion: cola.direccion,
+          renglon,
+        }
+      : null;
+  }, [colaDelAsistente]);
+  const moverColaDelAsistente = useCallback(
+    (posicion: number | null) =>
+      setColaDelAsistente((actual) =>
+        actual && posicion !== null ? { ...actual, posicion } : undefined,
+      ),
+    [],
+  );
+  /** Un dato del chat: se pone en la lista y, si es el actual, en el formulario. */
+  const completarColaDelAsistente = (
+    dato: DatoParaLaCola,
+  ): { error?: string; nombre: string } | null => {
+    if (!colaDelAsistente) return null;
+    const { cola, posicion: actual } = colaDelAsistente;
+    const posicion = dato.posicion ?? actual;
+    const productId = cola.renglones[posicion]?.productId;
+    const lotes = stock
+      .filter((lot) => lot.productId === productId)
+      .map((lot) => ({ id: lot.id, number: lot.number }));
+    const completada = completarLaCola(cola, posicion, dato, lotes);
+    const renglon = completada?.cola.renglones[posicion];
+    if (!completada || !renglon) return null;
+    setColaDelAsistente({ ...colaDelAsistente, cola: completada.cola });
+    setDatoDeLaCola({ id: crypto.randomUUID(), posicion, dato, renglon });
+    return {
+      nombre: renglon.nombre,
+      ...(completada.error ? { error: completada.error } : {}),
+    };
+  };
+  // Factura que se subió al asistente: abre Compras con el archivo (DRO-46).
+  const [facturaDelAsistente, setFacturaDelAsistente] =
+    useState<CompraDelAsistente>();
+  const limpiarFacturaDelAsistente = useCallback(
+    () => setFacturaDelAsistente(undefined),
+    [],
+  );
+  // Cliente o proveedor que armó el asistente: abre su alta para revisarlo.
+  const [clienteDelAsistente, setClienteDelAsistente] = useState<{
+    nombre: string;
+    facturacion: Partial<CustomerBilling>;
+    customerId?: string;
+  }>();
+  const limpiarClienteDelAsistente = useCallback(
+    () => setClienteDelAsistente(undefined),
+    [],
+  );
+  const [proveedorDelAsistente, setProveedorDelAsistente] = useState<{
+    perfil: Partial<SupplierProfileInput>;
+    documento?: string;
+    supplierId?: string;
+  }>();
+  const limpiarProveedorDelAsistente = useCallback(
+    () => setProveedorDelAsistente(undefined),
+    [],
+  );
+  const limpiarPedidoDelAsistente = useCallback(
+    () => setPedidoDelAsistente(undefined),
     [],
   );
   const [listEditingProduct, setListEditingProduct] =
@@ -1458,6 +1602,55 @@ export function WorkspaceShell({
           )}
           <ConexionChip token={accessToken} />
           <SubscriptionNoticeChip />
+          {/* Asistente con IA (SISTEMA-135): sólo si la farmacia lo tiene prendido.
+              Se dibuja flotando abajo a la derecha (portal), no en la barra. */}
+          {accessToken && organizationId && branchId && (
+            <AsistenteGestion
+              key={`asistente:${email}:${organizationId}`}
+              token={accessToken}
+              organizationId={organizationId}
+              branchId={branchId}
+              onIr={setPage}
+              onOfertaNueva={(oferta) => {
+                setOfertaDelAsistente(oferta);
+                setPage("Ofertas");
+              }}
+              onNuevoPedido={(pedido) => {
+                setPedidoDelAsistente(pedido);
+                if (pedidosJuntos) {
+                  setPestanaPedidos("preventa");
+                  setPage("Pedidos");
+                } else setPage("Preventa");
+              }}
+              onNuevaVenta={(venta) => {
+                setVentaDelAsistente(venta);
+                setSalesScreen("pos");
+                setPage("Ventas");
+              }}
+              onNuevaCompra={(factura) => {
+                setFacturaDelAsistente(factura);
+                setPage("Compras");
+              }}
+              onRevisarCliente={(alta) => {
+                setClienteDelAsistente(alta);
+                setPage("Clientes");
+              }}
+              onRevisarProveedor={(alta) => {
+                setProveedorDelAsistente(alta);
+                setPage("Proveedores");
+              }}
+              onAjustarStock={(cola) => {
+                setColaDelAsistente({
+                  id: crypto.randomUUID(),
+                  cola,
+                  posicion: 0,
+                });
+                setPage("Inventario");
+              }}
+              pasoDeLaCola={pasoDeLaCola}
+              onDatoDeLaCola={completarColaDelAsistente}
+            />
+          )}
           {accessToken && organizationId && branchId && (
             <NotificationBell
               userKey={email}
@@ -1471,6 +1664,8 @@ export function WorkspaceShell({
               }
               products={products}
               lots={stock}
+              mensajesSinLeer={mensajesSinLeer.chats}
+              onVerMensajes={() => verMensajes()}
               onNavigate={setPage}
             />
           )}
@@ -1559,14 +1754,16 @@ export function WorkspaceShell({
                 const active = view === name;
                 const contador =
                   name === menuDePedidosCatalogo
-                    ? textoDelContador(pedidosCatalogo.cantidad)
+                    ? textoDelContador(
+                        pedidosCatalogo.cantidad + mensajesSinLeer.chats,
+                      )
                     : null;
                 return (
                   <button
                     key={name}
                     aria-label={
                       contador
-                        ? `${name}, ${pedidosCatalogo.cantidad === 1 ? "1 pedido nuevo" : `${pedidosCatalogo.cantidad} pedidos nuevos`}`
+                        ? `${name}, ${pedidosCatalogo.cantidad === 1 ? "1 pedido nuevo" : `${pedidosCatalogo.cantidad} pedidos nuevos`}${mensajesSinLeer.chats ? `, ${mensajesSinLeer.chats === 1 ? "1 conversación sin leer" : `${mensajesSinLeer.chats} conversaciones sin leer`}` : ""}`
                         : name
                     }
                     onClick={() => setPage(name)}
@@ -1797,7 +1994,30 @@ export function WorkspaceShell({
               canManageOrders={permissionCodes.includes("SALE_MANAGE")}
               canConfigure={permissionCodes.includes("ORGANIZATION_MANAGE")}
               juegosHabilitados={juegosHabilitados}
+              canSeeMessages={puedeVerMensajes}
+              mensajesSinLeer={mensajesSinLeer.chats}
+              irAMensajes={irAMensajes}
+              onIrAMensajesUsado={usarIrAMensajes}
               onError={setMessage}
+            />
+          ) : null}
+          {/* Mensaje nuevo de una farmacia (DRO-39). */}
+          {mensajesSinLeer.aviso ? (
+            <AvisoPedidoNuevo
+              titulo={mensajesSinLeer.aviso.titulo}
+              mensaje={mensajesSinLeer.aviso.mensaje}
+              icono={
+                <MessagesSquare
+                  size={16}
+                  aria-hidden="true"
+                  className="shrink-0 text-teal-700"
+                />
+              }
+              onClose={mensajesSinLeer.cerrarAviso}
+              onVer={() => {
+                verMensajes(mensajesSinLeer.aviso?.chatId);
+                mensajesSinLeer.cerrarAviso();
+              }}
             />
           ) : null}
           {ready && view === "Preventa" ? (
@@ -1808,6 +2028,8 @@ export function WorkspaceShell({
               branches={branches}
               movil={false}
               onAbrirMovil={onAbrirPreventaMovil}
+              nuevoPedidoPara={pedidoDelAsistente}
+              onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
             />
           ) : null}
           {ready && view === "Pedidos" ? (
@@ -1828,6 +2050,14 @@ export function WorkspaceShell({
               onEditarPreventa={setPreventaParaEditar}
               onAbrirPreventaMovil={onAbrirPreventaMovil}
               juegosHabilitados={juegosHabilitados}
+              nuevoPedidoPara={pedidoDelAsistente}
+              onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
+              mensajes={{
+                puedeVer: puedeVerMensajes,
+                sinLeer: mensajesSinLeer.chats,
+                ir: irAMensajes,
+                onIrUsado: usarIrAMensajes,
+              }}
               onError={setMessage}
             />
           ) : null}
@@ -1843,6 +2073,8 @@ export function WorkspaceShell({
               canSeeCosts={permissionCodes.includes("COST_READ")}
               crearPara={ofertaParaProducto}
               onCrearParaUsado={limpiarOfertaParaProducto}
+              ofertaNueva={ofertaDelAsistente}
+              onOfertaNuevaUsada={limpiarOfertaDelAsistente}
               catalogoHabilitado={catalogoHabilitado}
               onError={setMessage}
             />
@@ -1889,6 +2121,9 @@ export function WorkspaceShell({
           {ready && view === "Inventario" ? (
             <Inventory
               key={`inventory:${organizationId}:${branchId}`}
+              colaDelAsistente={colaDelAsistente}
+              datoDeLaCola={datoDeLaCola}
+              onPosicionCola={moverColaDelAsistente}
               token={accessToken!}
               organizationId={organizationId!}
               branchId={branchId}
@@ -1930,6 +2165,8 @@ export function WorkspaceShell({
               premiosHabilitados={Boolean(
                 catalogoHabilitado && juegosHabilitados,
               )}
+              ventaDelAsistente={ventaDelAsistente}
+              onVentaDelAsistenteUsada={olvidarVentaDelAsistente}
             />
           ) : null}
           {ready && (view === "Caja" || visitedCashScope === accountsScope) ? (
@@ -1992,6 +2229,8 @@ export function WorkspaceShell({
                     }
                   : undefined
               }
+              altaDelAsistente={clienteDelAsistente}
+              onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
             />
           ) : null}
           {ready &&
@@ -2023,6 +2262,8 @@ export function WorkspaceShell({
               token={accessToken!}
               organizationId={organizationId!}
               branchId={branchId}
+              altaDelAsistente={proveedorDelAsistente}
+              onAltaDelAsistenteUsada={limpiarProveedorDelAsistente}
             />
           ) : null}
           {accessToken && organizationId && view === "Organización" ? (
@@ -2096,6 +2337,8 @@ export function WorkspaceShell({
           {ready && view === "Compras" ? (
             <PurchasesWorkspace
               key={`purchases:${email}:${organizationId}:${branchId}`}
+              facturaDelAsistente={facturaDelAsistente}
+              onFacturaDelAsistenteUsada={limpiarFacturaDelAsistente}
               token={accessToken!}
               organizationId={organizationId!}
               branchId={branchId}
@@ -5459,6 +5702,9 @@ function Inventory({
   done,
   error,
   onPurchase,
+  colaDelAsistente,
+  datoDeLaCola,
+  onPosicionCola,
 }: {
   token: string;
   organizationId: string;
@@ -5468,6 +5714,15 @@ function Inventory({
   done: () => void;
   error: (value: string) => void;
   onPurchase: (id: string) => void;
+  /**
+   * Lo que leyó el asistente de un archivo (DRO-47): se carga de a un
+   * producto en «Ajustar» o «Recibir» y, al registrarlo, pasa al siguiente.
+   */
+  colaDelAsistente?: ColaDelAsistente;
+  /** Un dato que el usuario completó por el chat (lote, vencimiento…). */
+  datoDeLaCola?: DatoDeLaColaAplicado;
+  /** Pasa a otro producto de la lista; null: la lista terminó. */
+  onPosicionCola?: (posicion: number | null) => void;
 }): ReactElement {
   const [inventoryFilters, setInventoryFilters] = useState(
     emptyInventoryFilters,
@@ -5725,6 +5980,84 @@ function Inventory({
       adjustmentQuantityInputRef.current?.focus(),
     );
   };
+  // Lo que mandó el asistente (DRO-47): el renglón que toca, ya cargado en
+  // el formulario de siempre. Nada se registra hasta que se confirma.
+  // La lista vive en el shell: el chat completa datos aunque Inventario no
+  // esté abierto.
+  const cola = colaDelAsistente?.cola ?? null;
+  const posicionCola = colaDelAsistente?.posicion ?? 0;
+  /** Carga el renglón entero en «Ajustar» o «Recibir», según cómo va. */
+  const cargarRenglonDeLaCola = (renglon: RenglonDeLaCola) => {
+    if (!cola) return;
+    setScanStatus("");
+    setScanError(false);
+    if (modoDelRenglon(cola, renglon) === "ajuste") {
+      setInventoryMode("adjust");
+      setAdjustmentProductId(renglon.productId ?? "");
+      chooseAdjustmentLot(renglon.lotId ?? "");
+      setAdjustmentDirection(cola.direccion === "sacar" ? "subtract" : "add");
+      clearAdjustmentCost();
+      setAdjustmentQuantity(String(renglon.cantidad));
+      setAdjustmentReason(cola.motivo);
+    } else {
+      setInventoryMode("receive");
+      setProductId(renglon.productId ?? "");
+      setLotNumber(renglon.lote ?? "");
+      setQuantity(String(renglon.cantidad));
+      setCost(
+        renglon.costoMinor
+          ? formatAmountTyping(lotCostInput(renglon.costoMinor))
+          : "",
+      );
+      setExpiresAt(renglon.vence ?? "");
+    }
+  };
+  useEffect(() => {
+    const renglon = cola ? renglonDeLaCola(cola, posicionCola) : null;
+    if (renglon) cargarRenglonDeLaCola(renglon);
+  }, [colaDelAsistente?.id, posicionCola]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Lo que se completó por el chat: sólo esos campos, sin pisar lo demás
+  // que ya se haya escrito en el formulario.
+  useEffect(() => {
+    if (!cola || !datoDeLaCola || datoDeLaCola.posicion !== posicionCola)
+      return;
+    const { dato, renglon } = datoDeLaCola;
+    // Eligió en el chat un lote que ya existe o «Lote nuevo»: el renglón
+    // cambia de «Ajustar» a «Recibir» (o al revés) y se carga entero.
+    if (dato.nuevo || dato.lotId) {
+      cargarRenglonDeLaCola(renglon);
+      return;
+    }
+    if (modoDelRenglon(cola, renglon) === "recepcion") {
+      if (dato.lote) setLotNumber(renglon.lote ?? "");
+      if (dato.vence) setExpiresAt(renglon.vence ?? "");
+      if (dato.costoMinor && renglon.costoMinor)
+        setCost(formatAmountTyping(lotCostInput(renglon.costoMinor)));
+      if (dato.cantidad) setQuantity(String(renglon.cantidad));
+    } else {
+      if (dato.lote && renglon.lotId) chooseAdjustmentLot(renglon.lotId);
+      if (dato.cantidad) setAdjustmentQuantity(String(renglon.cantidad));
+    }
+  }, [datoDeLaCola?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const terminarCola = (mensaje: string) => {
+    onPosicionCola?.(null);
+    setScanStatus(mensaje);
+    setScanError(false);
+  };
+  /** Pasa al siguiente de la cola (después de registrar o al saltearlo). */
+  const avanzarCola = (registrado: boolean) => {
+    if (!cola) return;
+    const siguiente = siguienteDeLaCola(cola, posicionCola);
+    if (siguiente === null)
+      terminarCola(
+        registrado
+          ? "Listo: cargaste todo lo que leyó el asistente."
+          : "Terminaste la lista del asistente.",
+      );
+    else onPosicionCola?.(siguiente);
+  };
+  const renglonCola = cola ? renglonDeLaCola(cola, posicionCola) : null;
+  const faltaCola = cola && renglonCola ? faltaEnElPaso(cola, renglonCola) : "";
   const returnLot = (lot: StockLot, supplierId?: string) => {
     setInventoryMode("return");
     setReturnProductId(lot.productId);
@@ -5778,6 +6111,7 @@ function Inventory({
       clearReceiveItem();
       setScanStatus("Recepción registrada. Escaneá el siguiente producto.");
       done();
+      avanzarCola(true);
       focusScanner();
     } catch (cause) {
       error(
@@ -5815,6 +6149,7 @@ function Inventory({
       setScanStatus("Ajuste registrado. Escaneá el siguiente producto.");
       setScanError(false);
       done();
+      avanzarCola(true);
       focusScanner();
     } catch (cause) {
       setAdjustmentError(
@@ -5926,6 +6261,41 @@ function Inventory({
         )}
       </div>
       <div>
+        {cola && renglonCola ? (
+          <section
+            aria-label="Lo que leyó el asistente"
+            className="mb-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm"
+          >
+            <p className="font-semibold text-teal-900">
+              Del asistente · {accionDeLaCola(cola, renglonCola)}
+            </p>
+            <p className="mt-0.5 text-teal-800">
+              {textoDelPaso(cola, posicionCola)}
+            </p>
+            {faltaCola ? (
+              <p className="mt-1 text-xs text-amber-800">{faltaCola}</p>
+            ) : (
+              <p className="mt-1 text-xs text-teal-700">
+                Revisalo y registralo: pasa solo al siguiente.
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Boton
+                icono={<SkipForward size={15} />}
+                onClick={() => avanzarCola(false)}
+              >
+                Saltear
+              </Boton>
+              <Boton
+                variante="suave"
+                icono={<X size={15} />}
+                onClick={() => terminarCola("Dejaste la lista del asistente.")}
+              >
+                Dejar de cargar
+              </Boton>
+            </div>
+          </section>
+        ) : null}
         <div className="mb-3 grid grid-cols-3 rounded-lg border border-slate-200 bg-white p-1">
           {[
             ["receive", "Recibir"],
@@ -6246,7 +6616,15 @@ function Sales({
   branchName = "",
   puntosHabilitados = false,
   premiosHabilitados = false,
+  ventaDelAsistente,
+  onVentaDelAsistenteUsada,
 }: {
+  /**
+   * Venta armada por el asistente (SISTEMA-135): se suma al carrito con las
+   * mismas reglas de stock que al buscar un producto.
+   */
+  ventaDelAsistente?: VentaDelAsistente | null;
+  onVentaDelAsistenteUsada?: () => void;
   /** Puntos de clientes (SISTEMA-129): sólo con clientes cargados. */
   puntosHabilitados?: boolean;
   /** Canjear premios de los juegos del catálogo (SISTEMA-132). */
@@ -7097,6 +7475,17 @@ function Sales({
     setUltimoEnCuadroId(selectedProductId);
     return true;
   };
+  // Lo que armó el asistente (SISTEMA-135): al carrito, una sola vez.
+  const agregarDelAsistente = useRef(addProductToSale);
+  agregarDelAsistente.current = addProductToSale;
+  useEffect(() => {
+    if (!ventaDelAsistente) return;
+    for (const renglon of ventaDelAsistente.renglones)
+      agregarDelAsistente.current(renglon.productId, renglon.quantity);
+    if (ventaDelAsistente.clienteId) setCustomerId(ventaDelAsistente.clienteId);
+    // Lo que no encontró o no tiene stock ya lo dijo el chat.
+    onVentaDelAsistenteUsada?.();
+  }, [ventaDelAsistente, onVentaDelAsistenteUsada]);
   const scanIntoSale = (code: string) => {
     const scanned = products.find((product) =>
       product.barcodes.some((barcode) => barcode.code.trim() === code.trim()),

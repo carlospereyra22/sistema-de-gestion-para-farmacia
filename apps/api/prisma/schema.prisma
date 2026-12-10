@@ -87,6 +87,12 @@ model Organization {
   catalogSettings CatalogSettings?
   catalogBanners CatalogBanner[]
   catalogLogo CatalogLogo?
+  catalogChats CatalogChat[]
+  catalogChatFiles CatalogChatFile[]
+  catalogStickers CatalogSticker[]
+  catalogChatAnswers CatalogChatAnswer[]
+  asistenteGestionRespuestas AsistenteGestionRespuesta[]
+  asistenteGestionPreguntas AsistenteGestionPregunta[]
   productionConfigurations FiscalProductionConfiguration[]
   fiscalDocuments FiscalDocument[]
   fiscalTrials FiscalTrial[]
@@ -114,6 +120,13 @@ model Organization {
   pointsEnabled   Boolean            @default(false)
   /// Módulo Juegos del catálogo (SISTEMA-133): lo habilita el panel de plataforma.
   juegosEnabled   Boolean            @default(false)
+  /// IA del asistente del chat del catálogo (SISTEMA-135, de DRO-46): la habilita el superadmin.
+  /// El asistente contesta sólo si además la farmacia lo prende (CatalogSettings.chatBotEnabled).
+  iaCatalogoEnabled Boolean @default(false)
+  /// IA del asistente de la gestión (SISTEMA-135): la habilita el superadmin.
+  iaGestionEnabled Boolean @default(false)
+  /// La farmacia prende o apaga su asistente de la gestión (SISTEMA-135). Vale sólo con iaGestionEnabled.
+  asistenteGestionActivo Boolean @default(false)
   pointsSettings  PointsSettings?
   // Juegos del catálogo online (SISTEMA-132).
   juegosConfiguracion JuegosConfiguracion?
@@ -827,6 +840,7 @@ model User {
   platformAdmin PlatformAdmin?
   platformTokens PlatformToken[]
   offlineDeviceKeys OfflineDeviceKey[]
+  catalogChatMessages CatalogChatMessage[]
 }
 
 /// Clave con la que una PC firma las ventas sin conexión de un usuario (SISTEMA-66).
@@ -1185,6 +1199,7 @@ model Customer {
   preventaProfile PreventaCustomer?
   catalogOrders CatalogOrder[]
   catalogPortalUsers CatalogPortalUser[]
+  catalogChat CatalogChat[]
   notes String? @db.VarChar(1000)
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
@@ -1969,6 +1984,33 @@ model CatalogSettings {
   /// el nivel, nunca las unidades.
   stockLowMax Int @default(10)
   stockMediumMax Int @default(50)
+  /// Chat del catálogo (SISTEMA-135, de DRO-39): el cliente con usuario del
+  /// portal le escribe a la farmacia desde el catálogo (sólo con la sesión
+  /// iniciada, decisión del usuario) y la farmacia contesta desde Mensajes.
+  chatEnabled Boolean @default(false)
+  /// Texto de la burbuja al lado del botón. Vacío = sin burbuja.
+  chatBubble String @default("Chateá con nosotros") @db.VarChar(40)
+  /// Saludo de la ventanita.
+  chatGreeting String @default("¡Hola! ¿En qué te podemos ayudar?") @db.VarChar(200)
+  /// Consultas rápidas: botones que mandan el mensaje. Hasta 4, de hasta 60 letras.
+  chatQuickReplies String[] @default([])
+  /// Horario de atención del chat: [{ day: 0-6 (0 = domingo), from: "08:00", to: "12:00" }].
+  /// Vacío = sin horario (no se avisa nada). Fuera de horario, el cliente ve cuándo le responden.
+  chatHours Json @default("[]")
+  /// Días especiales: [{ date "YYYY-MM-DD", name (motivo opcional),
+  /// mode "cerrado" | "especial", hours [{ from, to }] }]. Los carga la
+  /// farmacia; no hay feriados de antemano.
+  chatHolidays Json @default("[]")
+  /// Asistente automático del chat: contesta productos, precios, stock,
+  /// pedidos, horario y las respuestas que le enseñó la farmacia.
+  chatBotEnabled Boolean @default(false)
+  /// Cuándo contesta: FUERA_DE_HORARIO (sólo fuera del horario de atención) o SIEMPRE.
+  chatBotMode String @default("FUERA_DE_HORARIO") @db.VarChar(20)
+  /// Con SIEMPRE: minutos que el asistente no contesta después de que escribe
+  /// alguien del equipo. 0 = sigue contestando.
+  chatBotStaffSilenceMinutes Int @default(15)
+  /// WhatsApp de la farmacia con código de país: link secundario en la ventanita. Null = sin link.
+  whatsappPhone String? @db.VarChar(40)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -2033,6 +2075,7 @@ model CatalogPortalUser {
   sessions CatalogPortalSession[]
   orders CatalogOrder[]
   favorites CatalogFavorite[]
+  chatMessages CatalogChatMessage[]
 
   @@unique([organizationId, email])
   @@unique([id, organizationId])
@@ -2656,4 +2699,177 @@ model JuegoTicketMovimiento {
 
   @@index([organizationId, customerId, createdAt])
   @@index([saleId])
+}
+
+/// Conversación del chat del catálogo (SISTEMA-135, de DRO-39): una por
+/// cliente, la escriba uno o varios de sus usuarios del portal.
+model CatalogChat {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  customerId String @db.Uuid
+  lastMessageAt DateTime @db.Timestamptz(6)
+  /// Principio del último mensaje, para la bandeja.
+  lastMessagePreview String @db.VarChar(120)
+  lastAuthor CatalogChatAuthor
+  /// Último mensaje del cliente: con él después de `staffReadAt`, la farmacia tiene sin leer.
+  lastCustomerMessageAt DateTime? @db.Timestamptz(6)
+  lastStaffMessageAt DateTime? @db.Timestamptz(6)
+  /// Hasta cuándo leyó la farmacia (cualquiera de su equipo) y hasta cuándo el cliente.
+  staffReadAt DateTime? @db.Timestamptz(6)
+  customerReadAt DateTime? @db.Timestamptz(6)
+  /// El cliente pidió hablar con una persona: el asistente no contesta hasta
+  /// que responda alguien del equipo (o pasen 24 horas).
+  botPausedAt DateTime? @db.Timestamptz(6)
+  /// Cuándo tecleó por última vez el cliente y cuándo alguien de la farmacia:
+  /// el otro ve "escribiendo" unos segundos.
+  customerTypingAt DateTime? @db.Timestamptz(6)
+  staffTypingAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  messages CatalogChatMessage[]
+
+  @@unique([organizationId, customerId])
+  @@unique([id, organizationId])
+  @@index([organizationId, lastMessageAt])
+}
+
+enum CatalogChatAuthor {
+  CUSTOMER
+  STAFF
+  /// El asistente automático de la farmacia.
+  BOT
+}
+
+/// Mensaje del chat del catálogo. Lo escribe un usuario del portal (CUSTOMER),
+/// alguien de la farmacia (STAFF) o el asistente (BOT). `requestId` evita
+/// duplicarlo si el envío se reintenta.
+model CatalogChatMessage {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  chatId String @db.Uuid
+  author CatalogChatAuthor
+  portalUserId String? @db.Uuid
+  userId String? @db.Uuid
+  /// Nombre de quien escribió en ese momento.
+  authorName String @db.VarChar(120)
+  body String @db.VarChar(1000)
+  /// Sticker: "base-<nombre>" del set propio o el id de un CatalogSticker.
+  /// Con sticker, `body` guarda su título (para la bandeja y los avisos).
+  stickerId String? @db.VarChar(60)
+  /// Archivo adjunto: nombre, tipo y peso. Los bytes van en CatalogChatFile.
+  /// Con archivo, `body` guarda el nombre (para la bandeja).
+  attachmentName String? @db.VarChar(160)
+  attachmentType String? @db.VarChar(120)
+  attachmentSize Int?
+  /// Botones que el asistente deja debajo de su mensaje (un comprobante, la
+  /// búsqueda en el catálogo, la ficha de un producto, un pedido, Mi cuenta...).
+  /// Lista de objetos { tipo, etiqueta, ... }; ver `Atajo` en
+  /// catalogo-chat-asistente.ts. Null si no hay ninguno.
+  shortcuts Json?
+  requestId String @db.Uuid
+  /// Mensaje del cliente que el asistente tiene que contestar: desde cuándo
+  /// (o hasta cuándo lo tiene tomado el worker). Null = nada pendiente.
+  botPendingAt DateTime? @db.Timestamptz(6)
+  /// Alguien del equipo le pidió al asistente que lo conteste (botón de la
+  /// gestión): cuándo. Así lo contesta aunque el mensaje sea viejo.
+  botRequestedAt DateTime? @db.Timestamptz(6)
+  /// El asistente no supo contestarlo: va a la lista "Preguntas sin respuesta".
+  botUnanswered Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  chat CatalogChat @relation(fields: [chatId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  portalUser CatalogPortalUser? @relation(fields: [portalUserId], references: [id], onDelete: Restrict)
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+  file CatalogChatFile?
+
+  @@unique([chatId, requestId])
+  @@index([botPendingAt])
+  @@index([organizationId, botUnanswered])
+  @@index([chatId, createdAt])
+  @@index([portalUserId, createdAt])
+  @@index([userId])
+}
+
+/// Contenido de un archivo del chat del catálogo: imagen, PDF, Excel, Word,
+/// CSV o texto, hasta 10 MB. Aparte del mensaje para que leer la conversación
+/// no traiga los bytes. No se borra.
+model CatalogChatFile {
+  messageId String @id @db.Uuid
+  organizationId String @db.Uuid
+  content Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  message CatalogChatMessage @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+}
+
+/// Respuesta que la farmacia le enseñó al asistente del chat: una pregunta de
+/// ejemplo y lo que contesta. No se borra: quitarla la apaga.
+model CatalogChatAnswer {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  question String @db.VarChar(300)
+  answer String @db.VarChar(1000)
+  active Boolean @default(true)
+  /// Cuántas veces la usó el asistente.
+  uses Int @default(0)
+  createdById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, active])
+}
+
+/// Sticker que sube la farmacia para el chat del catálogo: PNG o WebP con
+/// transparencia, chico. No se borra: quitarlo lo apaga y los mensajes que ya
+/// lo usaron lo siguen mostrando.
+model CatalogSticker {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  title String @db.VarChar(40)
+  content Bytes
+  /// image/png o image/webp.
+  mimeType String @db.VarChar(20)
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, active, createdAt])
+}
+
+/// Lo que la farmacia le enseña al asistente de la gestión (SISTEMA-135, de
+/// DRO-46), aparte de las respuestas del chat del catálogo.
+model AsistenteGestionRespuesta {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  question String @db.VarChar(300)
+  answer String @db.VarChar(1000)
+  active Boolean @default(true)
+  /// Cuántas veces la usó el asistente.
+  uses Int @default(0)
+  createdById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, active])
+}
+
+/// Preguntas que el asistente de la gestión no supo contestar: la farmacia las
+/// ve y le enseña la respuesta, o las descarta.
+model AsistenteGestionPregunta {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  question String @db.VarChar(1000)
+  askedById String? @db.Uuid
+  /// Se enseñó la respuesta o se descartó.
+  resolvedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, resolvedAt])
 }

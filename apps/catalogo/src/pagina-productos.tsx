@@ -138,6 +138,22 @@ export function CatalogoPublicoProductos({
     setBusqueda(filtros.q);
   }, [filtros.q]);
 
+  // La ficha de un producto que abre un botón del asistente del chat
+  // (SISTEMA-135): ?ver=<id>. Se saca de la dirección para que cerrar la ficha
+  // no la vuelva a abrir.
+  const ver = params.get("ver");
+  useEffect(() => {
+    if (!ver) return;
+    void getProductosCatalogo(slug, { ids: [ver] })
+      .then(({ items }) => {
+        if (items[0]) setAmpliado(items[0]);
+      })
+      .catch(() => undefined);
+    const sinVer = new URLSearchParams(params);
+    sinVer.delete("ver");
+    setParams(sinVer, { replace: true });
+  }, [ver, slug, params, setParams]);
+
   // La búsqueda espera a que se deje de escribir.
   useEffect(() => {
     const texto = busqueda.trim();

@@ -93,7 +93,7 @@ export function nombreDeFactura(
   return `Factura ${letra} ${String(punto).padStart(5, "0")}-${String(numero).padStart(8, "0")}`;
 }
 
-const medio = (metodo: string | null) =>
+export const medio = (metodo: string | null) =>
   metodo ? (MEDIOS[metodo] ?? "Otro") : null;
 
 /** Días corridos entre dos fechas civiles (AAAA-MM-DD). */

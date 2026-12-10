@@ -453,3 +453,46 @@ Traído de la droguería (DRO-34 y DRO-36) y adaptado a farmacias: **sin PVP ni 
 API: `GET catalogo/:slug/productos` suma `laboratorio`, `stock` (`SIN`/`BAJO`/`MEDIO`/`ALTO`, sólo con el semáforo) y `favorito` (sólo con la lista), y acepta `favoritos=1`. `PUT` y `DELETE catalogo/:slug/favoritos/:productId` marcan y desmarcan (idempotentes). La configuración suma `productListEnabled`, `stockLevelsEnabled`, `stockLowMax` y `stockMediumMax`. La portada suma `productosHabilitado` y `semaforoHabilitado`.
 
 No se trajo: PVP y "Dto. PVP", la lista mayorista, el botón Equivalentes de Preventa/Pedidos.
+
+## Chat con los clientes y su asistente con IA (SISTEMA-135, 09/12/2026)
+
+Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
+`ASISTENTE_GESTION.md` (la IA de la gestión, aparte).
+
+- **Sólo con la sesión iniciada** (decisión del usuario): el botón del chat aparece
+  cuando el cliente ingresó con su usuario del portal. Sin sesión no se ve (la API no
+  manda el chat en la portada).
+- **Configuración** (Catálogo online → Configuración → «Chat con los clientes»):
+  texto de la burbuja, saludo, hasta 4 consultas rápidas, horario de atención, días
+  especiales (cerrado u horario especial), WhatsApp opcional, stickers propios y el
+  asistente automático (prendido o no, «fuera de horario» o «siempre», y cuántos
+  minutos se calla después de que escribe alguien del equipo).
+- **Mensajes**: primera pestaña de Catálogo online (con los pedidos juntos, la del
+  catálogo dentro de Pedidos), para quien ve los pedidos del catálogo (`SALE_READ`) o
+  lo configura (`ORGANIZATION_MANAGE`). Una conversación por cliente; emojis,
+  stickers y archivos (fotos, PDF, Excel, Word, CSV o texto, hasta 10 MB). Avisos en
+  la campanita y numerito en el menú (ver `NOTIFICATIONS.md`).
+- **Asistente automático**: contesta sólo si el superadmin habilitó la IA del
+  catálogo (`Organization.iaCatalogoEnabled`) y la farmacia lo prendió
+  (`chatBotEnabled`). Lo corre el worker (`CATALOG_CHAT_BOT_WORKER`). Contesta con
+  los datos reales del sistema y las reglas de precio y visibilidad del catálogo de
+  ese cliente:
+  - productos (stock como nivel, precio, ficha, ofertas), alternativas con la misma
+    droga, dosis y forma, y el prospecto tal cual (lo indica el médico o el
+    farmacéutico; información médica igual que en la droguería, decisión del
+    usuario);
+  - sus pedidos del catálogo (estados como en Mis pedidos: Recibido, Confirmado,
+    Rechazado, Entregado, Cancelado), su cuenta corriente y sus puntos;
+  - el **comprobante de una compra**: farmacia no emite remitos; cada compra tiene su
+    «Comprobante interno» y, si se facturó, su factura de ARCA. El asistente deja un
+    botón que la abre en Mi cuenta (`?doc=factura` o `?doc=interno`). Si piden un
+    remito, aclara que no hay y pasa el comprobante;
+  - armar el carrito con una lista escrita o en un archivo (botón «Agregar al
+    carrito»; nunca agrega solo) y repetir un pedido;
+  - producto vencido o en mal estado: pide foto del producto y del comprobante, y lo
+    revisa el equipo (no promete el cambio; una farmacia con otra política la carga
+    como respuesta enseñada);
+  - horario, cómo usar el catálogo y lo que le enseñó el equipo. Lo que no sabe queda
+    en «No supo contestar».
+- La IA no ejecuta nada: si escribe un número que no está en los datos, va el texto
+  del sistema. Variables `CHAT_IA_*` (ver `DOCKER.md`).

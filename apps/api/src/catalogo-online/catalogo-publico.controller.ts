@@ -34,6 +34,15 @@ import {
 import type { Request, Response } from "express";
 
 import { LimiteDeLogin } from "../auth/limite-login";
+import { CatalogoChatService } from "./catalogo-chat.service";
+import { enviarArchivo } from "./catalogo-chat.controller";
+import {
+  ArchivoChatDto,
+  bytesDelCuerpo,
+  LecturaChatDto,
+  lecturaDesdeQuery,
+  MensajeChatDto,
+} from "./catalogo-chat.dto";
 import { CatalogoPublicoService } from "./catalogo-publico.service";
 import {
   COOKIE_PORTAL,
@@ -146,7 +155,111 @@ export class CatalogoPublicoController {
   constructor(
     private readonly catalogo: CatalogoPublicoService,
     private readonly limite: LimiteDeLogin,
+    private readonly chat: CatalogoChatService,
   ) {}
+
+  /** Chat con la droguería (DRO-39): sólo con el usuario de la farmacia. */
+  @Get("chat")
+  leerChat(
+    @Param("slug") slug: string,
+    @Query() query: LecturaChatDto,
+    @Req() request: Request,
+  ) {
+    return this.chat.chatDeLaFarmacia(
+      slugDe(slug),
+      this.cookie(request),
+      lecturaDesdeQuery(query),
+    );
+  }
+
+  @Post("chat")
+  @HttpCode(201)
+  escribirEnChat(
+    @Param("slug") slug: string,
+    @Body() body: MensajeChatDto,
+    @Req() request: Request,
+  ) {
+    return this.chat.escribirComoFarmacia(
+      slugDe(slug),
+      this.cookie(request),
+      body,
+    );
+  }
+
+  /** La farmacia está escribiendo: la droguería ve los puntitos (DRO-40). */
+  @Post("chat/escribiendo")
+  @HttpCode(204)
+  async escribiendoEnChat(
+    @Param("slug") slug: string,
+    @Req() request: Request,
+  ) {
+    await this.chat.escribiendoComoFarmacia(slugDe(slug), this.cookie(request));
+  }
+
+  /** Archivo de la farmacia: los bytes en el cuerpo, el nombre en la dirección. */
+  @Post("chat/archivos")
+  @HttpCode(201)
+  adjuntarEnChat(
+    @Param("slug") slug: string,
+    @Query() query: ArchivoChatDto,
+    @Req() request: Request,
+  ) {
+    return this.chat.adjuntarComoFarmacia(
+      slugDe(slug),
+      this.cookie(request),
+      query.requestId,
+      query.nombre,
+      bytesDelCuerpo(request.body),
+    );
+  }
+
+  @Get("chat/archivos/:messageId")
+  async archivoDelChat(
+    @Param("slug") slug: string,
+    @Param("messageId", new ParseUUIDPipe()) messageId: string,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const archivo = await this.chat.archivoParaLaFarmacia(
+      slugDe(slug),
+      this.cookie(request),
+      messageId,
+    );
+    return enviarArchivo(archivo, response);
+  }
+
+  /** Stickers para el chat: el set de la droguería y los propios. */
+  @Get("stickers")
+  stickers(@Param("slug") slug: string, @Req() request: Request) {
+    return this.chat.stickersDeLaFarmacia(slugDe(slug), this.cookie(request));
+  }
+
+  @Get("stickers/:stickerId/imagen")
+  async imagenSticker(
+    @Param("slug") slug: string,
+    @Param("stickerId") stickerId: string,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const { contenido, tipo } = await this.chat.imagenParaLaFarmacia(
+      slugDe(slug),
+      this.cookie(request),
+      stickerId,
+    );
+    response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    // El SVG lo arma la API, pero que no corra nada si se abre suelto.
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; style-src 'unsafe-inline'",
+    );
+    response.setHeader(
+      "Cache-Control",
+      typeof request.query.v === "string"
+        ? "private, max-age=86400"
+        : "private, no-cache",
+    );
+    return new StreamableFile(contenido, { type: tipo });
+  }
 
   private cookie(request: Request): unknown {
     return (request.cookies as Record<string, unknown> | undefined)?.[

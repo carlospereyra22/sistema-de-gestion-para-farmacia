@@ -2,10 +2,22 @@ import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import * as cookieParser from "cookie-parser";
-import { json, type NextFunction, type Request, type Response } from "express";
+import {
+  json,
+  raw,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
 import helmet from "helmet";
 
 import { AppModule } from "./app.module";
+import {
+  conAvisoDePeso,
+  RUTA_ARCHIVOS_ASISTENTE,
+  RUTA_ARCHIVOS_CHAT,
+  RUTA_STICKERS,
+} from "./catalogo-online/rutas-con-cuerpo-grande";
 import { origenesPermitidos } from "./config/cors";
 import type { CorsOptions } from "@nestjs/common/interfaces/external/cors-options.interface";
 
@@ -48,11 +60,27 @@ async function bootstrap(): Promise<void> {
   // Banners del catálogo (SISTEMA-124): la imagen llega en el JSON (hasta
   // 300 KB en base64). Sólo esas rutas aceptan 600 KB; el resto sigue con los
   // 100 KB de siempre. Va antes del lector de Nest, que saltea un cuerpo ya leído.
-  const cuerpoGrande = json({ limit: "600kb" });
+  // Los stickers del chat (SISTEMA-135), de hasta 150 KB, usan el mismo tope.
+  const cuerpoGrande = conAvisoDePeso(
+    json({ limit: "600kb" }),
+    "La imagen es muy pesada. Probá con una más chica.",
+  );
+  // Archivos del chat del catálogo y del asistente de la gestión
+  // (SISTEMA-135): los bytes tal cual, de hasta 10 MB.
+  const archivos = conAvisoDePeso(
+    raw({ type: () => true, limit: "10mb" }),
+    "El archivo pesa más de 10 MB.",
+  );
   app.use(
     (request: Request, response: Response, siguiente: NextFunction): void => {
-      if (RUTA_BANNERS.test(request.path))
+      if (RUTA_BANNERS.test(request.path) || RUTA_STICKERS.test(request.path))
         cuerpoGrande(request, response, siguiente);
+      else if (
+        request.method === "POST" &&
+        (RUTA_ARCHIVOS_CHAT.test(request.path) ||
+          RUTA_ARCHIVOS_ASISTENTE.test(request.path))
+      )
+        archivos(request, response, siguiente);
       else siguiente();
     },
   );

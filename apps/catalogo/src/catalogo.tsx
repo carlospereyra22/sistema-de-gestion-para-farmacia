@@ -45,6 +45,8 @@ import {
 } from "./lib/carrito";
 import { aplicarPaleta, leerPaleta } from "@gestion/tema";
 
+import { ChatCatalogo } from "./chat-catalogo";
+import { alturaDelBoton, conLoDelChat } from "./lib/chat";
 import { CatalogoPublicoCarrito } from "./pagina-carrito";
 import {
   CatalogoPublicoComprobante,
@@ -232,6 +234,14 @@ function CatalogoDeFarmacia() {
       // Juegos (SISTEMA-132): usa los costados, como el catálogo.
       pathname.startsWith(`${raiz}/juegos`));
   const anchoDelContenido = anchoCompleto ? ancho : "max-w-6xl";
+  // Las páginas de productos muestran la tarjeta del carrito abajo a la
+  // derecha: el botón del chat (SISTEMA-135) va arriba de ella.
+  const conTarjetaCarrito =
+    !bloqueado &&
+    unidades > 0 &&
+    (pathname === raiz ||
+      pathname === `${raiz}/productos` ||
+      pathname === `${raiz}/ofertas`);
 
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900">
@@ -467,6 +477,32 @@ function CatalogoDeFarmacia() {
             </EnlaceAbajo>
           </div>
         </nav>
+      ) : null}
+
+      {/* Chat con la farmacia (SISTEMA-135): sólo con la sesión iniciada
+          (la API no manda el chat sin sesión). No en el carrito, que tiene su
+          propio botón abajo. */}
+      {portada.chat && pathname !== `${raiz}/carrito` ? (
+        <ChatCatalogo
+          key={portada.user?.email ?? ""}
+          slug={slug}
+          datos={portada.chat}
+          nombre={portada.name}
+          logo={<Logo portada={portada} slug={slug} />}
+          conSesion={Boolean(portada.user)}
+          onIngresar={() => navigate(`${raiz}/ingresar`)}
+          onAgregarAlCarrito={(renglones) =>
+            setCarrito(conLoDelChat(carrito, renglones))
+          }
+          abajo={alturaDelBoton(
+            !bloqueado,
+            !conTarjetaCarrito
+              ? "NINGUNA"
+              : portada.minimumOrderMinor
+                ? "CON_MINIMO"
+                : "SIMPLE",
+          )}
+        />
       ) : null}
     </div>
   );

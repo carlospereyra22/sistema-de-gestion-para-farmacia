@@ -140,3 +140,26 @@ export const CATEGORY_COLORS = [
   "brown",
 ] as const;
 export type CategoryColor = (typeof CATEGORY_COLORS)[number];
+
+export type {
+  AccionOfertaAsistente,
+  ArchivoAlAsistenteGestion,
+  CampoDeCliente,
+  CampoDeProveedor,
+  BorradorAsistenteGestion,
+  ColaDeInventarioAsistente,
+  DireccionDeAjuste,
+  EleccionAsistenteGestion,
+  ElegidosAsistenteGestion,
+  EstadoAsistenteGestion,
+  MedioCobroAsistente,
+  MedioPagoAsistente,
+  ModoIngresoStock,
+  OpcionAsistenteGestion,
+  PantallaDelAsistente,
+  PedidoAlAsistenteGestion,
+  RenglonBorradorPedido,
+  RenglonIngresoStock,
+  RespuestaAsistenteGestion,
+  TurnoAsistenteGestion,
+} from "./asistente-gestion";

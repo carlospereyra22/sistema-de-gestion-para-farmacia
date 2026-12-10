@@ -27,6 +27,13 @@ x-app: &app
     # `scripts/docker-local.ps1 catalogo-externo`. Sin él, la API no lo consulta.
     - path: ../../.cache/docker-local/catalogo-externo.env
       required: false
+    # IA opcional del asistente del chat (DRO-39): CHAT_IA_URL, CHAT_IA_MODELO
+    # y CHAT_IA_CLAVE, y los respaldos CHAT_IA_2_* a CHAT_IA_10_*. Lleva claves: van acá, fuera del repo. Sin él, el
+    # asistente contesta con sus reglas. Ver docs/CATALOGO_ONLINE.md.
+    # El asistente de la gestión (DRO-46) usa GESTION_IA_* si están y, si no,
+    # los mismos CHAT_IA_*. Ver docs/ASISTENTE_GESTION.md.
+    - path: ../../.cache/docker-local/asistente-ia.env
+      required: false
   # WSL se apaga cuando no queda ninguna terminal de Ubuntu abierta: al volver a
   # abrirla, los contenedores arrancan solos.
   restart: unless-stopped
@@ -54,6 +61,7 @@ x-sin-tareas: &sin-tareas
   CATALOG_APORTES_SCHEDULER: "off"
   MEDICINE_PHOTOS_SCHEDULER: "off"
   POINTS_EXPIRY_SCHEDULER: "off"
+  CATALOG_CHAT_BOT_WORKER: "off"
   DATABASE_CONNECTION_LIMIT: "10"
 
 services:
