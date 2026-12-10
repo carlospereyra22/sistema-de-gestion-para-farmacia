@@ -85,6 +85,7 @@ export function CustomerEditor({
   customer,
   customers,
   initialName = "",
+  initialBilling,
   priceLists,
   token,
   organizationId,
@@ -95,6 +96,8 @@ export function CustomerEditor({
   customer?: Party;
   customers: CustomerIdentity[];
   initialName?: string;
+  /** Datos que dio en el asistente (SISTEMA-135): el alta abre con ellos. */
+  initialBilling?: Partial<CustomerBilling>;
   priceLists: { id: string; name: string }[];
   token: string;
   organizationId: string;
@@ -106,11 +109,16 @@ export function CustomerEditor({
   const dialog = useRef<HTMLDialogElement>(null),
     gate = useRef(false),
     titleId = useId();
-  const [name, setName] = useState(customer?.name ?? initialName),
+  // Lo que trae el asistente pisa lo actual: alta o cambio.
+  const [name, setName] = useState(initialName || customer?.name || ""),
     [listId, setListId] = useState(customer?.priceListId ?? "");
   const [value, setValue] = useState<CustomerBilling>(() => ({
-    ...Object.fromEntries(keys.map((key) => [key, customer?.[key] ?? ""])),
-    billingPhone: normalizePhone(customer?.billingPhone),
+    ...Object.fromEntries(
+      keys.map((key) => [key, initialBilling?.[key] ?? customer?.[key] ?? ""]),
+    ),
+    billingPhone: normalizePhone(
+      initialBilling?.billingPhone ?? customer?.billingPhone,
+    ),
   }));
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");

@@ -10,5 +10,7 @@ import { OffersService } from "./offers.service";
   imports: [AuthModule, AuditModule],
   controllers: [OffersController],
   providers: [OffersService],
+  // El asistente de la gestión (DRO-46) lista las ofertas con este.
+  exports: [OffersService],
 })
 export class OffersModule {}

@@ -17,6 +17,7 @@ async function main(): Promise<void> {
   process.env.CATALOG_APORTES_SCHEDULER = "off";
   process.env.MEDICINE_PHOTOS_SCHEDULER = "off";
   process.env.POINTS_EXPIRY_SCHEDULER = "off";
+  process.env.CATALOG_CHAT_BOT_WORKER = "off";
   process.env.FISCAL_QUEUE_WORKER = "off";
   const [command, argument] = process.argv.slice(2);
   if (!command) throw new Error(USO);

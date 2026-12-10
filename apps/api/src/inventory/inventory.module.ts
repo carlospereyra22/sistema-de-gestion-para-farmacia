@@ -11,5 +11,7 @@ import { DistributionController } from "./distribution.controller";
   imports: [AuthModule, AuditModule],
   controllers: [InventoryController, DistributionController],
   providers: [InventoryService, DistributionService],
+  // El asistente de la gestión (SISTEMA-135) consulta vencimientos con éste.
+  exports: [InventoryService],
 })
 export class InventoryModule {}

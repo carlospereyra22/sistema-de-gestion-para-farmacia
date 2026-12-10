@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ShoppingCart, X } from "lucide-react";
 
 import { scheduleToastDismiss } from "./lib/toast-auto-dismiss";
@@ -13,11 +13,14 @@ export function AvisoPedidoNuevo({
   mensaje,
   onVer,
   onClose,
+  icono,
 }: {
   titulo: string;
   mensaje: string;
   onVer: () => void;
   onClose: () => void;
+  /** Otro ícono (DRO-39: mensaje nuevo del chat); sin él, el carrito. */
+  icono?: ReactNode;
 }) {
   const cerrar = useRef(onClose);
   const [pausado, setPausado] = useState(false);
@@ -38,11 +41,13 @@ export function AvisoPedidoNuevo({
       onFocusCapture={() => setPausado(true)}
       onBlurCapture={() => setPausado(false)}
     >
-      <ShoppingCart
-        size={16}
-        aria-hidden="true"
-        className="shrink-0 text-teal-700"
-      />
+      {icono ?? (
+        <ShoppingCart
+          size={16}
+          aria-hidden="true"
+          className="shrink-0 text-teal-700"
+        />
+      )}
       <div role="status" aria-live="polite" className="min-w-0 flex-1">
         <p className="truncate text-xs font-semibold text-slate-800">
           {titulo}

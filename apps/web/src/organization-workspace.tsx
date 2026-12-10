@@ -13,6 +13,7 @@ import {
 import { OrganizationTicketSettings } from "./organization-ticket-settings";
 import { OrganizationDocumentTemplate } from "./organization-document-template";
 import { OrganizationPrintFormat } from "./organization-print-format";
+import { AsistenteGestionConfig } from "./asistente-gestion-config";
 import { FiscalSettingsPanel } from "./fiscal-settings";
 import { UserTicketNameDialog } from "./user-ticket-names";
 import { OrganizacionVistaPedidos } from "./organizacion-vista-pedidos";
@@ -191,6 +192,11 @@ export function OrganizationWorkspace({
               </button>
             </div>
           </section>
+          {/* Asistente con IA (SISTEMA-135): sólo si el superadmin lo habilitó. */}
+          <AsistenteGestionConfig
+            token={token}
+            organizationId={organizationId}
+          />
         </div>
       )}
       <div hidden={tab !== "branches"}>

@@ -684,6 +684,8 @@ export function PlatformOrganizationDetail({
         preventaEnabled={Boolean(data.preventaEnabled)}
         pointsEnabled={Boolean(data.pointsEnabled)}
         juegosEnabled={Boolean(data.juegosEnabled)}
+        iaCatalogoEnabled={Boolean(data.iaCatalogoEnabled)}
+        iaGestionEnabled={Boolean(data.iaGestionEnabled)}
         onChanged={(message) => {
           setNotice(message);
           reload();

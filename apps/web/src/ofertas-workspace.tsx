@@ -54,6 +54,7 @@ import { BotonConAyuda } from "./boton-con-ayuda";
 import { accionesDe, ESTADOS_OFERTA } from "./lib/ofertas-estados";
 import { ProductFilterSelect } from "./product-filter-select";
 import { secondary, primary } from "./supplier-payables/dialog";
+import type { OfertaDelAsistente } from "./asistente-gestion";
 
 const COLOR_ESTADO: Record<EstadoOferta, string> = {
   ACTIVA: "bg-emerald-100 text-emerald-800",
@@ -123,6 +124,8 @@ export function OfertasWorkspace({
   canSeeCosts,
   crearPara,
   onCrearParaUsado,
+  ofertaNueva,
+  onOfertaNuevaUsada,
   catalogoHabilitado = false,
   onError,
 }: {
@@ -136,6 +139,9 @@ export function OfertasWorkspace({
   /** "Crear oferta para este producto" desde Productos. */
   crearPara?: string;
   onCrearParaUsado?: () => void;
+  /** Oferta nueva que armó el asistente (DRO-46): se abre el alta con eso. */
+  ofertaNueva?: OfertaDelAsistente;
+  onOfertaNuevaUsada?: () => void;
   /** Con el módulo Catálogo online se elige dónde aplica la oferta. */
   catalogoHabilitado?: boolean;
   onError: (mensaje: string) => void;
@@ -159,7 +165,12 @@ export function OfertasWorkspace({
     () => !ultimoListadoDeOfertas.has(claveListado),
   );
   const [editor, setEditor] = useState<
-    { oferta?: Oferta; destinos?: DestinoFormulario[] } | undefined
+    | {
+        oferta?: Oferta;
+        destinos?: DestinoFormulario[];
+        inicial?: { name?: string; porcentaje?: string };
+      }
+    | undefined
   >();
   const [detalle, setDetalle] = useState<DetalleOferta>();
   const cargar = useCallback(async () => {
@@ -217,6 +228,31 @@ export function OfertasWorkspace({
     });
     onCrearParaUsado?.();
   }, [crearPara, canManage, products, onCrearParaUsado]);
+  // Desde el asistente (DRO-46): el alta abre con lo que armó.
+  useEffect(() => {
+    if (!ofertaNueva || !canManage) return;
+    setEditor({
+      destinos: ofertaNueva.productos.map((producto) => ({
+        kind: "PRODUCT" as const,
+        id: producto.id,
+        name: producto.nombre,
+        exclude: false,
+        quantity: "",
+      })),
+      inicial: {
+        ...(ofertaNueva.nombre ? { name: ofertaNueva.nombre } : {}),
+        ...(ofertaNueva.descuentoPorcentaje
+          ? {
+              porcentaje: String(ofertaNueva.descuentoPorcentaje).replace(
+                ".",
+                ",",
+              ),
+            }
+          : {}),
+      },
+    });
+    onOfertaNuevaUsada?.();
+  }, [ofertaNueva, canManage, onOfertaNuevaUsada]);
   const costos = useMemo(() => {
     if (!canSeeCosts) return undefined;
     // Costo del lote más reciente de cada producto en la sucursal.
@@ -494,6 +530,7 @@ export function OfertasWorkspace({
           organizationId={organizationId}
           oferta={editor.oferta}
           destinosIniciales={editor.destinos}
+          inicial={editor.inicial}
           products={products}
           branches={branches}
           costos={costos}

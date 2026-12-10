@@ -2,7 +2,7 @@ import { CatalogoOnlineWorkspace } from "./catalogo-online-workspace";
 import { IconoImagen } from "./icono-imagen";
 import { ICONOS_MENU_LATERAL } from "./lib/iconos-menu-lateral";
 import { pestanasDePedidos, type PestanaPedidos } from "./lib/pedidos";
-import type { PedidoPreventa } from "./lib/preventa-api";
+import type { ClientePreventa, PedidoPreventa } from "./lib/preventa-api";
 import { PedidosWorkspace } from "./pedidos-workspace";
 import { PreventaWorkspace } from "./preventa-workspace";
 
@@ -34,6 +34,9 @@ export function PedidosModulo({
   onEditarPreventa,
   onAbrirPreventaMovil,
   juegosHabilitados = false,
+  mensajes,
+  nuevoPedidoPara,
+  onNuevoPedidoParaUsado,
   onError,
 }: {
   token: string;
@@ -52,6 +55,16 @@ export function PedidosModulo({
   onAbrirPreventaMovil?: () => void;
   /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
   juegosHabilitados?: boolean;
+  /** Chat del catálogo (SISTEMA-135): la pestaña Mensajes del catálogo. */
+  mensajes?: {
+    puedeVer: boolean;
+    sinLeer: number;
+    ir?: { chatId?: string };
+    onIrUsado: () => void;
+  };
+  /** Pedido de preventa que armó el asistente (SISTEMA-135). */
+  nuevoPedidoPara?: { cliente: ClientePreventa; avisos: string[] };
+  onNuevoPedidoParaUsado?: () => void;
   onError: (message: string) => void;
 }) {
   const visibles = pestanasDePedidos(acceso);
@@ -111,6 +124,8 @@ export function PedidosModulo({
           onAbrirMovil={onAbrirPreventaMovil}
           sinPedidos
           editarAlAbrir={preventaParaEditar}
+          nuevoPedidoPara={nuevoPedidoPara}
+          onNuevoPedidoParaUsado={onNuevoPedidoParaUsado}
           onVolverAPedidos={() => {
             onEditarPreventa(null);
             onPestana("pedidos");
@@ -129,6 +144,10 @@ export function PedidosModulo({
           canConfigure={acceso.configurarCatalogo}
           incrustado
           juegosHabilitados={juegosHabilitados}
+          canSeeMessages={mensajes?.puedeVer ?? false}
+          mensajesSinLeer={mensajes?.sinLeer ?? 0}
+          irAMensajes={mensajes?.ir}
+          onIrAMensajesUsado={mensajes?.onIrUsado}
           onError={onError}
         />
       ) : null}

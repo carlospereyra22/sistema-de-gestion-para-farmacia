@@ -50,7 +50,52 @@ export type ConfiguracionCatalogo = {
   minimumOrderMinor: string | null;
   /** A qué pedidos aplica el mínimo (SISTEMA-125): todos o sólo envío a domicilio. */
   minimumOrderScope: AlcanceMinimo;
+  /**
+   * Chat del catálogo (SISTEMA-135): el cliente con usuario escribe desde el
+   * catálogo y la farmacia contesta desde Mensajes.
+   */
+  chatEnabled: boolean;
+  chatBubble: string;
+  chatGreeting: string;
+  /** Hasta 4 consultas rápidas. */
+  chatQuickReplies: string[];
+  /** Horario de atención; vacío, sin horario. */
+  chatHours: FranjaHorario[];
+  /** Días especiales que carga la farmacia (cerrado o con horario especial). */
+  chatHolidays: DiaEspecial[];
+  /** Asistente automático del chat: prendido y cuándo contesta. */
+  chatBotEnabled: boolean;
+  chatBotMode: ModoAsistente;
+  /** Con "siempre": minutos que se calla si escribe el equipo; 0 = no se calla. */
+  chatBotStaffSilenceMinutes: number;
+  /** El servidor tiene IA para entender mejor (sólo se informa). */
+  chatBotAi: boolean;
+  /**
+   * El superadmin habilitó la IA del catálogo: sin eso el asistente no
+   * contesta aunque esté prendido. Sólo se informa.
+   */
+  chatBotHabilitado?: boolean;
+  /** WhatsApp con código de país: link secundario en la ventanita. */
+  whatsappPhone: string | null;
   updatedAt: string | null;
+};
+
+/** Cuándo contesta el asistente del chat. */
+export type ModoAsistente = "FUERA_DE_HORARIO" | "SIEMPRE";
+
+/** Una franja del horario del chat: día (0 = domingo) y horas "HH:MM". */
+export type FranjaHorario = { day: number; from: string; to: string };
+
+/** Cómo se atiende un día especial. */
+export type ModoFeriado = "cerrado" | "especial";
+export type DiaEspecial = {
+  /** "YYYY-MM-DD". */
+  date: string;
+  /** Motivo opcional ("Inventario"); vacío, sin motivo. */
+  name: string;
+  mode: ModoFeriado;
+  /** Con horario especial, una o dos franjas. */
+  hours: { from: string; to: string }[];
 };
 
 /** ALL: todo pedido; DELIVERY: sólo envío a domicilio (el retiro no tiene mínimo). */
@@ -72,6 +117,18 @@ export type ConfiguracionParaGuardar = Omit<
   | "stockLevelsEnabled"
   | "stockLowMax"
   | "stockMediumMax"
+  | "chatEnabled"
+  | "chatBubble"
+  | "chatGreeting"
+  | "chatQuickReplies"
+  | "chatHours"
+  | "chatHolidays"
+  | "chatBotEnabled"
+  | "chatBotMode"
+  | "chatBotStaffSilenceMinutes"
+  | "chatBotAi"
+  | "chatBotHabilitado"
+  | "whatsappPhone"
 > & {
   announcements?: string[];
   announcementSpacing?: SeparacionAvisos;
@@ -81,6 +138,17 @@ export type ConfiguracionParaGuardar = Omit<
   /** Sin los campos, la lista de Productos y el semáforo no cambian (SISTEMA-133). */
   productListEnabled?: boolean;
   stockLevelsEnabled?: boolean;
+  /** Sin los campos, el chat no cambia. */
+  chatEnabled?: boolean;
+  chatBubble?: string;
+  chatGreeting?: string;
+  chatQuickReplies?: string[];
+  chatHours?: FranjaHorario[];
+  chatHolidays?: DiaEspecial[];
+  chatBotEnabled?: boolean;
+  chatBotMode?: ModoAsistente;
+  chatBotStaffSilenceMinutes?: number;
+  whatsappPhone?: string | null;
   stockLowMax?: number;
   stockMediumMax?: number;
 };

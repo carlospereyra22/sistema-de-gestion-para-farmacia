@@ -21,6 +21,11 @@ import {
 } from "./lib/catalogo-online";
 import { pesosAMinor } from "./lib/oferta-formulario";
 import { Ayuda } from "./ayuda";
+import { problemaDelHorario } from "./lib/mensajes";
+import { hoyEnArgentina, problemaDeLosFeriados } from "./lib/feriados-chat";
+import { CatalogoChatConfig } from "./catalogo-chat-config";
+import { AprendizajeDelAsistente } from "./aprendizaje-asistente";
+import { StickersDelChat } from "./catalogo-stickers-config";
 import { CatalogoLogo } from "./catalogo-logo";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
 import { MoneyInput } from "./money-input";
@@ -149,6 +154,14 @@ export function CatalogoConfiguracion({
       );
       return;
     }
+    // El horario del chat se revisa acá también (SISTEMA-135; la API lo exige).
+    const problemaHorario =
+      problemaDelHorario(datos.chatHours) ??
+      problemaDeLosFeriados(datos.chatHolidays, hoyEnArgentina());
+    if (datos.chatEnabled && problemaHorario) {
+      onError(problemaHorario);
+      return;
+    }
     // Apagado, sin mínimo (aunque haya un monto escrito).
     const minimoMinor = conMinimo ? pesosAMinor(minimo) : null;
     if (conMinimo && !minimoMinor) {
@@ -181,6 +194,24 @@ export function CatalogoConfiguracion({
           minimumOrderScope: datos.minimumOrderScope,
           productListEnabled: datos.productListEnabled,
           stockLevelsEnabled: datos.stockLevelsEnabled,
+          chatEnabled: datos.chatEnabled,
+          // Apagado, lo demás del chat no se toca (se guarda como estaba).
+          ...(datos.chatEnabled
+            ? {
+                chatBubble: datos.chatBubble,
+                chatGreeting: datos.chatGreeting,
+                chatQuickReplies: datos.chatQuickReplies,
+                chatHours: datos.chatHours,
+                chatHolidays: datos.chatHolidays.map((dia) => ({
+                  ...dia,
+                  name: dia.name.trim(),
+                })),
+                whatsappPhone: datos.whatsappPhone?.trim() || null,
+                chatBotEnabled: datos.chatBotEnabled,
+                chatBotMode: datos.chatBotMode,
+                chatBotStaffSilenceMinutes: datos.chatBotStaffSilenceMinutes,
+              }
+            : {}),
           ...(datos.stockLevelsEnabled
             ? {
                 stockLowMax: datos.stockLowMax,
@@ -401,6 +432,24 @@ export function CatalogoConfiguracion({
           ) : null}
         </div>
       </section>
+
+      {/* Chat con los clientes y su asistente (SISTEMA-135). */}
+      <CatalogoChatConfig
+        stickers={
+          <StickersDelChat token={token} organizationId={organizationId} />
+        }
+        aprendizaje={
+          <AprendizajeDelAsistente
+            token={token}
+            organizationId={organizationId}
+          />
+        }
+        datos={datos}
+        onCambiar={(cambios) => {
+          setAviso("");
+          setDatos({ ...datos, ...cambios });
+        }}
+      />
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
         <label className="text-sm font-medium text-slate-700">

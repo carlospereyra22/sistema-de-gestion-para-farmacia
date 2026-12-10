@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   BadgePercent,
+  Bot,
   CalendarDays,
   Check,
   ChevronRight,
@@ -101,6 +102,7 @@ export function PreventaNuevoPedido({
   contexto,
   editando,
   clienteInicial,
+  avisosDelAsistente,
   onListo,
   onCancelarEdicion,
 }: {
@@ -109,6 +111,12 @@ export function PreventaNuevoPedido({
   contexto: ContextoPreventa;
   editando?: PedidoPreventa | null;
   clienteInicial?: ClientePreventa | null;
+  /**
+   * Viene del asistente con IA (SISTEMA-135): su carrito ya está guardado
+   * (se abre directo, sin «Retomar pedido») y esto es lo que no pudo cargar
+   * solo; se avisa arriba.
+   */
+  avisosDelAsistente?: string[];
   onListo: (pedido: PedidoPreventa | null, mensaje: string) => void;
   onCancelarEdicion?: () => void;
 }) {
@@ -144,22 +152,27 @@ export function PreventaNuevoPedido({
   );
 
   const elegirCliente = useCallback(
-    (elegido: ClienteBorrador) => {
+    (elegido: ClienteBorrador, directo = false) => {
       const guardado = leerBorrador(organizationId, usuarioId, elegido.id);
       setCliente(elegido);
-      setBorrador(borradorVacio());
-      setRetomar(guardado ? { cliente: elegido, guardado } : null);
+      setBorrador(directo && guardado ? guardado : borradorVacio());
+      setRetomar(guardado && !directo ? { cliente: elegido, guardado } : null);
       setPaso("productos");
     },
     [organizationId, usuarioId],
   );
 
   // Desde Clientes → "Pedido": arranca con ese cliente.
+  // Desde el asistente, con el carrito que armó.
   const inicial = useRef(clienteInicial);
+  const delAsistente = useRef(Boolean(avisosDelAsistente));
   useEffect(() => {
     const c = inicial.current;
     if (c && !editando)
-      elegirCliente({ id: c.id, name: c.name, address: c.address });
+      elegirCliente(
+        { id: c.id, name: c.name, address: c.address },
+        delAsistente.current,
+      );
   }, [elegirCliente, editando]);
 
   // Cada cambio queda guardado para ese cliente (salvo al editar un pedido).
@@ -232,6 +245,19 @@ export function PreventaNuevoPedido({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {avisosDelAsistente?.length ? (
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-amber-900">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Bot size={17} aria-hidden /> El asistente cargó lo que encontró.
+            Falta revisar:
+          </p>
+          <ul className="mt-1 list-disc pl-6 text-sm">
+            {avisosDelAsistente.map((texto) => (
+              <li key={texto}>{texto}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {retomar ? (
         <Hoja
           titulo="Retomar pedido"

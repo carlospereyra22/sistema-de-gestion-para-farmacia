@@ -6,11 +6,13 @@ import { CatalogoPedidos } from "./catalogo-pedidos";
 import { CatalogoUsuarios } from "./catalogo-usuarios";
 import { CatalogoVitrina } from "./catalogo-vitrina";
 import { pestanasVisibles, type PestanaCatalogo } from "./lib/catalogo-online";
+import { MensajesWorkspace } from "./mensajes-workspace";
 import { EVENTO_VER_PEDIDOS } from "./lib/pedidos-catalogo-sin-ver";
 
 /**
- * Catálogo online desde la gestión (SISTEMA-107): pedidos que llegan, usuarios
- * del portal y configuración de la página pública.
+ * Catálogo online desde la gestión (SISTEMA-107): el chat con los clientes
+ * (SISTEMA-135), pedidos que llegan, usuarios del portal y configuración de
+ * la página pública.
  */
 export function CatalogoOnlineWorkspace({
   token,
@@ -21,6 +23,10 @@ export function CatalogoOnlineWorkspace({
   canConfigure,
   incrustado = false,
   juegosHabilitados = false,
+  canSeeMessages = false,
+  mensajesSinLeer = 0,
+  irAMensajes,
+  onIrAMensajesUsado,
   onError,
 }: {
   token: string;
@@ -33,12 +39,20 @@ export function CatalogoOnlineWorkspace({
   incrustado?: boolean;
   /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
   juegosHabilitados?: boolean;
+  /** Pestaña Mensajes: el chat con los clientes (SISTEMA-135). */
+  canSeeMessages?: boolean;
+  /** Conversaciones sin leer: numerito de la pestaña. */
+  mensajesSinLeer?: number;
+  /** Pedido de abrir Mensajes (desde el aviso o la campanita), con su chat. */
+  irAMensajes?: { chatId?: string };
+  onIrAMensajesUsado?: () => void;
   onError: (message: string) => void;
 }) {
   const pestanas = pestanasVisibles(
     canSeeOrders,
     canConfigure,
     juegosHabilitados,
+    canSeeMessages,
   );
   const [pestana, setPestana] = useState<PestanaCatalogo>(
     pestanas[0]?.id ?? "pedidos",
@@ -50,6 +64,13 @@ export function CatalogoOnlineWorkspace({
     window.addEventListener(EVENTO_VER_PEDIDOS, ver);
     return () => window.removeEventListener(EVENTO_VER_PEDIDOS, ver);
   }, [canSeeOrders]);
+  const [chatInicial, setChatInicial] = useState<string>();
+  useEffect(() => {
+    if (!irAMensajes || !canSeeMessages) return;
+    setPestana("mensajes");
+    setChatInicial(irAMensajes.chatId);
+    onIrAMensajesUsado?.();
+  }, [irAMensajes, canSeeMessages, onIrAMensajesUsado]);
   return (
     <div
       className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "p-6"}`}
@@ -73,9 +94,25 @@ export function CatalogoOnlineWorkspace({
             }`}
           >
             {label}
+            {id === "mensajes" && mensajesSinLeer > 0 ? (
+              <span
+                aria-label={`${mensajesSinLeer} sin leer`}
+                className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-5 text-white"
+              >
+                {mensajesSinLeer > 99 ? "99+" : mensajesSinLeer}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
+      {pestana === "mensajes" && canSeeMessages ? (
+        <MensajesWorkspace
+          token={token}
+          organizationId={organizationId}
+          chatInicial={chatInicial}
+          onChatInicialUsado={() => setChatInicial(undefined)}
+        />
+      ) : null}
       {pestana === "pedidos" && canSeeOrders ? (
         <CatalogoPedidos
           token={token}

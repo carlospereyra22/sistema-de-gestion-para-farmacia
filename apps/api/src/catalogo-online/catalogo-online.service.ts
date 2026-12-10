@@ -37,6 +37,22 @@ import {
   minimoDeCompra,
   separacionDeAvisos,
 } from "./catalogo-banners";
+import {
+  burbujaDelChat,
+  CHAT_INICIAL,
+  consultasDelChat,
+  feriadosDelChat,
+  feriadosGuardados,
+  horarioDelChat,
+  horarioGuardado,
+  momentoArgentino,
+  type DiaEspecial,
+  saludoDelChat,
+  telefonoDeWhatsapp,
+  type FranjaHorario,
+} from "./catalogo-chat-reglas";
+import { MODOS_ASISTENTE, type ModoAsistente } from "./catalogo-chat-asistente";
+import { configuracionIa } from "./catalogo-chat-ia";
 
 export type ConfiguracionCatalogo = {
   slug: string;
@@ -78,6 +94,23 @@ export type ConfiguracionCatalogo = {
    */
   stockLowMax?: number;
   stockMediumMax?: number;
+  /**
+   * Chat del catálogo (SISTEMA-135): prendido, burbuja, saludo, consultas
+   * rápidas, horario de atención y WhatsApp secundario. Sin el campo, no cambia.
+   */
+  chatEnabled?: boolean;
+  chatBubble?: string;
+  chatGreeting?: string;
+  chatQuickReplies?: string[];
+  chatHours?: FranjaHorario[];
+  /** Días especiales: cerrado o con horario especial. */
+  chatHolidays?: DiaEspecial[];
+  /** Asistente automático: prendido y cuándo contesta. */
+  chatBotEnabled?: boolean;
+  chatBotMode?: string;
+  /** Minutos que se calla después de que escribe el equipo (DRO-40). */
+  chatBotStaffSilenceMinutes?: number;
+  whatsappPhone?: string | null;
 };
 
 export type UsuarioPortalNuevo = {
@@ -188,11 +221,16 @@ export class CatalogoOnlineService {
       where: { organizationId },
     });
     const allowOutOfStock = await this.sePuedePedirSinStock(organizationId);
+    // El superadmin habilita la IA del catálogo (DRO-46): sin eso el
+    // asistente no contesta aunque esté prendido.
+    const chatBotHabilitado =
+      await this.iaDelCatalogoHabilitada(organizationId);
     if (actual)
       return {
         exists: true,
         ...this.serializarConfiguracion(actual),
         allowOutOfStock,
+        chatBotHabilitado,
       };
     // Todavía no se configuró: se propone una con los datos de la farmacia.
     const [organizacion, sucursal] = await Promise.all([
@@ -230,8 +268,29 @@ export class CatalogoOnlineService {
       stockLevelsEnabled: false,
       stockLowMax: CORTES_STOCK_INICIALES.bajoHasta,
       stockMediumMax: CORTES_STOCK_INICIALES.medioHasta,
+      chatEnabled: false,
+      chatBubble: CHAT_INICIAL.bubble,
+      chatGreeting: CHAT_INICIAL.greeting,
+      chatQuickReplies: [],
+      chatHours: [],
+      chatHolidays: [],
+      chatBotEnabled: false,
+      chatBotMode: "FUERA_DE_HORARIO",
+      chatBotStaffSilenceMinutes: 15,
+      chatBotAi: configuracionIa() !== null,
+      chatBotHabilitado,
+      whatsappPhone: null,
       updatedAt: null,
     };
+  }
+
+  /** Si el superadmin habilitó la IA del catálogo (SISTEMA-135). */
+  private async iaDelCatalogoHabilitada(organizationId: string) {
+    const organizacion = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { iaCatalogoEnabled: true },
+    });
+    return organizacion?.iaCatalogoEnabled ?? false;
   }
 
   /** La regla única de pedidos sin stock (SISTEMA-127); sin configurar, se puede. */
@@ -288,6 +347,7 @@ export class CatalogoOnlineService {
       datos.stockLowMax !== undefined || datos.stockMediumMax !== undefined
         ? await this.cortesNuevos(organizationId, datos)
         : {};
+    const chat = chatNuevo(datos);
     const valores = {
       slug,
       branchId: datos.branchId,
@@ -327,6 +387,7 @@ export class CatalogoOnlineService {
         ? { stockLevelsEnabled: datos.stockLevelsEnabled }
         : {}),
       ...cortes,
+      ...chat,
     };
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -377,6 +438,7 @@ export class CatalogoOnlineService {
           exists: true,
           ...this.serializarConfiguracion(guardado),
           allowOutOfStock,
+          chatBotHabilitado: await this.iaDelCatalogoHabilitada(organizationId),
         };
       });
     } catch (error) {
@@ -1022,6 +1084,18 @@ export class CatalogoOnlineService {
       stockLevelsEnabled: valor.stockLevelsEnabled,
       stockLowMax: valor.stockLowMax,
       stockMediumMax: valor.stockMediumMax,
+      chatEnabled: valor.chatEnabled,
+      chatBubble: valor.chatBubble,
+      chatGreeting: valor.chatGreeting,
+      chatQuickReplies: valor.chatQuickReplies,
+      chatHours: horarioGuardado(valor.chatHours),
+      chatHolidays: feriadosGuardados(valor.chatHolidays),
+      chatBotEnabled: valor.chatBotEnabled,
+      chatBotMode: valor.chatBotMode,
+      chatBotStaffSilenceMinutes: valor.chatBotStaffSilenceMinutes,
+      // Si el servidor tiene IA configurada (sólo se informa, no se elige acá).
+      chatBotAi: configuracionIa() !== null,
+      whatsappPhone: valor.whatsappPhone,
       updatedAt: valor.updatedAt.toISOString(),
     };
   }
@@ -1096,4 +1170,58 @@ export class CatalogoOnlineService {
         "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
       );
   }
+}
+
+/** Campos del chat (DRO-39) que llegan; los que no llegan quedan como estaban. */
+function chatNuevo(datos: ConfiguracionCatalogo) {
+  return {
+    ...(datos.chatEnabled !== undefined
+      ? { chatEnabled: datos.chatEnabled }
+      : {}),
+    ...(datos.chatBubble !== undefined
+      ? { chatBubble: burbujaDelChat(datos.chatBubble) }
+      : {}),
+    ...(datos.chatGreeting !== undefined
+      ? { chatGreeting: saludoDelChat(datos.chatGreeting) }
+      : {}),
+    ...(datos.chatQuickReplies !== undefined
+      ? { chatQuickReplies: consultasDelChat(datos.chatQuickReplies) }
+      : {}),
+    ...(datos.chatHours !== undefined
+      ? { chatHours: horarioDelChat(datos.chatHours) }
+      : {}),
+    ...(datos.chatHolidays !== undefined
+      ? {
+          chatHolidays: feriadosDelChat(
+            datos.chatHolidays,
+            momentoArgentino(new Date()).fecha,
+          ),
+        }
+      : {}),
+    ...(datos.chatBotEnabled !== undefined
+      ? { chatBotEnabled: datos.chatBotEnabled }
+      : {}),
+    ...(datos.chatBotMode !== undefined
+      ? { chatBotMode: modoDelAsistente(datos.chatBotMode) }
+      : {}),
+    ...(datos.chatBotStaffSilenceMinutes !== undefined
+      ? {
+          chatBotStaffSilenceMinutes: Math.min(
+            1440,
+            Math.max(0, Math.trunc(datos.chatBotStaffSilenceMinutes)),
+          ),
+        }
+      : {}),
+    ...(datos.whatsappPhone !== undefined
+      ? { whatsappPhone: telefonoDeWhatsapp(datos.whatsappPhone) }
+      : {}),
+  };
+}
+
+function modoDelAsistente(modo: string): ModoAsistente {
+  if (!MODOS_ASISTENTE.includes(modo as ModoAsistente))
+    throw new BadRequestException(
+      "Elegí cuándo contesta el asistente: fuera de horario o siempre.",
+    );
+  return modo as ModoAsistente;
 }

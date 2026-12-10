@@ -5,6 +5,7 @@ import {
   CloudOff,
   Package,
   CalendarClock,
+  MessagesSquare,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -40,6 +41,8 @@ export function NotificationBell({
   products,
   lots,
   onNavigate,
+  mensajesSinLeer = 0,
+  onVerMensajes,
 }: {
   token: string;
   organizationId: string;
@@ -54,6 +57,10 @@ export function NotificationBell({
   products: CatalogProduct[];
   lots: StockLot[];
   onNavigate: (view: WorkspaceView) => void;
+  /** Conversaciones del chat del catálogo sin leer (SISTEMA-135). */
+  mensajesSinLeer?: number;
+  /** Abre Catálogo online en la pestaña Mensajes. */
+  onVerMensajes?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const storageKey = `seen-alerts:${encodeURIComponent(userKey)}:${organizationId}:${branchId}`;
@@ -97,6 +104,8 @@ export function NotificationBell({
   const [avisosAbiertos, setAvisosAbiertos] = useState(0);
   const [panelSinConexion, setPanelSinConexion] = useState(false);
   const sinConexionTotal = sinEnviar.length + avisosAbiertos;
+  // Lo que se cuenta en el numerito: lo sin conexión y los mensajes del chat.
+  const avisosFijos = sinConexionTotal + mensajesSinLeer;
   const [filter, setFilter] = useState<"all" | "accounts" | "stock">("all");
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -226,11 +235,11 @@ export function NotificationBell({
         className="relative flex size-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
       >
         <Bell size={20} />
-        {unread.length + sinConexionTotal > 0 && (
+        {unread.length + avisosFijos > 0 && (
           <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold leading-4 text-white">
-            {unread.length + sinConexionTotal > 99
+            {unread.length + avisosFijos > 99
               ? "99+"
-              : unread.length + sinConexionTotal}
+              : unread.length + avisosFijos}
           </span>
         )}
       </button>
@@ -333,6 +342,31 @@ export function NotificationBell({
             className="max-h-[min(55dvh,420px)] overflow-y-auto px-2 pb-2"
             aria-busy={loading}
           >
+            {/* Mensajes del chat del catálogo (SISTEMA-135): se ven hasta leerlos. */}
+            {mensajesSinLeer > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onVerMensajes?.();
+                }}
+                className="mb-2 flex w-full items-start gap-3 rounded-xl border border-teal-100 bg-teal-50/60 p-3 text-left hover:bg-teal-50"
+              >
+                <span className="mt-0.5 rounded-lg bg-white p-2 text-teal-700">
+                  <MessagesSquare size={17} aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-xs font-semibold text-slate-700">
+                    Mensajes sin leer
+                  </strong>
+                  <span className="mt-1 block text-[11px] leading-5 text-slate-600">
+                    {mensajesSinLeer === 1
+                      ? "1 cliente te escribió por el chat"
+                      : `${mensajesSinLeer} clientes te escribieron por el chat`}
+                  </span>
+                </span>
+              </button>
+            )}
             {sinConexionTotal > 0 && (
               <button
                 type="button"

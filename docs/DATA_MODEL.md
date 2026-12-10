@@ -64,6 +64,8 @@ Fase 2 incorpora `Category`, `Laboratory`, `Product`, `ProductBarcode`, `PriceLi
 
 `20261111400000_role_description` (SISTEMA-83): `Role.description` (texto opcional) explica para quién es el rol. Los roles existentes quedan sin descripción. El código del rol no cambia después de creado (OWNER y ADMIN tienen reglas atadas a él).
 
+`20261209180000_chat_catalogo_y_asistente_ia` (SISTEMA-135, de DRO-39 a DRO-47 de la droguería): chat del catálogo y asistente con IA. Tablas `CatalogChat` (una por cliente), `CatalogChatMessage` (autor `CUSTOMER`, `STAFF` o `BOT` con CHECK de quién escribe; `requestId` único por chat; atajos en JSON, CHECK de lista), `CatalogChatFile` (bytes del adjunto, hasta 10 MB), `CatalogSticker`, `CatalogChatAnswer` (respuestas enseñadas al asistente del chat), `AsistenteGestionRespuesta` y `AsistenteGestionPregunta` (lo que se le enseña al asistente de la gestión y lo que no supo). `CatalogSettings` suma la configuración del chat (`chatEnabled`, burbuja, saludo, consultas rápidas, horario, días especiales, WhatsApp, `chatBotEnabled`, `chatBotMode`, `chatBotStaffSilenceMinutes`) y `Organization` suma `iaCatalogoEnabled`, `iaGestionEnabled` y `asistenteGestionActivo`. Aditiva: nada existente cambia. Nada se borra: quitar un sticker o una respuesta la apaga.
+
 ## Operational MVP
 
 La migración aditiva `20261027000000_product_brand_kind` incorpora `Product.brand` opcional (120 caracteres) y `Product.isMedication` booleano. Conserva como medicinales los registros previamente vinculados, con receta o categoría Medicamentos; no modifica precios ni historial. Marca se normaliza por espacios al guardar y se mantiene separada de Laboratory.

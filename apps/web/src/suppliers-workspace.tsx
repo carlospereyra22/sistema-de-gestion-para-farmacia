@@ -24,6 +24,7 @@ import {
 } from "./lib/api";
 import { Pagination } from "./pagination";
 import { StatusToast } from "./status-toast";
+import { alGuardarParte, avisarParteGuardada } from "./lib/asistente-gestion";
 import { SupplierDetail } from "./supplier-detail";
 import { normalizePhone } from "./lib/phone-number";
 import { OperationConfirmDialog } from "./operation-confirm-dialog";
@@ -59,12 +60,22 @@ export function SuppliersWorkspace({
   organizationId,
   branchId,
   visible = true,
+  altaDelAsistente,
+  onAltaDelAsistenteUsada,
 }: {
   token: string;
   organizationId: string;
   /** Sucursal desde la que se opera: sin conexión, lo hecho queda en la PC. */
   branchId?: string;
   visible?: boolean;
+  /** Proveedor que armó el asistente (DRO-46): abre el alta con esos datos. */
+  altaDelAsistente?: {
+    perfil: Partial<SupplierProfileInput>;
+    documento?: string;
+    /** Un cambio de datos: abre la ficha de ese proveedor con los cambios. */
+    supplierId?: string;
+  };
+  onAltaDelAsistenteUsada?: () => void;
 }) {
   const [items, setItems] = useState<Party[]>([]),
     [loading, setLoading] = useState(true),
@@ -82,7 +93,18 @@ export function SuppliersWorkspace({
   const [editor, setEditor] = useState<{
     supplier?: Party;
     readOnly: boolean;
+    inicial?: { perfil: Partial<SupplierProfileInput>; documento?: string };
   }>();
+  // Desde el asistente (DRO-46): el alta abre con los datos que dio.
+  useEffect(() => {
+    if (!altaDelAsistente) return;
+    if (altaDelAsistente.supplierId) {
+      const supplier = items.find((s) => s.id === altaDelAsistente.supplierId);
+      if (!supplier) return;
+      setEditor({ supplier, readOnly: false, inicial: altaDelAsistente });
+    } else setEditor({ readOnly: false, inicial: altaDelAsistente });
+    onAltaDelAsistenteUsada?.();
+  }, [altaDelAsistente, onAltaDelAsistenteUsada, items]);
   const load = async () => {
     const request = ++requestSequence.current;
     if (!loaded.current) setLoading(true);
@@ -103,6 +125,14 @@ export function SuppliersWorkspace({
       if (request === requestSequence.current) setLoading(false);
     }
   };
+  // El asistente creó o cambió un proveedor (DRO-46): la lista se pone al día.
+  useEffect(
+    () =>
+      alGuardarParte(({ que, desde }) => {
+        if (que === "proveedores" && desde === "asistente") void load();
+      }),
+    [token, organizationId], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   useEffect(() => {
     const sequence = requestSequence;
     if (visible) void load();
@@ -495,6 +525,9 @@ export function SuppliersWorkspace({
           branchId={branchId}
           onClose={() => setEditor(undefined)}
           onSaved={(donde) => {
+            // Lo abrió el asistente: la charla lo da por hecho.
+            if (editor.inicial)
+              avisarParteGuardada({ que: "proveedores", desde: "pantalla" });
             setEditor(undefined);
             setNotice({
               message: donde === "PC" ? EN_LA_PC : "Proveedor guardado.",
@@ -510,6 +543,7 @@ export function SuppliersWorkspace({
 
 function SupplierEditor({
   supplier,
+  inicial,
   readOnly,
   token,
   organizationId,
@@ -518,6 +552,8 @@ function SupplierEditor({
   onSaved,
 }: {
   supplier?: Party;
+  /** Datos que dio en el asistente (DRO-46): el alta abre con ellos. */
+  inicial?: { perfil: Partial<SupplierProfileInput>; documento?: string };
   readOnly: boolean;
   token: string;
   organizationId: string;
@@ -530,11 +566,12 @@ function SupplierEditor({
     [error, setError] = useState("");
   const gate = useRef(false);
   const [value, setValue] = useState<SupplierProfileInput>({
-    name: supplier?.name ?? "",
-    phone: supplier?.phone ?? "",
-    email: supplier?.email ?? "",
-    contactName: supplier?.contactName ?? "",
-    address: supplier?.address ?? "",
+    // Lo que trae el asistente (DRO-46) pisa lo actual: alta o cambio.
+    name: inicial?.perfil.name ?? supplier?.name ?? "",
+    phone: inicial?.perfil.phone ?? supplier?.phone ?? "",
+    email: inicial?.perfil.email ?? supplier?.email ?? "",
+    contactName: inicial?.perfil.contactName ?? supplier?.contactName ?? "",
+    address: inicial?.perfil.address ?? supplier?.address ?? "",
     notes: supplier?.notes ?? "",
     accountEnabled: supplier?.accountEnabled ?? false,
     accountTermDays: supplier?.accountTermDays ?? null,
@@ -561,7 +598,8 @@ function SupplierEditor({
           organizationId,
           "suppliers",
           value.name!,
-          "",
+          // El CUIT que dio en el asistente (este formulario no lo pide).
+          inicial?.documento ?? "",
           undefined,
           undefined,
           profile,
@@ -644,6 +682,12 @@ function SupplierEditor({
           }}
         >
           <fieldset disabled={busy}>
+            {!supplier && inicial?.documento ? (
+              <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                CUIT: <strong>{inicial.documento}</strong> (lo diste en el
+                asistente; se guarda con el proveedor).
+              </p>
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               {fields.map(([key, label, max]) =>
                 key === "phone" ? (

@@ -4,6 +4,7 @@ import { ConfigModule } from "@nestjs/config";
 import { AuthModule } from "./auth/auth.module";
 import { FiscalModule } from "./fiscal/fiscal.module";
 import { AccountsModule } from "./accounts/accounts.module";
+import { AsistenteGestionModule } from "./asistente-gestion/asistente-gestion.module";
 import { AuditModule } from "./audit/audit.module";
 import { CatalogModule } from "./catalog/catalog.module";
 import { CashModule } from "./cash/cash.module";
@@ -58,6 +59,7 @@ import { UsersModule } from "./users/users.module";
     PlatformModule,
     PurchasesModule,
     SupplierPayablesModule,
+    AsistenteGestionModule,
   ],
 })
 export class AppModule {}

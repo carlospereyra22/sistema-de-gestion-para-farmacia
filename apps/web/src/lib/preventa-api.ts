@@ -442,6 +442,8 @@ export const preventaApi = {
       pagina?: number;
       ofertas?: boolean;
       conStock?: boolean;
+      /** Sólo estos productos, separados por coma (el asistente, SISTEMA-135). */
+      ids?: string;
     },
   ) =>
     pedir<PaginaProductos>(

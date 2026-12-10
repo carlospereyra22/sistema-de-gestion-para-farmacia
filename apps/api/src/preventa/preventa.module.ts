@@ -19,7 +19,8 @@ import { PreventaService } from "./preventa.service";
     PreventaPedidosService,
     PreventaComisionesService,
   ],
-  // La pantalla Pedidos (SISTEMA-119) lee los pedidos con este servicio.
-  exports: [PreventaPedidosService],
+  // La pantalla Pedidos (SISTEMA-119) lee los pedidos con éste; el asistente
+  // de la gestión (SISTEMA-135) busca productos y pedidos con los dos.
+  exports: [PreventaService, PreventaPedidosService],
 })
 export class PreventaModule {}

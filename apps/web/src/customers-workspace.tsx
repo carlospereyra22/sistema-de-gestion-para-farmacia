@@ -17,11 +17,13 @@ import {
   getParties,
   getPriceLists,
   setCustomerActive,
+  type CustomerBilling,
   type Party,
   type PriceList,
 } from "./lib/api";
 import { Pagination } from "./pagination";
 import { StatusToast } from "./status-toast";
+import { alGuardarParte, avisarParteGuardada } from "./lib/asistente-gestion";
 import { CatalogItemDialog } from "./catalog-item-dialog";
 import { CustomerEditor } from "./customer-editor";
 import { ClientePuntos } from "./cliente-puntos";
@@ -66,6 +68,8 @@ export function CustomersWorkspace({
   organizationId,
   branchId,
   puntos,
+  altaDelAsistente,
+  onAltaDelAsistenteUsada,
 }: {
   token: string;
   organizationId: string;
@@ -73,6 +77,14 @@ export function CustomersWorkspace({
   branchId?: string;
   /** Con el módulo Puntos de clientes (SISTEMA-129): la ficha los muestra. */
   puntos?: { puedeAjustar: boolean };
+  /** Cliente que armó el asistente (SISTEMA-135): abre el alta con esos datos. */
+  altaDelAsistente?: {
+    nombre: string;
+    facturacion: Partial<CustomerBilling>;
+    /** Un cambio de datos: abre la ficha de ese cliente con los cambios. */
+    customerId?: string;
+  };
+  onAltaDelAsistenteUsada?: () => void;
 }) {
   const recordado = ultimosClientes.get(`${token}:${organizationId}`);
   const [items, setItems] = useState<Party[]>(recordado?.customers ?? []),
@@ -84,7 +96,10 @@ export function CustomersWorkspace({
     [archived, setArchived] = useState(false),
     [page, setPage] = useState(1),
     [selectedId, setSelectedId] = useState<string>();
-  const [editor, setEditor] = useState<{ customer?: Party }>(),
+  const [editor, setEditor] = useState<{
+      customer?: Party;
+      inicial?: { nombre: string; facturacion: Partial<CustomerBilling> };
+    }>(),
     [deleting, setDeleting] = useState<Party>(),
     [restoring, setRestoring] = useState(false);
   const [notice, setNotice] = useState<{ message: string; id: number }>();
@@ -92,8 +107,9 @@ export function CustomersWorkspace({
     restoreGate = useRef(false);
   const notify = (message: string) =>
     setNotice({ message, id: ++sequence.current });
-  const load = async () => {
-    setLoading(true);
+  // Recargar sin vaciar ni mostrar «cargando» (nada titila).
+  const load = async (silencioso = false) => {
+    if (!silencioso) setLoading(true);
     setError("");
     try {
       const [customers, priceLists] = await Promise.all([
@@ -115,6 +131,25 @@ export function CustomersWorkspace({
   useEffect(() => {
     void load();
   }, [token, organizationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // El asistente creó o cambió un cliente (SISTEMA-135): la lista se pone al día.
+  useEffect(
+    () =>
+      alGuardarParte(({ que, desde }) => {
+        if (que === "clientes" && desde === "asistente") void load(true);
+      }),
+    [token, organizationId], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  // Desde el asistente: el alta (o la ficha) abre con los datos que dio.
+  useEffect(() => {
+    if (!altaDelAsistente) return;
+    if (altaDelAsistente.customerId) {
+      // Espera a tener la lista para abrir la ficha del cliente.
+      const customer = items.find((c) => c.id === altaDelAsistente.customerId);
+      if (!customer) return;
+      setEditor({ customer, inicial: altaDelAsistente });
+    } else setEditor({ inicial: altaDelAsistente });
+    onAltaDelAsistenteUsada?.();
+  }, [altaDelAsistente, onAltaDelAsistenteUsada, items]);
   const general = lists.find((p) => p.name === "Precio general");
   const filtered = filterCustomers(
     items,
@@ -471,6 +506,8 @@ export function CustomersWorkspace({
         <CustomerEditor
           key={editor.customer?.id ?? "new"}
           customer={editor.customer}
+          initialName={editor.inicial?.nombre}
+          initialBilling={editor.inicial?.facturacion}
           customers={items}
           priceLists={lists}
           token={token}
@@ -478,6 +515,9 @@ export function CustomersWorkspace({
           branchId={branchId}
           onClose={() => setEditor(undefined)}
           onSaved={() => {
+            // Lo abrió el asistente: la charla lo da por hecho.
+            if (editor.inicial)
+              avisarParteGuardada({ que: "clientes", desde: "pantalla" });
             setEditor(undefined);
             notify("Cliente guardado.");
             void load();

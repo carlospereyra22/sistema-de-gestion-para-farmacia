@@ -36,11 +36,12 @@ describe("preventa en el panel de plataforma", () => {
         onError={() => undefined}
       />,
     );
-    expect(html).toContain("Preventa");
-    expect(html).toContain('aria-label="Preventa"');
+    expect(html).toContain("App preventista");
+    expect(html).toContain('aria-label="App preventista"');
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
-    // Catálogo, Preventa, Puntos de clientes (SISTEMA-129) y Juegos (SISTEMA-133).
-    expect(html.match(/role="switch"/g)).toHaveLength(4);
+    // Catálogo, Preventa, Puntos de clientes (SISTEMA-129), Juegos
+    // (SISTEMA-133) y las dos IA (SISTEMA-135).
+    expect(html.match(/role="switch"/g)).toHaveLength(6);
   });
 });
 
@@ -80,5 +81,27 @@ describe("juegos en el panel de plataforma (SISTEMA-133)", () => {
         /aria-checked="true"/g,
       ),
     ).toHaveLength(2);
+  });
+});
+
+describe("IA del catálogo y de la gestión en el panel de plataforma (SISTEMA-135)", () => {
+  it("cada una con su propio switch", () => {
+    const html = renderToStaticMarkup(
+      <PlatformModulos
+        token="t"
+        organizationId="o"
+        catalogEnabled
+        iaGestionEnabled
+        onChanged={() => undefined}
+        onError={() => undefined}
+      />,
+    );
+    expect(html).toContain('aria-label="IA del catálogo"');
+    expect(html).toContain('aria-label="IA de la gestión"');
+    // Prendidos: el catálogo y la IA de la gestión; la IA del catálogo, no.
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(2);
+    expect(html).toMatch(
+      /aria-checked="false" aria-label="IA del catálogo"|aria-label="IA del catálogo"[^>]*aria-checked="false"/,
+    );
   });
 });

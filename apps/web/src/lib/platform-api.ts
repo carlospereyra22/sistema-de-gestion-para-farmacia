@@ -140,6 +140,10 @@ export type PlatformOrganizationDetail = {
   pointsEnabled?: boolean;
   /** Módulo Juegos del catálogo habilitado (SISTEMA-133). */
   juegosEnabled?: boolean;
+  /** IA del chat del catálogo (SISTEMA-135). */
+  iaCatalogoEnabled?: boolean;
+  /** IA del asistente de la gestión (SISTEMA-135). */
+  iaGestionEnabled?: boolean;
   /** Colores de la farmacia (SISTEMA-124); null = los de siempre. */
   paleta?: unknown;
   billing: PlatformBilling;
@@ -341,7 +345,7 @@ export const updatePlatformSubscription = (
     "PATCH",
   );
 
-/** Prende o apaga los módulos aparte del abono (SISTEMA-107 y SISTEMA-108). */
+/** Prende o apaga los módulos aparte del abono (SISTEMA-107, 108, 129, 133 y las IA de SISTEMA-135). */
 export const updatePlatformModules = (
   token: string,
   organizationId: string,
@@ -350,6 +354,8 @@ export const updatePlatformModules = (
     preventaEnabled?: boolean;
     pointsEnabled?: boolean;
     juegosEnabled?: boolean;
+    iaCatalogoEnabled?: boolean;
+    iaGestionEnabled?: boolean;
   },
 ) =>
   platformRequest<{
@@ -357,6 +363,8 @@ export const updatePlatformModules = (
     preventaEnabled: boolean;
     pointsEnabled: boolean;
     juegosEnabled: boolean;
+    iaCatalogoEnabled: boolean;
+    iaGestionEnabled: boolean;
   }>(token, `/organizations/${organizationId}/modules`, input, "PATCH");
 
 /** Guarda la paleta de la farmacia (SISTEMA-124); null vuelve a los colores de siempre. */

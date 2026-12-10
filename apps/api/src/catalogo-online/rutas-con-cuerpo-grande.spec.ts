@@ -1,0 +1,59 @@
+import type { NextFunction, Request, Response } from "express";
+
+import {
+  conAvisoDePeso,
+  RUTA_ARCHIVOS_CHAT,
+  RUTA_STICKERS,
+} from "./rutas-con-cuerpo-grande";
+
+const ID = "0b5c3a8e-6a4f-4f1e-9a0e-2a7b9c1d2e3f";
+
+describe("rutas del chat con cuerpo grande (DRO-39)", () => {
+  it("sólo las de subir stickers y archivos", () => {
+    expect(
+      RUTA_STICKERS.test(`/api/v1/organizations/${ID}/mensajes/stickers`),
+    ).toBe(true);
+    expect(
+      RUTA_STICKERS.test(`/api/v1/organizations/${ID}/mensajes/${ID}`),
+    ).toBe(false);
+    expect(
+      RUTA_ARCHIVOS_CHAT.test("/api/v1/catalogo/drogueria-sur/chat/archivos"),
+    ).toBe(true);
+    expect(
+      RUTA_ARCHIVOS_CHAT.test(
+        `/api/v1/organizations/${ID}/mensajes/${ID}/archivos`,
+      ),
+    ).toBe(true);
+    expect(RUTA_ARCHIVOS_CHAT.test("/api/v1/catalogo/drogueria-sur/chat")).toBe(
+      false,
+    );
+    expect(
+      RUTA_ARCHIVOS_CHAT.test(`/api/v1/organizations/${ID}/ventas/archivos`),
+    ).toBe(false);
+  });
+
+  it("si se pasa del tope contesta 413 en castellano; si no, sigue", () => {
+    const pesado = conAvisoDePeso(
+      (_req, _res, next) => next({ type: "entity.too.large" }),
+      "Muy pesado.",
+    );
+    const json = jest.fn();
+    const status = jest.fn(() => ({ json }));
+    const next = jest.fn();
+    pesado(
+      {} as Request,
+      { status } as unknown as Response,
+      next as NextFunction,
+    );
+    expect(status).toHaveBeenCalledWith(413);
+    expect(json).toHaveBeenCalledWith({
+      code: "Payload Too Large",
+      message: "Muy pesado.",
+    });
+    expect(next).not.toHaveBeenCalled();
+
+    const liviano = conAvisoDePeso((_req, _res, siga) => siga(), "x");
+    liviano({} as Request, {} as Response, next as NextFunction);
+    expect(next).toHaveBeenCalledWith(undefined);
+  });
+});
