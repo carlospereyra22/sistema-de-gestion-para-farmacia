@@ -3443,6 +3443,7 @@ const MEDIO: Record<string, string> = {
   CARD: "tarjeta",
   ACCOUNT: "cuenta corriente",
   OTHER: "otro",
+  MERCADO_PAGO: "Mercado Pago",
 };
 
 /** Tipos de comprobante de ARCA. */

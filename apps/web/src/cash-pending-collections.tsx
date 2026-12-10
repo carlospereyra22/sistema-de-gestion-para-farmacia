@@ -247,6 +247,10 @@ export function CashPendingCollections({
       setConfirmation(undefined);
     }
   };
+  // La columna aparece sólo si hay cobros con QR (SISTEMA-136).
+  const conMercadoPago = rows.some(
+    (row) => BigInt(row.mercadoPagoMinor ?? "0") > 0n,
+  );
   const registerName = (id: string | null) =>
     registers.find((register) => register.id === id)?.name ?? "Caja asignada";
   const confirmationRow = rows.find((row) => row.id === confirmation?.id);
@@ -301,6 +305,7 @@ export function CashPendingCollections({
                       <th className="p-3">Efectivo neto</th>
                       <th className="p-3">Tarjeta</th>
                       <th className="p-3">Transferencia</th>
+                      {conMercadoPago && <th className="p-3">Mercado Pago</th>}
                       <th className="p-3">Caja de destino</th>
                     </tr>
                   </thead>
@@ -349,6 +354,11 @@ export function CashPendingCollections({
                           <td className="whitespace-nowrap p-3">
                             {money(row.transferMinor)}
                           </td>
+                          {conMercadoPago && (
+                            <td className="whitespace-nowrap p-3">
+                              {money(row.mercadoPagoMinor ?? "0")}
+                            </td>
+                          )}
                           <td className="w-44 min-w-40 p-2">
                             {row.destinationRegisterId ? (
                               <>

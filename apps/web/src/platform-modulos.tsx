@@ -9,6 +9,7 @@ import {
   Store,
 } from "lucide-react";
 
+import { IconoMercadoPago } from "./icono-mercado-pago";
 import { updatePlatformModules } from "./lib/platform-api";
 import { PlatformPanel } from "./platform-ui";
 
@@ -18,13 +19,14 @@ type Modulo =
   | "pointsEnabled"
   | "juegosEnabled"
   | "iaCatalogoEnabled"
-  | "iaGestionEnabled";
+  | "iaGestionEnabled"
+  | "mercadoPagoEnabled";
 
 const MODULOS: {
   clave: Modulo;
   nombre: string;
   detalle: string;
-  icono: typeof Store;
+  icono: typeof Store | typeof IconoMercadoPago;
 }[] = [
   {
     clave: "catalogEnabled",
@@ -68,6 +70,13 @@ const MODULOS: {
       "Asistente para consultar y armar ventas, cobros, pagos, precios y ofertas desde un chat, siempre con confirmación. Además la farmacia lo prende en Organización.",
     icono: Bot,
   },
+  {
+    clave: "mercadoPagoEnabled",
+    nombre: "Mercado Pago",
+    detalle:
+      "Cobrar en Ventas con un QR que entra en la cuenta de la farmacia. La conecta el dueño en Organización. Al apagarlo no se borra nada.",
+    icono: IconoMercadoPago,
+  },
 ];
 
 /**
@@ -84,6 +93,7 @@ export function PlatformModulos({
   juegosEnabled = false,
   iaCatalogoEnabled = false,
   iaGestionEnabled = false,
+  mercadoPagoEnabled = false,
   onChanged,
   onError,
 }: {
@@ -95,6 +105,7 @@ export function PlatformModulos({
   juegosEnabled?: boolean;
   iaCatalogoEnabled?: boolean;
   iaGestionEnabled?: boolean;
+  mercadoPagoEnabled?: boolean;
   onChanged: (message: string) => void;
   onError: (message: string) => void;
 }) {
@@ -106,6 +117,7 @@ export function PlatformModulos({
     juegosEnabled,
     iaCatalogoEnabled,
     iaGestionEnabled,
+    mercadoPagoEnabled,
   };
   const cambiar = async (clave: Modulo, nombre: string) => {
     // "IA del catálogo habilitada", "App preventista habilitada", "Catálogo online habilitado".

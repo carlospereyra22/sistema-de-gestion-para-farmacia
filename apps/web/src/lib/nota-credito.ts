@@ -66,6 +66,7 @@ export const METODOS_DEVOLUCION = [
   { value: "CASH", label: "Efectivo" },
   { value: "CARD", label: "Tarjeta" },
   { value: "TRANSFER", label: "Transferencia" },
+  { value: "MERCADO_PAGO", label: "Mercado Pago" },
 ] as const;
 
 export function metodoDevolucion(method: NotaCredito["refundMethod"]) {

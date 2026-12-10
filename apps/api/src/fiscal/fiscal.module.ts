@@ -39,6 +39,7 @@ import { PadronController } from "./padron.controller";
     FiscalProductionController,
   ],
   exports: [
+    CredentialVault,
     FiscalSalesService,
     ProductionSalesService,
     ProductionConfigurationService,

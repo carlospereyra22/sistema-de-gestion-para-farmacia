@@ -64,6 +64,8 @@ const GLOBAL_PREFIXES = [
   "platform/",
   "print-gateway/",
   "catalogo/",
+  // Avisos firmados de Mercado Pago (SISTEMA-136).
+  "mercado-pago/",
 ];
 
 const sales = "organizations/:organizationId/branches/:branchId/sales";
@@ -131,6 +133,12 @@ const EXCEPTIONS = [
   `OFFLINE_SYNC POST organizations/:organizationId/branches/:branchId/catalog/offline/firmada`,
   `OFFLINE_SYNC POST organizations/:organizationId/branches/:branchId/inventory/offline`,
   `OFFLINE_SYNC POST organizations/:organizationId/branches/:branchId/inventory/offline/firmada`,
+  // Cobros de Mercado Pago ya empezados (SISTEMA-136): no dejar plata del
+  // cliente sin resolver.
+  `READ_ONLY POST organizations/:organizationId/branches/:branchId/mercado-pago/cobros/:cobroId/cancelar`,
+  `READ_ONLY POST organizations/:organizationId/branches/:branchId/mercado-pago/cobros/:cobroId/registrar`,
+  `READ_ONLY POST organizations/:organizationId/branches/:branchId/mercado-pago/cobros/:cobroId/devolver`,
+  `READ_ONLY POST organizations/:organizationId/branches/:branchId/mercado-pago/devoluciones/:devolucionId/reintentar`,
   `READ_ONLY POST ${sales}/offline-issues/:issueId/resolve`,
   `READ_ONLY POST organizations/:organizationId/branches/:branchId/printing/jobs/:id/retry`,
   `READ_ONLY POST organizations/:organizationId/branches/:branchId/transfers/:id/receive`,

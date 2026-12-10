@@ -126,7 +126,8 @@ export default function PreventaMapa({
       ref={contenedor}
       role="application"
       aria-label="Mapa"
-      className={`${alto} w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100`}
+      // Leaflet usa capas altas (z-index 400+): aislado, no tapa los desplegables.
+      className={`${alto} isolate w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100`}
     />
   );
 }

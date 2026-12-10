@@ -14,7 +14,7 @@ Monorepo pnpm (Node 24, pnpm 11), monolito modular:
 
 - `apps/api`: NestJS 11 REST bajo `/api/v1`, Prisma 6 + PostgreSQL 18, Jest.
   Un modulo por dominio en `src/` (accounts, auth, audit, cash, catalog, fiscal,
-  catalogo-online, inventory, offers, organizations, parties, pedidos, preventa, printing, purchases, reports, roles, sales,
+  catalogo-online, inventory, mercado-pago, offers, organizations, parties, pedidos, preventa, printing, purchases, reports, roles, sales,
   supplier-payables, transfers, users). Esquema en `prisma/schema.prisma`,
   migraciones en `prisma/migrations/`, integracion en `test/`.
   OpenAPI en `/api/docs`.
@@ -72,6 +72,7 @@ la web (`localhost:5173`). Los datos de la PC son los de esa base, no los de
 - Impresion: `DOCUMENTOS.md` (diseño unico de factura y comprobantes A4), `THERMAL_TICKETS.md`, `LOCAL_PRINT_AGENT.md`, `PRODUCTION_PRINTING.md`.
 - Reportes: `REPORTS_PLAN.md`, `REPORTS_INTERACTIVE_SPEC.md`.
 - Ofertas y promociones: `OFFERS.md`.
+- Mercado Pago (cobro con QR en Ventas, cuenta de cada farmacia, devoluciones): `MERCADO_PAGO.md`.
 - Catálogo online (página pública y pedidos de clientes): `CATALOGO_ONLINE.md`.
 - Preventa (preventistas, reparto, cobros y comisiones): `PREVENTA.md`.
 - Puntos de clientes (suma, canje, vencimiento, catálogo y POS): `PUNTOS.md`.

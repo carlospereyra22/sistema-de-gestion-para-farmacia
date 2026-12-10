@@ -1,4 +1,5 @@
-export type SalesPaymentMethod = "CASH" | "CARD" | "TRANSFER" | "ACCOUNT";
+export type SalesPaymentMethod =
+  "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "MERCADO_PAGO";
 
 export type SalesShortcut =
   | { action: "checkout" }
@@ -12,6 +13,8 @@ const PAYMENT_KEYS: Record<string, SalesPaymentMethod> = {
   "2": "CARD",
   "3": "TRANSFER",
   "4": "ACCOUNT",
+  // Sólo donde se cobra con QR (SISTEMA-136); las demás teclas no cambian.
+  "5": "MERCADO_PAGO",
 };
 
 export function salesShortcut(

@@ -658,3 +658,19 @@ Traído de la droguería (DRO-36) y adaptado. Se midió antes y después en Edge
 - El chat del catálogo es sólo para clientes con sesión iniciada.
 - Servicios de IA gratuitos en cadena, sin SDK (`ia/ia-cadena.ts`); claves fuera de
   git.
+
+## Mercado Pago en Ventas (SISTEMA-136, 10/12/2026)
+
+- QR en pantalla primero; Point y catálogo online después, sobre la misma base (usuario).
+- Cada farmacia cobra en su cuenta y la vincula con su permiso (OAuth), no pegando una
+  clave (usuario). Una aplicación de Farmatec por ambiente.
+- Mercado Pago es un medio de pago propio (`MERCADO_PAGO`) en caja, reportes y ofertas
+  (usuario). Sólo existe respaldado por un cobro acreditado.
+- Al anular se pregunta, con la devolución por Mercado Pago marcada (usuario).
+- Con Mercado Pago el comprobante va solo a Factura y quien cobra puede cambiarlo
+  (usuario): es plata que queda registrada fuera del sistema.
+- Orders API con `fetch`, sin SDK; QR dinámico, una caja de Mercado Pago por sucursal.
+- La venta se ensaya antes de mostrar el QR y el cobro guarda la venta completa: un pago
+  nunca queda sin poder resolverse.
+- La pantalla y el worker consultan el estado; los avisos firmados sólo lo adelantan.
+- Los tokens usan la bóveda de las credenciales fiscales. Ver `MERCADO_PAGO.md`.

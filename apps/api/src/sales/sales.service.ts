@@ -32,6 +32,12 @@ import { CashMovementType, PaymentMethod, Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service";
 import { AccountsService } from "../accounts/accounts.service";
 import { PuntosService, type CanalPuntos } from "../accounts/puntos.service";
+import {
+  anotarDevolucion,
+  pagoMercadoPago,
+  usarCobro,
+} from "../mercado-pago/cobro-en-venta";
+import { MercadoPagoDevolucionesService } from "../mercado-pago/devoluciones.service";
 import { JuegosTicketsService } from "../accounts/juegos-tickets.service";
 import {
   descuentoDePuntos,
@@ -72,7 +78,7 @@ import { sesionReal } from "../cash/offline-cash";
 import { obj, str, list } from "../fiscal/arca-soap";
 import { sinClaveRegistrada } from "./operacion-firmada";
 
-type SaleInput = {
+export type SaleInput = {
   fiscalEnvironment?: "HOMOLOGATION" | "PRODUCTION";
   confirmProduction?: boolean;
   fiscalOptions?: SaleFiscalOptions;
@@ -101,6 +107,8 @@ type SaleInput = {
     method: PaymentMethod;
     amountMinor: number;
     cashSessionId?: string;
+    /** Cobro acreditado que respalda un pago MERCADO_PAGO (SISTEMA-136). */
+    mercadoPagoCobroId?: string;
   }[];
   /** Sin conexión: ofertas que aplicó la PC, para la instantánea. */
   appliedOffers?: OfertaAplicadaEnPc[];
@@ -140,6 +148,9 @@ export type OfflineSaleInput = SaleInput & {
   deviceId: string;
 };
 
+/** Corta la transacción de un ensayo: la venta era válida y no se guarda nada. */
+class EnsayoCompleto extends Error {}
+
 @Injectable()
 export class SalesService {
   constructor(
@@ -155,6 +166,9 @@ export class SalesService {
     @Optional() private readonly puntos?: PuntosService,
     /** Tickets de los juegos del catálogo (SISTEMA-132): suma y reversión. */
     @Optional() private readonly tickets?: JuegosTicketsService,
+    /** Devuelve por Mercado Pago al anular (SISTEMA-136). */
+    @Optional()
+    private readonly mercadoPago?: MercadoPagoDevolucionesService,
   ) {}
 
   async fiscalOptions(
@@ -1177,6 +1191,37 @@ export class SalesService {
   }
 
   /**
+   * Hace toda la venta y la deshace (SISTEMA-136): precios, stock, caja, crédito
+   * y factura se revisan antes de mostrar el QR, para no cobrar una venta que
+   * después no se pueda registrar.
+   */
+  async ensayar(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    input: SaleInput,
+  ) {
+    await this.assert(actorId, organizationId, "SALE_MANAGE");
+    try {
+      await this.registrarVenta(
+        actorId,
+        organizationId,
+        branchId,
+        input,
+        undefined,
+        { ensayo: true },
+      );
+    } catch (causa) {
+      if (causa instanceof EnsayoCompleto) return;
+      throw causa;
+    }
+    // Sin corte, devolvió una venta que ya existía con esa misma operación.
+    throw new ConflictException(
+      "Esta venta ya está registrada. Revisala en el historial de ventas.",
+    );
+  }
+
+  /**
    * Venta que registra otro módulo con su propio permiso ya verificado
    * (Preventa, SISTEMA-108: el repartidor entrega sin tener Ventas). Mismas
    * reglas que una venta del mostrador: precios, stock, caja y crédito.
@@ -1248,8 +1293,16 @@ export class SalesService {
     branchId: string,
     input: SaleInput,
     offline?: OfflineSaleContext,
-    opciones?: { cobroSinCaja?: boolean; sinPuntos?: boolean },
+    opciones?: {
+      cobroSinCaja?: boolean;
+      sinPuntos?: boolean;
+      ensayo?: boolean;
+    },
   ) {
+    const pagoMp = pagoMercadoPago(input.payments, {
+      ensayo: opciones?.ensayo,
+      sinConexion: Boolean(offline),
+    });
     const isProduction = input.fiscalEnvironment === "PRODUCTION";
     if (
       input.documentType === "INVOICE" &&
@@ -2204,6 +2257,14 @@ export class SalesService {
               ...occurred,
             })),
           });
+          if (pagoMp && !opciones?.ensayo)
+            await usarCobro(tx, {
+              organizationId,
+              branchId,
+              saleId: sale.id,
+              clientOperationId: input.clientOperationId,
+              pago: pagoMp,
+            });
           if (accountAmount > 0n && input.customerId) {
             await tx.customerAccountMovement.create({
               data: {
@@ -2388,6 +2449,9 @@ export class SalesService {
                   payment.method === PaymentMethod.ACCOUNT
                     ? null
                     : (collectionSessionId ?? null),
+                ...(payment.mercadoPagoCobroId
+                  ? { mercadoPagoCobroId: payment.mercadoPagoCobroId }
+                  : {}),
               })),
               changeMinor: changeMinor.toString(),
               ...(premio
@@ -2421,6 +2485,7 @@ export class SalesService {
                 : {}),
             },
           });
+          if (opciones?.ensayo) throw new EnsayoCompleto();
           return {
             ...this.serialize(
               await tx.sale.findUniqueOrThrow({
@@ -2519,9 +2584,11 @@ export class SalesService {
     branchId: string,
     saleId: string,
     reason: string,
+    /** Obligatorio si la venta se cobró con Mercado Pago (SISTEMA-136). */
+    devolverMercadoPago?: boolean,
   ) {
     await this.assert(actorId, organizationId, "SALE_MANAGE");
-    return this.prisma.$transaction(
+    const { devolucionId, ...anulada } = await this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId}::uuid AND "organizationId" = ${organizationId}::uuid AND "branchId" = ${branchId}::uuid FOR UPDATE`;
         const sale = await tx.sale.findFirst({
@@ -2617,6 +2684,25 @@ export class SalesService {
             },
           });
         }
+        // La plata de Mercado Pago no vuelve sola: quien anula decide, y queda
+        // anotado si la devolvió de otra forma.
+        const conMercadoPago = sale.payments.some(
+          (payment) => payment.method === PaymentMethod.MERCADO_PAGO,
+        );
+        if (conMercadoPago && devolverMercadoPago === undefined)
+          throw new BadRequestException(
+            "Esta venta se cobró con Mercado Pago. Indicá si devolvés la plata por Mercado Pago o de otra forma.",
+          );
+        const devolucionId =
+          conMercadoPago && devolverMercadoPago
+            ? await anotarDevolucion(tx, {
+                organizationId,
+                branchId,
+                actorId,
+                saleId: sale.id,
+                motivo: `Anulación de venta: ${reason.trim()}`,
+              })
+            : undefined;
         const debits = await tx.customerAccountMovement.aggregate({
           where: { organizationId, saleId: sale.id, type: "DEBIT" },
           _sum: { amountMinor: true },
@@ -2748,6 +2834,9 @@ export class SalesService {
             ...(closedIssues.count
               ? { offlineIssuesResolved: closedIssues.count }
               : {}),
+            ...(conMercadoPago
+              ? { devolucionMercadoPago: devolucionId ?? "DE_OTRA_FORMA" }
+              : {}),
             ...(puntos.revertidos || puntos.devueltos
               ? {
                   points: {
@@ -2759,10 +2848,19 @@ export class SalesService {
               : {}),
           },
         });
-        return { id: cancelled.id, status: cancelled.status };
+        return { id: cancelled.id, status: cancelled.status, devolucionId };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    if (!devolucionId) return anulada;
+    const devolucion = await this.mercadoPago?.procesarSinFallar(devolucionId);
+    return {
+      ...anulada,
+      devolucionMercadoPago: {
+        estado: devolucion?.estado ?? "PENDIENTE",
+        detalle: devolucion?.detalle ?? null,
+      },
+    };
   }
 
   async customerReturn(

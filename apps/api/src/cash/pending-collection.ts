@@ -18,6 +18,7 @@ export function pendingAmounts(
     cashMinor,
     cardMinor: sum("CARD"),
     transferMinor: sum("TRANSFER"),
+    mercadoPagoMinor: sum("MERCADO_PAGO"),
     changeMinor,
   };
 }
@@ -31,7 +32,13 @@ export function cobroQuedaPendiente(
   changeMinor: bigint = 0n,
 ) {
   const totals = pendingAmounts(payments, changeMinor);
-  return totals.cashMinor + totals.cardMinor + totals.transferMinor > 0n;
+  return (
+    totals.cashMinor +
+      totals.cardMinor +
+      totals.transferMinor +
+      totals.mercadoPagoMinor >
+    0n
+  );
 }
 
 export async function recordPendingCollection(

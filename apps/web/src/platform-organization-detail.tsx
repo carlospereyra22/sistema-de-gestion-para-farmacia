@@ -686,6 +686,7 @@ export function PlatformOrganizationDetail({
         juegosEnabled={Boolean(data.juegosEnabled)}
         iaCatalogoEnabled={Boolean(data.iaCatalogoEnabled)}
         iaGestionEnabled={Boolean(data.iaGestionEnabled)}
+        mercadoPagoEnabled={Boolean(data.mercadoPagoEnabled)}
         onChanged={(message) => {
           setNotice(message);
           reload();

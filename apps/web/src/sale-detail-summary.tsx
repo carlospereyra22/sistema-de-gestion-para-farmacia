@@ -6,6 +6,7 @@ import {
   ReceiptText,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { IconoMercadoPago } from "./icono-mercado-pago";
 import type { Sale } from "./lib/api";
 
 const paymentLabels = {
@@ -14,6 +15,7 @@ const paymentLabels = {
   TRANSFER: { label: "Transferencia", icon: ArrowLeftRight },
   ACCOUNT: { label: "Cuenta corriente", icon: Wallet },
   OTHER: { label: "Otro", icon: Wallet },
+  MERCADO_PAGO: { label: "Mercado Pago", icon: IconoMercadoPago },
 };
 
 export function SalePaymentSummary({

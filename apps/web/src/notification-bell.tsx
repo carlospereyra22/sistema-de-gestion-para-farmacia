@@ -9,6 +9,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { IconoMercadoPago } from "./icono-mercado-pago";
 import {
   getOfflineIssues,
   type CatalogProduct,
@@ -43,6 +44,7 @@ export function NotificationBell({
   onNavigate,
   mensajesSinLeer = 0,
   onVerMensajes,
+  pendientesMp = 0,
 }: {
   token: string;
   organizationId: string;
@@ -61,6 +63,8 @@ export function NotificationBell({
   mensajesSinLeer?: number;
   /** Abre Catálogo online en la pestaña Mensajes. */
   onVerMensajes?: () => void;
+  /** Cobros de Mercado Pago sin venta o devoluciones pendientes (SISTEMA-136). */
+  pendientesMp?: number;
 }) {
   const [open, setOpen] = useState(false);
   const storageKey = `seen-alerts:${encodeURIComponent(userKey)}:${organizationId}:${branchId}`;
@@ -104,8 +108,9 @@ export function NotificationBell({
   const [avisosAbiertos, setAvisosAbiertos] = useState(0);
   const [panelSinConexion, setPanelSinConexion] = useState(false);
   const sinConexionTotal = sinEnviar.length + avisosAbiertos;
-  // Lo que se cuenta en el numerito: lo sin conexión y los mensajes del chat.
-  const avisosFijos = sinConexionTotal + mensajesSinLeer;
+  // Lo que se cuenta en el numerito: lo sin conexión, los mensajes del chat y
+  // lo de Mercado Pago sin resolver.
+  const avisosFijos = sinConexionTotal + mensajesSinLeer + pendientesMp;
   const [filter, setFilter] = useState<"all" | "accounts" | "stock">("all");
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -363,6 +368,30 @@ export function NotificationBell({
                     {mensajesSinLeer === 1
                       ? "1 cliente te escribió por el chat"
                       : `${mensajesSinLeer} clientes te escribieron por el chat`}
+                  </span>
+                </span>
+              </button>
+            )}
+            {pendientesMp > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate("Ventas");
+                }}
+                className="mb-2 flex w-full items-start gap-3 rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-left hover:bg-amber-50"
+              >
+                <span className="mt-0.5 rounded-lg bg-white p-2 text-amber-700">
+                  <IconoMercadoPago size={17} aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-xs font-semibold text-slate-700">
+                    Mercado Pago sin resolver
+                  </strong>
+                  <span className="mt-1 block text-[11px] leading-5 text-slate-600">
+                    {pendientesMp === 1
+                      ? "1 cobro sin venta o devolución pendiente"
+                      : `${pendientesMp} cobros sin venta o devoluciones pendientes`}
                   </span>
                 </span>
               </button>

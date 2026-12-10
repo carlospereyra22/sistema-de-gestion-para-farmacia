@@ -2628,6 +2628,8 @@ export type CashSession = {
   saleChangeMinor: string;
   cardMinor: string;
   transferMinor: string;
+  /** Cobrado con Mercado Pago; falta en datos guardados antes (SISTEMA-136). */
+  mercadoPagoMinor?: string;
   manualInMinor: string;
   manualOutMinor: string;
   expectedAmountMinor: string;
@@ -2661,6 +2663,8 @@ export type CashPendingCollection = {
   cashMinor: string;
   cardMinor: string;
   transferMinor: string;
+  /** Cobrado con Mercado Pago; falta en datos guardados antes (SISTEMA-136). */
+  mercadoPagoMinor?: string;
   destinationRegisterId: string | null;
   /** La venta tiene una factura esperando este cobro: al incorporarlo se emite. */
   facturaEnEspera?: boolean;
@@ -3246,7 +3250,7 @@ export type Sale = {
     offerDiscountMinor?: string;
   }[];
   payments: {
-    method: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER";
+    method: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER" | "MERCADO_PAGO";
     amountMinor: string;
   }[];
   /** Ofertas aplicadas; las trae el historial paginado (SISTEMA-104). */
@@ -3645,9 +3649,12 @@ export async function createSale(
       skipOffers?: boolean;
     }[];
     payments: {
-      method: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER";
+      method:
+        "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER" | "MERCADO_PAGO";
       amountMinor: number;
       cashSessionId?: string;
+      /** Cobro acreditado de un pago con Mercado Pago (SISTEMA-136). */
+      mercadoPagoCobroId?: string;
     }[];
     /** Sin conexión: ofertas que aplicó la PC (SISTEMA-103). */
     /** Ofertas que la cajera quitó de esta venta. */
@@ -3732,7 +3739,7 @@ export type NotaCredito = {
   accountMinor: string;
   /** Parte devuelta en plata. */
   refundMinor: string;
-  refundMethod: "CASH" | "CARD" | "TRANSFER" | null;
+  refundMethod: "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | null;
   items: {
     saleItemId: string;
     name: string;
@@ -3748,7 +3755,9 @@ export type NotasCreditoVenta = {
   tipo: "INTERNA" | "FACTURA" | "FACTURA_PRUEBA" | null;
   motivo: string | null;
   cuentaCorriente: boolean;
-  metodoSugerido: "CASH" | "CARD" | "TRANSFER";
+  metodoSugerido: "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO";
+  /** Lo que todavía se puede devolver por Mercado Pago (SISTEMA-136). */
+  mercadoPagoMinor?: string;
   /** La venta tiene cliente: se puede dejar saldo a favor. */
   tieneCliente: boolean;
   items: {
@@ -3814,7 +3823,8 @@ export type NotaCreditoPedido = {
   reason: string;
   items: { saleItemId: string; quantity: number; reponer: boolean }[];
   /** SALDO_A_FAVOR: queda en la cuenta corriente del cliente. */
-  refundMethod?: "CASH" | "CARD" | "TRANSFER" | "SALDO_A_FAVOR";
+  refundMethod?:
+    "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
   cashSessionId?: string;
   confirmProduction?: boolean;
 };
@@ -3861,14 +3871,12 @@ export const crearNotaCredito = (
   saleId: string,
   pedido: NotaCreditoPedido,
 ) =>
-  notasCreditoFetch<NotasCreditoVenta & { notaId: string }>(
-    token,
-    organizationId,
-    branchId,
-    saleId,
-    "",
-    pedido,
-  );
+  notasCreditoFetch<
+    NotasCreditoVenta & {
+      notaId: string;
+      devolucionMercadoPago?: DevolucionMercadoPago;
+    }
+  >(token, organizationId, branchId, saleId, "", pedido);
 /** Envía o consulta en ARCA el comprobante de una nota; `reenviar`, si fue rechazado. */
 export const enviarNotaCredito = (
   token: string,
@@ -3910,18 +3918,29 @@ export async function cancelSale(
   branchId: string,
   saleId: string,
   reason: string,
-): Promise<void> {
+  /** Obligatorio si se cobró con Mercado Pago (SISTEMA-136). */
+  devolverMercadoPago?: boolean,
+): Promise<{ devolucionMercadoPago?: DevolucionMercadoPago }> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/sales/${saleId}/cancel`,
     {
       method: "POST",
       headers: authJson(token),
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, devolverMercadoPago }),
     },
   );
   if (!response.ok)
     throw await responseError(response, "No se pudo anular la venta.");
+  return (await response.json()) as {
+    devolucionMercadoPago?: DevolucionMercadoPago;
+  };
 }
+
+/** Cómo quedó la plata que se pidió devolver por Mercado Pago. */
+export type DevolucionMercadoPago = {
+  estado: "PENDIENTE" | "HECHA" | "RECHAZADA";
+  detalle: string | null;
+};
 
 function authJson(token: string): HeadersInit {
   return {

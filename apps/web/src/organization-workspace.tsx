@@ -1,4 +1,5 @@
 import { IconoImagen } from "./icono-imagen";
+import { IconoMercadoPago } from "./icono-mercado-pago";
 import { ICONOS_ORGANIZACION } from "./lib/iconos-organizacion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -17,6 +18,7 @@ import { AsistenteGestionConfig } from "./asistente-gestion-config";
 import { FiscalSettingsPanel } from "./fiscal-settings";
 import { UserTicketNameDialog } from "./user-ticket-names";
 import { OrganizacionVistaPedidos } from "./organizacion-vista-pedidos";
+import { MercadoPagoConfiguracion } from "./mercado-pago-configuracion";
 import { OrganizacionPuntos } from "./organizacion-puntos";
 import { StatusToast } from "./status-toast";
 import {
@@ -94,6 +96,7 @@ export function OrganizationWorkspace({
           [
             ["general", "Datos generales"],
             ["fiscal", "Facturación"],
+            ["mercadopago", "Mercado Pago"],
             ["branches", "Sucursales"],
             ["tickets", "Tickets y comprobantes"],
           ] as const
@@ -107,16 +110,22 @@ export function OrganizationWorkspace({
           >
             {/* Ícono propio (SISTEMA-110): 24 px con margen negativo,
                 así la pestaña no crece. */}
-            <IconoImagen
-              url={ICONOS_ORGANIZACION[id]}
-              className="-my-0.5 size-6"
-            />
+            {id === "mercadopago" ? (
+              <IconoMercadoPago className="-my-0.5 h-5 w-auto" />
+            ) : (
+              <IconoImagen
+                url={ICONOS_ORGANIZACION[id]}
+                className="-my-0.5 size-6"
+              />
+            )}
             {label}
           </button>
         ))}
       </nav>
       {/* Keep the shared editor mounted: switching tabs cannot discard a logo or unsaved data. */}
-      <div hidden={tab === "branches" || tab === "fiscal"}>
+      <div
+        hidden={tab === "branches" || tab === "fiscal" || tab === "mercadopago"}
+      >
         {tab === "tickets" && (
           <OrganizationPrintFormat
             token={token}
@@ -160,6 +169,13 @@ export function OrganizationWorkspace({
           />
         </div>
       ) : null}
+      {/* Cobro con QR (SISTEMA-136): cada farmacia lo conecta sola. */}
+      {tab === "mercadopago" && (
+        <MercadoPagoConfiguracion
+          token={token}
+          organizationId={organizationId}
+        />
+      )}
       {tab === "general" && (
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           <section className={`${card} flex items-start gap-4 bg-teal-50/40`}>

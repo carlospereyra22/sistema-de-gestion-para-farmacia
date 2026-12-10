@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./app";
 import "./index.css";
 import { localAppUrl } from "./lib/local-app-url";
+import { recibirVuelta } from "./lib/mercado-pago";
 import { pwaInstall } from "./lib/pwa-install";
 import { registrarServiceWorker } from "./registrar-service-worker";
 import { aplicarTema, temaActual } from "./lib/tema";
@@ -17,6 +18,11 @@ pwaInstall.start(
   window,
   () => window.matchMedia("(display-mode: standalone)").matches,
 );
+
+// Vuelta del permiso de Mercado Pago (SISTEMA-136): antes de abrir la app, para que
+// el código no quede en la dirección ni en el historial.
+const vueltaMercadoPago = recibirVuelta(window.sessionStorage, window.location);
+if (vueltaMercadoPago) window.history.replaceState(null, "", vueltaMercadoPago);
 
 const canonicalUrl = localAppUrl(
   window.location.href,

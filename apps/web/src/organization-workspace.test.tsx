@@ -1,29 +1,33 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { OrganizationWorkspace } from "./organization-workspace";
 import type { OrganizationTab } from "./lib/workspace-location";
 
 function render(tab: OrganizationTab) {
   return renderToStaticMarkup(
-    <OrganizationWorkspace
-      token="test"
-      organizationId="org"
-      tab={tab}
-      onTabChange={vi.fn()}
-      onBranchesChange={vi.fn()}
-      onNameChange={vi.fn()}
-      onUsers={vi.fn()}
-    />,
+    <MemoryRouter>
+      <OrganizationWorkspace
+        token="test"
+        organizationId="org"
+        tab={tab}
+        onTabChange={vi.fn()}
+        onBranchesChange={vi.fn()}
+        onNameChange={vi.fn()}
+        onUsers={vi.fn()}
+      />
+    </MemoryRouter>,
   );
 }
 describe("organization workspace", () => {
-  it.each(["general", "fiscal", "branches", "tickets"] as const)(
-    "has the four organization sections on %s",
+  it.each(["general", "fiscal", "mercadopago", "branches", "tickets"] as const)(
+    "has the five organization sections on %s",
     (tab) => {
       const html = render(tab);
       const nav = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
-      expect(nav.match(/<button/g)).toHaveLength(4);
+      expect(nav.match(/<button/g)).toHaveLength(5);
       expect(nav).toContain("Facturación");
+      expect(nav).toContain("Mercado Pago");
       expect(nav).toContain("Datos generales");
       expect(nav).toContain("Sucursales");
       expect(nav).toContain("Tickets y comprobantes");

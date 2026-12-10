@@ -132,7 +132,12 @@ export function assignedCollectionsFirst<T extends AssignedCollection>(
 }
 
 export function pendingCollectionsSummary(
-  rows: { cashMinor: string; cardMinor: string; transferMinor: string }[],
+  rows: {
+    cashMinor: string;
+    cardMinor: string;
+    transferMinor: string;
+    mercadoPagoMinor?: string;
+  }[],
 ) {
   return {
     count: rows.length,
@@ -141,7 +146,8 @@ export function pendingCollectionsSummary(
         sum +
         BigInt(row.cashMinor) +
         BigInt(row.cardMinor) +
-        BigInt(row.transferMinor),
+        BigInt(row.transferMinor) +
+        BigInt(row.mercadoPagoMinor ?? "0"),
       0n,
     ),
   };

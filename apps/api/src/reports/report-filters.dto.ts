@@ -63,7 +63,9 @@ export class ReportFiltersQuery {
   @IsOptional()
   @Transform(list)
   @ArrayMaxSize(5)
-  @IsIn(["CASH", "CARD", "TRANSFER", "ACCOUNT", "OTHER"], { each: true })
+  @IsIn(["CASH", "CARD", "TRANSFER", "ACCOUNT", "OTHER", "MERCADO_PAGO"], {
+    each: true,
+  })
   paymentMethods?: ReportPaymentMethod[];
   @IsOptional()
   @Type(() => Number)

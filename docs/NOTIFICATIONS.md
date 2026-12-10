@@ -16,4 +16,6 @@ La depuración se realiza al cargar, abrir y cada minuto con la aplicación mont
 
 **Mensajes del chat del catálogo** (SISTEMA-135): con el chat prendido, quien ve los pedidos del catálogo o lo configura ve el renglón «Mensajes sin leer» (cuántos clientes escribieron) y un aviso emergente «Mensaje de <cliente>» con «Ver», que abre esa conversación en Catálogo online → Mensajes. El menú y la pestaña muestran el numerito hasta que se abre la conversación.
 
+**Mercado Pago** (SISTEMA-136): «Mercado Pago sin resolver» cuenta los cobros sin venta y las devoluciones sin terminar de la sucursal, y abre Ventas. Se va cuando se resuelven.
+
 No hay notificaciones push, correo, sonidos ni servicio en segundo plano con la aplicación cerrada. No se introdujeron migraciones ni infraestructura externa.

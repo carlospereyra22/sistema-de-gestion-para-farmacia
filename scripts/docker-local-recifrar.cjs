@@ -226,6 +226,37 @@ async function main() {
         );
     }
 
+    const cuentasMp = await prisma.mercadoPagoConexion.findMany({
+      select: {
+        organizationId: true,
+        encryptedAccessToken: true,
+        encryptedRefreshToken: true,
+      },
+    });
+    for (const fila of cuentasMp) {
+      const org = fila.organizationId;
+      const cambios = [
+        [
+          "encryptedAccessToken",
+          await convertir(
+            fila.encryptedAccessToken,
+            `mercado-pago:v1:acceso:${org}`,
+          ),
+        ],
+        [
+          "encryptedRefreshToken",
+          await convertir(
+            fila.encryptedRefreshToken,
+            `mercado-pago:v1:renovacion:${org}`,
+          ),
+        ],
+      ].filter(([, valor]) => valor);
+      if (cambios.length)
+        sentencias.push(
+          `UPDATE "MercadoPagoConexion" SET ${cambios.map(([columna, valor]) => `"${columna}" = ${valor}`).join(", ")} WHERE "organizationId" = '${org}';`,
+        );
+    }
+
     const admins = await prisma.platformAdmin.findMany({
       where: { totpSecret: { not: null } },
       select: { id: true, userId: true, totpSecret: true },

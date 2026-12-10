@@ -52,6 +52,7 @@ const MEDIOS_PAGO: MedioPago[] = [
   "TRANSFER",
   "ACCOUNT",
   "OTHER",
+  "MERCADO_PAGO",
 ];
 const ESTADOS: EstadoOferta[] = [
   "BORRADOR",
@@ -173,10 +174,7 @@ class OfferDto {
   @IsIn(MEDIOS_PAGO, { each: true })
   paymentMethods?: MedioPago[] | null;
   @IsOptional() @IsIn(["POS", "CATALOG", "BOTH"]) channel?:
-    | "POS"
-    | "CATALOG"
-    | "BOTH"
-    | null;
+    "POS" | "CATALOG" | "BOTH" | null;
   @IsOptional() @IsBoolean() allProducts?: boolean;
   @IsOptional() @IsString() @Matches(IMPORTE) minPurchaseMinor?: string | null;
   @IsOptional()

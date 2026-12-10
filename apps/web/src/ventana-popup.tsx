@@ -50,7 +50,7 @@ export function VentanaPopup({
       onKeyDown={(event) => {
         if (event.key === "Escape") event.stopPropagation();
       }}
-      className={`m-auto ${ancho === "640px" ? "w-[min(640px,calc(100vw-2rem))]" : "w-[min(820px,calc(100vw-2rem))]"} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl backdrop:bg-velo/35`}
+      className={`m-auto ${ancho === "640px" ? "w-[min(640px,calc(100vw-2rem))]" : "w-[min(820px,calc(100vw-2rem))]"} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl outline-none backdrop:bg-velo/35`}
     >
       <div className="flex max-h-[calc(90dvh-2px)] flex-col">
         <header className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-4">

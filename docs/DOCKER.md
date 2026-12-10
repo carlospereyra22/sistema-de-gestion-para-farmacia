@@ -38,13 +38,19 @@ Las tareas se apagan con las variables que ya existían:
 externo (SISTEMA-112), `CATALOG_APORTES_SCHEDULER=off`, y la de fotos de
 medicamentos (SISTEMA-122), `MEDICINE_PHOTOS_SCHEDULER=off`, y el vencimiento de puntos
 de clientes (SISTEMA-129), `POINTS_EXPIRY_SCHEDULER=off`, y el asistente del chat del
-catálogo (SISTEMA-135), `CATALOG_CHAT_BOT_WORKER=off`: lo corre sólo el worker. Las acciones a pedido (actualizar precios de una
+catálogo (SISTEMA-135), `CATALOG_CHAT_BOT_WORKER=off`, y los cobros, devoluciones y
+permisos de Mercado Pago (SISTEMA-136), `MERCADO_PAGO_WORKER=off`: los corre sólo el worker. Las acciones a pedido (actualizar precios de una
 farmacia, enviar una factura desde la web) siguen funcionando en la API.
 
 **IA del chat del catálogo y del asistente de la gestión (SISTEMA-135).** Las claves de
 los servicios (`CHAT_IA_*`, `CHAT_IA_2_*`…`CHAT_IA_10_*` y, si se quiere una cuenta aparte
 para la gestión, `GESTION_IA_*`) van en `.cache/docker-local/asistente-ia.env`, fuera de
 git; el compose local lo lee si existe. Sin él, no hay IA (ver `ASISTENTE_GESTION.md`).
+
+**Mercado Pago (SISTEMA-136).** `MP_APP_ID`, `MP_CLIENT_SECRET`, `MP_REDIRECT_URI` y
+`MP_WEBHOOK_SECRET` van en el entorno de cada ambiente; en la PC, las de prueba, en
+`.cache/docker-local/mercado-pago.env`. Sin ellas no se puede conectar una cuenta (ver
+`MERCADO_PAGO.md`). Los tokens necesitan la clave de las credenciales fiscales.
 
 `/app/entrada` es un enlace que el Dockerfile crea hacia `dist/src` o `dist`,
 según dónde Nest deje `main.js`.

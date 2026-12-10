@@ -40,8 +40,8 @@ describe("preventa en el panel de plataforma", () => {
     expect(html).toContain('aria-label="App preventista"');
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
     // Catálogo, Preventa, Puntos de clientes (SISTEMA-129), Juegos
-    // (SISTEMA-133) y las dos IA (SISTEMA-135).
-    expect(html.match(/role="switch"/g)).toHaveLength(6);
+    // (SISTEMA-133), las dos IA (SISTEMA-135) y Mercado Pago (SISTEMA-136).
+    expect(html.match(/role="switch"/g)).toHaveLength(7);
   });
 });
 

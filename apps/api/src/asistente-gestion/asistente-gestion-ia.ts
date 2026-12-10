@@ -89,7 +89,7 @@ export type Interpretacion =
       /** Sólo si lo nombró: sin período es la última de todas. */
       periodo?: Periodo;
       orden: "reciente" | "mayor" | "menor";
-      medio?: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT";
+      medio?: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "MERCADO_PAGO";
       comprobante?: "INVOICE" | "INTERNAL";
       anuladas?: boolean;
     }
@@ -249,12 +249,13 @@ const MEDIOS_DE_PAGO: Record<string, MedioPagoAsistente> = {
 /** Medios de pago de una venta, como en el Historial (SISTEMA-135). */
 const MEDIOS_DE_VENTA: Record<
   string,
-  "CASH" | "CARD" | "TRANSFER" | "ACCOUNT"
+  "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "MERCADO_PAGO"
 > = {
   efectivo: "CASH",
   tarjeta: "CARD",
   transferencia: "TRANSFER",
   "cuenta corriente": "ACCOUNT",
+  "mercado pago": "MERCADO_PAGO",
 };
 const ACCIONES: readonly AccionOfertaAsistente[] = [
   "publicar",

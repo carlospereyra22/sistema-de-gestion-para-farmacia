@@ -108,6 +108,7 @@ export class PlatformOrganizationsService {
         juegosEnabled: true,
         iaCatalogoEnabled: true,
         iaGestionEnabled: true,
+        mercadoPagoEnabled: true,
         subscription: { include: subscriptionInclude },
         // Para el selector de Soporte: farmacia o sucursal (SISTEMA-89).
         branches: {
@@ -147,6 +148,7 @@ export class PlatformOrganizationsService {
         // IA del catálogo y de la gestión, cada una aparte (DRO-46).
         iaCatalogoEnabled: true,
         iaGestionEnabled: true,
+        mercadoPagoEnabled: true,
         paleta: true,
         subscription: { include: subscriptionInclude },
         branches: {
@@ -493,6 +495,7 @@ export class PlatformOrganizationsService {
       juegosEnabled?: boolean;
       iaCatalogoEnabled?: boolean;
       iaGestionEnabled?: boolean;
+      mercadoPagoEnabled?: boolean;
     },
   ) {
     const modulos = {
@@ -502,6 +505,7 @@ export class PlatformOrganizationsService {
       juegosEnabled: true,
       iaCatalogoEnabled: true,
       iaGestionEnabled: true,
+      mercadoPagoEnabled: true,
     } as const;
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${organizationId}::uuid FOR UPDATE`;
@@ -530,6 +534,9 @@ export class PlatformOrganizationsService {
             : {}),
           ...(input.iaGestionEnabled !== undefined
             ? { iaGestionEnabled: input.iaGestionEnabled }
+            : {}),
+          ...(input.mercadoPagoEnabled !== undefined
+            ? { mercadoPagoEnabled: input.mercadoPagoEnabled }
             : {}),
         },
         select: modulos,
@@ -561,10 +568,11 @@ export class PlatformOrganizationsService {
           before: { juegosEnabled: before.juegosEnabled },
           after: { juegosEnabled: after.juegosEnabled },
         });
-      // IA del catálogo y de la gestión (SISTEMA-135): cada una por separado.
+      // IA (SISTEMA-135) y Mercado Pago (SISTEMA-136): cada uno por separado.
       for (const [campo, accion] of [
         ["iaCatalogoEnabled", "PLATFORM_IA_CATALOGO"],
         ["iaGestionEnabled", "PLATFORM_IA_GESTION"],
+        ["mercadoPagoEnabled", "PLATFORM_MERCADO_PAGO"],
       ] as const)
         if (before[campo] !== after[campo])
           await recordPlatformAudit(tx, {

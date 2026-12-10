@@ -1,0 +1,222 @@
+import type {
+  ConfiguracionMp,
+  DevolucionMp,
+  UbicacionMp,
+} from "./mercado-pago-api";
+
+// Lógica pura del cobro con Mercado Pago (SISTEMA-136).
+
+/** Dirección a la que vuelve el dueño después de dar el permiso. */
+export const RUTA_VUELTA = "/mercado-pago/vuelta";
+const CLAVE_FARMACIA = "farmatec:mercado-pago:farmacia";
+const CLAVE_PERMISO = "farmatec:mercado-pago:permiso";
+
+type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export type PermisoMp = {
+  organizationId: string;
+  code?: string;
+  state?: string;
+  /** Mercado Pago avisó que no se dio el permiso. */
+  rechazado?: boolean;
+};
+
+/** Antes de ir a Mercado Pago: qué farmacia está conectando en esta pestaña. */
+export function anotarFarmacia(almacen: Almacen, organizationId: string) {
+  almacen.setItem(CLAVE_FARMACIA, organizationId);
+}
+
+/**
+ * Al volver: guarda el código en la pestaña y devuelve la dirección de la
+ * configuración, para que no quede en la barra ni en el historial. Undefined si
+ * no es la vuelta.
+ */
+export function recibirVuelta(
+  almacen: Almacen,
+  ubicacion: { pathname: string; search: string },
+): string | undefined {
+  if (ubicacion.pathname !== RUTA_VUELTA) return undefined;
+  const organizationId = almacen.getItem(CLAVE_FARMACIA);
+  const datos = new URLSearchParams(ubicacion.search);
+  const code = datos.get("code") ?? undefined;
+  const state = datos.get("state") ?? undefined;
+  almacen.removeItem(CLAVE_FARMACIA);
+  if (organizationId)
+    almacen.setItem(
+      CLAVE_PERMISO,
+      JSON.stringify({
+        organizationId,
+        code,
+        state,
+        rechazado: !code || !state,
+      } satisfies PermisoMp),
+    );
+  return "/?pagina=organizacion&seccion=mercadopago";
+}
+
+/** Toma el permiso pendiente de esta farmacia. Sirve una sola vez. */
+export function tomarPermiso(
+  almacen: Almacen,
+  organizationId: string,
+): PermisoMp | undefined {
+  const texto = almacen.getItem(CLAVE_PERMISO);
+  if (!texto) return undefined;
+  try {
+    const permiso = JSON.parse(texto) as PermisoMp;
+    if (permiso.organizationId !== organizationId) return undefined;
+    almacen.removeItem(CLAVE_PERMISO);
+    return permiso;
+  } catch {
+    almacen.removeItem(CLAVE_PERMISO);
+    return undefined;
+  }
+}
+
+/** "4:05" hasta que vence el QR; nunca negativo. */
+export function tiempoRestante(venceAt: string, ahora: number): string {
+  const segundos = Math.max(
+    0,
+    Math.ceil((new Date(venceAt).getTime() - ahora) / 1000),
+  );
+  return `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, "0")}`;
+}
+
+const llano = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .trim()
+    .toLowerCase();
+
+/** La opción de la lista que coincide con lo escrito, sin mirar tildes. */
+export function opcionParecida(opciones: readonly string[], texto: string) {
+  const buscado = llano(texto);
+  if (!buscado) return undefined;
+  return (
+    opciones.find((opcion) => llano(opcion) === buscado) ??
+    (/^(caba|ciudad (autonoma )?de buenos aires|capital)$/.test(buscado)
+      ? opciones.find((opcion) => opcion === "Capital Federal")
+      : undefined)
+  );
+}
+
+/** "Av. San Martín 1234, local 2" → calle y número. */
+export function separarDireccion(direccion: string) {
+  const partes = /^(.*?\D)\s+(\d{1,6})\b/.exec(direccion.trim());
+  return partes
+    ? { calle: partes[1]!.replace(/,\s*$/, "").trim(), numero: partes[2]! }
+    : { calle: direccion.trim(), numero: "" };
+}
+
+/** Qué falta completar para dar de alta la sucursal, o undefined si está. */
+export function faltaEnUbicacion(
+  ubicacion: Partial<UbicacionMp>,
+): string | undefined {
+  if (!ubicacion.provincia) return "Elegí la provincia.";
+  if (!ubicacion.ciudad) return "Elegí la ciudad o el barrio.";
+  if (!ubicacion.calle?.trim()) return "Escribí la calle.";
+  if (!ubicacion.numero?.trim()) return "Escribí el número.";
+  if (ubicacion.latitud === undefined || ubicacion.longitud === undefined)
+    return "Marcá la farmacia en el mapa.";
+  return undefined;
+}
+
+/** Qué pasó con una devolución, en palabras. */
+export function textoDevolucion(
+  devolucion: Pick<DevolucionMp, "estado" | "detalle">,
+) {
+  if (devolucion.estado === "HECHA")
+    return "La plata se devolvió por Mercado Pago.";
+  if (devolucion.estado === "PENDIENTE")
+    return "Mercado Pago todavía no confirmó la devolución. Se reintenta sola.";
+  return `Mercado Pago no aceptó la devolución${devolucion.detalle ? `: ${devolucion.detalle}` : "."}`;
+}
+
+export type PasoMp = {
+  nombre: string;
+  estado: "completo" | "pendiente" | "problema" | "bloqueado";
+  detalle: string;
+};
+
+/**
+ * Guía para conectar Mercado Pago, como la de ARCA: en qué paso está la
+ * farmacia. Todo sale de lo que informa el servidor.
+ */
+export function pasosMp(datos: ConfiguracionMp): {
+  titulo: string;
+  pasos: [PasoMp, PasoMp, PasoMp];
+  /** Índice del paso que sigue; undefined si terminó. */
+  siguiente?: number;
+} {
+  const conectada = datos.conexion?.estado === "ACTIVA";
+  const activas = datos.sucursales.filter(({ activa }) => activa).length;
+  const total = datos.sucursales.length;
+  const pasos: [PasoMp, PasoMp, PasoMp] = [
+    {
+      nombre: "Conectar la cuenta",
+      estado: conectada
+        ? "completo"
+        : datos.conexion
+          ? "problema"
+          : "pendiente",
+      detalle: conectada
+        ? "La cuenta de la farmacia está conectada."
+        : datos.conexion
+          ? "Mercado Pago pide volver a dar el permiso."
+          : "Entrá con la cuenta de Mercado Pago de la farmacia y autorizá.",
+    },
+    {
+      nombre: "Activar las sucursales",
+      estado: activas ? "completo" : conectada ? "pendiente" : "bloqueado",
+      detalle: activas
+        ? `${activas} de ${total} ${total === 1 ? "sucursal cobra" : "sucursales cobran"} con QR.`
+        : "Confirmá la dirección de cada sucursal que va a cobrar con QR.",
+    },
+    {
+      nombre: "Primer cobro",
+      estado: datos.primerCobro
+        ? "completo"
+        : conectada && activas
+          ? "pendiente"
+          : "bloqueado",
+      detalle: datos.primerCobro
+        ? "Ya cobraste con QR."
+        : "Hacé una venta chica y pagala con el celular para ver que funciona.",
+    },
+  ];
+  const siguiente = pasos.findIndex(({ estado }) => estado !== "completo");
+  const faltan = pasos.filter(({ estado }) => estado !== "completo").length;
+  return {
+    titulo: !faltan
+      ? "Tu farmacia ya cobra con Mercado Pago"
+      : `Te ${faltan === 1 ? "falta 1 paso" : `faltan ${faltan} pasos`} para cobrar con Mercado Pago`,
+    pasos,
+    siguiente: siguiente < 0 ? undefined : siguiente,
+  };
+}
+
+export type Comprobante = "INTERNAL" | "INVOICE";
+
+/**
+ * Comprobante de la venta que se está cobrando. Con Mercado Pago va solo a
+ * Factura, porque ese cobro queda registrado afuera, pero quien cobra puede
+ * cambiarlo para esa venta. Con los demás medios, y si la farmacia no factura, no
+ * cambia nada.
+ */
+export function comprobanteDelCobro({
+  elegido,
+  conMercadoPago,
+  puedeFacturar,
+  elegidoConMercadoPago,
+}: {
+  /** Lo que se usa con los demás medios. */
+  elegido: Comprobante;
+  conMercadoPago: boolean;
+  puedeFacturar: boolean;
+  /** Si lo cambió a mano en esta venta. */
+  elegidoConMercadoPago?: Comprobante;
+}): Comprobante {
+  if (!conMercadoPago) return elegido;
+  if (elegidoConMercadoPago) return elegidoConMercadoPago;
+  return puedeFacturar ? "INVOICE" : elegido;
+}

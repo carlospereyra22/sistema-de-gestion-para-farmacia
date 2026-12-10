@@ -95,8 +95,10 @@ class PaymentDto {
   @IsEnum(PaymentMethod) method!: PaymentMethod;
   @Type(() => Number) @IsInt() @Min(1) amountMinor!: number;
   @IsOptional() @IsString() cashSessionId?: string;
+  // Cobro acreditado de un pago con Mercado Pago (SISTEMA-136).
+  @IsOptional() @IsUUID() mercadoPagoCobroId?: string;
 }
-class CompleteSaleDto {
+export class CompleteSaleDto {
   @IsOptional() @IsIn(["HOMOLOGATION", "PRODUCTION"]) fiscalEnvironment?:
     "HOMOLOGATION" | "PRODUCTION";
   @IsOptional() @IsBoolean() confirmProduction?: boolean;
@@ -149,7 +151,7 @@ class CompleteSaleDto {
   prizeCode?: string;
   @IsOptional()
   @IsString()
-  @Matches(/^d{1,15}$/)
+  @Matches(/^\d{1,15}$/)
   expectedPrizeDiscountMinor?: string;
 }
 /** Volver a emitir una factura rechazada, eligiendo a quién (SISTEMA-129). */
@@ -189,6 +191,10 @@ class ResolveOfflineIssueDto {
 class ReasonDto {
   @IsString() @MinLength(3) reason!: string;
 }
+class CancelSaleDto extends ReasonDto {
+  /** Sólo si se cobró con Mercado Pago (SISTEMA-136). */
+  @IsOptional() @IsBoolean() devolverMercadoPago?: boolean;
+}
 class CustomerReturnItemDto {
   @IsString() saleItemId!: string;
   @Type(() => Number) @IsInt() @Min(1) quantity!: number;
@@ -214,8 +220,9 @@ class NotaCreditoDto {
   @Type(() => NotaCreditoItemDto)
   items!: NotaCreditoItemDto[];
   @IsOptional()
-  @IsIn(["CASH", "CARD", "TRANSFER", "SALDO_A_FAVOR"])
-  refundMethod?: "CASH" | "CARD" | "TRANSFER" | "SALDO_A_FAVOR";
+  @IsIn(["CASH", "CARD", "TRANSFER", "MERCADO_PAGO", "SALDO_A_FAVOR"])
+  refundMethod?:
+    "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
   @IsOptional() @IsUUID() cashSessionId?: string;
   @IsOptional() @IsBoolean() confirmProduction?: boolean;
 }
@@ -621,7 +628,7 @@ export class SalesController {
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
     @Param("saleId") saleId: string,
-    @Body() body: ReasonDto,
+    @Body() body: CancelSaleDto,
   ) {
     return this.sales.cancel(
       request.auth!.sub,
@@ -629,6 +636,7 @@ export class SalesController {
       branchId,
       saleId,
       body.reason,
+      body.devolverMercadoPago,
     );
   }
   @Post(":saleId/customer-returns")
