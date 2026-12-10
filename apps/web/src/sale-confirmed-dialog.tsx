@@ -16,6 +16,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { IconoMercadoPago } from "./icono-mercado-pago";
 import { A4PreviewDialog } from "./a4-preview-dialog";
 import { a4DocumentHtml, type A4Template } from "./lib/a4-document";
 import type { PrintFormat } from "./lib/document-template-api";
@@ -37,12 +38,17 @@ const METHOD_LABELS: Record<SalesPaymentMethod, string> = {
   CARD: "Tarjeta",
   TRANSFER: "Transferencia",
   ACCOUNT: "Cuenta corriente",
+  MERCADO_PAGO: "Mercado Pago",
 };
-const METHOD_ICONS: Record<SalesPaymentMethod, typeof Banknote> = {
+const METHOD_ICONS: Record<
+  SalesPaymentMethod,
+  typeof Banknote | typeof IconoMercadoPago
+> = {
   CASH: Banknote,
   CARD: CreditCard,
   TRANSFER: ArrowLeftRight,
   ACCOUNT: UserRound,
+  MERCADO_PAGO: IconoMercadoPago,
 };
 const FORMAT_LABELS: Record<PrintFormat, string> = {
   TICKET: "ticket",

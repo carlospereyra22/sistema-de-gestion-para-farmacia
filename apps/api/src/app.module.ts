@@ -9,6 +9,7 @@ import { AuditModule } from "./audit/audit.module";
 import { CatalogModule } from "./catalog/catalog.module";
 import { CashModule } from "./cash/cash.module";
 import { CatalogoOnlineModule } from "./catalogo-online/catalogo-online.module";
+import { MercadoPagoCobrosModule } from "./mercado-pago/mercado-pago-cobros.module";
 import { PreventaModule } from "./preventa/preventa.module";
 import { PedidosModule } from "./pedidos/pedidos.module";
 
@@ -48,6 +49,7 @@ import { UsersModule } from "./users/users.module";
     PedidosModule,
     InventoryModule,
     SalesModule,
+    MercadoPagoCobrosModule,
     OffersModule,
     TransfersModule,
     UsersModule,

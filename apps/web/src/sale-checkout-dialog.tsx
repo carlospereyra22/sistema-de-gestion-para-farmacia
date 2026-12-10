@@ -16,6 +16,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { IconoMercadoPago } from "./icono-mercado-pago";
 import {
   cashAmountDraft,
   changeMinor,
@@ -34,6 +35,12 @@ const METHODS = [
   { value: "CARD", label: "Tarjeta", key: "2", Icon: CreditCard },
   { value: "TRANSFER", label: "Transferencia", key: "3", Icon: ArrowLeftRight },
   { value: "ACCOUNT", label: "Cuenta corriente", key: "4", Icon: UserRound },
+  {
+    value: "MERCADO_PAGO",
+    label: "Mercado Pago",
+    key: "5",
+    Icon: IconoMercadoPago,
+  },
 ] as const;
 
 const methodOf = (method: SalesPaymentMethod) =>
@@ -162,6 +169,7 @@ export function SaleCheckoutDialog({
   payments,
   method,
   accountEnabled,
+  mercadoPago,
   amount,
   receivedMinor,
   documentChoice,
@@ -190,6 +198,11 @@ export function SaleCheckoutDialog({
   payments: { method: SalesPaymentMethod; amountMinor: number }[];
   method: SalesPaymentMethod;
   accountEnabled: boolean;
+  /**
+   * Cobro con QR (SISTEMA-136): sin esto la sucursal no lo tiene y no se muestra;
+   * con `motivo` se muestra apagado.
+   */
+  mercadoPago?: { motivo?: string };
   amount: string;
   receivedMinor?: number;
   documentChoice: ReactNode;
@@ -206,6 +219,19 @@ export function SaleCheckoutDialog({
 }) {
   const amountInput = useRef<HTMLInputElement>(null);
   const amountId = useId();
+  const methods = METHODS.filter(
+    ({ value }) => value !== "MERCADO_PAGO" || mercadoPago,
+  );
+  const lockedReason = (value: SalesPaymentMethod) =>
+    value === "ACCOUNT" && !accountEnabled
+      ? "Cuenta corriente: elegí un cliente con cuenta habilitada."
+      : value === "MERCADO_PAGO"
+        ? mercadoPago?.motivo
+        : undefined;
+  const available = (value: SalesPaymentMethod) =>
+    methods.some((item) => item.value === value) && !lockedReason(value);
+  // El QR sale por un importe fijo: un solo cobro por venta.
+  const qrPaid = payments.some(({ method }) => method === "MERCADO_PAGO");
   const dueMinor = Math.max(totalMinor - paidMinor, 0);
   const showAmount = method !== "ACCOUNT" && dueMinor > 0;
   const cashEntry = showAmount && method === "CASH";
@@ -261,7 +287,7 @@ export function SaleCheckoutDialog({
           if (shortcut.action === "checkout") onConfirm();
           if (
             shortcut.action === "payment-method" &&
-            (shortcut.method !== "ACCOUNT" || accountEnabled)
+            available(shortcut.method)
           )
             onMethod(shortcut.method);
         }}
@@ -407,10 +433,10 @@ export function SaleCheckoutDialog({
             <div
               role="radiogroup"
               aria-label="Medio de pago"
-              className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-4"
+              className={`mt-2.5 grid grid-cols-2 gap-3 ${methods.length > 4 ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}
             >
-              {METHODS.map(({ value, label, key, Icon }) => {
-                const accountLocked = value === "ACCOUNT" && !accountEnabled;
+              {methods.map(({ value, label, key, Icon }) => {
+                const motivo = lockedReason(value);
                 const selected = method === value;
                 return (
                   <button
@@ -418,21 +444,19 @@ export function SaleCheckoutDialog({
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    disabled={submitting || accountLocked}
-                    title={
-                      accountLocked
-                        ? "Cuenta corriente: elegí un cliente con cuenta habilitada."
-                        : undefined
-                    }
+                    disabled={submitting || Boolean(motivo)}
+                    title={motivo}
                     onClick={() => onMethod(value)}
-                    className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${selected ? "border-teal-500 bg-teal-50 text-teal-900 shadow-sm ring-1 ring-teal-500" : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/40"}`}
+                    className={`flex min-h-12 items-center ${methods.length > 4 ? "gap-2 px-2" : "gap-2.5 px-2.5"} rounded-xl border py-1.5 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${selected ? "border-teal-500 bg-teal-50 text-teal-900 shadow-sm ring-1 ring-teal-500" : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/40"}`}
                   >
                     <span
-                      className={`grid size-9 shrink-0 place-items-center rounded-lg ${selected ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-500"}`}
+                      className={`grid ${methods.length > 4 ? "size-8" : "size-9"} shrink-0 place-items-center rounded-lg ${selected ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-500"}`}
                     >
                       <Icon size={18} aria-hidden="true" />
                     </span>
-                    <span className="min-w-0 flex-1 leading-tight">
+                    <span
+                      className={`min-w-0 flex-1 leading-tight ${methods.length > 4 ? "text-sm" : ""}`}
+                    >
                       {label}
                     </span>
                     <kbd
@@ -545,8 +569,9 @@ export function SaleCheckoutDialog({
                   ) : (
                     // Mismo alto que los montos rápidos del efectivo.
                     <p className="mt-2.5 flex h-8 items-center text-xs text-slate-500">
-                      Para un pago mixto, ingresá un importe menor y completá
-                      con otro medio.
+                      {method === "MERCADO_PAGO"
+                        ? "El QR aparece al confirmar, con los demás medios ya cargados."
+                        : "Para un pago mixto, ingresá un importe menor y completá con otro medio."}
                     </p>
                   )}
                 </div>
@@ -611,31 +636,32 @@ export function SaleCheckoutDialog({
                     <span className="text-amber-700">{money(shortMinor)}</span>
                   </p>
                   <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
-                    {METHODS.filter(
-                      (item) =>
-                        item.value !== method &&
-                        (item.value !== "ACCOUNT" || accountEnabled),
-                    ).map(({ value, label, Icon }) => (
-                      <button
-                        key={value}
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => onSplit(value)}
-                        className="group flex h-12 items-center gap-2.5 rounded-xl border border-slate-200 bg-white pl-2 pr-3 text-left transition hover:border-teal-400 hover:bg-teal-50/50 hover:shadow-sm disabled:opacity-50"
-                      >
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 transition-colors group-hover:bg-teal-600 group-hover:text-white">
-                          <Icon size={16} aria-hidden="true" />
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">
-                          {label}
-                        </span>
-                        <ArrowRight
-                          size={15}
-                          aria-hidden="true"
-                          className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-teal-600"
-                        />
-                      </button>
-                    ))}
+                    {methods
+                      .filter(
+                        (item) =>
+                          item.value !== method && available(item.value),
+                      )
+                      .map(({ value, label, Icon }) => (
+                        <button
+                          key={value}
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => onSplit(value)}
+                          className="group flex h-12 items-center gap-2.5 rounded-xl border border-slate-200 bg-white pl-2 pr-3 text-left transition hover:border-teal-400 hover:bg-teal-50/50 hover:shadow-sm disabled:opacity-50"
+                        >
+                          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 transition-colors group-hover:bg-teal-600 group-hover:text-white">
+                            <Icon size={16} aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">
+                            {label}
+                          </span>
+                          <ArrowRight
+                            size={15}
+                            aria-hidden="true"
+                            className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-teal-600"
+                          />
+                        </button>
+                      ))}
                   </div>
                 </div>
               ) : null}
@@ -709,7 +735,9 @@ export function SaleCheckoutDialog({
                 ? "Confirmando…"
                 : errorMessage
                   ? "Reintentar"
-                  : "Confirmar venta"}
+                  : qrPaid || (method === "MERCADO_PAGO" && showAmount)
+                    ? "Confirmar y mostrar QR"
+                    : "Confirmar venta"}
               {!submitting && (
                 <kbd className="rounded-md border border-white/50 px-1.5 text-[11px] font-medium">
                   Enter

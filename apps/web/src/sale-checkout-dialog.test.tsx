@@ -200,3 +200,11 @@ it("en el detalle de ofertas el nombre va arriba, antes que la etiqueta", () => 
     html.indexOf("Desde $100.000 -10%"),
   );
 });
+
+it("ofrece Mercado Pago sólo donde se cobra con QR (SISTEMA-136)", () => {
+  expect(render()).not.toContain("Mercado Pago");
+  const con = render({ mercadoPago: {}, method: "MERCADO_PAGO" });
+  expect(con).toContain("Confirmar y mostrar QR");
+  const apagado = render({ mercadoPago: { motivo: "Sin conexión" } });
+  expect(apagado).toContain('title="Sin conexión"');
+});

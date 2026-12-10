@@ -384,6 +384,7 @@ contratan aparte. Hoy: **Catálogo online** (`Organization.catalogEnabled`, apag
 por defecto), **Preventa** (`preventaEnabled`), **Puntos de clientes**
 (`pointsEnabled`), **Juegos** (`juegosEnabled`, SISTEMA-133, ver `JUEGOS.md`), **IA del
 catálogo** (`iaCatalogoEnabled`) e **IA de la gestión** (`iaGestionEnabled`, SISTEMA-135,
-ver `ASISTENTE_GESTION.md`), todos apagados por defecto. Las dos IA son independientes y
+ver `ASISTENTE_GESTION.md`) y **Mercado Pago** (`mercadoPagoEnabled`, SISTEMA-136, ver
+`MERCADO_PAGO.md`), todos apagados por defecto. Las dos IA son independientes y
 además la farmacia las prende en su configuración. Cambiarlo queda en la auditoría de plataforma y no borra datos. Ver
 `CATALOGO_ONLINE.md`.

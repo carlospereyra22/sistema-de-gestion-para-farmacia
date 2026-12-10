@@ -53,6 +53,7 @@ export const paymentName = (method: string) =>
     TRANSFER: "Transferencia",
     ACCOUNT: "Cuenta corriente",
     OTHER: "Otro",
+    MERCADO_PAGO: "Mercado Pago",
   })[method] ?? method;
 export function ticketMoney(value: string): string {
   const amount = BigInt(value);

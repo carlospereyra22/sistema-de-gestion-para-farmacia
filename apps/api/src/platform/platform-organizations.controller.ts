@@ -117,6 +117,8 @@ class ModulesDto {
   /** IA del chat del catálogo y del asistente de la gestión (DRO-46). */
   @IsOptional() @IsBoolean() iaCatalogoEnabled?: boolean;
   @IsOptional() @IsBoolean() iaGestionEnabled?: boolean;
+  /** Cobro con Mercado Pago en Ventas (SISTEMA-136). */
+  @IsOptional() @IsBoolean() mercadoPagoEnabled?: boolean;
 }
 
 @Controller("platform")

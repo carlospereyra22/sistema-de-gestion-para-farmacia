@@ -1,5 +1,5 @@
 type Payment = {
-  method: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT";
+  method: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "MERCADO_PAGO";
   amountMinor: number;
 };
 

@@ -351,3 +351,12 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
 - La farmacia puede prender (apagado por defecto) una lista de **Productos** en el catálogo con precio, ofertas, stock y favoritos. No muestra PVP. El **semáforo de stock** tiene su propio interruptor (también apagado por defecto): se puede mostrar el nivel sin la lista y la lista sin el nivel.
 - El cliente ve el stock como **nivel** (Sin stock, Bajo, Medio, Alto), nunca en unidades, con los cortes que elige la farmacia para todos los productos. Si la farmacia no deja pedir sin stock, sigue valiendo el tope de lo disponible.
 - Cada usuario del portal tiene sus favoritos; sólo de productos que el catálogo muestra. Ver CATALOGO_ONLINE.md.
+
+## Mercado Pago en Ventas (10/12/2026, SISTEMA-136)
+
+- El medio Mercado Pago sólo se registra con un cobro acreditado de la misma venta, sucursal e importe. No se carga a mano y admite un solo cobro por venta, que se puede combinar con otros medios.
+- Antes de mostrar el QR se valida la venta completa. Un pago acreditado sin venta queda pendiente hasta registrar la venta o devolver la plata.
+- Anular una venta cobrada así exige indicar si la plata vuelve por Mercado Pago o se devolvió de otra forma. La nota de crédito puede devolver por Mercado Pago hasta lo que queda de ese cobro.
+- Al cobrar con Mercado Pago el comprobante queda en Factura, si la farmacia factura; quien cobra puede elegir comprobante interno para esa venta.
+- Tiene su propio total en caja y no entra al efectivo esperado. Sin caja abierta queda en Cobros pendientes.
+- Sin conexión no se puede usar. Como soporte no se cambia la cuenta ni se devuelve plata. Ver MERCADO_PAGO.md.

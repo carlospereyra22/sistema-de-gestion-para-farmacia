@@ -34,6 +34,11 @@ x-app: &app
     # los mismos CHAT_IA_*. Ver docs/ASISTENTE_GESTION.md.
     - path: ../../.cache/docker-local/asistente-ia.env
       required: false
+    # Mercado Pago (SISTEMA-136), sólo credenciales de prueba: MP_APP_ID,
+    # MP_CLIENT_SECRET, MP_REDIRECT_URI, MP_WEBHOOK_SECRET y, para probar sin
+    # vincular, MP_PRUEBA_ACCESS_TOKEN. Ver docs/MERCADO_PAGO.md.
+    - path: ../../.cache/docker-local/mercado-pago.env
+      required: false
   # WSL se apaga cuando no queda ninguna terminal de Ubuntu abierta: al volver a
   # abrirla, los contenedores arrancan solos.
   restart: unless-stopped
@@ -62,6 +67,7 @@ x-sin-tareas: &sin-tareas
   MEDICINE_PHOTOS_SCHEDULER: "off"
   POINTS_EXPIRY_SCHEDULER: "off"
   CATALOG_CHAT_BOT_WORKER: "off"
+  MERCADO_PAGO_WORKER: "off"
   DATABASE_CONNECTION_LIMIT: "10"
 
 services:

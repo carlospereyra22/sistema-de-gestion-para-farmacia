@@ -6,10 +6,17 @@ import { SalesController } from "./sales.controller";
 import { SalesService } from "./sales.service";
 import { FiscalModule } from "../fiscal/fiscal.module";
 import { AccountsModule } from "../accounts/accounts.module";
+import { MercadoPagoModule } from "../mercado-pago/mercado-pago.module";
 import { NotasCreditoService } from "./notas-credito.service";
 
 @Module({
-  imports: [AuthModule, AuditModule, FiscalModule, AccountsModule],
+  imports: [
+    AuthModule,
+    AuditModule,
+    FiscalModule,
+    AccountsModule,
+    MercadoPagoModule,
+  ],
   controllers: [SalesController],
   providers: [SalesService, NotasCreditoService],
   exports: [SalesService],

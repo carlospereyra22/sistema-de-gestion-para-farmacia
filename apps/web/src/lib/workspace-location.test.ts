@@ -72,7 +72,7 @@ describe("workspace navigation", () => {
     );
     expect(Object.fromEntries(next)).toEqual({ pagina: "caja", other: "1" });
   });
-  it.each(["general", "fiscal", "branches", "tickets"] as const)(
+  it.each(["general", "fiscal", "mercadopago", "branches", "tickets"] as const)(
     "restores the independent organization section %s",
     (tab) => {
       const location = readWorkspaceLocation(

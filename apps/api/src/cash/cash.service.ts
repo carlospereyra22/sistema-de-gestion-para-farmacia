@@ -179,6 +179,7 @@ export class CashService {
       cashMinor: row.cashMinor.toString(),
       cardMinor: row.cardMinor.toString(),
       transferMinor: row.transferMinor.toString(),
+      mercadoPagoMinor: row.mercadoPagoMinor.toString(),
       changeMinor: row.changeMinor.toString(),
     }));
   }
@@ -277,6 +278,7 @@ export class CashService {
         cashMinor: bigint;
         cardMinor: bigint;
         transferMinor: bigint;
+        mercadoPagoMinor: bigint;
         changeMinor: bigint;
       };
       sessionId: string;
@@ -334,6 +336,7 @@ export class CashService {
           cashMinor: row.cashMinor.toString(),
           cardMinor: row.cardMinor.toString(),
           transferMinor: row.transferMinor.toString(),
+          mercadoPagoMinor: row.mercadoPagoMinor.toString(),
           changeMinor: row.changeMinor.toString(),
           facturaLiberada,
           ...(datos.origen ?? {}),
@@ -2031,7 +2034,7 @@ export class CashService {
             by: ["cashSessionId", "method"],
             where: {
               cashSessionId: { in: sessionIds },
-              method: { in: ["CASH", "CARD", "TRANSFER"] },
+              method: { in: ["CASH", "CARD", "TRANSFER", "MERCADO_PAGO"] },
               sale: { status: "COMPLETED" },
             },
             _sum: { amountMinor: true },
@@ -2039,7 +2042,11 @@ export class CashService {
           this.prisma.cashPendingCollection.groupBy({
             by: ["assignedSessionId"],
             where: { assignedSessionId: { in: sessionIds }, voidedAt: null },
-            _sum: { cardMinor: true, transferMinor: true },
+            _sum: {
+              cardMinor: true,
+              transferMinor: true,
+              mercadoPagoMinor: true,
+            },
           }),
           this.prisma.customerAccountMovement.findMany({
             where: { cashSessionId: { in: sessionIds }, type: "CREDIT" },
@@ -2060,17 +2067,32 @@ export class CashService {
           payment._sum.amountMinor ?? 0n,
         ]),
     );
-    // Tarjeta y transferencia se informan aparte: nunca entran al efectivo.
-    const collected = new Map<string, { card: bigint; transfer: bigint }>();
+    // Tarjeta, transferencia y Mercado Pago se informan aparte: nunca entran
+    // al efectivo.
+    const collected = new Map<
+      string,
+      { card: bigint; transfer: bigint; mercadoPago: bigint }
+    >();
     const collect = (
       sessionId: string | null,
       method: string | null,
       amount: bigint,
     ) => {
-      if (!sessionId || (method !== "CARD" && method !== "TRANSFER")) return;
-      const total = collected.get(sessionId) ?? { card: 0n, transfer: 0n };
+      if (
+        !sessionId ||
+        (method !== "CARD" &&
+          method !== "TRANSFER" &&
+          method !== "MERCADO_PAGO")
+      )
+        return;
+      const total = collected.get(sessionId) ?? {
+        card: 0n,
+        transfer: 0n,
+        mercadoPago: 0n,
+      };
       if (method === "CARD") total.card += amount;
-      else total.transfer += amount;
+      else if (method === "TRANSFER") total.transfer += amount;
+      else total.mercadoPago += amount;
       collected.set(sessionId, total);
     };
     for (const payment of payments)
@@ -2082,6 +2104,11 @@ export class CashService {
     for (const row of incorporated) {
       collect(row.assignedSessionId, "CARD", row._sum.cardMinor ?? 0n);
       collect(row.assignedSessionId, "TRANSFER", row._sum.transferMinor ?? 0n);
+      collect(
+        row.assignedSessionId,
+        "MERCADO_PAGO",
+        row._sum.mercadoPagoMinor ?? 0n,
+      );
     }
     for (const receipt of receipts) {
       const parts = readReceiptPayments(receipt.allocations);
@@ -2122,6 +2149,9 @@ export class CashService {
         saleChangeMinor: saleChangeMinor(session.movements).toString(),
         cardMinor: (collected.get(session.id)?.card ?? 0n).toString(),
         transferMinor: (collected.get(session.id)?.transfer ?? 0n).toString(),
+        mercadoPagoMinor: (
+          collected.get(session.id)?.mercadoPago ?? 0n
+        ).toString(),
         manualInMinor: manualInMinor.toString(),
         manualOutMinor: manualOutMinor.toString(),
         expectedAmountMinor: expectedAmountMinor.toString(),

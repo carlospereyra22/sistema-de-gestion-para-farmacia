@@ -84,6 +84,7 @@ export const MEDIOS_OFERTA: { value: MedioPago; label: string }[] = [
   { value: "CASH", label: "Efectivo" },
   { value: "TRANSFER", label: "Transferencia" },
   { value: "CARD", label: "Tarjeta" },
+  { value: "MERCADO_PAGO", label: "Mercado Pago" },
   { value: "ACCOUNT", label: "Cuenta corriente" },
 ];
 

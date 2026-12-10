@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { ValidationPipe } from "@nestjs/common";
+import { ValidationPipe, type Type } from "@nestjs/common";
 import { errorDeValidacion } from "../../src/common/http/mensajes-validacion";
 import { Test } from "@nestjs/testing";
 import * as cookieParser from "cookie-parser";
@@ -14,11 +14,16 @@ import { PrismaService } from "../../src/prisma/prisma.service";
  * Levanta la API real sobre un esquema aislado de `gestion_dev`, con la misma configuración
  * que `main.ts`, para probar guards, pipes y filtro de errores juntos por HTTP.
  */
-export async function startHttpApp(prefix: string) {
+export async function startHttpApp(
+  prefix: string,
+  /** Servicios externos que el test reemplaza (por ejemplo, Mercado Pago). */
+  reemplazos: { provide: Type; useValue: object }[] = [],
+) {
   process.env.PRICE_REFRESH_SCHEDULER = "off";
   process.env.SUBSCRIPTION_SCHEDULER = "off";
   process.env.POINTS_EXPIRY_SCHEDULER = "off";
   process.env.FISCAL_QUEUE_WORKER = "off";
+  process.env.MERCADO_PAGO_WORKER = "off";
   const schema = `${prefix}_${randomUUID().replaceAll("-", "")}`;
   const main = await Test.createTestingModule({
     imports: [AppModule],
@@ -48,10 +53,12 @@ export async function startHttpApp(prefix: string) {
     databaseUrl: url.toString(),
   } as EnvironmentService);
   await db.$connect();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  const armado = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService)
-    .useValue(db)
-    .compile();
+    .useValue(db);
+  for (const { provide, useValue } of reemplazos)
+    armado.overrideProvider(provide).useValue(useValue);
+  const moduleRef = await armado.compile();
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix("api/v1");
   app.use(cookieParser());

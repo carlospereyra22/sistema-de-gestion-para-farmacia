@@ -9,6 +9,7 @@ const row = {
   cashMinor: 800n,
   cardMinor: 200n,
   transferMinor: 300n,
+  mercadoPagoMinor: 0n,
   changeMinor: 100n,
   assignedAt: null as Date | null,
   assignedSessionId: null as string | null,
@@ -152,6 +153,7 @@ describe("pending collections", () => {
       cashMinor: 800n,
       cardMinor: 200n,
       transferMinor: 300n,
+      mercadoPagoMinor: 0n,
       changeMinor: 100n,
     });
     expect(() => pendingAmounts([], 1n)).toThrow();

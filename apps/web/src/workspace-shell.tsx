@@ -361,7 +361,11 @@ import {
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import { useConectividad } from "./lib/conectividad";
 import { shouldRouteSalesSearchKey } from "./lib/sales-search-key";
-import { salesShortcut, type SalesShortcut } from "./lib/sales-shortcuts";
+import {
+  salesShortcut,
+  type SalesPaymentMethod,
+  type SalesShortcut,
+} from "./lib/sales-shortcuts";
 import { cashAmountDraft } from "./lib/sale-quick-amounts";
 import { SaleCurrentPanel } from "./sale-current-panel";
 import { SalePoints } from "./sale-points";
@@ -375,6 +379,18 @@ import {
 import { descuentoDePuntos, maximoCanjeable } from "./lib/puntos-reglas";
 import { SaleGeneralDiscount } from "./sale-general-discount";
 import { SaleCheckoutDialog } from "./sale-checkout-dialog";
+import { MercadoPagoCobro } from "./mercado-pago-cobro";
+import {
+  AvisoPendientesMp,
+  MercadoPagoPendientes,
+} from "./mercado-pago-pendientes";
+import {
+  comprobanteDelCobro,
+  textoDevolucion,
+  type Comprobante,
+} from "./lib/mercado-pago";
+import type { DisponibilidadMp, VentaParaCobrar } from "./lib/mercado-pago-api";
+import { useMercadoPago } from "./use-mercado-pago";
 import { SaleConfirmedDialog } from "./sale-confirmed-dialog";
 import {
   getDocumentTemplate,
@@ -1082,6 +1098,14 @@ export function WorkspaceShell({
   // Copia local al día (SISTEMA-62): al volver la conexión, al recuperar la
   // sesión real y cada 10 minutos (así entran los precios de las 9 y las 17).
   const { enLinea } = useConectividad();
+  // Cobro con QR en Ventas (SISTEMA-136) y lo que quedó sin resolver.
+  const mercadoPago = useMercadoPago({
+    token: accessToken,
+    organizationId,
+    branchId,
+    activo: enLinea && permissionCodes.includes("SALE_MANAGE"),
+    enVentas: view === "Ventas",
+  });
   const sesionReal = Boolean(accessToken && accessToken !== TOKEN_SIN_CONEXION);
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
@@ -1667,6 +1691,7 @@ export function WorkspaceShell({
               mensajesSinLeer={mensajesSinLeer.chats}
               onVerMensajes={() => verMensajes()}
               onNavigate={setPage}
+              pendientesMp={mercadoPago.pendientes}
             />
           )}
           {pedidosCatalogo.llegada ? (
@@ -2167,6 +2192,7 @@ export function WorkspaceShell({
               )}
               ventaDelAsistente={ventaDelAsistente}
               onVentaDelAsistenteUsada={olvidarVentaDelAsistente}
+              mercadoPago={mercadoPago}
             />
           ) : null}
           {ready && (view === "Caja" || visitedCashScope === accountsScope) ? (
@@ -6618,7 +6644,10 @@ function Sales({
   premiosHabilitados = false,
   ventaDelAsistente,
   onVentaDelAsistenteUsada,
+  mercadoPago,
 }: {
+  /** Cobro con QR (SISTEMA-136): si se ofrece y qué quedó sin resolver. */
+  mercadoPago?: DisponibilidadMp & { recargar: () => Promise<void> };
   /**
    * Venta armada por el asistente (SISTEMA-135): se suma al carrito con las
    * mismas reglas de stock que al buscar un producto.
@@ -6665,7 +6694,7 @@ function Sales({
     subtotalMinor: number;
     discountMinor: number;
     payments: {
-      method: "TRANSFER" | "CARD" | "CASH" | "ACCOUNT";
+      method: SalesPaymentMethod;
       amountMinor: number;
     }[];
   };
@@ -6687,6 +6716,13 @@ function Sales({
   const [paymentAmount, setPaymentAmount] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+  // Venta armada que espera el pago con QR (SISTEMA-136).
+  const [cobroMp, setCobroMp] = useState<{
+    venta: VentaParaCobrar;
+    pagos: { method: SalesPaymentMethod; amountMinor: number }[];
+    importeMinor: number;
+  }>();
+  const [verPendientesMp, setVerPendientesMp] = useState(false);
   const [lastAddedId, setLastAddedId] = useState("");
   // Último producto agregado: queda a la vista en el cuadro de abajo hasta
   // que se elija otro o se limpie.
@@ -6724,11 +6760,9 @@ function Sales({
       window.addEventListener("beforeunload", warnBeforeClose);
     return () => window.removeEventListener("beforeunload", warnBeforeClose);
   }, [lines.length, onPendingChange]);
-  const [method, setMethod] = useState<
-    "TRANSFER" | "CARD" | "CASH" | "ACCOUNT"
-  >("CASH");
+  const [method, setMethod] = useState<SalesPaymentMethod>("CASH");
   const [payments, setPayments] = useState<
-    { method: "TRANSFER" | "CARD" | "CASH" | "ACCOUNT"; amountMinor: number }[]
+    { method: SalesPaymentMethod; amountMinor: number }[]
   >([]);
   const [history, setHistory] = useState<Sale[]>([]);
   const [operationReason, setOperationReason] = useState("");
@@ -6765,9 +6799,9 @@ function Sales({
       current = false;
     };
   }, [active, token, organizationId, branchId]);
-  const [documentType, setDocumentType] = useState<"INTERNAL" | "INVOICE">(
-    "INTERNAL",
-  );
+  const [comprobante, setComprobante] = useState<Comprobante>("INTERNAL");
+  // Cambiado a mano en una venta con Mercado Pago (SISTEMA-136): vale sólo para ella.
+  const [comprobanteMp, setComprobanteMp] = useState<Comprobante>();
   const [salePriceLists, setSalePriceLists] = useState<PriceList[]>([]);
   useEffect(() => {
     if (!active) return;
@@ -7594,6 +7628,16 @@ function Sales({
     );
     setPayments([]);
   };
+  const pagaConMp =
+    checkoutOpen &&
+    (method === "MERCADO_PAGO" ||
+      payments.some((payment) => payment.method === "MERCADO_PAGO"));
+  const documentType = comprobanteDelCobro({
+    elegido: comprobante,
+    conMercadoPago: pagaConMp,
+    puedeFacturar: Boolean(fiscalCapabilities?.voucherTypes.length),
+    elegidoConMercadoPago: comprobanteMp,
+  });
   // Importe precargado por el sistema (lo que falta). Con ofertas por medio
   // de pago el total cambia según el medio: si la cajera no lo tocó, se
   // actualiza solo.
@@ -7618,7 +7662,7 @@ function Sales({
     else error(message);
   };
   const groupedPayments = payments.reduce<
-    { method: "TRANSFER" | "CARD" | "CASH" | "ACCOUNT"; amountMinor: number }[]
+    { method: SalesPaymentMethod; amountMinor: number }[]
   >((groups, payment) => {
     const current = groups.find((group) => group.method === payment.method);
     if (current) {
@@ -7636,6 +7680,13 @@ function Sales({
     if (method === "ACCOUNT" && !customerId)
       return reportPayment("Seleccioná un cliente para usar cuenta corriente.");
     const amountMinor = paymentAmount.trim() ? paymentAmountMinor : remaining;
+    if (
+      method === "MERCADO_PAGO" &&
+      payments.some((payment) => payment.method === "MERCADO_PAGO")
+    )
+      return reportPayment(
+        "Ya cargaste una parte con Mercado Pago. Completá con otro medio o quitala para cambiar el importe.",
+      );
     if (amountMinor === undefined || amountMinor <= 0)
       return reportPayment("Indicá un importe válido para el pago.");
     if (
@@ -7730,9 +7781,7 @@ function Sales({
     setPaymentAmount("");
     void complete(next);
   };
-  const removePayment = (
-    paymentMethod: "TRANSFER" | "CARD" | "CASH" | "ACCOUNT",
-  ) => {
+  const removePayment = (paymentMethod: SalesPaymentMethod) => {
     setPayments((current) =>
       current.filter((payment) => payment.method !== paymentMethod),
     );
@@ -7855,20 +7904,23 @@ function Sales({
     return () =>
       window.removeEventListener("keydown", focusProductSearch, true);
   }, [active, resumeNeeded, salesScreen, submitting]);
-  const cancel = async (sale: Sale) => {
+  const cancel = async (sale: Sale, devolverMercadoPago?: boolean) => {
     if (operationReason.trim().length < 3)
       return "Indicá un motivo de al menos 3 caracteres.";
     try {
-      await cancelSale(
+      const { devolucionMercadoPago } = await cancelSale(
         token,
         organizationId,
         branchId,
         sale.id,
         operationReason,
+        devolverMercadoPago,
       );
       setOperationReason("");
       await Promise.all([loadHistory(), Promise.resolve(done())]);
-      return "Venta anulada correctamente.";
+      if (!devolucionMercadoPago) return "Venta anulada correctamente.";
+      void mercadoPago?.recargar();
+      return `Venta anulada. ${textoDevolucion(devolucionMercadoPago)}`;
     } catch (cause) {
       return cause instanceof Error
         ? cause.message
@@ -7876,6 +7928,7 @@ function Sales({
     }
   };
   const limpiarVenta = () => {
+    setComprobanteMp(undefined);
     setPremioVenta(null);
     setLines([]);
     resetSaleParties();
@@ -8016,6 +8069,45 @@ function Sales({
         ? "Venta guardada sin conexión. Se envía sola cuando vuelva internet y ahí se emite la factura."
         : "Venta guardada sin conexión. Se envía sola cuando vuelva internet.",
     );
+  };
+  /** La venta ya está registrada: muestra el comprobante y deja todo listo. */
+  const terminarVenta = async (
+    completedSale: Sale,
+    finalPayments: typeof payments,
+  ) => {
+    // Con la caja cerrada la factura espera: la venta termina como cualquier
+    // otra y se imprime el comprobante (SISTEMA-65).
+    if (
+      completedSale.documentType === "INVOICE" &&
+      !facturaEsperaCaja(completedSale)
+    )
+      setInvoiceSaleId(completedSale.id);
+    else setReceipt(armarRecibo(completedSale, finalPayments));
+    limpiarVenta();
+    await loadHistory();
+    done();
+  };
+  /** El QR se acreditó: registra la venta con ese cobro. */
+  const registrarConQr = async (cobroId: string) => {
+    if (!cobroMp) return;
+    const registrada = await createSale(token, organizationId, branchId, {
+      ...cobroMp.venta,
+      payments: cobroMp.venta.payments.map((pago) =>
+        pago.method === "MERCADO_PAGO"
+          ? { ...pago, mercadoPagoCobroId: cobroId }
+          : pago,
+      ),
+    });
+    setCobroMp(undefined);
+    await terminarVenta(registrada, cobroMp.pagos);
+  };
+  /** No se cobró: vuelve al cobro con los demás medios como estaban. */
+  const volverDelQr = () => {
+    if (!cobroMp) return;
+    setPayments(cobroMp.pagos.filter((pago) => pago.method !== "MERCADO_PAGO"));
+    precargarMonto(cobroMp.importeMinor);
+    setMethod("MERCADO_PAGO");
+    setCobroMp(undefined);
   };
   // Recibe la lista final de pagos para no depender del setState asíncrono.
   const complete = async (finalPayments = payments) => {
@@ -8160,6 +8252,23 @@ function Sales({
           "Sin conexión no se pueden canjear premios. Quitalo para cobrar.",
         );
       }
+      // Con Mercado Pago (SISTEMA-136) primero se cobra el QR y, acreditado, se
+      // registra esta misma venta. Nunca va a la bandeja sin conexión.
+      const conQr = finalPayments.find(
+        (payment) => payment.method === "MERCADO_PAGO",
+      );
+      if (conQr) {
+        if (sinConexion)
+          return reportPayment(
+            "Sin conexión no se puede cobrar con Mercado Pago. Elegí otro medio.",
+          );
+        setCobroMp({
+          venta: cuerpoConPuntos,
+          pagos: finalPayments,
+          importeMinor: conQr.amountMinor,
+        });
+        return;
+      }
       // Sin conexión (o si el envío se corta) la venta queda en la bandeja de
       // la PC con el mismo id: el servidor no la duplica si sí había llegado.
       if (sinConexion) {
@@ -8184,17 +8293,7 @@ function Sales({
         await cobrarSinConexion(cuerpo, finalPayments);
         return;
       }
-      // Con la caja cerrada la factura espera: la venta termina como cualquier
-      // otra y se imprime el comprobante (SISTEMA-65).
-      if (
-        completedSale.documentType === "INVOICE" &&
-        !facturaEsperaCaja(completedSale)
-      )
-        setInvoiceSaleId(completedSale.id);
-      else setReceipt(armarRecibo(completedSale, finalPayments));
-      limpiarVenta();
-      await loadHistory();
-      done();
+      await terminarVenta(completedSale, finalPayments);
     } catch (cause) {
       // Las ofertas cambiaron (empezó, venció o se modificó una): se
       // actualizan y el carrito muestra el total nuevo para reconfirmar.
@@ -8489,6 +8588,10 @@ function Sales({
         className="sale-catalog-column flex min-h-[585px] flex-col lg:h-full lg:min-h-0"
       >
         <form onSubmit={add} className="flex min-h-0 flex-1 flex-col gap-2.5">
+          <AvisoPendientesMp
+            cantidad={mercadoPago?.pendientes ?? 0}
+            onVer={() => setVerPendientesMp(true)}
+          />
           <div className="sale-catalog-filters flex flex-wrap items-center gap-2">
             <span className="relative min-w-[180px] flex-1">
               <Search
@@ -9213,8 +9316,48 @@ function Sales({
           </div>
         }
       />
+      {cobroMp ? (
+        <MercadoPagoCobro
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          venta={cobroMp.venta}
+          importeMinor={cobroMp.importeMinor}
+          onPagado={registrarConQr}
+          onCerrar={volverDelQr}
+          onDejarPendiente={() => {
+            // La plata ya entró: el carrito se suelta para no cobrarla otra vez.
+            setCobroMp(undefined);
+            limpiarVenta();
+            void mercadoPago?.recargar();
+          }}
+        />
+      ) : null}
+      {verPendientesMp ? (
+        <MercadoPagoPendientes
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          cashSessionId={session?.id}
+          onCerrar={() => setVerPendientesMp(false)}
+          onCambio={() => {
+            void mercadoPago?.recargar();
+            void loadHistory();
+            done();
+          }}
+        />
+      ) : null}
       {checkoutOpen && !resumeNeeded ? (
         <SaleCheckoutDialog
+          mercadoPago={
+            mercadoPago?.visible
+              ? {
+                  motivo: !puntosEnLinea
+                    ? "Sin conexión no se puede cobrar con Mercado Pago."
+                    : (mercadoPago.motivo ?? undefined),
+                }
+              : undefined
+          }
           summary={[
             `${lines.length} producto${lines.length === 1 ? "" : "s"}`,
             (() => {
@@ -9280,7 +9423,7 @@ function Sales({
           documentChoice={
             <SaleDocumentChoice
               value={documentType}
-              onChange={setDocumentType}
+              onChange={pagaConMp ? setComprobanteMp : setComprobante}
               disabled={submitting}
               onConfigure={() => setFiscalSettingsOpen(true)}
               environment={fiscalCapabilities?.environment}
@@ -9470,7 +9613,7 @@ function SalesHistory({
   operationReason: string;
   onReasonChange: (value: string) => void;
   onBack: () => void;
-  onCancel: (sale: Sale) => Promise<string>;
+  onCancel: (sale: Sale, devolverMercadoPago?: boolean) => Promise<string>;
   /** Se hizo una nota de crédito: hay que refrescar el historial. */
   onCreditNote: () => void;
   /** Se volvió a emitir una factura rechazada (SISTEMA-129). */
@@ -9489,6 +9632,9 @@ function SalesHistory({
   };
   const hayFiltros = Object.values(filtro).some(Boolean);
   const [selectedSaleId, setSelectedSaleId] = useState<string>();
+  // Al anular, la plata de Mercado Pago vuelve salvo que se destilde.
+  const [devolverMp, setDevolverMp] = useState(true);
+  useEffect(() => setDevolverMp(true), [selectedSaleId]);
   const [page, setPage] = useState(1);
   const historial = useHistorialVentas({
     token,
@@ -9557,7 +9703,9 @@ function SalesHistory({
             ? "Tarjeta"
             : payment.method === "CASH"
               ? "Efectivo"
-              : "Otro",
+              : payment.method === "MERCADO_PAGO"
+                ? "Mercado Pago"
+                : "Otro",
     );
     return labels.length ? [...new Set(labels)].join(" + ") : "Sin cobro";
   };
@@ -9778,6 +9926,7 @@ function SalesHistory({
                   { value: "CASH", label: "Efectivo" },
                   { value: "CARD", label: "Tarjeta" },
                   { value: "TRANSFER", label: "Transferencia" },
+                  { value: "MERCADO_PAGO", label: "Mercado Pago" },
                   { value: "ACCOUNT", label: "Cuenta corriente" },
                 ]}
                 onChange={(value) =>
@@ -10321,11 +10470,53 @@ function SalesHistory({
                           onChange={onReasonChange}
                           required={false}
                         />
+                        {selectedSale.payments
+                          .filter(({ method }) => method === "MERCADO_PAGO")
+                          .map((pago) => (
+                            <label
+                              key="mercado-pago"
+                              className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-slate-600"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={devolverMp}
+                                disabled={actionBusy}
+                                onChange={(event) =>
+                                  setDevolverMp(event.target.checked)
+                                }
+                                className="mt-0.5 size-4 shrink-0 accent-teal-700"
+                              />
+                              <span>
+                                <strong className="block font-semibold text-slate-800">
+                                  Devolver{" "}
+                                  {(
+                                    Number(pago.amountMinor) / 100
+                                  ).toLocaleString("es-AR", {
+                                    style: "currency",
+                                    currency: "ARS",
+                                  })}{" "}
+                                  por Mercado Pago
+                                </strong>
+                                {devolverMp
+                                  ? "Vuelve sola a la cuenta o tarjeta del cliente."
+                                  : "Destildado: se la devolvés vos de otra forma."}
+                              </span>
+                            </label>
+                          ))}
                         <button
                           type="button"
                           disabled={actionBusy}
                           onClick={() =>
-                            void runAction(() => onCancel(selectedSale))
+                            void runAction(() =>
+                              onCancel(
+                                selectedSale,
+                                selectedSale.payments.some(
+                                  ({ method }) => method === "MERCADO_PAGO",
+                                )
+                                  ? devolverMp
+                                  : undefined,
+                              ),
+                            )
                           }
                           className="mt-3 w-full rounded-lg border border-rose-200 bg-white py-2 text-xs font-semibold text-rose-700"
                         >

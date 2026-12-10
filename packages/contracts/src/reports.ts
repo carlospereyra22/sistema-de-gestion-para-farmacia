@@ -21,7 +21,7 @@ export type ReportTab =
 export type ReportComparison = "previous" | "yearAgo" | "none";
 export type ReportGranularity = "hour" | "day" | "week" | "month";
 export type ReportPaymentMethod =
-  "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER";
+  "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER" | "MERCADO_PAGO";
 export type ReportExpiryWindowDays = 30 | 60 | 90;
 
 /**

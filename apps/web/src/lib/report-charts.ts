@@ -8,6 +8,7 @@ export const paymentLabels: Record<string, string> = {
   TRANSFER: "Transferencia",
   ACCOUNT: "Cuenta corriente",
   OTHER: "Otro",
+  MERCADO_PAGO: "Mercado Pago",
 };
 
 const compact = new Intl.NumberFormat("es-AR", {

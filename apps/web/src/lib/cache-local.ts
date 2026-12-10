@@ -38,6 +38,8 @@ const RUTAS_GUARDADAS = [/^\/organizations\/[^/]+(\/.*)?$/];
 const RUTAS_NO_GUARDADAS = [
   /\/catalog\/products\/(partes|versiones)$/,
   /\/inventory\/(stock|costs)\/(partes|versiones)$/,
+  // Un cobro de Mercado Pago sólo vale recién consultado (SISTEMA-136).
+  /\/mercado-pago(\/|$)/,
 ];
 
 let alcance: string | undefined;

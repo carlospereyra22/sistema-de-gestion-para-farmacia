@@ -13,11 +13,13 @@ import {
 } from "lucide-react";
 import { Boton } from "./boton";
 import { ProductFilterSelect } from "./product-filter-select";
+import { textoDevolucion } from "./lib/mercado-pago";
 import { useImpresionNota } from "./nota-credito-impresion";
 import {
   crearNotaCredito,
   getCash,
   notasCreditoVenta,
+  type DevolucionMercadoPago,
   type NotaCredito,
   type NotasCreditoVenta,
   type Sale,
@@ -46,7 +48,7 @@ const pesos = (minor: string | bigint) =>
     currency: "ARS",
   });
 
-type Metodo = "CASH" | "CARD" | "TRANSFER" | "SALDO_A_FAVOR";
+type Metodo = "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
 
 /**
  * Botón "Nota de crédito" del detalle de una venta (SISTEMA-110): por la venta
@@ -116,6 +118,7 @@ function NotaCreditoDialogo({
   const requestId = useRef(crypto.randomUUID());
   const [datos, setDatos] = useState<NotasCreditoVenta>();
   const [hecha, setHecha] = useState<NotaCredito>();
+  const [devolucionMp, setDevolucionMp] = useState<DevolucionMercadoPago>();
   const [seleccion, setSeleccion] = useState<Seleccion>({});
   const [alStock, setAlStock] = useState(true);
   const [motivo, setMotivo] = useState("");
@@ -232,6 +235,7 @@ function NotaCreditoDialogo({
         },
       );
       requestId.current = crypto.randomUUID();
+      setDevolucionMp(resultado.devolucionMercadoPago);
       setHecha(resultado.notas.find((n) => n.id === resultado.notaId));
       onDone();
     });
@@ -291,6 +295,7 @@ function NotaCreditoDialogo({
       {hecha ? (
         <Hecha
           nota={hecha}
+          devolucionMp={devolucionMp}
           busy={busy}
           error={error}
           onImprimir={() => void correr(() => imprimir(hecha))}
@@ -462,7 +467,12 @@ function NotaCreditoDialogo({
                 disabled={busy}
                 icon={<Banknote size={16} aria-hidden />}
                 options={[
-                  ...METODOS_DEVOLUCION,
+                  // Mercado Pago, sólo si la venta se cobró así y queda algo.
+                  ...METODOS_DEVOLUCION.filter(
+                    ({ value }) =>
+                      value !== "MERCADO_PAGO" ||
+                      BigInt(datos.mercadoPagoMinor ?? "0") > 0n,
+                  ),
                   // Sólo con un cliente registrado en la venta.
                   ...(datos.tieneCliente
                     ? [{ value: "SALDO_A_FAVOR", label: "Saldo a favor" }]
@@ -486,7 +496,13 @@ function NotaCreditoDialogo({
                 />
               )}
             </div>
-            {metodo === "SALDO_A_FAVOR" ? (
+            {metodo === "MERCADO_PAGO" ? (
+              <p className="text-xs leading-relaxed text-slate-600">
+                La plata vuelve sola a la cuenta o tarjeta del cliente. Por
+                Mercado Pago se pueden devolver hasta{" "}
+                {pesos(datos.mercadoPagoMinor ?? "0")}.
+              </p>
+            ) : metodo === "SALDO_A_FAVOR" ? (
               <p className="text-xs leading-relaxed text-slate-600">
                 Va a la cuenta corriente del cliente: baja lo que debe y, si no
                 debe nada, queda a favor y se descuenta solo de su próxima
@@ -571,12 +587,15 @@ function NotaCreditoDialogo({
 /** Resumen al terminar: qué devolver y cómo quedó la nota. */
 function Hecha({
   nota,
+  devolucionMp,
   busy,
   error,
   onImprimir,
   onListo,
 }: {
   nota: NotaCredito;
+  /** Cómo quedó la plata devuelta por Mercado Pago (SISTEMA-136). */
+  devolucionMp?: DevolucionMercadoPago;
   busy: boolean;
   error: string;
   onImprimir: () => void;
@@ -622,12 +641,20 @@ function Hecha({
       {BigInt(nota.refundMinor) > 0n && (
         <div className="mt-5 rounded-xl border border-teal-100 bg-marca-970 p-4 text-center">
           <p className="text-xs text-marca-535">
-            Devolvé al cliente (
-            {metodoDevolucion(nota.refundMethod).toLowerCase()})
+            {nota.refundMethod === "MERCADO_PAGO"
+              ? "Se devuelve por Mercado Pago"
+              : `Devolvé al cliente (${metodoDevolucion(nota.refundMethod).toLowerCase()})`}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums text-teal-800">
             {pesos(nota.refundMinor)}
           </p>
+          {devolucionMp ? (
+            <p
+              className={`mt-1 text-xs ${devolucionMp.estado === "RECHAZADA" ? "text-rose-700" : "text-slate-500"}`}
+            >
+              {textoDevolucion(devolucionMp)}
+            </p>
+          ) : null}
         </div>
       )}
       <dl className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 px-4 text-sm">

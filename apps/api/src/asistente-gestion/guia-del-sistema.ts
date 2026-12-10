@@ -48,6 +48,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     texto: [
       "Ventas (menú lateral) es el punto de venta del mostrador.",
       "Vender: buscá o escaneá cada producto para sumarlo al carrito (con «Restar unidad» y «Sumar unidad» cambiás la cantidad). Arriba elegís el «Cliente» (o «Consumidor final») y la «Lista de precios». Para algo que no está en el catálogo, «Agregar concepto». Después «Cobrar venta»: elegí el «Medio de pago» (Efectivo, Tarjeta, Transferencia o Cuenta corriente; con varios es un pago mixto) y el «Comprobante» (comprobante interno o factura) y tocá «Confirmar venta».",
+      "Con Mercado Pago (si la farmacia lo tiene activado): elegí «Mercado Pago» como medio y tocá «Confirmar y mostrar QR»; el cliente escanea y la venta se registra sola al acreditarse. Si un pago quedó sin venta, Ventas avisa arriba: con «Ver» se registra la venta o se devuelve la plata.",
       "Para cobrar en efectivo tiene que haber una caja abierta en Caja (salvo que la sucursal permita vender sin caja).",
       "Ventas hechas: «Historial de ventas», con filtros de fecha, estado, comprobante y medio de pago. Desde una venta se reimprime el comprobante y se hace la devolución con «Hacer nota de crédito».",
       "Desde el asistente: «armame una venta con 2 ibuprofeno 400 y un actron» abre Ventas con el carrito cargado.",
@@ -324,9 +325,11 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "facturacion electronica",
       "arca",
       "asistente con ia",
+      "conectar mercado pago",
     ],
     texto: [
       "Organización (menú lateral): datos de la farmacia, sucursales, el encabezado del ticket, el logo y la facturación electrónica. El «Asistente con IA» se prende y se le enseñan respuestas en Datos generales.",
+      "Mercado Pago (si Farmatec lo habilitó): en la pestaña «Mercado Pago», «Conectar con Mercado Pago» y después «Activar cobro con QR» en cada sucursal.",
     ].join("\n"),
   },
   {

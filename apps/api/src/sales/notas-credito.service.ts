@@ -19,6 +19,9 @@ import {
 } from "../fiscal/fiscal-sales.service";
 import { ProductionCreditService } from "../fiscal/production-credit.service";
 import { ProductionSalesService } from "../fiscal/production-sales.service";
+import { anotarDevolucion } from "../mercado-pago/cobro-en-venta";
+import { MercadoPagoDevolucionesService } from "../mercado-pago/devoluciones.service";
+import { disponibleParaDevolver } from "../mercado-pago/reglas";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   armarRenglonesNota,
@@ -39,7 +42,8 @@ export type NotaCreditoInput = {
    * queda en la cuenta corriente del cliente (baja lo que debe y, si sobra,
    * se descuenta de su próxima compra a cuenta).
    */
-  refundMethod?: "CASH" | "CARD" | "TRANSFER" | "SALDO_A_FAVOR";
+  refundMethod?:
+    "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
   cashSessionId?: string;
   /** Factura real: confirma que se emite un comprobante productivo. */
   confirmProduction?: boolean;
@@ -68,6 +72,9 @@ export class NotasCreditoService {
     private readonly productionCredits: ProductionCreditService,
     /** Puntos de clientes (SISTEMA-129): la nota revierte su parte. */
     @Optional() private readonly puntos?: PuntosService,
+    /** Devuelve la plata por Mercado Pago (SISTEMA-136). */
+    @Optional()
+    private readonly mercadoPago?: MercadoPagoDevolucionesService,
   ) {}
 
   /** Tipo de nota que corresponde y por qué no se puede hacer, si no se puede. */
@@ -171,17 +178,25 @@ export class NotasCreditoService {
       include: { items: { orderBy: { createdAt: "asc" } }, payments: true },
     });
     if (!sale) throw new NotFoundException("No encontramos esa venta.");
-    const [{ tipo, motivo }, devuelto, nombre, notas] = await Promise.all([
-      this.tipo(this.prisma, org, sale),
-      this.devuelto(this.prisma, org, saleId),
-      this.nombres(this.prisma, org, sale.items),
-      this.prisma.customerReturn.findMany({
-        where: { organizationId: org, saleId, creditKind: { not: null } },
-        include: { items: { include: { saleItem: true } } },
-        orderBy: { createdAt: "desc" },
-      }),
-    ]);
+    const [{ tipo, motivo }, devuelto, nombre, notas, cobroMp] =
+      await Promise.all([
+        this.tipo(this.prisma, org, sale),
+        this.devuelto(this.prisma, org, saleId),
+        this.nombres(this.prisma, org, sale.items),
+        this.prisma.customerReturn.findMany({
+          where: { organizationId: org, saleId, creditKind: { not: null } },
+          include: { items: { include: { saleItem: true } } },
+          orderBy: { createdAt: "desc" },
+        }),
+        this.prisma.mercadoPagoCobro.findUnique({
+          where: { saleId },
+          include: { devoluciones: true },
+        }),
+      ]);
     const efectivo = sale.payments.some((p) => p.method === "CASH");
+    const mercadoPagoMinor = cobroMp
+      ? disponibleParaDevolver(cobroMp.amountMinor, cobroMp.devoluciones)
+      : 0n;
     return {
       tipo,
       motivo: motivo ?? null,
@@ -190,10 +205,14 @@ export class NotasCreditoService {
       cuentaCorriente: Boolean(
         sale.customerId && sale.payments.some((p) => p.method === "ACCOUNT"),
       ),
-      metodoSugerido: efectivo
-        ? "CASH"
-        : (sale.payments.find((p) => ["CARD", "TRANSFER"].includes(p.method))
-            ?.method ?? "CASH"),
+      /** Lo que todavía se puede devolver por Mercado Pago (SISTEMA-136). */
+      mercadoPagoMinor: mercadoPagoMinor.toString(),
+      metodoSugerido: mercadoPagoMinor
+        ? "MERCADO_PAGO"
+        : efectivo
+          ? "CASH"
+          : (sale.payments.find((p) => ["CARD", "TRANSFER"].includes(p.method))
+              ?.method ?? "CASH"),
       items: sale.items.map((item) => ({
         id: item.id,
         name: nombre(item),
@@ -359,7 +378,12 @@ export class NotasCreditoService {
         if (repetida) {
           if (repetida.saleId !== saleId)
             throw new ConflictException("La operación pertenece a otra venta.");
-          return { notaId: repetida.id, tipo: null, fiscalId: null };
+          return {
+            notaId: repetida.id,
+            tipo: null,
+            fiscalId: null,
+            devolucionId: undefined,
+          };
         }
         const sale = await tx.sale.findFirst({
           where: { id: saleId, organizationId: org, branchId: branch },
@@ -468,6 +492,18 @@ export class NotasCreditoService {
           },
         });
         const numero = nota.id.slice(0, 8).toUpperCase();
+        const devolucionId =
+          metodo === "MERCADO_PAGO"
+            ? await anotarDevolucion(tx, {
+                organizationId: org,
+                branchId: branch,
+                actorId: actor,
+                saleId,
+                customerReturnId: nota.id,
+                amountMinor: enPlata,
+                motivo: `Nota de crédito ${numero}: ${reason}`,
+              })
+            : undefined;
 
         if (cashSessionId && enPlata > 0n)
           await tx.cashMovement.create({
@@ -647,10 +683,15 @@ export class NotasCreditoService {
             })),
           },
         });
-        return { notaId: nota.id, tipo, fiscalId };
+        return { notaId: nota.id, tipo, fiscalId, devolucionId };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    // La plata por Mercado Pago también va afuera: si no contesta, queda
+    // pendiente y la reintenta el worker.
+    const devolucion = resultado.devolucionId
+      ? await this.mercadoPago?.procesarSinFallar(resultado.devolucionId)
+      : undefined;
     // Fuera de la transacción: el envío a ARCA. Si falla, queda en cola y la
     // cola fiscal lo reintenta; la devolución ya está registrada.
     if (resultado.fiscalId)
@@ -664,6 +705,14 @@ export class NotasCreditoService {
       );
     return {
       notaId: resultado.notaId,
+      ...(resultado.devolucionId
+        ? {
+            devolucionMercadoPago: {
+              estado: devolucion?.estado ?? "PENDIENTE",
+              detalle: devolucion?.detalle ?? null,
+            },
+          }
+        : {}),
       ...(await this.detalle(actor, org, branch, saleId)),
     };
   }

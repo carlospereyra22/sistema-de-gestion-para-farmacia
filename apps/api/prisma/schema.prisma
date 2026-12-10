@@ -127,6 +127,10 @@ model Organization {
   iaGestionEnabled Boolean @default(false)
   /// La farmacia prende o apaga su asistente de la gestión (SISTEMA-135). Vale sólo con iaGestionEnabled.
   asistenteGestionActivo Boolean @default(false)
+  /// Cobro con Mercado Pago en Ventas (SISTEMA-136): lo habilita el panel de plataforma.
+  mercadoPagoEnabled Boolean @default(false)
+  mercadoPagoConexion MercadoPagoConexion?
+  mercadoPagoAutorizaciones MercadoPagoAutorizacion[]
   pointsSettings  PointsSettings?
   // Juegos del catálogo online (SISTEMA-132).
   juegosConfiguracion JuegosConfiguracion?
@@ -769,6 +773,8 @@ model ProductPrice {
 }
 
 model Branch {
+  mercadoPagoCaja MercadoPagoCaja?
+  mercadoPagoCobros MercadoPagoCobro[]
   preventaOrders PreventaOrder[] @relation("PreventaOrderBranch")
   preventaSettings PreventaSettings[] @relation("PreventaSettingsBranch")
   catalogOrders CatalogOrder[] @relation("CatalogOrderBranch")
@@ -994,6 +1000,8 @@ enum PaymentMethod {
   TRANSFER
   ACCOUNT
   OTHER
+  /// Cobro con QR verificado contra Mercado Pago (SISTEMA-136).
+  MERCADO_PAGO
 }
 enum CustomerAccountMovementType {
   DEBIT
@@ -1433,6 +1441,7 @@ model CashPendingCollection {
   cashMinor BigInt
   cardMinor BigInt
   transferMinor BigInt
+  mercadoPagoMinor BigInt @default(0)
   changeMinor BigInt @default(0)
   assignedSessionId String? @db.Uuid
   assignedAt DateTime? @db.Timestamptz(6)
@@ -1471,6 +1480,8 @@ model CashMovement {
 }
 
 model Sale {
+  /// Cobro de Mercado Pago acreditado que paga esta venta (SISTEMA-136).
+  mercadoPagoCobro MercadoPagoCobro?
   /// Premio de los juegos canjeado como descuento en esta venta (SISTEMA-132).
   juegoJugada JuegoJugada?
   offers SaleOffer[]
@@ -1693,6 +1704,121 @@ model SupplierReturn {
   @@index([organizationId, branchId, createdAt])
   @@index([supplierId])
   @@index([lotId])
+}
+
+/// Cuenta de Mercado Pago de la farmacia (SISTEMA-136). Los tokens van cifrados
+/// con la bóveda de credenciales; nunca salen de la API.
+model MercadoPagoConexion {
+  organizationId String @id @db.Uuid
+  mpUserId String @db.VarChar(40)
+  nombre String? @db.VarChar(160)
+  encryptedAccessToken String?
+  encryptedRefreshToken String?
+  tokenExpiresAt DateTime? @db.Timestamptz(6)
+  /// ACTIVA, REVINCULAR (Mercado Pago rechazó el permiso) o DESCONECTADA.
+  estado String @default("ACTIVA") @db.VarChar(20)
+  esPrueba Boolean @default(false)
+  /// Reserva de la renovación: los tokens rotan y no se puede renovar dos veces a la vez.
+  renovandoHasta DateTime? @db.Timestamptz(6)
+  conectadaPorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+/// Pedido de permiso a Mercado Pago en curso: un solo uso y vence a los minutos.
+model MercadoPagoAutorizacion {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  actorId String @db.Uuid
+  stateHash String @unique @db.VarChar(64)
+  encryptedVerifier String
+  expiresAt DateTime @db.Timestamptz(6)
+  usedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  @@index([organizationId])
+}
+
+/// Sucursal dada de alta en Mercado Pago: su local y su caja, de donde salen los QR.
+model MercadoPagoCaja {
+  branchId String @id @db.Uuid
+  organizationId String @db.Uuid
+  mpUserId String @db.VarChar(40)
+  storeId String @db.VarChar(40)
+  posId String? @db.VarChar(40)
+  posExternalId String @db.VarChar(40)
+  ubicacion Json
+  activa Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  @@unique([branchId, organizationId])
+}
+
+/// Un cobro con QR. Vive aparte de la venta: existe antes que ella y, si la venta
+/// no se llega a registrar, sigue acá para registrarla o devolver la plata.
+model MercadoPagoCobro {
+  /// También es la clave de idempotencia y la referencia externa en Mercado Pago.
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  actorId String @db.Uuid
+  requestId String @db.Uuid
+  /// clientOperationId de la venta que paga.
+  clientOperationId String @db.Uuid
+  /// Cuenta que cobró: una devolución sólo puede salir de la misma.
+  mpUserId String @db.VarChar(40)
+  posExternalId String @db.VarChar(40)
+  amountMinor BigInt
+  /// CREANDO, PENDIENTE, PAGADO, CANCELADO, VENCIDO, RECHAZADO o DEVUELTO.
+  estado String @default("CREANDO") @db.VarChar(20)
+  orderId String? @unique @db.VarChar(64)
+  paymentId String? @db.VarChar(64)
+  qrData String?
+  medio String? @db.VarChar(40)
+  detalle String? @db.VarChar(300)
+  /// Venta completa tal como se pidió, para registrarla si la PC se cerró.
+  venta Json
+  saleId String? @unique @db.Uuid
+  expiresAt DateTime @db.Timestamptz(6)
+  pagadoAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  sale Sale? @relation(fields: [saleId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  devoluciones MercadoPagoDevolucion[]
+  @@unique([id, organizationId])
+  @@unique([saleId, organizationId])
+  @@unique([organizationId, requestId])
+  @@index([organizationId, branchId, estado, createdAt])
+  @@index([estado, createdAt])
+}
+
+/// Plata que vuelve al cliente por Mercado Pago, total o parcial.
+model MercadoPagoDevolucion {
+  /// También es la clave de idempotencia en Mercado Pago.
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  cobroId String @db.Uuid
+  saleId String? @db.Uuid
+  customerReturnId String? @unique @db.Uuid
+  actorId String @db.Uuid
+  amountMinor BigInt
+  motivo String @db.VarChar(300)
+  /// PENDIENTE (se reintenta sola), HECHA o RECHAZADA (Mercado Pago no la acepta).
+  estado String @default("PENDIENTE") @db.VarChar(20)
+  refundId String? @db.VarChar(64)
+  intentos Int @default(0)
+  proximoIntentoAt DateTime @default(now()) @db.Timestamptz(6)
+  detalle String? @db.VarChar(300)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  cobro MercadoPagoCobro @relation(fields: [cobroId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  @@index([cobroId])
+  @@index([estado, proximoIntentoAt])
+  @@index([organizationId, branchId, estado])
 }
 
 model SalePayment {

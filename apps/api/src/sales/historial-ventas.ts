@@ -10,7 +10,7 @@ export type FiltroHistorialVentas = {
   to?: string;
   status?: "COMPLETED" | "CANCELLED";
   documentType?: "INTERNAL" | "INVOICE";
-  method?: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER";
+  method?: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER" | "MERCADO_PAGO";
   /** Comienzo del código interno (los primeros caracteres del id). */
   q?: string;
   /** Cliente de la venta; SIN_CLIENTE: público general (SISTEMA-110). */

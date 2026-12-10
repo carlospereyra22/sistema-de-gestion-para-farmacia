@@ -100,6 +100,15 @@ export function CashMetrics({ session }: { session: CashSession }) {
           value: session.transferMinor,
           note: "No entra al efectivo",
         },
+        ...(BigInt(session.mercadoPagoMinor ?? "0") > 0n
+          ? [
+              {
+                label: "Mercado Pago",
+                value: session.mercadoPagoMinor!,
+                note: "No entra al efectivo",
+              },
+            ]
+          : []),
       ].map(({ label, value, note, main }) => (
         <div key={label} className={`cash-metric ${main ? "is-main" : ""}`}>
           <p className="cash-metric-label">{label}</p>

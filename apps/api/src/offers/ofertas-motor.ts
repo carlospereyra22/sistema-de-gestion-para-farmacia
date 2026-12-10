@@ -24,7 +24,8 @@ export type TipoOferta =
   /** Desde un monto de compra, un % o $ menos (una vez por venta). */
   | "SPEND_THRESHOLD";
 
-export type MedioPago = "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER";
+export type MedioPago =
+  "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER" | "MERCADO_PAGO";
 
 /** Estado guardado. Programada, activa y vencida se calculan con la hora. */
 export type EstadoGuardadoOferta =
@@ -306,6 +307,7 @@ const MEDIOS_CORTOS: Record<MedioPago, string> = {
   TRANSFER: "transferencia",
   ACCOUNT: "cuenta corriente",
   OTHER: "otro medio",
+  MERCADO_PAGO: "Mercado Pago",
 };
 
 /** "efectivo", "efectivo o transferencia". */
