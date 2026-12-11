@@ -6,7 +6,6 @@ const HASTA = "aeiouunaeiouaeiouaeio.";
 const MAX_PALABRAS = 8;
 /** Con menos números es una dosis ("600"), no un código de barras. */
 const MIN_CODIGO = 6;
-const MAX_RESULTADOS = 10_000;
 
 export type BusquedaCatalogo = {
   /** Todas tienen que estar, en cualquier orden. */
@@ -40,6 +39,13 @@ const patron = (texto: string) =>
   `%${texto.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
+ * El mismo patrón con un comodín en cada letra que puede llevar tilde. Se compara
+ * contra el texto sin convertir y descarta casi todo: quitar las tildes es lo
+ * más caro de la búsqueda (4 de cada 5 partes con 60.000 productos).
+ */
+const aproximado = (texto: string) => patron(texto).replace(/[aeioun.]/g, "_");
+
+/**
  * Productos que tienen todas las palabras entre nombre, marca, droga,
  * laboratorio, presentación, concentración, forma y categoría, o cuyo código
  * de barras coincide. Null: no se escribió nada para buscar.
@@ -50,11 +56,18 @@ export function consultaDeBusqueda(
 ): Prisma.Sql | null {
   const { palabras, codigo } = leerBusqueda(texto);
   if (!palabras.length) return null;
+  // "600mg" también encuentra "600 mg", y "x30", "x 30".
+  const pegada = (palabra: string) =>
+    /\d/.test(palabra) && /[a-z]/.test(palabra);
   const condiciones = palabras.map((palabra) =>
-    // "600mg" también encuentra "600 mg", y "x30", "x 30".
-    /\d/.test(palabra) && /[a-z]/.test(palabra)
+    pegada(palabra)
       ? Prisma.sql`replace(t.texto, ' ', '') LIKE ${patron(palabra)}`
       : Prisma.sql`t.texto LIKE ${patron(palabra)}`,
+  );
+  const posibles = palabras.map((palabra) =>
+    pegada(palabra)
+      ? Prisma.sql`replace(a.crudo, ' ', '') LIKE ${aproximado(palabra)}`
+      : Prisma.sql`a.crudo LIKE ${aproximado(palabra)}`,
   );
   const porCodigo = codigo
     ? Prisma.sql`OR EXISTS (
@@ -69,13 +82,16 @@ export function consultaDeBusqueda(
     LEFT JOIN "Laboratory" l ON l.id = p."laboratoryId"
     LEFT JOIN "Category" c ON c.id = p."categoryId"
     CROSS JOIN LATERAL (
-      SELECT translate(lower(concat_ws(' ', p.name, p.brand,
+      SELECT lower(concat_ws(' ', p.name, p.brand,
         p."activeIngredient", l.name, p.presentation, p.concentration,
-        p."pharmaceuticalForm", c.name)), ${DESDE}, ${HASTA}) AS texto
+        p."pharmaceuticalForm", c.name)) AS crudo
+    ) a
+    CROSS JOIN LATERAL (
+      SELECT translate(a.crudo, ${DESDE}, ${HASTA}) AS texto
     ) t
     WHERE p."organizationId" = ${organizationId}::uuid
       AND p.active
-      AND ((${Prisma.join(condiciones, " AND ")}) ${porCodigo})
-    ORDER BY p.name, p.id
-    LIMIT ${MAX_RESULTADOS}`;
+      AND (CASE WHEN ${Prisma.join(posibles, " AND ")}
+          THEN ${Prisma.join(condiciones, " AND ")} ELSE false END
+        ${porCodigo})`;
 }

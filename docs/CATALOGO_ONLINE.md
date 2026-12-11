@@ -74,6 +74,20 @@ cada provincia.
 El cliente nunca ve cantidades de stock, costos ni datos de la gestión: sólo
 "hay / sin stock".
 
+### Con muchos productos (SISTEMA-138)
+
+El listado, las categorías, los laboratorios y el apartado Ofertas se arman en
+PostgreSQL (`catalogo-online/catalogo-listado.ts`): la base filtra, cuenta y ordena,
+y a la API sólo le llegan los 40 productos de la página. Antes se traían los ids de
+todos los productos con stock y se mandaban de vuelta en cada consulta: con más de
+32.767 (tope de Prisma) el catálogo no abría, y con menos era lo más caro de cada
+pantalla.
+
+El buscador compara primero con un comodín en cada letra que puede llevar tilde, sobre
+el texto sin convertir, y sólo quita las tildes de lo que puede coincidir. Encuentra lo
+mismo que antes (712 búsquedas sobre 20.000 remedios reales, sin diferencias) en la
+cuarta parte del tiempo. Ya no corta en 10.000 resultados.
+
 ## Precio
 
 El mismo orden que Ventas: la lista del cliente (o la del catálogo), después su lista de

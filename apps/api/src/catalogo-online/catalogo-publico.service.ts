@@ -28,7 +28,13 @@ import {
   type OfertaMotor,
 } from "../offers/ofertas-motor";
 import { PrismaService } from "../prisma/prisma.service";
-import { consultaDeBusqueda } from "./catalogo-busqueda";
+import {
+  categoriasDelListado,
+  laboratoriosDelListado,
+  paginaDelListado,
+  productosParaOfertas,
+  type FiltroDelListado,
+} from "./catalogo-listado";
 import { nivelDeStock } from "./catalogo-stock";
 import { ajustesPreventa } from "../preventa/preventa-comun";
 import { grupoDelCliente, leTocaAlGrupo } from "../parties/grupos-clientes";
@@ -518,28 +524,16 @@ export class CatalogoPublicoService {
     const catalogo = await this.catalogo(slug);
     const sesion = await this.sesion(catalogo, cookie);
     this.exigirAcceso(catalogo, sesion);
-    const stock = catalogo.showOutOfStock
-      ? null
-      : await this.conStock(catalogo);
-    const grupos = await this.prisma.product.groupBy({
-      by: ["laboratoryId"],
-      where: {
-        ...this.filtroBase(catalogo),
-        laboratoryId: { not: null },
-        ...(stock ? { id: { in: [...stock] } } : {}),
-      },
-      _count: { _all: true },
-    });
-    const cantidad = new Map(
-      grupos.map((g) => [g.laboratoryId, g._count._all] as const),
+    const cantidad = await laboratoriosDelListado(
+      this.prisma,
+      catalogo,
+      !catalogo.showOutOfStock,
     );
     const laboratorios = await this.prisma.laboratory.findMany({
       where: {
         organizationId: catalogo.organizationId,
         active: true,
-        id: {
-          in: [...cantidad.keys()].filter((id): id is string => Boolean(id)),
-        },
+        id: { in: [...cantidad.keys()] },
       },
       select: { id: true, name: true },
     });
@@ -599,15 +593,15 @@ export class CatalogoPublicoService {
     };
   }
 
-  /** Productos con stock en la sucursal del catálogo. */
-  private async conStock(catalogo: Catalogo, productIds?: string[]) {
+  /** De estos productos, los que tienen stock en la sucursal del catálogo. */
+  private async conStock(catalogo: Catalogo, productIds: string[]) {
     const grupos = await this.prisma.productLot.groupBy({
       by: ["productId"],
       where: {
         organizationId: catalogo.organizationId,
         branchId: catalogo.branchId,
         quantity: { gt: 0 },
-        ...(productIds ? { productId: { in: productIds } } : {}),
+        productId: { in: productIds },
       },
     });
     return new Set(grupos.map(({ productId }) => productId));
@@ -645,20 +639,13 @@ export class CatalogoPublicoService {
 
   /** Ids de los productos del filtro que tienen alguna oferta vigente. */
   private async conOferta(
-    where: Prisma.ProductWhereInput,
+    catalogo: Catalogo,
+    filtro: FiltroDelListado,
     ofertas: readonly OfertaMotor[],
     contexto: ContextoOfertas,
   ): Promise<string[]> {
     if (!ofertas.length) return [];
-    const productos = await this.prisma.product.findMany({
-      where,
-      select: {
-        id: true,
-        categoryId: true,
-        laboratoryId: true,
-        isMedication: true,
-      },
-    });
+    const productos = await productosParaOfertas(this.prisma, catalogo, filtro);
     return productos
       .filter(
         (p) =>
@@ -747,45 +734,28 @@ export class CatalogoPublicoService {
     const idsListas = [listas.elegida, listas.respaldo, listas.general].filter(
       (id): id is string => Boolean(id),
     );
-    const stock = await this.conStock(catalogo);
-    // Por nombre, droga, laboratorio, presentación y código de barras, sin
-    // importar tildes ni el orden de las palabras (SISTEMA-133, de DRO-34).
-    const busqueda = filtro.q?.trim()
-      ? consultaDeBusqueda(catalogo.organizationId, filtro.q)
-      : null;
-    const encontrados = busqueda
-      ? await this.prisma.$queryRaw<{ id: string }[]>(busqueda)
-      : null;
     const verPrecios = catalogo.showPricesPublic || Boolean(sesion);
     // Ofertas del catálogo (SISTEMA-107): sólo si se ven los precios.
     const ofertas = verPrecios ? await this.ofertas(this.prisma, catalogo) : [];
     const contexto = this.contextoOfertas(catalogo, listas);
-    const base: Prisma.ProductWhereInput = {
-      ...this.filtroBase(catalogo),
-      prices: { some: { priceListId: { in: idsListas } } },
+    // La búsqueda mira nombre, droga, laboratorio, presentación y código de
+    // barras, sin importar tildes ni el orden (SISTEMA-133, de DRO-34).
+    const base: FiltroDelListado = {
+      q: filtro.q,
+      listas: idsListas,
       // Los del carrito se piden aunque no tengan stock, para avisarlo.
-      ...(filtro.ids
-        ? { id: { in: filtro.ids } }
-        : catalogo.showOutOfStock && !filtro.soloConStock
-          ? {}
-          : { id: { in: [...stock] } }),
-      ...(filtro.categoria?.length
-        ? { categoryId: { in: filtro.categoria } }
-        : {}),
-      ...(filtro.laboratorio?.length
-        ? { laboratoryId: { in: filtro.laboratorio } }
-        : {}),
-      ...(filtro.soloFavoritos && sesion
-        ? {
-            catalogFavorites: {
-              some: { portalUserId: sesion.portalUserId },
-            },
-          }
-        : {}),
-      // En AND: "id" ya lo usan el stock y el carrito.
-      ...(encontrados
-        ? { AND: [{ id: { in: encontrados.map((p) => p.id) } }] }
-        : {}),
+      conStock:
+        !filtro.ids &&
+        (!catalogo.showOutOfStock || Boolean(filtro.soloConStock)),
+      categorias: filtro.categoria,
+      laboratorios: filtro.laboratorio,
+      favoritosDe:
+        filtro.soloFavoritos && sesion ? sesion.portalUserId : undefined,
+      grupos: [
+        ...(filtro.ids ? [filtro.ids] : []),
+        // Un banner con varios productos (SISTEMA-125).
+        ...(filtro.productos?.length ? [filtro.productos] : []),
+      ],
     };
     // Apartado Ofertas: sólo los productos que tienen alguna vigente. Con
     // una oferta elegida (banner o columna de la izquierda), sólo los suyos.
@@ -793,59 +763,50 @@ export class CatalogoPublicoService {
     const deLaOferta = elegidas.length
       ? ofertas.filter((o) => elegidas.includes(o.id))
       : ofertas;
-    // Un banner con varios productos (SISTEMA-125).
-    const conProductos: Prisma.ProductWhereInput = filtro.productos?.length
-      ? { AND: [base, { id: { in: filtro.productos } }] }
-      : base;
-    const where: Prisma.ProductWhereInput =
-      filtro.soloOfertas || elegidas.length
-        ? {
-            AND: [
-              conProductos,
-              {
-                id: {
-                  in: await this.conOferta(conProductos, deLaOferta, contexto),
-                },
-              },
-            ],
-          }
-        : conProductos;
+    if (filtro.soloOfertas || elegidas.length)
+      base.grupos!.push(
+        await this.conOferta(catalogo, base, deLaOferta, contexto),
+      );
     const pagina = Math.max(1, filtro.pagina ?? 1);
-    const [total, productos] = await this.prisma.$transaction([
-      this.prisma.product.count({ where }),
-      this.prisma.product.findMany({
-        where,
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-        skip: filtro.ids ? 0 : (pagina - 1) * PRODUCTOS_POR_PAGINA,
-        take: filtro.ids ? 100 : PRODUCTOS_POR_PAGINA,
-        select: {
-          id: true,
-          name: true,
-          brand: true,
-          presentation: true,
-          categoryId: true,
-          laboratoryId: true,
-          isMedication: true,
-          prescriptionRequired: true,
-          laboratory: { select: { name: true } },
-          image: { select: { updatedAt: true } },
-          // Ficha del producto en el catálogo (SISTEMA-127).
-          concentration: true,
-          pharmaceuticalForm: true,
-          activeIngredient: true,
-          category: { select: { name: true } },
-          barcodes: {
-            where: { primary: true },
-            select: { code: true },
-            take: 1,
+    const { ids, total } = await paginaDelListado(this.prisma, catalogo, base, {
+      desde: filtro.ids ? 0 : (pagina - 1) * PRODUCTOS_POR_PAGINA,
+      cantidad: filtro.ids ? 100 : PRODUCTOS_POR_PAGINA,
+    });
+    const stock = await this.conStock(catalogo, ids);
+    const encontrados = new Map(
+      (
+        await this.prisma.product.findMany({
+          where: { id: { in: ids }, organizationId: catalogo.organizationId },
+          select: {
+            id: true,
+            name: true,
+            brand: true,
+            presentation: true,
+            categoryId: true,
+            laboratoryId: true,
+            isMedication: true,
+            prescriptionRequired: true,
+            laboratory: { select: { name: true } },
+            image: { select: { updatedAt: true } },
+            // Ficha del producto en el catálogo (SISTEMA-127).
+            concentration: true,
+            pharmaceuticalForm: true,
+            activeIngredient: true,
+            category: { select: { name: true } },
+            barcodes: {
+              where: { primary: true },
+              select: { code: true },
+              take: 1,
+            },
+            prices: {
+              where: { priceListId: { in: idsListas } },
+              select: { priceListId: true, amountMinor: true },
+            },
           },
-          prices: {
-            where: { priceListId: { in: idsListas } },
-            select: { priceListId: true, amountMinor: true },
-          },
-        },
-      }),
-    ]);
+        })
+      ).map((p) => [p.id, p]),
+    );
+    const productos = ids.flatMap((id) => encontrados.get(id) ?? []);
     // Sin pedir sin stock (SISTEMA-127): cuántas unidades hay de cada uno,
     // para no dejar sumar más al carrito. Con pedir sin stock, null. El
     // semáforo (SISTEMA-133) también las necesita, pero sólo manda el nivel.
@@ -989,26 +950,17 @@ export class CatalogoPublicoService {
     const catalogo = await this.catalogo(slug);
     const sesion = await this.sesion(catalogo, cookie);
     this.exigirAcceso(catalogo, sesion);
-    const stock = catalogo.showOutOfStock
-      ? null
-      : await this.conStock(catalogo);
-    const grupos = await this.prisma.product.groupBy({
-      by: ["categoryId"],
-      where: {
-        ...this.filtroBase(catalogo),
-        categoryId: { not: null },
-        ...(stock ? { id: { in: [...stock] } } : {}),
-      },
-    });
-    const ids = grupos
-      .map(({ categoryId }) => categoryId)
-      .filter((id): id is string => Boolean(id));
+    const ids = await categoriasDelListado(
+      this.prisma,
+      catalogo,
+      !catalogo.showOutOfStock,
+    );
     // Todas las de la farmacia, para armar la ruta "Padre › Hijo".
     const todas = await this.prisma.category.findMany({
       where: { organizationId: catalogo.organizationId },
       select: { id: true, name: true, parentId: true, active: true },
     });
-    return categoriasConRuta(todas, new Set(ids));
+    return categoriasConRuta(todas, ids);
   }
 
   async imagen(slug: string, cookie: unknown, productId: string) {

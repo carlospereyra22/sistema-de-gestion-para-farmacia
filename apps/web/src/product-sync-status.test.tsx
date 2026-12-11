@@ -18,7 +18,7 @@ describe("product reference status", () => {
     expect(html).toContain("Actualiza el precio general de venta por caja");
     expect(html).not.toContain("no el precio de venta");
     expect(html).toContain("09:00:00");
-    expect(html).toContain("no indica necesariamente una ejecución programada");
+    expect(html).toContain("aunque se haya revisado");
     expect(html).not.toMatch(/<p[\s>]/);
   });
   it("does not label an unsaved link as active", () => {
@@ -27,7 +27,7 @@ describe("product reference status", () => {
     );
     expect(html).toContain("Sin guardar");
     expect(html).not.toContain("automática habilitada");
-    expect(html).not.toContain("Última revisión");
+    expect(html).not.toContain("Último cambio o vinculación");
   });
   it("distinguishes inactive and unlinked products", () => {
     expect(

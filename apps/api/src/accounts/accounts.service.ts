@@ -1548,6 +1548,17 @@ export class AccountsService {
     const names = new Map(
       products.map((product) => [product.id, product.name]),
     );
+    // La corrida de precios revisa todos los vinculados y guarda la fecha una
+    // sola vez; cada producto sólo guarda la de su último cambio (SISTEMA-138).
+    const corrida = await tx.priceRefreshRun.findFirst({
+      where: { organizationId: null, status: "SUCCEEDED" },
+      orderBy: { startedAt: "desc" },
+      select: { finishedAt: true },
+    });
+    const revisado = (propio: Date | null | undefined) =>
+      propio && corrida?.finishedAt && corrida.finishedAt > propio
+        ? corrida.finishedAt
+        : (propio ?? null);
     const items: {
       saleItemId: string;
       saleId: string;
@@ -1667,7 +1678,7 @@ export class AccountsService {
           createdAt: sale.completedAt,
           previousPriceMinor: previous.toString(),
           referencePriceMinor: reference?.toString() ?? null,
-          referenceCheckedAt: product?.externalReferenceCheckedAt ?? null,
+          referenceCheckedAt: revisado(product?.externalReferenceCheckedAt),
           increaseMinor: increase.toString(),
         });
       }

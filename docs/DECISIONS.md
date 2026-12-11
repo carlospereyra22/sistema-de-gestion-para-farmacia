@@ -2,6 +2,11 @@
 
 ## DECIDED
 
+- 11/12/2026 (SISTEMA-138): el PVP vive en una sola base y la corrida de las 09:00 y 17:00
+  lo aplica a todas las farmacias desde PostgreSQL, una vez por remedio y sólo a lo que
+  cambió. Cada farmacia sigue guardando su precio de venta (caja, fraccionado, recargo o
+  manual): calcularlo en cada lectura obligaba a tocar ventas, catálogo y preventa. Ver
+  `PRODUCTS.md`.
 - 15/11/2026 (SISTEMA-107): el catálogo online (con sus ofertas) es un módulo aparte
   que el superadmin habilita por farmacia desde el panel de plataforma; no viene por
   defecto (pedido del usuario). Apagarlo oculta y bloquea, no borra.

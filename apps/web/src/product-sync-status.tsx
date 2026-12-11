@@ -98,7 +98,7 @@ export function ProductSyncStatus({
                 : "Producto inactivo: actualización pausada."}
             </span>
             <span className="mt-1 block">
-              Última revisión registrada:{" "}
+              Último cambio o vinculación:{" "}
               {checked && Number.isFinite(Date.parse(checked))
                 ? new Date(checked).toLocaleString("es-AR", {
                     hourCycle: "h23",
@@ -108,8 +108,8 @@ export function ProductSyncStatus({
               .
             </span>
             <span className="mt-1 block">
-              Incluye vinculaciones y revisiones manuales; no indica
-              necesariamente una ejecución programada.
+              Si el precio de referencia no cambia, la fecha sigue siendo la
+              misma aunque se haya revisado.
             </span>
             <span className="mt-2 block border-t border-slate-100 pt-2">
               Actualiza el precio general de venta por caja según la

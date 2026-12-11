@@ -10,7 +10,6 @@ import { Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AlfaBetaService } from "./alfabeta.service";
-import { expectedSalePrice } from "./fractional-price";
 import { MedicineCatalogService } from "./medicine-catalog.service";
 import {
   isPartialSnapshot,
@@ -27,36 +26,53 @@ import {
   type MedicineReference,
   MedicineReferenceService,
 } from "./medicine-reference.service";
+import {
+  aplicarTanda,
+  marcarRevisados,
+  productosPorCambiar,
+  tandasPorFarmacia,
+  vinculosEnUso,
+  type PrecioDeVinculo,
+  type ProductoPorCambiar,
+  type Vinculo,
+} from "./propagar-precios";
 
 const SCHEDULED_UTC_HOURS = [12, 20] as const;
 // Una corrida global que quedó RUNNING más de esto (proceso caído) se cierra.
 const STALE_RUN_MS = 2 * 60 * 60 * 1000;
 // Búsquedas por nombre simultáneas en fuentes que no se descargan completas.
 const LOOKUP_CONCURRENCY = 2;
-const CHECKED_AT_CHUNK = 500;
+// Corrida programada que falló o no pudo leer el padrón: se repite (SISTEMA-138).
+const REINTENTO_MS = 15 * 60 * 1000;
+const REINTENTOS = 2;
+// Al arrancar, cuánto se espera para recuperar la corrida que se perdió.
+const ESPERA_RECUPERACION_MS = 60 * 1000;
+// Cada cuántos remedios se deja atender otros pedidos del mismo proceso.
+const REMEDIOS_POR_PAUSA = 100;
 export const PRICE_REFRESH_PAUSED_KEY = "priceRefresh.paused";
 
 type ReferenceSource = "official" | "preciosderemedios" | "alfabeta";
 export type PriceRefreshTrigger = "SCHEDULED" | "COMMAND" | "ORGANIZATION";
 
-type LinkedProduct = {
-  id: string;
-  organizationId: string;
-  externalReferenceSource: string | null;
-  externalReferenceName: string | null;
-  externalReferencePresentation: string | null;
-  externalReferenceBarcode: string | null;
-  externalReferencePriceMinor: bigint | null;
-  saleUnit: string;
-  priceDivisor: number | null;
-  priceMarkupBps: number;
-  /** Precio editado a mano (SISTEMA-103): se actualiza sólo la referencia. */
-  priceManual: boolean;
-  prices: { amountMinor: bigint }[];
-};
-
 function normalized(value: string): string {
   return snapshotKey(value);
+}
+
+/** Último horario de actualización que ya pasó (09:00 o 17:00 de Argentina). */
+export function lastArgentinaPriceRefresh(now = new Date()): Date {
+  const next = nextArgentinaPriceRefresh(now).getTime();
+  const horarios = SCHEDULED_UTC_HOURS.flatMap((hour) =>
+    [0, 1].map((dias) => {
+      const dia = new Date(now.getTime() - dias * 24 * 3600000);
+      return Date.UTC(
+        dia.getUTCFullYear(),
+        dia.getUTCMonth(),
+        dia.getUTCDate(),
+        hour,
+      );
+    }),
+  ).filter((horario) => horario < next && horario <= now.getTime());
+  return new Date(Math.max(...horarios));
 }
 
 export function nextArgentinaPriceRefresh(now = new Date()): Date {
@@ -73,15 +89,16 @@ export function nextArgentinaPriceRefresh(now = new Date()): Date {
   return new Date(utcDay + 24 * 3600000 + SCHEDULED_UTC_HOURS[0] * 3600000);
 }
 
-export { expectedSalePrice };
-
 @Injectable()
 export class CatalogPriceRefreshService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(CatalogPriceRefreshService.name);
   private timer?: NodeJS.Timeout;
+  private timerExtra?: NodeJS.Timeout;
   private running = false;
+  /** La última corrida global no pudo leer el padrón: conviene repetirla. */
+  private padronFallo = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -95,28 +112,96 @@ export class CatalogPriceRefreshService
     // El comando de servidor arranca la app sin el temporizador.
     if (process.env.PRICE_REFRESH_SCHEDULER === "off") return;
     this.scheduleNextRun();
+    this.programarRecuperacion(ESPERA_RECUPERACION_MS);
   }
 
   onModuleDestroy() {
     if (this.timer) clearTimeout(this.timer);
+    if (this.timerExtra) clearTimeout(this.timerExtra);
   }
 
   private scheduleNextRun() {
     const next = nextArgentinaPriceRefresh();
     const delay = Math.max(next.getTime() - Date.now(), 1000);
     this.timer = setTimeout(() => {
-      void this.refreshAll(undefined, "SCHEDULED")
-        .catch((cause: unknown) =>
-          this.logger.error(
-            "No se pudo completar la actualización programada de referencias.",
-            cause instanceof Error ? cause.stack : undefined,
-          ),
-        )
-        .finally(() => this.scheduleNextRun());
+      void this.correrProgramada().finally(() => this.scheduleNextRun());
     }, delay);
     this.logger.log(
       `Próxima actualización de referencias: ${next.toISOString()} (09:00 o 17:00 de Argentina).`,
     );
+  }
+
+  private programarRecuperacion(espera: number) {
+    if (this.timerExtra) clearTimeout(this.timerExtra);
+    this.timerExtra = setTimeout(() => {
+      void this.recuperarCorridaPerdida().catch((cause: unknown) =>
+        this.logger.error(
+          "No se pudo comprobar si faltó una actualización de precios.",
+          cause instanceof Error ? cause.stack : undefined,
+        ),
+      );
+    }, espera);
+  }
+
+  /**
+   * Si el servidor estaba apagado o se reinició a las 09:00 o 17:00, la corrida
+   * de ese horario se hace al arrancar en vez de esperar a la siguiente.
+   */
+  async recuperarCorridaPerdida() {
+    const horario = lastArgentinaPriceRefresh();
+    const corrida = await this.prisma.priceRefreshRun.findFirst({
+      where: {
+        organizationId: null,
+        startedAt: { gte: horario },
+        status: { not: "FAILED" },
+      },
+      orderBy: { startedAt: "desc" },
+      select: { status: true, startedAt: true },
+    });
+    if (!corrida) {
+      this.logger.warn(
+        `Faltó la actualización de precios de ${horario.toISOString()}: se hace ahora.`,
+      );
+      await this.correrProgramada();
+      return;
+    }
+    // Puede ser de otro proceso que sigue o de uno que se cayó: se vuelve a
+    // mirar cuando ya se la puede dar por interrumpida.
+    if (corrida.status === "RUNNING") {
+      const vence = corrida.startedAt.getTime() + STALE_RUN_MS + 60_000;
+      const espera = vence - Date.now();
+      if (espera > 0) this.programarRecuperacion(espera);
+      else await this.correrProgramada();
+    }
+  }
+
+  /** Corrida de las 09:00 y 17:00, con reintentos si falla la fuente o la base. */
+  private async correrProgramada(intento = 0): Promise<void> {
+    let fallo = false;
+    this.padronFallo = false;
+    try {
+      if ((await this.refreshAll(undefined, "SCHEDULED")).skipped) return;
+    } catch (cause) {
+      fallo = true;
+      this.logger.error(
+        "No se pudo completar la actualización programada de referencias.",
+        cause instanceof Error ? cause.stack : undefined,
+      );
+    }
+    if (!fallo && !this.padronFallo) return;
+    if (intento < REINTENTOS) {
+      this.logger.warn(
+        `La actualización de precios se repite en ${REINTENTO_MS / 60_000} minutos (reintento ${intento + 1} de ${REINTENTOS}).`,
+      );
+      if (this.timerExtra) clearTimeout(this.timerExtra);
+      this.timerExtra = setTimeout(
+        () => void this.correrProgramada(intento + 1),
+        REINTENTO_MS,
+      );
+    } else
+      this.logger.error(
+        "La actualización de precios no se pudo completar después de los reintentos: quedan los precios anteriores hasta el próximo horario.",
+      );
   }
 
   // Global (sin organización): descarga el padrón una vez, lo guarda en la
@@ -210,6 +295,7 @@ export class CatalogPriceRefreshService
     if (!organizationId) {
       const download = await this.downloadOfficial(runId);
       // Una fuente que falla no frena a las demás: la base conserva sus precios.
+      this.padronFallo = download.status !== "SUCCEEDED";
       const catalog = await this.refreshCatalog(download.payload);
       catalogComplete = catalog.complete && download.status === "SUCCEEDED";
       if (download.status === "ABORTED")
@@ -243,51 +329,167 @@ export class CatalogPriceRefreshService
       ).map(referenceFromSnapshot),
     );
     const catalogIndex = officialIndex(await this.catalog.references());
-    const products = await this.linkedProducts(organizationId);
+    // Un mismo remedio lo tienen muchas farmacias: se busca una sola vez por
+    // vínculo distinto y la base lo aplica a todos sus productos (SISTEMA-138).
+    const vinculos = await vinculosEnUso(this.prisma, organizationId);
+    const checked = vinculos.reduce((suma, v) => suma + v.productos, 0);
+    const revisado = new Date();
     const lookups = new Map<string, Promise<MedicineReference[]>>();
-    const pending: (() => Promise<void>)[] = [];
-    const unchanged: string[] = [];
-    let updated = 0;
+    const precios: PrecioDeVinculo[] = [];
     let failed = 0;
-    const handle = async (product: LinkedProduct) => {
+    let revisados = 0;
+    const tareas = vinculos.map((vinculo) => async () => {
+      revisados += 1;
+      if (revisados % REMEDIOS_POR_PAUSA === 0)
+        await new Promise((resolve) => setImmediate(resolve));
       try {
-        const references = await this.candidates(
-          product,
-          index,
-          catalogIndex,
-          lookups,
-          runId,
-          Boolean(organizationId),
+        const precio = this.precioDe(
+          vinculo,
+          await this.candidates(
+            vinculo,
+            index,
+            catalogIndex,
+            lookups,
+            runId,
+            Boolean(organizationId),
+          ),
         );
-        const outcome = await this.applyProduct(product, references, runId);
-        if (outcome === "updated") updated += 1;
-        else if (outcome === "unchanged") unchanged.push(product.id);
+        if (precio) precios.push(precio);
+        else
+          this.logger.warn(
+            `Sin precio válido para ${vinculo.nombre} ${vinculo.presentacion} (${vinculo.productos} productos vinculados); conservan su precio.`,
+          );
       } catch (cause) {
-        failed += 1;
+        failed += vinculo.productos;
         this.logger.warn(
-          `No se pudo actualizar la referencia del producto ${product.id}: ${
+          `No se pudo actualizar la referencia de ${vinculo.nombre} ${vinculo.presentacion} (${vinculo.productos} productos): ${
             cause instanceof Error ? cause.message : "error desconocido"
           }`,
         );
       }
-    };
-    for (const product of products) pending.push(() => handle(product));
+    });
     // El padrón está en memoria; sólo las otras fuentes salen a internet, de a
     // pocas búsquedas simultáneas.
-    await runLimited(pending, LOOKUP_CONCURRENCY);
-    await this.markChecked(unchanged);
+    await runLimited(tareas, LOOKUP_CONCURRENCY);
+    const aplicado = await this.aplicar(runId, precios, organizationId);
+    failed += aplicado.failed;
+    await marcarRevisados(this.prisma, precios, revisado, organizationId).catch(
+      (cause: unknown) =>
+        this.logger.warn(
+          `No se pudo guardar la fecha de revisión: ${cause instanceof Error ? cause.message : "error desconocido"}`,
+        ),
+    );
     return {
-      checked: products.length,
-      updated,
+      checked,
+      updated: aplicado.updated,
       run: {
         status: catalogComplete && failed === 0 ? "SUCCEEDED" : "PARTIAL",
         snapshotRows,
-        checked: products.length,
-        updated,
+        checked,
+        updated: aplicado.updated,
         failed,
         message,
       },
     };
+  }
+
+  private precioDe(
+    vinculo: Vinculo,
+    references: MedicineReference[],
+  ): PrecioDeVinculo | null {
+    const reference = this.findReference(vinculo, references);
+    if (
+      !reference ||
+      reference.priceMinor === null ||
+      !Number.isSafeInteger(reference.priceMinor) ||
+      reference.priceMinor <= 0
+    )
+      return null;
+    return {
+      vinculo,
+      montoMinor: BigInt(reference.priceMinor),
+      fecha: this.externalDate(reference.updatedAt),
+      fuente: reference.source,
+      presentacion: reference.presentation,
+    };
+  }
+
+  /** Cambia sólo los productos que hace falta, de a tandas de una farmacia. */
+  private async aplicar(
+    runId: string,
+    precios: PrecioDeVinculo[],
+    organizationId?: string,
+  ) {
+    const productos = await productosPorCambiar(
+      this.prisma,
+      precios,
+      organizationId,
+    );
+    const validos = productos.filter((producto) => !producto.invalido);
+    const invalidos = productos.length - validos.length;
+    if (invalidos)
+      this.logger.warn(
+        `${invalidos} productos con un fraccionado que no permite calcular el precio; conservan su precio.`,
+      );
+    let updated = 0;
+    let failed = invalidos;
+    for (const tanda of tandasPorFarmacia(validos)) {
+      const resultado = await this.aplicarConReintento(runId, tanda, precios);
+      updated += resultado.updated;
+      failed += resultado.failed;
+    }
+    return { updated, failed };
+  }
+
+  /**
+   * Una tanda que falla se repite una vez; si vuelve a fallar se parte en dos
+   * hasta dar con el producto que la traba, para que los demás se actualicen.
+   */
+  private async aplicarConReintento(
+    runId: string,
+    tanda: ProductoPorCambiar[],
+    precios: PrecioDeVinculo[],
+    repetir = true,
+  ): Promise<{ updated: number; failed: number }> {
+    const farmacia = tanda[0]!.organizationId;
+    try {
+      const updated = await aplicarTanda(
+        this.prisma,
+        runId,
+        farmacia,
+        tanda,
+        precios,
+      );
+      return { updated, failed: 0 };
+    } catch (cause) {
+      if (repetir) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return this.aplicarConReintento(runId, tanda, precios, false);
+      }
+      // Sin base no tiene sentido seguir producto por producto: la corrida
+      // falla entera y se reintenta más tarde.
+      if (sinBaseDeDatos(cause)) throw cause;
+      if (tanda.length === 1) {
+        this.logger.warn(
+          `No se pudo actualizar el precio del producto ${tanda[0]!.id}: ${cause instanceof Error ? cause.message : "error desconocido"}`,
+        );
+        return { updated: 0, failed: 1 };
+      }
+      const mitad = Math.ceil(tanda.length / 2);
+      const partes = [tanda.slice(0, mitad), tanda.slice(mitad)];
+      const total = { updated: 0, failed: 0 };
+      for (const parte of partes) {
+        const resultado = await this.aplicarConReintento(
+          runId,
+          parte,
+          precios,
+          false,
+        );
+        total.updated += resultado.updated;
+        total.failed += resultado.failed;
+      }
+      return total;
+    }
   }
 
   // Descarga el padrón completo y reemplaza la copia local. Si la fuente falla
@@ -386,57 +588,21 @@ export class CatalogPriceRefreshService
     });
   }
 
-  private linkedProducts(organizationId?: string): Promise<LinkedProduct[]> {
-    return this.prisma.product.findMany({
-      where: {
-        active: true,
-        ...(organizationId ? { organizationId } : {}),
-        externalReferenceSource: {
-          in: ["official", "preciosderemedios", "alfabeta"],
-        },
-        externalReferenceName: { not: null },
-      },
-      select: {
-        id: true,
-        organizationId: true,
-        externalReferenceSource: true,
-        externalReferenceName: true,
-        externalReferencePresentation: true,
-        externalReferenceBarcode: true,
-        externalReferencePriceMinor: true,
-        saleUnit: true,
-        priceDivisor: true,
-        priceMarkupBps: true,
-        priceManual: true,
-        prices: {
-          where: { priceList: { is: { name: "Precio general" } } },
-          select: { amountMinor: true },
-          take: 1,
-        },
-      },
-    });
-  }
-
   private async candidates(
-    product: LinkedProduct,
+    vinculo: Vinculo,
     index: OfficialIndex,
     catalogIndex: OfficialIndex,
     lookups: Map<string, Promise<MedicineReference[]>>,
     runId: string,
     preferSnapshot: boolean,
   ): Promise<MedicineReference[]> {
-    const source = product.externalReferenceSource;
-    const name = product.externalReferenceName;
+    const { fuente: source, nombre: name } = vinculo;
     if (!name || !isReferenceSource(source)) return [];
     // La base propia manda. Lo que no está ahí sigue con su fuente de siempre.
-    const fromCatalog = officialCandidates(
-      catalogIndex,
-      name,
-      product.externalReferenceBarcode,
-    );
-    if (this.findReference(product, fromCatalog)) return fromCatalog;
+    const fromCatalog = officialCandidates(catalogIndex, name, vinculo.codigo);
+    if (this.findReference(vinculo, fromCatalog)) return fromCatalog;
     if (source === "official")
-      return officialCandidates(index, name, product.externalReferenceBarcode);
+      return officialCandidates(index, name, vinculo.codigo);
     // Un mismo medicamento se busca una sola vez en toda la corrida, aunque lo
     // tengan muchas farmacias.
     const key = `${source}|${normalized(name)}`;
@@ -471,171 +637,6 @@ export class CatalogPriceRefreshService
       replaceLookupSnapshot(tx, runId, source, name, references),
     );
     return references;
-  }
-
-  private async applyProduct(
-    product: LinkedProduct,
-    references: MedicineReference[],
-    runId: string,
-  ): Promise<"updated" | "unchanged" | "skipped"> {
-    const reference = this.findReference(product, references);
-    if (
-      !reference ||
-      reference.priceMinor === null ||
-      !Number.isSafeInteger(reference.priceMinor) ||
-      reference.priceMinor <= 0
-    ) {
-      this.logger.warn(
-        `Sin precio válido para la presentación vinculada del producto ${product.id}; se conserva su precio.`,
-      );
-      return "skipped";
-    }
-    const amount = BigInt(reference.priceMinor);
-    const sale = product.priceManual
-      ? null
-      : expectedSalePrice(amount, product);
-    // Sin cambios de referencia ni de precio de venta: no abre transacción.
-    if (
-      product.externalReferencePriceMinor === amount &&
-      (sale === null || product.prices[0]?.amountMinor === sale)
-    )
-      return "unchanged";
-    const checkedAt = new Date();
-    const changed = await this.prisma.$transaction(async (tx) => {
-      // Serialize updates and revalidate the binding after the external request.
-      await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ${product.id}::uuid FOR UPDATE`;
-      const current = await tx.product.findUnique({
-        where: { id: product.id },
-      });
-      if (
-        !current ||
-        !current.active ||
-        current.organizationId !== product.organizationId ||
-        current.externalReferenceSource !== product.externalReferenceSource ||
-        current.externalReferenceName !== product.externalReferenceName ||
-        current.externalReferencePresentation !==
-          product.externalReferencePresentation ||
-        current.externalReferenceBarcode !== product.externalReferenceBarcode
-      )
-        return false;
-      const referenceChanged = current.externalReferencePriceMinor !== amount;
-      await tx.product.update({
-        where: { id: product.id },
-        data: {
-          externalReferencePriceMinor: amount,
-          externalReferenceUpdatedAt: this.externalDate(reference.updatedAt),
-          externalReferenceCheckedAt: checkedAt,
-        },
-      });
-      let salePriceChanged = false;
-      let priceListId: string | null = null;
-      let previousSale: bigint | null = null;
-      // Precio manual (SISTEMA-103): la referencia se actualiza, el precio no.
-      const saleAmount = current.priceManual
-        ? null
-        : expectedSalePrice(amount, current);
-      // Only an explicitly configured divisor permits automatic fractional pricing.
-      if (saleAmount !== null) {
-        const priceList = await tx.priceList.upsert({
-          where: {
-            organizationId_name: {
-              organizationId: product.organizationId,
-              name: "Precio general",
-            },
-          },
-          update: {},
-          create: {
-            organizationId: product.organizationId,
-            name: "Precio general",
-          },
-        });
-        priceListId = priceList.id;
-        const key = {
-          productId_priceListId: {
-            productId: product.id,
-            priceListId: priceList.id,
-          },
-        };
-        const previous = await tx.productPrice.findUnique({ where: key });
-        previousSale = previous?.amountMinor ?? null;
-        salePriceChanged = previous?.amountMinor !== saleAmount;
-        if (salePriceChanged) {
-          await tx.productPrice.upsert({
-            where: key,
-            update: { amountMinor: saleAmount },
-            create: {
-              productId: product.id,
-              priceListId: priceList.id,
-              amountMinor: saleAmount,
-            },
-          });
-          await this.audit.recordInTransaction(tx, {
-            organizationId: product.organizationId,
-            entityType: "PRODUCT",
-            entityId: product.id,
-            action: "PRODUCT_PRICE_SYNCED",
-            before: {
-              amountMinor: previous?.amountMinor.toString() ?? null,
-            },
-            after: {
-              amountMinor: saleAmount.toString(),
-              divisor: current.priceDivisor ?? null,
-              markupBps: current.priceMarkupBps ?? 0,
-              referencePriceMinor: amount.toString(),
-              priceListId: priceList.id,
-              source: reference.source,
-              presentation: reference.presentation,
-              runId,
-            },
-          });
-        }
-      }
-      if (referenceChanged) {
-        await this.audit.recordInTransaction(tx, {
-          organizationId: product.organizationId,
-          entityType: "PRODUCT",
-          entityId: product.id,
-          action: "EXTERNAL_REFERENCE_PRICE_UPDATED",
-          before: {
-            externalReferencePriceMinor:
-              current.externalReferencePriceMinor?.toString() ?? null,
-          },
-          after: {
-            externalReferencePriceMinor: reference.priceMinor,
-            source: reference.source,
-            checkedAt: checkedAt.toISOString(),
-            runId,
-          },
-        });
-      }
-      if (referenceChanged || salePriceChanged)
-        await tx.priceRefreshChange.create({
-          data: {
-            runId,
-            organizationId: product.organizationId,
-            productId: product.id,
-            priceListId: salePriceChanged ? priceListId : null,
-            beforeAmountMinor: salePriceChanged ? previousSale : null,
-            afterAmountMinor: salePriceChanged ? saleAmount : null,
-            beforeReferenceMinor: current.externalReferencePriceMinor,
-            afterReferenceMinor: amount,
-          },
-        });
-      return referenceChanged || salePriceChanged;
-    });
-    return changed ? "updated" : "skipped";
-  }
-
-  // Los productos sin cambios sólo registran la fecha de la revisión.
-  private async markChecked(productIds: string[]) {
-    const checkedAt = new Date();
-    for (let start = 0; start < productIds.length; start += CHECKED_AT_CHUNK)
-      await this.prisma.product.updateMany({
-        where: {
-          id: { in: productIds.slice(start, start + CHECKED_AT_CHUNK) },
-        },
-        data: { externalReferenceCheckedAt: checkedAt },
-      });
   }
 
   // Deshace los precios que cambió una corrida, salvo los que se modificaron
@@ -722,31 +723,19 @@ export class CatalogPriceRefreshService
     });
   }
 
-  private findReference(
-    product: {
-      externalReferenceName: string | null;
-      externalReferencePresentation: string | null;
-      externalReferenceBarcode: string | null;
-    },
-    references: MedicineReference[],
-  ) {
-    const sameBarcode = product.externalReferenceBarcode
+  private findReference(vinculo: Vinculo, references: MedicineReference[]) {
+    const sameBarcode = vinculo.codigo
       ? references.filter((reference) =>
-          sameGtin(reference.barcode, product.externalReferenceBarcode),
+          sameGtin(reference.barcode, vinculo.codigo),
         )
       : [];
     if (sameBarcode.length === 1) return sameBarcode[0];
-    if (
-      sameBarcode.length > 1 ||
-      !product.externalReferencePresentation?.trim()
-    )
+    if (sameBarcode.length > 1 || !vinculo.presentacion.trim())
       return undefined;
     const sameNameAndPresentation = references.filter(
       (reference) =>
-        normalized(reference.name) ===
-          normalized(product.externalReferenceName ?? "") &&
-        normalized(reference.presentation) ===
-          normalized(product.externalReferencePresentation ?? ""),
+        normalized(reference.name) === normalized(vinculo.nombre) &&
+        normalized(reference.presentation) === normalized(vinculo.presentacion),
     );
     return sameNameAndPresentation.length === 1
       ? sameNameAndPresentation[0]
@@ -792,6 +781,17 @@ export class CatalogPriceRefreshService
     const date = new Date(value);
     return Number.isNaN(date.valueOf()) ? null : date;
   }
+}
+
+// Prisma: servidor inalcanzable, sin conexiones libres o conexión cortada.
+function sinBaseDeDatos(cause: unknown) {
+  return (
+    cause instanceof Prisma.PrismaClientInitializationError ||
+    (cause instanceof Prisma.PrismaClientKnownRequestError &&
+      ["P1001", "P1002", "P1008", "P1017", "P2024", "P2028"].includes(
+        cause.code,
+      ))
+  );
 }
 
 function isReferenceSource(value: string | null): value is ReferenceSource {
