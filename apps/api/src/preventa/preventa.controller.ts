@@ -265,6 +265,20 @@ export class PreventaController {
     );
   }
 
+  /** Deuda vencida del cliente al elegirlo en Nuevo pedido (SISTEMA-137). */
+  @Get("clientes/:customerId/deuda-vencida")
+  deudaVencida(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Param("customerId", ParseUUIDPipe) customerId: string,
+  ) {
+    return this.pedidos.deudaVencida(
+      request.auth!.sub,
+      organizationId,
+      customerId,
+    );
+  }
+
   @Get("clientes")
   clientes(
     @Req() request: AuthenticatedRequest,

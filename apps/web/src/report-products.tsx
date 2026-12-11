@@ -28,6 +28,12 @@ import {
 } from "./lib/report-charts-tabs";
 import { formatMoneyMinor } from "./lib/report-format";
 import type { ReportView } from "./lib/report-view";
+import { etiquetaDeComparacion } from "./lib/report-view";
+import {
+  PanelLaboratoriosConProductos,
+  PanelRankingDeProductos,
+} from "./report-detalle";
+import { PanelJuntos } from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
 import {
   ReportInsightList,
@@ -149,6 +155,30 @@ export function ReportProductsContent({
       title: "Concentran el 80 % de la venta",
       value: `${tables.pareto.products.toLocaleString("es-AR")} de ${tables.pareto.ofProducts.toLocaleString("es-AR")} productos`,
       detail: `El ${formatPercent(tables.pareto.sharePct)} del surtido vendido: que nunca falten`,
+      detalle: {
+        subtitulo:
+          "Los productos que suman el 80 % de la venta, de mayor a menor.",
+        contenido: (
+          <ReportTable
+            rows={charts.pareto.filter((row) => row.abc === "A")}
+            rowKey={(row) => row.name}
+            empty="Sin ventas en el período"
+            columns={[
+              { label: "Producto", render: (row) => row.name },
+              {
+                label: "Venta",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.valueMinor),
+              },
+              {
+                label: "Acumulado",
+                numeric: true,
+                render: (row) => formatPercent(row.cumulativePct),
+              },
+            ]}
+          />
+        ),
+      },
     });
   if (charts.top[0])
     insights.push({
@@ -156,6 +186,36 @@ export function ReportProductsContent({
       title: "El más vendido",
       value: charts.top[0].name,
       detail: `${charts.top[0].units.toLocaleString("es-AR")} unidades`,
+      detalle: {
+        subtitulo: `Los ${charts.top.length} más vendidos por unidades.`,
+        contenido: (
+          <ReportTable
+            rows={charts.top}
+            rowKey={(row) => row.id}
+            empty="Sin ventas en el período"
+            minWidth={640}
+            columns={[
+              { label: "Producto", render: (row) => row.name },
+              { label: "Categoría", render: (row) => row.category ?? "—" },
+              {
+                label: "Unidades",
+                numeric: true,
+                render: (row) => row.units.toLocaleString("es-AR"),
+              },
+              {
+                label: "Ventas",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.netSalesMinor),
+              },
+              {
+                label: "Stock",
+                numeric: true,
+                render: (row) => row.stock.toLocaleString("es-AR"),
+              },
+            ]}
+          />
+        ),
+      },
     });
   insights.push({
     icon: <Hourglass size={16} aria-hidden />,
@@ -165,16 +225,97 @@ export function ReportProductsContent({
       ? `${formatMoneyMinor(staleValue.toString())} inmovilizados a costo`
       : "Stock que no se mueve",
     tone: tables.stale.length ? "bad" : "good",
+    ...(tables.stale.length
+      ? {
+          detalle: {
+            subtitulo: `Productos activos con stock y sin ventas en ${tables.staleDays} días.`,
+            contenido: (
+              <ReportTable
+                rows={tables.stale}
+                rowKey={(row) => row.id}
+                empty="Ninguno"
+                minWidth={680}
+                columns={[
+                  { label: "Producto", render: (row) => row.name },
+                  {
+                    label: "Categoría",
+                    render: (row) => row.category ?? "—",
+                  },
+                  {
+                    label: "Stock",
+                    numeric: true,
+                    render: (row) => row.stock.toLocaleString("es-AR"),
+                  },
+                  {
+                    label: "A costo",
+                    numeric: true,
+                    render: (row) =>
+                      row.stockValueMinor === null
+                        ? "—"
+                        : formatMoneyMinor(row.stockValueMinor),
+                  },
+                  {
+                    label: "Última venta",
+                    numeric: true,
+                    render: (row) =>
+                      row.lastSaleAt
+                        ? new Date(row.lastSaleAt).toLocaleDateString("es-AR")
+                        : "Nunca",
+                  },
+                ]}
+              />
+            ),
+          },
+        }
+      : {}),
   });
-  const lowRotation = charts.rotation.filter(
-    (row) => row.rotation !== null && row.rotation < 0.5,
-  ).length;
+  const lentos = charts.rotation
+    .filter((row) => row.rotation !== null && row.rotation < 0.5)
+    .sort((left, right) => (left.rotation ?? 0) - (right.rotation ?? 0));
+  const lowRotation = lentos.length;
   insights.push({
     icon: <Archive size={16} aria-hidden />,
     title: "Venden menos de la mitad de su stock",
     value: `${lowRotation.toLocaleString("es-AR")} productos`,
     detail: "Rotación menor a 0,5 en el período",
     tone: lowRotation ? "bad" : "neutral",
+    ...(lowRotation
+      ? {
+          detalle: {
+            subtitulo:
+              "Unidades vendidas en el período contra su stock actual, de la más lenta a la menos lenta.",
+            contenido: (
+              <ReportTable
+                rows={lentos}
+                rowKey={(row) => row.id}
+                empty="Ninguno"
+                minWidth={600}
+                columns={[
+                  { label: "Producto", render: (row) => row.name },
+                  {
+                    label: "Vendidas",
+                    numeric: true,
+                    render: (row) => row.units.toLocaleString("es-AR"),
+                  },
+                  {
+                    label: "Stock",
+                    numeric: true,
+                    render: (row) => row.stock.toLocaleString("es-AR"),
+                  },
+                  {
+                    label: "Rotación",
+                    numeric: true,
+                    render: (row) =>
+                      row.rotation?.toLocaleString("es-AR", {
+                        maximumFractionDigits: 2,
+                      }) ?? "—",
+                  },
+                ]}
+              />
+            ),
+          },
+        }
+      : {}),
   });
 
   return (
@@ -425,6 +566,24 @@ export function ReportProductsContent({
           ]}
         />
       </ReportPanel>
+
+      {charts.laboratories?.length ? (
+        <PanelLaboratoriosConProductos
+          rows={charts.laboratories}
+          comparisonLabel={etiquetaDeComparacion(data.meta.comparison)}
+          animar={animar}
+        />
+      ) : null}
+      {tables.ranking?.length ? (
+        <PanelRankingDeProductos
+          rows={tables.ranking}
+          comparisonLabel={etiquetaDeComparacion(data.meta.comparison)}
+          animar={animar}
+        />
+      ) : null}
+      {tables.together ? (
+        <PanelJuntos rows={tables.together} animar={animar} />
+      ) : null}
     </div>
   );
 }

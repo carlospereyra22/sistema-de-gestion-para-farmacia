@@ -14,7 +14,7 @@ import type {
   ReportKpi,
   ReportLoyaltySegment,
 } from "@gestion/contracts";
-import { rankingOption } from "./lib/report-charts";
+import { bucketLabel, rankingOption } from "./lib/report-charts";
 import { reportStatus } from "./lib/report-chart-theme";
 import {
   formatPercent,
@@ -24,6 +24,11 @@ import {
 } from "./lib/report-charts-tabs";
 import { formatMoneyMinor } from "./lib/report-format";
 import { comparisonOptions, type ReportView } from "./lib/report-view";
+import {
+  PanelCambiosDeClientes,
+  PanelPerfilesDeClientes,
+} from "./report-detalle";
+import { PanelPuntos } from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
 import {
   ReportInsightList,
@@ -180,6 +185,39 @@ export function ReportCustomersContent({
       title: "Clientes nuevos",
       value: loyalty.newCustomers.toLocaleString("es-AR"),
       detail: `${loyalty.returningCustomers.toLocaleString("es-AR")} ya habían comprado antes`,
+      ...(loyalty.newVsReturning.length
+        ? {
+            detalle: {
+              subtitulo:
+                "Clientes distintos de cada tramo: los que compraron por primera vez y los que volvieron.",
+              contenido: (
+                <ReportTable
+                  rows={loyalty.newVsReturning}
+                  rowKey={(row) => row.bucket}
+                  empty="Sin ventas con cliente"
+                  columns={[
+                    {
+                      label: "Período",
+                      render: (row) =>
+                        bucketLabel(row.bucket, charts.trendUnit),
+                    },
+                    {
+                      label: "Nuevos",
+                      numeric: true,
+                      render: (row) => row.newCount.toLocaleString("es-AR"),
+                    },
+                    {
+                      label: "Volvieron",
+                      numeric: true,
+                      render: (row) =>
+                        row.returningCount.toLocaleString("es-AR"),
+                    },
+                  ]}
+                />
+              ),
+            },
+          }
+        : {}),
     },
     {
       icon: <UserRoundSearch size={16} aria-hidden />,
@@ -189,6 +227,53 @@ export function ReportCustomersContent({
         ? "En riesgo o perdidos: abajo, la lista"
         : "Todos vuelven a su ritmo",
       tone: atRisk ? "bad" : "good",
+      ...(loyalty.toRecover.length
+        ? {
+            detalle: {
+              subtitulo:
+                "Clientes que pasaron su frecuencia habitual sin volver a comprar.",
+              contenido: (
+                <ReportTable
+                  rows={loyalty.toRecover}
+                  rowKey={(row) => row.id}
+                  empty="Ninguno"
+                  minWidth={720}
+                  columns={[
+                    { label: "Cliente", render: (row) => row.name },
+                    {
+                      label: "Última compra",
+                      numeric: true,
+                      render: (row) =>
+                        new Date(row.lastPurchaseAt).toLocaleDateString(
+                          "es-AR",
+                        ),
+                    },
+                    {
+                      label: "Hace",
+                      numeric: true,
+                      render: (row) =>
+                        `${row.daysSince.toLocaleString("es-AR")} días`,
+                      tone: () => "text-rose-600",
+                    },
+                    {
+                      label: "Suele comprar cada",
+                      numeric: true,
+                      render: (row) =>
+                        row.usualDays === null
+                          ? "—"
+                          : `${row.usualDays.toLocaleString("es-AR")} días`,
+                    },
+                    {
+                      label: "Compró en total",
+                      numeric: true,
+                      render: (row) => formatMoneyMinor(row.lifetimeMinor),
+                    },
+                  ]}
+                />
+              ),
+            },
+          }
+        : {}),
     },
   ];
   if (charts.topCustomers[0])
@@ -197,6 +282,34 @@ export function ReportCustomersContent({
       title: "Mejor cliente del período",
       value: charts.topCustomers[0].name,
       detail: `${formatMoneyMinor(charts.topCustomers[0].value)} en ${charts.topCustomers[0].tickets} ${charts.topCustomers[0].tickets === 1 ? "compra" : "compras"}`,
+      detalle: {
+        subtitulo: "Los clientes que más compraron en el período.",
+        contenido: (
+          <ReportTable
+            rows={charts.topCustomers}
+            rowKey={(row) => row.id ?? row.name}
+            empty="Sin ventas con cliente"
+            columns={[
+              { label: "Cliente", render: (row) => row.name },
+              {
+                label: "Compras",
+                numeric: true,
+                render: (row) => row.tickets.toLocaleString("es-AR"),
+              },
+              {
+                label: "Facturado",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.value),
+              },
+              {
+                label: "Participación",
+                numeric: true,
+                render: (row) => formatPercent(row.sharePct),
+              },
+            ]}
+          />
+        ),
+      },
     });
   if (loyalty.spendPerCustomerMinor)
     insights.push({
@@ -392,6 +505,20 @@ export function ReportCustomersContent({
               <ReportEmptyState title="Sin ventas a clientes identificados" />
             )}
           </ReportPanel>
+
+          {tables.customerProfiles?.length ? (
+            <PanelPerfilesDeClientes
+              rows={tables.customerProfiles}
+              animar={animar}
+            />
+          ) : null}
+          {comparisonLabel && tables.customerChanges?.length ? (
+            <PanelCambiosDeClientes
+              rows={tables.customerChanges}
+              comparisonLabel={comparisonLabel}
+              animar={animar}
+            />
+          ) : null}
         </>
       ) : (
         <div className={reportCardClass}>
@@ -401,6 +528,9 @@ export function ReportCustomersContent({
           />
         </div>
       )}
+      {tables.points ? (
+        <PanelPuntos data={tables.points} animar={animar} />
+      ) : null}
     </div>
   );
 }

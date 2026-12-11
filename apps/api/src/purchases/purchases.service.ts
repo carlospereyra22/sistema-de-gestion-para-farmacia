@@ -26,6 +26,26 @@ import type {
 } from "./purchase-input";
 import { stockAvailability } from "../inventory/stock-availability";
 import { abrirCajasEnTx } from "../inventory/stock-split";
+import {
+  MAXIMO_BORRADORES,
+  proveedorDelBorrador,
+  venceElBorrador,
+} from "./purchase-drafts";
+
+/** Lo que guarda un borrador de compra (SISTEMA-137). */
+export type PurchaseDraftContent = {
+  mode: "order" | "direct";
+  supplierId: string;
+  reference: string;
+  notes: string;
+  orderedAt: string;
+  lines: {
+    productId: string;
+    quantity: string;
+    cost: string;
+    packFactor?: number;
+  }[];
+};
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const serializable = <T>(value: T): T =>
@@ -906,6 +926,161 @@ export class PurchasesService {
     });
   }
   // Quien solo recibe ve las compras para controlar lo que llega, pero no sus costos.
+  /**
+   * Borradores de compra del usuario en la sucursal (SISTEMA-137), del más reciente
+   * al más viejo. Antes de listar se borran los vencidos de la sucursal y los
+   * del usuario que ya se guardaron como compra (misma clave de operación).
+   */
+  async drafts(actorId: string, organizationId: string, branchId: string) {
+    await this.assert(actorId, organizationId, branchId, "PURCHASE_MANAGE");
+    const ahora = new Date();
+    await this.prisma.purchaseDraft.deleteMany({
+      where: { organizationId, branchId, expiresAt: { lte: ahora } },
+    });
+    const propios = await this.prisma.purchaseDraft.findMany({
+      where: { organizationId, branchId, userId: actorId },
+      orderBy: { updatedAt: "desc" },
+    });
+    const guardadas = new Set(
+      (
+        await this.prisma.purchase.findMany({
+          where: {
+            organizationId,
+            branchId,
+            clientOperationId: { in: propios.map((d) => d.operationId) },
+          },
+          select: { clientOperationId: true },
+        })
+      ).map((p) => p.clientOperationId),
+    );
+    if (guardadas.size)
+      await this.prisma.purchaseDraft.deleteMany({
+        where: {
+          organizationId,
+          branchId,
+          userId: actorId,
+          operationId: { in: [...guardadas].filter((id) => id !== null) },
+        },
+      });
+    const vigentes = propios.filter((d) => !guardadas.has(d.operationId));
+    const proveedores = await this.prisma.supplier.findMany({
+      where: {
+        organizationId,
+        id: {
+          in: vigentes.flatMap((d) => (d.supplierId ? [d.supplierId] : [])),
+        },
+      },
+      select: { id: true, name: true },
+    });
+    return vigentes.map((d) => ({
+      id: d.id,
+      operationId: d.operationId,
+      supplierId: d.supplierId,
+      supplierName:
+        proveedores.find((s) => s.id === d.supplierId)?.name ?? null,
+      content: d.content,
+      createdAt: d.createdAt.toISOString(),
+      updatedAt: d.updatedAt.toISOString(),
+      expiresAt: d.expiresAt.toISOString(),
+    }));
+  }
+  /**
+   * Guarda (o actualiza) un borrador de compra (SISTEMA-137). El id lo pone la PC:
+   * guardar dos veces el mismo borrador no lo duplica. Cada guardado vuelve a
+   * contar los 7 días.
+   */
+  async saveDraft(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    id: string,
+    input: { operationId: string; content: PurchaseDraftContent },
+  ) {
+    await this.assert(actorId, organizationId, branchId, "PURCHASE_MANAGE");
+    const ahora = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`purchase-draft:${organizationId}:${branchId}:${actorId}`}, 0))::text`;
+      const previo = await tx.purchaseDraft.findUnique({ where: { id } });
+      if (
+        previo &&
+        (previo.organizationId !== organizationId ||
+          previo.branchId !== branchId ||
+          previo.userId !== actorId ||
+          previo.operationId !== input.operationId)
+      )
+        throw new NotFoundException("Borrador no disponible.");
+      if (
+        await tx.purchase.findFirst({
+          where: {
+            organizationId,
+            branchId,
+            clientOperationId: input.operationId,
+          },
+          select: { id: true },
+        })
+      )
+        throw new ConflictException(
+          "Esa compra ya se guardó: no queda como borrador.",
+        );
+      if (
+        !previo &&
+        (await tx.purchaseDraft.count({
+          where: {
+            organizationId,
+            branchId,
+            userId: actorId,
+            expiresAt: { gt: ahora },
+          },
+        })) >= MAXIMO_BORRADORES
+      )
+        throw new BadRequestException(
+          `Tenés ${MAXIMO_BORRADORES} borradores de compra guardados. Terminá o descartá alguno para guardar otro.`,
+        );
+      const datos = {
+        supplierId: proveedorDelBorrador(input.content.supplierId),
+        content: input.content as unknown as Prisma.InputJsonValue,
+        expiresAt: venceElBorrador(ahora),
+      };
+      const guardado = await tx.purchaseDraft.upsert({
+        where: { id },
+        create: {
+          id,
+          organizationId,
+          branchId,
+          userId: actorId,
+          operationId: input.operationId,
+          ...datos,
+        },
+        update: datos,
+      });
+      return {
+        id: guardado.id,
+        updatedAt: guardado.updatedAt.toISOString(),
+        expiresAt: guardado.expiresAt.toISOString(),
+      };
+    });
+  }
+  /** Descarta un borrador del usuario (SISTEMA-137). Si ya no estaba, no falla. */
+  async deleteDraft(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    id: string,
+  ) {
+    await this.assert(actorId, organizationId, branchId, "PURCHASE_MANAGE");
+    const { count } = await this.prisma.purchaseDraft.deleteMany({
+      where: { id, organizationId, branchId, userId: actorId },
+    });
+    return { deleted: count > 0 };
+  }
+  /** Para quien arma compras (PURCHASE_MANAGE): reconocer facturas, SISTEMA-137. */
+  async puedeComprar(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+  ) {
+    await this.assert(actorId, organizationId, branchId, "PURCHASE_MANAGE");
+  }
   private async viewAccess(
     actorId: string,
     organizationId: string,

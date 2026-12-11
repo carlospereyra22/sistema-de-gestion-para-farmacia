@@ -53,6 +53,7 @@ import {
 } from "./catalogo-chat-reglas";
 import { MODOS_ASISTENTE, type ModoAsistente } from "./catalogo-chat-asistente";
 import { configuracionIa } from "./catalogo-chat-ia";
+import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
 
 export type ConfiguracionCatalogo = {
   slug: string;
@@ -110,6 +111,8 @@ export type ConfiguracionCatalogo = {
   chatBotMode?: string;
   /** Minutos que se calla después de que escribe el equipo (DRO-40). */
   chatBotStaffSilenceMinutes?: number;
+  /** Días que se guardan los mensajes del chat; null = nunca (SISTEMA-137). */
+  chatRetentionDays?: number | null;
   whatsappPhone?: string | null;
 };
 
@@ -277,6 +280,7 @@ export class CatalogoOnlineService {
       chatBotEnabled: false,
       chatBotMode: "FUERA_DE_HORARIO",
       chatBotStaffSilenceMinutes: 15,
+      chatRetentionDays: null,
       chatBotAi: configuracionIa() !== null,
       chatBotHabilitado,
       whatsappPhone: null,
@@ -1093,6 +1097,7 @@ export class CatalogoOnlineService {
       chatBotEnabled: valor.chatBotEnabled,
       chatBotMode: valor.chatBotMode,
       chatBotStaffSilenceMinutes: valor.chatBotStaffSilenceMinutes,
+      chatRetentionDays: valor.chatRetentionDays,
       // Si el servidor tiene IA configurada (sólo se informa, no se elige acá).
       chatBotAi: configuracionIa() !== null,
       whatsappPhone: valor.whatsappPhone,
@@ -1210,6 +1215,15 @@ function chatNuevo(datos: ConfiguracionCatalogo) {
             1440,
             Math.max(0, Math.trunc(datos.chatBotStaffSilenceMinutes)),
           ),
+        }
+      : {}),
+    ...(datos.chatRetentionDays !== undefined
+      ? {
+          chatRetentionDays: DIAS_DE_MENSAJES.includes(
+            datos.chatRetentionDays ?? 0,
+          )
+            ? datos.chatRetentionDays
+            : null,
         }
       : {}),
     ...(datos.whatsappPhone !== undefined

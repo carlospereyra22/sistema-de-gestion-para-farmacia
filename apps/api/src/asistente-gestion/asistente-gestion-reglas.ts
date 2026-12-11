@@ -236,7 +236,19 @@ export function coincidencias<T extends Candidato>(
     return palabras.every((p) => nombre.includes(` ${p}`));
   });
   const exactos = encontrados.filter((c) => limpio(c.nombre) === buscado);
-  return exactos.length === 1 ? exactos : encontrados;
+  if (encontrados.length) return exactos.length === 1 ? exactos : encontrados;
+  // Con texto de más («deuda de juan perez», como a veces lo pasa la
+  // IA): el que tiene el nombre entero dentro de la búsqueda, el más largo
+  // (SISTEMA-137, de DRO-48).
+  const dentro = candidatos
+    .map((c) => ({ c, nombre: limpio(c.nombre) }))
+    .filter(
+      ({ nombre }) =>
+        nombre.length >= 4 && ` ${buscado} `.includes(` ${nombre} `),
+    )
+    .sort((a, b) => b.nombre.length - a.nombre.length);
+  const largo = dentro[0]?.nombre.length;
+  return dentro.filter((d) => d.nombre.length === largo).map((d) => d.c);
 }
 
 /**
@@ -334,6 +346,39 @@ export const ESTADOS_DEL_PEDIDO: Record<string, string> = {
   REJECTED: "Rechazado",
 };
 
+/**
+ * Lo que todavía no se entregó (SISTEMA-137: «¿qué pedidos están
+ * pendientes?»): de preventa, pendientes y en reparto; del catálogo, por
+ * confirmar y confirmados.
+ */
+export const SIN_ENTREGAR = [
+  "PENDING",
+  "IN_DELIVERY",
+  "RECEIVED",
+  "CONFIRMED",
+] as const;
+
+/**
+ * Los estados de pedido que nombra el mensaje, o null si no nombra ninguno.
+ * «Pendientes» o «sin entregar» son todos los que faltan entregar.
+ */
+export function estadosDelMensaje(mensaje: string): string[] | null {
+  const texto = normalizado(mensaje);
+  const reglas: [RegExp, string[]][] = [
+    [/\b(en reparto|en camino|repartiendo|saliendo)\b/, ["IN_DELIVERY"]],
+    [/\b(por confirmar|sin confirmar|nuevos?|recibidos?)\b/, ["RECEIVED"]],
+    [/\b(confirmados?)\b/, ["CONFIRMED"]],
+    [/\b(rechazados?)\b/, ["REJECTED"]],
+    [/\b(cancelados?|anulados?)\b/, ["CANCELLED", "REJECTED"]],
+    [
+      /\b(pendientes?|sin entregar|por entregar|falta(n)? entregar|abiertos?|sin terminar)\b/,
+      [...SIN_ENTREGAR],
+    ],
+    [/\b(entregados?|entregamos|entregaron)\b/, ["DELIVERED"]],
+  ];
+  return reglas.find(([regla]) => regla.test(texto))?.[1] ?? null;
+}
+
 export const ESTADOS_DE_LA_OFERTA: Record<string, string> = {
   DRAFT: "borrador",
   PUBLISHED: "publicada",
@@ -370,11 +415,70 @@ export const TEXTO_DE_AYUDA = [
   "Te puedo ayudar con:",
   "• Ventas: «armame una venta con 2 ibuprofeno 400 y un actron» (abro Ventas con el carrito cargado)",
   "• Cobros: «cobrale 50.000 en efectivo a Juan Pérez» (cuenta corriente)",
+  "• Compras: «cargá una compra a Droguería del Sur: 10 ibuprofeno 400 a 1.500, lote A12 vence 05/2027» (abro Nueva compra cargada)",
+  "• Stock: «llegaron 20 ibuprofeno 400», «sacá 3 actron 600 que se rompieron» (abro Inventario)",
   "• Pagos: «pagale 120.000 por transferencia a Droguería del Sur»",
   "• Precios: «poné el shampoo Plusbelle a 2.500» (los medicamentos con PVP los actualiza el padrón)",
   "• Ofertas: «pausá la oferta de Bagó», «qué ofertas hay activas»",
   "• Archivos (📎): una factura de proveedor (va a Compras), mercadería para el stock (va a Inventario) o la lista de precios de un proveedor (te digo qué subió o bajó)",
   "• Clientes y proveedores: «quiero crear un cliente», «agregá el proveedor Droguería del Sur, CUIT 30-70000000-1»",
   "• Consultas: saldo de un cliente, stock y precio de un producto, lotes por vencer, la caja, cuánto le debemos a un proveedor, cuánto se vendió hoy.",
+  "• Reportes: «¿cómo venimos este mes?», «¿qué producto vendo más?», «¿cuál me deja más ganancia?», «¿qué tengo con poco stock?», «¿qué vence en los próximos meses?», «¿qué cliente me debe más?», «¿a qué droguería le compramos más?», «¿qué compré más caro a un proveedor que a otro?», «¿qué vendí debajo del costo?», «¿cuánto vendí con factura?»",
   "Antes de registrar algo te muestro el resumen para que lo confirmes.",
 ].join("\n");
+
+/**
+ * Un saludo se contesta corto (SISTEMA-137, de DRO-48): la lista entera de
+ * lo que hace va sólo si la pide («ayuda», «¿qué podés hacer?»).
+ */
+export const SALUDO =
+  "¡Hola! ¿En qué te ayudo? Puedo contestarte saldos, stock, precios, la caja y reportes, y armar ventas, cobros, pagos y compras. Escribí «ayuda» para ver todo con ejemplos.";
+
+/** «Ayuda», «¿qué podés hacer?», «¿cómo funcionás?»: pide la lista entera. */
+export function pideLaAyuda(mensaje: string) {
+  return /\b(ayuda|ayudame|que (podes|puedes|sabes) hacer|que haces|como (funcionas|te uso|se usa)|para que servis|opciones|comandos)\b/.test(
+    normalizado(mensaje),
+  );
+}
+
+/**
+ * Cuando no entiende (SISTEMA-137): una pregunta corta para que lo diga de
+ * otra forma, no toda la lista de lo que hace.
+ */
+export const NO_TE_ENTENDI =
+  "No te entendí. ¿Me lo decís de otra forma? Si es sobre un cliente, un producto o una venta, nombralo. Para ver todo lo que puedo hacer, escribí «ayuda».";
+
+/**
+ * «¿Está vencida?», «¿y cuánto debe?», «¿tiene compras sin pagar?»: una
+ * pregunta corta sobre la cuenta corriente, sin nombrar al cliente, que
+ * sigue lo que se venía hablando (SISTEMA-137).
+ */
+export function esSeguimientoDeCuenta(mensaje: string) {
+  const texto = normalizado(mensaje);
+  if (!texto || texto.split(" ").length > 10) return false;
+  return /\b(vencid[oa]s?|vence|vencio|vencimientos?|debe|deuda|saldo|fiado|atrasad[oa]s?|al dia|sin pagar|pago|pagos|pagado)\b/.test(
+    texto,
+  );
+}
+
+/**
+ * El cliente del que se venía hablando: el más reciente de la charla cuyo
+ * nombre aparece entero en un turno (SISTEMA-137). Entre dos que entran en el
+ * mismo turno gana el nombre más largo («Juan Pérez Gómez» antes que «Juan
+ * Pérez»).
+ */
+export function clienteDeLaCharla(
+  charla: readonly { texto: string }[],
+  nombres: readonly string[],
+): string | null {
+  const candidatos = nombres
+    .map((nombre) => ({ nombre, clave: normalizado(nombre) }))
+    .filter((c) => c.clave.length >= 4)
+    .sort((a, b) => b.clave.length - a.clave.length);
+  for (const turno of [...charla].reverse()) {
+    const texto = ` ${normalizado(turno.texto)} `;
+    const hallado = candidatos.find((c) => texto.includes(` ${c.clave} `));
+    if (hallado) return hallado.nombre;
+  }
+  return null;
+}

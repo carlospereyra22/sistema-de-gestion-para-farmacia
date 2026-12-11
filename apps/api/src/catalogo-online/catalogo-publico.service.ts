@@ -33,6 +33,7 @@ import { nivelDeStock } from "./catalogo-stock";
 import { ajustesPreventa } from "../preventa/preventa-comun";
 import { grupoDelCliente, leTocaAlGrupo } from "../parties/grupos-clientes";
 import { AccountsService } from "../accounts/accounts.service";
+import { avisoDeDeudaVencidaAlPortal } from "../accounts/deuda-vencida";
 import {
   cuentaDelPortal,
   hoyEnArgentina,
@@ -1269,6 +1270,17 @@ export class CatalogoPublicoService {
       throw new BadRequestException(
         "No tenés cuenta corriente habilitada en la farmacia: elegí efectivo o transferencia.",
       );
+    // Con deuda vencida y sin permiso para seguir comprando así, el pedido a
+    // cuenta no se acepta (SISTEMA-137): al entregarlo, la venta se frenaría.
+    if (formaDePago === "ACCOUNT") {
+      const frena = await this.cuentas.deudaQueFrena(
+        this.prisma,
+        catalogo.organizationId,
+        sesion.customerId,
+      );
+      if (frena)
+        throw new BadRequestException(avisoDeDeudaVencidaAlPortal(frena));
+    }
     const notas = pedido.notes?.trim() || null;
     const requestHash = huellaDelPedido({
       items: renglones,

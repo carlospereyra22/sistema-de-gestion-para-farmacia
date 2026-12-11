@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { priceAdjustments, priceIncrease } from "./price-adjustment";
 import { settlementAdjustments } from "./settlement-adjustments";
 import { accountToday, accountDueStatus } from "./account-due-date";
+import { deudaVencida, type DeudaVencida } from "./deuda-vencida";
 import { saleAccountHistory } from "./sale-account-history";
 import { customerAccountActors } from "./customer-account-actors";
 import {
@@ -249,6 +250,7 @@ export class AccountsService {
       active: customer.active,
       creditLimitMinor: customer.creditLimitMinor?.toString() ?? null,
       accountTermDays: customer.accountTermDays,
+      allowCreditWithOverdueDebt: customer.allowCreditWithOverdueDebt,
       balanceMinor: (resumen.get(customer.id)?.saldo ?? 0n).toString(),
       movementCount: Number(resumen.get(customer.id)?.cantidad ?? 0n),
       lastPayment: ultimosPagos.has(customer.id)
@@ -462,6 +464,8 @@ export class AccountsService {
     enabled: boolean,
     limitMinor: number | null,
     accountTermDays?: number | null,
+    /** SISTEMA-137: sin dato, queda como estaba. */
+    allowCreditWithOverdueDebt?: boolean,
   ) {
     await this.assert(actorId, organizationId, "ACCOUNT_MANAGE");
     validarConfiguracion(limitMinor, accountTermDays);
@@ -478,6 +482,9 @@ export class AccountsService {
             creditEnabled: enabled,
             creditLimitMinor: limitMinor === null ? null : BigInt(limitMinor),
             accountTermDays,
+            ...(allowCreditWithOverdueDebt === undefined
+              ? {}
+              : { allowCreditWithOverdueDebt }),
           },
         });
         await this.audit.recordInTransaction(tx, {
@@ -490,6 +497,7 @@ export class AccountsService {
             enabled: customer.creditEnabled,
             limitMinor: customer.creditLimitMinor?.toString() ?? null,
             accountTermDays: customer.accountTermDays,
+            allowCreditWithOverdueDebt: customer.allowCreditWithOverdueDebt,
           },
           after: {
             enabled,
@@ -498,6 +506,8 @@ export class AccountsService {
               accountTermDays === undefined
                 ? customer.accountTermDays
                 : accountTermDays,
+            allowCreditWithOverdueDebt:
+              allowCreditWithOverdueDebt ?? customer.allowCreditWithOverdueDebt,
           },
         });
         return {
@@ -508,6 +518,8 @@ export class AccountsService {
             accountTermDays === undefined
               ? customer.accountTermDays
               : accountTermDays,
+          allowCreditWithOverdueDebt:
+            allowCreditWithOverdueDebt ?? customer.allowCreditWithOverdueDebt,
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -1409,6 +1421,57 @@ export class AccountsService {
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
+  /**
+   * Deuda vencida de un cliente (SISTEMA-137), sin permisos: la usan las
+   * ventas a cuenta para frenarlas si el cliente no tiene permitido seguir
+   * comprando con deuda vencida. Mira todas las sucursales: la cuenta es una
+   * sola.
+   */
+  async deudaVencidaDe(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    customerId: string,
+  ): Promise<DeudaVencida> {
+    const sucursales = await tx.branch.findMany({
+      where: { organizationId },
+      select: { id: true },
+    });
+    const detalle = await this.itemBalances(
+      tx,
+      "",
+      organizationId,
+      customerId,
+      sucursales.map((s) => s.id),
+    );
+    const ventas = await tx.sale.findMany({
+      where: {
+        organizationId,
+        id: { in: [...new Set(detalle.items.map((i) => i.saleId))] },
+      },
+      select: { id: true, accountDueDate: true },
+    });
+    return deudaVencida(detalle.items, ventas, accountToday(new Date()));
+  }
+
+  /**
+   * La deuda vencida que frena una venta a cuenta (SISTEMA-137), o null si el
+   * cliente puede comprar: tiene «Permitir seguir comprando con deuda
+   * vencida» o no debe nada vencido.
+   */
+  async deudaQueFrena(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    customerId: string,
+  ): Promise<DeudaVencida | null> {
+    const cliente = await tx.customer.findFirst({
+      where: { id: customerId, organizationId },
+      select: { allowCreditWithOverdueDebt: true },
+    });
+    if (!cliente || cliente.allowCreditWithOverdueDebt) return null;
+    const deuda = await this.deudaVencidaDe(tx, organizationId, customerId);
+    return deuda.vencidoMinor > 0n ? deuda : null;
+  }
+
   async itemBalances(
     tx: Prisma.TransactionClient,
     actorId: string,
@@ -2878,6 +2941,7 @@ export class AccountsService {
       enabled: boolean;
       creditLimitMinor: number | null;
       accountTermDays?: number | null;
+      allowCreditWithOverdueDebt?: boolean;
     },
     contexto: ContextoSinConexion,
   ) {
@@ -2932,6 +2996,12 @@ export class AccountsService {
                   ? null
                   : BigInt(cuerpo.creditLimitMinor),
               accountTermDays: cuerpo.accountTermDays,
+              ...(cuerpo.allowCreditWithOverdueDebt === undefined
+                ? {}
+                : {
+                    allowCreditWithOverdueDebt:
+                      cuerpo.allowCreditWithOverdueDebt,
+                  }),
             },
           });
           await this.audit.recordInTransaction(tx, {
@@ -2944,10 +3014,14 @@ export class AccountsService {
               enabled: customer.creditEnabled,
               limitMinor: customer.creditLimitMinor?.toString() ?? null,
               accountTermDays: customer.accountTermDays,
+              allowCreditWithOverdueDebt: customer.allowCreditWithOverdueDebt,
             },
             after: {
               enabled: cuerpo.enabled,
               limitMinor: cuerpo.creditLimitMinor,
+              allowCreditWithOverdueDebt:
+                cuerpo.allowCreditWithOverdueDebt ??
+                customer.allowCreditWithOverdueDebt,
               accountTermDays:
                 cuerpo.accountTermDays === undefined
                   ? customer.accountTermDays

@@ -44,18 +44,19 @@ final: el cliente de una venta es opcional y no se pregunta.
 
 ### Consultas
 
-| Pregunta                                                                                                                                                                                                                                                                   | Con qué                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Saldo de un cliente y compras por pagar                                                                                                                                                                                                                                    | `AccountsService.list` y `dueDates` (como Cuentas corrientes → Vencimientos)                 |
-| Puntos de un cliente (módulo Puntos)                                                                                                                                                                                                                                       | `PuntosService.cliente`                                                                      |
-| Ventas de un período (sucursal)                                                                                                                                                                                                                                            | Ventas completadas y medios de pago, como Inicio (sin restar devoluciones)                   |
-| Ventas puntuales, como el Historial: la última, las últimas o las más grandes; por número (código interno o factura), cliente, medio de pago, comprobante o anuladas. El período sólo si se nombra: «la última venta» es la última de todas; «la última de hoy», la de hoy | Ventas de la sucursal con su factura o comprobante interno, cliente, origen, total y pagos   |
-| Pedidos del catálogo y de preventa                                                                                                                                                                                                                                         | `CatalogOrder` y `PreventaPedidosService` (según módulos y permisos)                         |
-| Producto: precio de venta, stock, último costo                                                                                                                                                                                                                             | Precio general (PVP del padrón o manual), lotes de la sucursal, último costo con `COST_READ` |
-| Lotes por vencer (90 días)                                                                                                                                                                                                                                                 | `InventoryService.expiring`                                                                  |
-| Estado de la caja                                                                                                                                                                                                                                                          | `CashService.list`                                                                           |
-| Compras, deuda con proveedores, ofertas                                                                                                                                                                                                                                    | `PurchasesService`, `SupplierPayablesService`, `OffersService`                               |
-| «¿Cómo hago…?»                                                                                                                                                                                                                                                             | La guía del sistema                                                                          |
+| Pregunta                                                                                                                                                                                                                                                                   | Con qué                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Saldo de un cliente y compras por pagar                                                                                                                                                                                                                                    | `AccountsService.list` y `dueDates` (como Cuentas corrientes → Vencimientos); lo vencido de todas las sucursales en la primera línea, sin redactar (SISTEMA-137)                            |
+| Puntos de un cliente (módulo Puntos)                                                                                                                                                                                                                                       | `PuntosService.cliente`                                                                                                                                                                     |
+| Ventas de un período: hoy, ayer, semanas, meses, años, «los últimos 60 días» o fechas dichas                                                                                                                                                                               | Ventas completadas y medios de pago de la sucursal, como Inicio (sin restar devoluciones); con `REPORT_READ`, además Reportes → Resumen de todas las sucursales, con ganancia (SISTEMA-137) |
+| Ventas puntuales, como el Historial: la última, las últimas o las más grandes; por número (código interno o factura), cliente, medio de pago, comprobante o anuladas. El período sólo si se nombra: «la última venta» es la última de todas; «la última de hoy», la de hoy | Ventas de la sucursal con su factura o comprobante interno, cliente, origen, total y pagos                                                                                                  |
+| Pedidos del catálogo y de preventa; por estado («¿qué pedidos están pendientes?»)                                                                                                                                                                                          | `CatalogOrder` y `PreventaPedidosService` (según módulos y permisos)                                                                                                                        |
+| Producto: precio de venta, stock, último costo                                                                                                                                                                                                                             | Precio general (PVP del padrón o manual), lotes de la sucursal, último costo con `COST_READ`                                                                                                |
+| Lotes por vencer (90 días)                                                                                                                                                                                                                                                 | `InventoryService.expiring`                                                                                                                                                                 |
+| Estado de la caja                                                                                                                                                                                                                                                          | `CashService.list`                                                                                                                                                                          |
+| Compras, deuda con proveedores, ofertas                                                                                                                                                                                                                                    | `PurchasesService`, `SupplierPayablesService`, `OffersService`                                                                                                                              |
+| Preguntas del negocio (SISTEMA-137)                                                                                                                                                                                                                                        | Las pestañas de Reportes: ver «Preguntas del negocio» abajo                                                                                                                                 |
+| «¿Cómo hago…?»                                                                                                                                                                                                                                                             | La guía del sistema                                                                                                                                                                         |
 
 ### Operaciones
 
@@ -68,6 +69,8 @@ final: el cliente de una venta es opcional y no se pregunta.
 | Cambiar un precio                                            | Ver abajo                                                                                                                                                                                              |
 | Publicar, pausar, reanudar o finalizar una oferta; crear una | Acción de la oferta; la nueva se abre en Ofertas precargada                                                                                                                                            |
 | Crear o cambiar un cliente o un proveedor                    | Las mismas funciones de Clientes y Proveedores (`PARTY_MANAGE`)                                                                                                                                        |
+| Compra escrita en el chat (SISTEMA-137)                      | Proveedor y renglones (cantidad, costo, lote, vencimiento) por el mismo camino que una factura en archivo: abre **Compras → Nueva compra** precargada                                                  |
+| Mover stock escrito en el chat (SISTEMA-137)                 | Pide `INVENTORY_MANAGE`; pregunta si es ingreso o ajuste y si suma o resta, como un archivo de mercadería, y abre **Inventario** precargado                                                            |
 
 **Precios en farmacia** (aclaración del usuario): un medicamento vinculado al padrón
 vende al **PVP**, que se actualiza solo a las 9 y a las 17; los productos sin PVP
@@ -89,6 +92,89 @@ tienen costo y un **precio de venta manual**. Por eso:
   el chat pregunta lote y vencimiento.
 - Lista de un cliente: pregunta «Como venta» o «Como pedido de preventa» (esto último
   sólo con Preventa).
+
+## Preguntas del negocio (SISTEMA-137)
+
+Portado de DRO-48 de la droguería (pedido del usuario: «la IA de gestión super
+pulida»). El asistente contesta las preguntas del negocio («¿cómo venimos este
+mes?», «¿qué producto vendo más?», «¿cuál me deja más ganancia?», «¿qué tengo con
+poco stock?», «¿qué cliente me debe más?», «¿a qué droguería le compramos más?»)
+con **las mismas pestañas de Reportes**, no con consultas propias
+(`consultas-reportes.ts`, que usa los servicios de `reports/`):
+
+| Pestaña      | Qué contesta                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| Resumen      | «¿Cómo venimos?»: ventas netas, ganancia, ticket, más vendidos, categorías, medios de pago, sucursales, alertas |
+| Ventas       | Días, hora pico, día de la semana, más vendidos, devoluciones, descuentos, con factura o comprobante interno    |
+| Rentabilidad | Ganancia y margen, productos, categorías y laboratorios que más dejan, lo vendido debajo del costo              |
+| Productos    | Más vendidos, en alza y en caída, los que no se mueven, Pareto y ABC, laboratorios                              |
+| Inventario   | Valor del stock, poco stock y qué reponer, sin stock, próximos a vencer, sobrestock                             |
+| Compras      | A qué droguería le compramos, facturas pendientes, calendario de pagos, aumentos de costo, a quién conviene     |
+| Clientes     | Clientes que más compran y que más deben (fiado), atraso de la deuda, cobranzas, los que dejaron de comprar     |
+
+- La IA elige hasta 3 pestañas (`temas`) y el período: hoy, ayer, esta semana,
+  la pasada, este mes, el pasado, este año, el pasado, cualquier cantidad de días
+  hacia atrás («los últimos 60 días», hasta 366; los lee el sistema del mensaje)
+  o fechas dichas («en noviembre»). «¿Y en los últimos 60 días?» repite la última
+  pregunta de Reportes de la charla con el período nuevo. Sin período, los
+  últimos 30 días (como Reportes). Todas las sucursales del usuario; se compara
+  con el período anterior.
+- Si la IA no la clasifica, el sistema la reconoce por sus palabras
+  (`temasPorReglas`) y la manda igual a Reportes.
+- **Permisos:** hace falta `REPORT_READ`; Rentabilidad pide además
+  `REPORT_PROFIT_READ`, Compras `PURCHASE_READ` y Clientes `ACCOUNT_READ`, como en
+  la pantalla. Lo que el rol no ve se dice («tu usuario no tiene permiso para ver
+  esta parte»), no se calcula.
+- Los pedidos de preventa por preventista y estado están en Ventas sólo si la
+  farmacia tiene el módulo Preventa.
+- La IA redacta sólo con los números de la pestaña. Si escribe un número que no
+  está, se le pide **una vez** que lo corrija; si vuelve a inventar, va el texto
+  del sistema. Botón «Ir a Reportes».
+- Ruteo: las reglas del mensaje van primero y se suman las pestañas que elige la
+  IA. «¿Cómo cargo…?» explica la pantalla aunque nombre algo con datos; «¿cómo
+  venimos?» no es una pregunta de «cómo se hace». «¿A qué proveedor le compramos
+  más?» va a Reportes → Compras, no a la lista de compras.
+- Pedidos por estado: «pendientes» o «sin entregar» son los de preventa
+  pendientes y en reparto y los del catálogo por confirmar y confirmados, con la
+  cuenta de cada estado.
+- Estilo de la redacción: una oración completa con el período, como mucho 12
+  renglones y listas de hasta 10. No compara contra un período sin movimiento ni
+  deduce lo que no está en los datos.
+
+## Compra o stock escritos (SISTEMA-137)
+
+«Cargá una compra a Droguería del Sur: 100 amoxidal 500 a 1.500, lote A12 vence
+05/2027» o «llegaron 20 ibuprofeno 400»: la IA sólo separa los renglones
+(`crear_compra`, `mover_stock`). El sistema arma con ellos una tabla como la de un
+archivo y sigue **el mismo camino que el clip** (`compraDelArchivo`,
+`ingresoDelArchivo`): mismas búsquedas, mismas dudas y mismas pantallas. La
+respuesta trae `archivoDeTexto` («lo que escribiste.txt») para que las preguntas
+siguientes (ingreso o ajuste, sumar o restar) se contesten como con un archivo.
+No se registra nada hasta guardar en la pantalla. La cotización escrita de la
+droguería no se portó: la farmacia no tiene cotizaciones.
+
+## Seguir la charla y no entender (SISTEMA-137)
+
+- El saldo de un cliente dice siempre, en la primera línea, cuánto tiene vencido
+  (en todas las sucursales, la misma cuenta que frena la venta a cuenta) y desde
+  cuándo la compra más atrasada de la sucursal, o que no tiene nada vencido. Si
+  no tiene «Permitir seguir comprando con deuda vencida», lo avisa. Va con el
+  texto exacto del sistema, sin redactar: en la droguería, al resumirlo, la IA
+  dejaba afuera lo vencido.
+- Una pregunta corta sobre la cuenta que no nombra al cliente («¿está vencida?»,
+  «¿y cuánto debe?», «¿cuánto fiado tiene?») toma el cliente más reciente de la
+  charla, aunque la IA no ande (`esSeguimientoDeCuenta` y `clienteDeLaCharla` en
+  `asistente-gestion-reglas.ts`).
+- Cuando no entiende contesta corto y pide decirlo de otra forma
+  (`NO_TE_ENTENDI`); un saludo también (`SALUDO`). La lista entera de lo que hace
+  va sólo si se pide («ayuda», «¿qué podés hacer?», `pideLaAyuda`).
+- Si la IA pasa el cliente con texto de más, la búsqueda toma el cliente cuyo
+  nombre entero está adentro (`coincidencias`).
+- La IA a veces toma «¿cuánto debe Juan Pérez?» como un cobro o como deuda con un
+  proveedor. Se corrige antes de responder: un «cobro» sin importe ni verbo de
+  cobrar que pregunta por la cuenta va al saldo; una «deuda o pago a proveedor»
+  sin importe ni verbo de pagar, con el nombre de un cliente que no es proveedor,
+  también.
 
 ## Guía del sistema (`guia-del-sistema.ts`)
 
@@ -116,6 +202,12 @@ Groq, NVIDIA, Gemini, OpenRouter…), en `apps/api/src/ia/ia-cadena.ts`. El asis
 lee `GESTION_IA_*` y, sin ellas, los `CHAT_IA_*` del chat del catálogo. 25 segundos
 por mensaje entre entender y redactar; 20 mensajes por minuto por usuario.
 
+Desde SISTEMA-137 (de DRO-48): Z.ai (`glm-4.6v-flash`) es el primer servicio en
+el archivo de claves. Si un servicio no contesta en 2,5 s se le pide también al
+siguiente y vale la primera respuesta (`RELEVO_MS`): en la práctica contesta en
+1 s y casi nunca pasa de 4 s. Un servicio que rechaza la clave (401 o 403) se
+saltea 15 minutos en lugar de probarlo en cada mensaje.
+
 - PC (Docker): `.cache/docker-local/asistente-ia.env` (fuera de git), las mismas
   credenciales que la droguería.
 - Test y producción: hay que cargar las variables en el servidor (no se hizo en
@@ -125,6 +217,8 @@ por mensaje entre entender y redactar; 20 mensajes por minuto por usuario.
 
 ## Código
 
+- Preguntas del negocio: `apps/api/src/asistente-gestion/consultas-reportes.ts`
+  (períodos, pestañas y cada reporte pasado a texto).
 - API: `apps/api/src/asistente-gestion/` (controlador
   `organizations/:organizationId/asistente-gestion`), `apps/api/src/ia/ia-cadena.ts`.
 - Contratos: `packages/contracts/src/asistente-gestion.ts`.

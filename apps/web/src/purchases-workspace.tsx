@@ -129,6 +129,15 @@ import { proveedorSinEnviar } from "./lib/proveedores-sin-conexion";
 import { productoConPendientes } from "./lib/catalogo-sin-conexion";
 import { OperationHistory } from "./operation-history";
 import { OperationConfirmDialog } from "./operation-confirm-dialog";
+import { BorradoresCompra } from "./borradores-compra";
+import { reconocimientoDeCompras } from "./lib/reconocer-factura";
+import {
+  contenidoDelBorrador,
+  descartarBorradorCompra,
+  getBorradoresCompra,
+  guardarBorradorCompra,
+  type BorradorCompra,
+} from "./lib/borradores-compra";
 
 const field =
   "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm";
@@ -147,6 +156,8 @@ type Draft = {
   purchase?: Purchase;
   operationId: string;
   locked?: { path: string; body: Record<string, unknown> };
+  /** Borrador guardado en el servidor del que salió esta compra (SISTEMA-137). */
+  borradorId?: string;
 };
 const fresh = (): Draft => ({
   mode: "order",
@@ -230,8 +241,25 @@ export function PurchasesWorkspace({
   const storageKey = `purchase-draft-v2:${userKey}:${organizationId}:${branchId}`;
   const [cancelPurchase, setCancelPurchase] = useState<Purchase>();
   const [pendingDraftAction, setPendingDraftAction] = useState<
-    { kind: "new" } | { kind: "receive"; purchase: Purchase }
+    | { kind: "new" }
+    | { kind: "receive"; purchase: Purchase }
+    | { kind: "borrador"; borrador: BorradorCompra }
   >();
+  // Borradores guardados en el servidor (SISTEMA-137): varios, de 7 días.
+  const [borradores, setBorradores] = useState<BorradorCompra[]>([]);
+  const cargarBorradores = useRef(() => {});
+  cargarBorradores.current = () => {
+    if (!canBuy) return;
+    void getBorradoresCompra(token, organizationId, branchId)
+      .then(setBorradores)
+      .catch(() => {
+        /* Sin conexión se deja la lista que ya se ve. */
+      });
+  };
+  useEffect(() => {
+    setBorradores([]);
+    cargarBorradores.current();
+  }, [token, organizationId, branchId, canBuy]);
   const [draft, setDraft] = useState<Draft | undefined>(() => {
     try {
       const raw = sessionStorage.getItem(storageKey);
@@ -411,6 +439,17 @@ export function PurchasesWorkspace({
     };
     // Cambiar las fechas vuelve a pedir la lista con ese rango (SISTEMA-74).
   }, [token, organizationId, branchId, from, to]);
+  const proveedorElegido = draft?.supplierId ?? "";
+  const reconocimiento = useMemo(
+    () =>
+      reconocimientoDeCompras(
+        token,
+        organizationId,
+        branchId,
+        proveedorElegido,
+      ),
+    [token, organizationId, branchId, proveedorElegido],
+  );
   const patch = (value: Partial<Draft>) => {
     setDraft((d) => (d && !d.locked ? { ...d, ...value } : d));
     setReviewed(false);
@@ -554,13 +593,53 @@ export function PurchasesWorkspace({
     // Sólo cuando llega una factura nueva.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [facturaDelAsistente]);
+  const abrirCompra = (siguiente: Draft) => {
+    setDraft(siguiente);
+    setDetail(undefined);
+    setDiscard(false);
+    setError("");
+    setNotice("");
+    setOpen(true);
+  };
+  const desdeBorrador = (b: BorradorCompra): Draft => ({
+    ...fresh(),
+    mode: b.content.mode,
+    supplierId: b.content.supplierId,
+    reference: b.content.reference,
+    notes: b.content.notes,
+    orderedAt: b.content.orderedAt,
+    lines: b.content.lines,
+    operationId: b.operationId,
+    borradorId: b.id,
+  });
+  /** Sigue un borrador guardado (SISTEMA-137) sin pisar lo que esté en curso. */
+  const continuarBorrador = (b: BorradorCompra) => {
+    if (draft?.borradorId === b.id) {
+      setDetail(undefined);
+      setOpen(true);
+      return;
+    }
+    if (draft?.locked) {
+      setOpen(true);
+      return;
+    }
+    if (draft && !borradorVacio(draft)) {
+      setPendingDraftAction({ kind: "borrador", borrador: b });
+      return;
+    }
+    abrirCompra(desdeBorrador(b));
+  };
   const newPurchase = () => {
     if (draft?.step === "receive" && !draft.locked) {
       setPendingDraftAction({ kind: "new" });
       return;
     }
     setDetail(undefined);
-    setDraft((d) => d ?? fresh());
+    // Una compra en curso sin guardar (por ejemplo, después de recargar la
+    // página) se retoma; si salió de un borrador guardado, se empieza otra.
+    setDraft((d) =>
+      d && (d.locked || !d.borradorId || d.step === "receive") ? d : fresh(),
+    );
     setDiscard(false);
     setOpen(true);
     setError("");
@@ -756,6 +835,15 @@ export function PurchasesWorkspace({
       setDraft(undefined);
       sessionStorage.removeItem(storageKey);
       setOpen(false);
+      // El borrador ya es una compra: se quita de la lista. Si falla, el
+      // servidor lo quita igual al listar (misma clave de operación).
+      if (draft.borradorId) {
+        const id = draft.borradorId;
+        setBorradores((lista) => lista.filter((b) => b.id !== id));
+        void descartarBorradorCompra(token, organizationId, branchId, id)
+          .catch(() => {})
+          .finally(() => cargarBorradores.current());
+      }
       setNotice(
         guardadaSinConexion
           ? "Guardado sin conexión: se envía solo cuando vuelva internet, con la hora en que lo hiciste."
@@ -846,6 +934,57 @@ export function PurchasesWorkspace({
       pending.current = false;
       setBusy(false);
     }
+  };
+  /**
+   * "Guardar borrador y salir" (SISTEMA-137): la compra en armado va al servidor y
+   * queda en Borradores. Una recepción, o una solicitud enviada sin respuesta,
+   * se conserva como siempre en esta pestaña.
+   */
+  const guardarYSalir = async () => {
+    if (!draft || busy) return;
+    if (draft.locked || draft.step === "receive") {
+      setDiscard(false);
+      setOpen(false);
+      return;
+    }
+    const id = draft.borradorId ?? crypto.randomUUID();
+    setBusy(true);
+    try {
+      await guardarBorradorCompra(
+        token,
+        organizationId,
+        branchId,
+        id,
+        draft.operationId,
+        contenidoDelBorrador(draft),
+      );
+      setDraft(undefined);
+      setDiscard(false);
+      setOpen(false);
+      setNotice(
+        "Borrador guardado. Lo seguís desde Borradores, arriba de la lista; se borra solo a los 7 días sin tocarlo.",
+      );
+      cargarBorradores.current();
+    } catch (e) {
+      setDiscard(false);
+      setError(
+        e instanceof Error
+          ? `No se pudo guardar el borrador: ${e.message}`
+          : "No se pudo guardar el borrador. Revisá la conexión y probá de nuevo.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [descartando, setDescartando] = useState<BorradorCompra>();
+  const descartar = async (id: string) => {
+    setBorradores((lista) => lista.filter((b) => b.id !== id));
+    try {
+      await descartarBorradorCompra(token, organizationId, branchId, id);
+    } catch {
+      setError("No se pudo descartar el borrador. Probá de nuevo.");
+    }
+    cargarBorradores.current();
   };
   const close = () => {
     if (busy) return;
@@ -1019,13 +1158,17 @@ export function PurchasesWorkspace({
           description={
             pendingDraftAction.kind === "new"
               ? "Hay una recepción sin confirmar. Si empezás una compra nueva, se perderán los datos de esa entrega que todavía no guardaste."
-              : "Hay un borrador en curso. Si recibís otra compra, se perderán los datos que todavía no guardaste."
+              : pendingDraftAction.kind === "borrador"
+                ? "Hay una compra en curso sin guardar. Si seguís el borrador elegido, se perderán los datos que todavía no guardaste."
+                : "Hay un borrador en curso. Si recibís otra compra, se perderán los datos que todavía no guardaste."
           }
           onClose={() => setPendingDraftAction(undefined)}
           onConfirm={async () => {
             setDraft(undefined);
             if (pendingDraftAction.kind === "receive") {
               await startReceive(pendingDraftAction.purchase);
+            } else if (pendingDraftAction.kind === "borrador") {
+              abrirCompra(desdeBorrador(pendingDraftAction.borrador));
             } else {
               setDraft(fresh());
               setDetail(undefined);
@@ -1073,6 +1216,27 @@ export function PurchasesWorkspace({
             await load();
             onChanged();
           }}
+        />
+      )}
+      {descartando && (
+        <OperationConfirmDialog
+          title="Descartar borrador"
+          description="Se borra el borrador con los productos cargados. No se puede deshacer."
+          onClose={() => setDescartando(undefined)}
+          onConfirm={async () => {
+            const id = descartando.id;
+            if (draft?.borradorId === id) setDraft(undefined);
+            await descartar(id);
+            setDescartando(undefined);
+          }}
+        />
+      )}
+      {!receivingPage && canBuy && (
+        <BorradoresCompra
+          borradores={borradores}
+          ocupado={busy}
+          onContinuar={continuarBorrador}
+          onDescartar={setDescartando}
         />
       )}
       <ComprasPorEnviar
@@ -1348,6 +1512,7 @@ export function PurchasesWorkspace({
                   ).finally(onChanged)
                 }
                 packActions={packActions}
+                reconocimiento={reconocimiento}
                 disabled={busy || draft.lines.length >= 100}
                 onError={(message) => {
                   setNotice("");
@@ -1366,14 +1531,13 @@ export function PurchasesWorkspace({
               <PurchaseExitDialog
                 locked={Boolean(draft?.locked)}
                 onContinue={() => setDiscard(false)}
-                onSave={() => {
-                  setDiscard(false);
-                  setOpen(false);
-                }}
+                onSave={() => void guardarYSalir()}
                 onDiscard={() => {
+                  const id = draft?.borradorId;
                   setDraft(undefined);
                   setOpen(false);
                   setDiscard(false);
+                  if (id) void descartar(id);
                 }}
               />
             )

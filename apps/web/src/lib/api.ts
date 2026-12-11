@@ -1567,6 +1567,11 @@ export type Party = CustomerBilling & {
 export type AccountActor = { id: string; name: string | null };
 export type CustomerAccount = {
   document?: string | null;
+  /**
+   * Puede seguir comprando a cuenta con deuda vencida (SISTEMA-137). Los
+   * clientes que ya existían quedaron en sí; los nuevos empiezan en no.
+   */
+  allowCreditWithOverdueDebt?: boolean;
   billingTaxId?: string | null;
   billingPhone?: string | null;
   accountTermDays?: number | null;
@@ -1852,13 +1857,19 @@ async function configureCustomerAccountEnLinea(
   enabled: boolean,
   creditLimitMinor: number | null,
   accountTermDays?: number | null,
+  allowCreditWithOverdueDebt?: boolean,
 ): Promise<void> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/customer-accounts/${customerId}`,
     {
       method: "PATCH",
       headers: authJson(token),
-      body: JSON.stringify({ enabled, creditLimitMinor, accountTermDays }),
+      body: JSON.stringify({
+        enabled,
+        creditLimitMinor,
+        accountTermDays,
+        allowCreditWithOverdueDebt,
+      }),
     },
   );
   if (!response.ok)
@@ -4939,6 +4950,7 @@ export async function configureCustomerAccount(
   enabled: boolean,
   creditLimitMinor: number | null,
   accountTermDays?: number | null,
+  allowCreditWithOverdueDebt?: boolean,
 ): Promise<void> {
   return cuentaConRespaldo(
     token,
@@ -4953,6 +4965,7 @@ export async function configureCustomerAccount(
         enabled,
         creditLimitMinor,
         accountTermDays,
+        allowCreditWithOverdueDebt,
       ),
     async () => {
       await guardarOperacionCuenta(organizationId, branchId, {
@@ -4962,6 +4975,9 @@ export async function configureCustomerAccount(
           enabled,
           creditLimitMinor,
           ...(accountTermDays !== undefined ? { accountTermDays } : {}),
+          ...(allowCreditWithOverdueDebt !== undefined
+            ? { allowCreditWithOverdueDebt }
+            : {}),
         },
       });
     },

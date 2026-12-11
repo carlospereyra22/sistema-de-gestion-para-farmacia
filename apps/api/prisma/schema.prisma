@@ -93,6 +93,8 @@ model Organization {
   catalogChatAnswers CatalogChatAnswer[]
   asistenteGestionRespuestas AsistenteGestionRespuesta[]
   asistenteGestionPreguntas AsistenteGestionPregunta[]
+  purchaseDrafts PurchaseDraft[]
+  purchaseProductAliases PurchaseProductAlias[]
   productionConfigurations FiscalProductionConfiguration[]
   fiscalDocuments FiscalDocument[]
   fiscalTrials FiscalTrial[]
@@ -277,6 +279,7 @@ model Laboratory {
 }
 
 model Product {
+  purchaseAliases PurchaseProductAlias[]
   preventaOrderItems PreventaOrderItem[]
   catalogFavorites CatalogFavorite[]
   catalogOrderItems CatalogOrderItem[]
@@ -773,6 +776,7 @@ model ProductPrice {
 }
 
 model Branch {
+  purchaseDrafts PurchaseDraft[]
   mercadoPagoCaja MercadoPagoCaja?
   mercadoPagoCobros MercadoPagoCobro[]
   preventaOrders PreventaOrder[] @relation("PreventaOrderBranch")
@@ -827,6 +831,7 @@ model FiscalPoint {
 }
 
 model User {
+  purchaseDrafts PurchaseDraft[]
   catalogPedidosVistos CatalogPedidosVistos[]
   preventaSeller PreventaSeller[]
   preventaOrdersSold PreventaOrder[] @relation("PreventaOrderSeller")
@@ -1226,6 +1231,11 @@ model Customer {
   creditEnabled Boolean @default(false)
   creditLimitMinor BigInt? @default(0)
   accountTermDays Int?
+  /// Con deuda vencida en la cuenta corriente, ¿puede seguir comprando a
+  /// cuenta? Apagado: el servidor frena la venta o el pedido a cuenta y avisa
+  /// la deuda (SISTEMA-137). Los clientes que ya existían quedaron
+  /// encendidos, como venían; los nuevos empiezan apagados.
+  allowCreditWithOverdueDebt Boolean @default(false)
   active Boolean @default(true)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -2135,6 +2145,9 @@ model CatalogSettings {
   /// Con SIEMPRE: minutos que el asistente no contesta después de que escribe
   /// alguien del equipo. 0 = sigue contestando.
   chatBotStaffSilenceMinutes Int @default(15)
+  /// Días que se guardan los mensajes del chat (SISTEMA-137): los más viejos
+  /// se borran, con sus archivos. Null = nunca. 7, 15, 30 o 90.
+  chatRetentionDays Int?
   /// WhatsApp de la farmacia con código de país: link secundario en la ventanita. Null = sin link.
   whatsappPhone String? @db.VarChar(40)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -2998,4 +3011,54 @@ model AsistenteGestionPregunta {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, resolvedAt])
+}
+
+/// Compra a medio armar que el usuario guardó para seguir después
+/// (SISTEMA-137). Es de un usuario en una sucursal y vence a los 7 días de la
+/// última modificación. No es un registro comercial: se borra al vencer, al
+/// descartarlo o cuando la compra se guarda (clientOperationId = operationId).
+model PurchaseDraft {
+  id String @id @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  userId String @db.Uuid
+  /// La clave con la que se va a guardar la compra (Purchase.clientOperationId).
+  operationId String @db.Uuid
+  /// Proveedor elegido; sin FK: puede ser uno dado de alta sin conexión.
+  supplierId String? @db.Uuid
+  /// Lo que se cargó: modalidad, datos generales y renglones.
+  content Json
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  expiresAt DateTime @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, branchId, userId, updatedAt])
+  @@index([expiresAt])
+}
+
+/// Lo que el sistema aprendió al vincular a mano un renglón de una factura
+/// (SISTEMA-137): el código o la descripción con que un proveedor llama a un
+/// producto. La próxima factura de ese proveedor lo reconoce sola.
+/// `scope` es el id del proveedor, o "ORG" si se importó sin proveedor.
+model PurchaseProductAlias {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  scope String @db.VarChar(40)
+  /// "CODE" (código de la factura, GTIN de 14 si es de barras) o "NAME"
+  /// (clave del nombre analizado, ver reconocer-nombres.ts).
+  kind String @db.VarChar(10)
+  key String @db.VarChar(400)
+  productId String @db.Uuid
+  uses Int @default(1)
+  createdById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([organizationId, scope, kind, key])
+  @@index([organizationId, productId])
 }

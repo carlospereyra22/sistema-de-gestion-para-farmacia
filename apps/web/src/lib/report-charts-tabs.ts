@@ -943,3 +943,41 @@ export function buyVsSellOption(
     ],
   };
 }
+
+/**
+ * Columnas apiladas por tramo (con factura y comprobante interno, por ejemplo): cada
+ * serie con su color, en pesos (SISTEMA-137).
+ */
+export function stackedColumnsOption(
+  buckets: readonly string[],
+  unit: TrendUnit,
+  series: readonly {
+    id: string;
+    name: string;
+    color: string;
+    values: readonly number[];
+  }[],
+) {
+  return {
+    grid: { left: 8, right: 16, top: 36, bottom: 8, containLabel: true },
+    legend,
+    tooltip: { trigger: "axis", valueFormatter: tooltipMoney },
+    xAxis: {
+      type: "category",
+      data: buckets.map((bucket) => bucketLabel(bucket, unit)),
+    },
+    yAxis: { type: "value", axisLabel: { formatter: axisMoney } },
+    series: series.map((item, index) => ({
+      id: item.id,
+      name: item.name,
+      type: "bar",
+      stack: "total",
+      barMaxWidth: 26,
+      itemStyle: {
+        color: item.color,
+        borderRadius: index === series.length - 1 ? [4, 4, 0, 0] : 0,
+      },
+      data: [...item.values],
+    })),
+  };
+}

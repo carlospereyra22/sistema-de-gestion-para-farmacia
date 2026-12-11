@@ -6,8 +6,9 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { Prisma, type CatalogOrderStatus } from "@prisma/client";
 
+import { ALL_BRANCHES } from "@gestion/contracts";
 import type {
   ArchivoAlAsistenteGestion,
   BorradorAsistenteGestion,
@@ -27,6 +28,7 @@ import type {
   TurnoAsistenteGestion,
 } from "@gestion/contracts";
 
+import { accountToday } from "../accounts/account-due-date";
 import { AccountsService } from "../accounts/accounts.service";
 import { PuntosService } from "../accounts/puntos.service";
 import { CashService } from "../cash/cash.service";
@@ -48,11 +50,38 @@ import {
 } from "../ia/ia-cadena";
 import { OffersService } from "../offers/offers.service";
 import { PreventaPedidosService } from "../preventa/preventa-pedidos.service";
+import type { EstadoPreventa } from "../preventa/preventa-reglas";
 import { PreventaService } from "../preventa/preventa.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { PurchasesService } from "../purchases/purchases.service";
+import { ReportCustomersService } from "../reports/report-customers.service";
+import { ReportInventoryService } from "../reports/report-inventory.service";
+import { ReportOverviewService } from "../reports/report-overview.service";
+import { ReportProductsService } from "../reports/report-products.service";
+import { ReportProfitabilityService } from "../reports/report-profitability.service";
+import { ReportPurchasesService } from "../reports/report-purchases.service";
+import { ReportSalesService } from "../reports/report-sales.service";
 import { SupplierPayablesService } from "../supplier-payables/supplier-payables.service";
 import { GUIA_DEL_SISTEMA, seccionesParaLaPregunta } from "./guia-del-sistema";
+import {
+  diasPorReglas,
+  esPreguntaDeReporte,
+  NOMBRE_DEL_TEMA,
+  periodoPorReglas,
+  pideUnRanking,
+  rangoDeReporte,
+  TEMAS_POR_PREGUNTA,
+  temasPorReglas,
+  textoDeClientes,
+  textoDeCompras,
+  textoDeInventario,
+  textoDelResumen,
+  textoDeProductos,
+  textoDeRentabilidad,
+  textoDeVentas,
+  type RangoDeReporte,
+  type TemaDeReporte,
+} from "./consultas-reportes";
 import {
   HERRAMIENTAS,
   herramientasDe,
@@ -105,11 +134,17 @@ import {
   productoPorPalabras,
   ESTADOS_DE_LA_OFERTA,
   ESTADOS_DEL_PEDIDO,
+  clienteDeLaCharla,
+  esSeguimientoDeCuenta,
+  estadosDelMensaje,
   fechaCorta,
   NOMBRE_DEL_PERIODO,
   normalizado,
+  NO_TE_ENTENDI,
   pesos,
+  pideLaAyuda,
   rangoDelPeriodo,
+  SALUDO,
   TEXTO_DE_AYUDA,
   type Candidato,
 } from "./asistente-gestion-reglas";
@@ -185,6 +220,13 @@ export class AsistenteGestionService {
     private readonly proveedores: SupplierPayablesService,
     private readonly ofertas: OffersService,
     private readonly compras: PurchasesService,
+    private readonly resumenDeReportes: ReportOverviewService,
+    private readonly ventasDeReportes: ReportSalesService,
+    private readonly rentabilidad: ReportProfitabilityService,
+    private readonly productosDeReportes: ReportProductsService,
+    private readonly inventarioDeReportes: ReportInventoryService,
+    private readonly comprasDeReportes: ReportPurchasesService,
+    private readonly clientesDeReportes: ReportCustomersService,
   ) {}
 
   /** Para las pruebas: la IA que se usa y cómo se la llama. */
@@ -390,6 +432,56 @@ export class AsistenteGestionService {
         return { texto: mensajeDe(error), conIa: true };
       throw error;
     }
+  }
+
+  /**
+   * Una compra o un movimiento de stock escritos en el chat (SISTEMA-137, de
+   * DRO-48 de la droguería). Los renglones que entendió la IA se arman como
+   * una planilla y siguen el mismo camino que un archivo: la misma revisión,
+   * las mismas preguntas y las mismas pantallas.
+   */
+  private async renglonesEscritos(
+    c: Contexto,
+    interpretacion: Extract<
+      Interpretacion,
+      { intencion: "crear_compra" | "mover_stock" }
+    >,
+    mensaje: string,
+  ): Promise<RespuestaAsistenteGestion> {
+    const limpio = (valor: string | undefined) =>
+      (valor ?? "").replace(/[\t\r\n]+/g, " ").trim();
+    const filas: string[][] = [
+      ["Producto", "Cantidad", "Lote", "Vencimiento", "Costo"],
+      ...interpretacion.renglones.map((r) => [
+        limpio(r.busqueda),
+        String(r.cantidad),
+        limpio(r.lote),
+        limpio(r.vence),
+        limpio(r.costo),
+      ]),
+    ];
+    const archivoDeTexto = {
+      nombre: "lo que escribiste.txt",
+      contenido: filas.map((fila) => fila.join("\t")).join("\n"),
+    };
+    const nombre = "lo que escribiste";
+    const respuesta =
+      interpretacion.intencion === "mover_stock"
+        ? await this.ingresoDelArchivo(
+            c,
+            nombre,
+            filas,
+            modoDeIngresoDicho(mensaje),
+            direccionDicha(mensaje),
+          )
+        : await this.compraDelArchivo(
+            c,
+            nombre,
+            filas,
+            "",
+            interpretacion.proveedor,
+          );
+    return { ...respuesta, archivoDeTexto };
   }
 
   /** Factura de proveedor: a Compras, con el archivo en su importador. */
@@ -1110,6 +1202,23 @@ export class AsistenteGestionService {
         interpretacion.intencion === "ayuda")
     )
       interpretacion = { intencion: "pedidos", numero: nombrado };
+    // «¿Qué pedidos están pendientes?» es la lista de pedidos, no Reportes:
+    // la IA a veces lo manda ahí (SISTEMA-137, prueba con la IA real).
+    if (
+      /\bpedidos?\b/i.test(pedido.mensaje) &&
+      estadosDelMensaje(pedido.mensaje) &&
+      (!interpretacion ||
+        ["reporte", "ventas", "desconocida", "ayuda"].includes(
+          interpretacion.intencion,
+        ))
+    )
+      interpretacion = { intencion: "pedidos" };
+    // «¿Qué pedidos están pendientes?»: el estado lo lee el sistema
+    // (SISTEMA-137).
+    if (interpretacion?.intencion === "pedidos" && !interpretacion.numero) {
+      const estados = estadosDelMensaje(pedido.mensaje);
+      if (estados) interpretacion = { ...interpretacion, estados };
+    }
     // «¿Cómo creo un cliente?» se explica, no se hace (DRO-47): la IA lo tomó
     // como un alta con nombre «Como creo un nuevo cliente». Las consultas
     // (saldos, pedidos, stock…) quedan como las entendió.
@@ -1120,7 +1229,11 @@ export class AsistenteGestionService {
         interpretacion.intencion === "desconocida" ||
         // La IA a veces lo toma como «ayuda» (SISTEMA-135, prueba con la IA
         // real: «¿cómo abro la caja?» daba la ayuda general).
-        interpretacion.intencion === "ayuda")
+        interpretacion.intencion === "ayuda" ||
+        // O como la lista (SISTEMA-137): «¿cómo cargo una compra?» no son
+        // las compras recientes.
+        interpretacion.intencion === "compras" ||
+        interpretacion.intencion === "pedidos")
     )
       interpretacion = {
         intencion: "como_hago",
@@ -1143,13 +1256,157 @@ export class AsistenteGestionService {
       pideSoloVencidas(pedido.mensaje)
     )
       interpretacion = { ...interpretacion, soloVencidas: true };
+    // Rankings y totales de compras («¿a quién le compramos más?») van a
+    // Reportes → Compras; la lista de compras es para una compra puntual
+    // (SISTEMA-137).
+    if (
+      interpretacion?.intencion === "compras" &&
+      !interpretacion.proveedor &&
+      codigos.has("REPORT_READ") &&
+      pideUnRanking(pedido.mensaje)
+    )
+      interpretacion = {
+        intencion: "reporte",
+        temas: ["compras"],
+        periodo: periodoPorReglas(pedido.mensaje) ?? "ultimos_30",
+      };
+    // «¿Cuánto debe Juan Pérez?» es una consulta, no un cobro: la IA a veces
+    // lo toma como cobrar (SISTEMA-137). Sin importe y preguntando por la
+    // cuenta, va el saldo.
+    if (
+      interpretacion?.intencion === "cobrar_cliente" &&
+      !interpretacion.importe &&
+      !/\b(cobr|registr|anot|carg)/i.test(pedido.mensaje) &&
+      esSeguimientoDeCuenta(pedido.mensaje)
+    )
+      interpretacion = {
+        intencion: "saldo_cliente",
+        cliente: interpretacion.cliente,
+      };
+    // «La deuda de Clínica Norte» la IA a veces la toma como deuda o pago a
+    // un proveedor. Si el nombre es de un cliente y no de un proveedor, y no
+    // dice pagar, va el saldo del cliente (SISTEMA-137).
+    if (
+      (interpretacion?.intencion === "deuda_proveedor" ||
+        (interpretacion?.intencion === "pagar_proveedor" &&
+          !interpretacion.importe)) &&
+      interpretacion.proveedor &&
+      !/\b(pag|abon|transfer)/i.test(pedido.mensaje)
+    ) {
+      const nombre = interpretacion.proveedor;
+      const [cliente, proveedor] = await Promise.all([
+        this.prisma.customer.findFirst({
+          where: {
+            organizationId,
+            active: true,
+            name: { contains: nombre, mode: "insensitive" },
+          },
+          select: { name: true },
+        }),
+        this.prisma.supplier.findFirst({
+          where: {
+            organizationId,
+            active: true,
+            name: { contains: nombre, mode: "insensitive" },
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (cliente && !proveedor)
+        interpretacion = { intencion: "saldo_cliente", cliente: cliente.name };
+    }
+    // «¿Está vencida?» después de hablar de un cliente: su cuenta, aunque no
+    // lo nombre y aunque la IA no ande (SISTEMA-137).
+    if (
+      (!interpretacion ||
+        interpretacion.intencion === "desconocida" ||
+        interpretacion.intencion === "ayuda") &&
+      codigos.has("ACCOUNT_READ") &&
+      esSeguimientoDeCuenta(pedido.mensaje) &&
+      charla.length
+    ) {
+      const clientes = await this.prisma.customer.findMany({
+        where: { organizationId, active: true },
+        select: { name: true },
+        take: 10_000,
+      });
+      const cliente = clienteDeLaCharla(
+        charla,
+        clientes.map((cl) => cl.name),
+      );
+      if (cliente) interpretacion = { intencion: "saldo_cliente", cliente };
+    }
+    // Una pregunta del negocio que la IA no supo dónde poner («¿qué cliente
+    // me debe más?») va a Reportes, si el usuario los puede ver (SISTEMA-137).
+    if (
+      (!interpretacion || interpretacion.intencion === "desconocida") &&
+      codigos.has("REPORT_READ") &&
+      esPreguntaDeReporte(pedido.mensaje)
+    )
+      interpretacion = {
+        intencion: "reporte",
+        temas: [],
+        periodo: periodoPorReglas(pedido.mensaje) ?? "ultimos_30",
+      };
+    // «¿Y en los últimos 60 días?» después de una pregunta de Reportes: la
+    // misma pregunta con otro período.
+    const dias = diasPorReglas(pedido.mensaje);
+    const otroPeriodo = dias ?? periodoPorReglas(pedido.mensaje);
+    const temasDeAntes = temasDeLaCharla(charla);
+    if (
+      (!interpretacion ||
+        interpretacion.intencion === "desconocida" ||
+        interpretacion.intencion === "ayuda") &&
+      codigos.has("REPORT_READ") &&
+      otroPeriodo !== null &&
+      temasDeAntes.length
+    )
+      interpretacion = {
+        intencion: "reporte",
+        temas: [],
+        periodo: periodoPorReglas(pedido.mensaje) ?? "ultimos_30",
+      };
+    // Los días dichos («últimos 60 días») los lee el sistema: mandan.
+    if (
+      dias !== null &&
+      (interpretacion?.intencion === "reporte" ||
+        interpretacion?.intencion === "ventas")
+    )
+      interpretacion = { ...interpretacion, dias };
+    // Las pestañas que reconoce el sistema por las palabras van primero (son
+    // más precisas que las que elige la IA) y se suman a las de la IA; sin
+    // ninguna, las de la charla y si no, el resumen.
+    if (interpretacion?.intencion === "reporte") {
+      const propios = temasPorReglas(pedido.mensaje);
+      // «¿Y en los últimos 90 días?»: un seguimiento sin tema propio sigue
+      // con las pestañas de la pregunta anterior, aunque la IA elija el
+      // resumen (prueba con la IA real, SISTEMA-137).
+      const seguimiento =
+        !propios.length &&
+        temasDeAntes.length > 0 &&
+        /^\s*¿?\s*y\b/i.test(pedido.mensaje);
+      const temas = [
+        ...new Set([
+          ...propios,
+          ...(seguimiento ? temasDeAntes : interpretacion.temas),
+        ]),
+      ].slice(0, TEMAS_POR_PREGUNTA);
+      interpretacion = {
+        ...interpretacion,
+        temas: temas.length
+          ? temas
+          : temasDeAntes.length
+            ? temasDeAntes
+            : ["resumen"],
+      };
+    }
     if (!interpretacion) {
       if (!sinRespuesta)
         await this.anotarSinRespuesta(organizationId, actorId, pedido.mensaje);
       return {
         texto: sinRespuesta
           ? "Los servicios de IA no respondieron a tiempo. Probá de nuevo en unos segundos."
-          : `No te entendí bien. ${TEXTO_DE_AYUDA}`,
+          : NO_TE_ENTENDI,
         conIa: false,
       };
     }
@@ -1193,6 +1450,31 @@ export class AsistenteGestionService {
       elegidos: pedido.elegidos ?? {},
       modulos,
     };
+    // Compra o stock escritos: van por el mismo camino que un archivo con
+    // esos renglones (SISTEMA-137).
+    if (
+      interpretacion.intencion === "crear_compra" ||
+      interpretacion.intencion === "mover_stock"
+    )
+      try {
+        return await this.renglonesEscritos(
+          contexto,
+          interpretacion,
+          pedido.mensaje,
+        );
+      } catch (error) {
+        if (error instanceof ForbiddenException)
+          return {
+            texto: `No tenés permiso para eso: ${mensajeDe(error)}`,
+            conIa: true,
+          };
+        if (error instanceof HttpException && error.getStatus() < 500)
+          return { texto: mensajeDe(error), conIa: true };
+        throw error;
+      }
+    // Un saludo se contesta corto; la lista entera, sólo si la pide.
+    if (interpretacion.intencion === "ayuda" && !pideLaAyuda(pedido.mensaje))
+      return { texto: SALUDO, conIa: true };
     let hechos: Hechos;
     try {
       hechos = await this.hechos(contexto, interpretacion);
@@ -1248,7 +1530,12 @@ export class AsistenteGestionService {
       case "saldo_cliente":
         return this.saldoDelCliente(c, interpretacion.cliente);
       case "pedidos":
-        return this.pedidosDe(c, interpretacion.cliente, interpretacion.numero);
+        return this.pedidosDe(
+          c,
+          interpretacion.cliente,
+          interpretacion.numero,
+          interpretacion.estados,
+        );
       case "producto":
         return this.producto(c, interpretacion.producto);
       case "ofertas":
@@ -1262,7 +1549,12 @@ export class AsistenteGestionService {
           interpretacion.soloVencidas,
         );
       case "ventas":
-        return this.ventas(c, interpretacion.periodo);
+        return this.ventas(
+          c,
+          rangoDeReporte(interpretacion.periodo, new Date(), interpretacion),
+        );
+      case "reporte":
+        return this.reporte(c, interpretacion.temas, interpretacion);
       case "ultimas_ventas":
         return this.ultimasVentas(c, interpretacion);
       case "puntos_cliente":
@@ -1297,10 +1589,12 @@ export class AsistenteGestionService {
       case "ayuda":
         return { texto: TEXTO_DE_AYUDA };
       // Se contestan antes (en conversar).
+      case "crear_compra":
+      case "mover_stock":
       case "aprendida":
       case "fuera_de_tema":
       case "desconocida":
-        return { texto: `No te entendí bien. ${TEXTO_DE_AYUDA}` };
+        return { texto: NO_TE_ENTENDI };
     }
   }
 
@@ -1339,8 +1633,35 @@ export class AsistenteGestionService {
         (v) =>
           `• Compra${v.saleDate ? ` del ${fechaCorta(v.saleDate)}` : ""}: ${v.pendingMinor ? `${pesos(v.pendingMinor)} por pagar` : `para revisar (${v.reviewReason ?? "en Cuentas corrientes"})`}${v.dueDate ? `, vence ${fechaCorta(v.dueDate)}` : ""}`,
       );
+    // Lo vencido, de todas las sucursales (la cuenta es una sola), va en la
+    // primera línea (SISTEMA-137): «¿está vencida?» es lo siguiente que se
+    // pregunta.
+    const vencida = await this.cuentas.deudaVencidaDe(
+      this.prisma,
+      c.organizationId,
+      id,
+    );
+    const hoy = accountToday(new Date());
+    const masViejo = ventas
+      .flatMap((v) =>
+        v.dueDate && v.dueDate < hoy && v.pendingMinor ? [v.dueDate] : [],
+      )
+      .sort()[0];
+    const saldo = cuenta?.balanceMinor ?? "0";
     const texto = [
-      `${nombre}: saldo ${pesos(cuenta?.balanceMinor ?? "0")}.`,
+      // En la misma oración: si se resume, lo vencido no queda afuera.
+      `${nombre}: saldo ${pesos(saldo)}; ${
+        vencida.ventas
+          ? `de eso, ${pesos(vencida.vencidoMinor.toString())} está vencido (${vencida.ventas === 1 ? "1 compra" : `${vencida.ventas} compras`}${masViejo ? `, la más atrasada de esta sucursal venció el ${fechaCorta(masViejo)}` : ""})`
+          : BigInt(saldo) > 0n
+            ? "no tiene nada vencido: todo está dentro del plazo"
+            : "no tiene nada vencido"
+      }.`,
+      ...(cuenta?.allowCreditWithOverdueDebt === false && vencida.ventas
+        ? [
+            "No puede seguir comprando a cuenta hasta pagar lo vencido (no tiene «Permitir seguir comprando con deuda vencida»).",
+          ]
+        : []),
       ...(cuenta?.creditLimitMinor
         ? [`Límite de crédito: ${pesos(cuenta.creditLimitMinor)}.`]
         : []),
@@ -1350,7 +1671,9 @@ export class AsistenteGestionService {
           ? `Compras con saldo en esta sucursal (${ventas.length}):\n${renglones.join("\n")}${ventas.length > 10 ? `\nHay ${ventas.length - 10} más.` : ""}`
           : "No tiene compras pendientes de pago en esta sucursal.",
     ].join("\n");
-    return { texto, datos: texto, irA: "Cuentas corrientes" };
+    // Plata de una cuenta: va el texto exacto del sistema, sin redactar (en
+    // la droguería, al resumirlo, la IA dejaba afuera lo vencido).
+    return { texto, irA: "Cuentas corrientes" };
   }
 
   /**
@@ -1602,6 +1925,8 @@ export class AsistenteGestionService {
     c: Contexto,
     busqueda?: string,
     numero?: number,
+    /** Sólo esos estados (SISTEMA-137): «¿qué pedidos están pendientes?». */
+    estados?: string[],
   ): Promise<Hechos> {
     const delCatalogo = c.modulos.catalogo && c.codigos.has("SALE_READ");
     const dePreventa = c.modulos.preventa && accedePreventa(c);
@@ -1631,13 +1956,32 @@ export class AsistenteGestionService {
       creado: string;
     };
     const lista: Renglon[] = [];
-    if (delCatalogo) {
+    // Por estado: cada lista con los suyos (los del catálogo y los de
+    // preventa tienen estados distintos) y la cuenta de cada estado.
+    const filtrado = Boolean(estados?.length) && !numero;
+    const delCatalogoEn = (
+      filtrado ? estados!.filter((e) => ESTADOS_DEL_CATALOGO.has(e)) : []
+    ) as CatalogOrderStatus[];
+    const dePreventaEn = (
+      filtrado ? estados!.filter((e) => ESTADOS_DE_PREVENTA.has(e)) : []
+    ) as EstadoPreventa[];
+    const cuantos: Record<string, number> = {};
+    if (delCatalogo && (!filtrado || delCatalogoEn.length)) {
+      const donde: Prisma.CatalogOrderWhereInput = {
+        organizationId: c.organizationId,
+        ...(numero ? { number: numero } : {}),
+        ...(clienteId ? { portalUser: { customerId: clienteId } } : {}),
+        ...(filtrado ? { status: { in: delCatalogoEn } } : {}),
+      };
+      if (filtrado)
+        for (const grupo of await this.prisma.catalogOrder.groupBy({
+          by: ["status"],
+          where: donde,
+          _count: true,
+        }))
+          cuantos[grupo.status] = (cuantos[grupo.status] ?? 0) + grupo._count;
       const pedidos = await this.prisma.catalogOrder.findMany({
-        where: {
-          organizationId: c.organizationId,
-          ...(numero ? { number: numero } : {}),
-          ...(clienteId ? { portalUser: { customerId: clienteId } } : {}),
-        },
+        where: donde,
         orderBy: { createdAt: "desc" },
         take: 8,
         select: {
@@ -1661,10 +2005,13 @@ export class AsistenteGestionService {
         })),
       );
     }
-    if (dePreventa) {
+    if (dePreventa && (!filtrado || dePreventaEn.length)) {
       const { items } = await this.pedidos.listar(c.actorId, c.organizationId, {
         ...(clienteId ? { clienteId } : {}),
+        ...(filtrado ? { estados: dePreventaEn } : {}),
       });
+      if (filtrado)
+        for (const p of items) cuantos[p.status] = (cuantos[p.status] ?? 0) + 1;
       lista.push(
         ...items
           .filter((p) => !numero || p.number === numero)
@@ -1682,13 +2029,18 @@ export class AsistenteGestionService {
     }
     lista.sort((a, b) => b.creado.localeCompare(a.creado));
     const items = lista.slice(0, 8);
+    const nombreDe = (estado: string) =>
+      (ESTADOS_DEL_PEDIDO[estado] ?? estado).toLowerCase();
+    const queEstados = filtrado ? estados!.map(nombreDe).join(", ") : "";
     if (!items.length)
       return {
         texto: numero
           ? `No encontré el pedido ${numero}.`
-          : nombre
-            ? `${nombre} no tiene pedidos.`
-            : "No hay pedidos.",
+          : filtrado
+            ? `No hay pedidos ${nombre ? `de ${nombre} ` : ""}${estados!.length > 2 ? "sin entregar" : `en estado ${queEstados}`}.`
+            : nombre
+              ? `${nombre} no tiene pedidos.`
+              : "No hay pedidos.",
         irA: "Pedidos",
       };
     // Un pedido puntual de preventa: todo su detalle.
@@ -1701,8 +2053,14 @@ export class AsistenteGestionService {
       (p) =>
         `• ${numeroDelPedido(p.origen, p.numero)} (${p.origen === "catalogo" ? "catálogo" : "preventa"}), ${p.cliente}: ${ESTADOS_DEL_PEDIDO[p.estado] ?? p.estado}, ${pesos(p.totalMinor)} (${fechaCorta(p.creado)})`,
     );
+    const total = Object.values(cuantos).reduce((suma, n) => suma + n, 0);
+    const conCuenta = Object.entries(cuantos).filter(([, n]) => n > 0);
     const texto = [
-      nombre ? `Últimos pedidos de ${nombre}:` : "Últimos pedidos:",
+      filtrado
+        ? `Pedidos ${nombre ? `de ${nombre} ` : ""}${estados!.length > 2 ? "sin entregar" : `en estado ${queEstados}`}: ${total}${conCuenta.length > 1 ? ` (${conCuenta.map(([e, n]) => `${nombreDe(e)}: ${n}`).join(", ")})` : ""}.${total > items.length ? ` Los ${items.length} más nuevos:` : ""}`
+        : nombre
+          ? `Últimos pedidos de ${nombre}:`
+          : "Últimos pedidos:",
       ...renglones,
     ].join("\n");
     // La lista va tal cual: el texto tiene que coincidir con los botones.
@@ -2098,52 +2456,177 @@ export class AsistenteGestionService {
    * Ventas de mostrador de la sucursal en un período: las completadas, como
    * las cuenta Inicio (sin restar devoluciones ni notas de crédito).
    */
-  private async ventas(
-    c: Contexto,
-    periodo: Parameters<typeof rangoDelPeriodo>[0],
-  ): Promise<Hechos> {
+  /**
+   * Cuánto se vendió en un período (SISTEMA-137: también «los últimos 60
+   * días» o «del 1 al 15»): las ventas de la sucursal elegida, como hasta
+   * ahora, y, si puede ver Reportes, el resumen de todas sus sucursales con
+   * la ganancia.
+   */
+  private async ventas(c: Contexto, rango: RangoDeReporte): Promise<Hechos> {
     exigirAlguno(c, ["SALE_READ", "REPORT_READ"], "ver las ventas");
-    const branchId = exigirSucursalElegida(c);
-    const rango = rangoDelPeriodo(periodo, new Date());
-    // Días de Argentina (UTC-3) pasados a instantes.
-    const desde = new Date(`${rango.desde}T03:00:00.000Z`);
-    const hasta = new Date(`${rango.hasta}T03:00:00.000Z`);
-    hasta.setUTCDate(hasta.getUTCDate() + 1);
-    const [ventas, porMedio] = await Promise.all([
-      this.prisma.sale.aggregate({
-        where: {
-          organizationId: c.organizationId,
-          branchId,
-          status: "COMPLETED",
-          completedAt: { gte: desde, lt: hasta },
-        },
-        _sum: { totalMinor: true },
-        _count: true,
-      }),
-      this.prisma.salePayment.groupBy({
-        by: ["method"],
-        where: {
-          sale: {
+    const conReportes = c.codigos.has("REPORT_READ");
+    // Sin sucursal y sin Reportes no hay de dónde sacarlo.
+    if (!c.branchId && !conReportes) exigirSucursalElegida(c);
+    const partes: string[] = [];
+    if (c.branchId) {
+      const branchId = c.branchId;
+      // Días de Argentina (UTC-3) pasados a instantes.
+      const desde = new Date(`${rango.desde}T03:00:00.000Z`);
+      const hasta = new Date(`${rango.hasta}T03:00:00.000Z`);
+      hasta.setUTCDate(hasta.getUTCDate() + 1);
+      const [ventas, porMedio] = await Promise.all([
+        this.prisma.sale.aggregate({
+          where: {
             organizationId: c.organizationId,
             branchId,
             status: "COMPLETED",
             completedAt: { gte: desde, lt: hasta },
           },
-        },
-        _sum: { amountMinor: true },
+          _sum: { totalMinor: true },
+          _count: true,
+        }),
+        this.prisma.salePayment.groupBy({
+          by: ["method"],
+          where: {
+            sale: {
+              organizationId: c.organizationId,
+              branchId,
+              status: "COMPLETED",
+              completedAt: { gte: desde, lt: hasta },
+            },
+          },
+          _sum: { amountMinor: true },
+        }),
+      ]);
+      partes.push(
+        [
+          `Ventas de ${rango.nombre} en esta sucursal (${fechaCorta(rango.desde)} al ${fechaCorta(rango.hasta)}): ${ventas._count}, por ${pesos((ventas._sum.totalMinor ?? 0n).toString())}.`,
+          ...porMedio
+            .filter((m) => (m._sum.amountMinor ?? 0n) > 0n)
+            .map(
+              (m) =>
+                `• ${MEDIO[m.method] ?? m.method}: ${pesos((m._sum.amountMinor ?? 0n).toString())}`,
+            ),
+          conReportes
+            ? "Esto no resta devoluciones ni notas de crédito; lo de abajo (Reportes) sí."
+            : "No resta devoluciones ni notas de crédito: el detalle está en Reportes.",
+        ].join("\n"),
+      );
+    }
+    if (conReportes)
+      partes.push(
+        `Reportes, todas tus sucursales (${fechaCorta(rango.desde)} al ${fechaCorta(rango.hasta)}):\n` +
+          textoDelResumen(
+            await this.resumenDeReportes.overview(
+              c.actorId,
+              c.organizationId,
+              filtrosDe(rango),
+            ),
+          ),
+      );
+    const texto = partes.join("\n\n");
+    return { texto, datos: texto, irA: c.branchId ? "Ventas" : "Reportes" };
+  }
+
+  /**
+   * Preguntas del negocio (SISTEMA-137, de DRO-48 de la droguería): las
+   * contestan las pestañas de Reportes, con los permisos del usuario. Lo que
+   * su rol no ve se dice, no se calcula.
+   */
+  private async reporte(
+    c: Contexto,
+    temas: TemaDeReporte[],
+    fechas: Parameters<typeof rangoDeReporte>[2] & {
+      periodo: Parameters<typeof rangoDeReporte>[0];
+    },
+  ): Promise<Hechos> {
+    exigirAlguno(c, ["REPORT_READ"], "ver reportes");
+    const rango = rangoDeReporte(fechas.periodo, new Date(), fechas);
+    const filtros = filtrosDe(rango);
+    const partes = await Promise.all(
+      temas.map(async (tema) => {
+        try {
+          return await this.textoDelTema(c, tema, filtros);
+        } catch (error) {
+          if (error instanceof ForbiddenException)
+            return `${NOMBRE_DEL_TEMA[tema].toUpperCase()}: tu usuario no tiene permiso para ver esta parte de Reportes.`;
+          throw error;
+        }
       }),
-    ]);
+    );
+    // Inventario es el stock de hoy: el período no le cambia nada.
+    const conPeriodo = temas.some((t) => t !== "inventario");
     const texto = [
-      `Ventas de ${NOMBRE_DEL_PERIODO[periodo]} en esta sucursal (${fechaCorta(rango.desde)} al ${fechaCorta(rango.hasta)}): ${ventas._count}, por ${pesos((ventas._sum.totalMinor ?? 0n).toString())}.`,
-      ...porMedio
-        .filter((m) => (m._sum.amountMinor ?? 0n) > 0n)
-        .map(
-          (m) =>
-            `• ${MEDIO[m.method] ?? m.method}: ${pesos((m._sum.amountMinor ?? 0n).toString())}`,
-        ),
-      "No resta devoluciones ni notas de crédito: el detalle está en Reportes.",
-    ].join("\n");
-    return { texto, datos: texto, irA: "Ventas" };
+      ...(conPeriodo
+        ? [
+            `Período consultado: ${rango.nombre} (del ${fechaCorta(rango.desde)} al ${fechaCorta(rango.hasta)}), todas tus sucursales.`,
+          ]
+        : []),
+      ...partes,
+    ].join("\n\n");
+    return { texto, datos: texto, irA: "Reportes" };
+  }
+
+  private async textoDelTema(
+    c: Contexto,
+    tema: TemaDeReporte,
+    filtros: ReturnType<typeof filtrosDe>,
+  ): Promise<string> {
+    const { actorId, organizationId } = c;
+    switch (tema) {
+      case "resumen":
+        return textoDelResumen(
+          await this.resumenDeReportes.overview(
+            actorId,
+            organizationId,
+            filtros,
+          ),
+        );
+      case "ventas":
+        return textoDeVentas(
+          await this.ventasDeReportes.sales(actorId, organizationId, filtros),
+        );
+      case "rentabilidad":
+        return textoDeRentabilidad(
+          await this.rentabilidad.profitability(
+            actorId,
+            organizationId,
+            filtros,
+          ),
+        );
+      case "productos":
+        return textoDeProductos(
+          await this.productosDeReportes.products(
+            actorId,
+            organizationId,
+            filtros,
+          ),
+        );
+      case "inventario":
+        return textoDeInventario(
+          await this.inventarioDeReportes.inventory(
+            actorId,
+            organizationId,
+            filtros,
+          ),
+        );
+      case "compras":
+        return textoDeCompras(
+          await this.comprasDeReportes.purchases(
+            actorId,
+            organizationId,
+            filtros,
+          ),
+        );
+      case "clientes":
+        return textoDeClientes(
+          await this.clientesDeReportes.customers(
+            actorId,
+            organizationId,
+            filtros,
+          ),
+        );
+    }
   }
 
   // ── Borradores ──────────────────────────────────────────────────────────
@@ -3456,6 +3939,42 @@ function mensajeDe(error: HttpException) {
     ? mensaje.join(", ")
     : (mensaje ?? error.message);
 }
+
+/**
+ * Las pestañas de la última pregunta de Reportes de la charla, para «¿y en
+ * los últimos 60 días?» (SISTEMA-137).
+ */
+function temasDeLaCharla(charla: readonly TurnoAsistenteGestion[]) {
+  for (const turno of [...charla].reverse()) {
+    if (turno.quien !== "usuario") continue;
+    const temas = temasPorReglas(turno.texto);
+    if (temas.length) return temas;
+  }
+  return [];
+}
+
+/** Los filtros de Reportes para un período: todas las sucursales del usuario. */
+const filtrosDe = (rango: RangoDeReporte) => ({
+  from: rango.desde,
+  to: rango.hasta,
+  branchId: ALL_BRANCHES,
+  comparison: "previous" as const,
+});
+
+/** Estados de cada lista de pedidos, para filtrar «¿qué pedidos…?». */
+const ESTADOS_DEL_CATALOGO = new Set<string>([
+  "RECEIVED",
+  "CONFIRMED",
+  "REJECTED",
+  "DELIVERED",
+  "CANCELLED",
+]);
+const ESTADOS_DE_PREVENTA = new Set<string>([
+  "PENDING",
+  "IN_DELIVERY",
+  "DELIVERED",
+  "CANCELLED",
+]);
 
 function exigirAlguno(c: Contexto, codigos: string[], para: string) {
   if (!codigos.some((codigo) => c.codigos.has(codigo)))

@@ -46,6 +46,11 @@ farmacia, enviar una factura desde la web) siguen funcionando en la API.
 los servicios (`CHAT_IA_*`, `CHAT_IA_2_*`…`CHAT_IA_10_*` y, si se quiere una cuenta aparte
 para la gestión, `GESTION_IA_*`) van en `.cache/docker-local/asistente-ia.env`, fuera de
 git; el compose local lo lee si existe. Sin él, no hay IA (ver `ASISTENTE_GESTION.md`).
+La lectura de fotos de facturas de compra (SISTEMA-137) usa `VISION_IA_URL`,
+`VISION_IA_MODELO` y `VISION_IA_CLAVE` (respaldos `VISION_IA_2_*` a `VISION_IA_10_*`)
+en la API, con un modelo que lea imágenes; van en el mismo archivo y, en un
+servidor, en el entorno de la API. Sin ellas, la compra no acepta fotos. En la PC,
+el archivo es el mismo que el de la droguería (Z.ai primero).
 
 **Mercado Pago (SISTEMA-136).** `MP_APP_ID`, `MP_CLIENT_SECRET`, `MP_REDIRECT_URI` y
 `MP_WEBHOOK_SECRET` van en el entorno de cada ambiente; en la PC, las de prueba, en

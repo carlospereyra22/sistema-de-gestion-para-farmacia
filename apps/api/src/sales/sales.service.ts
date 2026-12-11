@@ -1,4 +1,5 @@
 import { reopenForHistoricStock } from "../catalog/branch-product-lifecycle";
+import { avisoDeDeudaVencida } from "../accounts/deuda-vencida";
 import { accountDueDate } from "../accounts/account-due-date";
 import { lockCashSession } from "../cash/lock-cash-session";
 import {
@@ -2025,6 +2026,33 @@ export class SalesService {
                 detail: {
                   customerId: input.customerId,
                   motivo: "La cuenta corriente del cliente está deshabilitada.",
+                  importeMinor: accountAmount.toString(),
+                },
+              });
+            }
+            // Con deuda vencida y sin «Permitir seguir comprando con deuda
+            // vencida», no se vende más a cuenta (SISTEMA-137). Mira todas las
+            // sucursales: la cuenta es una sola. Sin conexión, la venta ya se
+            // hizo: queda para revisar, como el límite de crédito.
+            const frena = this.accounts
+              ? await this.accounts.deudaQueFrena(
+                  tx,
+                  organizationId,
+                  currentCustomer.id,
+                )
+              : null;
+            if (frena) {
+              if (!offline)
+                throw new BadRequestException(
+                  avisoDeDeudaVencida(currentCustomer.name, frena),
+                );
+              offline.issues.push({
+                kind: "LIMITE_CREDITO",
+                detail: {
+                  customerId: input.customerId,
+                  motivo:
+                    "El cliente tenía deuda vencida y no tiene permitido seguir comprando a cuenta.",
+                  vencidoMinor: frena.vencidoMinor.toString(),
                   importeMinor: accountAmount.toString(),
                 },
               });

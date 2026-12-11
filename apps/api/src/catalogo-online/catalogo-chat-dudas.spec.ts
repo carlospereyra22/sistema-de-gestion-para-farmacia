@@ -207,3 +207,20 @@ describe("la misma dosis escrita de otra forma", () => {
     expect(numeroSinRespaldo("Viene de 0,25 mg.", datos)).toBe("0,25");
   });
 });
+
+describe("la misma fecha escrita de otra forma (SISTEMA-137)", () => {
+  const datos = [
+    "• ACIFOL FE (lote L1): 163 u., vence el 1/1 (faltan 23 días)",
+  ];
+
+  it("acepta 01/01 y 1/1/2027 si los datos dicen 1/1", () => {
+    expect(
+      numeroSinRespaldo("Vence el 01/01, o sea el 1/1/2027.", datos),
+    ).toBeNull();
+  });
+
+  it("no acepta otra fecha ni un año que no corresponde", () => {
+    expect(numeroSinRespaldo("Vence el 2/1.", datos)).toBe("2/1");
+    expect(numeroSinRespaldo("Vence el 1/1/2019.", datos)).toBe("1/1/2019");
+  });
+});

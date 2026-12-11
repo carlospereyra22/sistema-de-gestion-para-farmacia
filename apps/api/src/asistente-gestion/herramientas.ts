@@ -24,11 +24,14 @@ export type NombreDeHerramienta =
   | "compras"
   | "deuda_proveedor"
   | "ventas"
+  | "reporte"
   | "ultimas_ventas"
   | "vencimientos"
   | "caja"
   | "crear_venta"
   | "crear_pedido"
+  | "crear_compra"
+  | "mover_stock"
   | "cobrar_cliente"
   | "pagar_proveedor"
   | "cambiar_precio"
@@ -72,6 +75,20 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
       '"crear_pedido": cargar un pedido de PREVENTA para un cliente (el preventista lo toma y después se reparte): «pedido de preventa para Juan Pérez: 10 ibuprofeno 400», «tomale un pedido a la clínica San Martín». cliente: a quién. renglones: un objeto por producto, {"busqueda", "cantidad"}. Sólo si dice pedido o preventa; una venta de mostrador es crear_venta.',
     permisos: ["PREVENTA_SELL", "PREVENTA_MANAGE"],
     modulo: "preventa",
+    haceAlgo: true,
+  },
+  {
+    nombre: "crear_compra",
+    descripcion:
+      '"crear_compra": cargar una compra o un pedido a un PROVEEDOR o droguería (mercadería que la farmacia compra), escrito en el chat: «cargá una compra a Droguería del Sur: 100 amoxidal 500 a 1500», «pedile a Monroe 50 ibuprofeno 400 y 30 actron». proveedor si lo nombra; renglones: {"busqueda", "cantidad", "costo": el costo por unidad en pesos si lo dice, "lote" y "vence" si los dice}. Las preguntas sobre compras ya hechas («¿qué le compramos a Monroe?») NO son crear_compra: son compras.',
+    permisos: ["PURCHASE_MANAGE"],
+    haceAlgo: true,
+  },
+  {
+    nombre: "mover_stock",
+    descripcion:
+      '"mover_stock": sumar o sacar unidades del stock (Inventario), sin compra: «sumá 10 actron 600 al stock», «llegaron 20 ibuprofeno 400 lote A12 vence 05/2027», «sacá 3 amoxidal 500 que se rompieron», «ajustá el stock del ibupirac: restá 2». renglones: {"busqueda", "cantidad", "lote" y "vence" (dd/mm/aaaa o mm/aaaa) si los dice, "costo" si lo dice}. Si sólo pregunta cuánto stock hay, es producto.',
+    permisos: ["INVENTORY_MANAGE"],
     haceAlgo: true,
   },
   {
@@ -153,8 +170,14 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   {
     nombre: "ventas",
     descripcion:
-      '"ventas": el TOTAL vendido en un período (cuánto, cuántas): «¿cuánto vendimos hoy?», «total de ventas del mes». periodo: "hoy", "ayer", "semana", "mes" o "mes_pasado" ("hoy" si no lo dice). Si pregunta por una venta o las últimas ventas, es ultimas_ventas.',
+      '"ventas": el TOTAL vendido en un período (cuánto, cuántas): «¿cuánto vendimos hoy?», «total de ventas del mes», «¿cuánto vendimos en los últimos 15 días?». periodo: "hoy", "ayer", "semana", "semana_pasada", "mes", "mes_pasado", "ultimos_7", "ultimos_30", "ultimos_90", "anio" o "anio_pasado" ("hoy" si no lo dice); o desde y hasta (AAAA-MM-DD) si nombra fechas o un mes. Si pregunta por una venta o las últimas ventas, es ultimas_ventas; si pregunta qué producto, cliente o laboratorio vendió más, o por la ganancia, es reporte.',
     permisos: ["SALE_READ", "REPORT_READ"],
+  },
+  {
+    nombre: "reporte",
+    // La descripción se arma con la fecha de hoy (asistente-gestion-ia.ts).
+    descripcion: '"reporte": preguntas del negocio que contestan los Reportes.',
+    permisos: ["REPORT_READ"],
   },
   {
     nombre: "ultimas_ventas",
@@ -250,11 +273,14 @@ export const QUE_HACE: Record<NombreDeHerramienta, string> = {
   compras: "ver las compras a proveedores",
   deuda_proveedor: "ver la deuda con proveedores",
   ventas: "ver las ventas",
+  reporte: "ver los reportes",
   ultimas_ventas: "ver las ventas",
   vencimientos: "ver lotes por vencer",
   caja: "ver la caja",
   crear_venta: "armar una venta",
   crear_pedido: "cargar un pedido de preventa",
+  crear_compra: "cargar compras",
+  mover_stock: "mover el stock",
   cobrar_cliente: "cobrarle a un cliente",
   pagar_proveedor: "pagarle a un proveedor",
   cambiar_precio: "cambiar precios",

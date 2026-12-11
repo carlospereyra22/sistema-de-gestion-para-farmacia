@@ -34,6 +34,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
+import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
@@ -153,6 +154,8 @@ class ConfiguracionDto {
   @Min(0)
   @Max(1440)
   chatBotStaffSilenceMinutes?: number;
+  /** Días que se guardan los mensajes del chat; null = nunca (SISTEMA-137). */
+  @IsOptional() @IsIn(DIAS_DE_MENSAJES) chatRetentionDays?: number | null;
   @IsOptional() @IsString() @MaxLength(60) whatsappPhone?: string | null;
 }
 

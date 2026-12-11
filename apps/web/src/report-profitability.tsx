@@ -32,6 +32,15 @@ import {
 import { ReportStat } from "./report-visuals";
 import { formatMoneyMinor } from "./lib/report-format";
 import type { ReportView } from "./lib/report-view";
+import {
+  PanelDebajoDelCosto,
+  PanelMargenPorCliente,
+  PanelMargenPorLaboratorio,
+} from "./report-detalle";
+import {
+  PanelImpactoDeDescuentos,
+  PanelMargenPorReceta,
+} from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
 import {
   ReportInsightList,
@@ -40,6 +49,7 @@ import {
   ReportSegmented,
   ReportTable,
   ReportWarnings,
+  type ReportColumn,
   type ReportInsightItem,
 } from "./report-panel";
 import { ReportEmptyState, reportCardClass } from "./report-states";
@@ -69,6 +79,56 @@ export function ReportProfitabilityTab(props: {
 }
 
 const money = (value: string) => formatMoneyMinor(value);
+
+/** Columnas de una lista de ganancia (productos o categorías), para el detalle. */
+function columnasDeGanancia(nombre: string): ReportColumn<ReportProfitRow>[] {
+  return [
+    { label: nombre, render: (row) => row.name },
+    {
+      label: "Unidades",
+      numeric: true,
+      render: (row) => row.units.toLocaleString("es-AR"),
+    },
+    {
+      label: "Ventas con costo",
+      numeric: true,
+      render: (row) => money(row.netSalesMinor),
+    },
+    { label: "Costo", numeric: true, render: (row) => money(row.costMinor) },
+    {
+      label: "Ganancia",
+      numeric: true,
+      render: (row) => money(row.profitMinor),
+    },
+    {
+      label: "Margen",
+      numeric: true,
+      render: (row) => formatPercent(row.marginPct),
+    },
+  ];
+}
+
+/** El detalle de una tarjeta: la lista con lo elegido resaltado. */
+function detalleDeGanancia(
+  rows: readonly ReportProfitRow[],
+  nombre: string,
+  resaltado?: ReportProfitRow,
+) {
+  const columnas = columnasDeGanancia(nombre).map((columna) => ({
+    ...columna,
+    tone: (row: ReportProfitRow) =>
+      row === resaltado ? "bg-marca-970 font-semibold text-marca-535" : "",
+  }));
+  return (
+    <ReportTable
+      rows={rows}
+      columns={columnas}
+      rowKey={(row) => row.id ?? row.name}
+      empty="Sin datos en el período"
+      minWidth={720}
+    />
+  );
+}
 
 /**
  * Pestaña Rentabilidad (SISTEMA-116): cuánto se gana, con qué margen y en qué.
@@ -157,6 +217,10 @@ export function ReportProfitabilityContent({
       title: "Producto que más ganancia deja",
       value: best.name,
       detail: `${money(best.profitMinor)} · margen ${formatPercent(best.marginPct)}`,
+      detalle: {
+        subtitulo: `Los ${charts.products.length} productos que más ganancia dejaron en el período.`,
+        contenido: detalleDeGanancia(charts.products, "Producto", best),
+      },
     });
   if (charts.categories[0])
     insights.push({
@@ -164,6 +228,14 @@ export function ReportProfitabilityContent({
       title: "Categoría más rentable",
       value: charts.categories[0].name,
       detail: `${money(charts.categories[0].profitMinor)} de ganancia`,
+      detalle: {
+        subtitulo: "Todas las categorías, de la que más gana a la que menos.",
+        contenido: detalleDeGanancia(
+          charts.categories,
+          "Categoría",
+          charts.categories[0],
+        ),
+      },
     });
   if (worstCategory && worstCategory !== charts.categories[0])
     insights.push({
@@ -172,6 +244,17 @@ export function ReportProfitabilityContent({
       value: worstCategory.name,
       detail: `Margen ${formatPercent(worstCategory.marginPct)}`,
       tone: "bad",
+      detalle: {
+        subtitulo: "Todas las categorías, de menor a mayor margen.",
+        contenido: detalleDeGanancia(
+          [...charts.categories].sort(
+            (left, right) =>
+              (left.marginPct ?? Infinity) - (right.marginPct ?? Infinity),
+          ),
+          "Categoría",
+          worstCategory,
+        ),
+      },
     });
   insights.push({
     icon: <AlertTriangle size={16} aria-hidden />,
@@ -181,6 +264,19 @@ export function ReportProfitabilityContent({
       ? "Revisá su precio o su costo"
       : "Ninguno por debajo del objetivo",
     tone: tables.lowMargin.length ? "bad" : "good",
+    ...(tables.lowMargin.length
+      ? {
+          detalle: {
+            subtitulo: `Productos vendidos con margen menor al ${tables.marginTargetPct} %: revisá su precio o su costo.`,
+            contenido: detalleDeGanancia(
+              [...tables.lowMargin].sort(
+                (left, right) => (left.marginPct ?? 0) - (right.marginPct ?? 0),
+              ),
+              "Producto",
+            ),
+          },
+        }
+      : {}),
   });
   insights.push({
     icon: <Coins size={16} aria-hidden />,
@@ -467,6 +563,37 @@ export function ReportProfitabilityContent({
           ]}
         />
       </ReportPanel>
+
+      {charts.laboratories?.length ? (
+        <PanelMargenPorLaboratorio
+          rows={charts.laboratories}
+          target={tables.marginTargetPct}
+          animar={animar}
+        />
+      ) : null}
+      {tables.customers ? (
+        <PanelMargenPorCliente
+          rows={tables.customers}
+          target={tables.marginTargetPct}
+          animar={animar}
+        />
+      ) : null}
+      {tables.belowCost ? (
+        <PanelDebajoDelCosto data={tables.belowCost} animar={animar} />
+      ) : null}
+      {charts.prescription?.length ? (
+        <PanelMargenPorReceta
+          rows={charts.prescription}
+          target={tables.marginTargetPct}
+          animar={animar}
+        />
+      ) : null}
+      {tables.discountImpact ? (
+        <PanelImpactoDeDescuentos
+          data={tables.discountImpact}
+          animar={animar}
+        />
+      ) : null}
     </div>
   );
 }

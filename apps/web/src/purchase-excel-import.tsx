@@ -15,7 +15,22 @@ import {
   type BulkProductRow,
 } from "./lib/purchase-bulk-products";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, FileSpreadsheet, FileUp, Link2, Plus, X } from "lucide-react";
+import {
+  Boxes,
+  Check,
+  FileSpreadsheet,
+  FileUp,
+  Link2,
+  Plus,
+  X,
+} from "lucide-react";
+import {
+  renglonesParaReconocer,
+  textoReconocido,
+  type Reconocido,
+  type Reconocimiento,
+  esFotoDeFactura,
+} from "./lib/reconocer-factura";
 import type { CatalogProduct } from "./lib/api";
 import type { PurchaseDraftLine } from "./lib/purchases";
 import { invoiceMapping, invoiceSheet } from "./lib/purchase-invoice-pdf";
@@ -43,7 +58,8 @@ const columnLabels: Record<ExcelColumn, string> = {
 const fieldClass =
   "h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm";
 
-export type ImportSource = "excel" | "pdf";
+/** "foto": la foto de una factura, leída con IA en el servidor (SISTEMA-137). */
+export type ImportSource = "excel" | "pdf" | "foto";
 type Loaded = {
   source: ImportSource;
   fileName: string;
@@ -98,7 +114,13 @@ export function PurchaseExcelImport({
   packActions,
   archivoInicial,
   onArchivoInicialUsado,
+  reconocimiento,
 }: {
+  /**
+   * Reconocer en el servidor lo que no se vinculó solo y aprender lo que se
+   * vincula a mano (SISTEMA-137).
+   */
+  reconocimiento?: Reconocimiento;
   /**
    * Un archivo que llega de afuera (la factura que se subió al asistente,
    * DRO-46): se lee como si se hubiera elegido con el botón.
@@ -130,6 +152,10 @@ export function PurchaseExcelImport({
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [assigned, setAssigned] = useState<Record<number, string>>({});
   const [packs, setPacks] = useState<PurchasePack[]>([]);
+  const [reconocidos, setReconocidos] = useState<Record<number, Reconocido>>(
+    {},
+  );
+  const [buscandoConIa, setBuscandoConIa] = useState(false);
   const sheet = loaded?.sheets[loaded.sheetIndex];
   const rows = useMemo(
     () =>
@@ -147,6 +173,73 @@ export function PurchaseExcelImport({
         : [],
     [loaded, sheet, products, packs],
   );
+  // Lo que el navegador no vinculó, al servidor (SISTEMA-137): una vez por lectura.
+  const pedido = useRef("");
+  useEffect(() => {
+    if (!reconocimiento || !loaded) return;
+    const renglones = renglonesParaReconocer(rows);
+    const clave = JSON.stringify(renglones);
+    if (clave === pedido.current) return;
+    pedido.current = clave;
+    setReconocidos({});
+    setBuscandoConIa(false);
+    if (!renglones.length) return;
+    let vigente = true;
+    void reconocimiento
+      .reconocer(renglones)
+      .then((resultado) => {
+        if (!vigente || pedido.current !== clave) return;
+        // Lo que las reglas no reconocieron, con IA (SISTEMA-137): llega después
+        // y sólo propone.
+        const reconocidosYa = new Set(resultado.map((r) => r.rowNumber));
+        const faltan = renglones.filter(
+          (r) => !reconocidosYa.has(r.rowNumber) && r.name,
+        );
+        if (reconocimiento.reconocerConIa && faltan.length) {
+          setBuscandoConIa(true);
+          void reconocimiento
+            .reconocerConIa(faltan)
+            .then((conIa) => {
+              if (!vigente || pedido.current !== clave) return;
+              setReconocidos((actual) => ({
+                ...Object.fromEntries(
+                  conIa
+                    .filter((r) => r.estado === "sugerido" && r.productId)
+                    .map((r) => [r.rowNumber, r]),
+                ),
+                ...actual,
+              }));
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (vigente && pedido.current === clave) setBuscandoConIa(false);
+            });
+        }
+        setReconocidos(
+          Object.fromEntries(resultado.map((r) => [r.rowNumber, r])),
+        );
+        const conCantidad = new Set(
+          rows.filter((r) => r.quantity).map((r) => r.rowNumber),
+        );
+        setSelected(
+          (actual) =>
+            new Set([
+              ...actual,
+              ...resultado
+                .filter(
+                  (r) =>
+                    r.estado === "vinculado" && conCantidad.has(r.rowNumber),
+                )
+                .map((r) => r.rowNumber),
+            ]),
+        );
+      })
+      // Sin conexión queda lo que reconoció el navegador.
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [rows, loaded, reconocimiento]);
 
   // Los exhibidores ya conocidos pasan a su producto base apenas se leen.
   const loadPacks = (next: Loaded, found: PurchasePack[]) => {
@@ -235,6 +328,36 @@ export function PurchaseExcelImport({
     }
   };
 
+  const readFoto = async (file: File) => {
+    const leerFoto = reconocimiento?.leerFoto;
+    if (!leerFoto)
+      return onError("Para leer la foto de una factura hace falta conexión.");
+    setReading("Leyendo foto…");
+    try {
+      const lines = await leerFoto(file);
+      if (!lines.length)
+        return onError(
+          "No encontramos renglones en la foto. Sacala de frente, con buena luz y la factura entera.",
+        );
+      show({
+        source: "foto",
+        fileName: file.name || "foto",
+        sheets: [{ sheet: "Factura", data: invoiceSheet(lines) }],
+        sheetIndex: 0,
+        headerRow: -1,
+        mapping: invoiceMapping,
+      });
+    } catch (e) {
+      onError(
+        e instanceof Error && e.message
+          ? e.message
+          : "No se pudo leer la foto de la factura.",
+      );
+    } finally {
+      setReading("");
+    }
+  };
+
   // Desde el asistente (DRO-46): se lee una vez, al llegar.
   const leidoDeAfuera = useRef<File | null>(null);
   useEffect(() => {
@@ -247,8 +370,11 @@ export function PurchaseExcelImport({
   }, [archivoInicial, onArchivoInicialUsado]);
   const read = async (file: File) => {
     if (/\.pdf$/i.test(file.name)) return readPdf(file);
+    if (esFotoDeFactura(file)) return readFoto(file);
     if (!/\.xlsx$/i.test(file.name))
-      return onError("Elegí un Excel .xlsx o una factura PDF.");
+      return onError(
+        "Elegí un Excel .xlsx, una factura PDF o una foto de la factura.",
+      );
     if (file.size > maxExcelBytes)
       return onError("El Excel supera 5 MB. Revisá que sea el pedido.");
     setReading("Leyendo…");
@@ -286,7 +412,7 @@ export function PurchaseExcelImport({
         variante="suave"
         disabled={disabled || Boolean(reading)}
         onClick={() => input.current?.click()}
-        title="Excel del pedido o factura PDF de la droguería"
+        title="Excel del pedido, factura PDF o foto de la factura"
         icono={<FileUp size={15} />}
       >
         {reading || "Importar archivo"}
@@ -295,8 +421,8 @@ export function PurchaseExcelImport({
         ref={input}
         type="file"
         hidden
-        aria-label="Excel o factura PDF de la droguería"
-        accept=".xlsx,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"
+        aria-label="Excel, factura PDF o foto de la factura"
+        accept=".xlsx,.pdf,.jpg,.jpeg,.png,.webp,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf,image/jpeg,image/png,image/webp"
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
@@ -317,6 +443,8 @@ export function PurchaseExcelImport({
           existingLines={existingLines}
           selected={selected}
           assigned={assigned}
+          reconocidos={reconocidos}
+          buscandoConIa={buscandoConIa}
           onSheet={(sheetIndex) => reconfigure({ sheetIndex })}
           onMapping={(column, index) =>
             reconfigure({ mapping: { ...loaded.mapping, [column]: index } })
@@ -369,6 +497,23 @@ export function PurchaseExcelImport({
           onCancel={() => setLoaded(undefined)}
           onConfirm={(lines, yaEnCompra) => {
             const source = loaded.source;
+            // Lo vinculado a mano (o una sugerencia aceptada) se aprende para
+            // la próxima factura de este proveedor.
+            void reconocimiento
+              ?.aprender(
+                rows.flatMap((r) =>
+                  assigned[r.rowNumber] && selected.has(r.rowNumber)
+                    ? [
+                        {
+                          code: r.code.trim().slice(0, 60),
+                          name: r.name.trim().slice(0, 300),
+                          productId: assigned[r.rowNumber]!,
+                        },
+                      ]
+                    : [],
+                ),
+              )
+              .catch(() => undefined);
             setLoaded(undefined);
             onImport(lines, { source, yaEnCompra });
           }}
@@ -390,7 +535,9 @@ export function PurchaseExcelReview({
   products,
   existingLines,
   selected,
-  assigned,
+  assigned: aMano,
+  reconocidos = {},
+  buscandoConIa = false,
   onSheet,
   onMapping,
   onToggle,
@@ -414,6 +561,10 @@ export function PurchaseExcelReview({
   existingLines: PurchaseDraftLine[];
   selected: Set<number>;
   assigned: Record<number, string>;
+  /** Lo que reconoció el servidor (SISTEMA-137): lo "vinculado" cuenta como elegido. */
+  reconocidos?: Record<number, Reconocido>;
+  /** La IA está buscando los productos que no se reconocieron (SISTEMA-137). */
+  buscandoConIa?: boolean;
   onSheet: (index: number) => void;
   onMapping: (column: ExcelColumn, index: number | null) => void;
   onToggle: (rowNumber: number, checked: boolean) => void;
@@ -433,6 +584,26 @@ export function PurchaseExcelReview({
   onConfirm: (lines: PurchaseDraftLine[], yaEnCompra: number) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Lo vinculado a mano manda; si no, lo que el servidor vinculó seguro.
+  const assigned: Record<number, string> = {
+    ...Object.fromEntries(
+      Object.values(reconocidos).flatMap((r) =>
+        r.estado === "vinculado" && r.productId
+          ? [[r.rowNumber, r.productId]]
+          : [],
+      ),
+    ),
+    ...aMano,
+  };
+  const sugeridos = rows.filter((r) => {
+    const rec = reconocidos[r.rowNumber];
+    return (
+      !aMano[r.rowNumber] &&
+      !r.productId &&
+      rec?.estado === "sugerido" &&
+      rec.productId
+    );
+  });
   const [linking, setLinking] = useState<number>();
   const [creating, setCreating] = useState<number>();
   const [packing, setPacking] = useState<number>();
@@ -472,8 +643,13 @@ export function PurchaseExcelReview({
   const pendingReview = rows.filter(
     (r) => !(assigned[r.rowNumber] || r.productId) || !r.quantity,
   ).length;
-  const pdf = source === "pdf";
-  const pending = pendingProductRows(rows, assigned);
+  // Una foto se revisa igual que una factura PDF.
+  const pdf = source === "pdf" || source === "foto";
+  // Con una sugerencia o varios parecidos no se crea otro producto: primero
+  // se revisa (SISTEMA-137).
+  const pending = pendingProductRows(rows, assigned).filter(
+    (r) => !reconocidos[r.rowNumber],
+  );
   const pendingProducts = productRowGroups(pending).length;
   const createAll = async () => {
     if (!onCreateProducts || bulkBusy) return;
@@ -606,6 +782,15 @@ export function PurchaseExcelReview({
             </label>
           ))}
         </div>
+        {source === "foto" && (
+          <p
+            role="status"
+            className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
+          >
+            Leído con IA de una foto: revisá cada renglón con la factura en la
+            mano antes de agregarlo.
+          </p>
+        )}
         {pdf && (
           <p className="mb-3 border-l-2 border-slate-300 pl-3 text-sm text-slate-600">
             Compará las unidades con el total de la factura. El costo es el
@@ -657,16 +842,31 @@ export function PurchaseExcelReview({
             <tbody>
               {rows.map((row) => {
                 const productId = assigned[row.rowNumber] || row.productId;
-                const status = assigned[row.rowNumber]
+                const reconocido = row.productId
+                  ? undefined
+                  : reconocidos[row.rowNumber];
+                const sugerido =
+                  !aMano[row.rowNumber] &&
+                  reconocido?.estado === "sugerido" &&
+                  reconocido.productId
+                    ? reconocido.productId
+                    : null;
+                const status = aMano[row.rowNumber]
                   ? row.quantity
                     ? "Vinculado a mano"
                     : row.issue
-                  : (row.issue ??
-                    (row.pack
-                      ? `Exhibidor ×${row.pack.factor}`
-                      : row.matchedBy === "code"
-                        ? "Por código"
-                        : "Por nombre"));
+                  : reconocido && row.quantity
+                    ? textoReconocido(reconocido)
+                    : assigned[row.rowNumber]
+                      ? row.quantity
+                        ? "Vinculado a mano"
+                        : row.issue
+                      : (row.issue ??
+                        (row.pack
+                          ? `Exhibidor ×${row.pack.factor}`
+                          : row.matchedBy === "code"
+                            ? "Por código"
+                            : "Por nombre"));
                 const packFactor =
                   !row.pack && onSavePack && searchPackBase
                     ? invoicePackFactor(row.name)
@@ -675,6 +875,22 @@ export function PurchaseExcelReview({
                   !productId ||
                   !row.quantity ||
                   Boolean(row.issue && !assigned[row.rowNumber]);
+                const confirmar = sugerido && (
+                  <div className="mb-1 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-2 py-1">
+                    <span className="text-xs text-amber-800">
+                      ¿Es <strong>{productName(sugerido)}</strong>?
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Aceptar ${productName(sugerido)} para el renglón ${row.rowNumber}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700"
+                      onClick={() => onAssign(row.rowNumber, sugerido)}
+                    >
+                      <Check size={14} aria-hidden="true" />
+                      Aceptar
+                    </button>
+                  </div>
+                );
                 return (
                   <tr
                     key={row.rowNumber}
@@ -731,50 +947,53 @@ export function PurchaseExcelReview({
                           onCancel={() => setLinking(undefined)}
                         />
                       ) : (
-                        <div className="flex items-center gap-2">
-                          <span className={productId ? "" : "text-slate-400"}>
-                            {productId
-                              ? productName(productId)
-                              : "Sin vincular"}
-                          </span>
-                          <button
-                            type="button"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700"
-                            onClick={() => setLinking(row.rowNumber)}
-                          >
-                            <Link2 size={14} aria-hidden="true" />
-                            {productId ? "Cambiar" : "Vincular"}
-                          </button>
-                          {packFactor && (
+                        <>
+                          {confirmar}
+                          <div className="flex items-center gap-2">
+                            <span className={productId ? "" : "text-slate-400"}>
+                              {productId
+                                ? productName(productId)
+                                : "Sin vincular"}
+                            </span>
                             <button
                               type="button"
                               className="inline-flex items-center gap-1 text-xs font-medium text-teal-700"
-                              onClick={() => setPacking(row.rowNumber)}
+                              onClick={() => setLinking(row.rowNumber)}
                             >
-                              <Boxes size={14} aria-hidden="true" />
-                              Exhibidor ×{packFactor}
+                              <Link2 size={14} aria-hidden="true" />
+                              {productId ? "Cambiar" : "Vincular"}
                             </button>
-                          )}
-                          {!productId && onCreateProduct && (
-                            <button
-                              type="button"
-                              aria-label={`Crear producto ${row.name || row.code}`}
-                              disabled={creating !== undefined}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 disabled:opacity-50"
-                              onClick={() => {
-                                setCreating(row.rowNumber);
-                                void onCreateProduct(row).finally(() =>
-                                  setCreating(undefined),
-                                );
-                              }}
-                            >
-                              <Plus size={14} aria-hidden="true" />
-                              {creating === row.rowNumber
-                                ? "Creando…"
-                                : "Crear producto"}
-                            </button>
-                          )}
-                        </div>
+                            {packFactor && (
+                              <button
+                                type="button"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700"
+                                onClick={() => setPacking(row.rowNumber)}
+                              >
+                                <Boxes size={14} aria-hidden="true" />
+                                Exhibidor ×{packFactor}
+                              </button>
+                            )}
+                            {!productId && onCreateProduct && (
+                              <button
+                                type="button"
+                                aria-label={`Crear producto ${row.name || row.code}`}
+                                disabled={creating !== undefined}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 disabled:opacity-50"
+                                onClick={() => {
+                                  setCreating(row.rowNumber);
+                                  void onCreateProduct(row).finally(() =>
+                                    setCreating(undefined),
+                                  );
+                                }}
+                              >
+                                <Plus size={14} aria-hidden="true" />
+                                {creating === row.rowNumber
+                                  ? "Creando…"
+                                  : "Crear producto"}
+                              </button>
+                            )}
+                          </div>
+                        </>
                       )}
                     </td>
                     <td className="p-2 text-right">{row.quantity || "—"}</td>
@@ -801,7 +1020,12 @@ export function PurchaseExcelReview({
         </div>
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-4">
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-slate-600" aria-live="polite">
+          {buscandoConIa && (
+            <span className="mr-2 font-medium text-teal-700">
+              Buscando con IA los productos que no se reconocieron…
+            </span>
+          )}
           {chosenProducts > lines.length
             ? `${chosenProducts - lines.length} productos no se agregan: ya están en el pedido o se superan los 100 productos.`
             : chosen.length > chosenProducts
@@ -809,6 +1033,21 @@ export function PurchaseExcelReview({
               : "Las filas se suman al pedido; la compra no se guarda hasta que la confirmes."}
         </p>
         <div className="flex gap-2">
+          {sugeridos.length > 0 && (
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => {
+                for (const r of sugeridos)
+                  onAssign(r.rowNumber, reconocidos[r.rowNumber]!.productId!);
+              }}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-4 text-sm font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+            >
+              <Check size={15} aria-hidden="true" />
+              Aceptar {sugeridos.length}{" "}
+              {sugeridos.length === 1 ? "sugerencia" : "sugerencias"}
+            </button>
+          )}
           <button
             type="button"
             onClick={cancel}

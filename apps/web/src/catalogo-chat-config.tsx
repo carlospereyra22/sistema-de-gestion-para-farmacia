@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, CopyCheck, MessageCircle, Plus, X } from "lucide-react";
+import { ProductFilterSelect } from "./product-filter-select";
 
 import type {
   ConfiguracionCatalogo,
@@ -31,10 +32,20 @@ export type CamposChat = Pick<
   | "chatBotEnabled"
   | "chatBotMode"
   | "chatBotStaffSilenceMinutes"
+  | "chatRetentionDays"
   | "chatBotAi"
   | "chatBotHabilitado"
   | "whatsappPhone"
 >;
+
+/** Cada cuánto se borran los mensajes del chat (SISTEMA-137). */
+const PLAZOS_DE_MENSAJES = [
+  { value: "", label: "Nunca" },
+  { value: "7", label: "De más de 7 días" },
+  { value: "15", label: "De más de 15 días" },
+  { value: "30", label: "De más de 30 días" },
+  { value: "90", label: "De más de 90 días" },
+];
 
 const MODOS: { modo: ModoAsistente; nombre: string; ayuda: string }[] = [
   {
@@ -203,6 +214,27 @@ export function CatalogoChatConfig({
                   value={datos.whatsappPhone}
                   onChange={(telefono) =>
                     onCambiar({ whatsappPhone: telefono || null })
+                  }
+                />
+              </div>
+            </Bloque>
+
+            <Bloque
+              titulo="Mensajes viejos"
+              ayuda="Para que no se acumulen: los mensajes más viejos que el plazo se borran solos, con sus archivos, de las dos puntas. Los pedidos que salieron del chat no se tocan."
+            >
+              <div className="max-w-xs text-sm text-slate-500">
+                <p className="mb-1">Borrar los mensajes</p>
+                <ProductFilterSelect
+                  compact
+                  label="Borrar los mensajes"
+                  icon={null}
+                  value={String(datos.chatRetentionDays ?? "")}
+                  options={PLAZOS_DE_MENSAJES}
+                  onChange={(valor) =>
+                    onCambiar({
+                      chatRetentionDays: valor ? Number(valor) : null,
+                    })
                   }
                 />
               </div>

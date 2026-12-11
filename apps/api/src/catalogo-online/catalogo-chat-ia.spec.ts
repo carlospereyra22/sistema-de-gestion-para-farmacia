@@ -558,6 +558,44 @@ describe("IA opcional del asistente (DRO-39)", () => {
       expect(pedidos).toEqual(["https://respaldo.ejemplo/chat/completions"]);
     });
 
+    it("una clave rechazada (401) no se vuelve a probar en el mensaje siguiente (SISTEMA-137)", async () => {
+      const entrada: ParaRedactar = {
+        drogueria: "Droguería Norte",
+        farmacia: "Farmacia Central",
+        usuario: "Ana",
+        intencion: "un saludo",
+        datos: "",
+        generales: "",
+        historial: [],
+        mensaje: "hola",
+      };
+      const pedidos: string[] = [];
+      const llamar = (async (url: string) => {
+        pedidos.push(url);
+        if (url.startsWith("https://ia.ejemplo"))
+          return new Response('{"message":"Invalid token"}', { status: 401 });
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    '{"respuesta":"Hola, ¿qué necesitás?","resuelto":true}',
+                },
+              },
+            ],
+          }),
+        );
+      }) as unknown as typeof fetch;
+      await redactarConIa(conRespaldo, entrada, llamar);
+      expect(
+        pedidos.filter((u) => u.startsWith("https://ia.ejemplo")),
+      ).toHaveLength(2);
+      pedidos.length = 0;
+      await redactarConIa(conRespaldo, entrada, llamar);
+      expect(pedidos).toEqual(["https://respaldo.ejemplo/chat/completions"]);
+    });
+
     it("con el plazo del mensaje vencido no le pide a nadie (DRO-42)", async () => {
       const { llamar, llamadas } = contesta('{"intencion":"saludo"}');
       await expect(

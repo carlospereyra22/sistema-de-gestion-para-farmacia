@@ -3,15 +3,18 @@ import {
   lazy,
   Suspense,
   useContext,
+  useState,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Info, RefreshCw } from "lucide-react";
+import { ChevronRight, Info, RefreshCw, X } from "lucide-react";
 import type { EChartsCoreOption, ECElementEvent } from "echarts/core";
 import type { TipoAnimacionGrafico } from "./lib/animacion-reportes";
 import { useEntrada, type EstadoEntrada } from "./lib/use-reportes-movimiento";
 import { reportCardClass } from "./report-states";
+import { Boton } from "./boton";
+import { VentanaPopup } from "./ventana-popup";
 
 /**
  * Piezas comunes de las pestañas de Reportes (SISTEMA-115): todas se ven y se
@@ -227,6 +230,11 @@ export type ReportInsightItem = {
   value: string;
   detail?: ReactNode;
   tone?: "good" | "bad" | "neutral";
+  /**
+   * Lo que hay detrás del número (SISTEMA-137, pedido del usuario: «poder hacer
+   * click»): la tarjeta se vuelve un botón que abre esta lista en una ventana.
+   */
+  detalle?: { subtitulo?: string; contenido: ReactNode };
 };
 
 /** Lectura rápida: tarjetas chicas con lo que más conviene mirar del período. */
@@ -235,44 +243,120 @@ export function ReportInsightList({
 }: {
   items: readonly ReportInsightItem[];
 }): ReactElement {
+  const [abierta, setAbierta] = useState<ReportInsightItem | null>(null);
   return (
-    <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-      {items.map((item, index) => (
-        <li
-          key={item.title}
-          className="reportes-fila flex min-w-0 items-start gap-3 rounded-lg border border-slate-100 px-3 py-2.5"
-          style={{ "--fila": index } as CSSProperties}
-        >
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535">
-            {item.icon}
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[11px] text-slate-500">
-              {item.title}
-            </span>
-            <span
-              className="block truncate text-sm font-semibold text-slate-800 tabular-nums"
-              title={item.value}
-            >
-              {item.value}
-            </span>
-            {item.detail ? (
-              <span
-                className={`block text-[11px] tabular-nums ${
-                  item.tone === "good"
-                    ? "text-emerald-700"
-                    : item.tone === "bad"
-                      ? "text-rose-600"
-                      : "text-slate-500"
-                }`}
+    <>
+      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+        {items.map((item, index) => (
+          <li
+            key={item.title}
+            className="reportes-fila flex min-w-0"
+            style={{ "--fila": index } as CSSProperties}
+          >
+            {item.detalle ? (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={`${item.title}: ${item.value}. Ver detalle`}
+                onClick={() => setAbierta(item)}
+                className="group flex w-full min-w-0 items-start gap-3 rounded-lg border border-slate-100 px-3 py-2.5 text-left transition-colors hover:border-marca-908 hover:bg-marca-970/40 focus-visible:outline-2 focus-visible:outline-teal-600"
               >
-                {item.detail}
-              </span>
-            ) : null}
+                <TarjetaDeLectura item={item} />
+                <ChevronRight
+                  size={15}
+                  aria-hidden
+                  className="mt-0.5 shrink-0 text-slate-300 transition-colors group-hover:text-marca-535"
+                />
+              </button>
+            ) : (
+              <div className="flex w-full min-w-0 items-start gap-3 rounded-lg border border-slate-100 px-3 py-2.5">
+                <TarjetaDeLectura item={item} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {abierta?.detalle ? (
+        <ReportDetailWindow
+          title={abierta.title}
+          subtitle={abierta.detalle.subtitulo ?? abierta.value}
+          icon={abierta.icon}
+          onClose={() => setAbierta(null)}
+        >
+          {abierta.detalle.contenido}
+        </ReportDetailWindow>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Ventana grande con el detalle de un dato de Reportes (SISTEMA-137): la usan la
+ * lectura rápida y las filas que abren su lista (un laboratorio, por ejemplo).
+ */
+export function ReportDetailWindow({
+  title,
+  subtitle,
+  icon,
+  onClose,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  icon: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <VentanaPopup
+      titulo={title}
+      subtitulo={subtitle}
+      icono={icon}
+      ancho="1280px"
+      onCerrar={onClose}
+      pie={
+        <Boton icono={<X size={15} />} tecla="Esc" onClick={onClose}>
+          Cerrar
+        </Boton>
+      }
+    >
+      <TablaEnVentana.Provider value>{children}</TablaEnVentana.Provider>
+    </VentanaPopup>
+  );
+}
+
+/**
+ * Dentro de la ventana del detalle, la tabla usa todo el alto de la ventana:
+ * un solo desplazamiento, con el encabezado fijo.
+ */
+const TablaEnVentana = createContext(false);
+
+function TarjetaDeLectura({ item }: { item: ReportInsightItem }) {
+  return (
+    <>
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535">
+        {item.icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[11px] text-slate-500">{item.title}</span>
+        <span className="block truncate text-sm font-semibold text-slate-800 tabular-nums">
+          {item.value}
+        </span>
+        {item.detail ? (
+          <span
+            className={`block text-[11px] tabular-nums ${
+              item.tone === "good"
+                ? "text-emerald-700"
+                : item.tone === "bad"
+                  ? "text-rose-600"
+                  : "text-slate-500"
+            }`}
+          >
+            {item.detail}
           </span>
-        </li>
-      ))}
-    </ul>
+        ) : null}
+      </span>
+    </>
   );
 }
 
@@ -303,10 +387,13 @@ export function ReportTable<T>({
   minWidth?: number;
   empty: string;
 }): ReactElement {
+  const enVentana = useContext(TablaEnVentana);
   if (!rows.length)
     return <p className="py-6 text-center text-sm text-slate-500">{empty}</p>;
   return (
-    <div className="max-h-[420px] overflow-auto">
+    <div
+      className={`${enVentana ? "max-h-[calc(90dvh-12rem)]" : "max-h-[420px]"} overflow-auto`}
+    >
       <table className="w-full text-sm" style={{ minWidth }}>
         <thead className="sticky top-0 z-[1] bg-slate-50 text-left text-[11px] uppercase text-slate-500">
           <tr>

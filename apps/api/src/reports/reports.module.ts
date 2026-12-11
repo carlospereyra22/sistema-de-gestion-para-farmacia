@@ -5,6 +5,7 @@ import { ReportAccessService } from "./report-access.service";
 import { ReportFiltersController } from "./report-filters.controller";
 import { ReportOverviewService } from "./report-overview.service";
 import { ReportSalesData } from "./report-sales-data";
+import { ReportDetalleData } from "./report-detalle-data";
 import { ReportSalesService } from "./report-sales.service";
 import { ReportProfitabilityService } from "./report-profitability.service";
 import { ReportProductsService } from "./report-products.service";
@@ -21,6 +22,7 @@ import { ReportsService } from "./reports.service";
     ReportAccessService,
     ReportOverviewService,
     ReportSalesData,
+    ReportDetalleData,
     ReportSalesService,
     ReportProfitabilityService,
     ReportProductsService,
@@ -28,6 +30,16 @@ import { ReportsService } from "./reports.service";
     ReportPurchasesService,
     ReportCustomersService,
   ],
-  exports: [ReportAccessService],
+  // El asistente de la gestión contesta con los mismos reportes (SISTEMA-137).
+  exports: [
+    ReportAccessService,
+    ReportOverviewService,
+    ReportSalesService,
+    ReportProfitabilityService,
+    ReportProductsService,
+    ReportInventoryService,
+    ReportPurchasesService,
+    ReportCustomersService,
+  ],
 })
 export class ReportsModule {}

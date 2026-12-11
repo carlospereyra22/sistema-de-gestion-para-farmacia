@@ -10,7 +10,6 @@ import {
   Paperclip,
   Plus,
   SendHorizontal,
-  Sparkles,
   SquarePen,
   X,
 } from "lucide-react";
@@ -122,8 +121,15 @@ export function AsistenteGestion({
   onAjustarStock,
   pasoDeLaCola = null,
   onDatoDeLaCola,
+  sobreLaBarraDeCobro = false,
 }: {
   token: string;
+  /**
+   * En Ventas el botón va más arriba para no tapar «Cobrar»; en las demás
+   * pantallas, abajo de todo (SISTEMA-137, pedido del usuario: «se ve re
+   * arriba»).
+   */
+  sobreLaBarraDeCobro?: boolean;
   organizationId: string;
   branchId: string;
   /**
@@ -417,6 +423,29 @@ export function AsistenteGestion({
           ...(respuesta.borrador ? { borrador: respuesta.borrador } : {}),
           ...(respuesta.pedidos?.length ? { pedidos: respuesta.pedidos } : {}),
           ...(respuesta.irA ? { irA: respuesta.irA } : {}),
+          // Compra o stock escritos (SISTEMA-137): los mismos botones
+          // que con un archivo, que vuelven a leer los renglones armados.
+          ...(respuesta.abrirCompra
+            ? { abrirCompra: respuesta.abrirCompra }
+            : {}),
+          ...(respuesta.preguntarUso ? { preguntarUso: true } : {}),
+          ...(respuesta.preguntarIngreso ? { preguntarIngreso: true } : {}),
+          ...(respuesta.preguntarDireccion ? { preguntarDireccion: true } : {}),
+          ...(respuesta.abrirInventario
+            ? { abrirInventario: respuesta.abrirInventario }
+            : {}),
+          ...(respuesta.archivoDeTexto
+            ? {
+                archivo: {
+                  file: new File(
+                    [respuesta.archivoDeTexto.contenido],
+                    respuesta.archivoDeTexto.nombre,
+                    { type: "text/plain" },
+                  ),
+                  mensaje,
+                },
+              }
+            : {}),
           pedido: { mensaje, elegidos },
         }),
       );
@@ -788,18 +817,21 @@ export function AsistenteGestion({
   // ninguna barra con overflow o transform lo recorte.
   return createPortal(
     <>
-      {/* Más arriba que la barra de cobro de Ventas (pedido del usuario:
-          tapaba «Cobrar»). */}
-      <div className="fixed right-4 bottom-24 z-40 flex flex-col items-end gap-3 md:right-6 md:bottom-28 md:flex-row md:items-end">
+      {/* En Ventas, más arriba que la barra de cobro (pedido del usuario:
+          tapaba «Cobrar»); en el resto, abajo de todo. Como en la
+          droguería. */}
+      <div
+        className={`fixed right-4 z-40 flex flex-col items-end gap-3 md:right-6 md:flex-row md:items-end ${sobreLaBarraDeCobro ? "bottom-24 md:bottom-28" : "bottom-4 md:bottom-6"}`}
+      >
         {abierto ? (
           <section
             role="dialog"
             aria-label="Asistente"
-            className="flex h-[min(36rem,calc(100dvh-14rem))] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]"
+            className={`flex ${sobreLaBarraDeCobro ? "h-[min(36rem,calc(100dvh-14rem))]" : "h-[min(36rem,calc(100dvh-8rem))]"} w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]`}
           >
             <header className="flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
               <span className="grid size-9 place-items-center rounded-full bg-white/15">
-                <Sparkles size={18} aria-hidden />
+                <Bot size={20} aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[15px] leading-tight font-semibold">
@@ -1107,7 +1139,7 @@ export function AsistenteGestion({
                   rows={2}
                   maxLength={1000}
                   aria-label="Mensaje para el asistente"
-                  placeholder="Ej.: armame una venta con 2 ibuprofeno 400"
+                  placeholder="Escribí un mensaje"
                   value={texto}
                   onChange={(event) => setTexto(event.target.value)}
                   onKeyDown={(event) => {

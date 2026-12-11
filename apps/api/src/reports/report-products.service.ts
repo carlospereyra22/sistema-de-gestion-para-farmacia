@@ -20,6 +20,7 @@ import {
   reportMeta,
   rejectFilters,
 } from "./report-tab-helpers";
+import { ReportDetalleData } from "./report-detalle-data";
 
 /** Productos para rotación contra margen: los que más venden, legibles. */
 const ROTATION_POINTS = 120;
@@ -70,6 +71,7 @@ export class ReportProductsService {
     private readonly prisma: PrismaService,
     private readonly access: ReportAccessService,
     private readonly salesData: ReportSalesData,
+    private readonly detalle: ReportDetalleData,
   ) {}
 
   async products(
@@ -99,6 +101,10 @@ export class ReportProductsService {
       stock,
       lastSales,
       activeCount,
+      labSales,
+      labSalesBefore,
+      labNames,
+      together,
     ] = await Promise.all([
       this.productSales(sales(period), returns(period)),
       previous ? this.productSales(sales(previous), returns(previous)) : null,
@@ -138,6 +144,12 @@ export class ReportProductsService {
           AND si."productId" IS NOT NULL
         GROUP BY 1`,
       this.activeProducts(organizationId, branchIds),
+      this.detalle.ventasPorProducto(sales(period), returns(period)),
+      previous
+        ? this.detalle.ventasPorProducto(sales(previous), returns(previous))
+        : null,
+      this.detalle.laboratorios(organizationId),
+      this.detalle.farmacia.juntos(sales(period)),
     ]);
 
     const stockBy = new Map(stock.map((row) => [row.id, row]));
@@ -154,6 +166,7 @@ export class ReportProductsService {
             id: true,
             name: true,
             category: { select: { name: true } },
+            laboratory: { select: { name: true } },
           },
         })
       ).map((row) => [row.id, row]),
@@ -304,8 +317,31 @@ export class ReportProductsService {
           .filter((row) => row.rotation !== null)
           .slice(0, ROTATION_POINTS)
           .map(strip),
+        laboratories: this.detalle.laboratoriosDeVentas(
+          labSales,
+          labSalesBefore,
+          labNames,
+        ),
       },
       tables: {
+        ranking: (() => {
+          const total = byAmount.reduce((sum, row) => sum + row.amount, 0n);
+          let acc = 0n;
+          return byAmount.slice(0, 300).map((row) => {
+            const start = total > 0n ? Number((acc * 1000n) / total) / 10 : 100;
+            acc += row.amount;
+            return {
+              ...strip(row),
+              laboratory: names.get(row.id)?.laboratory?.name ?? null,
+              abc: (start < 80 ? "A" : start < 95 ? "B" : "C") as
+                "A" | "B" | "C",
+              sharePct: sharePct(row.amount, total),
+              previousUnits: soldBefore
+                ? Math.max(0, soldBefore.get(row.id)?.units ?? 0)
+                : null,
+            };
+          });
+        })(),
         stale: stale.slice(0, 100).map((row) => ({
           id: row.id,
           name: row.name,
@@ -321,6 +357,7 @@ export class ReportProductsService {
           ofProducts: rows.length,
           sharePct: sharePct(pareto, rows.length),
         },
+        together,
       },
     };
   }

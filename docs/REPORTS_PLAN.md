@@ -440,3 +440,107 @@ están en `SaleOffer`/`SaleOfferItem` (ventas no anuladas) y en
 `SaleItem.offerDiscountMinor`. `GET organizations/:id/offers/reporte` devuelve
 por oferta ventas, unidades, descuento otorgado y facturación, con filtros de
 fecha y sucursal. Ver `OFFERS.md`.
+
+## La lectura rápida abre su detalle (SISTEMA-137, de DRO-48)
+
+Cada tarjeta de la lectura rápida que tiene una lista detrás es un botón que abre
+la ventana del sistema (`VentanaPopup`) con esa lista, armada con los datos que ya
+trae la pestaña (sin pedidos nuevos): hora pico y día más fuerte, sucursales,
+productos que más ganan, categorías, productos bajo el margen objetivo, los que
+hacen el 80 %, sin ventas y rotación baja, lo primero que se acaba, lotes por
+vencer y vencidos, proveedores, aumentos de costo, facturas por pagar, clientes
+nuevos y para recuperar, fiado contra cobrado y deudores. Las tarjetas sin lista
+detrás siguen sin clic. Pieza común: `ReportInsightList` con `detalle` en
+`report-panel.tsx`.
+
+## Detalle de la farmacia en cada pestaña (SISTEMA-137, de DRO-48)
+
+Decisión del usuario: «más detalles pero con datos importantes de la farmacia».
+Al final de cada pestaña. Consultas en `report-detalle-data.ts`, cuentas puras en
+`report-detalle.ts` (con tests), piezas de la web en `report-detalle.tsx`. Los
+campos nuevos del contrato son opcionales: una respuesta guardada sin conexión de
+antes se sigue mostrando.
+
+- **Ventas.** Ventas por laboratorio (con la variación contra el período
+  comparado); con factura o comprobante interno, parte y evolución; **Pedidos de
+  preventa** (sólo con el módulo Preventa y si hubo pedidos en el período):
+  totales, por preventista, por estado (pendiente, en reparto, entregado,
+  cancelado), días hasta la entrega y lo cancelado.
+- **Rentabilidad.** Margen por laboratorio; ganancia por cliente identificado
+  (hasta 50, por ganancia o por menor margen); renglones vendidos debajo del
+  costo del lote.
+- **Productos.** Laboratorios con sus 10 productos más vendidos y el que más
+  creció y más cayó; todos los productos vendidos (hasta 300) con laboratorio,
+  clase ABC, unidades del período comparado, margen y stock.
+- **Inventario.** Faltantes con demanda (sin stock y vendidos en 90 días);
+  sobrestock (más stock que el que se vende en 90 días); stock, días de stock y
+  vencimientos por laboratorio; stock por sucursal.
+- **Compras.** Detalle por proveedor (droguería): recepciones, productos,
+  unidades, recibido, facturado, deuda y vencido; el mismo producto recibido de 2
+  o más proveedores, con el costo promedio de cada uno y lo pagado de más contra
+  el más barato; cuánto se tarda en pagar; compras por laboratorio.
+- **Clientes.** Qué compra cada uno de los 20 mejores clientes identificados; los
+  que más compraron menos y más contra el período comparado.
+- **Cuentas corrientes.** Cuánto tardan en pagar los clientes de fiado: los
+  créditos se imputan a las ventas a cuenta más viejas; días promedio ponderados
+  por importe, plazo acordado y lo cobrado después del vencimiento.
+
+Los gráficos usan la letra Inter explícita: con el SVG de ECharts e «inherit» se
+cortaban los nombres.
+
+## Análisis propios de farmacia (SISTEMA-137)
+
+Pedido del usuario: sumar a cada apartado reportes que aporten valor para la
+farmacia, como se hizo en la droguería, «no solo en ventas». Eligió venta libre
+contra bajo receta, canales de venta, ofertas y puntos, pérdida por vencimientos
+«y otros que sumen mucho valor». Consultas en `report-farmacia-data.ts` (cuelga de
+`ReportDetalleData.farmacia`, sin cambiar constructores), cuentas puras en
+`report-farmacia.ts` (con tests) y paneles en `report-farmacia.tsx`. Todos los
+campos son opcionales en el contrato.
+
+- **Ventas.**
+  - _Canales de venta:_ mostrador, catálogo online (la venta viene de un pedido
+    del catálogo) y preventa (la venta es la entrega de un pedido), con tickets,
+    ticket promedio, variación y evolución. No aparece si todo se vendió por
+    mostrador.
+  - _Bajo receta y venta libre:_ según «Requiere receta» del producto, neto de
+    devoluciones; «Otros conceptos» (renglones sin producto) sólo si hubo.
+  - _Ofertas y puntos:_ descuento de cada oferta sobre el precio de lista y
+    descuento por puntos canjeados.
+- **Rentabilidad.**
+  - Margen de bajo receta y venta libre.
+  - _¿Cuánto margen se va en descuentos?:_ margen a precio de lista contra el
+    real, separado en descuentos manuales, ofertas y puntos. Es sobre lo
+    facturado con costo de lote, sin restar devoluciones.
+- **Productos.** _Productos que se llevan juntos:_ pares del mismo ticket (al
+  menos 2 veces, entre los 300 productos con más tickets), con qué parte de los
+  tickets de cada uno lleva al otro.
+- **Inventario.**
+  - _Pérdida por vencimientos y mermas._ Los lotes vencidos quedan en stock hasta
+    que se dan de baja, y el tipo de movimiento `EXPIRED` no se usa. Por eso lo
+    vencido se mide como las unidades que cada lote tenía el día que venció
+    (stock actual menos los movimientos desde el día siguiente), al costo del
+    lote, por laboratorio y por lote.
+  - Las mermas son los ajustes manuales de stock (`referenceType = ADJUSTMENT`),
+    no las salidas por entregas, aperturas de cajas ni distribución.
+  - _Riesgo de vencimiento:_ lotes que vencen dentro de la ventana elegida y que,
+    al ritmo de venta de los últimos 30 días y despachando primero lo que vence
+    antes, no se alcanzan a vender.
+  - Sin permiso de costos se ven unidades.
+- **Compras.** _Aumento de costos por laboratorio:_ último costo del período
+  contra el último anterior, ponderado por lo comprado, y lo pagado de más.
+- **Clientes.** _Programa de puntos_ (sólo con puntos habilitados), de toda la
+  organización:
+  - lo sumado, canjeado y vencido en el período, por canal;
+  - el saldo por canjear y lo que vale en descuentos;
+  - lo que vence en 30 días;
+  - los clientes con más saldo.
+- **Cuentas corrientes.** _Uso del crédito_ de toda la organización (el crédito y
+  el freno son de la organización), con lo vencido calculado igual que en la
+  columna «Vencido» de deudores:
+  - frenados por deuda vencida (sin «Permitir seguir comprando con deuda
+    vencida»);
+  - pasados del límite y cerca del límite (80 % o más);
+  - crédito disponible.
+
+  La venta a cuenta decide el freno real con el saldo pendiente de cada venta.

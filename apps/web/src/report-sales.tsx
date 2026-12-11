@@ -3,7 +3,6 @@ import {
   useState,
   type CSSProperties,
   type ReactElement,
-  type ReactNode,
 } from "react";
 import {
   CalendarDays,
@@ -41,6 +40,12 @@ import { reportCategorical } from "./lib/report-chart-theme";
 import { formatMoneyMinor, kpiTrend } from "./lib/report-format";
 import { getReportSales } from "./lib/reports-api";
 import { comparisonOptions, type ReportView } from "./lib/report-view";
+import {
+  PanelComprobantes,
+  PanelVentasPorLaboratorio,
+  SeccionPedidos,
+} from "./report-detalle";
+import { PanelCanales, PanelPromociones, PanelReceta } from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
 import {
   ReportPanel,
@@ -48,6 +53,9 @@ import {
   ReportSegmented,
   ReportUpdatingFrame,
   ReportWarnings,
+  ReportInsightList,
+  ReportTable,
+  type ReportInsightItem,
 } from "./report-panel";
 import { useReportResult } from "./lib/use-report-result";
 import {
@@ -471,6 +479,38 @@ export function ReportSalesContent({
             </ReportPanel>
           </div>
 
+          {charts.laboratories?.length ? (
+            <PanelVentasPorLaboratorio
+              rows={charts.laboratories}
+              comparisonLabel={comparisonLabel}
+              animar={animar}
+            />
+          ) : null}
+          {charts.documents && charts.documentTrend ? (
+            <PanelComprobantes
+              documents={charts.documents}
+              trend={charts.documentTrend}
+              unit={charts.trendUnit}
+              animar={animar}
+            />
+          ) : null}
+          {charts.channels && charts.channelTrend ? (
+            <PanelCanales
+              channels={charts.channels}
+              trend={charts.channelTrend}
+              unit={charts.trendUnit}
+              comparisonLabel={comparisonLabel}
+              animar={animar}
+            />
+          ) : null}
+          {charts.prescription?.length ? (
+            <PanelReceta
+              rows={charts.prescription}
+              comparisonLabel={comparisonLabel}
+              animar={animar}
+            />
+          ) : null}
+
           {severalBranches ? (
             <ReportPanel
               animar={animar}
@@ -487,57 +527,22 @@ export function ReportSalesContent({
           ) : null}
         </>
       )}
+
+      {tables.orders ? (
+        <SeccionPedidos
+          orders={tables.orders}
+          comparisonLabel={comparisonLabel}
+          animar={animar}
+        />
+      ) : null}
+      {tables.promotions ? (
+        <PanelPromociones data={tables.promotions} animar={animar} />
+      ) : null}
     </div>
   );
 }
 
 /** Una tarjeta chica de la lectura rápida. */
-function Insight({
-  icon,
-  title,
-  value,
-  detail,
-  tone = "neutral",
-  index,
-}: {
-  icon: ReactNode;
-  title: string;
-  value: string;
-  detail?: ReactNode;
-  tone?: "good" | "bad" | "neutral";
-  index: number;
-}): ReactElement {
-  return (
-    <li
-      className="reportes-fila flex min-w-0 items-start gap-3 rounded-lg border border-slate-100 px-3 py-2.5"
-      style={{ "--fila": index } as CSSProperties}
-    >
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535">
-        {icon}
-      </span>
-      <span className="min-w-0">
-        <span className="block text-[11px] text-slate-500">{title}</span>
-        <span className="block truncate text-sm font-semibold text-slate-800 tabular-nums">
-          {value}
-        </span>
-        {detail ? (
-          <span
-            className={`block text-[11px] tabular-nums ${
-              tone === "good"
-                ? "text-emerald-700"
-                : tone === "bad"
-                  ? "text-rose-600"
-                  : "text-slate-500"
-            }`}
-          >
-            {detail}
-          </span>
-        ) : null}
-      </span>
-    </li>
-  );
-}
-
 const pct = (value: number | null) =>
   value === null ? "—" : `${value.toLocaleString("es-AR")} %`;
 
@@ -551,13 +556,58 @@ function change(kpi: ReportKpi, higherIsBetter: boolean) {
 
 function SalesInsights({ data }: { data: ReportSales }): ReactElement {
   const { insights } = data.tables;
-  const items: Omit<Parameters<typeof Insight>[0], "index">[] = [];
+  const { charts } = data;
+  const items: ReportInsightItem[] = [];
+  const facturado = charts.byHour.reduce(
+    (sum, row) => sum + BigInt(row.amountMinor),
+    0n,
+  );
+  const parte = (minor: string) =>
+    facturado > 0n
+      ? pct(Number((BigInt(minor) * 1000n) / facturado) / 10)
+      : "—";
   if (insights.peakHour)
     items.push({
       icon: <Clock size={16} aria-hidden />,
       title: "Hora pico",
       value: `${hourLabel(insights.peakHour.hour)} a ${hourLabel(insights.peakHour.hour + 1)}`,
       detail: `${pct(insights.peakHour.sharePct)} de lo facturado`,
+      detalle: {
+        subtitulo: "Lo facturado en cada hora del día, en todo el período.",
+        contenido: (
+          <ReportTable
+            rows={charts.byHour.filter((row) => row.tickets > 0)}
+            rowKey={(row) => String(row.hour)}
+            empty="Sin ventas"
+            columns={[
+              {
+                label: "Hora",
+                render: (row) =>
+                  `${hourLabel(row.hour)} a ${hourLabel(row.hour + 1)}`,
+                tone: (row) =>
+                  row.hour === insights.peakHour?.hour
+                    ? "font-semibold text-marca-535"
+                    : "",
+              },
+              {
+                label: "Tickets",
+                numeric: true,
+                render: (row) => row.tickets.toLocaleString("es-AR"),
+              },
+              {
+                label: "Facturado",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.amountMinor),
+              },
+              {
+                label: "Del total",
+                numeric: true,
+                render: (row) => parte(row.amountMinor),
+              },
+            ]}
+          />
+        ),
+      },
     });
   if (insights.bestWeekday)
     items.push({
@@ -565,6 +615,52 @@ function SalesInsights({ data }: { data: ReportSales }): ReactElement {
       title: "Día más fuerte",
       value: weekdayName(insights.bestWeekday.weekday),
       detail: `${pct(insights.bestWeekday.sharePct)} de lo facturado`,
+      detalle: {
+        subtitulo: "Lo facturado por día de la semana en el período.",
+        contenido: (
+          <ReportTable
+            rows={charts.weekdayAverage.map((row) => {
+              const celdas = charts.heatmap.filter(
+                (celda) => celda.weekday === row.weekday,
+              );
+              return {
+                ...row,
+                amountMinor: celdas
+                  .reduce((sum, celda) => sum + BigInt(celda.amountMinor), 0n)
+                  .toString(),
+                tickets: celdas.reduce((sum, celda) => sum + celda.tickets, 0),
+              };
+            })}
+            rowKey={(row) => String(row.weekday)}
+            empty="Sin ventas"
+            columns={[
+              {
+                label: "Día",
+                render: (row) => weekdayName(row.weekday),
+                tone: (row) =>
+                  row.weekday === insights.bestWeekday?.weekday
+                    ? "font-semibold text-marca-535"
+                    : "",
+              },
+              {
+                label: "Tickets",
+                numeric: true,
+                render: (row) => row.tickets.toLocaleString("es-AR"),
+              },
+              {
+                label: "Facturado",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.amountMinor),
+              },
+              {
+                label: "Promedio por día",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.averageMinor),
+              },
+            ]}
+          />
+        ),
+      },
     });
   if (insights.topBranch)
     items.push({
@@ -572,6 +668,43 @@ function SalesInsights({ data }: { data: ReportSales }): ReactElement {
       title: "Sucursal que más vende",
       value: insights.topBranch.name,
       detail: `${pct(insights.topBranch.sharePct)} de las ventas netas`,
+      detalle: {
+        subtitulo: "Las ventas de cada sucursal en el período.",
+        contenido: (
+          <ReportTable
+            rows={data.tables.branches}
+            rowKey={(row) => row.id}
+            empty="Sin sucursales"
+            minWidth={620}
+            columns={[
+              { label: "Sucursal", render: (row) => row.name },
+              {
+                label: "Ventas netas",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.netSalesMinor),
+              },
+              {
+                label: "Del total",
+                numeric: true,
+                render: (row) => pct(row.sharePct),
+              },
+              {
+                label: "Tickets",
+                numeric: true,
+                render: (row) => row.tickets.toLocaleString("es-AR"),
+              },
+              {
+                label: "Ticket promedio",
+                numeric: true,
+                render: (row) =>
+                  row.averageTicketMinor === null
+                    ? "—"
+                    : formatMoneyMinor(row.averageTicketMinor),
+              },
+            ]}
+          />
+        ),
+      },
     });
   const discounts = change(insights.discounts, false);
   items.push({
@@ -595,14 +728,35 @@ function SalesInsights({ data }: { data: ReportSales }): ReactElement {
       title: "Unidades por ticket",
       value: insights.unitsPerTicket.toLocaleString("es-AR"),
       detail: "Más unidades por ticket = mejor venta cruzada",
+      ...(charts.ticketSizes.length
+        ? {
+            detalle: {
+              subtitulo: "Cuántos tickets hubo de cada importe y cuánto suman.",
+              contenido: (
+                <ReportTable
+                  rows={charts.ticketSizes}
+                  rowKey={(row) => row.id}
+                  empty="Sin tickets"
+                  columns={[
+                    { label: "Tickets de", render: (row) => row.name },
+                    {
+                      label: "Tickets",
+                      numeric: true,
+                      render: (row) => row.tickets.toLocaleString("es-AR"),
+                    },
+                    {
+                      label: "Suman",
+                      numeric: true,
+                      render: (row) => formatMoneyMinor(row.amountMinor),
+                    },
+                  ]}
+                />
+              ),
+            },
+          }
+        : {}),
     });
-  return (
-    <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-      {items.map((item, index) => (
-        <Insight key={item.title} {...item} index={index} />
-      ))}
-    </ul>
-  );
+  return <ReportInsightList items={items} />;
 }
 
 function BranchTable({

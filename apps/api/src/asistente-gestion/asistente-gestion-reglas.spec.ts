@@ -10,6 +10,13 @@ import {
   productoPorPalabras,
   sinRepetir,
   rangoDelPeriodo,
+  estadosDelMensaje,
+  SIN_ENTREGAR,
+  clienteDeLaCharla,
+  esSeguimientoDeCuenta,
+  NO_TE_ENTENDI,
+  pideLaAyuda,
+  SALUDO,
 } from "./asistente-gestion-reglas";
 import { ordenarProductos } from "./asistente-gestion.service";
 
@@ -351,5 +358,116 @@ describe("configuracionIaDeGestion", () => {
       CHAT_IA_REDACTAR: "on",
     });
     expect(config?.redactar).toBe(false);
+  });
+});
+
+describe("estadosDelMensaje (SISTEMA-137)", () => {
+  it("pendientes o sin entregar son todos los que faltan entregar", () => {
+    expect(estadosDelMensaje("¿Qué pedidos están pendientes?")).toEqual([
+      ...SIN_ENTREGAR,
+    ]);
+    expect(estadosDelMensaje("pedidos sin entregar")).toEqual([
+      ...SIN_ENTREGAR,
+    ]);
+  });
+
+  it("cada estado por su nombre, de preventa y del catálogo", () => {
+    expect(estadosDelMensaje("¿qué pedidos están en reparto?")).toEqual([
+      "IN_DELIVERY",
+    ]);
+    expect(estadosDelMensaje("pedidos por confirmar")).toEqual(["RECEIVED"]);
+    expect(estadosDelMensaje("los cancelados")).toEqual([
+      "CANCELLED",
+      "REJECTED",
+    ]);
+    expect(estadosDelMensaje("¿qué pedidos entregamos?")).toEqual([
+      "DELIVERED",
+    ]);
+  });
+
+  it("sin estado, null", () => {
+    expect(estadosDelMensaje("pedidos de Juan Pérez")).toBeNull();
+  });
+});
+
+describe("seguimiento de la cuenta de un cliente (SISTEMA-137)", () => {
+  it.each([
+    "esta vencida ?",
+    "¿Está vencida?",
+    "¿y cuánto debe?",
+    "¿tiene compras sin pagar?",
+    "¿cuánto tiene de fiado?",
+    "¿está al día?",
+  ])("«%s» es una pregunta sobre la cuenta", (mensaje) => {
+    expect(esSeguimientoDeCuenta(mensaje)).toBe(true);
+  });
+
+  it.each([
+    "hola",
+    "¿qué ofertas hay activas?",
+    "armame una venta con 10 actron",
+  ])("«%s» no lo es", (mensaje) => {
+    expect(esSeguimientoDeCuenta(mensaje)).toBe(false);
+  });
+
+  it("toma el cliente más reciente de la charla, con el nombre más largo", () => {
+    const nombres = ["Juan Pérez", "Juan Pérez Gómez", "Clínica Norte"];
+    expect(
+      clienteDeLaCharla(
+        [
+          { texto: "¿cuánto debe Clínica Norte?" },
+          { texto: "de cuanto es la deuda de juan perez gomez ?" },
+          { texto: "Juan Pérez Gómez: saldo $ 63.288,55." },
+        ],
+        nombres,
+      ),
+    ).toBe("Juan Pérez Gómez");
+    expect(clienteDeLaCharla([{ texto: "hola" }], nombres)).toBeNull();
+  });
+
+  it("cuando no entiende contesta corto, sin la lista de todo", () => {
+    expect(NO_TE_ENTENDI.length).toBeLessThan(220);
+    expect(NO_TE_ENTENDI).toContain("ayuda");
+  });
+});
+
+describe("coincidencias con texto de más (SISTEMA-137)", () => {
+  const clientes = [
+    { id: "1", nombre: "Juan Pérez" },
+    { id: "2", nombre: "Juan Pérez Gómez" },
+    { id: "3", nombre: "Clínica Norte" },
+  ];
+
+  it("encuentra el cliente cuyo nombre entero está dentro de la búsqueda", () => {
+    expect(
+      coincidencias(clientes, "deuda de clinica norte").map((c) => c.id),
+    ).toEqual(["3"]);
+    expect(
+      coincidencias(clientes, "saldo del señor juan perez gomez hoy").map(
+        (c) => c.id,
+      ),
+    ).toEqual(["2"]);
+  });
+
+  it("sin nombre adentro no inventa", () => {
+    expect(coincidencias(clientes, "deuda de clinica sur")).toEqual([]);
+  });
+});
+
+describe("saludo corto y ayuda entera (SISTEMA-137)", () => {
+  it.each(["ayuda", "¿qué podés hacer?", "como te uso", "¿qué sabés hacer?"])(
+    "«%s» pide la lista entera",
+    (mensaje) => {
+      expect(pideLaAyuda(mensaje)).toBe(true);
+    },
+  );
+
+  it.each(["hola", "buenas", "buen día"])("«%s» es un saludo", (mensaje) => {
+    expect(pideLaAyuda(mensaje)).toBe(false);
+  });
+
+  it("el saludo es corto y dice cómo ver todo", () => {
+    expect(SALUDO.length).toBeLessThan(220);
+    expect(SALUDO).toContain("ayuda");
   });
 });

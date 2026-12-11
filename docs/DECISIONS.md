@@ -674,3 +674,42 @@ Traído de la droguería (DRO-36) y adaptado. Se midió antes y después en Edge
   nunca queda sin poder resolverse.
 - La pantalla y el worker consultan el estado; los avisos firmados sólo lo adelantan.
 - Los tokens usan la bóveda de las credenciales fiscales. Ver `MERCADO_PAGO.md`.
+
+## Mejoras de la droguería DRO-48 y DRO-50 en farmacia (11/12/2026, SISTEMA-137)
+
+- Pedido del usuario: llevar a farmacia las mejoras de DRO-48 a DRO-50 de la
+  droguería (Compras, IA de la gestión, cadena de IA con Z.ai primero), adaptadas.
+  DRO-49 era sólo de la demo de la droguería: no aplica.
+- **Cadena de IA:** Z.ai (`glm-4.6v-flash`) primero y carrera con el respaldo a
+  los 2,5 s; las claves de la PC son las mismas de la droguería, fuera de git.
+- **Compras:** borradores en el servidor (`PurchaseDraft`, 7 días, del usuario y
+  la sucursal), reconocimiento de productos de la factura por lo aprendido
+  (`PurchaseProductAlias`), código, padrón y nombre, con IA como segundo paso
+  (doble control, nunca vincula sola) y fotos de facturas con un modelo de visión
+  (`VISION_IA_*`). Ver `PURCHASES_V2.md`.
+- **Reportes:** el detalle de cada pestaña se adaptó a farmacia (decisión del
+  usuario: «más detalles pero con datos importantes de la farmacia»): con factura
+  o comprobante interno en lugar de remito, ganancia y compras por cliente, y los
+  pedidos de preventa por preventista y estado sólo con el módulo Preventa
+  (decisión del usuario). Los datos de la droguería que la farmacia no tiene
+  (origen del pedido, modo de factura del pedido, fecha pactada, restos) no se
+  portaron.
+- **Asistente:** preguntas del negocio desde Reportes, compra y stock escritos en
+  el chat, pedidos por estado, seguimiento de la charla y lo vencido en el saldo.
+  La cotización escrita no se portó: la farmacia no tiene cotizaciones.
+- **Cuenta corriente (decisión del usuario):** interruptor «Permitir seguir
+  comprando con deuda vencida» por cliente. En farmacia el crédito se usa al
+  vender (no al tomar un pedido, como en la droguería), así que lo que se frena es
+  la venta a cuenta corriente y el pedido del catálogo a cuenta. Los clientes que
+  ya existían quedaron permitidos; los nuevos empiezan sin permitir. Ver
+  `BUSINESS_RULES.md`.
+- **Chat del catálogo:** borrar los mensajes viejos (7, 15, 30 o 90 días, o
+  nunca), sin tarea programada. Ver `CATALOGO_ONLINE.md`.
+- **Reportes propios de farmacia (pedido del usuario: en todos los apartados, no
+  sólo en Ventas):** canales de venta, bajo receta y venta libre, ofertas y
+  puntos, margen perdido en descuentos, productos que se llevan juntos, pérdida
+  por vencimientos y mermas, riesgo de vencimiento, aumento de costos por
+  laboratorio, programa de puntos y uso del crédito.
+  - Como los lotes vencidos no se registran con un movimiento propio, la pérdida
+    se calcula con las unidades que tenía el lote el día que venció.
+  - Ver `REPORTS_PLAN.md`.

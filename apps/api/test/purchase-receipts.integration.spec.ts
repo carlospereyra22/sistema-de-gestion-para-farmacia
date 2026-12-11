@@ -10,6 +10,7 @@ import { InventoryService } from "../src/inventory/inventory.service";
 import { stockAvailability } from "../src/inventory/stock-availability";
 import { PartiesService } from "../src/parties/parties.service";
 import { SupplierPayablesService } from "../src/supplier-payables/supplier-payables.service";
+import { ReconocerProductosService } from "../src/purchases/reconocer-productos.service";
 
 describe("purchase receipts on an isolated synthetic schema", () => {
   let app: TestingModule;
@@ -887,5 +888,247 @@ describe("purchase receipts on an isolated synthetic schema", () => {
       data: { active: false },
     });
     await expect(f.services[0]!.list(...f.args)).rejects.toThrow();
+  });
+  it("guarda borradores por usuario, los vence a los 7 días y los quita al guardar la compra (SISTEMA-137)", async () => {
+    const { services, args, input, supplier, products, org, branch } =
+      await fixture(2);
+    const servicio = services[0]!;
+    const contenido = {
+      mode: "order" as const,
+      supplierId: supplier.id,
+      reference: "Pedido lunes",
+      notes: "",
+      orderedAt: "",
+      lines: products.map((p) => ({
+        productId: p.id,
+        quantity: "200",
+        cost: "700",
+      })),
+    };
+    const id = randomUUID();
+    const guardado = await servicio.saveDraft(...args, id, {
+      operationId: input.clientOperationId,
+      content: contenido,
+    });
+    const dias =
+      (new Date(guardado.expiresAt).getTime() -
+        new Date(guardado.updatedAt).getTime()) /
+      86400000;
+    expect(Math.round(dias)).toBe(7);
+    // Guardar otra vez el mismo borrador no lo duplica.
+    await servicio.saveDraft(...args, id, {
+      operationId: input.clientOperationId,
+      content: { ...contenido, notes: "Llamar antes" },
+    });
+    let lista = await servicio.drafts(...args);
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({
+      id,
+      supplierName: "Test supplier",
+      content: { notes: "Llamar antes" },
+    });
+
+    // Otro usuario de la sucursal no lo ve ni lo puede pisar.
+    const otro = await first.user.create({
+      data: {
+        email: randomUUID() + "@example.invalid",
+        passwordHash: "fixture",
+      },
+    });
+    const rol = await first.role.findFirstOrThrow({
+      where: { organizationId: org.id },
+    });
+    await first.userOrganization.create({
+      data: {
+        organizationId: org.id,
+        userId: otro.id,
+        displayName: "Otro",
+        roles: { create: { roleId: rol.id } },
+      },
+    });
+    await first.userBranch.create({
+      data: { userId: otro.id, branchId: branch.id },
+    });
+    await expect(servicio.drafts(otro.id, org.id, branch.id)).resolves.toEqual(
+      [],
+    );
+    await expect(
+      servicio.saveDraft(otro.id, org.id, branch.id, id, {
+        operationId: input.clientOperationId,
+        content: contenido,
+      }),
+    ).rejects.toThrow("Borrador no disponible.");
+
+    // Al guardar la compra con la clave del borrador, deja de ser borrador.
+    await servicio.create(...args, input);
+    expect(await servicio.drafts(...args)).toEqual([]);
+    await expect(
+      servicio.saveDraft(...args, id, {
+        operationId: input.clientOperationId,
+        content: contenido,
+      }),
+    ).rejects.toThrow("Esa compra ya se guardó");
+
+    // Uno vencido se borra al listar.
+    const viejo = randomUUID();
+    await servicio.saveDraft(...args, viejo, {
+      operationId: randomUUID(),
+      content: contenido,
+    });
+    await first.purchaseDraft.update({
+      where: { id: viejo },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    lista = await servicio.drafts(...args);
+    expect(lista).toEqual([]);
+    expect(await first.purchaseDraft.count({ where: { id: viejo } })).toBe(0);
+
+    // Descartar: sólo el dueño.
+    const otroBorrador = randomUUID();
+    await servicio.saveDraft(...args, otroBorrador, {
+      operationId: randomUUID(),
+      content: contenido,
+    });
+    await expect(
+      servicio.deleteDraft(otro.id, org.id, branch.id, otroBorrador),
+    ).resolves.toEqual({ deleted: false });
+    await expect(servicio.deleteDraft(...args, otroBorrador)).resolves.toEqual({
+      deleted: true,
+    });
+  });
+
+  it("reconoce productos de una factura y aprende lo vinculado a mano por proveedor (SISTEMA-137)", async () => {
+    const { services, args, supplier, org } = await fixture(1);
+    const reconocimiento = new ReconocerProductosService(first, services[0]!);
+    const ibuprofeno = await first.product.create({
+      data: {
+        organizationId: org.id,
+        name: "Ibuprofeno 400 mg x 20 comp",
+        barcodes: { create: { code: "7795312109383" } },
+      },
+    });
+    const otroProveedor = await first.supplier.create({
+      data: { organizationId: org.id, name: "Otro proveedor" },
+    });
+    const renglones = [
+      { rowNumber: 1, code: "07795312109383", name: "" },
+      { rowNumber: 2, code: "", name: "IBUPROFENO 400MG X20 COMP" },
+      { rowNumber: 3, code: "AB-77", name: "IBU 400 BLISTER" },
+    ];
+    const primera = await reconocimiento.reconocer(
+      ...args,
+      supplier.id,
+      renglones,
+    );
+    expect(primera).toEqual([
+      {
+        rowNumber: 1,
+        estado: "vinculado",
+        productId: ibuprofeno.id,
+        como: "codigo",
+      },
+      {
+        rowNumber: 2,
+        estado: "vinculado",
+        productId: ibuprofeno.id,
+        como: "nombre",
+      },
+    ]);
+    // El renglón 3 se vincula a mano: se aprende para este proveedor.
+    await expect(
+      reconocimiento.aprender(...args, supplier.id, [
+        { code: "AB-77", name: "IBU 400 BLISTER", productId: ibuprofeno.id },
+      ]),
+    ).resolves.toEqual({ saved: 2 });
+    const segunda = await reconocimiento.reconocer(...args, supplier.id, [
+      { rowNumber: 3, code: "AB-77", name: "IBU 400 BLISTER" },
+      { rowNumber: 4, code: "", name: "ibu 400 blister" },
+    ]);
+    expect(segunda.map((r) => [r.rowNumber, r.productId, r.como])).toEqual([
+      [3, ibuprofeno.id, "proveedor"],
+      [4, ibuprofeno.id, "proveedor"],
+    ]);
+    // Otro proveedor no hereda lo aprendido.
+    await expect(
+      reconocimiento.reconocer(...args, otroProveedor.id, [
+        { rowNumber: 3, code: "AB-77", name: "IBU 400 BLISTER" },
+      ]),
+    ).resolves.toEqual([]);
+    // Un producto de otra organización no se aprende.
+    const ajena = await first.organization.create({ data: { name: "Ajena" } });
+    const ajeno = await first.product.create({
+      data: { organizationId: ajena.id, name: "Ajeno" },
+    });
+    await expect(
+      reconocimiento.aprender(...args, supplier.id, [
+        { code: "ZZ", name: "AJENO", productId: ajeno.id },
+      ]),
+    ).resolves.toEqual({ saved: 0 });
+  });
+
+  it("propone con IA el mismo medicamento escrito de otra manera, sólo como sugerencia (SISTEMA-137)", async () => {
+    const { services, args, supplier, org } = await fixture(1);
+    const reconocimiento = new ReconocerProductosService(first, services[0]!);
+    const amoxicler = await first.product.create({
+      data: { organizationId: org.id, name: "AMOXICLER 500 comp.x 21" },
+    });
+    await first.product.create({
+      data: { organizationId: org.id, name: "Ibuprofeno 400 mg x 20 comp" },
+    });
+    const enviados: string[] = [];
+    reconocimiento.configuracionIa = () => ({
+      url: "http://ia.local",
+      modelo: "modelo",
+      modeloEntender: "modelo",
+      clave: null,
+      razonamiento: null,
+      redactar: true,
+    });
+    reconocimiento.llamar = (_url, init) => {
+      enviados.push(String(init?.body));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    renglones: [{ renglon: 1, producto: "P1" }],
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    };
+    const resultado = await reconocimiento.reconocerConIa(
+      ...args,
+      supplier.id,
+      [
+        // Lo reconocen las reglas: no va a la IA.
+        { rowNumber: 1, code: "", name: "IBUPROFENO 400MG X20 COMP" },
+        // Mal escrito: va a la IA con su candidato.
+        { rowNumber: 2, code: "", name: "AMOXICILER 500 X 21" },
+        // Otra cantidad: no hay candidato, no va.
+        { rowNumber: 3, code: "", name: "AMOXICILER 500 X 30" },
+      ],
+    );
+    expect(resultado).toEqual([
+      { rowNumber: 2, estado: "sugerido", productId: amoxicler.id, como: "ia" },
+    ]);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]).toContain("AMOXICILER 500 X 21");
+    expect(enviados[0]).toContain("AMOXICLER 500 comp.x 21");
+    expect(enviados[0]).not.toContain("X 30");
+    expect(enviados[0]).not.toContain("IBUPROFENO");
+    // Sin IA configurada no propone nada.
+    reconocimiento.configuracionIa = () => null;
+    await expect(
+      reconocimiento.reconocerConIa(...args, supplier.id, [
+        { rowNumber: 2, code: "", name: "AMOXICILER 500 X 21" },
+      ]),
+    ).resolves.toEqual([]);
   });
 });

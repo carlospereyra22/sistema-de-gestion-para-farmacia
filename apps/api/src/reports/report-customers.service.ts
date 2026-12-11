@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { ReportCustomers } from "@gestion/contracts";
 import { PrismaService } from "../prisma/prisma.service";
+import { usoDelCredito } from "./report-farmacia";
 import { ReportAccessService, type ReportScope } from "./report-access.service";
 import type { ReportFiltersQuery } from "./report-filters.dto";
 import { kpi, sharePct, trendBuckets } from "./report-math";
@@ -16,6 +17,8 @@ import {
   requireAccess,
   trendUnitOf,
 } from "./report-tab-helpers";
+import { ReportDetalleData } from "./report-detalle-data";
+import { cambiosDeClientes } from "./report-detalle";
 
 export const AGING_BUCKETS = [
   { id: "current", name: "Al día" },
@@ -81,6 +84,7 @@ export class ReportCustomersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: ReportAccessService,
+    private readonly detalle: ReportDetalleData,
   ) {}
 
   async customers(
@@ -114,6 +118,12 @@ export class ReportCustomersService {
       accountSales,
       collections,
       lastPayments,
+      boughtNow,
+      boughtBefore,
+      lastPurchases,
+      collectionBehaviour,
+      points,
+      credito,
     ] = await Promise.all([
       this.activeCustomers(organizationId, branchIds, period),
       previous
@@ -166,7 +176,24 @@ export class ReportCustomersService {
         FROM "CustomerAccountMovement" m
         WHERE ${movements} AND m.type = 'CREDIT' AND m."paymentMethod" IS NOT NULL
         GROUP BY 1`,
+      this.detalle.compradoPorCliente(
+        salesWhere(organizationId, branchIds, period),
+      ),
+      previous
+        ? this.detalle.compradoPorCliente(
+            salesWhere(organizationId, branchIds, previous),
+          )
+        : null,
+      this.detalle.ultimasCompras(organizationId, branchIds),
+      this.detalle.cobros(organizationId, branchIds, period),
+      this.detalle.farmacia.puntos(organizationId, period, now),
+      this.detalle.farmacia.credito(organizationId),
     ]);
+    const customerProfiles = await this.detalle.perfiles(
+      organizationId,
+      salesWhere(organizationId, branchIds, period),
+      lastPurchases,
+    );
 
     const loyalty = await this.loyalty(
       organizationId,
@@ -212,6 +239,39 @@ export class ReportCustomersService {
         balance: row.balance,
       };
     });
+    // Uso del crédito con la misma imputación que la columna Vencido.
+    const creditUse = credito.length
+      ? usoDelCredito(
+          credito.map((cliente) => {
+            const late = (
+              cliente.balance > 0n
+                ? ageBalance(
+                    cliente.balance,
+                    cliente.sales.map((sale) => ({
+                      amount: sale.amount,
+                      dueOn: sale.dueOn ? civil(sale.dueOn) : null,
+                    })),
+                    today,
+                  )
+                : []
+            ).filter(
+              (part) => part.bucket !== "current" && part.bucket !== "undated",
+            );
+            return {
+              id: cliente.id,
+              name: cliente.name,
+              balance: cliente.balance,
+              limit: cliente.limit,
+              allowsOverdue: cliente.allowsOverdue,
+              overdue: late.reduce((sum, part) => sum + part.amount, 0n),
+              oldestDaysOverdue: Math.max(
+                0,
+                ...late.map((part) => part.daysLate),
+              ),
+            };
+          }),
+        )
+      : undefined;
     const buckets = trendBuckets(period, unit);
     const previousBuckets = previous ? trendBuckets(previous, unit) : [];
     const topTotal = top.reduce((sum, row) => sum + row.amount, 0n);
@@ -270,6 +330,13 @@ export class ReportCustomersService {
           amountMinor: row.amount.toString(),
           method: row.method,
         })),
+        customerChanges: boughtBefore
+          ? cambiosDeClientes(boughtNow, boughtBefore, lastPurchases)
+          : [],
+        customerProfiles,
+        collectionBehaviour,
+        ...(points ? { points } : {}),
+        ...(creditUse ? { creditUse } : {}),
       },
     };
   }

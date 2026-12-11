@@ -9,6 +9,7 @@ import { Prisma, type CatalogChatAuthor } from "@prisma/client";
 
 import { leerPaleta } from "../organizations/paleta";
 import { PrismaService } from "../prisma/prisma.service";
+import { borrarMensajesVencidos } from "./catalogo-chat-vencimiento";
 import {
   avisoFueraDeHorario,
   cuerpoDelMensaje,
@@ -90,6 +91,7 @@ export class CatalogoChatService {
   /** Los mensajes de la farmacia, el aviso de horario y cuántos no leyó. */
   async chatDeLaFarmacia(slug: string, cookie: unknown, lectura: LecturaChat) {
     const { catalogo, sesion } = await this.sesionConChat(slug, cookie);
+    await borrarMensajesVencidos(this.prisma, catalogo.organizationId);
     const fueraDeHorario = avisoFueraDeHorario(
       horarioGuardado(catalogo.chatHours),
       new Date(),
@@ -328,6 +330,7 @@ export class CatalogoChatService {
   /** Las conversaciones, la más reciente primero, con cuántos sin leer. */
   async bandeja(actorId: string, organizationId: string) {
     await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
+    await borrarMensajesVencidos(this.prisma, organizationId);
     const [chats, sinLeer] = await Promise.all([
       this.prisma.catalogChat.findMany({
         where: { organizationId },

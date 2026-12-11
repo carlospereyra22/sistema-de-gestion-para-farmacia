@@ -24,6 +24,7 @@ import {
   type ClientePreventa,
   type ContextoPreventa,
   type Cotizacion,
+  type DeudaVencidaCliente,
   type OfertaDeProducto,
   type PedidoPreventa,
   type ProductoPreventa,
@@ -41,7 +42,13 @@ import {
   type ClienteBorrador,
   type RenglonBorrador,
 } from "./lib/preventa-borrador";
-import { diasDeVisita, mensajeDe, pesos, pesosACentavos } from "./lib/preventa";
+import {
+  avisoDeDeudaDelCliente,
+  diasDeVisita,
+  mensajeDe,
+  pesos,
+  pesosACentavos,
+} from "./lib/preventa";
 import { ProductThumbnail } from "./product-image";
 import { PreventaClienteEditor } from "./preventa-clientes";
 import {
@@ -216,6 +223,25 @@ export function PreventaNuevoPedido({
     borrador.renglones,
   );
 
+  // Deuda vencida del cliente elegido (SISTEMA-137): se avisa; el pedido no
+  // se frena porque la deuda nace al entregar.
+  const [deuda, setDeuda] = useState<DeudaVencidaCliente | null>(null);
+  const clienteId = cliente?.id;
+  useEffect(() => {
+    setDeuda(null);
+    if (!clienteId || editando) return;
+    let vigente = true;
+    void preventaApi
+      .deudaVencida(token, organizationId, clienteId)
+      .then((d) => {
+        if (vigente) setDeuda(d);
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [clienteId, editando, token, organizationId]);
+
   const unidades = borrador.renglones.reduce((s, r) => s + r.quantity, 0);
   const estimado = borrador.renglones.reduce((s, r) => {
     const precio =
@@ -243,8 +269,15 @@ export function PreventaNuevoPedido({
     onListo(pedido, mensaje);
   };
 
+  const avisoDeDeuda = avisoDeDeudaDelCliente(cliente.name, deuda);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {avisoDeDeuda ? (
+        <div className="mb-3">
+          <Aviso tipo={avisoDeDeuda.tipo}>{avisoDeDeuda.texto}</Aviso>
+        </div>
+      ) : null}
       {avisosDelAsistente?.length ? (
         <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-amber-900">
           <p className="flex items-center gap-2 text-sm font-semibold">

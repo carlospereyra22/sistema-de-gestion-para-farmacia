@@ -212,3 +212,13 @@ export function writeReportView(params: URLSearchParams, view: ReportView) {
     next.set("comparar", view.comparison);
   return next;
 }
+
+/** Nombre del período comparado ("Período anterior"); null sin comparación. */
+export function etiquetaDeComparacion(
+  comparison: ReportComparison,
+): string | null {
+  return comparison === "none"
+    ? null
+    : (comparisonOptions.find((option) => option.id === comparison)?.label ??
+        null);
+}

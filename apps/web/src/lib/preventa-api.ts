@@ -354,7 +354,28 @@ const consulta = (
   return texto ? `?${texto}` : "";
 };
 
+/**
+ * Deuda vencida del cliente al elegirlo en Nuevo pedido (SISTEMA-137).
+ * `puedeACuenta` es falso si tiene deuda vencida y no tiene «Permitir seguir
+ * comprando con deuda vencida»: al entregar hay que cobrar el total.
+ */
+export type DeudaVencidaCliente = {
+  vencidoMinor: string;
+  ventas: number;
+  permitido: boolean;
+  puedeACuenta: boolean;
+  aviso: string | null;
+};
+
 export const preventaApi = {
+  /** Deuda vencida del cliente al elegirlo en Nuevo pedido (SISTEMA-137). */
+  deudaVencida: (t: string, o: string, customerId: string) =>
+    pedir<DeudaVencidaCliente>(
+      t,
+      o,
+      `clientes/${customerId}/deuda-vencida`,
+      "No se pudo ver la deuda del cliente.",
+    ),
   contexto: (t: string, o: string) =>
     pedir<ContextoPreventa>(t, o, "contexto", "No se pudo abrir la preventa."),
   configuracion: (t: string, o: string) =>

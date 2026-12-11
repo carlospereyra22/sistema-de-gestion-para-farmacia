@@ -2,11 +2,20 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
+const ANCHOS = {
+  "640px": "w-[min(640px,calc(100vw-2rem))]",
+  "820px": "w-[min(820px,calc(100vw-2rem))]",
+  "960px": "w-[min(960px,calc(100vw-2rem))]",
+  // Listas anchas (el detalle de los reportes, SISTEMA-137).
+  "1280px": "w-[min(1280px,calc(100vw-2rem))]",
+};
+
 /**
  * Ventana (popup) del sistema con el diseño del editor de Clientes
  * (customer-editor.tsx): centrada, encabezado con ícono en recuadro, título y
  * subtítulo, cuerpo con secciones en tarjetas y pie fijo con las acciones.
- * La usa la Vitrina del catálogo online (SISTEMA-124).
+ * La usan la Vitrina del catálogo online (SISTEMA-124) y el detalle de los
+ * reportes (SISTEMA-137).
  */
 export function VentanaPopup({
   titulo,
@@ -21,7 +30,7 @@ export function VentanaPopup({
   titulo: string;
   subtitulo?: string;
   icono: ReactNode;
-  ancho?: "640px" | "820px";
+  ancho?: keyof typeof ANCHOS;
   ocupado?: boolean;
   onCerrar: () => void;
   pie: ReactNode;
@@ -50,7 +59,7 @@ export function VentanaPopup({
       onKeyDown={(event) => {
         if (event.key === "Escape") event.stopPropagation();
       }}
-      className={`m-auto ${ancho === "640px" ? "w-[min(640px,calc(100vw-2rem))]" : "w-[min(820px,calc(100vw-2rem))]"} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl outline-none backdrop:bg-velo/35`}
+      className={`m-auto ${ANCHOS[ancho]} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl outline-none backdrop:bg-velo/35`}
     >
       <div className="flex max-h-[calc(90dvh-2px)] flex-col">
         <header className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-4">

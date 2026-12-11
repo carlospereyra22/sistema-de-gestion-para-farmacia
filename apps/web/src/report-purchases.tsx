@@ -25,6 +25,13 @@ import { reportStatus } from "./lib/report-chart-theme";
 import { ReportStat } from "./report-visuals";
 import { formatMoneyMinor } from "./lib/report-format";
 import { comparisonOptions, type ReportView } from "./lib/report-view";
+import {
+  PanelComprasPorLaboratorio,
+  PanelDetalleDeProveedores,
+  PanelPlazos,
+  PanelPreciosPorProveedor,
+} from "./report-detalle";
+import { PanelCostosPorLaboratorio } from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
 import {
   ReportInsightList,
@@ -140,6 +147,29 @@ export function ReportPurchasesContent({
       title: "Proveedor principal",
       value: charts.suppliers[0].name,
       detail: `${formatPercent(charts.suppliers[0].sharePct)} de lo recibido`,
+      detalle: {
+        subtitulo: "Lo recibido de cada proveedor en el período.",
+        contenido: (
+          <ReportTable
+            rows={charts.suppliers}
+            rowKey={(row) => row.id ?? row.name}
+            empty="Sin compras recibidas"
+            columns={[
+              { label: "Proveedor", render: (row) => row.name },
+              {
+                label: "Recibido",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.value),
+              },
+              {
+                label: "Participación",
+                numeric: true,
+                render: (row) => formatPercent(row.sharePct),
+              },
+            ]}
+          />
+        ),
+      },
     });
   if (tables.costIncreases[0])
     insights.push({
@@ -148,6 +178,37 @@ export function ReportPurchasesContent({
       value: tables.costIncreases[0].name,
       detail: `+${formatPercent(tables.costIncreases[0].changePct)}: revisá su precio de venta`,
       tone: "bad",
+      detalle: {
+        subtitulo:
+          "Productos cuyo costo subió en el período: revisá su precio de venta.",
+        contenido: (
+          <ReportTable
+            rows={tables.costIncreases}
+            rowKey={(row) => row.id}
+            empty="Ninguno"
+            minWidth={600}
+            columns={[
+              { label: "Producto", render: (row) => row.name },
+              {
+                label: "Costo anterior",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.previousCostMinor),
+              },
+              {
+                label: "Costo actual",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.currentCostMinor),
+              },
+              {
+                label: "Aumento",
+                numeric: true,
+                render: (row) => `+${formatPercent(row.changePct)}`,
+                tone: () => "text-rose-600",
+              },
+            ]}
+          />
+        ),
+      },
     });
   insights.push({
     icon: <FileWarning size={16} aria-hidden />,
@@ -155,6 +216,47 @@ export function ReportPurchasesContent({
     value: formatMoneyMinor(tables.pendingTotals.overdueMinor),
     detail: `De ${formatMoneyMinor(tables.pendingTotals.balanceMinor)} pendientes`,
     tone: tables.pendingTotals.overdueMinor !== "0" ? "bad" : "good",
+    ...(tables.pendingInvoices.length
+      ? {
+          detalle: {
+            subtitulo:
+              "Facturas de proveedores con saldo por pagar, de la más atrasada a la más nueva.",
+            contenido: (
+              <ReportTable
+                rows={[...tables.pendingInvoices].sort(
+                  (left, right) => right.daysOverdue - left.daysOverdue,
+                )}
+                rowKey={(row) => row.id}
+                empty="Ninguna"
+                minWidth={720}
+                columns={[
+                  { label: "Proveedor", render: (row) => row.supplier },
+                  { label: "Comprobante", render: (row) => row.document },
+                  {
+                    label: "Vence",
+                    numeric: true,
+                    render: (row) => date(row.dueOn),
+                  },
+                  {
+                    label: "Atraso",
+                    numeric: true,
+                    render: (row) =>
+                      row.daysOverdue > 0
+                        ? `${row.daysOverdue.toLocaleString("es-AR")} días`
+                        : "Al día",
+                    tone: (row) => (row.daysOverdue > 0 ? "text-rose-600" : ""),
+                  },
+                  {
+                    label: "Saldo",
+                    numeric: true,
+                    render: (row) => formatMoneyMinor(row.balanceMinor),
+                  },
+                ]}
+              />
+            ),
+          },
+        }
+      : {}),
   });
   const waiting = tables.pendingReceipts.reduce(
     (sum, row) => sum + BigInt(row.remainingValueMinor),
@@ -165,6 +267,52 @@ export function ReportPurchasesContent({
     title: "Pedido sin recibir",
     value: formatMoneyMinor(waiting.toString()),
     detail: `${tables.pendingReceipts.length.toLocaleString("es-AR")} ${tables.pendingReceipts.length === 1 ? "pedido" : "pedidos"} esperando mercadería`,
+    ...(tables.pendingReceipts.length
+      ? {
+          detalle: {
+            subtitulo: "Pedidos con mercadería que todavía no llegó.",
+            contenido: (
+              <ReportTable
+                rows={tables.pendingReceipts}
+                rowKey={(row) => row.purchaseId}
+                empty="Ninguno"
+                minWidth={760}
+                columns={[
+                  { label: "Proveedor", render: (row) => row.supplier },
+                  {
+                    label: "Referencia",
+                    render: (row) => row.reference ?? "—",
+                  },
+                  {
+                    label: "Pedido el",
+                    numeric: true,
+                    render: (row) => date(row.orderedAt),
+                  },
+                  {
+                    label: "Falta recibir",
+                    numeric: true,
+                    render: (row) =>
+                      `${row.remaining.toLocaleString("es-AR")} de ${row.ordered.toLocaleString("es-AR")} u.`,
+                  },
+                  {
+                    label: "A costo",
+                    numeric: true,
+                    render: (row) => formatMoneyMinor(row.remainingValueMinor),
+                  },
+                  {
+                    label: "Esperando",
+                    numeric: true,
+                    render: (row) =>
+                      row.daysWaiting === null
+                        ? "—"
+                        : `${row.daysWaiting.toLocaleString("es-AR")} días`,
+                  },
+                ]}
+              />
+            ),
+          },
+        }
+      : {}),
   });
   insights.push({
     icon: <ReceiptText size={16} aria-hidden />,
@@ -463,6 +611,41 @@ export function ReportPurchasesContent({
           ]}
         />
       </ReportPanel>
+
+      {tables.supplierDetail?.length ? (
+        <PanelDetalleDeProveedores
+          rows={tables.supplierDetail}
+          animar={animar}
+        />
+      ) : null}
+      {tables.supplierPrices ? (
+        <PanelPreciosPorProveedor
+          data={tables.supplierPrices}
+          animar={animar}
+        />
+      ) : null}
+      {tables.costByLaboratory?.length ? (
+        <PanelCostosPorLaboratorio
+          rows={tables.costByLaboratory}
+          animar={animar}
+        />
+      ) : null}
+      {tables.paymentTerms ? (
+        <PanelPlazos
+          data={tables.paymentTerms}
+          title="¿Cuánto tardás en pagarles?"
+          hint="Pagos del período: días desde la factura hasta el pago, el plazo que daba el proveedor y cuánto se pagó después del vencimiento."
+          party="Proveedor"
+          paidLabel="Pagado"
+          animar={animar}
+        />
+      ) : null}
+      {charts.laboratories?.length ? (
+        <PanelComprasPorLaboratorio
+          rows={charts.laboratories}
+          animar={animar}
+        />
+      ) : null}
     </div>
   );
 }

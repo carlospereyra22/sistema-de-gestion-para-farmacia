@@ -272,7 +272,13 @@ describe("asistente de la gestión (esquema aislado)", () => {
     );
     await asistente.cambiarActivo(dueno, org, true);
     expect((await asistente.estado(vendedor, org)).activo).toBe(true);
-    expect((await preguntar(dueno, "hola")).texto).toContain("Te puedo ayudar");
+    // Un saludo, corto; la lista entera, sólo con «ayuda» (SISTEMA-137).
+    expect((await preguntar(dueno, "hola")).texto).toContain(
+      "¿En qué te ayudo?",
+    );
+    expect((await preguntar(dueno, "ayuda")).texto).toContain(
+      "Te puedo ayudar",
+    );
 
     const auditoria = await db.auditLog.findMany({
       where: { organizationId: org, entityType: "Organization" },
@@ -296,6 +302,62 @@ describe("asistente de la gestión (esquema aislado)", () => {
     expect(respuesta.texto).toContain("Clínica Central: saldo $ 12.500,00");
     expect(respuesta.texto).toContain("vence 15/12");
     expect(respuesta.borrador).toBeUndefined();
+    // Plata de una cuenta: va el texto del sistema, sin redactar
+    // (SISTEMA-137), y dice si hay algo vencido.
+    expect(respuesta.texto).toMatch(/vencido/);
+    // La IA a veces toma «la deuda de Central» como deuda con un proveedor:
+    // si el nombre es de un cliente, va su saldo (SISTEMA-137).
+    entendido = { intencion: "deuda_proveedor", proveedor: "Clínica Central" };
+    const otra = await preguntar(
+      dueno,
+      "¿de cuánto es la deuda de Clínica Central?",
+    );
+    expect(otra.texto).toBe(respuesta.texto);
+  });
+
+  it("preguntas del negocio: salen de Reportes y con los permisos de cada uno (SISTEMA-137)", async () => {
+    const gerente = await usuario(["REPORT_READ", "ACCOUNT_READ"]);
+    entendido = { intencion: "reporte", temas: ["clientes"], periodo: "anio" };
+    const clientes = await preguntar(gerente, "¿qué cliente me debe más?");
+    expect(clientes.irA).toBe("Reportes");
+    expect(clientes.texto).toMatch(
+      /Clientes que más deben \(saldo de hoy, no del período\):\n• Clínica Central: \$\u00a012\.500,00/,
+    );
+
+    // Si la IA no la entiende, el sistema la lleva igual a Reportes.
+    entendido = { intencion: "desconocida" };
+    const sinIa = await preguntar(
+      gerente,
+      "¿Cuál es el cliente que más me debe?",
+    );
+    expect(sinIa.texto).toContain("CLIENTES Y CUENTAS CORRIENTES");
+
+    // «¿Y en los últimos 90 días?» sigue con los clientes aunque la IA elija
+    // el resumen.
+    entendido = { intencion: "reporte", temas: ["resumen"], periodo: "mes" };
+    const seguimiento = await asistente.conversar(gerente, org, {
+      mensaje: "¿y en los últimos 90 días?",
+      branchId: sucursal,
+      charla: [
+        { quien: "usuario", texto: "¿quién me debe más plata?" },
+        { quien: "asistente", texto: sinIa.texto },
+      ],
+    });
+    expect(seguimiento.texto).toContain("CLIENTES Y CUENTAS CORRIENTES");
+    expect(seguimiento.texto).toContain("los últimos 90 días");
+
+    // Rentabilidad pide su propio permiso: se avisa, no se calcula.
+    entendido = { intencion: "reporte", temas: ["rentabilidad"] };
+    const rentabilidad = await preguntar(gerente, "¿qué producto deja más?");
+    expect(rentabilidad.texto).toContain(
+      "RENTABILIDAD: tu usuario no tiene permiso para ver esta parte de Reportes.",
+    );
+
+    // Sin permiso de Reportes no se contesta.
+    entendido = { intencion: "reporte", temas: ["clientes"] };
+    expect((await preguntar(vendedor, "¿quién me debe más?")).texto).toMatch(
+      /No tenés permiso.*ver reportes/,
+    );
   });
 
   it("con dos clientes parecidos repregunta, y con el elegido arma el borrador del cobro", async () => {
@@ -643,6 +705,52 @@ describe("asistente de la gestión (esquema aislado)", () => {
       }),
     ]);
     expect(respuesta.texto).toContain("Ir a Compras");
+  });
+
+  it("compra y stock escritos en el chat siguen el camino de un archivo (SISTEMA-137)", async () => {
+    const movimientosAntes = await db.inventoryMovement.count({
+      where: { organizationId: org },
+    });
+    entendido = {
+      intencion: "crear_compra",
+      renglones: [{ busqueda: "ibuprofeno 400", cantidad: 3, costo: "10" }],
+    };
+    const compra = await preguntar(
+      dueno,
+      "cargá una compra: 3 ibuprofeno 400 a 10",
+    );
+    expect(compra.abrirCompra?.renglones).toEqual([
+      expect.objectContaining({
+        nombre: "Ibuprofeno 400",
+        cantidad: 3,
+        costoMinor: "1000",
+      }),
+    ]);
+    // Los renglones quedan como archivo para los botones de la respuesta.
+    expect(compra.archivoDeTexto?.contenido).toContain("ibuprofeno 400\t3");
+
+    entendido = {
+      intencion: "mover_stock",
+      renglones: [{ busqueda: "ibuprofeno 400", cantidad: 2 }],
+    };
+    // Sin permiso de inventario, lo dice; con permiso, sigue.
+    const sinPermiso = await preguntar(
+      dueno,
+      "ajustá el stock: 2 ibuprofeno 400",
+    );
+    expect(sinPermiso.texto).toContain("mover el stock");
+    const deposito = await usuario(["INVENTORY_MANAGE", "CATALOG_READ"]);
+    const stock = await preguntar(
+      deposito,
+      "ajustá el stock: 2 ibuprofeno 400",
+    );
+    // Dijo ajustar pero no si suma o saca: pregunta con los botones.
+    expect(stock.preguntarDireccion).toBe(true);
+    expect(stock.archivoDeTexto?.nombre).toBe("lo que escribiste.txt");
+    // Nada se registra desde el chat: se hace en Inventario.
+    expect(
+      await db.inventoryMovement.count({ where: { organizationId: org } }),
+    ).toBe(movimientosAntes);
   });
 
   it("lo que enseñó la farmacia se contesta tal cual; lo fuera de tema, no", async () => {

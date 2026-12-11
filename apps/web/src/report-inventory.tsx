@@ -21,10 +21,19 @@ import {
   trendUnitOptions,
 } from "./lib/report-charts-tabs";
 import { reportStatus } from "./lib/report-chart-theme";
+import { formatPercent } from "./lib/report-charts-tabs";
 import { ReportStackedBar } from "./report-visuals";
 import { formatMoneyMinor } from "./lib/report-format";
-import type { ReportView } from "./lib/report-view";
+import { bucketLabel } from "./lib/report-charts";
+import { etiquetaDeComparacion, type ReportView } from "./lib/report-view";
 import { Boton } from "./boton";
+import {
+  PanelFaltantes,
+  PanelSobrestock,
+  PanelStockPorLaboratorio,
+  PanelStockPorSucursal,
+} from "./report-detalle";
+import { PanelPerdidas, PanelRiesgoDeVencimiento } from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
 import {
   ReportInsightList,
@@ -132,6 +141,46 @@ export function ReportInventoryContent({
   const valueOf = (rows: typeof tables.expiring) =>
     rows.reduce((sum, row) => sum + BigInt(row.valueMinor ?? "0"), 0n);
   const first = tables.critical.find((row) => row.coverageDays !== null);
+  const tablaDeLotes = (rows: typeof tables.expiring, dias: string) => (
+    <ReportTable
+      rows={rows}
+      rowKey={(row) => row.lotId}
+      empty="Ninguno"
+      minWidth={720}
+      columns={[
+        { label: "Producto", render: (row) => row.product },
+        { label: "Lote", render: (row) => row.lot },
+        { label: "Sucursal", render: (row) => row.branch },
+        {
+          label: "Vence",
+          numeric: true,
+          render: (row) => date(row.expiresAt.slice(0, 10)),
+        },
+        {
+          label: dias,
+          numeric: true,
+          render: (row) => Math.abs(row.daysLeft).toLocaleString("es-AR"),
+        },
+        {
+          label: "Unidades",
+          numeric: true,
+          render: (row) => row.quantity.toLocaleString("es-AR"),
+        },
+        ...(value
+          ? [
+              {
+                label: "A costo",
+                numeric: true,
+                render: (row: (typeof rows)[number]) =>
+                  row.valueMinor === null
+                    ? "—"
+                    : formatMoneyMinor(row.valueMinor),
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
   const startValue = charts.trend[0]?.valueMinor;
   const endValue = charts.trend.at(-1)?.valueMinor;
 
@@ -143,6 +192,38 @@ export function ReportInventoryContent({
       value: first.name,
       detail: `Alcanza ${first.coverageDays} ${first.coverageDays === 1 ? "día" : "días"} al ritmo de venta`,
       tone: "bad",
+      detalle: {
+        subtitulo: `Productos con ${tables.lowStockThreshold} unidades o menos, con los días que alcanzan al ritmo de los últimos 30 días.`,
+        contenido: (
+          <ReportTable
+            rows={tables.critical}
+            rowKey={(row) => row.id}
+            empty="Ninguno"
+            minWidth={640}
+            columns={[
+              { label: "Producto", render: (row) => row.name },
+              {
+                label: "Stock",
+                numeric: true,
+                render: (row) => row.stock.toLocaleString("es-AR"),
+              },
+              {
+                label: "Vendido en 30 días",
+                numeric: true,
+                render: (row) => row.soldLast30.toLocaleString("es-AR"),
+              },
+              {
+                label: "Alcanza",
+                numeric: true,
+                render: (row) =>
+                  row.coverageDays === null
+                    ? "Sin ventas"
+                    : `${row.coverageDays.toLocaleString("es-AR")} ${row.coverageDays === 1 ? "día" : "días"}`,
+              },
+            ]}
+          />
+        ),
+      },
     });
   insights.push({
     icon: <CalendarClock size={16} aria-hidden />,
@@ -152,6 +233,17 @@ export function ReportInventoryContent({
       ? `${formatMoneyMinor(valueOf(soon).toString())} a costo`
       : "Con existencia",
     tone: soon.length ? "bad" : "good",
+    ...(soon.length
+      ? {
+          detalle: {
+            subtitulo: "Lotes con existencia, del que vence primero al último.",
+            contenido: tablaDeLotes(
+              [...soon].sort((left, right) => left.daysLeft - right.daysLeft),
+              "Faltan (días)",
+            ),
+          },
+        }
+      : {}),
   });
   if (expired.length)
     insights.push({
@@ -162,6 +254,13 @@ export function ReportInventoryContent({
         ? `${formatMoneyMinor(valueOf(expired).toString())} a dar de baja o devolver`
         : "A dar de baja o devolver",
       tone: "bad",
+      detalle: {
+        subtitulo: "Lotes vencidos que todavía tienen existencia.",
+        contenido: tablaDeLotes(
+          [...expired].sort((left, right) => left.daysLeft - right.daysLeft),
+          "Vencido hace (días)",
+        ),
+      },
     });
   if (value && startValue && endValue && startValue !== "0") {
     const change =
@@ -173,6 +272,35 @@ export function ReportInventoryContent({
       title: "Capital en stock en el período",
       value: `${change > 0 ? "+" : ""}${change.toLocaleString("es-AR")} %`,
       detail: `De ${formatMoneyMinor(startValue)} a ${formatMoneyMinor(endValue)}`,
+      detalle: {
+        subtitulo: "Stock al cierre de cada tramo del período.",
+        contenido: (
+          <ReportTable
+            rows={charts.trend}
+            rowKey={(row) => row.bucket}
+            empty="Sin datos"
+            columns={[
+              {
+                label: "Al cierre de",
+                render: (row) => bucketLabel(row.bucket, charts.trendUnit),
+              },
+              {
+                label: "Unidades",
+                numeric: true,
+                render: (row) => row.units.toLocaleString("es-AR"),
+              },
+              {
+                label: "A costo",
+                numeric: true,
+                render: (row) =>
+                  row.valueMinor === null
+                    ? "—"
+                    : formatMoneyMinor(row.valueMinor),
+              },
+            ]}
+          />
+        ),
+      },
     });
   }
   insights.push({
@@ -182,6 +310,44 @@ export function ReportInventoryContent({
     detail: tables.units.expired
       ? `Más ${tables.units.expired.toLocaleString("es-AR")} vencidas`
       : "Vendibles, sin vencidos",
+    ...(charts.categories.length
+      ? {
+          detalle: {
+            subtitulo:
+              "Stock por categoría, de la que más tiene a la que menos.",
+            contenido: (
+              <ReportTable
+                rows={charts.categories}
+                rowKey={(row) => row.id ?? row.name}
+                empty="Sin stock"
+                columns={[
+                  { label: "Categoría", render: (row) => row.name },
+                  {
+                    label: "Unidades",
+                    numeric: true,
+                    render: (row) => row.units.toLocaleString("es-AR"),
+                  },
+                  ...(value
+                    ? [
+                        {
+                          label: "A costo",
+                          numeric: true,
+                          render: (row: (typeof charts.categories)[number]) =>
+                            formatMoneyMinor(row.value),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: "Participación",
+                    numeric: true,
+                    render: (row) => formatPercent(row.sharePct),
+                  },
+                ]}
+              />
+            ),
+          },
+        }
+      : {}),
   });
 
   return (
@@ -482,6 +648,34 @@ export function ReportInventoryContent({
           ]}
         />
       </ReportPanel>
+
+      {tables.losses ? (
+        <PanelPerdidas
+          data={tables.losses}
+          comparisonLabel={etiquetaDeComparacion(meta.comparison)}
+          animar={animar}
+        />
+      ) : null}
+      {tables.expiryRisk ? (
+        <PanelRiesgoDeVencimiento data={tables.expiryRisk} animar={animar} />
+      ) : null}
+      {tables.missing ? (
+        <PanelFaltantes rows={tables.missing} animar={animar} />
+      ) : null}
+      {tables.overstock ? (
+        <PanelSobrestock data={tables.overstock} animar={animar} />
+      ) : null}
+      {charts.laboratories?.length ? (
+        <PanelStockPorLaboratorio
+          rows={charts.laboratories}
+          showsValue={value}
+          expiryWindowDays={tables.expiryWindowDays}
+          animar={animar}
+        />
+      ) : null}
+      {charts.branches && charts.branches.length > 1 ? (
+        <PanelStockPorSucursal rows={charts.branches} animar={animar} />
+      ) : null}
     </div>
   );
 }

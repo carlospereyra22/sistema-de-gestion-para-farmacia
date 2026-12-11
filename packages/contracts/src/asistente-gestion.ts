@@ -285,7 +285,8 @@ export type PantallaDelAsistente =
   | "Clientes"
   | "Proveedores"
   | "Inventario"
-  | "Compras";
+  | "Compras"
+  | "Reportes";
 
 export type RespuestaAsistenteGestion = {
   texto: string;
@@ -328,6 +329,13 @@ export type RespuestaAsistenteGestion = {
   abrirInventario?: ColaDeInventarioAsistente;
   /** Falta un dato (el cliente): el archivo queda adjunto para el próximo mensaje. */
   reintentarConArchivo?: boolean;
+  /**
+   * Una compra o un movimiento de stock escritos en el chat (SISTEMA-137): los
+   * renglones armados como archivo de texto, para que los botones de la
+   * respuesta («Ajuste», «Sumar»…) lo vuelvan a leer igual que un archivo
+   * subido.
+   */
+  archivoDeTexto?: { nombre: string; contenido: string };
   /** Si entendió la IA (false: no hay IA configurada o no contestó). */
   conIa: boolean;
 };

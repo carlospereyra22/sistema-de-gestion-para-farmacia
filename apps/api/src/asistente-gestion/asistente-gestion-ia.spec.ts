@@ -400,6 +400,34 @@ describe("redactarConIa", () => {
     expect(motivos.join()).toContain("15.000,00");
   });
 
+  it("si inventa un número, le pide una vez que lo corrija (SISTEMA-137)", async () => {
+    const respuestas = [
+      "Central debe $ 15.000,00.",
+      "Central debe $ 12.500,00.",
+    ];
+    const pedidos: string[] = [];
+    const llamar = jest.fn(async (_url: string, init?: RequestInit) => {
+      pedidos.push(String(init?.body ?? ""));
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({ respuesta: respuestas.shift() }),
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    await expect(redactarConIa(configuracion, entrada, llamar)).resolves.toBe(
+      "Central debe $ 12.500,00.",
+    );
+    expect(pedidos).toHaveLength(2);
+    expect(pedidos[1]).toContain("Escribiste «15.000,00»");
+  });
+
   it("con la redacción apagada no le pide nada", async () => {
     const llamar = contesta({ respuesta: "x" });
     await expect(
@@ -471,5 +499,123 @@ describe("ventas puntuales y total del período son distintos (SISTEMA-135)", ()
       numero: "8B855C3B",
       orden: "reciente",
     });
+  });
+});
+
+describe("preguntas del negocio (SISTEMA-137)", () => {
+  it("un reporte con sus pestañas y su período", () => {
+    expect(
+      leerInterpretacion({
+        intencion: "reporte",
+        temas: ["Rentabilidad", "productos", "inventado", "productos"],
+        periodo: "mes_pasado",
+      }),
+    ).toEqual({
+      intencion: "reporte",
+      temas: ["rentabilidad", "productos"],
+      periodo: "mes_pasado",
+    });
+  });
+
+  it("sin período van los últimos 30 días; las fechas dichas se guardan", () => {
+    expect(
+      leerInterpretacion({
+        intencion: "reporte",
+        temas: ["ventas"],
+        desde: "2026-11-01",
+        hasta: "2026-11-30",
+      }),
+    ).toEqual({
+      intencion: "reporte",
+      temas: ["ventas"],
+      periodo: "ultimos_30",
+      desde: "2026-11-01",
+      hasta: "2026-11-30",
+    });
+  });
+
+  it("ventas acepta los períodos nuevos y sin período es hoy", () => {
+    expect(
+      leerInterpretacion({ intencion: "ventas", periodo: "semana_pasada" }),
+    ).toEqual({ intencion: "ventas", periodo: "semana_pasada" });
+    expect(leerInterpretacion({ intencion: "ventas" })).toEqual({
+      intencion: "ventas",
+      periodo: "hoy",
+    });
+  });
+
+  it("«¿cuál es el que más compra?» no son las compras a proveedores", () => {
+    expect(hablaDeCompras("¿Cuál es el que más compra?")).toBe(false);
+    expect(hablaDeCompras("¿quién me compra más?")).toBe(false);
+    expect(hablaDeCompras("¿cuál fue la última compra?")).toBe(true);
+  });
+});
+
+describe("cómo se hace contra cómo está (SISTEMA-137)", () => {
+  it.each(["¿Cómo cargo una compra?", "¿dónde veo los vencimientos?"])(
+    "se explica: %s",
+    (mensaje) => expect(preguntaComoSeHace(mensaje)).toBe(true),
+  );
+  it.each([
+    "¿Cómo venimos este mes?",
+    "¿cómo van las ventas?",
+    "¿y cómo está el stock?",
+  ])("es una consulta: %s", (mensaje) =>
+    expect(preguntaComoSeHace(mensaje)).toBe(false),
+  );
+});
+
+describe("compra y stock escritos (SISTEMA-137)", () => {
+  it("lee los renglones con lote, vencimiento y costo", () => {
+    expect(
+      leerInterpretacion({
+        intencion: "mover_stock",
+        renglones: [
+          {
+            busqueda: "ibuprofeno 400",
+            cantidad: 20,
+            lote: "A12",
+            vence: "05/2027",
+          },
+          { busqueda: "actron 600", cantidad: "3", costo: 1500 },
+          { busqueda: "", cantidad: 2 },
+        ],
+      }),
+    ).toEqual({
+      intencion: "mover_stock",
+      renglones: [
+        {
+          busqueda: "ibuprofeno 400",
+          cantidad: 20,
+          lote: "A12",
+          vence: "05/2027",
+        },
+        { busqueda: "actron 600", cantidad: 3, costo: "1500" },
+      ],
+    });
+  });
+
+  it("la compra no necesita proveedor; la cotización no existe en farmacia", () => {
+    expect(
+      leerInterpretacion({
+        intencion: "crear_compra",
+        renglones: [{ busqueda: "amoxidal 500", cantidad: 100 }],
+      }),
+    ).toEqual({
+      intencion: "crear_compra",
+      renglones: [{ busqueda: "amoxidal 500", cantidad: 100 }],
+    });
+    expect(
+      leerInterpretacion({
+        intencion: "crear_cotizacion",
+        renglones: [{ busqueda: "amoxidal 500", cantidad: 1 }],
+      }),
+    ).toBeNull();
+  });
+
+  it("sin renglones no hay compra", () => {
+    expect(
+      leerInterpretacion({ intencion: "crear_compra", renglones: [] }),
+    ).toBeNull();
   });
 });

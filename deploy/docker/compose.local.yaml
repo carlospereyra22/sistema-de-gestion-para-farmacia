@@ -32,6 +32,8 @@ x-app: &app
     # asistente contesta con sus reglas. Ver docs/CATALOGO_ONLINE.md.
     # El asistente de la gestión (DRO-46) usa GESTION_IA_* si están y, si no,
     # los mismos CHAT_IA_*. Ver docs/ASISTENTE_GESTION.md.
+    # La lectura de fotos de facturas de compra (SISTEMA-137) usa VISION_IA_*:
+    # un modelo que lea imágenes. Ver docs/PURCHASES_V2.md.
     - path: ../../.cache/docker-local/asistente-ia.env
       required: false
     # Mercado Pago (SISTEMA-136), sólo credenciales de prueba: MP_APP_ID,

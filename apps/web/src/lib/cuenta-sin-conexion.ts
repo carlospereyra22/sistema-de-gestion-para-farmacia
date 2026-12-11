@@ -718,6 +718,7 @@ export function cuentasConPendientes(
         enabled: boolean;
         creditLimitMinor: number | null;
         accountTermDays?: number | null;
+        allowCreditWithOverdueDebt?: boolean;
       };
       if (cuenta) {
         cuenta.creditEnabled = c.enabled;
@@ -725,6 +726,8 @@ export function cuentasConPendientes(
           c.creditLimitMinor === null ? null : String(c.creditLimitMinor);
         if (c.accountTermDays !== undefined)
           cuenta.accountTermDays = c.accountTermDays;
+        if (c.allowCreditWithOverdueDebt !== undefined)
+          cuenta.allowCreditWithOverdueDebt = c.allowCreditWithOverdueDebt;
       }
     }
   }

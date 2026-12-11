@@ -15,6 +15,8 @@ description: Agregar o modificar pantallas, componentes o logica de interfaz en 
   existentes.
 - Borradores (venta pendiente, compras, distribucion) viven en memoria o
   `sessionStorage` acotados por usuario/organizacion/sucursal; nunca son autoridad.
+  Excepcion: los borradores de compra que el usuario guarda para seguir despues
+  van al servidor (`PurchaseDraft`, DRO-48, vencen a los 7 dias).
 
 ## Donde va cada cosa
 
