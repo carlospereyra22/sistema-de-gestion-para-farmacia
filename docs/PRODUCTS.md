@@ -78,7 +78,7 @@ Productos ofrece un desplegable junto al botón Buscar para elegir Padrón ofici
 
 Cuando Es medicamento está activado o el producto ya está identificado como medicinal, la consulta por código utiliza únicamente el buscador medicinal; no llama al catálogo externo no medicinal. En modo automático sin tipo conocido, se consulta el catálogo no medicinal para clasificar el código y, si no hay coincidencia, el padrón medicinal.
 
-La tarea de la API corre a las 09:00 y 17:00 de Argentina (12:00 y 20:00 UTC). Requiere la API encendida; no es un cron del sistema operativo y no recupera horarios perdidos durante una caída. El botón de actualización usa el mismo servicio.
+La tarea de la API corre a las 09:00 y 17:00 de Argentina (12:00 y 20:00 UTC). Requiere la API encendida; no es un cron del sistema operativo. Si estaba apagada o se reinició a esa hora, hace la corrida perdida un minuto después de arrancar (SISTEMA-138). El botón de actualización usa el mismo servicio.
 
 ## Buscador del formulario de producto — SISTEMA-21
 
@@ -97,11 +97,13 @@ Desde SISTEMA-26 la corrida toma los precios de la base de medicamentos y Remedi
 Antes cada producto vinculado de cada farmacia buscaba su precio por nombre en el padrón, en serie y sin caché (hasta ~588 consultas por corrida con 155 productos). Ahora:
 
 - **Una sola descarga por corrida para todo el sistema.** La corrida de las 09:00 y 17:00 baja el padrón completo (`%%%`, ~16.000 presentaciones vigentes, ~16 MB) y reemplaza la copia local `MedicineReferenceSnapshot`, compartida por todas las organizaciones porque es información pública. Medido en local: 155 productos en ~10 s, de los cuales ~8 s son la descarga.
-- **Aplicación sin trabar ventas.** Cada farmacia se compara en memoria contra la copia. Los productos sin cambios no abren transacción (sólo se marca la fecha de revisión en un `UPDATE` por lote); los que cambian usan la misma transacción corta de siempre, con bloqueo del producto, revalidación del vínculo y auditoría.
 - **Precios de Remedios y AlfaBeta** no se pueden descargar completos: se busca una vez por medicamento distinto en toda la corrida (aunque lo tengan muchas farmacias), de a 2 búsquedas simultáneas, y el resultado se guarda en la copia local.
 - **Botón de una farmacia:** aplica la copia local sin descargar el padrón. Para las otras fuentes usa lo guardado y sólo sale a internet si ese medicamento nunca se consultó.
 - **Búsqueda y escaneo** del formulario consultan la copia local mientras tenga menos de 36 horas: responden sin internet y siguen funcionando con el padrón caído. Sin copia reciente vuelven a la fuente externa.
 - **Protección:** si el padrón no responde se conserva la copia anterior; si devuelve menos del 60 % de las filas de la copia vigente se aborta la corrida sin tocar copia ni precios.
+- **Aplicación en la base (SISTEMA-138).** Muchos productos apuntan al mismo remedio: se busca el PVP una vez por vínculo distinto (fuente, nombre, presentación y código) y PostgreSQL lo cruza con los productos de todas las farmacias (`catalog/propagar-precios.ts`). Sólo se escriben los que cambian, en tandas de 500 productos de una misma farmacia, cada una en su transacción con auditoría y registro de la corrida. Una tanda que falla se repite y, si sigue fallando, se parte hasta aislar el producto: los demás se actualizan igual. Nunca se arma una consulta con la lista de productos: Prisma admite 32.767 valores por consulta y, pasado ese total entre todas las farmacias, la corrida anterior fallaba entera.
+- **A los que no cambian no se les escribe nada**: con muchas farmacias era lo que más tardaba y, al tocar `updatedAt`, cada PC volvía a bajar esos productos dos veces por día. La última revisión queda una sola vez en `PriceRefreshRun`; `externalReferenceCheckedAt` es la del último cambio o vinculación del producto.
+- **Reintentos:** si el padrón no responde o falla la base, la corrida programada se repite hasta dos veces, cada 15 minutos. Si no alcanza queda registrado como error y siguen los precios anteriores.
 - **Una corrida global a la vez**, aunque haya varias instancias de la API (índice único parcial sobre `PriceRefreshRun` en estado RUNNING). Una corrida colgada más de 2 horas se cierra como FAILED.
 - **Registro:** cada corrida queda en `PriceRefreshRun` (disparador, estado, filas descargadas, revisados, cambiados, errores) y cada precio cambiado en `PriceRefreshChange` con el antes y el después. La auditoría de cada cambio incluye el `runId`.
 

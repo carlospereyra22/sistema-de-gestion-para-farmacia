@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import {
   CatalogPriceRefreshService,
+  lastArgentinaPriceRefresh,
   nextArgentinaPriceRefresh,
   runLimited,
 } from "./catalog-price-refresh.service";
@@ -10,6 +11,25 @@ import { AlfaBetaService } from "./alfabeta.service";
 import { MedicineCatalogService } from "./medicine-catalog.service";
 import { MedicineReferenceService } from "./medicine-reference.service";
 import { snapshotRow } from "./medicine-reference-snapshot";
+import * as propagar from "./propagar-precios";
+
+// El SQL que aplica los precios se prueba contra PostgreSQL en
+// test/actualizacion-pvp.integration.spec.ts; acá, qué precio se decide aplicar.
+jest.mock("./propagar-precios", () => ({
+  ...jest.requireActual<typeof import("./propagar-precios")>(
+    "./propagar-precios",
+  ),
+  vinculosEnUso: jest.fn(),
+  productosPorCambiar: jest.fn(),
+  aplicarTanda: jest.fn(),
+  marcarRevisados: jest.fn(),
+}));
+const simulado = jest.mocked(propagar);
+/** PVP que la corrida mandó a aplicar, en centavos. */
+const aplicados = () =>
+  simulado.productosPorCambiar.mock.calls.flatMap(([, precios]) =>
+    precios.map((precio) => precio.montoMinor),
+  );
 
 function official(overrides: Record<string, unknown> = {}) {
   return {
@@ -43,6 +63,29 @@ function setup() {
     externalReferencePriceMinor: 800000n as bigint | null,
     prices: [{ amountMinor: 800000n }],
   };
+  simulado.vinculosEnUso.mockReset().mockImplementation(async () => [
+    {
+      fuente: product.externalReferenceSource,
+      nombre: product.externalReferenceName,
+      presentacion: product.externalReferencePresentation,
+      codigo: product.externalReferenceBarcode ?? "",
+      productos: 1,
+    },
+  ]);
+  simulado.productosPorCambiar
+    .mockReset()
+    .mockImplementation(async (_db, precios) =>
+      precios.map((_, precio) => ({
+        id: `product-${precio}`,
+        organizationId: "org",
+        precio,
+        invalido: false,
+      })),
+    );
+  simulado.aplicarTanda
+    .mockReset()
+    .mockImplementation(async (_db, _run, _org, productos) => productos.length);
+  simulado.marcarRevisados.mockReset().mockResolvedValue(undefined);
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([]),
     product: {
@@ -74,6 +117,7 @@ function setup() {
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({}),
       findUnique: jest.fn(),
+      findFirst: jest.fn().mockResolvedValue(null),
     },
     medicineReferenceSnapshot: {
       findMany: jest.fn().mockImplementation(async () => snapshot),
@@ -179,26 +223,22 @@ describe("corrida con la base de medicamentos", () => {
     });
 
   it("toma el precio de la base sin salir a buscar por nombre", async () => {
-    const { service, prisma, catalog, alfabeta, references } = setup();
+    const { service, catalog, alfabeta, references } = setup();
     catalog.references.mockResolvedValue([fromCatalog()]);
     const result = await service.refreshAll();
     expect(result.updated).toBe(1);
     expect(alfabeta.search).not.toHaveBeenCalled();
     expect(references.search).not.toHaveBeenCalled();
-    expect(prisma.product.findMany).toHaveBeenCalled();
+    expect(aplicados()).toEqual([880000n]);
   });
 
   it("un vinculado al padrón dado de baja sigue con su otra fuente", async () => {
-    const { service, product, catalog, tx } = setup();
+    const { service, product, catalog } = setup();
     product.externalReferenceSource = "official";
     product.externalReferenceBarcode = "7793640215479";
     catalog.references.mockResolvedValue([fromCatalog()]);
     await service.refreshAll();
-    expect(tx.product.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ externalReferencePriceMinor: 880000n }),
-      }),
-    );
+    expect(aplicados()).toEqual([880000n]);
   });
 
   it("lo que no está en la base sigue con su fuente de siempre", async () => {
@@ -290,128 +330,77 @@ describe("corrida con la base de medicamentos", () => {
   });
 });
 
-describe("linked product sale price refresh", () => {
-  it("automatically updates fractional blisters with the current divisor and markup", async () => {
-    const { service, product, tx } = setup();
-    product.saleUnit = "BLISTER";
-    product.priceDivisor = 2;
-    product.priceMarkupBps = 1000;
-    await service.refreshAll("org");
-    expect(tx.productPrice.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ update: { amountMinor: 484000n } }),
-    );
-    expect(tx.product.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ externalReferencePriceMinor: 880000n }),
-      }),
-    );
-    tx.productPrice.upsert.mockClear();
-    product.priceDivisor = 4;
-    await service.refreshAll("org");
-    expect(tx.productPrice.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ update: { amountMinor: 242000n } }),
-    );
-  });
-  it("updates the actual general price, reference, audit and run change in one transaction", async () => {
-    const { service, tx, prisma, audit } = setup();
+describe("precio que se aplica a los vinculados", () => {
+  it("manda el precio, la fecha y la fuente de la presentación vinculada", async () => {
+    const { service } = setup();
     expect(await service.refreshAll("org")).toEqual({
       checked: 1,
       updated: 1,
       skipped: false,
       runId: "run",
     });
-    expect(prisma.product.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ organizationId: "org", active: true }),
-      }),
+    expect(simulado.vinculosEnUso).toHaveBeenCalledWith(
+      expect.anything(),
+      "org",
     );
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
-    expect(tx.productPrice.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          productId_priceListId: {
-            productId: "product",
-            priceListId: "general",
-          },
-        },
-        update: { amountMinor: 880000n },
-      }),
-    );
-    expect(tx.product.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          externalReferencePriceMinor: 880000n,
-          externalReferenceUpdatedAt: new Date("2026-09-12T00:00:00Z"),
+    const precios = [
+      {
+        vinculo: expect.objectContaining({
+          nombre: "ACTRON 400",
+          presentacion: "cáps. x 10",
         }),
-      }),
-    );
-    expect(audit.recordInTransaction).toHaveBeenCalledWith(
-      tx,
-      expect.objectContaining({
-        action: "PRODUCT_PRICE_SYNCED",
-        before: { amountMinor: "800000" },
-        after: expect.objectContaining({ runId: "run" }),
-      }),
-    );
-    expect(tx.priceRefreshChange.create).toHaveBeenCalledWith({
-      data: {
-        runId: "run",
-        organizationId: "org",
-        productId: "product",
-        priceListId: "general",
-        beforeAmountMinor: 800000n,
-        afterAmountMinor: 880000n,
-        beforeReferenceMinor: 800000n,
-        afterReferenceMinor: 880000n,
+        montoMinor: 880000n,
+        fecha: new Date("2026-09-12T00:00:00Z"),
+        fuente: "alfabeta",
+        presentacion: "cáps. x 10",
       },
-    });
-  });
-  it("repairs a sale price even when the saved reference already has the new value", async () => {
-    const { service, product, tx } = setup();
-    product.externalReferencePriceMinor = 880000n;
-    await service.refreshAll();
-    expect(tx.productPrice.upsert).toHaveBeenCalledTimes(1);
-  });
-  it("no abre transacción para un precio ya sincronizado y sólo marca la revisión", async () => {
-    const { service, product, prisma, audit } = setup();
-    product.externalReferencePriceMinor = 880000n;
-    product.prices = [{ amountMinor: 880000n }];
-    expect((await service.refreshAll()).updated).toBe(0);
-    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-    expect(audit.recordInTransaction).not.toHaveBeenCalled();
-    expect(prisma.product.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ["product"] } },
-      data: { externalReferenceCheckedAt: expect.any(Date) },
-    });
-  });
-  it("also applies a lower source price without a percentage calculation", async () => {
-    const { service, product, tx } = setup();
-    product.prices = [{ amountMinor: 1000000n }];
-    await service.refreshAll();
-    expect(tx.productPrice.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ update: { amountMinor: 880000n } }),
+    ];
+    expect(simulado.productosPorCambiar).toHaveBeenCalledWith(
+      expect.anything(),
+      precios,
+      "org",
+    );
+    expect(simulado.aplicarTanda).toHaveBeenCalledWith(
+      expect.anything(),
+      "run",
+      "org",
+      [expect.objectContaining({ precio: 0 })],
+      precios,
+    );
+    expect(simulado.marcarRevisados).toHaveBeenCalledWith(
+      expect.anything(),
+      precios,
+      expect.any(Date),
+      "org",
     );
   });
-  it("does not substitute another presentation of the same medicine", async () => {
-    const { service, product, tx } = setup();
+  it("si nada cambió no aplica ninguna tanda y sólo marca la revisión", async () => {
+    const { service } = setup();
+    simulado.productosPorCambiar.mockResolvedValue([]);
+    expect((await service.refreshAll()).updated).toBe(0);
+    expect(simulado.aplicarTanda).not.toHaveBeenCalled();
+    expect(simulado.marcarRevisados).toHaveBeenCalledTimes(1);
+  });
+  it("no usa otra presentación del mismo medicamento", async () => {
+    const { service, product } = setup();
     product.externalReferencePresentation = "cáps. x 30";
     await service.refreshAll("org");
-    expect(tx.product.update).not.toHaveBeenCalled();
+    expect(aplicados()).toEqual([]);
   });
-  it("rejects ambiguous medicine names", async () => {
-    const { service, alfabeta, tx } = setup();
+  it("rechaza nombres ambiguos", async () => {
+    const { service, alfabeta } = setup();
     alfabeta.search.mockResolvedValue([
       { id: "a.html", name: "ACTRON 400" },
       { id: "b.html", name: "ACTRON 400" },
     ]);
     await service.refreshAll("org");
     expect(alfabeta.detail).not.toHaveBeenCalled();
-    expect(tx.product.update).not.toHaveBeenCalled();
+    expect(aplicados()).toEqual([]);
   });
   it.each([null, 0, -1, NaN])(
-    "preserves prices for invalid source amount %s",
+    "conserva el precio si la fuente informa %s",
     async (priceMinor) => {
-      const { service, alfabeta, tx } = setup();
+      const { service, alfabeta } = setup();
       alfabeta.detail.mockResolvedValue({
         name: "ACTRON 400",
         presentations: [
@@ -419,60 +408,138 @@ describe("linked product sale price refresh", () => {
         ],
       });
       await service.refreshAll("org");
-      expect(tx.product.update).not.toHaveBeenCalled();
+      expect(aplicados()).toEqual([]);
     },
   );
-  it("preserves prices when the source is unavailable", async () => {
-    const { service, alfabeta, tx, prisma } = setup();
-    alfabeta.search.mockRejectedValue(new Error("unavailable"));
+  it("conserva el precio si la fuente no responde y cuenta los productos", async () => {
+    const { service, alfabeta, prisma } = setup();
+    alfabeta.search.mockRejectedValue(new Error("no disponible"));
     await service.refreshAll("org");
-    expect(tx.product.update).not.toHaveBeenCalled();
+    expect(aplicados()).toEqual([]);
     expect(prisma.priceRefreshRun.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: "PARTIAL", failed: 1 }),
       }),
     );
   });
-  it.each(["BLISTER", "UNIT"])(
-    "does not apply package prices to %s",
-    async (saleUnit) => {
-      const { service, product, tx } = setup();
-      product.saleUnit = saleUnit;
-      await service.refreshAll("org");
-      expect(tx.productPrice.upsert).not.toHaveBeenCalled();
-      expect(tx.product.update).toHaveBeenCalled();
-    },
-  );
-  it("skips a product whose binding changed during the external request", async () => {
-    const { service, product, tx } = setup();
-    tx.product.findUnique.mockResolvedValue({
-      ...product,
-      externalReferencePresentation: "cáps. x 20",
-    });
-    await service.refreshAll("org");
-    expect(tx.product.update).not.toHaveBeenCalled();
-    expect(tx.productPrice.upsert).not.toHaveBeenCalled();
+  it("una tanda que falla una vez se repite entera", async () => {
+    const { service } = setup();
+    simulado.aplicarTanda.mockRejectedValueOnce(new Error("bloqueo"));
+    expect((await service.refreshAll()).updated).toBe(1);
+    expect(simulado.aplicarTanda).toHaveBeenCalledTimes(2);
   });
-  it("skips products deactivated during the external request", async () => {
-    const { service, product, tx } = setup();
-    tx.product.findUnique.mockResolvedValue({ ...product, active: false });
-    await service.refreshAll("org");
-    expect(tx.product.update).not.toHaveBeenCalled();
+  it("sin base de datos la corrida falla, no sigue producto por producto", async () => {
+    const { service, prisma } = setup();
+    simulado.productosPorCambiar.mockResolvedValue(
+      Array.from({ length: 400 }, (_, i) => ({
+        id: `p${i}`,
+        organizationId: "org",
+        precio: 0,
+        invalido: false,
+      })),
+    );
+    simulado.aplicarTanda.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError("sin conexiones", {
+        code: "P2024",
+        clientVersion: "6",
+      }),
+    );
+    await expect(service.refreshAll()).rejects.toThrow("sin conexiones");
+    expect(simulado.aplicarTanda).toHaveBeenCalledTimes(2);
+    expect(prisma.priceRefreshRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "FAILED" }),
+      }),
+    );
+  });
+});
+
+describe("tandas por farmacia", () => {
+  it("nunca mezcla farmacias y respeta el tamaño", () => {
+    const productos = ["a", "a", "a", "b", "c"].map((organizationId, i) => ({
+      id: String(i),
+      organizationId,
+      precio: 0,
+      invalido: false,
+    }));
+    expect(
+      propagar
+        .tandasPorFarmacia(productos, 2)
+        .map((tanda) => tanda.map((p) => p.id)),
+    ).toEqual([["0", "1"], ["2"], ["3"], ["4"]]);
+  });
+});
+
+describe("corrida perdida y reintentos (SISTEMA-138)", () => {
+  beforeEach(() =>
+    jest.useFakeTimers({ now: new Date("2026-12-11T12:20:00Z") }),
+  );
+  afterEach(() => jest.useRealTimers());
+
+  it("si faltó la corrida de las 09:00 la hace al arrancar", async () => {
+    const { service, prisma, references } = setup();
+    await service.recuperarCorridaPerdida();
+    expect(prisma.priceRefreshRun.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          organizationId: null,
+          startedAt: { gte: new Date("2026-12-11T12:00:00Z") },
+        }),
+      }),
+    );
+    expect(references.downloadOfficial).toHaveBeenCalledTimes(1);
+  });
+  it("si ya se hizo no la repite", async () => {
+    const { service, prisma, references } = setup();
+    prisma.priceRefreshRun.findFirst.mockResolvedValue({
+      status: "SUCCEEDED",
+      startedAt: new Date("2026-12-11T12:00:00Z"),
+    });
+    await service.recuperarCorridaPerdida();
+    expect(references.downloadOfficial).not.toHaveBeenCalled();
+  });
+  it("si quedó a medias espera a poder darla por interrumpida", async () => {
+    const { service, prisma, references } = setup();
+    prisma.priceRefreshRun.findFirst.mockResolvedValueOnce({
+      status: "RUNNING",
+      startedAt: new Date("2026-12-11T12:00:00Z"),
+    });
+    await service.recuperarCorridaPerdida();
+    expect(references.downloadOfficial).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+    expect(references.downloadOfficial).toHaveBeenCalledTimes(1);
+    service.onModuleDestroy();
+  });
+  it("si el padrón no responde reintenta dos veces más, cada 15 minutos", async () => {
+    const { service, references } = setup();
+    references.downloadOfficial.mockRejectedValue(new Error("caído"));
+    await service.recuperarCorridaPerdida();
+    for (const veces of [1, 2, 3, 3]) {
+      expect(references.downloadOfficial).toHaveBeenCalledTimes(veces);
+      await jest.advanceTimersByTimeAsync(15 * 60 * 1000);
+    }
+    service.onModuleDestroy();
+  });
+  it("deja de reintentar cuando el padrón vuelve", async () => {
+    const { service, references } = setup();
+    references.downloadOfficial.mockRejectedValueOnce(new Error("caído"));
+    await service.recuperarCorridaPerdida();
+    await jest.advanceTimersByTimeAsync(60 * 60 * 1000);
+    expect(references.downloadOfficial).toHaveBeenCalledTimes(2);
+    service.onModuleDestroy();
   });
 });
 
 describe("copia local del padrón (SISTEMA-21)", () => {
   it("descarga el padrón una sola vez y actualiza desde la copia local", async () => {
-    const { service, product, references, tx, snapshot } = setup();
+    const { service, product, references, snapshot } = setup();
     product.externalReferenceSource = "official";
     product.externalReferenceBarcode = "07793640215479";
     await service.refreshAll(undefined, "SCHEDULED");
     expect(references.downloadOfficial).toHaveBeenCalledTimes(1);
     expect(references.search).not.toHaveBeenCalled();
     expect(snapshot).toHaveLength(1);
-    expect(tx.productPrice.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ update: { amountMinor: 900000n } }),
-    );
+    expect(aplicados()).toEqual([900000n]);
   });
   it("la corrida de una farmacia no descarga el padrón", async () => {
     const { service, product, references, prisma } = setup();
@@ -496,7 +563,7 @@ describe("copia local del padrón (SISTEMA-21)", () => {
     references.downloadOfficial.mockResolvedValue([official()]);
     await service.refreshAll(undefined, "SCHEDULED");
     expect(tx.medicineReferenceSnapshot.deleteMany).not.toHaveBeenCalled();
-    expect(tx.product.update).not.toHaveBeenCalled();
+    expect(aplicados()).toEqual([]);
     expect(prisma.priceRefreshRun.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: "ABORTED", snapshotRows: 1 }),
@@ -512,25 +579,31 @@ describe("copia local del padrón (SISTEMA-21)", () => {
     });
   });
   it("en pausa descarga el padrón pero no cambia precios", async () => {
-    const { service, prisma, tx, references } = setup();
+    const { service, prisma, references } = setup();
     prisma.platformSetting.findUnique.mockResolvedValue({ value: true });
     await service.refreshAll(undefined, "SCHEDULED");
     expect(references.downloadOfficial).toHaveBeenCalled();
-    expect(tx.product.update).not.toHaveBeenCalled();
+    expect(aplicados()).toEqual([]);
     expect(prisma.priceRefreshRun.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: "PAUSED" }),
       }),
     );
   });
-  it("busca una sola vez un medicamento que tienen varias farmacias", async () => {
-    const { service, product, prisma, alfabeta } = setup();
-    prisma.product.findMany.mockResolvedValue([
-      product,
-      { ...product, id: "other", organizationId: "other-org" },
-    ]);
-    await service.refreshAll(undefined, "SCHEDULED");
+  it("busca una sola vez un medicamento vinculado con varias presentaciones", async () => {
+    const { service, alfabeta } = setup();
+    simulado.vinculosEnUso.mockResolvedValue(
+      ["cáps. x 10", "cáps. x 20"].map((presentacion) => ({
+        fuente: "alfabeta",
+        nombre: "ACTRON 400",
+        presentacion,
+        codigo: "",
+        productos: 30,
+      })),
+    );
+    expect((await service.refreshAll(undefined, "SCHEDULED")).checked).toBe(60);
     expect(alfabeta.search).toHaveBeenCalledTimes(1);
+    expect(aplicados().sort()).toEqual([1500000n, 880000n].sort());
   });
   it("omite la corrida si otra instancia ya tiene una global en curso", async () => {
     const { service, prisma, references } = setup();
@@ -628,6 +701,16 @@ describe("catalog price refresh schedule", () => {
     ).toEqual(new Date("2026-09-08T20:00:00.000Z"));
   });
 
+  it.each([
+    ["2026-12-11T11:59:00Z", "2026-12-10T20:00:00Z"],
+    ["2026-12-11T12:00:00Z", "2026-12-11T12:00:00Z"],
+    ["2026-12-11T19:59:00Z", "2026-12-11T12:00:00Z"],
+    ["2026-12-11T23:00:00Z", "2026-12-11T20:00:00Z"],
+  ])("a las %s el último horario fue %s", (ahora, ultimo) => {
+    expect(lastArgentinaPriceRefresh(new Date(ahora))).toEqual(
+      new Date(ultimo),
+    );
+  });
   it("moves to the following morning after the afternoon run", () => {
     expect(
       nextArgentinaPriceRefresh(new Date("2026-09-08T20:01:00.000Z")),
