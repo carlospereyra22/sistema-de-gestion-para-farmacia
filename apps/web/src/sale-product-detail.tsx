@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { chipOferta, chipTexto } from "./lib/chip-venta";
 import {
   BadgePercent,
   ChevronLeft,
@@ -101,7 +102,7 @@ export function SaleProductDetail({
     return (
       <div
         aria-label="Oferta del producto"
-        className="sale-product-detail flex h-[108px] shrink-0 items-stretch gap-3 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50/80 to-white px-3 py-2"
+        className="sale-product-detail @container/detalle flex h-[108px] shrink-0 items-stretch gap-3 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50/80 to-white px-3 py-2"
       >
         <div className="flex min-w-0 flex-1 flex-col justify-center">
           {oferta.combo ? (
@@ -136,7 +137,7 @@ export function SaleProductDetail({
             </>
           )}
         </div>
-        <div className="flex w-40 shrink-0 flex-col justify-center border-l border-rose-100 pl-3 text-right tabular-nums">
+        <div className="flex w-40 shrink-0 flex-col justify-center @max-[29rem]/detalle:w-32 border-l border-rose-100 pl-3 text-right tabular-nums">
           <p className="flex min-w-0 items-center justify-end gap-1.5">
             <span className="inline-flex shrink-0 items-center gap-1 rounded bg-rose-600 px-1 text-[10px] font-bold leading-4 text-white">
               {oferta.combo ? (
@@ -226,7 +227,7 @@ export function SaleProductDetail({
               className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] bg-teal-700 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
               <Plus size={16} /> Agregar
-              <kbd className="rounded border border-white/60 px-1 text-[10px] font-medium">
+              <kbd className="@max-[31rem]/detalle:hidden rounded border border-white/60 px-1 text-[10px] font-medium">
                 Enter
               </kbd>
             </button>
@@ -246,9 +247,11 @@ export function SaleProductDetail({
     <div
       aria-label="Producto elegido"
       // Mismo alto vacío o con producto: elegir no mueve la tabla de arriba.
-      className="sale-product-detail flex h-[108px] shrink-0 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3"
+      className="sale-product-detail @container/detalle flex min-h-[108px] shrink-0 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-1"
     >
-      <div className="shrink-0">
+      {/* Tarjeta muy angosta (1024 px, zoom): sin la miniatura, el precio y
+          las unidades entran en un renglón (SISTEMA-137). */}
+      <div className="shrink-0 @max-[27rem]/detalle:hidden">
         <ProductThumbnail
           token={token}
           organizationId={organizationId}
@@ -259,30 +262,36 @@ export function SaleProductDetail({
           ficha={fichaDeProducto(product, { stock: available })}
         />
       </div>
-      <div className="min-w-0 flex-1">
-        <p
-          className="truncate text-base font-semibold text-slate-900"
-          title={product.name}
-        >
-          {product.name}
-        </p>
-        <p className="truncate text-xs text-slate-500">
-          {[
-            saleProductDetail(product),
-            code,
-            available > 0 ? `${available} disponibles` : "Sin stock vendible",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          {enVenta > 0 && (
-            <span className="font-semibold text-teal-700">
-              {" "}
-              · {enVenta} en la venta
-            </span>
-          )}
-        </p>
-        <div className="mt-1.5 flex items-center gap-3">
-          <span className="whitespace-nowrap text-lg font-bold tabular-nums text-teal-800">
+      {/* Ancha (44 rem o más): nombre y chips a la izquierda, precio y
+          cantidad a la derecha junto a Agregar, así no queda todo apretado de
+          un lado y vacío del otro. Angosta: precio y cantidad debajo del
+          nombre y las chips en su propio renglón (SISTEMA-137). */}
+      <div className="grid min-w-0 flex-1 grid-cols-1 items-center @min-[44rem]/detalle:grid-cols-[minmax(0,1fr)_auto] @min-[44rem]/detalle:gap-x-5">
+        <div className="min-w-0">
+          <p
+            className="truncate text-base font-semibold text-slate-900"
+            title={product.name}
+          >
+            {product.name}
+          </p>
+          <p className="truncate text-xs text-slate-500">
+            {[
+              saleProductDetail(product),
+              code,
+              available > 0 ? `${available} disponibles` : "Sin stock vendible",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            {enVenta > 0 && (
+              <span className="font-semibold text-teal-700">
+                {" "}
+                · {enVenta} en la venta
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="mt-1.5 flex items-center gap-3 @min-[44rem]/detalle:col-start-2 @min-[44rem]/detalle:row-span-2 @min-[44rem]/detalle:row-start-1 @min-[44rem]/detalle:mt-0 @min-[44rem]/detalle:flex-col @min-[44rem]/detalle:items-end @min-[44rem]/detalle:gap-1.5 @min-[44rem]/detalle:self-stretch @min-[44rem]/detalle:justify-center @min-[44rem]/detalle:border-l @min-[44rem]/detalle:border-slate-100 @min-[44rem]/detalle:pl-5">
+          <span className="whitespace-nowrap text-lg font-bold tabular-nums text-teal-800 @min-[44rem]/detalle:text-xl">
             {price === undefined ? "—" : money(price)}
           </span>
           <div className="sale-quantity-stepper w-24">
@@ -313,22 +322,21 @@ export function SaleProductDetail({
               <Plus size={15} />
             </button>
           </div>
-          {/* Ofertas, prospecto y equivalentes van abajo: el nombre usa todo el ancho. */}
-          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden [&>button]:ml-0 [&>button]:shrink-0">
-            {ofertas.map((item, indice) => (
-              <button
-                key={item.id}
-                type="button"
-                title={`Ver la oferta ${item.nombre}`}
-                onClick={() => verCara("oferta", indice)}
-                className="rounded-md bg-rose-50 px-1.5 py-0.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
-              >
-                {item.label}
-              </button>
-            ))}
-            {junto}
-          </span>
         </div>
+        <span className="mt-1 flex min-w-0 max-w-full flex-wrap items-center gap-1.5 empty:hidden @min-[44rem]/detalle:col-start-1 @min-[44rem]/detalle:row-start-2">
+          {ofertas.map((item, indice) => (
+            <button
+              key={item.id}
+              type="button"
+              title={`Ver la oferta ${item.nombre}`}
+              onClick={() => verCara("oferta", indice)}
+              className={chipOferta}
+            >
+              <span className={`${chipTexto} font-bold`}>{item.label}</span>
+            </button>
+          ))}
+          {junto}
+        </span>
       </div>
       <div className="flex shrink-0 flex-col gap-1.5">
         <button
@@ -338,7 +346,7 @@ export function SaleProductDetail({
           className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] bg-teal-700 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           <Plus size={16} /> Agregar
-          <kbd className="rounded border border-white/60 px-1 text-[10px] font-medium">
+          <kbd className="@max-[31rem]/detalle:hidden rounded border border-white/60 px-1 text-[10px] font-medium">
             Enter
           </kbd>
         </button>
@@ -348,7 +356,7 @@ export function SaleProductDetail({
           className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
         >
           Limpiar
-          <kbd className="rounded border border-slate-300 px-1 text-[10px] font-medium">
+          <kbd className="@max-[31rem]/detalle:hidden rounded border border-slate-300 px-1 text-[10px] font-medium">
             Esc
           </kbd>
         </button>

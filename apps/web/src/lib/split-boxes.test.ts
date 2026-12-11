@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogProduct, StockLot } from "./api";
 import {
+  origenDelPrecio,
+  precioFraccionado,
+  presentacionNueva,
+  recargoCombinado,
+  recargoEnBps,
+  seAbreEnUnidades,
   splitSummary,
   splitTarget,
   splitTargetOptions,
   splittableLots,
+  unidadesDeLaCaja,
 } from "./split-boxes";
 
 const lot = (id: string, productId: string, sellableQuantity: number) =>
@@ -79,4 +86,103 @@ describe("abrir cajas: en qué presentación", () => {
       { id: "x20", label: "BUSCAPINA DUO · comp.rec.x 20", factor: 5 },
     ]);
   });
+});
+
+describe("presentación nueva al abrir desde Ventas (SISTEMA-137)", () => {
+  const caja = (presentation: string | null, name = "ACTRON") =>
+    ({
+      name,
+      presentation,
+      prices: [{ amountMinor: "800000" }],
+      externalReferenceSource: null,
+      externalReferenceName: null,
+      externalReferencePriceMinor: null,
+    }) as CatalogProduct;
+  it("lee cuántas trae la caja", () => {
+    expect(unidadesDeLaCaja("cáps.gelat.blanda x 20")).toBe(20);
+    expect(unidadesDeLaCaja("comp.rec. x 10 x 3")).toBe(3);
+    expect(unidadesDeLaCaja("jarabe")).toBeNull();
+    expect(unidadesDeLaCaja(null)).toBeNull();
+  });
+  it("propone blíster x 10 o unidad", () => {
+    expect(presentacionNueva(caja("cáps. x 20"), "BLISTER")).toEqual({
+      factor: 2,
+      presentation: "blíster x 10",
+    });
+    expect(presentacionNueva(caja("cáps. x 20"), "UNIT")).toEqual({
+      factor: 20,
+      presentation: "unidad",
+    });
+    expect(presentacionNueva(caja("comp. x 30"), "BLISTER", 2)).toEqual({
+      factor: 2,
+      presentation: "blíster x 15",
+    });
+    // Sin número en la presentación lo dice el nombre; si no, se escribe.
+    expect(presentacionNueva(caja(null, "Ibu x 20"), "UNIT").factor).toBe(20);
+    expect(presentacionNueva(caja("jarabe"), "BLISTER")).toEqual({
+      factor: null,
+      presentation: "blíster",
+    });
+  });
+  it("reparte sobre la referencia automática o el precio de hoy", () => {
+    const conReferencia = {
+      ...caja("x 20"),
+      externalReferenceSource: "official",
+      externalReferenceName: "ACTRON",
+      externalReferencePriceMinor: "860900",
+    } as CatalogProduct;
+    expect(origenDelPrecio(conReferencia)).toMatchObject({
+      conReferencia: true,
+      base: 860900n,
+      divisor: 1,
+      markupBps: 0,
+    });
+    expect(origenDelPrecio({ ...conReferencia, priceManual: true }).base).toBe(
+      800000n,
+    );
+    expect(origenDelPrecio(caja("x 20")).base).toBe(800000n);
+  });
+  it("un blíster fraccionado se abre en unidades sobre la misma base", () => {
+    const blister = {
+      ...caja("blíster x 10"),
+      externalReferenceSource: "official",
+      externalReferenceName: "SERTAL",
+      externalReferencePriceMinor: "1930300",
+      priceDivisor: 2,
+      priceMarkupBps: 1000,
+      prices: [{ amountMinor: "1061665" }],
+    } as CatalogProduct;
+    const origen = origenDelPrecio(blister);
+    expect(origen).toMatchObject({
+      base: 1930300n,
+      divisor: 2,
+      markupBps: 1000,
+    });
+    // ÷ 10 unidades, sin recargo propio: el blíster repartido.
+    expect(precioFraccionado(origen.base, 20, origen.markupBps)).toBe(106167n);
+    expect(
+      precioFraccionado(origen.base, 20, recargoCombinado(1000, 500)),
+    ).toBe(111475n);
+  });
+  it("recargo en % o en $, con el redondeo de la API", () => {
+    expect(precioFraccionado(800000n, 2, 0)).toBe(400000n);
+    expect(precioFraccionado(800000n, 2, 1000)).toBe(440000n);
+    expect(recargoEnBps("%", 1000, 400000n)).toBe(1000);
+    // $ 500 más por blíster sobre $ 4.000 = 12,5 %.
+    expect(recargoEnBps("$", 50000, 400000n)).toBe(1250);
+    expect(precioFraccionado(800000n, 2, 1250)).toBe(450000n);
+    expect(recargoCombinado(1000, 500)).toBe(1550);
+  });
+});
+
+it("sólo se abre en unidades lo que dice cuántas trae (SISTEMA-137)", () => {
+  const p = (name: string, presentation: string | null) =>
+    ({ name, presentation }) as CatalogProduct;
+  expect(seAbreEnUnidades(p("Actron", "cáps.gelat.blanda x 20"))).toBe(true);
+  expect(seAbreEnUnidades(p("Sertal", "blíster x 10"))).toBe(true);
+  expect(seAbreEnUnidades(p("Ibuprofeno x 30", null))).toBe(true);
+  expect(seAbreEnUnidades(p("Acondicionador Tresemme x500ml", "500 ml"))).toBe(
+    false,
+  );
+  expect(seAbreEnUnidades(p("Jarabe", "fco. 120 ml"))).toBe(false);
 });

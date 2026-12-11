@@ -22,6 +22,7 @@ import type {
 } from "@gestion/contracts";
 
 import { Boton } from "./boton";
+import { BotonEncabezado } from "./boton-encabezado";
 import { botonTexto } from "./lib/botones";
 import {
   ConfirmarBorrador,
@@ -121,15 +122,16 @@ export function AsistenteGestion({
   onAjustarStock,
   pasoDeLaCola = null,
   onDatoDeLaCola,
-  sobreLaBarraDeCobro = false,
+  enEncabezado = false,
 }: {
   token: string;
   /**
-   * En Ventas el botón va más arriba para no tapar «Cobrar»; en las demás
-   * pantallas, abajo de todo (SISTEMA-137, pedido del usuario: «se ve re
-   * arriba»).
+   * En Ventas el asistente es un botón más de la barra de arriba, como
+   * «Historial», y la ventanita se abre debajo de la barra: el botón redondo
+   * flotante quedaba sobre el pie de cobro (SISTEMA-137, pedido del usuario:
+   * «para que no interrumpa»). En las demás pantallas, flotante abajo.
    */
-  sobreLaBarraDeCobro?: boolean;
+  enEncabezado?: boolean;
   organizationId: string;
   branchId: string;
   /**
@@ -815,19 +817,18 @@ export function AsistenteGestion({
   // Como el chat del catálogo (pedido del usuario): botón redondo flotante
   // abajo a la derecha y la ventanita a su izquierda. Va al body para que
   // ninguna barra con overflow o transform lo recorte.
-  return createPortal(
+  const ventanita = createPortal(
     <>
-      {/* En Ventas, más arriba que la barra de cobro (pedido del usuario:
-          tapaba «Cobrar»); en el resto, abajo de todo. Como en la
-          droguería. */}
+      {/* En Ventas, la ventanita cuelga debajo de la barra de arriba, lejos
+          de Cobrar; en el resto, abajo de todo con el botón redondo. */}
       <div
-        className={`fixed right-4 z-40 flex flex-col items-end gap-3 md:right-6 md:flex-row md:items-end ${sobreLaBarraDeCobro ? "bottom-24 md:bottom-28" : "bottom-4 md:bottom-6"}`}
+        className={`fixed right-4 z-40 flex flex-col items-end gap-3 md:right-6 md:flex-row md:items-end ${enEncabezado ? "top-[4.5rem] min-[1800px]:top-[5.5rem]" : "bottom-4 md:bottom-6"}`}
       >
         {abierto ? (
           <section
             role="dialog"
             aria-label="Asistente"
-            className={`flex ${sobreLaBarraDeCobro ? "h-[min(36rem,calc(100dvh-14rem))]" : "h-[min(36rem,calc(100dvh-8rem))]"} w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]`}
+            className={`flex ${enEncabezado ? "h-[min(30rem,calc(100dvh-15rem))]" : "h-[min(36rem,calc(100dvh-8rem))]"} w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]`}
           >
             <header className="flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
               <span className="grid size-9 place-items-center rounded-full bg-white/15">
@@ -1162,20 +1163,22 @@ export function AsistenteGestion({
             </form>
           </section>
         ) : null}
-        <button
-          type="button"
-          onClick={alternar}
-          aria-expanded={abierto}
-          aria-label={abierto ? "Cerrar el asistente" : "Abrir el asistente"}
-          // Redondo, en degradé y con borde blanco, igual que el del catálogo.
-          className="relative flex size-15 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-teal-600 via-teal-700 to-teal-800 text-white shadow-[0_12px_28px_-8px_rgb(15_23_42/0.5)] ring-[3px] ring-white transition hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-8px_rgb(15_23_42/0.55)] active:scale-95"
-        >
-          {abierto ? (
-            <X size={26} aria-hidden />
-          ) : (
-            <Bot size={28} aria-hidden />
-          )}
-        </button>
+        {enEncabezado ? null : (
+          <button
+            type="button"
+            onClick={alternar}
+            aria-expanded={abierto}
+            aria-label={abierto ? "Cerrar el asistente" : "Abrir el asistente"}
+            // Redondo, en degradé y con borde blanco, igual que el del catálogo.
+            className="relative flex size-15 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-teal-600 via-teal-700 to-teal-800 text-white shadow-[0_12px_28px_-8px_rgb(15_23_42/0.5)] ring-[3px] ring-white transition hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-8px_rgb(15_23_42/0.55)] active:scale-95"
+          >
+            {abierto ? (
+              <X size={26} aria-hidden />
+            ) : (
+              <Bot size={28} aria-hidden />
+            )}
+          </button>
+        )}
       </div>
       {confirmando?.borrador ? (
         <ConfirmarBorrador
@@ -1236,6 +1239,22 @@ export function AsistenteGestion({
       ) : null}
     </>,
     document.body,
+  );
+  if (!enEncabezado) return ventanita;
+  return (
+    <>
+      <BotonEncabezado
+        onClick={alternar}
+        aria-expanded={abierto}
+        aria-label={abierto ? "Cerrar el asistente" : "Abrir el asistente"}
+        icono={
+          abierto ? <X size={17} aria-hidden /> : <Bot size={17} aria-hidden />
+        }
+        sobre="Asistente"
+        titulo={abierto ? "Cerrar" : "Con IA"}
+      />
+      {ventanita}
+    </>
   );
 }
 

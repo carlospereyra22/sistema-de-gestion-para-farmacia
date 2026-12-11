@@ -1,7 +1,11 @@
 import { expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { StockLot } from "./lib/api";
-import { SplitBoxesDialog } from "./split-boxes-dialog";
+import type { CatalogProduct, StockLot } from "./lib/api";
+import {
+  AbrirCajaPastilla,
+  AbrirEnNuevaDialog,
+  SplitBoxesDialog,
+} from "./split-boxes-dialog";
 import { ReceiptOpenBoxes } from "./purchase-receipt-table";
 
 const lote = {
@@ -80,4 +84,63 @@ it("sin vínculo pide elegir la presentación", () => {
   expect(render([lote], true, [])).toContain(
     "Elegí en qué presentación abrir la caja.",
   );
+});
+
+it("«Abrir caja» en Ventas dice en qué se abre y es un botón chico (SISTEMA-137)", () => {
+  const html = renderToStaticMarkup(
+    <AbrirCajaPastilla destino="Actron blíster x10" onClick={vi.fn()} />,
+  );
+  expect(html).toContain("Abrir caja");
+  expect(html).toContain(
+    'title="Abrir caja en Actron blíster x10 para venderlo así"',
+  );
+  // La letra va en el span (la del botón la pisa `font: inherit`).
+  expect(html).toMatch(/<span class="[^"]*text-xs[^"]*">Abrir caja<\/span>/);
+});
+
+const actron = {
+  id: "x100",
+  name: "ACTRON",
+  presentation: "cáps.gelat.blanda x 20",
+  saleUnit: "BOX",
+  prices: [{ amountMinor: "800000" }],
+} as CatalogProduct;
+const nueva = (props: { online?: boolean; existente?: boolean } = {}) =>
+  renderToStaticMarkup(
+    <AbrirEnNuevaDialog
+      token="t"
+      organizationId="o"
+      branchId="b"
+      product={actron}
+      stock={[lote]}
+      online={props.online ?? true}
+      onUsarExistente={props.existente ? vi.fn() : undefined}
+      onDone={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+
+it("caja sin vínculo: propone el blíster con el precio repartido y recargo (SISTEMA-137)", () => {
+  const html = nueva();
+  expect(html).toContain('value="blíster x 10"');
+  expect(html).toContain('value="2"');
+  // Caja $ 8.000 ÷ 2, sin recargo todavía; el recargo va en % o en $.
+  expect(html).toMatch(/Caja \$\s8\.000,00 ÷ 2 = \$\s4\.000,00/);
+  expect(html).toContain("Recargo por vender suelto");
+  expect(html).toContain("precio a mano");
+  expect(html).toContain("+2");
+  expect(html).toContain("Crear y abrir");
+  expect(html).not.toContain("Ya la tengo cargada");
+  expect(
+    html.match(/<button[^>]*>(?:(?!<\/button>).)*Crear y abrir/)?.[0],
+  ).not.toContain('disabled=""');
+});
+
+it("caja sin vínculo: sin conexión no deja crear y ofrece la cargada", () => {
+  const html = nueva({ online: false, existente: true });
+  expect(html).toContain("Sin conexión no se puede crear");
+  expect(html).toContain("Ya la tengo cargada");
+  expect(
+    html.match(/<button[^>]*>(?:(?!<\/button>).)*Crear y abrir/)?.[0],
+  ).toContain('disabled=""');
 });

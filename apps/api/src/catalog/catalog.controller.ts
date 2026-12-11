@@ -48,6 +48,18 @@ import {
 import { AllowWhenReadOnly } from "../platform/subscription-gate";
 import { ALICUOTAS_IVA, type AlicuotaIva } from "./iva-producto";
 type SaleUnitValue = "BOX" | "BLISTER" | "UNIT";
+/** Abrir cajas en una presentación nueva, desde Ventas (SISTEMA-137). */
+class AbrirEnPresentacionNuevaDto {
+  @IsUUID() requestId!: string;
+  @IsUUID() lotId!: string;
+  @IsInt() @Min(1) @Max(1000000) boxes!: number;
+  @IsInt() @Min(2) @Max(1000) factor!: number;
+  @IsString() @MinLength(2) @MaxLength(200) name!: string;
+  @IsOptional() @IsString() @MaxLength(200) presentation?: string;
+  @IsIn(["BLISTER", "UNIT"]) saleUnit!: "BLISTER" | "UNIT";
+  // Recargo sobre el precio repartido, en puntos básicos (1000 = 10 %).
+  @IsInt() @Min(0) @Max(1000000) markupBps!: number;
+}
 class EquivalentBarcodeDto {
   @IsString() @MinLength(8) @MaxLength(14) code!: string;
 }
@@ -246,6 +258,19 @@ export class CatalogController {
       organizationId,
       branchId,
       productId,
+      body,
+    );
+  }
+  @Post("branches/:branchId/aperturas-nuevas") abrirEnPresentacionNueva(
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Param("branchId", ParseUUIDPipe) branchId: string,
+    @Body() body: AbrirEnPresentacionNuevaDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalog.abrirEnPresentacionNueva(
+      request.auth!.sub,
+      organizationId,
+      branchId,
       body,
     );
   }

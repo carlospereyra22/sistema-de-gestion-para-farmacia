@@ -87,42 +87,58 @@ export function SaleCurrentPanel({
       {lines}
       {offerNotice}
       {prize}
-      {/* Pie en una sola fila: deja el alto disponible para las líneas. */}
-      {/* Desde 1024px no baja de renglón (SISTEMA-131): Cobrar quedaba abajo
-          aunque sobrara lugar en la fila. */}
-      <footer className="sale-current-footer flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 lg:flex-nowrap border-t border-slate-200 bg-slate-50 px-5 py-3">
-        {discount}
-        {points}
-        {(offerSavingsMinor > 0 || offerControl) && (
-          <div className="text-xs font-semibold text-rose-700">
-            {offerControl ?? <span>Ahorro por ofertas</span>}
-            {offerSavingsMinor > 0 && (
-              <span className="block text-base tabular-nums">
-                −{money(offerSavingsMinor)}
-              </span>
-            )}
-          </div>
-        )}
-        <div className="ml-auto text-right">
-          <p className="text-xs font-semibold text-slate-600">
-            Total a cobrar ({unitCount} unidad{unitCount === 1 ? "" : "es"})
-          </p>
-          <strong className="sale-current-total block whitespace-nowrap text-[28px] font-bold leading-9 tracking-tight tabular-nums text-marca-535">
-            {money(totalMinor)}
-          </strong>
+      {/* Pie en una sola fila si entra: deja el alto disponible para las
+          líneas. El total y Cobrar son un solo bloque (SISTEMA-137): si el
+          panel es angosto (monitores de 19", zoom) bajan juntos de renglón en
+          vez de quedar Cobrar recortado por el borde del panel. */}
+      {/* El pie mide su propio ancho (container query `pie`, SISTEMA-137):
+          si no entra en una fila (monitores de 19", zoom), el ahorro por
+          ofertas pasa a una línea chica debajo del descuento y el total con
+          Cobrar siguen a la derecha, en vez de armar un bloque de tres pisos.
+          Más angosto todavía, el total y Cobrar se achican un poco. */}
+      <footer className="sale-current-footer @container/pie flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 @max-[39rem]/pie:flex-col @max-[39rem]/pie:items-start">
+          {discount}
+          {points}
+          {(offerSavingsMinor > 0 || offerControl) && (
+            <div className="text-xs font-semibold text-rose-700 @max-[39rem]/pie:flex @max-[39rem]/pie:items-baseline @max-[39rem]/pie:gap-1.5">
+              {offerControl ?? <span>Ahorro por ofertas</span>}
+              {offerSavingsMinor > 0 && (
+                <span className="block whitespace-nowrap text-base tabular-nums @max-[39rem]/pie:text-sm">
+                  −{money(offerSavingsMinor)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
-        <button
-          type="button"
-          disabled={checkoutDisabled}
-          onClick={onCheckout}
-          // El atajo funciona igual; se muestra como ayuda para no recargar el botón.
-          title="Cobrar (Ctrl + Enter)"
-          aria-keyshortcuts="Control+Enter"
-          className="sale-checkout-button flex min-h-14 items-center justify-center gap-2.5 whitespace-nowrap rounded-xl bg-teal-700 px-6 text-lg font-semibold text-white shadow-sm hover:bg-teal-800 disabled:bg-slate-400"
-        >
-          <WalletCards size={20} />
-          {submitting ? "Confirmando…" : "Cobrar"}
-        </button>
+        <div className="sale-current-checkout ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2 @max-[31rem]/pie:gap-x-3">
+          <div className="text-right">
+            <p className="whitespace-nowrap text-xs font-semibold text-slate-600">
+              Total a cobrar
+              {/* Lo más angosto (1024 px): las unidades ya están arriba, en
+                  «N productos en el carrito · N unidades». */}
+              <span className="@max-[31rem]/pie:hidden">
+                {" "}
+                ({unitCount} unidad{unitCount === 1 ? "" : "es"})
+              </span>
+            </p>
+            <strong className="sale-current-total block whitespace-nowrap text-[28px] font-bold leading-9 tracking-tight tabular-nums text-marca-535 @max-[31rem]/pie:text-2xl @max-[31rem]/pie:leading-8">
+              {money(totalMinor)}
+            </strong>
+          </div>
+          <button
+            type="button"
+            disabled={checkoutDisabled}
+            onClick={onCheckout}
+            // El atajo funciona igual; se muestra como ayuda para no recargar el botón.
+            title="Cobrar (Ctrl + Enter)"
+            aria-keyshortcuts="Control+Enter"
+            className="sale-checkout-button flex min-h-14 items-center justify-center gap-2.5 whitespace-nowrap rounded-xl bg-teal-700 px-6 @max-[31rem]/pie:px-4 text-lg font-semibold text-white shadow-sm hover:bg-teal-800 disabled:bg-slate-400"
+          >
+            <WalletCards size={20} />
+            {submitting ? "Confirmando…" : "Cobrar"}
+          </button>
+        </div>
       </footer>
     </section>
   );

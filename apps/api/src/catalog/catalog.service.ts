@@ -31,6 +31,14 @@ import {
   type BranchProductChange,
 } from "./branch-product-lifecycle";
 import { decodeProductImage, saveProductImage } from "./product-image";
+import { abrirCajasEnTx } from "../inventory/stock-split";
+import {
+  huellaAperturaNueva,
+  precioDeOrigen,
+  recargoCombinado,
+  unidadesDelEnvase,
+  type AbrirEnPresentacionNueva,
+} from "./abrir-en-presentacion-nueva";
 import {
   rangoDeParte,
   versionDe,
@@ -1889,6 +1897,152 @@ export class CatalogService {
           this.crearEnTx(tx, actorId, organizationId, input, preparado),
         ),
     );
+  }
+
+  /**
+   * Abrir cajas en una presentación nueva (SISTEMA-137, desde Ventas): crea el
+   * blíster o la unidad con los datos de la caja, lo vincula a la caja si no
+   * tenía vínculo y abre las cajas, todo en una transacción. Un reintento con el mismo `requestId`
+   * devuelve la apertura ya hecha; con otros datos, 409.
+   */
+  async abrirEnPresentacionNueva(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    input: AbrirEnPresentacionNueva,
+  ) {
+    await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    await this.assert(actorId, organizationId, "INVENTORY_MANAGE");
+    const payloadHash = huellaAperturaNueva(input);
+    return this.prisma.$transaction(async (tx) => {
+      // La misma clave que la apertura de Inventario: un requestId, una apertura.
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`split:${organizationId}:${input.requestId}`}, 0))`;
+      const previous = await tx.stockSplit.findUnique({
+        where: {
+          organizationId_requestId: {
+            organizationId,
+            requestId: input.requestId,
+          },
+        },
+      });
+      if (previous) {
+        if (
+          previous.payloadHash !== payloadHash ||
+          previous.branchId !== branchId
+        )
+          throw new ConflictException(
+            "Esta apertura ya se usó con otros datos. Actualizá el inventario.",
+          );
+        return {
+          id: previous.id,
+          sourceLotId: previous.sourceLotId,
+          targetLotId: previous.targetLotId,
+          targetProductId: previous.targetProductId,
+          boxes: previous.boxes,
+          units: previous.boxes * previous.factor,
+        };
+      }
+      const lot = await tx.productLot.findFirst({
+        where: { id: input.lotId, organizationId, branchId },
+        select: { productId: true },
+      });
+      if (!lot) throw new NotFoundException("El lote no está disponible.");
+      const caja = await tx.product.findFirstOrThrow({
+        where: { id: lot.productId, organizationId },
+      });
+      // Precio fraccionado (SISTEMA-137): con la referencia de la caja (y su
+      // precio automático) la presentación la copia y la actualización de las
+      // 9 y las 17 le cambia el precio junto con la caja. Un blíster ya
+      // fraccionado se abre sobre la misma base (precioDeOrigen). Con precio a
+      // mano o sin referencia, la base es el precio de hoy.
+      // Sólo medicamentos que dicen cuántas unidades traen: ni un
+      // acondicionador de 500 ml ni un suplemento x 90 (SISTEMA-137).
+      if (
+        !caja.isMedication ||
+        caja.saleUnit === "UNIT" ||
+        unidadesDelEnvase(caja.presentation, caja.name) === null
+      )
+        throw new BadRequestException(
+          `${caja.name} no se vende suelto: sólo se abren medicamentos que dicen cuántas unidades traen.`,
+        );
+      const precioCaja = await tx.productPrice.findFirst({
+        where: {
+          productId: caja.id,
+          priceList: { is: { organizationId, name: "Precio general" } },
+        },
+        select: { amountMinor: true },
+      });
+      const origen = precioDeOrigen(caja, precioCaja?.amountMinor ?? null);
+      const base = origen.base;
+      if (!base)
+        throw new BadRequestException(
+          `${caja.name} no tiene precio: cargalo antes de abrirlo.`,
+        );
+      const divisor = origen.divisor * input.factor;
+      if (divisor > 1_000_000)
+        throw new BadRequestException(
+          "Son demasiadas unidades para repartir el precio.",
+        );
+      const conReferencia = origen.conReferencia;
+      const nuevo = await this.crearEnTx(
+        tx,
+        actorId,
+        organizationId,
+        {
+          name: input.name.trim().replace(/\s+/g, " "),
+          presentation: input.presentation?.trim() || undefined,
+          saleUnit: input.saleUnit,
+          priceDivisor: divisor,
+          priceMarkupBps: recargoCombinado(origen.markupBps, input.markupBps),
+          // crearEnTx calcula el precio con la base y el divisor.
+          priceMinor: 0,
+          ...(conReferencia
+            ? {
+                externalReferenceSource: caja.externalReferenceSource as
+                  "official" | "preciosderemedios" | "alfabeta",
+                externalReferenceName: caja.externalReferenceName!,
+                externalReferencePresentation:
+                  caja.externalReferencePresentation ?? undefined,
+                externalReferenceBarcode:
+                  caja.externalReferenceBarcode ?? undefined,
+                externalReferencePriceMinor: Number(base),
+              }
+            : { priceBaseMinor: Number(base) }),
+          // Lo demás es el mismo producto que la caja.
+          isMedication: caja.isMedication,
+          isGeneric: caja.isGeneric,
+          brand: caja.brand ?? undefined,
+          categoryId: caja.categoryId ?? undefined,
+          laboratoryId: caja.laboratoryId ?? undefined,
+          activeIngredient: caja.activeIngredient ?? undefined,
+          pharmaceuticalForm: caja.pharmaceuticalForm ?? undefined,
+          concentration: caja.concentration ?? undefined,
+          prescriptionRequired: caja.prescriptionRequired,
+          vatRate: caja.vatRate,
+        },
+        { isMedication: caja.isMedication, imageContent: undefined },
+      );
+      // Sin vínculo, la nueva queda como la presentación de la caja. Con
+      // vínculo (ej. ya se abre en blíster y ahora se crea la unidad) el
+      // vínculo no cambia, igual que al elegir otra presentación al abrir.
+      if (!caja.splitTargetProductId)
+        await this.vincularApertura(tx, actorId, organizationId, caja.id, {
+          splitTargetProductId: nuevo.id,
+          splitFactor: input.factor,
+        });
+      return abrirCajasEnTx(
+        tx,
+        { actorId, organizationId, branchId },
+        {
+          requestId: input.requestId,
+          lotId: input.lotId,
+          boxes: input.boxes,
+          targetProductId: nuevo.id,
+          factor: input.factor,
+          payloadHash,
+        },
+      );
+    });
   }
 
   /** Validaciones del alta, antes de la transacción (SISTEMA-79). */

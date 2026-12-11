@@ -82,6 +82,26 @@ monitor. No se aplica `zoom` ni se bloquea la ampliación del navegador.
   permite desplazamiento vertical; catálogo y líneas tienen scroll propio.
 - Por debajo de 1024 px Ventas se apila (catálogo arriba, venta abajo) y el pie
   con Cobrar queda fijo al pie de la pantalla.
+- Monitores de 19" y zoom (SISTEMA-137, revisado en 1920, 1440, 1366, 1280,
+  1175 y 1024 px):
+  - El pie de Venta actual va en una fila si entra. El total y Cobrar son un solo
+    bloque que, si no entra, baja entero de renglón: Cobrar nunca queda recortado
+    por el borde del panel.
+  - La tarjeta del producto elegido se adapta a su propio ancho (container query
+    `detalle`). Angosta, oculta las teclas Enter/Esc de los botones (el atajo
+    sigue andando). Muy angosta, oculta la miniatura. Las pastillas (ofertas,
+    Prospecto, Equivalentes, la presentación vinculada y «Abrir caja») van en
+    chips iguales (`lib/chip-venta.ts`: mismo alto, borde y letra de 12 px; neutras para consultar, del color de la farmacia para actuar, rosa para ofertas), con una rayita entre lo que se consulta y lo que se hace. Con la tarjeta de 44 rem o más, el precio (más grande) y la cantidad van a la derecha, junto a Agregar, y el nombre y las chips a la izquierda; más angosta, precio y cantidad debajo del nombre. Con la tarjeta de menos de 52 rem la presentación vinculada y «Abrir caja» se juntan en «Suelto ▾» (ver BOX_SPLIT.md); de menos de 32 rem, Prospecto queda con su ícono y relacionados con el número. Así entran siempre en un renglón; si igual no entran, bajan y la tarjeta crece en vez de cortarlas.
+  - Las líneas del carrito usan como máximo cuatro renglones: nombre (hasta dos),
+    «presentación · N disponibles» y las etiquetas juntas (oferta, sin oferta,
+    recién agregado).
+  - La fila de filtros del catálogo (buscador, categoría, Con stock, Gen.) va en
+    una sola fila desde 1175 px (container query `filtros`): el buscador cede
+    lugar, la categoría se angosta, «Con stock» pasa a «Stock» y se ocultan la
+    tecla F2 y el ícono del escáner (los dos siguen andando). A 1024 px, el
+    buscador a todo el ancho y debajo el resto.
+  - En Ventas el asistente con IA es un botón de la barra de arriba y su
+    ventanita termina por encima del pie de cobro.
 - Los cuatro filtros de Productos y el resumen lateral de Listas de precios
   se disponen en columnas desde 1024 px.
 - La adaptación es transversal: los hijos de cuadrículas pueden contraerse,

@@ -33,11 +33,12 @@ Se guarda en `Product.splitTargetProductId` y `Product.splitFactor`, y se audita
 
 ## Cuándo se abre
 
-| Dónde                   | Cómo                                                                                                                                                           |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Inventario**          | Botón **«Abrir cajas»** en el lote. Aparece si el producto tiene vínculo y el lote tiene stock vendible.                                                       |
-| **Productos**           | Ícono **«Abrir cajas»** en la fila. Abre el mismo diálogo con selector de lote.                                                                                |
-| **Compras, al recibir** | En el lote recibido de un producto con vínculo aparece **«Abrir ya [N] / todas»**, que muestra «+20 Buscapina Duo x10». Por defecto es 0: se recibe como caja. |
+| Dónde                   | Cómo                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Inventario**          | Botón **«Abrir cajas»** en el lote. Aparece si el producto tiene vínculo y el lote tiene stock vendible.                                                                                                                                                                                                                                                                                                  |
+| **Productos**           | Ícono **«Abrir cajas»** en la fila. Abre el mismo diálogo con selector de lote.                                                                                                                                                                                                                                                                                                                           |
+| **Compras, al recibir** | En el lote recibido de un producto con vínculo aparece **«Abrir ya [N] / todas»**, que muestra «+20 Buscapina Duo x10». Por defecto es 0: se recibe como caja.                                                                                                                                                                                                                                            |
+| **Ventas**              | Pastilla **«Abrir caja»** en la tarjeta del producto elegido (SISTEMA-137), si la caja tiene lotes para abrir y el usuario tiene `INVENTORY_MANAGE`. Con vínculo abre el mismo diálogo. Sin vínculo (caja `BOX`, usuario con `CATALOG_MANAGE`) abre **«Abrir caja para vender suelto»**: crea la presentación y abre en un paso (ver abajo). Al terminar deja elegido el producto abierto para agregarlo. |
 
 **El diálogo:**
 
@@ -94,10 +95,56 @@ Todo en una transacción:
 
 El historial de Inventario lo muestra como «Caja abierta» y «Ingreso por apertura de caja».
 
+## Crear la presentación al abrir, desde Ventas (SISTEMA-137)
+
+Pedido del usuario: "si quiero abrir ahora y vender, tiene que crear y después
+vender". Cualquier caja con lotes de un **medicamento cuya presentación dice
+cuántas unidades trae** («comp. x 20», «blíster x 10»; no «500 ml» ni un
+suplemento) se abre desde Ventas, aunque no tenga vínculo
+(ej. Actron cáps. x 20) o aunque ya se abra en blíster y ahora se quiera la
+unidad («Crear otra presentación» en el diálogo de siempre):
+
+- El diálogo propone **Por blíster** o **Por unidad**, con el mismo nombre de la
+  caja, la presentación («blíster x 10» o «unidad»), cuántos trae la caja (leído
+  de «x 20» en la presentación o el nombre). Todo se puede cambiar.
+- **Precio**: la presentación nace con «Fraccionar precio» (ver PRODUCTS.md):
+  base de la caja ÷ cuántos trae + **recargo por vender suelto**, en % o en $.
+  El recargo en $ se guarda como el porcentaje equivalente de hoy (el diálogo lo
+  muestra), para que siga a la caja cuando cambie su precio.
+  - Caja con referencia y precio automático: la presentación copia la referencia
+    (fuente, nombre, presentación, código y precio). La actualización de las 9 y
+    las 17 le cambia el precio junto con la caja (pedido del usuario, SISTEMA-137).
+  - Caja con precio a mano o sin referencia: la base es el precio de la caja de
+    hoy (precio base manual); si cambia el de la caja, se revisa en Productos.
+- `POST organizations/:org/catalog/branches/:branch/aperturas-nuevas` (pide
+  `CATALOG_MANAGE` e `INVENTORY_MANAGE`) hace todo en **una transacción**: crea el
+  producto con los datos de la caja (categoría, laboratorio, medicamento, droga,
+  receta, IVA), guarda el vínculo en la caja si no tenía
+  (`PRODUCT_SPLIT_LINK_UPDATED`; con vínculo, el vínculo no cambia) y abre
+  las cajas con `abrirCajasEnTx`. Si algo falla no queda nada creado.
+- Idempotente por `requestId` (la misma clave de bloqueo que la apertura de
+  Inventario): un reintento devuelve la apertura hecha sin crear otro producto;
+  con otros datos, 409.
+- Si ya hay otra presentación cargada que sirve, «Ya la tengo cargada» pasa al
+  diálogo de siempre.
+- Un **blíster** también se abre, en unidades («Cortar blíster»). Si el blíster ya
+  tiene precio fraccionado sobre la referencia de la caja, la unidad usa la misma
+  referencia: divisor del blíster × unidades y los dos recargos juntos (ej. caja
+  ÷ 2 + 10 % y después ÷ 10 + 5 % = caja ÷ 20 + 15,5 %). Así también sigue a la
+  caja.
+- En la tarjeta de la caja, además de «Abrir caja», la pastilla de la
+  presentación vinculada («Blíster $ 4.305,00») pasa a venderla; si no tiene
+  stock, abre una caja.
+- En tarjetas de menos de 52 rem (casi siempre) esas
+  dos pastillas se juntan en un botón **«Suelto ▾»** que despliega las opciones
+  hacia arriba, para no sumar renglones a la tarjeta.
+- **Necesita conexión**: el producto nuevo lo crea el servidor. Sin conexión el
+  diálogo avisa y no deja confirmar.
+
 ## Fuera de alcance
 
 - Deshacer una apertura: hoy se corrige con un ajuste.
-- Abrir sola una caja en el POS cuando falta el blíster.
+- Abrir sola una caja en el POS cuando falta el blíster: desde Ventas se abre a mano con «Abrir caja» (SISTEMA-137).
 - Vínculos de más de un nivel (caja → blíster → unidad).
 
 ## Código

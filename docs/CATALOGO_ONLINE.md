@@ -299,7 +299,8 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
 **Sitio del catálogo.**
 
 - La cinta de avisos va debajo del encabezado. Corre sin fin, no se frena con el
-  mouse y queda quieta si el sistema pide menos animaciones.
+  mouse y sigue corriendo aunque el sistema pida menos animaciones (SISTEMA-137:
+  en PCs viejas o con «mejor rendimiento» Windows lo pide y la cinta quedaba quieta).
 - En inicio y Ofertas el contenido usa hasta 1920 px. El resto de las páginas
   sigue en `max-w-6xl`.
 - Tres columnas en pantallas anchas:
@@ -495,7 +496,12 @@ Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
     farmacéutico; información médica igual que en la droguería, decisión del
     usuario);
   - sus pedidos del catálogo (estados como en Mis pedidos: Recibido, Confirmado,
-    Rechazado, Entregado, Cancelado), su cuenta corriente y sus puntos;
+    Rechazado, Entregado, Cancelado), su cuenta corriente y sus puntos. Si pregunta
+    por su deuda y no tiene cuenta corriente, contesta que no debe nada y que cada
+    compra se paga en el momento (SISTEMA-137);
+  - un saludo («buenas») después de una pregunta que nadie contestó (por ejemplo,
+    mandada con el asistente apagado) contesta esa pregunta con sus datos, para que
+    la IA no la conteste a ciegas (SISTEMA-137);
   - el **comprobante de una compra**: farmacia no emite remitos; cada compra tiene su
     «Comprobante interno» y, si se facturó, su factura de ARCA. El asistente deja un
     botón que la abre en Mi cuenta (`?doc=factura` o `?doc=interno`). Si piden un

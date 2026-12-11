@@ -415,4 +415,95 @@ describe("abrir cajas (base local, fixtures con rollback)", () => {
       ).toBe(1);
     });
   });
+
+  it("desde Ventas crea la presentación, la vincula y abre la caja en un paso", async () => {
+    await withFixture(async (f) => {
+      // Actron x 20 sin vínculo: se crea el blíster x 10 al abrir.
+      const { id: actron } = await f.catalog.create(f.user.id, f.org.id, {
+        name: "Actron",
+        presentation: "cáps. x 20",
+        priceMinor: 800_000,
+        isMedication: true,
+        vatRate: "EXENTO",
+      });
+      await f.purchases.direct(f.user.id, f.org.id, f.branch.id, {
+        supplierId: f.supplier.id,
+        clientOperationId: randomUUID(),
+        items: [{ productId: actron, quantity: 2, unitCostMinor: 500_000 }],
+        receipts: [
+          { productId: actron, quantity: 2, lotNumber: "A1", expiresAt: vence },
+        ],
+      });
+      const origen = (await f.lot(actron, "A1"))!;
+      const pedido = {
+        requestId: randomUUID(),
+        lotId: origen.id,
+        boxes: 1,
+        factor: 2,
+        name: "Actron",
+        presentation: "blíster x 10",
+        saleUnit: "BLISTER" as "BLISTER" | "UNIT",
+        // Base: el precio de la caja ($ 8.000) ÷ 2 + 5 %.
+        markupBps: 500,
+      };
+      const abrir = (input = pedido) =>
+        f.catalog.abrirEnPresentacionNueva(
+          f.user.id,
+          f.org.id,
+          f.branch.id,
+          input,
+        );
+      const hecha = await abrir();
+      expect(hecha).toMatchObject({ boxes: 1, units: 2 });
+      const blister = await f.tx.product.findUniqueOrThrow({
+        where: { id: hecha.targetProductId },
+        include: { prices: true },
+      });
+      expect(blister).toMatchObject({
+        name: "Actron",
+        presentation: "blíster x 10",
+        saleUnit: "BLISTER",
+        isMedication: true,
+        vatRate: "EXENTO",
+        priceDivisor: 2,
+        priceMarkupBps: 500,
+        priceBaseMinor: 800_000n,
+      });
+      expect(blister.prices[0]!.amountMinor).toBe(420_000n);
+      expect(
+        await f.tx.product.findUniqueOrThrow({ where: { id: actron } }),
+      ).toMatchObject({ splitTargetProductId: blister.id, splitFactor: 2 });
+      expect((await f.lot(actron, "A1"))!.quantity).toBe(1);
+      expect((await f.lot(blister.id, "A1"))!).toMatchObject({
+        quantity: 2,
+        unitCostMinor: 250_000n,
+      });
+
+      // Reintento: no crea otro producto ni abre otra caja.
+      expect((await abrir()).id).toBe(hecha.id);
+      expect(
+        await f.tx.product.count({
+          where: { organizationId: f.org.id, name: "Actron" },
+        }),
+      ).toBe(2);
+      await expect(abrir({ ...pedido, boxes: 2 })).rejects.toThrow(
+        "otros datos",
+      );
+      // Ya vinculada al blíster: se puede crear la unidad y abrir ahí; el
+      // vínculo de la caja sigue siendo el blíster.
+      const unidad = await abrir({
+        ...pedido,
+        requestId: randomUUID(),
+        factor: 20,
+        presentation: "unidad",
+        saleUnit: "UNIT",
+        markupBps: 750,
+      });
+      expect(unidad).toMatchObject({ boxes: 1, units: 20 });
+      expect(unidad.targetProductId).not.toBe(blister.id);
+      expect(
+        await f.tx.product.findUniqueOrThrow({ where: { id: actron } }),
+      ).toMatchObject({ splitTargetProductId: blister.id, splitFactor: 2 });
+    });
+  });
 });

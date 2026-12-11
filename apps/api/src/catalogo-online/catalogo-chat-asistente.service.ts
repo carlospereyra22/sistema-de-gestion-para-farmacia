@@ -88,6 +88,7 @@ import {
   IaLimitada,
   interpretarConIa,
   PLAZO_DE_LA_IA_MS,
+  preguntaSinContestar,
   problemaConElBoton,
   productoSinRespaldo,
   redactarConIa,
@@ -503,13 +504,37 @@ export class CatalogoChatAsistenteService
     const ia = configurada
       ? { ...configurada, hasta: Date.now() + PLAZO_DE_LA_IA_MS }
       : null;
-    const interpretacion = await this.interpretar(
+    let consulta = mensaje.body;
+    let historialDeLaConsulta = historial;
+    let interpretacion = await this.interpretar(
       ia,
       mensaje.body,
       respuestas,
       historial,
       llamar,
     );
+    // «buenas» después de una pregunta que nadie contestó (se mandó con el
+    // asistente apagado, SISTEMA-137): se contesta esa pregunta con sus datos.
+    // Si no, la IA la ve en la charla y la contesta sin datos.
+    const pendiente =
+      interpretacion.intencion === "saludo"
+        ? preguntaSinContestar(historial)
+        : null;
+    if (pendiente) {
+      const anteriores = historial.slice(0, -1);
+      const anterior = await this.interpretar(
+        ia,
+        pendiente,
+        respuestas,
+        anteriores,
+        llamar,
+      );
+      if (!["saludo", "gracias", "desconocida"].includes(anterior.intencion)) {
+        interpretacion = anterior;
+        consulta = pendiente;
+        historialDeLaConsulta = anteriores;
+      }
+    }
 
     if (interpretacion.intencion === "persona")
       // Fijo: el que la llama pausa el asistente en esta conversación.
@@ -555,8 +580,8 @@ export class CatalogoChatAsistenteService
       drogueria: catalogo.displayName,
       horario: horarioEnTexto,
       guia,
-      mensaje: mensaje.body,
-      historial,
+      mensaje: consulta,
+      historial: historialDeLaConsulta,
     });
     let texto = hechos.texto;
     let resuelto = hechos.resuelto;
@@ -593,8 +618,8 @@ export class CatalogoChatAsistenteService
             catalogo: guia,
             ficha: await this.fichaDeLaFarmacia(sesion.customerId),
           }),
-          historial,
-          mensaje: mensaje.body,
+          historial: historialDeLaConsulta,
+          mensaje: consulta,
         },
         llamar,
         (motivo) =>
@@ -715,9 +740,19 @@ export class CatalogoChatAsistenteService
         );
       }
       case "cuenta": {
-        const texto = textoDeCuenta(
-          await this.publico.cuentaDeLaSesion(catalogo, sesion),
-        );
+        // Sin cuenta corriente la consulta tira 404 (SISTEMA-137): no es un
+        // error para reintentar, es la respuesta.
+        const cuenta = await this.publico
+          .cuentaDeLaSesion(catalogo, sesion)
+          .catch((error: unknown) => {
+            if (error instanceof NotFoundException) return null;
+            throw error;
+          });
+        if (!cuenta) {
+          const texto = textos.sinCuentaCorriente(contexto.drogueria);
+          return listo(texto, texto);
+        }
+        const texto = textoDeCuenta(cuenta);
         return listo(texto, texto, [...ATAJOS_DE_LA_CUENTA]);
       }
       case "comprobante":
