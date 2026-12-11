@@ -1,4 +1,5 @@
 import { ArrowLeftRight, ChevronDown, Layers, ListTree, X } from "lucide-react";
+import { chipInfo, chipTexto } from "./lib/chip-venta";
 import { useEffect, useId, useRef, useState } from "react";
 import { ProductFilterSelect } from "./product-filter-select";
 import { useEquivalentes, type EstadoEquivalentes } from "./use-equivalentes";
@@ -481,11 +482,11 @@ export function EquivalentesPastilla({
   if (!cantidad) return null;
   // Lo que dice la pastilla: equivalentes seguros, si no los que hay que
   // confirmar, si no los relacionados.
-  const etiqueta = confirmados
-    ? `${cantidad} equiv.`
+  const palabra = confirmados
+    ? "equiv."
     : estado.datos.equivalentes.length
-      ? `${cantidad} a confirmar`
-      : `${cantidad} relac.`;
+      ? "a confirmar"
+      : "relac.";
   return (
     <>
       <button
@@ -498,10 +499,16 @@ export function EquivalentesPastilla({
               : `Ver ${cantidad} productos relacionados`
         }
         onClick={() => setAbierto(true)}
-        className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 align-middle text-[10px] font-medium leading-4 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
+        className={chipInfo}
       >
-        <ArrowLeftRight size={9} aria-hidden />
-        {etiqueta}
+        <ArrowLeftRight size={13} aria-hidden />
+        {/* La letra va en el span: `button { font: inherit }` le gana a la
+            clase puesta en el botón (diseno-sistema, SISTEMA-137). */}
+        {/* En la tarjeta angosta queda el número; la palabra, para lectores. */}
+        <span className={chipTexto}>
+          {cantidad}
+          <span className="@max-[32rem]/detalle:sr-only"> {palabra}</span>
+        </span>
       </button>
       <dialog
         ref={dialogo}

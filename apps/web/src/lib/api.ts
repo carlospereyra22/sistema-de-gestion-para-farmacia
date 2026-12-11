@@ -2444,6 +2444,40 @@ async function splitBoxesEnLinea(
   }>;
 }
 
+/**
+ * Abrir cajas en una presentación nueva (SISTEMA-137, desde Ventas): la API
+ * crea el blíster o la unidad, lo vincula a la caja y abre en un solo paso.
+ * Necesita conexión: el producto nuevo lo crea el servidor.
+ */
+export async function abrirEnPresentacionNueva(
+  token: string,
+  organizationId: string,
+  branchId: string,
+  input: {
+    requestId: string;
+    lotId: string;
+    boxes: number;
+    factor: number;
+    name: string;
+    presentation: string;
+    saleUnit: "BLISTER" | "UNIT";
+    /** Recargo sobre el precio repartido, en puntos básicos (1000 = 10 %). */
+    markupBps: number;
+  },
+): Promise<{ boxes: number; units: number; targetProductId: string }> {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/catalog/branches/${branchId}/aperturas-nuevas`,
+    { method: "POST", headers: authJson(token), body: JSON.stringify(input) },
+  );
+  if (!response.ok)
+    throw await responseError(response, "No se pudo abrir la caja.");
+  return response.json() as Promise<{
+    boxes: number;
+    units: number;
+    targetProductId: string;
+  }>;
+}
+
 async function createSupplierReturnEnLinea(
   token: string,
   organizationId: string,

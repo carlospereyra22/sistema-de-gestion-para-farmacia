@@ -22,7 +22,8 @@ it("summarizes the cart and shows a single large total with Cobrar", () => {
   const html = render(3);
   expect(html).toContain("Venta actual");
   expect(html).toContain("3 productos en el carrito · 4 unidades");
-  expect(html).toContain("Total a cobrar (4 unidades)");
+  expect(html).toContain("Total a cobrar");
+  expect(html).toContain("(4 unidades)");
   expect(html.match(/text-\[28px\]/g)).toHaveLength(1);
   expect(html).toContain("Cobrar");
   // El atajo queda como ayuda del botón, no dentro de él.

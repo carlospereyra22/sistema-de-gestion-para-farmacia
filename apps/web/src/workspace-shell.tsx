@@ -122,7 +122,20 @@ import {
   FractionalPriceToggle,
 } from "./fractional-price-fields";
 import { SplitLinkOptions, SplitLinkToggle } from "./split-link-fields";
-import { ProductSplitDialog } from "./split-boxes-dialog";
+import {
+  AbrirCajaPastilla,
+  AbrirEnNuevaDialog,
+  PresentacionPastilla,
+  ProductSplitDialog,
+  VenderSueltoMenu,
+  type OpcionSuelto,
+} from "./split-boxes-dialog";
+import {
+  seAbreEnUnidades,
+  splitTarget,
+  splitTargetOptions,
+  splittableLots,
+} from "./lib/split-boxes";
 import { fractionalPricePreview } from "./lib/fractional-price-preview";
 import { toggleFractionalPrice } from "./lib/toggle-fractional-price";
 import { parsePrice } from "./lib/price-lists-api";
@@ -1627,14 +1640,15 @@ export function WorkspaceShell({
           <ConexionChip token={accessToken} />
           <SubscriptionNoticeChip />
           {/* Asistente con IA (SISTEMA-135): sólo si la farmacia lo tiene prendido.
-              Se dibuja flotando abajo a la derecha (portal), no en la barra. */}
+              Flota abajo a la derecha (portal); en Ventas es un botón de esta
+              barra, para no tapar el pie de cobro (SISTEMA-137). */}
           {accessToken && organizationId && branchId && (
             <AsistenteGestion
               key={`asistente:${email}:${organizationId}`}
               token={accessToken}
               organizationId={organizationId}
               branchId={branchId}
-              sobreLaBarraDeCobro={view === "Ventas" && salesScreen === "pos"}
+              enEncabezado={view === "Ventas" && salesScreen === "pos"}
               onIr={setPage}
               onOfertaNueva={(oferta) => {
                 setOfertaDelAsistente(oferta);
@@ -2180,6 +2194,8 @@ export function WorkspaceShell({
               salesScreen={salesScreen}
               onSalesScreenChange={setSalesScreen}
               canSeeCosts={permissionCodes.includes("COST_READ")}
+              canOpenBoxes={permissionCodes.includes("INVENTORY_MANAGE")}
+              canCreateProducts={permissionCodes.includes("CATALOG_MANAGE")}
               done={() => void refresh()}
               error={setMessage}
               cajero={displayName}
@@ -6638,6 +6654,8 @@ function Sales({
   done,
   error,
   canSeeCosts = true,
+  canOpenBoxes = false,
+  canCreateProducts = false,
   cajero,
   storeName,
   branchName = "",
@@ -6679,6 +6697,16 @@ function Sales({
   done: () => void;
   error: (value: string) => void;
   canSeeCosts?: boolean;
+  /**
+   * «Abrir caja» en la tarjeta del producto (SISTEMA-137): vender por blíster
+   * o por unidad abriendo la caja ahí. Mismo permiso que en Inventario.
+   */
+  canOpenBoxes?: boolean;
+  /**
+   * Una caja sin vínculo se abre creando el blíster o la unidad en el momento
+   * (SISTEMA-137): además de abrir, hay que poder dar de alta productos.
+   */
+  canCreateProducts?: boolean;
 }): ReactElement {
   type ReceiptLine = {
     name: string;
@@ -6725,6 +6753,12 @@ function Sales({
   }>();
   const [verPendientesMp, setVerPendientesMp] = useState(false);
   const [lastAddedId, setLastAddedId] = useState("");
+  // Caja que se está abriendo desde la tarjeta y lo que quedó (SISTEMA-137).
+  const [abriendoCaja, setAbriendoCaja] = useState<CatalogProduct>();
+  const [cajaAbierta, setCajaAbierta] = useState("");
+  const [abriendoEnNueva, setAbriendoEnNueva] = useState<CatalogProduct>();
+  // La presentación recién creada llega con el próximo catálogo: se elige ahí.
+  const [aElegir, setAElegir] = useState("");
   // Último producto agregado: queda a la vista en el cuadro de abajo hasta
   // que se elija otro o se limpie.
   const [ultimoEnCuadroId, setUltimoEnCuadroId] = useState("");
@@ -7442,6 +7476,11 @@ function Sales({
     selectCatalogProduct(id);
     focusProductSearch();
   };
+  useEffect(() => {
+    if (!aElegir || !productoPorId(products, aElegir)) return;
+    setAElegir("");
+    mostrarEnBuscador(aElegir);
+  }, [products, aElegir]); // eslint-disable-line react-hooks/exhaustive-deps
   const clearCatalogSelection = () => {
     setProductId("");
     setProductQuery("");
@@ -8584,6 +8623,76 @@ function Sales({
           onClose={() => setVentaGuardada("")}
         />
       )}
+      {cajaAbierta && (
+        <StatusToast
+          title="Caja abierta"
+          message={cajaAbierta}
+          onClose={() => setCajaAbierta("")}
+        />
+      )}
+      {abriendoCaja && (
+        <ProductSplitDialog
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          product={abriendoCaja}
+          products={products}
+          stock={stock}
+          onCrearOtra={
+            canCreateProducts
+              ? () => {
+                  setAbriendoCaja(undefined);
+                  setAbriendoEnNueva(abriendoCaja);
+                }
+              : undefined
+          }
+          onClose={() => {
+            setAbriendoCaja(undefined);
+            focusProductSearch();
+          }}
+          onDone={(message, targetProductId) => {
+            setAbriendoCaja(undefined);
+            setCajaAbierta(message);
+            done();
+            // Queda elegido lo abierto (el blíster), listo para agregar.
+            mostrarEnBuscador(targetProductId);
+          }}
+        />
+      )}
+      {abriendoEnNueva && (
+        <AbrirEnNuevaDialog
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          product={abriendoEnNueva}
+          stock={stock}
+          tipoInicial={
+            abriendoEnNueva.saleUnit === "BLISTER" ||
+            splitTarget(abriendoEnNueva, products)?.target.saleUnit ===
+              "BLISTER"
+              ? "UNIT"
+              : "BLISTER"
+          }
+          onUsarExistente={
+            splitTargetOptions(abriendoEnNueva, products).length
+              ? () => {
+                  setAbriendoEnNueva(undefined);
+                  setAbriendoCaja(abriendoEnNueva);
+                }
+              : undefined
+          }
+          onClose={() => {
+            setAbriendoEnNueva(undefined);
+            focusProductSearch();
+          }}
+          onDone={(message, targetProductId) => {
+            setAbriendoEnNueva(undefined);
+            setCajaAbierta(message);
+            done();
+            setAElegir(targetProductId);
+          }}
+        />
+      )}
       <section
         aria-label="Catálogo de venta"
         className="sale-catalog-column flex min-h-[585px] flex-col lg:h-full lg:min-h-0"
@@ -8593,8 +8702,14 @@ function Sales({
             cantidad={mercadoPago?.pendientes ?? 0}
             onVer={() => setVerPendientesMp(true)}
           />
-          <div className="sale-catalog-filters flex flex-wrap items-center gap-2">
-            <span className="relative min-w-[180px] flex-1">
+          {/* Una sola fila también en monitores de 19" (SISTEMA-137): la fila
+              mide su ancho (container `filtros`), no baja de renglón y el
+              buscador cede el lugar. Angosta: categoría más chica, sin la
+              tecla F2 a la vista (sigue andando) y «Stock» en vez de «Con
+              stock». Lo más angosto (1024 px): el buscador a todo el ancho y
+              debajo categoría y filtros, para que se pueda escribir. */}
+          <div className="sale-catalog-filters @container/filtros flex flex-wrap items-center gap-2 @min-[28rem]/filtros:flex-nowrap @max-[38rem]/filtros:gap-1.5">
+            <span className="relative min-w-[180px] flex-1 @max-[44rem]/filtros:min-w-0 @max-[28rem]/filtros:basis-full">
               <Search
                 size={17}
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-teal-700"
@@ -8613,7 +8728,7 @@ function Sales({
                     ? saleCatalogRowId(catalogId, selectedCatalogProduct.id)
                     : undefined
                 }
-                className="h-11 w-full rounded-lg border border-teal-400 bg-white pl-10 pr-20 text-sm"
+                className="h-11 w-full rounded-lg border border-teal-400 bg-white pl-10 pr-20 text-sm @max-[38rem]/filtros:pr-3 @max-[28rem]/filtros:pr-10"
                 value={productQuery}
                 placeholder="Escaneá o buscá por nombre, droga, laboratorio o código"
                 autoComplete="off"
@@ -8648,13 +8763,18 @@ function Sales({
                 }}
               />
               <span className="pointer-events-none absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-2 text-teal-600">
-                <ScanBarcode size={20} />
-                <kbd className="rounded-md border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-600">
+                {/* Decorativo: angosto se oculta (el escáner anda igual);
+                    con el buscador a todo el ancho vuelve. */}
+                <ScanBarcode
+                  size={20}
+                  className="@max-[38rem]/filtros:hidden @max-[28rem]/filtros:block"
+                />
+                <kbd className="rounded-md border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-600 @max-[38rem]/filtros:hidden">
                   F2
                 </kbd>
               </span>
             </span>
-            <div className="w-48 shrink-0 [&>div]:mt-0">
+            <div className="w-48 shrink-0 @max-[40rem]/filtros:w-36 @max-[28rem]/filtros:w-auto @max-[28rem]/filtros:flex-1 [&>div]:mt-0">
               <SearchableSaleSelect
                 label="Categoría"
                 floatingOptions
@@ -8667,6 +8787,7 @@ function Sales({
               />
             </div>
             <SaleStockSwitch
+              compactLabel="Stock"
               checked={catalogInStockOnly}
               onChange={(checked) => {
                 setCatalogInStockOnly(checked);
@@ -8743,29 +8864,137 @@ function Sales({
             onInvalid={error}
             ofertas={productoEnCuadro ? ofertasActivasDe(productoEnCuadro) : []}
             junto={
-              productoEnCuadro?.isMedication ? (
-                <>
-                  <ProspectoPastilla
-                    token={token}
-                    organizationId={organizationId}
-                    producto={productoEnCuadro}
-                  />
-                  <EquivalentesPastilla
-                    token={token}
-                    organizationId={organizationId}
-                    branchId={branchId}
-                    nombre={productoEnCuadro.name}
-                    actual={{
-                      presentacion: productoEnCuadro.presentation,
-                      laboratorio: productoEnCuadro.laboratory?.name,
-                      precioMinor: productoEnCuadro.prices[0]?.amountMinor,
-                      disponibles: available(productoEnCuadro.id),
-                    }}
-                    consulta={consultaEquivalentes(productoEnCuadro)}
-                    onElegir={mostrarEnBuscador}
-                  />
-                </>
-              ) : null
+              <>
+                {productoEnCuadro?.isMedication ? (
+                  <>
+                    <ProspectoPastilla
+                      token={token}
+                      organizationId={organizationId}
+                      producto={productoEnCuadro}
+                    />
+                    <EquivalentesPastilla
+                      token={token}
+                      organizationId={organizationId}
+                      branchId={branchId}
+                      nombre={productoEnCuadro.name}
+                      actual={{
+                        presentacion: productoEnCuadro.presentation,
+                        laboratorio: productoEnCuadro.laboratory?.name,
+                        precioMinor: productoEnCuadro.prices[0]?.amountMinor,
+                        disponibles: available(productoEnCuadro.id),
+                      }}
+                      consulta={consultaEquivalentes(productoEnCuadro)}
+                      onElegir={mostrarEnBuscador}
+                    />
+                  </>
+                ) : null}
+                {/* Vender por blíster o unidad (SISTEMA-137). La pastilla de
+                    la presentación pasa a venderla (si no hay, abre una caja);
+                    «Abrir caja» abre cualquier caja con lotes: en su vínculo, o
+                    creando el blíster o la unidad en el momento. */}
+                {(() => {
+                  if (!productoEnCuadro) return null;
+                  const caja = productoEnCuadro;
+                  const vinculo = splitTarget(caja, products);
+                  const hayCajas =
+                    canOpenBoxes && splittableLots(stock, caja.id).length > 0;
+                  const destino = vinculo?.target;
+                  const conStock = destino ? available(destino.id) > 0 : false;
+                  const etiqueta = destino
+                    ? destino.saleUnit === "BLISTER"
+                      ? "Blíster"
+                      : destino.saleUnit === "UNIT"
+                        ? "Unidad"
+                        : (destino.presentation ?? destino.name)
+                    : "";
+                  const precio = destino
+                    ? money(destino.prices[0]?.amountMinor ?? 0)
+                    : "";
+                  const vender = () =>
+                    destino && conStock
+                      ? mostrarEnBuscador(destino.id)
+                      : setAbriendoCaja(caja);
+                  const verVender = !!destino && (conStock || hayCajas);
+                  // Cajas y blísteres (el blíster se abre en unidades).
+                  const verAbrir =
+                    hayCajas &&
+                    (!!destino ||
+                      (canCreateProducts &&
+                        (caja.saleUnit === "BOX" ||
+                          caja.saleUnit === "BLISTER") &&
+                        // Medicamentos que dicen cuántas traen: ni un
+                        // acondicionador de 500 ml ni un suplemento x 90.
+                        caja.isMedication === true &&
+                        seAbreEnUnidades(caja)));
+                  const textoAbrir =
+                    caja.saleUnit === "BLISTER"
+                      ? "Cortar blíster"
+                      : "Abrir caja";
+                  const abrir = () =>
+                    destino ? setAbriendoCaja(caja) : setAbriendoEnNueva(caja);
+                  const opciones: OpcionSuelto[] = [
+                    ...(verVender
+                      ? [
+                          {
+                            clave: "vender",
+                            etiqueta: `${etiqueta} ${precio}`,
+                            detalle: conStock
+                              ? `Vender por ${etiqueta.toLowerCase()}`
+                              : "Sin stock: abre una caja primero",
+                            onClick: vender,
+                          },
+                        ]
+                      : []),
+                    ...(verAbrir
+                      ? [
+                          {
+                            clave: "abrir",
+                            etiqueta: textoAbrir,
+                            detalle: destino
+                              ? `En ${destino.name} · ${destino.presentation ?? ""}`
+                              : caja.saleUnit === "BLISTER"
+                                ? "Crear la unidad y cortar"
+                                : "Crear el blíster o la unidad y abrir",
+                            onClick: abrir,
+                          },
+                        ]
+                      : []),
+                  ];
+                  if (!opciones.length) return null;
+                  return (
+                    <>
+                      {/* Ancha: pastillas sueltas. Angosta: un solo «Suelto». */}
+                      {/* Separa lo que se consulta de lo que se hace. */}
+                      <span
+                        aria-hidden
+                        // Sin nada antes (ni prospecto ni relacionados) no va.
+                        className="mx-0.5 h-4 w-px bg-slate-200 first:hidden"
+                      />
+                      <span className="contents @max-[52rem]/detalle:hidden">
+                        {verVender && (
+                          <PresentacionPastilla
+                            etiqueta={etiqueta}
+                            precio={precio}
+                            onClick={vender}
+                          />
+                        )}
+                        {verAbrir && (
+                          <AbrirCajaPastilla
+                            destino={destino?.name ?? "blíster o unidad"}
+                            texto={textoAbrir}
+                            cortar={caja.saleUnit === "BLISTER"}
+                            onClick={abrir}
+                          />
+                        )}
+                      </span>
+                      <VenderSueltoMenu
+                        className="hidden @max-[52rem]/detalle:inline-flex"
+                        opciones={opciones}
+                      />
+                    </>
+                  );
+                })()}
+              </>
             }
             onAddCombo={(componentes) => {
               // Cada producto del combo con su cantidad; el stock lo revisa
@@ -9051,22 +9280,40 @@ function Sales({
                               {product.name}
                             </button>
                           )}
-                          {/* La presentación distingue productos de nombre parecido. */}
-                          {!line.description &&
-                            product &&
-                            saleProductDetail(product) && (
+                          {/* Columna angosta (19", zoom, SISTEMA-137): un renglón
+                              con la presentación y los disponibles, y otro con
+                              las etiquetas (oferta, sin oferta, recién
+                              agregado), en vez de cinco renglones apilados. La
+                              presentación distingue productos de nombre
+                              parecido. */}
+                          {(() => {
+                            const datos = line.description
+                              ? "Concepto · Sin movimiento de stock"
+                              : [
+                                  product ? saleProductDetail(product) : "",
+                                  `${available(line.productId)} disponibles`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ");
+                            return (
                               <p
-                                className="truncate text-xs text-slate-600"
-                                title={saleProductDetail(product)}
+                                className="truncate text-xs text-slate-500"
+                                title={datos}
                               >
-                                {saleProductDetail(product)}
+                                {datos}
                               </p>
-                            )}
-                          {!line.description &&
-                            (ofertasCarrito.porProducto.get(line.productId)
-                              ?.labels.length ?? 0) > 0 && (
-                              <p className="flex flex-wrap gap-1">
-                                {ofertasCarrito.porProducto
+                            );
+                          })()}
+                          {(line.productId === lastAddedId ||
+                            (!line.description &&
+                              (line.skipOffers ||
+                                (ofertasCarrito.porProducto.get(line.productId)
+                                  ?.labels.length ?? 0) > 0))) && (
+                            <p className="mt-0.5 flex flex-wrap items-center gap-1">
+                              {!line.description &&
+                                (ofertasCarrito.porProducto.get(line.productId)
+                                  ?.labels.length ?? 0) > 0 &&
+                                ofertasCarrito.porProducto
                                   .get(line.productId)!
                                   .labels.map((label, posicion) => (
                                     <span
@@ -9093,25 +9340,28 @@ function Sales({
                                       )}
                                     </span>
                                   ))}
-                              </p>
-                            )}
-                          {!line.description && line.skipOffers && (
-                            <p className="flex flex-wrap gap-1">
-                              <span className="sale-offer-chip rounded-md bg-slate-100 text-[11px] font-bold text-slate-500">
-                                Sin oferta
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    cambiarSinOfertas(line.productId, false)
-                                  }
-                                  title="Volver a aplicar la oferta"
-                                  className="sale-offer-chip-restore"
-                                >
-                                  <span className="text-[11px] font-semibold">
-                                    Aplicar
-                                  </span>
-                                </button>
-                              </span>
+                              {!line.description && line.skipOffers && (
+                                <span className="sale-offer-chip rounded-md bg-slate-100 text-[11px] font-bold text-slate-500">
+                                  Sin oferta
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      cambiarSinOfertas(line.productId, false)
+                                    }
+                                    title="Volver a aplicar la oferta"
+                                    className="sale-offer-chip-restore"
+                                  >
+                                    <span className="text-[11px] font-semibold">
+                                      Aplicar
+                                    </span>
+                                  </button>
+                                </span>
+                              )}
+                              {line.productId === lastAddedId && (
+                                <span className="shrink-0 whitespace-nowrap rounded-full bg-teal-100/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                                  Recién agregado
+                                </span>
+                              )}
                             </p>
                           )}
                           {/* El precio manual reemplaza la oferta: se avisa. */}
@@ -9128,18 +9378,6 @@ function Sales({
                                   .join(", ")}
                               </p>
                             )}
-                          <p className="flex items-center gap-2 text-xs text-slate-500">
-                            {line.productId === lastAddedId && (
-                              <span className="rounded-full bg-teal-100/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
-                                Recién agregado
-                              </span>
-                            )}
-                            <span className="truncate">
-                              {line.description
-                                ? "Concepto · Sin movimiento de stock"
-                                : `${available(line.productId)} disponibles`}
-                            </span>
-                          </p>
                         </div>
                       </div>
                       <div className="sale-quantity-stepper">

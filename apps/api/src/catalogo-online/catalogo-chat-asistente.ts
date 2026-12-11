@@ -2580,6 +2580,12 @@ export const textos = {
     `No encontré productos en «${nombre}». Mandame la lista con un producto por renglón y su cantidad (por ejemplo: «Actron 600 x10 | 2»), en Excel, CSV, TXT o PDF; si querés, alguien del equipo lo revisa.`,
   persona: "Listo, le aviso al equipo. Te responde una persona apenas pueda.",
   /**
+   * Pregunta por su deuda o su saldo y no tiene cuenta corriente
+   * (SISTEMA-137): no debe nada, paga cada compra en el momento.
+   */
+  sinCuentaCorriente: (drogueria: string) =>
+    `No tenés cuenta corriente en ${drogueria}, así que no tenés deuda ni saldo pendiente: cada compra se paga en el momento. Si querés abrir una, preguntale al equipo.`,
+  /**
    * Le llegó algo vencido o en mal estado (de DRO-40). En farmacia no se
    * promete el cambio (SISTEMA-135): lo revisa el equipo. Una farmacia con
    * otra política la carga como respuesta enseñada, que gana.

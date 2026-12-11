@@ -67,3 +67,128 @@ export function splitTargetOptions(
       options.set(p.id, { id: p.id, label: productLabel(p), factor });
   return [...options.values()];
 }
+
+/** "cáps.gelat.blanda x 20" → 20: lo que dice la presentación que trae. */
+export function unidadesDeLaCaja(presentation: string | null | undefined) {
+  const numeros = [...(presentation ?? "").matchAll(/\bx\s*(\d{1,4})\b/gi)];
+  const total = Number(numeros.at(-1)?.[1]);
+  return Number.isInteger(total) && total >= 2 ? total : null;
+}
+
+/**
+ * Lo que se propone al abrir una caja en una presentación que todavía no
+ * existe (SISTEMA-137): mismo nombre, «blíster x 10» o «unidad» y cuántos trae
+ * la caja. Todo se puede cambiar.
+ */
+export function presentacionNueva(
+  caja: Pick<CatalogProduct, "name" | "presentation">,
+  tipo: "BLISTER" | "UNIT",
+  factorElegido?: number,
+) {
+  // Sin presentación cargada, lo que diga el nombre («Actron x 20»).
+  const unidades =
+    unidadesDeLaCaja(caja.presentation) ?? unidadesDeLaCaja(caja.name);
+  const factor =
+    factorElegido ??
+    (tipo === "UNIT"
+      ? unidades
+      : unidades && unidades >= 20 && unidades % 10 === 0
+        ? unidades / 10
+        : null);
+  const porBlister =
+    tipo === "BLISTER" && unidades && factor && unidades % factor === 0
+      ? unidades / factor
+      : null;
+  return {
+    factor,
+    presentation:
+      tipo === "UNIT"
+        ? "unidad"
+        : porBlister
+          ? `blíster x ${porBlister}`
+          : "blíster",
+  };
+}
+
+/**
+ * De qué sale el precio de lo que se abre (igual que la API): la referencia de
+ * la caja si tiene precio automático; un blíster ya fraccionado se abre sobre
+ * esa misma base, con su divisor y su recargo. Con precio a mano, el de hoy.
+ */
+export function origenDelPrecio(
+  origen: Pick<
+    CatalogProduct,
+    | "priceManual"
+    | "externalReferenceSource"
+    | "externalReferenceName"
+    | "externalReferencePriceMinor"
+    | "priceDivisor"
+    | "priceMarkupBps"
+    | "priceBaseMinor"
+    | "prices"
+  >,
+) {
+  const conReferencia = Boolean(
+    !origen.priceManual &&
+    origen.externalReferenceSource &&
+    origen.externalReferenceName &&
+    origen.externalReferencePriceMinor,
+  );
+  const fraccionado = !origen.priceManual && origen.priceDivisor != null;
+  const sigueLaBase =
+    fraccionado && (conReferencia || origen.priceBaseMinor != null);
+  const base = BigInt(
+    (conReferencia
+      ? origen.externalReferencePriceMinor
+      : fraccionado && origen.priceBaseMinor != null
+        ? origen.priceBaseMinor
+        : origen.prices[0]?.amountMinor) ?? 0,
+  );
+  return {
+    conReferencia,
+    base,
+    divisor: sigueLaBase ? origen.priceDivisor! : 1,
+    markupBps: sigueLaBase ? (origen.priceMarkupBps ?? 0) : 0,
+    /** El precio de venta de hoy, para mostrar la cuenta. */
+    actual: BigInt(origen.prices[0]?.amountMinor ?? 0),
+  };
+}
+
+/** Precio fraccionado, con la misma cuenta y redondeo que la API. */
+export function precioFraccionado(base: bigint, factor: number, bps: number) {
+  const denominador = BigInt(factor) * 10000n;
+  return (base * (10000n + BigInt(bps)) + denominador / 2n) / denominador;
+}
+
+/** Dos recargos seguidos en uno (10 % y 5 % = 15,5 %), como la API. */
+export function recargoCombinado(primero: number, segundo: number) {
+  return Math.round(((10000 + primero) * (10000 + segundo)) / 10000) - 10000;
+}
+
+/**
+ * El recargo escrito en % o en $ por blíster o unidad, en puntos básicos. En
+ * pesos se pasa a porcentaje del precio repartido para que siga a la caja.
+ */
+export function recargoEnBps(
+  modo: "%" | "$",
+  centesimos: number,
+  repartido: bigint,
+) {
+  if (modo === "%") return centesimos;
+  if (repartido <= 0n) return 0;
+  return Math.round((centesimos * 10000) / Number(repartido));
+}
+
+/**
+ * Si tiene sentido abrirlo en una presentación nueva (SISTEMA-137): el envase
+ * dice cuántas unidades trae («comp. x 20», «blíster x 10»). Un acondicionador
+ * de 500 ml o un jarabe no se abren. Con vínculo ya configurado no hace falta.
+ */
+export function seAbreEnUnidades(
+  producto: Pick<CatalogProduct, "name" | "presentation">,
+) {
+  return (
+    (unidadesDeLaCaja(producto.presentation) ??
+      unidadesDeLaCaja(producto.name)) !== null
+  );
+}

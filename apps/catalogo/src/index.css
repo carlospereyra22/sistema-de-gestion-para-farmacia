@@ -91,13 +91,13 @@ body {
     transform: translateX(-50%);
   }
 }
+/* Corre siempre, aunque el sistema pida menos animaciones (SISTEMA-137, pedido
+   del usuario): Windows lo pide en PCs viejas o con «mejor rendimiento» y la
+   cinta quedaba quieta, cortando los avisos. Va en su propia capa para no
+   trabar las máquinas lentas. */
 .cinta-avisos {
   animation: cinta-avisos var(--duracion-cinta, 30s) linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .cinta-avisos {
-    animation: none;
-  }
+  will-change: transform;
 }
 
 /* Carrito lateral (SISTEMA-124): entra desde la derecha sobre un velo. */

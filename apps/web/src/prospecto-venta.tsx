@@ -1,4 +1,5 @@
 import { BookOpen, ExternalLink, X } from "lucide-react";
+import { chipInfo, chipTexto } from "./lib/chip-venta";
 import { useEffect, useRef, useState } from "react";
 import { DatosFicha } from "./ficha-medicamento";
 import {
@@ -99,10 +100,15 @@ export function ProspectoPastilla({
         type="button"
         title="Ver para qué sirve y cada cuánto se toma"
         onClick={() => setAbierto(true)}
-        className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 align-middle text-[10px] font-medium leading-4 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
+        className={chipInfo}
       >
-        <BookOpen size={9} aria-hidden />
-        Prospecto
+        <BookOpen size={13} aria-hidden />
+        {/* La letra va en el span: `button { font: inherit }` le gana a la
+            clase puesta en el botón (diseno-sistema, SISTEMA-137). */}
+        {/* En la tarjeta angosta queda el ícono (el título lo explica). */}
+        <span className={`${chipTexto} @max-[32rem]/detalle:sr-only`}>
+          Prospecto
+        </span>
       </button>
       <dialog
         ref={dialogo}

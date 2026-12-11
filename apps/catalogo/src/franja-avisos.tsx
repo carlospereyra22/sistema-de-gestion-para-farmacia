@@ -10,8 +10,8 @@ import {
  * Franjas de aviso de la farmacia arriba del catálogo (SISTEMA-124): pasan en una
  * cinta corrida de derecha a izquierda, sin fin, con la separación que elige
  * la farmacia en Vitrina. Sigue andando con el mouse encima (pedido del
- * usuario) y queda quieta si el
- * sistema pide menos animaciones (index.css).
+ * usuario), también si el sistema pide menos animaciones (SISTEMA-137,
+ * index.css).
  */
 export function FranjaAvisos({
   avisos,

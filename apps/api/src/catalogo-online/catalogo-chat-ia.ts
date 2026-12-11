@@ -74,6 +74,21 @@ export type Turno = {
   texto: string;
 };
 
+/**
+ * La última pregunta del cliente que nadie contestó (SISTEMA-137): la charla
+ * termina en mensajes suyos, sin respuesta del asistente ni del equipo (por
+ * ejemplo, la mandó con el asistente apagado). Si después sólo saluda, se
+ * contesta esa pregunta con sus datos y no que la IA la conteste a ciegas.
+ */
+export function preguntaSinContestar(
+  historial: readonly Turno[],
+): string | null {
+  const ultimo = historial.at(-1);
+  return ultimo?.quien === "farmacia" && ultimo.texto.trim()
+    ? ultimo.texto
+    : null;
+}
+
 const INTENCIONES = [
   "persona",
   "pedido",
