@@ -376,3 +376,29 @@ export function seccionInicial(
   if (permisos.vender) return "nuevo";
   return "reparto";
 }
+
+/**
+ * El aviso de deuda vencida al elegir el cliente en Nuevo pedido
+ * (SISTEMA-137). En farmacia el pedido no se frena: sin permiso para comprar
+ * con deuda vencida, al entregarlo hay que cobrar el total.
+ */
+export function avisoDeDeudaDelCliente(
+  nombre: string,
+  deuda: {
+    vencidoMinor: string;
+    ventas: number;
+    puedeACuenta: boolean;
+  } | null,
+): { tipo: "error" | "info"; texto: string } | null {
+  if (!deuda || BigInt(deuda.vencidoMinor) <= 0n) return null;
+  const cuantas = deuda.ventas === 1 ? "1 compra" : `${deuda.ventas} compras`;
+  return deuda.puedeACuenta
+    ? {
+        tipo: "info",
+        texto: `${nombre} tiene ${pesos(deuda.vencidoMinor)} vencido (${cuantas}). Tiene permitido seguir comprando a cuenta con deuda.`,
+      }
+    : {
+        tipo: "error",
+        texto: `${nombre} tiene ${pesos(deuda.vencidoMinor)} vencido (${cuantas}) y no puede comprar a cuenta: al entregar el pedido hay que cobrar el total.`,
+      };
+}

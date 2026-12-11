@@ -467,6 +467,19 @@ Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
   especiales (cerrado u horario especial), WhatsApp opcional, stickers propios y el
   asistente automático (prendido o no, «fuera de horario» o «siempre», y cuántos
   minutos se calla después de que escribe alguien del equipo).
+- **Mensajes viejos** (SISTEMA-137, de DRO-48 de la droguería: «se van acumulando
+  muchos mensajes»): en la configuración del chat se elige borrar los mensajes de
+  más de 7, 15, 30 o 90 días, o Nunca (lo de siempre; `chatRetentionDays` null). Se
+  borra **toda la conversación vieja** (cliente, asistente y equipo), con sus
+  archivos, y la conversación que queda vacía; los pedidos que salieron del chat no
+  se tocan. Sin tarea programada: se borra al abrir la bandeja de Mensajes o el
+  chat del cliente (como mucho cada 10 minutos por organización), y no se toca un
+  mensaje que el asistente todavía tiene que contestar. Lógica en
+  `catalogo-chat-vencimiento.ts`.
+- **Pedido a cuenta corriente con deuda vencida** (SISTEMA-137): si el cliente no
+  tiene «Permitir seguir comprando con deuda vencida» y debe algo vencido, el
+  pedido a cuenta corriente no se acepta y se le dice cuánto debe y que lo ve en
+  Mi cuenta; puede elegir efectivo o transferencia. Ver `BUSINESS_RULES.md`.
 - **Mensajes**: primera pestaña de Catálogo online (con los pedidos juntos, la del
   catálogo dentro de Pedidos), para quien ve los pedidos del catálogo (`SALE_READ`) o
   lo configura (`ORGANIZATION_MANAGE`). Una conversación por cliente; emojis,

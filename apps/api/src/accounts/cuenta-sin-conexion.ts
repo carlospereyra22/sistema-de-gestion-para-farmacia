@@ -107,6 +107,8 @@ export type OperacionCuentaSinConexion = Base &
           enabled: boolean;
           creditLimitMinor: number | null;
           accountTermDays?: number | null;
+          /** SISTEMA-137: seguir comprando a cuenta con deuda vencida. */
+          allowCreditWithOverdueDebt?: boolean;
         };
       }
   );

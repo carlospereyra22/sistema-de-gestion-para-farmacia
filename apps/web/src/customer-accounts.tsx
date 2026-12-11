@@ -131,6 +131,7 @@ export function CustomerAccounts({
   const [unlimited, setUnlimited] = useState(false);
   const [limit, setLimit] = useState("");
   const [termDays, setTermDays] = useState("");
+  const [allowOverdue, setAllowOverdue] = useState(false);
   const [screen, setScreen] = useState<"clients" | "due">("clients");
   const [visitedDueScope, setVisitedDueScope] = useState("");
   const dueScope = `${organizationId}:${branchId}`;
@@ -388,6 +389,7 @@ export function CustomerAccounts({
     setTermDays(
       selected?.accountTermDays == null ? "" : String(selected.accountTermDays),
     );
+    setAllowOverdue(selected?.allowCreditWithOverdueDebt ?? false);
   }, [selected]);
   useEffect(() => {
     setAmount("");
@@ -435,6 +437,7 @@ export function CustomerAccounts({
           enabled,
           unlimited ? null : minor,
           days,
+          allowOverdue,
         );
         setMessage("Configuración de crédito guardada.");
       } else {
@@ -952,6 +955,31 @@ export function CustomerAccounts({
                         disabled={busy}
                         defaultToTerm={proposesPaymentTerm(selected)}
                       />
+                      <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2.5">
+                        <div>
+                          <h4 className="text-sm font-semibold text-slate-800">
+                            Permitir seguir comprando con deuda vencida
+                          </h4>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {allowOverdue
+                              ? "Puede comprar a cuenta aunque tenga compras vencidas sin pagar."
+                              : "Con compras vencidas sin pagar no puede comprar a cuenta hasta saldarlas."}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={allowOverdue}
+                          aria-label="Permitir seguir comprando con deuda vencida"
+                          disabled={busy || !selected.active}
+                          onClick={() => setAllowOverdue(!allowOverdue)}
+                          className={`relative h-7 w-12 shrink-0 rounded-full border-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 disabled:opacity-50 ${allowOverdue ? "bg-teal-600" : "bg-slate-300"}`}
+                        >
+                          <span
+                            className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${allowOverdue ? "left-6" : "left-1"}`}
+                          />
+                        </button>
+                      </div>
                     </section>
                   </div>
                   <fieldset

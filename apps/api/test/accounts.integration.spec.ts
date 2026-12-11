@@ -1146,7 +1146,32 @@ describe("Current account lifecycle (rolled-back fixtures)", () => {
           expect(afterPartial.dueDate).toBe(
             yesterday.toISOString().slice(0, 10),
           );
-          // Arrears do not block another sale; the new term applies only to it.
+          // Con deuda vencida y sin «Permitir seguir comprando con deuda
+          // vencida» (los clientes nuevos empiezan así), no se vende a cuenta
+          // (SISTEMA-137).
+          expect(termCustomer.allowCreditWithOverdueDebt).toBe(false);
+          await expect(
+            sales.complete(user.id, org.id, branch.id, {
+              ...termInput,
+              clientOperationId: randomUUID(),
+            }),
+          ).rejects.toThrow(/deuda vencida/);
+          // Con el permiso, la mora no frena otra venta; el plazo nuevo vale
+          // sólo para ella.
+          await accounts.configure(
+            user.id,
+            org.id,
+            termCustomer.id,
+            true,
+            null,
+            7,
+            true,
+          );
+          expect(
+            (await accounts.list(user.id, org.id)).find(
+              (c) => c.id === termCustomer.id,
+            )?.allowCreditWithOverdueDebt,
+          ).toBe(true);
           const nextTermSale = await sales.complete(
             user.id,
             org.id,

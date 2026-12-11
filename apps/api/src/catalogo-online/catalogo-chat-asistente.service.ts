@@ -271,15 +271,18 @@ export class CatalogoChatAsistenteService
     this.corriendo = true;
     try {
       // Tomarlos corre su marca hacia adelante: si este proceso se corta,
-      // otra vuelta los vuelve a tomar después de TOMADO_MS.
+      // otra vuelta los vuelve a tomar después de TOMADO_MS. Con la hora de la
+      // API, la misma con que se marcan: el reloj de la base puede estar unos
+      // milisegundos atrás y el mensaje recién marcado quedaba para después.
+      const ahora = new Date();
       const tomados = await this.prisma.$queryRaw<
         { id: string; chatId: string }[]
       >`
         UPDATE "CatalogChatMessage"
-        SET "botPendingAt" = now() + (${TOMADO_MS}::int * interval '1 millisecond')
+        SET "botPendingAt" = ${new Date(ahora.getTime() + TOMADO_MS)}
         WHERE id IN (
           SELECT id FROM "CatalogChatMessage"
-          WHERE "botPendingAt" IS NOT NULL AND "botPendingAt" <= now()
+          WHERE "botPendingAt" IS NOT NULL AND "botPendingAt" <= ${ahora}
           ORDER BY "botPendingAt"
           LIMIT ${POR_VUELTA}
           FOR UPDATE SKIP LOCKED

@@ -4,9 +4,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { Prisma, type PaymentMethod } from "@prisma/client";
 
+import { AccountsService } from "../accounts/accounts.service";
+import { avisoDeDeudaVencida } from "../accounts/deuda-vencida";
 import { repartirEntrega } from "../catalogo-online/catalogo-reglas";
 import { PrismaService } from "../prisma/prisma.service";
 import { SalesService } from "../sales/sales.service";
@@ -84,6 +87,8 @@ export class PreventaPedidosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sales: SalesService,
+    /** Para avisar la deuda vencida en Nuevo pedido (SISTEMA-137). */
+    @Optional() private readonly cuentas?: AccountsService,
   ) {}
 
   async crear(
@@ -239,6 +244,47 @@ export class PreventaPedidosService {
   }
 
   /** Pedidos pendientes que el usuario ve, sin filtros (pantalla Pedidos). */
+  /**
+   * Deuda vencida del cliente al elegirlo en Nuevo pedido (SISTEMA-137, de
+   * DRO-48 de la droguería). En farmacia la deuda nace al entregar: el pedido
+   * no se frena, pero si no tiene «Permitir seguir comprando con deuda
+   * vencida», al entregarlo hay que cobrar el total (lo controla Ventas).
+   */
+  async deudaVencida(
+    actorId: string,
+    organizationId: string,
+    customerId: string,
+  ) {
+    const acceso = await accesoPreventa(this.prisma, actorId, organizationId);
+    exigir(acceso, "vender");
+    const { id } = await this.clienteVendible(
+      acceso,
+      organizationId,
+      customerId,
+    );
+    return this.prisma.$transaction(
+      async (tx) => {
+        const cliente = await tx.customer.findFirstOrThrow({
+          where: { id, organizationId },
+          select: { name: true, allowCreditWithOverdueDebt: true },
+        });
+        const deuda = this.cuentas
+          ? await this.cuentas.deudaVencidaDe(tx, organizationId, id)
+          : { vencidoMinor: 0n, ventas: 0 };
+        const frena =
+          !cliente.allowCreditWithOverdueDebt && deuda.vencidoMinor > 0n;
+        return {
+          vencidoMinor: deuda.vencidoMinor.toString(),
+          ventas: deuda.ventas,
+          permitido: cliente.allowCreditWithOverdueDebt,
+          puedeACuenta: !frena,
+          aviso: frena ? avisoDeDeudaVencida(cliente.name, deuda) : null,
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   async pendientes(actorId: string, organizationId: string) {
     const acceso = await accesoPreventa(this.prisma, actorId, organizationId);
     return this.prisma.preventaOrder.count({

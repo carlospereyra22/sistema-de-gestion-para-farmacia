@@ -16,6 +16,9 @@ import {
   requireAccess,
   trendUnitOf,
 } from "./report-tab-helpers";
+import { LAB_KEY, ReportDetalleData } from "./report-detalle-data";
+import { aumentoPorLaboratorio } from "./report-farmacia";
+import { sinClave } from "./report-detalle";
 
 /**
  * Variación de costo ponderada por lo comprado:
@@ -65,6 +68,7 @@ export class ReportPurchasesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: ReportAccessService,
+    private readonly detalle: ReportDetalleData,
   ) {}
 
   async purchases(
@@ -97,6 +101,12 @@ export class ReportPurchasesService {
       costs,
       pending,
       soldCost,
+      labs,
+      bySupplier,
+      invoicedBySupplier,
+      supplierPrices,
+      paymentTerms,
+      labNames,
     ] = await Promise.all([
       this.received(receipts(period), unit),
       previous ? this.received(receipts(previous), unit) : null,
@@ -127,6 +137,7 @@ export class ReportPurchasesService {
       this.prisma.$queryRaw<
         {
           invoiceId: string;
+          supplierId: string;
           supplier: string;
           documentType: string;
           pointOfSale: string;
@@ -136,7 +147,7 @@ export class ReportPurchasesService {
           balance: bigint;
         }[]
       >`
-        SELECT i.id AS "invoiceId", sp.name AS supplier, i."documentType" AS "documentType",
+        SELECT i.id AS "invoiceId", sp.id AS "supplierId", sp.name AS supplier, i."documentType" AS "documentType",
           i."pointOfSale" AS "pointOfSale", i."documentNumber" AS "documentNumber",
           i."issuedOn" AS "issuedOn", d."dueOn" AS "dueOn",
           (d."amountMinor" - coalesce((
@@ -156,6 +167,7 @@ export class ReportPurchasesService {
           current: bigint;
           previous: bigint;
           quantity: number;
+          lab: string;
         }[]
       >`
         WITH items AS (
@@ -176,7 +188,7 @@ export class ReportPurchasesService {
           WHERE "createdAt" >= ${period.start} GROUP BY 1
         )
         SELECT p.id, p.name, cur."unitCostMinor" AS current, prev."unitCostMinor" AS previous,
-          qty.quantity
+          qty.quantity, ${LAB_KEY} AS lab
         FROM cur JOIN prev ON prev."productId" = cur."productId"
         JOIN qty ON qty."productId" = cur."productId"
         JOIN "Product" p ON p.id = cur."productId"`,
@@ -219,6 +231,12 @@ export class ReportPurchasesService {
             Prisma.sql`to_char(date_trunc(${unit}, cr."createdAt" AT TIME ZONE ${TZ}), 'YYYY-MM-DD')`,
           )
         : null,
+      this.detalle.recibidoPorLaboratorio(organizationId, receipts(period)),
+      this.detalle.recibidoPorProveedor(receipts(period)),
+      this.detalle.facturadoPorProveedor(organizationId, branchIds, period),
+      this.detalle.preciosPorProveedor(receipts(period)),
+      this.detalle.pagosAProveedores(organizationId, branchIds, period),
+      this.detalle.laboratorios(organizationId),
     ]);
 
     const total = [...trend.values()].reduce((sum, value) => sum + value, 0n);
@@ -301,6 +319,7 @@ export class ReportPurchasesService {
           value: row.amount.toString(),
           sharePct: sharePct(row.amount, total),
         })),
+        laboratories: labs,
       },
       tables: {
         invoicedMinor: (invoiced[0]?.amount ?? 0n).toString(),
@@ -356,6 +375,70 @@ export class ReportPurchasesService {
             ? daysBetween(argentineDate(row.orderedAt), today)
             : null,
         })),
+        supplierDetail: (() => {
+          const filas = new Map<
+            string,
+            {
+              name: string;
+              receipts: number;
+              products: number;
+              units: number;
+              received: bigint;
+              invoiced: bigint;
+              balance: bigint;
+              overdue: bigint;
+            }
+          >();
+          const fila = (id: string, name: string) => {
+            const found = filas.get(id) ?? {
+              name,
+              receipts: 0,
+              products: 0,
+              units: 0,
+              received: 0n,
+              invoiced: 0n,
+              balance: 0n,
+              overdue: 0n,
+            };
+            filas.set(id, found);
+            return found;
+          };
+          for (const row of bySupplier)
+            Object.assign(fila(row.id, row.name), {
+              receipts: row.receipts,
+              products: row.products,
+              units: row.units,
+              received: row.amount,
+            });
+          for (const row of invoicedBySupplier)
+            fila(row.id, row.name).invoiced = row.amount;
+          for (const due of open) {
+            const found = fila(due.supplierId, due.supplier);
+            found.balance += due.balance;
+            if (overdue(due)) found.overdue += due.balance;
+          }
+          return [...filas]
+            .map(([id, row]) => ({
+              id,
+              name: row.name,
+              receipts: row.receipts,
+              products: row.products,
+              units: row.units,
+              receivedMinor: row.received.toString(),
+              sharePct: sharePct(row.received, total),
+              invoicedMinor: row.invoiced.toString(),
+              balanceMinor: row.balance.toString(),
+              overdueMinor: row.overdue.toString(),
+              order: row.received + row.balance,
+            }))
+            .sort((a, b) => (b.order > a.order ? 1 : -1))
+            .map((row) => sinClave(row, "order"));
+        })(),
+        supplierPrices,
+        paymentTerms,
+        costByLaboratory: aumentoPorLaboratorio(costs, (key) =>
+          this.detalle.labName(labNames, key),
+        ),
       },
     };
   }

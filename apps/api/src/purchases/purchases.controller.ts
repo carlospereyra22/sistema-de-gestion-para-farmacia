@@ -2,9 +2,12 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -34,6 +37,9 @@ import { HistorialQueryDto } from "../common/db/historial-query.dto";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { PurchasesService } from "./purchases.service";
+import { ReconocerProductosService } from "./reconocer-productos.service";
+import { FotoFacturaService } from "./foto-factura.service";
+import { bytesDelCuerpo } from "../catalogo-online/catalogo-chat.dto";
 import { DecidedWhenOccurred } from "../platform/subscription-gate";
 import type { OperacionCompraSinConexion } from "./purchase-input";
 
@@ -123,6 +129,67 @@ class CloseDto {
   expected!: ExpectedDto[];
 }
 /** Pedido, compra directa o recepción hecho sin conexión (SISTEMA-69). */
+/** Un renglón del borrador, tal como lo cargó el usuario (SISTEMA-137). */
+class DraftLineDto {
+  @IsString() @MaxLength(60) productId!: string;
+  @IsString() @MaxLength(20) quantity!: string;
+  @IsString() @MaxLength(20) cost!: string;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(2)
+  @Max(1000)
+  packFactor?: number;
+}
+class DraftContentDto {
+  @IsIn(["order", "direct"]) mode!: "order" | "direct";
+  @IsString() @MaxLength(60) supplierId!: string;
+  @IsString() @MaxLength(120) reference!: string;
+  @IsString() @MaxLength(1000) notes!: string;
+  @IsString() @MaxLength(30) orderedAt!: string;
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => DraftLineDto)
+  lines!: DraftLineDto[];
+}
+class SaveDraftDto {
+  @IsUUID() operationId!: string;
+  @ValidateNested()
+  @Type(() => DraftContentDto)
+  content!: DraftContentDto;
+}
+/** Un renglón de la factura para reconocer su producto (SISTEMA-137). */
+class RenglonFacturaDto {
+  @Type(() => Number) @IsInt() @Min(0) @Max(1000000) rowNumber!: number;
+  @IsString() @MaxLength(60) code!: string;
+  @IsString() @MaxLength(300) name!: string;
+}
+class ReconocerDto {
+  @IsOptional() @IsUUID() supplierId?: string;
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => RenglonFacturaDto)
+  rows!: RenglonFacturaDto[];
+}
+class VinculoDto {
+  @IsString() @MaxLength(60) code!: string;
+  @IsString() @MaxLength(300) name!: string;
+  @IsUUID() productId!: string;
+}
+class AprenderDto {
+  @IsOptional() @IsUUID() supplierId?: string;
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => VinculoDto)
+  links!: VinculoDto[];
+}
+/** Foto de una factura (SISTEMA-137): los bytes van en el cuerpo, el tipo acá. */
+class FotoDto {
+  @IsIn(["image/jpeg", "image/png", "image/webp"]) tipo!: string;
+}
 class OfflinePurchaseDto {
   @IsIn(["PEDIDO", "DIRECTA", "RECEPCION"]) tipo!:
     "PEDIDO" | "DIRECTA" | "RECEPCION";
@@ -186,7 +253,110 @@ async function operacionDeCompra(
 @Controller("organizations/:organizationId/branches/:branchId/purchases")
 @UseGuards(JwtAccessGuard, BranchAccessGuard)
 export class PurchasesController {
-  constructor(private readonly purchases: PurchasesService) {}
+  constructor(
+    private readonly purchases: PurchasesService,
+    private readonly reconocimiento: ReconocerProductosService,
+    private readonly fotos: FotoFacturaService,
+  ) {}
+  /** Lee los renglones de la foto de una factura con IA (SISTEMA-137). */
+  @Post("leer-foto") leerFoto(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Query() datos: FotoDto,
+  ) {
+    return this.fotos.leer(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      datos.tipo,
+      bytesDelCuerpo(request.body),
+    );
+  }
+  /** Reconoce los productos de los renglones de una factura (SISTEMA-137). */
+  @Post("reconocer") reconocer(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Body() body: ReconocerDto,
+  ) {
+    return this.reconocimiento.reconocer(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      body.supplierId,
+      body.rows,
+    );
+  }
+  /**
+   * Propone con IA el producto de los renglones que no se reconocieron: el
+   * mismo medicamento escrito de otra manera (SISTEMA-137).
+   */
+  @Post("reconocer/ia") reconocerConIa(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Body() body: ReconocerDto,
+  ) {
+    return this.reconocimiento.reconocerConIa(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      body.supplierId,
+      body.rows,
+    );
+  }
+  /** Aprende los vínculos que se hicieron a mano en una factura (SISTEMA-137). */
+  @Post("reconocer/aprender") aprender(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Body() body: AprenderDto,
+  ) {
+    return this.reconocimiento.aprender(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      body.supplierId,
+      body.links,
+    );
+  }
+  /** Borradores de compra del usuario (SISTEMA-137). Antes de :purchaseId. */
+  @Get("drafts") drafts(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+  ) {
+    return this.purchases.drafts(request.auth!.sub, organizationId, branchId);
+  }
+  @Put("drafts/:draftId") saveDraft(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Param("draftId", ParseUUIDPipe) draftId: string,
+    @Body() body: SaveDraftDto,
+  ) {
+    return this.purchases.saveDraft(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      draftId,
+      body,
+    );
+  }
+  @Delete("drafts/:draftId") deleteDraft(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Param("draftId", ParseUUIDPipe) draftId: string,
+  ) {
+    return this.purchases.deleteDraft(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      draftId,
+    );
+  }
   // Antes de :purchaseId para que "lots" no se tome como una compra.
   @Get("lots") lots(
     @Req() request: AuthenticatedRequest,

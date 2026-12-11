@@ -9,7 +9,7 @@ import {
   Wallet,
 } from "lucide-react";
 import type { ReportCustomers, ReportKpi } from "@gestion/contracts";
-import { paymentLabels } from "./lib/report-charts";
+import { bucketLabel, paymentLabels } from "./lib/report-charts";
 import {
   accountTrendOption,
   agingOption,
@@ -18,6 +18,8 @@ import {
 } from "./lib/report-charts-tabs";
 import { formatMoneyMinor } from "./lib/report-format";
 import { comparisonOptions, type ReportView } from "./lib/report-view";
+import { PanelPlazos } from "./report-detalle";
+import { PanelUsoDelCredito } from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
 import {
   ReportInsightList,
@@ -116,6 +118,48 @@ export function ReportAccountsContent({
     changePct: null,
   };
 
+  const detalleDeDeudores = (
+    subtitulo: string,
+    rows: typeof tables.debtors,
+  ) => ({
+    subtitulo,
+    contenido: (
+      <ReportTable
+        rows={rows}
+        rowKey={(row) => row.id}
+        empty="Nadie debe"
+        minWidth={680}
+        columns={[
+          { label: "Cliente", render: (row) => row.name },
+          {
+            label: "Saldo",
+            numeric: true,
+            render: (row) => formatMoneyMinor(row.balanceMinor),
+          },
+          {
+            label: "Vencido",
+            numeric: true,
+            render: (row) => formatMoneyMinor(row.overdueMinor),
+            tone: (row) => (row.overdueMinor !== "0" ? "text-rose-600" : ""),
+          },
+          {
+            label: "Atraso",
+            numeric: true,
+            render: (row) =>
+              row.oldestDaysOverdue
+                ? `${row.oldestDaysOverdue.toLocaleString("es-AR")} días`
+                : "Al día",
+          },
+          {
+            label: "Último pago",
+            numeric: true,
+            render: (row) =>
+              row.lastPaymentAt ? day(row.lastPaymentAt) : "Nunca",
+          },
+        ]}
+      />
+    ),
+  });
   const insights: ReportInsightItem[] = [];
   if (sold > 0n)
     insights.push({
@@ -127,6 +171,33 @@ export function ReportAccountsContent({
           ? "Se cobró más de lo que se fió: la deuda baja"
           : "Se fió más de lo que se cobró: la deuda sube",
       tone: collected >= sold ? "good" : "bad",
+      detalle: {
+        subtitulo:
+          "Lo vendido a cuenta y lo cobrado en cada tramo del período.",
+        contenido: (
+          <ReportTable
+            rows={charts.trend}
+            rowKey={(row) => row.bucket}
+            empty="Sin movimientos"
+            columns={[
+              {
+                label: "Período",
+                render: (row) => bucketLabel(row.bucket, charts.trendUnit),
+              },
+              {
+                label: "Fiado",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.soldOnAccountMinor),
+              },
+              {
+                label: "Cobrado",
+                numeric: true,
+                render: (row) => formatMoneyMinor(row.collectedMinor),
+              },
+            ]}
+          />
+        ),
+      },
     });
   insights.push({
     icon: <Hourglass size={16} aria-hidden />,
@@ -138,6 +209,36 @@ export function ReportAccountsContent({
       ? formatMoneyMinor(overdue.toString())
       : "Sin saldo a cobrar",
     tone: overdue > 0n ? "bad" : "good",
+    ...(balance
+      ? {
+          detalle: {
+            subtitulo: "El saldo a cobrar según cuánto hace que venció.",
+            contenido: (
+              <ReportTable
+                rows={charts.aging.filter((row) => row.value !== "0")}
+                rowKey={(row) => row.id}
+                empty="Sin saldo"
+                columns={[
+                  { label: "Atraso", render: (row) => row.name },
+                  {
+                    label: "Saldo",
+                    numeric: true,
+                    render: (row) => formatMoneyMinor(row.value),
+                  },
+                  {
+                    label: "Del total",
+                    numeric: true,
+                    render: (row) =>
+                      formatPercent(
+                        Number((BigInt(row.value) * 1000n) / balance) / 10,
+                      ),
+                  },
+                ]}
+              />
+            ),
+          },
+        }
+      : {}),
   });
   if (tables.debtors[0])
     insights.push({
@@ -145,6 +246,10 @@ export function ReportAccountsContent({
       title: "Mayor deudor",
       value: tables.debtors[0].name,
       detail: `${formatMoneyMinor(tables.debtors[0].balanceMinor)}${balance ? ` · ${formatPercent(Number((BigInt(tables.debtors[0].balanceMinor) * 1000n) / balance) / 10)} del saldo` : ""}`,
+      detalle: detalleDeDeudores(
+        "Todos los clientes con saldo, del que más debe al que menos.",
+        tables.debtors,
+      ),
     });
   const oldest = [...tables.debtors].sort(
     (left, right) => right.oldestDaysOverdue - left.oldestDaysOverdue,
@@ -156,6 +261,12 @@ export function ReportAccountsContent({
       value: oldest.name,
       detail: `${oldest.oldestDaysOverdue} días de atraso`,
       tone: "bad",
+      detalle: detalleDeDeudores(
+        "Los clientes con saldo, del más atrasado al más al día.",
+        [...tables.debtors].sort(
+          (left, right) => right.oldestDaysOverdue - left.oldestDaysOverdue,
+        ),
+      ),
     });
 
   return (
@@ -317,6 +428,20 @@ export function ReportAccountsContent({
           />
         </ReportPanel>
       </div>
+
+      {tables.creditUse ? (
+        <PanelUsoDelCredito data={tables.creditUse} animar={animar} />
+      ) : null}
+      {tables.collectionBehaviour ? (
+        <PanelPlazos
+          data={tables.collectionBehaviour}
+          title="¿Cuánto tardan en pagarte?"
+          hint="Cobros del período imputados a las ventas a cuenta más viejas: días desde la venta hasta el cobro, el plazo que tenían y cuánto se cobró después del vencimiento."
+          party="Cliente"
+          paidLabel="Cobrado"
+          animar={animar}
+        />
+      ) : null}
     </div>
   );
 }

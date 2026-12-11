@@ -5,7 +5,7 @@
 - Configurar crédito permite definir días corridos (0–3650) o dejar vacío para Sin vencimiento. Cero vence en el día de venta. Cambiar esta preferencia requiere ACCOUNT_MANAGE y queda auditado junto al límite; clientes antiguos que omiten el campo en la API conservan el plazo existente.
 - Una nueva venta con importe ACCOUNT positivo captura el vencimiento dentro de su transacción Serializable. La fecha se calcula en America/Argentina/Buenos_Aires, independientemente de la zona del servidor. Se guarda DATE, no una hora de corte ficticia. Vence hoy hasta finalizar ese día; mora desde el siguiente.
 - Pagos parciales, entrega a cuenta y aumentos de deuda mantienen el vencimiento original. Cambiar plazo no cambia ventas previas. Reintentos idempotentes de venta no recapturan el plazo.
-- No hay intereses, notificaciones externas, suspensión automática, descuentos ni modificación de límites por mora. Los bloqueos preexistentes por crédito deshabilitado, cliente inactivo o límite siguen vigentes.
+- No hay intereses, notificaciones externas, descuentos ni modificación de límites por mora. Desde SISTEMA-137, un cliente sin «Permitir seguir comprando con deuda vencida» no puede comprar a cuenta mientras tenga ventas vencidas sin pagar (ver `BUSINESS_RULES.md`); los que ya existían quedaron permitidos. Los bloqueos preexistentes por crédito deshabilitado, cliente inactivo o límite siguen vigentes.
 - La migración agrega columnas nullable, sin rellenar fechas históricas ni modificar documentos. Asignar vencimientos retroactivamente queda fuera de esta etapa.
 
 ## Consulta e interfaz

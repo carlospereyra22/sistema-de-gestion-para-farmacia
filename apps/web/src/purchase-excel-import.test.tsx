@@ -29,7 +29,7 @@ const mapping = { code: 0, name: 1, quantity: 2, cost: 3 };
 const noop = () => undefined;
 
 describe("PurchaseExcelImport", () => {
-  it("muestra el botón y acepta sólo Excel .xlsx", () => {
+  it("muestra el botón y acepta Excel, PDF y fotos de facturas", () => {
     const html = renderToStaticMarkup(
       <PurchaseExcelImport
         products={products}
@@ -39,8 +39,10 @@ describe("PurchaseExcelImport", () => {
       />,
     );
     expect(html).toContain("Importar archivo");
-    expect(html).toContain('aria-label="Excel o factura PDF de la droguería"');
-    expect(html).toContain('accept=".xlsx,.pdf');
+    expect(html).toContain(
+      'aria-label="Excel, factura PDF o foto de la factura"',
+    );
+    expect(html).toContain('accept=".xlsx,.pdf,.jpg,.jpeg,.png,.webp');
   });
 });
 
@@ -178,5 +180,122 @@ describe("crear y agregar todo", () => {
 
   it("sin la acción no aparece", () => {
     expect(review()).not.toContain("agregar todo");
+  });
+});
+
+describe("PurchaseExcelReview con lo reconocido en el servidor (SISTEMA-137)", () => {
+  const catalogo = [
+    ...products,
+    {
+      id: "ibu",
+      name: "Ibuprofeno 400 mg x 20 comp",
+      active: true,
+      barcodes: [],
+    },
+  ] as unknown as CatalogProduct[];
+  const hoja = [
+    ["Código", "Descripción", "Cantidad", "Precio unitario"],
+    ["", "IBUPROF 400 X20 COMP BAGO", 3, 500],
+    ["", "UVASAL LIMON", 1, 1100],
+  ];
+  const render = (
+    reconocidos: Parameters<typeof PurchaseExcelReview>[0]["reconocidos"],
+  ) =>
+    renderToStaticMarkup(
+      <PurchaseExcelReview
+        fileName="pedido.xlsx"
+        sheetNames={["Hoja 1"]}
+        sheetIndex={0}
+        sheetData={hoja}
+        headerRow={0}
+        mapping={mapping}
+        rows={previewPurchaseExcel(hoja, 0, mapping, catalogo)}
+        products={catalogo}
+        existingLines={[]}
+        selected={new Set([2])}
+        assigned={{}}
+        reconocidos={reconocidos}
+        onSheet={noop}
+        onMapping={noop}
+        onToggle={noop}
+        onAssign={noop}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    );
+
+  it("una sugerencia se muestra para confirmar y no se agrega sola", () => {
+    const html = render({
+      2: { rowNumber: 2, estado: "sugerido", productId: "ibu", como: "nombre" },
+    });
+    expect(html).toContain("¿Es <strong>Ibuprofeno 400 mg x 20 comp</strong>?");
+    expect(html).toContain("Sugerido: revisalo");
+    expect(html).toContain("Aceptar 1 sugerencia");
+    expect(html).toContain("Agregar 0 productos al pedido");
+  });
+
+  it("una sugerencia de la IA se marca como tal y tampoco se agrega sola (SISTEMA-137)", () => {
+    const html = render({
+      2: { rowNumber: 2, estado: "sugerido", productId: "ibu", como: "ia" },
+    });
+    expect(html).toContain("¿Es <strong>Ibuprofeno 400 mg x 20 comp</strong>?");
+    expect(html).toContain("Sugerido por IA: revisalo");
+    expect(html).toContain("Agregar 0 productos al pedido");
+  });
+
+  it("lo vinculado en el servidor cuenta como elegido", () => {
+    const html = render({
+      2: {
+        rowNumber: 2,
+        estado: "vinculado",
+        productId: "ibu",
+        como: "proveedor",
+      },
+      3: { rowNumber: 3, estado: "varios", productId: null, como: "nombre" },
+    });
+    expect(html).toContain("Aprendido del proveedor");
+    expect(html).toContain("Hay varios parecidos: elegí cuál");
+    expect(html).toContain("Agregar 1 producto al pedido");
+    expect(html).not.toContain("sugerencia");
+  });
+});
+
+describe("PurchaseExcelReview de la foto de una factura (SISTEMA-137)", () => {
+  const lineas = [
+    { code: "", name: "UVASAL LIMON", quantity: 2, cost: 1100, text: "" },
+  ];
+  const hoja = invoiceSheet(lineas);
+  const render = (source: "pdf" | "foto") =>
+    renderToStaticMarkup(
+      <PurchaseExcelReview
+        source={source}
+        fileName="factura.jpg"
+        sheetNames={["Factura"]}
+        sheetIndex={0}
+        sheetData={hoja}
+        headerRow={-1}
+        mapping={invoiceMapping}
+        rows={previewPurchaseExcel(hoja, -1, invoiceMapping, products)}
+        products={products}
+        existingLines={[]}
+        selected={new Set()}
+        assigned={{}}
+        onSheet={noop}
+        onMapping={noop}
+        onToggle={noop}
+        onAssign={noop}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    );
+
+  it("se revisa como una factura y avisa que la leyó una IA", () => {
+    const html = render("foto");
+    expect(html).toContain("Revisar factura");
+    expect(html).toContain("Leído con IA de una foto");
+  });
+
+  it("una factura PDF no lleva el aviso de la IA", () => {
+    expect(render("pdf")).not.toContain("Leído con IA");
   });
 });

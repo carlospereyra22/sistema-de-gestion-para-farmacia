@@ -37,6 +37,9 @@ import {
   weekdayOccurrences,
 } from "./report-sales-insights";
 import { argentineDate } from "./report-period";
+import { ReportDetalleData } from "./report-detalle-data";
+import { sinClave } from "./report-detalle";
+import { canalesDeVenta, ventaPorReceta } from "./report-farmacia";
 
 /** Filtros que Ventas todavía no usa: se rechazan en vez de ignorarlos. */
 const unsupported = [
@@ -63,6 +66,7 @@ export class ReportSalesService {
     private readonly prisma: PrismaService,
     private readonly access: ReportAccessService,
     private readonly salesData: ReportSalesData,
+    private readonly detalle: ReportDetalleData,
   ) {}
 
   async sales(
@@ -109,6 +113,16 @@ export class ReportSalesService {
       discounts,
       previousDiscounts,
       branches,
+      labSales,
+      labSalesBefore,
+      labNames,
+      comprobantes,
+      orders,
+      canales,
+      canalesAntes,
+      receta,
+      recetaAntes,
+      promotions,
     ] = await Promise.all([
       this.salesData.branchTotals(sales(period), returns(period)),
       previous
@@ -140,7 +154,31 @@ export class ReportSalesService {
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       }),
+      this.detalle.ventasPorProducto(sales(period), returns(period)),
+      previous
+        ? this.detalle.ventasPorProducto(sales(previous), returns(previous))
+        : null,
+      this.detalle.laboratorios(organizationId),
+      this.detalle.comprobantes(
+        sales(period),
+        unit,
+        trendBuckets(period, unit),
+      ),
+      this.detalle.pedidos(organizationId, branchIds, period, previous ?? null),
+      this.detalle.farmacia.canales(sales(period), unit),
+      previous ? this.detalle.farmacia.canales(sales(previous), unit) : null,
+      this.detalle.farmacia.porReceta(sales(period), returns(period)),
+      previous
+        ? this.detalle.farmacia.porReceta(sales(previous), returns(previous))
+        : null,
+      this.detalle.farmacia.promociones(organizationId, sales(period)),
     ]);
+    const porCanal = canalesDeVenta(
+      canales,
+      canalesAntes,
+      trendBuckets(period, unit),
+    );
+    const prescription = ventaPorReceta(receta, recetaAntes);
 
     const total = sumTotals(current.values());
     const prior = before ? sumTotals(before.values()) : null;
@@ -315,9 +353,18 @@ export class ReportSalesService {
           sharePct: sharePct(row.value, netOf(total)),
           units: row.units,
         })),
+        laboratories: this.detalle
+          .laboratoriosDeVentas(labSales, labSalesBefore, labNames, 0)
+          .map((row) => sinClave(row, "top")),
+        documents: comprobantes.documents,
+        documentTrend: comprobantes.documentTrend,
+        ...(porCanal ?? {}),
+        ...(prescription ? { prescription } : {}),
       },
       tables: {
         branches: branchRows,
+        ...(orders ? { orders } : {}),
+        ...(promotions ? { promotions } : {}),
         insights: {
           peakHour: peak
             ? {

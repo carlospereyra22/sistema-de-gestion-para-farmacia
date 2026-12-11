@@ -98,6 +98,15 @@ const coloresOscuros: Record<string, string> = {
   "#ffffff": "#1a2228",
 };
 
+/**
+ * La letra del sistema, escrita entera: ECharts mide los textos en un canvas, y
+ * para el canvas "inherit" no es una letra válida. Con "inherit" medía con la
+ * letra por defecto (más angosta) y dibujaba con Inter: los nombres largos se
+ * salían del gráfico y las leyendas se pisaban (SISTEMA-137).
+ */
+export const LETRA_DE_GRAFICOS =
+  '"Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif';
+
 function temaDeGrafico(color: (claro: string) => string) {
   const axis = {
     axisLine: { lineStyle: { color: color("#dce7ef") } },
@@ -108,7 +117,7 @@ function temaDeGrafico(color: (claro: string) => string) {
   return {
     color: reportPalette.map(color),
     backgroundColor: "transparent",
-    textStyle: { fontFamily: "inherit", color: color("#334155") },
+    textStyle: { fontFamily: LETRA_DE_GRAFICOS, color: color("#334155") },
     categoryAxis: axis,
     valueAxis: axis,
     legend: { textStyle: { color: color("#475569"), fontSize: 11 } },

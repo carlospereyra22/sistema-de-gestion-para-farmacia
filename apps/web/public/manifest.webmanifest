@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Sistema de Gestión",
   "short_name": "Gestión",
-  "description": "Sistema de gestión comercial de Farmacia Juncos.",
+  "description": "Sistema de gestión para droguerías.",
   "lang": "es-AR",
   "start_url": "/",
   "scope": "/",

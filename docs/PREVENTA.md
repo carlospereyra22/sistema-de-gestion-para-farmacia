@@ -223,3 +223,12 @@ Código: `apps/api/src/preventa/`; web en `apps/web/src/preventa-*.tsx` y
   venta libre a comercios no farmacéuticos (hoy: todo lo que no lleva receta).
 - Recorrido por calles (hoy es en línea recta) y geocodificar direcciones.
 - Imprimir el comprobante en la térmica desde el celular.
+
+## Deuda vencida del cliente (SISTEMA-137)
+
+Al elegir el cliente, Nuevo pedido avisa si tiene deuda vencida
+(`GET …/preventa/clientes/:id/deuda-vencida`). Si no tiene «Permitir seguir
+comprando con deuda vencida», el pedido se toma igual, pero al entregarlo hay que
+cobrar el total: Ventas no deja dejar saldo a cuenta. Con el permiso, sólo se
+informa. En la droguería el pedido se frena al tomarlo; en farmacia la cuenta
+corriente se usa recién al entregar. Ver `BUSINESS_RULES.md`.

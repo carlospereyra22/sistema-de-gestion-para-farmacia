@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PedidoPreventa } from "./preventa-api";
 import {
+  avisoDeDeudaDelCliente,
   cambiarDia,
   diaLocal,
   diasDeVisita,
@@ -155,5 +156,39 @@ describe("preventa: secciones", () => {
     expect(seccionesVisibles(preventista, { sinPedidos: true })[0]).toBe(
       "nuevo",
     );
+  });
+});
+
+describe("aviso de deuda vencida en Nuevo pedido (SISTEMA-137)", () => {
+  it("sin deuda vencida no avisa", () => {
+    expect(avisoDeDeudaDelCliente("Juan Pérez", null)).toBeNull();
+    expect(
+      avisoDeDeudaDelCliente("Juan Pérez", {
+        vencidoMinor: "0",
+        ventas: 0,
+        puedeACuenta: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("sin permiso avisa que hay que cobrar el total al entregar", () => {
+    const aviso = avisoDeDeudaDelCliente("Juan Pérez", {
+      vencidoMinor: "1250000",
+      ventas: 2,
+      puedeACuenta: false,
+    });
+    expect(aviso?.tipo).toBe("error");
+    expect(aviso?.texto).toContain("2 compras");
+    expect(aviso?.texto).toContain("hay que cobrar el total");
+  });
+
+  it("con permiso sólo informa", () => {
+    const aviso = avisoDeDeudaDelCliente("Juan Pérez", {
+      vencidoMinor: "500000",
+      ventas: 1,
+      puedeACuenta: true,
+    });
+    expect(aviso?.tipo).toBe("info");
+    expect(aviso?.texto).toContain("1 compra");
   });
 });

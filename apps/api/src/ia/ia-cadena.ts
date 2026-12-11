@@ -25,6 +25,11 @@ export const MINIMO_PARA_PEDIR_MS = 2_000;
  * saltea este tiempo: con TryFlama caído se le pedía dos veces por mensaje.
  */
 const CAIDO_MS = 60_000;
+/**
+ * Una clave rechazada (401/403) no se arregla sola: el modelo se saltea más
+ * tiempo, así cada mensaje no pierde segundos en él (SISTEMA-137).
+ */
+const CLAVE_RECHAZADA_MS = 15 * 60_000;
 
 /** Un servicio de IA (Groq, Gemini, Cerebras, OpenRouter, Ollama...). */
 export type ServicioIa = {
@@ -55,8 +60,8 @@ export type ConfiguracionIa = ServicioIa & {
 
 /**
  * Hasta cuántos servicios de respaldo se leen (CHAT_IA_2_* ... CHAT_IA_10_*).
- * Eran 5 hasta DRO-44: no alcanzaban para tryflama, Z.ai, Cloudflare, dos
- * cuentas de Groq, Gemini y OpenRouter. Más servicios no alargan la espera:
+ * Eran 5 hasta DRO-44: no alcanzaban para Z.ai, Cloudflare, dos cuentas de
+ * Groq, Gemini y OpenRouter. Más servicios no alargan la espera:
  * el plazo del mensaje ({@link PLAZO_DE_LA_IA_MS}) es el mismo.
  */
 const SERVICIOS_DE_RESPALDO = 9;
@@ -128,6 +133,15 @@ export type MensajeIa = {
   content: string;
 };
 
+/** Mensaje con una imagen, para los modelos que ven (fotos de facturas, SISTEMA-137). */
+export type MensajeConImagen = {
+  role: "user";
+  content: (
+    | { type: "text"; text: string }
+    | { type: "image_url"; image_url: { url: string } }
+  )[];
+};
+
 /** Lo que se espera, como mucho, cuando el servicio dice "probá más tarde". */
 const ESPERA_MAXIMA_MS = 30_000;
 
@@ -189,7 +203,14 @@ const caidos = new Map<string, number>();
  * El servicio no contestó (caído, 5xx, sin red o tardó demasiado): no se
  * reintenta con el mismo modelo y queda salteado {@link CAIDO_MS}.
  */
-export class ServicioCaido extends Error {}
+export class ServicioCaido extends Error {
+  constructor(
+    /** Cuánto se saltea el modelo. */
+    readonly salteadoMs = CAIDO_MS,
+  ) {
+    super("El servicio de IA no contestó.");
+  }
+}
 
 /** Para las pruebas: olvida qué modelos estaban topeados o caídos. */
 export function olvidarTopes() {
@@ -237,10 +258,20 @@ export function cadenaDeModelos(
 }
 
 /**
+ * Si el modelo no contestó en este tiempo, se le pide también al próximo de
+ * la cadena y vale la primera respuesta (SISTEMA-137: Z.ai gratis contesta en
+ * menos de 1 s, pero a veces se cuelga y esperar sus 12 s hacía tardar la
+ * respuesta 10 a 17 s).
+ */
+export const RELEVO_MS = 2_500;
+
+/**
  * Le pide a cada modelo de la cadena, en orden, hasta que uno conteste:
  * - Topeado (cada modelo tiene su propio cupo): queda anotado hasta que se
  *   libere y sigue el próximo, sin volver a pedirle mientras tanto.
  * - Falla (red, error, JSON roto): sigue el próximo.
+ * - Tarda más de {@link RELEVO_MS}: se le pide también al próximo, sin
+ *   cortar al primero, y vale la primera respuesta que llegue.
  * Tira {@link IaLimitada} con la espera más corta sólo si todos están
  * topeados; null si todos fallaron.
  */
@@ -253,52 +284,99 @@ export async function enCadena<T>(
     /** Lo que se le puede esperar a este modelo. */
     tiempoMs: number,
   ) => Promise<T | null>,
+  relevoMs = RELEVO_MS,
 ): Promise<T | null> {
-  let espera: number | null = null;
-  let fallo = false;
-  for (const { servicio, modelo } of cadenaDeModelos(configuracion, paso)) {
-    const clave = claveDelModelo(servicio, modelo);
-    if ((caidos.get(clave) ?? 0) > Date.now()) {
-      fallo = true;
-      continue;
-    }
-    caidos.delete(clave);
-    const libreEn = (topeados.get(clave) ?? 0) - Date.now();
-    if (libreEn > 0) {
-      espera = Math.min(espera ?? libreEn, libreEn);
-      continue;
-    }
-    topeados.delete(clave);
-    // Se terminó el plazo del mensaje: va la respuesta del sistema.
-    const queda =
-      configuracion.hasta === undefined
-        ? TIEMPO_MAXIMO_MS
-        : configuracion.hasta - Date.now();
-    if (queda < MINIMO_PARA_PEDIR_MS) return null;
-    try {
-      const resultado = await pedir(
-        servicio,
-        modelo,
-        Math.min(queda, TIEMPO_MAXIMO_MS),
-      );
-      if (resultado !== null) return resultado;
-      fallo = true;
-    } catch (error) {
-      if (error instanceof ServicioCaido) {
-        caidos.set(clave, Date.now() + CAIDO_MS);
-        fallo = true;
-        continue;
+  const modelos = cadenaDeModelos(configuracion, paso);
+  return new Promise<T | null>((resolver, rechazar) => {
+    let espera: number | null = null;
+    let fallo = false;
+    let sinPlazo = false;
+    let proximo = 0;
+    let enCurso = 0;
+    let terminado = false;
+    let relevo: ReturnType<typeof setTimeout> | undefined;
+    const terminar = (cerrar: () => void) => {
+      if (terminado) return;
+      terminado = true;
+      clearTimeout(relevo);
+      cerrar();
+    };
+    // Sin nada pendiente ni por pedir: todos topeados conviene esperar; si
+    // alguno falló de otra forma o se terminó el plazo, va el texto del sistema.
+    const siNoQuedaNada = () => {
+      if (enCurso > 0 || proximo < modelos.length) return;
+      if (!sinPlazo && !fallo && espera !== null) {
+        const ms = Math.min(espera, ESPERA_MAXIMA_MS);
+        terminar(() => rechazar(new IaLimitada(ms)));
+      } else terminar(() => resolver(null));
+    };
+    const pedirAlProximo = () => {
+      clearTimeout(relevo);
+      if (terminado) return;
+      while (proximo < modelos.length) {
+        const { servicio, modelo } = modelos[proximo++]!;
+        const clave = claveDelModelo(servicio, modelo);
+        if ((caidos.get(clave) ?? 0) > Date.now()) {
+          fallo = true;
+          continue;
+        }
+        caidos.delete(clave);
+        const libreEn = (topeados.get(clave) ?? 0) - Date.now();
+        if (libreEn > 0) {
+          espera = Math.min(espera ?? libreEn, libreEn);
+          continue;
+        }
+        topeados.delete(clave);
+        // Se terminó el plazo del mensaje: no se le pide a nadie más.
+        const queda =
+          configuracion.hasta === undefined
+            ? TIEMPO_MAXIMO_MS
+            : configuracion.hasta - Date.now();
+        if (queda < MINIMO_PARA_PEDIR_MS) {
+          sinPlazo = true;
+          proximo = modelos.length;
+          break;
+        }
+        enCurso++;
+        void Promise.resolve()
+          .then(() =>
+            pedir(servicio, modelo, Math.min(queda, TIEMPO_MAXIMO_MS)),
+          )
+          .then(
+            (resultado) => {
+              enCurso--;
+              if (resultado !== null) {
+                terminar(() => resolver(resultado));
+                return;
+              }
+              fallo = true;
+              pedirAlProximo();
+              if (!terminado) siNoQuedaNada();
+            },
+            (error: unknown) => {
+              enCurso--;
+              if (error instanceof ServicioCaido) {
+                caidos.set(clave, Date.now() + error.salteadoMs);
+                fallo = true;
+              } else if (error instanceof IaLimitada) {
+                topeados.set(clave, Date.now() + error.libreEnMs);
+                espera = Math.min(espera ?? error.esperaMs, error.esperaMs);
+              } else {
+                terminar(() => rechazar(error));
+                return;
+              }
+              pedirAlProximo();
+              if (!terminado) siNoQuedaNada();
+            },
+          );
+        // Si tarda, se le pide también al próximo.
+        relevo = setTimeout(pedirAlProximo, relevoMs);
+        return;
       }
-      if (!(error instanceof IaLimitada)) throw error;
-      topeados.set(clave, Date.now() + error.libreEnMs);
-      espera = Math.min(espera ?? error.esperaMs, error.esperaMs);
-    }
-  }
-  // Todos topeados: conviene esperar. Si alguno falló de otra forma, va el
-  // texto del sistema.
-  if (!fallo && espera !== null)
-    throw new IaLimitada(Math.min(espera, ESPERA_MAXIMA_MS));
-  return null;
+      siNoQuedaNada();
+    };
+    pedirAlProximo();
+  });
 }
 
 /**
@@ -310,7 +388,7 @@ export async function enCadena<T>(
 export async function pedirJson(
   configuracion: ServicioIa,
   modelo: string,
-  mensajes: MensajeIa[],
+  mensajes: readonly (MensajeIa | MensajeConImagen)[],
   maxTokens: number,
   temperatura: number,
   llamar: typeof fetch,
@@ -369,6 +447,9 @@ export async function pedirJson(
     );
     // Caído (5xx): reintentar con el mismo modelo no sirve.
     if (respuesta.status >= 500) throw new ServicioCaido();
+    // Clave rechazada: tampoco, y por más tiempo.
+    if (respuesta.status === 401 || respuesta.status === 403)
+      throw new ServicioCaido(CLAVE_RECHAZADA_MS);
     return null;
   }
   try {
@@ -425,6 +506,23 @@ export function numeroSinRespaldo(
   const respaldado = (numero: string) => {
     if (/^\d+$/.test(numero) && Number(numero) <= 10) return true;
     if (estaEnLaBase(numero)) return true;
+    // La misma fecha escrita de otra forma (SISTEMA-137): "01/01" o "1/1/2027"
+    // salen de "1/1". El año sólo si está en los datos o es éste o el que viene.
+    const fecha = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(numero);
+    if (fecha) {
+      const diaYMes = `${Number(fecha[1])}/${Number(fecha[2])}`;
+      const anio = fecha[3];
+      const esteAnio = new Date().getFullYear();
+      const anioPosible =
+        !anio ||
+        base.includes(anio) ||
+        [esteAnio, esteAnio + 1].some((a) => String(a).endsWith(anio));
+      if (
+        anioPosible &&
+        (estaEnLaBase(diaYMes) || estaEnLaBase(`${diaYMes}/${anio}`))
+      )
+        return true;
+    }
     // La misma dosis escrita de otra forma: "0,50 mg" sale de "0.5 mg".
     // Sólo con 1 o 2 decimales, para no confundir "1.500" con "1,5".
     const decimal = /^(\d+)[.,](\d{1,2})$/.exec(numero);

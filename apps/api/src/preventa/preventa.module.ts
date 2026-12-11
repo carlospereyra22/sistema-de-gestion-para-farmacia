@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 
+import { AccountsModule } from "../accounts/accounts.module";
 import { AuthModule } from "../auth/auth.module";
 import { SalesModule } from "../sales/sales.module";
 import { PreventaComisionesService } from "./preventa-comisiones.service";
@@ -12,7 +13,7 @@ import { PreventaService } from "./preventa.service";
  * comisiones y cartera de clientes. Ver docs/PREVENTA.md.
  */
 @Module({
-  imports: [AuthModule, SalesModule],
+  imports: [AuthModule, SalesModule, AccountsModule],
   controllers: [PreventaController],
   providers: [
     PreventaService,

@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 
+import { AccountsService } from "../src/accounts/accounts.service";
 import { AppModule } from "../src/app.module";
 import { AuditService } from "../src/audit/audit.service";
 import type { EnvironmentService } from "../src/config/environment.service";
@@ -405,6 +406,95 @@ describe("preventa", () => {
         collectedMinor: "0",
       }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it("con deuda vencida avisa en Nuevo pedido y al entregar hay que cobrar el total (SISTEMA-137)", async () => {
+    const f = await farmacia();
+    await f.configurar("SALE");
+    const cuentas = new AccountsService(db, new AuditService(db));
+    const conFreno = new PreventaPedidosService(
+      db,
+      new SalesService(
+        db,
+        new AuditService(db),
+        undefined,
+        undefined,
+        undefined,
+        cuentas,
+      ),
+      cuentas,
+    );
+    // Una venta a cuenta que venció hace un mes y no se pagó.
+    const vencio = new Date(Date.now() - 30 * 86_400_000);
+    const vieja = await db.sale.create({
+      data: {
+        organizationId: f.org.id,
+        branchId: f.branch.id,
+        customerId: f.cliente.id,
+        status: "COMPLETED",
+        totalMinor: 150_000n,
+        completedAt: vencio,
+        accountDueDate: new Date(
+          `${vencio.toISOString().slice(0, 10)}T00:00:00.000Z`,
+        ),
+        items: {
+          create: {
+            description: "Venta vieja",
+            quantity: 1,
+            unitPriceMinor: 150_000n,
+            discountMinor: 0n,
+          },
+        },
+        payments: { create: { method: "ACCOUNT", amountMinor: 150_000n } },
+      },
+    });
+    await db.customerAccountMovement.create({
+      data: {
+        organizationId: f.org.id,
+        branchId: f.branch.id,
+        customerId: f.cliente.id,
+        saleId: vieja.id,
+        type: "DEBIT",
+        amountMinor: 150_000n,
+        createdAt: vencio,
+      },
+    });
+    await expect(
+      conFreno.deudaVencida(f.vendedor.id, f.org.id, f.cliente.id),
+    ).resolves.toMatchObject({
+      vencidoMinor: "150000",
+      ventas: 1,
+      permitido: false,
+      puedeACuenta: false,
+    });
+    // El pedido se toma igual: la deuda nace al entregar.
+    const p = await conFreno.crear(f.vendedor.id, f.org.id, {
+      requestId: randomUUID(),
+      customerId: f.cliente.id,
+      items: [{ productId: f.gaseosa.id, quantity: 1 }],
+    });
+    // Entregarlo dejando deuda se frena; cobrando el total, no.
+    await expect(
+      conFreno.entregar(f.repartidor.id, f.org.id, p.id, {
+        expectedStatus: "PENDING",
+        requestId: randomUUID(),
+        collectedMinor: "0",
+      }),
+    ).rejects.toThrow(/deuda vencida/);
+    // Con «Permitir seguir comprando con deuda vencida», se entrega a cuenta.
+    await db.customer.update({
+      where: { id: f.cliente.id },
+      data: { allowCreditWithOverdueDebt: true },
+    });
+    await expect(
+      conFreno.deudaVencida(f.vendedor.id, f.org.id, f.cliente.id),
+    ).resolves.toMatchObject({ puedeACuenta: true, aviso: null });
+    const entregado = await conFreno.entregar(f.repartidor.id, f.org.id, p.id, {
+      expectedStatus: "PENDING",
+      requestId: randomUUID(),
+      collectedMinor: "0",
+    });
+    expect(entregado.status).toBe("DELIVERED");
   });
 
   it("entregar descontando stock y cobrar después sin pasarse del total", async () => {

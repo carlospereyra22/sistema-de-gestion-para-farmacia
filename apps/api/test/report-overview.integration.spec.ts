@@ -7,6 +7,7 @@ import { PrismaService } from "../src/prisma/prisma.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { ReportAccessService } from "../src/reports/report-access.service";
 import { ReportOverviewService } from "../src/reports/report-overview.service";
+import { ReportDetalleData } from "../src/reports/report-detalle-data";
 import { ReportSalesData } from "../src/reports/report-sales-data";
 import { ReportSalesService } from "../src/reports/report-sales.service";
 import { ReportProfitabilityService } from "../src/reports/report-profitability.service";
@@ -68,6 +69,7 @@ describe("report overview isolated schema", () => {
       db,
       new ReportAccessService(db),
       new ReportSalesData(db),
+      new ReportDetalleData(db),
     );
     fixture = await seed();
   }, 100000);
@@ -553,12 +555,13 @@ describe("report overview isolated schema", () => {
   const services = () => {
     const access = new ReportAccessService(db);
     const data = new ReportSalesData(db);
+    const detalle = new ReportDetalleData(db);
     return {
-      profitability: new ReportProfitabilityService(db, access, data),
-      products: new ReportProductsService(db, access, data),
-      inventory: new ReportInventoryService(db, access),
-      purchases: new ReportPurchasesService(db, access),
-      customers: new ReportCustomersService(db, access),
+      profitability: new ReportProfitabilityService(db, access, data, detalle),
+      products: new ReportProductsService(db, access, data, detalle),
+      inventory: new ReportInventoryService(db, access, detalle),
+      purchases: new ReportPurchasesService(db, access, detalle),
+      customers: new ReportCustomersService(db, access, detalle),
     };
   };
 
@@ -660,5 +663,57 @@ describe("report overview isolated schema", () => {
     await expect(
       tabs.customers.customers(fixture.owner, fixture.org.id, october, now),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("detalle de droguería: laboratorios, comprobantes y sobrestock concilian (SISTEMA-137)", async () => {
+    const full = await user(
+      fixture.org.id,
+      ["REPORT_READ", "REPORT_PROFIT_READ", "PURCHASE_READ", "ACCOUNT_READ"],
+      [fixture.centro.id, fixture.norte.id],
+    );
+    const tabs = services();
+    const sum = (values: readonly string[]) =>
+      values.reduce((total, value) => total + BigInt(value), 0n).toString();
+    const [sales, profitability, products, inventory, purchases, customers] =
+      await Promise.all([
+        salesReport.sales(full, fixture.org.id, october, now),
+        tabs.profitability.profitability(full, fixture.org.id, october, now),
+        tabs.products.products(full, fixture.org.id, october, now),
+        tabs.inventory.inventory(full, fixture.org.id, october, now),
+        tabs.purchases.purchases(full, fixture.org.id, october, now),
+        tabs.customers.customers(full, fixture.org.id, october, now),
+      ]);
+    // Los comprobantes suman todos los tickets; sin preventa no hay pedidos.
+    expect(
+      sales.charts.documents?.reduce((total, row) => total + row.tickets, 0),
+    ).toBe(3);
+    expect(sales.tables.orders).toBeUndefined();
+    // La ganancia por laboratorio es la misma que la total.
+    expect(
+      sum(
+        profitability.charts.laboratories?.map((row) => row.profitMinor) ?? [],
+      ),
+    ).toBe("1800");
+    expect(products.tables.ranking?.[0]).toMatchObject({ units: 3, abc: "A" });
+    expect(
+      sum(products.charts.laboratories?.map((row) => row.value) ?? []),
+    ).toBe(products.tables.ranking?.[0]?.netSalesMinor);
+    // El stock por laboratorio es el stock vendible.
+    expect(
+      inventory.charts.laboratories?.reduce(
+        (total, row) => total + row.units,
+        0,
+      ),
+    ).toBe(inventory.tables.units.sellable);
+    expect(inventory.tables.overstock?.days).toBe(90);
+    expect(inventory.charts.branches).toHaveLength(2);
+    expect(purchases.tables.paymentTerms?.rows).toEqual(expect.any(Array));
+    expect(purchases.tables.supplierPrices?.extraMinor).toEqual(
+      expect.any(String),
+    );
+    expect(customers.tables.collectionBehaviour?.rows).toEqual(
+      expect.any(Array),
+    );
+    expect(customers.tables.customerChanges).toEqual(expect.any(Array));
   });
 });

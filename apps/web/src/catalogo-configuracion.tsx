@@ -210,6 +210,7 @@ export function CatalogoConfiguracion({
                 chatBotEnabled: datos.chatBotEnabled,
                 chatBotMode: datos.chatBotMode,
                 chatBotStaffSilenceMinutes: datos.chatBotStaffSilenceMinutes,
+                chatRetentionDays: datos.chatRetentionDays,
               }
             : {}),
           ...(datos.stockLevelsEnabled

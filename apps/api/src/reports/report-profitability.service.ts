@@ -30,6 +30,8 @@ import {
   requireAccess,
   trendUnitOf,
 } from "./report-tab-helpers";
+import { LAB_KEY, ReportDetalleData } from "./report-detalle-data";
+import { TIPOS_DE_VENTA } from "./report-farmacia";
 
 /** Margen objetivo: por debajo, el producto aparece en las alertas. */
 export const MARGIN_TARGET_PCT = 20;
@@ -47,6 +49,7 @@ export class ReportProfitabilityService {
     private readonly prisma: PrismaService,
     private readonly access: ReportAccessService,
     private readonly salesData: ReportSalesData,
+    private readonly detalle: ReportDetalleData,
   ) {}
 
   async profitability(
@@ -78,6 +81,13 @@ export class ReportProfitabilityService {
       branchesBefore,
       names,
       productsBefore,
+      labs,
+      labNames,
+      customers,
+      customerTickets,
+      belowCost,
+      receta,
+      discountImpact,
     ] = await Promise.all([
       this.salesData.branchTotals(sales(period), returns(period)),
       previous
@@ -136,6 +146,23 @@ export class ReportProfitabilityService {
             returns(previous),
           )
         : null,
+      profitBy(this.prisma, LAB_KEY, sales(period), returns(period)),
+      this.detalle.laboratorios(organizationId),
+      profitBy(
+        this.prisma,
+        Prisma.sql`coalesce(s."customerId"::text, 'none')`,
+        sales(period),
+        returns(period),
+      ),
+      this.detalle.ticketsPorCliente(sales(period)),
+      this.detalle.debajoDelCosto(sales(period)),
+      profitBy(
+        this.prisma,
+        Prisma.sql`CASE WHEN p."prescriptionRequired" THEN 'RX' ELSE 'OTC' END`,
+        sales(period),
+        returns(period),
+      ),
+      this.detalle.farmacia.impactoDeDescuentos(sales(period)),
     ]);
     const [categoryNames, branches] = names;
     const productNames = new Map(
@@ -275,6 +302,19 @@ export class ReportProfitabilityService {
             changeMinor: change.toString(),
           }));
         })(),
+        laboratories: [...labs]
+          .map(([id, totals]) =>
+            profitRow(
+              id === "none" ? null : id,
+              this.detalle.labName(labNames, id),
+              totals,
+            ),
+          )
+          .filter((row) => row.netSalesMinor !== "0")
+          .sort(byProfit),
+        prescription: TIPOS_DE_VENTA.filter((tipo) => receta.has(tipo.id)).map(
+          (tipo) => profitRow(tipo.id, tipo.name, receta.get(tipo.id)!),
+        ),
       },
       tables: {
         branches: branches.map((branch) => {
@@ -309,6 +349,20 @@ export class ReportProfitabilityService {
           .slice(0, 15),
         marginTargetPct: MARGIN_TARGET_PCT,
         costCoveragePct: coverage,
+        customers: (() => {
+          const clientes = new Map(customerTickets.map((row) => [row.id, row]));
+          return [...customers]
+            .filter(([id]) => id !== "none" && clientes.has(id))
+            .map(([id, totals]) => ({
+              ...profitRow(id, clientes.get(id)!.name, totals),
+              tickets: clientes.get(id)!.tickets,
+            }))
+            .filter((row) => row.netSalesMinor !== "0")
+            .sort(byProfit)
+            .slice(0, 50);
+        })(),
+        belowCost,
+        ...(discountImpact ? { discountImpact } : {}),
       },
     };
   }

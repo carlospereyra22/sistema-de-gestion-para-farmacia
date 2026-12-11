@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   adaptarOpcionAlTema,
+  LETRA_DE_GRAFICOS,
   reportChartTheme,
   reportChartThemeOscuro,
   reportPalette,
@@ -39,4 +40,13 @@ it("el tema oscuro de los gráficos usa tooltip y textos oscuros/claros", () => 
   expect(reportChartTheme.tooltip.backgroundColor).toBe("#ffffff");
   expect(reportChartThemeOscuro.tooltip.backgroundColor).not.toBe("#ffffff");
   expect(reportChartThemeOscuro.color).toHaveLength(reportPalette.length);
+});
+
+it("los gráficos miden y dibujan con la misma letra: Inter escrita entera, no inherit (SISTEMA-137)", () => {
+  // Con "inherit" ECharts medía con otra letra: los nombres se cortaban y las
+  // leyendas se pisaban.
+  expect(reportChartTheme.textStyle.fontFamily).toBe(LETRA_DE_GRAFICOS);
+  expect(reportChartThemeOscuro.textStyle.fontFamily).toBe(LETRA_DE_GRAFICOS);
+  expect(LETRA_DE_GRAFICOS).toContain("Inter Variable");
+  expect(LETRA_DE_GRAFICOS).not.toContain("inherit");
 });

@@ -17,6 +17,10 @@ export const RUTA_ARCHIVOS_CHAT =
 export const RUTA_ARCHIVOS_ASISTENTE =
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/asistente-gestion\/archivos$/i;
 
+/** Foto de una factura de compra para leer con IA (SISTEMA-137): los bytes, hasta 10 MB. */
+export const RUTA_FOTO_FACTURA =
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/branches\/[0-9a-f-]{36}\/purchases\/leer-foto$/i;
+
 /**
  * El lector del cuerpo, pero si se pasa del tope contesta 413 con un mensaje
  * en castellano (si no, el error llega como "error interno").

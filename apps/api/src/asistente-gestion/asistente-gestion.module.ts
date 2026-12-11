@@ -7,6 +7,7 @@ import { InventoryModule } from "../inventory/inventory.module";
 import { OffersModule } from "../offers/offers.module";
 import { PreventaModule } from "../preventa/preventa.module";
 import { PurchasesModule } from "../purchases/purchases.module";
+import { ReportsModule } from "../reports/reports.module";
 import { SupplierPayablesModule } from "../supplier-payables/supplier-payables.module";
 import { AsistenteGestionController } from "./asistente-gestion.controller";
 import { AsistenteGestionService } from "./asistente-gestion.service";
@@ -24,6 +25,7 @@ import { AsistenteGestionService } from "./asistente-gestion.service";
     OffersModule,
     PreventaModule,
     PurchasesModule,
+    ReportsModule,
     SupplierPayablesModule,
   ],
   controllers: [AsistenteGestionController],

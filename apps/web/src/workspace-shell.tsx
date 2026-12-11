@@ -1634,6 +1634,7 @@ export function WorkspaceShell({
               token={accessToken}
               organizationId={organizationId}
               branchId={branchId}
+              sobreLaBarraDeCobro={view === "Ventas" && salesScreen === "pos"}
               onIr={setPage}
               onOfertaNueva={(oferta) => {
                 setOfertaDelAsistente(oferta);

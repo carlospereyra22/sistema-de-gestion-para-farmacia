@@ -421,6 +421,27 @@ describe("cuenta corriente sin conexión", () => {
     expect(bandeja[0]!.vendedorId).toBe("u1");
   });
 
+  it("permitir comprar con deuda vencida sin conexión se ve enseguida", async () => {
+    await guardarOperacionCuenta("o1", "b1", {
+      tipo: "CONFIGURAR",
+      customerId: "c1",
+      cuerpo: {
+        enabled: true,
+        creditLimitMinor: null,
+        allowCreditWithOverdueDebt: true,
+      },
+    });
+    const bandeja = await ventasDeLaPc();
+    const cuentas = cuentasConPendientes(
+      [{ ...cuenta(), allowCreditWithOverdueDebt: false }],
+      bandeja,
+      "o1",
+    );
+    expect(cuentas.find((c) => c.id === "c1")).toMatchObject({
+      allowCreditWithOverdueDebt: true,
+    });
+  });
+
   it("editar un cliente sin conexión cambia su lista de precios enseguida", async () => {
     await guardarEdicionCliente("o1", "b1", "c1", {
       priceListId: "lista-os",

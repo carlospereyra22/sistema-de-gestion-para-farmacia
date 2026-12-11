@@ -68,6 +68,8 @@ export type ConfiguracionCatalogo = {
   chatBotMode: ModoAsistente;
   /** Con "siempre": minutos que se calla si escribe el equipo; 0 = no se calla. */
   chatBotStaffSilenceMinutes: number;
+  /** Días que se guardan los mensajes del chat; null = nunca (SISTEMA-137). */
+  chatRetentionDays: number | null;
   /** El servidor tiene IA para entender mejor (sólo se informa). */
   chatBotAi: boolean;
   /**
@@ -126,6 +128,7 @@ export type ConfiguracionParaGuardar = Omit<
   | "chatBotEnabled"
   | "chatBotMode"
   | "chatBotStaffSilenceMinutes"
+  | "chatRetentionDays"
   | "chatBotAi"
   | "chatBotHabilitado"
   | "whatsappPhone"
@@ -148,6 +151,7 @@ export type ConfiguracionParaGuardar = Omit<
   chatBotEnabled?: boolean;
   chatBotMode?: ModoAsistente;
   chatBotStaffSilenceMinutes?: number;
+  chatRetentionDays?: number | null;
   whatsappPhone?: string | null;
   stockLowMax?: number;
   stockMediumMax?: number;

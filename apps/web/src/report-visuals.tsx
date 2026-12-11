@@ -243,7 +243,12 @@ export function ReportStackedBar({
         {parts.map((part) => (
           <li key={part.id} className="flex min-w-0 items-start gap-2 text-xs">
             <span
-              className={`mt-1 size-2.5 shrink-0 rounded-sm ${part.color}`}
+              className={`mt-1 size-2.5 shrink-0 rounded-sm ${part.color.startsWith("#") ? "" : part.color}`}
+              style={
+                part.color.startsWith("#")
+                  ? { backgroundColor: part.color }
+                  : undefined
+              }
             />
             <span className="min-w-0 flex-1">
               <span className="flex justify-between gap-2">

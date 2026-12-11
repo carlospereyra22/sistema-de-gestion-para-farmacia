@@ -52,6 +52,8 @@ class ConfigureDto {
   @Max(3650)
   accountTermDays?: number | null;
   @IsBoolean() enabled!: boolean;
+  /** SISTEMA-137: seguir comprando a cuenta con deuda vencida. */
+  @IsOptional() @IsBoolean() allowCreditWithOverdueDebt?: boolean;
   @ValidateIf((_object, value: unknown) => value !== null)
   @Type(() => Number)
   @IsInt()
@@ -422,6 +424,7 @@ export class AccountsController {
       body.enabled,
       body.creditLimitMinor,
       body.accountTermDays,
+      body.allowCreditWithOverdueDebt,
     );
   }
   @Post(":customerId/receipts") pay(

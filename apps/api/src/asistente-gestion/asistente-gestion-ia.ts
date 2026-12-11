@@ -15,7 +15,18 @@ import {
   type ConfiguracionIa,
   type MensajeIa,
 } from "../ia/ia-cadena";
-import { aCentavos, type Periodo } from "./asistente-gestion-reglas";
+import {
+  aCentavos,
+  diaArgentino,
+  type Periodo,
+} from "./asistente-gestion-reglas";
+import {
+  PERIODOS_DE_REPORTE,
+  TEMAS_DE_REPORTE,
+  TEMAS_POR_PREGUNTA,
+  type PeriodoDeReporte,
+  type TemaDeReporte,
+} from "./consultas-reportes";
 import { renglonesSinIa } from "./renglones-sin-ia";
 import {
   HERRAMIENTAS,
@@ -44,6 +55,14 @@ const CANTIDAD_MAXIMA = 10_000;
 
 export type RenglonPedido = { busqueda: string; cantidad: number };
 
+/** Renglón de una compra o un movimiento de stock escrito en el chat (SISTEMA-137). */
+export type RenglonConDatos = RenglonPedido & {
+  lote?: string;
+  vence?: string;
+  /** Costo por unidad en pesos, como lo escribió. */
+  costo?: string;
+};
+
 /** Lo que dio el usuario para un cliente o un proveedor nuevo. */
 export type DatosDeAlta = {
   nombre?: string;
@@ -69,7 +88,13 @@ export type CampoDeAlta = Exclude<keyof DatosDeAlta, "listo" | "preguntado">;
 
 export type Interpretacion =
   | { intencion: "saldo_cliente"; cliente: string }
-  | { intencion: "pedidos"; cliente?: string; numero?: number }
+  | {
+      intencion: "pedidos";
+      cliente?: string;
+      numero?: number;
+      /** Sólo esos estados (SISTEMA-137): lo lee el sistema del mensaje. */
+      estados?: string[];
+    }
   | { intencion: "compras"; proveedor?: string }
   | { intencion: "producto"; producto: string }
   | { intencion: "ofertas"; busqueda?: string }
@@ -79,7 +104,36 @@ export type Interpretacion =
       /** Sólo las facturas vencidas (DRO-47): lo lee el sistema del mensaje. */
       soloVencidas?: boolean;
     }
-  | { intencion: "ventas"; periodo: Periodo }
+  | {
+      intencion: "ventas";
+      periodo: PeriodoDeReporte;
+      /** Fechas dichas (AAAA-MM-DD): mandan sobre el período. */
+      desde?: string;
+      hasta?: string;
+      /** «Los últimos 60 días»: cuántos días, hasta hoy. */
+      dias?: number;
+    }
+  | {
+      /** Preguntas del negocio que contestan los Reportes (SISTEMA-137). */
+      intencion: "reporte";
+      /** Las pestañas que hacen falta; vacío = las elige el sistema. */
+      temas: TemaDeReporte[];
+      periodo: PeriodoDeReporte;
+      desde?: string;
+      hasta?: string;
+      dias?: number;
+    }
+  | {
+      /** Compra a un proveedor escrita en el chat: abre Nueva compra (SISTEMA-137). */
+      intencion: "crear_compra";
+      proveedor?: string;
+      renglones: RenglonConDatos[];
+    }
+  | {
+      /** Sumar o sacar stock escrito en el chat: va a Inventario (SISTEMA-137). */
+      intencion: "mover_stock";
+      renglones: RenglonConDatos[];
+    }
   | {
       intencion: "ultimas_ventas";
       /** Código interno («8B855C3B») o número de factura («00001-00000057»). */
@@ -151,12 +205,15 @@ const INTENCIONES = [
   "ofertas",
   "deuda_proveedor",
   "ventas",
+  "reporte",
   "ultimas_ventas",
   "puntos_cliente",
   "vencimientos",
   "caja",
   "crear_venta",
   "crear_pedido",
+  "crear_compra",
+  "mover_stock",
   "cobrar_cliente",
   "pagar_proveedor",
   "cambiar_precio",
@@ -184,6 +241,9 @@ const suelto = <T extends z.ZodTypeAny>(esquema: T) =>
 const Renglon = z.object({
   busqueda: texto,
   cantidad: numeroOTexto.catch(null),
+  lote: suelto(z.union([z.string().max(100), z.number()])),
+  vence: suelto(z.string().max(20)),
+  costo: suelto(numeroOTexto),
 });
 const Salida = z.object({
   intencion: z.enum(INTENCIONES),
@@ -198,6 +258,9 @@ const Salida = z.object({
   medio: suelto(z.string().max(20)),
   accion: suelto(z.string().max(20)),
   periodo: suelto(z.string().max(20)),
+  temas: suelto(z.array(z.string().max(30)).max(10)),
+  desde: suelto(z.string().max(10)),
+  hasta: suelto(z.string().max(10)),
   numero: suelto(numeroOTexto),
   tema: suelto(texto),
   respuestaId: suelto(z.string().max(60)),
@@ -263,6 +326,8 @@ const ACCIONES: readonly AccionOfertaAsistente[] = [
   "reanudar",
   "finalizar",
 ];
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+/** Períodos de «ultimas_ventas» (como el Historial). */
 const PERIODOS: readonly Periodo[] = [
   "hoy",
   "ayer",
@@ -307,6 +372,8 @@ export function instruccionesParaEntender(
     disponibles: HERRAMIENTAS,
     noDisponibles: [],
   },
+  /** Hoy en Argentina (AAAA-MM-DD), para «en noviembre» o «el lunes». */
+  hoy = diaArgentino(new Date()),
 ) {
   const lista = aprendidas
     .slice(0, APRENDIDAS_EN_EL_PEDIDO)
@@ -317,12 +384,13 @@ export function instruccionesParaEntender(
   // quedan marcadas y el sistema contesta por qué (no se inventa otra).
   const descripciones = HERRAMIENTAS.map(
     (h) =>
-      `- ${h.descripcion}${noSe.has(h.nombre) ? " [NO DISPONIBLE en esta farmacia o para este usuario: si lo pide, clasificalo igual con este valor y el sistema le explica por qué]" : ""}`,
+      `- ${h.nombre === "reporte" ? descripcionDelReporte(hoy) : h.descripcion}${noSe.has(h.nombre) ? " [NO DISPONIBLE en esta farmacia o para este usuario: si lo pide, clasificalo igual con este valor y el sistema le explica por qué]" : ""}`,
   );
   return [
     "Sos el clasificador del asistente interno de una farmacia argentina (vende medicamentos y productos de farmacia al público, en el mostrador, por su catálogo online y, si lo tiene, por preventa). Del otro lado escribe alguien del equipo de la farmacia desde el sistema de gestión.",
     "Decidís qué pide el ÚLTIMO mensaje. No contestás ni ejecutás nada: sólo clasificás y copiás los datos tal como los escribió.",
-    "Respondé SOLO un objeto JSON con: intencion y los campos que correspondan (los demás en null): cliente, proveedor, producto, oferta, busqueda, lista, nombre, importe, medio, accion, periodo, numero, descuento, productos, renglones.",
+    "Respondé SOLO un objeto JSON con: intencion y los campos que correspondan (los demás en null): cliente, proveedor, producto, oferta, busqueda, lista, nombre, importe, medio, accion, periodo, desde, hasta, temas, numero, descuento, productos, renglones.",
+    `Hoy es ${hoy} (Argentina).`,
     "Los nombres (clientes, proveedores, productos, ofertas) van como los escribió, sin palabras de más («el cliente Juan Pérez» → cliente «Juan Pérez»). Las palabras mal escritas se corrigen sólo si es obvio.",
     "Cada producto es un renglón aparte. Un nombre de marca nuevo (en mayúsculas o una palabra que no es presentación como «env.x», «comp.x», «mg», «ml», «g») empieza otro producto. La cantidad es el número suelto pegado al producto: antes («10 actrones») o después («AGIOLAX env.x 100 g 5»); los números con unidad («100 g», «50 mg», «x 30») son la presentación, no la cantidad. Ejemplo: «10 actrones AGIOLAX env.x 100 g 5 y AGLIPTIN 50 mg comp.x 30 10» → [{actron, 10}, {agiolax env.x 100 g, 5}, {agliptin 50 mg comp.x 30, 10}]. Si un producto aparece repetido, va una sola vez.",
     "Los productos van en singular y sin la cantidad: «10 actrones» → busqueda «actron», cantidad 10; «5 ibuprofenos de 400» → «ibuprofeno 400». Conservá SIEMPRE la dosis, el tamaño y la presentación que escribió («agua destilada gemepe de 10 ml» → «agua destilada gemepe 10 ml», «actron 600», «x 30»): con eso el sistema elige la presentación. Si no la dice, poné sólo la marca o la droga y el sistema muestra las presentaciones para elegir.",
@@ -381,6 +449,14 @@ export function preguntaComoSeHace(mensaje: string): boolean {
     .replace(/[¿?¡!.,]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  // «¿Cómo venimos?», «¿cómo van las ventas?» preguntan cómo está algo, no
+  // cómo se hace (SISTEMA-137, de DRO-48).
+  if (
+    /^(y )?como (venimos|vamos|vienen|van|viene|va|estamos|esta|estan|anda|andan|andamos|cerramos|cerro|termino|terminamos)\b/.test(
+      texto,
+    )
+  )
+    return false;
   return /^(y )?(como|donde|de que (forma|manera)|que (tengo|hay) que hacer para|cual es (la forma|el paso|los pasos)|me explicas como|explicame como|ensename a|ensename como|por que no (puedo|me deja|se puede))\b/.test(
     texto,
   );
@@ -398,6 +474,13 @@ export function hablaDeCompras(mensaje: string): boolean {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
   if (/\b(clientes?|cliente)\b/.test(texto)) return false;
+  // «¿Cuál es el que más compra?» es el cliente que más compra (SISTEMA-137).
+  if (
+    /\b(el|la|los|las) que mas compran?\b|\bmas (me )?compran?\b|\b(quien|quienes) (me )?compran?\b|\bme compran? mas\b/.test(
+      texto,
+    )
+  )
+    return false;
   return /\b(compras?|compre|compramos|compraste|comprado|comprados)\b/.test(
     texto,
   );
@@ -465,11 +548,34 @@ export function leerInterpretacion(crudo: unknown): Interpretacion | null {
       const proveedor = limpio(d.proveedor);
       return { intencion: d.intencion, ...(proveedor ? { proveedor } : {}) };
     }
-    case "ventas": {
-      const periodo = d.periodo?.trim().toLowerCase() as Periodo | undefined;
+    case "ventas":
+    case "reporte": {
+      const dicho = d.periodo?.trim().toLowerCase();
+      const periodo = PERIODOS_DE_REPORTE.find((p) => p === dicho);
+      const fechas = {
+        ...(d.desde && FECHA.test(d.desde.trim())
+          ? { desde: d.desde.trim() }
+          : {}),
+        ...(d.hasta && FECHA.test(d.hasta.trim())
+          ? { hasta: d.hasta.trim() }
+          : {}),
+      };
+      if (d.intencion === "ventas")
+        return { intencion: d.intencion, periodo: periodo ?? "hoy", ...fechas };
+      const temas = [
+        ...new Set(
+          (d.temas ?? [])
+            .map((t) => t.trim().toLowerCase())
+            .filter((t): t is TemaDeReporte =>
+              (TEMAS_DE_REPORTE as readonly string[]).includes(t),
+            ),
+        ),
+      ].slice(0, TEMAS_POR_PREGUNTA);
       return {
         intencion: d.intencion,
-        periodo: periodo && PERIODOS.includes(periodo) ? periodo : "hoy",
+        temas,
+        periodo: periodo ?? "ultimos_30",
+        ...fechas,
       };
     }
     case "ultimas_ventas": {
@@ -542,6 +648,42 @@ export function leerInterpretacion(crudo: unknown): Interpretacion | null {
       return cliente && renglones.length
         ? { intencion: d.intencion, cliente, renglones }
         : null;
+    }
+    case "crear_compra":
+    case "mover_stock": {
+      const renglones = (d.renglones ?? [])
+        .map((r) => {
+          const lote =
+            r.lote === null || r.lote === undefined ? "" : String(r.lote);
+          return {
+            busqueda: limpio(r.busqueda) ?? "",
+            cantidad: Math.trunc(Number(r.cantidad ?? 1)),
+            ...(lote.trim() ? { lote: lote.trim().slice(0, 100) } : {}),
+            ...(r.vence?.trim() ? { vence: r.vence.trim() } : {}),
+            ...(r.costo !== null &&
+            r.costo !== undefined &&
+            String(r.costo).trim()
+              ? { costo: String(r.costo).trim() }
+              : {}),
+          };
+        })
+        .filter(
+          (r) =>
+            r.busqueda &&
+            Number.isInteger(r.cantidad) &&
+            r.cantidad >= 1 &&
+            r.cantidad <= CANTIDAD_MAXIMA,
+        )
+        .slice(0, RENGLONES_MAXIMOS);
+      if (!renglones.length) return null;
+      if (d.intencion === "mover_stock")
+        return { intencion: d.intencion, renglones };
+      const proveedor = limpio(d.proveedor);
+      return {
+        intencion: d.intencion,
+        ...(proveedor ? { proveedor } : {}),
+        renglones,
+      };
     }
     case "cobrar_cliente": {
       const cliente = limpio(d.cliente);
@@ -878,14 +1020,20 @@ export type ParaRedactar = {
 function instruccionesParaRedactar(entrada: ParaRedactar) {
   return [
     `Sos el asistente interno del sistema de gestión de ${entrada.drogueria}, una farmacia argentina (vende medicamentos y productos de farmacia al público). Le escribís a ${entrada.usuario}, que trabaja en la farmacia.`,
-    "Cómo escribís: español rioplatense (vos), claro y al grano, como un compañero que conoce el sistema. Texto plano, sin markdown (nada de ** ni #). Cada ítem de una lista en su propio renglón, empezando con • (en el JSON, separá los renglones con \\n). Respuestas cortas.",
+    "Cómo escribís: español rioplatense (vos), claro y al grano, como un compañero que conoce el sistema. Texto plano, sin markdown (nada de ** ni #). Cada ítem de una lista en su propio renglón, empezando con • (en el JSON, separá los renglones con \\n). Respuestas cortas: como mucho 12 renglones.",
+    "Contestá siempre con una oración completa que repita de qué se habla y el período («Este mes compraron 8 clientes.», no «8»). Una lista va con una frase antes que diga qué es («Estos 5 lotes vencen en enero:»). No copies los renglones de DATOS tal cual: contalos con tus palabras.",
     "Reglas de precisión, sin excepción:",
-    "1. Importes, saldos, stock, fechas, números de pedido o de comprobante: usá SOLO lo que está en DATOS, copiando los números tal cual (formato $ 1.234,56). No calcules, no redondees, no sumes ni restes.",
+    "1. Importes, saldos, stock, fechas, números de pedido o de comprobante: usá SOLO lo que está en DATOS, copiando los números y las fechas tal cual (formato $ 1.234,56; fechas como 1/1, no 01/01). No calcules, no redondees, no sumes ni restes.",
     "2. Si DATOS no alcanza para contestar, decilo; no adivines.",
     "3. No registrás nada: las operaciones se confirman en la ventana que abre el sistema. No digas que hiciste algo que no está en DATOS.",
     "4. En la farmacia el PVP es el precio de venta al público: un medicamento con PVP vende a ese precio (lo actualiza el padrón a las 9 y a las 17); los productos sin PVP tienen un precio de venta manual. No los confundas con el costo.",
     "5. Si explicás cómo se hace algo en el sistema: contestá SÓLO lo que preguntó, con los pasos de DATOS en ese orden, y nombrá los botones, pestañas y campos EXACTAMENTE como están entre «» en DATOS, con las «» («Nuevo cliente», no «el botón de alta»). No agregues pasos, campos ni pantallas que no estén en DATOS.",
     "6. Contestá lo que pregunta: si pregunta por lo vencido, hablá de lo vencido; no repitas todo DATOS si no hace falta.",
+    "7. Si DATOS trae reportes: contestá primero lo puntual (el cliente que más debe, el producto que más ganancia deja…) con su número, y después, si suma, los 2 o 3 siguientes del ranking. Decí el período. Si DATOS no tiene lo que pregunta (por ejemplo, tu usuario no tiene permiso para esa parte), decilo y sugerí mirar la pantalla Reportes.",
+    "8. Una lista larga (vencimientos, productos, clientes): mostrá como mucho los 10 primeros y decí cuántos hay en total si DATOS lo dice.",
+    "9. Si en el período anterior no hubo movimiento, no compares ni digas que «es el mismo»: decí que antes no hubo ventas (o compras, o cobros).",
+    "10. No deduzcas ni expliques cálculos que no están en DATOS: si pregunta algo que DATOS no dice (por ejemplo, deudas de más de 30 días y DATOS sólo da el atraso más viejo de cada cliente), contestá con lo que sí dice.",
+    "11. Si el resultado es cero o no hay nada, decilo en una oración y, si sirve, qué sí hay («Hoy todavía no hay ventas; este mes van 230.» sólo si ese dato está).",
     'Respondé SOLO un objeto JSON: {"respuesta": "el texto"}.',
     "",
     `Lo que entendió el sistema que pide: ${entrada.intencion}.`,
@@ -902,7 +1050,9 @@ const Redactada = z.union([
 
 /**
  * La respuesta redactada, o null si la IA no está, falló, se pasó de largo o
- * escribió un número que no está en los datos (va la del sistema).
+ * escribió un número que no está en los datos (va la del sistema). Si
+ * escribió un número sin respaldo y queda tiempo, se le pide una vez más que
+ * la corrija (SISTEMA-137): un «01/01» o un redondeo no tiran toda la redacción.
  */
 export async function redactarConIa(
   configuracion: ConfiguracionIa,
@@ -919,6 +1069,48 @@ export async function redactarConIa(
     })),
     { role: "user", content: entrada.mensaje.slice(0, LARGO_DEL_MENSAJE) },
   ];
+  const fuentes = [
+    entrada.datos,
+    entrada.mensaje,
+    ...entrada.historial.map((t) => t.texto),
+  ];
+  for (let intento = 1; intento <= 2; intento++) {
+    const respuesta = await redactarUnaVez(
+      configuracion,
+      mensajes,
+      llamar,
+      alDescartar,
+    );
+    if (respuesta === null) return null;
+    const inventado = numeroSinRespaldo(respuesta, fuentes);
+    if (!inventado) return respuesta;
+    alDescartar(`escribió "${inventado}", que no está en los datos`);
+    const queda =
+      configuracion.hasta === undefined
+        ? Infinity
+        : configuracion.hasta - Date.now();
+    if (queda < 2 * MINIMO_PARA_PEDIR_MS) return null;
+    mensajes.push(
+      { role: "assistant", content: JSON.stringify({ respuesta }) },
+      {
+        role: "user",
+        content: `Escribiste «${inventado}», que no está en DATOS. Reescribí la respuesta copiando los números y las fechas tal cual están en DATOS (sin redondear ni calcular). Si un dato no está, no lo pongas. Respondé SOLO el JSON {"respuesta": "..."}.`,
+      },
+    );
+  }
+  return null;
+}
+
+/** Lo más largo que se muestra en el panel; más es un volcado de DATOS. */
+const LARGO_DE_LA_RESPUESTA = 3500;
+
+/** Un pedido de redacción a la cadena; el texto limpio o null. */
+async function redactarUnaVez(
+  configuracion: ConfiguracionIa,
+  mensajes: MensajeIa[],
+  llamar: typeof fetch,
+  alDescartar: (motivo: string) => void,
+): Promise<string | null> {
   const crudo = await enCadena(
     configuracion,
     "redactar",
@@ -951,18 +1143,17 @@ export async function redactarConIa(
     .replace(/\*\*|__|^#+\s*/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  if (!respuesta || respuesta.length > 2000) {
+  if (!respuesta || respuesta.length > LARGO_DE_LA_RESPUESTA) {
     alDescartar(`respuesta vacía o de ${respuesta.length} letras`);
     return null;
   }
-  const inventado = numeroSinRespaldo(respuesta, [
-    entrada.datos,
-    entrada.mensaje,
-    ...entrada.historial.map((t) => t.texto),
-  ]);
-  if (inventado) {
-    alDescartar(`escribió "${inventado}", que no está en los datos`);
-    return null;
-  }
   return respuesta;
+}
+
+/**
+ * La herramienta «reporte» (SISTEMA-137) se describe con la fecha de hoy, para
+ * que «en noviembre» llegue como fechas.
+ */
+function descripcionDelReporte(hoy: string) {
+  return `"reporte": cualquier pregunta de análisis del negocio que sale de los reportes: rentabilidad, ganancia y margen («¿qué producto tiene más rentabilidad?», «¿cuánto ganamos este mes?», «¿qué laboratorio o categoría deja más margen?»), lo más y lo menos vendido, productos que no se mueven, en alza o en caída, ventas por día, hora, día de la semana, medio de pago, categoría o sucursal, ticket promedio, devoluciones, descuentos, cuánto se vendió con factura y cuánto con comprobante interno, ventas y margen por laboratorio, lo vendido debajo del costo, valor del stock, faltantes, qué reponer, qué está por vencer o vencido, sobrestock y plata parada, stock por laboratorio o sucursal, cuánto compramos y a qué proveedor o droguería, a cuál conviene comprarle, aumentos de costo, mercadería sin recibir, calendario de pagos, cuánto tardamos en pagar a los proveedores, qué clientes compran más, cuáles dejaron de comprar o compraron menos, qué compra cada cliente, quién debe más fiado y atraso de la deuda, cobranzas, cuánto tardan en pagar los clientes de cuenta corriente, pedidos de preventa por preventista o estado, «¿cómo venimos este mes?». temas: lista de 1 a ${TEMAS_POR_PREGUNTA} entre ${TEMAS_DE_REPORTE.map((t) => `"${t}"`).join(", ")}: los que hacen falta para contestar ("resumen" es el panorama general; "inventario" es el stock de hoy y los vencimientos; "clientes" son los clientes identificados, sus cuentas corrientes y cobranzas). periodo: ${PERIODOS_DE_REPORTE.map((p) => `"${p}"`).join(", ")} ("ultimos_30" si no lo dice), o desde y hasta (AAAA-MM-DD) si nombra fechas o un mes («en noviembre» → desde ${hoy.slice(0, 4)}-11-01 hasta ${hoy.slice(0, 4)}-11-30). Las preguntas sobre UN cliente, UN producto, UNA venta o UN proveedor puntual van a saldo_cliente, producto, ultimas_ventas o deuda_proveedor; los rankings, totales y comparaciones van a reporte.`;
 }

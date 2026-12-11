@@ -361,10 +361,15 @@ export function purchaseExcelLines(
  */
 export function importNotice(
   agregados: number,
-  source: "excel" | "pdf",
+  source: "excel" | "pdf" | "foto",
   yaEnCompra = 0,
 ) {
-  const origen = source === "pdf" ? "la factura" : "el Excel";
+  const origen =
+    source === "pdf"
+      ? "la factura"
+      : source === "foto"
+        ? "la foto de la factura"
+        : "el Excel";
   const productos = (n: number) => `${n} ${n === 1 ? "producto" : "productos"}`;
   const texto = agregados
     ? `Se ${agregados === 1 ? "agregó" : "agregaron"} ${productos(agregados)} desde ${origen}.`
