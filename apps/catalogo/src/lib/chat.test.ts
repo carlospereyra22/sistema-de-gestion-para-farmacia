@@ -98,7 +98,8 @@ describe("chat del catálogo (DRO-39)", () => {
 
   it("sube el botón sobre la navegación y la tarjeta del carrito", () => {
     expect(alturaDelBoton(true, "NINGUNA")).toContain("bottom-[calc(4.75rem");
-    expect(alturaDelBoton(true, "SIMPLE")).toContain("md:bottom-[5.75rem]");
+    expect(alturaDelBoton(true, "SIMPLE")).toContain("md:bottom-[4.75rem]");
+    expect(alturaDelBoton(true, "SIMPLE")).toContain("2xl:bottom-[5.75rem]");
     expect(alturaDelBoton(true, "CON_MINIMO")).toContain("12rem");
     expect(alturaDelBoton(false, "NINGUNA")).toContain("bottom-[calc(1rem");
   });

@@ -17,6 +17,7 @@ import {
   FileText,
   Gift,
   HandCoins,
+  History,
   ReceiptText,
   TriangleAlert,
   Wallet,
@@ -37,11 +38,9 @@ import {
   type Periodo,
   type TipoComprobante,
 } from "./lib/filtro-movimientos";
-import {
-  getMiCuenta,
-  type DocumentosDeComprobante,
-  type MiCuenta,
-} from "./lib/api";
+import { getMiCuenta, type MiCuenta } from "./lib/api";
+import { BotonesDocumento, EnlaceDocumento, Vacio } from "./cuenta-piezas";
+import { TodosMisMovimientos } from "./pagina-actividad";
 import { CLASES_TONO, numeroDePedido, pesos } from "./lib/carrito";
 import {
   condicionDePago,
@@ -97,12 +96,17 @@ export function CatalogoPublicoCuenta({
         }),
     [slug, clave],
   );
+  // La sección que se ve (más abajo, `seccion`): la cuenta se pide sólo si se mira.
+  const mirandoCuenta =
+    conCuenta &&
+    params.get("seccion") !== "todos" &&
+    !(conPuntos && params.get("seccion") === "puntos");
   useEffect(() => {
-    if (portada.user && conCuenta) cargar();
-  }, [cargar, portada.user, conCuenta]);
+    if (portada.user && mirandoCuenta) cargar();
+  }, [cargar, portada.user, mirandoCuenta]);
   // Un cobro que carga la farmacia se ve sin recargar.
   useRefresco(() => {
-    if (portada.user && conCuenta) cargar(true);
+    if (portada.user && mirandoCuenta) cargar(true);
   }, 60_000);
 
   if (!portada.user)
@@ -120,11 +124,19 @@ export function CatalogoPublicoCuenta({
 
   const elegir = (nueva: Vista) =>
     setParams(nueva === "pendientes" ? {} : { ver: nueva }, { replace: true });
-  // Cuenta corriente y puntos son cosas distintas (SISTEMA-129): se ve una
-  // sección a la vez. Con una sola, va directo a esa.
-  const verPuntos =
-    conPuntos && (!conCuenta || params.get("seccion") === "puntos");
-  const verCuenta = conCuenta && !verPuntos;
+  // Cuenta corriente, puntos y todos los movimientos son cosas distintas
+  // (SISTEMA-129, SISTEMA-139): se ve una sección a la vez. Todos los
+  // movimientos es para cualquier cliente; sin cuenta ni puntos, va directo ahí.
+  const pedida = params.get("seccion");
+  const seccion: "cuenta" | "puntos" | "todos" =
+    pedida === "todos" || (!conCuenta && !conPuntos)
+      ? "todos"
+      : conPuntos && (!conCuenta || pedida === "puntos")
+        ? "puntos"
+        : "cuenta";
+  const verPuntos = seccion === "puntos";
+  const verCuenta = seccion === "cuenta";
+  const secciones = 1 + (conCuenta ? 1 : 0) + (conPuntos ? 1 : 0);
 
   return (
     <div className="flex w-full flex-col gap-5">
@@ -133,31 +145,57 @@ export function CatalogoPublicoCuenta({
         <p className="text-sm text-slate-500">
           {verCuenta
             ? `Tu cuenta corriente con ${portada.name}: comprobantes, pagos y saldo.`
-            : `Tus puntos en ${portada.name}: cuántos tenés y cómo los sumás.`}
+            : verPuntos
+              ? `Tus puntos en ${portada.name}: cuántos tenés y cómo los sumás.`
+              : `Todo lo que hiciste en ${portada.name}: compras, cómo las pagaste, pagos y devoluciones.`}
         </p>
       </div>
 
-      {conCuenta && conPuntos ? (
+      {secciones > 1 ? (
         <div
           role="tablist"
           aria-label="Sección de Mi cuenta"
-          className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1 sm:w-fit"
+          className={`grid w-full gap-1 rounded-2xl border border-slate-200 bg-white p-1 sm:w-fit ${secciones === 3 ? "grid-cols-3" : "grid-cols-2"}`}
         >
+          {conCuenta ? (
+            <Seccion
+              activa={verCuenta}
+              icono={<Wallet size={17} aria-hidden />}
+              onClick={() => setParams({}, { replace: true })}
+            >
+              <span className="sm:hidden">Cuenta</span>
+              <span className="hidden sm:inline">Cuenta corriente</span>
+            </Seccion>
+          ) : null}
+          {conPuntos ? (
+            <Seccion
+              activa={verPuntos}
+              icono={<Gift size={17} aria-hidden />}
+              onClick={() =>
+                setParams({ seccion: "puntos" }, { replace: true })
+              }
+            >
+              <span className="sm:hidden">Puntos</span>
+              <span className="hidden sm:inline">Mis puntos</span>
+            </Seccion>
+          ) : null}
           <Seccion
-            activa={verCuenta}
-            icono={<Wallet size={17} aria-hidden />}
-            onClick={() => setParams({}, { replace: true })}
+            activa={seccion === "todos"}
+            icono={<History size={17} aria-hidden />}
+            onClick={() => setParams({ seccion: "todos" }, { replace: true })}
           >
-            Cuenta corriente
-          </Seccion>
-          <Seccion
-            activa={verPuntos}
-            icono={<Gift size={17} aria-hidden />}
-            onClick={() => setParams({ seccion: "puntos" }, { replace: true })}
-          >
-            Mis puntos
+            <span className="sm:hidden">Movimientos</span>
+            <span className="hidden sm:inline">Todos mis movimientos</span>
           </Seccion>
         </div>
+      ) : null}
+
+      {seccion === "todos" ? (
+        <TodosMisMovimientos
+          slug={slug}
+          farmacia={portada.name}
+          email={portada.user.email}
+        />
       ) : null}
 
       {verPuntos ? (
@@ -370,7 +408,7 @@ function Dato({
   );
 }
 
-/** Cuenta corriente o puntos (SISTEMA-129). */
+/** Cuenta corriente, puntos o todos los movimientos (SISTEMA-129, SISTEMA-139). */
 function Seccion({
   activa,
   icono,
@@ -388,7 +426,7 @@ function Seccion({
       role="tab"
       aria-selected={activa}
       onClick={onClick}
-      className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors ${
+      className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm sm:px-5 font-semibold transition-colors ${
         activa
           ? "bg-teal-50 text-teal-800 ring-1 ring-teal-600"
           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -434,26 +472,6 @@ function Pestania({
         </span>
       ) : null}
     </button>
-  );
-}
-
-function Vacio({
-  icono,
-  titulo,
-  texto,
-}: {
-  icono: ReactNode;
-  titulo: string;
-  texto: string;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-      <span className="flex size-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
-        {icono}
-      </span>
-      <p className="font-semibold">{titulo}</p>
-      <p className="max-w-sm text-sm text-slate-500">{texto}</p>
-    </div>
   );
 }
 
@@ -654,86 +672,6 @@ function Pagos({ cuenta, slug }: { cuenta: MiCuenta; slug: string }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-// --- Documentos (remito y factura) -------------------------------------------
-
-/** Botones para abrir el remito y la factura de un comprobante. */
-function BotonesDocumento({
-  slug,
-  documentos,
-}: {
-  slug: string;
-  documentos: NonNullable<DocumentosDeComprobante>;
-}) {
-  const clase =
-    "inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800";
-  return (
-    <>
-      {documentos.remito ? (
-        <Link
-          to={rutaDelDocumento(slug, documentos.saleId, "remito")}
-          className={clase}
-        >
-          <FileText size={15} aria-hidden /> Ver remito
-        </Link>
-      ) : documentos.interno ? (
-        <Link
-          to={rutaDelDocumento(slug, documentos.saleId, "interno")}
-          className={clase}
-        >
-          <FileText size={15} aria-hidden /> Ver comprobante
-        </Link>
-      ) : null}
-      {documentos.factura ? (
-        <Link
-          to={rutaDelDocumento(slug, documentos.saleId, "factura")}
-          className={clase}
-        >
-          <ReceiptText size={15} aria-hidden /> Ver factura
-        </Link>
-      ) : null}
-    </>
-  );
-}
-
-/** El nombre del comprobante; si tiene remito o factura, abre el documento. */
-function EnlaceDocumento({
-  slug,
-  documentos,
-  reciboId,
-  className,
-  children,
-}: {
-  slug: string;
-  documentos: DocumentosDeComprobante;
-  /** Un pago abre su recibo. */
-  reciboId?: string | null;
-  className: string;
-  children: ReactNode;
-}) {
-  const destino = reciboId
-    ? rutaDelRecibo(slug, reciboId)
-    : documentos
-      ? rutaDelDocumento(
-          slug,
-          documentos.saleId,
-          documentos.remito
-            ? "remito"
-            : documentos.factura
-              ? "factura"
-              : "interno",
-        )
-      : null;
-  if (!destino) return <span className={className}>{children}</span>;
-  return (
-    <Link
-      to={destino}
-      className={`${className} font-medium text-teal-700 underline decoration-teal-300 underline-offset-2 hover:decoration-teal-700`}
-    >
-      {children}
-    </Link>
   );
 }
 

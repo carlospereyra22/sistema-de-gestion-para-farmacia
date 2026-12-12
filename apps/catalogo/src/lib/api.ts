@@ -1,3 +1,4 @@
+import type { DisenoPublicoCatalogo } from "@gestion/contracts";
 import type { ComprobanteParaImprimir } from "@gestion/documentos";
 /**
  * Llamadas del catálogo online público (SISTEMA-107). Sólo las rutas
@@ -125,6 +126,12 @@ export type PortadaCatalogo = {
   minimumOrderScope?: "ALL" | "DELIVERY";
   /** Banners del carrusel, en orden (SISTEMA-124). */
   banners?: BannerCatalogo[];
+  /**
+   * Diseño propio de la farmacia (SISTEMA-139, "Opciones avanzadas"): la
+   * página de inicio con secciones, el estilo y el encabezado. Null: el
+   * catálogo de siempre.
+   */
+  diseno?: DisenoPublicoCatalogo | null;
   /**
    * Chat con la droguería (DRO-39); null: apagado. Sin sesión, la ventanita
    * pide ingresar y ofrece el WhatsApp, si hay.
@@ -313,6 +320,20 @@ export const imagenDeProducto = (
 /** La versión cambia la dirección al reemplazar el logo (SISTEMA-125). */
 export const logoDelCatalogo = (slug: string, version?: string | null) =>
   publico(slug, version ? `/logo?v=${encodeURIComponent(version)}` : "/logo");
+/** Imagen del diseño propio (SISTEMA-139): no cambia, se guarda sin vencer. */
+export const imagenDeDiseno = (slug: string, imageId: string) =>
+  publico(slug, `/diseno/imagenes/${imageId}`);
+
+/**
+ * El borrador del diseño, para la vista previa del editor de la gestión
+ * (SISTEMA-139). `codigo` lo da la gestión y vale dos horas.
+ */
+export const getVistaPreviaDiseno = (slug: string, codigo: string) =>
+  pedirPublico<DisenoPublicoCatalogo>(
+    publico(slug, `/diseno/vista-previa?codigo=${encodeURIComponent(codigo)}`),
+    "No se pudo ver la vista previa del diseño.",
+  );
+
 export const imagenDeBanner = (slug: string, banner: BannerCatalogo) =>
   publico(
     slug,
@@ -591,6 +612,40 @@ export type MiCuenta = {
 
 export const getMiCuenta = (slug: string) =>
   pedirPublico<MiCuenta>(publico(slug, "/cuenta"), "No se pudo ver tu cuenta.");
+
+export type TipoDeActividad = "COMPRA" | "PAGO" | "DEVOLUCION";
+
+/**
+ * "Todos mis movimientos" de Mi cuenta (SISTEMA-139): compras con cómo se
+ * pagaron, pagos de la cuenta y devoluciones, tenga o no cuenta corriente.
+ */
+export type MiActividad = {
+  movimientos: {
+    id: string;
+    fecha: string;
+    tipo: TipoDeActividad;
+    comprobante: string;
+    /** Qué canceló un pago o qué corrige una nota. */
+    referencia: string | null;
+    pedido: { numero: number; id: string | null } | null;
+    documentos: DocumentosDeComprobante;
+    /** Un pago abre su recibo. */
+    reciboId: string | null;
+    formas: { forma: string; importeMinor: string; cuentaCorriente: boolean }[];
+    importeMinor: string;
+    /** Compra pagada toda en el momento. */
+    contado: boolean;
+  }[];
+  /** Hay compras más viejas que no vinieron. */
+  recortado: boolean;
+  comprasTotales: number;
+};
+
+export const getMiActividad = (slug: string) =>
+  pedirPublico<MiActividad>(
+    publico(slug, "/cuenta/actividad"),
+    "No se pudieron ver tus movimientos.",
+  );
 
 /** Factura de ARCA autorizada, con lo que guardó la farmacia al emitirla. */
 export type FacturaDelPortal = {

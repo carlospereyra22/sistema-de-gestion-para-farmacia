@@ -1,0 +1,444 @@
+import { BadRequestException } from "@nestjs/common";
+
+import {
+  destinoPublico,
+  disenoInicial,
+  disenoPublico,
+  imagenDeDiseno,
+  imagenesDelDiseno,
+  idsPorTipo,
+  destinosDelDiseno,
+  leerDiseno,
+  normalizarDiseno,
+  type ContextoPublicoDiseno,
+} from "./catalogo-diseno";
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+let contador = 100;
+const nuevoId = () => id(contador++);
+
+const contexto = (
+  cambios: Partial<ContextoPublicoDiseno> = {},
+): ContextoPublicoDiseno => ({
+  nombres: new Map([
+    [`CATEGORY:${id(1)}`, "Dermocosmética"],
+    [`LABORATORY:${id(2)}`, "Bayer"],
+  ]),
+  hayOfertas: true,
+  hayJuegos: false,
+  productosHabilitado: true,
+  grupo: null,
+  ...cambios,
+});
+
+describe("diseño propio del catálogo (SISTEMA-139)", () => {
+  it("un diseño nuevo es el catálogo de siempre: carrusel y catálogo con filtros", () => {
+    const diseno = disenoInicial(nuevoId);
+    expect(diseno.secciones.map((s) => s.tipo)).toEqual([
+      "CARRUSEL",
+      "CATALOGO",
+    ]);
+    // Se puede volver a validar tal cual.
+    expect(normalizarDiseno(diseno)).toEqual(diseno);
+  });
+
+  it("completa lo que falta con lo de siempre y limpia los textos", () => {
+    const diseno = normalizarDiseno({
+      secciones: [
+        {
+          id: id(10),
+          tipo: "ACCESOS",
+          titulo: "  Nuestros   servicios ",
+          items: [
+            {
+              icono: "envio",
+              titulo: "Envíos a domicilio",
+              destino: {
+                tipo: "TEXTO",
+                titulo: "Envíos",
+                texto: "Llegamos en 48 horas.\r\n\r\n\r\nTodo el barrio.",
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(diseno.estilo.esquinas).toBe("SUAVES");
+    expect(diseno.encabezado.disposicion).toBe("CLASICA");
+    const [accesos] = diseno.secciones;
+    expect(accesos).toMatchObject({
+      titulo: "Nuestros servicios",
+      visible: true,
+      fondo: "NINGUNO",
+      estilo: "TARJETA",
+    });
+    expect(accesos?.tipo === "ACCESOS" && accesos.items[0]?.destino).toEqual({
+      tipo: "TEXTO",
+      titulo: "Envíos",
+      texto: "Llegamos en 48 horas.\n\nTodo el barrio.",
+    });
+  });
+
+  it("rechaza lo que no se puede mostrar, con un mensaje claro", () => {
+    const con = (seccion: object) => () =>
+      normalizarDiseno({ secciones: [{ id: id(20), ...seccion }] });
+    expect(con({ tipo: "BANNERS", items: [{ titulo: "Sin foto" }] })).toThrow(
+      "Subí la imagen",
+    );
+    expect(
+      con({
+        tipo: "ACCESOS",
+        items: [
+          {
+            titulo: "Web",
+            destino: { tipo: "ENLACE", url: "http://sitio.com" },
+          },
+        ],
+      }),
+    ).toThrow("https://");
+    expect(
+      con({ tipo: "MOSAICO", columnas: 9, items: [{ titulo: "A" }] }),
+    ).toThrow("Las columnas va de 1 a 6");
+    expect(() =>
+      normalizarDiseno({
+        secciones: [
+          { id: id(21), tipo: "CATALOGO" },
+          { id: id(22), tipo: "CATALOGO" },
+        ],
+      }),
+    ).toThrow("una sola vez");
+    expect(() =>
+      normalizarDiseno({
+        secciones: [
+          { id: id(23), tipo: "ESPACIO" },
+          { id: id(23), tipo: "ESPACIO" },
+        ],
+      }),
+    ).toThrow(BadRequestException);
+  });
+
+  it("la página Catálogo y la franja de avisos: lo de siempre si faltan, y se validan", () => {
+    // Un diseño guardado antes de estas opciones se ve como siempre.
+    const viejo = normalizarDiseno({
+      secciones: [],
+      paginaCatalogo: { carrusel: false, filtros: true, destacadas: true },
+    });
+    expect(viejo.paginaCatalogo).toEqual({
+      carrusel: false,
+      filtros: true,
+      destacadas: true,
+      altoCarrusel: "MEDIO",
+      titulo: "",
+      subtitulo: "",
+      textoBuscador: "",
+      tarjetas: "NORMALES",
+    });
+    expect(viejo.avisos).toEqual({
+      visible: true,
+      color: "MARCA",
+      velocidad: "NORMAL",
+      tamano: "NORMAL",
+    });
+
+    const propio = normalizarDiseno({
+      secciones: [],
+      paginaCatalogo: {
+        altoCarrusel: "ALTO",
+        titulo: "  Todos   los productos ",
+        textoBuscador: "¿Qué buscás?",
+        tarjetas: "CHICAS",
+      },
+      avisos: {
+        visible: false,
+        color: "OSCURO",
+        velocidad: "LENTA",
+        tamano: "GRANDE",
+      },
+    });
+    expect(propio.paginaCatalogo.titulo).toBe("Todos los productos");
+    expect(propio.paginaCatalogo.altoCarrusel).toBe("ALTO");
+    expect(propio.paginaCatalogo.tarjetas).toBe("CHICAS");
+    expect(propio.avisos).toEqual({
+      visible: false,
+      color: "OSCURO",
+      velocidad: "LENTA",
+      tamano: "GRANDE",
+    });
+    // El cliente recibe la franja como la eligió la farmacia.
+    expect(disenoPublico(propio, contexto()).avisos).toEqual(propio.avisos);
+
+    expect(() =>
+      normalizarDiseno({ secciones: [], avisos: { color: "VIOLETA" } }),
+    ).toThrow("Elegí el color de la franja de avisos de la lista.");
+    expect(() =>
+      normalizarDiseno({ secciones: [], avisos: { velocidad: "LUZ" } }),
+    ).toThrow("velocidad");
+    expect(() =>
+      normalizarDiseno({
+        secciones: [],
+        paginaCatalogo: { textoBuscador: "a".repeat(61) },
+      }),
+    ).toThrow("60");
+  });
+
+  it("el ancho puede ir de lado a lado y los márgenes se eligen", () => {
+    // Sin el dato (diseños de antes), los márgenes de siempre.
+    expect(normalizarDiseno({ secciones: [] }).estilo.margenes).toBe(
+      "NORMALES",
+    );
+    const estilo = normalizarDiseno({
+      secciones: [],
+      estilo: { anchoContenido: "COMPLETO", margenes: "CHICOS" },
+    }).estilo;
+    expect(estilo.anchoContenido).toBe("COMPLETO");
+    expect(estilo.margenes).toBe("CHICOS");
+    expect(() =>
+      normalizarDiseno({ secciones: [], estilo: { margenes: "ENORMES" } }),
+    ).toThrow("márgenes");
+  });
+
+  it("los enlaces del menú pueden llevar ícono", () => {
+    const { menu } = normalizarDiseno({
+      secciones: [],
+      encabezado: {
+        menu: [{ texto: "Ofertas", icono: "porcentaje" }, { texto: "Bebés" }],
+      },
+    }).encabezado;
+    expect(menu.map((m) => m.icono)).toEqual(["porcentaje", null]);
+    // Uno propio: cuenta como imagen usada del diseño.
+    const conPropio = normalizarDiseno({
+      secciones: [],
+      encabezado: { menu: [{ texto: "Mío", imagenIcono: id(77) }] },
+    });
+    expect(conPropio.encabezado.menu[0]!.imagenIcono).toBe(id(77));
+    expect(imagenesDelDiseno(conPropio)).toEqual([id(77)]);
+    // Y en los accesos rápidos.
+    const acceso = normalizarDiseno({
+      secciones: [
+        {
+          id: id(78),
+          tipo: "ACCESOS",
+          items: [{ titulo: "Envíos", icono: "envio", imagenIcono: id(79) }],
+        },
+      ],
+    });
+    expect(imagenesDelDiseno(acceso)).toEqual([id(79)]);
+    expect(() =>
+      normalizarDiseno({
+        secciones: [],
+        encabezado: { menu: [{ texto: "X", icono: "dinosaurio" }] },
+      }),
+    ).toThrow("el ícono");
+  });
+
+  it("el menú puede ir arriba y los enlaces de siempre apagarse", () => {
+    // Sin el dato (diseños de antes), como siempre.
+    expect(normalizarDiseno({ secciones: [] }).encabezado).toMatchObject({
+      lugarMenu: "BARRA",
+      enlacesDeSiempre: true,
+    });
+    const encabezado = normalizarDiseno({
+      secciones: [],
+      encabezado: { lugarMenu: "ARRIBA", enlacesDeSiempre: false },
+    }).encabezado;
+    expect(encabezado).toMatchObject({
+      lugarMenu: "ARRIBA",
+      enlacesDeSiempre: false,
+    });
+    expect(() =>
+      normalizarDiseno({ secciones: [], encabezado: { lugarMenu: "COSTADO" } }),
+    ).toThrow("dónde va el menú");
+  });
+
+  it("las filas de productos y marcas pueden pasar solas", () => {
+    const [productos, marcas] = normalizarDiseno({
+      secciones: [
+        {
+          id: id(40),
+          tipo: "PRODUCTOS",
+          origen: { tipo: "ALL_OFFERS" },
+          pasaSola: "RAPIDO",
+        },
+        { id: id(41), tipo: "MARCAS", items: [{ nombre: "Vichy" }] },
+      ],
+    }).secciones;
+    expect(productos).toMatchObject({ pasaSola: "RAPIDO" });
+    // Sin el dato (diseños de antes), no se mueve sola.
+    expect(marcas).toMatchObject({ pasaSola: "NO" });
+    expect(() =>
+      normalizarDiseno({
+        secciones: [
+          {
+            id: id(42),
+            tipo: "PRODUCTOS",
+            origen: { tipo: "ALL_OFFERS" },
+            pasaSola: "VOLANDO",
+          },
+        ],
+      }),
+    ).toThrow("si la fila se pasa sola");
+  });
+
+  it("lo guardado que ya no valida se lee como un diseño nuevo", () => {
+    expect(
+      leerDiseno({ secciones: "roto" }, nuevoId).secciones.map((s) => s.tipo),
+    ).toEqual(["CARRUSEL", "CATALOGO"]);
+  });
+
+  it("junta las imágenes y los destinos que usa", () => {
+    const diseno = normalizarDiseno({
+      encabezado: {
+        menu: [
+          {
+            texto: "Belleza",
+            destacado: true,
+            destino: { tipo: "CATEGORY", valores: [id(1)] },
+          },
+        ],
+      },
+      secciones: [
+        {
+          id: id(30),
+          tipo: "MOSAICO",
+          items: [{ titulo: "Bebés", imagen: id(40), color: "DEGRADE" }],
+        },
+        {
+          id: id(31),
+          tipo: "MARCAS",
+          items: [
+            {
+              imagen: id(41),
+              destino: { tipo: "LABORATORY", valores: [id(2)] },
+            },
+          ],
+        },
+      ],
+    });
+    expect(imagenesDelDiseno(diseno).sort()).toEqual([id(40), id(41)]);
+    expect(idsPorTipo(destinosDelDiseno(diseno))).toEqual({
+      LABORATORY: [id(2)],
+      CATEGORY: [id(1)],
+      PRODUCT: [],
+    });
+  });
+
+  it("el cliente ve sólo lo visible, de su grupo y con destinos que existen", () => {
+    const diseno = normalizarDiseno({
+      secciones: [
+        { id: id(50), tipo: "TEXTO", titulo: "Oculta", visible: false },
+        { id: id(51), tipo: "TEXTO", titulo: "Mayoristas", grupos: [id(9)] },
+        {
+          id: id(52),
+          tipo: "MOSAICO",
+          items: [
+            {
+              titulo: "Dermo",
+              destino: { tipo: "CATEGORY", valores: [id(1), id(3)] },
+            },
+            {
+              titulo: "Ya no está",
+              destino: { tipo: "CATEGORY", valores: [id(3)] },
+            },
+          ],
+        },
+        {
+          id: id(53),
+          tipo: "PRODUCTOS",
+          origen: { tipo: "ALL_OFFERS" },
+        },
+        { id: id(54), tipo: "CATALOGO" },
+      ],
+    });
+    const publico = disenoPublico(diseno, contexto({ hayOfertas: false }));
+    expect(publico.secciones.map((s) => s.tipo)).toEqual([
+      "MOSAICO",
+      "CATALOGO",
+    ]);
+    expect(publico.conCatalogo).toBe(true);
+    const mosaico = publico.secciones[0];
+    expect(
+      mosaico?.tipo === "MOSAICO" && mosaico.items.map((i) => i.destino),
+    ).toEqual([
+      {
+        tipo: "CATEGORY",
+        valor: id(1),
+        valores: [id(1)],
+        etiqueta: "Dermocosmética",
+      },
+      null,
+    ]);
+    // Los del grupo ven su sección.
+    expect(
+      disenoPublico(diseno, contexto({ grupo: id(9) })).secciones.map(
+        (s) => s.titulo,
+      ),
+    ).toContain("Mayoristas");
+  });
+
+  it("guarda las secciones a medio armar pero el cliente no las ve", () => {
+    const diseno = normalizarDiseno({
+      secciones: [
+        { id: id(30), tipo: "ACCESOS", items: [] },
+        { id: id(31), tipo: "TEXTO", texto: "" },
+        {
+          id: id(32),
+          tipo: "PRODUCTOS",
+          origen: { tipo: "CATEGORY", valores: [] },
+        },
+        {
+          id: id(33),
+          tipo: "PRODUCTOS",
+          origen: { tipo: "SEARCH", texto: "" },
+        },
+        { id: id(34), tipo: "IMAGEN_TEXTO" },
+        { id: id(35), tipo: "TEXTO", titulo: "Quiénes somos" },
+      ],
+    });
+    expect(diseno.secciones).toHaveLength(6);
+    expect(
+      disenoPublico(diseno, contexto()).secciones.map((s) => s.id),
+    ).toEqual([id(35)]);
+  });
+
+  it("las páginas que la farmacia no tiene no llevan a ningún lado", () => {
+    expect(
+      destinoPublico({ tipo: "PAGINA", pagina: "JUEGOS" }, contexto()),
+    ).toBeNull();
+    expect(
+      destinoPublico({ tipo: "PAGINA", pagina: "CUENTA" }, contexto()),
+    ).toEqual({ tipo: "PAGINA", pagina: "CUENTA", etiqueta: "Mi cuenta" });
+    expect(
+      destinoPublico(
+        { tipo: "ENLACE", url: "https://wa.me/54911" },
+        contexto(),
+      ),
+    ).toMatchObject({ etiqueta: "wa.me" });
+  });
+
+  it("acepta imágenes JPEG, PNG y WebP y rechaza lo que no es imagen", () => {
+    const png = Buffer.alloc(32);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png);
+    png.writeUInt32BE(400, 16);
+    png.writeUInt32BE(200, 20);
+    expect(
+      imagenDeDiseno(`data:image/png;base64,${png.toString("base64")}`)
+        .mimeType,
+    ).toBe("image/png");
+    const webp = Buffer.from("RIFF0000WEBPVP8 ", "ascii");
+    expect(
+      imagenDeDiseno(`data:image/webp;base64,${webp.toString("base64")}`)
+        .mimeType,
+    ).toBe("image/webp");
+    expect(() => imagenDeDiseno("data:image/gif;base64,R0lG")).toThrow(
+      "JPG, PNG o WebP",
+    );
+    expect(() =>
+      imagenDeDiseno(`data:image/png;base64,${webp.toString("base64")}`),
+    ).toThrow("dañada");
+    png.writeUInt32BE(5000, 16);
+    expect(() =>
+      imagenDeDiseno(`data:image/png;base64,${png.toString("base64")}`),
+    ).toThrow("2400");
+  });
+});

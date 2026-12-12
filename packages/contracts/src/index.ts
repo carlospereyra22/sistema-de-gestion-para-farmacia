@@ -190,3 +190,153 @@ export type {
   RespuestaAsistenteGestion,
   TurnoAsistenteGestion,
 } from "./asistente-gestion";
+
+// --- Diseño propio del catálogo online (SISTEMA-139) --------------------------
+import type {
+  ColorDiseno,
+  FondoSeccionDiseno,
+  IconoDiseno,
+  PaginaDiseno,
+  TipoSeccionDiseno,
+  TipografiaDiseno,
+} from "./diseno-catalogo";
+
+export type {
+  AccesoDiseno,
+  BannerDiseno,
+  ColorDiseno,
+  DestinoDiseno,
+  DestinoPublicoDiseno,
+  DisenoCatalogo,
+  DisenoPublicoCatalogo,
+  ElementoMenuDiseno,
+  EncabezadoDiseno,
+  FondoMenuDiseno,
+  PaginaCatalogoDiseno,
+  AvisosDiseno,
+  PasaSolaDiseno,
+  DisenoGuardado,
+  EstiloDiseno,
+  FondoSeccionDiseno,
+  IconoDiseno,
+  MarcaDiseno,
+  OrigenProductosDiseno,
+  PaginaDiseno,
+  SeccionDiseno,
+  SeccionPublicaDiseno,
+  TarjetaMosaicoDiseno,
+  TipoSeccionDiseno,
+  TipografiaDiseno,
+} from "./diseno-catalogo";
+
+export const TIPOS_SECCION_DISENO = [
+  "CARRUSEL",
+  "ACCESOS",
+  "MOSAICO",
+  "MARCAS",
+  "BANNERS",
+  "PRODUCTOS",
+  "IMAGEN_TEXTO",
+  "TEXTO",
+  "CATALOGO",
+  "ESPACIO",
+] as const satisfies readonly TipoSeccionDiseno[];
+
+export const PAGINAS_DISENO = [
+  "INICIO",
+  "CATALOGO",
+  "OFERTAS",
+  "PRODUCTOS",
+  "JUEGOS",
+  "PEDIDOS",
+  "CUENTA",
+  "CARRITO",
+] as const satisfies readonly PaginaDiseno[];
+
+export const FONDOS_SECCION_DISENO = [
+  "NINGUNO",
+  "BLANCO",
+  "SUAVE",
+  "MARCA",
+  "DEGRADE",
+  "ACENTO",
+  "OSCURO",
+] as const satisfies readonly FondoSeccionDiseno[];
+
+export const COLORES_DISENO = [
+  "MARCA",
+  "MARCA_CLARO",
+  "DEGRADE",
+  "ACENTO",
+  "ACENTO_CLARO",
+  "OSCURO",
+  "BLANCO",
+] as const satisfies readonly ColorDiseno[];
+
+export const ICONOS_DISENO = [
+  "envio",
+  "tienda",
+  "tarjeta",
+  "billetera",
+  "pregunta",
+  "ubicacion",
+  "telefono",
+  "whatsapp",
+  "reloj",
+  "oferta",
+  "regalo",
+  "pastilla",
+  "bebe",
+  "corazon",
+  "escudo",
+  "brillo",
+  "estetoscopio",
+  "paquete",
+  "etiqueta",
+  "estrella",
+  "jeringa",
+  "termometro",
+  "hoja",
+  "sol",
+  "receta",
+  "camion",
+  "porcentaje",
+  "sonrisa",
+] as const satisfies readonly IconoDiseno[];
+
+export const TIPOGRAFIAS_DISENO = [
+  "INTER",
+  "MONTSERRAT",
+  "NUNITO",
+  "POPPINS",
+  "PLAYFAIR",
+  "ROBOTO_CONDENSADA",
+] as const satisfies readonly TipografiaDiseno[];
+
+/** Topes del diseño: la API rechaza lo que se pasa. */
+export const LIMITES_DISENO = {
+  secciones: 30,
+  accesos: 8,
+  mosaico: 18,
+  marcas: 30,
+  banners: 12,
+  menu: 10,
+  productosMin: 4,
+  productosMax: 24,
+  columnasMin: 1,
+  columnasMax: 6,
+  titulo: 80,
+  subtitulo: 160,
+  textoCorto: 60,
+  texto: 1500,
+  url: 300,
+  destinos: 50,
+  /** Imágenes subidas por farmacia. */
+  imagenes: 200,
+  /** Peso de cada imagen, en bytes. */
+  pesoImagen: 400_000,
+  /** Diseños guardados ("Mis diseños") por farmacia. */
+  guardados: 5,
+  /** Largo del nombre de un diseño guardado. */
+  nombreGuardado: 60,
+} as const;

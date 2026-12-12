@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -338,6 +339,43 @@ export class CatalogoPublicoController {
     return this.catalogo.listaDeOfertas(slugDe(slug), this.cookie(request));
   }
 
+  /**
+   * El borrador del diseño propio, para la vista previa del editor de la
+   * gestión (SISTEMA-139). Pide el código que dio la gestión.
+   */
+  @Get("diseno/vista-previa")
+  vistaPreviaDiseno(
+    @Param("slug") slug: string,
+    @Query("codigo") codigo: string | undefined,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (!codigo || !/^[A-Za-z0-9_-]{20,64}$/.test(codigo))
+      throw new NotFoundException("La vista previa venció.");
+    response.setHeader("Cache-Control", "no-store");
+    return this.catalogo.vistaPreviaDiseno(
+      slugDe(slug),
+      this.cookie(request),
+      codigo,
+    );
+  }
+
+  /** Imagen del diseño propio (SISTEMA-139): no cambia, se guarda un año. */
+  @Get("diseno/imagenes/:imageId")
+  async imagenDeDiseno(
+    @Param("slug") slug: string,
+    @Param("imageId", new ParseUUIDPipe()) imageId: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const { contenido, tipo } = await this.catalogo.imagenDeDiseno(
+      slugDe(slug),
+      imageId,
+    );
+    response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    return new StreamableFile(contenido, { type: tipo });
+  }
+
   /** Imagen de un banner: misma regla de acceso y caché que las fotos. */
   @Get("banners/:bannerId/imagen")
   async imagenBanner(
@@ -464,6 +502,15 @@ export class CatalogoPublicoController {
   @Get("cuenta")
   miCuenta(@Param("slug") slug: string, @Req() request: Request) {
     return this.catalogo.miCuenta(slugDe(slug), this.cookie(request));
+  }
+
+  /**
+   * Todos los movimientos del cliente (SISTEMA-139): compras con cómo se
+   * pagaron, pagos y devoluciones, tenga o no cuenta corriente.
+   */
+  @Get("cuenta/actividad")
+  miActividad(@Param("slug") slug: string, @Req() request: Request) {
+    return this.catalogo.miActividad(slugDe(slug), this.cookie(request));
   }
 
   /** Recibo de un pago de la farmacia (SISTEMA-124). */

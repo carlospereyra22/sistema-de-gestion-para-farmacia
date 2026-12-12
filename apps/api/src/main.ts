@@ -30,9 +30,12 @@ import { EnvironmentService } from "./config/environment.service";
 
 const UUID_RUTA =
   "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-/** Alta y edición de banners: las únicas rutas con cuerpo de 600 KB. */
+/**
+ * Alta y edición de banners, y el borrador y las imágenes del diseño propio
+ * del catálogo (SISTEMA-139): las únicas rutas con cuerpo de 600 KB.
+ */
 const RUTA_BANNERS = new RegExp(
-  `^/api/v1/organizations/${UUID_RUTA}/catalogo-online/banners(/${UUID_RUTA})?$`,
+  `^/api/v1/organizations/${UUID_RUTA}/catalogo-online/(banners(/${UUID_RUTA})?|diseno(/imagenes)?)$`,
   "i",
 );
 

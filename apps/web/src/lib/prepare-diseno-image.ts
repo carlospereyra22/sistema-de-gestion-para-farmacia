@@ -1,0 +1,105 @@
+import { LIMITES_DISENO } from "@gestion/contracts";
+
+/**
+ * Prepara una imagen del diseño propio del catálogo (SISTEMA-139): banners,
+ * tarjetas del mosaico, logos de marcas. La achica a 1600 px de lado como
+ * máximo y la deja en menos de 400 KB, que es lo que acepta la API. Si tiene
+ * partes transparentes (un logo en PNG) las conserva en WebP o PNG; si no, va
+ * en JPEG.
+ */
+const PESO_MAXIMO = LIMITES_DISENO.pesoImagen - 8_000;
+
+/** Bytes que ocupa una data URL ya decodificada. */
+export function pesoDeDataUrl(dataUrl: string): number {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const relleno = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return Math.floor((base64.length * 3) / 4) - relleno;
+}
+
+/** Medida a la que se achica: el lado más largo, como máximo `tope`. */
+export function medidaAchicada(
+  ancho: number,
+  alto: number,
+  tope: number,
+): { ancho: number; alto: number } {
+  const ratio = Math.min(1, tope / Math.max(ancho, alto));
+  return {
+    ancho: Math.max(1, Math.round(ancho * ratio)),
+    alto: Math.max(1, Math.round(alto * ratio)),
+  };
+}
+
+function tieneTransparencia(
+  context: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+) {
+  const { data } = context.getImageData(0, 0, w, h);
+  for (let i = 3; i < data.length; i += 4) if (data[i]! < 250) return true;
+  return false;
+}
+
+export async function prepareDisenoImage(file: File): Promise<string> {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+    throw new Error("Elegí una imagen JPG, PNG o WebP.");
+  if (file.size > 15 * 1024 * 1024)
+    throw new Error("La imagen original no puede superar 15 MB.");
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (
+      !image.naturalWidth ||
+      !image.naturalHeight ||
+      image.naturalWidth * image.naturalHeight > 60_000_000
+    )
+      throw new Error(
+        "La imagen es demasiado grande. Usá una de menor resolución.",
+      );
+    // Sólo JPEG no tiene transparencia: ni se mira.
+    let transparente: boolean | undefined =
+      file.type === "image/jpeg" ? false : undefined;
+    for (const tope of [1600, 1400, 1200, 1000, 800]) {
+      const { ancho, alto } = medidaAchicada(
+        image.naturalWidth,
+        image.naturalHeight,
+        tope,
+      );
+      const canvas = document.createElement("canvas");
+      canvas.width = ancho;
+      canvas.height = alto;
+      const context = canvas.getContext("2d");
+      if (!context)
+        throw new Error("No se pudo preparar la imagen en este navegador.");
+      context.drawImage(image, 0, 0, ancho, alto);
+      transparente ??= tieneTransparencia(context, ancho, alto);
+      if (transparente) {
+        for (const calidad of [0.9, 0.8, 0.7]) {
+          const webp = canvas.toDataURL("image/webp", calidad);
+          // Safari viejo no hace WebP: devuelve PNG.
+          if (!webp.startsWith("data:image/webp;base64,")) break;
+          if (pesoDeDataUrl(webp) <= PESO_MAXIMO) return webp;
+        }
+        const png = canvas.toDataURL("image/png");
+        if (pesoDeDataUrl(png) <= PESO_MAXIMO) return png;
+        continue;
+      }
+      // Sin transparencia: JPEG sobre blanco.
+      context.globalCompositeOperation = "destination-over";
+      context.fillStyle = "white";
+      context.fillRect(0, 0, ancho, alto);
+      for (const calidad of [0.86, 0.78, 0.68, 0.58]) {
+        const jpeg = canvas.toDataURL("image/jpeg", calidad);
+        if (
+          jpeg.startsWith("data:image/jpeg;base64,") &&
+          pesoDeDataUrl(jpeg) <= PESO_MAXIMO
+        )
+          return jpeg;
+      }
+    }
+    throw new Error("No se pudo optimizar la imagen. Probá con otra.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

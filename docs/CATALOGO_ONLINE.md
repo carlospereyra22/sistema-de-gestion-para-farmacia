@@ -334,6 +334,15 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
   aparece si la farmacia muestra también los productos sin stock.
 - Los productos sin foto muestran un ícono chico en lugar de las iniciales.
 - Las barras de desplazamiento son las de la gestión.
+- Monitores de 19" a 22" (11/12/2026, SISTEMA-139, como DRO-51 de la droguería):
+  las columnas de la grilla salen del ancho de la propia grilla (container query),
+  no de la pantalla. Cada tarjeta mide al menos unos 190 px: 2 columnas hasta 36 rem
+  de grilla, 3 hasta 50 rem, 4 hasta 64 rem, 5 hasta 82 rem y 6 desde ahí. Antes, con
+  filtros y Ofertas destacadas abiertos, a 1366 px entraban 4 tarjetas de 150 px.
+  Hasta 1536 px los costados son más angostos (filtros 14 rem, Ofertas destacadas
+  18 rem); desde ahí, 16 y 20 rem. La tarjeta de "Ver carrito" también es más
+  compacta hasta 1536 px (19 rem de ancho, botón más bajo; desde ahí, 26 rem) y el
+  chat sube según su alto.
 
 ## Forma de pago y venta al entregar (SISTEMA-129)
 
@@ -345,6 +354,19 @@ sin caja, a Cobros pendientes; cuenta corriente suma a la deuda. Ya no hace falt
 cargarlo a mano en Ventas; los pedidos anteriores, sin forma de pago, siguen así.
 
 ## Mi cuenta (SISTEMA-124)
+
+**Todos mis movimientos** (11/12/2026, SISTEMA-139, como DRO-39 de la droguería;
+pedido del usuario): Mi cuenta es para **todos** los clientes con usuario, tengan o no
+cuenta corriente o puntos. Este apartado muestra cada compra (con cómo se pagó:
+efectivo, tarjeta, Mercado Pago, a cuenta corriente o parte y parte), cada pago de la
+cuenta corriente con su recibo y cada devolución con nota de crédito (cuánto fue a la
+cuenta y cuánto se devolvió). Arriba, los totales de lo que se ve (compraste, pagado en
+el momento y devoluciones; a cuenta corriente y pagos de la cuenta sólo si se usó la
+cuenta), con buscador y filtros por tipo y período. Mira todas las sucursales; trae las
+últimas 300 compras y 100 devoluciones (`GET /catalogo/:slug/cuenta/actividad`,
+`actividad-portal.ts`). Sin cuenta ni puntos, Mi cuenta abre directo acá; si no, es un
+tercer apartado (`?seccion=todos`). La cuenta corriente sigue en su apartado con el
+saldo.
 
 Con el módulo de puntos y el canal Catálogo activo (SISTEMA-129), Mi cuenta también
 muestra **Mis puntos** a cualquier usuario del portal, tenga o no cuenta corriente
@@ -529,3 +551,182 @@ Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
     en «No supo contestar».
 - La IA no ejecuta nada: si escribe un número que no está en los datos, va el texto
   del sistema. Variables `CHAT_IA_*` (ver `DOCKER.md`).
+
+## Diseño propio: "Opciones avanzadas" (SISTEMA-139, 11/12/2026)
+
+Pedido del usuario: que cada farmacia pueda armar un catálogo distinto, "a su
+gusto", tomando como idea páginas como la de GioFarma (carrusel de lado a lado,
+accesos rápidos, categorías con imágenes, marcas, banners de promociones,
+filas de productos). No se copia ningún sitio: son piezas que cada farmacia
+combina.
+
+**Dónde.** Catálogo online → Configuración → "Opciones avanzadas: diseño propio"
+→ Abrir el editor (permiso `ORGANIZATION_MANAGE`). El editor ocupa toda la
+pantalla: a la izquierda Secciones, Estilo y Encabezado; a la derecha el catálogo
+de verdad mostrando el borrador (computadora o celular).
+
+**Cómo se arma.** La página de inicio es una lista de secciones, de arriba hacia
+abajo, que se agregan, ordenan, ocultan, duplican y borran:
+
+| Sección           | Qué muestra                                                                 |
+| ----------------- | --------------------------------------------------------------------------- |
+| Carrusel          | Los banners de la Vitrina (alto bajo, medio o alto; de lado a lado o no).   |
+| Accesos rápidos   | Hasta 8 íconos con título y texto (envíos, retiro, medios de pago…).        |
+| Mosaico           | Hasta 18 tarjetas con imagen o color de la paleta, de 1 a 6 por fila.       |
+| Grilla de banners | Hasta 12 imágenes propias, de 1 a 6 por fila, en 4 proporciones.            |
+| Productos         | Todas las ofertas, algunas, categorías, laboratorios, productos o búsqueda. |
+| Marcas            | Hasta 30 logos (o nombres) en fila que se desliza o en grilla.              |
+| Imagen y texto    | Una foto, párrafos y un botón.                                              |
+| Texto             | Título y párrafos.                                                          |
+| Catálogo completo | La grilla de siempre con buscador y filtros (una sola vez).                 |
+| Espacio           | Aire entre secciones, con o sin línea.                                      |
+
+Cada sección tiene título, subtítulo, fondo (de la paleta: blanco, suave,
+principal, degradé, ofertas, oscuro), espacio, ancho y qué grupos de clientes la
+ven. Cada elemento (acceso, tarjeta, logo, banner, botón, enlace del menú) lleva
+a: una página del catálogo, ofertas, categorías, laboratorios, productos (uno
+solo abre su ficha), una búsqueda, una ventanita con texto (medios de pago,
+preguntas frecuentes) u otra página web (sólo `https://`, en otra pestaña).
+
+**Estilo:** letra de textos y de títulos (Inter, Montserrat, Poppins, Nunito,
+Roboto Condensed, Playfair Display; vienen con el catálogo, sin pedir nada a
+Google), forma de los títulos, esquinas, tarjetas de producto (borde, sombra o
+planas), fondo de la página y ancho del contenido. Los colores siguen siendo los
+de la paleta de la farmacia (`docs/COLORES.md`): el diseño nunca guarda colores
+sueltos.
+
+**Encabezado:** clásico o con un buscador grande al centro; con o sin el nombre;
+y un menú propio (hasta 10 enlaces, alguno resaltado con el color de ofertas) en
+una barra blanca o del color principal.
+
+**Sin el catálogo completo en el inicio**, la grilla con filtros queda en
+`/<slug>/buscar` y el menú muestra "Inicio" y "Catálogo". El buscador del
+encabezado, "Ver todos" y los elementos que filtran llevan ahí (o bajan hasta la
+sección, si está en el inicio).
+
+**Borrador y publicado.** El editor guarda solo (un momento después de cada
+cambio). Lo que está a medio completar no se manda (un banner sin imagen, un
+destino sin elegir) y las secciones sin nada completo se guardan pero el cliente
+no las ve; el editor lo avisa abajo ("No se va a ver"). Los clientes ven el
+diseño recién al **Publicar**; "Volver al de siempre" deja de usarlo sin
+borrarlo. Si dos personas editan a la vez, la segunda recibe "Alguien más cambió
+el diseño" (versión por `updatedAt`, 409) y trae lo guardado. Publicar y volver
+al de siempre quedan en auditoría (`CATALOG_DESIGN_PUBLISHED`,
+`CATALOG_DESIGN_DEACTIVATED`); los guardados del borrador no (son muchos y no
+cambian lo que ve el cliente).
+
+**Vista previa.** La gestión pide un código (`POST .../diseno/vista-previa`, dos
+horas; se guarda sólo su hash) y abre el catálogo con `?vista-previa=<código>`
+en un marco. El catálogo trae el borrador con `GET
+/catalogo/:slug/diseno/vista-previa?codigo=` y lo vuelve a pedir cuando la
+gestión le avisa que guardó (`postMessage`). La sección que se abre en el editor (o el
+encabezado, en esa pestaña) se remarca en la vista previa con su nombre y la
+página baja hasta ella (`catalogo-diseno-marcar`). Pedir el código no cambia la
+versión del borrador (se guarda sin tocar `updatedAt`): antes el primer guardado
+daba "Alguien más cambió el diseño". Al publicar aparece "¡Publicado!" y el
+editor se cierra solo, de vuelta a Configuración. Se ve aunque el catálogo pida
+ingresar; los productos se ven según quien esté adentro. El cartel "Vista
+previa del borrador" se va solo a los 4 segundos.
+
+**Empezar con un ejemplo.** Reemplaza las secciones por un inicio como el de
+las farmacias grandes: carrusel de lado a lado, cinco accesos en tarjetas,
+diez categorías en mosaico de dos colores, marcas líderes, promos de a dos,
+vidrieras de productos y tres tarjetas (pago, chat, pedidos); encabezado con
+buscador y menú en color suave con los enlaces a la derecha. Viene completo y
+sin imágenes (las promos son tarjetas de color, porque un banner pide imagen):
+no deja avisos de "no se va a ver"; la farmacia después sube sus fotos.
+
+**Pestañas del editor.** Inicio (secciones), Catálogo, Estilo y Encabezado.
+Cada opción tiene un "?" que explica para qué sirve y qué cambia. En
+Encabezado se elige el color de la barra del menú (`fondoMenu`: blanco, suave,
+marca, degradé, acento u oscuro) y dónde van los enlaces (`alineacionMenu`:
+izquierda, centro o derecha). En Catálogo (`paginaCatalogo`) se prende o
+apaga el carrusel de arriba (y su alto: `altoCarrusel` bajo, medio o alto), la
+columna de filtros y las ofertas destacadas de la página `/buscar`; se le pone
+un título y un subtítulo propios, el texto del buscador vacío
+(`textoBuscador`) y el tamaño de las tarjetas (`tarjetas`: chicas, normales o
+grandes, que cambia cuántas entran por fila). El Estilo ya se aplica a todas
+las páginas. Si el inicio tiene la sección "Catálogo completo", el enlace
+"Catálogo" lleva ahí y manda la configuración de esa sección.
+
+En la misma pestaña está la **franja de avisos** (`avisos`): si se ve, su
+color (los mismos de la barra del menú; por defecto `MARCA`, el de siempre),
+la velocidad de la cinta (`velocidad`: lenta, normal o rápida) y el tamaño de
+la letra (`tamano`: chico, normal o grande).
+
+Las secciones Productos y Marcas en fila (`modo: CARRUSEL`) pueden **pasar
+solas** (`pasaSola`: no, lento, normal o rápido; por defecto no, como antes).
+Productos avanza de a una tarjeta y al final vuelve al principio; Marcas pasa
+en una cinta sin fin, como la franja de avisos, también si entran todas en la
+pantalla. Las dos se frenan con el mouse encima o el foco adentro (Productos
+también un rato después de tocarla), con la pestaña oculta; como la franja, andan aunque el sistema pida menos animaciones. Las marcas en fila quieta, si entran todas, quedan
+centradas.
+
+En Estilo, el ancho del contenido (`anchoContenido`) puede ser angosto (1152
+px), medio (1440), ancho (1920) o **de lado a lado** (`COMPLETO`, sin tope), y
+los márgenes a los costados (`margenes`: chicos, normales o grandes) se
+eligen aparte. Con diseño propio, el encabezado, el pie y las páginas de
+productos usan ese mismo ancho y esos márgenes; sin diseño, 1920 px como
+siempre.
+Se ve en todas las páginas. Los **textos** de la franja y los **banners** del
+carrusel no son parte del diseño: son los de la Vitrina, y el editor los
+muestra con las mismas piezas (`AvisosCatalogo` y `BannersCatalogo` de
+`catalogo-vitrina.tsx`). Por eso se guardan al momento y los clientes los ven
+sin publicar; el editor lo avisa al lado y le pide a la vista previa que
+vuelva a traer la portada (mensaje `catalogo-portada-cambiada`). Diseños
+guardados antes de estos campos los toman con sus valores por defecto
+(izquierda; todo prendido; carrusel medio; sin textos; tarjetas normales;
+franja a la vista en el color de siempre).
+
+**Menú arriba y enlaces de siempre.** En Encabezado, con la disposición
+Clásica, el menú de la farmacia puede ir **arriba** (`lugarMenu: ARRIBA`, en
+la misma barra del encabezado, antes de los enlaces de siempre) o en su barra
+de abajo (`BARRA`, por defecto). En el celular, y con la disposición
+Buscador, siempre va en la barra, que se desliza. `enlacesDeSiempre: false`
+oculta Inicio, Catálogo, Productos, Ofertas y Juegos; Mis pedidos, Mi cuenta
+y el carrito se ven siempre. La barra del menú usa el mismo ancho y márgenes
+que el encabezado. Cada enlace del menú puede llevar un **ícono** (`icono`, de la
+misma lista que los accesos; `null` sin ícono, como los menús de antes) o un
+**ícono propio** subido por la farmacia (`imagenIcono`, una imagen del diseño
+que va en lugar del de la lista y cuenta como usada). Los **Accesos rápidos** también
+aceptan un ícono propio (`imagenIcono`, opcional: los de antes no lo tienen).
+
+**Empezar con un ejemplo.** Pone el diseño de `DISENO_DE_EJEMPLO`
+(`apps/web/src/lib/catalogo-diseno-ejemplo.ts`): el que armó la farmacia de
+prueba, completo (inicio, estilo, encabezado, franja y página Catálogo), con
+ids nuevos. Sirve para cualquier farmacia porque no usa imágenes subidas ni
+ofertas, categorías o productos puntuales. Si la farmacia ya tiene su menú,
+lo conserva.
+
+**Mis diseños.** Desde el botón "Mis diseños" del editor la farmacia guarda
+hasta 5 copias con nombre del borrador (`CatalogSavedDesign`), las renombra,
+les pone lo que está editando ("Reemplazar"), las borra o las **usa**: usar
+pone el guardado en el borrador (con la versión del editor: si otra persona
+lo cambió, 409) y no lo publica. Antes de copiar, el editor guarda lo último.
+Los textos de la franja y los banners no se guardan (son de la Vitrina). Las
+imágenes de un diseño guardado no se borran por falta de uso. Rutas:
+`GET|POST /diseno/guardados`, `PATCH|DELETE /diseno/guardados/:id` y
+`POST /diseno/guardados/:id/usar`, con ORGANIZATION_MANAGE.
+
+**Marca de lo que se edita.** En la vista previa, la parte que se está
+editando lleva un recuadro y su nombre en una etiqueta al centro del borde de
+abajo (arriba a la izquierda tapaba el logo).
+
+**Imágenes.** Se suben ya achicadas (hasta 1600 px y 400 KB; las que tienen
+transparencia, como los logos, en WebP o PNG; el resto en JPEG). Son
+inmutables y **públicas** (`GET /catalogo/:slug/diseno/imagenes/:id`, con caché
+de un año): son las mismas que cualquier cliente ve en el catálogo, sin datos de
+nadie. Hasta 200 por farmacia; al publicar se borran las que no usa ni el
+borrador ni lo publicado y tienen más de un día.
+
+**Validación.** La API revisa todo el documento (`catalogo-diseno.ts`:
+tipos, largos, cantidades, ids de imágenes y grupos de la farmacia, enlaces
+`https`), y al mostrarlo resuelve cada destino como los banners de la Vitrina:
+lo que el cliente ya no puede ver (una categoría vacía, un laboratorio sin
+productos, Juegos apagado) no lleva a ningún lado.
+
+Código: API `apps/api/src/catalogo-online/catalogo-diseno*.ts`; catálogo
+`pagina-disenada.tsx`, `encabezado-diseno.tsx`, `lib/diseno.ts`; gestión
+`catalogo-diseno-editor.tsx`, `catalogo-diseno-secciones.tsx`,
+`catalogo-diseno-piezas.tsx`, `lib/catalogo-diseno.ts`. Tipos en
+`packages/contracts/src/diseno-catalogo.ts`.

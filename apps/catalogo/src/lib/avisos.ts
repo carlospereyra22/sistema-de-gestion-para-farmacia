@@ -47,6 +47,10 @@ export function repeticionesDeCinta(
   );
 }
 
+/** Cuánto tarda la vuelta según la velocidad que elige la farmacia. */
+const FACTOR_VELOCIDAD = { LENTA: 1.5, NORMAL: 1, RAPIDA: 0.65 } as const;
+export type VelocidadAvisos = keyof typeof FACTOR_VELOCIDAD;
+
 /**
  * Segundos de una vuelta: la misma velocidad de lectura con textos largos o
  * cortos (nunca menos de 12 s).
@@ -55,9 +59,11 @@ export function duracionDeCinta(
   avisos: readonly string[],
   repeticiones: number,
   espacioRem = ESPACIO_REM.NORMAL,
+  velocidad: VelocidadAvisos = "NORMAL",
 ): number {
-  return Math.max(
+  const normal = Math.max(
     12,
     Math.round(letrasDe(avisos, espacioRem) * repeticiones * 0.11),
   );
+  return Math.max(8, Math.round(normal * FACTOR_VELOCIDAD[velocidad]));
 }

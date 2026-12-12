@@ -5,11 +5,20 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Building2, Copy, ExternalLink, Save, Tags, Truck } from "lucide-react";
+import {
+  Building2,
+  Copy,
+  ExternalLink,
+  LayoutTemplate,
+  Save,
+  Tags,
+  Truck,
+} from "lucide-react";
 
 import { getPriceLists, type PriceList } from "./lib/api";
 import {
   getConfiguracionCatalogo,
+  getDisenoCatalogo,
   guardarConfiguracionCatalogo,
   type AlcanceMinimo,
   type ConfiguracionCatalogo,
@@ -27,6 +36,8 @@ import { CatalogoChatConfig } from "./catalogo-chat-config";
 import { AprendizajeDelAsistente } from "./aprendizaje-asistente";
 import { StickersDelChat } from "./catalogo-stickers-config";
 import { CatalogoLogo } from "./catalogo-logo";
+import { Boton } from "./boton";
+import { EditorDisenoCatalogo } from "./catalogo-diseno-editor";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
@@ -288,6 +299,16 @@ export function CatalogoConfiguracion({
         onGuardado={setAviso}
       />
 
+      {datos.exists ? (
+        <OpcionesAvanzadas
+          token={token}
+          organizationId={organizationId}
+          slug={datos.slug}
+          sitio={sitio}
+          onPublicado={setAviso}
+        />
+      ) : null}
+
       <section className="grid gap-x-8 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
         <div>
           <Interruptor
@@ -532,5 +553,90 @@ export function CatalogoConfiguracion({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Opciones avanzadas (SISTEMA-139): el diseño propio del catálogo. Abre el
+ * editor a pantalla completa.
+ */
+function OpcionesAvanzadas({
+  token,
+  organizationId,
+  slug,
+  sitio,
+  onPublicado,
+}: {
+  token: string;
+  organizationId: string;
+  slug: string;
+  sitio: string | null;
+  onPublicado: (mensaje: string) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  // Recién publicado: la tarjeta brilla un momento al volver del editor.
+  const [brillo, setBrillo] = useState(0);
+  const [activo, setActivo] = useState<boolean>();
+  useEffect(() => {
+    if (abierto) return;
+    // Sólo para mostrar si está en uso; sin permiso o sin datos, no se dice.
+    void getDisenoCatalogo(token, organizationId)
+      .then((estado) => setActivo(estado.activo))
+      .catch(() => setActivo(undefined));
+  }, [token, organizationId, abierto]);
+  return (
+    <section
+      key={brillo}
+      className={`flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 ${
+        brillo ? "publicado-brillo" : ""
+      }`}
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
+        <LayoutTemplate size={20} aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800">
+          Opciones avanzadas: diseño propio
+          {activo !== undefined ? (
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                activo
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {activo ? "En uso" : "Sin usar"}
+            </span>
+          ) : null}
+        </p>
+        <p className="text-xs text-slate-500">
+          Armá la página de inicio a tu gusto: carrusel, accesos rápidos,
+          categorías con imágenes, marcas, banners, productos destacados, menú,
+          letras y formas. Lo ves mientras lo armás y tus clientes lo ven cuando
+          lo publicás.
+        </p>
+      </div>
+      <Boton
+        variante="suave"
+        icono={<LayoutTemplate size={15} />}
+        onClick={() => setAbierto(true)}
+      >
+        Abrir el editor
+      </Boton>
+      {abierto ? (
+        <EditorDisenoCatalogo
+          token={token}
+          organizationId={organizationId}
+          slug={slug}
+          sitio={sitio}
+          onCerrar={(publicado) => {
+            setAbierto(false);
+            if (!publicado) return;
+            setBrillo((n) => n + 1);
+            onPublicado("Diseño publicado: tus clientes ya lo ven.");
+          }}
+        />
+      ) : null}
+    </section>
   );
 }

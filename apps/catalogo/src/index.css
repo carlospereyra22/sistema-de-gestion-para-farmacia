@@ -100,6 +100,18 @@ body {
   will-change: transform;
 }
 
+/* Marcas en cinta sin fin (SISTEMA-139): la misma vuelta que los avisos; se
+   frena con el mouse encima o el foco adentro. Como la franja (SISTEMA-137),
+   corre aunque el sistema pida menos animaciones: la farmacia la eligió. */
+.cinta-marcas {
+  animation: cinta-avisos var(--duracion-cinta, 40s) linear infinite;
+  will-change: transform;
+}
+.cinta-marcas-marco:hover .cinta-marcas,
+.cinta-marcas-marco:focus-within .cinta-marcas {
+  animation-play-state: paused;
+}
+
 /* Carrito lateral (SISTEMA-124): entra desde la derecha sobre un velo. */
 @keyframes carrito-entra {
   from {
@@ -203,6 +215,87 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-aparece {
+    animation: none;
+  }
+}
+
+/* Diseño propio del catálogo (SISTEMA-139, "Opciones avanzadas"): el fondo de
+   la página, la letra de los títulos y el estilo de las tarjetas los elige la
+   farmacia; sin diseño, lo de siempre. Las variables las pone catalogo.tsx en
+   el <html>. */
+:root {
+  --fondo-catalogo: var(--color-slate-50);
+}
+.titulo-diseno {
+  font-family: var(--fuente-titulos, var(--font-sans));
+}
+/* Tarjetas con sombra: sin borde, una sombra suave que crece al pasar. */
+html[data-tarjetas="SOMBRA"] .tarjeta-catalogo:not(.ring-1) {
+  border-color: transparent;
+  box-shadow: 0 1px 3px
+    color-mix(in oklab, var(--color-slate-900) 10%, transparent);
+}
+html[data-tarjetas="SOMBRA"] .tarjeta-catalogo:not(.ring-1):hover {
+  box-shadow: 0 8px 24px
+    color-mix(in oklab, var(--color-slate-900) 14%, transparent);
+}
+/* Tarjetas planas: sin borde ni sombra. */
+html[data-tarjetas="PLANA"] .tarjeta-catalogo:not(.ring-1) {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Vista previa del editor (SISTEMA-139): la sección que se está editando en
+   la gestión queda remarcada, con su nombre arriba a la izquierda. */
+@keyframes seccion-marcada {
+  from {
+    opacity: 0;
+    transform: scale(1.01);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.seccion-marcada::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: 25;
+  border: 2px solid var(--color-teal-600);
+  border-radius: 0.875rem;
+  box-shadow: 0 0 0 4px
+    color-mix(in oklab, var(--color-teal-600) 18%, transparent);
+  pointer-events: none;
+  animation: seccion-marcada 0.3s ease-out;
+}
+/* La etiqueta va montada sobre el borde de abajo, al centro (pedido del
+   usuario): arriba a la izquierda tapaba el logo del encabezado y el comienzo
+   de cada sección. */
+.seccion-marcada::before {
+  content: attr(data-etiqueta);
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  translate: -50% 50%;
+  z-index: 26;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 10px;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.3);
+  background: var(--color-teal-600);
+  color: var(--color-white);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+  animation: seccion-marcada 0.3s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seccion-marcada::after,
+  .seccion-marcada::before {
     animation: none;
   }
 }

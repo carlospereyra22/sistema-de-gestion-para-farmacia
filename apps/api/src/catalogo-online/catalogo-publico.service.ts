@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   BadRequestException,
   ConflictException,
@@ -40,6 +42,21 @@ import { ajustesPreventa } from "../preventa/preventa-comun";
 import { grupoDelCliente, leTocaAlGrupo } from "../parties/grupos-clientes";
 import { AccountsService } from "../accounts/accounts.service";
 import { avisoDeDeudaVencidaAlPortal } from "../accounts/deuda-vencida";
+import {
+  destinosDelDiseno,
+  disenoPublico,
+  hashDeVistaPrevia,
+  idsPorTipo,
+  leerDiseno,
+  mismoHash,
+} from "./catalogo-diseno";
+import {
+  COMPRAS_DE_LA_ACTIVIDAD,
+  DEVOLUCIONES_DE_LA_ACTIVIDAD,
+  actividadDelPortal,
+  type ActividadDelPortal,
+  type VentaParaActividad,
+} from "./actividad-portal";
 import {
   cuentaDelPortal,
   hoyEnArgentina,
@@ -257,6 +274,7 @@ export class CatalogoPublicoService {
       where: { id: catalogo.branchId },
       select: { address: true, city: true, phone: true },
     });
+    const hayJuegos = await this.hayJuegos(catalogo, puedeVer);
     return {
       slug: catalogo.slug,
       name: catalogo.displayName,
@@ -315,19 +333,7 @@ export class CatalogoPublicoService {
       semaforoHabilitado: catalogo.stockLevelsEnabled,
       // Juegos (SISTEMA-132): el apartado aparece si hay alguno activo y la
       // plataforma habilitó el módulo (SISTEMA-133).
-      hayJuegos:
-        puedeVer &&
-        catalogo.organization.juegosEnabled &&
-        ((
-          await this.prisma.juegosConfiguracion.findUnique({
-            where: { organizationId: catalogo.organizationId },
-            select: { juegosVisibles: true },
-          })
-        )?.juegosVisibles ??
-          true) &&
-        (await this.prisma.juego.count({
-          where: { organizationId: catalogo.organizationId, activo: true },
-        })) > 0,
+      hayJuegos,
       // El filtro "Con stock" sólo tiene sentido si se muestran los que no tienen.
       showOutOfStock: catalogo.showOutOfStock,
       // Se puede pedir más de lo que hay (SISTEMA-127, de DRO-9 de la
@@ -336,6 +342,10 @@ export class CatalogoPublicoService {
       announcements: puedeVer ? (catalogo.announcements ?? []) : [],
       announcementSpacing: catalogo.announcementSpacing,
       banners: puedeVer ? await this.banners(catalogo, vigentes, sesion) : [],
+      // Diseño propio de la farmacia (SISTEMA-139); null, el de siempre.
+      diseno: puedeVer
+        ? await this.disenoPublicado(catalogo, vigentes, sesion, hayJuegos)
+        : null,
       // Pedido mínimo, sobre el total a pagar: la barra del carrito muestra
       // cuánto falta y la API no acepta un pedido menor.
       // Con usuario que tiene mínimo propio, ése (SISTEMA-125).
@@ -358,6 +368,165 @@ export class CatalogoPublicoService {
       // Colores de la farmacia (SISTEMA-124): también en la pantalla de ingreso.
       paleta: leerPaleta(catalogo.organization.paleta),
     };
+  }
+
+  /** Hay algún juego para mostrar (SISTEMA-132, módulo de SISTEMA-133). */
+  private async hayJuegos(catalogo: Catalogo, puedeVer: boolean) {
+    return (
+      puedeVer &&
+      catalogo.organization.juegosEnabled &&
+      ((
+        await this.prisma.juegosConfiguracion.findUnique({
+          where: { organizationId: catalogo.organizationId },
+          select: { juegosVisibles: true },
+        })
+      )?.juegosVisibles ??
+        true) &&
+      (await this.prisma.juego.count({
+        where: { organizationId: catalogo.organizationId, activo: true },
+      })) > 0
+    );
+  }
+
+  /** El diseño publicado, si la farmacia lo tiene prendido (SISTEMA-139). */
+  private async disenoPublicado(
+    catalogo: Catalogo,
+    vigentes: OfertaMotor[],
+    sesion: SesionPortal | null,
+    hayJuegos: boolean,
+  ) {
+    const fila = await this.prisma.catalogDesign.findUnique({
+      where: { organizationId: catalogo.organizationId },
+      select: { active: true, published: true },
+    });
+    if (!fila?.active || !fila.published) return null;
+    return this.disenoParaElCliente(
+      catalogo,
+      vigentes,
+      sesion,
+      hayJuegos,
+      fila.published,
+    );
+  }
+
+  /**
+   * El borrador del diseño, para la vista previa del editor de la gestión
+   * (SISTEMA-139): sólo con el código que dio la gestión y mientras valga.
+   */
+  async vistaPreviaDiseno(slug: string, cookie: unknown, codigo: string) {
+    const catalogo = await this.catalogo(slug);
+    const fila = await this.prisma.catalogDesign.findUnique({
+      where: { organizationId: catalogo.organizationId },
+      select: { draft: true, previewTokenHash: true, previewExpiresAt: true },
+    });
+    if (
+      !fila?.previewTokenHash ||
+      !fila.previewExpiresAt ||
+      fila.previewExpiresAt.getTime() < Date.now() ||
+      !mismoHash(fila.previewTokenHash, hashDeVistaPrevia(codigo))
+    )
+      throw new NotFoundException(
+        "La vista previa venció. Volvé a abrir el editor del diseño.",
+      );
+    const sesion = await this.sesion(catalogo, cookie);
+    const vigentes = await this.ofertasVigentes(catalogo, sesion);
+    return this.disenoParaElCliente(
+      catalogo,
+      vigentes,
+      sesion,
+      await this.hayJuegos(catalogo, true),
+      fila.draft,
+    );
+  }
+
+  /**
+   * Imagen del diseño propio (SISTEMA-139). Son imágenes de vidriera
+   * (banners, tarjetas, logos de marcas) con id al azar, así que se sirven sin
+   * pedir sesión: la vista previa del editor las muestra aunque el catálogo
+   * pida ingresar. No cambian: una imagen nueva tiene otro id.
+   */
+  async imagenDeDiseno(slug: string, imageId: string) {
+    const catalogo = await this.catalogo(slug);
+    const imagen = await this.prisma.catalogDesignImage.findFirst({
+      where: { id: imageId, organizationId: catalogo.organizationId },
+      select: { content: true, mimeType: true },
+    });
+    if (!imagen) throw new NotFoundException("No encontramos esa imagen.");
+    return { contenido: Buffer.from(imagen.content), tipo: imagen.mimeType };
+  }
+
+  /**
+   * El diseño como lo ve este cliente: sin secciones ocultas ni de otros
+   * grupos, y con los destinos resueltos como los banners (sólo lo que todavía
+   * se ve).
+   */
+  private async disenoParaElCliente(
+    catalogo: Catalogo,
+    vigentes: OfertaMotor[],
+    sesion: SesionPortal | null,
+    hayJuegos: boolean,
+    guardado: Prisma.JsonValue,
+  ) {
+    const diseno = leerDiseno(guardado, randomUUID);
+    const ids = idsPorTipo(destinosDelDiseno(diseno));
+    const stock =
+      ids.PRODUCT.length && !catalogo.showOutOfStock
+        ? await this.conStock(catalogo, ids.PRODUCT)
+        : null;
+    const [laboratorios, categorias, productos, grupo] = await Promise.all([
+      ids.LABORATORY.length
+        ? this.prisma.laboratory.findMany({
+            where: {
+              organizationId: catalogo.organizationId,
+              active: true,
+              id: { in: ids.LABORATORY },
+            },
+            select: { id: true, name: true },
+          })
+        : [],
+      ids.CATEGORY.length
+        ? this.prisma.category.findMany({
+            where: {
+              organizationId: catalogo.organizationId,
+              active: true,
+              id: { in: ids.CATEGORY },
+            },
+            select: { id: true, name: true },
+          })
+        : [],
+      ids.PRODUCT.length
+        ? this.prisma.product.findMany({
+            where: {
+              ...this.filtroBase(catalogo),
+              id: {
+                in: stock
+                  ? ids.PRODUCT.filter((id) => stock.has(id))
+                  : ids.PRODUCT,
+              },
+            },
+            select: { id: true, name: true },
+          })
+        : [],
+      sesion
+        ? grupoDelCliente(
+            this.prisma,
+            catalogo.organizationId,
+            sesion.customerId,
+          )
+        : null,
+    ]);
+    return disenoPublico(diseno, {
+      nombres: new Map<string, string>([
+        ...vigentes.map((o) => [`OFFER:${o.id}`, o.name] as const),
+        ...laboratorios.map((l) => [`LABORATORY:${l.id}`, l.name] as const),
+        ...categorias.map((c) => [`CATEGORY:${c.id}`, c.name] as const),
+        ...productos.map((p) => [`PRODUCT:${p.id}`, p.name] as const),
+      ]),
+      hayOfertas: vigentes.length > 0,
+      hayJuegos,
+      productosHabilitado: catalogo.productListEnabled,
+      grupo,
+    });
   }
 
   /**
@@ -1961,6 +2130,193 @@ export class CatalogoPublicoService {
   ): Promise<CuentaDelPortal> {
     const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
     return this.cuentaDeLaSesion(catalogo, sesion, completa);
+  }
+
+  /**
+   * "Todos mis movimientos" de Mi cuenta (SISTEMA-139, viene de DRO-39 de la
+   * droguería): cada compra con cómo se pagó (en el momento o a cuenta), cada
+   * pago de la cuenta corriente y cada devolución con nota de crédito. Es para
+   * cualquier cliente con usuario, tenga o no cuenta corriente. Mira todas las
+   * sucursales.
+   */
+  async miActividad(
+    slug: string,
+    cookie: unknown,
+  ): Promise<ActividadDelPortal> {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const organizationId = catalogo.organizationId;
+    const customerId = sesion.customerId;
+    const delCliente = {
+      organizationId,
+      customerId,
+      status: "COMPLETED",
+    } as const;
+    const datosDeVenta = {
+      id: true,
+      completedAt: true,
+      createdAt: true,
+      accountDueDate: true,
+      totalMinor: true,
+      catalogOrderId: true,
+      payments: { select: { method: true, amountMinor: true } },
+    } as const;
+    const [ventas, comprasTotales, notas, conCuenta] = await Promise.all([
+      this.prisma.sale.findMany({
+        where: delCliente,
+        orderBy: [{ completedAt: "desc" }, { createdAt: "desc" }],
+        take: COMPRAS_DE_LA_ACTIVIDAD,
+        select: datosDeVenta,
+      }),
+      this.prisma.sale.count({ where: delCliente }),
+      this.prisma.customerReturn.findMany({
+        where: {
+          organizationId,
+          creditKind: { not: null },
+          sale: { customerId },
+        },
+        orderBy: { createdAt: "desc" },
+        take: DEVOLUCIONES_DE_LA_ACTIVIDAD,
+        select: {
+          id: true,
+          saleId: true,
+          createdAt: true,
+          totalMinor: true,
+          accountMinor: true,
+          refundMinor: true,
+          refundMethod: true,
+        },
+      }),
+      this.tieneCuentaCorriente(organizationId, customerId),
+    ]);
+    // Los pagos, con lo que cancelaron, como en la cuenta. Sin cuenta, ninguno.
+    const pagos = conCuenta
+      ? (await this.cuentaDeLaSesion(catalogo, sesion, true)).pagos
+      : [];
+
+    // Las ventas que corrigen las notas y no están entre las compras.
+    const conCompra = new Set(ventas.map((v) => v.id));
+    const faltan = [
+      ...new Set(notas.map((n) => n.saleId).filter((id) => !conCompra.has(id))),
+    ];
+    const ventasDeLasNotas = faltan.length
+      ? await this.prisma.sale.findMany({
+          where: { id: { in: faltan }, organizationId, customerId },
+          select: datosDeVenta,
+        })
+      : [];
+    const todas = [...ventas, ...ventasDeLasNotas];
+    const saleIds = todas.map((v) => v.id);
+    const pedidoIds = todas.flatMap((v) =>
+      v.catalogOrderId ? [v.catalogOrderId] : [],
+    );
+    const notaIds = notas.map((n) => n.id);
+    const facturas = {
+      organizationId,
+      kind: "INVOICE",
+      status: "AUTHORIZED",
+      sourceSaleId: { in: saleIds },
+      number: { not: null },
+    };
+    const notasFiscales = {
+      organizationId,
+      status: "AUTHORIZED",
+      customerReturnId: { in: notaIds },
+      number: { not: null },
+    };
+    const datosFiscales = {
+      sourceSaleId: true,
+      customerReturnId: true,
+      voucherType: true,
+      point: true,
+      number: true,
+    } as const;
+    const [pedidos, facturasArca, facturasPrueba, notasArca, notasPrueba] =
+      await Promise.all([
+        pedidoIds.length
+          ? this.prisma.catalogOrder.findMany({
+              where: { organizationId, id: { in: pedidoIds } },
+              select: { id: true, number: true, portalUserId: true },
+            })
+          : [],
+        this.prisma.fiscalDocument.findMany({
+          where: facturas,
+          select: datosFiscales,
+        }),
+        // Facturas de prueba (homologación), si la farmacia no factura en producción.
+        this.prisma.fiscalTrial.findMany({
+          where: facturas,
+          select: datosFiscales,
+        }),
+        notaIds.length
+          ? this.prisma.fiscalDocument.findMany({
+              where: notasFiscales,
+              select: datosFiscales,
+            })
+          : [],
+        notaIds.length
+          ? this.prisma.fiscalTrial.findMany({
+              where: notasFiscales,
+              select: datosFiscales,
+            })
+          : [],
+      ]);
+    // La de producción pisa a la de prueba.
+    const facturaDe = new Map<string, string>();
+    for (const f of [...facturasPrueba, ...facturasArca])
+      if (f.sourceSaleId && f.number !== null)
+        facturaDe.set(
+          f.sourceSaleId,
+          nombreDeFactura(f.voucherType, f.point, f.number),
+        );
+    const notaFiscalDe = new Map<string, string>();
+    for (const f of [...notasPrueba, ...notasArca])
+      if (f.customerReturnId && f.number !== null)
+        notaFiscalDe.set(
+          f.customerReturnId,
+          // "NC C 00001-…", como en Comprobantes de la gestión.
+          nombreDeFactura(f.voucherType, f.point, f.number).replace(
+            /^Factura/,
+            "NC",
+          ),
+        );
+    const pedidoDe = new Map(pedidos.map((p) => [p.id, p]));
+    const armar = (v: (typeof ventas)[number]): VentaParaActividad => {
+      const pedido = v.catalogOrderId
+        ? pedidoDe.get(v.catalogOrderId)
+        : undefined;
+      return {
+        saleId: v.id,
+        date: v.completedAt,
+        dueDate: v.accountDueDate,
+        // Farmacias no emite remitos.
+        remito: null,
+        remitoAnulado: false,
+        pedidoNumero: pedido?.number ?? null,
+        // Sólo los pedidos que hizo este usuario se abren en "Mis pedidos".
+        pedidoId:
+          pedido?.portalUserId === sesion.portalUserId ? pedido.id : null,
+        factura: facturaDe.get(v.id) ?? null,
+        fecha: v.completedAt ?? v.createdAt,
+        totalMinor: v.totalMinor,
+        pagos: v.payments,
+      };
+    };
+    return actividadDelPortal({
+      ventas: ventas.map(armar),
+      comprasTotales,
+      ventasDeLasNotas: ventasDeLasNotas.map(armar),
+      notas: notas.map((n) => ({
+        id: n.id,
+        saleId: n.saleId,
+        fecha: n.createdAt,
+        nombre: notaFiscalDe.get(n.id) ?? "Nota de crédito",
+        totalMinor: n.totalMinor ?? 0n,
+        aCuentaMinor: n.accountMinor ?? 0n,
+        devueltoMinor: n.refundMinor ?? 0n,
+        devueltoCon: n.refundMethod,
+      })),
+      pagos,
+    });
   }
 
   /**

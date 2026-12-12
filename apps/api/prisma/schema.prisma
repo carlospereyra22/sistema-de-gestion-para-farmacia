@@ -86,6 +86,9 @@ model Organization {
   preventaSettings PreventaSettings?
   catalogSettings CatalogSettings?
   catalogBanners CatalogBanner[]
+  catalogDesign CatalogDesign?
+  catalogDesignImages CatalogDesignImage[]
+  catalogSavedDesigns CatalogSavedDesign[]
   catalogLogo CatalogLogo?
   catalogChats CatalogChat[]
   catalogChatFiles CatalogChatFile[]
@@ -1526,6 +1529,8 @@ model Sale {
   customerReturns CustomerReturn[]
   accountMovements CustomerAccountMovement[]
   @@index([organizationId, branchId, createdAt])
+  /// "Todos mis movimientos" del catálogo (SISTEMA-139): las compras de un cliente.
+  @@index([organizationId, customerId, completedAt])
   @@unique([id, organizationId])
   @@unique([organizationId, clientOperationId])
 }
@@ -2161,6 +2166,59 @@ model CatalogSettings {
   priceList PriceList? @relation("CatalogSettingsPriceList", fields: [priceListId, organizationId], references: [id, organizationId], onDelete: Restrict)
 
   @@index([branchId])
+}
+
+/// Diseño propio del catálogo online (SISTEMA-139, "Opciones avanzadas"): la
+/// página de inicio armada con secciones, el estilo y el encabezado. Uno por
+/// organización. `draft` se edita y se guarda solo; `published` es lo que ven
+/// los clientes, y sólo con `active`. Los dos son el documento `DisenoCatalogo`
+/// de @gestion/contracts, validado por la API (catalogo-diseno.ts).
+model CatalogDesign {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @unique @db.Uuid
+  draft Json
+  published Json?
+  /// Prendido, el catálogo usa `published`; apagado, el de siempre.
+  active Boolean @default(false)
+  publishedAt DateTime? @db.Timestamptz(6)
+  /// Vista previa del borrador desde la gestión: hash sha256 de un código
+  /// al azar y hasta cuándo vale. El catálogo lo manda para leer el borrador.
+  previewTokenHash String? @db.VarChar(64)
+  previewExpiresAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+/// Imágenes del diseño propio del catálogo (SISTEMA-139): banners, tarjetas,
+/// logos de marcas. JPEG, PNG o WebP de hasta 400 KB. No se cambian: una
+/// imagen nueva es otra fila, así el catálogo las guarda sin vencimiento.
+model CatalogDesignImage {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  content Bytes
+  mimeType String @db.VarChar(20)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+}
+
+/// Diseños guardados por la farmacia (SISTEMA-139, "Mis diseños"): copias con
+/// nombre del borrador para volver a usarlas. Hasta 5 por organización (lo
+/// controla la API). `document` es un `DisenoCatalogo` validado; sus imágenes
+/// cuentan como usadas y no se borran mientras el guardado exista.
+model CatalogSavedDesign {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String @db.VarChar(60)
+  document Json
+  createdById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
 }
 
 /// Banner del carrusel del catálogo online (SISTEMA-124): imagen JPEG apaisada
