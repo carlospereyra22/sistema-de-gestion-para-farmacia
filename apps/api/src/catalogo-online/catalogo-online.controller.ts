@@ -23,6 +23,7 @@ import {
   IsIn,
   IsInt,
   IsISO8601,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -35,6 +36,7 @@ import {
 } from "class-validator";
 import { Type } from "class-transformer";
 import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
+import { CatalogoDisenoService } from "./catalogo-diseno.service";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
@@ -216,6 +218,36 @@ class GrupoDelClienteDto {
   @IsOptional() @IsUUID() groupId!: string | null;
 }
 
+/** Borrador del diseño propio (SISTEMA-139); el documento lo valida el servicio. */
+class DisenoDto {
+  @IsObject() diseno!: Record<string, unknown>;
+  // La versión leída (null si todavía no hay diseño guardado).
+  @IsOptional() @IsISO8601() version!: string | null;
+}
+
+class PublicarDisenoDto {
+  @IsISO8601() version!: string;
+}
+
+class GuardarComoDto {
+  @IsString() @MaxLength(200) nombre!: string;
+}
+
+class CambiarGuardadoDto {
+  @IsOptional() @IsString() @MaxLength(200) nombre?: string;
+  // Pone en el guardado lo que hay ahora en el borrador.
+  @IsOptional() @IsBoolean() reemplazar?: boolean;
+}
+
+class UsarGuardadoDto {
+  @IsOptional() @IsISO8601() version!: string | null;
+}
+
+class ImagenDisenoDto {
+  // Data URL de hasta 400 KB (en base64, unos 535.000 caracteres).
+  @IsString() @MaxLength(540_000) dataUrl!: string;
+}
+
 class OrdenBannersDto {
   @IsArray()
   @ArrayMaxSize(MAX_BANNERS)
@@ -264,7 +296,136 @@ export class CatalogoOnlineController {
     private readonly catalogo: CatalogoOnlineService,
     private readonly banners: CatalogoBannersService,
     private readonly grupos: CatalogoGruposService,
+    private readonly diseno: CatalogoDisenoService,
   ) {}
+
+  // Diseño propio del catálogo (SISTEMA-139, "Opciones avanzadas"). El
+  // borrador y las imágenes aceptan cuerpos de hasta 600 KB (main.ts).
+  @Get("diseno")
+  verDiseno(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.obtener(request.auth!.sub, organizationId);
+  }
+
+  @Put("diseno")
+  guardarDiseno(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: DisenoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.guardar(request.auth!.sub, organizationId, {
+      diseno: body.diseno,
+      version: body.version ?? null,
+    });
+  }
+
+  @Post("diseno/publicar")
+  publicarDiseno(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: PublicarDisenoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.publicar(
+      request.auth!.sub,
+      organizationId,
+      body.version,
+    );
+  }
+
+  /** Vuelve al catálogo de siempre; el diseño queda guardado. */
+  @Post("diseno/desactivar")
+  desactivarDiseno(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.desactivar(request.auth!.sub, organizationId);
+  }
+
+  @Post("diseno/imagenes")
+  subirImagenDiseno(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: ImagenDisenoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.subirImagen(
+      request.auth!.sub,
+      organizationId,
+      body.dataUrl,
+    );
+  }
+
+  /** Código para ver el borrador en el catálogo (vista previa del editor). */
+  // Mis diseños (SISTEMA-139): hasta 5 copias con nombre del borrador.
+  @Get("diseno/guardados")
+  verGuardados(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.guardados(request.auth!.sub, organizationId);
+  }
+
+  @Post("diseno/guardados")
+  guardarDisenoComo(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: GuardarComoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.guardarComo(
+      request.auth!.sub,
+      organizationId,
+      body.nombre,
+    );
+  }
+
+  @Patch("diseno/guardados/:id")
+  cambiarGuardado(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() body: CambiarGuardadoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.cambiarGuardado(
+      request.auth!.sub,
+      organizationId,
+      id,
+      body,
+    );
+  }
+
+  @Post("diseno/guardados/:id/usar")
+  @HttpCode(200)
+  usarGuardado(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() body: UsarGuardadoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.usarGuardado(
+      request.auth!.sub,
+      organizationId,
+      id,
+      body.version ?? null,
+    );
+  }
+
+  @Delete("diseno/guardados/:id")
+  borrarGuardado(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.borrarGuardado(request.auth!.sub, organizationId, id);
+  }
+
+  @Post("diseno/vista-previa")
+  vistaPreviaDiseno(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.vistaPrevia(request.auth!.sub, organizationId);
+  }
 
   // Grupos de clientes (SISTEMA-127): se arman en Usuarios del portal.
   @Get("grupos")

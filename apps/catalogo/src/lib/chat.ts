@@ -202,11 +202,12 @@ export function alturaDelBoton(
       : tarjetaCarrito === "SIMPLE"
         ? "bottom-[calc(9.25rem+env(safe-area-inset-bottom))]"
         : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]";
+  // Hasta 1536 px la tarjeta del carrito es más baja (barra-carrito.tsx).
   const escritorio =
     tarjetaCarrito === "CON_MINIMO"
-      ? "md:bottom-[8.5rem]"
+      ? "md:bottom-[7.25rem] 2xl:bottom-[8.5rem]"
       : tarjetaCarrito === "SIMPLE"
-        ? "md:bottom-[5.75rem]"
+        ? "md:bottom-[4.75rem] 2xl:bottom-[5.75rem]"
         : "md:bottom-6";
   return `${celular} ${escritorio}`;
 }

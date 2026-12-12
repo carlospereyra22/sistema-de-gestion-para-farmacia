@@ -151,3 +151,9 @@ Juegos del catálogo (02/12/2026, SISTEMA-132): la migración `20261202190000_ju
 `20261211100200_vencimiento_mensajes_chat` (SISTEMA-137, de DRO-48): `CatalogSettings.chatRetentionDays` (entero, null = nunca), cuántos días se guardan los mensajes del chat del catálogo; los más viejos se borran con sus archivos. Aditiva.
 
 `20261211100300_clientes_con_deuda_vencida` (SISTEMA-137): `Customer.allowCreditWithOverdueDebt` (booleano), «Permitir seguir comprando con deuda vencida». Se agrega con valor por defecto verdadero (los clientes que ya existían quedan como venían) y después el valor por defecto pasa a falso (los nuevos empiezan sin permitir). Aditiva.
+
+`20261211200000_ventas_por_cliente` (11/12/2026, SISTEMA-139): índice `Sale(organizationId, customerId, completedAt)` para "Todos mis movimientos" del catálogo online (las compras de un cliente, de la más nueva a la más vieja). Aditiva.
+
+`20261211210000_diseno_catalogo` (11/12/2026, SISTEMA-139): diseño propio del catálogo online ("Opciones avanzadas"). `CatalogDesign` (uno por organización): `draft` (JSON, el borrador que se edita), `published` (JSON, lo que ven los clientes), `active` (si el catálogo lo usa o muestra el de siempre), `publishedAt` y el hash del código de la vista previa (`previewTokenHash`, `previewExpiresAt`, dos horas). `CatalogDesignImage`: imágenes del diseño (JPEG, PNG o WebP de hasta 400 KB, con CHECK del tipo), inmutables; al publicar se borran las que ningún diseño usa y tienen más de 24 h. Aditiva.
+
+`20261212010000_disenos_guardados` (12/12/2026, SISTEMA-139): "Mis diseños". `CatalogSavedDesign`: copias con nombre (`name`, hasta 60, CHECK de no vacío) del borrador del diseño (`document`, JSON `DisenoCatalogo`), con `createdById`. Hasta 5 por organización y sin nombres repetidos (sin distinguir mayúsculas): lo controla la API con la organización bloqueada. Sus imágenes cuentan como usadas y no se borran por falta de uso. Aditiva.

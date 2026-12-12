@@ -1,0 +1,236 @@
+import { describe, expect, it } from "vitest";
+import type { DisenoCatalogo } from "@gestion/contracts";
+
+import {
+  avisosDelDiseno,
+  destinoNuevo,
+  disenoDeEjemplo,
+  duplicarSeccion,
+  esEnlaceSeguro,
+  faltaEnDestino,
+  mover,
+  nuevaSeccion,
+  paraGuardar,
+  tipoDeDestino,
+} from "./catalogo-diseno";
+import { medidaAchicada, pesoDeDataUrl } from "./prepare-diseno-image";
+
+let n = 0;
+const nuevoId = () => `id-${++n}`;
+
+const vacio = (): DisenoCatalogo => ({
+  version: 1,
+  estilo: {
+    esquinas: "SUAVES",
+    tipografia: "INTER",
+    tipografiaTitulos: "INTER",
+    fondo: "GRIS",
+    tarjetas: "BORDE",
+    titulos: "SIMPLE",
+    alineacionTitulos: "IZQUIERDA",
+    anchoContenido: "MEDIO",
+    margenes: "NORMALES",
+  },
+  encabezado: {
+    disposicion: "CLASICA",
+    mostrarNombre: true,
+    menu: [],
+    fondoMenu: "BLANCO",
+    alineacionMenu: "IZQUIERDA",
+    lugarMenu: "BARRA",
+    enlacesDeSiempre: true,
+  },
+  secciones: [],
+  paginaCatalogo: {
+    carrusel: true,
+    filtros: true,
+    destacadas: true,
+    altoCarrusel: "MEDIO",
+    titulo: "",
+    subtitulo: "",
+    textoBuscador: "",
+    tarjetas: "NORMALES",
+  },
+  avisos: {
+    visible: true,
+    color: "MARCA",
+    velocidad: "NORMAL",
+    tamano: "NORMAL",
+  },
+});
+
+describe("editor del diseño del catálogo (SISTEMA-139)", () => {
+  it("cada tipo de sección nueva viene lista para completar", () => {
+    const productos = nuevaSeccion("PRODUCTOS", "p");
+    expect(productos).toMatchObject({
+      id: "p",
+      tipo: "PRODUCTOS",
+      origen: { tipo: "ALL_OFFERS" },
+      visible: true,
+      grupos: [],
+    });
+    expect(nuevaSeccion("ACCESOS", "a")).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ titulo: "Envíos" }),
+      ]),
+    });
+  });
+
+  it("duplicar copia todo con otro id, sin compartir los elementos", () => {
+    const original = nuevaSeccion("ACCESOS", "a");
+    const copia = duplicarSeccion(original, "b");
+    expect(copia.id).toBe("b");
+    if (copia.tipo === "ACCESOS" && original.tipo === "ACCESOS") {
+      copia.items[0]!.titulo = "Otro";
+      expect(original.items[0]!.titulo).toBe("Envíos");
+    }
+  });
+
+  it("mueve una sección sin salirse de la lista", () => {
+    expect(mover(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
+    expect(mover(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
+  });
+
+  it("no manda lo que está a medio completar", () => {
+    const diseno = vacio();
+    diseno.encabezado.menu = [
+      {
+        texto: "",
+        destino: null,
+        destacado: false,
+        icono: null,
+        imagenIcono: null,
+      },
+      {
+        texto: "Web",
+        destino: { tipo: "ENLACE", url: "http://inseguro.com" },
+        destacado: false,
+        icono: null,
+        imagenIcono: null,
+      },
+    ];
+    diseno.secciones = [
+      {
+        ...nuevaSeccion("BANNERS", "b"),
+        tipo: "BANNERS",
+        columnas: 2,
+        proporcion: "APAISADA",
+        items: [
+          { imagen: "", titulo: "Sin foto", destino: null },
+          {
+            imagen: "img",
+            titulo: "Con foto",
+            destino: { tipo: "CATEGORY", valores: [] },
+          },
+        ],
+      },
+    ];
+    const limpio = paraGuardar(diseno);
+    expect(limpio.encabezado.menu).toEqual([
+      {
+        texto: "Web",
+        destino: null,
+        destacado: false,
+        icono: null,
+        imagenIcono: null,
+      },
+    ]);
+    const banners = limpio.secciones[0];
+    expect(banners?.tipo === "BANNERS" && banners.items).toEqual([
+      { imagen: "img", titulo: "Con foto", destino: null },
+    ]);
+    // Lo de la pantalla no se toca.
+    expect(diseno.encabezado.menu).toHaveLength(2);
+  });
+
+  it("avisa lo que no se va a ver", () => {
+    const diseno = vacio();
+    diseno.secciones = [
+      { ...nuevaSeccion("MOSAICO", "m") },
+      { ...nuevaSeccion("TEXTO", "t") },
+      {
+        ...nuevaSeccion("PRODUCTOS", "p"),
+        tipo: "PRODUCTOS",
+        origen: { tipo: "SEARCH", texto: " " },
+        cantidad: 8,
+        modo: "GRILLA",
+        pasaSola: "NO",
+        verTodos: false,
+      },
+      { ...nuevaSeccion("ACCESOS", "a") },
+    ];
+    expect(avisosDelDiseno(diseno)).toEqual([
+      "1. Categorías: no tiene elementos completos, no se va a ver.",
+      "2. Texto: está vacía, no se va a ver.",
+      "3. Ofertas de la semana: elegí de dónde salen los productos.",
+    ]);
+  });
+
+  it("los destinos se eligen, se completan y se validan", () => {
+    expect(tipoDeDestino({ tipo: "OFFER", valores: ["o"] })).toBe("OFERTAS");
+    expect(tipoDeDestino(null)).toBe("");
+    expect(destinoNuevo("OFERTAS")).toEqual({ tipo: "ALL_OFFERS" });
+    expect(destinoNuevo("CATEGORY")).toEqual({ tipo: "CATEGORY", valores: [] });
+    expect(faltaEnDestino({ tipo: "CATEGORY", valores: [] })).not.toBe("");
+    expect(
+      faltaEnDestino({ tipo: "TEXTO", titulo: "Envíos", texto: "" }),
+    ).not.toBe("");
+    expect(faltaEnDestino({ tipo: "PAGINA", pagina: "OFERTAS" })).toBe("");
+    expect(esEnlaceSeguro("https://wa.me/54911")).toBe(true);
+    expect(esEnlaceSeguro("http://wa.me")).toBe(false);
+    expect(esEnlaceSeguro("javascript:alert(1)")).toBe(false);
+  });
+
+  it("el ejemplo arma un inicio completo y deja el menú propio", () => {
+    const base = vacio();
+    base.encabezado.menu = [
+      {
+        texto: "Mío",
+        destino: null,
+        destacado: false,
+        icono: null,
+        imagenIcono: null,
+      },
+    ];
+    const ejemplo = disenoDeEjemplo(base, nuevoId);
+    expect(ejemplo.secciones.map((s) => s.tipo)).toEqual([
+      "CARRUSEL",
+      "ACCESOS",
+      "MOSAICO",
+      "MARCAS",
+      "MOSAICO",
+      "PRODUCTOS",
+      "MOSAICO",
+      "PRODUCTOS",
+      "PRODUCTOS",
+    ]);
+    expect(ejemplo.encabezado.menu).toEqual(base.encabezado.menu);
+    expect(new Set(ejemplo.secciones.map((s) => s.id)).size).toBe(9);
+    // Es todo el diseño: estilo, encabezado, franja y página Catálogo.
+    expect(ejemplo.estilo.anchoContenido).toBe("ANCHO");
+    expect(ejemplo.encabezado.disposicion).toBe("BUSCADOR");
+    expect(ejemplo.paginaCatalogo.destacadas).toBe(false);
+    expect(ejemplo.secciones[3]).toMatchObject({
+      tipo: "MARCAS",
+      pasaSola: "LENTO",
+    });
+    // Todo lo del ejemplo se puede guardar tal cual.
+    expect(paraGuardar(ejemplo)).toEqual(ejemplo);
+    // Y se ve todo: nada a medio armar.
+    expect(avisosDelDiseno(ejemplo)).toEqual([]);
+  });
+
+  it("achica las imágenes y mide lo que pesan", () => {
+    expect(medidaAchicada(3200, 1600, 1600)).toEqual({
+      ancho: 1600,
+      alto: 800,
+    });
+    expect(medidaAchicada(800, 600, 1600)).toEqual({ ancho: 800, alto: 600 });
+    expect(medidaAchicada(1000, 4000, 1600)).toEqual({
+      ancho: 400,
+      alto: 1600,
+    });
+    expect(pesoDeDataUrl("data:image/png;base64,AAAA")).toBe(3);
+    expect(pesoDeDataUrl("data:image/png;base64,AAA=")).toBe(2);
+  });
+});

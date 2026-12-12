@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 
 import { Boton } from "./boton";
-import { getCatalogOptions, getCatalogProducts } from "./lib/api";
 import {
   alternarElegido,
   avisosCambiaron,
@@ -37,7 +36,6 @@ import {
   MEDIDA_BANNER,
   SEPARACIONES_AVISO,
   moverBanner,
-  ofertasParaBanner,
   textoDestino,
   type DestinoEnEditor,
   type TipoEnEditor,
@@ -58,18 +56,17 @@ import {
   type GrupoDeClientes,
 } from "./lib/catalogo-online-api";
 import { ElegirGrupos } from "./elegir-grupos";
-import { getOfertas } from "./lib/ofertas-api";
+import {
+  opcionesDeDestino,
+  type Opcion,
+  type Opciones,
+} from "./lib/opciones-destino";
 import { prepareBannerImage } from "./lib/prepare-banner-image";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import { StatusToast } from "./status-toast";
 import { SeccionVentana, VentanaPopup } from "./ventana-popup";
 
-type Opcion = { value: string; label: string };
-type Opciones = Record<
-  "OFFER" | "LABORATORY" | "CATEGORY" | "PRODUCT",
-  Opcion[]
->;
 /** Destinos que se buscan y suman de a uno (SISTEMA-125). */
 type DestinoConBuscador = "LABORATORY" | "CATEGORY" | "PRODUCT";
 const conBuscador = (tipo: TipoEnEditor): tipo is DestinoConBuscador =>
@@ -87,7 +84,8 @@ const campo =
  * Vitrina del catálogo online (SISTEMA-124): las franjas de aviso y los
  * banners que ven los clientes arriba del catálogo. Cada banner puede llevar
  * a una oferta, todas las ofertas, un producto, un laboratorio, una categoría
- * o una búsqueda.
+ * o una búsqueda. Las dos partes se usan también en el editor del diseño
+ * (SISTEMA-139, pestaña Catálogo).
  */
 export function CatalogoVitrina({
   token,
@@ -98,93 +96,64 @@ export function CatalogoVitrina({
   organizationId: string;
   onError: (message: string) => void;
 }) {
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 overflow-auto">
+      <AvisosCatalogo
+        token={token}
+        organizationId={organizationId}
+        onError={onError}
+      />
+      <BannersCatalogo
+        token={token}
+        organizationId={organizationId}
+        onError={onError}
+      />
+    </div>
+  );
+}
+
+type PropsParte = {
+  token: string;
+  organizationId: string;
+  onError: (message: string) => void;
+  /** Para el panel angosto del editor del diseño: sin el título de la tarjeta. */
+  compacto?: boolean;
+  /** Después de guardar algo (el editor refresca su vista previa). */
+  onGuardado?: () => void;
+};
+
+/** Las franjas de aviso: textos y separación. Se guardan al momento. */
+export function AvisosCatalogo({
+  token,
+  organizationId,
+  onError,
+  compacto = false,
+  onGuardado,
+}: PropsParte) {
   const [config, setConfig] = useState<ConfiguracionCatalogo>();
-  // Franjas de aviso: siempre al menos un campo para escribir.
+  // Siempre al menos un campo para escribir.
   const [avisos, setAvisos] = useState<string[]>([""]);
   const [separacion, setSeparacion] = useState<SeparacionAvisos>("NORMAL");
-  const [banners, setBanners] = useState<BannerCatalogo[]>();
-  const [opciones, setOpciones] = useState<Opciones>({
-    OFFER: [],
-    LABORATORY: [],
-    CATEGORY: [],
-    PRODUCT: [],
-  });
-  const [editando, setEditando] = useState<BannerCatalogo | "nuevo">();
-  // Grupos de clientes para dirigir cada banner (SISTEMA-127).
-  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
   const [ocupado, setOcupado] = useState(false);
-  const [borrando, setBorrando] = useState("");
   const [listo, setListo] = useState("");
 
-  const falla = (cause: unknown) =>
-    onError(cause instanceof Error ? cause.message : String(cause));
-
   useEffect(() => {
-    const fallar = (cause: unknown) =>
-      onError(cause instanceof Error ? cause.message : String(cause));
     void getConfiguracionCatalogo(token, organizationId)
       .then((datos) => {
         setConfig(datos);
         setAvisos(datos.announcements.length ? datos.announcements : [""]);
         setSeparacion(datos.announcementSpacing);
       })
-      .catch(fallar);
-    void getBannersCatalogo(token, organizationId)
-      .then(setBanners)
-      .catch(fallar);
-    // Sin grupos (o sin poder verlos) el banner va a todos.
-    void getGruposDeClientes(token, organizationId)
-      .then(setGrupos)
-      .catch(() => setGrupos([]));
-    void Promise.all([
-      getCatalogOptions(token, organizationId),
-      getOfertas(token, organizationId),
-      // Para el banner de un producto solo.
-      getCatalogProducts(token, organizationId),
-    ])
-      .then(([catalogo, ofertas, productos]) =>
-        setOpciones({
-          OFFER: ofertasParaBanner(ofertas),
-          LABORATORY: catalogo.laboratories
-            .map((l) => ({ value: l.id, label: l.name }))
-            .sort((a, b) => a.label.localeCompare(b.label, "es")),
-          CATEGORY: catalogo.categories
-            .map((c) => ({ value: c.id, label: c.path ?? c.name }))
-            .sort((a, b) => a.label.localeCompare(b.label, "es")),
-          // Desde SISTEMA-127 también los de venta bajo receta.
-          PRODUCT: productos
-            .filter((p) => p.active)
-            .map((p) => ({
-              value: p.id,
-              label: [p.name, p.presentation, p.barcodes[0]?.code]
-                .filter(Boolean)
-                .join(" · "),
-            }))
-            .sort((a, b) => a.label.localeCompare(b.label, "es")),
-        }),
-      )
-      .catch(fallar);
+      .catch((cause: unknown) =>
+        onError(cause instanceof Error ? cause.message : String(cause)),
+      );
   }, [token, organizationId, onError]);
 
-  const nombres = useMemo(
-    () =>
-      new Map(
-        [
-          ...opciones.OFFER,
-          ...opciones.LABORATORY,
-          ...opciones.CATEGORY,
-          ...opciones.PRODUCT,
-        ].map((o) => [o.value, o.label] as const),
-      ),
-    [opciones],
-  );
-
-  if (!config || !banners)
-    return <p className="p-6 text-sm text-slate-500">Cargando vitrina…</p>;
-
+  if (!config)
+    return <p className="p-2 text-sm text-slate-500">Cargando avisos…</p>;
   if (!config.exists)
     return (
-      <p className="mx-auto w-full max-w-4xl rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+      <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
         Primero guardá la configuración del catálogo (pestaña Configuración).
       </p>
     );
@@ -218,41 +187,9 @@ export function CatalogoVitrina({
       setAvisos(guardado.announcements.length ? guardado.announcements : [""]);
       setSeparacion(guardado.announcementSpacing);
       setListo("Avisos guardados.");
+      onGuardado?.();
     } catch (cause) {
-      falla(cause);
-    } finally {
-      setOcupado(false);
-    }
-  };
-
-  const mover = async (indice: number, paso: -1 | 1) => {
-    const nuevo = moverBanner(banners, indice, paso);
-    setOcupado(true);
-    try {
-      const ordenados = await ordenarBannersCatalogo(
-        token,
-        organizationId,
-        nuevo.map((b) => b.id),
-      );
-      // La respuesta no trae las imágenes: se conservan las que ya están.
-      const imagenes = new Map(banners.map((b) => [b.id, b.image]));
-      setBanners(ordenados.map((b) => ({ ...b, image: imagenes.get(b.id) })));
-    } catch (cause) {
-      falla(cause);
-    } finally {
-      setOcupado(false);
-    }
-  };
-
-  const borrar = async (id: string) => {
-    setOcupado(true);
-    try {
-      await borrarBannerCatalogo(token, organizationId, id);
-      setBanners(await getBannersCatalogo(token, organizationId));
-      setBorrando("");
-      setListo("Banner borrado.");
-    } catch (cause) {
-      falla(cause);
+      onError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setOcupado(false);
     }
@@ -269,10 +206,27 @@ export function CatalogoVitrina({
     const quedan = avisos.filter((_, i) => i !== indice);
     setAvisos(quedan.length ? quedan : [""]);
   };
+  const botonGuardar = (
+    <Boton
+      variante="primario"
+      icono={<Save size={15} />}
+      disabled={ocupado || !avisoCambio}
+      onClick={() => void guardarAviso()}
+    >
+      Guardar avisos
+    </Boton>
+  );
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 overflow-auto">
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
+    <section
+      aria-label="Franjas de aviso"
+      className={
+        compacto
+          ? "flex flex-col"
+          : "rounded-xl border border-slate-200 bg-white p-4"
+      }
+    >
+      {compacto ? null : (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 text-base font-semibold text-slate-800">
@@ -288,41 +242,81 @@ export function CatalogoVitrina({
               muestra.
             </p>
           </div>
-          <Boton
-            variante="primario"
-            icono={<Save size={15} />}
-            disabled={ocupado || !avisoCambio}
-            onClick={() => void guardarAviso()}
-          >
-            Guardar avisos
-          </Boton>
+          {botonGuardar}
         </div>
-        <ol className="mt-3 flex flex-col gap-2">
-          {avisos.map((aviso, indice) => (
-            <li key={indice} className="flex items-center gap-2">
-              <span className="w-5 shrink-0 text-right text-xs font-semibold text-slate-400">
-                {indice + 1}
-              </span>
-              <input
-                aria-label={`Texto del aviso ${indice + 1}`}
-                className={`${campo} min-w-0 flex-1`}
-                value={aviso}
-                maxLength={LARGO_AVISO}
-                placeholder="Escribí el aviso"
-                onChange={(event) => cambiarAviso(indice, event.target.value)}
+      )}
+      <ol className={`flex flex-col gap-2 ${compacto ? "" : "mt-3"}`}>
+        {avisos.map((aviso, indice) => (
+          <li key={indice} className="flex items-center gap-2">
+            <span className="w-5 shrink-0 text-right text-xs font-semibold text-slate-400">
+              {indice + 1}
+            </span>
+            <input
+              aria-label={`Texto del aviso ${indice + 1}`}
+              className={`${campo} min-w-0 flex-1`}
+              value={aviso}
+              maxLength={LARGO_AVISO}
+              placeholder="Escribí el aviso"
+              onChange={(event) => cambiarAviso(indice, event.target.value)}
+            />
+            <button
+              type="button"
+              aria-label={`Quitar el aviso ${indice + 1}`}
+              disabled={ocupado || (avisos.length === 1 && !aviso)}
+              onClick={() => quitarAviso(indice)}
+              className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
+            >
+              <Trash2 size={16} aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ol>
+      {compacto ? (
+        // Panel angosto del editor: cada cosa en su renglón, a todo el ancho,
+        // para que nada quede cortado.
+        <div className="mt-3 flex flex-col gap-3">
+          <Boton
+            variante="suave"
+            icono={<Plus size={15} />}
+            disabled={ocupado || avisos.length >= MAX_AVISOS}
+            onClick={() => setAvisos([...avisos, ""])}
+            className="justify-center"
+          >
+            {avisos.length >= MAX_AVISOS
+              ? `Hasta ${MAX_AVISOS} avisos`
+              : `Agregar aviso (${escritos.length} de ${MAX_AVISOS})`}
+          </Boton>
+          <div className="text-sm font-medium text-slate-700">
+            <p>Separación entre avisos</p>
+            <div className="mt-1">
+              <ProductFilterSelect
+                compact
+                flotante
+                label="Separación entre avisos"
+                value={separacion}
+                icon={<MoveHorizontal size={16} aria-hidden />}
+                options={SEPARACIONES_AVISO}
+                onChange={(valor) => setSeparacion(valor as SeparacionAvisos)}
               />
-              <button
-                type="button"
-                aria-label={`Quitar el aviso ${indice + 1}`}
-                disabled={ocupado || (avisos.length === 1 && !aviso)}
-                onClick={() => quitarAviso(indice)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
-              >
-                <Trash2 size={16} aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ol>
+            </div>
+          </div>
+          {avisoCambio ? (
+            <Boton
+              variante="primario"
+              icono={<Save size={15} />}
+              disabled={ocupado}
+              onClick={() => void guardarAviso()}
+              className="justify-center"
+            >
+              {ocupado ? "Guardando…" : "Guardar avisos"}
+            </Boton>
+          ) : (
+            <p className="flex items-center justify-center gap-1.5 text-sm text-emerald-700">
+              <Check size={15} aria-hidden /> Avisos guardados
+            </p>
+          )}
+        </div>
+      ) : (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3 pl-7">
           <Boton
             variante="suave"
@@ -346,29 +340,153 @@ export function CatalogoVitrina({
             </div>
           </div>
         </div>
-        {escritos.length ? (
-          <div
-            aria-label="Vista previa de la franja"
-            className="mt-3 flex overflow-hidden whitespace-nowrap rounded-lg bg-teal-800 py-2 text-sm font-semibold text-white"
-          >
-            {escritos.map((aviso, indice) => (
-              <span
-                key={indice}
-                style={{
-                  gap: `${ESPACIO_AVISOS_REM[separacion]}rem`,
-                  paddingLeft: `${ESPACIO_AVISOS_REM[separacion]}rem`,
-                }}
-                className="flex shrink-0 items-center"
-              >
-                {aviso}
-                <span className="size-1.5 rounded-full bg-white/60" />
-              </span>
-            ))}
-          </div>
-        ) : null}
-      </section>
+      )}
+      {compacto ? null : escritos.length ? (
+        <div
+          aria-label="Vista previa de la franja"
+          className="mt-3 flex overflow-hidden whitespace-nowrap rounded-lg bg-teal-800 py-2 text-sm font-semibold text-white"
+        >
+          {escritos.map((aviso, indice) => (
+            <span
+              key={indice}
+              style={{
+                gap: `${ESPACIO_AVISOS_REM[separacion]}rem`,
+                paddingLeft: `${ESPACIO_AVISOS_REM[separacion]}rem`,
+              }}
+              className="flex shrink-0 items-center"
+            >
+              {aviso}
+              <span className="size-1.5 rounded-full bg-white/60" />
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
+      {listo ? (
+        <StatusToast key={listo} message={listo} onClose={() => setListo("")} />
+      ) : null}
+    </section>
+  );
+}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
+/** Los banners del carrusel: agregar, editar, ordenar y borrar, al momento. */
+export function BannersCatalogo({
+  token,
+  organizationId,
+  onError,
+  compacto = false,
+  onGuardado,
+}: PropsParte) {
+  const [banners, setBanners] = useState<BannerCatalogo[]>();
+  const [opciones, setOpciones] = useState<Opciones>({
+    OFFER: [],
+    LABORATORY: [],
+    CATEGORY: [],
+    PRODUCT: [],
+  });
+  const [editando, setEditando] = useState<BannerCatalogo | "nuevo">();
+  // Grupos de clientes para dirigir cada banner (SISTEMA-127).
+  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
+  const [ocupado, setOcupado] = useState(false);
+  const [borrando, setBorrando] = useState("");
+  const [listo, setListo] = useState("");
+
+  const falla = (cause: unknown) =>
+    onError(cause instanceof Error ? cause.message : String(cause));
+
+  useEffect(() => {
+    const fallar = (cause: unknown) =>
+      onError(cause instanceof Error ? cause.message : String(cause));
+    void getBannersCatalogo(token, organizationId)
+      .then(setBanners)
+      .catch(fallar);
+    // Sin grupos (o sin poder verlos) el banner va a todos.
+    void getGruposDeClientes(token, organizationId)
+      .then(setGrupos)
+      .catch(() => setGrupos([]));
+    void opcionesDeDestino(token, organizationId)
+      .then(setOpciones)
+      .catch(fallar);
+  }, [token, organizationId, onError]);
+
+  const nombres = useMemo(
+    () =>
+      new Map(
+        [
+          ...opciones.OFFER,
+          ...opciones.LABORATORY,
+          ...opciones.CATEGORY,
+          ...opciones.PRODUCT,
+        ].map((o) => [o.value, o.label] as const),
+      ),
+    [opciones],
+  );
+
+  if (!banners)
+    return <p className="p-2 text-sm text-slate-500">Cargando banners…</p>;
+
+  const mover = async (indice: number, paso: -1 | 1) => {
+    const nuevo = moverBanner(banners, indice, paso);
+    setOcupado(true);
+    try {
+      const ordenados = await ordenarBannersCatalogo(
+        token,
+        organizationId,
+        nuevo.map((b) => b.id),
+      );
+      // La respuesta no trae las imágenes: se conservan las que ya están.
+      const imagenes = new Map(banners.map((b) => [b.id, b.image]));
+      setBanners(ordenados.map((b) => ({ ...b, image: imagenes.get(b.id) })));
+      onGuardado?.();
+    } catch (cause) {
+      falla(cause);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const borrar = async (id: string) => {
+    setOcupado(true);
+    try {
+      await borrarBannerCatalogo(token, organizationId, id);
+      setBanners(await getBannersCatalogo(token, organizationId));
+      setBorrando("");
+      setListo("Banner borrado.");
+      onGuardado?.();
+    } catch (cause) {
+      falla(cause);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const botonAgregar = (
+    <Boton
+      variante="suave"
+      icono={<Plus size={15} />}
+      disabled={ocupado || banners.length >= MAX_BANNERS}
+      onClick={() => setEditando("nuevo")}
+      className={compacto ? "justify-center" : undefined}
+    >
+      Agregar banner
+    </Boton>
+  );
+
+  return (
+    <section
+      aria-label="Banners"
+      className={
+        compacto
+          ? "flex flex-col gap-3"
+          : "rounded-xl border border-slate-200 bg-white p-4"
+      }
+    >
+      {compacto ? (
+        <p className="text-xs text-slate-500">
+          {banners.length} de {MAX_BANNERS}. Medida recomendada:{" "}
+          {MEDIDA_BANNER.ancho} × {MEDIDA_BANNER.alto} px.
+        </p>
+      ) : (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 text-base font-semibold text-slate-800">
@@ -387,112 +505,145 @@ export function CatalogoVitrina({
               recomendada: {MEDIDA_BANNER.ancho} × {MEDIDA_BANNER.alto} px.
             </p>
           </div>
-          <Boton
-            variante="suave"
-            icono={<Plus size={15} />}
-            disabled={ocupado || banners.length >= MAX_BANNERS}
-            onClick={() => setEditando("nuevo")}
-          >
-            Agregar banner
-          </Boton>
+          {botonAgregar}
         </div>
+      )}
 
-        {banners.length ? (
-          <ol className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-            {banners.map((banner, indice) => (
+      {banners.length ? (
+        <ol
+          className={
+            compacto
+              ? "flex flex-col gap-2"
+              : "mt-4 divide-y divide-slate-100 border-t border-slate-100"
+          }
+        >
+          {banners.map((banner, indice) => {
+            const flechas = (
+              <div className={`flex gap-1 ${compacto ? "" : "flex-col"}`}>
+                <button
+                  type="button"
+                  aria-label={`Subir ${banner.title}`}
+                  disabled={ocupado || indice === 0}
+                  onClick={() => void mover(indice, -1)}
+                  className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                >
+                  <ArrowUp size={16} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Bajar ${banner.title}`}
+                  disabled={ocupado || indice === banners.length - 1}
+                  onClick={() => void mover(indice, 1)}
+                  className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                >
+                  <ArrowDown size={16} aria-hidden />
+                </button>
+              </div>
+            );
+            const foto = banner.image ? (
+              <img
+                src={banner.image}
+                alt=""
+                className={`aspect-[3/1] shrink-0 rounded-lg border border-slate-200 object-cover ${
+                  compacto ? "w-full" : "w-44"
+                }`}
+              />
+            ) : (
+              <span
+                className={`grid aspect-[3/1] shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400 ${
+                  compacto ? "w-full" : "w-44"
+                }`}
+              >
+                <ImageIcon size={20} aria-hidden />
+              </span>
+            );
+            const datos = (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-800">
+                  {banner.title}
+                </p>
+                <p className="flex items-center gap-1.5 truncate text-xs text-slate-500">
+                  <Link2 size={13} aria-hidden className="shrink-0" />
+                  {textoDestino(banner, nombres)}
+                </p>
+              </div>
+            );
+            const acciones =
+              borrando === banner.id ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-slate-600">¿Lo borrás?</span>
+                  <Boton
+                    icono={<X size={15} />}
+                    disabled={ocupado}
+                    onClick={() => setBorrando("")}
+                  >
+                    No
+                  </Boton>
+                  <Boton
+                    variante="peligro"
+                    icono={<Trash2 size={15} />}
+                    disabled={ocupado}
+                    onClick={() => void borrar(banner.id)}
+                  >
+                    Borrar
+                  </Boton>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Boton
+                    icono={<Pencil size={15} />}
+                    disabled={ocupado}
+                    onClick={() => setEditando(banner)}
+                  >
+                    Editar
+                  </Boton>
+                  <button
+                    type="button"
+                    aria-label={`Borrar ${banner.title}`}
+                    disabled={ocupado}
+                    onClick={() => setBorrando(banner.id)}
+                    className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                  >
+                    <Trash2 size={17} aria-hidden />
+                  </button>
+                </div>
+              );
+            return compacto ? (
+              <li
+                key={banner.id}
+                className="flex flex-col gap-2 rounded-xl p-2 ring-1 ring-slate-200"
+              >
+                {foto}
+                {datos}
+                <div className="flex items-center justify-between gap-2">
+                  {flechas}
+                  {acciones}
+                </div>
+              </li>
+            ) : (
               <li
                 key={banner.id}
                 className="flex flex-wrap items-center gap-3 py-3"
               >
-                <div className="flex flex-col gap-1">
-                  <button
-                    type="button"
-                    aria-label={`Subir ${banner.title}`}
-                    disabled={ocupado || indice === 0}
-                    onClick={() => void mover(indice, -1)}
-                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                  >
-                    <ArrowUp size={16} aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Bajar ${banner.title}`}
-                    disabled={ocupado || indice === banners.length - 1}
-                    onClick={() => void mover(indice, 1)}
-                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                  >
-                    <ArrowDown size={16} aria-hidden />
-                  </button>
-                </div>
-                {banner.image ? (
-                  <img
-                    src={banner.image}
-                    alt=""
-                    className="aspect-[3/1] w-44 shrink-0 rounded-lg border border-slate-200 object-cover"
-                  />
-                ) : (
-                  <span className="grid aspect-[3/1] w-44 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400">
-                    <ImageIcon size={20} aria-hidden />
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-slate-800">
-                    {banner.title}
-                  </p>
-                  <p className="flex items-center gap-1.5 truncate text-xs text-slate-500">
-                    <Link2 size={13} aria-hidden className="shrink-0" />
-                    {textoDestino(banner, nombres)}
-                  </p>
-                </div>
-                {borrando === banner.id ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-slate-600">¿Lo borrás?</span>
-                    <Boton
-                      icono={<X size={15} />}
-                      disabled={ocupado}
-                      onClick={() => setBorrando("")}
-                    >
-                      No
-                    </Boton>
-                    <Boton
-                      variante="peligro"
-                      icono={<Trash2 size={15} />}
-                      disabled={ocupado}
-                      onClick={() => void borrar(banner.id)}
-                    >
-                      Borrar
-                    </Boton>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <Boton
-                      icono={<Pencil size={15} />}
-                      disabled={ocupado}
-                      onClick={() => setEditando(banner)}
-                    >
-                      Editar
-                    </Boton>
-                    <button
-                      type="button"
-                      aria-label={`Borrar ${banner.title}`}
-                      disabled={ocupado}
-                      onClick={() => setBorrando(banner.id)}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
-                    >
-                      <Trash2 size={17} aria-hidden />
-                    </button>
-                  </div>
-                )}
+                {flechas}
+                {foto}
+                {datos}
+                {acciones}
               </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-            Todavía no hay banners. Agregá el primero: una publicidad de un
-            laboratorio o las ofertas de la semana.
-          </p>
-        )}
-      </section>
+            );
+          })}
+        </ol>
+      ) : (
+        <p
+          className={`rounded-xl border border-dashed border-slate-300 text-center text-sm text-slate-500 ${
+            compacto ? "p-4" : "mt-4 p-6"
+          }`}
+        >
+          Todavía no hay banners. Agregá el primero: una publicidad de un
+          laboratorio o las ofertas de la semana.
+        </p>
+      )}
+      {compacto ? botonAgregar : null}
 
       {editando ? (
         <EditorBanner
@@ -517,14 +668,14 @@ export function CatalogoVitrina({
               editando === "nuevo" ? "Banner agregado." : "Banner guardado.",
             );
             setEditando(undefined);
+            onGuardado?.();
           }}
         />
       ) : null}
-      {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
       {listo ? (
         <StatusToast key={listo} message={listo} onClose={() => setListo("")} />
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -801,7 +952,7 @@ function EditorBanner({
  * oferta como tarjeta elegible. Marcar una oferta saca "Todas"; marcar
  * "Todas" limpia las elegidas.
  */
-function ListaParaMarcar({
+export function ListaParaMarcar({
   etiqueta,
   todas,
   onTodas,
@@ -915,7 +1066,7 @@ function ListaParaMarcar({
  * Buscar y sumar de a uno, con los elegidos como etiquetas que se sacan con
  * la X (SISTEMA-125).
  */
-function ElegirVarios({
+export function ElegirVarios({
   etiqueta,
   placeholder,
   maxResults,

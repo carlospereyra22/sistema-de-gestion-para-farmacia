@@ -1,5 +1,6 @@
 import { apiFetch } from "./api-fetch";
 import type { PedidoQueLlego } from "./pedidos-catalogo-sin-ver";
+import type { DisenoCatalogo, DisenoGuardado } from "@gestion/contracts";
 
 /**
  * Catálogo online (SISTEMA-107): llamadas de la gestión (con la sesión de la
@@ -616,3 +617,181 @@ export async function asignarGrupoDeCliente(
   if (!response.ok)
     throw await error(response, "No se pudo cambiar el grupo del cliente.");
 }
+
+/**
+ * Diseño propio del catálogo (SISTEMA-139, "Opciones avanzadas"): el
+ * borrador que se edita, si está publicado y si está en uso.
+ */
+export type EstadoDisenoCatalogo = {
+  borrador: DisenoCatalogo;
+  /** El catálogo muestra el diseño (si no, el de siempre). */
+  activo: boolean;
+  publicado: boolean;
+  publicadoEn: string | null;
+  /** Lo que se leyó: guardar con otra da 409 (otra persona lo cambió). */
+  version: string | null;
+  cambiosSinPublicar: boolean;
+};
+
+/** Otra persona (u otra pestaña) cambió el diseño mientras se editaba. */
+export class DisenoCambiadoError extends Error {}
+
+async function pedirDiseno<T>(
+  url: string,
+  init: RequestInit,
+  fallback: string,
+): Promise<T> {
+  const response = await apiFetch(url, init);
+  if (response.status === 409)
+    throw new DisenoCambiadoError(
+      (await error(response, fallback)).message ||
+        "Alguien más cambió el diseño. Volvé a abrirlo.",
+    );
+  if (!response.ok) throw await error(response, fallback);
+  return (await response.json()) as T;
+}
+
+export const getDisenoCatalogo = (token: string, organizationId: string) =>
+  pedirDiseno<EstadoDisenoCatalogo>(
+    gestion(organizationId, "diseno"),
+    { headers: conToken(token) },
+    "No se pudo ver el diseño del catálogo.",
+  );
+
+export const guardarDisenoCatalogo = (
+  token: string,
+  organizationId: string,
+  diseno: DisenoCatalogo,
+  version: string | null,
+) =>
+  pedirDiseno<{ version: string }>(
+    gestion(organizationId, "diseno"),
+    {
+      method: "PUT",
+      headers: conToken(token),
+      body: JSON.stringify({ diseno, version }),
+    },
+    "No se pudo guardar el diseño.",
+  );
+
+export const publicarDisenoCatalogo = (
+  token: string,
+  organizationId: string,
+  version: string,
+) =>
+  pedirDiseno<{ version: string; publicadoEn: string }>(
+    gestion(organizationId, "diseno/publicar"),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify({ version }),
+    },
+    "No se pudo publicar el diseño.",
+  );
+
+export const desactivarDisenoCatalogo = (
+  token: string,
+  organizationId: string,
+) =>
+  pedirDiseno<{ activo: false; version?: string }>(
+    gestion(organizationId, "diseno/desactivar"),
+    { method: "POST", headers: conToken(token) },
+    "No se pudo volver al catálogo de siempre.",
+  );
+
+export const subirImagenDiseno = (
+  token: string,
+  organizationId: string,
+  dataUrl: string,
+) =>
+  pedirDiseno<{ id: string }>(
+    gestion(organizationId, "diseno/imagenes"),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify({ dataUrl }),
+    },
+    "No se pudo subir la imagen.",
+  );
+
+/** Código para ver el borrador en el catálogo (vale dos horas). */
+export const vistaPreviaDiseno = (token: string, organizationId: string) =>
+  pedirDiseno<{ codigo: string; vence: string }>(
+    gestion(organizationId, "diseno/vista-previa"),
+    { method: "POST", headers: conToken(token) },
+    "No se pudo abrir la vista previa.",
+  );
+
+/** Imagen del diseño, como la ve el catálogo (es pública). */
+// --- Mis diseños (SISTEMA-139): hasta 5 copias con nombre del borrador ----------
+
+export const getDisenosGuardados = (token: string, organizationId: string) =>
+  pedirDiseno<DisenoGuardado[]>(
+    gestion(organizationId, "diseno/guardados"),
+    { headers: conToken(token) },
+    "No se pudieron ver tus diseños guardados.",
+  );
+
+/** Guarda una copia de lo que está guardado ahora en el borrador. */
+export const guardarDisenoComo = (
+  token: string,
+  organizationId: string,
+  nombre: string,
+) =>
+  pedirDiseno<DisenoGuardado>(
+    gestion(organizationId, "diseno/guardados"),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify({ nombre }),
+    },
+    "No se pudo guardar el diseño.",
+  );
+
+/** Renombra y, con `reemplazar`, le pone lo que hay ahora en el borrador. */
+export const cambiarDisenoGuardado = (
+  token: string,
+  organizationId: string,
+  id: string,
+  datos: { nombre?: string; reemplazar?: boolean },
+) =>
+  pedirDiseno<DisenoGuardado>(
+    gestion(organizationId, `diseno/guardados/${id}`),
+    {
+      method: "PATCH",
+      headers: conToken(token),
+      body: JSON.stringify(datos),
+    },
+    "No se pudo cambiar el diseño guardado.",
+  );
+
+/** Pone el diseño guardado en el borrador (no lo publica). */
+export const usarDisenoGuardado = (
+  token: string,
+  organizationId: string,
+  id: string,
+  version: string | null,
+) =>
+  pedirDiseno<{ borrador: DisenoCatalogo; version: string }>(
+    gestion(organizationId, `diseno/guardados/${id}/usar`),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify({ version }),
+    },
+    "No se pudo usar el diseño guardado.",
+  );
+
+export const borrarDisenoGuardado = (
+  token: string,
+  organizationId: string,
+  id: string,
+) =>
+  pedirDiseno<{ borrado: true }>(
+    gestion(organizationId, `diseno/guardados/${id}`),
+    { method: "DELETE", headers: conToken(token) },
+    "No se pudo borrar el diseño guardado.",
+  );
+
+export const imagenDelDiseno = (slug: string, imageId: string) =>
+  `${base}/catalogo/${encodeURIComponent(slug)}/diseno/imagenes/${imageId}`;

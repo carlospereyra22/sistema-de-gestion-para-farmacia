@@ -70,7 +70,7 @@ const normalizar = (texto: string) =>
   texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Desde qué instante entra un período ("hoy" es la fecha AAAA-MM-DD de la farmacia). */
-function desdeDelPeriodo(periodo: Periodo, hoy: string): number | null {
+export function desdeDelPeriodo(periodo: Periodo, hoy: string): number | null {
   if (periodo === "todo") return null;
   const [anio, mes, dia] = hoy.split("-").map(Number) as [
     number,

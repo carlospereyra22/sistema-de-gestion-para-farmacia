@@ -4,31 +4,29 @@ import {
   BadgePercent,
   ChevronLeft,
   ChevronRight,
-  Expand,
   FlaskConical,
   LayoutGrid,
-  Minus,
   Package,
   PackageCheck,
-  Plus,
   Search,
   X,
 } from "lucide-react";
 
-import { conAviso } from "./lib/aviso";
+import type { PaginaCatalogoDiseno } from "@gestion/contracts";
+
 import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
+import { ALTO_CARRUSEL, COLUMNAS_PRODUCTOS } from "./lib/diseno";
 import { EncabezadoOfertas } from "./bloques-vitrina";
 import type { ContextoCatalogo } from "./catalogo";
+import { compraDe } from "./lib/compra";
+import { Tarjeta, TarjetaCargando } from "./tarjeta-producto";
 import { BarraCarrito } from "./barra-carrito";
 import { CarruselBanners } from "./carrusel-banners";
 import { CarritoLateral } from "./carrito-lateral";
 import { ColumnaFiltros } from "./columna-filtros";
 import { DetalleProducto } from "./detalle-producto";
 import { BotonFiltros, HojaFiltros } from "./hoja-filtros";
-import { FotoProducto } from "./foto-producto";
 import { OfertasDestacadas } from "./ofertas-destacadas";
-import { PildoraOferta, PrecioConOferta } from "./oferta-ui";
-import { SemaforoStock } from "./semaforo-stock";
 import {
   getCategoriasCatalogo,
   getLaboratoriosCatalogo,
@@ -39,12 +37,9 @@ import {
   type ProductoCatalogo,
 } from "./lib/api";
 import {
-  agregarAlCarrito,
   altoBarraCarrito,
-  cambiarCantidad,
   totalEstimado,
   unidadesEnCarrito,
-  type RenglonCarrito,
 } from "./lib/carrito";
 import {
   filtrosDeDestino,
@@ -60,6 +55,13 @@ import { paginasVisibles, totalDePaginas } from "./lib/paginas";
 
 type RespuestaProductos = Awaited<ReturnType<typeof getProductosCatalogo>>;
 
+/** Tope de alto del carrusel en pantallas anchas; Medio es el de siempre. */
+const TOPE_CARRUSEL = {
+  BAJO: "max-h-[300px]",
+  MEDIO: "max-h-[360px]",
+  ALTO: "max-h-[460px]",
+} as const;
+
 /**
  * Catálogo de productos (SISTEMA-107): pensado primero para el celular. En
  * pantallas anchas (SISTEMA-124) suma la columna de filtros a la izquierda, el
@@ -68,12 +70,26 @@ type RespuestaProductos = Awaited<ReturnType<typeof getProductosCatalogo>>;
 export function CatalogoPublicoProductos({
   contexto,
   soloOfertas = false,
+  incrustado,
+  opciones,
 }: {
   contexto: ContextoCatalogo;
   /** Apartado Ofertas: sólo los productos con alguna oferta vigente. */
   soloOfertas?: boolean;
+  /**
+   * Sección "Catálogo completo" del diseño propio (SISTEMA-139): sin el
+   * carrusel (es otra sección) ni la tarjeta del carrito (la pone la página),
+   * y con la columna de filtros y las ofertas destacadas si la farmacia quiere.
+   */
+  incrustado?: { filtros: boolean; destacadas: boolean };
+  /**
+   * Página "Catálogo" del diseño propio (SISTEMA-139): qué partes muestra,
+   * el alto del carrusel, sus textos y el tamaño de las tarjetas. Los diseños
+   * viejos pueden no traer todo: lo que falta queda como siempre.
+   */
+  opciones?: Partial<PaginaCatalogoDiseno>;
 }) {
-  const { slug, portada, carrito, setCarrito, recargar, cotizacion } = contexto;
+  const { slug, portada, carrito, recargar, cotizacion } = contexto;
   // Los filtros viven en la dirección (SISTEMA-124): un banner o un link los arma.
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -292,31 +308,7 @@ export function CatalogoPublicoProductos({
     window.setTimeout(() => subirA(grilla.current), 50);
   };
 
-  const cantidadDe = (id: string) =>
-    carrito.find((r) => r.productId === id)?.quantity ?? 0;
-  // Sin pedir sin stock (SISTEMA-127, de DRO-9 de la droguería): lo que no
-  // tiene stock se ve pero no se agrega, y nunca más de lo que hay.
-  const esPedible = (producto: ProductoCatalogo) =>
-    producto.inStock || portada.pedirSinStock !== false;
-  const fijarCantidad = (producto: ProductoCatalogo, pedida: number) => {
-    const cantidad =
-      producto.disponible != null
-        ? Math.min(pedida, producto.disponible)
-        : pedida;
-    const renglon: Omit<RenglonCarrito, "quantity"> = {
-      productId: producto.id,
-      name: producto.name,
-      priceMinor: producto.priceMinor,
-      hasImage: producto.hasImage,
-      imageVersion: producto.imageVersion,
-      presentation: producto.presentation,
-    };
-    setCarrito(
-      carrito.some((r) => r.productId === producto.id)
-        ? cambiarCantidad(carrito, producto.id, cantidad)
-        : agregarAlCarrito(carrito, renglon, cantidad),
-    );
-  };
+  const { cantidadDe, esPedible, fijarCantidad } = compraDe(contexto);
   const cerrarAmpliado = useCallback(() => setAmpliado(undefined), []);
   const cerrarCarrito = useCallback(() => setCarritoAbierto(false), []);
   const paginas = totalDePaginas(total, porPagina);
@@ -332,8 +324,26 @@ export function CatalogoPublicoProductos({
   );
 
   const banners = portada.banners ?? [];
-  const conCarrusel = !soloOfertas && banners.length > 0;
-  const conDestacadas = !soloOfertas && portada.hayOfertas;
+  const conCarrusel =
+    !soloOfertas &&
+    !incrustado &&
+    (opciones?.carrusel ?? true) &&
+    banners.length > 0;
+  const conDestacadas =
+    !soloOfertas &&
+    portada.hayOfertas &&
+    (incrustado?.destacadas ?? opciones?.destacadas ?? true);
+  const conFiltros = incrustado?.filtros ?? opciones?.filtros ?? true;
+  // Las columnas según lo que se muestra a los costados.
+  const columnas = conFiltros
+    ? `lg:grid-cols-[14rem_minmax(0,1fr)] 2xl:grid-cols-[16rem_minmax(0,1fr)] ${
+        conDestacadas
+          ? "xl:grid-cols-[14rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[16rem_minmax(0,1fr)_20rem]"
+          : ""
+      }`
+    : conDestacadas
+      ? "xl:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_20rem]"
+      : "";
   // Lo que se está filtrando, a la vista y con su cruz para sacarlo.
   const activos = [
     filtros.oferta
@@ -375,7 +385,10 @@ export function CatalogoPublicoProductos({
     Number(conStock);
 
   return (
-    <div ref={arriba} className={`flex flex-col gap-4 lg:gap-5 ${altoBarra}`}>
+    <div
+      ref={arriba}
+      className={`flex flex-col gap-4 lg:gap-5 ${incrustado ? "" : altoBarra}`}
+    >
       {soloOfertas ? (
         <EncabezadoOfertas
           nombre={portada.name}
@@ -387,14 +400,16 @@ export function CatalogoPublicoProductos({
 
       <div
         // En el celular, una columna que no se estira más que la pantalla.
-        className={`grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] ${
-          conDestacadas ? "xl:grid-cols-[16rem_minmax(0,1fr)_20rem]" : ""
-        }`}
+        // Monitores de 19" a 22" (SISTEMA-139): los costados más angostos
+        // hasta 1536 px para que la grilla del centro no quede apretada.
+        className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 2xl:gap-6 ${columnas}`}
       >
         {/* Las columnas de los costados acompañan al bajar (SISTEMA-124): quedan
             arriba, alineadas, mientras se recorren los productos. Si los
             filtros no entran, se desplazan con la barra fina de la gestión. */}
-        <aside className="hidden self-stretch lg:block">
+        <aside
+          className={conFiltros ? "hidden self-stretch lg:block" : "hidden"}
+        >
           {/* Hasta 1rem del borde de abajo al bajar (SISTEMA-124). */}
           <div className="sticky top-20 h-[calc(100dvh-6rem)] min-h-[32rem]">
             <ColumnaFiltros
@@ -415,13 +430,29 @@ export function CatalogoPublicoProductos({
               slug={slug}
               banners={banners}
               onAbrir={abrirBanner}
+              forma={`${ALTO_CARRUSEL[opciones?.altoCarrusel ?? "MEDIO"]} ${
+                TOPE_CARRUSEL[opciones?.altoCarrusel ?? "MEDIO"]
+              } rounded-2xl border border-slate-200 shadow-sm`}
             />
           ) : null}
-          <div ref={grilla} className="flex min-w-0 flex-col gap-4">
+          {/* Título propio de la página (SISTEMA-139). */}
+          {!soloOfertas && !incrustado && opciones?.titulo ? (
+            <header className="flex flex-col gap-1">
+              <h1 className="titulo-diseno text-xl font-bold leading-tight text-slate-900 md:text-2xl">
+                {opciones.titulo}
+              </h1>
+              {opciones.subtitulo ? (
+                <p className="text-sm text-slate-600 md:text-base">
+                  {opciones.subtitulo}
+                </p>
+              ) : null}
+            </header>
+          ) : null}
+          <div ref={grilla} className="@container flex min-w-0 flex-col gap-4">
             {/* En el celular y la tableta (SISTEMA-133): el buscador y, al lado, el
                 botón de filtros, que abre la hoja con categoría, laboratorio,
                 ofertas y stock. Los selectores en la barra quedaban cortados. */}
-            <div className="sticky top-16 z-20 -mx-4 flex gap-2 bg-slate-50/95 px-4 pb-2.5 pt-1 backdrop-blur-md lg:mx-0 lg:px-0 lg:pb-3">
+            <div className="sticky top-16 z-20 -mx-4 flex gap-2 bg-(--fondo-catalogo)/95 px-4 pb-2.5 pt-1 backdrop-blur-md lg:mx-0 lg:px-0 lg:pb-3">
               <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 shadow-sm focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-100 lg:h-12">
                 <Search
                   size={18}
@@ -433,7 +464,10 @@ export function CatalogoPublicoProductos({
                   enterKeyHint="search"
                   value={busqueda}
                   onChange={(event) => setBusqueda(event.target.value)}
-                  placeholder="Producto, droga, laboratorio o código"
+                  placeholder={
+                    opciones?.textoBuscador ||
+                    "Producto, droga, laboratorio o código"
+                  }
                   aria-label="Buscar productos"
                   className="w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden"
                 />
@@ -522,11 +556,13 @@ export function CatalogoPublicoProductos({
               </p>
             ) : null}
 
+            {/* Las columnas salen del ancho de la grilla, no de la pantalla
+                (container query, SISTEMA-139): con los costados abiertos, en
+                un monitor de 19" quedaban cuatro tarjetas de 150 px. Cada
+                tarjeta mide al menos unos 190 px. */}
             <ul
-              className={`grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5 ${
-                conDestacadas
-                  ? "min-[1800px]:grid-cols-5"
-                  : "min-[1800px]:grid-cols-6"
+              className={`grid gap-3 transition-opacity sm:gap-4 ${
+                COLUMNAS_PRODUCTOS[opciones?.tarjetas ?? "NORMALES"]
               } ${cargando && productos.length ? "opacity-50" : ""}`}
             >
               {cargando && !productos.length
@@ -595,9 +631,11 @@ export function CatalogoPublicoProductos({
       </div>
 
       {/* Espacio para que la barra del carrito no tape el paginador. */}
-      {unidades ? <div className="h-[var(--barra-carrito)]" /> : null}
+      {unidades && !incrustado ? (
+        <div className="h-[var(--barra-carrito)]" />
+      ) : null}
 
-      {unidades ? (
+      {unidades && !incrustado ? (
         <BarraCarrito
           portada={portada}
           unidades={unidades}
@@ -635,7 +673,7 @@ export function CatalogoPublicoProductos({
           onCerrar={cerrarFiltros}
         />
       ) : null}
-      {carritoAbierto ? (
+      {carritoAbierto && !incrustado ? (
         <CarritoLateral contexto={contexto} onCerrar={cerrarCarrito} />
       ) : null}
 
@@ -717,161 +755,5 @@ export function Paginador({
         <ChevronRight size={18} aria-hidden />
       </button>
     </nav>
-  );
-}
-
-function Tarjeta({
-  slug,
-  producto,
-  cantidad,
-  pedible,
-  onCantidad,
-  onAmpliar,
-}: {
-  slug: string;
-  producto: ProductoCatalogo;
-  cantidad: number;
-  /** Sin stock y la farmacia no deja pedirlo: se ve, no se agrega (SISTEMA-127). */
-  pedible: boolean;
-  onCantidad: (cantidad: number) => void;
-  onAmpliar: () => void;
-}) {
-  // Ya pidió todo lo que hay (sin pedir sin stock, SISTEMA-127).
-  const tope =
-    producto.disponible != null &&
-    cantidad > 0 &&
-    cantidad >= producto.disponible;
-  return (
-    <li
-      className={`group flex flex-col overflow-hidden rounded-2xl border bg-white transition-shadow hover:shadow-md ${
-        cantidad ? "border-teal-400 ring-1 ring-teal-400" : "border-slate-200"
-      }`}
-    >
-      <button
-        type="button"
-        aria-label={`Ver ${producto.name}`}
-        onClick={onAmpliar}
-        className="relative block cursor-zoom-in"
-      >
-        <FotoProducto
-          slug={slug}
-          productId={producto.id}
-          name={producto.name}
-          hasImage={producto.hasImage}
-          version={producto.imageVersion}
-          className="aspect-[4/3] w-full transition-transform duration-300 group-hover:scale-[1.03]"
-        />
-        <span className="absolute bottom-2 right-2 flex size-8 items-center justify-center rounded-full bg-white/90 text-slate-600 opacity-0 shadow ring-1 ring-slate-200 transition-opacity group-hover:opacity-100">
-          <Expand size={15} aria-hidden />
-        </span>
-        <span className="absolute left-2 top-2 flex max-w-[calc(100%-3rem)] flex-col items-start gap-1">
-          {producto.ofertas[0] ? (
-            <PildoraOferta oferta={producto.ofertas[0]} chica />
-          ) : null}
-          {/* Sin el semáforo prendido: el cartel de siempre. */}
-          {!producto.stock && !producto.inStock ? (
-            <span className="rounded-full bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white">
-              Sin stock
-            </span>
-          ) : tope ? (
-            <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-white">
-              No hay más disponibles
-            </span>
-          ) : null}
-          {producto.receta ? (
-            <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-semibold text-white">
-              Bajo receta
-            </span>
-          ) : null}
-        </span>
-        {cantidad ? (
-          <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white shadow">
-            {cantidad}
-          </span>
-        ) : null}
-      </button>
-      <div className="flex flex-1 flex-col gap-1 border-t border-slate-100 p-3">
-        {producto.brand ? (
-          <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-teal-700">
-            {producto.brand}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          onClick={onAmpliar}
-          className="line-clamp-2 text-left text-sm font-medium leading-snug text-slate-800 hover:text-teal-800"
-        >
-          {producto.name}
-        </button>
-        {producto.presentation ? (
-          <p className="truncate text-xs text-slate-500">
-            {producto.presentation}
-          </p>
-        ) : null}
-        {/* Semáforo de stock (SISTEMA-133): con su interruptor prendido,
-            reemplaza el "Sin stock" de la foto. */}
-        {producto.stock ? (
-          <SemaforoStock nivel={producto.stock} conPalabraStock chico />
-        ) : null}
-        <div className="mt-auto pt-1">
-          <PrecioConOferta
-            priceMinor={producto.priceMinor}
-            oferta={producto.ofertas[0]}
-          />
-        </div>
-        {cantidad ? (
-          <div className="flex h-10 items-center justify-between rounded-xl bg-teal-50 ring-1 ring-teal-200">
-            <button
-              type="button"
-              aria-label={`Quitar uno de ${producto.name}`}
-              onClick={() => onCantidad(cantidad - 1)}
-              className="flex h-full w-10 items-center justify-center rounded-l-xl text-teal-800 active:bg-teal-100"
-            >
-              <Minus size={16} aria-hidden />
-            </button>
-            <span className="text-sm font-bold tabular-nums text-teal-900">
-              {cantidad}
-            </span>
-            <button
-              type="button"
-              aria-label={`Agregar uno de ${producto.name}`}
-              {...conAviso(tope ? "No hay más disponibles" : undefined)}
-              disabled={!pedible || tope}
-              onClick={() => onCantidad(cantidad + 1)}
-              className="flex h-full w-10 items-center justify-center rounded-r-xl bg-teal-700 text-white active:bg-teal-800 disabled:bg-slate-300"
-            >
-              <Plus size={16} aria-hidden />
-            </button>
-          </div>
-        ) : !pedible ? (
-          <span className="inline-flex h-10 items-center justify-center rounded-xl bg-slate-100 text-sm font-semibold text-slate-500">
-            Sin stock
-          </span>
-        ) : (
-          <button
-            type="button"
-            aria-label={`Agregar ${producto.name} al carrito`}
-            onClick={() => onCantidad(1)}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-teal-700 text-sm font-semibold text-white transition-colors hover:bg-teal-800 active:scale-[0.98]"
-          >
-            <Plus size={16} aria-hidden /> Agregar
-          </button>
-        )}
-      </div>
-    </li>
-  );
-}
-
-function TarjetaCargando() {
-  return (
-    <li className="flex animate-pulse flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="aspect-[4/3] w-full bg-slate-100" />
-      <div className="flex flex-col gap-2 p-3">
-        <div className="h-3 w-1/3 rounded bg-slate-100" />
-        <div className="h-4 w-5/6 rounded bg-slate-100" />
-        <div className="h-5 w-1/2 rounded bg-slate-100" />
-        <div className="h-10 rounded-xl bg-slate-100" />
-      </div>
-    </li>
   );
 }

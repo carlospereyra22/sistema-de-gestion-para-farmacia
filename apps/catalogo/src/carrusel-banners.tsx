@@ -16,10 +16,13 @@ export function CarruselBanners({
   slug,
   banners,
   onAbrir,
+  forma = "aspect-[3/1] max-h-[360px] rounded-2xl border border-slate-200 shadow-sm",
 }: {
   slug: string;
   banners: BannerCatalogo[];
   onAbrir: (banner: BannerCatalogo) => void;
+  /** Alto y bordes; el diseño propio (SISTEMA-139) elige otros. */
+  forma?: string;
 }) {
   const [actual, setActual] = useState(0);
   const [quieto, setQuieto] = useState(false);
@@ -59,7 +62,7 @@ export function CarruselBanners({
       onMouseLeave={() => setQuieto(false)}
       onFocus={() => setQuieto(true)}
       onBlur={() => setQuieto(false)}
-      className="group/carrusel relative aspect-[3/1] max-h-[360px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm"
+      className={`group/carrusel relative w-full overflow-hidden bg-slate-100 ${forma}`}
     >
       {banners.map((banner, i) => {
         const activo = i === indice;

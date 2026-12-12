@@ -64,6 +64,7 @@ const MEDIOS: Record<string, string> = {
   TRANSFER: "Transferencia",
   CARD: "Tarjeta",
   ACCOUNT: "Cuenta corriente",
+  MERCADO_PAGO: "Mercado Pago",
   OTHER: "Otro",
 };
 
@@ -132,7 +133,7 @@ export function estadoDelComprobante(
   };
 }
 
-function nombreDelComprobante(c: ComprobanteDeVenta | undefined) {
+export function nombreDelComprobante(c: ComprobanteDeVenta | undefined) {
   if (!c) return "Comprobante";
   if (c.remito)
     return `Remito ${c.remito}${c.remitoAnulado ? " (anulado)" : ""}`;
@@ -146,7 +147,7 @@ function nombreDelComprobante(c: ComprobanteDeVenta | undefined) {
  * Qué se puede abrir de un comprobante en el catálogo (SISTEMA-124): el remito
  * (su foto fija) y la factura de ARCA, si los tiene.
  */
-function documentosDe(c: ComprobanteDeVenta | undefined) {
+export function documentosDe(c: ComprobanteDeVenta | undefined) {
   return c
     ? {
         saleId: c.saleId,

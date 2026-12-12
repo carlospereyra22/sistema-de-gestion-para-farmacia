@@ -1,0 +1,1637 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  CloudUpload,
+  Copy,
+  Eye,
+  EyeOff,
+  FolderOpen,
+  LayoutTemplate,
+  Monitor,
+  Palette,
+  PanelTop,
+  Plus,
+  RotateCcw,
+  Rocket,
+  Smartphone,
+  Sparkles,
+  Store,
+  Trash2,
+  TriangleAlert,
+  Type,
+  Undo2,
+  X,
+  Zap,
+} from "lucide-react";
+import type {
+  DisenoCatalogo,
+  EstiloDiseno,
+  FondoMenuDiseno,
+  SeccionDiseno,
+  TipoSeccionDiseno,
+} from "@gestion/contracts";
+import { LIMITES_DISENO } from "@gestion/contracts";
+
+import { Ayuda } from "./ayuda";
+import { Boton } from "./boton";
+import {
+  BotonChico,
+  CampoTexto,
+  EditorDestino,
+  ElegirIcono,
+  ListaDeElementos,
+  Llave,
+  Rotulo,
+  Segmentos,
+} from "./catalogo-diseno-piezas";
+import { EditorSeccion } from "./catalogo-diseno-secciones";
+import { MisDisenos } from "./catalogo-diseno-guardados";
+import { AvisosCatalogo, BannersCatalogo } from "./catalogo-vitrina";
+import { opcionesDeDestino, type Opciones } from "./lib/opciones-destino";
+import {
+  avisosDelDiseno,
+  COLORES_MENU,
+  disenoDeEjemplo,
+  duplicarSeccion,
+  mover,
+  NOMBRE_DE_SECCION,
+  nuevaSeccion,
+  paraGuardar,
+  TIPOGRAFIAS,
+  TIPOS_DE_SECCION,
+} from "./lib/catalogo-diseno";
+import {
+  desactivarDisenoCatalogo,
+  DisenoCambiadoError,
+  getDisenoCatalogo,
+  getGruposDeClientes,
+  guardarDisenoCatalogo,
+  imagenDelDiseno,
+  publicarDisenoCatalogo,
+  subirImagenDiseno,
+  vistaPreviaDiseno,
+  type EstadoDisenoCatalogo,
+  type GrupoDeClientes,
+} from "./lib/catalogo-online-api";
+import { direccionDelCatalogo } from "./lib/catalogo-online";
+import { prepareDisenoImage } from "./lib/prepare-diseno-image";
+import {
+  EditorContexto,
+  type ContextoEditor,
+} from "./lib/editor-diseno-contexto";
+import { ProductFilterSelect } from "./product-filter-select";
+import { VentanaPopup } from "./ventana-popup";
+
+type Pestana = "secciones" | "catalogo" | "estilo" | "encabezado";
+type Guardado = "listo" | "pendiente" | "guardando" | "error";
+
+/** "¡Publicado!" a la vista y lo que tarda el editor en irse. */
+const CELEBRACION_MS = 1300;
+const SALIDA_MS = 380;
+
+/** Espera desde el último cambio hasta guardar solo. */
+const ESPERA_GUARDADO_MS = 900;
+
+const nuevoId = () => crypto.randomUUID();
+
+/**
+ * Editor del diseño propio del catálogo (SISTEMA-139, "Opciones avanzadas"):
+ * a pantalla completa, con las secciones, el estilo y el encabezado a la
+ * izquierda y el catálogo de verdad a la derecha, mostrando el borrador. Se
+ * guarda solo; los clientes lo ven recién al publicar.
+ */
+export function EditorDisenoCatalogo({
+  token,
+  organizationId,
+  slug,
+  sitio,
+  onCerrar,
+}: {
+  token: string;
+  organizationId: string;
+  slug: string;
+  /** Sitio del catálogo; null si el ambiente no lo tiene publicado. */
+  sitio: string | null;
+  /** `publicado`: se cerró solo después de publicar. */
+  onCerrar: (publicado?: boolean) => void;
+}) {
+  const [estado, setEstado] = useState<EstadoDisenoCatalogo>();
+  const [diseno, setDiseno] = useState<DisenoCatalogo>();
+  const [falla, setFalla] = useState("");
+  const [guardado, setGuardado] = useState<Guardado>("listo");
+  const [errorGuardado, setErrorGuardado] = useState("");
+  const [conflicto, setConflicto] = useState(false);
+  const [pestana, setPestana] = useState<Pestana>("secciones");
+  // Sección abierta en el panel: se remarca en la vista previa.
+  const [abierta, setAbierta] = useState<string | null>(null);
+  const [parteEncabezado, setParteEncabezado] = useState<"encabezado" | "menu">(
+    "encabezado",
+  );
+  const [celular, setCelular] = useState(false);
+  const [codigo, setCodigo] = useState<string>();
+  const [opciones, setOpciones] = useState<Opciones>({
+    OFFER: [],
+    LABORATORY: [],
+    CATEGORY: [],
+    PRODUCT: [],
+  });
+  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
+  const [publicando, setPublicando] = useState(false);
+  const [confirmar, setConfirmar] = useState<"desactivar" | "ejemplo">();
+  const [misDisenos, setMisDisenos] = useState(false);
+  const [aviso, setAviso] = useState("");
+  // Al publicar (pedido del usuario): un momento de "¡Publicado!" y el
+  // editor se va hacia abajo, de vuelta a la configuración.
+  const [celebrando, setCelebrando] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
+
+  const version = useRef<string | null>(null);
+  // El último guardado falló (para no copiar un diseño a medias).
+  const guardadoConError = useRef(false);
+  const ultimoGuardado = useRef("");
+  const cola = useRef<Promise<void>>(Promise.resolve());
+  const vista = useRef<HTMLIFrameElement>(null);
+
+  const cargar = useCallback(async () => {
+    try {
+      const leido = await getDisenoCatalogo(token, organizationId);
+      version.current = leido.version;
+      ultimoGuardado.current = JSON.stringify(paraGuardar(leido.borrador));
+      setEstado(leido);
+      setDiseno(leido.borrador);
+      setConflicto(false);
+      setGuardado("listo");
+      setErrorGuardado("");
+    } catch (cause) {
+      setFalla(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [token, organizationId]);
+
+  useEffect(() => {
+    void opcionesDeDestino(token, organizationId)
+      .then(setOpciones)
+      .catch(() => undefined);
+    void getGruposDeClientes(token, organizationId)
+      .then(setGrupos)
+      .catch(() => setGrupos([]));
+    // Primero el código de la vista previa (puede crear el diseño) y después
+    // el diseño: así la versión que se lee ya es la última.
+    void vistaPreviaDiseno(token, organizationId)
+      .then(({ codigo: nuevo }) => setCodigo(nuevo))
+      .catch((cause: unknown) =>
+        setAviso(cause instanceof Error ? cause.message : String(cause)),
+      )
+      .finally(() => void cargar());
+  }, [cargar, token, organizationId]);
+
+  // El catálogo de la derecha vuelve a pedir el borrador.
+  const avisarALaVista = useCallback(() => {
+    if (!sitio) return;
+    vista.current?.contentWindow?.postMessage(
+      { tipo: "catalogo-diseno-guardado" },
+      new URL(sitio).origin,
+    );
+  }, [sitio]);
+
+  // Los avisos y los banners se guardan al momento: el catálogo de la
+  // derecha vuelve a pedir la portada.
+  const avisarPortada = useCallback(() => {
+    if (!sitio) return;
+    vista.current?.contentWindow?.postMessage(
+      { tipo: "catalogo-portada-cambiada" },
+      new URL(sitio).origin,
+    );
+  }, [sitio]);
+
+  // Lo que se está editando, remarcado en la vista previa (pedido del
+  // usuario): la sección abierta o, en Encabezado, la parte que se toca
+  // (la barra de arriba o el menú de la farmacia).
+  const marcar =
+    pestana === "secciones"
+      ? abierta
+      : pestana === "encabezado"
+        ? parteEncabezado
+        : null;
+  const avisarMarcada = useCallback(() => {
+    if (!sitio) return;
+    vista.current?.contentWindow?.postMessage(
+      { tipo: "catalogo-diseno-marcar", id: marcar },
+      new URL(sitio).origin,
+    );
+  }, [sitio, marcar]);
+  useEffect(() => {
+    avisarMarcada();
+  }, [avisarMarcada]);
+
+  /** Guarda lo que hay (en orden, uno detrás del otro). */
+  const guardar = useCallback(
+    (actual: DisenoCatalogo) => {
+      const limpio = paraGuardar(actual);
+      const texto = JSON.stringify(limpio);
+      cola.current = cola.current.then(async () => {
+        if (texto === ultimoGuardado.current) {
+          setGuardado("listo");
+          return;
+        }
+        setGuardado("guardando");
+        try {
+          const resultado = await guardarDisenoCatalogo(
+            token,
+            organizationId,
+            limpio,
+            version.current,
+          );
+          version.current = resultado.version;
+          ultimoGuardado.current = texto;
+          guardadoConError.current = false;
+          setGuardado("listo");
+          setErrorGuardado("");
+          setEstado((e) => (e ? { ...e, cambiosSinPublicar: true } : e));
+          avisarALaVista();
+        } catch (cause) {
+          if (cause instanceof DisenoCambiadoError) setConflicto(true);
+          guardadoConError.current = true;
+          setGuardado("error");
+          setErrorGuardado(
+            cause instanceof Error ? cause.message : String(cause),
+          );
+        }
+      });
+      return cola.current;
+    },
+    [token, organizationId, avisarALaVista],
+  );
+
+  // Se guarda solo, un momento después del último cambio.
+  useEffect(() => {
+    if (!diseno || conflicto) return;
+    if (JSON.stringify(paraGuardar(diseno)) === ultimoGuardado.current) return;
+    setGuardado("pendiente");
+    const espera = window.setTimeout(
+      () => void guardar(diseno),
+      ESPERA_GUARDADO_MS,
+    );
+    return () => window.clearTimeout(espera);
+  }, [diseno, conflicto, guardar]);
+
+  const contexto = useMemo<ContextoEditor>(
+    () => ({
+      opciones,
+      grupos,
+      urlImagen: (id) => imagenDelDiseno(slug, id),
+      subirImagen: async (archivo) => {
+        const dataUrl = await prepareDisenoImage(archivo);
+        const { id } = await subirImagenDiseno(token, organizationId, dataUrl);
+        return id;
+      },
+    }),
+    [opciones, grupos, slug, token, organizationId],
+  );
+
+  const cerrar = async () => {
+    if (diseno && !conflicto) await guardar(diseno);
+    onCerrar();
+  };
+
+  const publicar = async () => {
+    if (!diseno) return;
+    setPublicando(true);
+    try {
+      await guardar(diseno);
+      if (!version.current) throw new Error("Guardá algún cambio primero.");
+      const resultado = await publicarDisenoCatalogo(
+        token,
+        organizationId,
+        version.current,
+      );
+      version.current = resultado.version;
+      setEstado((e) =>
+        e
+          ? {
+              ...e,
+              activo: true,
+              publicado: true,
+              publicadoEn: resultado.publicadoEn,
+              cambiosSinPublicar: false,
+            }
+          : e,
+      );
+      const quieto = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      setCelebrando(true);
+      window.setTimeout(
+        () => {
+          setSaliendo(true);
+          window.setTimeout(() => onCerrar(true), quieto ? 0 : SALIDA_MS);
+        },
+        quieto ? 700 : CELEBRACION_MS,
+      );
+    } catch (cause) {
+      if (cause instanceof DisenoCambiadoError) setConflicto(true);
+      setAviso(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPublicando(false);
+    }
+  };
+
+  const desactivar = async () => {
+    setConfirmar(undefined);
+    try {
+      const resultado = await desactivarDisenoCatalogo(token, organizationId);
+      if (resultado.version) version.current = resultado.version;
+      setEstado((e) => (e ? { ...e, activo: false } : e));
+      setAviso("Tus clientes ven otra vez el catálogo de siempre.");
+    } catch (cause) {
+      setAviso(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const avisos = useMemo(
+    () => (diseno ? avisosDelDiseno(diseno) : []),
+    [diseno],
+  );
+  // En la pestaña Catálogo se ve esa página (si el inicio no la tiene adentro).
+  const verCatalogo =
+    pestana === "catalogo" &&
+    Boolean(diseno) &&
+    !diseno?.secciones.some((s) => s.tipo === "CATALOGO" && s.visible);
+  const direccion =
+    sitio && codigo
+      ? `${direccionDelCatalogo(sitio, slug)}${verCatalogo ? "/buscar" : ""}?vista-previa=${encodeURIComponent(codigo)}`
+      : "";
+
+  return createPortal(
+    <EditorContexto.Provider value={contexto}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Diseño del catálogo"
+        className={`editor-diseno fixed inset-0 z-50 flex flex-col bg-niebla-996 ${
+          saliendo ? "editor-diseno-sale" : ""
+        }`}
+      >
+        {celebrando ? <Publicado /> : null}
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
+          <span className="grid size-9 place-items-center rounded-xl bg-marca-970 text-marca-535">
+            <LayoutTemplate size={19} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-800">
+              Diseño del catálogo
+            </p>
+            <EstadoDelDiseno
+              estado={estado}
+              guardado={guardado}
+              error={errorGuardado}
+            />
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Ver como"
+            className="mx-auto hidden items-center gap-1 rounded-xl bg-slate-100 p-1 md:flex"
+          >
+            {(
+              [
+                [
+                  false,
+                  "Computadora",
+                  <Monitor key="m" size={16} aria-hidden />,
+                ],
+                [true, "Celular", <Smartphone key="s" size={16} aria-hidden />],
+              ] as const
+            ).map(([valor, texto, icono]) => (
+              <button
+                key={texto}
+                type="button"
+                role="radio"
+                aria-checked={celular === valor}
+                onClick={() => setCelular(valor)}
+                className={`flex h-8 items-center gap-1.5 rounded-lg px-3 ${
+                  celular === valor
+                    ? "bg-white text-marca-535 shadow-sm ring-1 ring-slate-200"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {icono}
+                <span className="text-xs font-semibold">{texto}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="ml-auto flex items-center gap-2 md:ml-0">
+            {estado?.activo ? (
+              <Boton
+                variante="peligro"
+                icono={<Undo2 size={15} />}
+                onClick={() => setConfirmar("desactivar")}
+              >
+                Volver al de siempre
+              </Boton>
+            ) : null}
+            <Boton
+              icono={<FolderOpen size={15} />}
+              disabled={!diseno || conflicto}
+              onClick={() => setMisDisenos(true)}
+            >
+              Mis diseños
+            </Boton>
+            <Boton icono={<X size={15} />} onClick={() => void cerrar()}>
+              Cerrar
+            </Boton>
+            <Boton
+              variante="primario"
+              icono={<Rocket size={15} />}
+              disabled={!diseno || publicando || conflicto}
+              onClick={() => void publicar()}
+            >
+              {publicando
+                ? "Publicando…"
+                : estado?.activo
+                  ? "Publicar cambios"
+                  : "Publicar diseño"}
+            </Boton>
+          </div>
+        </header>
+
+        {conflicto ? (
+          <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            <TriangleAlert size={16} aria-hidden />
+            Alguien más cambió el diseño mientras lo editabas. Tus últimos
+            cambios no se guardaron.
+            <Boton
+              variante="suave"
+              icono={<RotateCcw size={15} />}
+              onClick={() => void cargar()}
+              className="ml-auto"
+            >
+              Traer lo guardado
+            </Boton>
+          </div>
+        ) : null}
+        {aviso ? (
+          <div className="flex items-center gap-3 border-b border-teal-100 bg-marca-970 px-4 py-2 text-sm text-slate-700">
+            <Check size={16} aria-hidden className="text-marca-535" />
+            {aviso}
+            <button
+              type="button"
+              aria-label="Cerrar aviso"
+              onClick={() => setAviso("")}
+              className="ml-auto grid size-7 place-items-center rounded-lg text-slate-500 hover:bg-white"
+            >
+              <X size={15} aria-hidden />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="flex min-h-0 flex-1">
+          <aside className="flex w-[25rem] shrink-0 flex-col border-r border-slate-200 bg-white xl:w-[28rem]">
+            <nav
+              aria-label="Partes del diseño"
+              className="grid shrink-0 grid-cols-4 gap-1 border-b border-slate-200 p-2"
+            >
+              {(
+                [
+                  [
+                    "secciones",
+                    "Inicio",
+                    <PanelTop key="s" size={16} aria-hidden />,
+                  ],
+                  [
+                    "catalogo",
+                    "Catálogo",
+                    <Store key="c" size={16} aria-hidden />,
+                  ],
+                  [
+                    "estilo",
+                    "Estilo",
+                    <Palette key="e" size={16} aria-hidden />,
+                  ],
+                  [
+                    "encabezado",
+                    "Encabezado",
+                    <Type key="h" size={16} aria-hidden />,
+                  ],
+                ] as const
+              ).map(([valor, texto, icono]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  aria-current={pestana === valor ? "page" : undefined}
+                  onClick={() => setPestana(valor)}
+                  className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl ${
+                    pestana === valor
+                      ? "bg-marca-970 text-marca-535"
+                      : "text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {icono}
+                  <span className="text-xs font-semibold">{texto}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {falla ? (
+                <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
+                  {falla}
+                </p>
+              ) : !diseno ? (
+                <p className="text-sm text-slate-500">Cargando el diseño…</p>
+              ) : pestana === "secciones" ? (
+                <PanelSecciones
+                  abierta={abierta}
+                  onAbrir={setAbierta}
+                  diseno={diseno}
+                  onCambiar={setDiseno}
+                  onEjemplo={() => setConfirmar("ejemplo")}
+                />
+              ) : pestana === "catalogo" ? null : pestana === "estilo" ? (
+                <PanelEstilo
+                  estilo={diseno.estilo}
+                  onCambiar={(estilo) => setDiseno({ ...diseno, estilo })}
+                />
+              ) : (
+                <PanelEncabezado
+                  diseno={diseno}
+                  onCambiar={setDiseno}
+                  onParte={setParteEncabezado}
+                />
+              )}
+              {diseno && pestana === "catalogo" ? (
+                <PanelCatalogo
+                  diseno={diseno}
+                  onCambiar={setDiseno}
+                  token={token}
+                  organizationId={organizationId}
+                  onError={setAviso}
+                  onGuardadoAlMomento={avisarPortada}
+                />
+              ) : null}
+            </div>
+            {avisos.length ? (
+              <div className="max-h-32 shrink-0 overflow-y-auto border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <TriangleAlert size={14} aria-hidden /> No se va a ver
+                </p>
+                <ul className="mt-1 list-disc pl-5">
+                  {avisos.map((texto) => (
+                    <li key={texto}>{texto}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </aside>
+
+          <section
+            aria-label="Vista previa"
+            className="flex min-w-0 flex-1 items-stretch justify-center overflow-hidden bg-slate-200/70 p-4"
+          >
+            {direccion ? (
+              <iframe
+                ref={vista}
+                title="Vista previa del catálogo"
+                // Recién cargado (o recargado) no sabe qué se edita.
+                onLoad={() => window.setTimeout(avisarMarcada, 600)}
+                src={direccion}
+                className={`h-full rounded-xl bg-white shadow-xl ring-1 ring-slate-300 transition-[width] duration-300 ${
+                  celular ? "w-[390px]" : "w-full"
+                }`}
+              />
+            ) : (
+              <p className="self-center text-sm text-slate-600">
+                {sitio
+                  ? "Preparando la vista previa…"
+                  : "El sitio del catálogo todavía no está publicado en este ambiente: no se puede ver la vista previa."}
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {confirmar === "desactivar" ? (
+        <VentanaPopup
+          titulo="Volver al catálogo de siempre"
+          subtitulo="Tus clientes dejan de ver este diseño. Queda guardado para usarlo otra vez."
+          icono={<Undo2 size={20} />}
+          ancho="640px"
+          onCerrar={() => setConfirmar(undefined)}
+          pie={
+            <>
+              <Boton
+                icono={<X size={15} />}
+                tecla="Esc"
+                onClick={() => setConfirmar(undefined)}
+              >
+                Cancelar
+              </Boton>
+              <Boton
+                variante="peligro"
+                icono={<Undo2 size={15} />}
+                onClick={() => void desactivar()}
+              >
+                Volver al de siempre
+              </Boton>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600">
+            El catálogo vuelve a mostrar el carrusel y la grilla con filtros,
+            como antes de armar el diseño.
+          </p>
+        </VentanaPopup>
+      ) : null}
+      {misDisenos && diseno ? (
+        <MisDisenos
+          token={token}
+          organizationId={organizationId}
+          version={() => version.current}
+          onAntesDeCopiar={async () => {
+            await guardar(diseno);
+            if (guardadoConError.current)
+              throw new Error(
+                "No se pudo guardar lo último que cambiaste. Revisalo y probá otra vez.",
+              );
+          }}
+          onUsado={(borrador, nueva) => {
+            version.current = nueva;
+            ultimoGuardado.current = JSON.stringify(paraGuardar(borrador));
+            setDiseno(borrador);
+            setAbierta(null);
+            setGuardado("listo");
+            setEstado((e) => (e ? { ...e, cambiosSinPublicar: true } : e));
+            avisarALaVista();
+          }}
+          onCerrar={() => setMisDisenos(false)}
+        />
+      ) : null}
+      {confirmar === "ejemplo" && diseno ? (
+        <VentanaPopup
+          titulo="Empezar con un ejemplo"
+          subtitulo="Reemplaza las secciones por un inicio como el de las farmacias grandes: carrusel, accesos, categorías, marcas, banners y vidrieras de productos."
+          icono={<Sparkles size={20} />}
+          ancho="640px"
+          onCerrar={() => setConfirmar(undefined)}
+          pie={
+            <>
+              <Boton
+                icono={<X size={15} />}
+                tecla="Esc"
+                onClick={() => setConfirmar(undefined)}
+              >
+                Cancelar
+              </Boton>
+              <Boton
+                variante="primario"
+                icono={<Sparkles size={15} />}
+                onClick={() => {
+                  setDiseno(disenoDeEjemplo(diseno, nuevoId));
+                  setConfirmar(undefined);
+                }}
+              >
+                Usar el ejemplo
+              </Boton>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600">
+            Después cambiás lo que quieras: imágenes, textos, colores y a dónde
+            lleva cada cosa. Subí las fotos de las categorías y los banners (los
+            banners sin imágenes no se ven). Lo publicado no cambia hasta que
+            publiques.
+          </p>
+        </VentanaPopup>
+      ) : null}
+    </EditorContexto.Provider>,
+    document.body,
+  );
+}
+
+/** Aviso grande al publicar: un tilde que aparece y una onda. */
+function Publicado() {
+  return (
+    <div
+      role="status"
+      className="publicado-velo absolute inset-0 z-[70] grid place-items-center bg-white/75 backdrop-blur-sm"
+    >
+      <div className="publicado-tarjeta flex flex-col items-center gap-3 rounded-2xl bg-white px-10 py-8 text-center shadow-[0_24px_60px_-20px_rgba(15,60,80,.35)] ring-1 ring-slate-200">
+        <span className="relative grid size-16 place-items-center">
+          <span
+            aria-hidden
+            className="publicado-onda absolute inset-0 rounded-full bg-emerald-400"
+          />
+          <span className="publicado-tilde relative grid size-16 place-items-center rounded-full bg-emerald-600 text-white shadow-lg">
+            <Check size={34} strokeWidth={3} aria-hidden />
+          </span>
+        </span>
+        <p className="text-lg font-semibold text-slate-800">¡Publicado!</p>
+        <p className="text-sm text-slate-500">
+          Tus clientes ya ven el diseño nuevo.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function EstadoDelDiseno({
+  estado,
+  guardado,
+  error,
+}: {
+  estado?: EstadoDisenoCatalogo;
+  guardado: Guardado;
+  error: string;
+}) {
+  if (guardado === "error")
+    return (
+      <p className="max-w-[22rem] truncate text-xs text-rose-700" title={error}>
+        No se guardó: {error}
+      </p>
+    );
+  const cambios =
+    guardado === "guardando"
+      ? "Guardando…"
+      : guardado === "pendiente"
+        ? "Cambios sin guardar"
+        : "Borrador guardado";
+  const publicado = !estado
+    ? ""
+    : estado.activo
+      ? estado.cambiosSinPublicar
+        ? " · Publicado, con cambios sin publicar"
+        : " · Publicado"
+      : " · Sin publicar: tus clientes ven el de siempre";
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-slate-500">
+      {guardado === "guardando" ? (
+        <CloudUpload size={13} aria-hidden />
+      ) : (
+        <Check size={13} aria-hidden className="text-emerald-600" />
+      )}
+      {cambios}
+      {publicado}
+    </p>
+  );
+}
+
+// --- Secciones ------------------------------------------------------------------
+
+function PanelSecciones({
+  abierta,
+  onAbrir: setAbierta,
+  diseno,
+  onCambiar,
+  onEjemplo,
+}: {
+  abierta: string | null;
+  onAbrir: (id: string | null) => void;
+  diseno: DisenoCatalogo;
+  onCambiar: (diseno: DisenoCatalogo) => void;
+  onEjemplo: () => void;
+}) {
+  const [agregando, setAgregando] = useState(false);
+  const { secciones } = diseno;
+  const poner = (nuevas: SeccionDiseno[]) =>
+    onCambiar({ ...diseno, secciones: nuevas });
+  const cambiarSeccion = (seccion: SeccionDiseno) =>
+    poner(secciones.map((s) => (s.id === seccion.id ? seccion : s)));
+  const conCatalogo = secciones.some((s) => s.tipo === "CATALOGO");
+  const lleno = secciones.length >= LIMITES_DISENO.secciones;
+
+  const agregar = (tipo: TipoSeccionDiseno) => {
+    const nueva = nuevaSeccion(tipo, nuevoId());
+    // Arriba del catálogo completo, que suele ir al final.
+    const catalogo = secciones.findIndex((s) => s.tipo === "CATALOGO");
+    const lugar = catalogo >= 0 ? catalogo : secciones.length;
+    poner([...secciones.slice(0, lugar), nueva, ...secciones.slice(lugar)]);
+    setAbierta(nueva.id);
+    setAgregando(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-slate-500">
+        La página de inicio se arma con estas secciones, de arriba hacia abajo.
+        Tocá una para cambiarla.
+      </p>
+      <ol className="flex flex-col gap-2">
+        {secciones.map((seccion, i) => {
+          const abierto = abierta === seccion.id;
+          return (
+            <li
+              key={seccion.id}
+              className={`rounded-xl ring-1 ${
+                abierto ? "ring-2 ring-teal-600" : "ring-slate-200"
+              } ${seccion.visible ? "" : "opacity-60"}`}
+            >
+              <div className="flex items-center gap-1 py-1.5 pl-3 pr-1.5">
+                <button
+                  type="button"
+                  aria-expanded={abierto}
+                  onClick={() => setAbierta(abierto ? null : seccion.id)}
+                  className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
+                >
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-slate-100 text-[11px] font-semibold tabular-nums text-slate-600">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-slate-800">
+                      {seccion.titulo || NOMBRE_DE_SECCION[seccion.tipo]}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500">
+                      {NOMBRE_DE_SECCION[seccion.tipo]}
+                      {seccion.grupos.length ? " · Sólo algunos clientes" : ""}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    size={16}
+                    aria-hidden
+                    className={`ml-auto shrink-0 text-slate-400 transition-transform ${abierto ? "rotate-180" : ""}`}
+                  />
+                </button>
+                <BotonChico
+                  etiqueta="Subir"
+                  disabled={i === 0}
+                  onClick={() => poner(mover(secciones, i, -1))}
+                >
+                  <ArrowUp size={15} aria-hidden />
+                </BotonChico>
+                <BotonChico
+                  etiqueta="Bajar"
+                  disabled={i === secciones.length - 1}
+                  onClick={() => poner(mover(secciones, i, 1))}
+                >
+                  <ArrowDown size={15} aria-hidden />
+                </BotonChico>
+                <BotonChico
+                  etiqueta={seccion.visible ? "Ocultar" : "Mostrar"}
+                  onClick={() =>
+                    cambiarSeccion({ ...seccion, visible: !seccion.visible })
+                  }
+                >
+                  {seccion.visible ? (
+                    <Eye size={15} aria-hidden />
+                  ) : (
+                    <EyeOff size={15} aria-hidden />
+                  )}
+                </BotonChico>
+                <BotonChico
+                  etiqueta="Duplicar"
+                  disabled={lleno || seccion.tipo === "CATALOGO"}
+                  onClick={() => {
+                    const copia = duplicarSeccion(seccion, nuevoId());
+                    poner([
+                      ...secciones.slice(0, i + 1),
+                      copia,
+                      ...secciones.slice(i + 1),
+                    ]);
+                  }}
+                >
+                  <Copy size={15} aria-hidden />
+                </BotonChico>
+                <BotonChico
+                  etiqueta="Borrar"
+                  peligro
+                  onClick={() =>
+                    poner(secciones.filter((s) => s.id !== seccion.id))
+                  }
+                >
+                  <Trash2 size={15} aria-hidden />
+                </BotonChico>
+              </div>
+              {abierto ? (
+                <div className="border-t border-slate-100 p-3">
+                  <EditorSeccion seccion={seccion} onCambiar={cambiarSeccion} />
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+
+      {agregando ? (
+        <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-sm font-semibold text-slate-800">
+              Elegí qué agregar
+            </p>
+            <BotonChico etiqueta="Cancelar" onClick={() => setAgregando(false)}>
+              <X size={15} aria-hidden />
+            </BotonChico>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {TIPOS_DE_SECCION.map((tipo) => {
+              const ocupado = tipo.tipo === "CATALOGO" && conCatalogo;
+              return (
+                <button
+                  key={tipo.tipo}
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => agregar(tipo.tipo)}
+                  className="flex flex-col items-start gap-0.5 rounded-xl bg-white p-2.5 text-left ring-1 ring-slate-200 hover:ring-teal-500 disabled:opacity-40"
+                >
+                  <span className="text-sm font-semibold text-slate-800">
+                    {tipo.nombre}
+                  </span>
+                  <span className="text-xs leading-snug text-slate-500">
+                    {ocupado ? "Ya está en la página." : tipo.descripcion}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <Boton
+          variante="suave"
+          icono={<Plus size={15} />}
+          disabled={lleno}
+          onClick={() => setAgregando(true)}
+          className="justify-center"
+        >
+          {lleno
+            ? `Hasta ${LIMITES_DISENO.secciones} secciones`
+            : "Agregar sección"}
+        </Boton>
+      )}
+
+      <button
+        type="button"
+        onClick={onEjemplo}
+        className="mt-2 flex items-center gap-3 rounded-xl bg-gradient-to-r from-marca-970 to-white p-3 text-left ring-1 ring-slate-200 hover:ring-teal-500"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-marca-535 ring-1 ring-slate-200">
+          <Sparkles size={18} aria-hidden />
+        </span>
+        <span>
+          <span className="block text-sm font-semibold text-slate-800">
+            Empezar con un ejemplo
+          </span>
+          <span className="block text-xs text-slate-500">
+            Un inicio completo para tomar de base.
+          </span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+// --- Estilo ---------------------------------------------------------------------
+
+function PanelEstilo({
+  estilo,
+  onCambiar,
+}: {
+  estilo: EstiloDiseno;
+  onCambiar: (estilo: EstiloDiseno) => void;
+}) {
+  const cambiar = (cambio: Partial<EstiloDiseno>) =>
+    onCambiar({ ...estilo, ...cambio });
+  const letras = TIPOGRAFIAS.map((t) => ({
+    value: t.value,
+    label: `${t.label} · ${t.descripcion}`,
+  }));
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-xs text-slate-500">
+        Los colores son los de tu farmacia (Configuración → Colores). Acá elegís
+        letras, formas y fondos.
+      </p>
+      <Grupo
+        titulo="Letras"
+        explica="Las tipografías del catálogo. Vienen incluidas: se ven igual en todos los celulares y computadoras."
+      >
+        <div className="text-sm font-medium text-slate-700">
+          <Rotulo
+            etiqueta="Textos"
+            explica="La letra de todo el catálogo: nombres de productos, precios, botones y párrafos. Conviene una fácil de leer."
+          />
+          <div className="mt-1">
+            <ProductFilterSelect
+              compact
+              flotante
+              label="Letra de los textos"
+              value={estilo.tipografia}
+              icon={<Type size={16} aria-hidden />}
+              options={letras}
+              onChange={(v) =>
+                cambiar({ tipografia: v as EstiloDiseno["tipografia"] })
+              }
+            />
+          </div>
+        </div>
+        <div className="text-sm font-medium text-slate-700">
+          <Rotulo
+            etiqueta="Títulos"
+            explica="La letra de los títulos de las secciones y del nombre de la farmacia. Puede ser distinta de la de los textos para darle personalidad."
+          />
+          <div className="mt-1">
+            <ProductFilterSelect
+              compact
+              flotante
+              label="Letra de los títulos"
+              value={estilo.tipografiaTitulos}
+              icon={<Type size={16} aria-hidden />}
+              options={letras}
+              onChange={(v) =>
+                cambiar({
+                  tipografiaTitulos: v as EstiloDiseno["tipografiaTitulos"],
+                })
+              }
+            />
+          </div>
+        </div>
+      </Grupo>
+      <Grupo
+        titulo="Títulos de las secciones"
+        explica="Cómo se dibujan los títulos de todas las secciones: simples, con líneas a los costados, subrayados o con una barrita de color."
+      >
+        <Segmentos
+          etiqueta="Forma"
+          explica="La forma de las tarjetas o de los títulos, según dónde estés. Probá y mirá el cambio en la vista previa."
+          valor={estilo.titulos}
+          opciones={[
+            { value: "SIMPLE", label: "Simple" },
+            { value: "GUIONES", label: "— Con líneas —" },
+            { value: "SUBRAYADO", label: "Subrayado" },
+            { value: "BARRA", label: "| Con barra" },
+          ]}
+          onCambiar={(titulos) => cambiar({ titulos })}
+        />
+        <Segmentos
+          etiqueta="Alineación"
+          explica="Si el texto va pegado a la izquierda o centrado."
+          valor={estilo.alineacionTitulos}
+          opciones={[
+            { value: "IZQUIERDA", label: "A la izquierda" },
+            { value: "CENTRO", label: "Centrados" },
+          ]}
+          onCambiar={(alineacionTitulos) => cambiar({ alineacionTitulos })}
+        />
+      </Grupo>
+      <Grupo
+        titulo="Formas"
+        explica="Esquinas y tarjetas: cambian el aspecto de todo el catálogo, no sólo del inicio."
+      >
+        <Segmentos
+          etiqueta="Esquinas"
+          explica="Qué tan redondeadas son las esquinas de tarjetas, botones, banners y campos de todo el catálogo."
+          valor={estilo.esquinas}
+          opciones={[
+            { value: "RECTAS", label: "Rectas" },
+            { value: "SUAVES", label: "Suaves" },
+            { value: "REDONDEADAS", label: "Redondeadas" },
+          ]}
+          onCambiar={(esquinas) => cambiar({ esquinas })}
+        />
+        <Segmentos
+          etiqueta="Tarjetas de productos"
+          explica="Cómo se ven las tarjetas de productos en todo el catálogo: con un borde fino, con sombra (sin borde) o planas."
+          valor={estilo.tarjetas}
+          opciones={[
+            { value: "BORDE", label: "Con borde" },
+            { value: "SOMBRA", label: "Con sombra" },
+            { value: "PLANA", label: "Planas" },
+          ]}
+          onCambiar={(tarjetas) => cambiar({ tarjetas })}
+        />
+      </Grupo>
+      <Grupo
+        titulo="Página"
+        explica="El fondo y el ancho de todas las páginas del catálogo."
+      >
+        <Segmentos
+          etiqueta="Fondo"
+          explica="El color de fondo de toda la franja de la sección, de lado a lado. Con colores oscuros, el texto se pone blanco solo."
+          valor={estilo.fondo}
+          opciones={[
+            { value: "GRIS", label: "Gris claro" },
+            { value: "BLANCO", label: "Blanco" },
+            { value: "MARCA", label: "Color suave" },
+          ]}
+          onCambiar={(fondo) => cambiar({ fondo })}
+        />
+        <Segmentos
+          etiqueta="Ancho del contenido"
+          explica="Qué tan ancha es la parte con contenido en pantallas grandes. Angosto se lee más cómodo; ancho muestra más productos por fila; de lado a lado usa toda la pantalla."
+          valor={estilo.anchoContenido}
+          opciones={[
+            { value: "ANGOSTO", label: "Angosto" },
+            { value: "MEDIO", label: "Medio" },
+            { value: "ANCHO", label: "Ancho" },
+            { value: "COMPLETO", label: "De lado a lado" },
+          ]}
+          onCambiar={(anchoContenido) => cambiar({ anchoContenido })}
+        />
+        <Segmentos
+          etiqueta="Márgenes a los costados"
+          explica="El espacio libre entre el contenido y los bordes de la pantalla (en la compu). Con márgenes chicos el contenido llega casi al borde."
+          valor={estilo.margenes}
+          opciones={[
+            { value: "CHICOS", label: "Chicos" },
+            { value: "NORMALES", label: "Normales" },
+            { value: "GRANDES", label: "Grandes" },
+          ]}
+          onCambiar={(margenes) => cambiar({ margenes })}
+        />
+      </Grupo>
+    </div>
+  );
+}
+
+function Grupo({
+  titulo,
+  explica,
+  onActivar,
+  children,
+}: {
+  titulo: string;
+  explica?: string;
+  /** Al tocar algo del grupo (para remarcar esa parte en la vista previa). */
+  onActivar?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      onPointerDownCapture={onActivar}
+      onFocusCapture={onActivar}
+      className="flex flex-col gap-3 rounded-xl p-3 ring-1 ring-slate-200"
+    >
+      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {titulo}
+        {explica ? <Ayuda titulo={titulo}>{explica}</Ayuda> : null}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+// --- Encabezado -----------------------------------------------------------------
+
+function PanelEncabezado({
+  diseno,
+  onCambiar,
+  onParte,
+}: {
+  diseno: DisenoCatalogo;
+  onCambiar: (diseno: DisenoCatalogo) => void;
+  /** Qué parte se está tocando, para remarcarla en la vista previa. */
+  onParte: (parte: "encabezado" | "menu") => void;
+}) {
+  const { encabezado } = diseno;
+  const cambiar = (cambio: Partial<DisenoCatalogo["encabezado"]>) =>
+    onCambiar({ ...diseno, encabezado: { ...encabezado, ...cambio } });
+  const disposiciones = [
+    {
+      value: "CLASICA" as const,
+      titulo: "Clásico",
+      texto: "Logo y nombre a la izquierda, enlaces a la derecha.",
+    },
+    {
+      value: "BUSCADOR" as const,
+      titulo: "Con buscador",
+      texto:
+        "Logo, un buscador grande al centro y el carrito; los enlaces abajo.",
+    },
+  ];
+  return (
+    <div className="flex flex-col gap-4">
+      <Grupo
+        titulo="Disposición"
+        onActivar={() => onParte("encabezado")}
+        explica="Cómo se ordena la barra de arriba del catálogo, la que se ve en todas las páginas."
+      >
+        <div role="radiogroup" aria-label="Disposición" className="grid gap-2">
+          {disposiciones.map((d) => {
+            const activa = encabezado.disposicion === d.value;
+            return (
+              <button
+                key={d.value}
+                type="button"
+                role="radio"
+                aria-checked={activa}
+                onClick={() => cambiar({ disposicion: d.value })}
+                className={`flex flex-col gap-2 rounded-xl p-3 text-left ring-1 ${
+                  activa
+                    ? "bg-marca-970 ring-2 ring-teal-600"
+                    : "ring-slate-200 hover:ring-slate-300"
+                }`}
+              >
+                <MiniEncabezado disposicion={d.value} />
+                <span className="text-sm font-semibold text-slate-800">
+                  {d.titulo}
+                </span>
+                <span className="text-xs text-slate-500">{d.texto}</span>
+              </button>
+            );
+          })}
+        </div>
+        <Llave
+          etiqueta="Mostrar el nombre de la farmacia"
+          explica="Muestra el nombre al lado del logo. Apagalo si tu logo ya tiene el nombre escrito."
+          ayuda="Apagado, sólo el logo (si el logo ya tiene el nombre)."
+          valor={encabezado.mostrarNombre}
+          onCambiar={(mostrarNombre) => cambiar({ mostrarNombre })}
+        />
+      </Grupo>
+      <Grupo
+        titulo="Menú de la farmacia"
+        onActivar={() => onParte("menu")}
+        explica="Una barra debajo del encabezado con tus propios enlaces. Se ve en todas las páginas del catálogo."
+      >
+        <p className="text-xs text-slate-500">
+          Una barra debajo del encabezado con tus propios enlaces: categorías,
+          ofertas, una página con información…
+        </p>
+        {encabezado.disposicion === "CLASICA" ? (
+          <Segmentos
+            etiqueta="Dónde va el menú"
+            explica="Arriba: tus enlaces van en el encabezado, al lado de los de siempre, en una sola barra. En una barra abajo: van en su propia barra, debajo del encabezado. En el celular siempre van en la barra, que se desliza."
+            valor={encabezado.lugarMenu}
+            opciones={[
+              { value: "ARRIBA", label: "Arriba, en el encabezado" },
+              { value: "BARRA", label: "En una barra abajo" },
+            ]}
+            onCambiar={(lugarMenu) => cambiar({ lugarMenu })}
+          />
+        ) : null}
+        <Llave
+          etiqueta="Enlaces de siempre"
+          explica="Inicio, Catálogo, Productos, Ofertas y Juegos, los que trae el catálogo. Apagados quedan sólo tus enlaces; Mis pedidos, Mi cuenta y el carrito se ven siempre."
+          ayuda="Inicio, Catálogo, Productos, Ofertas…"
+          valor={encabezado.enlacesDeSiempre}
+          onCambiar={(enlacesDeSiempre) => cambiar({ enlacesDeSiempre })}
+        />
+        <ElegirColorMenu
+          valor={encabezado.fondoMenu}
+          onCambiar={(fondoMenu) => cambiar({ fondoMenu })}
+        />
+        <Segmentos
+          etiqueta="Dónde van los enlaces"
+          explica="Si los enlaces de la barra del menú van a la izquierda, al centro o a la derecha."
+          valor={encabezado.alineacionMenu}
+          opciones={[
+            { value: "IZQUIERDA", label: "Izquierda" },
+            { value: "CENTRO", label: "Centro" },
+            { value: "DERECHA", label: "Derecha" },
+          ]}
+          onCambiar={(alineacionMenu) => cambiar({ alineacionMenu })}
+        />
+        <ListaDeElementos
+          elementos={encabezado.menu}
+          max={LIMITES_DISENO.menu}
+          nombre="enlace"
+          nuevo={() => ({
+            texto: "",
+            destino: null,
+            destacado: false,
+            icono: null,
+            imagenIcono: null,
+          })}
+          onCambiar={(menu) => cambiar({ menu })}
+        >
+          {(item, cambiarItem) => (
+            <>
+              <CampoTexto
+                etiqueta="Texto"
+                explica="El texto que se lee. Dejá un renglón en blanco entre párrafos para separarlos."
+                valor={item.texto}
+                max={LIMITES_DISENO.textoCorto}
+                placeholder="Dermocosmética"
+                onCambiar={(texto) => cambiarItem({ texto })}
+              />
+              <ElegirIcono
+                permitirNinguno
+                explica="Un dibujito antes del texto del enlace, para que se reconozca de un vistazo. Podés dejarlo sin ícono."
+                valor={item.icono}
+                // Elegir uno de la lista saca el propio.
+                onCambiar={(icono) => cambiarItem({ icono, imagenIcono: null })}
+                imagen={item.imagenIcono}
+                onImagen={(imagenIcono) => cambiarItem({ imagenIcono })}
+              />
+              <Llave
+                etiqueta="Resaltado"
+                explica="Pinta el enlace con el color de las ofertas para que llame la atención (por ejemplo, “Ofertas” o “Black Friday”)."
+                ayuda="Con el color de las ofertas."
+                valor={item.destacado}
+                onCambiar={(destacado) => cambiarItem({ destacado })}
+              />
+              <EditorDestino
+                destino={item.destino}
+                onCambiar={(destino) => cambiarItem({ destino })}
+              />
+            </>
+          )}
+        </ListaDeElementos>
+      </Grupo>
+    </div>
+  );
+}
+
+// --- Página Catálogo --------------------------------------------------------------
+
+/**
+ * La página "Catálogo" (pedido del usuario: poder cambiar todo lo que se ve,
+ * no sólo el inicio). El estilo (letras, esquinas, tarjetas, fondo) ya se
+ * aplica; acá van la franja de avisos, los banners, las partes de la página,
+ * sus textos y el tamaño de las tarjetas. Los textos de la franja y los
+ * banners son los de la Vitrina: se guardan al momento, no con el borrador.
+ */
+function PanelCatalogo({
+  diseno,
+  onCambiar,
+  token,
+  organizationId,
+  onError,
+  onGuardadoAlMomento,
+}: {
+  diseno: DisenoCatalogo;
+  onCambiar: (diseno: DisenoCatalogo) => void;
+  token: string;
+  organizationId: string;
+  onError: (mensaje: string) => void;
+  /** Se guardó un aviso o un banner: la vista previa lo vuelve a pedir. */
+  onGuardadoAlMomento: () => void;
+}) {
+  const pagina = diseno.paginaCatalogo;
+  const cambiar = (cambio: Partial<DisenoCatalogo["paginaCatalogo"]>) =>
+    onCambiar({ ...diseno, paginaCatalogo: { ...pagina, ...cambio } });
+  const cambiarAvisos = (cambio: Partial<DisenoCatalogo["avisos"]>) =>
+    onCambiar({ ...diseno, avisos: { ...diseno.avisos, ...cambio } });
+  const enInicio = diseno.secciones.some(
+    (s) => s.tipo === "CATALOGO" && s.visible,
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-xs text-slate-500">
+        La página con todos los productos, el buscador y los filtros (“Catálogo”
+        en el menú). Las letras, esquinas, tarjetas y el fondo que elegiste en
+        Estilo también se aplican acá.
+      </p>
+      {enInicio ? (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+          Tu inicio tiene la sección “Catálogo completo”, así que “Catálogo”
+          lleva ahí y se configura en esa sección (pestaña Inicio). Estas
+          opciones se usan si la sacás.
+        </p>
+      ) : null}
+
+      <Grupo
+        titulo="Franja de avisos"
+        explica="La cinta que pasa arriba de todas las páginas del catálogo, con tus avisos: “Envío gratis los lunes”, “Abierto las 24 horas”."
+      >
+        <Llave
+          etiqueta="Mostrar la franja"
+          explica="Apagada, tus clientes no ven la franja aunque tenga avisos escritos (quedan guardados para cuando la prendas)."
+          valor={diseno.avisos.visible}
+          onCambiar={(visible) => cambiarAvisos({ visible })}
+        />
+        {diseno.avisos.visible ? (
+          <>
+            <ElegirColorMenu
+              etiqueta="Color de la franja"
+              explica="El color de la franja. Son los colores de tu farmacia; con los oscuros, el texto va en blanco."
+              valor={diseno.avisos.color}
+              onCambiar={(color) => cambiarAvisos({ color })}
+            />
+            <Segmentos
+              etiqueta="Velocidad"
+              explica="Qué tan rápido pasan los avisos. Lenta se lee más cómodo; rápida llama más la atención."
+              valor={diseno.avisos.velocidad}
+              opciones={[
+                { value: "LENTA", label: "Lenta" },
+                { value: "NORMAL", label: "Normal" },
+                { value: "RAPIDA", label: "Rápida" },
+              ]}
+              onCambiar={(velocidad) => cambiarAvisos({ velocidad })}
+            />
+            <Segmentos
+              etiqueta="Tamaño de la letra"
+              explica="El tamaño de los avisos; la franja se hace más alta o más baja con la letra."
+              valor={diseno.avisos.tamano}
+              opciones={[
+                { value: "CHICO", label: "Chica" },
+                { value: "NORMAL", label: "Normal" },
+                { value: "GRANDE", label: "Grande" },
+              ]}
+              onCambiar={(tamano) => cambiarAvisos({ tamano })}
+            />
+            <AlMomento />
+            <AvisosCatalogo
+              compacto
+              token={token}
+              organizationId={organizationId}
+              onError={onError}
+              onGuardado={onGuardadoAlMomento}
+            />
+          </>
+        ) : null}
+      </Grupo>
+
+      <Grupo
+        titulo="Carrusel de banners"
+        explica="Los banners que pasan solos arriba de los productos. Son los mismos de la pestaña Vitrina."
+      >
+        <Llave
+          etiqueta="Mostrar el carrusel"
+          explica="Apagado, la página empieza directo con el buscador."
+          valor={pagina.carrusel}
+          onCambiar={(carrusel) => cambiar({ carrusel })}
+        />
+        {pagina.carrusel ? (
+          <>
+            <Segmentos
+              etiqueta="Alto"
+              explica="Qué tan alto se ve el carrusel. Bajo deja ver más productos sin bajar; alto luce más las imágenes."
+              valor={pagina.altoCarrusel}
+              opciones={[
+                { value: "BAJO", label: "Bajo" },
+                { value: "MEDIO", label: "Medio" },
+                { value: "ALTO", label: "Alto" },
+              ]}
+              onCambiar={(altoCarrusel) => cambiar({ altoCarrusel })}
+            />
+            <AlMomento />
+            <BannersCatalogo
+              compacto
+              token={token}
+              organizationId={organizationId}
+              onError={onError}
+              onGuardado={onGuardadoAlMomento}
+            />
+          </>
+        ) : null}
+      </Grupo>
+
+      <Grupo
+        titulo="Textos de la página"
+        explica="Un título arriba de los productos y lo que se lee en el buscador. Vacíos, la página se ve como siempre."
+      >
+        <CampoTexto
+          etiqueta="Título"
+          explica="Va arriba de los productos, con la letra de los títulos. Vacío, sin título."
+          valor={pagina.titulo}
+          max={LIMITES_DISENO.titulo}
+          placeholder="Todos nuestros productos"
+          onCambiar={(titulo) => cambiar({ titulo })}
+        />
+        {pagina.titulo ? (
+          <CampoTexto
+            etiqueta="Subtítulo"
+            explica="Una línea debajo del título."
+            valor={pagina.subtitulo}
+            max={LIMITES_DISENO.subtitulo}
+            placeholder="Envíos a todo el barrio"
+            onCambiar={(subtitulo) => cambiar({ subtitulo })}
+          />
+        ) : null}
+        <CampoTexto
+          etiqueta="Texto del buscador"
+          explica="Lo que se lee en el buscador antes de escribir. Vacío, el de siempre."
+          valor={pagina.textoBuscador}
+          max={LIMITES_DISENO.textoCorto}
+          placeholder="Producto, droga, laboratorio o código"
+          onCambiar={(textoBuscador) => cambiar({ textoBuscador })}
+        />
+      </Grupo>
+
+      <Grupo
+        titulo="Productos"
+        explica="Cómo se ordena la grilla de productos y lo que la acompaña a los costados."
+      >
+        <Segmentos
+          etiqueta="Tamaño de las tarjetas"
+          explica="Más chicas entran más productos por fila; más grandes se ven mejor las fotos."
+          valor={pagina.tarjetas}
+          opciones={[
+            { value: "CHICAS", label: "Chicas" },
+            { value: "NORMALES", label: "Normales" },
+            { value: "GRANDES", label: "Grandes" },
+          ]}
+          onCambiar={(tarjetas) => cambiar({ tarjetas })}
+        />
+        <Llave
+          etiqueta="Columna de filtros"
+          explica="La columna de la izquierda con ofertas, categorías y laboratorios para filtrar (en la compu). En el celular siempre está el botón de filtros."
+          valor={pagina.filtros}
+          onCambiar={(filtros) => cambiar({ filtros })}
+        />
+        <Llave
+          etiqueta="Ofertas destacadas"
+          explica="La columna de la derecha con ofertas para agregar rápido (en pantallas grandes). Sin ella, los productos usan más ancho."
+          valor={pagina.destacadas}
+          onCambiar={(destacadas) => cambiar({ destacadas })}
+        />
+      </Grupo>
+    </div>
+  );
+}
+
+/**
+ * Aviso de que lo que sigue no espera a "Publicar": los textos de la franja
+ * y los banners son los de la Vitrina y los clientes los ven al guardarlos.
+ */
+function AlMomento() {
+  return (
+    <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs text-slate-600 ring-1 ring-slate-200">
+      <Zap size={14} aria-hidden className="mt-px shrink-0 text-amber-600" />
+      Esto se guarda al momento y tus clientes lo ven enseguida, sin esperar a
+      publicar el diseño. Es lo mismo que en la pestaña Vitrina.
+    </p>
+  );
+}
+
+/** Color de la barra del menú: muestras de la paleta de la farmacia. */
+function ElegirColorMenu({
+  valor,
+  onCambiar,
+  etiqueta = "Color de la barra",
+  explica = "El color de la barra del menú. Son los colores de tu farmacia; con los oscuros, los enlaces van en blanco.",
+}: {
+  valor: FondoMenuDiseno;
+  onCambiar: (valor: FondoMenuDiseno) => void;
+  etiqueta?: string;
+  explica?: string;
+}) {
+  return (
+    <div className="text-sm font-medium text-slate-700">
+      <Rotulo etiqueta={etiqueta} explica={explica} />
+      <div
+        role="radiogroup"
+        aria-label={etiqueta}
+        className="mt-1 grid grid-cols-3 gap-2"
+      >
+        {COLORES_MENU.map((color) => {
+          const activo = color.value === valor;
+          return (
+            <button
+              key={color.value}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              onClick={() => onCambiar(color.value)}
+              className={`flex items-center gap-2 rounded-xl p-2 text-left ring-1 ${
+                activo
+                  ? "bg-marca-970 ring-2 ring-teal-600"
+                  : "ring-slate-200 hover:ring-slate-300"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`h-5 w-7 shrink-0 rounded-md ${color.clase}`}
+              />
+              <span className="truncate text-xs font-semibold text-slate-700">
+                {color.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Dibujito de cada disposición del encabezado. */
+function MiniEncabezado({
+  disposicion,
+}: {
+  disposicion: "CLASICA" | "BUSCADOR";
+}) {
+  const barra = "h-1.5 rounded-full bg-slate-300";
+  return (
+    <span
+      aria-hidden
+      className="flex h-9 w-full items-center gap-2 rounded-lg bg-white px-2 ring-1 ring-slate-200"
+    >
+      <span className="size-5 shrink-0 rounded-md bg-teal-600" />
+      {disposicion === "CLASICA" ? (
+        <>
+          <span className={`${barra} w-14`} />
+          <span className="ml-auto flex gap-1.5">
+            <span className={`${barra} w-6`} />
+            <span className={`${barra} w-6`} />
+            <span className={`${barra} w-6`} />
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="mx-auto flex h-5 w-1/2 items-center rounded-full bg-slate-100 px-2 ring-1 ring-slate-200">
+            <span className={`${barra} w-10`} />
+          </span>
+          <span className="size-4 shrink-0 rounded bg-slate-300" />
+        </>
+      )}
+    </span>
+  );
+}

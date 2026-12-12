@@ -6,6 +6,7 @@ import { CatalogModule } from "../catalog/catalog.module";
 import { SalesModule } from "../sales/sales.module";
 import { LimiteDeLogin } from "../auth/limite-login";
 import { CatalogoBannersService } from "./catalogo-banners.service";
+import { CatalogoDisenoService } from "./catalogo-diseno.service";
 import { CatalogoGruposService } from "./catalogo-grupos.service";
 import { CatalogoChatAsistenteService } from "./catalogo-chat-asistente.service";
 import { CatalogoChatController } from "./catalogo-chat.controller";
@@ -36,6 +37,8 @@ import { JuegosService } from "./juegos.service";
     CatalogoOnlineService,
     CatalogoPublicoService,
     CatalogoBannersService,
+    // Diseño propio del catálogo (SISTEMA-139).
+    CatalogoDisenoService,
     CatalogoGruposService,
     JuegosService,
     CatalogoChatService,

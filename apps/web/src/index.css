@@ -2183,3 +2183,109 @@ textarea:focus {
 .sin-barra::-webkit-scrollbar {
   display: none;
 }
+
+/* Editor del diseño del catálogo (SISTEMA-139): entra subiendo y, al
+   publicar, muestra "¡Publicado!" y se va hacia abajo. La tarjeta de la
+   configuración brilla un momento al volver. */
+@keyframes editor-diseno-entra {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes editor-diseno-sale {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(32px) scale(0.98);
+  }
+}
+@keyframes publicado-velo {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes publicado-tarjeta {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes publicado-tilde {
+  0% {
+    transform: scale(0.3);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes publicado-onda {
+  from {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+@keyframes publicado-brillo {
+  0% {
+    box-shadow: 0 0 0 0
+      color-mix(in oklab, var(--color-emerald-500) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px
+      color-mix(in oklab, var(--color-emerald-500) 0%, transparent);
+  }
+}
+.editor-diseno {
+  animation: editor-diseno-entra 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.editor-diseno.editor-diseno-sale {
+  animation: editor-diseno-sale 0.38s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+.publicado-velo {
+  animation: publicado-velo 0.2s ease-out;
+}
+.publicado-tarjeta {
+  animation: publicado-tarjeta 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.publicado-tilde {
+  animation: publicado-tilde 0.5s cubic-bezier(0.3, 0, 0.2, 1) 0.1s both;
+}
+.publicado-onda {
+  animation: publicado-onda 0.9s ease-out 0.25s both;
+}
+.publicado-brillo {
+  animation: publicado-brillo 1.2s ease-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor-diseno,
+  .editor-diseno.editor-diseno-sale,
+  .publicado-velo,
+  .publicado-tarjeta,
+  .publicado-tilde,
+  .publicado-onda,
+  .publicado-brillo {
+    animation: none;
+  }
+}

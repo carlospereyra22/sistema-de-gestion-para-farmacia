@@ -16,6 +16,8 @@ import {
 import {
   BadgePercent,
   Dices,
+  Eye,
+  House,
   List,
   LogIn,
   LogOut,
@@ -31,6 +33,7 @@ import {
 import {
   cotizarCarrito,
   getPortada,
+  getVistaPreviaDiseno,
   logoDelCatalogo,
   salirDelCatalogo,
   type Cotizacion,
@@ -44,6 +47,7 @@ import {
   type RenglonCarrito,
 } from "./lib/carrito";
 import { aplicarPaleta, leerPaleta } from "@gestion/tema";
+import type { DisenoPublicoCatalogo } from "@gestion/contracts";
 
 import { ChatCatalogo } from "./chat-catalogo";
 import { alturaDelBoton, conLoDelChat } from "./lib/chat";
@@ -59,6 +63,19 @@ import { CatalogoPublicoJuegos } from "./pagina-juegos";
 import { CatalogoPublicoPedidos } from "./pagina-pedidos";
 import { CatalogoPublicoProductos } from "./pagina-productos";
 import { CatalogoPublicoLista } from "./pagina-lista";
+import { PaginaDisenada } from "./pagina-disenada";
+import {
+  BarraMenu,
+  BuscadorEncabezado,
+  EnlacesDelMenu,
+} from "./encabezado-diseno";
+import {
+  ANCHO_CONTENIDO,
+  FONDO_MENU,
+  MARGEN_LATERAL_COMPU,
+  VARIABLES_DE_ESTILO,
+  variablesDeEstilo,
+} from "./lib/diseno";
 
 const almacen = () => {
   try {
@@ -190,6 +207,91 @@ function CatalogoDeFarmacia() {
       ?.setAttribute("content", paleta?.principal ?? "#0f766e");
   }, [paletaGuardada]);
 
+  // Vista previa del borrador del diseño propio (SISTEMA-139): la gestión abre
+  // el catálogo con ?vista-previa=<código> y avisa cada vez que guarda.
+  const codigoVista = useCodigoDeVistaPrevia(slug);
+  const [borrador, setBorrador] = useState<DisenoPublicoCatalogo | null>(null);
+  const [fallaVista, setFallaVista] = useState("");
+  // El cartel "Vista previa" se ve unos segundos y se va (pedido del
+  // usuario); un error de la vista previa queda a la vista.
+  const [cartelVista, setCartelVista] = useState(true);
+  useEffect(() => {
+    const espera = window.setTimeout(() => setCartelVista(false), 4000);
+    return () => window.clearTimeout(espera);
+  }, []);
+  // Lo que se está editando en la gestión: una sección o "encabezado".
+  const [marcada, setMarcada] = useState<string | null>(null);
+  useEffect(() => {
+    if (!codigoVista) return;
+    let vigente = true;
+    const traer = () =>
+      void getVistaPreviaDiseno(slug, codigoVista)
+        .then((diseno) => {
+          if (!vigente) return;
+          setBorrador(diseno);
+          setFallaVista("");
+        })
+        .catch((cause: unknown) => {
+          if (vigente)
+            setFallaVista(
+              cause instanceof Error ? cause.message : String(cause),
+            );
+        });
+    traer();
+    const aviso = (event: MessageEvent) => {
+      const datos: unknown = event.data;
+      if (
+        typeof datos === "object" &&
+        datos !== null &&
+        (datos as { tipo?: unknown }).tipo === "catalogo-diseno-guardado"
+      )
+        traer();
+      // Los avisos y los banners se guardan aparte (al momento): vienen en
+      // la portada.
+      if (
+        typeof datos === "object" &&
+        datos !== null &&
+        (datos as { tipo?: unknown }).tipo === "catalogo-portada-cambiada"
+      )
+        void recargar();
+      if (
+        typeof datos === "object" &&
+        datos !== null &&
+        (datos as { tipo?: unknown }).tipo === "catalogo-diseno-marcar"
+      ) {
+        const id = (datos as { id?: unknown }).id;
+        setMarcada(
+          typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null,
+        );
+        if (id === "encabezado" || id === "menu")
+          window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+    window.addEventListener("message", aviso);
+    return () => {
+      vigente = false;
+      window.removeEventListener("message", aviso);
+    };
+  }, [slug, codigoVista, recargar]);
+  const diseno: DisenoPublicoCatalogo | null = codigoVista
+    ? borrador
+    : (portada?.diseno ?? null);
+
+  // El estilo del diseño (letras, esquinas, fondo y tarjetas) va en el <html>.
+  const estilo = diseno?.estilo;
+  const claveEstilo = estilo ? JSON.stringify(estilo) : "";
+  useEffect(() => {
+    const html = document.documentElement;
+    for (const variable of VARIABLES_DE_ESTILO)
+      html.style.removeProperty(variable);
+    delete html.dataset.tarjetas;
+    if (!claveEstilo) return;
+    const elegido = JSON.parse(claveEstilo) as DisenoPublicoCatalogo["estilo"];
+    for (const [variable, valor] of Object.entries(variablesDeEstilo(elegido)))
+      html.style.setProperty(variable, valor);
+    html.dataset.tarjetas = elegido.tarjetas;
+  }, [claveEstilo]);
+
   // Cada página nueva arranca arriba (en el celular se nota mucho).
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -218,15 +320,28 @@ function CatalogoDeFarmacia() {
       .catch(() => undefined)
       .then(recargar)
       .then(() => navigate(raiz));
-  const bloqueado = portada.requireLogin && !portada.user;
+  // En la vista previa se ve el diseño aunque el catálogo pida ingresar.
+  const bloqueado = portada.requireLogin && !portada.user && !codigoVista;
+  // Inicio con diseño propio; sin la sección del catálogo, el catálogo con
+  // filtros está en /buscar.
+  const conCatalogo = diseno?.conCatalogo ?? true;
+  const enInicioDisenado = Boolean(diseno) && !bloqueado && pathname === raiz;
+  const buscador = diseno?.encabezado.disposicion === "BUSCADOR";
+  const conNombre = diseno?.encabezado.mostrarNombre ?? true;
   // El encabezado y el pie tienen siempre el mismo ancho: no saltan al
   // cambiar de página (SISTEMA-124, pedido del usuario). Usan todo el ancho las
   // páginas de productos (SISTEMA-124), Mi cuenta y el carrito (SISTEMA-124, que
-  // adentro se limita a 1440 px); el resto se centra.
-  const ancho = "max-w-[1920px] lg:px-8";
+  // adentro se limita a 1440 px); el resto se centra. Con diseño propio
+  // (SISTEMA-139), el ancho y los márgenes que elige la farmacia.
+  const ancho = diseno
+    ? `${ANCHO_CONTENIDO[diseno.estilo.anchoContenido]} ${
+        MARGEN_LATERAL_COMPU[diseno.estilo.margenes ?? "NORMALES"]
+      }`
+    : "max-w-[1920px] lg:px-8";
   const anchoCompleto =
     !bloqueado &&
     (pathname === raiz ||
+      pathname === `${raiz}/buscar` ||
       pathname === `${raiz}/productos` ||
       pathname === `${raiz}/ofertas` ||
       pathname === `${raiz}/cuenta` ||
@@ -240,117 +355,259 @@ function CatalogoDeFarmacia() {
     !bloqueado &&
     unidades > 0 &&
     (pathname === raiz ||
+      pathname === `${raiz}/buscar` ||
       pathname === `${raiz}/productos` ||
       pathname === `${raiz}/ofertas`);
 
+  // Los enlaces de siempre. Con diseño propio sin catálogo en el inicio,
+  // "Inicio" y "Catálogo" (/buscar) van por separado.
+  // Con diseño propio (SISTEMA-139): los enlaces de siempre se pueden apagar
+  // y, en la disposición Clásica, el menú de la farmacia puede ir arriba.
+  const fijos = diseno?.encabezado.enlacesDeSiempre ?? true;
+  const menuArriba =
+    Boolean(diseno) && !buscador && diseno?.encabezado.lugarMenu === "ARRIBA";
+  const enlaces = (enBarraMarca = false, conCarrito = true) => (
+    <>
+      {fijos && diseno && !conCatalogo ? (
+        <EnlaceArriba
+          to={raiz}
+          end
+          icono={<House size={18} />}
+          enBarraMarca={enBarraMarca}
+        >
+          Inicio
+        </EnlaceArriba>
+      ) : null}
+      {fijos ? (
+        <EnlaceArriba
+          to={conCatalogo ? raiz : `${raiz}/buscar`}
+          end
+          icono={<Store size={18} />}
+          enBarraMarca={enBarraMarca}
+        >
+          Catálogo
+        </EnlaceArriba>
+      ) : null}
+      {/* Lista de Productos (SISTEMA-133): en renglones, con precio, oferta y stock.
+          La farmacia la prende o apaga en la configuración. */}
+      {fijos && portada.productosHabilitado ? (
+        <EnlaceArriba
+          to={`${raiz}/productos`}
+          icono={<List size={18} />}
+          enBarraMarca={enBarraMarca}
+        >
+          Productos
+        </EnlaceArriba>
+      ) : null}
+      {fijos && portada.hayOfertas ? (
+        <EnlaceArriba
+          to={`${raiz}/ofertas`}
+          icono={<BadgePercent size={18} />}
+          enBarraMarca={enBarraMarca}
+        >
+          Ofertas
+        </EnlaceArriba>
+      ) : null}
+      {fijos && portada.hayJuegos ? (
+        <EnlaceArriba
+          to={`${raiz}/juegos`}
+          icono={<Dices size={18} />}
+          enBarraMarca={enBarraMarca}
+        >
+          Juegos
+        </EnlaceArriba>
+      ) : null}
+      {portada.user ? (
+        <EnlaceArriba
+          to={`${raiz}/pedidos`}
+          icono={<Package size={18} />}
+          enBarraMarca={enBarraMarca}
+        >
+          Mis pedidos
+        </EnlaceArriba>
+      ) : null}
+      {portada.user ? (
+        <EnlaceArriba
+          to={`${raiz}/cuenta`}
+          icono={<Wallet size={18} />}
+          enBarraMarca={enBarraMarca}
+        >
+          Mi cuenta
+        </EnlaceArriba>
+      ) : null}
+      {conCarrito ? (
+        <EnlaceArriba
+          to={`${raiz}/carrito`}
+          icono={<ShoppingBag size={18} />}
+          cantidad={unidades}
+          enBarraMarca={enBarraMarca}
+        >
+          Carrito
+        </EnlaceArriba>
+      ) : null}
+    </>
+  );
+  const cuenta = portada.user ? (
+    <MenuCuenta
+      inicio={raiz}
+      nombre={portada.user.name}
+      email={portada.user.email}
+      onSalir={salir}
+    />
+  ) : !bloqueado ? (
+    <NavLink
+      to={`${raiz}/ingresar`}
+      className="hidden h-10 items-center gap-2 rounded-xl bg-teal-700 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 md:inline-flex"
+    >
+      <LogIn size={17} aria-hidden /> Ingresar
+    </NavLink>
+  ) : null;
+  const marca = (
+    <NavLink
+      to={raiz}
+      end
+      className={`flex items-center gap-3 ${buscador ? "shrink-0" : "min-w-0"}`}
+    >
+      <Logo portada={portada} slug={slug} />
+      {conNombre ? (
+        <span className={`min-w-0 ${buscador ? "hidden lg:block" : ""}`}>
+          <span className="titulo-diseno block truncate text-[15px] font-semibold leading-tight">
+            {portada.name}
+          </span>
+          <span className="block truncate text-xs text-slate-500">
+            {portada.user
+              ? `Hola, ${portada.user.name.split(" ")[0]}`
+              : "Catálogo online"}
+          </span>
+        </span>
+      ) : (
+        <span className="sr-only">{portada.name}</span>
+      )}
+    </NavLink>
+  );
+
   return (
-    <div className="min-h-dvh bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4`}>
-          <NavLink to={raiz} end className="flex min-w-0 items-center gap-3">
-            <Logo portada={portada} slug={slug} />
-            <span className="min-w-0">
-              <span className="block truncate text-[15px] font-semibold leading-tight">
-                {portada.name}
-              </span>
-              <span className="block truncate text-xs text-slate-500">
-                {portada.user
-                  ? `Hola, ${portada.user.name.split(" ")[0]}`
-                  : "Catálogo online"}
-              </span>
-            </span>
-          </NavLink>
-
-          {!bloqueado ? (
-            <nav
-              aria-label="Catálogo"
-              className="ml-auto hidden items-center gap-1 md:flex"
-            >
-              <EnlaceArriba to={raiz} end icono={<Store size={18} />}>
-                Catálogo
-              </EnlaceArriba>
-              {/* Lista de Productos (SISTEMA-133): en renglones, con precio, oferta y stock.
-                  La farmacia la prende o apaga en la configuración. */}
-              {portada.productosHabilitado ? (
-                <EnlaceArriba
-                  to={`${raiz}/productos`}
-                  icono={<List size={18} />}
-                >
-                  Productos
-                </EnlaceArriba>
-              ) : null}
-              {portada.hayOfertas ? (
-                <EnlaceArriba
-                  to={`${raiz}/ofertas`}
-                  icono={<BadgePercent size={18} />}
-                >
-                  Ofertas
-                </EnlaceArriba>
-              ) : null}
-              {portada.hayJuegos ? (
-                <EnlaceArriba to={`${raiz}/juegos`} icono={<Dices size={18} />}>
-                  Juegos
-                </EnlaceArriba>
-              ) : null}
-              {portada.user ? (
-                <EnlaceArriba
-                  to={`${raiz}/pedidos`}
-                  icono={<Package size={18} />}
-                >
-                  Mis pedidos
-                </EnlaceArriba>
-              ) : null}
-              {portada.user?.cuentaCorriente || portada.user?.puntos ? (
-                <EnlaceArriba
-                  to={`${raiz}/cuenta`}
-                  icono={<Wallet size={18} />}
-                >
-                  Mi cuenta
-                </EnlaceArriba>
-              ) : null}
-              <EnlaceArriba
-                to={`${raiz}/carrito`}
-                icono={<ShoppingBag size={18} />}
-                cantidad={unidades}
-              >
-                Carrito
-              </EnlaceArriba>
-            </nav>
-          ) : null}
-
-          <div className="ml-auto flex items-center gap-2 md:ml-2">
-            {portada.user ? (
-              <MenuCuenta
-                inicio={raiz}
-                cuentaCorriente={Boolean(
-                  portada.user.cuentaCorriente || portada.user.puntos,
-                )}
-                nombre={portada.user.name}
-                email={portada.user.email}
-                onSalir={salir}
-              />
-            ) : !bloqueado ? (
-              <NavLink
-                to={`${raiz}/ingresar`}
-                className="hidden h-10 items-center gap-2 rounded-xl bg-teal-700 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 md:inline-flex"
-              >
-                <LogIn size={17} aria-hidden /> Ingresar
-              </NavLink>
-            ) : null}
-          </div>
+    <div className="min-h-dvh bg-(--fondo-catalogo) text-slate-900">
+      {codigoVista ? (
+        <div
+          aria-hidden={!cartelVista && !fallaVista}
+          className={`fixed left-3 top-3 z-[70] flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-white shadow-lg backdrop-blur-sm transition-[opacity,transform] duration-500 ${
+            cartelVista || fallaVista
+              ? "opacity-100"
+              : "pointer-events-none -translate-y-2 opacity-0"
+          }`}
+        >
+          <Eye size={14} aria-hidden className="shrink-0" />
+          <span className="truncate">
+            {fallaVista || "Vista previa del borrador: los clientes no la ven"}
+          </span>
         </div>
+      ) : null}
+      <header
+        data-etiqueta={marcada === "encabezado" ? "Encabezado" : undefined}
+        className={`sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md ${
+          marcada === "encabezado" ? "seccion-marcada" : ""
+        }`}
+      >
+        {buscador && !bloqueado ? (
+          // Disposición "Buscador" (SISTEMA-139): logo, buscador al centro y
+          // cuenta y carrito a la derecha; los enlaces van en la barra de abajo.
+          <div
+            className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4 md:gap-6`}
+          >
+            {marca}
+            <div className="flex min-w-0 flex-1 justify-center">
+              <div className="flex w-full max-w-2xl">
+                <BuscadorEncabezado slug={slug} conCatalogo={conCatalogo} />
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {cuenta}
+              <NavLink
+                to={`${raiz}/carrito`}
+                aria-label="Carrito"
+                className="relative hidden size-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 md:flex"
+              >
+                <ShoppingBag size={21} aria-hidden />
+                {unidades ? (
+                  <span className="absolute -right-1 -top-1">
+                    <Contador cantidad={unidades} />
+                  </span>
+                ) : null}
+              </NavLink>
+            </div>
+          </div>
+        ) : (
+          <div className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4`}>
+            {marca}
+
+            {!bloqueado ? (
+              <nav
+                aria-label="Catálogo"
+                className="ml-auto hidden min-w-0 items-center gap-1 md:flex"
+              >
+                {menuArriba && diseno ? (
+                  <>
+                    <EnlacesDelMenu
+                      slug={slug}
+                      diseno={diseno}
+                      fondo="BLANCO"
+                    />
+                    <span
+                      aria-hidden
+                      className="mx-1 h-5 w-px shrink-0 bg-slate-200"
+                    />
+                  </>
+                ) : null}
+                {enlaces()}
+              </nav>
+            ) : null}
+
+            <div className="ml-auto flex items-center gap-2 md:ml-2">
+              {cuenta}
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* Franjas de aviso de la farmacia, en cinta corrida (SISTEMA-124). */}
-      {!bloqueado ? (
+      {/* Menú de la farmacia (SISTEMA-139). En la disposición "Buscador"
+          lleva también los enlaces de siempre (en la compu). */}
+      {diseno && !bloqueado ? (
+        <BarraMenu
+          slug={slug}
+          diseno={diseno}
+          marcada={marcada === "menu"}
+          ancho={ancho}
+          soloCelular={menuArriba}
+          enlaces={
+            buscador ? (
+              <span className="hidden items-center gap-1 md:flex">
+                {enlaces(FONDO_MENU[diseno.encabezado.fondoMenu].oscuro, false)}
+              </span>
+            ) : undefined
+          }
+        />
+      ) : null}
+
+      {/* Franjas de aviso de la farmacia, en cinta corrida (SISTEMA-124).
+          Con diseño propio, la farmacia la apaga o le cambia el color. */}
+      {!bloqueado && (diseno?.avisos?.visible ?? true) ? (
         <FranjaAvisos
           avisos={portada.announcements ?? []}
           separacion={portada.announcementSpacing}
+          color={diseno?.avisos?.color}
+          velocidad={diseno?.avisos?.velocidad}
+          tamano={diseno?.avisos?.tamano}
         />
       ) : null}
 
       <main
-        className={`mx-auto ${anchoDelContenido} px-4 pb-8 pt-4 md:pb-12 md:pt-6`}
+        className={
+          // El inicio con diseño va de lado a lado: cada sección pone su ancho.
+          enInicioDisenado
+            ? "pb-8 md:pb-12"
+            : `mx-auto ${anchoDelContenido} px-4 pb-8 pt-4 md:pb-12 md:pt-6`
+        }
       >
         {bloqueado ? (
           <CatalogoPublicoIngresar contexto={contexto} />
@@ -358,7 +615,28 @@ function CatalogoDeFarmacia() {
           <Routes>
             <Route
               index
-              element={<CatalogoPublicoProductos contexto={contexto} />}
+              element={
+                diseno ? (
+                  <PaginaDisenada
+                    contexto={contexto}
+                    diseno={diseno}
+                    marcada={codigoVista ? marcada : null}
+                  />
+                ) : (
+                  <CatalogoPublicoProductos contexto={contexto} />
+                )
+              }
+            />
+            {/* El catálogo con filtros cuando el diseño propio no lo pone en
+                el inicio (SISTEMA-139). Sin diseño, es el mismo inicio. */}
+            <Route
+              path="buscar"
+              element={
+                <CatalogoPublicoProductos
+                  contexto={contexto}
+                  opciones={diseno?.paginaCatalogo}
+                />
+              }
             />
             <Route
               path="productos"
@@ -428,9 +706,18 @@ function CatalogoDeFarmacia() {
           className="pie-seguro fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
         >
           <div
-            className={`grid h-16 ${COLUMNAS_ABAJO[(portada.productosHabilitado ? 1 : 0) + (portada.hayOfertas ? 1 : 0) + (portada.hayJuegos ? 1 : 0) + (portada.user?.cuentaCorriente || portada.user?.puntos ? 1 : 0)]}`}
+            className={`grid h-16 ${COLUMNAS_ABAJO[(diseno && !conCatalogo ? 1 : 0) + (portada.productosHabilitado ? 1 : 0) + (portada.hayOfertas ? 1 : 0) + (portada.hayJuegos ? 1 : 0) + (portada.user ? 1 : 0)]}`}
           >
-            <EnlaceAbajo to={raiz} end icono={<Store size={22} />}>
+            {diseno && !conCatalogo ? (
+              <EnlaceAbajo to={raiz} end icono={<House size={22} />}>
+                Inicio
+              </EnlaceAbajo>
+            ) : null}
+            <EnlaceAbajo
+              to={conCatalogo ? raiz : `${raiz}/buscar`}
+              end
+              icono={<Store size={22} />}
+            >
               Catálogo
             </EnlaceAbajo>
             {portada.productosHabilitado ? (
@@ -463,7 +750,7 @@ function CatalogoDeFarmacia() {
                 Ingresar
               </EnlaceAbajo>
             )}
-            {portada.user?.cuentaCorriente || portada.user?.puntos ? (
+            {portada.user ? (
               <EnlaceAbajo to={`${raiz}/cuenta`} icono={<Wallet size={22} />}>
                 Cuenta
               </EnlaceAbajo>
@@ -569,12 +856,15 @@ function EnlaceArriba({
   end,
   icono,
   cantidad = 0,
+  enBarraMarca = false,
   children,
 }: {
   to: string;
   end?: boolean;
   icono: ReactNode;
   cantidad?: number;
+  /** En la barra del menú con el color de la farmacia (SISTEMA-139). */
+  enBarraMarca?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -582,10 +872,14 @@ function EnlaceArriba({
       to={to}
       end={end}
       className={({ isActive }) =>
-        `inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-colors ${
-          isActive
-            ? "bg-teal-50 text-teal-800"
-            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        `inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-colors ${
+          enBarraMarca
+            ? isActive
+              ? "bg-white/20 text-white"
+              : "text-white/85 hover:bg-white/15 hover:text-white"
+            : isActive
+              ? "bg-teal-50 text-teal-800"
+              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         }`
       }
     >
@@ -641,7 +935,8 @@ function EnlaceAbajo({
 
 /**
  * Columnas de la barra de abajo: 3 fijas, más Productos (SISTEMA-133), Ofertas,
- * Juegos y Cuenta si están.
+ * Juegos y Cuenta si están, e Inicio con un diseño propio sin el catálogo en
+ * el inicio (SISTEMA-139).
  */
 const COLUMNAS_ABAJO = [
   "grid-cols-3",
@@ -649,18 +944,16 @@ const COLUMNAS_ABAJO = [
   "grid-cols-5",
   "grid-cols-6",
   "grid-cols-7",
+  "grid-cols-8",
 ] as const;
 
 function MenuCuenta({
   inicio,
-  cuentaCorriente,
   nombre,
   email,
   onSalir,
 }: {
   inicio: string;
-  /** "Mi cuenta" sólo para quien tiene cuenta corriente (SISTEMA-124). */
-  cuentaCorriente: boolean;
   nombre: string;
   email: string;
   onSalir: () => void;
@@ -692,15 +985,15 @@ function MenuCuenta({
             <p className="truncate text-sm font-semibold">{nombre}</p>
             <p className="truncate text-xs text-slate-500">{email}</p>
           </div>
-          {cuentaCorriente ? (
-            <NavLink
-              to={`${inicio}/cuenta`}
-              onClick={() => setAbierto(false)}
-              className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
-            >
-              <Wallet size={16} aria-hidden /> Mi cuenta
-            </NavLink>
-          ) : null}
+          {/* Mi cuenta es para todos los clientes (SISTEMA-139): ahí están todos
+              sus movimientos, tengan o no cuenta corriente o puntos. */}
+          <NavLink
+            to={`${inicio}/cuenta`}
+            onClick={() => setAbierto(false)}
+            className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            <Wallet size={16} aria-hidden /> Mi cuenta
+          </NavLink>
           <NavLink
             to={`${inicio}/pedidos`}
             onClick={() => setAbierto(false)}
@@ -745,4 +1038,24 @@ function NoDisponible({
       </p>
     </div>
   );
+}
+
+/**
+ * Código de la vista previa del diseño (SISTEMA-139): llega una vez en la
+ * dirección (?vista-previa=) y se recuerda en la pestaña para seguir viendo
+ * el borrador al navegar por el catálogo.
+ */
+function useCodigoDeVistaPrevia(slug: string): string | null {
+  const { search } = useLocation();
+  const [codigo] = useState(() => {
+    const clave = `catalogo-vista-previa:${slug}`;
+    const enDireccion = new URLSearchParams(search).get("vista-previa");
+    try {
+      if (enDireccion) window.sessionStorage.setItem(clave, enDireccion);
+      return enDireccion ?? window.sessionStorage.getItem(clave);
+    } catch {
+      return enDireccion;
+    }
+  });
+  return codigo && /^[A-Za-z0-9_-]{20,64}$/.test(codigo) ? codigo : null;
 }
