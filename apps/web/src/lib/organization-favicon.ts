@@ -5,8 +5,12 @@ export function applyOrganizationFavicon(
 ) {
   const existing = page.querySelector<HTMLLinkElement>('link[rel="icon"]');
   const icon = existing ?? page.createElement("link");
-  const previousHref = icon.getAttribute("href");
-  const previousType = icon.getAttribute("type");
+  // index.html pudo haber puesto ya el logo recordado (SISTEMA-145): al salir
+  // vuelve el de siempre, nunca el de la farmacia.
+  const original = icon.getAttribute("data-original");
+  const previousHref = original ?? icon.getAttribute("href");
+  const previousType =
+    original !== null ? "image/png" : icon.getAttribute("type");
   icon.rel = "icon";
   icon.href = src;
   icon.type = src.startsWith("data:image/svg+xml,")

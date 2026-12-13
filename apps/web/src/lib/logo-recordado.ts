@@ -52,3 +52,30 @@ export function recordarLogo(
     // Sin almacenamiento, al recargar se espera a la API como antes.
   }
 }
+
+/**
+ * El ícono de la pestaña de la última farmacia abierta (SISTEMA-145). Lo lee
+ * index.html antes de pintar, porque al recargar todavía no se sabe qué
+ * farmacia es: sin esto la pestaña muestra el logo de siempre unos segundos.
+ */
+export const CLAVE_FAVICON = "gestion:favicon";
+
+export function recordarFavicon(
+  src: string,
+  storage?: Pick<Storage, "setItem">,
+): void {
+  try {
+    (storage ?? localStorage).setItem(CLAVE_FAVICON, src);
+  } catch {
+    // Sin almacenamiento, al recargar se ve el de siempre como antes.
+  }
+}
+
+/** Al cerrar sesión: la pantalla de ingreso vuelve al ícono de siempre. */
+export function olvidarFavicon(storage?: Pick<Storage, "removeItem">): void {
+  try {
+    (storage ?? localStorage).removeItem(CLAVE_FAVICON);
+  } catch {
+    // Sin almacenamiento no había nada guardado.
+  }
+}

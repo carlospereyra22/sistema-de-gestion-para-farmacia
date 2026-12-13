@@ -25,6 +25,29 @@
       sizes="192x192"
       href="/icons/app-192.png"
     />
+    <script>
+      // El ícono de la pestaña con el logo de la farmacia antes de pintar
+      // (SISTEMA-145): si no, al recargar se ve el de siempre unos segundos
+      // mientras se recupera la sesión (ver src/lib/logo-recordado.ts).
+      try {
+        var favicon = localStorage.getItem("gestion:favicon");
+        if (
+          favicon &&
+          favicon.indexOf("data:image/") === 0 &&
+          location.pathname.indexOf("/plataforma") !== 0
+        ) {
+          var icono = document.querySelector('link[rel="icon"]');
+          icono.setAttribute("data-original", icono.getAttribute("href"));
+          icono.setAttribute("href", favicon);
+          icono.setAttribute(
+            "type",
+            favicon.indexOf("data:image/svg+xml,") === 0
+              ? "image/svg+xml"
+              : "image/png",
+          );
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
