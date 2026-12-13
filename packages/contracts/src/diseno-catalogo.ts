@@ -225,6 +225,12 @@ type BaseSeccion = {
   titulo: string;
   subtitulo: string;
   fondo: FondoSeccionDiseno | ColorPropioDiseno;
+  /**
+   * Imagen de fondo subida por la farmacia (id de imagen), detrás de todo el
+   * contenido. El color de `fondo` se ve mientras carga y decide si el texto
+   * va en blanco. Las secciones de antes no la tienen.
+   */
+  fondoImagen?: string | null;
   espacio: "COMPACTO" | "NORMAL" | "AMPLIO";
   /** De lado a lado de la pantalla o del ancho del contenido. */
   ancho: "CONTENIDO" | "COMPLETO";

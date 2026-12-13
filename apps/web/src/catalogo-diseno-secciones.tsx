@@ -105,6 +105,14 @@ export function EditorSeccion({
               ) : null}
             </div>
           </Campo>
+          <ElegirImagen
+            etiqueta="Imagen de fondo"
+            explica="Una foto o dibujo propio detrás de toda la sección. Se recorta para llenar el ancho, así que dejá lo importante en el centro. El color de arriba se ve mientras carga y decide el color de los títulos: con un fondo oscuro van en blanco."
+            ayuda="Opcional. Sin imagen, se ve el color."
+            imagen={seccion.fondoImagen ?? null}
+            proporcion="aspect-[3/1]"
+            onCambiar={(fondoImagen) => cambiar({ fondoImagen })}
+          />
           {seccion.tipo !== "ESPACIO" ? (
             <Segmentos
               etiqueta="Espacio arriba y abajo"

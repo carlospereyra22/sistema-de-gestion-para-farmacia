@@ -88,6 +88,7 @@ const BASE = {
   titulo: "",
   subtitulo: "",
   fondo: "NINGUNO" as FondoSeccionDiseno,
+  fondoImagen: null as string | null,
   espacio: "NORMAL" as const,
   ancho: "CONTENIDO" as const,
 };

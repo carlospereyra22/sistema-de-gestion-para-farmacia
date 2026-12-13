@@ -280,6 +280,24 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
     ).toThrow("si la fila se pasa sola");
   });
 
+  it("una imagen de fondo en cualquier sección: cuenta como imagen usada", () => {
+    const diseno = normalizarDiseno({
+      secciones: [
+        { id: id(90), tipo: "TEXTO", titulo: "Hola", fondoImagen: id(91) },
+        { id: id(92), tipo: "TEXTO", titulo: "Sin fondo" },
+      ],
+    });
+    expect(diseno.secciones[0]!.fondoImagen).toBe(id(91));
+    // Las secciones de antes, sin imagen.
+    expect(diseno.secciones[1]!.fondoImagen).toBeNull();
+    expect(imagenesDelDiseno(diseno)).toEqual([id(91)]);
+    expect(() =>
+      normalizarDiseno({
+        secciones: [{ id: id(93), tipo: "TEXTO", fondoImagen: "foto.jpg" }],
+      }),
+    ).toThrow("Volvé a subir la imagen de fondo de la sección 1");
+  });
+
   it("los colores propios: del catálogo y en fondos, tarjetas, menú y franja (SISTEMA-140)", () => {
     const base = disenoInicial(nuevoId);
     // Los diseños de antes no tienen colores propios: los de la farmacia.

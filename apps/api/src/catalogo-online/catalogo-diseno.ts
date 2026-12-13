@@ -100,6 +100,7 @@ export function disenoInicial(nuevoId: () => string): DisenoCatalogo {
     titulo: "",
     subtitulo: "",
     fondo: "NINGUNO" as const,
+    fondoImagen: null,
     espacio: "NORMAL" as const,
     ancho: "CONTENIDO" as const,
   };
@@ -487,6 +488,7 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
     titulo: texto(s.titulo, L.titulo, `el título de ${nombre}`),
     subtitulo: texto(s.subtitulo, L.subtitulo, `el subtítulo de ${nombre}`),
     fondo: unoOColor(s.fondo, FONDOS_SECCION_DISENO, "NINGUNO", "el fondo"),
+    fondoImagen: imagen(s.fondoImagen, false, `fondo de ${nombre}`),
     espacio: uno(
       s.espacio,
       ["COMPACTO", "NORMAL", "AMPLIO"],
@@ -819,6 +821,7 @@ export function imagenesDelDiseno(diseno: DisenoCatalogo): string[] {
   for (const m of diseno.encabezado.menu)
     if (m.imagenIcono) usadas.add(m.imagenIcono);
   for (const s of diseno.secciones) {
+    if (s.fondoImagen) usadas.add(s.fondoImagen);
     if (s.tipo === "ACCESOS")
       for (const item of s.items)
         if (item.imagenIcono) usadas.add(item.imagenIcono);

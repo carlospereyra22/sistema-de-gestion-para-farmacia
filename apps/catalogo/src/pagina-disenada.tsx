@@ -65,6 +65,26 @@ type Abrir = (destino: DestinoPublicoDiseno) => void;
 /** Sección que se está editando en la gestión (vista previa): se remarca. */
 const Marcada = createContext<string | null>(null);
 const AbrirDestino = createContext<Abrir>(() => undefined);
+/** El catálogo que se muestra, para las imágenes de fondo de las secciones. */
+const SlugCatalogo = createContext("");
+
+/**
+ * El estilo del fondo de una sección: el color y, si la farmacia subió una,
+ * la imagen encima, recortada para llenar la franja.
+ */
+function estiloDeFondo(
+  seccion: SeccionPublicaDiseno,
+  slug: string,
+): CSSProperties | undefined {
+  const color = fondoDeSeccion(seccion.fondo).estilo;
+  if (!seccion.fondoImagen) return color;
+  return {
+    ...color,
+    backgroundImage: `url("${imagenDeDiseno(slug, seccion.fondoImagen)}")`,
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+  };
+}
 
 /**
  * Inicio con el diseño propio de la farmacia (SISTEMA-139, "Opciones
@@ -176,57 +196,59 @@ export function PaginaDisenada({
 
   return (
     <AbrirDestino.Provider value={abrir}>
-      <Marcada.Provider value={marcada}>
-        <div className="flex flex-col">
-          {diseno.secciones.map((seccion) => (
-            <SeccionDisenada
-              key={seccion.id}
-              seccion={seccion}
-              estilo={diseno.estilo}
-              contexto={contexto}
-              onAmpliar={setAmpliado}
-              onFiltrar={filtrar}
-            />
-          ))}
-          {!diseno.secciones.length ? (
-            <p className="px-4 py-16 text-center text-sm text-slate-500">
-              Esta página todavía no tiene secciones.
-            </p>
-          ) : null}
-        </div>
+      <SlugCatalogo.Provider value={slug}>
+        <Marcada.Provider value={marcada}>
+          <div className="flex flex-col">
+            {diseno.secciones.map((seccion) => (
+              <SeccionDisenada
+                key={seccion.id}
+                seccion={seccion}
+                estilo={diseno.estilo}
+                contexto={contexto}
+                onAmpliar={setAmpliado}
+                onFiltrar={filtrar}
+              />
+            ))}
+            {!diseno.secciones.length ? (
+              <p className="px-4 py-16 text-center text-sm text-slate-500">
+                Esta página todavía no tiene secciones.
+              </p>
+            ) : null}
+          </div>
 
-        {/* Espacio para que la tarjeta del carrito no tape el final. */}
-        {unidades ? <div className="h-[var(--barra-carrito)]" /> : null}
-        {unidades ? (
-          <BarraCarrito
-            portada={portada}
-            unidades={unidades}
-            estimado={estimado}
-            onAbrir={() => setCarritoAbierto(true)}
-          />
-        ) : null}
-        {carritoAbierto ? (
-          <CarritoLateral contexto={contexto} onCerrar={cerrarCarrito} />
-        ) : null}
-        {ampliado ? (
-          <DetalleProducto
-            slug={slug}
-            producto={ampliado}
-            cotizacion={cotizacion}
-            cantidad={cantidadDe(ampliado.id)}
-            pedible={esPedible(ampliado)}
-            onCantidad={(cantidad) => fijarCantidad(ampliado, cantidad)}
-            onCerrar={cerrarAmpliado}
-          />
-        ) : null}
-        {ventana ? (
-          <VentanaTexto
-            titulo={ventana.titulo}
-            texto={ventana.texto}
-            onCerrar={cerrarVentana}
-          />
-        ) : null}
-      </Marcada.Provider>
+          {/* Espacio para que la tarjeta del carrito no tape el final. */}
+          {unidades ? <div className="h-[var(--barra-carrito)]" /> : null}
+          {unidades ? (
+            <BarraCarrito
+              portada={portada}
+              unidades={unidades}
+              estimado={estimado}
+              onAbrir={() => setCarritoAbierto(true)}
+            />
+          ) : null}
+          {carritoAbierto ? (
+            <CarritoLateral contexto={contexto} onCerrar={cerrarCarrito} />
+          ) : null}
+          {ampliado ? (
+            <DetalleProducto
+              slug={slug}
+              producto={ampliado}
+              cotizacion={cotizacion}
+              cantidad={cantidadDe(ampliado.id)}
+              pedible={esPedible(ampliado)}
+              onCantidad={(cantidad) => fijarCantidad(ampliado, cantidad)}
+              onCerrar={cerrarAmpliado}
+            />
+          ) : null}
+          {ventana ? (
+            <VentanaTexto
+              titulo={ventana.titulo}
+              texto={ventana.texto}
+              onCerrar={cerrarVentana}
+            />
+          ) : null}
+        </Marcada.Provider>
+      </SlugCatalogo.Provider>
     </AbrirDestino.Provider>
   );
 }
@@ -506,7 +528,7 @@ function SeccionDisenada({
           <div
             aria-hidden
             className={`flex items-center ${fondoDeSeccion(seccion.fondo).clase} ${ALTO_ESPACIO[seccion.alto]}`}
-            style={fondoDeSeccion(seccion.fondo).estilo}
+            style={estiloDeFondo(seccion, slug)}
           >
             {seccion.linea ? (
               <hr
@@ -564,6 +586,7 @@ function Marco({
   id?: string;
 }) {
   const fondo = fondoDeSeccion(seccion.fondo);
+  const slug = useContext(SlugCatalogo);
   const marcada = useContext(Marcada) === seccion.id;
   const completo = seccion.ancho === "COMPLETO";
   const ancho = completo
@@ -580,7 +603,7 @@ function Marco({
       className={`relative w-full scroll-mt-20 ${fondo.clase} ${ESPACIO_SECCION[seccion.espacio]} ${
         marcada ? "seccion-marcada" : ""
       }`}
-      style={fondo.estilo}
+      style={estiloDeFondo(seccion, slug)}
     >
       {conTitulo || accion ? (
         <div className={`${ancho} ${margen}`}>

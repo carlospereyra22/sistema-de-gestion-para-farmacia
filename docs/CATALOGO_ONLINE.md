@@ -792,6 +792,13 @@ imágenes de un diseño guardado no se borran por falta de uso. Rutas:
 `GET|POST /diseno/guardados`, `PATCH|DELETE /diseno/guardados/:id` y
 `POST /diseno/guardados/:id/usar`, con ORGANIZATION_MANAGE.
 
+**Imagen de fondo de una sección** (13/12/2026). En "Fondo, espacio y quién la
+ve", además del color, cada sección puede llevar una imagen propia detrás de todo
+el contenido (`fondoImagen`, id de imagen del diseño; opcional, las secciones de
+antes no la tienen). Se recorta para llenar la franja (`cover`, centrada). El
+color elegido se ve mientras carga y decide si los títulos van en blanco. Cuenta
+como imagen usada del diseño (no se borra mientras esté).
+
 **Marca de lo que se edita.** En la vista previa, la parte que se está
 editando lleva un recuadro y su nombre en una etiqueta al centro del borde de
 abajo (arriba a la izquierda tapaba el logo).

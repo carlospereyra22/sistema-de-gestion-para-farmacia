@@ -24,6 +24,7 @@ import {
   Plus,
   RotateCcw,
   Rocket,
+  Save,
   Smartphone,
   Store,
   Trash2,
@@ -667,6 +668,7 @@ export function EditorDisenoCatalogo({
                   diseno={diseno}
                   onCambiar={setDiseno}
                   onEjemplo={() => setEligiendoBase(true)}
+                  onGuardar={conflicto ? undefined : () => setMisDisenos(true)}
                 />
               ) : pestana === "catalogo" ? null : pestana === "estilo" ? (
                 <PanelEstilo
@@ -847,12 +849,15 @@ function PanelSecciones({
   diseno,
   onCambiar,
   onEjemplo,
+  onGuardar,
 }: {
   abierta: string | null;
   onAbrir: (id: string | null) => void;
   diseno: DisenoCatalogo;
   onCambiar: (diseno: DisenoCatalogo) => void;
   onEjemplo: () => void;
+  /** Abre "Mis diseños" (también está arriba); sin él, no se puede ahora. */
+  onGuardar?: () => void;
 }) {
   const [agregando, setAgregando] = useState(false);
   const { secciones } = diseno;
@@ -1034,6 +1039,26 @@ function PanelSecciones({
           </span>
           <span className="block text-xs text-slate-500">
             Básico, Comercial o Moderno, para tomar de base.
+          </span>
+        </span>
+      </button>
+
+      {/* Lo mismo que "Mis diseños" de arriba, a mano al terminar de armar. */}
+      <button
+        type="button"
+        onClick={onGuardar}
+        disabled={!onGuardar}
+        className="flex items-center gap-3 rounded-xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-teal-500 disabled:opacity-50 disabled:hover:ring-slate-200"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700 ring-1 ring-teal-100">
+          <Save size={18} aria-hidden />
+        </span>
+        <span>
+          <span className="block text-sm font-semibold text-slate-800">
+            Guardar este diseño
+          </span>
+          <span className="block text-xs text-slate-500">
+            En Mis diseños, con un nombre, para volver a él cuando quieras.
           </span>
         </span>
       </button>
