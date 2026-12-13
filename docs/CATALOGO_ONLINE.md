@@ -811,6 +811,19 @@ pedidos; los demás no se ven. Reemplaza en el editor a la llave "Enlaces de
 siempre", que se sigue guardando (apagada con los cinco de siempre ocultos);
 los diseños sin la lista la toman de esa llave.
 
+**Imágenes con marco adentro** (13/12/2026, SISTEMA-144). Algunas imágenes
+(sobre todo las generadas) ya vienen "en tarjeta": un borde liso con esquinas
+redondeadas. En el catálogo ese borde se veía como un marco gris en cualquier
+forma de tarjeta (el velo del título lo oscurece). Al subir una imagen del
+diseño se detecta y se recorta (`lib/marco-de-imagen.ts`): sólo si el borde es
+del mismo color en las esquinas y en el medio de cada lado, parejo (el lado más
+ancho hasta 2,5 veces el más fino) y fino (hasta 8 % de cada lado), más lo que
+se meten las esquinas redondeadas. Las fotos sin marco, los márgenes
+desparejos (logos sobre blanco) y las imágenes con transparencia quedan como
+están. Las ya subidas no cambian: hay que volver a subirlas. Además, el
+encuadre "Entera" de las tarjetas llena lo que sobra con la misma foto
+desenfocada, como los banners, en vez de franjas del color de la tarjeta.
+
 **Más nitidez en las imágenes** (13/12/2026, SISTEMA-143). Los banners se
 suben hasta 2400 × 1200 px y 400 KB (antes 1600 px y 300 KB; la API acepta lo
 mismo) y las imágenes del diseño hasta 2400 px y 600 KB (antes 1600 px y 400

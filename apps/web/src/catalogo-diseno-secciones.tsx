@@ -315,7 +315,7 @@ function Cuerpo({
                 {item.imagen ? (
                   <Segmentos
                     etiqueta="Encuadre"
-                    explica="Si la foto no tiene la forma de la tarjeta, se recorta. Elegí qué parte se ve: arriba, el centro o abajo. “Entera” no recorta nada y deja el color de la tarjeta en los bordes."
+                    explica="Si la foto no tiene la forma de la tarjeta, se recorta. Elegí qué parte se ve: arriba, el centro o abajo. “Entera” no recorta nada: lo que sobra se completa con la misma foto desenfocada. Si la imagen trae un marco liso alrededor, se le saca al subirla."
                     valor={item.encuadre ?? "CENTRO"}
                     opciones={ENCUADRES}
                     onCambiar={(encuadre) => cambiar({ encuadre })}
