@@ -1,11 +1,13 @@
 import { LIMITES_DISENO } from "@gestion/contracts";
 
+import { marcoDeLaImagen, type Recorte } from "./marco-de-imagen";
+
 /**
  * Prepara una imagen del diseño propio del catálogo (SISTEMA-139): banners,
  * tarjetas del mosaico, logos de marcas, fondos. La achica a 2400 px de lado
  * como máximo (antes 1600; SISTEMA-143) y la deja en menos de 600 KB, que es
- * lo que acepta la API. Si tiene
- * partes transparentes (un logo en PNG) las conserva en WebP o PNG; si no, va
+ * lo que acepta la API. Si trae un marco adentro (un borde liso, como las
+ * imágenes generadas "en tarjeta"), se lo saca. Si tiene partes transparentes (un logo en PNG) las conserva en WebP o PNG; si no, va
  * en JPEG.
  */
 const PESO_MAXIMO = LIMITES_DISENO.pesoImagen - 8_000;
@@ -27,6 +29,36 @@ export function medidaAchicada(
   return {
     ancho: Math.max(1, Math.round(ancho * ratio)),
     alto: Math.max(1, Math.round(alto * ratio)),
+  };
+}
+
+/**
+ * El marco que la imagen trae adentro (SISTEMA-143), medido sobre una copia
+ * chica y llevado a la medida real. Null si no tiene.
+ */
+function marcoDe(image: HTMLImageElement): Recorte | null {
+  const escala = Math.min(
+    1,
+    600 / Math.max(image.naturalWidth, image.naturalHeight),
+  );
+  const ancho = Math.max(1, Math.round(image.naturalWidth * escala));
+  const alto = Math.max(1, Math.round(image.naturalHeight * escala));
+  const canvas = document.createElement("canvas");
+  canvas.width = ancho;
+  canvas.height = alto;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(image, 0, 0, ancho, alto);
+  const marco = marcoDeLaImagen(context.getImageData(0, 0, ancho, alto));
+  if (!marco) return null;
+  // Hacia adentro al redondear: nunca queda un hilo del marco.
+  const x = Math.ceil(marco.x / escala);
+  const y = Math.ceil(marco.y / escala);
+  return {
+    x,
+    y,
+    ancho: Math.floor((marco.x + marco.ancho) / escala) - x,
+    alto: Math.floor((marco.y + marco.alto) / escala) - y,
   };
 }
 
@@ -58,24 +90,37 @@ export async function prepareDisenoImage(file: File): Promise<string> {
       throw new Error(
         "La imagen es demasiado grande. Usá una de menor resolución.",
       );
+    // Si trae un marco adentro (imágenes "en tarjeta"), se usa sin él.
+    const recorte = marcoDe(image) ?? {
+      x: 0,
+      y: 0,
+      ancho: image.naturalWidth,
+      alto: image.naturalHeight,
+    };
     // Sólo JPEG no tiene transparencia: ni se mira.
     let transparente: boolean | undefined =
       file.type === "image/jpeg" ? false : undefined;
     // Lo más grande que entre en el peso (SISTEMA-143: hasta 2400 px, el
     // tope de la API, para fondos y fotos de lado a lado).
     for (const tope of [2400, 2000, 1600, 1400, 1200, 1000, 800]) {
-      const { ancho, alto } = medidaAchicada(
-        image.naturalWidth,
-        image.naturalHeight,
-        tope,
-      );
+      const { ancho, alto } = medidaAchicada(recorte.ancho, recorte.alto, tope);
       const canvas = document.createElement("canvas");
       canvas.width = ancho;
       canvas.height = alto;
       const context = canvas.getContext("2d");
       if (!context)
         throw new Error("No se pudo preparar la imagen en este navegador.");
-      context.drawImage(image, 0, 0, ancho, alto);
+      context.drawImage(
+        image,
+        recorte.x,
+        recorte.y,
+        recorte.ancho,
+        recorte.alto,
+        0,
+        0,
+        ancho,
+        alto,
+      );
       transparente ??= tieneTransparencia(context, ancho, alto);
       if (transparente) {
         for (const calidad of [0.9, 0.8, 0.7]) {

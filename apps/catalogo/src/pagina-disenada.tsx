@@ -750,14 +750,32 @@ function TarjetaMosaico({
   forma: keyof typeof FORMA_MOSAICO;
   textoEn: "ARRIBA" | "ABAJO" | "CENTRO";
 }) {
-  const imagen = item.imagen ? (
+  const encuadre = item.encuadre ?? "CENTRO";
+  const foto = item.imagen ? (
     <img
       src={imagenDeDiseno(slug, item.imagen)}
       alt=""
       loading="lazy"
-      className={`absolute inset-0 size-full ${ENCUADRE_IMAGEN[item.encuadre ?? "CENTRO"]} transition-transform duration-500 group-hover:scale-105`}
+      className={`absolute inset-0 size-full ${ENCUADRE_IMAGEN[encuadre]} transition-transform duration-500 group-hover:scale-105`}
     />
   ) : null;
+  // Entera (SISTEMA-143): lo que sobra se llena con la misma foto agrandada
+  // y desenfocada, en vez de franjas del color de la tarjeta.
+  const imagen =
+    foto && item.imagen && encuadre === "ENTERA" ? (
+      <>
+        <img
+          src={imagenDeDiseno(slug, item.imagen)}
+          alt=""
+          aria-hidden
+          loading="lazy"
+          className="absolute inset-0 size-full scale-125 object-cover blur-2xl"
+        />
+        {foto}
+      </>
+    ) : (
+      foto
+    );
   // En círculo, el nombre va debajo (como los íconos de categorías).
   if (forma === "CIRCULO")
     return (
