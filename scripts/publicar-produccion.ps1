@@ -66,7 +66,8 @@ try {
         }
         Copy-SourceTree ($app + '\src')
     }
-    foreach ($tree in @('docs','apps\api\prisma\migrations','apps\web\public','scripts\thermal-agent','scripts\print-box','scripts\agent-installer','deploy\oracle')) { Copy-SourceTree $tree }
+    # Los tests de src/ leen archivos de ejemplo de test/fixtures (SISTEMA-135).
+    foreach ($tree in @('docs','apps\api\prisma\migrations','apps\api\test\fixtures','apps\web\public','scripts\thermal-agent','scripts\print-box','scripts\agent-installer','deploy\oracle')) { Copy-SourceTree $tree }
     # config.json del agente se excluye: es propio de la PC, no de produccion.
     # Configuracion de pruebas sin secretos; los tests sustituyen el envio RAW.
     Copy-Item -LiteralPath (Join-Path $source 'deploy\oracle\agent-test-config.json') -Destination (Join-Path $source 'scripts\thermal-agent\config.json')
