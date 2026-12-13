@@ -188,6 +188,20 @@ export type ElementoMenuDiseno = {
 export type FondoMenuDiseno =
   "BLANCO" | "SUAVE" | "MARCA" | "DEGRADE" | "ACENTO" | "OSCURO";
 
+/**
+ * Los enlaces que trae el catálogo en la barra (SISTEMA-143). Mis pedidos y
+ * Mi cuenta siguen también en el menú de la cuenta (el círculo con la
+ * inicial), aunque se saquen de la barra.
+ */
+export type EnlaceFijoDiseno =
+  | "INICIO"
+  | "CATALOGO"
+  | "PRODUCTOS"
+  | "OFERTAS"
+  | "JUEGOS"
+  | "PEDIDOS"
+  | "CUENTA";
+
 export type EncabezadoDiseno = {
   /**
    * CLASICA: el de siempre (logo y nombre a la izquierda, enlaces a la
@@ -214,6 +228,17 @@ export type EncabezadoDiseno = {
    * Mi cuenta y el carrito se ven siempre.
    */
   enlacesDeSiempre: boolean;
+  /**
+   * Cuáles de esos enlaces no van en la barra (SISTEMA-143), uno por uno.
+   * Los diseños de antes no lo tienen: se toma de `enlacesDeSiempre`.
+   */
+  enlacesOcultos?: EnlaceFijoDiseno[];
+  /**
+   * De los que se sacan de la barra, cuáles van al menú de la cuenta (el
+   * círculo con la inicial), con la sesión iniciada (SISTEMA-143). Mis
+   * pedidos y Mi cuenta están siempre ahí. Sin él, ninguno.
+   */
+  enMenuCuenta?: EnlaceFijoDiseno[];
 };
 
 type BaseSeccion = {

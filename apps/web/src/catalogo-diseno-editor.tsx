@@ -37,6 +37,7 @@ import {
 import type {
   BaseDisenoCatalogo,
   DisenoCatalogo,
+  EnlaceFijoDiseno,
   EstiloDiseno,
   ColorPropioDiseno,
   FondoMenuDiseno,
@@ -68,8 +69,11 @@ import {
   avisosDelDiseno,
   COLORES_MENU,
   disenoDeBase,
+  enlacesOcultosDe,
+  ENLACES_FIJOS,
   esColorPropio,
   duplicarSeccion,
+  mostrarEnlaceFijo,
   mover,
   NOMBRE_DE_BASE,
   NOMBRE_DE_SECCION,
@@ -1362,12 +1366,16 @@ function PanelEncabezado({
             onCambiar={(lugarMenu) => cambiar({ lugarMenu })}
           />
         ) : null}
-        <Llave
-          etiqueta="Enlaces de siempre"
-          explica="Inicio, Catálogo, Productos, Ofertas y Juegos, los que trae el catálogo. Apagados quedan sólo tus enlaces; Mis pedidos, Mi cuenta y el carrito se ven siempre."
-          ayuda="Inicio, Catálogo, Productos, Ofertas…"
-          valor={encabezado.enlacesDeSiempre}
-          onCambiar={(enlacesDeSiempre) => cambiar({ enlacesDeSiempre })}
+        <ElegirEnlacesFijos
+          ocultos={enlacesOcultosDe(encabezado)}
+          onCambiar={(enlace, visible) =>
+            cambiar(mostrarEnlaceFijo(encabezado, enlace, visible))
+          }
+        />
+        <ElegirEnMenuCuenta
+          ocultos={enlacesOcultosDe(encabezado)}
+          elegidos={encabezado.enMenuCuenta ?? []}
+          onCambiar={(enMenuCuenta) => cambiar({ enMenuCuenta })}
         />
         <ElegirColorMenu
           valor={encabezado.fondoMenu}
@@ -1785,5 +1793,129 @@ function MiniEncabezado({
         </>
       )}
     </span>
+  );
+}
+
+/**
+ * Qué enlaces del catálogo van en la barra, uno por uno (SISTEMA-143). Así
+ * la barra puede quedar sólo con Inicio y las categorías de la farmacia.
+ */
+function ElegirEnlacesFijos({
+  ocultos,
+  onCambiar,
+}: {
+  ocultos: EnlaceFijoDiseno[];
+  onCambiar: (enlace: EnlaceFijoDiseno, visible: boolean) => void;
+}) {
+  return (
+    <div className="text-sm font-medium text-slate-700">
+      <Rotulo
+        etiqueta="Enlaces del catálogo en la barra"
+        explica="Los que trae el catálogo, además de los tuyos. Tocá uno para sacarlo o volver a ponerlo. Mis pedidos y Mi cuenta, aunque los saques, siguen en el menú del círculo con la inicial del cliente. El carrito se ve siempre."
+      />
+      <div
+        role="group"
+        aria-label="Enlaces del catálogo en la barra"
+        className="mt-1 flex flex-wrap gap-1.5"
+      >
+        {ENLACES_FIJOS.map((enlace) => {
+          const visible = !ocultos.includes(enlace.value);
+          return (
+            <button
+              key={enlace.value}
+              type="button"
+              aria-pressed={visible}
+              title={enlace.nota ? `Se ve ${enlace.nota}.` : undefined}
+              onClick={() => onCambiar(enlace.value, !visible)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${
+                visible
+                  ? "bg-marca-970 text-marca-535 ring-teal-300"
+                  : "bg-white text-slate-400 line-through ring-slate-200 hover:text-slate-600"
+              }`}
+            >
+              {visible ? (
+                <Check size={13} aria-hidden />
+              ) : (
+                <X size={13} aria-hidden />
+              )}
+              {enlace.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1 text-xs font-normal text-slate-500">
+        Tachados no se muestran. Algunos aparecen sólo cuando corresponde (por
+        ejemplo, Ofertas si hay ofertas vigentes).
+      </p>
+    </div>
+  );
+}
+
+/**
+ * De los enlaces sacados de la barra, cuáles van al menú de la cuenta (el
+ * círculo con la inicial), con la sesión iniciada (SISTEMA-143). Mis
+ * pedidos y Mi cuenta ya están siempre ahí: no se ofrecen.
+ */
+function ElegirEnMenuCuenta({
+  ocultos,
+  elegidos,
+  onCambiar,
+}: {
+  ocultos: EnlaceFijoDiseno[];
+  elegidos: EnlaceFijoDiseno[];
+  onCambiar: (elegidos: EnlaceFijoDiseno[]) => void;
+}) {
+  const opciones = ENLACES_FIJOS.filter(
+    (e) =>
+      ocultos.includes(e.value) &&
+      e.value !== "PEDIDOS" &&
+      e.value !== "CUENTA",
+  );
+  if (!opciones.length) return null;
+  return (
+    <div className="text-sm font-medium text-slate-700">
+      <Rotulo
+        etiqueta="Tachados que van al menú de la cuenta"
+        explica="Cuando el cliente inicia sesión, los que elijas aparecen en el menú del círculo con su inicial, arriba de Mi cuenta y Mis pedidos (que están siempre). Los demás tachados no se ven en ningún lado."
+      />
+      <div
+        role="group"
+        aria-label="Tachados que van al menú de la cuenta"
+        className="mt-1 flex flex-wrap gap-1.5"
+      >
+        {opciones.map((enlace) => {
+          const elegido = elegidos.includes(enlace.value);
+          return (
+            <button
+              key={enlace.value}
+              type="button"
+              aria-pressed={elegido}
+              onClick={() =>
+                onCambiar(
+                  ENLACES_FIJOS.map((e) => e.value).filter((v) =>
+                    v === enlace.value ? !elegido : elegidos.includes(v),
+                  ),
+                )
+              }
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${
+                elegido
+                  ? "bg-marca-970 text-marca-535 ring-teal-300"
+                  : "bg-white text-slate-500 ring-slate-200 hover:text-slate-700"
+              }`}
+            >
+              {elegido ? (
+                <Check size={13} aria-hidden />
+              ) : (
+                <Plus size={13} aria-hidden />
+              )}
+              {enlace.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1 text-xs font-normal text-slate-500">
+        Mis pedidos y Mi cuenta ya están siempre en ese menú.
+      </p>
+    </div>
   );
 }

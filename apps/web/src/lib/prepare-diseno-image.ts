@@ -2,8 +2,9 @@ import { LIMITES_DISENO } from "@gestion/contracts";
 
 /**
  * Prepara una imagen del diseño propio del catálogo (SISTEMA-139): banners,
- * tarjetas del mosaico, logos de marcas. La achica a 1600 px de lado como
- * máximo y la deja en menos de 400 KB, que es lo que acepta la API. Si tiene
+ * tarjetas del mosaico, logos de marcas, fondos. La achica a 2400 px de lado
+ * como máximo (antes 1600; SISTEMA-143) y la deja en menos de 600 KB, que es
+ * lo que acepta la API. Si tiene
  * partes transparentes (un logo en PNG) las conserva en WebP o PNG; si no, va
  * en JPEG.
  */
@@ -60,7 +61,9 @@ export async function prepareDisenoImage(file: File): Promise<string> {
     // Sólo JPEG no tiene transparencia: ni se mira.
     let transparente: boolean | undefined =
       file.type === "image/jpeg" ? false : undefined;
-    for (const tope of [1600, 1400, 1200, 1000, 800]) {
+    // Lo más grande que entre en el peso (SISTEMA-143: hasta 2400 px, el
+    // tope de la API, para fondos y fotos de lado a lado).
+    for (const tope of [2400, 2000, 1600, 1400, 1200, 1000, 800]) {
       const { ancho, alto } = medidaAchicada(
         image.naturalWidth,
         image.naturalHeight,
@@ -89,7 +92,11 @@ export async function prepareDisenoImage(file: File): Promise<string> {
       context.globalCompositeOperation = "destination-over";
       context.fillStyle = "white";
       context.fillRect(0, 0, ancho, alto);
-      for (const calidad of [0.86, 0.78, 0.68, 0.58]) {
+      // Primero la calidad: si no entra, una medida más chica, no un JPEG
+      // muy comprimido (SISTEMA-143). La última medida baja más la calidad.
+      for (const calidad of tope > 800
+        ? [0.9, 0.84, 0.76]
+        : [0.76, 0.66, 0.58]) {
         const jpeg = canvas.toDataURL("image/jpeg", calidad);
         if (
           jpeg.startsWith("data:image/jpeg;base64,") &&

@@ -39,6 +39,10 @@ function useEsCelular() {
  * adentro o con la pestaña oculta, y no se mueve solo si el sistema pide
  * menos animaciones. Tocar un banner con destino lo abre.
  *
+ * En la compu el banner se ve siempre entero (SISTEMA-143): el carrusel
+ * tiene un alto máximo y su forma la elige el diseño, y recortar cortaba el
+ * logo o el texto. Lo que sobra se llena con el mismo banner desenfocado.
+ *
  * En el celular (SISTEMA-140) la apaisada quedaba muy chica:
  * - si algún banner tiene imagen para celular, el carrusel pasa a 4 a 5 y los
  *   que no la tienen se muestran sobre su propia imagen desenfocada;
@@ -149,13 +153,32 @@ export function CarruselBanners({
                 }`}
               />
             </span>
-          ) : (
+          ) : esCelular ? (
             <img
               src={apaisada}
               alt={banner.title}
               loading={carga}
               className={`size-full object-cover ${posicion}`}
             />
+          ) : (
+            // En la compu, siempre entera: el carrusel tiene un alto máximo
+            // y su forma la elige el diseño, así que casi nunca coincide con
+            // la del banner. Lo que sobra se llena con él mismo desenfocado.
+            <span className="relative block size-full overflow-hidden">
+              <img
+                src={apaisada}
+                alt=""
+                aria-hidden
+                loading={carga}
+                className="absolute inset-0 size-full scale-110 object-cover blur-2xl"
+              />
+              <img
+                src={apaisada}
+                alt={banner.title}
+                loading={carga}
+                className="relative size-full object-contain"
+              />
+            </span>
           );
         return (
           <div

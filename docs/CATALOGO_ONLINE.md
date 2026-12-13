@@ -269,7 +269,7 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
   (Juntos, Normal, Separados, Muy separados) y vista previa. Se guardan con
   "Guardar avisos" (el PUT de configuración; sin los campos, no cambian).
 - Banners: hasta 10, con imagen JPEG apaisada (se prepara en el navegador: hasta
-  1600 px de ancho y 300 KB; la API acepta hasta 2000 × 1200 px), nombre y a
+  2400 × 1200 px y 400 KB desde SISTEMA-143, antes 1600 px y 300 KB), nombre y a
   dónde lleva al tocarlo. Desde SISTEMA-125 (28/11/2026, pedido del usuario: "tiene
   que ser más abierto") el destino puede tener uno o varios elementos:
   - **Ofertas**: "Todas las ofertas" (abre el apartado Ofertas, también con las
@@ -799,6 +799,35 @@ antes no la tienen). Se recorta para llenar la franja (`cover`, centrada). El
 color elegido se ve mientras carga y decide si los títulos van en blanco. Cuenta
 como imagen usada del diseño (no se borra mientras esté).
 
+**Enlaces del catálogo en la barra** (13/12/2026, SISTEMA-143). En Encabezado →
+Menú de la farmacia, la farmacia elige uno por uno qué enlaces fijos van en la
+barra: Inicio, Catálogo, Productos, Ofertas, Juegos, Mis pedidos y Mi cuenta
+(`enlacesOcultos`). Así la barra puede quedar sólo con Inicio y sus categorías.
+Mis pedidos y Mi cuenta siguen en el menú de la cuenta (el círculo con la
+inicial) y el carrito se ve siempre. De los tachados, la farmacia elige cuáles
+van también a ese menú (`enMenuCuenta`, "Tachados que van al menú de la
+cuenta"): aparecen cuando el cliente inicia sesión, arriba de Mi cuenta y Mis
+pedidos; los demás no se ven. Reemplaza en el editor a la llave "Enlaces de
+siempre", que se sigue guardando (apagada con los cinco de siempre ocultos);
+los diseños sin la lista la toman de esa llave.
+
+**Más nitidez en las imágenes** (13/12/2026, SISTEMA-143). Los banners se
+suben hasta 2400 × 1200 px y 400 KB (antes 1600 px y 300 KB; la API acepta lo
+mismo) y las imágenes del diseño hasta 2400 px y 600 KB (antes 1600 px y 400
+KB). Se prueba primero la medida más grande con buena calidad de JPEG; si no
+entra en el peso, una medida más chica, en vez de comprimir de más. Con la
+imagen para celular (300 KB) el pedido de un banner sigue entrando en 1 MB
+(nginx y API). Las imágenes ya subidas quedan como estaban: para ganar nitidez
+hay que volver a subirlas.
+
+**Banners enteros en la compu** (13/12/2026, SISTEMA-143). El carrusel tiene
+un alto máximo (360 px en el catálogo de siempre, 560 px con diseño propio) y
+su forma la elige el diseño (Bajo 4 a 1, Medio 3 a 1, Alto 12 a 5), así que casi
+nunca coincide con la del banner: recortarlo cortaba el logo o el texto (pasó
+con Farmacia Líder de lado a lado). En la compu el banner se ve siempre entero
+(`object-contain`) y lo que sobra se llena con el mismo banner agrandado y
+desenfocado. En el celular sigue el encuadre de cada banner (SISTEMA-140).
+
 **Encuadre de las fotos del mosaico** (13/12/2026). Si la foto de una tarjeta
 no tiene la forma de la tarjeta, se recorta. Cada tarjeta elige qué parte se ve
 (`encuadre`: ARRIBA, CENTRO, ABAJO; las de antes, CENTRO) o ENTERA, que no
@@ -810,7 +839,7 @@ ayuda dice la medida ideal para que no se recorte nada.
 editando lleva un recuadro y su nombre en una etiqueta al centro del borde de
 abajo (arriba a la izquierda tapaba el logo).
 
-**Imágenes.** Se suben ya achicadas (hasta 1600 px y 400 KB; las que tienen
+**Imágenes.** Se suben ya achicadas (hasta 2400 px y 600 KB desde SISTEMA-143; las que tienen
 transparencia, como los logos, en WebP o PNG; el resto en JPEG). Son
 inmutables y **públicas** (`GET /catalogo/:slug/diseno/imagenes/:id`, con caché
 de un año): son las mismas que cualquier cliente ve en el catálogo, sin datos de

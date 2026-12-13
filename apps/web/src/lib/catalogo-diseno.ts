@@ -7,7 +7,9 @@ import type {
   ColorPropioDiseno,
   DestinoDiseno,
   DisenoCatalogo,
+  EncabezadoDiseno,
   EncuadreDiseno,
+  EnlaceFijoDiseno,
   FondoMenuDiseno,
   FondoSeccionDiseno,
   IconoDiseno,
@@ -15,6 +17,10 @@ import type {
   SeccionDiseno,
   TipografiaDiseno,
   TipoSeccionDiseno,
+} from "@gestion/contracts";
+import {
+  ENLACES_DE_SIEMPRE_DISENO,
+  ENLACES_FIJOS_DISENO,
 } from "@gestion/contracts";
 
 /**
@@ -443,6 +449,59 @@ export function avisosDelDiseno(diseno: DisenoCatalogo): string[] {
 }
 
 // --- Opciones de la pantalla ----------------------------------------------------
+
+/**
+ * Los enlaces que trae el catálogo, para elegir cuáles van en la barra
+ * (SISTEMA-143). `nota`: cuándo aparece aunque esté prendido.
+ */
+export const ENLACES_FIJOS: {
+  value: EnlaceFijoDiseno;
+  label: string;
+  nota?: string;
+}[] = [
+  { value: "INICIO", label: "Inicio", nota: "si el inicio no es el catálogo" },
+  { value: "CATALOGO", label: "Catálogo" },
+  {
+    value: "PRODUCTOS",
+    label: "Productos",
+    nota: "si la lista de productos está prendida",
+  },
+  { value: "OFERTAS", label: "Ofertas", nota: "si hay ofertas vigentes" },
+  { value: "JUEGOS", label: "Juegos", nota: "si hay algún juego activo" },
+  { value: "PEDIDOS", label: "Mis pedidos", nota: "con la sesión iniciada" },
+  { value: "CUENTA", label: "Mi cuenta", nota: "con la sesión iniciada" },
+];
+
+/** Los enlaces fijos que no van en la barra (los diseños de antes, por la llave). */
+export function enlacesOcultosDe(
+  encabezado: Pick<EncabezadoDiseno, "enlacesDeSiempre" | "enlacesOcultos">,
+): EnlaceFijoDiseno[] {
+  return (
+    encabezado.enlacesOcultos ??
+    (encabezado.enlacesDeSiempre ? [] : [...ENLACES_DE_SIEMPRE_DISENO])
+  );
+}
+
+/**
+ * Prende o apaga un enlace fijo de la barra. Devuelve lo que cambia del
+ * encabezado: la lista y la llave de antes (apagada con los cinco ocultos).
+ */
+export function mostrarEnlaceFijo(
+  encabezado: Pick<EncabezadoDiseno, "enlacesDeSiempre" | "enlacesOcultos">,
+  enlace: EnlaceFijoDiseno,
+  visible: boolean,
+): Pick<EncabezadoDiseno, "enlacesDeSiempre" | "enlacesOcultos"> {
+  const antes = enlacesOcultosDe(encabezado);
+  const ocultos = ENLACES_FIJOS_DISENO.filter((e) =>
+    e === enlace ? !visible : antes.includes(e),
+  );
+  return {
+    enlacesOcultos: ocultos,
+    enlacesDeSiempre: !ENLACES_DE_SIEMPRE_DISENO.every((e) =>
+      ocultos.includes(e),
+    ),
+  };
+}
 
 /**
  * Encuadre de la foto de una tarjeta del mosaico (cómo entra si no tiene su

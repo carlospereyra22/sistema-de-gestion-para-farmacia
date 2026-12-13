@@ -47,7 +47,10 @@ import {
   type RenglonCarrito,
 } from "./lib/carrito";
 import { aplicarPaleta, type Paleta } from "@gestion/tema";
-import type { DisenoPublicoCatalogo } from "@gestion/contracts";
+import type {
+  DisenoPublicoCatalogo,
+  EnlaceFijoDiseno,
+} from "@gestion/contracts";
 
 import { ChatCatalogo } from "./chat-catalogo";
 import { alturaDelBoton, conLoDelChat } from "./lib/chat";
@@ -71,6 +74,7 @@ import {
 } from "./encabezado-diseno";
 import {
   ANCHO_CONTENIDO,
+  enlacesOcultos,
   fondoDeMenu,
   paletaDelCatalogo,
   MARGEN_LATERAL_COMPU,
@@ -372,80 +376,113 @@ function CatalogoDeFarmacia() {
 
   // Los enlaces de siempre. Con diseño propio sin catálogo en el inicio,
   // "Inicio" y "Catálogo" (/buscar) van por separado.
-  // Con diseño propio (SISTEMA-139): los enlaces de siempre se pueden apagar
-  // y, en la disposición Clásica, el menú de la farmacia puede ir arriba.
-  const fijos = diseno?.encabezado.enlacesDeSiempre ?? true;
+  // Con diseño propio (SISTEMA-139): cada enlace fijo se puede sacar de la
+  // barra (SISTEMA-143; Mis pedidos y Mi cuenta siguen en el menú de la
+  // cuenta) y, en la disposición Clásica, el menú de la farmacia puede ir
+  // arriba.
+  const ocultos = enlacesOcultos(diseno?.encabezado);
   const menuArriba =
     Boolean(diseno) && !buscador && diseno?.encabezado.lugarMenu === "ARRIBA";
+  // Los fijos que corresponden en este catálogo, en el orden de la barra.
+  const fijos: {
+    clave: EnlaceFijoDiseno;
+    to: string;
+    icono: ReactNode;
+    texto: string;
+    end?: boolean;
+  }[] = [
+    ...(diseno && !conCatalogo
+      ? [
+          {
+            clave: "INICIO" as const,
+            to: raiz,
+            end: true,
+            icono: <House size={18} />,
+            texto: "Inicio",
+          },
+        ]
+      : []),
+    {
+      clave: "CATALOGO",
+      to: conCatalogo ? raiz : `${raiz}/buscar`,
+      end: true,
+      icono: <Store size={18} />,
+      texto: "Catálogo",
+    },
+    // Lista de Productos (SISTEMA-133): en renglones, con precio, oferta y
+    // stock. La farmacia la prende o apaga en la configuración.
+    ...(portada.productosHabilitado
+      ? [
+          {
+            clave: "PRODUCTOS" as const,
+            to: `${raiz}/productos`,
+            icono: <List size={18} />,
+            texto: "Productos",
+          },
+        ]
+      : []),
+    ...(portada.hayOfertas
+      ? [
+          {
+            clave: "OFERTAS" as const,
+            to: `${raiz}/ofertas`,
+            icono: <BadgePercent size={18} />,
+            texto: "Ofertas",
+          },
+        ]
+      : []),
+    ...(portada.hayJuegos
+      ? [
+          {
+            clave: "JUEGOS" as const,
+            to: `${raiz}/juegos`,
+            icono: <Dices size={18} />,
+            texto: "Juegos",
+          },
+        ]
+      : []),
+    ...(portada.user
+      ? [
+          {
+            clave: "PEDIDOS" as const,
+            to: `${raiz}/pedidos`,
+            icono: <Package size={18} />,
+            texto: "Mis pedidos",
+          },
+          {
+            clave: "CUENTA" as const,
+            to: `${raiz}/cuenta`,
+            icono: <Wallet size={18} />,
+            texto: "Mi cuenta",
+          },
+        ]
+      : []),
+  ];
+  // Los que se sacaron de la barra pueden ir al menú de la cuenta
+  // (SISTEMA-143); Mis pedidos y Mi cuenta ya están siempre ahí.
+  const elegidosParaCuenta = new Set(diseno?.encabezado.enMenuCuenta ?? []);
+  const enMenuCuenta = fijos.filter(
+    (f) =>
+      ocultos.has(f.clave) &&
+      elegidosParaCuenta.has(f.clave) &&
+      f.clave !== "PEDIDOS" &&
+      f.clave !== "CUENTA",
+  );
   const enlaces = (enBarraMarca = false, conCarrito = true) => (
     <>
-      {fijos && diseno && !conCatalogo ? (
-        <EnlaceArriba
-          to={raiz}
-          end
-          icono={<House size={18} />}
-          enBarraMarca={enBarraMarca}
-        >
-          Inicio
-        </EnlaceArriba>
-      ) : null}
-      {fijos ? (
-        <EnlaceArriba
-          to={conCatalogo ? raiz : `${raiz}/buscar`}
-          end
-          icono={<Store size={18} />}
-          enBarraMarca={enBarraMarca}
-        >
-          Catálogo
-        </EnlaceArriba>
-      ) : null}
-      {/* Lista de Productos (SISTEMA-133): en renglones, con precio, oferta y stock.
-          La farmacia la prende o apaga en la configuración. */}
-      {fijos && portada.productosHabilitado ? (
-        <EnlaceArriba
-          to={`${raiz}/productos`}
-          icono={<List size={18} />}
-          enBarraMarca={enBarraMarca}
-        >
-          Productos
-        </EnlaceArriba>
-      ) : null}
-      {fijos && portada.hayOfertas ? (
-        <EnlaceArriba
-          to={`${raiz}/ofertas`}
-          icono={<BadgePercent size={18} />}
-          enBarraMarca={enBarraMarca}
-        >
-          Ofertas
-        </EnlaceArriba>
-      ) : null}
-      {fijos && portada.hayJuegos ? (
-        <EnlaceArriba
-          to={`${raiz}/juegos`}
-          icono={<Dices size={18} />}
-          enBarraMarca={enBarraMarca}
-        >
-          Juegos
-        </EnlaceArriba>
-      ) : null}
-      {portada.user ? (
-        <EnlaceArriba
-          to={`${raiz}/pedidos`}
-          icono={<Package size={18} />}
-          enBarraMarca={enBarraMarca}
-        >
-          Mis pedidos
-        </EnlaceArriba>
-      ) : null}
-      {portada.user ? (
-        <EnlaceArriba
-          to={`${raiz}/cuenta`}
-          icono={<Wallet size={18} />}
-          enBarraMarca={enBarraMarca}
-        >
-          Mi cuenta
-        </EnlaceArriba>
-      ) : null}
+      {fijos
+        .filter((f) => !ocultos.has(f.clave))
+        .map((f) => (
+          <EnlaceArriba
+            key={f.clave}
+            to={f.to}
+            end={f.end}
+            icono={f.icono}
+            enBarraMarca={enBarraMarca}
+          >
+            {f.texto}
+          </EnlaceArriba>
+        ))}
       {conCarrito ? (
         <EnlaceArriba
           to={`${raiz}/carrito`}
@@ -461,6 +498,7 @@ function CatalogoDeFarmacia() {
   const cuenta = portada.user ? (
     <MenuCuenta
       inicio={raiz}
+      extra={enMenuCuenta}
       nombre={portada.user.name}
       email={portada.user.email}
       onSalir={salir}
@@ -964,11 +1002,20 @@ const COLUMNAS_ABAJO = [
 
 function MenuCuenta({
   inicio,
+  extra,
   nombre,
   email,
   onSalir,
 }: {
   inicio: string;
+  /** Enlaces sacados de la barra que la farmacia puso acá (SISTEMA-143). */
+  extra: {
+    clave: string;
+    to: string;
+    icono: ReactNode;
+    texto: string;
+    end?: boolean;
+  }[];
   nombre: string;
   email: string;
   onSalir: () => void;
@@ -1000,6 +1047,23 @@ function MenuCuenta({
             <p className="truncate text-sm font-semibold">{nombre}</p>
             <p className="truncate text-xs text-slate-500">{email}</p>
           </div>
+          {extra.map((e) => (
+            <NavLink
+              key={e.clave}
+              to={e.to}
+              end={e.end}
+              onClick={() => setAbierto(false)}
+              className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50 [&_svg]:size-4"
+            >
+              <span aria-hidden className="contents">
+                {e.icono}
+              </span>
+              {e.texto}
+            </NavLink>
+          ))}
+          {extra.length ? (
+            <div aria-hidden className="border-t border-slate-100" />
+          ) : null}
           {/* Mi cuenta es para todos los clientes (SISTEMA-139): ahí están todos
               sus movimientos, tengan o no cuenta corriente o puntos. */}
           <NavLink

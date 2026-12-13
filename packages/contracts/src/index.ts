@@ -196,6 +196,7 @@ import type {
   BaseDisenoCatalogo,
   ColorDiseno,
   EncuadreDiseno,
+  EnlaceFijoDiseno,
   FondoSeccionDiseno,
   IconoDiseno,
   PaginaDiseno,
@@ -231,6 +232,7 @@ export type {
   SeccionPublicaDiseno,
   TarjetaMosaicoDiseno,
   EncuadreDiseno,
+  EnlaceFijoDiseno,
   TipoSeccionDiseno,
   TipografiaDiseno,
 } from "./diseno-catalogo";
@@ -285,6 +287,26 @@ export const ENCUADRES_DISENO = [
   "ABAJO",
   "ENTERA",
 ] as const satisfies readonly EncuadreDiseno[];
+
+/** Los enlaces fijos del catálogo, en el orden en que van en la barra. */
+export const ENLACES_FIJOS_DISENO = [
+  "INICIO",
+  "CATALOGO",
+  "PRODUCTOS",
+  "OFERTAS",
+  "JUEGOS",
+  "PEDIDOS",
+  "CUENTA",
+] as const satisfies readonly EnlaceFijoDiseno[];
+
+/** Los que apagaba la llave "Enlaces de siempre" de antes (SISTEMA-139). */
+export const ENLACES_DE_SIEMPRE_DISENO = [
+  "INICIO",
+  "CATALOGO",
+  "PRODUCTOS",
+  "OFERTAS",
+  "JUEGOS",
+] as const satisfies readonly EnlaceFijoDiseno[];
 
 export const ICONOS_DISENO = [
   "envio",
@@ -353,8 +375,11 @@ export const LIMITES_DISENO = {
   destinos: 50,
   /** Imágenes subidas por farmacia. */
   imagenes: 200,
-  /** Peso de cada imagen, en bytes. */
-  pesoImagen: 400_000,
+  /**
+   * Peso de cada imagen, en bytes (SISTEMA-143: antes 400 KB; una de 2400
+   * px de lado a lado necesita más). En base64 entra en el 1 MB del pedido.
+   */
+  pesoImagen: 600_000,
   /** Diseños guardados ("Mis diseños") por farmacia. */
   guardados: 5,
   /** Largo del nombre de un diseño guardado. */

@@ -844,9 +844,9 @@ function EditorBanner({
           </button>
         )}
         <p className="mt-2 text-xs text-slate-500">
-          Apaisada, {MEDIDA_BANNER.ancho} × {MEDIDA_BANNER.alto} px (3 a 1). Si
-          es más alta se recorta arriba y abajo: dejá el texto importante en el
-          centro.
+          Apaisada, {MEDIDA_BANNER.ancho} × {MEDIDA_BANNER.alto} px (3 a 1). En
+          la compu se ve siempre entera; si el carrusel tiene otra forma, los
+          costados se completan con la misma imagen desenfocada.
         </p>
       </SeccionVentana>
 
