@@ -10,7 +10,9 @@ import type {
   ColoresDiseno,
   ColorPropioDiseno,
   DestinoPublicoDiseno,
+  EncabezadoDiseno,
   EncuadreDiseno,
+  EnlaceFijoDiseno,
   EstiloDiseno,
   FondoMenuDiseno,
   FondoSeccionDiseno,
@@ -18,6 +20,7 @@ import type {
   PaginaDiseno,
   TipografiaDiseno,
 } from "@gestion/contracts";
+import { ENLACES_DE_SIEMPRE_DISENO } from "@gestion/contracts";
 
 import {
   filtrosDeDestino,
@@ -218,6 +221,20 @@ export const PROPORCION_BANNER = {
   CUADRADA: "aspect-square",
   VERTICAL: "aspect-[3/4]",
 } as const;
+
+/**
+ * Los enlaces fijos que la farmacia sacó de la barra (SISTEMA-143). Sin
+ * diseño propio se ven todos; los diseños de antes, según la llave
+ * "Enlaces de siempre".
+ */
+export function enlacesOcultos(
+  encabezado:
+    Pick<EncabezadoDiseno, "enlacesDeSiempre" | "enlacesOcultos"> | undefined,
+): ReadonlySet<EnlaceFijoDiseno> {
+  if (!encabezado) return new Set();
+  if (encabezado.enlacesOcultos) return new Set(encabezado.enlacesOcultos);
+  return new Set(encabezado.enlacesDeSiempre ? [] : ENLACES_DE_SIEMPRE_DISENO);
+}
 
 /**
  * Cómo entra la foto en la tarjeta del mosaico: recortada dejando arriba, el

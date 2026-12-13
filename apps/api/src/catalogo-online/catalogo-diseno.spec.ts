@@ -280,6 +280,47 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
     ).toThrow("si la fila se pasa sola");
   });
 
+  it("qué enlaces del catálogo van en la barra, uno por uno (SISTEMA-143)", () => {
+    const enc = (encabezado: object) =>
+      normalizarDiseno({ secciones: [], encabezado }).encabezado;
+    // Los diseños de antes: sale de la llave "Enlaces de siempre".
+    expect(enc({}).enlacesOcultos).toEqual([]);
+    expect(enc({ enlacesDeSiempre: false }).enlacesOcultos).toEqual([
+      "INICIO",
+      "CATALOGO",
+      "PRODUCTOS",
+      "OFERTAS",
+      "JUEGOS",
+    ]);
+    // Uno por uno, sin repetir y en el orden de la barra.
+    const elegidos = enc({
+      enlacesOcultos: ["CUENTA", "CATALOGO", "PEDIDOS", "CUENTA"],
+    });
+    expect(elegidos.enlacesOcultos).toEqual(["CATALOGO", "PEDIDOS", "CUENTA"]);
+    expect(elegidos.enlacesDeSiempre).toBe(true);
+    // Ocultos los cinco de siempre, la llave de antes queda apagada.
+    expect(
+      enc({
+        enlacesOcultos: [
+          "INICIO",
+          "CATALOGO",
+          "PRODUCTOS",
+          "OFERTAS",
+          "JUEGOS",
+        ],
+      }).enlacesDeSiempre,
+    ).toBe(false);
+    // De los sacados de la barra, los elegidos van al menú de la cuenta
+    // (Mis pedidos y Mi cuenta ya están ahí siempre).
+    expect(enc({}).enMenuCuenta).toEqual([]);
+    expect(
+      enc({ enMenuCuenta: ["PRODUCTOS", "CUENTA", "CATALOGO"] }).enMenuCuenta,
+    ).toEqual(["CATALOGO", "PRODUCTOS"]);
+    expect(() => enc({ enlacesOcultos: ["CARRITO"] })).toThrow(
+      "Elegí los enlaces que se ven de la lista.",
+    );
+  });
+
   it("el encuadre de la foto de cada tarjeta del mosaico (las de antes, al centro)", () => {
     const tarjetas = (items: object[]) =>
       normalizarDiseno({

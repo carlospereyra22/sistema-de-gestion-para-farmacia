@@ -7,8 +7,10 @@ import {
   disenoDeBase,
   disenoDeEjemplo,
   duplicarSeccion,
+  enlacesOcultosDe,
   esEnlaceSeguro,
   faltaEnDestino,
+  mostrarEnlaceFijo,
   mover,
   nuevaSeccion,
   paraGuardar,
@@ -295,5 +297,47 @@ describe("editor del diseño del catálogo (SISTEMA-139)", () => {
     });
     expect(pesoDeDataUrl("data:image/png;base64,AAAA")).toBe(3);
     expect(pesoDeDataUrl("data:image/png;base64,AAA=")).toBe(2);
+  });
+});
+
+describe("enlaces del catálogo en la barra (SISTEMA-143)", () => {
+  it("los diseños de antes los toman de la llave «Enlaces de siempre»", () => {
+    expect(enlacesOcultosDe({ enlacesDeSiempre: true })).toEqual([]);
+    expect(enlacesOcultosDe({ enlacesDeSiempre: false })).toEqual([
+      "INICIO",
+      "CATALOGO",
+      "PRODUCTOS",
+      "OFERTAS",
+      "JUEGOS",
+    ]);
+  });
+
+  it("saca y vuelve a poner uno por uno, en el orden de la barra", () => {
+    const sinCuenta = mostrarEnlaceFijo(
+      { enlacesDeSiempre: true },
+      "CUENTA",
+      false,
+    );
+    expect(sinCuenta).toEqual({
+      enlacesOcultos: ["CUENTA"],
+      enlacesDeSiempre: true,
+    });
+    const sinPedidos = mostrarEnlaceFijo(sinCuenta, "PEDIDOS", false);
+    expect(sinPedidos.enlacesOcultos).toEqual(["PEDIDOS", "CUENTA"]);
+    expect(
+      mostrarEnlaceFijo(sinPedidos, "CUENTA", true).enlacesOcultos,
+    ).toEqual(["PEDIDOS"]);
+  });
+
+  it("desde la llave apagada, prender Inicio deja ocultos los otros cuatro", () => {
+    const conInicio = mostrarEnlaceFijo(
+      { enlacesDeSiempre: false },
+      "INICIO",
+      true,
+    );
+    expect(conInicio).toEqual({
+      enlacesOcultos: ["CATALOGO", "PRODUCTOS", "OFERTAS", "JUEGOS"],
+      enlacesDeSiempre: true,
+    });
   });
 });

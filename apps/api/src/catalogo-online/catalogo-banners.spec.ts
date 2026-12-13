@@ -35,12 +35,15 @@ function jpeg(ancho: number, alto: number, relleno = 0) {
 const UUID = "0b6f1e9c-3f7a-4b8e-9c2d-1a2b3c4d5e6f";
 
 describe("banners del catálogo (SISTEMA-124)", () => {
-  it("acepta imágenes apaisadas hasta 2000 × 1200 y 300 KB", () => {
-    expect(decodificarBanner(jpeg(2000, 1200)).length).toBeGreaterThan(0);
-    expect(() => decodificarBanner(jpeg(2001, 600))).toThrow("2000 × 1200");
-    expect(() => decodificarBanner(jpeg(1600, 1201))).toThrow("2000 × 1200");
-    expect(() => decodificarBanner(jpeg(1600, 600, 301 * 1024))).toThrow(
-      "300 KB",
+  it("acepta imágenes apaisadas hasta 2400 × 1200 y 400 KB (SISTEMA-143)", () => {
+    expect(decodificarBanner(jpeg(2400, 1200)).length).toBeGreaterThan(0);
+    expect(
+      decodificarBanner(jpeg(2400, 800, 399 * 1024)).length,
+    ).toBeGreaterThan(0);
+    expect(() => decodificarBanner(jpeg(2401, 800))).toThrow("2400 × 1200");
+    expect(() => decodificarBanner(jpeg(1600, 1201))).toThrow("2400 × 1200");
+    expect(() => decodificarBanner(jpeg(2400, 800, 401 * 1024))).toThrow(
+      "400 KB",
     );
   });
 
@@ -61,7 +64,7 @@ describe("banners del catálogo (SISTEMA-124)", () => {
       decodificarBannerCelular(jpeg(1080, 1350, 301 * 1024)),
     ).toThrow("300 KB");
     // La apaisada sigue sin aceptar imágenes altas.
-    expect(() => decodificarBanner(jpeg(1080, 1350))).toThrow("2000 × 1200");
+    expect(() => decodificarBanner(jpeg(1080, 1350))).toThrow("2400 × 1200");
   });
 
   it("el encuadre en el celular es uno de los cuatro (SISTEMA-140)", () => {

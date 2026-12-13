@@ -4,6 +4,8 @@ import { BadRequestException } from "@nestjs/common";
 import {
   COLORES_DISENO,
   ENCUADRES_DISENO,
+  ENLACES_DE_SIEMPRE_DISENO,
+  ENLACES_FIJOS_DISENO,
   FONDOS_SECCION_DISENO,
   ICONOS_DISENO,
   LIMITES_DISENO,
@@ -18,6 +20,7 @@ import {
   type AvisosDiseno,
   type DisenoPublicoCatalogo,
   type EncabezadoDiseno,
+  type EnlaceFijoDiseno,
   type EstiloDiseno,
   type OrigenProductosDiseno,
   type PaginaCatalogoDiseno,
@@ -62,6 +65,8 @@ export const ENCABEZADO_INICIAL: EncabezadoDiseno = {
   alineacionMenu: "IZQUIERDA",
   lugarMenu: "BARRA",
   enlacesDeSiempre: true,
+  enlacesOcultos: [],
+  enMenuCuenta: [],
 };
 
 /** La página Catálogo de siempre: todo a la vista, sin textos propios. */
@@ -254,6 +259,37 @@ function ids(valor: unknown, max: number, que: string): string[] {
   return elegidos;
 }
 
+/**
+ * Qué enlaces fijos del catálogo no van en la barra (SISTEMA-143). Sin la
+ * lista (diseños de antes), sale de la llave "Enlaces de siempre". La llave
+ * se sigue mandando: apagada si están ocultos los cinco de siempre.
+ */
+function enlacesFijos(e: Objeto): {
+  enlacesDeSiempre: boolean;
+  enlacesOcultos: EnlaceFijoDiseno[];
+} {
+  const ocultos: EnlaceFijoDiseno[] =
+    e.enlacesOcultos === undefined || e.enlacesOcultos === null
+      ? siNo(e.enlacesDeSiempre, true)
+        ? []
+        : [...ENLACES_DE_SIEMPRE_DISENO]
+      : enlacesElegidos(e.enlacesOcultos, "los enlaces que se ven");
+  return {
+    enlacesDeSiempre: !ENLACES_DE_SIEMPRE_DISENO.every((x) =>
+      ocultos.includes(x),
+    ),
+    enlacesOcultos: ocultos,
+  };
+}
+
+/** Una lista de enlaces fijos: sin repetir y en el orden de la barra. */
+function enlacesElegidos(valor: unknown, que: string): EnlaceFijoDiseno[] {
+  const elegidos = lista(valor, ENLACES_FIJOS_DISENO.length, que).map((v) =>
+    uno(v, ENLACES_FIJOS_DISENO, "INICIO", que),
+  );
+  return ENLACES_FIJOS_DISENO.filter((x) => elegidos.includes(x));
+}
+
 /** Id de una imagen subida (se revisa que exista al guardar). */
 function imagen(valor: unknown, obligatoria: boolean, que: string) {
   if (valor === undefined || valor === null || valor === "") {
@@ -442,7 +478,10 @@ function encabezado(valor: unknown): EncabezadoDiseno {
       "BARRA",
       "dónde va el menú",
     ),
-    enlacesDeSiempre: siNo(e.enlacesDeSiempre, true),
+    ...enlacesFijos(e),
+    enMenuCuenta: enlacesElegidos(e.enMenuCuenta, "el menú de la cuenta")
+      // Mis pedidos y Mi cuenta ya están siempre en ese menú.
+      .filter((x) => x !== "PEDIDOS" && x !== "CUENTA"),
     menu: lista(e.menu, L.menu, "enlaces en el menú").map((item, n) => {
       const m = objeto(item, `el enlace ${n + 1} del menú`);
       const que = `el enlace ${n + 1} del menú`;

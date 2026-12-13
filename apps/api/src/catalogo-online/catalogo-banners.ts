@@ -45,14 +45,17 @@ export const MAX_BANNERS = 10;
 
 const LIMITES_BANNER = {
   que: "La imagen",
-  maxKb: 300,
-  // 300 KB en base64 son unos 409.600 caracteres, más el encabezado.
-  maxLargo: 410_000,
-  maxAncho: 2000,
+  // SISTEMA-143: más grande para que se vea nítida de lado a lado (antes
+  // 300 KB y 2000 px). Con la del celular (300 KB) el pedido sigue entrando
+  // en el 1 MB de nginx y de la API.
+  maxKb: 400,
+  // 400 KB en base64 son unos 546.134 caracteres, más el encabezado.
+  maxLargo: 547_000,
+  maxAncho: 2400,
   maxAlto: 1200,
 };
 
-/** Imagen del banner: JPEG en data URL, hasta 300 KB y 2000 × 1200 px. */
+/** Imagen del banner: JPEG en data URL, hasta 400 KB y 2400 × 1200 px. */
 export function decodificarBanner(valor: string): Buffer {
   return decodificarJpeg(valor, LIMITES_BANNER);
 }

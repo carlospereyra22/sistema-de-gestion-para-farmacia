@@ -5,6 +5,7 @@ import {
   colorDeTarjeta,
   COLUMNAS_PRODUCTOS,
   ENCUADRE_IMAGEN,
+  enlacesOcultos,
   fondoDeMenu,
   fondoDeSeccion,
   paletaDelCatalogo,
@@ -200,5 +201,25 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
     expect(ENCUADRE_IMAGEN.ABAJO).toContain("object-bottom");
     expect(ENCUADRE_IMAGEN.CENTRO).toContain("object-cover");
     expect(ENCUADRE_IMAGEN.ENTERA).toBe("object-contain");
+  });
+
+  it("los enlaces fijos que se sacan de la barra (SISTEMA-143)", () => {
+    // Sin diseño propio, todos.
+    expect(enlacesOcultos(undefined).size).toBe(0);
+    // Diseños de antes: la llave "Enlaces de siempre".
+    expect([...enlacesOcultos({ enlacesDeSiempre: false })]).toEqual([
+      "INICIO",
+      "CATALOGO",
+      "PRODUCTOS",
+      "OFERTAS",
+      "JUEGOS",
+    ]);
+    // Uno por uno: manda la lista.
+    expect([
+      ...enlacesOcultos({
+        enlacesDeSiempre: true,
+        enlacesOcultos: ["PEDIDOS", "CUENTA"],
+      }),
+    ]).toEqual(["PEDIDOS", "CUENTA"]);
   });
 });
