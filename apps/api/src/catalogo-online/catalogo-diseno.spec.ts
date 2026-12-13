@@ -280,6 +280,23 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
     ).toThrow("si la fila se pasa sola");
   });
 
+  it("el encuadre de la foto de cada tarjeta del mosaico (las de antes, al centro)", () => {
+    const tarjetas = (items: object[]) =>
+      normalizarDiseno({
+        secciones: [{ id: id(94), tipo: "MOSAICO", items }],
+      }).secciones[0]!;
+    const mosaico = tarjetas([
+      { titulo: "Solar", imagen: id(95), encuadre: "ARRIBA" },
+      { titulo: "Bebés", imagen: id(96) },
+    ]);
+    expect(
+      mosaico.tipo === "MOSAICO" && mosaico.items.map((i) => i.encuadre),
+    ).toEqual(["ARRIBA", "CENTRO"]);
+    expect(() =>
+      tarjetas([{ titulo: "X", imagen: id(97), encuadre: "COSTADO" }]),
+    ).toThrow("Elegí el encuadre de el elemento 1");
+  });
+
   it("una imagen de fondo en cualquier sección: cuenta como imagen usada", () => {
     const diseno = normalizarDiseno({
       secciones: [

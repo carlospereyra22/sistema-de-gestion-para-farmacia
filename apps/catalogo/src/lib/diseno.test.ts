@@ -4,6 +4,7 @@ import {
   accionDeDestino,
   colorDeTarjeta,
   COLUMNAS_PRODUCTOS,
+  ENCUADRE_IMAGEN,
   fondoDeMenu,
   fondoDeSeccion,
   paletaDelCatalogo,
@@ -192,5 +193,12 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
       oscuro: false,
       estilo: { backgroundColor: "#ffffff" },
     });
+  });
+
+  it("el encuadre de la foto de una tarjeta: recorta dejando una parte o la muestra entera", () => {
+    expect(ENCUADRE_IMAGEN.ARRIBA).toContain("object-top");
+    expect(ENCUADRE_IMAGEN.ABAJO).toContain("object-bottom");
+    expect(ENCUADRE_IMAGEN.CENTRO).toContain("object-cover");
+    expect(ENCUADRE_IMAGEN.ENTERA).toBe("object-contain");
   });
 });

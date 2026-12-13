@@ -285,6 +285,7 @@ export function ElegirImagen({
   imagen,
   onCambiar,
   proporcion = "aspect-[16/9]",
+  ajuste = "object-contain",
   opcional = true,
 }: {
   etiqueta: string;
@@ -293,6 +294,11 @@ export function ElegirImagen({
   imagen: string | null;
   onCambiar: (imagen: string | null) => void;
   proporcion?: string;
+  /**
+   * Cómo entra la imagen en la muestra: entera (de siempre) o recortada como
+   * en el catálogo, para ver de antemano qué parte se va a ver.
+   */
+  ajuste?: string;
   opcional?: boolean;
 }) {
   const { subirImagen, urlImagen } = useContext(EditorContexto);
@@ -340,7 +346,7 @@ export function ElegirImagen({
             <img
               src={urlImagen(imagen)}
               alt=""
-              className="absolute inset-0 size-full object-contain"
+              className={`absolute inset-0 size-full ${ajuste}`}
             />
           ) : (
             <FileUp size={20} aria-hidden className="text-slate-400" />

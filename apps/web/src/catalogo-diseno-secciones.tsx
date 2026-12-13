@@ -17,7 +17,12 @@ import {
   Segmentos,
 } from "./catalogo-diseno-piezas";
 import { ElegirGrupos } from "./elegir-grupos";
-import { esColorPropio, FONDOS } from "./lib/catalogo-diseno";
+import {
+  ENCUADRES,
+  esColorPropio,
+  FONDOS,
+  MUESTRA_MOSAICO,
+} from "./lib/catalogo-diseno";
 
 /** En el selector de fondo, "Otro color" (el color va al lado). */
 const PROPIO = "PROPIO";
@@ -296,12 +301,26 @@ function Cuerpo({
                 />
                 <ElegirImagen
                   etiqueta="Imagen"
-                  explica="La foto que se muestra. Se recorta para llenar el espacio, así que dejá lo importante en el centro."
+                  explica={`La foto que se muestra, con la forma de la tarjeta: así como la ves acá se ve en el catálogo. Para que no se recorte nada, usá una de ${MUESTRA_MOSAICO[seccion.forma].medida} píxeles (o con esa forma).`}
                   ayuda="Opcional. Sin imagen, se ve el color."
                   imagen={item.imagen}
-                  proporcion="aspect-square"
+                  proporcion={MUESTRA_MOSAICO[seccion.forma].proporcion}
+                  ajuste={
+                    ENCUADRES.find(
+                      (e) => e.value === (item.encuadre ?? "CENTRO"),
+                    )?.clase
+                  }
                   onCambiar={(imagen) => cambiar({ imagen })}
                 />
+                {item.imagen ? (
+                  <Segmentos
+                    etiqueta="Encuadre"
+                    explica="Si la foto no tiene la forma de la tarjeta, se recorta. Elegí qué parte se ve: arriba, el centro o abajo. “Entera” no recorta nada y deja el color de la tarjeta en los bordes."
+                    valor={item.encuadre ?? "CENTRO"}
+                    opciones={ENCUADRES}
+                    onCambiar={(encuadre) => cambiar({ encuadre })}
+                  />
+                ) : null}
                 <ElegirColor
                   valor={item.color}
                   onCambiar={(color) => cambiar({ color })}

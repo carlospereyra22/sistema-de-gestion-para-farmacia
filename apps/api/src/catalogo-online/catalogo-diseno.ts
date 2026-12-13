@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
 import {
   COLORES_DISENO,
+  ENCUADRES_DISENO,
   FONDOS_SECCION_DISENO,
   ICONOS_DISENO,
   LIMITES_DISENO,
@@ -571,6 +572,12 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
           return {
             titulo,
             imagen: foto,
+            encuadre: uno(
+              item.encuadre,
+              ENCUADRES_DISENO,
+              "CENTRO",
+              `el encuadre de ${que}`,
+            ),
             color: unoOColor(item.color, COLORES_DISENO, "MARCA", "el color"),
             destino: destinoDiseno(item.destino, que),
           };

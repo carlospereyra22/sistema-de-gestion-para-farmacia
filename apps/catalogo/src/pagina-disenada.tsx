@@ -50,6 +50,7 @@ import {
   MEDIO_BANNERS,
   MEDIO_MOSAICO,
   ULTIMO_AL_MEDIO,
+  ENCUADRE_IMAGEN,
   ESPACIO_SECCION,
   filtrosDeOrigen,
   fondoDeSeccion,
@@ -754,7 +755,7 @@ function TarjetaMosaico({
       src={imagenDeDiseno(slug, item.imagen)}
       alt=""
       loading="lazy"
-      className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-105"
+      className={`absolute inset-0 size-full ${ENCUADRE_IMAGEN[item.encuadre ?? "CENTRO"]} transition-transform duration-500 group-hover:scale-105`}
     />
   ) : null;
   // En círculo, el nombre va debajo (como los íconos de categorías).
