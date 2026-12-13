@@ -7,6 +7,7 @@ import type {
   ColorPropioDiseno,
   DestinoDiseno,
   DisenoCatalogo,
+  EncuadreDiseno,
   FondoMenuDiseno,
   FondoSeccionDiseno,
   IconoDiseno,
@@ -442,6 +443,29 @@ export function avisosDelDiseno(diseno: DisenoCatalogo): string[] {
 }
 
 // --- Opciones de la pantalla ----------------------------------------------------
+
+/**
+ * Encuadre de la foto de una tarjeta del mosaico (cómo entra si no tiene su
+ * forma). `clase`: igual que en el catálogo, para la muestra del editor.
+ */
+export const ENCUADRES: {
+  value: EncuadreDiseno;
+  label: string;
+  clase: string;
+}[] = [
+  { value: "ARRIBA", label: "Arriba", clase: "object-cover object-top" },
+  { value: "CENTRO", label: "Centro", clase: "object-cover object-center" },
+  { value: "ABAJO", label: "Abajo", clase: "object-cover object-bottom" },
+  { value: "ENTERA", label: "Entera", clase: "object-contain" },
+];
+
+/** La forma de la tarjeta del mosaico, para la muestra del editor. */
+export const MUESTRA_MOSAICO = {
+  CUADRADO: { proporcion: "aspect-square", medida: "1000 × 1000" },
+  VERTICAL: { proporcion: "aspect-[3/4]", medida: "900 × 1200" },
+  APAISADO: { proporcion: "aspect-[4/3]", medida: "1200 × 900" },
+  CIRCULO: { proporcion: "aspect-square rounded-full", medida: "1000 × 1000" },
+} as const;
 
 export const FONDOS: { value: FondoSeccionDiseno; label: string }[] = [
   { value: "NINGUNO", label: "El de la página" },

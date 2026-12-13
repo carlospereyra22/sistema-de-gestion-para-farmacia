@@ -195,6 +195,7 @@ export type {
 import type {
   BaseDisenoCatalogo,
   ColorDiseno,
+  EncuadreDiseno,
   FondoSeccionDiseno,
   IconoDiseno,
   PaginaDiseno,
@@ -229,6 +230,7 @@ export type {
   SeccionDiseno,
   SeccionPublicaDiseno,
   TarjetaMosaicoDiseno,
+  EncuadreDiseno,
   TipoSeccionDiseno,
   TipografiaDiseno,
 } from "./diseno-catalogo";
@@ -276,6 +278,13 @@ export const COLORES_DISENO = [
   "OSCURO",
   "BLANCO",
 ] as const satisfies readonly ColorDiseno[];
+
+export const ENCUADRES_DISENO = [
+  "ARRIBA",
+  "CENTRO",
+  "ABAJO",
+  "ENTERA",
+] as const satisfies readonly EncuadreDiseno[];
 
 export const ICONOS_DISENO = [
   "envio",

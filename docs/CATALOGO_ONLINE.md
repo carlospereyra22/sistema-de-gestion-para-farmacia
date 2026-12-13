@@ -799,6 +799,13 @@ antes no la tienen). Se recorta para llenar la franja (`cover`, centrada). El
 color elegido se ve mientras carga y decide si los títulos van en blanco. Cuenta
 como imagen usada del diseño (no se borra mientras esté).
 
+**Encuadre de las fotos del mosaico** (13/12/2026). Si la foto de una tarjeta
+no tiene la forma de la tarjeta, se recorta. Cada tarjeta elige qué parte se ve
+(`encuadre`: ARRIBA, CENTRO, ABAJO; las de antes, CENTRO) o ENTERA, que no
+recorta y deja el color de la tarjeta en los bordes. En el editor la muestra de
+la imagen tiene la forma de la tarjeta y el mismo recorte que el catálogo, y la
+ayuda dice la medida ideal para que no se recorte nada.
+
 **Marca de lo que se edita.** En la vista previa, la parte que se está
 editando lleva un recuadro y su nombre en una etiqueta al centro del borde de
 abajo (arriba a la izquierda tapaba el logo).

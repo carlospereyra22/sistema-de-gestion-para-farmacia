@@ -10,6 +10,7 @@ import type {
   ColoresDiseno,
   ColorPropioDiseno,
   DestinoPublicoDiseno,
+  EncuadreDiseno,
   EstiloDiseno,
   FondoMenuDiseno,
   FondoSeccionDiseno,
@@ -217,6 +218,17 @@ export const PROPORCION_BANNER = {
   CUADRADA: "aspect-square",
   VERTICAL: "aspect-[3/4]",
 } as const;
+
+/**
+ * Cómo entra la foto en la tarjeta del mosaico: recortada dejando arriba, el
+ * centro o abajo, o entera sin recortar (las de antes, al centro).
+ */
+export const ENCUADRE_IMAGEN: Record<EncuadreDiseno, string> = {
+  ARRIBA: "object-cover object-top",
+  CENTRO: "object-cover object-center",
+  ABAJO: "object-cover object-bottom",
+  ENTERA: "object-contain",
+};
 
 export const FORMA_MOSAICO = {
   CUADRADO: "aspect-square rounded-2xl",

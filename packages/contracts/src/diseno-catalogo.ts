@@ -248,10 +248,19 @@ export type AccesoDiseno = {
   destino: DestinoDiseno;
 };
 
+/**
+ * Qué parte de la foto se ve en la tarjeta del mosaico, cuando no tiene su
+ * misma forma: se recorta dejando arriba, el centro o abajo; ENTERA no
+ * recorta (queda el color de la tarjeta a los costados o arriba y abajo).
+ */
+export type EncuadreDiseno = "ARRIBA" | "CENTRO" | "ABAJO" | "ENTERA";
+
 export type TarjetaMosaicoDiseno = {
   titulo: string;
   /** Id de una imagen del diseño; null, sólo el color. */
   imagen: string | null;
+  /** Las tarjetas de antes no lo tienen: el centro. */
+  encuadre?: EncuadreDiseno;
   color: ColorDiseno | ColorPropioDiseno;
   destino: DestinoDiseno;
 };
