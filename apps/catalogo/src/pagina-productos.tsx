@@ -426,14 +426,18 @@ export function CatalogoPublicoProductos({
           {/* El carrusel va en la columna del centro: a todo lo ancho
               quedaba enorme en pantallas grandes. */}
           {conCarrusel ? (
-            <CarruselBanners
-              slug={slug}
-              banners={banners}
-              onAbrir={abrirBanner}
-              forma={`${ALTO_CARRUSEL[opciones?.altoCarrusel ?? "MEDIO"]} ${
-                TOPE_CARRUSEL[opciones?.altoCarrusel ?? "MEDIO"]
-              } rounded-2xl border border-slate-200 shadow-sm`}
-            />
+            // En el celular va de borde a borde (SISTEMA-140): gana alto.
+            <div className="-mx-4 md:mx-0">
+              <CarruselBanners
+                slug={slug}
+                banners={banners}
+                onAbrir={abrirBanner}
+                forma={`${ALTO_CARRUSEL[opciones?.altoCarrusel ?? "MEDIO"]} ${
+                  TOPE_CARRUSEL[opciones?.altoCarrusel ?? "MEDIO"]
+                } rounded-2xl border border-slate-200 shadow-sm`}
+                bordesCelular=""
+              />
+            </div>
           ) : null}
           {/* Título propio de la página (SISTEMA-139). */}
           {!soloOfertas && !incrustado && opciones?.titulo ? (

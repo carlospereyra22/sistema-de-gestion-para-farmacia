@@ -13,10 +13,14 @@ import {
   ElegirImagen,
   Llave,
   ListaDeElementos,
+  OtroColor,
   Segmentos,
 } from "./catalogo-diseno-piezas";
 import { ElegirGrupos } from "./elegir-grupos";
-import { FONDOS } from "./lib/catalogo-diseno";
+import { esColorPropio, FONDOS } from "./lib/catalogo-diseno";
+
+/** En el selector de fondo, "Otro color" (el color va al lado). */
+const PROPIO = "PROPIO";
 import { EditorContexto } from "./lib/editor-diseno-contexto";
 import { ProductFilterSelect } from "./product-filter-select";
 
@@ -69,17 +73,37 @@ export function EditorSeccion({
         </summary>
         <div className="flex flex-col gap-3 border-t border-slate-100 p-3">
           <Campo etiqueta="Fondo">
-            <ProductFilterSelect
-              compact
-              flotante
-              label="Fondo"
-              value={seccion.fondo}
-              icon={<PaintBucket size={16} aria-hidden />}
-              options={FONDOS}
-              onChange={(fondo) =>
-                cambiar({ fondo: fondo as SeccionDiseno["fondo"] })
-              }
-            />
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <ProductFilterSelect
+                  compact
+                  flotante
+                  label="Fondo"
+                  value={esColorPropio(seccion.fondo) ? PROPIO : seccion.fondo}
+                  icon={<PaintBucket size={16} aria-hidden />}
+                  options={[...FONDOS, { value: PROPIO, label: "Otro color" }]}
+                  onChange={(fondo) =>
+                    cambiar({
+                      fondo:
+                        fondo === PROPIO
+                          ? esColorPropio(seccion.fondo)
+                            ? seccion.fondo
+                            : "#0f766e"
+                          : (fondo as SeccionDiseno["fondo"]),
+                    })
+                  }
+                />
+              </div>
+              {/* Cualquier color (SISTEMA-140): con "Otro color", al lado. */}
+              {esColorPropio(seccion.fondo) ? (
+                <OtroColor
+                  valor={seccion.fondo}
+                  onCambiar={(fondo) => cambiar({ fondo })}
+                  etiqueta="Color del fondo"
+                  className="h-10 w-12 rounded-lg"
+                />
+              ) : null}
+            </div>
           </Campo>
           {seccion.tipo !== "ESPACIO" ? (
             <Segmentos

@@ -35,6 +35,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
+import { BASES_DISENO, type BaseDisenoCatalogo } from "@gestion/contracts";
 import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
 import { CatalogoDisenoService } from "./catalogo-diseno.service";
 
@@ -42,6 +43,7 @@ import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import {
   ALCANCES_MINIMO,
+  ENCUADRES_CELULAR,
   MAX_BANNERS,
   MAX_DESTINOS,
   SEPARACIONES_AVISO,
@@ -169,6 +171,10 @@ class LogoDto {
 class BannerNuevoDto {
   // El data URL de la imagen (hasta 300 KB en base64).
   @IsString() @MaxLength(410_000) image!: string;
+  // Imagen para celular (SISTEMA-140), opcional.
+  @IsOptional() @IsString() @MaxLength(410_000) mobileImage?: string | null;
+  // Sin imagen para celular, qué parte se ve.
+  @IsOptional() @IsIn(ENCUADRES_CELULAR) mobileFit?: string;
   @IsString() @MaxLength(200) title!: string;
   // Sin tipo (o null), el banner no lleva a ningún lado.
   @IsOptional() @IsIn(TIPOS_DESTINO) linkType?: string | null;
@@ -190,6 +196,9 @@ class BannerNuevoDto {
 class CambioBannerDto {
   // Sólo si se reemplaza la imagen.
   @IsOptional() @IsString() @MaxLength(410_000) image?: string;
+  // Imagen para celular (SISTEMA-140): sin el campo no cambia; null la quita.
+  @IsOptional() @IsString() @MaxLength(410_000) mobileImage?: string | null;
+  @IsOptional() @IsIn(ENCUADRES_CELULAR) mobileFit?: string;
   @IsString() @MaxLength(200) title!: string;
   @IsOptional() @IsIn(TIPOS_DESTINO) linkType?: string | null;
   @IsOptional() @IsString() @MaxLength(200) linkValue?: string | null;
@@ -223,6 +232,10 @@ class DisenoDto {
   @IsObject() diseno!: Record<string, unknown>;
   // La versión leída (null si todavía no hay diseño guardado).
   @IsOptional() @IsISO8601() version!: string | null;
+}
+
+class BasePredeterminadaDto {
+  @IsIn(BASES_DISENO) base!: BaseDisenoCatalogo;
 }
 
 class PublicarDisenoDto {
@@ -331,6 +344,20 @@ export class CatalogoOnlineController {
       request.auth!.sub,
       organizationId,
       body.version,
+    );
+  }
+
+  /** Diseño al que lleva "Volver al de siempre" (SISTEMA-140). */
+  @Put("diseno/base-predeterminada")
+  elegirBasePredeterminada(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: BasePredeterminadaDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.diseno.elegirBasePredeterminada(
+      request.auth!.sub,
+      organizationId,
+      body.base,
     );
   }
 

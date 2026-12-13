@@ -166,6 +166,10 @@ export type BannerCatalogo = {
   id: string;
   title: string;
   version: string;
+  /** Tiene imagen para celular (SISTEMA-140). */
+  conCelular?: boolean;
+  /** Sin imagen para celular, qué parte de la apaisada se ve (SISTEMA-140). */
+  encuadreCelular?: "IZQUIERDA" | "CENTRO" | "DERECHA" | "ENTERA";
   /** Null: el banner no lleva a ningún lado. */
   destino: DestinoBanner | null;
 };
@@ -334,10 +338,17 @@ export const getVistaPreviaDiseno = (slug: string, codigo: string) =>
     "No se pudo ver la vista previa del diseño.",
   );
 
-export const imagenDeBanner = (slug: string, banner: BannerCatalogo) =>
+export const imagenDeBanner = (
+  slug: string,
+  banner: BannerCatalogo,
+  /** La imagen para celular (SISTEMA-140). */
+  celular = false,
+) =>
   publico(
     slug,
-    `/banners/${banner.id}/imagen?v=${encodeURIComponent(banner.version)}`,
+    `/banners/${banner.id}/imagen?v=${encodeURIComponent(banner.version)}${
+      celular ? "&celu=1" : ""
+    }`,
   );
 
 /** Laboratorios con productos visibles (SISTEMA-124). */

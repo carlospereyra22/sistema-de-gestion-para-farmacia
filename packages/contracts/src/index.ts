@@ -193,6 +193,7 @@ export type {
 
 // --- Diseño propio del catálogo online (SISTEMA-139) --------------------------
 import type {
+  BaseDisenoCatalogo,
   ColorDiseno,
   FondoSeccionDiseno,
   IconoDiseno,
@@ -204,6 +205,9 @@ import type {
 export type {
   AccesoDiseno,
   BannerDiseno,
+  BaseDisenoCatalogo,
+  ColoresDiseno,
+  ColorPropioDiseno,
   ColorDiseno,
   DestinoDiseno,
   DestinoPublicoDiseno,
@@ -312,6 +316,13 @@ export const TIPOGRAFIAS_DISENO = [
   "PLAYFAIR",
   "ROBOTO_CONDENSADA",
 ] as const satisfies readonly TipografiaDiseno[];
+
+/** Diseños a los que puede llevar "Volver al de siempre" (SISTEMA-140). */
+export const BASES_DISENO = [
+  "SIEMPRE",
+  "EJEMPLO",
+  "BIENESTAR",
+] as const satisfies readonly BaseDisenoCatalogo[];
 
 /** Topes del diseño: la API rechaza lo que se pasa. */
 export const LIMITES_DISENO = {

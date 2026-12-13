@@ -44,12 +44,15 @@ import {
   ALTO_ESPACIO,
   ANCHO_CONTENIDO,
   MARGEN_LATERAL,
-  COLOR_TARJETA,
+  colorDeTarjeta,
   COLUMNAS_BANNERS,
   COLUMNAS_MOSAICO,
+  MEDIO_BANNERS,
+  MEDIO_MOSAICO,
+  ULTIMO_AL_MEDIO,
   ESPACIO_SECCION,
   filtrosDeOrigen,
-  FONDO_SECCION,
+  fondoDeSeccion,
   FORMA_MOSAICO,
   parrafos,
   PROPORCION_BANNER,
@@ -242,7 +245,7 @@ function SeccionDisenada({
   onFiltrar: (filtros: Filtros) => void;
 }) {
   const { slug } = contexto;
-  const oscuro = FONDO_SECCION[seccion.fondo].oscuro;
+  const oscuro = fondoDeSeccion(seccion.fondo).oscuro;
   switch (seccion.tipo) {
     case "CARRUSEL":
       return (
@@ -255,7 +258,9 @@ function SeccionDisenada({
     case "ACCESOS":
       return (
         <Marco seccion={seccion} estilo={estilo}>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] lg:gap-4">
+          <ul
+            className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] lg:gap-4 ${ULTIMO_AL_MEDIO.SM}`}
+          >
             {seccion.items.map((item, i) => {
               const Icono = ICONO_DISENO[item.icono];
               return (
@@ -329,7 +334,7 @@ function SeccionDisenada({
       return (
         <Marco seccion={seccion} estilo={estilo}>
           <ul
-            className={`grid gap-3 md:gap-4 ${COLUMNAS_MOSAICO[seccion.columnas] ?? COLUMNAS_MOSAICO[4]}`}
+            className={`grid gap-3 md:gap-4 ${COLUMNAS_MOSAICO[seccion.columnas] ?? COLUMNAS_MOSAICO[4]} ${MEDIO_MOSAICO[seccion.columnas] ?? ""}`}
           >
             {seccion.items.map((item, i) => (
               <li key={i}>
@@ -396,7 +401,7 @@ function SeccionDisenada({
       return (
         <Marco seccion={seccion} estilo={estilo}>
           <ul
-            className={`grid gap-3 md:gap-4 ${COLUMNAS_BANNERS[seccion.columnas] ?? COLUMNAS_BANNERS[2]}`}
+            className={`grid gap-3 md:gap-4 ${COLUMNAS_BANNERS[seccion.columnas] ?? COLUMNAS_BANNERS[2]} ${MEDIO_BANNERS[seccion.columnas] ?? ""}`}
           >
             {seccion.items.map((item, i) => (
               <li key={i}>
@@ -500,7 +505,8 @@ function SeccionDisenada({
         <EspacioMarcable seccion={seccion}>
           <div
             aria-hidden
-            className={`flex items-center ${FONDO_SECCION[seccion.fondo].clase} ${ALTO_ESPACIO[seccion.alto]}`}
+            className={`flex items-center ${fondoDeSeccion(seccion.fondo).clase} ${ALTO_ESPACIO[seccion.alto]}`}
+            style={fondoDeSeccion(seccion.fondo).estilo}
           >
             {seccion.linea ? (
               <hr
@@ -557,7 +563,7 @@ function Marco({
   sinMargen?: boolean;
   id?: string;
 }) {
-  const fondo = FONDO_SECCION[seccion.fondo];
+  const fondo = fondoDeSeccion(seccion.fondo);
   const marcada = useContext(Marcada) === seccion.id;
   const completo = seccion.ancho === "COMPLETO";
   const ancho = completo
@@ -574,6 +580,7 @@ function Marco({
       className={`relative w-full scroll-mt-20 ${fondo.clase} ${ESPACIO_SECCION[seccion.espacio]} ${
         marcada ? "seccion-marcada" : ""
       }`}
+      style={fondo.estilo}
     >
       {conTitulo || accion ? (
         <div className={`${ancho} ${margen}`}>
@@ -665,15 +672,23 @@ function ConDestino({
   destino,
   etiqueta,
   className,
+  style,
   children,
 }: {
   destino: DestinoPublicoDiseno;
   etiqueta: string;
   className: string;
+  /** Un color propio de la farmacia (SISTEMA-140). */
+  style?: CSSProperties;
   children: ReactNode;
 }) {
   const abrir = useContext(AbrirDestino);
-  if (!destino) return <div className={className}>{children}</div>;
+  if (!destino)
+    return (
+      <div className={className} style={style}>
+        {children}
+      </div>
+    );
   // Otra página web: un enlace de verdad, en otra pestaña.
   if (destino.tipo === "ENLACE")
     return (
@@ -682,6 +697,7 @@ function ConDestino({
         target="_blank"
         rel="noopener noreferrer"
         className={`${className} cursor-pointer`}
+        style={style}
       >
         {children}
       </a>
@@ -692,6 +708,7 @@ function ConDestino({
       onClick={() => abrir(destino)}
       aria-label={etiqueta ? `${etiqueta}: ver ${destino.etiqueta}` : undefined}
       className={`${className} cursor-pointer`}
+      style={style}
     >
       {children}
     </button>
@@ -726,7 +743,8 @@ function TarjetaMosaico({
         className="group flex w-full flex-col items-center gap-2 text-center"
       >
         <span
-          className={`relative block w-full overflow-hidden ${FORMA_MOSAICO.CIRCULO} ${COLOR_TARJETA[item.color]}`}
+          className={`relative block w-full overflow-hidden ${FORMA_MOSAICO.CIRCULO} ${colorDeTarjeta(item.color).clase}`}
+          style={colorDeTarjeta(item.color).estilo}
         >
           {imagen}
         </span>
@@ -752,7 +770,8 @@ function TarjetaMosaico({
     <ConDestino
       destino={item.destino}
       etiqueta={item.titulo}
-      className={`group relative flex w-full overflow-hidden text-left transition-shadow hover:shadow-lg ${FORMA_MOSAICO[forma]} ${COLOR_TARJETA[item.color]}`}
+      className={`group relative flex w-full overflow-hidden text-left transition-shadow hover:shadow-lg ${FORMA_MOSAICO[forma]} ${colorDeTarjeta(item.color).clase}`}
+      style={colorDeTarjeta(item.color).estilo}
     >
       {imagen}
       {imagen && item.titulo ? (
@@ -796,14 +815,26 @@ function SeccionCarrusel({
   };
   return (
     <Marco seccion={seccion} estilo={estilo} sinMargen={completo}>
-      <CarruselBanners
-        slug={contexto.slug}
-        banners={banners}
-        onAbrir={abrirBanner}
-        forma={`${ALTO_CARRUSEL[seccion.alto]} max-h-[560px] ${
-          completo ? "" : "rounded-2xl border border-slate-200 shadow-sm"
-        }`}
-      />
+      {/* En el celular siempre de borde a borde (SISTEMA-140): gana alto. */}
+      <div
+        className={
+          completo
+            ? ""
+            : estilo.margenes === "CHICOS"
+              ? "max-md:-mx-3"
+              : "max-md:-mx-4"
+        }
+      >
+        <CarruselBanners
+          slug={contexto.slug}
+          banners={banners}
+          onAbrir={abrirBanner}
+          forma={`${ALTO_CARRUSEL[seccion.alto]} max-h-[560px] ${
+            completo ? "" : "rounded-2xl border border-slate-200 shadow-sm"
+          }`}
+          bordesCelular=""
+        />
+      </div>
     </Marco>
   );
 }
@@ -862,7 +893,7 @@ function SeccionProductos({
   // Sin productos (se terminó la oferta, no hay stock): la sección no se ve.
   if (productos && !productos.length) return null;
   const visibles = productos?.slice(0, seccion.cantidad);
-  const oscuro = FONDO_SECCION[seccion.fondo].oscuro;
+  const oscuro = fondoDeSeccion(seccion.fondo).oscuro;
   const verTodos = seccion.verTodos ? (
     <button
       type="button"

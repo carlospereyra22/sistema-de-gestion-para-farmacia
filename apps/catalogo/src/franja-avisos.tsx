@@ -1,11 +1,16 @@
 import type { CSSProperties } from "react";
-import type { AvisosDiseno, FondoMenuDiseno } from "@gestion/contracts";
+import type {
+  AvisosDiseno,
+  ColorPropioDiseno,
+  FondoMenuDiseno,
+} from "@gestion/contracts";
 
 import {
   duracionDeCinta,
   espacioEntreAvisos,
   repeticionesDeCinta,
 } from "./lib/avisos";
+import { esColorPropio, esOscuro } from "./lib/diseno";
 
 /**
  * Franjas de aviso de la farmacia arriba del catálogo (SISTEMA-124): pasan en una
@@ -46,17 +51,29 @@ export function FranjaAvisos({
   color = "MARCA",
   velocidad = "NORMAL",
   tamano = "NORMAL",
+  marcada = false,
 }: {
   avisos: readonly string[];
   /** COMPACT | NORMAL | WIDE | EXTRA. */
   separacion?: string;
   /** Color de la franja (diseño propio); sin diseño, el de siempre. */
-  color?: FondoMenuDiseno;
+  color?: FondoMenuDiseno | ColorPropioDiseno;
   velocidad?: AvisosDiseno["velocidad"];
   tamano?: AvisosDiseno["tamano"];
+  /** Remarcada en la vista previa: la están editando en la gestión. */
+  marcada?: boolean;
 }) {
   const lista = avisos.filter((aviso) => aviso.trim());
   if (!lista.length) return null;
+  // Un color propio (SISTEMA-140): de fondo, con el texto que mejor se lea.
+  const pintura = esColorPropio(color)
+    ? esOscuro(color)
+      ? { clase: "text-white", punto: "bg-white/60" }
+      : { clase: "text-slate-900", punto: "bg-slate-900/40" }
+    : COLOR_FRANJA[color];
+  const fondoPropio = esColorPropio(color)
+    ? { backgroundColor: color }
+    : undefined;
   const espacio = espacioEntreAvisos(separacion);
   const repeticiones = repeticionesDeCinta(lista, espacio);
   const vuelta = Array.from({ length: repeticiones }, () => lista).flat();
@@ -68,7 +85,11 @@ export function FranjaAvisos({
     <div
       role="region"
       aria-label="Avisos de la farmacia"
-      className={`franja-avisos overflow-hidden font-semibold tracking-wide ${TAMANO_FRANJA[tamano].letra} ${COLOR_FRANJA[color].clase}`}
+      data-etiqueta={marcada ? "Franja de avisos" : undefined}
+      style={fondoPropio}
+      className={`franja-avisos overflow-hidden font-semibold tracking-wide ${TAMANO_FRANJA[tamano].letra} ${pintura.clase} ${
+        marcada ? "seccion-marcada relative" : ""
+      }`}
     >
       {/* Para lectores de pantalla, los avisos una sola vez. */}
       <ul className="sr-only">
@@ -86,9 +107,7 @@ export function FranjaAvisos({
                 className={`flex items-center whitespace-nowrap ${TAMANO_FRANJA[tamano].alto}`}
               >
                 {aviso}
-                <span
-                  className={`size-1.5 rounded-full ${COLOR_FRANJA[color].punto}`}
-                />
+                <span className={`size-1.5 rounded-full ${pintura.punto}`} />
               </span>
             ))}
           </div>

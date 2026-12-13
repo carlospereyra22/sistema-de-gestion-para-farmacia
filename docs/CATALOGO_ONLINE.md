@@ -290,6 +290,26 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
   `categoria=…`, `oferta=…`, `productos=…`), la etiqueta del filtro dice "Bayer y
   Roemmers" o "Bayer, Roemmers y 2 más" y la columna marca todos los elegidos.
 
+- **Imagen para celular (SISTEMA-140, opcional).** En el teléfono la imagen
+  apaisada (3 a 1) queda de unos 130 px de alto y el texto no se lee. Cada
+  banner puede llevar una segunda imagen, cuadrada o vertical (recomendada
+  1080 × 1350, 4 a 5; la API acepta hasta 1200 × 1600 px y 300 KB) en
+  `CatalogBanner.mobileContent` (`hasMobileImage` dice si tiene, sin leer los
+  bytes). Al editar, sin el campo `mobileImage` no cambia y con `null` se
+  quita. El catálogo público recibe `conCelular` y pide
+  `GET .../banners/:id/imagen?celu=1` sólo en pantallas de hasta 767 px:
+  - si algún banner tiene imagen para celular, el carrusel pasa a 4 a 5 y los
+    que no la tienen se ven sobre su misma imagen agrandada y desenfocada;
+  - si no, el carrusel queda en 2 a 1, siempre de borde a borde, y cada
+    apaisada muestra la parte que eligió la farmacia en "Qué parte se ve"
+    (`CatalogBanner.mobileFit`: `IZQUIERDA`, por defecto porque ahí suele ir el
+    texto, `CENTRO` o `DERECHA`). `ENTERA` no recorta pero se ve chica (3 a 1,
+    o sobre su imagen desenfocada si otro banner pide más alto). El público la
+    recibe como `encuadreCelular`.
+
+  Las rutas de banners aceptan cuerpos de hasta 1 MB (antes 600 KB): dos
+  imágenes de 300 KB en base64.
+
 - Los banners se ordenan con flechas y se borran con confirmación en la fila.
   Ordenar cambia la versión de todos: quien edite después tiene que partir de la
   nueva (409 si no).
@@ -691,12 +711,76 @@ misma lista que los accesos; `null` sin ícono, como los menús de antes) o un
 que va en lugar del de la lista y cuenta como usada). Los **Accesos rápidos** también
 aceptan un ícono propio (`imagenIcono`, opcional: los de antes no lo tienen).
 
-**Empezar con un ejemplo.** Pone el diseño de `DISENO_DE_EJEMPLO`
+**Comercial (antes "Empezar con un ejemplo").** Es el diseño de `DISENO_DE_EJEMPLO`
 (`apps/web/src/lib/catalogo-diseno-ejemplo.ts`): el que armó la farmacia de
 prueba, completo (inicio, estilo, encabezado, franja y página Catálogo), con
-ids nuevos. Sirve para cualquier farmacia porque no usa imágenes subidas ni
-ofertas, categorías o productos puntuales. Si la farmacia ya tiene su menú,
-lo conserva.
+ids nuevos. Se elige desde "Empezar con un diseño" (ver abajo).
+
+**Diseños de partida y predeterminado (SISTEMA-140).** Hay tres diseños para
+tomar de base: **Básico** (`DISENO_BASICO`, el catálogo de siempre armado como
+diseño: carrusel y grilla con filtros y destacadas; igual a `disenoInicial` de
+la API), **Comercial** (`DISENO_DE_EJEMPLO`) y **Moderno**
+(`DISENO_BIENESTAR`, `apps/web/src/lib/catalogo-diseno-bienestar.ts`: títulos
+Playfair y texto Nunito, menú con el color de la farmacia, carrusel de lado a
+lado, bienvenida en degradé, accesos en
+círculo, "Comprá por necesidad", ofertas sobre fondo suave, rutinas, vidriera
+en grilla, marcas y un cierre que invita al chat). Ninguno usa imágenes ni
+productos puntuales, y si la farmacia ya tiene su menú lo conservan.
+
+- **Empezar con un diseño** (en Inicio) abre una ventana con los tres,
+  dibujados en miniatura, con su descripción y un switch **Predeterminado**
+  (siempre hay uno: apagar el de otro vuelve a Básico). Usar uno lo pone en el
+  borrador; los clientes lo ven recién al publicar.
+- **Volver al de siempre** (arriba, siempre a la vista) no pregunta: vuelve al
+  predeterminado. Si es Básico apaga el diseño propio (el catálogo de siempre;
+  el borrador queda guardado) y se deshabilita cuando ya se ve el de siempre.
+  Si es Comercial o Moderno reemplaza el borrador y **lo publica al
+  momento** (lo que se estaba armando se pierde si no se guardó en "Mis
+  diseños").
+
+**Vista previa que vence.** Cada vez que se abre el editor la API crea otro
+código de vista previa y el anterior deja de valer (también vence a las dos
+horas). Si la vista previa falla, el catálogo le avisa a la gestión
+(`catalogo-vista-previa-vencida`) y el editor pide un código nuevo y recarga la
+vista solo, como mucho una vez cada 15 segundos (SISTEMA-140).
+
+**Colores propios del catálogo (SISTEMA-140).** El catálogo arranca con la
+paleta de la farmacia (la de la gestión), pero en Estilo → **Colores** se apaga
+"Usar los colores de la farmacia" y se eligen los colores del catálogo con
+total libertad: un color principal (de los sugeridos o cualquiera) arma el
+resto con `sugerirPaleta`, y cada uno de los cinco (principal, tres del degradé
+y acento) se puede cambiar suelto. Se guardan en `estilo.colores` (cinco
+`#rrggbb`; `null` = los de la farmacia) y el catálogo los aplica con
+`paletaDelCatalogo`; no tocan la gestión. Además, el fondo de cada sección, el
+color de cada tarjeta del mosaico, el fondo de la barra del menú y el de la
+franja de avisos aceptan **Otro color**: cualquier `#rrggbb` además de los de
+la lista (el texto pasa a blanco u oscuro según el contraste). Pendiente: las
+muestras del editor (por ejemplo "Color principal") se pintan con la paleta de
+la gestión, no con la del catálogo.
+
+**Franja de avisos en Encabezado (SISTEMA-140).** Como se ve en todas las
+páginas, su estilo se edita en la pestaña Encabezado (tercera parte, después de
+encabezado y menú), no en Catálogo. En la vista previa se marca como "Franja de
+avisos".
+
+**Menú en el celular (SISTEMA-140).** La línea divisoria de la barra del menú
+se oculta en pantallas chicas: en el teléfono quedaba cortada entre los
+enlaces que se desplazan. Además, en el celular los enlaces son chips
+redondeados un poco más chicos y la barra tiene más aire arriba y abajo (el
+resaltado tocaba los bordes); en la compu no cambia.
+
+**Impares al medio (SISTEMA-140).** En accesos rápidos, mosaico y grilla de
+banners, mientras la grilla va de a dos columnas (en el celular), si la
+cantidad es impar el último va centrado en lugar de quedar solo a la izquierda
+(`ULTIMO_AL_MEDIO` en `apps/catalogo/src/lib/diseno.ts`). Las grillas de
+productos no cambian.
+
+El predeterminado se guarda por farmacia en `CatalogDesign.defaultBase`
+(`SIEMPRE` = Básico, `EJEMPLO` = Comercial, `BIENESTAR` = Moderno, que se llamó Bienestar) con
+`PUT .../catalogo-online/diseno/base-predeterminada` (ORGANIZATION_MANAGE,
+auditoría `CATALOG_DESIGN_DEFAULT_BASE_CHANGED`). Ese cambio no toca la versión
+del borrador (`updatedAt` queda igual), para que el editor abierto siga
+guardando sin dar "Alguien más cambió el diseño".
 
 **Mis diseños.** Desde el botón "Mis diseños" del editor la farmacia guarda
 hasta 5 copias con nombre del borrador (`CatalogSavedDesign`), las renombra,

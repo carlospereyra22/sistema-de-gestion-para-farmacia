@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   Save,
+  Smartphone,
   Tag,
   Trash2,
   Users,
@@ -34,6 +35,8 @@ import {
   MAX_BANNERS,
   MAX_DESTINOS,
   MEDIDA_BANNER,
+  MEDIDA_BANNER_CELULAR,
+  ENCUADRES_CELULAR,
   SEPARACIONES_AVISO,
   moverBanner,
   textoDestino,
@@ -53,6 +56,7 @@ import {
   type SeparacionAvisos,
   type ConfiguracionCatalogo,
   type DatosBanner,
+  type EncuadreCelular,
   type GrupoDeClientes,
 } from "./lib/catalogo-online-api";
 import { ElegirGrupos } from "./elegir-grupos";
@@ -693,7 +697,16 @@ function EditorBanner({
   onGuardar: (datos: DatosBanner) => Promise<void>;
 }) {
   const archivo = useRef<HTMLInputElement>(null);
+  const archivoCelular = useRef<HTMLInputElement>(null);
   const [imagen, setImagen] = useState<string>();
+  // Imagen para celular (SISTEMA-140): undefined, sin cambios; null, quitada.
+  const [celular, setCelular] = useState<string | null>();
+  const [encuadre, setEncuadre] = useState<EncuadreCelular>(
+    banner?.mobileFit ?? "IZQUIERDA",
+  );
+  const posicion =
+    ENCUADRES_CELULAR.find((e) => e.valor === encuadre)?.posicion ??
+    "object-left";
   const [title, setTitle] = useState(banner?.title ?? "");
   // A dónde lleva: uno o varios (SISTEMA-125).
   const [destino, setDestino] = useState<DestinoEnEditor>(() =>
@@ -710,23 +723,28 @@ function EditorBanner({
   const [error, setError] = useState("");
 
   const vistaPrevia = imagen ?? banner?.image;
+  const vistaCelular =
+    celular === undefined ? (banner?.mobileImage ?? null) : celular;
   const falta = faltaEnBanner({
     title,
     destino,
     tieneImagen: Boolean(vistaPrevia),
   });
 
-  const elegir = async (file: File | undefined) => {
+  const elegir = async (file: File | undefined, paraCelular = false) => {
     if (!file) return;
     setPreparando(true);
     setError("");
     try {
-      setImagen(await prepareBannerImage(file));
+      const lista = await prepareBannerImage(file, { celular: paraCelular });
+      if (paraCelular) setCelular(lista);
+      else setImagen(lista);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setPreparando(false);
       if (archivo.current) archivo.current.value = "";
+      if (archivoCelular.current) archivoCelular.current.value = "";
     }
   };
 
@@ -743,6 +761,8 @@ function EditorBanner({
         ...destinoParaGuardar(destino),
         customerGroupIds: gruposElegidos,
         ...(imagen ? { image: imagen } : {}),
+        ...(celular !== undefined ? { mobileImage: celular } : {}),
+        mobileFit: encuadre,
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -828,6 +848,104 @@ function EditorBanner({
           es más alta se recorta arriba y abajo: dejá el texto importante en el
           centro.
         </p>
+      </SeccionVentana>
+
+      <SeccionVentana
+        titulo="Imagen para celular (opcional)"
+        icono={<Smartphone size={18} />}
+        accion={
+          <div className="flex gap-2">
+            {vistaCelular ? (
+              <Boton
+                variante="suave"
+                icono={<Trash2 size={15} />}
+                disabled={preparando || guardando}
+                onClick={() => setCelular(null)}
+              >
+                Quitar
+              </Boton>
+            ) : null}
+            <Boton
+              variante="suave"
+              icono={<FileUp size={15} />}
+              disabled={preparando || guardando}
+              onClick={() => archivoCelular.current?.click()}
+            >
+              {vistaCelular ? "Cambiar imagen" : "Elegir imagen"}
+            </Boton>
+          </div>
+        }
+      >
+        <input
+          ref={archivoCelular}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-label="Imagen del banner para celular"
+          className="hidden"
+          onChange={(event) => void elegir(event.target.files?.[0], true)}
+        />
+        <div className="flex items-start gap-4">
+          <div className="w-32 shrink-0 rounded-[1.4rem] border-4 border-slate-800 bg-slate-800 p-0.5 shadow-sm">
+            {vistaCelular ? (
+              <img
+                src={vistaCelular}
+                alt="Vista previa en el celular"
+                className="aspect-[4/5] w-full rounded-[1rem] object-cover"
+              />
+            ) : vistaPrevia ? (
+              <div className="flex aspect-[4/5] w-full items-center rounded-[1rem] bg-slate-100">
+                <img
+                  src={vistaPrevia}
+                  alt="Cómo se ve la apaisada en el celular"
+                  className={`w-full object-cover ${posicion} ${
+                    encuadre === "ENTERA" ? "aspect-[3/1]" : "aspect-[2/1]"
+                  }`}
+                />
+              </div>
+            ) : (
+              <div className="aspect-[4/5] w-full rounded-[1rem] bg-slate-100" />
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-slate-500">
+            En el teléfono la imagen apaisada se ve chica y el texto cuesta
+            leerlo. Si cargás una más alta, el celular muestra esa: vertical o
+            cuadrada, {MEDIDA_BANNER_CELULAR.ancho} ×{" "}
+            {MEDIDA_BANNER_CELULAR.alto} px (4 a 5) queda muy bien.
+            <span className="mt-1.5 block">
+              Si no cargás ninguna, el celular usa la de arriba, de borde a
+              borde y más alta: elegí qué parte se ve (donde está el texto).
+            </span>
+            {vistaCelular ? null : (
+              <span
+                role="radiogroup"
+                aria-label="Qué parte se ve en el celular"
+                className="mt-3 inline-flex rounded-xl bg-slate-100 p-1"
+              >
+                {ENCUADRES_CELULAR.map((opcion) => (
+                  <button
+                    key={opcion.valor}
+                    type="button"
+                    role="radio"
+                    aria-checked={encuadre === opcion.valor}
+                    onClick={() => setEncuadre(opcion.valor)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                      encuadre === opcion.valor
+                        ? "bg-white text-teal-800 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {opcion.etiqueta}
+                  </button>
+                ))}
+              </span>
+            )}
+            {!vistaCelular && encuadre === "ENTERA" ? (
+              <span className="mt-1.5 block">
+                Entera no recorta nada, pero en el teléfono se ve chica.
+              </span>
+            ) : null}
+          </p>
+        </div>
       </SeccionVentana>
 
       <SeccionVentana titulo="Qué clientes lo ven" icono={<Users size={18} />}>

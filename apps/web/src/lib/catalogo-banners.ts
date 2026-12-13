@@ -14,6 +14,23 @@ export const MAX_BANNERS = 10;
 export const MEDIDA_BANNER = { ancho: 1600, alto: 530 } as const;
 
 /**
+ * Imagen para celular del banner (SISTEMA-140), opcional: más alta (4 a 5),
+ * para que en el teléfono se lea el texto. Sin ella, el celular usa la apaisada.
+ */
+export const MEDIDA_BANNER_CELULAR = { ancho: 1080, alto: 1350 } as const;
+
+/**
+ * Sin imagen para celular, qué parte de la apaisada se ve en el teléfono: el
+ * carrusel queda más alto (2 a 1) y recorta el resto. "Entera" no recorta.
+ */
+export const ENCUADRES_CELULAR = [
+  { valor: "IZQUIERDA", etiqueta: "Izquierda", posicion: "object-left" },
+  { valor: "CENTRO", etiqueta: "Centro", posicion: "object-center" },
+  { valor: "DERECHA", etiqueta: "Derecha", posicion: "object-right" },
+  { valor: "ENTERA", etiqueta: "Entera", posicion: "object-center" },
+] as const;
+
+/**
  * Lo que se elige en el editor (SISTEMA-125). "Ofertas" junta lo que la API
  * guarda como ALL_OFFERS (todas) u OFFER (las elegidas); productos,
  * laboratorios y categorías pueden ser uno o varios.

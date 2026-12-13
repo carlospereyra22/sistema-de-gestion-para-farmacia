@@ -1,5 +1,14 @@
+import type { CSSProperties } from "react";
+import {
+  contraste,
+  leerPaleta,
+  sugerirPaleta,
+  type Paleta,
+} from "@gestion/tema";
 import type {
   ColorDiseno,
+  ColoresDiseno,
+  ColorPropioDiseno,
   DestinoPublicoDiseno,
   EstiloDiseno,
   FondoMenuDiseno,
@@ -22,6 +31,75 @@ import {
  * (clases `teal`, `degrade` y `oferta`), nunca de hex sueltos: así siguen la
  * paleta y el modo oscuro.
  */
+
+/**
+ * Los colores del catálogo (SISTEMA-140): los de la farmacia o, si el diseño
+ * tiene colores propios, ésos encima (los de los gráficos no se usan acá:
+ * quedan los de la farmacia o los sugeridos para el principal propio).
+ */
+export function paletaDelCatalogo(
+  paletaDeLaFarmacia: unknown,
+  colores: ColoresDiseno | null | undefined,
+): Paleta | null {
+  const deLaFarmacia = leerPaleta(paletaDeLaFarmacia);
+  if (!colores) return deLaFarmacia;
+  return {
+    ...(deLaFarmacia ?? sugerirPaleta(colores.principal)),
+    ...colores,
+  };
+}
+
+/** Un color elegido a mano (SISTEMA-140): "#1d4ed8". */
+export const esColorPropio = (valor: string): valor is ColorPropioDiseno =>
+  /^#[0-9a-f]{6}$/i.test(valor);
+
+/** Sobre un color propio, ¿el texto se lee mejor en blanco que en negro? */
+export const esOscuro = (hex: string) =>
+  contraste(hex, "#ffffff") >= contraste(hex, "#0f172a");
+
+/**
+ * Cómo se pinta algo con un color de la paleta (clase) o propio (estilo en
+ * línea, el único lugar del catálogo con colores sueltos: los eligió la
+ * farmacia). `oscuro`: el texto va en blanco.
+ */
+export type Pintura = {
+  clase: string;
+  oscuro: boolean;
+  estilo?: CSSProperties;
+};
+
+const propio = (hex: string, clase = ""): Pintura => {
+  const oscuro = esOscuro(hex);
+  return {
+    clase: `${clase} ${oscuro ? "text-white" : "text-slate-900"}`.trim(),
+    oscuro,
+    estilo: { backgroundColor: hex },
+  };
+};
+
+/** El fondo de una sección. */
+export const fondoDeSeccion = (
+  fondo: FondoSeccionDiseno | ColorPropioDiseno,
+): Pintura => (esColorPropio(fondo) ? propio(fondo) : FONDO_SECCION[fondo]);
+
+/** El color de una tarjeta del mosaico. */
+export const colorDeTarjeta = (
+  color: ColorDiseno | ColorPropioDiseno,
+): Pintura =>
+  esColorPropio(color)
+    ? propio(color)
+    : {
+        clase: COLOR_TARJETA[color],
+        oscuro: !["MARCA_CLARO", "ACENTO_CLARO", "BLANCO"].includes(color),
+      };
+
+/** El color de la barra del menú. */
+export const fondoDeMenu = (
+  fondo: FondoMenuDiseno | ColorPropioDiseno,
+): Pintura =>
+  esColorPropio(fondo)
+    ? { ...propio(fondo, "border-transparent"), clase: "border-transparent" }
+    : FONDO_MENU[fondo];
 
 /** Fondo de una sección. `oscuro`: el texto va en blanco. */
 export const FONDO_SECCION: Record<
@@ -88,6 +166,39 @@ export const COLUMNAS_MOSAICO: Record<number, string> = {
   4: "grid-cols-2 md:grid-cols-4",
   5: "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5",
   6: "grid-cols-3 md:grid-cols-4 lg:grid-cols-6",
+};
+
+/**
+ * Con un número impar de elementos en dos columnas, el último va al medio
+ * (SISTEMA-140): solo, a la izquierda, dejaba un hueco. Cada clase vale
+ * mientras la grilla tiene dos columnas; el ancho descuenta medio espacio
+ * entre columnas (gap-3 en el celular, gap-4 desde md).
+ */
+export const ULTIMO_AL_MEDIO = {
+  /** Siempre de a dos. */
+  SIEMPRE:
+    "[&>*:last-child:nth-child(odd)]:col-span-2 [&>*:last-child:nth-child(odd)]:justify-self-center [&>*:last-child:nth-child(odd)]:w-[calc(50%-0.375rem)] md:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.5rem)]",
+  /** De a dos hasta sm (640 px). */
+  SM: "max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 max-sm:[&>*:last-child:nth-child(odd)]:justify-self-center max-sm:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.375rem)]",
+  /** De a dos hasta md (768 px). */
+  MD: "max-md:[&>*:last-child:nth-child(odd)]:col-span-2 max-md:[&>*:last-child:nth-child(odd)]:justify-self-center max-md:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.375rem)]",
+  /** De a dos hasta lg (1024 px). */
+  LG: "max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 max-lg:[&>*:last-child:nth-child(odd)]:justify-self-center max-md:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.375rem)] md:max-lg:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.5rem)]",
+} as const;
+
+/** El último al medio según las columnas del mosaico (ver arriba). */
+export const MEDIO_MOSAICO: Record<number, string> = {
+  2: ULTIMO_AL_MEDIO.SIEMPRE,
+  3: ULTIMO_AL_MEDIO.SM,
+  4: ULTIMO_AL_MEDIO.MD,
+  5: ULTIMO_AL_MEDIO.SM,
+};
+
+/** El último al medio según las columnas de la grilla de banners. */
+export const MEDIO_BANNERS: Record<number, string> = {
+  4: ULTIMO_AL_MEDIO.LG,
+  5: ULTIMO_AL_MEDIO.MD,
+  6: ULTIMO_AL_MEDIO.MD,
 };
 
 /** Columnas de una grilla de banners (en el celular, uno abajo del otro). */

@@ -26,6 +26,7 @@ export const DISENO_DE_EJEMPLO: Omit<DisenoCatalogo, "secciones"> & {
     titulos: "GUIONES",
     esquinas: "SUAVES",
     margenes: "NORMALES",
+    colores: null,
     tarjetas: "SOMBRA",
     tipografia: "INTER",
     anchoContenido: "ANCHO",

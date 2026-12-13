@@ -32,7 +32,8 @@ const UUID_RUTA =
   "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 /**
  * Alta y edición de banners, y el borrador y las imágenes del diseño propio
- * del catálogo (SISTEMA-139): las únicas rutas con cuerpo de 600 KB.
+ * del catálogo (SISTEMA-139): las únicas rutas con cuerpo de 1 MB (dos
+ * imágenes de 300 KB desde SISTEMA-140, la apaisada y la del celular).
  */
 const RUTA_BANNERS = new RegExp(
   `^/api/v1/organizations/${UUID_RUTA}/catalogo-online/(banners(/${UUID_RUTA})?|diseno(/imagenes)?)$`,
@@ -62,11 +63,11 @@ async function bootstrap(): Promise<void> {
     }),
   );
   // Banners del catálogo (SISTEMA-124): la imagen llega en el JSON (hasta
-  // 300 KB en base64). Sólo esas rutas aceptan 600 KB; el resto sigue con los
+  // 300 KB en base64, dos con la del celular). Sólo esas rutas aceptan 1 MB; el resto sigue con los
   // 100 KB de siempre. Va antes del lector de Nest, que saltea un cuerpo ya leído.
   // Los stickers del chat (SISTEMA-135), de hasta 150 KB, usan el mismo tope.
   const cuerpoGrande = conAvisoDePeso(
-    json({ limit: "600kb" }),
+    json({ limit: "1mb" }),
     "La imagen es muy pesada. Probá con una más chica.",
   );
   // Archivos del chat del catálogo y del asistente de la gestión

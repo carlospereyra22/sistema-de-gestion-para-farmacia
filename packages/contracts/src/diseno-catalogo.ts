@@ -73,6 +73,27 @@ export type DestinoPublicoDiseno =
   | { tipo: "ENLACE"; url: string; etiqueta: string }
   | null;
 
+/**
+ * Un color elegido a mano (SISTEMA-140, "libertad completa" en el catálogo):
+ * hex de 6 dígitos en minúsculas, como "#1d4ed8". Va donde también se puede
+ * elegir uno de la paleta (fondo de sección, tarjeta, menú, franja).
+ */
+export type ColorPropioDiseno = `#${string}`;
+
+/**
+ * Los colores propios del catálogo (SISTEMA-140): reemplazan, sólo en el
+ * catálogo, los de la paleta de la farmacia. Sin ellos (null), el catálogo
+ * usa la paleta de la farmacia, como siempre.
+ */
+export type ColoresDiseno = {
+  principal: ColorPropioDiseno;
+  degrade1: ColorPropioDiseno;
+  degrade2: ColorPropioDiseno;
+  degrade3: ColorPropioDiseno;
+  /** Ofertas: etiquetas, precios, destacados. */
+  acento: ColorPropioDiseno;
+};
+
 /** Color de fondo de una sección, de la paleta de la farmacia. */
 export type FondoSeccionDiseno =
   "NINGUNO" | "BLANCO" | "SUAVE" | "MARCA" | "DEGRADE" | "ACENTO" | "OSCURO";
@@ -145,6 +166,11 @@ export type EstiloDiseno = {
   anchoContenido: "ANGOSTO" | "MEDIO" | "ANCHO" | "COMPLETO";
   /** Margen a los costados del contenido (en la compu). */
   margenes: "CHICOS" | "NORMALES" | "GRANDES";
+  /**
+   * Colores propios del catálogo (SISTEMA-140); null, los de la farmacia.
+   * Los diseños de antes no lo tienen: la API lo completa con null.
+   */
+  colores: ColoresDiseno | null;
 };
 
 export type ElementoMenuDiseno = {
@@ -172,8 +198,8 @@ export type EncabezadoDiseno = {
   mostrarNombre: boolean;
   /** Enlaces propios de la farmacia en una barra debajo del encabezado. */
   menu: ElementoMenuDiseno[];
-  /** Color de esa barra, de la paleta de la farmacia. */
-  fondoMenu: FondoMenuDiseno;
+  /** Color de esa barra, de la paleta de la farmacia o uno propio. */
+  fondoMenu: FondoMenuDiseno | ColorPropioDiseno;
   /** Dónde van los enlaces en esa barra. */
   alineacionMenu: "IZQUIERDA" | "CENTRO" | "DERECHA";
   /**
@@ -198,7 +224,7 @@ type BaseSeccion = {
   grupos: string[];
   titulo: string;
   subtitulo: string;
-  fondo: FondoSeccionDiseno;
+  fondo: FondoSeccionDiseno | ColorPropioDiseno;
   espacio: "COMPACTO" | "NORMAL" | "AMPLIO";
   /** De lado a lado de la pantalla o del ancho del contenido. */
   ancho: "CONTENIDO" | "COMPLETO";
@@ -220,7 +246,7 @@ export type TarjetaMosaicoDiseno = {
   titulo: string;
   /** Id de una imagen del diseño; null, sólo el color. */
   imagen: string | null;
-  color: ColorDiseno;
+  color: ColorDiseno | ColorPropioDiseno;
   destino: DestinoDiseno;
 };
 
@@ -340,7 +366,7 @@ export type PaginaCatalogoDiseno = {
  */
 export type AvisosDiseno = {
   visible: boolean;
-  color: FondoMenuDiseno;
+  color: FondoMenuDiseno | ColorPropioDiseno;
   /** Qué tan rápido pasa la cinta. */
   velocidad: "LENTA" | "NORMAL" | "RAPIDA";
   /** Tamaño de la letra (y alto de la franja). */
@@ -355,6 +381,14 @@ export type DisenoCatalogo = {
   paginaCatalogo: PaginaCatalogoDiseno;
   avisos: AvisosDiseno;
 };
+
+/**
+ * Los diseños de partida del catálogo (SISTEMA-140). SIEMPRE: el catálogo de
+ * siempre (sin diseño propio). EJEMPLO: el de "Empezar con un ejemplo".
+ * BIENESTAR: un inicio editorial de letras finas y colores suaves. La farmacia
+ * marca uno como predeterminado y "Volver al de siempre" vuelve a ése.
+ */
+export type BaseDisenoCatalogo = "SIEMPRE" | "EJEMPLO" | "BIENESTAR";
 
 /** Un diseño guardado en "Mis diseños" (sin el documento). */
 export type DisenoGuardado = {

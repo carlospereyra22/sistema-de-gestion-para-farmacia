@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   accionDeDestino,
+  colorDeTarjeta,
   COLUMNAS_PRODUCTOS,
+  fondoDeMenu,
+  fondoDeSeccion,
+  paletaDelCatalogo,
   filtrosDeOrigen,
   parrafos,
   rutaConFiltros,
@@ -117,6 +121,7 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
       alineacionTitulos: "CENTRO",
       anchoContenido: "MEDIO",
       margenes: "NORMALES",
+      colores: null,
     });
     expect(variables["--font-sans"]).toContain("Poppins");
     expect(variables["--fuente-titulos"]).toContain("Playfair");
@@ -129,5 +134,63 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
     expect(COLUMNAS_PRODUCTOS.NORMALES).toContain("@min-[82rem]:grid-cols-6");
     expect(COLUMNAS_PRODUCTOS.CHICAS).toContain("grid-cols-7");
     expect(COLUMNAS_PRODUCTOS.GRANDES).not.toContain("grid-cols-6");
+  });
+
+  it("con colores propios, el catálogo los pone encima de los de la farmacia (SISTEMA-140)", () => {
+    const deLaFarmacia = {
+      principal: "#0f766e",
+      degrade1: "#115e59",
+      degrade2: "#0d9488",
+      degrade3: "#5eead4",
+      acento: "#e11d48",
+      grafico1: "#111111",
+      grafico2: "#222222",
+      grafico3: "#333333",
+      grafico4: "#444444",
+      grafico5: "#555555",
+    };
+    const propios = {
+      principal: "#1d4ed8",
+      degrade1: "#1e3a8a",
+      degrade2: "#2563eb",
+      degrade3: "#93c5fd",
+      acento: "#c2410c",
+    } as const;
+    // Sin colores propios, los de la farmacia (o ninguno: los de siempre).
+    expect(paletaDelCatalogo(deLaFarmacia, null)).toEqual(deLaFarmacia);
+    expect(paletaDelCatalogo(null, null)).toBeNull();
+    // Con colores propios: ésos encima, los gráficos de la farmacia.
+    expect(paletaDelCatalogo(deLaFarmacia, propios)).toEqual({
+      ...deLaFarmacia,
+      ...propios,
+    });
+    // Sin paleta de la farmacia: el resto se sugiere del principal propio.
+    const sola = paletaDelCatalogo(null, propios);
+    expect(sola).toMatchObject(propios);
+    expect(sola?.grafico1).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("un color propio pinta el fondo y elige el texto que mejor se lee", () => {
+    expect(fondoDeSeccion("#111827")).toEqual({
+      clase: "text-white",
+      oscuro: true,
+      estilo: { backgroundColor: "#111827" },
+    });
+    expect(fondoDeSeccion("#fef3c7")).toMatchObject({
+      clase: "text-slate-900",
+      oscuro: false,
+    });
+    // Los de la paleta siguen con sus clases.
+    expect(fondoDeSeccion("MARCA")).toEqual({
+      clase: "bg-teal-700 text-white",
+      oscuro: true,
+    });
+    expect(colorDeTarjeta("MARCA_CLARO").oscuro).toBe(false);
+    expect(colorDeTarjeta("#7e22ce")).toMatchObject({ oscuro: true });
+    expect(fondoDeMenu("#ffffff")).toMatchObject({
+      clase: "border-transparent",
+      oscuro: false,
+      estilo: { backgroundColor: "#ffffff" },
+    });
   });
 });

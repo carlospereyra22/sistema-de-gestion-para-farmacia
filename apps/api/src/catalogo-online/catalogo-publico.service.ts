@@ -572,6 +572,8 @@ export class CatalogoPublicoService {
         linkValue: true,
         linkValues: true,
         customerGroupIds: true,
+        hasMobileImage: true,
+        mobileFit: true,
         updatedAt: true,
       },
     });
@@ -651,6 +653,8 @@ export class CatalogoPublicoService {
         id: banner.id,
         title: banner.title,
         version: versionBanner(banner.updatedAt),
+        conCelular: banner.hasMobileImage,
+        encuadreCelular: banner.mobileFit,
         destino:
           tipo && etiqueta
             ? {
@@ -667,15 +671,21 @@ export class CatalogoPublicoService {
   }
 
   /** Imagen de un banner: la misma regla de acceso que las fotos. */
-  async imagenBanner(slug: string, cookie: unknown, bannerId: string) {
+  async imagenBanner(
+    slug: string,
+    cookie: unknown,
+    bannerId: string,
+    /** La imagen para celular (SISTEMA-140); si no tiene, la apaisada. */
+    celular = false,
+  ) {
     const catalogo = await this.catalogo(slug);
     this.exigirAcceso(catalogo, await this.sesion(catalogo, cookie));
     const banner = await this.prisma.catalogBanner.findFirst({
       where: { id: bannerId, organizationId: catalogo.organizationId },
-      select: { content: true },
+      select: { content: true, mobileContent: celular },
     });
     if (!banner) throw new NotFoundException("No encontramos ese banner.");
-    return Buffer.from(banner.content);
+    return Buffer.from(banner.mobileContent ?? banner.content);
   }
 
   /** Ofertas vigentes para filtrar el catálogo (columna de la izquierda). */
