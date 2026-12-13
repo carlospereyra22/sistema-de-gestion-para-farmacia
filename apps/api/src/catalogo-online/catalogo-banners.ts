@@ -19,6 +19,27 @@ export const TIPOS_DESTINO = [
 ] as const;
 export type TipoDestino = (typeof TIPOS_DESTINO)[number];
 
+/**
+ * Sin imagen para celular, qué parte de la apaisada se ve en el teléfono
+ * (SISTEMA-140): el carrusel queda más alto y recorta el resto. ENTERA no
+ * recorta (se ve chica).
+ */
+export const ENCUADRES_CELULAR = [
+  "IZQUIERDA",
+  "CENTRO",
+  "DERECHA",
+  "ENTERA",
+] as const;
+export type EncuadreCelular = (typeof ENCUADRES_CELULAR)[number];
+
+export function encuadreCelular(valor: string): EncuadreCelular {
+  if (!(ENCUADRES_CELULAR as readonly string[]).includes(valor))
+    throw new BadRequestException(
+      "Elegí qué parte del banner se ve en el celular.",
+    );
+  return valor as EncuadreCelular;
+}
+
 /** Más banners hacen que el carrusel tarde en dar la vuelta. */
 export const MAX_BANNERS = 10;
 
@@ -34,6 +55,22 @@ const LIMITES_BANNER = {
 /** Imagen del banner: JPEG en data URL, hasta 300 KB y 2000 × 1200 px. */
 export function decodificarBanner(valor: string): Buffer {
   return decodificarJpeg(valor, LIMITES_BANNER);
+}
+
+const LIMITES_BANNER_CELULAR = {
+  que: "La imagen para celular",
+  maxKb: 300,
+  maxLargo: 410_000,
+  maxAncho: 1200,
+  maxAlto: 1600,
+};
+
+/**
+ * Imagen para celular del banner (SISTEMA-140): opcional, más alta que la
+ * apaisada (cuadrada o vertical), hasta 300 KB y 1200 × 1600 px.
+ */
+export function decodificarBannerCelular(valor: string): Buffer {
+  return decodificarJpeg(valor, LIMITES_BANNER_CELULAR);
 }
 
 /**

@@ -157,3 +157,9 @@ Juegos del catálogo (02/12/2026, SISTEMA-132): la migración `20261202190000_ju
 `20261211210000_diseno_catalogo` (11/12/2026, SISTEMA-139): diseño propio del catálogo online ("Opciones avanzadas"). `CatalogDesign` (uno por organización): `draft` (JSON, el borrador que se edita), `published` (JSON, lo que ven los clientes), `active` (si el catálogo lo usa o muestra el de siempre), `publishedAt` y el hash del código de la vista previa (`previewTokenHash`, `previewExpiresAt`, dos horas). `CatalogDesignImage`: imágenes del diseño (JPEG, PNG o WebP de hasta 400 KB, con CHECK del tipo), inmutables; al publicar se borran las que ningún diseño usa y tienen más de 24 h. Aditiva.
 
 `20261212010000_disenos_guardados` (12/12/2026, SISTEMA-139): "Mis diseños". `CatalogSavedDesign`: copias con nombre (`name`, hasta 60, CHECK de no vacío) del borrador del diseño (`document`, JSON `DisenoCatalogo`), con `createdById`. Hasta 5 por organización y sin nombres repetidos (sin distinguir mayúsculas): lo controla la API con la organización bloqueada. Sus imágenes cuentan como usadas y no se borran por falta de uso. Aditiva.
+
+`20261213120000_diseno_predeterminado` (13/12/2026, SISTEMA-140): `CatalogDesign.defaultBase` (`VARCHAR(20)`, por defecto `SIEMPRE`, CHECK `SIEMPRE`/`EJEMPLO`/`BIENESTAR`): el diseño de partida al que lleva "Volver al de siempre" en el editor del catálogo. Aditiva.
+
+`20261213130000_banner_celular` (13/12/2026, SISTEMA-140): `CatalogBanner.mobileContent` (`BYTEA`, opcional: la imagen del banner para celular, cuadrada o vertical) y `CatalogBanner.hasMobileImage` (`BOOLEAN`, por defecto `false`: si la tiene, para no leer los bytes al listar). Aditiva.
+
+`20261213140000_banner_encuadre_celular` (13/12/2026, SISTEMA-140): `CatalogBanner.mobileFit` (`VARCHAR(10)`, por defecto `IZQUIERDA`, CHECK `IZQUIERDA`/`CENTRO`/`DERECHA`/`ENTERA`): sin imagen para celular, qué parte de la apaisada se ve en el teléfono. Aditiva.

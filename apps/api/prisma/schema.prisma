@@ -2180,6 +2180,9 @@ model CatalogDesign {
   published Json?
   /// Prendido, el catálogo usa `published`; apagado, el de siempre.
   active Boolean @default(false)
+  /// Diseño al que vuelve "Volver al de siempre" (SISTEMA-140): SIEMPRE (el
+  /// catálogo de siempre), EJEMPLO o BIENESTAR (diseños armados que se publican).
+  defaultBase String @default("SIEMPRE") @db.VarChar(20)
   publishedAt DateTime? @db.Timestamptz(6)
   /// Vista previa del borrador desde la gestión: hash sha256 de un código
   /// al azar y hasta cuándo vale. El catálogo lo manda para leer el borrador.
@@ -2231,6 +2234,12 @@ model CatalogBanner {
   /// Orden en el carrusel, desde 0.
   position Int
   content Bytes
+  /// Imagen para celular (SISTEMA-140), más alta que la apaisada; null = el celular usa `content`.
+  mobileContent Bytes?
+  /// Si tiene `mobileContent`: el carrusel lo sabe sin leer los bytes.
+  hasMobileImage Boolean @default(false)
+  /// Sin imagen para celular, qué parte de la apaisada se ve en el teléfono (SISTEMA-140): IZQUIERDA, CENTRO, DERECHA o ENTERA.
+  mobileFit String @default("IZQUIERDA") @db.VarChar(10)
   title String @db.VarChar(80)
   /// OFFER, LABORATORY, CATEGORY, SEARCH, PRODUCT o ALL_OFFERS; null = no lleva a ningún lado.
   linkType String? @db.VarChar(20)

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type {
   ColorDiseno,
+  ColorPropioDiseno,
   DestinoDiseno,
   IconoDiseno,
 } from "@gestion/contracts";
@@ -25,6 +26,7 @@ import { alternarElegido } from "./lib/catalogo-banners";
 import {
   COLORES,
   destinoNuevo,
+  esColorPropio,
   faltaEnDestino,
   NOMBRE_ICONO,
   PAGINAS,
@@ -551,18 +553,59 @@ export function ElegirIcono<T extends IconoDiseno | null>({
 }
 
 /** Colores de la paleta de la farmacia, como pastillas. */
+/**
+ * "Otro color" (SISTEMA-140, libertad completa en el catálogo): cualquier
+ * color, con el selector del navegador. Sin color elegido se ve un arcoíris;
+ * con uno, ese color.
+ */
+export function OtroColor({
+  valor,
+  onCambiar,
+  etiqueta = "Otro color",
+  className = "size-8 rounded-full",
+}: {
+  /** El color propio elegido; null si hoy va uno de la paleta. */
+  valor: ColorPropioDiseno | null;
+  onCambiar: (color: ColorPropioDiseno) => void;
+  etiqueta?: string;
+  className?: string;
+}) {
+  return (
+    <label
+      title={valor ? `${etiqueta}: ${valor}` : etiqueta}
+      className={`relative inline-block shrink-0 cursor-pointer overflow-hidden ${className} ${
+        valor
+          ? "outline-2 outline-offset-2 outline-teal-600"
+          : "bg-gradient-to-br from-rose-500 via-amber-300 to-sky-500 ring-1 ring-slate-200"
+      }`}
+      // El color que eligió la farmacia: el único lugar con un color suelto.
+      style={valor ? { backgroundColor: valor } : undefined}
+    >
+      <input
+        type="color"
+        aria-label={etiqueta}
+        value={valor ?? "#0f766e"}
+        onChange={(event) =>
+          onCambiar(event.target.value.toLowerCase() as ColorPropioDiseno)
+        }
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
+      />
+    </label>
+  );
+}
+
 export function ElegirColor({
   valor,
   onCambiar,
 }: {
-  valor: ColorDiseno;
-  onCambiar: (color: ColorDiseno) => void;
+  valor: ColorDiseno | ColorPropioDiseno;
+  onCambiar: (color: ColorDiseno | ColorPropioDiseno) => void;
 }) {
   return (
     <div className="text-sm font-medium text-slate-700">
       <Rotulo
         etiqueta="Color"
-        explica="Color de fondo de la tarjeta cuando no tiene imagen (o mientras carga). Son los colores de tu farmacia: si los cambiás en Configuración → Colores, cambian acá también."
+        explica="Color de fondo de la tarjeta cuando no tiene imagen (o mientras carga). Los primeros son los colores del catálogo; el último, cualquier color que quieras."
       />
       <div
         role="radiogroup"
@@ -585,6 +628,10 @@ export function ElegirColor({
             }`}
           />
         ))}
+        <OtroColor
+          valor={esColorPropio(valor) ? valor : null}
+          onCambiar={onCambiar}
+        />
       </div>
     </div>
   );

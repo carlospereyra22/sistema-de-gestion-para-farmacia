@@ -388,6 +388,8 @@ export class CatalogoPublicoController {
       slugDe(slug),
       this.cookie(request),
       bannerId,
+      // ?celu=1: la imagen para celular (SISTEMA-140).
+      request.query.celu === "1",
     );
     response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
     response.setHeader(

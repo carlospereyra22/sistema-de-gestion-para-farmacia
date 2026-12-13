@@ -280,6 +280,101 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
     ).toThrow("si la fila se pasa sola");
   });
 
+  it("una imagen de fondo en cualquier sección: cuenta como imagen usada", () => {
+    const diseno = normalizarDiseno({
+      secciones: [
+        { id: id(90), tipo: "TEXTO", titulo: "Hola", fondoImagen: id(91) },
+        { id: id(92), tipo: "TEXTO", titulo: "Sin fondo" },
+      ],
+    });
+    expect(diseno.secciones[0]!.fondoImagen).toBe(id(91));
+    // Las secciones de antes, sin imagen.
+    expect(diseno.secciones[1]!.fondoImagen).toBeNull();
+    expect(imagenesDelDiseno(diseno)).toEqual([id(91)]);
+    expect(() =>
+      normalizarDiseno({
+        secciones: [{ id: id(93), tipo: "TEXTO", fondoImagen: "foto.jpg" }],
+      }),
+    ).toThrow("Volvé a subir la imagen de fondo de la sección 1");
+  });
+
+  it("los colores propios: del catálogo y en fondos, tarjetas, menú y franja (SISTEMA-140)", () => {
+    const base = disenoInicial(nuevoId);
+    // Los diseños de antes no tienen colores propios: los de la farmacia.
+    const estiloViejo: Partial<typeof base.estilo> = { ...base.estilo };
+    delete estiloViejo.colores;
+    expect(
+      normalizarDiseno({ ...base, estilo: estiloViejo }).estilo.colores,
+    ).toBeNull();
+
+    const colores = {
+      principal: "#1D4ED8",
+      degrade1: "#1e3a8a",
+      degrade2: "#2563eb",
+      degrade3: "#93c5fd",
+      acento: "#c2410c",
+    };
+    const conColores = normalizarDiseno({
+      ...base,
+      estilo: { ...base.estilo, colores },
+      encabezado: { ...base.encabezado, fondoMenu: "#FEF3C7" },
+      avisos: { ...base.avisos, color: "#111827" },
+      secciones: [
+        { ...base.secciones[0], fondo: "#ABCDEF" },
+        {
+          id: nuevoId(),
+          tipo: "MOSAICO",
+          visible: true,
+          grupos: [],
+          titulo: "",
+          subtitulo: "",
+          fondo: "SUAVE",
+          espacio: "NORMAL",
+          ancho: "CONTENIDO",
+          columnas: 2,
+          forma: "CUADRADO",
+          textoEn: "ABAJO",
+          items: [
+            {
+              titulo: "Piel",
+              imagen: null,
+              color: "#7E22CE",
+              destino: { tipo: "SEARCH", texto: "piel" },
+            },
+          ],
+        },
+      ],
+    });
+    // Se guardan en minúsculas.
+    expect(conColores.estilo.colores).toEqual({
+      ...colores,
+      principal: "#1d4ed8",
+    });
+    expect(conColores.encabezado.fondoMenu).toBe("#fef3c7");
+    expect(conColores.avisos.color).toBe("#111827");
+    expect(conColores.secciones[0]!.fondo).toBe("#abcdef");
+    const mosaico = conColores.secciones[1]!;
+    expect(mosaico.tipo === "MOSAICO" && mosaico.items[0]!.color).toBe(
+      "#7e22ce",
+    );
+
+    // Un color mal escrito o uno de los cinco que falta: no se guarda.
+    expect(() =>
+      normalizarDiseno({
+        ...base,
+        secciones: [{ ...base.secciones[0], fondo: "#12345" }],
+      }),
+    ).toThrow(BadRequestException);
+    const incompletos: Partial<typeof colores> = { ...colores };
+    delete incompletos.acento;
+    expect(() =>
+      normalizarDiseno({
+        ...base,
+        estilo: { ...base.estilo, colores: incompletos },
+      }),
+    ).toThrow("Revisá los colores del catálogo.");
+  });
+
   it("lo guardado que ya no valida se lee como un diseño nuevo", () => {
     expect(
       leerDiseno({ secciones: "roto" }, nuevoId).secciones.map((s) => s.tipo),

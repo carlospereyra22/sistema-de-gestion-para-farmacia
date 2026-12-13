@@ -5,6 +5,7 @@ import { Search, X } from "lucide-react";
 import type {
   DestinoPublicoDiseno,
   DisenoPublicoCatalogo,
+  ColorPropioDiseno,
   FondoMenuDiseno,
   IconoDiseno,
 } from "@gestion/contracts";
@@ -12,7 +13,7 @@ import type {
 import {
   accionDeDestino,
   bajarAlCatalogo,
-  FONDO_MENU,
+  fondoDeMenu,
   rutaConFiltros,
 } from "./lib/diseno";
 import { SIN_FILTROS } from "./lib/filtros";
@@ -112,18 +113,20 @@ export function BarraMenu({
 }) {
   const { menu, fondoMenu, alineacionMenu } = diseno.encabezado;
   if (!menu.length && !enlaces) return null;
-  const marca = FONDO_MENU[fondoMenu].oscuro;
+  const pintura = fondoDeMenu(fondoMenu);
+  const marca = pintura.oscuro;
   return (
     <nav
       aria-label="Menú de la farmacia"
       data-menu={marca ? "marca" : "blanco"}
       data-etiqueta={marcada ? "Menú" : undefined}
-      className={`relative border-b ${FONDO_MENU[fondoMenu].clase} ${
+      style={pintura.estilo}
+      className={`relative border-b ${pintura.clase} ${
         marcada ? "seccion-marcada" : ""
       } ${soloCelular ? "md:hidden" : ""}`}
     >
       <div
-        className={`sin-barra mx-auto flex ${ancho} overflow-x-auto px-4 py-1.5`}
+        className={`sin-barra mx-auto flex ${ancho} overflow-x-auto px-3 py-2 md:px-4 md:py-1.5`}
       >
         {/* Con margen automático y no "justify": si no entran, se deslizan
             sin cortarse del lado izquierdo. */}
@@ -137,10 +140,13 @@ export function BarraMenu({
           }`}
         >
           {enlaces}
+          {/* Los enlaces de siempre van sólo en la compu (en el celular están
+              en la barra de abajo): la rayita también, para que en el celular
+              el menú no quede corrido con una raya suelta (SISTEMA-140). */}
           {enlaces && menu.length ? (
             <span
               aria-hidden
-              className={`mx-1 h-5 w-px shrink-0 ${marca ? "bg-white/30" : "bg-slate-200"}`}
+              className={`mx-1 hidden h-5 w-px shrink-0 md:block ${marca ? "bg-white/30" : "bg-slate-200"}`}
             />
           ) : null}
           <EnlacesDelMenu slug={slug} diseno={diseno} fondo={fondoMenu} />
@@ -163,13 +169,13 @@ export function EnlacesDelMenu({
   slug: string;
   diseno: DisenoPublicoCatalogo;
   /** El color sobre el que van (el encabezado es blanco). */
-  fondo: FondoMenuDiseno;
+  fondo: FondoMenuDiseno | ColorPropioDiseno;
 }) {
   const navigate = useNavigate();
   const [ventana, setVentana] = useState<{ titulo: string; texto: string }>();
   const { menu } = diseno.encabezado;
   const { conCatalogo } = diseno;
-  const marca = FONDO_MENU[fondo].oscuro;
+  const marca = fondoDeMenu(fondo).oscuro;
 
   const abrir = (destino: DestinoPublicoDiseno) => {
     const accion = accionDeDestino(slug, destino, conCatalogo);
@@ -196,8 +202,10 @@ export function EnlacesDelMenu({
     }
   };
 
+  // En el celular, chips redondeados y un poco más chicos: con el alto de la
+  // compu el resaltado tocaba los bordes de la barra (SISTEMA-140).
   const clase = (destacado: boolean) =>
-    `inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${
+    `inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors md:h-9 md:rounded-lg md:px-3 md:text-sm ${
       destacado
         ? fondo === "ACENTO"
           ? // Sobre el color de ofertas, el resaltado va en blanco.

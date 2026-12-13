@@ -9,6 +9,8 @@ import {
   PAGINAS_DISENO,
   TIPOGRAFIAS_DISENO,
   TIPOS_SECCION_DISENO,
+  type ColoresDiseno,
+  type ColorPropioDiseno,
   type DestinoDiseno,
   type DestinoPublicoDiseno,
   type DisenoCatalogo,
@@ -48,6 +50,7 @@ export const ESTILO_INICIAL: EstiloDiseno = {
   alineacionTitulos: "IZQUIERDA",
   anchoContenido: "ANCHO",
   margenes: "NORMALES",
+  colores: null,
 };
 
 export const ENCABEZADO_INICIAL: EncabezadoDiseno = {
@@ -97,6 +100,7 @@ export function disenoInicial(nuevoId: () => string): DisenoCatalogo {
     titulo: "",
     subtitulo: "",
     fondo: "NINGUNO" as const,
+    fondoImagen: null,
     espacio: "NORMAL" as const,
     ancho: "CONTENIDO" as const,
   };
@@ -170,6 +174,40 @@ function uno<T extends string>(
   if (typeof valor !== "string" || !lista.includes(valor as T))
     throw new BadRequestException(`Elegí ${que} de la lista.`);
   return valor as T;
+}
+
+/** Un color propio (SISTEMA-140): hex de 6 dígitos, en minúsculas. */
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Uno de la lista o un color propio ("#1d4ed8"). */
+function unoOColor<T extends string>(
+  valor: unknown,
+  lista: readonly T[],
+  porDefecto: T,
+  que: string,
+): T | ColorPropioDiseno {
+  if (typeof valor === "string" && HEX.test(valor))
+    return valor.toLowerCase() as ColorPropioDiseno;
+  return uno(valor, lista, porDefecto, que);
+}
+
+/** Los colores propios del catálogo: los cinco válidos, o null. */
+function colores(valor: unknown): ColoresDiseno | null {
+  if (valor === undefined || valor === null) return null;
+  const c = objeto(valor, "los colores del catálogo");
+  const color = (clave: keyof ColoresDiseno) => {
+    const v = c[clave];
+    if (typeof v !== "string" || !HEX.test(v))
+      throw new BadRequestException("Revisá los colores del catálogo.");
+    return v.toLowerCase() as ColorPropioDiseno;
+  };
+  return {
+    principal: color("principal"),
+    degrade1: color("degrade1"),
+    degrade2: color("degrade2"),
+    degrade3: color("degrade3"),
+    acento: color("acento"),
+  };
 }
 
 const siNo = (valor: unknown, porDefecto: boolean) =>
@@ -370,6 +408,7 @@ function estilo(valor: unknown): EstiloDiseno {
       i.margenes,
       "los márgenes a los costados",
     ),
+    colores: colores(e.colores),
   };
 }
 
@@ -383,7 +422,12 @@ function encabezado(valor: unknown): EncabezadoDiseno {
       "el encabezado",
     ),
     mostrarNombre: siNo(e.mostrarNombre, true),
-    fondoMenu: uno(e.fondoMenu, COLORES_BARRA, "BLANCO", "el color del menú"),
+    fondoMenu: unoOColor(
+      e.fondoMenu,
+      COLORES_BARRA,
+      "BLANCO",
+      "el color del menú",
+    ),
     // Los diseños guardados antes no la tienen: a la izquierda, como eran.
     alineacionMenu: uno(
       e.alineacionMenu,
@@ -443,7 +487,8 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
     grupos: ids(s.grupos, 50, "grupos de clientes"),
     titulo: texto(s.titulo, L.titulo, `el título de ${nombre}`),
     subtitulo: texto(s.subtitulo, L.subtitulo, `el subtítulo de ${nombre}`),
-    fondo: uno(s.fondo, FONDOS_SECCION_DISENO, "NINGUNO", "el fondo"),
+    fondo: unoOColor(s.fondo, FONDOS_SECCION_DISENO, "NINGUNO", "el fondo"),
+    fondoImagen: imagen(s.fondoImagen, false, `fondo de ${nombre}`),
     espacio: uno(
       s.espacio,
       ["COMPACTO", "NORMAL", "AMPLIO"],
@@ -526,7 +571,7 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
           return {
             titulo,
             imagen: foto,
-            color: uno(item.color, COLORES_DISENO, "MARCA", "el color"),
+            color: unoOColor(item.color, COLORES_DISENO, "MARCA", "el color"),
             destino: destinoDiseno(item.destino, que),
           };
         }),
@@ -736,7 +781,7 @@ function avisos(valor: unknown): AvisosDiseno {
   const a = esObjeto(valor) ? valor : {};
   return {
     visible: siNo(a.visible, AVISOS_INICIAL.visible),
-    color: uno(
+    color: unoOColor(
       a.color,
       COLORES_BARRA,
       AVISOS_INICIAL.color,
@@ -776,6 +821,7 @@ export function imagenesDelDiseno(diseno: DisenoCatalogo): string[] {
   for (const m of diseno.encabezado.menu)
     if (m.imagenIcono) usadas.add(m.imagenIcono);
   for (const s of diseno.secciones) {
+    if (s.fondoImagen) usadas.add(s.fondoImagen);
     if (s.tipo === "ACCESOS")
       for (const item of s.items)
         if (item.imagenIcono) usadas.add(item.imagenIcono);

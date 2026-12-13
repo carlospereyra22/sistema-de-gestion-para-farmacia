@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import {
   LIMITES_DISENO,
+  type BaseDisenoCatalogo,
   type DisenoCatalogo,
   type DisenoGuardado,
 } from "@gestion/contracts";
@@ -70,6 +71,7 @@ export class CatalogoDisenoService {
         // Sin fila todavía: el primer guardado la crea.
         version: null,
         cambiosSinPublicar: false,
+        basePredeterminada: "SIEMPRE" as BaseDisenoCatalogo,
       };
     const borrador = leerDiseno(fila.draft, randomUUID);
     return {
@@ -80,7 +82,66 @@ export class CatalogoDisenoService {
       version: fila.updatedAt.toISOString(),
       cambiosSinPublicar:
         JSON.stringify(fila.draft) !== JSON.stringify(fila.published),
+      basePredeterminada: fila.defaultBase as BaseDisenoCatalogo,
     };
+  }
+
+  /**
+   * Elige el diseño al que lleva "Volver al de siempre" (SISTEMA-140). No
+   * cambia el borrador ni lo publicado ni la versión del borrador: es una
+   * preferencia aparte. Sin diseño todavía, crea la fila con el inicial.
+   */
+  async elegirBasePredeterminada(
+    actorId: string,
+    organizationId: string,
+    base: BaseDisenoCatalogo,
+  ) {
+    await this.catalogo.exigir(actorId, organizationId, PERMISO);
+    return this.prisma.$transaction(async (tx) => {
+      await this.bloquear(tx, organizationId);
+      const fila = await tx.catalogDesign.findUnique({
+        where: { organizationId },
+        select: { id: true, defaultBase: true, updatedAt: true },
+      });
+      if (fila?.defaultBase === base)
+        return {
+          basePredeterminada: base,
+          version: fila.updatedAt.toISOString(),
+        };
+      // `updatedAt` se deja igual: el borrador abierto en el editor sigue
+      // valiendo (si no, el próximo guardado daría "otra persona lo cambió").
+      const guardado = fila
+        ? await tx.catalogDesign.update({
+            where: { organizationId },
+            data: { defaultBase: base, updatedAt: fila.updatedAt },
+            select: { id: true, updatedAt: true },
+          })
+        : await tx.catalogDesign.create({
+            data: {
+              organizationId,
+              defaultBase: base,
+              draft: disenoInicial(
+                randomUUID,
+              ) as unknown as Prisma.InputJsonValue,
+            },
+            select: { id: true, updatedAt: true },
+          });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorId,
+          entityType: "CatalogDesign",
+          entityId: guardado.id,
+          action: "CATALOG_DESIGN_DEFAULT_BASE_CHANGED",
+          before: { defaultBase: fila?.defaultBase ?? "SIEMPRE" },
+          after: { defaultBase: base },
+        },
+      });
+      return {
+        basePredeterminada: base,
+        version: guardado.updatedAt.toISOString(),
+      };
+    });
   }
 
   /** Guarda el borrador. `version` es la que se leyó: si cambió, 409. */

@@ -5,25 +5,75 @@ import { imagenDeBanner, type BannerCatalogo } from "./lib/api";
 
 const ESPERA_MS = 6000;
 
+const CELULAR = "(max-width: 767px)";
+
+/** Qué parte de la apaisada queda a la vista en el celular. */
+const POSICION = {
+  IZQUIERDA: "object-left",
+  CENTRO: "object-center",
+  DERECHA: "object-right",
+  ENTERA: "object-center",
+} as const;
+
+/** Si la pantalla es de celular; cambia al girar o achicar la ventana. */
+function useEsCelular() {
+  const [celular, setCelular] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      Boolean(window.matchMedia?.(CELULAR).matches),
+  );
+  useEffect(() => {
+    const consulta = window.matchMedia?.(CELULAR);
+    if (!consulta) return;
+    const cambio = () => setCelular(consulta.matches);
+    consulta.addEventListener("change", cambio);
+    return () => consulta.removeEventListener("change", cambio);
+  }, []);
+  return celular;
+}
+
 /**
  * Carrusel de banners arriba del catálogo (SISTEMA-124). Cambia con un fundido
  * (siempre igual de suave, vaya del último al primero o salte varios), espera
  * 6 s desde el último cambio, se frena con el mouse encima, con el foco
  * adentro o con la pestaña oculta, y no se mueve solo si el sistema pide
  * menos animaciones. Tocar un banner con destino lo abre.
+ *
+ * En el celular (SISTEMA-140) la apaisada quedaba muy chica:
+ * - si algún banner tiene imagen para celular, el carrusel pasa a 4 a 5 y los
+ *   que no la tienen se muestran sobre su propia imagen desenfocada;
+ * - si no, queda en 2 a 1 (3 a 1 si todos piden "Entera") y cada apaisada
+ *   muestra la parte que eligió la farmacia (izquierda, centro o derecha,
+ *   donde está el texto). Una "Entera" en un carrusel más alto va sobre su
+ *   imagen desenfocada, sin recortar.
  */
 export function CarruselBanners({
   slug,
   banners,
   onAbrir,
   forma = "aspect-[3/1] max-h-[360px] rounded-2xl border border-slate-200 shadow-sm",
+  bordesCelular = "rounded-2xl border border-slate-200 shadow-sm",
 }: {
   slug: string;
   banners: BannerCatalogo[];
   onAbrir: (banner: BannerCatalogo) => void;
   /** Alto y bordes; el diseño propio (SISTEMA-139) elige otros. */
   forma?: string;
+  /** Bordes en el celular (el alto lo decide el carrusel); "" de borde a borde. */
+  bordesCelular?: string;
 }) {
+  const esCelular = useEsCelular();
+  const hayCelular = esCelular && banners.some((b) => b.conCelular);
+  const todasEnteras = banners.every((b) => b.encuadreCelular === "ENTERA");
+  const formaActual = esCelular
+    ? `${
+        hayCelular
+          ? "aspect-[4/5] max-h-[75vh]"
+          : todasEnteras
+            ? "aspect-[3/1]"
+            : "aspect-[2/1]"
+      } ${bordesCelular}`
+    : forma;
   const [actual, setActual] = useState(0);
   const [quieto, setQuieto] = useState(false);
   const [visible, setVisible] = useState(
@@ -62,18 +112,51 @@ export function CarruselBanners({
       onMouseLeave={() => setQuieto(false)}
       onFocus={() => setQuieto(true)}
       onBlur={() => setQuieto(false)}
-      className={`group/carrusel relative w-full overflow-hidden bg-slate-100 ${forma}`}
+      className={`group/carrusel relative w-full overflow-hidden bg-slate-100 ${formaActual}`}
     >
       {banners.map((banner, i) => {
         const activo = i === indice;
-        const imagen = (
-          <img
-            src={imagenDeBanner(slug, banner)}
-            alt={banner.title}
-            loading={i === 0 ? "eager" : "lazy"}
-            className="size-full object-cover"
-          />
-        );
+        const carga = i === 0 ? "eager" : "lazy";
+        const apaisada = imagenDeBanner(slug, banner);
+        const encuadre = banner.encuadreCelular ?? "IZQUIERDA";
+        const entera = encuadre === "ENTERA";
+        const posicion = esCelular ? POSICION[encuadre] : "";
+        const imagen =
+          hayCelular && banner.conCelular ? (
+            <img
+              src={imagenDeBanner(slug, banner, true)}
+              alt={banner.title}
+              loading={carga}
+              className="size-full object-cover"
+            />
+          ) : hayCelular || (esCelular && entera && !todasEnteras) ? (
+            // En un carrusel más alto que ella: sobre ella misma agrandada y
+            // desenfocada, para que no queden franjas vacías.
+            <span className="relative flex size-full items-center overflow-hidden">
+              <img
+                src={apaisada}
+                alt=""
+                aria-hidden
+                loading={carga}
+                className="absolute inset-0 size-full scale-125 object-cover blur-2xl brightness-90"
+              />
+              <img
+                src={apaisada}
+                alt={banner.title}
+                loading={carga}
+                className={`relative w-full object-cover shadow-lg ${posicion} ${
+                  entera ? "aspect-[3/1]" : "aspect-[2/1]"
+                }`}
+              />
+            </span>
+          ) : (
+            <img
+              src={apaisada}
+              alt={banner.title}
+              loading={carga}
+              className={`size-full object-cover ${posicion}`}
+            />
+          );
         return (
           <div
             key={banner.id}
@@ -120,8 +203,8 @@ export function CarruselBanners({
           >
             <ChevronRight size={20} aria-hidden />
           </button>
-          <div className="absolute inset-x-0 bottom-2.5 z-20 flex justify-center">
-            <div className="flex items-center gap-1.5 rounded-full bg-slate-900/35 px-2 py-1.5 backdrop-blur-sm">
+          <div className="absolute inset-x-0 bottom-1.5 z-20 flex justify-center sm:bottom-2.5">
+            <div className="flex items-center gap-1.5 rounded-full bg-slate-900/35 px-1.5 py-1 backdrop-blur-sm sm:px-2 sm:py-1.5">
               {banners.map((banner, i) => (
                 <button
                   key={banner.id}

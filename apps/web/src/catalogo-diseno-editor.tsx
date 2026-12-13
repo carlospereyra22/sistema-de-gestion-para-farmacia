@@ -24,8 +24,8 @@ import {
   Plus,
   RotateCcw,
   Rocket,
+  Save,
   Smartphone,
-  Sparkles,
   Store,
   Trash2,
   TriangleAlert,
@@ -35,8 +35,10 @@ import {
   Zap,
 } from "lucide-react";
 import type {
+  BaseDisenoCatalogo,
   DisenoCatalogo,
   EstiloDiseno,
+  ColorPropioDiseno,
   FondoMenuDiseno,
   SeccionDiseno,
   TipoSeccionDiseno,
@@ -45,6 +47,8 @@ import { LIMITES_DISENO } from "@gestion/contracts";
 
 import { Ayuda } from "./ayuda";
 import { Boton } from "./boton";
+import { ElegirBaseDiseno } from "./catalogo-diseno-bases";
+import { ColoresDelCatalogo } from "./catalogo-diseno-colores";
 import {
   BotonChico,
   CampoTexto,
@@ -52,6 +56,7 @@ import {
   ElegirIcono,
   ListaDeElementos,
   Llave,
+  OtroColor,
   Rotulo,
   Segmentos,
 } from "./catalogo-diseno-piezas";
@@ -62,9 +67,11 @@ import { opcionesDeDestino, type Opciones } from "./lib/opciones-destino";
 import {
   avisosDelDiseno,
   COLORES_MENU,
-  disenoDeEjemplo,
+  disenoDeBase,
+  esColorPropio,
   duplicarSeccion,
   mover,
+  NOMBRE_DE_BASE,
   NOMBRE_DE_SECCION,
   nuevaSeccion,
   paraGuardar,
@@ -74,6 +81,7 @@ import {
 import {
   desactivarDisenoCatalogo,
   DisenoCambiadoError,
+  elegirBasePredeterminada,
   getDisenoCatalogo,
   getGruposDeClientes,
   guardarDisenoCatalogo,
@@ -91,9 +99,10 @@ import {
   type ContextoEditor,
 } from "./lib/editor-diseno-contexto";
 import { ProductFilterSelect } from "./product-filter-select";
-import { VentanaPopup } from "./ventana-popup";
 
 type Pestana = "secciones" | "catalogo" | "estilo" | "encabezado";
+/** La parte de la pestaña Encabezado que se toca (se remarca en la vista). */
+type ParteEncabezado = "encabezado" | "menu" | "avisos";
 type Guardado = "listo" | "pendiente" | "guardando" | "error";
 
 /** "¡Publicado!" a la vista y lo que tarda el editor en irse. */
@@ -135,9 +144,8 @@ export function EditorDisenoCatalogo({
   const [pestana, setPestana] = useState<Pestana>("secciones");
   // Sección abierta en el panel: se remarca en la vista previa.
   const [abierta, setAbierta] = useState<string | null>(null);
-  const [parteEncabezado, setParteEncabezado] = useState<"encabezado" | "menu">(
-    "encabezado",
-  );
+  const [parteEncabezado, setParteEncabezado] =
+    useState<ParteEncabezado>("encabezado");
   const [celular, setCelular] = useState(false);
   const [codigo, setCodigo] = useState<string>();
   const [opciones, setOpciones] = useState<Opciones>({
@@ -148,7 +156,8 @@ export function EditorDisenoCatalogo({
   });
   const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
   const [publicando, setPublicando] = useState(false);
-  const [confirmar, setConfirmar] = useState<"desactivar" | "ejemplo">();
+  const [eligiendoBase, setEligiendoBase] = useState(false);
+  const [volviendo, setVolviendo] = useState(false);
   const [misDisenos, setMisDisenos] = useState(false);
   const [aviso, setAviso] = useState("");
   // Al publicar (pedido del usuario): un momento de "¡Publicado!" y el
@@ -194,6 +203,33 @@ export function EditorDisenoCatalogo({
       )
       .finally(() => void cargar());
   }, [cargar, token, organizationId]);
+
+  // Si la vista previa venció (dos horas, o el editor se abrió en otra
+  // pestaña y creó otro código), el catálogo avisa y se pide un código nuevo
+  // (SISTEMA-140). Como mucho una vez cada 15 segundos, para no quedar en
+  // una vuelta si la API no responde.
+  const ultimaRenovacion = useRef(0);
+  useEffect(() => {
+    if (!sitio) return;
+    const origen = new URL(sitio).origin;
+    const aviso = (event: MessageEvent) => {
+      if (event.origin !== origen) return;
+      const datos: unknown = event.data;
+      if (
+        typeof datos !== "object" ||
+        datos === null ||
+        (datos as { tipo?: unknown }).tipo !== "catalogo-vista-previa-vencida"
+      )
+        return;
+      if (Date.now() - ultimaRenovacion.current < 15_000) return;
+      ultimaRenovacion.current = Date.now();
+      void vistaPreviaDiseno(token, organizationId)
+        .then(({ codigo: nuevo }) => setCodigo(nuevo))
+        .catch(() => undefined);
+    };
+    window.addEventListener("message", aviso);
+    return () => window.removeEventListener("message", aviso);
+  }, [sitio, token, organizationId]);
 
   // El catálogo de la derecha vuelve a pedir el borrador.
   const avisarALaVista = useCallback(() => {
@@ -346,16 +382,82 @@ export function EditorDisenoCatalogo({
     }
   };
 
-  const desactivar = async () => {
-    setConfirmar(undefined);
+  /**
+   * "Empezar con un diseño" (SISTEMA-140): pone el diseño de partida en el
+   * borrador. Los clientes lo ven recién al publicar.
+   */
+  const cargarBase = (base: BaseDisenoCatalogo) => {
+    if (!diseno) return;
+    setDiseno(disenoDeBase(base, diseno, nuevoId));
+    setAbierta(null);
+    setEligiendoBase(false);
+    setAviso(
+      `Cargaste el diseño ${NOMBRE_DE_BASE[base]}. Tus clientes lo ven cuando lo publiques.`,
+    );
+  };
+
+  /**
+   * "Volver al de siempre" (SISTEMA-140), sin preguntar: vuelve al diseño
+   * predeterminado. Básico apaga el diseño propio (el catálogo de siempre, el
+   * borrador queda guardado); Comercial o Moderno reemplazan el borrador y
+   * se publican al momento.
+   */
+  const volverAlPredeterminado = async () => {
+    if (!estado || !diseno) return;
+    const base = estado.basePredeterminada;
+    setVolviendo(true);
     try {
-      const resultado = await desactivarDisenoCatalogo(token, organizationId);
-      if (resultado.version) version.current = resultado.version;
-      setEstado((e) => (e ? { ...e, activo: false } : e));
-      setAviso("Tus clientes ven otra vez el catálogo de siempre.");
+      if (base === "SIEMPRE") {
+        const resultado = await desactivarDisenoCatalogo(token, organizationId);
+        if (resultado.version) version.current = resultado.version;
+        setEstado((e) => (e ? { ...e, activo: false } : e));
+        setAviso("Tus clientes ven otra vez el catálogo de siempre.");
+        return;
+      }
+      const nuevo = disenoDeBase(base, diseno, nuevoId);
+      setDiseno(nuevo);
+      setAbierta(null);
+      await guardar(nuevo);
+      if (guardadoConError.current || !version.current)
+        throw new Error(
+          "No se pudo guardar el diseño. Revisá la conexión y probá otra vez.",
+        );
+      const resultado = await publicarDisenoCatalogo(
+        token,
+        organizationId,
+        version.current,
+      );
+      version.current = resultado.version;
+      setEstado((e) =>
+        e
+          ? {
+              ...e,
+              activo: true,
+              publicado: true,
+              publicadoEn: resultado.publicadoEn,
+              cambiosSinPublicar: false,
+            }
+          : e,
+      );
+      setAviso(`Tus clientes ya ven el diseño ${NOMBRE_DE_BASE[base]}.`);
     } catch (cause) {
+      if (cause instanceof DisenoCambiadoError) setConflicto(true);
       setAviso(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setVolviendo(false);
     }
+  };
+
+  /** Marca el predeterminado al momento y lo deshace si falla. */
+  const marcarPredeterminada = (base: BaseDisenoCatalogo) => {
+    const anterior = estado?.basePredeterminada ?? "SIEMPRE";
+    setEstado((e) => (e ? { ...e, basePredeterminada: base } : e));
+    void elegirBasePredeterminada(token, organizationId, base).catch(
+      (cause: unknown) => {
+        setEstado((e) => (e ? { ...e, basePredeterminada: anterior } : e));
+        setAviso(cause instanceof Error ? cause.message : String(cause));
+      },
+    );
   };
 
   const avisos = useMemo(
@@ -432,15 +534,25 @@ export function EditorDisenoCatalogo({
           </div>
 
           <div className="ml-auto flex items-center gap-2 md:ml-0">
-            {estado?.activo ? (
-              <Boton
-                variante="peligro"
-                icono={<Undo2 size={15} />}
-                onClick={() => setConfirmar("desactivar")}
-              >
-                Volver al de siempre
-              </Boton>
-            ) : null}
+            <Boton
+              variante="peligro"
+              icono={<Undo2 size={15} />}
+              title={
+                estado
+                  ? `Vuelve a tu diseño predeterminado: ${NOMBRE_DE_BASE[estado.basePredeterminada]}`
+                  : undefined
+              }
+              disabled={
+                !estado ||
+                !diseno ||
+                conflicto ||
+                volviendo ||
+                (estado.basePredeterminada === "SIEMPRE" && !estado.activo)
+              }
+              onClick={() => void volverAlPredeterminado()}
+            >
+              {volviendo ? "Volviendo…" : "Volver al de siempre"}
+            </Boton>
             <Boton
               icono={<FolderOpen size={15} />}
               disabled={!diseno || conflicto}
@@ -555,7 +667,8 @@ export function EditorDisenoCatalogo({
                   onAbrir={setAbierta}
                   diseno={diseno}
                   onCambiar={setDiseno}
-                  onEjemplo={() => setConfirmar("ejemplo")}
+                  onEjemplo={() => setEligiendoBase(true)}
+                  onGuardar={conflicto ? undefined : () => setMisDisenos(true)}
                 />
               ) : pestana === "catalogo" ? null : pestana === "estilo" ? (
                 <PanelEstilo
@@ -567,6 +680,10 @@ export function EditorDisenoCatalogo({
                   diseno={diseno}
                   onCambiar={setDiseno}
                   onParte={setParteEncabezado}
+                  token={token}
+                  organizationId={organizationId}
+                  onError={setAviso}
+                  onGuardadoAlMomento={avisarPortada}
                 />
               )}
               {diseno && pestana === "catalogo" ? (
@@ -620,37 +737,13 @@ export function EditorDisenoCatalogo({
         </div>
       </div>
 
-      {confirmar === "desactivar" ? (
-        <VentanaPopup
-          titulo="Volver al catálogo de siempre"
-          subtitulo="Tus clientes dejan de ver este diseño. Queda guardado para usarlo otra vez."
-          icono={<Undo2 size={20} />}
-          ancho="640px"
-          onCerrar={() => setConfirmar(undefined)}
-          pie={
-            <>
-              <Boton
-                icono={<X size={15} />}
-                tecla="Esc"
-                onClick={() => setConfirmar(undefined)}
-              >
-                Cancelar
-              </Boton>
-              <Boton
-                variante="peligro"
-                icono={<Undo2 size={15} />}
-                onClick={() => void desactivar()}
-              >
-                Volver al de siempre
-              </Boton>
-            </>
-          }
-        >
-          <p className="text-sm text-slate-600">
-            El catálogo vuelve a mostrar el carrusel y la grilla con filtros,
-            como antes de armar el diseño.
-          </p>
-        </VentanaPopup>
+      {eligiendoBase && estado ? (
+        <ElegirBaseDiseno
+          predeterminada={estado.basePredeterminada}
+          onPredeterminada={marcarPredeterminada}
+          onUsar={cargarBase}
+          onCerrar={() => setEligiendoBase(false)}
+        />
       ) : null}
       {misDisenos && diseno ? (
         <MisDisenos
@@ -675,43 +768,6 @@ export function EditorDisenoCatalogo({
           }}
           onCerrar={() => setMisDisenos(false)}
         />
-      ) : null}
-      {confirmar === "ejemplo" && diseno ? (
-        <VentanaPopup
-          titulo="Empezar con un ejemplo"
-          subtitulo="Reemplaza las secciones por un inicio como el de las farmacias grandes: carrusel, accesos, categorías, marcas, banners y vidrieras de productos."
-          icono={<Sparkles size={20} />}
-          ancho="640px"
-          onCerrar={() => setConfirmar(undefined)}
-          pie={
-            <>
-              <Boton
-                icono={<X size={15} />}
-                tecla="Esc"
-                onClick={() => setConfirmar(undefined)}
-              >
-                Cancelar
-              </Boton>
-              <Boton
-                variante="primario"
-                icono={<Sparkles size={15} />}
-                onClick={() => {
-                  setDiseno(disenoDeEjemplo(diseno, nuevoId));
-                  setConfirmar(undefined);
-                }}
-              >
-                Usar el ejemplo
-              </Boton>
-            </>
-          }
-        >
-          <p className="text-sm text-slate-600">
-            Después cambiás lo que quieras: imágenes, textos, colores y a dónde
-            lleva cada cosa. Subí las fotos de las categorías y los banners (los
-            banners sin imágenes no se ven). Lo publicado no cambia hasta que
-            publiques.
-          </p>
-        </VentanaPopup>
       ) : null}
     </EditorContexto.Provider>,
     document.body,
@@ -793,12 +849,15 @@ function PanelSecciones({
   diseno,
   onCambiar,
   onEjemplo,
+  onGuardar,
 }: {
   abierta: string | null;
   onAbrir: (id: string | null) => void;
   diseno: DisenoCatalogo;
   onCambiar: (diseno: DisenoCatalogo) => void;
   onEjemplo: () => void;
+  /** Abre "Mis diseños" (también está arriba); sin él, no se puede ahora. */
+  onGuardar?: () => void;
 }) {
   const [agregando, setAgregando] = useState(false);
   const { secciones } = diseno;
@@ -971,15 +1030,35 @@ function PanelSecciones({
         onClick={onEjemplo}
         className="mt-2 flex items-center gap-3 rounded-xl bg-gradient-to-r from-marca-970 to-white p-3 text-left ring-1 ring-slate-200 hover:ring-teal-500"
       >
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-marca-535 ring-1 ring-slate-200">
-          <Sparkles size={18} aria-hidden />
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-teal-600 to-teal-800 text-white shadow-sm">
+          <LayoutTemplate size={18} aria-hidden />
         </span>
         <span>
           <span className="block text-sm font-semibold text-slate-800">
-            Empezar con un ejemplo
+            Empezar con un diseño
           </span>
           <span className="block text-xs text-slate-500">
-            Un inicio completo para tomar de base.
+            Básico, Comercial o Moderno, para tomar de base.
+          </span>
+        </span>
+      </button>
+
+      {/* Lo mismo que "Mis diseños" de arriba, a mano al terminar de armar. */}
+      <button
+        type="button"
+        onClick={onGuardar}
+        disabled={!onGuardar}
+        className="flex items-center gap-3 rounded-xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-teal-500 disabled:opacity-50 disabled:hover:ring-slate-200"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700 ring-1 ring-teal-100">
+          <Save size={18} aria-hidden />
+        </span>
+        <span>
+          <span className="block text-sm font-semibold text-slate-800">
+            Guardar este diseño
+          </span>
+          <span className="block text-xs text-slate-500">
+            En Mis diseños, con un nombre, para volver a él cuando quieras.
           </span>
         </span>
       </button>
@@ -1005,9 +1084,17 @@ function PanelEstilo({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-xs text-slate-500">
-        Los colores son los de tu farmacia (Configuración → Colores). Acá elegís
-        letras, formas y fondos.
+        Los colores, letras, formas y fondos de todo el catálogo.
       </p>
+      <Grupo
+        titulo="Colores"
+        explica="Los colores de todo el catálogo. Por defecto, los de tu farmacia; podés elegir otros sólo para el catálogo."
+      >
+        <ColoresDelCatalogo
+          colores={estilo.colores}
+          onCambiar={(colores) => cambiar({ colores })}
+        />
+      </Grupo>
       <Grupo
         titulo="Letras"
         explica="Las tipografías del catálogo. Vienen incluidas: se ven igual en todos los celulares y computadoras."
@@ -1183,11 +1270,20 @@ function PanelEncabezado({
   diseno,
   onCambiar,
   onParte,
+  token,
+  organizationId,
+  onError,
+  onGuardadoAlMomento,
 }: {
   diseno: DisenoCatalogo;
   onCambiar: (diseno: DisenoCatalogo) => void;
   /** Qué parte se está tocando, para remarcarla en la vista previa. */
-  onParte: (parte: "encabezado" | "menu") => void;
+  onParte: (parte: ParteEncabezado) => void;
+  token: string;
+  organizationId: string;
+  onError: (mensaje: string) => void;
+  /** Se guardó un aviso: la vista previa lo vuelve a pedir. */
+  onGuardadoAlMomento: () => void;
 }) {
   const { encabezado } = diseno;
   const cambiar = (cambio: Partial<DisenoCatalogo["encabezado"]>) =>
@@ -1335,7 +1431,97 @@ function PanelEncabezado({
           )}
         </ListaDeElementos>
       </Grupo>
+      <GrupoFranjaAvisos
+        diseno={diseno}
+        onCambiar={onCambiar}
+        onActivar={() => onParte("avisos")}
+        token={token}
+        organizationId={organizationId}
+        onError={onError}
+        onGuardadoAlMomento={onGuardadoAlMomento}
+      />
     </div>
+  );
+}
+
+/**
+ * La franja de avisos (SISTEMA-140: pasó de la pestaña Catálogo a
+ * Encabezado, porque se ve en todas las páginas). Si se ve, su color,
+ * velocidad y letra van con el borrador; los textos son los de la Vitrina y
+ * se guardan al momento.
+ */
+function GrupoFranjaAvisos({
+  diseno,
+  onCambiar,
+  onActivar,
+  token,
+  organizationId,
+  onError,
+  onGuardadoAlMomento,
+}: {
+  diseno: DisenoCatalogo;
+  onCambiar: (diseno: DisenoCatalogo) => void;
+  onActivar: () => void;
+  token: string;
+  organizationId: string;
+  onError: (mensaje: string) => void;
+  onGuardadoAlMomento: () => void;
+}) {
+  const cambiarAvisos = (cambio: Partial<DisenoCatalogo["avisos"]>) =>
+    onCambiar({ ...diseno, avisos: { ...diseno.avisos, ...cambio } });
+  return (
+    <Grupo
+      titulo="Franja de avisos"
+      onActivar={onActivar}
+      explica="La cinta que pasa arriba de todas las páginas del catálogo, con tus avisos: “Envío gratis los lunes”, “Abierto las 24 horas”."
+    >
+      <Llave
+        etiqueta="Mostrar la franja"
+        explica="Apagada, tus clientes no ven la franja aunque tenga avisos escritos (quedan guardados para cuando la prendas)."
+        valor={diseno.avisos.visible}
+        onCambiar={(visible) => cambiarAvisos({ visible })}
+      />
+      {diseno.avisos.visible ? (
+        <>
+          <ElegirColorMenu
+            etiqueta="Color de la franja"
+            explica="El color de la franja. Son los colores de tu farmacia; con los oscuros, el texto va en blanco."
+            valor={diseno.avisos.color}
+            onCambiar={(color) => cambiarAvisos({ color })}
+          />
+          <Segmentos
+            etiqueta="Velocidad"
+            explica="Qué tan rápido pasan los avisos. Lenta se lee más cómodo; rápida llama más la atención."
+            valor={diseno.avisos.velocidad}
+            opciones={[
+              { value: "LENTA", label: "Lenta" },
+              { value: "NORMAL", label: "Normal" },
+              { value: "RAPIDA", label: "Rápida" },
+            ]}
+            onCambiar={(velocidad) => cambiarAvisos({ velocidad })}
+          />
+          <Segmentos
+            etiqueta="Tamaño de la letra"
+            explica="El tamaño de los avisos; la franja se hace más alta o más baja con la letra."
+            valor={diseno.avisos.tamano}
+            opciones={[
+              { value: "CHICO", label: "Chica" },
+              { value: "NORMAL", label: "Normal" },
+              { value: "GRANDE", label: "Grande" },
+            ]}
+            onCambiar={(tamano) => cambiarAvisos({ tamano })}
+          />
+          <AlMomento />
+          <AvisosCatalogo
+            compacto
+            token={token}
+            organizationId={organizationId}
+            onError={onError}
+            onGuardado={onGuardadoAlMomento}
+          />
+        </>
+      ) : null}
+    </Grupo>
   );
 }
 
@@ -1344,9 +1530,10 @@ function PanelEncabezado({
 /**
  * La página "Catálogo" (pedido del usuario: poder cambiar todo lo que se ve,
  * no sólo el inicio). El estilo (letras, esquinas, tarjetas, fondo) ya se
- * aplica; acá van la franja de avisos, los banners, las partes de la página,
- * sus textos y el tamaño de las tarjetas. Los textos de la franja y los
- * banners son los de la Vitrina: se guardan al momento, no con el borrador.
+ * aplica; acá van los banners, las partes de la página, sus textos y el
+ * tamaño de las tarjetas. Los banners son los de la Vitrina: se guardan al
+ * momento, no con el borrador. La franja de avisos, que se ve en todas las
+ * páginas, está en Encabezado (SISTEMA-140).
  */
 function PanelCatalogo({
   diseno,
@@ -1367,8 +1554,6 @@ function PanelCatalogo({
   const pagina = diseno.paginaCatalogo;
   const cambiar = (cambio: Partial<DisenoCatalogo["paginaCatalogo"]>) =>
     onCambiar({ ...diseno, paginaCatalogo: { ...pagina, ...cambio } });
-  const cambiarAvisos = (cambio: Partial<DisenoCatalogo["avisos"]>) =>
-    onCambiar({ ...diseno, avisos: { ...diseno.avisos, ...cambio } });
   const enInicio = diseno.secciones.some(
     (s) => s.tipo === "CATALOGO" && s.visible,
   );
@@ -1386,58 +1571,6 @@ function PanelCatalogo({
           opciones se usan si la sacás.
         </p>
       ) : null}
-
-      <Grupo
-        titulo="Franja de avisos"
-        explica="La cinta que pasa arriba de todas las páginas del catálogo, con tus avisos: “Envío gratis los lunes”, “Abierto las 24 horas”."
-      >
-        <Llave
-          etiqueta="Mostrar la franja"
-          explica="Apagada, tus clientes no ven la franja aunque tenga avisos escritos (quedan guardados para cuando la prendas)."
-          valor={diseno.avisos.visible}
-          onCambiar={(visible) => cambiarAvisos({ visible })}
-        />
-        {diseno.avisos.visible ? (
-          <>
-            <ElegirColorMenu
-              etiqueta="Color de la franja"
-              explica="El color de la franja. Son los colores de tu farmacia; con los oscuros, el texto va en blanco."
-              valor={diseno.avisos.color}
-              onCambiar={(color) => cambiarAvisos({ color })}
-            />
-            <Segmentos
-              etiqueta="Velocidad"
-              explica="Qué tan rápido pasan los avisos. Lenta se lee más cómodo; rápida llama más la atención."
-              valor={diseno.avisos.velocidad}
-              opciones={[
-                { value: "LENTA", label: "Lenta" },
-                { value: "NORMAL", label: "Normal" },
-                { value: "RAPIDA", label: "Rápida" },
-              ]}
-              onCambiar={(velocidad) => cambiarAvisos({ velocidad })}
-            />
-            <Segmentos
-              etiqueta="Tamaño de la letra"
-              explica="El tamaño de los avisos; la franja se hace más alta o más baja con la letra."
-              valor={diseno.avisos.tamano}
-              opciones={[
-                { value: "CHICO", label: "Chica" },
-                { value: "NORMAL", label: "Normal" },
-                { value: "GRANDE", label: "Grande" },
-              ]}
-              onCambiar={(tamano) => cambiarAvisos({ tamano })}
-            />
-            <AlMomento />
-            <AvisosCatalogo
-              compacto
-              token={token}
-              organizationId={organizationId}
-              onError={onError}
-              onGuardado={onGuardadoAlMomento}
-            />
-          </>
-        ) : null}
-      </Grupo>
 
       <Grupo
         titulo="Carrusel de banners"
@@ -1559,11 +1692,12 @@ function ElegirColorMenu({
   etiqueta = "Color de la barra",
   explica = "El color de la barra del menú. Son los colores de tu farmacia; con los oscuros, los enlaces van en blanco.",
 }: {
-  valor: FondoMenuDiseno;
-  onCambiar: (valor: FondoMenuDiseno) => void;
+  valor: FondoMenuDiseno | ColorPropioDiseno;
+  onCambiar: (valor: FondoMenuDiseno | ColorPropioDiseno) => void;
   etiqueta?: string;
   explica?: string;
 }) {
+  const propio = esColorPropio(valor) ? valor : null;
   return (
     <div className="text-sm font-medium text-slate-700">
       <Rotulo etiqueta={etiqueta} explica={explica} />
@@ -1597,6 +1731,24 @@ function ElegirColorMenu({
             </button>
           );
         })}
+        {/* Cualquier color (SISTEMA-140). */}
+        <div
+          className={`flex items-center gap-2 rounded-xl p-2 ring-1 ${
+            propio
+              ? "bg-marca-970 ring-2 ring-teal-600"
+              : "ring-slate-200 hover:ring-slate-300"
+          }`}
+        >
+          <OtroColor
+            valor={propio}
+            onCambiar={onCambiar}
+            etiqueta={`${etiqueta}: otro color`}
+            className="h-5 w-7 rounded-md"
+          />
+          <span className="truncate text-xs font-semibold text-slate-700">
+            {propio ? propio : "Otro"}
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -2,6 +2,8 @@ import {
   alcanceDelMinimo,
   avisosDelCatalogo,
   decodificarBanner,
+  decodificarBannerCelular,
+  encuadreCelular,
   etiquetaDeVarios,
   faltaParaMinimo,
   idsDelBanner,
@@ -40,6 +42,32 @@ describe("banners del catálogo (SISTEMA-124)", () => {
     expect(() => decodificarBanner(jpeg(1600, 600, 301 * 1024))).toThrow(
       "300 KB",
     );
+  });
+
+  it("la imagen para celular es alta: hasta 1200 × 1600 y 300 KB (SISTEMA-140)", () => {
+    expect(decodificarBannerCelular(jpeg(1080, 1350)).length).toBeGreaterThan(
+      0,
+    );
+    expect(decodificarBannerCelular(jpeg(1200, 1600)).length).toBeGreaterThan(
+      0,
+    );
+    expect(() => decodificarBannerCelular(jpeg(1201, 1350))).toThrow(
+      "1200 × 1600",
+    );
+    expect(() => decodificarBannerCelular(jpeg(1080, 1601))).toThrow(
+      "1200 × 1600",
+    );
+    expect(() =>
+      decodificarBannerCelular(jpeg(1080, 1350, 301 * 1024)),
+    ).toThrow("300 KB");
+    // La apaisada sigue sin aceptar imágenes altas.
+    expect(() => decodificarBanner(jpeg(1080, 1350))).toThrow("2000 × 1200");
+  });
+
+  it("el encuadre en el celular es uno de los cuatro (SISTEMA-140)", () => {
+    for (const valor of ["IZQUIERDA", "CENTRO", "DERECHA", "ENTERA"])
+      expect(encuadreCelular(valor)).toBe(valor);
+    expect(() => encuadreCelular("ARRIBA")).toThrow("parte del banner");
   });
 
   it("la foto de producto conserva sus límites de siempre", () => {

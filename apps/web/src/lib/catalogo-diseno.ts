@@ -1,6 +1,10 @@
+import { DISENO_BASICO } from "./catalogo-diseno-basico";
+import { DISENO_BIENESTAR } from "./catalogo-diseno-bienestar";
 import { DISENO_DE_EJEMPLO } from "./catalogo-diseno-ejemplo";
 import type {
+  BaseDisenoCatalogo,
   ColorDiseno,
+  ColorPropioDiseno,
   DestinoDiseno,
   DisenoCatalogo,
   FondoMenuDiseno,
@@ -84,6 +88,7 @@ const BASE = {
   titulo: "",
   subtitulo: "",
   fondo: "NINGUNO" as FondoSeccionDiseno,
+  fondoImagen: null as string | null,
   espacio: "NORMAL" as const,
   ancho: "CONTENIDO" as const,
 };
@@ -182,29 +187,54 @@ export function duplicarSeccion(
   return { ...structuredClone(seccion), id };
 }
 
+/** Un color elegido a mano (SISTEMA-140): "#1d4ed8". */
+export const esColorPropio = (valor: string): valor is ColorPropioDiseno =>
+  /^#[0-9a-f]{6}$/i.test(valor);
+
+/** Nombre de cada diseño de partida, como se lee en el editor (SISTEMA-140). */
+export const NOMBRE_DE_BASE: Record<BaseDisenoCatalogo, string> = {
+  SIEMPRE: "Básico",
+  EJEMPLO: "Comercial",
+  BIENESTAR: "Moderno",
+};
+
+/** Los diseños de partida, armados para cargarlos en el editor. */
+const DISENOS_ARMADOS = {
+  SIEMPRE: DISENO_BASICO,
+  EJEMPLO: DISENO_DE_EJEMPLO,
+  BIENESTAR: DISENO_BIENESTAR,
+} as const;
+
 /**
- * Un inicio armado de ejemplo (`DISENO_DE_EJEMPLO`): todo el diseño, con ids
- * nuevos. Si la farmacia ya tiene su menú, lo conserva. Sin imágenes y
- * completo: todo se ve tal cual; la farmacia después pone las suyas.
+ * Un diseño de partida (SISTEMA-140; antes sólo el de ejemplo): todo el
+ * diseño, con ids nuevos. Si la farmacia ya tiene su menú, lo conserva. Sin
+ * imágenes y completo: todo se ve tal cual; la farmacia después pone las suyas.
  */
-export function disenoDeEjemplo(
+export function disenoDeBase(
+  base: BaseDisenoCatalogo,
   actual: DisenoCatalogo,
   nuevoId: () => string,
 ): DisenoCatalogo {
-  const ejemplo = structuredClone(DISENO_DE_EJEMPLO);
+  const armado = structuredClone(DISENOS_ARMADOS[base]);
   return {
-    ...ejemplo,
+    ...armado,
     encabezado: {
-      ...ejemplo.encabezado,
+      ...armado.encabezado,
       menu: actual.encabezado.menu.length
         ? actual.encabezado.menu
-        : ejemplo.encabezado.menu,
+        : armado.encabezado.menu,
     },
-    secciones: ejemplo.secciones.map(
+    secciones: armado.secciones.map(
       (s) => ({ ...s, id: nuevoId() }) as SeccionDiseno,
     ),
   };
 }
+
+/** El de "Empezar con un ejemplo". */
+export const disenoDeEjemplo = (
+  actual: DisenoCatalogo,
+  nuevoId: () => string,
+): DisenoCatalogo => disenoDeBase("EJEMPLO", actual, nuevoId);
 
 /** Mueve un elemento un lugar para arriba (-1) o para abajo (+1). */
 export function mover<T>(

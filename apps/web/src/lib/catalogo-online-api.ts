@@ -1,6 +1,10 @@
 import { apiFetch } from "./api-fetch";
 import type { PedidoQueLlego } from "./pedidos-catalogo-sin-ver";
-import type { DisenoCatalogo, DisenoGuardado } from "@gestion/contracts";
+import type {
+  BaseDisenoCatalogo,
+  DisenoCatalogo,
+  DisenoGuardado,
+} from "@gestion/contracts";
 
 /**
  * Catálogo online (SISTEMA-107): llamadas de la gestión (con la sesión de la
@@ -186,7 +190,15 @@ export type BannerCatalogo = {
   updatedAt: string;
   /** Data URL JPEG (sólo al listar). */
   image?: string;
+  /** Imagen para celular (SISTEMA-140), data URL (sólo al listar); null, no tiene. */
+  mobileImage?: string | null;
+  hasMobileImage?: boolean;
+  /** Sin imagen para celular, qué parte se ve (SISTEMA-140). */
+  mobileFit?: EncuadreCelular;
 };
+
+/** Qué parte de la apaisada se ve en el celular si no hay imagen para celular. */
+export type EncuadreCelular = "IZQUIERDA" | "CENTRO" | "DERECHA" | "ENTERA";
 
 export type DatosBanner = {
   title: string;
@@ -197,6 +209,11 @@ export type DatosBanner = {
   customerGroupIds: string[];
   /** Data URL JPEG; al cambiar, sólo si se reemplaza. */
   image?: string;
+  /**
+   * Imagen para celular (SISTEMA-140). Sin el campo no cambia; null la quita.
+   */
+  mobileImage?: string | null;
+  mobileFit?: EncuadreCelular;
 };
 
 export type UsuarioPortal = {
@@ -631,6 +648,8 @@ export type EstadoDisenoCatalogo = {
   /** Lo que se leyó: guardar con otra da 409 (otra persona lo cambió). */
   version: string | null;
   cambiosSinPublicar: boolean;
+  /** Diseño al que lleva "Volver al de siempre" (SISTEMA-140). */
+  basePredeterminada: BaseDisenoCatalogo;
 };
 
 /** Otra persona (u otra pestaña) cambió el diseño mientras se editaba. */
@@ -697,6 +716,22 @@ export const desactivarDisenoCatalogo = (
     gestion(organizationId, "diseno/desactivar"),
     { method: "POST", headers: conToken(token) },
     "No se pudo volver al catálogo de siempre.",
+  );
+
+/** Marca el diseño al que lleva "Volver al de siempre" (SISTEMA-140). */
+export const elegirBasePredeterminada = (
+  token: string,
+  organizationId: string,
+  base: BaseDisenoCatalogo,
+) =>
+  pedirDiseno<{ basePredeterminada: BaseDisenoCatalogo; version: string }>(
+    gestion(organizationId, "diseno/base-predeterminada"),
+    {
+      method: "PUT",
+      headers: conToken(token),
+      body: JSON.stringify({ base }),
+    },
+    "No se pudo marcar el diseño predeterminado.",
   );
 
 export const subirImagenDiseno = (

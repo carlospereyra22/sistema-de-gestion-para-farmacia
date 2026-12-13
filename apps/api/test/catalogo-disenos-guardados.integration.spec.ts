@@ -163,6 +163,51 @@ describe("diseños guardados del catálogo", () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it("el diseño predeterminado se guarda sin cambiar la versión del borrador", async () => {
+    const { org, user } = await farmacia();
+    // Sin diseño todavía: el de siempre, y elegir otro crea la fila.
+    expect((await disenos.obtener(user, org)).basePredeterminada).toBe(
+      "SIEMPRE",
+    );
+    await disenos.elegirBasePredeterminada(user, org, "BIENESTAR");
+    const leido = await disenos.obtener(user, org);
+    expect(leido.basePredeterminada).toBe("BIENESTAR");
+    expect(leido.activo).toBe(false);
+
+    // Con el editor abierto: cambiarlo no hace fallar el próximo guardado.
+    const { version } = await disenos.guardar(user, org, {
+      diseno: conTitulo("Abierto"),
+      version: leido.version,
+    });
+    const cambiado = await disenos.elegirBasePredeterminada(
+      user,
+      org,
+      "EJEMPLO",
+    );
+    expect(cambiado.version).toBe(version);
+    await expect(
+      disenos.guardar(user, org, { diseno: conTitulo("Sigue"), version }),
+    ).resolves.toBeDefined();
+    expect((await disenos.obtener(user, org)).basePredeterminada).toBe(
+      "EJEMPLO",
+    );
+    const auditoria = await db.auditLog.findMany({
+      where: {
+        organizationId: org,
+        action: "CATALOG_DESIGN_DEFAULT_BASE_CHANGED",
+      },
+    });
+    expect(auditoria).toHaveLength(2);
+
+    // La base rechaza un valor desconocido.
+    await expect(
+      db.catalogDesign.update({
+        where: { organizationId: org },
+        data: { defaultBase: "OTRO" },
+      }),
+    ).rejects.toThrow();
+  });
+
   it("otra farmacia no ve ni usa los diseños guardados", async () => {
     const una = await farmacia();
     const otra = await farmacia();

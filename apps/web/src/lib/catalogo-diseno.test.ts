@@ -4,6 +4,7 @@ import type { DisenoCatalogo } from "@gestion/contracts";
 import {
   avisosDelDiseno,
   destinoNuevo,
+  disenoDeBase,
   disenoDeEjemplo,
   duplicarSeccion,
   esEnlaceSeguro,
@@ -30,6 +31,7 @@ const vacio = (): DisenoCatalogo => ({
     alineacionTitulos: "IZQUIERDA",
     anchoContenido: "MEDIO",
     margenes: "NORMALES",
+    colores: null,
   },
   encabezado: {
     disposicion: "CLASICA",
@@ -218,6 +220,67 @@ describe("editor del diseño del catálogo (SISTEMA-139)", () => {
     expect(paraGuardar(ejemplo)).toEqual(ejemplo);
     // Y se ve todo: nada a medio armar.
     expect(avisosDelDiseno(ejemplo)).toEqual([]);
+  });
+
+  it("arma el diseño Básico: el catálogo de siempre, con el menú propio", () => {
+    const base = vacio();
+    const basico = disenoDeBase("SIEMPRE", base, nuevoId);
+    expect(basico.secciones.map((s) => s.tipo)).toEqual([
+      "CARRUSEL",
+      "CATALOGO",
+    ]);
+    expect(basico.secciones[1]).toMatchObject({
+      filtros: true,
+      destacadas: true,
+    });
+    expect(basico.encabezado.disposicion).toBe("CLASICA");
+    expect(paraGuardar(basico)).toEqual(basico);
+    expect(avisosDelDiseno(basico)).toEqual([]);
+    // Las secciones no comparten la lista de grupos.
+    basico.secciones[0]!.grupos.push("g");
+    expect(basico.secciones[1]!.grupos).toEqual([]);
+    expect(disenoDeBase("SIEMPRE", base, nuevoId).secciones[0]!.grupos).toEqual(
+      [],
+    );
+  });
+
+  it("arma el diseño Moderno completo, con ids nuevos y el menú propio", () => {
+    const base = vacio();
+    const sinMenu = disenoDeBase("BIENESTAR", base, nuevoId);
+    expect(sinMenu.secciones.map((s) => s.tipo)).toEqual([
+      "CARRUSEL",
+      "IMAGEN_TEXTO",
+      "ACCESOS",
+      "MOSAICO",
+      "PRODUCTOS",
+      "MOSAICO",
+      "PRODUCTOS",
+      "MARCAS",
+      "TEXTO",
+    ]);
+    expect(new Set(sinMenu.secciones.map((s) => s.id)).size).toBe(9);
+    // Sin menú propio, trae el suyo.
+    expect(sinMenu.encabezado.menu.map((m) => m.texto)).toEqual([
+      "Ofertas",
+      "Cuidado de la piel",
+      "Mamá y bebé",
+      "Vitaminas",
+    ]);
+    expect(sinMenu.estilo).toMatchObject({
+      tipografiaTitulos: "PLAYFAIR",
+      esquinas: "REDONDEADAS",
+    });
+    // Se puede guardar tal cual y se ve todo.
+    expect(paraGuardar(sinMenu)).toEqual(sinMenu);
+    expect(avisosDelDiseno(sinMenu)).toEqual([]);
+
+    // Usarlo dos veces no comparte nada entre las copias.
+    const otra = disenoDeBase("BIENESTAR", base, nuevoId);
+    otra.encabezado.menu[0]!.texto = "Cambiado";
+    expect(sinMenu.encabezado.menu[0]!.texto).toBe("Ofertas");
+    expect(
+      disenoDeBase("BIENESTAR", base, nuevoId).encabezado.menu[0]!.texto,
+    ).toBe("Ofertas");
   });
 
   it("achica las imágenes y mide lo que pesan", () => {

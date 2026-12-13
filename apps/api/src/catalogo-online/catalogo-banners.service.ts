@@ -9,6 +9,8 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   decodificarBanner,
+  decodificarBannerCelular,
+  encuadreCelular,
   idsDelBanner,
   MAX_BANNERS,
   normalizarDestino,
@@ -23,6 +25,10 @@ import { productosVisibles } from "./catalogo-publico.service";
 
 export type BannerNuevo = {
   image: string;
+  /** Imagen para celular (SISTEMA-140), opcional. */
+  mobileImage?: string | null;
+  /** Sin imagen para celular, qué parte se ve (SISTEMA-140). */
+  mobileFit?: string;
   title: string;
   linkType?: string | null;
   linkValue?: string | null;
@@ -41,6 +47,13 @@ export type CambioBanner = {
   customerGroupIds?: string[];
   /** Sólo si se reemplaza la imagen. */
   image?: string;
+  /**
+   * Imagen para celular (SISTEMA-140): sin el campo no cambia; null la
+   * quita (el celular vuelve a usar la apaisada).
+   */
+  mobileImage?: string | null;
+  /** Sin el campo, no cambia. */
+  mobileFit?: string;
   /** Para no pisar un cambio de otra persona. */
   expectedUpdatedAt: string;
 };
@@ -53,6 +66,8 @@ const sinImagen = {
   linkValue: true,
   linkValues: true,
   customerGroupIds: true,
+  hasMobileImage: true,
+  mobileFit: true,
   updatedAt: true,
 } as const;
 
@@ -76,17 +91,27 @@ export class CatalogoBannersService {
     const banners = await this.prisma.catalogBanner.findMany({
       where: { organizationId },
       orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-      select: { ...sinImagen, content: true },
+      select: { ...sinImagen, content: true, mobileContent: true },
     });
-    return banners.map(({ content, ...banner }) => ({
+    const dataUrl = (bytes: Uint8Array) =>
+      `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}`;
+    return banners.map(({ content, mobileContent, ...banner }) => ({
       ...this.serializar(banner),
-      image: `data:image/jpeg;base64,${Buffer.from(content).toString("base64")}`,
+      image: dataUrl(content),
+      mobileImage: mobileContent ? dataUrl(mobileContent) : null,
     }));
   }
 
   async crear(actorId: string, organizationId: string, datos: BannerNuevo) {
     await this.catalogo.exigir(actorId, organizationId, PERMISO);
     const contenido = decodificarBanner(datos.image);
+    const celular = datos.mobileImage
+      ? decodificarBannerCelular(datos.mobileImage)
+      : null;
+    const encuadre =
+      datos.mobileFit !== undefined
+        ? encuadreCelular(datos.mobileFit)
+        : undefined;
     const title = tituloBanner(datos.title);
     const destino = normalizarDestino(
       datos.linkType,
@@ -114,6 +139,9 @@ export class CatalogoBannersService {
           organizationId,
           position: (ultimo._max.position ?? -1) + 1,
           content: new Uint8Array(contenido),
+          mobileContent: celular ? new Uint8Array(celular) : null,
+          hasMobileImage: Boolean(celular),
+          ...(encuadre ? { mobileFit: encuadre } : {}),
           title,
           linkType: destino?.tipo ?? null,
           linkValue: destino?.valor ?? null,
@@ -139,6 +167,17 @@ export class CatalogoBannersService {
     await this.catalogo.exigir(actorId, organizationId, PERMISO);
     const contenido =
       datos.image !== undefined ? decodificarBanner(datos.image) : undefined;
+    // undefined: no cambia; null: se quita; texto: se reemplaza.
+    const celular =
+      datos.mobileImage === undefined
+        ? undefined
+        : datos.mobileImage === null
+          ? null
+          : decodificarBannerCelular(datos.mobileImage);
+    const encuadre =
+      datos.mobileFit !== undefined
+        ? encuadreCelular(datos.mobileFit)
+        : undefined;
     const title = tituloBanner(datos.title);
     const destino = normalizarDestino(
       datos.linkType,
@@ -167,6 +206,13 @@ export class CatalogoBannersService {
           linkValues: destino?.valores ?? [],
           ...(grupos ? { customerGroupIds: grupos } : {}),
           ...(contenido ? { content: new Uint8Array(contenido) } : {}),
+          ...(celular !== undefined
+            ? {
+                mobileContent: celular ? new Uint8Array(celular) : null,
+                hasMobileImage: Boolean(celular),
+              }
+            : {}),
+          ...(encuadre ? { mobileFit: encuadre } : {}),
         },
         select: sinImagen,
       });
@@ -174,7 +220,11 @@ export class CatalogoBannersService {
         action: "CATALOG_BANNER_UPDATED",
         before: this.serializar(antes),
         // La imagen no va a la auditoría: sólo si cambió.
-        after: { ...this.serializar(banner), imageChanged: Boolean(contenido) },
+        after: {
+          ...this.serializar(banner),
+          imageChanged: Boolean(contenido),
+          mobileImageChanged: celular !== undefined,
+        },
       });
       return this.serializar(banner);
     });
@@ -364,6 +414,8 @@ export class CatalogoBannersService {
       linkValue: banner.linkValue,
       linkValues: idsDelBanner(banner),
       customerGroupIds: banner.customerGroupIds,
+      hasMobileImage: banner.hasMobileImage,
+      mobileFit: banner.mobileFit,
       version: versionBanner(banner.updatedAt),
       updatedAt: banner.updatedAt.toISOString(),
     };

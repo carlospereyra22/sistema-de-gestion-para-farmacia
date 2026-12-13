@@ -46,7 +46,7 @@ import {
   unidadesEnCarrito,
   type RenglonCarrito,
 } from "./lib/carrito";
-import { aplicarPaleta, leerPaleta } from "@gestion/tema";
+import { aplicarPaleta, type Paleta } from "@gestion/tema";
 import type { DisenoPublicoCatalogo } from "@gestion/contracts";
 
 import { ChatCatalogo } from "./chat-catalogo";
@@ -71,7 +71,8 @@ import {
 } from "./encabezado-diseno";
 import {
   ANCHO_CONTENIDO,
-  FONDO_MENU,
+  fondoDeMenu,
+  paletaDelCatalogo,
   MARGEN_LATERAL_COMPU,
   VARIABLES_DE_ESTILO,
   variablesDeEstilo,
@@ -196,17 +197,6 @@ function CatalogoDeFarmacia() {
     }
   }, [iconoDePestana, slug]);
 
-  // Los colores de la farmacia (SISTEMA-124) tiñen todo el catálogo.
-  const paletaGuardada = portada?.paleta;
-  useEffect(() => {
-    const paleta = leerPaleta(paletaGuardada);
-    aplicarPaleta(document, paleta);
-    // La barra del navegador del celular, con el principal (SISTEMA-125).
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", paleta?.principal ?? "#0f766e");
-  }, [paletaGuardada]);
-
   // Vista previa del borrador del diseño propio (SISTEMA-139): la gestión abre
   // el catálogo con ?vista-previa=<código> y avisa cada vez que guarda.
   const codigoVista = useCodigoDeVistaPrevia(slug);
@@ -232,9 +222,15 @@ function CatalogoDeFarmacia() {
           setFallaVista("");
         })
         .catch((cause: unknown) => {
-          if (vigente)
-            setFallaVista(
-              cause instanceof Error ? cause.message : String(cause),
+          if (!vigente) return;
+          setFallaVista(cause instanceof Error ? cause.message : String(cause));
+          // El código venció (o se abrió el editor en otra pestaña, que crea
+          // otro): la gestión pide uno nuevo y recarga la vista (SISTEMA-140).
+          // Sin datos del borrador: sólo el aviso.
+          if (window.parent !== window)
+            window.parent.postMessage(
+              { tipo: "catalogo-vista-previa-vencida" },
+              "*",
             );
         });
     traer();
@@ -263,7 +259,7 @@ function CatalogoDeFarmacia() {
         setMarcada(
           typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null,
         );
-        if (id === "encabezado" || id === "menu")
+        if (id === "encabezado" || id === "menu" || id === "avisos")
           window.scrollTo({ top: 0, behavior: "smooth" });
       }
     };
@@ -276,6 +272,21 @@ function CatalogoDeFarmacia() {
   const diseno: DisenoPublicoCatalogo | null = codigoVista
     ? borrador
     : (portada?.diseno ?? null);
+
+  // Los colores de la farmacia (SISTEMA-124) tiñen todo el catálogo; si el
+  // diseño tiene colores propios (SISTEMA-140), ésos van encima.
+  const paletaGuardada = portada?.paleta;
+  const clavePaleta = JSON.stringify(
+    paletaDelCatalogo(paletaGuardada, diseno?.estilo.colores),
+  );
+  useEffect(() => {
+    const paleta = JSON.parse(clavePaleta) as Paleta | null;
+    aplicarPaleta(document, paleta);
+    // La barra del navegador del celular, con el principal (SISTEMA-125).
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", paleta?.principal ?? "#0f766e");
+  }, [clavePaleta]);
 
   // El estilo del diseño (letras, esquinas, fondo y tarjetas) va en el <html>.
   const estilo = diseno?.estilo;
@@ -582,7 +593,10 @@ function CatalogoDeFarmacia() {
           enlaces={
             buscador ? (
               <span className="hidden items-center gap-1 md:flex">
-                {enlaces(FONDO_MENU[diseno.encabezado.fondoMenu].oscuro, false)}
+                {enlaces(
+                  fondoDeMenu(diseno.encabezado.fondoMenu).oscuro,
+                  false,
+                )}
               </span>
             ) : undefined
           }
@@ -598,6 +612,7 @@ function CatalogoDeFarmacia() {
           color={diseno?.avisos?.color}
           velocidad={diseno?.avisos?.velocidad}
           tamano={diseno?.avisos?.tamano}
+          marcada={marcada === "avisos"}
         />
       ) : null}
 
