@@ -54,4 +54,17 @@ describe("organization favicon", () => {
     cleanup();
     expect(icon.remove).toHaveBeenCalledOnce();
   });
+  it("al salir vuelve el de siempre aunque index.html haya puesto el recordado", () => {
+    const { icon, document } = fixture(true);
+    icon.setAttribute("data-original", "/icons/app-192.png");
+    icon.setAttribute("href", "data:image/png;base64,recordado");
+    const cleanup = applyOrganizationFavicon(
+      "data:image/png;base64,nuevo",
+      document,
+    );
+    expect(icon.href).toBe("data:image/png;base64,nuevo");
+    cleanup();
+    expect(icon.href).toBe("/icons/app-192.png");
+    expect(icon.type).toBe("image/png");
+  });
 });

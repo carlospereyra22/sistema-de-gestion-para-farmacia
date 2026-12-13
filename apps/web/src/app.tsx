@@ -65,6 +65,7 @@ import {
 
 const PlatformShell = lazy(() => import("./platform-shell"));
 import { LoginScreen } from "./login-screen";
+import { olvidarFavicon } from "./lib/logo-recordado";
 import { SubscriptionGate } from "./subscription-gate";
 import { SoporteSesion } from "./soporte-sesion";
 import {
@@ -790,6 +791,7 @@ export function App(): ReactElement {
     credenciales.current = undefined;
     sinConexion.current = undefined;
     void cerrarSesionLocal().catch(() => {});
+    olvidarFavicon();
     recordarCierreDeSesion();
     // Sólo se cierra la sesión de esta pestaña: la del superadmin no toca la
     // de la farmacia del navegador, ni al revés (SISTEMA-100).

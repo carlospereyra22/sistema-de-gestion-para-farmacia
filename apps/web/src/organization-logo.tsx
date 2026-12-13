@@ -4,6 +4,7 @@ import { logoPreview } from "./lib/ticket-logo";
 import { applyOrganizationFavicon } from "./lib/organization-favicon";
 import {
   logoRecordado,
+  recordarFavicon,
   recordarLogo,
   type LogoGuardado,
 } from "./lib/logo-recordado";
@@ -66,7 +67,11 @@ export function OrganizationLogo({
     () => (actual ? (actual.imagen ?? logoPreview(actual.raster)) : undefined),
     [actual],
   );
-  useEffect(() => (src ? applyOrganizationFavicon(src) : undefined), [src]);
+  useEffect(() => {
+    if (!src) return undefined;
+    recordarFavicon(src);
+    return applyOrganizationFavicon(src);
+  }, [src]);
   return (
     <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
       {src ? (
