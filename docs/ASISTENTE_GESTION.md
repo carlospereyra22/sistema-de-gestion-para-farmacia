@@ -171,6 +171,41 @@ droguería no se portó: la farmacia no tiene cotizaciones.
 - Cuando no entiende contesta corto y pide decirlo de otra forma
   (`NO_TE_ENTENDI`); un saludo también (`SALUDO`). La lista entera de lo que hace
   va sólo si se pide («ayuda», «¿qué podés hacer?», `pideLaAyuda`).
+- El saludo va **sólo** a un saludo suelto (`esSaludo`: «hola», «buen día»,
+  «¿cómo andás?»), y «gracias», «dale» reciben `DE_NADA` (SISTEMA-146). Si la IA
+  llama «ayuda» o «desconocida» a una pregunta de verdad, la guía del sistema la
+  contesta cuando habla del tema (`como_hago`); si no, `NO_TE_ENTENDI`. Antes,
+  «necesito cargar un proveedor nuevo, ¿me enseñás?» recibía el «¡Hola!».
+- «¿Cómo se hace?» se reconoce en cualquier parte del mensaje, no sólo al
+  principio: «…¿me enseñás?», «no sé cómo…», «quiero saber cómo…», «cómo
+  cargo/creo/abro…» (`preguntaComoSeHace`, SISTEMA-146). Tolera los tipeos más
+  comunes («comoo cargo una conpra», «kaja»: `sinTipeos`), también en la guía.
+- Si la IA dice «ayuda» a «quiero crear un cliente», es un alta igual, y «¿María
+  Gómez tiene algo vencido?» tomado como lotes de un producto va al saldo si el
+  nombre es de un cliente (SISTEMA-146).
+
+## Sin IA y prueba con frases reales (SISTEMA-146)
+
+- Las correcciones que no consultan la base están en `correcciones-sin-base.ts`
+  (`siPreguntaComoSeHace`, `siNoQuedoClaro`, `entenderSinIa`): las usa el
+  servicio y también la prueba, así se mide lo mismo que contesta el asistente.
+- Cuando la IA no contesta o devuelve algo roto (pasa con los servicios
+  gratuitos, sobre todo con muchos mensajes seguidos), `entenderSinIa` lee igual
+  una venta o un pedido escritos, un alta o un cambio de datos y las consultas
+  comunes (`consultaPorReglas`): saldo y puntos de un cliente, deuda con un
+  proveedor, últimas ventas, cuánto se vendió, la caja, ofertas, vencimientos,
+  compras, precio y stock de un producto y las preguntas de Reportes. Antes
+  contestaba «Los servicios de IA no respondieron».
+- `frases-reales.ts` tiene unas 120 frases como las escribe la farmacia, con lo
+  que tiene que entender. `prueba-ia-real.spec.ts` las pasa por la IA real
+  (tarda unos minutos; no corre en `pnpm test`):
+  `$env:PRUEBA_IA_REAL = "1"; pnpm --filter @gestion/api exec jest prueba-ia-real`.
+  Toma las claves de `.cache/docker-local/asistente-ia.env`, muestra cada frase
+  que entendió mal y falla debajo del 97 %. Cada pregunta mal contestada en el
+  uso diario se suma a la lista.
+- Cada ambiente (PC, test/preprod, producción) contesta igual sólo si tiene los
+  mismos servicios de IA configurados (`CHAT_IA_*`, ver arriba); sin ellos queda
+  lo que se entiende sin IA.
 - Si la IA pasa el cliente con texto de más, la búsqueda toma el cliente cuyo
   nombre entero está adentro (`coincidencias`).
 - La IA a veces toma «¿cuánto debe Juan Pérez?» como un cobro o como deuda con un

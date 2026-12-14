@@ -18,6 +18,7 @@ import {
 import {
   aCentavos,
   diaArgentino,
+  sinTipeos,
   type Periodo,
 } from "./asistente-gestion-reglas";
 import {
@@ -397,10 +398,10 @@ export function instruccionesParaEntender(
     "importe: el número en pesos como lo escribió («50.000», «50 mil», 12500.5), o null si no lo dice.",
     "Valores de intencion:",
     ...descripciones,
-    '- "ayuda": pregunta qué puede hacer el asistente o saluda.',
+    '- "ayuda": SÓLO un saludo suelto («hola», «buen día») o la pregunta de qué puede hacer el asistente, sin ningún otro pedido. Si además pide algo, o pide que le enseñe o le explique cómo se hace algo, NO es ayuda: es lo que pide (como_hago si es cómo se hace).',
     '- "como_hago": pregunta cómo se usa el sistema de gestión, dónde está algo o cómo se hace una tarea en las pantallas («¿cómo cargo una compra?», «¿dónde veo las facturas?», «¿cómo abro la caja?», «¿cómo hago una nota de crédito?», «¿cómo creo un cliente?»). Una pregunta de cómo se hace algo es SIEMPRE como_hago, aunque nombre una tarea (crear un cliente, cobrar, cargar una venta): no se hace, se explica. tema: la tarea o la pantalla, en pocas palabras.',
     '- "aprendida": una de las preguntas frecuentes de abajo (las que enseñó la farmacia) la contesta de verdad. respuestaId: su id exacto.',
-    '- "fuera_de_tema": no tiene que ver con la farmacia ni con su sistema de gestión (el clima, recetas de cocina, política, chistes, programación, otra empresa, consejos médicos para un paciente). El asistente sólo ayuda con la gestión de esta farmacia.',
+    '- "fuera_de_tema": no tiene que ver con la farmacia ni con su sistema de gestión (el clima, recetas de cocina, política, chistes, programación, otra empresa, consejos médicos para un paciente como «¿qué le doy a un nene con fiebre?» o «¿qué tomo para el dolor de cabeza?»). El asistente sólo ayuda con la gestión de esta farmacia.',
     '- "desconocida": es de la gestión pero no se entiende o no encaja en nada de lo anterior.',
     "Venta y pedido de preventa son cosas distintas: «armame una venta», «cargá en ventas», «vendele» es crear_venta; «pedido de preventa», «tomale un pedido» es crear_pedido.",
     "Usá la charla de antes para completar lo que falta: si venían hablando de un cliente y dice «¿y cuánto debe?», es saldo_cliente con ese cliente; si dice «cobrale 20 mil» después de ver su saldo, es cobrar_cliente con ese cliente.",
@@ -442,13 +443,8 @@ export function pideSoloVencidas(mensaje: string): boolean {
  * creaba un cliente llamado «Como creo un nuevo cliente».
  */
 export function preguntaComoSeHace(mensaje: string): boolean {
-  const texto = mensaje
-    .toLocaleLowerCase("es-AR")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[¿?¡!.,]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  // Sin tipeos: «comoo cargo una conpra» también pregunta (SISTEMA-146).
+  const texto = sinTipeos(mensaje);
   // «¿Cómo venimos?», «¿cómo van las ventas?» preguntan cómo está algo, no
   // cómo se hace (SISTEMA-137, de DRO-48).
   if (
@@ -457,7 +453,15 @@ export function preguntaComoSeHace(mensaje: string): boolean {
     )
   )
     return false;
-  return /^(y )?(como|donde|de que (forma|manera)|que (tengo|hay) que hacer para|cual es (la forma|el paso|los pasos)|me explicas como|explicame como|ensename a|ensename como|por que no (puedo|me deja|se puede))\b/.test(
+  if (
+    /^(y )?(como|donde|de que (forma|manera)|que (tengo|hay) que hacer para|cual es (la forma|el paso|los pasos)|me explicas como|explicame como|ensename a|ensename como|por que no (puedo|me deja|se puede))\b/.test(
+      texto,
+    )
+  )
+    return true;
+  // El pedido de que le enseñe puede ir en cualquier parte: «necesito cargar
+  // un proveedor nuevo, ¿me enseñás?» (SISTEMA-146: daba el saludo).
+  return /\b(me ensenas|ensename|ensenarme|me podes ensenar|me explicas como|explicame como|explicarme como|guiame|paso a paso|(no se|quiero saber|necesito saber|me decis) (como|donde)|como (hago|se hace|se carga|se crea|se agrega|se registra|se da de alta|doy de alta|cargo|creo|agrego|registro|abro|cierro|facturo|anulo))\b/.test(
     texto,
   );
 }
