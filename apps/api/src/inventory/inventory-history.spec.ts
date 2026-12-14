@@ -84,6 +84,14 @@ describe("inventory history", () => {
       quantity: -2,
     });
   });
+  it("no pide el costo BigInt: el historial se puede serializar a JSON", async () => {
+    const { service, movements } = setup();
+    const result = await service.history("actor", "org", "branch");
+    expect(movements).toHaveBeenCalledWith(
+      expect.objectContaining({ omit: { unitCostMinor: true } }),
+    );
+    expect(() => JSON.stringify(result)).not.toThrow();
+  });
   it("does not query history without inventory read permission", async () => {
     const { service, movements } = setup(false);
     await expect(service.history("actor", "org", "branch")).rejects.toThrow();
