@@ -28,6 +28,7 @@ describe("tarjeta de rol", () => {
         )}
         selected
         onSelect={() => undefined}
+        modulos={{}}
       />,
     );
     expect(html).toContain("1 usuario");
@@ -69,7 +70,7 @@ describe("panel de roles", () => {
     // Con el formulario de rol nuevo abierto no se repite el botón Nuevo rol.
     expect(html).not.toContain("lucide-plus");
     expect(html).toContain("Ver rol");
-    expect(html).toContain("0 de 37 permisos");
+    expect(html).toContain("0 de 53 permisos");
     expect(html).toContain("Crear rol");
     expect(html).toContain('aria-label="Código del rol"');
   });

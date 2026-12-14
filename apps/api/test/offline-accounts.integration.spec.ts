@@ -63,13 +63,19 @@ describe("cuenta corriente sin conexión (esquema aislado)", () => {
       data: { email: `${randomUUID()}@example.invalid`, passwordHash: "x" },
     });
     const permissions = await Promise.all(
-      ["ACCOUNT_READ", "ACCOUNT_MANAGE", "PARTY_MANAGE", "PARTY_READ"].map(
-        (code) =>
-          db.permission.upsert({
-            where: { code },
-            update: {},
-            create: { code, description: code },
-          }),
+      [
+        "ACCOUNT_READ",
+        "ACCOUNT_MANAGE",
+        "ACCOUNT_COLLECT",
+        "PARTY_MANAGE",
+        "SUPPLIER_MANAGE",
+        "PARTY_READ",
+      ].map((code) =>
+        db.permission.upsert({
+          where: { code },
+          update: {},
+          create: { code, description: code },
+        }),
       ),
     );
     const role = await db.role.create({

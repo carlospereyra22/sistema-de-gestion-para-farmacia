@@ -20,31 +20,70 @@ import {
   UsersRound,
   Wallet,
   ShieldCheck,
+  Store,
+  Gift,
+  Dices,
+  QrCode,
+  Bot,
 } from "lucide-react";
 import type { ComponentType } from "react";
 
 type PermissionOption = { code: string; label: string };
+
+/** Módulos que la plataforma prende por farmacia (SISTEMA-152). */
+export type ModuloDeFarmacia =
+  "catalog" | "preventa" | "points" | "juegos" | "mercadoPago" | "iaGestion";
+export type ModulosDeLaFarmacia = Partial<Record<ModuloDeFarmacia, boolean>>;
+
 type PermissionModule = {
   title: string;
   icon: ComponentType<{ className?: string; size?: number }>;
   permissions: readonly PermissionOption[];
   description?: string;
+  /** Sólo aparece si la farmacia tiene este módulo. */
+  modulo?: ModuloDeFarmacia;
 };
 
+/**
+ * Qué deja hacer cada permiso, en el orden del menú (SISTEMA-152). Un mismo
+ * permiso puede aparecer en varias secciones: el editor avisa "También habilita".
+ * Es lo que pide la API; la web sólo lo muestra.
+ */
 const permissionModules: readonly PermissionModule[] = [
   {
     title: "Inicio",
     icon: LayoutDashboard,
     permissions: [],
     description:
-      "Disponible para todos los usuarios de la organización. Cada dato se muestra según los permisos de los demás módulos.",
+      "Lo ven todos. Los números del negocio (ventas del día, caja, deudas) sólo aparecen con Ver reportes.",
   },
   {
     title: "Ventas",
     icon: ShoppingCart,
     permissions: [
       { code: "SALE_READ", label: "Ver ventas e historial" },
-      { code: "SALE_MANAGE", label: "Vender, anular y registrar devoluciones" },
+      { code: "SALE_MANAGE", label: "Vender y cobrar" },
+      { code: "SALE_DISCOUNT", label: "Hacer descuentos" },
+      {
+        code: "SALE_PRICE_OVERRIDE",
+        label: "Cambiar el precio de un producto",
+      },
+      { code: "SALE_MANUAL_ITEM", label: "Vender conceptos manuales" },
+      { code: "SALE_ACCOUNT", label: "Vender a cuenta corriente (fiado)" },
+      { code: "SALE_CANCEL", label: "Anular ventas" },
+      { code: "SALE_RETURN", label: "Devoluciones y notas de crédito" },
+    ],
+    description:
+      "Las ofertas se aplican solas: no hace falta permiso. Una venta hecha sin conexión nunca se rechaza.",
+  },
+  {
+    title: "Caja",
+    icon: Wallet,
+    permissions: [
+      { code: "CASH_READ", label: "Ver caja y movimientos" },
+      { code: "CASH_MANAGE", label: "Abrir y cerrar la caja" },
+      { code: "CASH_MOVEMENT", label: "Ingresos y retiros de caja" },
+      { code: "CASH_CONFIGURE", label: "Crear y configurar cajas" },
     ],
   },
   {
@@ -53,6 +92,7 @@ const permissionModules: readonly PermissionModule[] = [
     permissions: [
       { code: "CATALOG_READ", label: "Ver y buscar productos" },
       { code: "CATALOG_MANAGE", label: "Crear y editar productos" },
+      { code: "CATALOG_PRICE", label: "Cambiar precios" },
       { code: "COST_READ", label: "Ver costos de productos" },
     ],
   },
@@ -70,7 +110,7 @@ const permissionModules: readonly PermissionModule[] = [
     title: "Listas de precios",
     icon: Tags,
     permissions: [
-      { code: "CATALOG_MANAGE", label: "Administrar listas de precios" },
+      { code: "CATALOG_PRICE", label: "Crear listas y cambiar precios" },
     ],
   },
   {
@@ -83,12 +123,24 @@ const permissionModules: readonly PermissionModule[] = [
         label: "Crear, editar, pausar y finalizar ofertas",
       },
     ],
-    description:
-      "Aplicar una oferta al vender no necesita permiso: se aplica sola.",
+  },
+  {
+    title: "Catálogo online",
+    icon: Store,
+    modulo: "catalog",
+    permissions: [
+      { code: "SALE_READ", label: "Ver los pedidos del catálogo" },
+      { code: "SALE_MANAGE", label: "Aceptar y entregar pedidos" },
+      {
+        code: "CATALOGO_ONLINE_MANAGE",
+        label: "Configurar el catálogo: diseño, banners, usuarios y chat",
+      },
+    ],
   },
   {
     title: "Preventa",
     icon: Route,
+    modulo: "preventa",
     permissions: [
       { code: "PREVENTA_SELL", label: "Tomar pedidos (preventista)" },
       { code: "PREVENTA_DELIVER", label: "Repartir y cobrar pedidos" },
@@ -97,24 +149,49 @@ const permissionModules: readonly PermissionModule[] = [
         label: "Ver todo, configurar, asignar reparto y pagar comisiones",
       },
     ],
-    description:
-      "Sólo aparece si la farmacia tiene el módulo Preventa. Cada uno ve sus pedidos; administrar ve todos.",
+    description: "Cada uno ve sus pedidos; administrar ve todos.",
+  },
+  {
+    title: "Puntos de clientes",
+    icon: Gift,
+    modulo: "points",
+    permissions: [
+      { code: "SALE_MANAGE", label: "Sumar y canjear puntos al vender" },
+      { code: "POINTS_MANAGE", label: "Configurar y ajustar puntos" },
+    ],
+  },
+  {
+    title: "Juegos",
+    icon: Dices,
+    modulo: "juegos",
+    permissions: [
+      { code: "SALE_MANAGE", label: "Canjear premios en la farmacia" },
+      { code: "CATALOGO_ONLINE_MANAGE", label: "Configurar los juegos" },
+    ],
+  },
+  {
+    title: "Mercado Pago",
+    icon: QrCode,
+    modulo: "mercadoPago",
+    permissions: [
+      { code: "SALE_MANAGE", label: "Cobrar con QR" },
+      {
+        code: "MERCADO_PAGO_MANAGE",
+        label: "Conectar la cuenta de la farmacia",
+      },
+    ],
   },
   {
     title: "Inventario",
     icon: Boxes,
     permissions: [
       { code: "INVENTORY_READ", label: "Ver y buscar stock y lotes" },
-      { code: "INVENTORY_MANAGE", label: "Recibir y ajustar stock" },
+      {
+        code: "INVENTORY_MANAGE",
+        label: "Recibir mercadería, abrir cajas y devolver a proveedores",
+      },
+      { code: "INVENTORY_ADJUST", label: "Ajustar stock y editar lotes" },
       { code: "COST_READ", label: "Ver costos de productos" },
-    ],
-  },
-  {
-    title: "Caja",
-    icon: Wallet,
-    permissions: [
-      { code: "CASH_READ", label: "Ver caja y movimientos" },
-      { code: "CASH_MANAGE", label: "Abrir, cerrar y operar la caja" },
     ],
   },
   {
@@ -137,7 +214,10 @@ const permissionModules: readonly PermissionModule[] = [
     title: "Reportes",
     icon: ChartNoAxesCombined,
     permissions: [
-      { code: "REPORT_READ", label: "Ver reportes" },
+      {
+        code: "REPORT_READ",
+        label: "Ver reportes y los números del negocio en Inicio",
+      },
       { code: "REPORT_PROFIT_READ", label: "Ver costos y ganancias" },
       { code: "REPORT_EXPORT", label: "Exportar reportes" },
     ],
@@ -155,7 +235,11 @@ const permissionModules: readonly PermissionModule[] = [
     icon: NotebookTabs,
     permissions: [
       { code: "ACCOUNT_READ", label: "Ver cuentas corrientes" },
-      { code: "ACCOUNT_MANAGE", label: "Administrar cuentas corrientes" },
+      { code: "ACCOUNT_COLLECT", label: "Cobrar cuentas corrientes" },
+      {
+        code: "ACCOUNT_MANAGE",
+        label: "Configurar crédito y ajustar deudas",
+      },
     ],
   },
   {
@@ -197,8 +281,16 @@ const permissionModules: readonly PermissionModule[] = [
     icon: Truck,
     permissions: [
       { code: "PARTY_READ", label: "Ver y buscar proveedores" },
-      { code: "PARTY_MANAGE", label: "Crear y editar proveedores" },
+      { code: "SUPPLIER_MANAGE", label: "Crear y editar proveedores" },
     ],
+  },
+  {
+    title: "Asistente con IA",
+    icon: Bot,
+    modulo: "iaGestion",
+    permissions: [],
+    description:
+      "No tiene permiso propio: cada uno le puede pedir sólo lo que ya puede hacer con sus permisos, y siempre confirma antes.",
   },
   {
     title: "Usuarios",
@@ -223,11 +315,33 @@ const permissionModules: readonly PermissionModule[] = [
       { code: "ORGANIZATION_READ", label: "Ver organización y sucursales" },
       {
         code: "ORGANIZATION_MANAGE",
-        label: "Administrar organización y sucursales",
+        label: "Sucursales, impresoras, encabezados y documentos",
       },
+      { code: "FISCAL_MANAGE", label: "Configurar la facturación con ARCA" },
     ],
   },
 ];
+
+/** Las secciones que la farmacia usa: sin el módulo prendido, no aparecen. */
+export function seccionesDisponibles(
+  modulos?: ModulosDeLaFarmacia,
+): readonly PermissionModule[] {
+  if (!modulos) return permissionModules;
+  return permissionModules.filter(
+    ({ modulo }) => !modulo || modulos[modulo] === true,
+  );
+}
+
+/** Permisos distintos que se pueden asignar en esta farmacia. */
+export function codigosDisponibles(modulos?: ModulosDeLaFarmacia): string[] {
+  return [
+    ...new Set(
+      seccionesDisponibles(modulos).flatMap((module) =>
+        module.permissions.map(({ code }) => code),
+      ),
+    ),
+  ];
+}
 
 export const modulesByCode = new Map<string, string[]>();
 for (const module of permissionModules) {
@@ -242,9 +356,13 @@ for (const module of permissionModules) {
 export const rolePermissionModules = permissionModules;
 
 const sharedPermissionLabels: Record<string, string> = {
-  CATALOG_MANAGE: "Administrar productos, categorías y listas",
+  CATALOG_MANAGE: "Administrar productos, categorías y laboratorios",
+  CATALOG_PRICE: "Cambiar precios y listas de precios",
+  SALE_MANAGE: "Vender y cobrar",
+  SALE_READ: "Ver ventas y pedidos",
+  CATALOGO_ONLINE_MANAGE: "Configurar el catálogo online y los juegos",
   PARTY_READ: "Ver clientes y proveedores",
-  PARTY_MANAGE: "Administrar clientes y proveedores",
+  PARTY_MANAGE: "Crear y editar clientes",
   INVENTORY_MANAGE: "Gestionar inventario y transferencias",
   COST_READ: "Ver costos de productos",
 };
@@ -284,9 +402,12 @@ export function countRolePermissions(codes: readonly string[]): number {
 }
 
 /** Módulos que el rol puede usar: los que tienen al menos un permiso elegido. */
-export function roleModuleTitles(codes: readonly string[]): string[] {
+export function roleModuleTitles(
+  codes: readonly string[],
+  modulos?: ModulosDeLaFarmacia,
+): string[] {
   const selected = new Set(codes);
-  return permissionModules
+  return seccionesDisponibles(modulos)
     .filter((module) =>
       module.permissions.some(({ code }) => selected.has(code)),
     )

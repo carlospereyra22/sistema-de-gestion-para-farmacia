@@ -90,7 +90,22 @@ describe("ventas hechas sin conexión (base local con rollback)", () => {
     });
     const permissions = await tx.permission.findMany({
       where: {
-        code: { in: ["SALE_MANAGE", "SALE_READ", "CASH_READ", "CASH_MANAGE"] },
+        code: {
+          in: [
+            "SALE_MANAGE",
+            "SALE_DISCOUNT",
+            "SALE_PRICE_OVERRIDE",
+            "SALE_MANUAL_ITEM",
+            "SALE_ACCOUNT",
+            "SALE_CANCEL",
+            "SALE_RETURN",
+            "SALE_READ",
+            "CASH_READ",
+            "CASH_MANAGE",
+            "CASH_MOVEMENT",
+            "CASH_CONFIGURE",
+          ],
+        },
       },
     });
     const role = await tx.role.create({

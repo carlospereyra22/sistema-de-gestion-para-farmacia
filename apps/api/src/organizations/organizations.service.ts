@@ -32,7 +32,7 @@ export class OrganizationsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async authorizeFiscalManagement(actorId: string, organizationId: string) {
-    await this.assertPermission(actorId, organizationId, "ORGANIZATION_MANAGE");
+    await this.assertPermission(actorId, organizationId, "FISCAL_MANAGE");
   }
   async authorizeFiscalSale(actorId: string, organizationId: string) {
     await this.assertPermission(actorId, organizationId, "SALE_MANAGE");
@@ -150,7 +150,7 @@ export class OrganizationsService {
     organizationId: string,
     input: FiscalPointDto,
   ) {
-    await this.assertPermission(actorId, organizationId, "ORGANIZATION_MANAGE");
+    await this.assertPermission(actorId, organizationId, "FISCAL_MANAGE");
     if (
       !Number.isInteger(input.number) ||
       input.number < 1 ||
@@ -209,7 +209,7 @@ export class OrganizationsService {
     id: string,
     active: boolean,
   ) {
-    await this.assertPermission(actorId, organizationId, "ORGANIZATION_MANAGE");
+    await this.assertPermission(actorId, organizationId, "FISCAL_MANAGE");
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.fiscalPoint.findFirst({
         where: { id, organizationId },
@@ -264,7 +264,7 @@ export class OrganizationsService {
     organizationId: string,
     input: FiscalProfileDto,
   ) {
-    await this.assertPermission(actorId, organizationId, "ORGANIZATION_MANAGE");
+    await this.assertPermission(actorId, organizationId, "FISCAL_MANAGE");
     const profile = readFiscalProfile(input);
     validateFiscalDraft(profile);
     await this.prisma.$transaction(async (tx) => {

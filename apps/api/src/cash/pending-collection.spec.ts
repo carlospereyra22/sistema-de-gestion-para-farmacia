@@ -51,7 +51,13 @@ function setup() {
         active: true,
         roles: [
           {
-            role: { permissions: [{ permission: { code: "CASH_MANAGE" } }] },
+            role: {
+              permissions: [
+                { permission: { code: "CASH_MANAGE" } },
+                { permission: { code: "CASH_MOVEMENT" } },
+                { permission: { code: "CASH_CONFIGURE" } },
+              ],
+            },
           },
         ],
       }),

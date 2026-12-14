@@ -829,7 +829,7 @@ export class AccountsService {
       imputaciones?: ImputacionSinConexion[];
     },
   ) {
-    await this.assert(actorId, organizationId, "ACCOUNT_MANAGE");
+    await this.assert(actorId, organizationId, "ACCOUNT_COLLECT");
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0)
       throw new BadRequestException("Ingresá un importe válido.");
     const parts = normalizeReceiptPayments(amountMinor, method, payments);
@@ -2401,7 +2401,7 @@ export class AccountsService {
     op: OperacionCuentaSinConexion,
     reenviadaPor?: string,
   ) {
-    await this.assert(actorId, organizationId, "ACCOUNT_MANAGE");
+    await this.assert(actorId, organizationId, "ACCOUNT_COLLECT");
     const contexto = await contextoSinConexion(this.prisma, organizationId, {
       operationId: op.clientOperationId,
       kind: KIND_CUENTA[op.tipo],
@@ -2473,7 +2473,7 @@ export class AccountsService {
       branchId,
     });
     try {
-      await this.assert(firma.actorId, organizationId, "ACCOUNT_MANAGE");
+      await this.assert(firma.actorId, organizationId, "ACCOUNT_COLLECT");
     } catch {
       throw new BadRequestException(
         "Quien hizo la operación ya no puede manejar cuentas corrientes. Revisala a mano.",

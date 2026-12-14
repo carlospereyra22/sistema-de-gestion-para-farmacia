@@ -49,10 +49,19 @@ describe("fiscal setup (rollback-only local fixtures)", () => {
           });
           const permissions = await tx.permission.findMany({
             where: {
-              code: { in: ["ORGANIZATION_READ", "ORGANIZATION_MANAGE"] },
+              code: {
+                in: [
+                  "ORGANIZATION_READ",
+                  "ORGANIZATION_MANAGE",
+                  "CATALOGO_ONLINE_MANAGE",
+                  "POINTS_MANAGE",
+                  "MERCADO_PAGO_MANAGE",
+                  "FISCAL_MANAGE",
+                ],
+              },
             },
           });
-          expect(permissions).toHaveLength(2);
+          expect(permissions).toHaveLength(6);
           const role = await tx.role.create({
             data: {
               organizationId: org.id,

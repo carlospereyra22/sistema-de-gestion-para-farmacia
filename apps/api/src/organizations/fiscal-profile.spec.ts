@@ -46,9 +46,11 @@ function fixture(allowed = true) {
         roles: [
           {
             role: {
-              permissions: ["ORGANIZATION_MANAGE", "SALE_MANAGE"].map(
-                (code) => ({ permission: { code } }),
-              ),
+              permissions: [
+                "ORGANIZATION_MANAGE",
+                "FISCAL_MANAGE",
+                "SALE_MANAGE",
+              ].map((code) => ({ permission: { code } })),
             },
           },
         ],

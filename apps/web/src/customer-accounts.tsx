@@ -85,7 +85,12 @@ export function CustomerAccounts({
   organizationName = "Resumen de cuenta corriente",
   branchName = "Sucursal seleccionada",
   error,
+  puedeCobrar = true,
+  puedeConfigurar = true,
 }: {
+  /** Cobrar y configurar crédito, cada uno con su permiso (SISTEMA-152). */
+  puedeCobrar?: boolean;
+  puedeConfigurar?: boolean;
   active?: boolean;
   token: string;
   organizationId: string;
@@ -125,7 +130,7 @@ export function CustomerAccounts({
   );
   const [expandedMovement, setExpandedMovement] = useState("");
   const [tab, setTab] = useState<"movements" | "history" | "credit" | "due">(
-    "movements",
+    puedeCobrar ? "movements" : "due",
   );
   const [enabled, setEnabled] = useState(false);
   const [unlimited, setUnlimited] = useState(false);
@@ -366,9 +371,9 @@ export function CustomerAccounts({
     setAssignmentId("");
     setAmount("");
     setSelectedId("");
-    setTab("movements");
+    setTab(puedeCobrar ? "movements" : "due");
     setHistoryFilter("all");
-  }, []);
+  }, [puedeCobrar]);
   useEffect(() => {
     if (active) {
       setDueRevision((value) => value + 1);
@@ -848,19 +853,25 @@ export function CustomerAccounts({
                   ["history", "Historial"],
                   ["credit", "Configurar crédito"],
                 ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setDueSelection(undefined);
-                    setTab(key);
-                  }}
-                  className={`border-b-2 px-1 pb-3 text-sm ${tab === key ? "border-teal-600 font-semibold text-teal-700" : "border-transparent text-slate-500"}`}
-                >
-                  {label}
-                </button>
-              ))}
+              )
+                .filter(
+                  ([key]) =>
+                    (key !== "movements" || puedeCobrar) &&
+                    (key !== "credit" || puedeConfigurar),
+                )
+                .map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setDueSelection(undefined);
+                      setTab(key);
+                    }}
+                    className={`border-b-2 px-1 pb-3 text-sm ${tab === key ? "border-teal-600 font-semibold text-teal-700" : "border-transparent text-slate-500"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
             </div>
 
             {tab === "due" ? (

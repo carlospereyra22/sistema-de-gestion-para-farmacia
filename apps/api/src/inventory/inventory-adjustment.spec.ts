@@ -12,7 +12,10 @@ describe("stock adjustment validation", () => {
           roles: [
             {
               role: {
-                permissions: [{ permission: { code: "INVENTORY_MANAGE" } }],
+                permissions: [
+                  { permission: { code: "INVENTORY_MANAGE" } },
+                  { permission: { code: "INVENTORY_ADJUST" } },
+                ],
               },
             },
           ],

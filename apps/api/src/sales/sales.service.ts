@@ -50,6 +50,11 @@ import { allocateSaleLots } from "./sale-lot-allocation";
 import type { ThermalTicket } from "@gestion/contracts";
 import { groupTicketItems } from "./group-ticket-items";
 import { manualConcept } from "./manual-concept";
+import { permisosQuePideLaVenta } from "./permisos-de-venta";
+import {
+  exigirPermiso,
+  permisosDelUsuario,
+} from "../roles/permisos-del-usuario";
 import { saleUnitPrice } from "./sale-unit-price";
 import {
   whereHistorialVentas,
@@ -1182,6 +1187,8 @@ export class SalesService {
     offline?: OfflineSaleContext,
   ) {
     await this.assert(actorId, organizationId, "SALE_MANAGE");
+    // Una venta hecha sin conexión ya se cobró: no se rechaza por esto.
+    if (!offline) await this.exigirLoDeLaVenta(actorId, organizationId, input);
     return this.registrarVenta(
       actorId,
       organizationId,
@@ -1203,6 +1210,7 @@ export class SalesService {
     input: SaleInput,
   ) {
     await this.assert(actorId, organizationId, "SALE_MANAGE");
+    await this.exigirLoDeLaVenta(actorId, organizationId, input);
     try {
       await this.registrarVenta(
         actorId,
@@ -1286,6 +1294,22 @@ export class SalesService {
       undefined,
       cashSessionId ? {} : { cobroSinCaja: true },
     );
+  }
+
+  /** Descuentos, precios cambiados, conceptos manuales y fiado (SISTEMA-152). */
+  private async exigirLoDeLaVenta(
+    actorId: string,
+    organizationId: string,
+    input: SaleInput,
+  ) {
+    const pedidos = permisosQuePideLaVenta(input);
+    if (!pedidos.length) return;
+    const permisos = await permisosDelUsuario(
+      this.prisma,
+      actorId,
+      organizationId,
+    );
+    for (const { code, que } of pedidos) exigirPermiso(permisos, code, que);
   }
 
   private async registrarVenta(
@@ -2615,7 +2639,7 @@ export class SalesService {
     /** Obligatorio si la venta se cobró con Mercado Pago (SISTEMA-136). */
     devolverMercadoPago?: boolean,
   ) {
-    await this.assert(actorId, organizationId, "SALE_MANAGE");
+    await this.assert(actorId, organizationId, "SALE_CANCEL");
     const { devolucionId, ...anulada } = await this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId}::uuid AND "organizationId" = ${organizationId}::uuid AND "branchId" = ${branchId}::uuid FOR UPDATE`;
@@ -2901,7 +2925,7 @@ export class SalesService {
       items: { saleItemId: string; quantity: number }[];
     },
   ) {
-    await this.assert(actorId, organizationId, "SALE_MANAGE");
+    await this.assert(actorId, organizationId, "SALE_RETURN");
     if (!input.items.length)
       throw new BadRequestException(
         "Elegí al menos un producto para devolver.",

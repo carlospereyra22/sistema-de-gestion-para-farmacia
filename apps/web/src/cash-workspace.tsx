@@ -469,6 +469,7 @@ export function CashWorkspace({
           />
           {session &&
           management?.canManage &&
+          management.canMove !== false &&
           rules?.allowManualMovements !== false ? (
             <form
               onSubmit={(event) => void movement(event)}

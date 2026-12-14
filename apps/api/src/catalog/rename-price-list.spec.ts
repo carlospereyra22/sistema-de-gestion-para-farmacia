@@ -24,7 +24,7 @@ function fixture(name = "Mayoristas") {
 it("renames the scoped list with permission and audit without changing prices", async () => {
   const { service, tx, permission } = fixture();
   await service.renamePriceList("actor", "org", "list", " Revendedores ");
-  expect(permission).toHaveBeenCalledWith("actor", "org", "CATALOG_MANAGE");
+  expect(permission).toHaveBeenCalledWith("actor", "org", "CATALOG_PRICE");
   expect(tx.priceList.findFirst).toHaveBeenCalledWith({
     where: { id: "list", organizationId: "org", active: true },
   });

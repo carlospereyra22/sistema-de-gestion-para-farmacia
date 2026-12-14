@@ -7,6 +7,7 @@ import { PrismaService } from "../src/prisma/prisma.service";
 import { OrganizationsService } from "../src/organizations/organizations.service";
 import { FiscalCredentialsService } from "../src/fiscal/fiscal-credentials.service";
 import { CredentialVault } from "../src/fiscal/credential-vault";
+import { concederDerivados } from "./support/permisos-derivados";
 
 describe("fiscal credentials (local rollback fixtures only)", () => {
   let moduleRef: TestingModule;
@@ -62,6 +63,7 @@ describe("fiscal credentials (local rollback fixtures only)", () => {
               permissions: { create: { permissionId: permission.id } },
             },
           });
+          await concederDerivados(tx, role.id);
           await tx.userOrganization.create({
             data: {
               organizationId: org.id,

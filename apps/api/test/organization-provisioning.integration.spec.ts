@@ -7,6 +7,7 @@ import { changeBranchProduct } from "../src/catalog/branch-product-lifecycle";
 import {
   employeePermissions,
   organizationPermissions,
+  rolesSugeridos,
   provisionOrganizationGraph,
 } from "../src/organizations/organization-provisioning";
 import { PrismaService } from "../src/prisma/prisma.service";
@@ -73,6 +74,13 @@ describe("alta de farmacias con datos existentes (fixtures con rollback)", () =>
         ADMIN: organizationPermissions.length,
         EMPLEADO: employeePermissions.length,
         USER: 0,
+        // Roles sugeridos (SISTEMA-152).
+        ...Object.fromEntries(
+          rolesSugeridos.map(({ code, permissions }) => [
+            code,
+            permissions.length,
+          ]),
+        ),
       });
     });
   });

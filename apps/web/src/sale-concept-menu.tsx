@@ -7,7 +7,8 @@ export function SaleConceptMenu({
   onPrize,
 }: {
   disabled: boolean;
-  onAdd: () => void;
+  /** Sin permiso de conceptos manuales (SISTEMA-152), no está. */
+  onAdd?: () => void;
   /** Canjear un premio de los juegos (SISTEMA-132); sin el módulo, no está. */
   onPrize?: () => void;
 }) {
@@ -59,19 +60,21 @@ export function SaleConceptMenu({
       </button>
       {open && (
         <div className="absolute right-0 top-10 z-30 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-          <button
-            ref={action}
-            type="button"
-            disabled={disabled}
-            onClick={() => {
-              setOpen(false);
-              onAdd();
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-teal-800 hover:bg-teal-50"
-          >
-            <ReceiptText size={16} />
-            Agregar concepto
-          </button>
+          {onAdd && (
+            <button
+              ref={action}
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                setOpen(false);
+                onAdd();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-teal-800 hover:bg-teal-50"
+            >
+              <ReceiptText size={16} />
+              Agregar concepto
+            </button>
+          )}
           {onPrize ? (
             <button
               type="button"

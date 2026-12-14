@@ -6,6 +6,10 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import {
+  exigirPermiso,
+  permisosDelUsuario,
+} from "../roles/permisos-del-usuario";
 import { Prisma } from "@prisma/client";
 import { categoryPaths, validateCategoryPlacement } from "./category-tree";
 import { automaticCategory } from "./automatic-category";
@@ -589,7 +593,7 @@ export class CatalogService {
     name: string,
     includeAll = false,
   ) {
-    await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    await this.assert(actorId, organizationId, "CATALOG_PRICE");
     if (name.trim().toLocaleLowerCase() === "precio general")
       throw new BadRequestException(
         "Ese nombre está reservado para la lista protegida.",
@@ -663,7 +667,7 @@ export class CatalogService {
     name: string,
     fallbackPriceListId?: string | null,
   ) {
-    await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    await this.assert(actorId, organizationId, "CATALOG_PRICE");
     const trimmed = name.trim();
     if (
       trimmed.length < 2 ||
@@ -746,7 +750,7 @@ export class CatalogService {
     productId: string,
     amountMinor: number,
   ) {
-    await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    await this.assert(actorId, organizationId, "CATALOG_PRICE");
     const [list, product] = await Promise.all([
       this.prisma.priceList.findFirst({
         where: { id: priceListId, organizationId, active: true },
@@ -1315,6 +1319,19 @@ export class CatalogService {
         update: {},
         create: { organizationId, name: "Precio general" },
       });
+      // Cambiar el precio pide su permiso (SISTEMA-152); editar lo demás, no.
+      const precioActual = await tx.productPrice.findUnique({
+        where: {
+          productId_priceListId: { productId, priceListId: priceList.id },
+        },
+        select: { amountMinor: true },
+      });
+      if (precioActual?.amountMinor !== salePrice)
+        exigirPermiso(
+          await permisosDelUsuario(tx, actorId, organizationId),
+          "CATALOG_PRICE",
+          "cambiar precios",
+        );
       const synchronized =
         (input.saleUnit ?? beforeProduct.saleUnit) === "BOX" &&
         (input.externalReferenceSource === undefined

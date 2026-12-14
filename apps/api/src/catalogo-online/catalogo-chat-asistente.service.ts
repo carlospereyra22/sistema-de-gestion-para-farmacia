@@ -188,7 +188,10 @@ const TOMADO_MS = 2 * 60_000;
  */
 const POR_VUELTA = 40;
 const CONVERSACIONES_A_LA_VEZ = 8;
-const PERMISOS_MENSAJES = ["PREVENTA_MANAGE", "ORGANIZATION_MANAGE"] as const;
+const PERMISOS_MENSAJES = [
+  "PREVENTA_MANAGE",
+  "CATALOGO_ONLINE_MANAGE",
+] as const;
 /** Hasta cuántas conversaciones se le piden al asistente de una vez. */
 const PEDIDOS_AL_ASISTENTE = 200;
 

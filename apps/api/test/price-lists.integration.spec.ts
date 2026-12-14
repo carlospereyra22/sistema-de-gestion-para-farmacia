@@ -46,10 +46,23 @@ describe("Price lists lifecycle (rollback-only local fixtures)", () => {
           });
           const permissions = await tx.permission.findMany({
             where: {
-              code: { in: ["CATALOG_MANAGE", "CATALOG_READ", "SALE_MANAGE"] },
+              code: {
+                in: [
+                  "CATALOG_MANAGE",
+                  "CATALOG_PRICE",
+                  "CATALOG_READ",
+                  "SALE_MANAGE",
+                  "SALE_DISCOUNT",
+                  "SALE_PRICE_OVERRIDE",
+                  "SALE_MANUAL_ITEM",
+                  "SALE_ACCOUNT",
+                  "SALE_CANCEL",
+                  "SALE_RETURN",
+                ],
+              },
             },
           });
-          expect(permissions).toHaveLength(3);
+          expect(permissions).toHaveLength(10);
           const role = await tx.role.create({
             data: {
               organizationId: org.id,

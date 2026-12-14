@@ -62,7 +62,12 @@ describe("ajustes por proveedor en un esquema sintético aislado", () => {
     });
     const permissions = await Promise.all(
       // Revisa el historial de costos: necesita el permiso para verlos.
-      ["INVENTORY_READ", "INVENTORY_MANAGE", "COST_READ"].map((code) =>
+      [
+        "INVENTORY_READ",
+        "INVENTORY_MANAGE",
+        "INVENTORY_ADJUST",
+        "COST_READ",
+      ].map((code) =>
         first.permission.upsert({
           where: { code },
           update: {},

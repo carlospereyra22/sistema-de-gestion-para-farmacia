@@ -204,12 +204,15 @@ export function LoginScreen({
                   Accedé con tu usuario de la farmacia.
                 </p>
                 <label className="mt-6 block text-sm font-medium text-slate-700">
-                  Correo electrónico
+                  Correo o usuario
                   <input
                     required
-                    type="email"
+                    type="text"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     autoComplete="username"
-                    placeholder="nombre@farmacia.com"
+                    placeholder="nombre@farmacia.com o tu usuario"
                     value={email}
                     onChange={(event) => onEmailChange(event.target.value)}
                     className={field}

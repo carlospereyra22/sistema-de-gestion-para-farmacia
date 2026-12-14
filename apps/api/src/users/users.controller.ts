@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -21,6 +22,7 @@ import {
   MaxLength,
   Matches,
   MinLength,
+  ValidateIf,
 } from "class-validator";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -36,12 +38,40 @@ class CreateUserDto {
   displayName?: string;
   @IsEmail() email!: string;
   @IsString() @MinLength(12) password!: string;
+  /** Datos del empleado (SISTEMA-152); el usuario sirve para entrar. */
+  @IsOptional() @IsString() @MaxLength(40) username?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  @Matches(/^[^\p{Cc}]*$/u)
+  firstName?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  @Matches(/^[^\p{Cc}]*$/u)
+  lastName?: string;
+  @IsOptional() @IsString() @MaxLength(20) documentNumber?: string;
+
   @IsArray() @ArrayMinSize(1) @IsString({ each: true }) branchIds!: string[];
   @IsArray() @ArrayMinSize(1) @IsString({ each: true }) roleIds!: string[];
 }
 
 class UpdateUserDto {
   @IsBoolean() active!: boolean;
+  /** Datos del empleado (SISTEMA-152); el usuario sirve para entrar. */
+  @IsOptional() @IsString() @MaxLength(40) username?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  @Matches(/^[^\p{Cc}]*$/u)
+  firstName?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  @Matches(/^[^\p{Cc}]*$/u)
+  lastName?: string;
+  @IsOptional() @IsString() @MaxLength(20) documentNumber?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -49,6 +79,14 @@ class UpdateUserDto {
   displayName?: string;
   @IsArray() @ArrayMinSize(1) @IsString({ each: true }) branchIds!: string[];
   @IsArray() @ArrayMinSize(1) @IsString({ each: true }) roleIds!: string[];
+}
+/** Permisos de una persona (SISTEMA-152); null vuelve a los de su rol. */
+class AjustarPermisosDto {
+  @ValidateIf((_, value) => value !== null)
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  permissionCodes!: string[] | null;
 }
 class ResetPasswordDto {
   @IsString() @MinLength(12) @MaxLength(256) password!: string;
@@ -92,6 +130,12 @@ export class UsersController {
       body.branchIds,
       body.roleIds,
       body.displayName,
+      {
+        username: body.username,
+        firstName: body.firstName,
+        lastName: body.lastName,
+        documentNumber: body.documentNumber,
+      },
     );
   }
 
@@ -163,6 +207,21 @@ export class UsersController {
       body.password,
     );
   }
+  @Put(":userId/permisos")
+  ajustarPermisos(
+    @Param("organizationId") organizationId: string,
+    @Param("userId", ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: AjustarPermisosDto,
+  ) {
+    return this.users.ajustarPermisos(
+      request.auth!.sub,
+      organizationId,
+      userId,
+      body.permissionCodes,
+    );
+  }
+
   @AllowWhenReadOnly()
   @Patch(":userId")
   update(
@@ -176,6 +235,12 @@ export class UsersController {
       branchIds: body.branchIds,
       roleIds: body.roleIds,
       displayName: body.displayName,
+      datos: {
+        username: body.username,
+        firstName: body.firstName,
+        lastName: body.lastName,
+        documentNumber: body.documentNumber,
+      },
     });
   }
 }

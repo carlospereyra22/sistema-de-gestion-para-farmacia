@@ -24,10 +24,13 @@ function servicio(rol: { code: string; permisos: string[] }) {
           permissions: rol.permisos.map((code) => ({ permission: { code } })),
         }),
       update: () => Promise.resolve({}),
+      // Personas con permisos ajustados sobre este rol (SISTEMA-152): ninguna.
+      findMany: () => Promise.resolve([]),
     },
     rolePermission: {
       deleteMany: () => Promise.resolve({}),
       createMany: () => Promise.resolve({}),
+      findMany: () => Promise.resolve([]),
     },
     auditLog: { create: () => Promise.resolve({}) },
   };

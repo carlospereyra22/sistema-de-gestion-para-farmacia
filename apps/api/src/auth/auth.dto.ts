@@ -1,5 +1,4 @@
 import {
-  IsEmail,
   IsIn,
   IsOptional,
   IsString,
@@ -9,7 +8,10 @@ import {
 } from "class-validator";
 
 export class LoginDto {
-  @IsEmail()
+  /** Correo o usuario (SISTEMA-152): con arroba es correo, sin arroba usuario. */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
   email!: string;
 
   @IsString()

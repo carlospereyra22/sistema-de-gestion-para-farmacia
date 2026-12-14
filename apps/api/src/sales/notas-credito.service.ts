@@ -356,7 +356,7 @@ export class NotasCreditoService {
     saleId: string,
     input: NotaCreditoInput,
   ) {
-    await this.sales.autorizar(actor, org, "SALE_MANAGE");
+    await this.sales.autorizar(actor, org, "SALE_RETURN");
     const reason = input.reason.trim();
     if (reason.length < 3)
       throw new BadRequestException(

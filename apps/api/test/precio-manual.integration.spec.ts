@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { CatalogService } from "../src/catalog/catalog.service";
+import { concederDerivados } from "./support/permisos-derivados";
 
 // Precio manual en medicamentos vinculados (SISTEMA-103): se puede editar y
 // queda fuera de la actualización automática hasta volver al automático.
@@ -52,6 +53,7 @@ describe("precio manual de un medicamento vinculado (base local, rollback)", () 
               permissions: { create: { permissionId: permission.id } },
             },
           });
+          await concederDerivados(tx, role.id);
           await tx.userOrganization.create({
             data: {
               organizationId: org.id,

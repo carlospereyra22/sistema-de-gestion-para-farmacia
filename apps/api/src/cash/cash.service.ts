@@ -57,7 +57,7 @@ export class CashService {
     branchId: string,
     input: typeof defaultCashSettings,
   ) {
-    await this.assert(actorId, organizationId, "CASH_MANAGE");
+    await this.assert(actorId, organizationId, "CASH_CONFIGURE");
     await this.branch(organizationId, branchId);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${branchId}::uuid AND "organizationId"=${organizationId}::uuid FOR UPDATE`;
@@ -123,6 +123,12 @@ export class CashService {
       canManage: membership.roles.some(({ role }) =>
         role.permissions.some(
           ({ permission }) => permission.code === "CASH_MANAGE",
+        ),
+      ),
+      // Ingresos y retiros, con su propio permiso (SISTEMA-152).
+      canMove: membership.roles.some(({ role }) =>
+        role.permissions.some(
+          ({ permission }) => permission.code === "CASH_MOVEMENT",
         ),
       ),
       registers: await this.prisma.cashRegister.findMany({
@@ -353,7 +359,7 @@ export class CashService {
     id: string,
     registerId: string,
   ) {
-    await this.assert(actorId, organizationId, "CASH_MANAGE");
+    await this.assert(actorId, organizationId, "CASH_CONFIGURE");
     await this.branch(organizationId, branchId);
     return this.prisma.$transaction(async (tx) => {
       const original = await tx.cashPendingCollection.findFirst({
@@ -431,7 +437,7 @@ export class CashService {
     id: string,
     expectedRegisterId: string,
   ) {
-    await this.assert(actorId, organizationId, "CASH_MANAGE");
+    await this.assert(actorId, organizationId, "CASH_CONFIGURE");
     await this.branch(organizationId, branchId);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "CashPendingCollection" WHERE id=${id}::uuid AND "organizationId"=${organizationId}::uuid AND "branchId"=${branchId}::uuid FOR UPDATE`;
@@ -490,7 +496,7 @@ export class CashService {
       expectedResponsibleName?: string | null;
     },
   ) {
-    await this.assert(actorId, organizationId, "CASH_MANAGE");
+    await this.assert(actorId, organizationId, "CASH_CONFIGURE");
     await this.branch(organizationId, branchId);
     const name = input.name.trim();
     if (name.length < 2 || name.length > 100)
@@ -1078,7 +1084,7 @@ export class CashService {
     code?: string,
     responsibleName?: string | null,
   ) {
-    await this.assert(actorId, organizationId, "CASH_MANAGE");
+    await this.assert(actorId, organizationId, "CASH_CONFIGURE");
     await this.branch(organizationId, branchId);
     try {
       const registerCode =
@@ -1296,7 +1302,7 @@ export class CashService {
       clientOperationId?: string;
     },
   ) {
-    await this.assert(actorId, organizationId, "CASH_MANAGE");
+    await this.assert(actorId, organizationId, "CASH_MOVEMENT");
     await this.branch(organizationId, branchId);
     return this.prisma.$transaction(async (tx) => {
       const rules = await readCashSettings(tx, branchId);

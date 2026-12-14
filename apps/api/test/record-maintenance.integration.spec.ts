@@ -47,13 +47,16 @@ describe("record maintenance in isolated local rollback transactions", () => {
           in: [
             "CASH_READ",
             "CASH_MANAGE",
+            "CASH_MOVEMENT",
+            "CASH_CONFIGURE",
             "INVENTORY_READ",
             "INVENTORY_MANAGE",
+            "INVENTORY_ADJUST",
           ],
         },
       },
     });
-    expect(permissions).toHaveLength(4);
+    expect(permissions).toHaveLength(7);
     const createUser = async (code: string, granted: typeof permissions) => {
       const user = await tx.user.create({
         data: {

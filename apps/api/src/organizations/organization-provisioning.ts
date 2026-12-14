@@ -35,6 +35,23 @@ export const organizationPermissions = [
   ["PREVENTA_SELL", "Tomar pedidos de preventa"],
   ["PREVENTA_DELIVER", "Repartir pedidos de preventa"],
   ["PREVENTA_MANAGE", "Administrar la preventa"],
+  // Permisos detallados (SISTEMA-152): acciones que antes iban dentro de uno amplio.
+  ["SALE_DISCOUNT", "Hacer descuentos al vender"],
+  ["SALE_PRICE_OVERRIDE", "Cambiar el precio al vender"],
+  ["SALE_MANUAL_ITEM", "Vender conceptos manuales"],
+  ["SALE_ACCOUNT", "Vender a cuenta corriente"],
+  ["SALE_CANCEL", "Anular ventas"],
+  ["SALE_RETURN", "Devoluciones y notas de crédito"],
+  ["CASH_MOVEMENT", "Ingresos y retiros de caja"],
+  ["CASH_CONFIGURE", "Crear y configurar cajas"],
+  ["ACCOUNT_COLLECT", "Cobrar cuentas corrientes"],
+  ["INVENTORY_ADJUST", "Ajustar stock y editar lotes"],
+  ["CATALOG_PRICE", "Cambiar precios y listas de precios"],
+  ["SUPPLIER_MANAGE", "Crear y editar proveedores"],
+  ["CATALOGO_ONLINE_MANAGE", "Configurar el catálogo online"],
+  ["POINTS_MANAGE", "Configurar y ajustar puntos de clientes"],
+  ["MERCADO_PAGO_MANAGE", "Conectar Mercado Pago"],
+  ["FISCAL_MANAGE", "Configurar la facturación con ARCA"],
   // Finanzas (SISTEMA-151).
   ["TREASURY_READ", "Ver Tesorería: cuentas, movimientos y cierres"],
   [
@@ -52,10 +69,10 @@ export const organizationPermissions = [
 ] as const;
 
 const initialRoles = [
-  ["OWNER", "Owner"],
-  ["ADMIN", "Administrator"],
-  ["EMPLEADO", "Empleado"],
-  ["USER", "User"],
+  ["OWNER", "Dueño", "Dueño de la farmacia: tiene siempre todos los permisos."],
+  ["ADMIN", "Administrador", "Administra todo el sistema, igual que el dueño."],
+  ["EMPLEADO", "Empleado", "Mostrador: vende y opera la caja."],
+  ["USER", "Usuario", "Sin permisos: para armar un rol a mano."],
 ] as const;
 
 /** Lo mínimo para atender el mostrador; el dueño suma el resto desde Administración. */
@@ -78,6 +95,8 @@ export type OrganizationGraphInput = {
   ownerPasswordHash: string;
   /** El alta desde el panel usa una clave temporal que el dueño debe cambiar. */
   ownerMustChangePassword?: boolean;
+  /** El arranque de producción crea sólo lo mínimo, sin Cajero ni Encargado. */
+  sinRolesSugeridos?: boolean;
 };
 
 /**
@@ -99,10 +118,10 @@ export async function provisionOrganizationGraph(
     },
   });
   const roles = [];
-  for (const [code, name] of initialRoles) {
+  for (const [code, name, description] of initialRoles) {
     roles.push(
       await tx.role.create({
-        data: { organizationId: organization.id, code, name },
+        data: { organizationId: organization.id, code, name, description },
       }),
     );
   }
@@ -141,7 +160,125 @@ export async function provisionOrganizationGraph(
   await tx.userOrganizationRole.create({
     data: { membershipId: membership.id, roleId: ownerRole.id },
   });
+  // Cajero y Encargado listos de entrada (SISTEMA-152).
+  if (!input.sinRolesSugeridos) await crearRolesSugeridos(tx, organization.id);
   return { organization, branch, owner };
+}
+
+type RolArmado = {
+  readonly code: string;
+  readonly name: string;
+  readonly description: string;
+  readonly permissions: readonly string[];
+};
+
+/**
+ * Roles sugeridos (SISTEMA-152, pedido del usuario): cada uno con lo justo para su
+ * puesto. Ninguno ve reportes salvo el Encargado, y sin ganancias.
+ */
+export const rolesSugeridos: readonly RolArmado[] = [
+  {
+    code: "CAJERO",
+    name: "Cajero",
+    description:
+      "Vende y cobra en la caja, también a cuenta corriente. Sin descuentos, anulaciones, retiros de caja ni reportes.",
+    permissions: [
+      "SALE_READ",
+      "SALE_MANAGE",
+      "SALE_ACCOUNT",
+      "CASH_READ",
+      "CASH_MANAGE",
+      "CATALOG_READ",
+      "OFFER_READ",
+      "INVENTORY_READ",
+      "PARTY_READ",
+      "ACCOUNT_READ",
+      "ACCOUNT_COLLECT",
+    ],
+  },
+  {
+    code: "ENCARGADO",
+    name: "Encargado",
+    description:
+      "Maneja la sucursal: ventas, caja, stock, compras, clientes y reportes de ventas. No ve ganancias ni crea usuarios.",
+    permissions: [
+      "SALE_READ",
+      "SALE_MANAGE",
+      "SALE_DISCOUNT",
+      "SALE_PRICE_OVERRIDE",
+      "SALE_MANUAL_ITEM",
+      "SALE_ACCOUNT",
+      "SALE_CANCEL",
+      "SALE_RETURN",
+      "CASH_READ",
+      "CASH_MANAGE",
+      "CASH_MOVEMENT",
+      "CASH_CONFIGURE",
+      "CATALOG_READ",
+      "CATALOG_MANAGE",
+      "CATALOG_PRICE",
+      "COST_READ",
+      "OFFER_READ",
+      "OFFER_MANAGE",
+      "INVENTORY_READ",
+      "INVENTORY_MANAGE",
+      "INVENTORY_ADJUST",
+      "PURCHASE_READ",
+      "PURCHASE_MANAGE",
+      "PURCHASE_RECEIVE",
+      "PAYABLE_READ",
+      "PAYABLE_MANAGE",
+      "PARTY_READ",
+      "PARTY_MANAGE",
+      "SUPPLIER_MANAGE",
+      "ACCOUNT_READ",
+      "ACCOUNT_MANAGE",
+      "ACCOUNT_COLLECT",
+      "REPORT_READ",
+      "ORGANIZATION_READ",
+    ],
+  },
+];
+
+/** Crea los roles que falten de la lista. Devuelve los códigos creados. */
+async function crearRoles(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  lista: readonly RolArmado[],
+): Promise<string[]> {
+  const creados: string[] = [];
+  for (const rol of lista) {
+    const existente = await tx.role.findUnique({
+      where: { organizationId_code: { organizationId, code: rol.code } },
+      select: { id: true },
+    });
+    if (existente) continue;
+    const permisos = await tx.permission.findMany({
+      where: { code: { in: [...rol.permissions] } },
+      select: { id: true },
+    });
+    await tx.role.create({
+      data: {
+        organizationId,
+        code: rol.code,
+        name: rol.name,
+        description: rol.description,
+        permissions: {
+          create: permisos.map(({ id }) => ({ permissionId: id })),
+        },
+      },
+    });
+    creados.push(rol.code);
+  }
+  return creados;
+}
+
+/** Crea Cajero y Encargado si la farmacia no los tiene. */
+export function crearRolesSugeridos(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+): Promise<string[]> {
+  return crearRoles(tx, organizationId, rolesSugeridos);
 }
 
 /**
@@ -172,33 +309,9 @@ export const rolesPreventa = [
 ] as const;
 
 /** Crea los roles de preventa que falten. Devuelve los códigos creados. */
-export async function crearRolesPreventa(
+export function crearRolesPreventa(
   tx: Prisma.TransactionClient,
   organizationId: string,
 ): Promise<string[]> {
-  const creados: string[] = [];
-  for (const rol of rolesPreventa) {
-    const existente = await tx.role.findUnique({
-      where: { organizationId_code: { organizationId, code: rol.code } },
-      select: { id: true },
-    });
-    if (existente) continue;
-    const permisos = await tx.permission.findMany({
-      where: { code: { in: [...rol.permissions] } },
-      select: { id: true },
-    });
-    await tx.role.create({
-      data: {
-        organizationId,
-        code: rol.code,
-        name: rol.name,
-        description: rol.description,
-        permissions: {
-          create: permisos.map(({ id }) => ({ permissionId: id })),
-        },
-      },
-    });
-    creados.push(rol.code);
-  }
-  return creados;
+  return crearRoles(tx, organizationId, rolesPreventa);
 }

@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
+import { buscarPorIdentificador } from "../users/datos-personales";
 import { hash, verify } from "@node-rs/argon2";
 import type { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
@@ -97,12 +98,13 @@ export class AuthService {
   async login(email: string, password: string, datos: DatosDeSesion = {}) {
     if (!this.environment.jwtAccessSecret)
       throw new UnauthorizedException("Authentication is not configured.");
+    // Se entra con el correo o con el usuario (SISTEMA-152).
     const user = await this.prisma.user.findUnique({
-      where: { email: email.trim().toLowerCase() },
+      where: buscarPorIdentificador(email),
       include: { platformAdmin: { select: { active: true } } },
     });
     if (!user?.active || !(await verify(user.passwordHash, password)))
-      throw new UnauthorizedException("Email o contraseña incorrectos.");
+      throw new UnauthorizedException("Usuario o contraseña incorrectos.");
     // Superadmin: sesión con vencimiento y cookie no persistente (SISTEMA-94).
     const plataforma = user.platformAdmin?.active ?? false;
     return {
@@ -136,6 +138,8 @@ export class AuthService {
       select: {
         id: true,
         email: true,
+        // Para entrar sin conexión con el usuario (SISTEMA-152).
+        username: true,
         active: true,
         mustChangePassword: true,
         platformAdmin: { select: { active: true } },

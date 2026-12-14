@@ -39,7 +39,10 @@ import { CatalogoPublicoService } from "./catalogo-publico.service";
 import { queEntreEnElMensaje } from "./catalogo-chat-prospecto";
 
 /** Lee y contesta los chats: quien administra los pedidos o el catálogo. */
-const PERMISOS_MENSAJES = ["PREVENTA_MANAGE", "ORGANIZATION_MANAGE"] as const;
+const PERMISOS_MENSAJES = [
+  "PREVENTA_MANAGE",
+  "CATALOGO_ONLINE_MANAGE",
+] as const;
 /** Mensajes que se mandan al abrir una conversación (los últimos). */
 const MENSAJES_AL_ABRIR = 200;
 const CHATS_EN_BANDEJA = 200;
@@ -630,7 +633,9 @@ export class CatalogoChatService {
     organizationId: string,
     nuevo: StickerNuevo,
   ) {
-    await this.gestion.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.gestion.exigir(actorId, organizationId, [
+      "CATALOGO_ONLINE_MANAGE",
+    ]);
     const title = tituloDeSticker(nuevo.title);
     const { contenido, mimeType } = imagenDeSticker(nuevo.image);
     const activos = await this.prisma.catalogSticker.count({
@@ -653,7 +658,9 @@ export class CatalogoChatService {
     stickerId: string,
     cambio: CambioSticker,
   ) {
-    await this.gestion.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.gestion.exigir(actorId, organizationId, [
+      "CATALOGO_ONLINE_MANAGE",
+    ]);
     const sticker = await this.prisma.catalogSticker.findFirst({
       where: { id: stickerId, organizationId },
       select: { id: true, active: true },

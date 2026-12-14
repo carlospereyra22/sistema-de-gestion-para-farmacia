@@ -97,7 +97,7 @@ describe("farmacias desde el panel por HTTP (esquema aislado)", () => {
       expect(owner.mustChangePassword).toBe(true);
       await expect(
         http.db.role.count({ where: { organizationId: body.id } }),
-      ).resolves.toBe(4);
+      ).resolves.toBe(6);
 
       const token = await http.login(body.email, body.temporaryPassword);
       const me = await http.request("/auth/me", token);
@@ -398,8 +398,10 @@ describe("farmacias desde el panel por HTTP (esquema aislado)", () => {
   describe("precios", () => {
     const plan = async () => {
       const response = await http.request("/platform/plans", admin);
-      const [first] = (await response.json()) as { id: string }[];
-      return first!;
+      // Desde SISTEMA-152 la lista trae los planes Farmatec primero; estas altas
+      // no eligen plan, así que quedan en Estándar.
+      const planes = (await response.json()) as { id: string; code: string }[];
+      return planes.find(({ code }) => code === "ESTANDAR")!;
     };
 
     const setPrices = async () =>

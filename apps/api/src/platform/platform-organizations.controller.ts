@@ -13,6 +13,8 @@ import {
 } from "@nestjs/common";
 import { Type } from "class-transformer";
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEmail,
@@ -28,6 +30,7 @@ import {
   Min,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from "class-validator";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -41,6 +44,13 @@ import { PlatformOrganizationsService } from "./platform-organizations.service";
 const MINOR = /^\d{1,14}$/;
 const CIVIL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Usuario que se crea junto con la farmacia (SISTEMA-152). */
+class AltaUserDto {
+  @IsEmail() @MaxLength(200) email!: string;
+  @IsOptional() @IsString() @MaxLength(120) displayName?: string;
+  @IsIn(["ADMIN", "EMPLEADO"]) roleCode!: string;
+}
+
 class NewOrganizationDto {
   @IsString() @MinLength(2) @MaxLength(200) organizationName!: string;
   @IsString() @MinLength(2) @MaxLength(200) branchName!: string;
@@ -48,16 +58,61 @@ class NewOrganizationDto {
   @Type(() => Number) @IsInt() @Min(0) @Max(90) trialDays!: number;
   @IsOptional() @IsString() @MaxLength(120) contactName?: string;
   @IsOptional() @IsString() @MaxLength(60) contactPhone?: string;
+  /** Alta paso a paso (SISTEMA-152): plan, sucursales, usuarios y promoción. */
+  @IsOptional() @IsUUID() planId?: string;
+  @IsOptional() @IsString() @MaxLength(120) ownerName?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MinLength(2, { each: true })
+  @MaxLength(120, { each: true })
+  extraBranchNames?: string[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => AltaUserDto)
+  users?: AltaUserDto[];
+  /** Usuarios contratados de más; el dueño los crea después desde Administración. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  extraUsers?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  discountPercent?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(12)
+  discountedCharges?: number;
 }
 
 class NewUserDto {
   @IsEmail() @MaxLength(200) email!: string;
   @IsOptional() @IsString() @MaxLength(120) displayName?: string;
   @IsString() @MaxLength(32) roleCode!: string;
+  /** Con el cupo lleno, contrata un usuario extra (SISTEMA-152). */
+  @IsOptional() @IsBoolean() expandQuota?: boolean;
+  /** Sucursales a las que entra; sin indicar, todas (SISTEMA-152). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID("all", { each: true })
+  branchIds?: string[];
 }
 
 class NewBranchDto {
   @IsString() @MinLength(2) @MaxLength(120) name!: string;
+  /** Con el cupo lleno, contrata una sucursal más (SISTEMA-152). */
+  @IsOptional() @IsBoolean() expandQuota?: boolean;
 }
 
 class SubscriptionDto {
@@ -67,6 +122,8 @@ class SubscriptionDto {
   @IsString()
   @Matches(MINOR)
   agreedPriceMinor!: string | null;
+  /** Cambio de plan (SISTEMA-152). */
+  @IsOptional() @IsUUID() planId?: string;
   @IsOptional() @IsString() @MaxLength(120) contactName?: string;
   @IsOptional() @IsString() @MaxLength(60) contactPhone?: string;
   @IsOptional() @IsString() @MaxLength(200) contactEmail?: string;
@@ -100,6 +157,31 @@ class PlanPricesDto {
   @IsString() @Matches(MINOR) baseMinor!: string;
   @IsString() @Matches(MINOR) extraUserMinor!: string;
   @IsString() @Matches(MINOR) extraBranchMinor!: string;
+  /** Planes Farmatec (SISTEMA-152): 2ª sucursal (null = igual que las demás). */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @Matches(MINOR)
+  secondBranchMinor?: string | null;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  includedUsers?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  usersPerExtraBranch?: number;
+}
+
+/** Promoción de alta (SISTEMA-152). */
+class PromocionDto {
+  @Type(() => Number) @IsInt() @Min(0) @Max(90) trialDays!: number;
+  @Type(() => Number) @IsInt() @Min(0) @Max(100) discountPercent!: number;
+  @Type(() => Number) @IsInt() @Min(0) @Max(12) discountedCharges!: number;
 }
 
 /** Paleta de 10 colores (SISTEMA-124); null vuelve a los colores de siempre. */
@@ -278,6 +360,19 @@ export class PlatformOrganizationsController {
   @Get("plans")
   plans() {
     return this.organizations.plans();
+  }
+
+  @Get("promocion")
+  promocion() {
+    return this.organizations.promocion();
+  }
+
+  @Put("promocion")
+  updatePromocion(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: PromocionDto,
+  ) {
+    return this.organizations.updatePromocion(request.auth!.sub, body);
   }
 
   @Patch("plans/:id")

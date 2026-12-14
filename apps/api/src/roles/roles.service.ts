@@ -6,8 +6,10 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 
+import { crearRolesSugeridos } from "../organizations/organization-provisioning";
 import { CODIGOS_ROL_CONTADOR } from "../finanzas/contador-reglas";
 import { PrismaService } from "../prisma/prisma.service";
+import { recalcularPersonales } from "./permisos-ajustados";
 
 @Injectable()
 export class RolesService {
@@ -15,8 +17,25 @@ export class RolesService {
 
   async list(actorId: string, organizationId: string) {
     await this.assertPermission(actorId, organizationId, "ROLE_READ");
+    // Los roles personales (SISTEMA-152) no se listan: cuentan en su rol base.
+    const personales = await this.prisma.role.findMany({
+      where: { organizationId, personal: true },
+      select: {
+        basadoEnId: true,
+        _count: {
+          select: { userRoles: { where: { membership: { active: true } } } },
+        },
+      },
+    });
+    const ajustados = new Map<string, number>();
+    for (const { basadoEnId, _count } of personales)
+      if (basadoEnId)
+        ajustados.set(
+          basadoEnId,
+          (ajustados.get(basadoEnId) ?? 0) + _count.userRoles,
+        );
     const roles = await this.prisma.role.findMany({
-      where: { organizationId },
+      where: { organizationId, personal: false },
       select: {
         id: true,
         code: true,
@@ -31,7 +50,7 @@ export class RolesService {
     });
     return roles.map(({ _count, ...role }) => ({
       ...role,
-      userCount: _count.userRoles,
+      userCount: _count.userRoles + (ajustados.get(role.id) ?? 0),
     }));
   }
 
@@ -81,6 +100,28 @@ export class RolesService {
     }
   }
 
+  /**
+   * Roles sugeridos (SISTEMA-152): las farmacias nuevas ya los traen; las que
+   * existían los suman con un botón. Crea sólo los que falten.
+   */
+  async crearSugeridos(actorId: string, organizationId: string) {
+    await this.assertPermission(actorId, organizationId, "ROLE_MANAGE");
+    return this.prisma.$transaction(async (tx) => {
+      const creados = await crearRolesSugeridos(tx, organizationId);
+      if (creados.length)
+        await tx.auditLog.create({
+          data: {
+            organizationId,
+            actorId,
+            entityType: "ROLE",
+            action: "SUGGESTED_ROLES_CREATED",
+            after: { codigos: creados },
+          },
+        });
+      return { creados };
+    });
+  }
+
   /** Compatibilidad: clientes viejos solo mandan los permisos. */
   async updatePermissions(
     actorId: string,
@@ -114,7 +155,8 @@ export class RolesService {
         where: { id: roleId, organizationId },
         include: { permissions: { include: { permission: true } } },
       });
-      if (!role) throw new NotFoundException("Rol no encontrado.");
+      if (!role || role.personal)
+        throw new NotFoundException("Rol no encontrado.");
       if (role.code === "OWNER")
         throw new ForbiddenException(
           "El rol de dueño siempre conserva todos los permisos.",
@@ -149,6 +191,8 @@ export class RolesService {
           })),
         });
       }
+      // Las personas con permisos ajustados reciben el cambio (SISTEMA-152).
+      if (permissions) await recalcularPersonales(tx, roleId);
       const nextCodes = codes ? [...codes].sort() : previousCodes;
       await tx.auditLog.create({
         data: {

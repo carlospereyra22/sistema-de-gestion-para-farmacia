@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { CatalogService } from "../src/catalog/catalog.service";
+import { concederDerivados } from "./support/permisos-derivados";
 
 // Medicamento genérico (SISTEMA-127): sólo un medicamento puede serlo, se
 // audita el cambio y la base rechaza un genérico que no sea medicamento.
@@ -52,6 +53,7 @@ describe("medicamento genérico (base local, rollback)", () => {
               permissions: { create: { permissionId: permission.id } },
             },
           });
+          await concederDerivados(tx, role.id);
           await tx.userOrganization.create({
             data: {
               organizationId: org.id,

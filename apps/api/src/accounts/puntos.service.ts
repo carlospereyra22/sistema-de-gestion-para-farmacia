@@ -313,10 +313,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
   }
 
   async configuracion(actor: string, org: string) {
-    await this.permiso(actor, org, [
-      "ORGANIZATION_READ",
-      "ORGANIZATION_MANAGE",
-    ]);
+    await this.permiso(actor, org, ["ORGANIZATION_READ", "POINTS_MANAGE"]);
     const { habilitado, guardada, configuracion } = await this.leer(
       this.prisma,
       org,
@@ -333,7 +330,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
     org: string,
     input: ConfiguracionPuntosInput,
   ) {
-    await this.permiso(actor, org, ["ORGANIZATION_MANAGE"]);
+    await this.permiso(actor, org, ["POINTS_MANAGE"]);
     const datos = validarConfiguracion(input);
     return this.prisma.$transaction(async (tx) => {
       const organizacion = await tx.organization.findUnique({
@@ -554,7 +551,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
     customerId: string,
     input: { points: number; note: string; branchId?: string },
   ) {
-    await this.permiso(actor, org, ["ORGANIZATION_MANAGE"]);
+    await this.permiso(actor, org, ["POINTS_MANAGE"]);
     const nota = input.note?.trim() ?? "";
     if (nota.length < 3)
       throw new BadRequestException("Indicá el motivo del ajuste.");

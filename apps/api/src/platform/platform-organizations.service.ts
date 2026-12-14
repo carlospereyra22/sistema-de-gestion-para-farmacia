@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { hash } from "@node-rs/argon2";
+import { sinContador } from "../finanzas/sin-contador";
 import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 
@@ -23,10 +24,30 @@ import {
   nextCut,
   resolveSubscriptionAccess,
 } from "./subscription-access";
-import { contractedQuota, monthlyFeeMinor } from "./subscription-fee";
+import {
+  contractedQuota,
+  extrasFor,
+  feeLines,
+  monthlyFeeMinor,
+} from "./subscription-fee";
+import { modulesForPlan, moduleOutsidePlan } from "./plan-modules";
+import {
+  PROMOCION_ALTA_KEY,
+  leerPromocion,
+  type PromocionAlta,
+} from "./promocion-alta";
 
+/** Sin plan elegido (clientes viejos de la API), el de antes. */
 const DEFAULT_PLAN = "ESTANDAR";
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** "Nuevas" y "usuarios nuevos" en el panel: los últimos 30 días. */
+const NEW_DAYS = 30;
+
+export type NewOrganizationUser = {
+  email: string;
+  displayName?: string;
+  roleCode: string;
+};
 
 export type NewOrganizationInput = {
   organizationName: string;
@@ -35,12 +56,23 @@ export type NewOrganizationInput = {
   trialDays: number;
   contactName?: string;
   contactPhone?: string;
+  /** Alta paso a paso (SISTEMA-152). Todo opcional para no romper a nadie. */
+  planId?: string;
+  ownerName?: string;
+  extraBranchNames?: string[];
+  users?: NewOrganizationUser[];
+  discountPercent?: number;
+  discountedCharges?: number;
+  /** Usuarios contratados de más, que el dueño crea después (SISTEMA-152). */
+  extraUsers?: number;
 };
 
 export type SubscriptionChange = {
   extraUsers: number;
   extraBranches: number;
   agreedPriceMinor: string | null;
+  /** Cambio de plan (SISTEMA-152): prende o apaga los módulos del plan. */
+  planId?: string;
   contactName?: string;
   contactPhone?: string;
   contactEmail?: string;
@@ -50,7 +82,31 @@ export type PlanPrices = {
   baseMinor: string;
   extraUserMinor: string;
   extraBranchMinor: string;
+  secondBranchMinor?: string | null;
+  includedUsers?: number;
+  usersPerExtraBranch?: number;
 };
+
+/** Lo que se audita al cambiar un plan. */
+const planPrices = (plan: SubscriptionWithPlan["plan"]) => ({
+  baseMinor: plan.baseMinor.toString(),
+  extraUserMinor: plan.extraUserMinor.toString(),
+  extraBranchMinor: plan.extraBranchMinor.toString(),
+  secondBranchMinor: plan.secondBranchMinor?.toString() ?? null,
+  includedUsers: plan.includedUsers,
+  usersPerExtraBranch: plan.usersPerExtraBranch,
+});
+
+/** Roles que se pueden dar en el alta; el dueño ya es OWNER. */
+const ALTA_ROLES = ["ADMIN", "EMPLEADO"];
+
+const planView = (plan: SubscriptionWithPlan["plan"]) => ({
+  ...plan,
+  baseMinor: plan.baseMinor.toString(),
+  extraUserMinor: plan.extraUserMinor.toString(),
+  extraBranchMinor: plan.extraBranchMinor.toString(),
+  secondBranchMinor: plan.secondBranchMinor?.toString() ?? null,
+});
 
 const subscriptionInclude = { plan: true } as const;
 
@@ -81,9 +137,27 @@ function subscriptionView(subscription: SubscriptionWithPlan, now: Date) {
     contactPhone: subscription.contactPhone,
     contactEmail: subscription.contactEmail,
     feeMinor: monthlyFeeMinor(subscription.plan, subscription).toString(),
+    // Renglones de lista; con precio acordado o exenta, el abono es otro.
+    feeLines: feeLines(subscription.plan, subscription).map((line) => ({
+      ...line,
+      unitMinor: line.unitMinor.toString(),
+      amountMinor: line.amountMinor.toString(),
+    })),
     quota: contractedQuota(subscription.plan, subscription),
+    discountPercent: subscription.discountPercent,
+    discountedCharges: subscription.discountedCharges,
+    plan: {
+      id: subscription.plan.id,
+      code: subscription.plan.code,
+      name: subscription.plan.name,
+      catalogIncluded: subscription.plan.catalogIncluded,
+      iaIncluded: subscription.plan.iaIncluded,
+      offered: subscription.plan.offered,
+    },
   };
 }
+
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
 
 /** Solo datos comerciales: el panel nunca lee ventas, clientes ni stock de una farmacia. */
 @Injectable()
@@ -119,18 +193,30 @@ export class PlatformOrganizationsService {
         _count: {
           select: {
             branches: { where: { active: true, deletedAt: null } },
-            userMemberships: { where: { active: true } },
+            userMemberships: { where: { active: true, ...sinContador } },
           },
+        },
+        // Usuarios sumados en los últimos 30 días (SISTEMA-152).
+        userMemberships: {
+          where: {
+            active: true,
+            createdAt: { gte: daysAgo(NEW_DAYS) },
+            ...sinContador,
+          },
+          select: { id: true },
         },
       },
     });
-    return organizations.map(({ subscription, _count, ...organization }) => ({
-      ...organization,
-      balanceMinor: (balances.get(organization.id) ?? 0n).toString(),
-      activeBranches: _count.branches,
-      activeUsers: _count.userMemberships,
-      subscription: subscription ? subscriptionView(subscription, now) : null,
-    }));
+    return organizations.map(
+      ({ subscription, _count, userMemberships, ...organization }) => ({
+        ...organization,
+        balanceMinor: (balances.get(organization.id) ?? 0n).toString(),
+        activeBranches: _count.branches,
+        activeUsers: _count.userMemberships,
+        newUsers: userMemberships.length,
+        subscription: subscription ? subscriptionView(subscription, now) : null,
+      }),
+    );
   }
 
   async detail(organizationId: string) {
@@ -154,13 +240,21 @@ export class PlatformOrganizationsService {
         branches: {
           where: { deletedAt: null },
           orderBy: { name: "asc" },
-          select: { id: true, name: true, code: true, active: true },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            active: true,
+            createdAt: true,
+          },
         },
         userMemberships: {
           orderBy: { createdAt: "asc" },
           select: {
             active: true,
             displayName: true,
+            // Desde cuándo está en la farmacia: el panel marca los nuevos.
+            createdAt: true,
             user: {
               select: {
                 id: true,
@@ -172,7 +266,9 @@ export class PlatformOrganizationsService {
             roles: { select: { role: { select: { code: true, name: true } } } },
           },
         },
+        // Los roles personales (SISTEMA-152) no se ofrecen al crear usuarios.
         roles: {
+          where: { personal: false },
           orderBy: { name: "asc" },
           select: { code: true, name: true },
         },
@@ -200,39 +296,171 @@ export class PlatformOrganizationsService {
     };
   }
 
-  /** Farmacia, sucursal, roles, dueño y suscripción: o se crea todo, o nada. */
+  /**
+   * Alta completa (SISTEMA-152): farmacia, sucursales, roles, dueño, usuarios,
+   * suscripción con su plan y la promoción. O se crea todo, o nada.
+   */
   async create(actorId: string, input: NewOrganizationInput) {
     const email = input.ownerEmail.trim().toLowerCase();
-    const password = temporaryPassword();
-    const passwordHash = await hash(password);
+    const users = (input.users ?? []).map((user) => ({
+      email: user.email.trim().toLowerCase(),
+      displayName: user.displayName?.trim() || null,
+      roleCode: user.roleCode,
+    }));
+    const extraBranchNames = (input.extraBranchNames ?? []).map((name) =>
+      name.trim(),
+    );
+    const emails = [email, ...users.map((user) => user.email)];
+    if (new Set(emails).size !== emails.length)
+      throw new BadRequestException(
+        "Hay correos repetidos. Cada usuario necesita uno distinto.",
+      );
+    const branchNames = [input.branchName.trim(), ...extraBranchNames];
+    if (
+      new Set(branchNames.map((name) => name.toLocaleLowerCase("es-AR")))
+        .size !== branchNames.length
+    )
+      throw new BadRequestException(
+        "Hay sucursales con el mismo nombre. Poné uno distinto a cada una.",
+      );
+    if (users.some((user) => !ALTA_ROLES.includes(user.roleCode)))
+      throw new BadRequestException("Elegí Administrador o Empleado.");
+    const credentials = await Promise.all(
+      emails.map(async () => {
+        const password = temporaryPassword();
+        return { password, passwordHash: await hash(password) };
+      }),
+    );
+    const [ownerCredential, ...userCredentials] = credentials as [
+      (typeof credentials)[number],
+      ...typeof credentials,
+    ];
     const trialEndsAt = new Date(
       Date.parse(`${commercialToday(new Date())}T00:00:00.000Z`) +
         input.trialDays * DAY_MS,
     );
     return this.prisma.$transaction(
       async (tx) => {
-        await this.assertEmailAvailable(tx, email);
-        const plan = await tx.subscriptionPlan.findUniqueOrThrow({
-          where: { code: DEFAULT_PLAN },
-        });
+        for (const address of emails)
+          await this.assertEmailAvailable(tx, address);
+        const plan = input.planId
+          ? await tx.subscriptionPlan.findUnique({
+              where: { id: input.planId },
+            })
+          : await tx.subscriptionPlan.findUniqueOrThrow({
+              where: { code: DEFAULT_PLAN },
+            });
+        if (!plan) throw new NotFoundException("Plan no encontrado.");
+        if (input.planId && !plan.offered)
+          throw new BadRequestException(
+            "Ese plan ya no se ofrece. Elegí uno de los planes vigentes.",
+          );
         const { organization, branch, owner } =
           await provisionOrganizationGraph(tx, {
             organizationName: input.organizationName.trim(),
-            branchName: input.branchName.trim(),
+            branchName: branchNames[0]!,
             ownerEmail: email,
-            ownerPasswordHash: passwordHash,
+            ownerPasswordHash: ownerCredential.passwordHash,
             ownerMustChangePassword: true,
           });
+        if (input.ownerName?.trim())
+          await tx.userOrganization.update({
+            where: {
+              userId_organizationId: {
+                userId: owner.id,
+                organizationId: organization.id,
+              },
+            },
+            data: { displayName: input.ownerName.trim() },
+          });
+        // Los módulos del plan quedan prendidos desde el primer día.
+        if (input.planId)
+          await tx.organization.update({
+            where: { id: organization.id },
+            data: modulesForPlan(plan),
+          });
+        const branchIds = [branch.id];
+        for (const name of extraBranchNames) {
+          const created = await tx.branch.create({
+            data: {
+              organizationId: organization.id,
+              name,
+              code: await generateBranchCode(tx, organization.id, name),
+            },
+            select: { id: true },
+          });
+          branchIds.push(created.id);
+        }
+        // El dueño ve todas las sucursales, como al crearlas desde el panel.
+        await tx.userBranch.createMany({
+          data: branchIds
+            .slice(1)
+            .map((branchId) => ({ userId: owner.id, branchId })),
+        });
+        const roles = await tx.role.findMany({
+          where: { organizationId: organization.id, code: { in: ALTA_ROLES } },
+          select: { id: true, code: true },
+        });
+        for (const [index, user] of users.entries()) {
+          const role = roles.find(({ code }) => code === user.roleCode);
+          if (!role) throw new NotFoundException("Rol no encontrado.");
+          await tx.user.create({
+            data: {
+              email: user.email,
+              passwordHash: userCredentials[index]!.passwordHash,
+              mustChangePassword: true,
+              organizations: {
+                create: {
+                  organizationId: organization.id,
+                  displayName: user.displayName,
+                  roles: { create: { roleId: role.id } },
+                },
+              },
+              branches: {
+                create: branchIds.map((branchId) => ({ branchId })),
+              },
+            },
+          });
+        }
+        const necesarios = extrasFor(plan, {
+          branches: branchIds.length,
+          users: emails.length,
+        });
+        // El cupo contratado: lo que piden los usuarios creados, o más si se
+        // contrataron para que el dueño los cree después.
+        const extras = {
+          ...necesarios,
+          extraUsers: Math.max(necesarios.extraUsers, input.extraUsers ?? 0),
+        };
+        const promocion = {
+          discountPercent: input.discountPercent ?? 0,
+          discountedCharges: input.discountedCharges ?? 0,
+        };
         await tx.organizationSubscription.create({
           data: {
             organizationId: organization.id,
             planId: plan.id,
             trialEndsAt,
+            ...extras,
+            ...promocion,
             contactName: input.contactName?.trim() || null,
             contactPhone: input.contactPhone?.trim() || null,
             contactEmail: email,
           },
         });
+        const after = {
+          name: organization.name,
+          ownerEmail: email,
+          plan: plan.code,
+          branches: branchNames,
+          users: users.map(({ email: address, roleCode }) => ({
+            email: address,
+            roleCode,
+          })),
+          ...extras,
+          trialDays: input.trialDays,
+          ...promocion,
+        };
         await tx.auditLog.create({
           data: {
             organizationId: organization.id,
@@ -241,7 +469,7 @@ export class PlatformOrganizationsService {
             entityType: "Organization",
             entityId: organization.id,
             action: "ORGANIZATION_CREATED_BY_PLATFORM",
-            after: { name: organization.name, ownerEmail: email },
+            after,
           },
         });
         await recordPlatformAudit(tx, {
@@ -250,30 +478,56 @@ export class PlatformOrganizationsService {
           entityType: "Organization",
           entityId: organization.id,
           organizationId: organization.id,
-          after: { name: organization.name, ownerEmail: email },
+          after,
         });
         return {
           id: organization.id,
           name: organization.name,
           email: owner.email,
-          temporaryPassword: password,
+          temporaryPassword: ownerCredential.password,
+          // Las claves de todos, para entregarlas juntas (se ven una sola vez).
+          users: [
+            {
+              email: owner.email,
+              role: "Dueño",
+              temporaryPassword: ownerCredential.password,
+            },
+            ...users.map((user, index) => ({
+              email: user.email,
+              role: user.roleCode === "ADMIN" ? "Administrador" : "Empleado",
+              temporaryPassword: userCredentials[index]!.password,
+            })),
+          ],
         };
       },
-      { timeout: 30000 },
+      { timeout: 60000 },
     );
   }
 
   async addUser(
     actorId: string,
     organizationId: string,
-    input: { email: string; displayName?: string; roleCode: string },
+    input: {
+      email: string;
+      displayName?: string;
+      roleCode: string;
+      /** Con el cupo lleno, contrata un usuario extra (SISTEMA-152). */
+      expandQuota?: boolean;
+      /** Cada usuario ve sólo sus sucursales; sin indicar, todas. */
+      branchIds?: string[];
+    },
   ) {
     const email = input.email.trim().toLowerCase();
     const password = temporaryPassword();
     const passwordHash = await hash(password);
     return this.prisma.$transaction(async (tx) => {
       await this.assertEmailAvailable(tx, email);
-      await assertQuotaAvailable(tx, organizationId, "users");
+      const expanded = await assertQuotaAvailable(
+        tx,
+        organizationId,
+        "users",
+        input.expandQuota,
+      );
       const role = await tx.role.findUnique({
         where: {
           organizationId_code: { organizationId, code: input.roleCode },
@@ -281,9 +535,22 @@ export class PlatformOrganizationsService {
       });
       if (!role) throw new NotFoundException("Rol no encontrado.");
       const branches = await tx.branch.findMany({
-        where: { organizationId, active: true, deletedAt: null },
+        where: {
+          organizationId,
+          active: true,
+          deletedAt: null,
+          ...(input.branchIds ? { id: { in: input.branchIds } } : {}),
+        },
         select: { id: true },
       });
+      if (
+        input.branchIds &&
+        (!input.branchIds.length ||
+          branches.length !== new Set(input.branchIds).size)
+      )
+        throw new BadRequestException(
+          "Elegí al menos una sucursal activa de esta farmacia.",
+        );
       const user = await tx.user.create({
         data: {
           email,
@@ -318,7 +585,12 @@ export class PlatformOrganizationsService {
         entityType: "User",
         entityId: user.id,
         organizationId,
-        after: { email, roleCode: input.roleCode },
+        after: {
+          email,
+          roleCode: input.roleCode,
+          expandedQuota: expanded,
+          branchIds: branches.map(({ id }) => id),
+        },
       });
       return { email: user.email, temporaryPassword: password };
     });
@@ -331,7 +603,7 @@ export class PlatformOrganizationsService {
   async addBranch(
     actorId: string,
     organizationId: string,
-    input: { name: string },
+    input: { name: string; expandQuota?: boolean },
   ) {
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -341,7 +613,12 @@ export class PlatformOrganizationsService {
         });
         if (!organization)
           throw new NotFoundException("Farmacia no encontrada.");
-        await assertQuotaAvailable(tx, organizationId, "branches");
+        const expanded = await assertQuotaAvailable(
+          tx,
+          organizationId,
+          "branches",
+          input.expandQuota,
+        );
         const name = input.name.trim();
         const branch = await tx.branch.create({
           data: {
@@ -379,7 +656,7 @@ export class PlatformOrganizationsService {
           entityType: "Branch",
           entityId: branch.id,
           organizationId,
-          after: { ...branch },
+          after: { ...branch, expandedQuota: expanded },
         });
         return branch;
       });
@@ -442,11 +719,27 @@ export class PlatformOrganizationsService {
       await tx.$queryRaw`SELECT id FROM "OrganizationSubscription" WHERE "organizationId"=${organizationId}::uuid FOR UPDATE`;
       const before = await tx.organizationSubscription.findUnique({
         where: { organizationId },
+        include: subscriptionInclude,
       });
       if (!before) throw new NotFoundException("Farmacia no encontrada.");
+      const plan =
+        input.planId && input.planId !== before.planId
+          ? await tx.subscriptionPlan.findUnique({
+              where: { id: input.planId },
+            })
+          : null;
+      if (input.planId && input.planId !== before.planId && !plan)
+        throw new NotFoundException("Plan no encontrado.");
+      // Cambio de plan (SISTEMA-152): los módulos del plan nuevo, salvo exenta.
+      if (plan && !before.exempt)
+        await tx.organization.update({
+          where: { id: organizationId },
+          data: modulesForPlan(plan),
+        });
       const after = await tx.organizationSubscription.update({
         where: { organizationId },
         data: {
+          ...(plan ? { planId: plan.id } : {}),
           extraUsers: input.extraUsers,
           extraBranches: input.extraBranches,
           agreedPriceMinor:
@@ -466,11 +759,13 @@ export class PlatformOrganizationsService {
         entityId: after.id,
         organizationId,
         before: {
+          plan: before.plan.code,
           extraUsers: before.extraUsers,
           extraBranches: before.extraBranches,
           agreedPriceMinor: before.agreedPriceMinor?.toString() ?? null,
         },
         after: {
+          plan: after.plan.code,
           extraUsers: after.extraUsers,
           extraBranches: after.extraBranches,
           agreedPriceMinor: after.agreedPriceMinor?.toString() ?? null,
@@ -514,6 +809,15 @@ export class PlatformOrganizationsService {
         select: modulos,
       });
       if (!before) throw new NotFoundException("Farmacia no encontrada.");
+      // Catálogo e IA dependen del plan (SISTEMA-152).
+      const subscription = await tx.organizationSubscription.findUnique({
+        where: { organizationId },
+        include: subscriptionInclude,
+      });
+      const outside =
+        subscription &&
+        moduleOutsidePlan(subscription.plan, subscription.exempt, input);
+      if (outside) throw new ConflictException(outside);
       const after = await tx.organization.update({
         where: { id: organizationId },
         data: {
@@ -653,14 +957,9 @@ export class PlatformOrganizationsService {
 
   async plans() {
     const plans = await this.prisma.subscriptionPlan.findMany({
-      orderBy: { name: "asc" },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     });
-    return plans.map((plan) => ({
-      ...plan,
-      baseMinor: plan.baseMinor.toString(),
-      extraUserMinor: plan.extraUserMinor.toString(),
-      extraBranchMinor: plan.extraBranchMinor.toString(),
-    }));
+    return plans.map(planView);
   }
 
   async updatePlan(actorId: string, planId: string, input: PlanPrices) {
@@ -675,6 +974,20 @@ export class PlatformOrganizationsService {
           baseMinor: BigInt(input.baseMinor),
           extraUserMinor: BigInt(input.extraUserMinor),
           extraBranchMinor: BigInt(input.extraBranchMinor),
+          ...(input.secondBranchMinor !== undefined
+            ? {
+                secondBranchMinor:
+                  input.secondBranchMinor === null
+                    ? null
+                    : BigInt(input.secondBranchMinor),
+              }
+            : {}),
+          ...(input.includedUsers !== undefined
+            ? { includedUsers: input.includedUsers }
+            : {}),
+          ...(input.usersPerExtraBranch !== undefined
+            ? { usersPerExtraBranch: input.usersPerExtraBranch }
+            : {}),
         },
       });
       await recordPlatformAudit(tx, {
@@ -682,14 +995,44 @@ export class PlatformOrganizationsService {
         action: "PLATFORM_PLAN_UPDATED",
         entityType: "SubscriptionPlan",
         entityId: planId,
-        before: {
-          baseMinor: before.baseMinor.toString(),
-          extraUserMinor: before.extraUserMinor.toString(),
-          extraBranchMinor: before.extraBranchMinor.toString(),
-        },
-        after: { ...input },
+        before: planPrices(before),
+        after: planPrices(after),
       });
       return { id: after.id };
+    });
+  }
+
+  /** Promoción de alta vigente (SISTEMA-152). */
+  async promocion(): Promise<PromocionAlta> {
+    const setting = await this.prisma.platformSetting.findUnique({
+      where: { key: PROMOCION_ALTA_KEY },
+    });
+    return leerPromocion(setting?.value);
+  }
+
+  /** Vale para las altas que vengan: las farmacias ya creadas conservan la suya. */
+  async updatePromocion(actorId: string, input: PromocionAlta) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.platformSetting.findUnique({
+        where: { key: PROMOCION_ALTA_KEY },
+      });
+      const value = {
+        trialDays: input.trialDays,
+        discountPercent: input.discountPercent,
+        discountedCharges: input.discountedCharges,
+      };
+      await tx.platformSetting.upsert({
+        where: { key: PROMOCION_ALTA_KEY },
+        update: { value },
+        create: { key: PROMOCION_ALTA_KEY, value },
+      });
+      await recordPlatformAudit(tx, {
+        actorId,
+        action: "PLATFORM_PROMOCION_UPDATED",
+        before: leerPromocion(before?.value),
+        after: value,
+      });
+      return value;
     });
   }
 

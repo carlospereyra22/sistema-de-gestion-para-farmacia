@@ -94,6 +94,7 @@ export function PlatformModulos({
   iaCatalogoEnabled = false,
   iaGestionEnabled = false,
   mercadoPagoEnabled = false,
+  plan,
   onChanged,
   onError,
 }: {
@@ -106,6 +107,11 @@ export function PlatformModulos({
   iaCatalogoEnabled?: boolean;
   iaGestionEnabled?: boolean;
   mercadoPagoEnabled?: boolean;
+  /**
+   * Plan de la farmacia (SISTEMA-152): el catálogo y la IA vienen con el plan.
+   * Sin plan o exenta, todos se prenden libremente.
+   */
+  plan?: { name: string; catalogIncluded: boolean; iaIncluded: boolean };
   onChanged: (message: string) => void;
   onError: (message: string) => void;
 }) {
@@ -119,6 +125,12 @@ export function PlatformModulos({
     iaGestionEnabled,
     mercadoPagoEnabled,
   };
+  // Lo que el plan no incluye no se puede prender; apagar siempre se puede.
+  const fueraDelPlan = (clave: Modulo) =>
+    !!plan &&
+    ((clave === "catalogEnabled" && !plan.catalogIncluded) ||
+      ((clave === "iaCatalogoEnabled" || clave === "iaGestionEnabled") &&
+        !plan.iaIncluded));
   const cambiar = async (clave: Modulo, nombre: string) => {
     // "IA del catálogo habilitada", "App preventista habilitada", "Catálogo online habilitado".
     const a = clave.startsWith("ia") || clave === "preventaEnabled" ? "a" : "o";
@@ -142,7 +154,11 @@ export function PlatformModulos({
     <PlatformPanel
       icon={<Puzzle size={16} />}
       title="Módulos"
-      description="Funciones que se contratan aparte del abono."
+      description={
+        plan
+          ? `El catálogo online y la IA vienen con el plan (${plan.name}). Los demás se prenden aparte.`
+          : "Funciones que se contratan aparte del abono."
+      }
     >
       <ul className="divide-y divide-slate-100">
         {MODULOS.map(({ clave, nombre, detalle, icono: Icono }) => (
@@ -157,6 +173,12 @@ export function PlatformModulos({
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-slate-800">{nombre}</p>
                 <p className="text-xs text-slate-500">{detalle}</p>
+                {fueraDelPlan(clave) && (
+                  <p className="mt-1 text-xs font-medium text-amber-700">
+                    No viene con el plan {plan?.name}: pasala a un plan que lo
+                    incluya.
+                  </p>
+                )}
               </div>
             </div>
             <button
@@ -164,7 +186,9 @@ export function PlatformModulos({
               role="switch"
               aria-checked={estado[clave]}
               aria-label={nombre}
-              disabled={guardando !== null}
+              disabled={
+                guardando !== null || (fueraDelPlan(clave) && !estado[clave])
+              }
               onClick={() => void cambiar(clave, nombre)}
               className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${
                 estado[clave] ? "bg-teal-600" : "bg-slate-300"

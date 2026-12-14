@@ -148,15 +148,27 @@ describe("asistente de la gestión (esquema aislado)", () => {
     await crearRolesPreventa(db, org);
     dueno = await usuario([
       "ORGANIZATION_MANAGE",
+      "CATALOGO_ONLINE_MANAGE",
+      "POINTS_MANAGE",
+      "MERCADO_PAGO_MANAGE",
+      "FISCAL_MANAGE",
       "ACCOUNT_READ",
       "ACCOUNT_MANAGE",
+      "ACCOUNT_COLLECT",
       "PARTY_READ",
       "PARTY_MANAGE",
+      "SUPPLIER_MANAGE",
       "PURCHASE_MANAGE",
       "COST_READ",
       "PREVENTA_MANAGE",
       "CATALOG_READ",
       "SALE_MANAGE",
+      "SALE_DISCOUNT",
+      "SALE_PRICE_OVERRIDE",
+      "SALE_MANUAL_ITEM",
+      "SALE_ACCOUNT",
+      "SALE_CANCEL",
+      "SALE_RETURN",
     ]);
     vendedor = await usuario(["PREVENTA_SELL"]);
     const cliente = (name: string) =>
@@ -474,7 +486,11 @@ describe("asistente de la gestión (esquema aislado)", () => {
     await db.cashRegister.create({
       data: { branchId: sucursal, name: "Caja 1" },
     });
-    const cajero = await usuario(["CASH_READ", "CATALOG_MANAGE"]);
+    const cajero = await usuario([
+      "CASH_READ",
+      "CATALOG_MANAGE",
+      "CATALOG_PRICE",
+    ]);
     entendido = { intencion: "caja" };
     expect((await preguntar(cajero, "¿la caja está abierta?")).texto).toBe(
       "No hay ninguna caja abierta en esta sucursal.",
@@ -739,7 +755,11 @@ describe("asistente de la gestión (esquema aislado)", () => {
       "ajustá el stock: 2 ibuprofeno 400",
     );
     expect(sinPermiso.texto).toContain("mover el stock");
-    const deposito = await usuario(["INVENTORY_MANAGE", "CATALOG_READ"]);
+    const deposito = await usuario([
+      "INVENTORY_MANAGE",
+      "INVENTORY_ADJUST",
+      "CATALOG_READ",
+    ]);
     const stock = await preguntar(
       deposito,
       "ajustá el stock: 2 ibuprofeno 400",

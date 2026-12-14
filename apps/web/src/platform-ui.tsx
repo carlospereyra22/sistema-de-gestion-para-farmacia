@@ -280,7 +280,10 @@ export function PlatformHero({
   );
 }
 
-/** Cupo usado con una barrita: verde, ámbar al llegar al tope. */
+/**
+ * Cupo usado con una barrita. Usar todo el cupo es normal (SISTEMA-152): sólo
+ * se marca en ámbar si usa más de lo contratado.
+ */
 export function PlatformUsage({
   used,
   quota,
@@ -292,7 +295,7 @@ export function PlatformUsage({
 }) {
   if (exempt || quota <= 0)
     return <span className="tabular-nums text-slate-700">{used}</span>;
-  const lleno = used >= quota;
+  const lleno = used > quota;
   return (
     <span
       className="inline-flex flex-col items-end gap-1"

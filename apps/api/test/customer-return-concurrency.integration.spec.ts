@@ -6,6 +6,7 @@ import { PrismaService } from "../src/prisma/prisma.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { AuditService } from "../src/audit/audit.service";
 import { SalesService } from "../src/sales/sales.service";
+import { concederDerivados } from "./support/permisos-derivados";
 
 // Dos devoluciones de la misma venta al mismo tiempo (doble clic o dos PCs)
 // no pueden pasar las dos el control de cantidad: la venta se bloquea.
@@ -74,6 +75,7 @@ describe("devoluciones simultáneas en un esquema aislado", () => {
         permissions: { create: { permissionId: permission.id } },
       },
     });
+    await concederDerivados(first, role.id);
     await first.userOrganization.create({
       data: {
         organizationId: org.id,

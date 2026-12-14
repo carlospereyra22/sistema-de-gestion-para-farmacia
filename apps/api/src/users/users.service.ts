@@ -7,7 +7,19 @@ import {
   Optional,
 } from "@nestjs/common";
 import { hash } from "@node-rs/argon2";
-import type { Prisma } from "@prisma/client";
+import { CODIGOS_ROL_CONTADOR } from "../finanzas/contador-reglas";
+import { randomBytes } from "node:crypto";
+import {
+  ajustesDesde,
+  fijarPermisos,
+  permisosEfectivos,
+} from "../roles/permisos-ajustados";
+import {
+  datosParaGuardar,
+  nombreVisible,
+  type DatosPersonales,
+} from "./datos-personales";
+import { Prisma } from "@prisma/client";
 
 import { PrismaService } from "../prisma/prisma.service";
 import { assertQuotaAvailable } from "../platform/subscription-quota";
@@ -173,6 +185,10 @@ export class UsersService {
             id: true,
             email: true,
             active: true,
+            username: true,
+            firstName: true,
+            lastName: true,
+            documentNumber: true,
             branches: {
               where: { branch: { organizationId } },
               select: { branch: { select: { id: true, name: true } } },
@@ -180,15 +196,49 @@ export class UsersService {
           },
         },
         roles: {
-          select: { role: { select: { id: true, code: true, name: true } } },
+          select: {
+            role: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                personal: true,
+                agregados: true,
+                quitados: true,
+                basadoEn: { select: { id: true, code: true, name: true } },
+              },
+            },
+          },
         },
         userId: true,
       },
     });
-    return memberships.map(({ user, ...membership }) => ({
+    // Permisos ajustados (SISTEMA-152): la persona sigue siendo de su rol base.
+    return memberships.map(({ user, roles, ...membership }) => ({
       ...membership,
+      roles: roles.map(({ role }) => ({
+        role:
+          role.personal && role.basadoEn
+            ? role.basadoEn
+            : { id: role.id, code: role.code, name: role.name },
+      })),
+      ajustes:
+        roles
+          .filter(({ role }) => role.personal)
+          .map(({ role }) => ({
+            agregados: role.agregados,
+            quitados: role.quitados,
+          }))[0] ?? null,
       isCurrentUser: user.id === actorId,
-      user: { id: user.id, email: user.email, active: user.active },
+      user: {
+        id: user.id,
+        email: user.email,
+        active: user.active,
+        username: user.username,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        documentNumber: user.documentNumber,
+      },
       branches: user.branches,
     }));
   }
@@ -239,11 +289,13 @@ export class UsersService {
       branchIds: string[];
       roleIds: string[];
       displayName?: string;
+      datos?: DatosPersonales;
     },
   ) {
     await this.assertPermission(actorId, organizationId, "USER_MANAGE");
+    const datos = datosParaGuardar(input.datos ?? {});
     const branchIds = [...new Set(input.branchIds)];
-    const roleIds = [...new Set(input.roleIds)];
+    let roleIds = [...new Set(input.roleIds)];
     return this.prisma.$transaction(async (tx) => {
       const membership = await tx.userOrganization.findUnique({
         where: { userId_organizationId: { userId, organizationId } },
@@ -262,6 +314,15 @@ export class UsersService {
       if (!membership)
         throw new NotFoundException("El usuario no pertenece a la farmacia.");
       await tx.$queryRaw`SELECT id FROM "UserOrganization" WHERE id=${membership.id}::uuid FOR UPDATE`;
+      // Con permisos ajustados (SISTEMA-152), elegir de nuevo su rol base deja
+      // los ajustes; elegir otro rol los descarta.
+      const personal = membership.roles.find(({ role }) => role.personal);
+      if (
+        personal &&
+        roleIds.length === 1 &&
+        roleIds[0] === personal.role.basadoEnId
+      )
+        roleIds = [personal.roleId];
       const [branches, roles] = await Promise.all([
         tx.branch.findMany({
           where: { id: { in: branchIds }, organizationId, active: true },
@@ -330,6 +391,7 @@ export class UsersService {
         where: { id: membership.id },
         data: { active: input.active, displayName },
       });
+      if (Object.keys(datos).length) await this.guardarDatos(tx, userId, datos);
       if (accessChanged) {
         await tx.userBranch.deleteMany({
           where: { userId, branch: { organizationId } },
@@ -346,6 +408,8 @@ export class UsersService {
             roleId,
           })),
         });
+        if (personal && !roleIds.includes(personal.roleId))
+          await borrarRolPersonal(tx, personal.roleId);
       }
       // Desactivado y sin otra farmacia activa: se le cortan las sesiones al
       // momento, no sólo los permisos (SISTEMA-93).
@@ -388,9 +452,19 @@ export class UsersService {
     branchIds: string[],
     roleIds: string[],
     displayName?: string,
+    datosPersonales: DatosPersonales = {},
   ) {
     await this.assertPermission(actorId, organizationId, "USER_MANAGE");
     const normalizedEmail = email.trim().toLowerCase();
+    const datos = datosParaGuardar(datosPersonales);
+    if (
+      datos.username &&
+      (await this.prisma.user.findUnique({
+        where: { username: datos.username },
+        select: { id: true },
+      }))
+    )
+      throw new ConflictException("Ese usuario ya está en uso. Elegí otro.");
     const existing = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
     });
@@ -414,13 +488,13 @@ export class UsersService {
     return this.prisma.$transaction(async (tx) => {
       await assertQuotaAvailable(tx, organizationId, "users");
       const user = await tx.user.create({
-        data: { email: normalizedEmail, passwordHash },
+        data: { email: normalizedEmail, passwordHash, ...datos },
       });
       const membership = await tx.userOrganization.create({
         data: {
           userId: user.id,
           organizationId,
-          displayName: displayName?.trim() || null,
+          displayName: nombreVisible(displayName, datosPersonales),
         },
       });
       await tx.userBranch.createMany({
@@ -434,6 +508,162 @@ export class UsersService {
       });
       return { id: user.id, email: user.email };
     });
+  }
+
+  /**
+   * Permisos de una persona (SISTEMA-152): sigue siendo de su rol, con lo que
+   * se le suma y se le saca. `null` (o los mismos del rol) vuelve a los del rol.
+   */
+  async ajustarPermisos(
+    actorId: string,
+    organizationId: string,
+    userId: string,
+    codigos: string[] | null,
+  ) {
+    await this.assertPermission(actorId, organizationId, "USER_MANAGE");
+    await this.assertPermission(actorId, organizationId, "ROLE_MANAGE");
+    if (actorId === userId)
+      throw new ForbiddenException(
+        "No podés cambiar tus propios permisos. Pedíselo a otro administrador.",
+      );
+    return this.prisma.$transaction(async (tx) => {
+      const membership = await tx.userOrganization.findUnique({
+        where: { userId_organizationId: { userId, organizationId } },
+        include: {
+          roles: {
+            include: {
+              role: {
+                include: {
+                  permissions: { include: { permission: true } },
+                  basadoEn: {
+                    include: { permissions: { include: { permission: true } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!membership)
+        throw new NotFoundException("El usuario no pertenece a la farmacia.");
+      await tx.$queryRaw`SELECT id FROM "UserOrganization" WHERE id=${membership.id}::uuid FOR UPDATE`;
+      if (membership.roles.some(({ role }) => role.code === "OWNER"))
+        throw new ForbiddenException(
+          "El dueño tiene siempre todos los permisos.",
+        );
+      const personal = membership.roles.find(({ role }) => role.personal);
+      const base = personal?.role.basadoEn ?? membership.roles[0]?.role;
+      if (!base || (!personal && membership.roles.length !== 1))
+        throw new BadRequestException(
+          "Para ajustar sus permisos, la persona tiene que tener un solo rol.",
+        );
+      // El contador tiene sus permisos fijos: se cambian en Finanzas → Contador.
+      if (CODIGOS_ROL_CONTADOR.includes(base.code))
+        throw new ForbiddenException(
+          "Los permisos del contador se cambian en Tesorería o Contabilidad, botón Contador.",
+        );
+      const codigosBase = base.permissions.map(
+        ({ permission }) => permission.code,
+      );
+      const antes = personal
+        ? permisosEfectivos(
+            codigosBase,
+            personal.role.agregados,
+            personal.role.quitados,
+          )
+        : [...codigosBase].sort();
+      const ajustes = ajustesDesde(codigosBase, codigos ?? codigosBase);
+      const sinAjustes = !ajustes.agregados.length && !ajustes.quitados.length;
+      if (codigos) {
+        const existentes = await tx.permission.count({
+          where: { code: { in: codigos } },
+        });
+        if (existentes !== new Set(codigos).size)
+          throw new BadRequestException("Revisá los permisos elegidos.");
+      }
+      if (sinAjustes) {
+        if (personal) {
+          await tx.userOrganizationRole.deleteMany({
+            where: { membershipId: membership.id },
+          });
+          await tx.userOrganizationRole.create({
+            data: { membershipId: membership.id, roleId: base.id },
+          });
+          await borrarRolPersonal(tx, personal.roleId);
+        }
+      } else if (personal) {
+        await tx.role.update({
+          where: { id: personal.roleId },
+          data: ajustes,
+        });
+        await fijarPermisos(
+          tx,
+          personal.roleId,
+          permisosEfectivos(codigosBase, ajustes.agregados, ajustes.quitados),
+        );
+      } else {
+        // Mismo nombre que su rol: en todo el sistema sigue diciendo "Cajero".
+        const rol = await tx.role.create({
+          data: {
+            organizationId,
+            code: `${base.code.slice(0, 20)}_P${randomBytes(4).toString("hex").toUpperCase()}`,
+            name: base.name,
+            description: "Permisos ajustados para una persona.",
+            personal: true,
+            basadoEnId: base.id,
+            ...ajustes,
+          },
+        });
+        await fijarPermisos(
+          tx,
+          rol.id,
+          permisosEfectivos(codigosBase, ajustes.agregados, ajustes.quitados),
+        );
+        await tx.userOrganizationRole.deleteMany({
+          where: { membershipId: membership.id },
+        });
+        await tx.userOrganizationRole.create({
+          data: { membershipId: membership.id, roleId: rol.id },
+        });
+      }
+      const despues = permisosEfectivos(
+        codigosBase,
+        ajustes.agregados,
+        ajustes.quitados,
+      );
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorId,
+          entityType: "USER",
+          entityId: userId,
+          action: sinAjustes
+            ? "USER_PERMISSIONS_RESET"
+            : "USER_PERMISSIONS_ADJUSTED",
+          before: { rol: base.code, permisos: antes },
+          after: { rol: base.code, permisos: despues, ...ajustes },
+        },
+      });
+      return { rol: base.name, ...ajustes };
+    });
+  }
+
+  /** Datos del empleado; un usuario repetido se avisa en castellano. */
+  private async guardarDatos(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    datos: ReturnType<typeof datosParaGuardar>,
+  ) {
+    try {
+      await tx.user.update({ where: { id: userId }, data: datos });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      )
+        throw new ConflictException("Ese usuario ya está en uso. Elegí otro.");
+      throw error;
+    }
   }
 
   /**
@@ -508,7 +738,7 @@ export class UsersService {
         orderBy: { name: "asc" },
       }),
       this.prisma.role.findMany({
-        where: { organizationId },
+        where: { organizationId, personal: false },
         select: { id: true, code: true, name: true },
         orderBy: { name: "asc" },
       }),
@@ -545,4 +775,12 @@ export class UsersService {
         "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
       );
   }
+}
+
+/** Un rol personal que quedó sin persona se borra: no es un registro comercial. */
+async function borrarRolPersonal(tx: Prisma.TransactionClient, roleId: string) {
+  const enUso = await tx.userOrganizationRole.count({ where: { roleId } });
+  if (enUso) return;
+  await tx.rolePermission.deleteMany({ where: { roleId } });
+  await tx.role.delete({ where: { id: roleId } });
 }

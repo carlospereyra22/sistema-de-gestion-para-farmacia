@@ -16,27 +16,30 @@ import {
   PauseCircle,
   PlayCircle,
   Ban,
+  Layers,
+  CircleAlert,
+  Crown,
 } from "lucide-react";
-import {
-  DataTable,
-  DataTableCell,
-  DataTableEmpty,
-  DataTableRow,
-  StatusLabel,
-} from "./data-table";
+import { StatusLabel } from "./data-table";
 import { formatAmountTyping } from "./lib/amount-typing";
 import { lotCostInput, typedCostMinor } from "./lib/lot-cost";
 import {
   addPlatformBranch,
   addPlatformUser,
   getPlatformOrganization,
+  getPlatformPlans,
   resetPlatformUserPassword,
   changePlatformOrganizationStatus,
   type PlatformStatusAction,
   updatePlatformSubscription,
   type PlatformOrganizationDetail as Detail,
   type PlatformTemporaryAccess,
+  type PlatformPlan,
 } from "./lib/platform-api";
+import { filaDeRenglon, renglonesDelAbono } from "./lib/platform-cotizacion";
+import { hoyEnArgentina } from "./lib/platform-farmacias";
+import { equipoDeLaFarmacia } from "./lib/platform-equipo";
+import { ProductFilterSelect } from "./product-filter-select";
 import {
   coveredUntilLabel,
   quotaFull,
@@ -51,6 +54,7 @@ import { PlatformBillingSection } from "./platform-billing";
 import { PlatformCredentialsDialog } from "./platform-credentials-dialog";
 import { PlatformColores } from "./platform-colores";
 import { PlatformModulos } from "./platform-modulos";
+import { CampoNumero } from "./platform-campo-numero";
 import { PlatformMoneyConfirm } from "./platform-money-confirm";
 import {
   PlatformError,
@@ -69,14 +73,45 @@ import {
   secondary,
 } from "./supplier-payables/dialog";
 
+type DetalleConPlanes = Detail & { planes: PlatformPlan[] };
+
+/** Alta en los últimos 30 días (SISTEMA-152): el panel la marca como nueva. */
+function esReciente(createdAt: string | undefined, hoy = hoyEnArgentina()) {
+  if (!createdAt) return false;
+  const dias =
+    (Date.parse(hoy) - Date.parse(createdAt.slice(0, 10))) / 86_400_000;
+  return dias <= 30;
+}
+
+function MarcaNuevo({ texto = "Nuevo" }: { texto?: string }) {
+  return (
+    <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">
+      {texto}
+    </span>
+  );
+}
+
+/** Aviso dentro del alta de un usuario o una sucursal que ya no entra en el cupo. */
+function AvisoDeCupo({ texto }: { texto: string }) {
+  return (
+    <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+      <CircleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+      {texto}
+    </p>
+  );
+}
+
 function AddUserDialog({
   token,
   organization,
+  ampliar,
   onAdded,
   onClose,
 }: {
   token: string;
   organization: Detail;
+  /** Cupo lleno (SISTEMA-152): el usuario se suma como adicional, con su precio. */
+  ampliar?: string;
   onAdded: (access: PlatformTemporaryAccess) => void;
   onClose: () => void;
 }) {
@@ -87,20 +122,31 @@ function AddUserDialog({
   const [roleCode, setRoleCode] = useState(
     roles.find(({ code }) => code === "EMPLEADO")?.code ?? roles[0]?.code ?? "",
   );
+  // Cada usuario ve sólo sus sucursales (SISTEMA-152): con una sola, va esa.
+  const activas = organization.branches.filter(({ active }) => active);
+  const [sucursales, setSucursales] = useState<string[]>(
+    activas.length === 1 ? [activas[0]!.id] : [],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (pending.current) return;
+    if (!sucursales.length) {
+      setError("Elegí al menos una sucursal.");
+      return;
+    }
     pending.current = true;
     setBusy(true);
     setError("");
     try {
       onAdded(
         await addPlatformUser(token, organization.id, {
+          branchIds: sucursales,
           email,
           displayName,
           roleCode,
+          expandQuota: ampliar !== undefined,
         }),
       );
     } catch (cause) {
@@ -174,6 +220,48 @@ function AddUserDialog({
             </div>
           </div>
         </div>
+        <div className="mt-4 text-sm">
+          <p id="sucursales-del-usuario" className="mb-1">
+            Sucursales
+          </p>
+          <div
+            role="group"
+            aria-labelledby="sucursales-del-usuario"
+            className="flex flex-wrap gap-2"
+          >
+            {activas.map(({ id, name }) => {
+              const elegida = sucursales.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={elegida}
+                  disabled={busy}
+                  onClick={() =>
+                    setSucursales((actuales) =>
+                      elegida
+                        ? actuales.filter((actual) => actual !== id)
+                        : [...actuales, id],
+                    )
+                  }
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors disabled:opacity-60 ${elegida ? "border-marca-839 bg-marca-970 text-marca-535" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800"}`}
+                >
+                  {elegida && <Check size={14} aria-hidden="true" />}
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Sólo ve y opera en las que elijas. Quien pasa mercadería entre
+            sucursales lleva varias.
+          </p>
+        </div>
+        {ampliar !== undefined && (
+          <AvisoDeCupo
+            texto={`La farmacia usa todo su cupo de usuarios. Este se suma como usuario adicional: ${ampliar} más por mes, desde el próximo cobro.`}
+          />
+        )}
         {error && (
           <p role="alert" className="mt-4 text-sm text-red-700">
             {error}
@@ -189,7 +277,11 @@ function AddUserDialog({
             Cancelar
           </button>
           <button disabled={busy} className={primary}>
-            {busy ? "Creando…" : "Crear usuario"}
+            {busy
+              ? "Creando…"
+              : ampliar !== undefined
+                ? "Crear y sumar al abono"
+                : "Crear usuario"}
           </button>
         </div>
       </form>
@@ -200,11 +292,14 @@ function AddUserDialog({
 function AddBranchDialog({
   token,
   organization,
+  ampliar,
   onAdded,
   onClose,
 }: {
   token: string;
   organization: Detail;
+  /** Cupo lleno (SISTEMA-152): la sucursal se contrata, con su precio. */
+  ampliar?: string;
   onAdded: () => void;
   onClose: () => void;
 }) {
@@ -219,7 +314,10 @@ function AddBranchDialog({
     setBusy(true);
     setError("");
     try {
-      await addPlatformBranch(token, organization.id, { name });
+      await addPlatformBranch(token, organization.id, {
+        name,
+        expandQuota: ampliar !== undefined,
+      });
       onAdded();
     } catch (cause) {
       setError(
@@ -256,6 +354,11 @@ function AddBranchDialog({
           Se asigna a los dueños de la farmacia. Los demás usuarios se suman
           desde Administración.
         </p>
+        {ampliar !== undefined && (
+          <AvisoDeCupo
+            texto={`La farmacia usa todas sus sucursales. Esta se contrata aparte: ${ampliar} más por mes desde el próximo cobro, y trae sus usuarios.`}
+          />
+        )}
         {error && (
           <p role="alert" className="mt-4 text-sm text-red-700">
             {error}
@@ -271,7 +374,11 @@ function AddBranchDialog({
             Cancelar
           </button>
           <button disabled={busy} className={primary}>
-            {busy ? "Creando…" : "Crear sucursal"}
+            {busy
+              ? "Creando…"
+              : ampliar !== undefined
+                ? "Crear y sumar al abono"
+                : "Crear sucursal"}
           </button>
         </div>
       </form>
@@ -282,13 +389,26 @@ function AddBranchDialog({
 function SubscriptionForm({
   token,
   organization,
+  planes,
   onSaved,
 }: {
   token: string;
   organization: Detail;
+  planes: readonly PlatformPlan[];
   onSaved: () => void;
 }) {
   const subscription = organization.subscription!;
+  const planActual = subscription.plan?.id ?? "";
+  const [planId, setPlanId] = useState(planActual);
+  // Los planes que se venden, más el actual aunque ya no se ofrezca.
+  const opcionesDePlan = planes
+    .filter((plan) => plan.offered !== false || plan.id === planActual)
+    .map((plan) => ({
+      value: plan.id,
+      label:
+        plan.offered === false ? `${plan.name} (ya no se ofrece)` : plan.name,
+    }));
+  const plan = planes.find(({ id }) => id === planId);
   const [extraUsers, setExtraUsers] = useState(String(subscription.extraUsers));
   const [extraBranches, setExtraBranches] = useState(
     String(subscription.extraBranches),
@@ -328,6 +448,7 @@ function SubscriptionForm({
         extraUsers: Number(extraUsers),
         extraBranches: Number(extraBranches),
         agreedPriceMinor: agreedMinor(),
+        ...(planId && planId !== planActual ? { planId } : {}),
         contactName,
         contactPhone,
         contactEmail,
@@ -344,38 +465,73 @@ function SubscriptionForm({
     }
   };
   const agreedValue = agreedMinor;
+  // Vista previa del abono de lista con el plan y los extras elegidos.
+  const extras = {
+    extraUsers: Math.max(0, Math.trunc(Number(extraUsers) || 0)),
+    extraBranches: Math.max(0, Math.trunc(Number(extraBranches) || 0)),
+  };
+  const filas = plan
+    ? renglonesDelAbono(plan, extras).map((renglon) =>
+        filaDeRenglon(renglon, plan),
+      )
+    : [];
+  const totalDeLista = filas
+    .reduce((suma, fila) => suma + BigInt(fila.importeMinor), 0n)
+    .toString();
+  const cambiaDePlan = !!plan && planId !== planActual;
   return (
     <form onSubmit={review}>
       <PlatformPanel
         icon={<ClipboardList size={16} />}
         title="Plan contratado"
-        description="Cupos extra, precio acordado y contacto de cobro."
+        description="Plan, cupos extra, precio acordado y contacto de cobro."
         bodyClassName="p-5"
       >
+        {opcionesDePlan.length > 0 && (
+          <div className="text-sm">
+            <p>Plan</p>
+            <div className="mt-1">
+              <ProductFilterSelect
+                compact
+                label="Plan"
+                value={planId}
+                options={opcionesDePlan}
+                icon={<Layers size={15} />}
+                onChange={setPlanId}
+              />
+            </div>
+            {cambiaDePlan && !subscription.exempt && (
+              <p className="mt-2 text-xs text-amber-700">
+                Al guardar, el catálogo online queda{" "}
+                {plan.catalogIncluded ? "prendido" : "apagado"} y la IA{" "}
+                {plan.iaIncluded ? "prendida" : "apagada"}. El abono nuevo rige
+                desde el próximo cobro.
+              </p>
+            )}
+          </div>
+        )}
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <label className="block text-sm">
             Usuarios adicionales
-            <input
-              required
-              type="number"
-              min={0}
-              max={1000}
-              value={extraUsers}
-              onChange={(event) => setExtraUsers(event.target.value)}
-              className={`${field} mt-1`}
-            />
+            <span className="mt-1 block">
+              <CampoNumero
+                value={Number(extraUsers) || 0}
+                max={1000}
+                ariaLabel={"Usuarios adicionales"}
+                onChange={(valor) => setExtraUsers(String(valor))}
+              />
+            </span>
           </label>
           <label className="block text-sm">
             Sucursales adicionales
-            <input
-              required
-              type="number"
-              min={0}
-              max={1000}
-              value={extraBranches}
-              onChange={(event) => setExtraBranches(event.target.value)}
-              className={`${field} mt-1`}
-            />
+            <span className="mt-1 block">
+              <CampoNumero
+                value={Number(extraBranches) || 0}
+                max={1000}
+                ariaLabel={"Sucursales adicionales"}
+                onChange={(valor) => setExtraBranches(String(valor))}
+              />
+            </span>
           </label>
         </div>
         <MoneyInput
@@ -387,6 +543,34 @@ function SubscriptionForm({
         <p className="mt-1 text-xs text-slate-500">
           Si lo dejás vacío, se usa la fórmula del plan.
         </p>
+        {plan && !subscription.exempt && (
+          <dl className="mt-4 space-y-1.5 rounded-xl border border-marca-927 bg-marca-971 p-4 text-sm">
+            {filas.map((fila) => (
+              <div
+                key={fila.concepto}
+                className="flex items-baseline justify-between gap-3"
+              >
+                <dt className="text-slate-600">
+                  {fila.concepto}
+                  <span className="ml-1.5 text-xs text-slate-400">
+                    {fila.detalle}
+                  </span>
+                </dt>
+                <dd className="font-medium tabular-nums text-slate-800">
+                  {ars(fila.importeMinor)}
+                </dd>
+              </div>
+            ))}
+            <div className="flex items-baseline justify-between gap-3 border-t border-marca-927 pt-2">
+              <dt className="font-semibold text-slate-700">
+                {agreed.trim() ? "Precio de lista (no se usa)" : "Por mes"}
+              </dt>
+              <dd className="text-lg font-bold tabular-nums text-marca-535">
+                {ars(totalDeLista)}
+              </dd>
+            </div>
+          </dl>
+        )}
         <h3 className="mt-6 border-t border-niebla-935 pt-4 text-sm font-semibold text-slate-800">
           Contacto
         </h3>
@@ -441,6 +625,14 @@ function SubscriptionForm({
               question="¿Guardás este plan?"
               rows={[
                 ["Farmacia", organization.name],
+                ...(cambiaDePlan
+                  ? ([
+                      [
+                        "Plan",
+                        `${subscription.plan?.name ?? "—"} → ${plan.name}`,
+                      ],
+                    ] as [string, string][])
+                  : []),
                 ["Usuarios adicionales", extraUsers],
                 ["Sucursales adicionales", extraBranches],
                 [
@@ -460,6 +652,205 @@ function SubscriptionForm({
         </PayableDialog>
       )}
     </form>
+  );
+}
+
+/** Un usuario dentro de la vista por sucursal: quién es, rol, estado y acciones. */
+function FilaDeUsuario({
+  usuario,
+  detalle,
+  tambienEn = [],
+  onResetear,
+}: {
+  usuario: Detail["users"][number];
+  detalle: Detail;
+  tambienEn?: string[];
+  onResetear: (usuario: Detail["users"][number]) => void;
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+      <span className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden="true"
+          className={`grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold ${usuario.active ? "bg-marca-958 text-marca-535" : "bg-slate-100 text-slate-500"}`}
+        >
+          {iniciales(usuario.displayName || usuario.email)}
+        </span>
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="truncate text-sm font-medium text-slate-900">
+              {usuario.displayName || usuario.email}
+            </span>
+            {esReciente(usuario.createdAt) && <MarcaNuevo />}
+          </span>
+          <span className="block truncate text-xs text-slate-500">
+            {usuario.displayName ? `${usuario.email} · ` : ""}
+            {usuario.roles.map(({ name }) => name).join(", ") || "Sin rol"}
+            {tambienEn.length > 0 && ` · También en ${tambienEn.join(", ")}`}
+          </span>
+        </span>
+      </span>
+      <span className="flex items-center gap-2">
+        <StatusLabel tone={usuario.active ? "ok" : "muted"}>
+          {!usuario.active
+            ? "Inactivo"
+            : usuario.mustChangePassword
+              ? "Debe cambiar la clave"
+              : "Activo"}
+        </StatusLabel>
+        <BotonEntrarComo
+          organizationId={detalle.id}
+          organizationName={detalle.name}
+          usuario={usuario}
+        />
+        <button
+          type="button"
+          aria-label={`Resetear la clave de ${usuario.email}`}
+          title="Resetear clave"
+          className="rounded-lg p-2 text-slate-500 hover:bg-teal-50 hover:text-teal-800"
+          onClick={() => onResetear(usuario)}
+        >
+          <KeyRound size={16} />
+        </button>
+      </span>
+    </li>
+  );
+}
+
+/**
+ * La farmacia como la piensa el dueño (SISTEMA-152, pedido de Carlos): el dueño
+ * arriba y cada sucursal con sus usuarios. Cada uno ve sólo sus sucursales.
+ */
+function EquipoDeLaFarmacia({
+  detalle,
+  usersFull,
+  branchesFull,
+  onNuevoUsuario,
+  onNuevaSucursal,
+  onResetear,
+}: {
+  detalle: Detail;
+  usersFull: boolean;
+  branchesFull: boolean;
+  onNuevoUsuario: () => void;
+  onNuevaSucursal: () => void;
+  onResetear: (usuario: Detail["users"][number]) => void;
+}) {
+  const equipo = equipoDeLaFarmacia(detalle);
+  return (
+    <PlatformPanel
+      icon={<Users size={16} />}
+      title="Dueño, sucursales y usuarios"
+      description={
+        usersFull || branchesFull
+          ? "Cupo completo: lo próximo que sumes se cobra aparte."
+          : "Cada usuario ve sólo sus sucursales. Podés entrar como cualquiera de los activos."
+      }
+      bodyClassName="space-y-4 p-4"
+      actions={
+        <span className="flex flex-wrap gap-2">
+          <button type="button" className={secondary} onClick={onNuevaSucursal}>
+            <Plus size={16} />
+            Nueva sucursal
+          </button>
+          <button type="button" className={secondary} onClick={onNuevoUsuario}>
+            <UserPlus size={16} />
+            Nuevo usuario
+          </button>
+        </span>
+      }
+    >
+      <section className="rounded-xl border border-marca-908 bg-marca-971">
+        <h3 className="flex items-center gap-2 border-b border-marca-927 px-3 py-2 text-sm font-semibold text-marca-535">
+          <Crown size={15} aria-hidden="true" />
+          {equipo.duenos.length === 1 ? "Dueño" : "Dueños"}
+          <span className="font-normal text-slate-500">
+            · ve todas las sucursales
+          </span>
+        </h3>
+        <ul className="divide-y divide-marca-927">
+          {equipo.duenos.map((usuario) => (
+            <FilaDeUsuario
+              key={usuario.id}
+              usuario={usuario}
+              detalle={detalle}
+              onResetear={onResetear}
+            />
+          ))}
+        </ul>
+      </section>
+      {equipo.sucursales.map(({ sucursal, usuarios }) => (
+        <section
+          key={sucursal.id}
+          className="rounded-xl border border-slate-200 bg-white"
+        >
+          <h3 className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+            <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+              <Store size={15} aria-hidden="true" className="text-teal-600" />
+              {sucursal.name}
+              {esReciente(sucursal.createdAt) && <MarcaNuevo texto="Nueva" />}
+            </span>
+            <span className="flex items-center gap-3 text-xs text-slate-500">
+              {usuarios.length} {usuarios.length === 1 ? "usuario" : "usuarios"}
+              <StatusLabel tone={sucursal.active ? "ok" : "muted"}>
+                {sucursal.active ? "Activa" : "Inactiva"}
+              </StatusLabel>
+            </span>
+          </h3>
+          {usuarios.length ? (
+            <ul className="divide-y divide-slate-100">
+              {usuarios.map(({ usuario, tambienEn }) => (
+                <FilaDeUsuario
+                  key={usuario.id}
+                  usuario={usuario}
+                  detalle={detalle}
+                  tambienEn={tambienEn}
+                  onResetear={onResetear}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="px-3 py-3 text-sm text-slate-500">
+              Todavía no tiene usuarios: sólo entra el dueño.
+            </p>
+          )}
+        </section>
+      ))}
+      {equipo.contadores.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-slate-50/60">
+          <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">
+            Contador · acceso externo por link, no es un usuario de la farmacia
+          </h3>
+          <ul className="divide-y divide-slate-100">
+            {equipo.contadores.map((usuario) => (
+              <FilaDeUsuario
+                key={usuario.id}
+                usuario={usuario}
+                detalle={detalle}
+                onResetear={onResetear}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+      {equipo.sinSucursal.length > 0 && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50/50">
+          <h3 className="border-b border-amber-200 px-3 py-2 text-sm font-semibold text-amber-800">
+            Sin sucursal asignada · no pueden operar
+          </h3>
+          <ul className="divide-y divide-amber-100">
+            {equipo.sinSucursal.map((usuario) => (
+              <FilaDeUsuario
+                key={usuario.id}
+                usuario={usuario}
+                detalle={detalle}
+                onResetear={onResetear}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+    </PlatformPanel>
   );
 }
 
@@ -504,7 +895,11 @@ export function PlatformOrganizationDetail({
   onBack: () => void;
 }) {
   const load = useCallback(
-    () => getPlatformOrganization(token, organizationId),
+    (): Promise<DetalleConPlanes> =>
+      Promise.all([
+        getPlatformOrganization(token, organizationId),
+        getPlatformPlans(token),
+      ]).then(([detalle, planes]) => ({ ...detalle, planes })),
     [token, organizationId],
   );
   const { data, error, reload } = usePlatformData(load, onVerificationExpired);
@@ -552,6 +947,21 @@ export function PlatformOrganizationDetail({
   const branchesFull =
     !!subscription &&
     quotaFull(activeBranches, subscription.quota.branches, subscription.exempt);
+  const planDeLista = data.planes.find(
+    ({ id }) => id === subscription?.plan?.id,
+  );
+  // Precio de lo que se suma con el cupo lleno (SISTEMA-152).
+  const precioUsuarioExtra =
+    usersFull && planDeLista ? ars(planDeLista.extraUserMinor) : undefined;
+  const precioSucursalExtra =
+    branchesFull && planDeLista && subscription
+      ? ars(
+          subscription.extraBranches === 0 &&
+            planDeLista.secondBranchMinor != null
+            ? planDeLista.secondBranchMinor
+            : planDeLista.extraBranchMinor,
+        )
+      : undefined;
   return (
     <div className="space-y-5">
       {back}
@@ -604,6 +1014,14 @@ export function PlatformOrganizationDetail({
           ))
         }
         chips={[
+          ...(subscription?.plan
+            ? [
+                {
+                  icon: <Layers size={14} />,
+                  text: `Plan ${subscription.plan.name}`,
+                },
+              ]
+            : []),
           {
             icon: <CalendarCheck size={14} />,
             text: `Cliente desde el ${dateLabel(data.createdAt.slice(0, 10))}`,
@@ -643,7 +1061,7 @@ export function PlatformOrganizationDetail({
           />
           <PlatformKpi
             icon={<Users size={18} />}
-            tone={usersFull ? "amber" : "teal"}
+
             label="Usuarios"
             value={usageLabel(
               activeUsers,
@@ -651,11 +1069,11 @@ export function PlatformOrganizationDetail({
               subscription.exempt,
               " de ",
             )}
-            hint={usersFull ? "Cupo completo" : undefined}
+            hint={usersFull ? "Usa todo su cupo" : undefined}
           />
           <PlatformKpi
             icon={<Store size={18} />}
-            tone={branchesFull ? "amber" : "teal"}
+
             label="Sucursales"
             value={usageLabel(
               activeBranches,
@@ -663,7 +1081,7 @@ export function PlatformOrganizationDetail({
               subscription.exempt,
               " de ",
             )}
-            hint={branchesFull ? "Cupo completo" : undefined}
+            hint={branchesFull ? "Usa todo su cupo" : undefined}
           />
         </PlatformKpis>
       )}
@@ -687,6 +1105,9 @@ export function PlatformOrganizationDetail({
         iaCatalogoEnabled={Boolean(data.iaCatalogoEnabled)}
         iaGestionEnabled={Boolean(data.iaGestionEnabled)}
         mercadoPagoEnabled={Boolean(data.mercadoPagoEnabled)}
+        plan={
+          subscription && !subscription.exempt ? subscription.plan : undefined
+        }
         onChanged={(message) => {
           setNotice(message);
           reload();
@@ -706,141 +1127,21 @@ export function PlatformOrganizationDetail({
       />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-5">
-          <PlatformPanel
-            icon={<Users size={16} />}
-            title="Usuarios"
-            description={
-              usersFull
-                ? "Cupo completo: sumá usuarios adicionales en el plan contratado."
-                : "Podés entrar como cualquiera de los activos."
-            }
-            bodyClassName="p-3"
-            actions={
-              <button
-                type="button"
-                disabled={usersFull}
-                className={secondary}
-                onClick={() => setAdding(true)}
-              >
-                <UserPlus size={16} />
-                Nuevo usuario
-              </button>
-            }
-          >
-            <DataTable
-              label="Usuarios de la farmacia"
-              minWidthClass="min-w-160"
-              columns={[
-                { label: "Correo" },
-                { label: "Rol" },
-                { label: "Estado" },
-                { label: "", align: "right" },
-              ]}
-            >
-              {data.users.length === 0 ? (
-                <DataTableEmpty colSpan={4}>
-                  Esta farmacia no tiene usuarios.
-                </DataTableEmpty>
-              ) : (
-                data.users.map((user) => (
-                  <DataTableRow key={user.id}>
-                    <DataTableCell>
-                      <span className="flex items-center gap-3">
-                        <span
-                          aria-hidden="true"
-                          className={`grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold ${user.active ? "bg-marca-958 text-marca-535" : "bg-slate-100 text-slate-500"}`}
-                        >
-                          {iniciales(user.displayName || user.email)}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium text-slate-900">
-                            {user.email}
-                          </span>
-                          {user.displayName && (
-                            <span className="block truncate text-xs text-slate-500">
-                              {user.displayName}
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                    </DataTableCell>
-                    <DataTableCell>
-                      {user.roles.map(({ name }) => name).join(", ") ||
-                        "Sin rol"}
-                    </DataTableCell>
-                    <DataTableCell>
-                      <StatusLabel tone={user.active ? "ok" : "muted"}>
-                        {!user.active
-                          ? "Inactivo"
-                          : user.mustChangePassword
-                            ? "Debe cambiar la clave"
-                            : "Activo"}
-                      </StatusLabel>
-                    </DataTableCell>
-                    <DataTableCell align="right">
-                      <BotonEntrarComo
-                        organizationId={data.id}
-                        organizationName={data.name}
-                        usuario={user}
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Resetear la clave de ${user.email}`}
-                        title="Resetear clave"
-                        className="rounded-lg p-2 text-slate-500 hover:bg-teal-50 hover:text-teal-800"
-                        onClick={() => setResetting(user)}
-                      >
-                        <KeyRound size={16} />
-                      </button>
-                    </DataTableCell>
-                  </DataTableRow>
-                ))
-              )}
-            </DataTable>
-          </PlatformPanel>
-          <PlatformPanel
-            icon={<Store size={16} />}
-            title="Sucursales"
-            description={
-              branchesFull
-                ? "Cupo completo: sumá sucursales adicionales en el plan contratado."
-                : undefined
-            }
-            bodyClassName="p-3"
-            actions={
-              <button
-                type="button"
-                disabled={branchesFull}
-                className={secondary}
-                onClick={() => setAddingBranch(true)}
-              >
-                <Plus size={16} />
-                Nueva sucursal
-              </button>
-            }
-          >
-            <DataTable
-              label="Sucursales de la farmacia"
-              columns={[{ label: "Nombre" }, { label: "Estado" }]}
-            >
-              {data.branches.map((branch) => (
-                <DataTableRow key={branch.id}>
-                  <DataTableCell>{branch.name}</DataTableCell>
-                  <DataTableCell>
-                    <StatusLabel tone={branch.active ? "ok" : "muted"}>
-                      {branch.active ? "Activa" : "Inactiva"}
-                    </StatusLabel>
-                  </DataTableCell>
-                </DataTableRow>
-              ))}
-            </DataTable>
-          </PlatformPanel>
+          <EquipoDeLaFarmacia
+            detalle={data}
+            usersFull={usersFull}
+            branchesFull={branchesFull}
+            onNuevoUsuario={() => setAdding(true)}
+            onNuevaSucursal={() => setAddingBranch(true)}
+            onResetear={setResetting}
+          />
         </div>
         {subscription && (
           <SubscriptionForm
-            key={subscription.feeMinor + subscription.contactName}
+            key={`${subscription.feeMinor}:${subscription.contactName}:${subscription.plan?.id}`}
             token={token}
             organization={data}
+            planes={data.planes}
             onSaved={() => {
               setNotice("Plan actualizado.");
               reload();
@@ -852,6 +1153,7 @@ export function PlatformOrganizationDetail({
         <AddBranchDialog
           token={token}
           organization={data}
+          ampliar={precioSucursalExtra}
           onClose={() => setAddingBranch(false)}
           onAdded={() => {
             setAddingBranch(false);
@@ -864,6 +1166,7 @@ export function PlatformOrganizationDetail({
         <AddUserDialog
           token={token}
           organization={data}
+          ampliar={precioUsuarioExtra}
           onClose={() => setAdding(false)}
           onAdded={(result) => {
             setAdding(false);

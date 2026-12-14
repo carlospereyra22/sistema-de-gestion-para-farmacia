@@ -19,6 +19,18 @@ export type SubscriptionStatus = {
   nextCut: SubscriptionCut | null;
   isOwner: boolean;
   balanceMinor: string | null;
+  /** Plan, cupo y módulos de la farmacia (SISTEMA-152), para Roles y permisos. */
+  plan?: { name: string; catalogIncluded: boolean; iaIncluded: boolean } | null;
+  quota?: { users: number; branches: number } | null;
+  used?: { users: number; branches: number };
+  modulos?: {
+    catalog: boolean;
+    preventa: boolean;
+    points: boolean;
+    juegos: boolean;
+    mercadoPago: boolean;
+    iaGestion: boolean;
+  };
 };
 
 /** Con tope de tiempo: si la API no contesta, la web sigue como si nada. */

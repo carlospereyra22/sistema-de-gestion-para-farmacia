@@ -8,13 +8,13 @@ import {
 
 describe("resumen de permisos de un rol", () => {
   it("cuenta cada permiso una sola vez aunque esté en varios módulos", () => {
-    expect(rolePermissionCodes).toHaveLength(37);
+    expect(rolePermissionCodes).toHaveLength(53);
     expect(countRolePermissions(["CATALOG_MANAGE", "CATALOG_MANAGE"])).toBe(1);
     expect(countRolePermissions(["NO_EXISTE", "SALE_READ"])).toBe(1);
   });
 
   it("lista los módulos habilitados en el orden del menú", () => {
-    expect(roleModuleTitles(["PARTY_READ", "SALE_READ"])).toEqual([
+    expect(roleModuleTitles(["PARTY_READ", "SALE_READ"], {})).toEqual([
       "Ventas",
       "Clientes",
       "Proveedores",

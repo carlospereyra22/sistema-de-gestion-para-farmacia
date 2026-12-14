@@ -95,7 +95,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
     nombre: "cobrar_cliente",
     descripcion:
       '"cobrar_cliente": registrar un cobro de la cuenta corriente de un cliente: «cobrale 50.000 a Juan Pérez», «la señora Gómez pagó 30 mil por transferencia». cliente, importe y medio: "efectivo", "transferencia" o "tarjeta" (null si no lo dice).',
-    permisos: ["ACCOUNT_MANAGE"],
+    permisos: ["ACCOUNT_COLLECT"],
     haceAlgo: true,
   },
   {
@@ -109,7 +109,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
     nombre: "cambiar_precio",
     descripcion:
       '"cambiar_precio": cambiar el precio de venta de un producto: «poné el ibupirac 400 a 2.500», «subí el actron 600 a 3100 en la lista Obra social». producto, importe (el precio nuevo) y lista si nombra una lista de precios.',
-    permisos: ["CATALOG_MANAGE"],
+    permisos: ["CATALOG_PRICE"],
     haceAlgo: true,
   },
   {
@@ -144,14 +144,14 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
     nombre: "crear_proveedor",
     descripcion:
       '"crear_proveedor": dar de alta un proveedor, droguería o laboratorio nuevo. datos: {nombre, documento (CUIT), telefono, email, contacto (la persona), direccion}.',
-    permisos: ["PARTY_MANAGE"],
+    permisos: ["SUPPLIER_MANAGE"],
     haceAlgo: true,
   },
   {
     nombre: "modificar_proveedor",
     descripcion:
       '"modificar_proveedor": cambiar datos de un proveedor que ya existe. proveedor: a quién. datos: SOLO lo que cambia (telefono, email, contacto, direccion; nombre sólo si pide cambiarlo).',
-    permisos: ["PARTY_MANAGE"],
+    permisos: ["SUPPLIER_MANAGE"],
     haceAlgo: true,
   },
   {

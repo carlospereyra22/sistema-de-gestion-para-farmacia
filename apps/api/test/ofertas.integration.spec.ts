@@ -86,12 +86,27 @@ describe("ofertas (base local, transacción que se deshace)", () => {
     };
     const dueño = await usuario([
       "SALE_MANAGE",
+      "SALE_DISCOUNT",
+      "SALE_PRICE_OVERRIDE",
+      "SALE_MANUAL_ITEM",
+      "SALE_ACCOUNT",
+      "SALE_CANCEL",
+      "SALE_RETURN",
       "SALE_READ",
       "OFFER_READ",
       "OFFER_MANAGE",
       "CATALOG_READ",
     ]);
-    const cajera = await usuario(["SALE_MANAGE", "SALE_READ"]);
+    const cajera = await usuario([
+      "SALE_MANAGE",
+      "SALE_DISCOUNT",
+      "SALE_PRICE_OVERRIDE",
+      "SALE_MANUAL_ITEM",
+      "SALE_ACCOUNT",
+      "SALE_CANCEL",
+      "SALE_RETURN",
+      "SALE_READ",
+    ]);
     const general = await tx.priceList.create({
       data: { organizationId: org.id, name: "Precio general" },
     });

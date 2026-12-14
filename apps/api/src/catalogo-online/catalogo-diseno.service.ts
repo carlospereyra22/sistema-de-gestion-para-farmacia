@@ -37,7 +37,7 @@ export function nombreDeGuardado(valor: string): string {
   return limpio;
 }
 
-const PERMISO = ["ORGANIZATION_MANAGE"] as const;
+const PERMISO = ["CATALOGO_ONLINE_MANAGE"] as const;
 
 /** Cuánto vale el código de la vista previa del borrador. */
 const VIGENCIA_VISTA_PREVIA_MS = 2 * 60 * 60 * 1000;

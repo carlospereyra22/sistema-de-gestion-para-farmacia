@@ -13,6 +13,7 @@ import { CatalogoDisenoService } from "../src/catalogo-online/catalogo-diseno.se
 import { CatalogoOnlineService } from "../src/catalogo-online/catalogo-online.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { PrismaService } from "../src/prisma/prisma.service";
+import { concederDerivados } from "./support/permisos-derivados";
 
 /**
  * "Mis diseños" del catálogo online (SISTEMA-139): hasta 5 copias con nombre
@@ -82,6 +83,7 @@ describe("diseños guardados del catálogo", () => {
         permissions: { create: { permissionId: permiso.id } },
       },
     });
+    await concederDerivados(db, role.id);
     await db.userOrganization.create({
       data: {
         userId: user.id,

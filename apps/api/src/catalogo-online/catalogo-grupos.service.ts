@@ -10,7 +10,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { nombreDeGrupo } from "../parties/grupos-clientes";
 import { CatalogoOnlineService } from "./catalogo-online.service";
 
-const PERMISO = ["ORGANIZATION_MANAGE"] as const;
+const PERMISO = ["CATALOGO_ONLINE_MANAGE"] as const;
 
 /**
  * Grupos de clientes (SISTEMA-127, de DRO-30 de la droguería): "Clientes del

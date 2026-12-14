@@ -1,19 +1,28 @@
 import type { ReactElement } from "react";
 import { ChevronDown } from "lucide-react";
-import { modulesByCode, rolePermissionModules } from "./lib/role-permissions";
+import {
+  modulesByCode,
+  seccionesDisponibles,
+  type ModulosDeLaFarmacia,
+} from "./lib/role-permissions";
 
 export function RolePermissionPicker({
   value,
   onChange,
   disabled = false,
+  modulos,
 }: {
   value: readonly string[];
   onChange: (code: string, enabled: boolean) => void;
   disabled?: boolean;
+  /** Módulos de la farmacia (SISTEMA-152): lo que no tiene no se muestra. */
+  modulos?: ModulosDeLaFarmacia;
 }): ReactElement {
+  const secciones = seccionesDisponibles(modulos);
+  const visibles = new Set(secciones.map(({ title }) => title));
   return (
     <div className="space-y-2">
-      {rolePermissionModules.map((module) => {
+      {secciones.map((module) => {
         const selected = module.permissions.filter(({ code }) =>
           value.includes(code),
         ).length;
@@ -49,7 +58,7 @@ export function RolePermissionPicker({
               )}
               {module.permissions.map(({ code, label }) => {
                 const shared = (modulesByCode.get(code) ?? []).filter(
-                  (title) => title !== module.title,
+                  (title) => title !== module.title && visibles.has(title),
                 );
                 return (
                   <label

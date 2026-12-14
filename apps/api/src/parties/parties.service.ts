@@ -93,7 +93,12 @@ export class PartiesService {
     terms = { accountEnabled: false, accountTermDays: null as number | null },
     profile: SupplierProfile = {},
   ) {
-    await this.assert(actorId, organizationId, "PARTY_MANAGE");
+    // Proveedores con su propio permiso (SISTEMA-152).
+    await this.assert(
+      actorId,
+      organizationId,
+      type === "suppliers" ? "SUPPLIER_MANAGE" : "PARTY_MANAGE",
+    );
     if (
       type === "customers" &&
       priceListId &&
@@ -486,7 +491,7 @@ export class PartiesService {
     op: OperacionProveedorSinConexion,
     reenviadaPor?: string,
   ) {
-    await this.assert(actorId, organizationId, "PARTY_MANAGE");
+    await this.assert(actorId, organizationId, "SUPPLIER_MANAGE");
     if (op.tipo !== "ESTADO") this.validateSupplierTerms(op.cuerpo, true);
     const contexto = await contextoSinConexion(this.prisma, organizationId, {
       operationId: op.clientOperationId,
@@ -697,7 +702,7 @@ export class PartiesService {
       branchId,
     });
     try {
-      await this.assert(firma.actorId, organizationId, "PARTY_MANAGE");
+      await this.assert(firma.actorId, organizationId, "SUPPLIER_MANAGE");
     } catch {
       throw new BadRequestException(
         "Quien cargó el proveedor ya no puede manejar proveedores. Revisalo a mano.",
@@ -742,7 +747,7 @@ export class PartiesService {
       expectedUpdatedAt?: string;
     },
   ) {
-    await this.assert(actorId, organizationId, "PARTY_MANAGE");
+    await this.assert(actorId, organizationId, "SUPPLIER_MANAGE");
     this.validateSupplierTerms(input);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Supplier" WHERE id=${supplierId}::uuid AND "organizationId"=${organizationId}::uuid FOR UPDATE`;
@@ -865,7 +870,7 @@ export class PartiesService {
     supplierId: string,
     active: boolean,
   ) {
-    await this.assert(actorId, organizationId, "PARTY_MANAGE");
+    await this.assert(actorId, organizationId, "SUPPLIER_MANAGE");
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Supplier" WHERE id=${supplierId}::uuid AND "organizationId"=${organizationId}::uuid FOR UPDATE`;
       const supplier = await tx.supplier.findFirst({
