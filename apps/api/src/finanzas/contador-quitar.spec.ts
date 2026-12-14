@@ -7,7 +7,7 @@ import { ContadorService } from "./contador.service";
 type Rol = { roleId: string; role: { code: string } };
 
 /**
- * Base de mentira: el administrador (USER_MANAGE) y la membresÃ­a del usuario
+ * Base de mentira: el administrador (USER_MANAGE) y la membresía del usuario
  * a quitar, con sus roles. Registra lo que se borra.
  */
 function servicio(roles: Rol[] | null) {
@@ -87,7 +87,7 @@ describe("Quitar al contador de la farmacia", () => {
     ]);
   });
 
-  it("si ademÃ¡s es empleado, sÃ³lo pierde lo de contador", async () => {
+  it("si además es empleado, sólo pierde lo de contador", async () => {
     const { contador, hecho } = servicio([
       CONTADOR,
       { roleId: "rol-vendedor", role: { code: "VENDEDOR" } },
@@ -110,7 +110,7 @@ describe("Quitar al contador de la farmacia", () => {
     expect(hecho.membresiaBorrada).toBe(false);
   });
 
-  it("nadie se quita a sÃ­ mismo", async () => {
+  it("nadie se quita a sí mismo", async () => {
     const { contador } = servicio([CONTADOR]);
     await expect(
       contador.quitar("admin", "org", "admin"),
