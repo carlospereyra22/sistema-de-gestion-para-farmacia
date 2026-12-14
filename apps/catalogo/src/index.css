@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Tailwind 4 deja la flecha en los botones: todo botón que se puede apretar
+   muestra la manito, como en la gestión (SISTEMA-147: en la barra, "Mamá y
+   bebé" no la mostraba y "Mis pedidos", que es un enlace, sí). */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
 /* Catálogo online (SISTEMA-107): sitio público aparte de la gestión. Usa la
    paleta de Tailwind (teal y slate) igual que la gestión. Pensado primero para
    el celular. */
