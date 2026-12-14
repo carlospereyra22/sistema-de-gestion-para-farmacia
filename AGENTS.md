@@ -126,6 +126,9 @@ Una skill nueva va en `.agents/skills/<nombre>/SKILL.md` (frontmatter `name` y
 - No eliminar registros comerciales historicos.
 - Mantener modulos separados y no colocar reglas criticas solo en React.
 - Toda operacion futura de base compleja debe considerar transacciones.
+- Nada puede llenar el disco: todo lo que se acumula al compilar o publicar
+  (imagenes, cache de Docker, versiones, respaldos, logs) se limpia solo en el
+  mismo script que lo crea (ver `docker-api`, "Disco: nada crece sin limite").
 - Todo codigo nuevo debe compilar, tener tests cuando agregue comportamiento y actualizar documentacion si cambia una decision.
 - El backend es la autoridad de precios, permisos, totales y stock. Importes en centavos `BigInt`, nunca float.
 - Trabajar en ramas `feature/SISTEMA-<N>` (numero correlativo, ver `git-equipo`) y entrar a `main` por Pull Request; nunca push directo a `main`.

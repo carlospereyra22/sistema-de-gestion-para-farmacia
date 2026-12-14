@@ -108,6 +108,22 @@ Ademas, como en cualquier cambio de la API: skill `cerrar-tarea`.
   version y quitar lo viejo en la siguiente (skill `migracion-prisma`).
 - Vuelta atras: `docs/DOCKER.md`, "Volver atras". La base nunca se revierte sola.
 
+## Disco: nada crece sin límite (SISTEMA-148/149)
+
+Todo lo que se acumula con cada publicación o compilación (imágenes, caché de
+Docker, carpetas de versión, respaldos, almacenes de paquetes, logs) **tiene que
+limpiarse solo**, dentro del mismo script que lo crea; nunca depender de que
+alguien corra algo a mano. Hoy:
+
+- PC: `scripts/docker-local.ps1` limpia el caché al reconstruir; Docker de WSL
+  tiene tope en `/etc/docker/daemon.json`.
+- Servidor (systemd): `update-release.sh` y `update-preproduction-release.sh`
+  llaman a `deploy/oracle/limpiar-versiones.cjs` y `pnpm store prune`.
+- Servidor (Docker): `deploy/docker/actualizar.sh` borra imágenes viejas y caché.
+
+Al agregar un script, imagen, carpeta o respaldo nuevo: sumar su limpieza
+automática y su test. Para revisar: `df -h` y `docker system df`.
+
 ## Al terminar
 
 Actualizar `docs/DOCKER.md` (y su lista "Sin verificar" si algo se probo o quedo

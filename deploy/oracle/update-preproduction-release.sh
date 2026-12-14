@@ -68,6 +68,13 @@ phase=health
 for attempt in {1..30}; do
   if curl -fsS --max-time 5 http://127.0.0.1:3001/api/v1/health | grep -Fq '"database":"ok"'; then
     printf '%s\n' "$release_id" > "$release/DEPLOYED_OK"
+    # Limpieza automática de versiones y respaldos viejos (SISTEMA-149).
+    phase=cleanup
+    /usr/local/bin/node "$release/deploy/oracle/limpiar-versiones.cjs" /home/ubuntu/gestion-preprod-releases /var/backups/gestion-preprod/releases "$release_id" \
+      || echo 'AVISO: no se pudieron limpiar las versiones viejas; revisar el disco (df -h).'
+    # Paquetes de pnpm que ya no usa ninguna versión conservada.
+    runuser -u ubuntu -- /usr/local/bin/pnpm store prune >/dev/null \
+      || echo 'AVISO: no se pudo limpiar el almacén de pnpm.'
     echo "PREPRODUCTION_BACKEND_OK: $release_id"
     exit 0
   fi

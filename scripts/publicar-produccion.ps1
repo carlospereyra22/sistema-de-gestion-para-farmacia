@@ -80,7 +80,7 @@ try {
         Run 'pnpm.cmd' @('lint')
         Run 'pnpm.cmd' @('typecheck')
         Run 'pnpm.cmd' @('test')
-        Run 'node.exe' @('--test','deploy/oracle/check-migrations.test.cjs','deploy/oracle/api-entry.test.cjs')
+        Run 'node.exe' @('--test','deploy/oracle/check-migrations.test.cjs','deploy/oracle/api-entry.test.cjs','deploy/oracle/limpiar-versiones.test.cjs')
         Run 'powershell.exe' @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $source 'scripts\agent-installer\build.ps1'))
         $env:VITE_API_URL = '/api/v1'
         Run 'pnpm.cmd' @('build')
