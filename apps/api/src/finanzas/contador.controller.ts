@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -96,6 +97,15 @@ export class ContadorController {
     @Body() body: AccesoContadorDto,
   ) {
     return this.contador.cambiarAcceso(req.auth!.sub, org, userId, body.acceso);
+  }
+
+  /** Lo saca de la lista: borra su acceso a la farmacia, no su historial. */
+  @Delete(":userId") quitar(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+    @Param("userId", ParseUUIDPipe) userId: string,
+  ) {
+    return this.contador.quitar(req.auth!.sub, org, userId);
   }
 }
 
