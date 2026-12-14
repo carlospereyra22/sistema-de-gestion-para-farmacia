@@ -729,3 +729,30 @@ Traído de la droguería (DRO-36) y adaptado. Se midió antes y después en Edge
   - Como los lotes vencidos no se registran con un movimiento propio, la pérdida
     se calcula con las unidades que tenía el lote el día que venció.
   - Ver `REPORTS_PLAN.md`.
+
+## Finanzas: Tesorería y Contabilidad (14/12/2026, SISTEMA-151)
+
+Pedido del usuario: Tesorería (cuentas, movimientos, cierres de caja) y Contabilidad (libro diario, sumas y saldos, plan de cuentas) que sirvan «como un contador de verdad». Decisiones del usuario:
+
+- Cobros con tarjeta a una cuenta «Tarjetas a acreditar» y paso de liquidación con comisión y retenciones.
+- Asientos generados por período (aviso de documentos sin asiento y botón Generar), no al vender: no se toca la escritura crítica de Ventas y Caja.
+- La venta incluye el costo de mercadería vendida con el costo del lote; lo que falta se informa, no se inventa.
+- Todo en un solo PR.
+
+Decisiones técnicas:
+
+- Tesorería copia a su libro lo que registran otros módulos (sincronización idempotente) en vez de escribir desde cada módulo, así un error de Finanzas nunca frena una venta.
+- Contabilidad con criterio contable: partida doble con CHECK en base, plan con cuentas imputables y agrupadoras, numeración correlativa, meses cerrados, ejercicio con refundición a Resultado del ejercicio, sumas y saldos con saldo anterior, estado de resultados y situación patrimonial.
+- La factura de proveedor va entera a Mercaderías: la farmacia emite factura C (monotributo) y el IVA de compras es costo. Para un responsable inscripto, el libro IVA compras separa después el crédito fiscal con un asiento propio (IVA_COMPRA), sin tocar Cuentas por pagar.
+- Impuestos (pedido del usuario: «que vaya llevando el monotributo o responsable inscripto, que no se exceda con la facturación y muestre un aviso»): el control del monotributo usa lo facturado y lo vendido en 12 meses y avisa con lo mayor de los dos. La escala de ARCA se guarda por organización, sembrada con la vigente desde el 01/08/2026 y editable, porque cambia cada seis meses y no hay servicio oficial para consultarla. Cuota, IVA e ingresos brutos se registran como asientos al generar un mes terminado, con id determinístico por mes.
+- Acceso del contador (pedido del usuario: «un link para pasar al contador, que vea sólo ese módulo y que nosotros decidamos si puede modificar o sólo ver»): link de invitación de un solo uso en vez de crear el usuario a mano, para que el contador elija su contraseña. Se guarda sólo la huella SHA-256 del código. Dos roles fijos (`CONTADOR_LECTURA` y `CONTADOR`) que se crean solos y se resincronizan con su definición, y que Roles no deja ampliar: así «sólo Finanzas» se cumple en el backend, no sólo en el menú. Un contador que ya tiene usuario en otra farmacia usa el mismo.
+- Saldos: Tesorería no deja cuentas en negativo salvo los bancos (descubierto), porque un saldo negativo en caja, billetera o tarjetas a acreditar es siempre un error de carga.
+- Recursos (pedido del usuario: la PC se trababa con Docker y «eso también se tiene que pensar para el VPS»): en el servidor, prioridades por servicio con drop-ins de systemd que instala cada publicación (producción con peso 1000, test 50 y tope de memoria, respaldo 20) y compilación con `nice`; producción sin tope de memoria, porque cortarla es peor que la lentitud. En la PC, `.wslconfig` con topes creado por el lanzador y contenedores locales que no arrancan solos con WSL. Va en SISTEMA-151 por pedido del usuario.
+- Plan de cuentas: se agregan las cuentas que un contador usa en asientos manuales (amortizaciones con su regularizadora, préstamos, retiros del titular, intereses). Los planes ya creados las reciben solas, porque los códigos no se editan y las cuentas no se borran.
+
+## BigInt en las respuestas de la API (SISTEMA-155, 14/12/2026)
+
+El historial de inventario daba error 500 en preprod («Do not know how to serialize a BigInt»): devolvía el movimiento completo, con el costo `unitCostMinor` en `BigInt`. Pedido del usuario: «preprod no tiene que fallar».
+
+- La API registra un `json replacer` en Express (`common/http/json-bigint.ts`): todo `BigInt` que llegue a una respuesta sale como texto, el mismo formato que ya usan los endpoints con `.toString()`. Un olvido en un endpoint deja de tirar la pantalla.
+- Cada endpoint sigue eligiendo qué devuelve: la red no decide permisos. El historial de inventario ya no trae el costo (`omit`), porque sólo pide `INVENTORY_READ`.

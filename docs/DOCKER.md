@@ -101,6 +101,19 @@ cambios de la API, siempre reconstruir.
 | Ver si está todo arriba                            | `scripts/docker-local.ps1 estado`                                                                                                                         |
 | Apagar la PC                                       | Se puede apagar directo. Al prenderla, todo arranca apagado: volver a **Iniciar Gestion - Docker.cmd**                                                    |
 
+**Que no se trabe la PC (SISTEMA-151).** Sin topes, WSL toma hasta la mitad de
+la RAM y todos los procesadores y no devuelve la memoria: al compilar la imagen
+Windows se quedaba sin RAM y no se podía ni ver un video. Dos medidas:
+
+- `iniciar` crea `%USERPROFILE%\.wslconfig` si no existe, con el 40 % de la RAM,
+  la mitad de los procesadores, 4 GB de swap y devolución de memoria a Windows
+  (`autoMemoryReclaim`). Un `.wslconfig` existente no se toca; si no tiene
+  `memory=`, avisa. Vale desde que se reinicia WSL (`wsl --shutdown`).
+- Los contenedores ya no arrancan solos al prenderse WSL (`restart: "no"`):
+  antes, abrir la droguería levantaba también la farmacia entera, y al revés.
+  Sólo arrancan con **Iniciar Gestion - Docker.cmd**. El repo de la droguería
+  necesita el mismo cambio en su `compose.local.yaml`.
+
 **Espacio en disco (SISTEMA-148).** Cada `-Reconstruir` con código nuevo deja
 capas en el caché de compilación de Docker que Docker no borra solo (llegó a
 125 GB dentro de WSL, sumando farmacia y droguería). El script limpia al final

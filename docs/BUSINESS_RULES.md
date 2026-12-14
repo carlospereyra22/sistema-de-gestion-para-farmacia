@@ -390,3 +390,17 @@ Pedido del usuario: que cada cosa que se puede hacer tenga su permiso y que nadi
 - Cada usuario ve y opera sólo en sus sucursales (pedido de Carlos). Quien pasa mercadería entre sucursales lleva varias. El dueño ve todas.
 - En el panel de plataforma la ficha de cada farmacia muestra al dueño arriba y cada sucursal con sus usuarios. Al crear un usuario desde el panel se eligen sus sucursales.
 - Permisos ajustados por persona (pedido del usuario): un cajero de confianza puede tener más permisos que los demás cajeros (o menos) y seguir siendo Cajero. Se ajusta en Administración → Usuarios → Editar → "Ajustar permisos". Se guarda la diferencia con su rol; si el rol cambia, el cambio le llega salvo lo ajustado. "Volver a los del rol" lo deja como cualquier cajero. Para ajustar hace falta que la persona tenga un solo rol, que no sea dueño, y quien ajusta necesita administrar usuarios y roles. Nadie ajusta los suyos.
+## Finanzas: Tesorería y Contabilidad (14/12/2026, SISTEMA-151)
+
+- Cada lugar con plata es una cuenta de Tesorería (cada caja, banco, billetera, tarjetas a acreditar, otras). Los cobros con tarjeta van a «Tarjetas a acreditar» hasta que se registra la liquidación, con comisión y retenciones; al banco llega el neto.
+- Tesorería copia lo que ya registran Ventas, Caja, Cuentas corrientes, notas de crédito, Cuentas por pagar y Preventa, sin duplicar, desde que se activa; lo anterior se carga como saldo inicial (una vez por cuenta).
+- Movimientos, transferencias, ajustes y retiros no se borran. Un movimiento de una caja necesita su sesión abierta y efectivo suficiente, y se ve en el cierre de Caja. El retiro de un cierre es uno solo y no supera lo contado.
+- El pago a proveedor puede salir de una caja abierta de su sucursal (sólo efectivo): baja el efectivo esperado y anularlo lo devuelve.
+- Los asientos de la operación se generan por mes, uno por documento. La venta registra el costo de mercadería con el costo del lote; si falta, no se inventa y se informa.
+- Sólo los asientos manuales se anulan, con un contraasiento; los automáticos se corrigen en su documento.
+- Un mes cerrado no admite asientos. El ejercicio (12 meses, mes de cierre configurable hasta el primer cierre) se cierra en orden, con todos sus documentos generados; el cierre registra la refundición de ingresos y gastos a Resultado del ejercicio. Sólo se reabre el último, con un asiento que anula la refundición.
+- Impuestos: la farmacia es monotributo o responsable inscripto. En monotributo se comparan los ingresos de 12 meses (facturado y vendido) con el tope de la categoría y se avisa desde el 80 %; la cuota se registra al generar el mes. En responsable inscripto se calcula la posición de IVA por mes (débito de ventas, crédito y percepciones del libro IVA compras, saldo a favor al mes siguiente). Ingresos brutos con alícuota propia. El IVA cargado de una compra suma el total de la factura y no se cambia con la factura contabilizada o el mes cerrado.
+- Ninguna cuenta de Tesorería queda en negativo salvo un banco (descubierto, que se avisa). Una salida que se lleva más de lo que hay se rechaza.
+- Un ejercicio sin movimientos no se cierra (no hace falta) y no aparece en la lista.
+- Contador: quien administra usuarios genera un link (7 días, un solo uso) con acceso «sólo ver» o «puede modificar». El contador ve sólo Tesorería y Contabilidad. El acceso se cambia o se quita en cualquier momento; quitarlo desactiva su ingreso pero conserva lo que registró. Los permisos de sus roles no se editan desde Roles.
+- Ver FINANZAS.md.

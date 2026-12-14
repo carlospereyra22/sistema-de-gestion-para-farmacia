@@ -302,7 +302,9 @@ export function UsersPanel({
     !ownAccess &&
     !accessLocked &&
     Boolean(rolElegido) &&
-    rolElegido?.code !== "OWNER";
+    rolElegido?.code !== "OWNER" &&
+    // El contador se maneja en Finanzas → Contador.
+    !["CONTADOR", "CONTADOR_LECTURA"].includes(rolElegido?.code ?? "");
   const ajustesActuales = ajustesDesde(codigosDelRol, permisosActuales);
   const nombreCompleto = [firstName.trim(), lastName.trim()]
     .filter(Boolean)

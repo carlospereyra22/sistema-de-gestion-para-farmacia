@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { hash } from "@node-rs/argon2";
+import { sinContador } from "../finanzas/sin-contador";
 import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 
@@ -192,12 +193,16 @@ export class PlatformOrganizationsService {
         _count: {
           select: {
             branches: { where: { active: true, deletedAt: null } },
-            userMemberships: { where: { active: true } },
+            userMemberships: { where: { active: true, ...sinContador } },
           },
         },
         // Usuarios sumados en los últimos 30 días (SISTEMA-152).
         userMemberships: {
-          where: { active: true, createdAt: { gte: daysAgo(NEW_DAYS) } },
+          where: {
+            active: true,
+            createdAt: { gte: daysAgo(NEW_DAYS) },
+            ...sinContador,
+          },
           select: { id: true },
         },
       },

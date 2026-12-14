@@ -34,6 +34,7 @@ describe("dueño, sucursales y usuarios (SISTEMA-152)", () => {
       usuario("caja2", "CAJERO", ["norte"]),
       usuario("deposito", "ENCARGADO", ["central", "norte"]),
       usuario("suelto", "EMPLEADO", []),
+      usuario("contador", "CONTADOR_LECTURA", []),
     ],
   });
 
@@ -61,6 +62,11 @@ describe("dueño, sucursales y usuarios (SISTEMA-152)", () => {
   });
 
   it("separa a quien no tiene ninguna sucursal", () => {
+    expect(equipo.sinSucursal.map(({ id }) => id)).toEqual(["suelto"]);
+  });
+
+  it("el contador va aparte: es un acceso externo, no un usuario de sucursal", () => {
+    expect(equipo.contadores.map(({ id }) => id)).toEqual(["contador"]);
     expect(equipo.sinSucursal.map(({ id }) => id)).toEqual(["suelto"]);
   });
 });

@@ -816,6 +816,23 @@ function EquipoDeLaFarmacia({
           )}
         </section>
       ))}
+      {equipo.contadores.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-slate-50/60">
+          <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">
+            Contador · acceso externo por link, no es un usuario de la farmacia
+          </h3>
+          <ul className="divide-y divide-slate-100">
+            {equipo.contadores.map((usuario) => (
+              <FilaDeUsuario
+                key={usuario.id}
+                usuario={usuario}
+                detalle={detalle}
+                onResetear={onResetear}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       {equipo.sinSucursal.length > 0 && (
         <section className="rounded-xl border border-amber-200 bg-amber-50/50">
           <h3 className="border-b border-amber-200 px-3 py-2 text-sm font-semibold text-amber-800">

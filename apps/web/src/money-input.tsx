@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { formatAmountTyping } from "./lib/amount-typing";
 
 // Importe en pesos con el mismo bloque "$" del cobro, a la altura de los campos
@@ -13,7 +13,8 @@ export function MoneyInput({
   labelClassName = "mt-4 block text-sm",
   ariaLabel,
 }: {
-  label: string;
+  /** Texto o texto con un «?» de ayuda (ver finanzas/piezas ConAyuda). */
+  label: ReactNode;
   value: string;
   onChange: (value: string) => void;
   required?: boolean;

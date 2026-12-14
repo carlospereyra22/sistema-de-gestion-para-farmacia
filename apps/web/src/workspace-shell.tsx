@@ -9,6 +9,10 @@ import { precargarVentas } from "./lib/precarga-ventas";
 import { precargarCuentasPorPagar } from "./supplier-payables/api";
 import { enviarExhibidoresPendientes } from "./lib/base-medicamentos-local";
 import { SupplierPayablesWorkspace } from "./supplier-payables/workspace";
+import { ContabilidadWorkspace } from "./finanzas/contabilidad";
+import { AvisoFiscal } from "./finanzas/aviso-fiscal";
+import { MenuFinanzas } from "./finanzas/menu-finanzas";
+import { TesoreriaWorkspace } from "./finanzas/tesoreria";
 import {
   ExternalProductLookup,
   type RetailMedicine,
@@ -357,6 +361,7 @@ import { OperationHistory } from "./operation-history";
 import {
   canOpenAdministrationTab,
   canOpenView,
+  soloFinanzas,
 } from "./lib/workspace-permissions";
 import { SubscriptionNoticeChip } from "./subscription-gate";
 import { ConexionChip } from "./conexion-chip";
@@ -738,7 +743,11 @@ export function WorkspaceShell({
       ? "Pedidos"
       : puedeVer(location.view)
         ? location.view
-        : "Inicio";
+        : soloFinanzas(permissionCodes)
+          ? puedeVer("Contabilidad")
+            ? "Contabilidad"
+            : "Tesorería"
+          : "Inicio";
   // Una dirección vieja (?pagina=preventa) abre su pestaña dentro de Pedidos.
   useEffect(() => {
     if (!pedidosJuntos) return;
@@ -1065,15 +1074,19 @@ export function WorkspaceShell({
     if (!accessToken || !organizationId || !branchId) return;
     const revision = ++refreshRevision.current;
     // Se piden juntos: un rechazo por falta de permiso se llevaría también el catálogo.
+    // Sin CATALOG_READ la API lo rechaza (el contador sólo ve Finanzas).
+    const veCatalogo = permissionCodes.includes("CATALOG_READ");
     const [catalog, lots, cash, sharedCatalog] = await Promise.all([
-      getCatalogProducts(accessToken, organizationId, branchId),
+      veCatalogo
+        ? getCatalogProducts(accessToken, organizationId, branchId)
+        : [],
       permissionCodes.includes("INVENTORY_READ")
         ? getStock(accessToken, organizationId, branchId)
         : [],
       permissionCodes.includes("CASH_READ")
         ? getCash(accessToken, organizationId, branchId)
         : { registers: [], sessions: [], settings: undefined },
-      usaCatalogoOrganizacion
+      usaCatalogoOrganizacion && veCatalogo
         ? getCatalogProducts(accessToken, organizationId)
         : undefined,
     ]);
@@ -1369,8 +1382,17 @@ export function WorkspaceShell({
   ]);
   // Base de medicamentos en la PC para buscar sin conexión; se baja sólo si
   // cambió. Antes, los exhibidores armados sin conexión (SISTEMA-69).
+  // El contador (sólo Finanzas) no vende ni busca medicamentos: no la baja.
+  const esSoloFinanzas = soloFinanzas(permissionCodes);
   useEffect(() => {
-    if (!enLinea || !sesionReal || !accessToken || !organizationId) return;
+    if (
+      !enLinea ||
+      !sesionReal ||
+      !accessToken ||
+      !organizationId ||
+      esSoloFinanzas
+    )
+      return;
     const actualizar = () =>
       void enviarExhibidoresPendientes(
         (organizacion, pack) =>
@@ -1383,7 +1405,7 @@ export function WorkspaceShell({
     actualizar();
     const timer = window.setInterval(actualizar, 10 * 60_000);
     return () => window.clearInterval(timer);
-  }, [enLinea, sesionReal, accessToken, organizationId]);
+  }, [enLinea, sesionReal, accessToken, organizationId, esSoloFinanzas]);
   // Ventas cobradas sin conexión: se mandan solas y, al llegar, se actualiza
   // el stock (SISTEMA-64).
   useSincronizarVentas(accessToken, alcance);
@@ -1463,7 +1485,7 @@ export function WorkspaceShell({
       <header
         ref={sidebar.header}
         data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
-        className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
+        className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
       >
         <div className="flex h-full items-center gap-3">
           {/* La marca es la parte de arriba del menú lateral: mismo ancho y
@@ -1502,6 +1524,8 @@ export function WorkspaceShell({
             view === "Caja" ||
             view === "Cuentas corrientes" ||
             view === "Cuentas por pagar" ||
+            view === "Tesorería" ||
+            view === "Contabilidad" ||
             view === "Categorías y laboratorios" ||
             view === "Transferencias" ||
             view === "Reportes" ||
@@ -1642,7 +1666,8 @@ export function WorkspaceShell({
           {/* Asistente con IA (SISTEMA-135): sólo si la farmacia lo tiene prendido.
               Flota abajo a la derecha (portal); en Ventas es un botón de esta
               barra, para no tapar el pie de cobro (SISTEMA-137). */}
-          {accessToken && organizationId && branchId && (
+          {/* El contador (sólo Finanzas) no usa la IA (SISTEMA-151). */}
+          {accessToken && organizationId && branchId && !esSoloFinanzas && (
             <AsistenteGestion
               key={`asistente:${email}:${organizationId}`}
               token={accessToken}
@@ -1844,6 +1869,20 @@ export function WorkspaceShell({
                   </button>
                 );
               })}
+            {/* Finanzas (SISTEMA-151): un renglón que abre Tesorería y Contabilidad. */}
+            <MenuFinanzas
+              icono={ICONOS_MENU_LATERAL.Finanzas}
+              secciones={(["Tesorería", "Contabilidad"] as const).filter(
+                (nombre) => enElMenu(nombre),
+              )}
+              activa={
+                view === "Tesorería" || view === "Contabilidad" ? view : null
+              }
+              claseBoton={(activo) =>
+                `relative flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${activo ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`
+              }
+              onElegir={setPage}
+            />
           </nav>
           {(canOpenView("Administración", permissionCodes) ||
             canOpenView("Organización", permissionCodes)) && (
@@ -1928,6 +1967,8 @@ export function WorkspaceShell({
             view !== "Caja" &&
             view !== "Cuentas corrientes" &&
             view !== "Cuentas por pagar" &&
+            view !== "Tesorería" &&
+            view !== "Contabilidad" &&
             view !== "Categorías y laboratorios" &&
             view !== "Inicio" &&
             view !== "Productos" &&
@@ -1967,6 +2008,24 @@ export function WorkspaceShell({
                 message === "El efectivo requiere una caja abierta."
                   ? { label: "Ir a Caja", onClick: () => setPage("Caja") }
                   : undefined
+              }
+            />
+          ) : null}
+          {ready &&
+          accessToken &&
+          organizationId &&
+          (view === "Inicio" ||
+            view === "Ventas" ||
+            view === "Contabilidad") ? (
+            <AvisoFiscal
+              token={accessToken}
+              organizationId={organizationId}
+              permissionCodes={permissionCodes}
+              enLinea={enLinea}
+              onVer={
+                view === "Contabilidad"
+                  ? undefined
+                  : () => setPage("Contabilidad")
               }
             />
           ) : null}
@@ -2365,6 +2424,27 @@ export function WorkspaceShell({
               organizationId={organizationId!}
               initialTab={administrationTab}
               onError={setMessage}
+            />
+          ) : null}
+          {ready && view === "Tesorería" ? (
+            <TesoreriaWorkspace
+              key={`tesoreria:${email}:${organizationId}`}
+              token={accessToken!}
+              organizationId={organizationId!}
+              permissionCodes={permissionCodes}
+              onIrACaja={
+                canOpenView("Caja", permissionCodes)
+                  ? () => setPage("Caja")
+                  : undefined
+              }
+            />
+          ) : null}
+          {ready && view === "Contabilidad" ? (
+            <ContabilidadWorkspace
+              key={`contabilidad:${email}:${organizationId}`}
+              token={accessToken!}
+              organizationId={organizationId!}
+              permissionCodes={permissionCodes}
             />
           ) : null}
           {ready && view === "Cuentas por pagar" ? (

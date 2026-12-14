@@ -139,6 +139,39 @@ conexión antes, porque la copia local queda atada a la dirección del sitio.
 - Capacidad: mirar CPU, memoria, disco y conexiones de PostgreSQL
   (`SELECT count(*) FROM pg_stat_activity`) antes de sumar farmacias.
 
+## Recursos del servidor (14/12/2026, SISTEMA-151)
+
+Medido (sólo lectura): 2 procesadores ARM (Neoverse-N1), 11 GB de RAM, sin swap,
+disco al 12 %. Comparten la máquina la API de producción, la de test, la demo de
+la droguería, PostgreSQL, el respaldo diario (restaura una copia entera) y la
+compilación de cada publicación. Con carga 0 y 10 GB disponibles no hay
+apuro de memoria; el recurso escaso son **los 2 procesadores**.
+
+Cada publicación instala `deploy/oracle/recursos/` (drop-in `40-recursos.conf`
+de cada servicio, como la alarma de disco):
+
+| Servicio              | Peso de CPU y disco | Memoria                                                       | Si falta memoria |
+| --------------------- | ------------------- | ------------------------------------------------------------- | ---------------- |
+| `gestion-api` (prod.) | 1000                | sin tope, a propósito                                         | -500 (se salva)  |
+| `gestion-preprod-api` | 50                  | 1 GB alto, 1,5 GB máximo; Node limpia antes (`max-old-space`) | +500 (primero)   |
+| `gestion-backup`      | 20 (CPU)            | 2 GB alto (va más lento, no corta)                            | —                |
+| PostgreSQL            | sin cambios         | —                                                             | -900 (Ubuntu)    |
+
+La publicación de test instala sólo lo de test. La compilación (`pnpm install` y
+`build`) corre con `nice 15` e `ionice` bajo: producción sigue atendiendo.
+
+Ojo con el plan gratuito: en 2026 Oracle bajó el Always Free de Ampere A1 de 4
+procesadores y 24 GB a **2 procesadores y 12 GB por cuenta**, que es lo que ya usa
+este servidor. No hay lugar para una segunda máquina gratis, y pasarse del límite
+hace que Oracle desactive todas las máquinas A1 y las borre a los 30 días: no
+agrandar la instancia ni crear otra sin pasar a pago. Separar producción de test
+y de la demo es la Etapa D (servidor pago).
+
+Pendientes que tocan el servidor fuera de una publicación (piden autorización):
+swap de 2 a 4 GB para que un pico no termine en un corte; mismos topes para
+`drogueria-demo-api` (vive en su repo); y, más adelante, compilar la imagen
+fuera del servidor y sólo descargarla.
+
 ## Límites de esta etapa
 
 - El límite de login vive en memoria de cada copia: con dos copias el tope

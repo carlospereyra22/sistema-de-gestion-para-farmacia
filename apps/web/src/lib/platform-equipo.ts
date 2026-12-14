@@ -13,7 +13,13 @@ export type EquipoDeLaFarmacia = {
   }[];
   /** Usuarios que no tienen ninguna sucursal asignada. */
   sinSucursal: Usuario[];
+  /** El contador entra por link: acceso externo, no es de ninguna sucursal. */
+  contadores: Usuario[];
 };
+
+const CODIGOS_CONTADOR = ["CONTADOR", "CONTADOR_LECTURA"];
+const esContador = (usuario: Usuario) =>
+  usuario.roles.some(({ code }) => CODIGOS_CONTADOR.includes(code));
 
 const esDueno = (usuario: Usuario) =>
   usuario.roles.some(({ code }) => code === "OWNER");
@@ -29,7 +35,9 @@ export function equipoDeLaFarmacia(
   const nombres = new Map(
     detalle.branches.map((sucursal) => [sucursal.id, sucursal.name]),
   );
-  const resto = detalle.users.filter((usuario) => !esDueno(usuario));
+  const resto = detalle.users.filter(
+    (usuario) => !esDueno(usuario) && !esContador(usuario),
+  );
   const ordenadas = [...detalle.branches].sort(
     (a, b) =>
       Number(b.code === "PRINCIPAL") - Number(a.code === "PRINCIPAL") ||
@@ -50,5 +58,8 @@ export function equipoDeLaFarmacia(
         })),
     })),
     sinSucursal: resto.filter((usuario) => !usuario.branchIds?.length),
+    contadores: detalle.users.filter(
+      (usuario) => esContador(usuario) && !esDueno(usuario),
+    ),
   };
 }

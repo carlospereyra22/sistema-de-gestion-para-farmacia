@@ -697,6 +697,10 @@ export class InventoryService {
         },
       },
       orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+      // Sin el costo (SISTEMA-155): es BigInt, JSON no lo serializa y el
+      // historial daba error 500 con cualquier ingreso con costo. Además este
+      // listado sólo pide INVENTORY_READ, que no habilita ver costos.
+      omit: { unitCostMinor: true },
     });
     // Por tandas y sin repetidos: un `IN` por movimiento excede el límite de
     // parámetros de PostgreSQL con historiales grandes (SISTEMA-74).

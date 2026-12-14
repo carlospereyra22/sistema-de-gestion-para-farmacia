@@ -8,6 +8,7 @@ import { AsistenteGestionModule } from "./asistente-gestion/asistente-gestion.mo
 import { AuditModule } from "./audit/audit.module";
 import { CatalogModule } from "./catalog/catalog.module";
 import { CashModule } from "./cash/cash.module";
+import { FinanzasModule } from "./finanzas/finanzas.module";
 import { CatalogoOnlineModule } from "./catalogo-online/catalogo-online.module";
 import { MercadoPagoCobrosModule } from "./mercado-pago/mercado-pago-cobros.module";
 import { PreventaModule } from "./preventa/preventa.module";
@@ -44,6 +45,7 @@ import { UsersModule } from "./users/users.module";
     AuditModule,
     CatalogModule,
     CashModule,
+    FinanzasModule,
     CatalogoOnlineModule,
     PreventaModule,
     PedidosModule,

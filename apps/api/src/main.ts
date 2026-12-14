@@ -24,6 +24,7 @@ import type { CorsOptions } from "@nestjs/common/interfaces/external/cors-option
 
 type CorsListo = (error: Error | null, opciones: CorsOptions) => void;
 import { ApiExceptionFilter } from "./common/http/api-exception.filter";
+import { bigintComoTexto } from "./common/http/json-bigint";
 import { requestIdMiddleware } from "./common/http/request-id.middleware";
 import { errorDeValidacion } from "./common/http/mensajes-validacion";
 import { EnvironmentService } from "./config/environment.service";
@@ -48,6 +49,9 @@ async function bootstrap(): Promise<void> {
   // nginx en la misma máquina pasa la IP real (X-Forwarded-For): la usan
   // "Sesiones abiertas" y la auditoría (SISTEMA-93).
   app.getHttpAdapter().getInstance().set("trust proxy", "loopback");
+  // Un BigInt olvidado en una respuesta sale como texto en vez de dar
+  // error 500 (SISTEMA-155).
+  app.getHttpAdapter().getInstance().set("json replacer", bigintComoTexto);
   app.use(helmet());
   // Date se expone para que la web tome la hora del servidor (ventas sin
   // conexión, SISTEMA-64) también cuando la API está en otro origen.

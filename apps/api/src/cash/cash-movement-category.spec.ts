@@ -2,6 +2,9 @@ import {
   cashMovementCategory,
   formatCashMinor,
   saleChangeMinor,
+  conceptoAnulacionPagoProveedor,
+  conceptoPagoProveedor,
+  conceptoTesoreria,
 } from "./cash-movement-category";
 
 const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -57,4 +60,17 @@ it("formatea importes en pesos sin pasar por float", () => {
   expect(formatCashMinor(900719925474099312n)).toBe(
     "$ 9.007.199.254.740.993,12",
   );
+});
+
+it("reconoce pagos a proveedores y operaciones de Tesorería (SISTEMA-151)", () => {
+  expect(cashMovementCategory(conceptoPagoProveedor("Droguería Sur", id))).toBe(
+    "SUPPLIER_PAYMENT",
+  );
+  expect(
+    cashMovementCategory(conceptoAnulacionPagoProveedor(id, "Error de carga")),
+  ).toBe("SUPPLIER_PAYMENT_REVERSAL");
+  expect(cashMovementCategory(conceptoTesoreria("Depósito en banco", id))).toBe(
+    "TREASURY",
+  );
+  expect(cashMovementCategory("Pago a proveedor de limpieza")).toBe("MANUAL");
 });

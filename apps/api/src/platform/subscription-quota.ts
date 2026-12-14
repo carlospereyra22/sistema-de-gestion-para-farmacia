@@ -1,5 +1,6 @@
 import { ConflictException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
+import { sinContador } from "../finanzas/sin-contador";
 
 import { contractedQuota } from "./subscription-fee";
 
@@ -43,7 +44,7 @@ export async function assertQuotaAvailable(
   const used =
     resource === "users"
       ? await tx.userOrganization.count({
-          where: { organizationId, active: true },
+          where: { organizationId, active: true, ...sinContador },
         })
       : await tx.branch.count({
           where: { organizationId, active: true, deletedAt: null },

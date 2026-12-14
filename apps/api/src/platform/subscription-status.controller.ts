@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { sinContador } from "../finanzas/sin-contador";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { PlatformBillingService } from "./platform-billing.service";
@@ -50,7 +51,7 @@ export class SubscriptionStatusService {
     // Plan, módulos que incluye y cupo usado (SISTEMA-152), para Roles y permisos.
     const [usuarios, sucursales, organizacion] = await Promise.all([
       this.prisma.userOrganization.count({
-        where: { organizationId, active: true },
+        where: { organizationId, active: true, ...sinContador },
       }),
       this.prisma.branch.count({
         where: { organizationId, active: true, deletedAt: null },

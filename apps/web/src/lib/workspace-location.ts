@@ -18,6 +18,8 @@ const pages = {
   proveedores: "Proveedores",
   compras: "Compras",
   transferencias: "Transferencias",
+  tesoreria: "Tesorería",
+  contabilidad: "Contabilidad",
   reportes: "Reportes",
   administracion: "Administración",
   organizacion: "Organización",

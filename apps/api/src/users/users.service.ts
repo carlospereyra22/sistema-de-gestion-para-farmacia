@@ -7,6 +7,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import { hash } from "@node-rs/argon2";
+import { CODIGOS_ROL_CONTADOR } from "../finanzas/contador-reglas";
 import { randomBytes } from "node:crypto";
 import {
   ajustesDesde,
@@ -556,7 +557,14 @@ export class UsersService {
         throw new BadRequestException(
           "Para ajustar sus permisos, la persona tiene que tener un solo rol.",
         );
-      const codigosBase = base.permissions.map(({ permission }) => permission.code);
+      // El contador tiene sus permisos fijos: se cambian en Finanzas → Contador.
+      if (CODIGOS_ROL_CONTADOR.includes(base.code))
+        throw new ForbiddenException(
+          "Los permisos del contador se cambian en Tesorería o Contabilidad, botón Contador.",
+        );
+      const codigosBase = base.permissions.map(
+        ({ permission }) => permission.code,
+      );
       const antes = personal
         ? permisosEfectivos(
             codigosBase,
@@ -629,7 +637,9 @@ export class UsersService {
           actorId,
           entityType: "USER",
           entityId: userId,
-          action: sinAjustes ? "USER_PERMISSIONS_RESET" : "USER_PERMISSIONS_ADJUSTED",
+          action: sinAjustes
+            ? "USER_PERMISSIONS_RESET"
+            : "USER_PERMISSIONS_ADJUSTED",
           before: { rol: base.code, permisos: antes },
           after: { rol: base.code, permisos: despues, ...ajustes },
         },

@@ -44,3 +44,7 @@ Siguen pendientes balances materializados, reportes detallados por período y la
 - Ofertas por medio de pago (proporcional con pago mixto, recalculadas en el cobro) y opción «Todos los productos» (12/11/2026).
 - Ofertas por monto de compra (% o pesos desde un mínimo, con sugerencia en el carrito) (12/11/2026).
 - Pendiente: condición por cliente, reporte interactivo en Reportes.
+
+## Finanzas (14/12/2026, SISTEMA-151)
+
+Menú Finanzas con Tesorería (cuentas con saldo, movimientos conciliables, transferencias, ajustes, saldo inicial, liquidación de tarjetas, cierres de caja con retiro) y Contabilidad (plan de cuentas inicial editable, libro diario con generación por período, asientos manuales y anulación, meses y ejercicios cerrados con refundición, sumas y saldos con saldo anterior, estado de resultados, situación patrimonial, mayor de cada cuenta y exportación a CSV). El pago a proveedor puede salir de una cuenta de Tesorería. Pestaña Impuestos (monotributo contra el tope, IVA mensual, ingresos brutos, libro IVA compras). Acceso del contador por link, con «sólo ver» o «puede modificar», que entra sólo a Finanzas. Ayudas «?» en cada pestaña, tarjeta, columna y campo. Ver FINANZAS.md.
