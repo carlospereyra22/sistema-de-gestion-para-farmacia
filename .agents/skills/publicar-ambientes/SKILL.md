@@ -158,6 +158,22 @@ arriba. El pase, la publicacion con `deploy/docker/actualizar.sh` y la vuelta at
 estan en `docs/DOCKER.md` y la skill `docker-api`. Orden obligatorio: primero test,
 despues produccion, con autorizacion y fuera del horario de cobros.
 
+## Disco: nada crece sin límite (SISTEMA-148/149)
+
+Todo lo que se acumula con cada publicación o compilación (imágenes, caché de
+Docker, carpetas de versión, respaldos, almacenes de paquetes, logs) **tiene que
+limpiarse solo**, dentro del mismo script que lo crea; nunca depender de que
+alguien corra algo a mano. Hoy:
+
+- PC: `scripts/docker-local.ps1` limpia el caché al reconstruir; Docker de WSL
+  tiene tope en `/etc/docker/daemon.json`.
+- Servidor (systemd): `update-release.sh` y `update-preproduction-release.sh`
+  llaman a `deploy/oracle/limpiar-versiones.cjs` y `pnpm store prune`.
+- Servidor (Docker): `deploy/docker/actualizar.sh` borra imágenes viejas y caché.
+
+Al agregar un script, imagen, carpeta o respaldo nuevo: sumar su limpieza
+automática y su test. Para revisar: `df -h` y `docker system df`.
+
 ## Futuro
 
 1. **Renombrar "preprod" a "test"**: servicio, base, rol, ruta Nginx, sitio de

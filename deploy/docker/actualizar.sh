@@ -135,4 +135,25 @@ fi
 fase=salud
 test "$(compose ps --status running --services | grep -c -E '^(api-1|api-2|worker)$')" = 3
 printf '%s\n' "$release_id" > "$release/DEPLOYED_OK"
+
+# Limpieza automática (SISTEMA-149): cada publicación construye una imagen
+# nueva (~1,2 GB) y deja caché de compilación; sin esto el disco se llena.
+# Se conservan la imagen activa, la anterior (vuelta atrás) y las 3 más nuevas;
+# el caché queda en 5 GB. Si algo falla, avisa pero no deshace la publicación.
+fase=limpieza
+limpiar_docker() {
+  local etiqueta
+  for etiqueta in $(docker image ls gestion-api --format '{{.Tag}}' | grep -E '^[0-9]{8}-[0-9]{6}-[a-f0-9]{8}$' | sort -r | tail -n +4); do
+    if [ "gestion-api:$etiqueta" = "$imagen" ] || [ "gestion-api:$etiqueta" = "$anterior" ]; then continue; fi
+    docker image rm "gestion-api:$etiqueta" >/dev/null && echo "Imagen vieja eliminada: gestion-api:$etiqueta"
+  done
+  docker image prune -f >/dev/null
+  docker builder prune -f --max-used-space 5gb >/dev/null 2>&1 || docker builder prune -f --keep-storage 5gb >/dev/null
+  if [ "$ambiente" = produccion ]; then respaldos=C:/Program Files/Git/var/backups/gestion/releases; else respaldos=/var/backups/gestion-preprod/releases; fi
+  # La carpeta del servicio systemd se protege: es la vuelta atrás tras el pase.
+  local carpeta_systemd
+  carpeta_systemd=$(systemctl show "$servicio_systemd" -p WorkingDirectory --value 2>/dev/null || true)
+  node "$release/deploy/oracle/limpiar-versiones.cjs" "$releases" "$respaldos" "$release_id" "$carpeta_systemd"
+}
+limpiar_docker || echo 'AVISO: no se pudo terminar la limpieza de imágenes y versiones viejas; revisar el disco (df -h).'
 echo "BACKEND_DOCKER_OK: $ambiente $release_id"

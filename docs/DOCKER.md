@@ -183,7 +183,10 @@ Primero en test (hoy llamado preprod); producción sólo después de probar test
 con autorización explícita y fuera del horario de cobros. Nada de esto lo hace
 un agente por su cuenta.
 
-1. **Instalar Docker** en el servidor (`INSTALACION.md`).
+1. **Instalar Docker** en el servidor (`INSTALACION.md`) y ponerle tope al caché
+   de compilación (SISTEMA-149) en `/etc/docker/daemon.json`, como en la PC:
+   `{"builder": {"gc": {"enabled": true, "defaultReservedSpace": "5GB", "defaultMaxUsedSpace": "15GB"}}}`
+   y `sudo systemctl restart docker`.
 2. **Variables del compose**: copiar `deploy/docker/entorno.ejemplo.env` a
    `/etc/gestion-preprod/docker.env` (test: `GESTION_PROYECTO=gestion-preprod`,
    `GESTION_ENTORNO=/etc/gestion-preprod/environment`, puertos 3001 y 3003) o a
@@ -230,6 +233,12 @@ de prueba) y:
 - **sin migraciones pendientes**: reinicia `api-1`, espera salud, reinicia
   `api-2`, espera salud, reinicia `worker`. Sin corte.
 - **con migraciones pendientes**: detiene todo, migra y arranca. Corte breve.
+
+Al final **limpia solo** (SISTEMA-149): borra las imágenes `gestion-api:<id>`
+viejas (conserva la activa, la anterior y las 3 más nuevas), deja el caché de
+compilación en 5 GB y conserva 5 carpetas de versión y 5 respaldos previos a
+publicar, además de la carpeta del servicio systemd (vuelta atrás). Si la
+limpieza falla, avisa con `AVISO:` sin deshacer la publicación.
 
 ## Volver atrás
 

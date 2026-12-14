@@ -70,4 +70,12 @@ done
 test "$healthy" = 1
 systemctl is-active --quiet gestion-api
 printf '%s\n' "$release_id" > "$release/DEPLOYED_OK"
+# Limpieza automática de versiones y respaldos viejos (SISTEMA-149): si falla,
+# avisa pero no deshace la publicación, que ya quedó bien.
+phase=cleanup
+/usr/local/bin/node "$release/deploy/oracle/limpiar-versiones.cjs" /home/ubuntu/gestion-releases /var/backups/gestion/releases "$release_id" \
+  || echo 'AVISO: no se pudieron limpiar las versiones viejas; revisar el disco (df -h).'
+# Paquetes de pnpm que ya no usa ninguna versión conservada.
+runuser -u ubuntu -- /usr/local/bin/pnpm store prune >/dev/null \
+  || echo 'AVISO: no se pudo limpiar el almacén de pnpm.'
 echo "BACKEND_OK: $release_id"

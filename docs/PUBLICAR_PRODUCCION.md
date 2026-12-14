@@ -43,6 +43,12 @@ El lanzador:
    de systemd y arranca la nueva versión. Conserva el entorno secreto existente.
 9. Verifica API y base localmente y por HTTPS. Solo entonces reemplaza
    `SUBIR-A-NETLIFY`, conservando la carpeta anterior en la entrega local.
+10. **Limpia solo** (SISTEMA-149): deja las 5 carpetas de versión y los 5
+    respaldos `releases/<id>.dump` más nuevos, más la versión activa y la anterior,
+    y borra del almacén de pnpm los paquetes que ya no se usan
+    (`deploy/oracle/limpiar-versiones.cjs`). Preproducción hace lo mismo. Si la
+    limpieza falla, avisa con `AVISO:` pero la publicación queda hecha. Los
+    respaldos diarios y semanales tienen su propia retención.
 
 Después, arrastrar **SUBIR-A-NETLIFY** al despliegue manual del **sitio existente
 sistema-de-gestion22** en Netlify. No crear otro sitio y no subir el repositorio.
