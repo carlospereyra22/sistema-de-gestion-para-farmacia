@@ -49,6 +49,9 @@ El lanzador:
     (`deploy/oracle/limpiar-versiones.cjs`). Preproducción hace lo mismo. Si la
     limpieza falla, avisa con `AVISO:` pero la publicación queda hecha. Los
     respaldos diarios y semanales tienen su propia retención.
+11. Instala o actualiza la revisión diaria del disco (SISTEMA-150,
+    `deploy/oracle/disco/instalar.sh`) y muestra cuánto disco queda. Si pasa
+    el 80 %, imprime `AVISO:`.
 
 Después, arrastrar **SUBIR-A-NETLIFY** al despliegue manual del **sitio existente
 sistema-de-gestion22** en Netlify. No crear otro sitio y no subir el repositorio.

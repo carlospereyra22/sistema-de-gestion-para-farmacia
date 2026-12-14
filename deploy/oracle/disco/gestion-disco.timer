@@ -1,0 +1,11 @@
+[Unit]
+Description=Revision diaria del disco a las 04:30 Argentina
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+Unit=gestion-disco.service
+
+[Install]
+WantedBy=timers.target

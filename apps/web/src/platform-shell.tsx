@@ -38,6 +38,7 @@ import { useWorkspaceSidebar } from "./use-workspace-sidebar";
 import { NavigationRail } from "./navigation-rail";
 import { PlatformAccess } from "./platform-access";
 import { PlatformAuditPanel } from "./platform-audit-panel";
+import { PlatformAvisoDisco } from "./platform-aviso-disco";
 import { PlatformOrganizations } from "./platform-organizations";
 import { PlatformPadron } from "./platform-padron";
 import { PlatformPayments } from "./platform-payments";
@@ -334,6 +335,9 @@ function PanelVerificado({
         </NavigationRail>
         <SoporteContext.Provider value={onEntrarComo}>
           <section className="workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-5">
+            <div className="mx-auto w-full max-w-[1400px]">
+              <PlatformAvisoDisco token={token} />
+            </div>
             <div
               key={section}
               className="panel-animado mx-auto w-full max-w-[1400px] pt-3"

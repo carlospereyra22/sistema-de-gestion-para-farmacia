@@ -130,6 +130,26 @@ function LimpiarCacheDeCompilacion {
   Docker @("image", "prune", "-f") | Out-Null
 }
 
+# Tope del caché de compilación de Docker (SISTEMA-150). Sin él, Docker deja
+# crecer el caché hasta ~100 GB (pasó en SISTEMA-148). Si falta, se pone solo
+# con deploy/docker/daemon.json; si ya hay otra configuración, no se pisa y se avisa.
+function AsegurarTopeDeDocker {
+  & wsl.exe -d $Distro -- sh -c "grep -q defaultMaxUsedSpace /etc/docker/daemon.json 2>/dev/null"
+  if ($LASTEXITCODE -eq 0) { return }
+  & wsl.exe -d $Distro -- test -e /etc/docker/daemon.json
+  if ($LASTEXITCODE -eq 0) {
+    Escribir ("AVISO: /etc/docker/daemon.json existe pero no tiene el tope del caché. " +
+      "Sumale lo de deploy/docker/daemon.json (docs/INSTALACION.md).") "Yellow"
+    return
+  }
+  Escribir "Poniéndole tope al caché de compilación de Docker (15 GB)..."
+  & wsl.exe -d $Distro --cd $raiz -- sh -c "sudo -n install -m 644 deploy/docker/daemon.json /etc/docker/daemon.json && sudo -n systemctl restart docker"
+  if ($LASTEXITCODE -ne 0) {
+    Escribir ("AVISO: no se pudo poner el tope (pide contraseña de sudo). En Ubuntu: " +
+      "sudo install -m 644 deploy/docker/daemon.json /etc/docker/daemon.json && sudo systemctl restart docker") "Yellow"
+  }
+}
+
 function Iniciar {
   Escribir "== Iniciar la prueba con Docker ==" "Cyan"
   $dueno = DuenoDelPuerto3000
@@ -138,6 +158,7 @@ function Iniciar {
       "Detenela primero: las dos usan el mismo puerto.")
   }
   ComprobarWsl
+  AsegurarTopeDeDocker
   MantenerWslEncendido
 
   AsegurarClaveDeBoveda

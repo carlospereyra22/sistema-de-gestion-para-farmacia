@@ -75,6 +75,9 @@ for attempt in {1..30}; do
     # Paquetes de pnpm que ya no usa ninguna versión conservada.
     runuser -u ubuntu -- /usr/local/bin/pnpm store prune >/dev/null \
       || echo 'AVISO: no se pudo limpiar el almacén de pnpm.'
+    # Revisión diaria del disco: se instala o actualiza en cada publicación (SISTEMA-150).
+    sed 's/\r$//' "$release/deploy/oracle/disco/instalar.sh" | bash -s -- "$release" \
+      || echo 'AVISO: no se pudo instalar la revisión diaria del disco.'
     echo "PREPRODUCTION_BACKEND_OK: $release_id"
     exit 0
   fi
