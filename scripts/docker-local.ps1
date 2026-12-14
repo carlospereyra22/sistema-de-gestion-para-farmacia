@@ -119,6 +119,17 @@ function AsegurarClaveDeBoveda {
   Escribir "Clave de la bóveda creada para esta PC (.cache/docker-local/clave-fiscal.env)." "Yellow"
 }
 
+# Cada reconstrucción con código nuevo deja ~1,5 GB de capas en el caché de
+# compilación de Docker, y Docker no las borra solo: el disco de WSL llegó a
+# 125 GB (SISTEMA-148). Se conservan los 10 GB usados más recientemente (las
+# próximas compilaciones siguen rápidas) y se borran las imágenes viejas sin
+# nombre. El caché es compartido con el otro sistema (farmacia/droguería).
+function LimpiarCacheDeCompilacion {
+  Escribir "Limpiando el caché de compilación viejo de Docker..."
+  Docker @("builder", "prune", "-f", "--max-used-space", "10gb") | Out-Null
+  Docker @("image", "prune", "-f") | Out-Null
+}
+
 function Iniciar {
   Escribir "== Iniciar la prueba con Docker ==" "Cyan"
   $dueno = DuenoDelPuerto3000
@@ -138,6 +149,7 @@ function Iniciar {
     $argumentos += "--build"
   }
   if ((Compose $argumentos) -ne 0) { Fallar "docker compose up falló. Mirá el mensaje de arriba." }
+  if ($Reconstruir) { LimpiarCacheDeCompilacion }
 
   Escribir "Esperando que la API responda..."
   $lista = $false

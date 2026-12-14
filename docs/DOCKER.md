@@ -101,6 +101,15 @@ cambios de la API, siempre reconstruir.
 | Ver si está todo arriba                            | `scripts/docker-local.ps1 estado`                                                                                                                         |
 | Apagar la PC                                       | Se puede apagar directo. Al prenderla, todo arranca apagado: volver a **Iniciar Gestion - Docker.cmd**                                                    |
 
+**Espacio en disco (SISTEMA-148).** Cada `-Reconstruir` con código nuevo deja
+capas en el caché de compilación de Docker que Docker no borra solo (llegó a
+125 GB dentro de WSL, sumando farmacia y droguería). El script limpia al final
+de cada reconstrucción y deja como máximo 10 GB de caché. Para revisar a mano:
+`wsl docker system df`; para vaciarlo: `wsl docker builder prune -af` (sólo
+caché: no toca bases, volúmenes ni imágenes en uso). Windows no recupera el
+espacio del disco de WSL si no está en modo disperso: una vez por PC,
+`wsl --shutdown` y `wsl --manage Ubuntu --set-sparse true`.
+
 Los comandos `scripts/docker-local.ps1 ...` se corren en PowerShell desde la
 carpeta del proyecto, con `powershell -ExecutionPolicy Bypass -File` adelante.
 
