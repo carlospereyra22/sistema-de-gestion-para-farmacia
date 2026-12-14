@@ -45,7 +45,7 @@ async function leer<T>(respuesta: Response): Promise<T> {
 const conSesion = <T>(
   alcance: AlcanceFinanzas,
   ruta: string,
-  metodo: "GET" | "POST" | "PATCH" = "GET",
+  metodo: "GET" | "POST" | "PATCH" | "DELETE" = "GET",
   cuerpo?: unknown,
 ) =>
   apiFetch(
@@ -86,6 +86,14 @@ export const cambiarAccesoContador = (
   userId: string,
   acceso: AccesoContador | null,
 ) => conSesion<{ userId: string }>(alcance, `/${userId}`, "PATCH", { acceso });
+
+/** Lo saca de la lista: borra su acceso a la farmacia, no su historial. */
+export const quitarContador = (alcance: AlcanceFinanzas, userId: string) =>
+  conSesion<{ userId: string; quitado: true; conservaOtrosRoles: boolean }>(
+    alcance,
+    `/${userId}`,
+    "DELETE",
+  );
 
 /** La dirección que se le pasa al contador. */
 export const linkDeInvitacion = (

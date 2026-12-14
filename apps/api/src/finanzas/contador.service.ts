@@ -283,6 +283,60 @@ export class ContadorService {
     });
   }
 
+  /**
+   * Saca al contador de la farmacia (SISTEMA-153): deja de figurar en la
+   * lista. Se borra sólo su acceso a esta farmacia (rol de contador,
+   * sucursales y membresía); su usuario, que puede atender otras farmacias,
+   * y lo que registró (asientos, auditoría) quedan. Con un link nuevo puede
+   * volver. Si además tiene otros roles acá, sólo pierde los de contador:
+   * su membresía se maneja desde Usuarios.
+   */
+  async quitar(actorId: string, organizationId: string, userId: string) {
+    await this.gestionar(actorId, organizationId);
+    if (userId === actorId)
+      throw new BadRequestException("No podés quitarte a vos.");
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "UserOrganization" WHERE "userId"=${userId}::uuid AND "organizationId"=${organizationId}::uuid FOR UPDATE`;
+      const miembro = await tx.userOrganization.findUnique({
+        where: { userId_organizationId: { userId, organizationId } },
+        include: { roles: { include: { role: true } } },
+      });
+      const anterior = accesoDeRoles(
+        miembro?.roles.map(({ role }) => role.code) ?? [],
+      );
+      if (!miembro || !anterior)
+        throw new NotFoundException(
+          "Ese usuario no es contador de la farmacia.",
+        );
+      const deContador = miembro.roles.filter(({ role }) =>
+        CODIGOS_ROL_CONTADOR.includes(role.code),
+      );
+      const otrosRoles = miembro.roles.length > deContador.length;
+      await tx.userOrganizationRole.deleteMany({
+        where: {
+          membershipId: miembro.id,
+          roleId: { in: deContador.map(({ roleId }) => roleId) },
+        },
+      });
+      if (!otrosRoles) {
+        await tx.userBranch.deleteMany({
+          where: { userId, branch: { organizationId } },
+        });
+        await tx.userOrganization.delete({ where: { id: miembro.id } });
+      }
+      await this.audit.recordInTransaction(tx, {
+        organizationId,
+        actorId,
+        entityType: "CONTADOR",
+        entityId: userId,
+        action: "REMOVED",
+        before: { acceso: miembro.active ? anterior : null },
+        after: { acceso: null, conservaOtrosRoles: otrosRoles },
+      });
+      return { userId, quitado: true, conservaOtrosRoles: otrosRoles };
+    });
+  }
+
   // --- Lo que hace el contador con el link (sin sesión) ---
 
   private async invitacionVigente(tx: Tx | PrismaService, codigo: string) {

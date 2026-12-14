@@ -5,6 +5,7 @@ import {
   Eye,
   Link2,
   PencilLine,
+  Trash2,
   UserRoundCheck,
   UserRoundPen,
   X,
@@ -21,6 +22,7 @@ import {
   invitarContador,
   linkDeInvitacion,
   obtenerContadores,
+  quitarContador,
   type AccesoContador,
   type Contador,
   type InvitacionPendiente,
@@ -90,6 +92,7 @@ export function DialogoContador({
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [aQuitar, setAQuitar] = useState<string>();
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
@@ -254,8 +257,9 @@ export function DialogoContador({
           Contadores
           <Ayuda titulo="Contadores">
             Quiénes entraron con un link. Podés cambiar en cualquier momento si
-            sólo ven o también modifican, o quitarles el acceso. Todo queda en
-            Auditoría.
+            sólo ven o también modifican. «Sin acceso» lo suspende y sigue en la
+            lista; «Quitar» lo saca de la farmacia (sus asientos quedan). Todo
+            queda en Auditoría.
           </Ayuda>
         </h3>
         {!datos ? (
@@ -283,36 +287,78 @@ export function DialogoContador({
                       : ""}
                   </span>
                 </span>
-                <div className="w-48">
-                  <ProductFilterSelect
-                    flotante
-                    compact
-                    label={`Acceso de ${contador.email}`}
-                    icon={null}
-                    value={
-                      contador.activo && contador.acceso
-                        ? contador.acceso
-                        : "NINGUNO"
-                    }
-                    disabled={ocupado}
-                    options={[
-                      { value: "VER", label: NOMBRE_ACCESO.VER },
-                      { value: "MODIFICAR", label: NOMBRE_ACCESO.MODIFICAR },
-                      { value: "NINGUNO", label: "Sin acceso" },
-                    ]}
-                    onChange={(valor) =>
-                      void hacer(() =>
-                        cambiarAccesoContador(
-                          alcance,
-                          contador.userId,
-                          valor === "NINGUNO"
-                            ? null
-                            : (valor as AccesoContador),
-                        ),
-                      )
-                    }
-                  />
-                </div>
+                {aQuitar === contador.userId ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm text-slate-700">
+                      ¿Quitarlo de la farmacia?
+                    </span>
+                    <Boton
+                      variante="peligro"
+                      icono={<Trash2 size={14} />}
+                      disabled={ocupado}
+                      onClick={() =>
+                        void hacer(() =>
+                          quitarContador(alcance, contador.userId),
+                        ).then(() => setAQuitar(undefined))
+                      }
+                    >
+                      Sí, quitar
+                    </Boton>
+                    <Boton
+                      icono={<X size={14} />}
+                      disabled={ocupado}
+                      onClick={() => setAQuitar(undefined)}
+                    >
+                      Cancelar
+                    </Boton>
+                  </div>
+                ) : (
+                  <>
+                    <div className="w-48">
+                      <ProductFilterSelect
+                        flotante
+                        compact
+                        label={`Acceso de ${contador.email}`}
+                        icon={null}
+                        value={
+                          contador.activo && contador.acceso
+                            ? contador.acceso
+                            : "NINGUNO"
+                        }
+                        disabled={ocupado}
+                        options={[
+                          { value: "VER", label: NOMBRE_ACCESO.VER },
+                          {
+                            value: "MODIFICAR",
+                            label: NOMBRE_ACCESO.MODIFICAR,
+                          },
+                          { value: "NINGUNO", label: "Sin acceso" },
+                        ]}
+                        onChange={(valor) =>
+                          void hacer(() =>
+                            cambiarAccesoContador(
+                              alcance,
+                              contador.userId,
+                              valor === "NINGUNO"
+                                ? null
+                                : (valor as AccesoContador),
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={ocupado}
+                      onClick={() => setAQuitar(contador.userId)}
+                      aria-label={`Quitar a ${contador.nombre || contador.email}`}
+                      title="Quitar de la farmacia: deja de figurar acá; su usuario y sus asientos quedan."
+                      className="grid size-10 place-items-center rounded-xl border border-slate-200 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                    >
+                      <Trash2 size={16} aria-hidden />
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>

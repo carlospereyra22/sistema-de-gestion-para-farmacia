@@ -296,8 +296,12 @@ botón **Contador**:
    configuración. Se abre directo en Contabilidad (o Tesorería).
 
 En la misma ventana se cambia el acceso de cada contador en cualquier momento:
-Sólo ver, Puede modificar o **Sin acceso** (desactiva su ingreso a la farmacia;
-sus asientos quedan). Nadie cambia su propio acceso. Un usuario que ya trabaja
+Sólo ver, Puede modificar o **Sin acceso** (lo suspende: sigue en la lista y se
+le puede volver a dar acceso). **Quitar** (el tacho, con confirmación) lo saca
+de la farmacia y de la lista (SISTEMA-153): se borran su rol de contador, sus
+sucursales y su membresía; su usuario, que puede atender otras farmacias, sus
+asientos y la auditoría quedan. Con un link nuevo puede volver. Si además tiene
+otros roles en la farmacia, sólo pierde los de contador. Nadie cambia su propio acceso. Un usuario que ya trabaja
 en la farmacia con otros roles no puede aceptar un link (se le avisa: se
 maneja desde Usuarios). Todo queda en Auditoría (`FINANZAS_CONTADOR`: link
 generado, anulado, aceptado, acceso cambiado o quitado).
