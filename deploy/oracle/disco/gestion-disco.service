@@ -1,0 +1,11 @@
+[Unit]
+Description=Revision diaria del disco del servidor (SISTEMA-150)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gestion-disco
+User=root
+Nice=10
+IOSchedulingClass=idle
+StandardOutput=journal
+StandardError=journal

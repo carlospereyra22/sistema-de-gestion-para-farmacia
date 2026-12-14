@@ -156,4 +156,7 @@ limpiar_docker() {
   node "$release/deploy/oracle/limpiar-versiones.cjs" "$releases" "$respaldos" "$release_id" "$carpeta_systemd"
 }
 limpiar_docker || echo 'AVISO: no se pudo terminar la limpieza de imágenes y versiones viejas; revisar el disco (df -h).'
+# Revisión diaria del disco: se instala o actualiza en cada publicación (SISTEMA-150).
+sed 's/\r$//' "$release/deploy/oracle/disco/instalar.sh" | bash -s -- "$release" \
+  || echo 'AVISO: no se pudo instalar la revisión diaria del disco.'
 echo "BACKEND_DOCKER_OK: $ambiente $release_id"

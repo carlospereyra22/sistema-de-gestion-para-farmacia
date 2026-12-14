@@ -131,6 +131,14 @@ producción. Se usa desde la terminal de Ubuntu.
 
 A tener en cuenta:
 
+- **Espacio en disco (SISTEMA-148/150)**: Docker necesita un tope para el caché
+  de compilación; sin él llegó a ocupar 125 GB. `Iniciar Gestion - Docker.cmd` lo
+  pone solo la primera vez (copia `deploy/docker/daemon.json` a
+  `/etc/docker/daemon.json`). Si avisa que no pudo (sudo pide contraseña), en
+  Ubuntu: `sudo install -m 644 deploy/docker/daemon.json /etc/docker/daemon.json`
+  y `sudo systemctl restart docker`. Además, una vez por PC, poner el disco de
+  WSL en modo disperso para que Windows recupere lo que se borra:
+  `wsl --shutdown` y `wsl --manage Ubuntu --set-sparse true` (ver `DOCKER.md`).
 - **Qué corre dónde**: Docker (API, worker y su base) dentro de Ubuntu; Node,
   pnpm, la web y git en Windows. `pnpm` no anda en la terminal de Ubuntu
   ("Permission denied" o "command not found"): usar PowerShell.
@@ -230,6 +238,13 @@ Estado actual: Ubuntu en Oracle, systemd + nginx + PostgreSQL 18 nativos.
 
 Nada de producción se ejecuta sin autorización explícita del responsable.
 
+**Disco (SISTEMA-149/150)**: no hay que instalar ni correr nada a mano. Cada
+publicación borra sola las versiones, respaldos previos e imágenes viejas, e
+instala o actualiza la revisión diaria del disco (`deploy/oracle/disco/`,
+`gestion-disco.timer`, 04:30). Si el disco pasa el 80 %, esa revisión limpia lo
+que se puede regenerar; si igual sigue alto, queda en `systemctl --failed` y el
+panel de plataforma muestra un aviso arriba de todo.
+
 ### Instalar Docker en el servidor (Ubuntu)
 
 Con el repositorio oficial de Docker (no el paquete `docker.io` ni snap):
@@ -242,6 +257,9 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.
 sudo apt-get update
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 sudo systemctl enable --now docker
+# Tope del caché de compilación (SISTEMA-150): sin esto crece sin límite.
+sudo install -m 644 deploy/docker/daemon.json /etc/docker/daemon.json
+sudo systemctl restart docker
 docker --version && docker compose version
 ```
 
@@ -250,8 +268,8 @@ Notas:
 - No agregar `ubuntu` al grupo `docker` (equivale a ser root); usar `sudo`.
 - Los contenedores usan la red del servidor y sólo escuchan en loopback: no
   hay que abrir puertos nuevos. Siguen cerrados 3000–3003 y 5432.
-- Docker guarda imágenes en `/var/lib/docker`: revisar el disco libre antes
-  (cada imagen ronda 1 GB) y limpiar las viejas (`DOCKER.md`).
+- Docker guarda imágenes en `/var/lib/docker` (cada una ronda 1 GB).
+  `actualizar.sh` borra solo las viejas en cada publicación (`DOCKER.md`).
 - La imagen se construye en el servidor, así que sirve tanto en máquinas ARM
   (Ampere) como x86.
 

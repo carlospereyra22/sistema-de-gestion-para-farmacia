@@ -91,6 +91,10 @@ en la pestaña (`sessionStorage`).
 - En los diálogos, el medio de pago y el rol se eligen con botones en vez de una lista
   desplegable, que dentro del diálogo quedaba tapada o cortada.
 
+- Disco del servidor (SISTEMA-150): al abrir el panel se consulta `GET platform/server/disk`.
+  Desde el 80 % de uso aparece una franja ámbar arriba de todas las secciones; desde el
+  90 %, roja. Debajo del 80 % no se muestra nada. Ver `INSTALACION.md`, sección 5.
+
 ### Comandos
 
 Las cuentas se manejan solo desde el servidor. En el VPS:

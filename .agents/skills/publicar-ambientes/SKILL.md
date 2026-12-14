@@ -170,6 +170,10 @@ alguien corra algo a mano. Hoy:
 - Servidor (systemd): `update-release.sh` y `update-preproduction-release.sh`
   llaman a `deploy/oracle/limpiar-versiones.cjs` y `pnpm store prune`.
 - Servidor (Docker): `deploy/docker/actualizar.sh` borra imágenes viejas y caché.
+- Alarma (SISTEMA-150): cada publicación instala `gestion-disco.timer`
+  (`deploy/oracle/disco/`), que revisa el disco a diario y limpia si pasa el 80 %;
+  el panel de plataforma muestra un aviso desde el 80 %. `Iniciar Gestion -
+Docker.cmd` pone solo el tope de Docker en una PC nueva (`deploy/docker/daemon.json`).
 
 Al agregar un script, imagen, carpeta o respaldo nuevo: sumar su limpieza
 automática y su test. Para revisar: `df -h` y `docker system df`.

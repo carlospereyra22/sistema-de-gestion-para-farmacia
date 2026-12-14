@@ -39,3 +39,4 @@ apps/api/prisma/migrations/20261109120000_offline_accounts/migration.sql text eo
 apps/api/prisma/migrations/20261109130000_offline_customer_update/migration.sql text eol=crlf
 apps/api/prisma/migrations/20261109140000_padron_arca/migration.sql text eol=crlf
 apps/api/prisma/migrations/20261109150000_padron_plataforma/migration.sql text eol=crlf
+deploy/oracle/disco/* text eol=lf
