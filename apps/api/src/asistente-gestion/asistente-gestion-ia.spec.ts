@@ -619,3 +619,26 @@ describe("compra y stock escritos (SISTEMA-137)", () => {
     ).toBeNull();
   });
 });
+
+describe("pedir que le enseñe, en cualquier parte del mensaje (SISTEMA-146)", () => {
+  it.each([
+    "necesito cargar un proveedor nuevo me enseñas?",
+    "tengo que dar de alta un cliente, ¿me enseñás?",
+    "enseñame a abrir la caja",
+    "no sé cómo cargar una compra",
+    "quiero saber cómo se hace una nota de crédito",
+    "che, cómo hago una oferta",
+    "me podés enseñar a facturar",
+  ])("se explica: %s", (mensaje) =>
+    expect(preguntaComoSeHace(mensaje)).toBe(true),
+  );
+
+  it.each([
+    "agregá el proveedor Droguería del Sur, CUIT 30-70000000-1",
+    "quiero crear un cliente",
+    "cargá una compra a Droguería del Sur: 10 ibuprofeno 400",
+    "¿cómo venimos este mes?",
+  ])("no es una pregunta de cómo: %s", (mensaje) =>
+    expect(preguntaComoSeHace(mensaje)).toBe(false),
+  );
+});

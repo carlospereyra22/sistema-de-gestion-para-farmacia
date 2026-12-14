@@ -62,6 +62,12 @@ import { ReportProfitabilityService } from "../reports/report-profitability.serv
 import { ReportPurchasesService } from "../reports/report-purchases.service";
 import { ReportSalesService } from "../reports/report-sales.service";
 import { SupplierPayablesService } from "../supplier-payables/supplier-payables.service";
+import {
+  entenderSinIa,
+  siNoQuedoClaro,
+  siPreguntaComoSeHace,
+  siPreguntaPorPedidos,
+} from "./correcciones-sin-base";
 import { GUIA_DEL_SISTEMA, seccionesParaLaPregunta } from "./guia-del-sistema";
 import {
   diasPorReglas,
@@ -93,7 +99,6 @@ import {
   altaEnCurso,
   altaPorReglas,
   esConfirmacion,
-  modificacionPorReglas,
   prepararAlta,
   prepararCambios,
 } from "./alta-sin-ia";
@@ -119,7 +124,6 @@ import {
   ventaPorReglas,
   hablaDeCompras,
   pideSoloVencidas,
-  preguntaComoSeHace,
   redactarConIa,
   type CampoDeAlta,
   type DatosDeAlta,
@@ -136,12 +140,12 @@ import {
   ESTADOS_DEL_PEDIDO,
   clienteDeLaCharla,
   esSeguimientoDeCuenta,
-  estadosDelMensaje,
   fechaCorta,
   NOMBRE_DEL_PERIODO,
   normalizado,
   NO_TE_ENTENDI,
   pesos,
+  DE_NADA,
   pideLaAyuda,
   rangoDelPeriodo,
   SALUDO,
@@ -153,13 +157,6 @@ import {
 export const MENSAJES_POR_MINUTO = 20;
 /** Turnos de la charla que se le pasan a la IA. */
 const TURNOS_DE_CHARLA = 8;
-/**
- * Lo que arma una operación: si el mensaje pregunta «¿cómo…?», no se arma,
- * se explica con la guía.
- */
-const HACEN_ALGO = new Set<string>(
-  HERRAMIENTAS.filter((h) => h.haceAlgo).map((h) => h.nombre),
-);
 /** Las intenciones que son herramientas (las demás son charla o ayuda). */
 const ES_HERRAMIENTA = new Set<string>(HERRAMIENTAS.map((h) => h.nombre));
 /** Opciones que se ofrecen en una repregunta o en un renglón. */
@@ -1127,12 +1124,8 @@ export class AsistenteGestionService {
       ocupados || motivos.includes("ningún servicio contestó a tiempo");
     // Sin IA (o con una respuesta inservible), un pedido escrito se lee
     // igual: no queda trabado.
-    if (!interpretacion)
-      interpretacion =
-        ventaPorReglas(pedido.mensaje) ??
-        pedidoPorReglas(pedido.mensaje) ??
-        modificacionPorReglas(pedido.mensaje) ??
-        altaPorReglas(pedido.mensaje, charla);
+    // También las consultas más comunes (SISTEMA-146).
+    if (!interpretacion) interpretacion = entenderSinIa(pedido.mensaje, charla);
     // Si la IA resumió un producto y se comió la presentación («de 10 ml»),
     // va lo que escribió el usuario.
     else if (
@@ -1202,43 +1195,11 @@ export class AsistenteGestionService {
         interpretacion.intencion === "ayuda")
     )
       interpretacion = { intencion: "pedidos", numero: nombrado };
-    // «¿Qué pedidos están pendientes?» es la lista de pedidos, no Reportes:
-    // la IA a veces lo manda ahí (SISTEMA-137, prueba con la IA real).
-    if (
-      /\bpedidos?\b/i.test(pedido.mensaje) &&
-      estadosDelMensaje(pedido.mensaje) &&
-      (!interpretacion ||
-        ["reporte", "ventas", "desconocida", "ayuda"].includes(
-          interpretacion.intencion,
-        ))
-    )
-      interpretacion = { intencion: "pedidos" };
-    // «¿Qué pedidos están pendientes?»: el estado lo lee el sistema
-    // (SISTEMA-137).
-    if (interpretacion?.intencion === "pedidos" && !interpretacion.numero) {
-      const estados = estadosDelMensaje(pedido.mensaje);
-      if (estados) interpretacion = { ...interpretacion, estados };
-    }
-    // «¿Cómo creo un cliente?» se explica, no se hace (DRO-47): la IA lo tomó
-    // como un alta con nombre «Como creo un nuevo cliente». Las consultas
-    // (saldos, pedidos, stock…) quedan como las entendió.
-    if (
-      preguntaComoSeHace(pedido.mensaje) &&
-      (!interpretacion ||
-        HACEN_ALGO.has(interpretacion.intencion) ||
-        interpretacion.intencion === "desconocida" ||
-        // La IA a veces lo toma como «ayuda» (SISTEMA-135, prueba con la IA
-        // real: «¿cómo abro la caja?» daba la ayuda general).
-        interpretacion.intencion === "ayuda" ||
-        // O como la lista (SISTEMA-137): «¿cómo cargo una compra?» no son
-        // las compras recientes.
-        interpretacion.intencion === "compras" ||
-        interpretacion.intencion === "pedidos")
-    )
-      interpretacion = {
-        intencion: "como_hago",
-        tema: pedido.mensaje.replace(/[¿?]/g, "").trim().slice(0, 100),
-      };
+    // «¿Qué pedidos están pendientes?» es la lista de pedidos, no Reportes
+    // (SISTEMA-137), con el estado que lee el sistema.
+    interpretacion = siPreguntaPorPedidos(interpretacion, pedido.mensaje);
+    // «¿Cómo creo un cliente?» se explica, no se hace (DRO-47).
+    interpretacion = siPreguntaComoSeHace(interpretacion, pedido.mensaje);
     // «¿Cuál es la última compra que hice?» son las compras a proveedores,
     // no los pedidos de los clientes (DRO-47, pedido del usuario).
     if (
@@ -1313,6 +1274,29 @@ export class AsistenteGestionService {
         }),
       ]);
       if (cliente && !proveedor)
+        interpretacion = { intencion: "saldo_cliente", cliente: cliente.name };
+    }
+    // «¿María Gómez tiene algo vencido?» la IA a veces lo toma como los lotes
+    // de un producto llamado «María Gómez» (prueba con la IA real,
+    // SISTEMA-146). Si el nombre es de un cliente, va su cuenta.
+    if (
+      interpretacion?.intencion === "vencimientos" &&
+      interpretacion.producto &&
+      interpretacion.producto.trim().length >= 4 &&
+      codigos.has("ACCOUNT_READ")
+    ) {
+      const cliente = await this.prisma.customer.findFirst({
+        where: {
+          organizationId,
+          active: true,
+          name: {
+            contains: interpretacion.producto.trim(),
+            mode: "insensitive",
+          },
+        },
+        select: { name: true },
+      });
+      if (cliente)
         interpretacion = { intencion: "saldo_cliente", cliente: cliente.name };
     }
     // «¿Está vencida?» después de hablar de un cliente: su cuenta, aunque no
@@ -1410,6 +1394,23 @@ export class AsistenteGestionService {
         conIa: false,
       };
     }
+    // Una pregunta de verdad que la IA llamó «ayuda» o no entendió: la guía
+    // del sistema, si habla del tema (SISTEMA-146).
+    const aclarada = siNoQuedoClaro(interpretacion, pedido.mensaje, modulos);
+    if (aclarada === "de_nada") return { texto: DE_NADA, conIa: true };
+    interpretacion =
+      aclarada.intencion === "crear_cliente" ||
+      aclarada.intencion === "crear_proveedor"
+        ? {
+            ...aclarada,
+            datos: prepararAlta(
+              aclarada.intencion === "crear_cliente" ? "cliente" : "proveedor",
+              aclarada.datos,
+              pedido.mensaje,
+              charla,
+            ),
+          }
+        : aclarada;
     // Una pregunta que enseñó la farmacia: su respuesta, tal cual.
     if (interpretacion.intencion === "aprendida") {
       const id = interpretacion.respuestaId;

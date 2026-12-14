@@ -2,7 +2,7 @@ import type { PantallaDelAsistente } from "@gestion/contracts";
 
 import type { ModulosDeLaFarmacia } from "./herramientas";
 
-import { normalizado } from "./asistente-gestion-reglas";
+import { sinTipeos } from "./asistente-gestion-reglas";
 
 /**
  * Guía de la gestión de la farmacia para el asistente (SISTEMA-135, de DRO-46
@@ -358,18 +358,17 @@ export function seccionesParaLaPregunta(
   /** Sin ellos (pruebas), todas las secciones. */
   modulos?: ModulosDeLaFarmacia,
 ) {
-  const palabras = normalizado(pregunta)
+  // Sin tipeos de los dos lados: «conpra» encuentra Compras (SISTEMA-146).
+  const palabras = sinTipeos(pregunta)
     .split(" ")
     .filter((p) => p.length >= 4);
-  const texto = normalizado(pregunta);
+  const texto = sinTipeos(pregunta);
   return GUIA_DEL_SISTEMA.filter(
     (seccion) => !seccion.modulo || !modulos || modulos[seccion.modulo],
   )
     .map((seccion) => {
-      const claves = seccion.claves.filter((c) =>
-        texto.includes(normalizado(c)),
-      );
-      const cuerpo = normalizado(`${seccion.pantalla} ${seccion.texto}`);
+      const claves = seccion.claves.filter((c) => texto.includes(sinTipeos(c)));
+      const cuerpo = sinTipeos(`${seccion.pantalla} ${seccion.texto}`);
       const enElTexto = palabras.filter((p) => cuerpo.includes(p)).length;
       return { seccion, puntaje: claves.length * 3 + enElTexto };
     })

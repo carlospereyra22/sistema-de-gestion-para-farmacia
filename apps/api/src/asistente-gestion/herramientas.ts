@@ -205,7 +205,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   {
     nombre: "vencimientos",
     descripcion:
-      '"vencimientos": qué lotes de mercadería vencen pronto o ya vencieron en la sucursal: «¿qué se me vence este mes?», «lotes por vencer». producto si nombra uno; si no, null. Ojo: las facturas o deudas vencidas son saldo_cliente o deuda_proveedor.',
+      '"vencimientos": qué lotes de mercadería vencen pronto o ya vencieron en la sucursal: «¿qué se me vence este mes?», «lotes por vencer». producto si nombra uno; si no, null. Ojo: las facturas o deudas vencidas son saldo_cliente o deuda_proveedor, y si nombra a una persona o a un cliente («¿María Gómez tiene algo vencido?», «¿a Juan se le venció algo?») es saldo_cliente: los productos no son personas.',
     permisos: ["INVENTORY_READ"],
   },
   {

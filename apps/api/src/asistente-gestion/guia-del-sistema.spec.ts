@@ -71,3 +71,13 @@ describe("la guía nombra los botones como se ven", () => {
       expect(seccion.texto).not.toMatch(/\bremitos?\b(?! \/)|cotizaci/i);
   });
 });
+
+describe("la guía contesta lo que la IA no clasificó (SISTEMA-146)", () => {
+  it("«necesito cargar un proveedor nuevo me enseñas?» va a Proveedores", () => {
+    expect(
+      seccionesParaLaPregunta(
+        "necesito cargar un proveedor nuevo me enseñas?",
+      )[0]?.pantalla,
+    ).toBe("Proveedores");
+  });
+});

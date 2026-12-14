@@ -434,6 +434,52 @@ export const TEXTO_DE_AYUDA = [
 export const SALUDO =
   "¡Hola! ¿En qué te ayudo? Puedo contestarte saldos, stock, precios, la caja y reportes, y armar ventas, cobros, pagos y compras. Escribí «ayuda» para ver todo con ejemplos.";
 
+/**
+ * El texto normalizado y sin los errores de tipeo más comunes, para comparar
+ * palabras (SISTEMA-146): «comoo» → «como», «conpra» → «compra», «kaja» →
+ * «caja». Se aplica igual a los dos lados de la comparación.
+ */
+export function sinTipeos(texto: string) {
+  return normalizado(texto)
+    .replace(/([aeiou])\1+/g, "$1")
+    .replace(/n([pb])/g, "m$1")
+    .replace(/k([ei])/g, "qu$1")
+    .replace(/k/g, "c");
+}
+
+/**
+ * Un saludo suelto («hola», «buen día», «¿cómo andás?»), sin ningún pedido
+ * (SISTEMA-146). Sólo a éste se le contesta el saludo: la IA a veces llama
+ * «ayuda» a una pregunta de verdad y el usuario recibía un «¡Hola!».
+ */
+export function esSaludo(mensaje: string) {
+  const texto = normalizado(mensaje);
+  if (!texto || texto.split(" ").length > 6) return false;
+  const sinSaludos = texto
+    .replace(
+      /\b(hola|holis|holaa+|buenas tardes|buenas noches|buenos dias|buen dia|buenas|buen|que tal|hey|ey|alo|como (estas|andas|va|te va)|todo bien|asistente|che|amigo|genio)\b/g,
+      " ",
+    )
+    .trim();
+  return sinSaludos === "";
+}
+
+/** «Gracias», «dale, perfecto»: un cierre, no un pedido (SISTEMA-146). */
+export function esAgradecimiento(mensaje: string) {
+  const texto = normalizado(mensaje);
+  if (!texto || texto.split(" ").length > 6) return false;
+  return (
+    texto
+      .replace(
+        /\b(muchas|mil|graciass+|gracias|genial|perfecto|buenisimo|joya|dale|okey|oka|ok|listo|barbaro|excelente|bien|de nada|chau|nos vemos)\b/g,
+        " ",
+      )
+      .trim() === ""
+  );
+}
+
+export const DE_NADA = "¡De nada! Cuando necesites algo más, escribime.";
+
 /** «Ayuda», «¿qué podés hacer?», «¿cómo funcionás?»: pide la lista entera. */
 export function pideLaAyuda(mensaje: string) {
   return /\b(ayuda|ayudame|que (podes|puedes|sabes) hacer|que haces|como (funcionas|te uso|se usa)|para que servis|opciones|comandos)\b/.test(

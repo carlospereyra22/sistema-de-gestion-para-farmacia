@@ -17,6 +17,8 @@ import {
   NO_TE_ENTENDI,
   pideLaAyuda,
   SALUDO,
+  esSaludo,
+  esAgradecimiento,
 } from "./asistente-gestion-reglas";
 import { ordenarProductos } from "./asistente-gestion.service";
 
@@ -469,5 +471,30 @@ describe("saludo corto y ayuda entera (SISTEMA-137)", () => {
   it("el saludo es corto y dice cómo ver todo", () => {
     expect(SALUDO.length).toBeLessThan(220);
     expect(SALUDO).toContain("ayuda");
+  });
+});
+
+describe("el saludo va sólo a un saludo (SISTEMA-146)", () => {
+  it.each(["hola", "Hola!", "buen día", "buenas tardes", "hola, ¿cómo andás?"])(
+    "«%s» es un saludo",
+    (mensaje) => expect(esSaludo(mensaje)).toBe(true),
+  );
+
+  it.each([
+    "necesito cargar un proveedor nuevo me enseñas?",
+    "hola, necesito cargar un proveedor",
+    "hola cuánto debe Juan Pérez",
+    "gracias",
+  ])("«%s» no es sólo un saludo", (mensaje) =>
+    expect(esSaludo(mensaje)).toBe(false),
+  );
+
+  it.each(["gracias", "¡Muchas gracias!", "dale, perfecto", "ok listo"])(
+    "«%s» es un agradecimiento",
+    (mensaje) => expect(esAgradecimiento(mensaje)).toBe(true),
+  );
+
+  it("un pedido no es un agradecimiento", () => {
+    expect(esAgradecimiento("dale, cobrale 5000 a Juan")).toBe(false);
   });
 });
