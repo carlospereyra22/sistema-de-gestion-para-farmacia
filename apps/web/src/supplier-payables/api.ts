@@ -202,6 +202,8 @@ export type SupplierPaymentInput = {
   paidOn: string;
   method: string;
   reference?: string;
+  /** Cuenta de Tesorería de donde sale la plata (SISTEMA-151). */
+  cuentaTesoreriaId?: string;
 };
 export function ars(value: string) {
   const amount = BigInt(value),

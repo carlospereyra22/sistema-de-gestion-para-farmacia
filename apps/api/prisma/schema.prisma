@@ -1081,6 +1081,7 @@ model Purchase {
 
 model SupplierPayableInvoice {
   payments SupplierPayablePayment[]
+  ivaCompra IvaCompra?
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -1145,6 +1146,10 @@ model SupplierPayablePayment {
   voidedById String? @db.Uuid
   voidedByName String? @db.VarChar(160)
   voidReason String? @db.VarChar(300)
+  /// Cuenta de Tesorería de la que salió la plata (SISTEMA-151). Null en los
+  /// pagos anteriores y en los que no la eligieron: se ubica por el medio.
+  cuentaTesoreriaId String? @db.Uuid
+  cuentaTesoreria CuentaTesoreria? @relation(fields: [cuentaTesoreriaId], references: [id], onDelete: Restrict)
   invoice SupplierPayableInvoice @relation(fields: [invoiceId, organizationId, branchId], references: [id, organizationId, branchId], onDelete: Restrict)
   allocations SupplierPayableAllocation[]
   @@unique([organizationId, operationId])
@@ -3132,4 +3137,262 @@ model PurchaseProductAlias {
 
   @@unique([organizationId, scope, kind, key])
   @@index([organizationId, productId])
+}
+
+// ---------------------------------------------------------------------------
+// Finanzas (SISTEMA-151): Tesorería y Contabilidad. Ver docs/FINANZAS.md.
+// ---------------------------------------------------------------------------
+
+/// Una fila por farmacia: desde cuándo Tesorería registra movimientos y el
+/// último número de asiento (se bloquea la fila para numerar).
+model FinanzasConfig {
+  organizationId       String   @id @db.Uuid
+  /// Tesorería toma las operaciones desde acá; lo anterior entra como saldo inicial.
+  tesoreriaDesde       DateTime @db.Timestamptz(6)
+  ultimoAsiento        Int      @default(0)
+  /// Mes (1-12) en que cierra el ejercicio contable; 12 = año calendario.
+  mesCierreEjercicio   Int      @default(12)
+  /// MONOTRIBUTO o RESPONSABLE_INSCRIPTO.
+  condicionFiscal      String   @default("MONOTRIBUTO") @db.VarChar(25)
+  /// Categoría actual del monotributo (A-K).
+  categoriaMonotributo String?  @db.VarChar(1)
+  /// Alícuota de ingresos brutos en centésimos de por ciento (350 = 3,5 %).
+  alicuotaIibbBp       Int?
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+}
+
+/// Cuenta de Tesorería: una caja, un banco, la billetera de Mercado Pago, las
+/// tarjetas a acreditar u otra. El saldo es la suma de sus movimientos.
+model CuentaTesoreria {
+  id               String                   @id @default(uuid()) @db.Uuid
+  organizationId   String                   @db.Uuid
+  /// CAJA, BANCO, BILLETERA, TARJETAS u OTRA.
+  tipo             String                   @db.VarChar(12)
+  nombre           String                   @db.VarChar(80)
+  /// CBU, alias o número de cuenta.
+  detalle          String?                  @db.VarChar(160)
+  /// Sólo las cuentas de caja: la caja de Caja que representan.
+  branchId         String?                  @db.Uuid
+  cashRegisterId   String?                  @unique @db.Uuid
+  /// Medio que entra acá por defecto: TARJETAS, TRANSFERENCIA, MERCADO_PAGO,
+  /// OTROS o EFECTIVO (efectivo que no está en una caja). Uno por farmacia.
+  rol              String?                  @db.VarChar(20)
+  cuentaContableId String?                  @db.Uuid
+  activa           Boolean                  @default(true)
+  /// Se declaró que empezó sin plata: el saldo inicial ya está revisado.
+  saldoInicialCero Boolean                  @default(false)
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                 @updatedAt @db.Timestamptz(6)
+  cuentaContable   CuentaContable?          @relation(fields: [cuentaContableId], references: [id], onDelete: Restrict)
+  movimientos      MovimientoTesoreria[]
+  pagosProveedor   SupplierPayablePayment[]
+
+  @@unique([organizationId, rol])
+  @@unique([id, organizationId])
+  @@index([organizationId])
+}
+
+/// Operación hecha desde Tesorería (transferencia, ajuste, saldo inicial,
+/// ingreso o egreso, liquidación de tarjetas, retiro de un cierre). Agrupa sus
+/// movimientos y es lo que la contabilidad lee para el asiento.
+model OperacionTesoreria {
+  id               String                @id @default(uuid()) @db.Uuid
+  organizationId   String                @db.Uuid
+  requestId        String                @db.Uuid
+  requestHash      String                @db.VarChar(64)
+  /// INGRESO, EGRESO, TRANSFERENCIA, AJUSTE, SALDO_INICIAL, LIQUIDACION o RETIRO.
+  tipo             String                @db.VarChar(20)
+  fecha            DateTime              @db.Timestamptz(6)
+  descripcion      String                @db.VarChar(300)
+  contraparte      String?               @db.VarChar(160)
+  importeMinor     BigInt
+  /// Liquidación de tarjetas: lo que se quedó la tarjeta y las retenciones.
+  comisionMinor    BigInt                @default(0)
+  retencionesMinor BigInt                @default(0)
+  /// Contrapartida contable elegida (ingresos, egresos y ajustes).
+  cuentaContableId String?               @db.Uuid
+  /// Retiro de un cierre de caja: uno por cierre.
+  retiroSesionId   String?               @unique @db.Uuid
+  actorId          String                @db.Uuid
+  actorNombre      String                @db.VarChar(160)
+  createdAt        DateTime              @default(now()) @db.Timestamptz(6)
+  movimientos      MovimientoTesoreria[]
+
+  @@unique([organizationId, requestId])
+  @@index([organizationId, fecha])
+}
+
+/// Movimiento de una cuenta de Tesorería. Los de ventas, cobros, caja y pagos
+/// se copian de su operación con la cuenta que corresponde en ese momento
+/// (`tesoreria-sincronizar.ts`); los de Tesorería se escriben directo.
+model MovimientoTesoreria {
+  id              String              @id @default(uuid()) @db.Uuid
+  organizationId  String              @db.Uuid
+  branchId        String?             @db.Uuid
+  cuentaId        String              @db.Uuid
+  fecha           DateTime            @db.Timestamptz(6)
+  /// Positivo entra, negativo sale.
+  importeMinor    BigInt
+  tipo            String              @db.VarChar(24)
+  descripcion     String              @db.VarChar(300)
+  contraparte     String?             @db.VarChar(160)
+  /// De dónde viene: la clave que impide copiarlo dos veces.
+  origenTipo      String              @db.VarChar(24)
+  origenId        String              @db.Uuid
+  clave           String              @default("") @db.VarChar(40)
+  operacionId     String?             @db.Uuid
+  conciliado      Boolean             @default(false)
+  conciliadoAt    DateTime?           @db.Timestamptz(6)
+  conciliadoPorId String?             @db.Uuid
+  createdAt       DateTime            @default(now()) @db.Timestamptz(6)
+  cuenta          CuentaTesoreria     @relation(fields: [cuentaId], references: [id], onDelete: Restrict)
+  operacion       OperacionTesoreria? @relation(fields: [operacionId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, origenTipo, origenId, clave])
+  @@index([organizationId, cuentaId, fecha])
+  @@index([organizationId, fecha])
+  @@index([operacionId])
+}
+
+/// Plan de cuentas de la farmacia. `sistema` marca las cuentas que usan los
+/// asientos automáticos (CAJA, VENTAS, CMV...): se renombran pero no se borran.
+model CuentaContable {
+  id               String            @id @default(uuid()) @db.Uuid
+  organizationId   String            @db.Uuid
+  codigo           String            @db.VarChar(20)
+  nombre           String            @db.VarChar(120)
+  /// ACTIVO, PASIVO, PATRIMONIO, INGRESO o GASTO.
+  tipo             String            @db.VarChar(12)
+  imputable        Boolean
+  padreId          String?           @db.Uuid
+  sistema          String?           @db.VarChar(30)
+  activa           Boolean           @default(true)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(6)
+  padre            CuentaContable?   @relation("CuentaContablePadre", fields: [padreId], references: [id], onDelete: Restrict)
+  hijas            CuentaContable[]  @relation("CuentaContablePadre")
+  lineas           AsientoLinea[]
+  cuentasTesoreria CuentaTesoreria[]
+
+  @@unique([organizationId, codigo])
+  @@unique([organizationId, sistema])
+  @@index([organizationId])
+}
+
+/// Asiento del libro diario. Los automáticos llevan su documento de origen
+/// (uno por documento); los manuales, MANUAL y su solicitud.
+model AsientoContable {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  numero         Int
+  fecha          DateTime       @db.Date
+  descripcion    String         @db.VarChar(300)
+  origenTipo     String         @db.VarChar(30)
+  origenId       String?        @db.Uuid
+  branchId       String?        @db.Uuid
+  totalMinor     BigInt
+  requestId      String?        @db.Uuid
+  actorId        String?        @db.Uuid
+  actorNombre    String?        @db.VarChar(160)
+  /// Asiento manual que este anula (contraasiento).
+  revierteId     String?        @unique @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  lineas         AsientoLinea[]
+
+  @@unique([organizationId, numero])
+  @@unique([organizationId, origenTipo, origenId])
+  @@unique([organizationId, requestId])
+  @@index([organizationId, fecha])
+}
+
+model AsientoLinea {
+  id         String          @id @default(uuid()) @db.Uuid
+  asientoId  String          @db.Uuid
+  cuentaId   String          @db.Uuid
+  debeMinor  BigInt          @default(0)
+  haberMinor BigInt          @default(0)
+  detalle    String?         @db.VarChar(160)
+  orden      Int
+  asiento    AsientoContable @relation(fields: [asientoId], references: [id], onDelete: Restrict)
+  cuenta     CuentaContable  @relation(fields: [cuentaId], references: [id], onDelete: Restrict)
+
+  @@index([asientoId])
+  @@index([cuentaId])
+}
+
+/// Mes cerrado ("AAAA-MM"): no se generan ni cargan asientos con esa fecha.
+model PeriodoContable {
+  organizationId   String   @db.Uuid
+  periodo          String   @db.VarChar(7)
+  cerradoAt        DateTime @default(now()) @db.Timestamptz(6)
+  cerradoPorId     String   @db.Uuid
+  cerradoPorNombre String   @db.VarChar(160)
+
+  @@id([organizationId, periodo])
+}
+
+/// Escala del monotributo de la farmacia (topes y cuotas), editable porque
+/// ARCA la actualiza cada seis meses.
+model CategoriaMonotributo {
+  organizationId String   @db.Uuid
+  categoria      String   @db.VarChar(1)
+  topeMinor      BigInt
+  cuotaMinor     BigInt
+  vigenteDesde   DateTime @db.Date
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  @@id([organizationId, categoria])
+}
+
+/// IVA y percepciones de una factura de proveedor (libro IVA compras).
+model IvaCompra {
+  invoiceId           String                 @id @db.Uuid
+  organizationId      String                 @db.Uuid
+  netoGravadoMinor    BigInt
+  ivaMinor            BigInt
+  percepcionIvaMinor  BigInt                 @default(0)
+  percepcionIibbMinor BigInt                 @default(0)
+  noGravadoMinor      BigInt                 @default(0)
+  actorId             String                 @db.Uuid
+  updatedAt           DateTime               @updatedAt @db.Timestamptz(6)
+  invoice             SupplierPayableInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+}
+
+/// Ejercicio contable cerrado: sus meses quedan cerrados y el asiento de
+/// refundición pasa ingresos y gastos a Resultado del ejercicio. Se identifica
+/// por el año en que termina.
+model EjercicioContable {
+  organizationId   String   @db.Uuid
+  anio             Int
+  desde            DateTime @db.Date
+  hasta            DateTime @db.Date
+  /// Asiento de refundición; null si el ejercicio no tuvo resultados.
+  asientoCierreId  String?  @unique @db.Uuid
+  cerradoAt        DateTime @default(now()) @db.Timestamptz(6)
+  cerradoPorId     String   @db.Uuid
+  cerradoPorNombre String   @db.VarChar(160)
+
+  @@id([organizationId, anio])
+}
+
+/// Link para el contador (SISTEMA-151): vale 7 días y una sola vez. Guarda la
+/// huella del código (sha256), nunca el código. VER: sólo mira Finanzas;
+/// MODIFICAR: también registra.
+model InvitacionContador {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  tokenHash       String    @unique @db.VarChar(64)
+  /// VER o MODIFICAR.
+  acceso          String    @db.VarChar(10)
+  creadoPorId     String    @db.Uuid
+  creadoPorNombre String    @db.VarChar(160)
+  expiraAt        DateTime  @db.Timestamptz(6)
+  usadaAt         DateTime? @db.Timestamptz(6)
+  usadaPorId      String?   @db.Uuid
+  revocadaAt      DateTime? @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([organizationId])
 }

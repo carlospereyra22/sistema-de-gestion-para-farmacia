@@ -66,6 +66,8 @@ const GLOBAL_PREFIXES = [
   "catalogo/",
   // Avisos firmados de Mercado Pago (SISTEMA-136).
   "mercado-pago/",
+  // Link del contador (SISTEMA-151): sin sesión; aplica el corte él mismo.
+  "invitaciones-contador/",
 ];
 
 const sales = "organizations/:organizationId/branches/:branchId/sales";

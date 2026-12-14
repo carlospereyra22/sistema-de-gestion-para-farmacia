@@ -128,6 +128,17 @@ Docker.cmd` pone solo el tope de Docker en una PC nueva (`deploy/docker/daemon.j
 Al agregar un script, imagen, carpeta o respaldo nuevo: sumar su limpieza
 automática y su test. Para revisar: `df -h` y `docker system df`.
 
+## Recursos: producción primero (SISTEMA-151)
+
+El servidor tiene 2 procesadores compartidos por producción, test, la demo de
+la droguería, PostgreSQL, el respaldo y cada compilación. Cada publicación
+instala `deploy/oracle/recursos/` (producción con más peso de CPU y disco, test
+con tope de memoria, respaldo con poco peso) y compila con `nice`. Un servicio
+o tarea nueva en el servidor lleva su drop-in ahí y su caso en
+`recursos.test.cjs`; nunca un tope de memoria a producción. En la PC,
+`docker-local.ps1` crea `~/.wslconfig` con topes y los contenedores locales no
+arrancan solos (`restart: "no"`).
+
 ## Al terminar
 
 Actualizar `docs/DOCKER.md` (y su lista "Sin verificar" si algo se probo o quedo

@@ -110,3 +110,7 @@
 ## Caja sin conexión (08/11/2026, SISTEMA-67)
 
 Abrir, mover y cerrar funcionan sin internet: la PC guarda la operación y la manda al volver. El servidor la registra con su hora real (`POST cash/offline`) y deja avisos "a revisar" cuando algo cambió mientras tanto. Detalle en OFFLINE.md.
+
+## Movimientos que llegan desde Finanzas (14/12/2026, SISTEMA-151)
+
+Caja suma tres categorías nuevas de movimientos de la sesión: pago a proveedor en efectivo que sale de la caja (`SUPPLIER_PAYMENT`, egreso), su anulación (`SUPPLIER_PAYMENT_REVERSAL`, ingreso) y operaciones de Tesorería sobre la caja (`TREASURY`). Todas entran al efectivo esperado del cierre. El cálculo del esperado está en `cash/efectivo-esperado.ts`. Ver FINANZAS.md.

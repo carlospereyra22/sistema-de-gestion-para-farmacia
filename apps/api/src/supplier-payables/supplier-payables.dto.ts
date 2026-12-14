@@ -20,6 +20,8 @@ export class PaySupplierDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/) paidOn!: string;
   @IsIn(paymentMethods) method!: string;
   @IsOptional() @IsString() @MaxLength(160) reference?: string;
+  /** Cuenta de Tesorería de la que sale la plata (SISTEMA-151). */
+  @IsOptional() @IsUUID() cuentaTesoreriaId?: string;
 }
 export class VoidSupplierPaymentDto {
   @IsString() @MaxLength(300) reason!: string;

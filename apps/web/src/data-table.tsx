@@ -71,7 +71,9 @@ export function DataTable({
                   {column.hint ? (
                     // El encabezado va en mayúsculas; el globo, en texto normal.
                     <span className="ml-1 inline-flex align-middle normal-case tracking-normal whitespace-normal">
-                      <ReportHelp {...column.hint} />
+                      {/* Fijo a la ventana: la tabla desplaza y no debe recortarlo
+                          ni agrandarse por él. */}
+                      <ReportHelp {...column.hint} floating />
                     </span>
                   ) : null}
                 </th>

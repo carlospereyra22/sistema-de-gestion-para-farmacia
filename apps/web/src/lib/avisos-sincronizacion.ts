@@ -195,6 +195,14 @@ export function textoAviso(issue: Pick<OfflineIssue, "kind" | "detail">): {
           texto(d.motivo) ||
           "Otra PC ya había anulado este pago: no se anuló otra vez.",
       };
+    // Pago desde una caja que ya estaba cerrada (SISTEMA-151).
+    case "PAGO_SIN_CAJA":
+      return {
+        titulo: `Pago sin caja: ${texto(d.proveedor) || "proveedor"}`,
+        detalle:
+          texto(d.motivo) ||
+          "La caja estaba cerrada: el movimiento no entró en la caja.",
+      };
     // Productos e inventario sin conexión (SISTEMA-79).
     case "CODIGO_REPETIDO":
       return {

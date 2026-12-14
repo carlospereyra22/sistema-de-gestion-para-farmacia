@@ -7,6 +7,8 @@ export type PaymentInput = {
   paidOn: string;
   method: string;
   reference?: string;
+  /** Cuenta de Tesorería de la que sale (SISTEMA-151). */
+  cuentaTesoreriaId?: string;
 };
 export function allocatePayment(
   dues: {

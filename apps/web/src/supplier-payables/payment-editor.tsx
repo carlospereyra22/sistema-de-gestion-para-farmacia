@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, WalletCards } from "lucide-react";
 import {
   ars,
@@ -14,6 +14,8 @@ import {
 } from "./api";
 import { ProductFilterSelect } from "../product-filter-select";
 import { MoneyInput } from "../money-input";
+import { SelectorFecha } from "../selector-fecha";
+import { obtenerCuentasParaPagar, type CuentaParaPagar } from "../finanzas/api";
 import { field, moneyLabel, primary, secondary, PayableDialog } from "./dialog";
 import { PaymentConfirm } from "./payment-confirm";
 import type { DondeQuedo } from "../lib/api";
@@ -50,10 +52,32 @@ export function PaymentEditor({
     [paidOn, setPaidOn] = useState(locked?.paidOn ?? today),
     [method, setMethod] = useState(locked?.method ?? ""),
     [reference, setReference] = useState(locked?.reference ?? ""),
+    [cuentaId, setCuentaId] = useState(locked?.cuentaTesoreriaId ?? ""),
+    // Sin permiso de Tesorería o sin conexión no se ofrece: el pago va a la
+    // cuenta que corresponde a su medio, como antes.
+    [cuentas, setCuentas] = useState<CuentaParaPagar[]>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [confirming, setConfirming] = useState(false);
   const gate = useRef(false);
+  const { token, organizationId } = scope;
+  useEffect(() => {
+    let vigente = true;
+    obtenerCuentasParaPagar({ token, organizationId })
+      .then((lista) => vigente && setCuentas(lista))
+      .catch(() => vigente && setCuentas(undefined));
+    return () => {
+      vigente = false;
+    };
+  }, [token, organizationId]);
+  // El efectivo puede salir de una caja abierta de esta sucursal; los demás
+  // medios, de cualquier cuenta que no sea una caja.
+  const cuentasDelMedio = (cuentas ?? []).filter((cuenta) =>
+    cuenta.tipo === "CAJA"
+      ? method === "CASH" && cuenta.branchId === scope.branchId
+      : true,
+  );
+  const cuenta = cuentasDelMedio.find((item) => item.id === cuentaId);
   let entered = 0n;
   try {
     entered = BigInt(moneyInputMinor(amount));
@@ -82,6 +106,8 @@ export function PaymentEditor({
       return "El importe debe ser positivo y no superar el saldo.";
     if (!paidOn || paidOn < invoice.issuedOn || paidOn > today)
       return "Revisá la fecha del pago.";
+    if (cuenta?.tipo === "CAJA" && !cuenta.cajaAbierta)
+      return `${cuenta.nombre} está cerrada: abrila en Caja o elegí otra cuenta.`;
     return "";
   };
   const review = () => {
@@ -102,6 +128,7 @@ export function PaymentEditor({
         paidOn,
         method,
         reference,
+        ...(cuenta ? { cuentaTesoreriaId: cuenta.id } : {}),
       };
       sessionStorage.setItem(storageKey, JSON.stringify(body));
       setLocked(body);
@@ -143,7 +170,7 @@ export function PaymentEditor({
           <PaymentConfirm
             supplierName={invoice.supplierName}
             amount={ars(entered.toString())}
-            method={paymentMethods[method] ?? method}
+            method={`${paymentMethods[method] ?? method}${cuenta ? ` · sale de ${cuenta.nombre}` : ""}`}
             date={dateLabel(paidOn)}
             outcome={
               remaining === 0n
@@ -197,17 +224,19 @@ export function PaymentEditor({
           value={amount}
           onChange={setAmount}
         />
-        <label className="text-sm text-slate-500">
-          Fecha del pago
-          <input
-            className={`${field} mt-1`}
-            type="date"
+        <div className="text-sm text-slate-500">
+          <p className="mb-1">Fecha del pago</p>
+          <SelectorFecha
+            compact
+            label="Fecha del pago"
             min={invoice.issuedOn}
             max={today}
             value={paidOn}
-            onChange={(e) => setPaidOn(e.target.value)}
+            permitirVacio={false}
+            disabled={busy || Boolean(locked)}
+            onChange={setPaidOn}
           />
-        </label>
+        </div>
         <div className="text-sm text-slate-500">
           <p className="mb-1">Medio de pago</p>
           <ProductFilterSelect
@@ -223,9 +252,36 @@ export function PaymentEditor({
                 label,
               })),
             ]}
-            onChange={setMethod}
+            onChange={(valor) => {
+              setMethod(valor);
+              // Una caja sólo sirve para efectivo.
+              if (valor !== "CASH" && cuenta?.tipo === "CAJA") setCuentaId("");
+            }}
           />
         </div>
+        {cuentas && cuentas.length > 0 && (
+          <div className="text-sm text-slate-500">
+            <p className="mb-1">Sale de</p>
+            <ProductFilterSelect
+              compact
+              label="Cuenta de donde sale el pago"
+              icon={null}
+              value={cuenta ? cuenta.id : ""}
+              disabled={busy || Boolean(locked)}
+              options={[
+                { value: "", label: "La cuenta de su medio" },
+                ...cuentasDelMedio.map((item) => ({
+                  value: item.id,
+                  label:
+                    item.tipo === "CAJA" && !item.cajaAbierta
+                      ? `${item.nombre} (cerrada)`
+                      : item.nombre,
+                })),
+              ]}
+              onChange={setCuentaId}
+            />
+          </div>
+        )}
         <label className="text-sm text-slate-500">
           Referencia (opcional)
           <input
@@ -262,7 +318,9 @@ export function PaymentEditor({
       )}
       <footer className="mt-5 border-t border-slate-100 pt-4">
         <p className="mb-3 text-sm text-slate-500">
-          Confirmás un pago ya realizado. No envía dinero ni modifica Caja.
+          {cuenta?.tipo === "CAJA"
+            ? `Confirmás un pago ya realizado: el efectivo sale de ${cuenta.nombre} y se descuenta de lo esperado al cerrarla.`
+            : "Confirmás un pago ya realizado. No envía dinero: queda registrado en Tesorería."}
         </p>
         <div className="flex justify-end gap-2">
           <button className={secondary} disabled={busy} onClick={onClose}>

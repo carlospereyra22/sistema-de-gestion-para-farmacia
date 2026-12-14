@@ -150,6 +150,39 @@ function AsegurarTopeDeDocker {
   }
 }
 
+# Topes de WSL (SISTEMA-151). Sin ~/.wslconfig, WSL toma hasta la mitad de la
+# RAM y todos los procesadores y no devuelve la memoria a Windows: al compilar la
+# imagen se traba toda la PC. Si falta, se crea con el 40 % de la RAM y la mitad
+# de los procesadores; uno que ya existe no se toca. Vale al reiniciar WSL.
+function AsegurarTopeDeWsl {
+  $archivo = Join-Path $env:USERPROFILE ".wslconfig"
+  if (Test-Path $archivo) {
+    if (-not (Select-String -Path $archivo -Pattern "^\s*memory\s*=" -Quiet)) {
+      Escribir ("AVISO: $archivo no tiene tope de memoria (memory=). " +
+        "Ver docs/DOCKER.md, `"Uso diario en la PC`".") "Yellow"
+    }
+    return
+  }
+  $equipo = Get-CimInstance Win32_ComputerSystem
+  $memoria = [math]::Max(3, [math]::Floor($equipo.TotalPhysicalMemory / 1GB * 0.4))
+  $procesadores = [math]::Max(2, [math]::Floor($equipo.NumberOfLogicalProcessors / 2))
+  $contenido = @(
+    "# Topes de WSL para Docker (creado por scripts/docker-local.ps1, SISTEMA-151).",
+    "[wsl2]",
+    "memory=$($memoria)GB",
+    "processors=$procesadores",
+    "swap=4GB",
+    "",
+    "[experimental]",
+    "# Devuelve a Windows la memoria que WSL ya no usa.",
+    "autoMemoryReclaim=gradual",
+    "sparseVhd=true"
+  )
+  Set-Content -Path $archivo -Value $contenido -Encoding ascii
+  Escribir ("Le puse tope a WSL: $memoria GB de RAM y $procesadores procesadores ($archivo). " +
+    "Vale desde la próxima vez que se reinicie WSL: detené este sistema y el de la droguería, o corré 'wsl --shutdown'.") "Yellow"
+}
+
 function Iniciar {
   Escribir "== Iniciar la prueba con Docker ==" "Cyan"
   $dueno = DuenoDelPuerto3000
@@ -157,6 +190,7 @@ function Iniciar {
     Fallar ("El puerto 3000 lo usa la API nativa (Iniciar Gestion - Pruebas.cmd o pnpm dev). " +
       "Detenela primero: las dos usan el mismo puerto.")
   }
+  AsegurarTopeDeWsl
   ComprobarWsl
   AsegurarTopeDeDocker
   MantenerWslEncendido

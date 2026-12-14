@@ -154,9 +154,9 @@ A tener en cuenta:
   `wsl --shutdown` en PowerShell.
 - Construir desde `/mnt/c/` es más lento que en disco de Linux; para esta
   imagen alcanza. No hace falta clonar el repo otra vez dentro de WSL.
-- WSL toma memoria mientras está abierto. Se libera con `wsl --shutdown`. Para
-  ponerle un tope, crear `%USERPROFILE%\.wslconfig` con `[wsl2]` y
-  `memory=4GB`.
+- WSL toma memoria mientras está abierto. Se libera con `wsl --shutdown`. El
+  tope lo pone solo `Iniciar Gestion - Docker.cmd` la primera vez
+  (`%USERPROFILE%\.wslconfig`, ver `DOCKER.md`, "Que no se trabe la PC").
 - Si `localhost:3000` no responde desde Windows, reiniciar WSL
   (`wsl --shutdown`) y volver a levantar el compose.
 

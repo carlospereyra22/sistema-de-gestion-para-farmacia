@@ -1,4 +1,6 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
+import { useAvisoFlotante } from "./aviso-flotante";
+import { ContenidoAviso } from "./contenido-aviso";
 
 export type VarianteBoton = "primario" | "secundario" | "suave" | "peligro";
 
@@ -46,6 +48,7 @@ export function Boton({
   alto = "h-10",
   className = "",
   children,
+  ayuda,
   ...props
 }: {
   variante?: VarianteBoton;
@@ -54,12 +57,25 @@ export function Boton({
   /** h-10 en formularios y diálogos; h-12 en una fila de filtros. */
   alto?: "h-10" | "h-12";
   children: ReactNode;
+  /** Qué hace el botón: se muestra al pasar el mouse o con el teclado. */
+  ayuda?: string;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const estilo = ESTILOS[variante];
-  return (
+  const { disparadores, ocultar, aviso } = useAvisoFlotante();
+  const boton = (
     <button
       type="button"
       {...props}
+      {...(ayuda
+        ? {
+            ...disparadores,
+            "aria-description": ayuda,
+            onClick: (evento: MouseEvent<HTMLButtonElement>) => {
+              ocultar();
+              props.onClick?.(evento);
+            },
+          }
+        : {})}
       className={`group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl pl-1.5 ${tecla ? "pr-2.5" : "pr-3.5"} ${alto} transition-[background-color,border-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50 ${estilo.boton} ${className}`}
     >
       <span
@@ -78,5 +94,18 @@ export function Boton({
         </kbd>
       )}
     </button>
+  );
+  if (!ayuda) return boton;
+  return (
+    <>
+      {boton}
+      {aviso(
+        <ContenidoAviso
+          titulo={typeof children === "string" ? children : "Qué hace"}
+        >
+          {ayuda}
+        </ContenidoAviso>,
+      )}
+    </>
   );
 }

@@ -19,11 +19,14 @@ printf '%s\n' "$previous" > "$release/previous-working-directory.txt"
 phase=preparation
 trap 'echo "ERROR en fase: $phase, linea: $LINENO. Se conserva el codigo anterior. No se revierte la base automaticamente; revisar si se completo el respaldo."' ERR
 cd "$release"
+# Compilar con la prioridad más baja (SISTEMA-151): el servidor tiene 2
+# procesadores y producción sigue atendiendo mientras tanto.
+compilar() { nice -n 15 ionice -c 2 -n 7 "$@"; }
 echo 'Instalando y compilando backend en una carpeta separada...'
-runuser -u ubuntu -- /usr/local/bin/pnpm install --frozen-lockfile --filter @gestion/api...
-runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/api prisma:generate
-runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/contracts build
-runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/api build
+compilar runuser -u ubuntu -- /usr/local/bin/pnpm install --frozen-lockfile --filter @gestion/api...
+compilar runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/api prisma:generate
+compilar runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/contracts build
+compilar runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/api build
 entry=$(/usr/local/bin/node "$release/deploy/oracle/api-entry.cjs")
 test -s "$entry"
 echo "Entrada compilada verificada: $entry"
@@ -51,6 +54,10 @@ echo 'Pausa breve de API: aplicando migraciones (sin seed ni reset)...'
 systemctl stop gestion-api
 with_environment /usr/local/bin/pnpm --filter @gestion/api exec prisma migrate deploy
 phase=activation
+# Prioridades y topes de cada servicio (SISTEMA-151), antes de arrancar la API
+# nueva para que valgan desde ahora. Si falla, avisa y la publicación sigue.
+sed 's/\r$//' "$release/deploy/oracle/recursos/instalar.sh" | bash -s -- "$release" \
+  || echo 'AVISO: no se pudieron poner las prioridades de recursos.'
 install -d -m 755 /etc/systemd/system/gestion-api.service.d
 dropin=/etc/systemd/system/gestion-api.service.d/50-gestion-release.conf
 if test -f "$dropin"; then cp "$dropin" "$release/previous-service-dropin.conf"; fi

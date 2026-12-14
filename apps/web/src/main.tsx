@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import { App } from "./app";
+import { codigoDeLaDireccion } from "./finanzas/contador-api";
+import { InvitacionContador } from "./finanzas/invitacion-contador";
 import "./index.css";
 import { localAppUrl } from "./lib/local-app-url";
 import { recibirVuelta } from "./lib/mercado-pago";
@@ -32,12 +34,18 @@ const canonicalUrl = localAppUrl(
 if (canonicalUrl) window.location.replace(canonicalUrl);
 else {
   registrarServiceWorker();
+  // Link del contador (SISTEMA-151): página pública, sin la app ni sesión.
+  const codigoContador = codigoDeLaDireccion(window.location.pathname);
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <BrowserRouter>
-        <App />
-        <VersionNuevaAviso />
-      </BrowserRouter>
+      {codigoContador ? (
+        <InvitacionContador codigo={codigoContador} />
+      ) : (
+        <BrowserRouter>
+          <App />
+          <VersionNuevaAviso />
+        </BrowserRouter>
+      )}
     </StrictMode>,
   );
 }

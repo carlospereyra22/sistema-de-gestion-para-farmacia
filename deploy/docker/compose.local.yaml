@@ -41,9 +41,10 @@ x-app: &app
     # vincular, MP_PRUEBA_ACCESS_TOKEN. Ver docs/MERCADO_PAGO.md.
     - path: ../../.cache/docker-local/mercado-pago.env
       required: false
-  # WSL se apaga cuando no queda ninguna terminal de Ubuntu abierta: al volver a
-  # abrirla, los contenedores arrancan solos.
-  restart: unless-stopped
+  # Arrancan sólo con «Iniciar Gestion - Docker» (SISTEMA-151). Con
+  # «unless-stopped» arrancaban solos cada vez que se prendía WSL, también al
+  # abrir el sistema de la droguería: dos sistemas enteros a la vez traban la PC.
+  restart: "no"
   read_only: true
   tmpfs:
     - /tmp

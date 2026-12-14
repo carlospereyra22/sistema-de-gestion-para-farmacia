@@ -52,6 +52,7 @@ import { OffersService } from "../offers/offers.service";
 import { PreventaPedidosService } from "../preventa/preventa-pedidos.service";
 import type { EstadoPreventa } from "../preventa/preventa-reglas";
 import { PreventaService } from "../preventa/preventa.service";
+import { CODIGOS_ROL_CONTADOR } from "../finanzas/contador-reglas";
 import { PrismaService } from "../prisma/prisma.service";
 import { PurchasesService } from "../purchases/purchases.service";
 import { ReportCustomersService } from "../reports/report-customers.service";
@@ -236,9 +237,20 @@ export class AsistenteGestionService {
     actorId: string,
     organizationId: string,
   ): Promise<EstadoAsistenteGestion> {
-    const codigos = await this.codigos(actorId, organizationId);
+    const { codigos, soloContador } = await this.membresia(
+      actorId,
+      organizationId,
+    );
     if (!codigos.size)
       throw new ForbiddenException("No tenés acceso a esta farmacia.");
+    // El contador no usa la IA: para él, el asistente no existe.
+    if (soloContador)
+      return {
+        habilitado: false,
+        activo: false,
+        iaConfigurada: false,
+        puedeCambiar: false,
+      };
     const organizacion = await this.prisma.organization.findUniqueOrThrow({
       where: { id: organizationId },
       select: { iaGestionEnabled: true, asistenteGestionActivo: true },
@@ -3831,7 +3843,20 @@ export class AsistenteGestionService {
     return { id };
   }
 
+  /**
+   * Los permisos del usuario en la farmacia, vacíos si no puede usar el
+   * asistente: sin membresía activa o con sólo el acceso del contador
+   * (SISTEMA-151: el contador ve Finanzas y nada más, tampoco la IA).
+   */
   private async codigos(actorId: string, organizationId: string) {
+    const { codigos, soloContador } = await this.membresia(
+      actorId,
+      organizationId,
+    );
+    return soloContador ? new Set<string>() : codigos;
+  }
+
+  private async membresia(actorId: string, organizationId: string) {
     const membresia = await this.prisma.userOrganization.findUnique({
       where: { userId_organizationId: { userId: actorId, organizationId } },
       select: {
@@ -3840,6 +3865,7 @@ export class AsistenteGestionService {
           select: {
             role: {
               select: {
+                code: true,
                 permissions: {
                   select: { permission: { select: { code: true } } },
                 },
@@ -3849,13 +3875,17 @@ export class AsistenteGestionService {
         },
       },
     });
-    return new Set(
-      membresia?.active
-        ? membresia.roles.flatMap(({ role }) =>
-            role.permissions.map(({ permission }) => permission.code),
-          )
-        : [],
-    );
+    const roles = membresia?.active ? membresia.roles : [];
+    return {
+      codigos: new Set(
+        roles.flatMap(({ role }) =>
+          role.permissions.map(({ permission }) => permission.code),
+        ),
+      ),
+      soloContador:
+        roles.length > 0 &&
+        roles.every(({ role }) => CODIGOS_ROL_CONTADOR.includes(role.code)),
+    };
   }
 
   private async exigirSucursal(

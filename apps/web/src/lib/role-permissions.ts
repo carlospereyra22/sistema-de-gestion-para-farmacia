@@ -1,12 +1,14 @@
 import {
   ArrowLeftRight,
   BadgePercent,
+  BookOpen,
   Boxes,
   Building2,
   ChartNoAxesCombined,
   ClipboardList,
   ContactRound,
   LayoutDashboard,
+  Landmark,
   NotebookTabs,
   Package,
   ReceiptText,
@@ -163,6 +165,31 @@ const permissionModules: readonly PermissionModule[] = [
       { code: "PAYABLE_READ", label: "Ver cuentas por pagar" },
       { code: "PAYABLE_MANAGE", label: "Cargar facturas de proveedores" },
       { code: "PAYABLE_PAY", label: "Registrar pagos a proveedores" },
+    ],
+  },
+  {
+    title: "Tesorería",
+    icon: Landmark,
+    permissions: [
+      { code: "TREASURY_READ", label: "Ver cuentas, movimientos y cierres" },
+      {
+        code: "TREASURY_MANAGE",
+        label: "Registrar movimientos, transferencias y ajustes",
+      },
+    ],
+  },
+  {
+    title: "Contabilidad",
+    icon: BookOpen,
+    permissions: [
+      {
+        code: "ACCOUNTING_READ",
+        label: "Ver libro diario, sumas y saldos y plan",
+      },
+      {
+        code: "ACCOUNTING_MANAGE",
+        label: "Generar y cargar asientos, editar el plan y cerrar períodos",
+      },
     ],
   },
   {
