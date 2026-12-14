@@ -738,3 +738,10 @@ Decisiones técnicas:
 - Saldos: Tesorería no deja cuentas en negativo salvo los bancos (descubierto), porque un saldo negativo en caja, billetera o tarjetas a acreditar es siempre un error de carga.
 - Recursos (pedido del usuario: la PC se trababa con Docker y «eso también se tiene que pensar para el VPS»): en el servidor, prioridades por servicio con drop-ins de systemd que instala cada publicación (producción con peso 1000, test 50 y tope de memoria, respaldo 20) y compilación con `nice`; producción sin tope de memoria, porque cortarla es peor que la lentitud. En la PC, `.wslconfig` con topes creado por el lanzador y contenedores locales que no arrancan solos con WSL. Va en SISTEMA-151 por pedido del usuario.
 - Plan de cuentas: se agregan las cuentas que un contador usa en asientos manuales (amortizaciones con su regularizadora, préstamos, retiros del titular, intereses). Los planes ya creados las reciben solas, porque los códigos no se editan y las cuentas no se borran.
+
+## BigInt en las respuestas de la API (SISTEMA-155, 14/12/2026)
+
+El historial de inventario daba error 500 en preprod («Do not know how to serialize a BigInt»): devolvía el movimiento completo, con el costo `unitCostMinor` en `BigInt`. Pedido del usuario: «preprod no tiene que fallar».
+
+- La API registra un `json replacer` en Express (`common/http/json-bigint.ts`): todo `BigInt` que llegue a una respuesta sale como texto, el mismo formato que ya usan los endpoints con `.toString()`. Un olvido en un endpoint deja de tirar la pantalla.
+- Cada endpoint sigue eligiendo qué devuelve: la red no decide permisos. El historial de inventario ya no trae el costo (`omit`), porque sólo pide `INVENTORY_READ`.
