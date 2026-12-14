@@ -5,6 +5,7 @@ import clientes from "../assets/iconos/menu-lateral/clientes.png";
 import compras from "../assets/iconos/menu-lateral/compras.png";
 import cuentasCorrientes from "../assets/iconos/menu-lateral/cuentas-corrientes.png";
 import cuentasPorPagar from "../assets/iconos/menu-lateral/cuentas-por-pagar.png";
+import finanzas from "../assets/iconos/menu-lateral/finanzas.png";
 import inicio from "../assets/iconos/menu-lateral/inicio.png";
 import inventario from "../assets/iconos/menu-lateral/inventario.png";
 import listasDePrecios from "../assets/iconos/menu-lateral/listas-de-precios.png";
@@ -42,6 +43,10 @@ export const ICONOS_MENU_LATERAL = {
   "Cuentas corrientes": cuentasCorrientes,
   "Cuentas por pagar": cuentasPorPagar,
   Proveedores: proveedores,
+  // Finanzas (SISTEMA-151): el grupo y sus dos secciones usan el mismo ícono.
+  Finanzas: finanzas,
+  Tesorería: finanzas,
+  Contabilidad: finanzas,
   // Administración
   Usuarios: usuarios,
   "Roles y permisos": rolesYPermisos,

@@ -129,7 +129,7 @@ La migración se probó primero en esquema aleatorio y luego se aplicó sólo a 
 
 ### Etapa 2: pagos a proveedores
 
-Desde el listado o el detalle, **Registrar pago** propone el saldo completo y permite modificarlo para registrar un pago parcial. Se indica fecha y medio informativo (transferencia, efectivo, cheque u otro), con referencia opcional. Esto registra un pago ya realizado: no envía dinero ni modifica Caja, stock o precios.
+Desde el listado o el detalle, **Registrar pago** propone el saldo completo y permite modificarlo para registrar un pago parcial. Se indica fecha y medio informativo (transferencia, efectivo, cheque u otro), con referencia opcional. Esto registra un pago ya realizado: no envía dinero ni modifica stock o precios. Desde SISTEMA-151 (14/12/2026) se puede elegir **Sale de**, la cuenta de Tesorería de donde salió: si es una caja abierta de la sucursal (sólo efectivo), el egreso se registra en esa sesión de Caja y anular el pago lo devuelve. Sin elegir, no modifica Caja y Tesorería lo ubica en la cuenta del medio. Ver FINANZAS.md.
 
 El saldo y el estado se calculan descontando solamente pagos vigentes. Los pagos se distribuyen primero entre vencimientos fechados más antiguos, luego los que no tienen fecha; el formulario permite revisar ese reparto. Una deuda saldada deja de figurar vencida. El listado permite filtrar pendientes, parciales y saldadas.
 

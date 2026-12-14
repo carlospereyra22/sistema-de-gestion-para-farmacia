@@ -28,6 +28,12 @@ function movementLabel({ category, reason }: Movement): string {
       return `Anulación de cobro · Venta ${id}`;
     case "CREDIT_NOTE":
       return `Nota de crédito · ${id}`;
+    case "SUPPLIER_PAYMENT":
+      return reason.replace(/ · Pago [0-9a-f-]+$/, "");
+    case "SUPPLIER_PAYMENT_REVERSAL":
+      return `Anulación de pago a proveedor · ${id}`;
+    case "TREASURY":
+      return reason.replace(/ · Operación [0-9a-f-]+$/, "");
     default:
       return reason || "Movimiento sin motivo";
   }
@@ -82,8 +88,16 @@ export function cashSessionTotals(session: CashSession) {
       BigInt(session.saleChangeMinor) +
       total(["ACCOUNT_COLLECTION", "PENDING_ASSIGNMENT"], "IN") -
       total(["PENDING_REVERSAL"], "OUT"),
-    otherInMinor: total(["MANUAL"], "IN"),
-    outflowsMinor: total(["MANUAL", "CREDIT_NOTE"], "OUT"),
+    // Pagos a proveedores y operaciones de Tesorería (SISTEMA-151) cuentan
+    // como ingresos y salidas: sin ellos el detalle no explica el esperado.
+    otherInMinor: total(
+      ["MANUAL", "TREASURY", "SUPPLIER_PAYMENT_REVERSAL"],
+      "IN",
+    ),
+    outflowsMinor: total(
+      ["MANUAL", "CREDIT_NOTE", "SUPPLIER_PAYMENT", "TREASURY"],
+      "OUT",
+    ),
   };
 }
 

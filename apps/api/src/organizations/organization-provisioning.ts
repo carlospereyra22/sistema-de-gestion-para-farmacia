@@ -35,6 +35,20 @@ export const organizationPermissions = [
   ["PREVENTA_SELL", "Tomar pedidos de preventa"],
   ["PREVENTA_DELIVER", "Repartir pedidos de preventa"],
   ["PREVENTA_MANAGE", "Administrar la preventa"],
+  // Finanzas (SISTEMA-151).
+  ["TREASURY_READ", "Ver Tesorería: cuentas, movimientos y cierres"],
+  [
+    "TREASURY_MANAGE",
+    "Operar Tesorería: cuentas, transferencias, ajustes y retiros",
+  ],
+  [
+    "ACCOUNTING_READ",
+    "Ver Contabilidad: libro diario, sumas y saldos y plan de cuentas",
+  ],
+  [
+    "ACCOUNTING_MANAGE",
+    "Operar Contabilidad: asientos, plan de cuentas y cierre de períodos",
+  ],
 ] as const;
 
 const initialRoles = [

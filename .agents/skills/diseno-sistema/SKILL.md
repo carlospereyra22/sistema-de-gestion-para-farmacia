@@ -96,6 +96,9 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
 - `tecla`: sólo si esa tecla funciona de verdad ("Esc" en un diálogo que se
   cierra con Esc, "Enter" si Enter lo dispara).
 - `alto`: `h-10` en formularios y diálogos; `h-12` en una fila de filtros.
+- `ayuda` (opcional): qué hace el botón, en el aviso del sistema al pasar el
+  mouse o con el teclado. Para un dato, una columna o un campo, el «?» visible
+  es `Ayuda` (`src/ayuda.tsx`); las columnas de `DataTable` lo traen con `hint`.
 - Algo menor dentro de un pie o una fila (Descartar borrador): `botonTexto` de
   `lib/botones.ts`.
 - Botones de la barra de arriba: `BotonEncabezado` (abajo).

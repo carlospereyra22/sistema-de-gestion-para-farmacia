@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 
+import { CODIGOS_ROL_CONTADOR } from "../finanzas/contador-reglas";
 import { PrismaService } from "../prisma/prisma.service";
 
 @Injectable()
@@ -43,6 +44,10 @@ export class RolesService {
     description?: string,
   ) {
     await this.assertPermission(actorId, organizationId, "ROLE_MANAGE");
+    if (CODIGOS_ROL_CONTADOR.includes(code.trim().toUpperCase()))
+      throw new ConflictException(
+        "Ese código lo usa el acceso del contador. Elegí otro.",
+      );
     const permissions = await this.findPermissions(permissionCodes);
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -117,6 +122,15 @@ export class RolesService {
       const previousCodes = role.permissions
         .map(({ permission }) => permission.code)
         .sort();
+      // El contador ve sólo Finanzas: sus permisos los fija Finanzas → Contador.
+      if (
+        codes &&
+        CODIGOS_ROL_CONTADOR.includes(role.code) &&
+        [...codes].sort().join() !== previousCodes.join()
+      )
+        throw new ForbiddenException(
+          "Los permisos del contador no se cambian acá: en Tesorería o Contabilidad, botón Contador, elegí si sólo ve o puede modificar.",
+        );
       const name = input.name === undefined ? role.name : roleName(input.name);
       const description =
         input.description === undefined

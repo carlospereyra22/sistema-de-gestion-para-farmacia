@@ -63,7 +63,9 @@ export function ReportHelp({
       <span
         id={id}
         role="tooltip"
-        style={place}
+        // Con `floating`, el globo oculto ya va fijo a la ventana: si no, en la
+        // última columna de una tabla sobresale y agranda el desplazamiento.
+        style={place ?? (floating ? { position: "fixed" } : undefined)}
         className="pointer-events-none invisible absolute left-1/2 top-full z-30 mt-2 w-64 max-w-[70vw] -translate-x-1/2 whitespace-normal break-words rounded-lg border border-marca-907 bg-white px-3 py-2 text-left text-[11px] font-normal leading-4 text-slate-600 opacity-0 shadow-[0_4px_12px_rgb(15_23_42_/_10%)] transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
       >
         <strong className="mb-0.5 block font-semibold text-marca-511">

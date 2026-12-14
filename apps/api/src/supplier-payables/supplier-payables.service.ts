@@ -32,6 +32,12 @@ import {
   type PayableInput,
 } from "./payable-rules";
 import {
+  cuentaParaPagar,
+  egresoDeCajaPorPago,
+  reingresoACajaPorAnulacion,
+  type CuentaDePago,
+} from "../finanzas/pago-desde-cuenta";
+import {
   allocatePayment,
   paymentMethods,
   type PaymentInput,
@@ -136,6 +142,7 @@ export class SupplierPayablesService {
         amountMinor: p.amountMinor.toString(),
         paidOn: p.paidOn.toISOString().slice(0, 10),
         method: p.method,
+        cuentaTesoreriaId: p.cuentaTesoreriaId,
         reference: p.reference,
         createdByName: p.createdByName,
         createdAt: p.createdAt.toISOString(),
@@ -333,6 +340,35 @@ export class SupplierPayablesService {
           "El saldo cambió. Actualizá la deuda antes de confirmar otro pago.",
       });
     const allocations = allocatePayment(dues, registrar);
+    // Cuenta de Tesorería elegida (SISTEMA-151). Sin conexión, si la caja ya
+    // no está abierta, el pago queda sin cuenta (se ubica por el medio) y avisa.
+    let cuenta: CuentaDePago | null = null;
+    if (input.cuentaTesoreriaId)
+      cuenta = await cuentaParaPagar(
+        tx,
+        org,
+        branch,
+        input.cuentaTesoreriaId,
+        input.method,
+      );
+    if (
+      cuenta?.tipo === "CAJA" &&
+      contexto &&
+      !(await tx.cashSession.findFirst({
+        where: { cashRegisterId: cuenta.cashRegisterId!, closedAt: null },
+        select: { id: true },
+      }))
+    ) {
+      contexto.avisos.push({
+        kind: "PAGO_SIN_CAJA",
+        detail: {
+          proveedor: invoice.supplier.name,
+          deudaId: invoice.id,
+          motivo: `${cuenta.nombre} estaba cerrada cuando llegó el pago: no se descontó de la caja. Registrá el egreso a mano si salió de ahí.`,
+        },
+      });
+      cuenta = null;
+    }
     const payment = await tx.supplierPayablePayment.create({
       data: {
         // Sin conexión, el pago se conoce por la clave de la PC (SISTEMA-73).
@@ -347,6 +383,7 @@ export class SupplierPayablesService {
         amountMinor: registrar,
         paidOn,
         method: input.method,
+        cuentaTesoreriaId: cuenta?.id ?? null,
         reference: input.reference?.trim() || null,
         createdById: actor,
         createdByName: alcance.nombre,
@@ -359,6 +396,14 @@ export class SupplierPayablesService {
         paymentId: payment.id,
       })),
     });
+    if (cuenta?.tipo === "CAJA")
+      await egresoDeCajaPorPago(tx, {
+        cuenta,
+        actorId: actor,
+        proveedor: invoice.supplier.name,
+        pagoId: payment.id,
+        importeMinor: registrar,
+      });
     await this.audit.recordInTransaction(tx, {
       organizationId: org,
       branchId: branch,
@@ -483,6 +528,38 @@ export class SupplierPayablesService {
         voidReason: reason.trim(),
       },
     });
+    // Si salió de una caja, vuelve a esa caja (SISTEMA-151). Sin conexión,
+    // si la caja ya se cerró, queda el aviso para registrarlo a mano.
+    if (payment.cuentaTesoreriaId) {
+      const caja = await tx.cuentaTesoreria.findUnique({
+        where: { id: payment.cuentaTesoreriaId },
+        select: { cashRegisterId: true },
+      });
+      const abierta = caja?.cashRegisterId
+        ? await tx.cashSession.findFirst({
+            where: { cashRegisterId: caja.cashRegisterId, closedAt: null },
+            select: { id: true },
+          })
+        : null;
+      if (caja?.cashRegisterId && !abierta && contexto)
+        contexto.avisos.push({
+          kind: "PAGO_SIN_CAJA",
+          detail: {
+            proveedor: invoice!.supplier.name,
+            deudaId: invoice!.id,
+            motivo:
+              "La caja del pago estaba cerrada cuando llegó la anulación: la plata no volvió a la caja. Registrá el ingreso a mano.",
+          },
+        });
+      else
+        await reingresoACajaPorAnulacion(tx, {
+          cuentaId: payment.cuentaTesoreriaId,
+          actorId: actor,
+          pagoId: payment.id,
+          motivo: reason.trim(),
+          importeMinor: payment.amountMinor,
+        });
+    }
     await this.audit.recordInTransaction(tx, {
       organizationId: org,
       branchId: branch,

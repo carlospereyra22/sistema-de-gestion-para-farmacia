@@ -9,6 +9,7 @@ import {
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { CashMovementType, Prisma } from "@prisma/client";
+import { efectivoEsperado } from "./efectivo-esperado";
 import { lockCashSession } from "./lock-cash-session";
 import { findOwnOpenSession } from "./own-open-session";
 import { randomUUID } from "node:crypto";
@@ -2248,29 +2249,7 @@ export class CashService {
     tx: Prisma.TransactionClient,
     session: { id: string; openingAmountMinor: bigint },
   ) {
-    const cash = await tx.salePayment.aggregate({
-      where: {
-        cashSessionId: session.id,
-        method: "CASH",
-        sale: { status: "COMPLETED" },
-      },
-      _sum: { amountMinor: true },
-    });
-    const movements = await tx.cashMovement.groupBy({
-      by: ["type"],
-      where: { cashSessionId: session.id },
-      _sum: { amountMinor: true },
-    });
-    const movementTotal = movements.reduce(
-      (sum, movement) =>
-        sum +
-        (movement.type === CashMovementType.IN ? 1n : -1n) *
-          (movement._sum.amountMinor ?? 0n),
-      0n,
-    );
-    return (
-      session.openingAmountMinor + (cash._sum.amountMinor ?? 0n) + movementTotal
-    );
+    return efectivoEsperado(tx, session);
   }
   private async assert(actorId: string, organizationId: string, code: string) {
     const membership = await this.prisma.userOrganization.findUnique({

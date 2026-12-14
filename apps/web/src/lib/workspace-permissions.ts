@@ -26,6 +26,9 @@ const viewPermissions: Partial<Record<WorkspaceView, readonly string[]>> = {
   Caja: ["CASH_READ"],
   Compras: ["PURCHASE_READ", "PURCHASE_RECEIVE"],
   Transferencias: ["INVENTORY_MANAGE"],
+  // Finanzas (SISTEMA-151): ver alcanza para entrar; operar, para registrar.
+  Tesorería: ["TREASURY_READ", "TREASURY_MANAGE"],
+  Contabilidad: ["ACCOUNTING_READ", "ACCOUNTING_MANAGE"],
   Reportes: ["REPORT_READ"],
   Clientes: ["PARTY_READ"],
   "Cuentas corrientes": ["ACCOUNT_READ"],
@@ -40,10 +43,27 @@ const administrationPermissions: Record<AdministrationTab, string> = {
   roles: "ROLE_READ",
 };
 
+/** Permisos de Finanzas: los únicos que tiene el contador (SISTEMA-151). */
+const PERMISOS_FINANZAS = [
+  "TREASURY_READ",
+  "TREASURY_MANAGE",
+  "ACCOUNTING_READ",
+  "ACCOUNTING_MANAGE",
+];
+
+/**
+ * Quien sólo tiene permisos de Finanzas (el contador) no ve Inicio: entra
+ * directo a Contabilidad o Tesorería y el menú muestra sólo eso.
+ */
+export const soloFinanzas = (permissionCodes: readonly string[]) =>
+  permissionCodes.length > 0 &&
+  permissionCodes.every((code) => PERMISOS_FINANZAS.includes(code));
+
 export function canOpenView(
   view: WorkspaceView,
   permissionCodes: readonly string[],
 ): boolean {
+  if (view === "Inicio") return !soloFinanzas(permissionCodes);
   const required = viewPermissions[view];
   return !required || required.some((code) => permissionCodes.includes(code));
 }

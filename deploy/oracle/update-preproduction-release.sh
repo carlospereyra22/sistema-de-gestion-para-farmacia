@@ -22,10 +22,13 @@ printf '%s\n' "$previous" > "$release/previous-working-directory.txt"
 phase=preparation
 trap 'echo "ERROR en preproduccion, fase: $phase, linea: $LINENO. Se conserva el release anterior; revisar el respaldo antes de decidir una recuperacion."' ERR
 cd "$release"
-runuser -u ubuntu -- /usr/local/bin/pnpm install --frozen-lockfile --filter @gestion/api...
-runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/api prisma:generate
-runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/contracts build
-runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/api build
+# Compilar con la prioridad más baja (SISTEMA-151): el servidor tiene 2
+# procesadores y producción sigue atendiendo mientras tanto.
+compilar() { nice -n 15 ionice -c 2 -n 7 "$@"; }
+compilar runuser -u ubuntu -- /usr/local/bin/pnpm install --frozen-lockfile --filter @gestion/api...
+compilar runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/api prisma:generate
+compilar runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/contracts build
+compilar runuser -u ubuntu -- /usr/local/bin/pnpm --filter @gestion/api build
 entry=$(/usr/local/bin/node "$release/deploy/oracle/api-entry.cjs")
 test -s "$entry"
 
@@ -54,6 +57,10 @@ systemctl stop gestion-preprod-api
 with_environment /usr/local/bin/pnpm --filter @gestion/api exec prisma migrate deploy
 
 phase=activation
+# Prioridades y topes de cada servicio (SISTEMA-151), antes de arrancar la API
+# nueva para que valgan desde ahora. Si falla, avisa y la publicación sigue.
+sed 's/\r$//' "$release/deploy/oracle/recursos/instalar.sh" | bash -s -- "$release" gestion-preprod-api \
+  || echo 'AVISO: no se pudieron poner las prioridades de recursos.'
 install -d -m 755 /etc/systemd/system/gestion-preprod-api.service.d
 dropin=/etc/systemd/system/gestion-preprod-api.service.d/50-gestion-preprod-release.conf
 if test -f "$dropin"; then cp "$dropin" "$release/previous-service-dropin.conf"; fi
