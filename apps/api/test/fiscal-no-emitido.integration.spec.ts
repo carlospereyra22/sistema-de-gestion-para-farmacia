@@ -65,7 +65,22 @@ describe("comprobantes que no llegaron a ARCA (base local con rollback, ARCA sim
     const permissions = await tx.permission.findMany({
       where: {
         code: {
-          in: ["SALE_MANAGE", "SALE_READ", "ORGANIZATION_MANAGE", "CASH_READ"],
+          in: [
+            "SALE_MANAGE",
+            "SALE_DISCOUNT",
+            "SALE_PRICE_OVERRIDE",
+            "SALE_MANUAL_ITEM",
+            "SALE_ACCOUNT",
+            "SALE_CANCEL",
+            "SALE_RETURN",
+            "SALE_READ",
+            "ORGANIZATION_MANAGE",
+            "CATALOGO_ONLINE_MANAGE",
+            "POINTS_MANAGE",
+            "MERCADO_PAGO_MANAGE",
+            "FISCAL_MANAGE",
+            "CASH_READ",
+          ],
         },
       },
     });

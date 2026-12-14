@@ -52,6 +52,7 @@ export async function bootstrapProduction(
           branchName: settings.branchName,
           ownerEmail: settings.email,
           ownerPasswordHash: passwordHash,
+          sinRolesSugeridos: true,
         },
       );
       await tx.auditLog.create({

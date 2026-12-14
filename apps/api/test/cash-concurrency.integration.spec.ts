@@ -60,12 +60,13 @@ describe("cash concurrency on an isolated synthetic schema", () => {
       },
     });
     const permissions = await Promise.all(
-      ["CASH_READ", "CASH_MANAGE"].map((code) =>
-        first.permission.upsert({
-          where: { code },
-          update: {},
-          create: { code, description: code },
-        }),
+      ["CASH_READ", "CASH_MANAGE", "CASH_MOVEMENT", "CASH_CONFIGURE"].map(
+        (code) =>
+          first.permission.upsert({
+            where: { code },
+            update: {},
+            create: { code, description: code },
+          }),
       ),
     );
     const role = await first.role.create({

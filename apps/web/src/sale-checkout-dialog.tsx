@@ -170,6 +170,7 @@ export function SaleCheckoutDialog({
   method,
   accountEnabled,
   mercadoPago,
+  sinCuentaCorriente = false,
   amount,
   receivedMinor,
   documentChoice,
@@ -198,6 +199,8 @@ export function SaleCheckoutDialog({
   payments: { method: SalesPaymentMethod; amountMinor: number }[];
   method: SalesPaymentMethod;
   accountEnabled: boolean;
+  /** Sin permiso de fiado (SISTEMA-152): la cuenta corriente no aparece. */
+  sinCuentaCorriente?: boolean;
   /**
    * Cobro con QR (SISTEMA-136): sin esto la sucursal no lo tiene y no se muestra;
    * con `motivo` se muestra apagado.
@@ -220,7 +223,9 @@ export function SaleCheckoutDialog({
   const amountInput = useRef<HTMLInputElement>(null);
   const amountId = useId();
   const methods = METHODS.filter(
-    ({ value }) => value !== "MERCADO_PAGO" || mercadoPago,
+    ({ value }) =>
+      (value !== "MERCADO_PAGO" || mercadoPago) &&
+      (value !== "ACCOUNT" || !sinCuentaCorriente),
   );
   const lockedReason = (value: SalesPaymentMethod) =>
     value === "ACCOUNT" && !accountEnabled

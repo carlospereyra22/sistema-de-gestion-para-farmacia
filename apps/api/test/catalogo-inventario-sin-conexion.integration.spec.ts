@@ -109,8 +109,10 @@ describe("productos e inventario sin conexión (esquema aislado)", () => {
       [
         "CATALOG_READ",
         "CATALOG_MANAGE",
+        "CATALOG_PRICE",
         "INVENTORY_READ",
         "INVENTORY_MANAGE",
+        "INVENTORY_ADJUST",
       ].map((code) =>
         db.permission.upsert({
           where: { code },

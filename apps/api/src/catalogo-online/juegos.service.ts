@@ -29,9 +29,9 @@ import { CatalogoOnlineService } from "./catalogo-online.service";
 import { CatalogoPublicoService } from "./catalogo-publico.service";
 
 /** Configurar juegos y tickets: quien configura el catálogo. */
-const CONFIGURAR = ["ORGANIZATION_MANAGE"] as const;
+const CONFIGURAR = ["CATALOGO_ONLINE_MANAGE"] as const;
 /** Ver jugadas y canjear premios en el mostrador: también quien vende. */
-const CANJEAR = ["ORGANIZATION_MANAGE", "SALE_MANAGE"] as const;
+const CANJEAR = ["CATALOGO_ONLINE_MANAGE", "SALE_MANAGE"] as const;
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 /** Argentina (UTC-3, sin horario de verano): el límite diario corta a las 00:00. */

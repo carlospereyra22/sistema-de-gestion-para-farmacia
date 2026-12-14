@@ -115,8 +115,18 @@ describe("pedidos del catálogo y de preventa juntos", () => {
       (
         await rol(org.id, [
           "ORGANIZATION_MANAGE",
+          "CATALOGO_ONLINE_MANAGE",
+          "POINTS_MANAGE",
+          "MERCADO_PAGO_MANAGE",
+          "FISCAL_MANAGE",
           "SALE_READ",
           "SALE_MANAGE",
+          "SALE_DISCOUNT",
+          "SALE_PRICE_OVERRIDE",
+          "SALE_MANUAL_ITEM",
+          "SALE_ACCOUNT",
+          "SALE_CANCEL",
+          "SALE_RETURN",
           "PREVENTA_MANAGE",
         ])
       ).id,

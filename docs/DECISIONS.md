@@ -2,6 +2,17 @@
 
 ## DECIDED
 
+- 14/12/2026 (SISTEMA-152): permisos detallados (pedido del usuario, después de un
+  relevamiento de todo lo que cada permiso dejaba hacer). Son códigos nuevos en la
+  tabla `Permission`, no un esquema nuevo: la API pide el detallado en cada acción y
+  la migración se los da a quien tenía el amplio. Una venta sin conexión no se rechaza
+  por ellos. Roles sugeridos Cajero y Encargado. Ver `BUSINESS_RULES.md`.
+- 14/12/2026 (SISTEMA-152): planes Farmatec Gestión, E-commerce e Intelligence
+  (pedido del usuario, con el folleto comercial). El plan define precio, cupos y qué
+  módulos tiene: el catálogo online y la IA se prenden y apagan con el plan, en vez de
+  una tabla de módulos aparte. La 2ª sucursal cuesta distinto que las siguientes y cada
+  sucursal trae 3 usuarios. La promoción de alta es editable y cada farmacia copia la
+  vigente al darse de alta. Estándar queda para lo existente. Ver `PLATFORM.md`.
 - 11/12/2026 (SISTEMA-138): el PVP vive en una sola base y la corrida de las 09:00 y 17:00
   lo aplica a todas las farmacias desde PostgreSQL, una vez por remedio y sólo a lo que
   cambió. Cada farmacia sigue guardando su precio de venta (caja, fraccionado, recargo o

@@ -17,8 +17,8 @@ describe("login screen", () => {
     />,
   );
 
-  it("pide correo y contraseña, sin sucursal", () => {
-    expect(html).toContain("Correo electrónico");
+  it("pide correo o usuario y contraseña, sin sucursal", () => {
+    expect(html).toContain("Correo o usuario");
     expect(html).toContain('autoComplete="username"');
     expect(html).toContain('id="login-password"');
     expect(html).toContain('minLength="12"');

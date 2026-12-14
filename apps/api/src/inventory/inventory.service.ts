@@ -87,7 +87,7 @@ export class InventoryService {
       unitCostMinor?: string;
     },
   ) {
-    await this.assert(actorId, organizationId, "INVENTORY_MANAGE");
+    await this.assert(actorId, organizationId, "INVENTORY_ADJUST");
     await this.branch(organizationId, branchId);
     if (
       input.unitCostMinor !== undefined &&
@@ -866,7 +866,7 @@ export class InventoryService {
       unitCostMinor?: number;
     },
   ) {
-    await this.assert(actorId, input.organizationId, "INVENTORY_MANAGE");
+    await this.assert(actorId, input.organizationId, "INVENTORY_ADJUST");
     if (input.unitCostMinor !== undefined && input.quantity < 0)
       throw new BadRequestException(
         "El costo solo se indica al sumar unidades.",

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useState, type FormEvent, type ReactElement } from "react";
 import {
   Check,
   Crown,
@@ -9,13 +9,26 @@ import {
   ShieldCheck,
   UserRound,
   UsersRound,
+  Sparkles,
+  Store,
+  Layers,
 } from "lucide-react";
-import { createRole, updateRole, type RoleListItem } from "./lib/api";
 import {
+  createRole,
+  crearRolesSugeridos,
+  updateRole,
+  type RoleListItem,
+} from "./lib/api";
+import {
+  getSubscriptionStatus,
+  type SubscriptionStatus,
+} from "./lib/subscription-status";
+import {
+  codigosDisponibles,
   countRolePermissions,
+  type ModulosDeLaFarmacia,
   suggestedRoleCode,
   roleModuleTitles,
-  rolePermissionCodes,
   toggleRolePermission,
 } from "./lib/role-permissions";
 import { RolePermissionPicker } from "./role-permission-picker";
@@ -47,16 +60,170 @@ function usersLabel(count: number): string {
   return count === 1 ? "1 usuario" : `${count} usuarios`;
 }
 
+/** Nombres de los módulos para la tarjeta de la farmacia. */
+const NOMBRES_DE_MODULOS: [
+  keyof NonNullable<SubscriptionStatus["modulos"]>,
+  string,
+][] = [
+  ["catalog", "Catálogo online"],
+  ["preventa", "Preventa"],
+  ["points", "Puntos de clientes"],
+  ["juegos", "Juegos"],
+  ["mercadoPago", "Mercado Pago"],
+  ["iaGestion", "Asistente con IA"],
+];
+
+const CODIGOS_SUGERIDOS = ["CAJERO", "ENCARGADO"];
+
+/**
+ * Lo que tiene la farmacia (SISTEMA-152): plan, módulos, cupo y cuántos
+ * permisos se pueden asignar. Arriba de los roles, para armarlos sabiendo eso.
+ */
+export function TarjetaDeLaFarmacia({
+  estado,
+  permisosDisponibles,
+  faltanSugeridos,
+  agregando,
+  onAgregarSugeridos,
+}: {
+  estado: SubscriptionStatus | undefined;
+  permisosDisponibles: number;
+  faltanSugeridos: boolean;
+  agregando: boolean;
+  onAgregarSugeridos: () => void;
+}): ReactElement {
+  const cupo = (
+    usado: number,
+    total: number | undefined,
+    uno: string,
+    varios: string,
+  ) =>
+    total === undefined
+      ? `${usado} ${usado === 1 ? uno : varios}`
+      : `${usado} de ${total} ${total === 1 ? uno : varios}`;
+  return (
+    <section
+      aria-label="Lo que tiene tu farmacia"
+      className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Lo que tiene tu farmacia
+          </h2>
+          <p className="mt-0.5 text-sm text-slate-500">
+            Los roles sólo pueden usar lo que la farmacia tiene. Hay{" "}
+            {permisosDisponibles} permisos para repartir entre los roles.
+          </p>
+        </div>
+        {faltanSugeridos && (
+          <button
+            type="button"
+            disabled={agregando}
+            onClick={onAgregarSugeridos}
+            className={primary}
+          >
+            <Sparkles size={16} aria-hidden="true" />
+            {agregando ? "Agregando…" : "Agregar roles Cajero y Encargado"}
+          </button>
+        )}
+      </div>
+      <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-marca-535">
+            <Layers size={16} aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <dt className="text-[11px] text-slate-500">Plan</dt>
+            <dd className="truncate text-sm font-semibold text-slate-800">
+              {estado?.plan?.name ?? "—"}
+            </dd>
+          </span>
+        </div>
+        <div className="flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-marca-535">
+            <UsersRound size={16} aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <dt className="text-[11px] text-slate-500">Usuarios</dt>
+            <dd className="truncate text-sm font-semibold text-slate-800">
+              {estado?.used
+                ? cupo(
+                    estado.used.users,
+                    estado.quota?.users,
+                    "usuario",
+                    "usuarios",
+                  )
+                : "—"}
+            </dd>
+          </span>
+        </div>
+        <div className="flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-marca-535">
+            <Store size={16} aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <dt className="text-[11px] text-slate-500">Sucursales</dt>
+            <dd className="truncate text-sm font-semibold text-slate-800">
+              {estado?.used
+                ? cupo(
+                    estado.used.branches,
+                    estado.quota?.branches,
+                    "sucursal",
+                    "sucursales",
+                  )
+                : "—"}
+            </dd>
+          </span>
+        </div>
+        <div className="flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-marca-535">
+            <ShieldCheck size={16} aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <dt className="text-[11px] text-slate-500">Permisos</dt>
+            <dd className="truncate text-sm font-semibold text-slate-800">
+              {permisosDisponibles} para asignar
+            </dd>
+          </span>
+        </div>
+      </dl>
+      {estado?.modulos && (
+        <ul className="mt-4 flex flex-wrap gap-2" aria-label="Módulos">
+          {NOMBRES_DE_MODULOS.map(([clave, nombre]) => {
+            const activo = estado.modulos?.[clave] === true;
+            return (
+              <li
+                key={clave}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                  activo
+                    ? "border-marca-908 bg-marca-970 text-marca-535"
+                    : "border-slate-200 bg-slate-50 text-slate-400 line-through"
+                }`}
+              >
+                {activo && <Check size={13} aria-hidden="true" />}
+                {nombre}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function RoleCard({
   role,
   selected,
   onSelect,
+  modulos,
 }: {
   role: RoleListItem;
   selected: boolean;
   onSelect: () => void;
+  modulos?: ModulosDeLaFarmacia;
 }): ReactElement {
-  const modules = roleModuleTitles(roleCodes(role));
+  const modules = roleModuleTitles(roleCodes(role), modulos);
   const hidden = modules.length - visibleModules;
   return (
     <button
@@ -153,6 +320,44 @@ export function RolesPanel({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const editing = roles.find(({ id }) => id === editingId);
+  const [estado, setEstado] = useState<SubscriptionStatus>();
+  const [agregando, setAgregando] = useState(false);
+  useEffect(() => {
+    let vigente = true;
+    void getSubscriptionStatus(token, organizationId)
+      .then((resultado) => {
+        if (vigente) setEstado(resultado);
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [token, organizationId]);
+  const modulos = estado?.modulos;
+  const disponibles = codigosDisponibles(modulos);
+  const faltanSugeridos = CODIGOS_SUGERIDOS.some(
+    (codigo) => !roles.some((role) => role.code === codigo),
+  );
+  const agregarSugeridos = async () => {
+    setAgregando(true);
+    try {
+      const { creados } = await crearRolesSugeridos(token, organizationId);
+      setNotice(
+        creados.length
+          ? "Agregaste los roles Cajero y Encargado. Revisalos y ajustalos si hace falta."
+          : "La farmacia ya tenía esos roles.",
+      );
+      onDone();
+    } catch (cause) {
+      onError(
+        cause instanceof Error
+          ? cause.message
+          : "No se pudieron agregar los roles.",
+      );
+    } finally {
+      setAgregando(false);
+    }
+  };
   const { panelRef, panelHeight } = useFitToViewport<HTMLFormElement>();
   const locked = editing?.code === "OWNER";
   const startNew = () => {
@@ -210,185 +415,202 @@ export function RolesPanel({
       setBusy(false);
     }
   };
-  const selected = countRolePermissions(permissionCodes);
+  const selected = countRolePermissions(
+    permissionCodes.filter((codigo) => disponibles.includes(codigo)),
+  );
   const pagina = usePage(roles, ROLES_POR_PAGINA);
   return (
-    <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.85fr)]">
-      {notice ? (
-        <StatusToast
-          key={notice}
-          message={notice}
-          onClose={() => setNotice("")}
-        />
-      ) : null}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Roles del sistema
-            </h2>
-            <p className="mt-0.5 text-sm text-slate-500">
-              Gestioná los roles, sus permisos y usuarios asignados.
-            </p>
-          </div>
-          {editing && (
-            <button type="button" onClick={startNew} className={primary}>
-              <Plus size={16} aria-hidden="true" />
-              Nuevo rol
-            </button>
-          )}
-        </div>
-        <div className="mt-5 space-y-3">
-          {pagina.visible.map((role) => (
-            <RoleCard
-              key={role.id}
-              role={role}
-              selected={role.id === editingId}
-              onSelect={() => select(role)}
-            />
-          ))}
-          {roles.length === 0 && (
-            <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
-              Todavía no hay roles cargados.
-            </p>
-          )}
-        </div>
-        {roles.length > ROLES_POR_PAGINA && (
-          <div className="mt-4">
-            <Pagination
-              compact
-              total={roles.length}
-              currentPage={pagina.current}
-              totalPages={pagina.totalPages}
-              noun="roles"
-              label="Páginas de roles"
-              pageSize={ROLES_POR_PAGINA}
-              onChange={pagina.setPage}
-            />
-          </div>
-        )}
-      </section>
-      <form
-        ref={panelRef}
-        style={panelHeight ? { height: panelHeight } : undefined}
-        onSubmit={(event) => void save(event)}
-        aria-label="Configuración del rol"
-        className="side-config-panel rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-slate-900">
-              {editing ? "Configuración del rol" : "Nuevo rol"}
-            </h2>
+    <>
+      <TarjetaDeLaFarmacia
+        estado={estado}
+        permisosDisponibles={disponibles.length}
+        faltanSugeridos={faltanSugeridos}
+        agregando={agregando}
+        onAgregarSugeridos={() => void agregarSugeridos()}
+      />
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.85fr)]">
+        {notice ? (
+          <StatusToast
+            key={notice}
+            message={notice}
+            onClose={() => setNotice("")}
+          />
+        ) : null}
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                Roles del sistema
+              </h2>
+              <p className="mt-0.5 text-sm text-slate-500">
+                Gestioná los roles, sus permisos y usuarios asignados.
+              </p>
+            </div>
             {editing && (
-              <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
-                {locked ? (
-                  <Lock size={13} aria-hidden="true" />
-                ) : (
-                  <Pencil size={13} aria-hidden="true" />
-                )}
-                {locked ? "Solo lectura" : "Editando"}: {editing.name}
-              </span>
+              <button type="button" onClick={startNew} className={primary}>
+                <Plus size={16} aria-hidden="true" />
+                Nuevo rol
+              </button>
             )}
           </div>
-        </div>
-        {locked && (
-          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            El rol de dueño siempre conserva todos los permisos: se puede ver,
-            pero no editar.
-          </p>
-        )}
-        <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-          <div>
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Nombre <span className="text-red-600">*</span>
-            </p>
-            <input
-              aria-label="Nombre del rol"
-              className={field}
-              value={name}
-              disabled={locked}
-              maxLength={60}
-              onChange={(event) => {
-                setName(event.target.value);
-                if (!editing && !codeTouched)
-                  setCode(suggestedRoleCode(event.target.value));
-              }}
-            />
+          <div className="mt-5 space-y-3">
+            {pagina.visible.map((role) => (
+              <RoleCard
+                key={role.id}
+                role={role}
+                selected={role.id === editingId}
+                onSelect={() => select(role)}
+                modulos={modulos}
+              />
+            ))}
+            {roles.length === 0 && (
+              <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+                Todavía no hay roles cargados.
+              </p>
+            )}
           </div>
-          <div>
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Código <span className="text-red-600">*</span>
-            </p>
-            <input
-              aria-label="Código del rol"
-              className={`${field} uppercase`}
-              value={code}
-              disabled={Boolean(editing)}
-              title={
-                editing
-                  ? "El código no cambia una vez creado el rol."
-                  : undefined
-              }
-              maxLength={32}
-              onChange={(event) => {
-                setCodeTouched(true);
-                setCode(
-                  event.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_"),
-                );
-              }}
-            />
-          </div>
-        </div>
-        <div className="mt-3">
-          <p className="mb-1 text-sm font-medium text-slate-700">Descripción</p>
-          <input
-            aria-label="Descripción del rol"
-            maxLength={300}
-            disabled={locked}
-            value={description}
-            placeholder="Para quién es este rol y qué hace."
-            onChange={(event) => setDescription(event.target.value)}
-            className={field}
-          />
-        </div>
-        <div className="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-slate-900">
-            Permisos del rol
-          </h3>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
-            <Check size={13} aria-hidden="true" />
-            {selected} de {rolePermissionCodes.length} permisos
-          </span>
-        </div>
-        {/* En escritorio la lista de módulos tiene scroll propio dentro del panel fijo. */}
-        <div
-          role="group"
-          aria-label="Permisos del rol"
-          className="side-config-scroll"
+          {roles.length > ROLES_POR_PAGINA && (
+            <div className="mt-4">
+              <Pagination
+                compact
+                total={roles.length}
+                currentPage={pagina.current}
+                totalPages={pagina.totalPages}
+                noun="roles"
+                label="Páginas de roles"
+                pageSize={ROLES_POR_PAGINA}
+                onChange={pagina.setPage}
+              />
+            </div>
+          )}
+        </section>
+        <form
+          ref={panelRef}
+          style={panelHeight ? { height: panelHeight } : undefined}
+          onSubmit={(event) => void save(event)}
+          aria-label="Configuración del rol"
+          className="side-config-panel rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
         >
-          <RolePermissionPicker
-            value={permissionCodes}
-            disabled={locked}
-            onChange={(permission, enabled) =>
-              setPermissionCodes((current) =>
-                toggleRolePermission(current, permission, enabled),
-              )
-            }
-          />
-        </div>
-        {!locked && (
-          <div className="mt-3 flex shrink-0 justify-end gap-3 border-t border-slate-100 pt-3">
-            <button type="button" onClick={startNew} className={secondary}>
-              Cancelar
-            </button>
-            <button type="submit" disabled={busy} className={primary}>
-              <Save size={16} aria-hidden="true" />
-              {busy ? "Guardando…" : editing ? "Guardar rol" : "Crear rol"}
-            </button>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold text-slate-900">
+                {editing ? "Configuración del rol" : "Nuevo rol"}
+              </h2>
+              {editing && (
+                <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
+                  {locked ? (
+                    <Lock size={13} aria-hidden="true" />
+                  ) : (
+                    <Pencil size={13} aria-hidden="true" />
+                  )}
+                  {locked ? "Solo lectura" : "Editando"}: {editing.name}
+                </span>
+              )}
+            </div>
           </div>
-        )}
-      </form>
-    </div>
+          {locked && (
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              El rol de dueño siempre conserva todos los permisos: se puede ver,
+              pero no editar.
+            </p>
+          )}
+          <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <div>
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Nombre <span className="text-red-600">*</span>
+              </p>
+              <input
+                aria-label="Nombre del rol"
+                className={field}
+                value={name}
+                disabled={locked}
+                maxLength={60}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  if (!editing && !codeTouched)
+                    setCode(suggestedRoleCode(event.target.value));
+                }}
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Código <span className="text-red-600">*</span>
+              </p>
+              <input
+                aria-label="Código del rol"
+                className={`${field} uppercase`}
+                value={code}
+                disabled={Boolean(editing)}
+                title={
+                  editing
+                    ? "El código no cambia una vez creado el rol."
+                    : undefined
+                }
+                maxLength={32}
+                onChange={(event) => {
+                  setCodeTouched(true);
+                  setCode(
+                    event.target.value
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9_]/g, "_"),
+                  );
+                }}
+              />
+            </div>
+          </div>
+          <div className="mt-3">
+            <p className="mb-1 text-sm font-medium text-slate-700">
+              Descripción
+            </p>
+            <input
+              aria-label="Descripción del rol"
+              maxLength={300}
+              disabled={locked}
+              value={description}
+              placeholder="Para quién es este rol y qué hace."
+              onChange={(event) => setDescription(event.target.value)}
+              className={field}
+            />
+          </div>
+          <div className="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-slate-900">
+              Permisos del rol
+            </h3>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
+              <Check size={13} aria-hidden="true" />
+              {selected} de {disponibles.length} permisos
+            </span>
+          </div>
+          {/* En escritorio la lista de módulos tiene scroll propio dentro del panel fijo. */}
+          <div
+            role="group"
+            aria-label="Permisos del rol"
+            className="side-config-scroll"
+          >
+            <RolePermissionPicker
+              value={permissionCodes}
+              disabled={locked}
+              modulos={modulos}
+              onChange={(permission, enabled) =>
+                setPermissionCodes((current) =>
+                  toggleRolePermission(current, permission, enabled),
+                )
+              }
+            />
+          </div>
+          {!locked && (
+            <div className="mt-3 flex shrink-0 justify-end gap-3 border-t border-slate-100 pt-3">
+              <button type="button" onClick={startNew} className={secondary}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={busy} className={primary}>
+                <Save size={16} aria-hidden="true" />
+                {busy ? "Guardando…" : editing ? "Guardar rol" : "Crear rol"}
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
+    </>
   );
 }

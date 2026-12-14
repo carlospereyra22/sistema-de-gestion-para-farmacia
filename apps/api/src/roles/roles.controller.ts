@@ -64,6 +64,15 @@ export class RolesController {
     return this.roles.list(request.auth!.sub, organizationId);
   }
 
+  /** Cajero y Encargado, si la farmacia no los tiene (SISTEMA-152). */
+  @Post("sugeridos")
+  crearSugeridos(
+    @Param("organizationId") organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.roles.crearSugeridos(request.auth!.sub, organizationId);
+  }
+
   @Post()
   create(
     @Param("organizationId") organizationId: string,

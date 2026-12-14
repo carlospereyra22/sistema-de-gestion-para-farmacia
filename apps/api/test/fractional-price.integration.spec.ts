@@ -39,9 +39,11 @@ describe("Fractional prices, rollback-only local fixtures", () => {
             },
           });
           const permissions = await tx.permission.findMany({
-            where: { code: { in: ["CATALOG_MANAGE", "CATALOG_READ"] } },
+            where: {
+              code: { in: ["CATALOG_MANAGE", "CATALOG_PRICE", "CATALOG_READ"] },
+            },
           });
-          expect(permissions).toHaveLength(2);
+          expect(permissions).toHaveLength(3);
           const role = await tx.role.create({
             data: {
               organizationId: org.id,

@@ -1,9 +1,11 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   rolePermissionLabel,
   rolePermissionModules,
   toggleRolePermission,
 } from "./lib/role-permissions";
+import { RolePermissionPicker } from "./role-permission-picker";
 
 describe("permisos por módulo", () => {
   it("conserva todas las capacidades que ya ofrecía el editor", () => {
@@ -47,8 +49,39 @@ describe("permisos por módulo", () => {
         "PREVENTA_SELL",
         "PREVENTA_DELIVER",
         "PREVENTA_MANAGE",
+        // Permisos detallados (SISTEMA-152).
+        "SALE_DISCOUNT",
+        "SALE_PRICE_OVERRIDE",
+        "SALE_MANUAL_ITEM",
+        "SALE_ACCOUNT",
+        "SALE_CANCEL",
+        "SALE_RETURN",
+        "CASH_MOVEMENT",
+        "CASH_CONFIGURE",
+        "ACCOUNT_COLLECT",
+        "INVENTORY_ADJUST",
+        "CATALOG_PRICE",
+        "SUPPLIER_MANAGE",
+        "CATALOGO_ONLINE_MANAGE",
+        "POINTS_MANAGE",
+        "MERCADO_PAGO_MANAGE",
+        "FISCAL_MANAGE",
       ]),
     );
+  });
+
+  it("muestra sólo los módulos que tiene la farmacia (SISTEMA-152)", () => {
+    const html = renderToStaticMarkup(
+      <RolePermissionPicker
+        value={[]}
+        onChange={() => undefined}
+        modulos={{ catalog: true }}
+      />,
+    );
+    expect(html).toContain("Catálogo online");
+    expect(html).not.toContain("Preventa");
+    expect(html).not.toContain("Mercado Pago");
+    expect(html).toContain("Hacer descuentos");
   });
 
   it("sincroniza los controles que representan un mismo permiso", () => {

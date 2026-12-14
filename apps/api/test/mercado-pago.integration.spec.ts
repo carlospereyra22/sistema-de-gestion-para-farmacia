@@ -83,10 +83,22 @@ describe("Mercado Pago en Ventas (esquema aislado)", () => {
     const permisos = await Promise.all(
       [
         "SALE_MANAGE",
+        "SALE_DISCOUNT",
+        "SALE_PRICE_OVERRIDE",
+        "SALE_MANUAL_ITEM",
+        "SALE_ACCOUNT",
+        "SALE_CANCEL",
+        "SALE_RETURN",
         "SALE_READ",
         "ORGANIZATION_MANAGE",
+        "CATALOGO_ONLINE_MANAGE",
+        "POINTS_MANAGE",
+        "MERCADO_PAGO_MANAGE",
+        "FISCAL_MANAGE",
         "CASH_READ",
         "CASH_MANAGE",
+        "CASH_MOVEMENT",
+        "CASH_CONFIGURE",
       ].map((code) =>
         db.permission.upsert({
           where: { code },

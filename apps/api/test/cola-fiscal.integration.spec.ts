@@ -73,7 +73,19 @@ describe("cola fiscal (base local con rollback, ARCA simulada)", () => {
             });
             const permissions = await tx.permission.findMany({
               where: {
-                code: { in: ["SALE_MANAGE", "SALE_READ", "CASH_READ"] },
+                code: {
+                  in: [
+                    "SALE_MANAGE",
+                    "SALE_DISCOUNT",
+                    "SALE_PRICE_OVERRIDE",
+                    "SALE_MANUAL_ITEM",
+                    "SALE_ACCOUNT",
+                    "SALE_CANCEL",
+                    "SALE_RETURN",
+                    "SALE_READ",
+                    "CASH_READ",
+                  ],
+                },
               },
             });
             const role = await tx.role.create({

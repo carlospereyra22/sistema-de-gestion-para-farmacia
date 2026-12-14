@@ -74,11 +74,29 @@ export async function guardarAcceso(
     ultimaSincronizacion: ahora,
   };
   await almacenLocal().guardar(`${PREFIJO_ACCESO}${alcanceDe(perfil)}`, acceso);
+  // Con usuario (SISTEMA-152): sin conexión se puede entrar con él también.
+  if (perfil.username)
+    await almacenLocal().guardar(
+      `${PREFIJO_USUARIO}${perfil.username.toLowerCase()}`,
+      perfil.email,
+    );
+}
+
+const PREFIJO_USUARIO = "acceso-usuario:";
+
+/** Correo de quien escribió su usuario, si entró antes en esta PC. */
+async function correoDe(identificador: string): Promise<string> {
+  const valor = identificador.trim().toLowerCase();
+  if (valor.includes("@")) return identificador;
+  return (
+    (await almacenLocal().leer<string>(`${PREFIJO_USUARIO}${valor}`)) ??
+    identificador
+  );
 }
 
 export const SIN_ACCESO_GUARDADO =
   "Sin conexión sólo pueden entrar quienes usaron esta PC con internet en las últimas 24 horas. Esperá a que vuelva internet.";
-export const CLAVE_INCORRECTA = "Email o contraseña incorrectos.";
+export const CLAVE_INCORRECTA = "Usuario o contraseña incorrectos.";
 
 let fallidos = 0;
 let esperarHasta = 0;
@@ -86,9 +104,9 @@ let esperarHasta = 0;
 export type ResultadoAcceso =
   { ok: true; sesion: SesionGuardada } | { ok: false; motivo: string };
 
-/** Verifica email y contraseña contra lo guardado en la PC. */
+/** Verifica correo (o usuario) y contraseña contra lo guardado en la PC. */
 export async function entrarSinConexion(
-  email: string,
+  identificador: string,
   password: string,
   ahora = Date.now(),
 ): Promise<ResultadoAcceso> {
@@ -97,6 +115,7 @@ export async function entrarSinConexion(
       ok: false,
       motivo: "Demasiados intentos. Esperá unos segundos y volvé a probar.",
     };
+  const email = await correoDe(identificador);
   const alcance = alcanceDe({ email });
   const acceso = await almacenLocal().leer<AccesoGuardado>(
     `${PREFIJO_ACCESO}${alcance}`,

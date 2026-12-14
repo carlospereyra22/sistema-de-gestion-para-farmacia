@@ -18,7 +18,10 @@ function setup(active = true, found = true, allowed = true) {
           {
             role: {
               permissions: allowed
-                ? [{ permission: { code: "PARTY_MANAGE" } }]
+                ? [
+                    { permission: { code: "PARTY_MANAGE" } },
+                    { permission: { code: "SUPPLIER_MANAGE" } },
+                  ]
                 : [],
             },
           },

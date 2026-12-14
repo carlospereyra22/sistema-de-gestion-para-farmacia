@@ -186,6 +186,53 @@ antes del cambio queda sin CAE y frena el punto de venta), cerrar caja e imputar
 pendientes, recibir transferencias en camino, dar de baja empleados, cambiar claves, vistas
 previas y carga inicial del catálogo.
 
+## Planes Farmatec (SISTEMA-152)
+
+Desde el 14/12/2026 se venden tres planes acumulativos. Los importes se cargan en **Planes**
+(la migración los deja en cero); los de abajo son los del folleto de diciembre 2026.
+
+| Plan         | Qué trae                                     | Precio del folleto |
+| ------------ | -------------------------------------------- | ------------------ |
+| Gestión      | Ventas, caja, stock, compras, reportes       | $100.000           |
+| E-commerce   | Gestión + catálogo online y pedidos          | $200.000           |
+| Intelligence | E-commerce + IA del catálogo y de la gestión | $230.000           |
+
+- Cada plan incluye 1 sucursal y 3 usuarios (el dueño y 2 más).
+- 2ª sucursal $80.000; de la 3ª en adelante $60.000 cada una (`secondBranchMinor` y
+  `extraBranchMinor`). Cada sucursal contratada trae 3 usuarios más (`usersPerExtraBranch`).
+- Cada usuario por encima de los incluidos suma $10.000 (`extraUserMinor`).
+- Fórmula: `subscription-fee.ts` (`feeLines`, `contractedQuota`, `extrasFor`). La web la
+  repite sólo para la vista previa (`lib/platform-cotizacion.ts`).
+- **El plan corta funciones:** el catálogo online viene con E-commerce e Intelligence y la IA
+  (catálogo y gestión) sólo con Intelligence (`plan-modules.ts`). Al cambiar de plan se
+  prenden o apagan esos módulos, y `PATCH modules` rechaza con 409 prender uno que el plan
+  no incluye. Apagar siempre se puede. Las exentas no tienen restricción. Preventa, puntos,
+  juegos y Mercado Pago siguen siendo interruptores aparte.
+- El plan **Estándar** queda como estaba para las farmacias que ya lo tenían (Juncos y
+  producción) y no se ofrece en las altas nuevas (`offered = false`). Sin `planId`, el alta
+  por API sigue usando Estándar.
+- **Promoción de alta:** días de prueba, % de descuento y en cuántos cobros se aplica (30 días
+  gratis y 50% en el 2º mes). Vive en `PlatformSetting` (`promocionAlta`) y se edita en
+  Planes. Cada alta copia la vigente a su suscripción (`discountPercent`,
+  `discountedCharges`), así un cambio vale para las altas que vengan. El descuento se aplica
+  al generar los primeros cargos y queda en su desglose.
+- **Ampliar desde el panel:** si el cupo está lleno, el panel deja sumar el usuario o la
+  sucursal igual y contrata uno más (`expandQuota`): el abono nuevo rige desde el próximo
+  cargo. Desde la farmacia el cupo sigue frenando.
+
+### Pantallas
+
+- **Farmacias:** pestañas Deben, Por vencer (7 días, en gracia o con prórroga), Nuevas (30
+  días), Al día, No pagan y Todas, con la situación en palabras ("Bloqueada · Vencida hace 36
+  días"), el plan, los usuarios nuevos y lo que debe. Primero lo que hay que atender.
+- **Nueva farmacia:** paso a paso (farmacia, plan, sucursales, dueño y cupo de usuarios, y
+  resumen con el total por mes y la promoción). Se crea sólo el dueño (pedido del usuario): él
+  da de alta a sus usuarios desde Administración, hasta el cupo contratado. Los usuarios de más
+  se contratan en el alta (`extraUsers`) sin crearlos. La API crea todo en una transacción; también
+  acepta `users` para crear usuarios en el alta, aunque el panel no lo usa.
+- **Ficha:** cambio de plan con su desglose, módulos atados al plan y marca "Nuevo" en
+  usuarios y sucursales de los últimos 30 días.
+
 ## Módulos
 
 Hoy no corta nada. Se prepara así:

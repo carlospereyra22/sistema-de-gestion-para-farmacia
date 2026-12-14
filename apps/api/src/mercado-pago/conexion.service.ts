@@ -107,7 +107,7 @@ export class MercadoPagoConexionService {
 
   /** Lo que muestra la pantalla de configuración. */
   async detalle(actor: string, org: string) {
-    await this.autorizar(actor, org, "ORGANIZATION_MANAGE");
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
     const [organizacion, conexion, sucursales, cobro] = await Promise.all([
       this.prisma.organization.findUniqueOrThrow({
         where: { id: org },
@@ -164,13 +164,13 @@ export class MercadoPagoConexionService {
   }
 
   async ciudades(actor: string, org: string, provincia: string) {
-    await this.autorizar(actor, org, "ORGANIZATION_MANAGE");
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
     return { ciudades: await ciudadesDe(provincia) };
   }
 
   /** Primer paso: la dirección de Mercado Pago donde el dueño da el permiso. */
   async conectar(actor: string, org: string) {
-    await this.autorizar(actor, org, "ORGANIZATION_MANAGE");
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
     await this.exigirModulo(org);
     const app = this.app();
     if (!app)
@@ -214,7 +214,7 @@ export class MercadoPagoConexionService {
     org: string,
     input: { code: string; state: string },
   ) {
-    await this.autorizar(actor, org, "ORGANIZATION_MANAGE");
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
     await this.exigirModulo(org);
     const app = this.app();
     if (!app)
@@ -339,7 +339,7 @@ export class MercadoPagoConexionService {
   }
 
   async desconectar(actor: string, org: string) {
-    await this.autorizar(actor, org, "ORGANIZATION_MANAGE");
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${org}::uuid FOR UPDATE`;
       const antes = await tx.mercadoPagoConexion.findUnique({
@@ -375,7 +375,7 @@ export class MercadoPagoConexionService {
     branchId: string,
     ubicacion: UbicacionMp,
   ) {
-    await this.autorizar(actor, org, "ORGANIZATION_MANAGE");
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
     await this.exigirModulo(org);
     const sucursal = await this.prisma.branch.findFirst({
       where: { id: branchId, organizationId: org, active: true },
@@ -432,7 +432,7 @@ export class MercadoPagoConexionService {
     branchId: string,
     activa: boolean,
   ) {
-    await this.autorizar(actor, org, "ORGANIZATION_MANAGE");
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
     const { count } = await this.prisma.mercadoPagoCaja.updateMany({
       where: { branchId, organizationId: org },
       data: { activa },

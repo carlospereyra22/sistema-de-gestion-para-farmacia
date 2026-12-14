@@ -162,7 +162,7 @@ export class CatalogoOnlineService {
    * farmacia, que es el que se usa si no hay propio.
    */
   async logo(actorId: string, organizationId: string) {
-    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     return this.leerLogos(organizationId);
   }
 
@@ -172,7 +172,7 @@ export class CatalogoOnlineService {
     organizationId: string,
     dataUrl: string | null,
   ) {
-    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     const contenido =
       dataUrl === null ? null : new Uint8Array(decodeProductImage(dataUrl));
     await this.prisma.$transaction(async (tx) => {
@@ -219,7 +219,7 @@ export class CatalogoOnlineService {
   }
 
   async configuracion(actorId: string, organizationId: string) {
-    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     const actual = await this.prisma.catalogSettings.findUnique({
       where: { organizationId },
     });
@@ -311,7 +311,7 @@ export class CatalogoOnlineService {
     organizationId: string,
     datos: ConfiguracionCatalogo,
   ) {
-    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     const slug = datos.slug.trim().toLowerCase();
     if (!slugValido(slug))
       throw new BadRequestException(
@@ -458,7 +458,7 @@ export class CatalogoOnlineService {
   }
 
   async usuarios(actorId: string, organizationId: string) {
-    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     const usuarios = await this.prisma.catalogPortalUser.findMany({
       where: { organizationId },
       orderBy: [{ active: "desc" }, { name: "asc" }],
@@ -480,7 +480,7 @@ export class CatalogoOnlineService {
     organizationId: string,
     datos: UsuarioPortalNuevo,
   ) {
-    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     const cliente = await this.prisma.customer.findFirst({
       where: { id: datos.customerId, organizationId, active: true },
       select: { id: true },
@@ -542,7 +542,7 @@ export class CatalogoOnlineService {
     userId: string,
     cambio: CambioUsuarioPortal,
   ) {
-    await this.exigir(actorId, organizationId, ["ORGANIZATION_MANAGE"]);
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     const passwordHash = cambio.password
       ? await hash(cambio.password)
       : undefined;

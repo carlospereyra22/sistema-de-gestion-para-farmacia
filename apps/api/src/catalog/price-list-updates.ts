@@ -166,7 +166,7 @@ export class PriceListUpdates {
     await this.catalog.assertPermission(
       actorId,
       organizationId,
-      "CATALOG_MANAGE",
+      "CATALOG_PRICE",
     );
     await this.editable(organizationId, id);
     const current = await this.prisma.productPrice.findUnique({
@@ -203,7 +203,7 @@ export class PriceListUpdates {
     await this.catalog.assertPermission(
       actorId,
       organizationId,
-      "CATALOG_MANAGE",
+      "CATALOG_PRICE",
     );
     await this.editable(organizationId, id);
     const prices = await this.prisma.productPrice.findMany({
@@ -238,7 +238,7 @@ export class PriceListUpdates {
     await this.catalog.assertPermission(
       actorId,
       organizationId,
-      "CATALOG_MANAGE",
+      "CATALOG_PRICE",
     );
     if (
       new Set(input.changes.map((c) => c.productId)).size !==

@@ -66,6 +66,8 @@ export function OrganizationWorkspace({
   onUsers,
   vistaPedidos,
   puntos,
+  puedeFacturacion = true,
+  puedeMercadoPago = true,
 }: {
   token: string;
   organizationId: string;
@@ -83,6 +85,9 @@ export function OrganizationWorkspace({
   };
   /** Con el módulo Puntos de clientes (SISTEMA-129). */
   puntos?: { puedeCambiar: boolean; conCatalogo: boolean };
+  /** Permisos propios (SISTEMA-152): sin ellos, la pestaña no aparece. */
+  puedeFacturacion?: boolean;
+  puedeMercadoPago?: boolean;
 }) {
   return (
     // El título va en la barra de arriba, como en los demás módulos
@@ -100,27 +105,33 @@ export function OrganizationWorkspace({
             ["branches", "Sucursales"],
             ["tickets", "Tickets y comprobantes"],
           ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={tab === id ? "page" : undefined}
-            onClick={() => onTabChange(id)}
-            className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${tab === id ? "bg-white font-semibold text-teal-700 shadow-sm" : "text-slate-500 hover:bg-white/60 hover:text-teal-700"}`}
-          >
-            {/* Ícono propio (SISTEMA-110): 24 px con margen negativo,
+        )
+          .filter(
+            ([id]) =>
+              (id !== "fiscal" || puedeFacturacion) &&
+              (id !== "mercadopago" || puedeMercadoPago),
+          )
+          .map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={tab === id ? "page" : undefined}
+              onClick={() => onTabChange(id)}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${tab === id ? "bg-white font-semibold text-teal-700 shadow-sm" : "text-slate-500 hover:bg-white/60 hover:text-teal-700"}`}
+            >
+              {/* Ícono propio (SISTEMA-110): 24 px con margen negativo,
                 así la pestaña no crece. */}
-            {id === "mercadopago" ? (
-              <IconoMercadoPago className="-my-0.5 h-5 w-auto" />
-            ) : (
-              <IconoImagen
-                url={ICONOS_ORGANIZACION[id]}
-                className="-my-0.5 size-6"
-              />
-            )}
-            {label}
-          </button>
-        ))}
+              {id === "mercadopago" ? (
+                <IconoMercadoPago className="-my-0.5 h-5 w-auto" />
+              ) : (
+                <IconoImagen
+                  url={ICONOS_ORGANIZACION[id]}
+                  className="-my-0.5 size-6"
+                />
+              )}
+              {label}
+            </button>
+          ))}
       </nav>
       {/* Keep the shared editor mounted: switching tabs cannot discard a logo or unsaved data. */}
       <div

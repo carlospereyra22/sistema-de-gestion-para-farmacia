@@ -16,7 +16,7 @@ import {
   commercialToday,
   resolveSubscriptionAccess,
 } from "./subscription-access";
-import { monthlyFeeMinor } from "./subscription-fee";
+import { discountedMinor, monthlyFeeMinor } from "./subscription-fee";
 import {
   addDays,
   chargePeriod,
@@ -204,23 +204,35 @@ export class PlatformBillingService implements OnModuleInit, OnModuleDestroy {
       });
       if (action === "STOP") break;
       const waived = action === "WAIVE";
+      const feeMinor = monthlyFeeMinor(subscription.plan, subscription);
+      // Promoción de alta (SISTEMA-152): los primeros cobros con descuento.
+      const discountPercent =
+        charges.length < subscription.discountedCharges
+          ? subscription.discountPercent
+          : 0;
       charges.push(
         await tx.subscriptionCharge.create({
           data: {
             organizationId,
             periodStart: asDate(period.periodStart),
             periodEnd: asDate(period.periodEnd),
-            amountMinor: monthlyFeeMinor(subscription.plan, subscription),
+            amountMinor: discountedMinor(feeMinor, discountPercent),
             waivedAt: waived ? now : null,
             waiveReason: waived ? BLOCKED_PERIOD_REASON : null,
             breakdown: {
+              planCode: subscription.plan.code,
               baseMinor: subscription.plan.baseMinor.toString(),
               extraUserMinor: subscription.plan.extraUserMinor.toString(),
               extraBranchMinor: subscription.plan.extraBranchMinor.toString(),
+              secondBranchMinor:
+                subscription.plan.secondBranchMinor?.toString() ?? null,
+              usersPerExtraBranch: subscription.plan.usersPerExtraBranch,
               extraUsers: subscription.extraUsers,
               extraBranches: subscription.extraBranches,
               agreedPriceMinor:
                 subscription.agreedPriceMinor?.toString() ?? null,
+              feeMinor: feeMinor.toString(),
+              discountPercent,
             },
           },
         }),

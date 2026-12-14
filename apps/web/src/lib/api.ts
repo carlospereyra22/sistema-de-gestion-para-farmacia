@@ -346,6 +346,8 @@ export type CurrentUserProfile = {
   /** Id del usuario: firma sus ventas sin conexión (SISTEMA-66). */
   id?: string;
   email: string;
+  /** Usuario para entrar (SISTEMA-152): también sirve sin conexión. */
+  username?: string | null;
   mustChangePassword?: boolean;
   isPlatformAdmin?: boolean;
   organizations: {
@@ -382,13 +384,48 @@ export async function getCurrentUser(
 
 export type UserListItem = {
   displayName?: string | null;
-  user: { id: string; email: string; active: boolean };
+  /** Lo que se le suma y se le saca respecto de su rol (SISTEMA-152). */
+  ajustes?: { agregados: string[]; quitados: string[] } | null;
+  user: {
+    id: string;
+    email: string;
+    active: boolean;
+    username?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+    documentNumber?: string | null;
+  };
   active: boolean;
   /** Es quien está usando el sistema: no puede cambiar sus propios accesos. */
   isCurrentUser?: boolean;
   roles: { role: { id: string; code: string; name?: string } }[];
   branches: { branch: { id: string; name: string } }[];
 };
+
+/** Permisos de una persona (SISTEMA-152); null vuelve a los de su rol. */
+export async function ajustarPermisosDeUsuario(
+  accessToken: string,
+  organizationId: string,
+  userId: string,
+  permissionCodes: string[] | null,
+): Promise<void> {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/users/${userId}/permisos`,
+    {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ permissionCodes }),
+    },
+  );
+  if (!response.ok)
+    throw await responseError(
+      response,
+      "No se pudieron guardar los permisos de la persona.",
+    );
+}
 
 export type UserCreateOptions = {
   branches: { id: string; name: string; code: string }[];
@@ -494,6 +531,11 @@ export async function createUser(
     password: string;
     branchIds: string[];
     roleIds: string[];
+    /** Datos del empleado (SISTEMA-152). */
+    username?: string;
+    firstName?: string;
+    lastName?: string;
+    documentNumber?: string;
   },
 ): Promise<void> {
   const response = await fetch(
@@ -567,6 +609,11 @@ export async function updateUser(
     branchIds: string[];
     roleIds: string[];
     displayName?: string;
+    /** Datos del empleado (SISTEMA-152). */
+    username?: string;
+    firstName?: string;
+    lastName?: string;
+    documentNumber?: string;
   },
 ): Promise<void> {
   const response = await fetch(
@@ -593,6 +640,23 @@ export async function getRoles(
   );
   if (!response.ok) throw new Error("No se pudieron cargar los roles.");
   return (await response.json()) as RoleListItem[];
+}
+
+/** Cajero y Encargado, si la farmacia no los tiene (SISTEMA-152). */
+export async function crearRolesSugeridos(
+  accessToken: string,
+  organizationId: string,
+): Promise<{ creados: string[] }> {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/roles/sugeridos`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+  if (!response.ok)
+    throw await responseError(response, "No se pudieron agregar los roles.");
+  return (await response.json()) as { creados: string[] };
 }
 
 export async function createRole(
@@ -2539,6 +2603,8 @@ export async function cashSettingsRequest(
 export type CashManagement = {
   canArchive: boolean;
   canManage: boolean;
+  /** Ingresos y retiros (SISTEMA-152); sin el dato, como antes. */
+  canMove?: boolean;
   registers: CashRegister[];
 };
 export async function getCashManagement(

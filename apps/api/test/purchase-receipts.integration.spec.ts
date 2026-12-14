@@ -71,8 +71,10 @@ describe("purchase receipts on an isolated synthetic schema", () => {
         "PURCHASE_RECEIVE",
         "PAYABLE_MANAGE",
         "PARTY_MANAGE",
+        "SUPPLIER_MANAGE",
         "INVENTORY_READ",
         "INVENTORY_MANAGE",
+        "INVENTORY_ADJUST",
         // Revisa los costos de cada recepción.
         "COST_READ",
       ].map((code) =>

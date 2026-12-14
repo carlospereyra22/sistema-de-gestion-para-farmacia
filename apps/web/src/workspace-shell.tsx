@@ -713,7 +713,7 @@ export function WorkspaceShell({
     configurarCatalogo:
       pedidosJuntos &&
       catalogoHabilitado &&
-      permissionCodes.includes("ORGANIZATION_MANAGE"),
+      permissionCodes.includes("CATALOGO_ONLINE_MANAGE"),
   };
   const dentroDePedidos = (nombre: View) =>
     pedidosJuntos && (nombre === "Catálogo online" || nombre === "Preventa");
@@ -777,7 +777,7 @@ export function WorkspaceShell({
   const puedeVerMensajes =
     catalogoHabilitado &&
     (permissionCodes.includes("SALE_READ") ||
-      permissionCodes.includes("ORGANIZATION_MANAGE"));
+      permissionCodes.includes("CATALOGO_ONLINE_MANAGE"));
   const mensajesSinLeer = useMensajesSinLeer(
     accessToken,
     organizationId,
@@ -2032,7 +2032,7 @@ export function WorkspaceShell({
               branches={branches}
               canSeeOrders={permissionCodes.includes("SALE_READ")}
               canManageOrders={permissionCodes.includes("SALE_MANAGE")}
-              canConfigure={permissionCodes.includes("ORGANIZATION_MANAGE")}
+              canConfigure={permissionCodes.includes("CATALOGO_ONLINE_MANAGE")}
               juegosHabilitados={juegosHabilitados}
               canSeeMessages={puedeVerMensajes}
               mensajesSinLeer={mensajesSinLeer.chats}
@@ -2164,6 +2164,7 @@ export function WorkspaceShell({
               colaDelAsistente={colaDelAsistente}
               datoDeLaCola={datoDeLaCola}
               onPosicionCola={moverColaDelAsistente}
+              puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
               token={accessToken!}
               organizationId={organizationId!}
               branchId={branchId}
@@ -2180,6 +2181,13 @@ export function WorkspaceShell({
           {ready && (view === "Ventas" || salesVisited) ? (
             <Sales
               key={`sales:${organizationId}:${branchId}`}
+              permisosVenta={{
+                descuento: permissionCodes.includes("SALE_DISCOUNT"),
+                concepto: permissionCodes.includes("SALE_MANUAL_ITEM"),
+                fiado: permissionCodes.includes("SALE_ACCOUNT"),
+                anular: permissionCodes.includes("SALE_CANCEL"),
+                devolver: permissionCodes.includes("SALE_RETURN"),
+              }}
               userKey={email}
               allowWithoutSession={allowWithoutSession}
               active={view === "Ventas"}
@@ -2266,9 +2274,7 @@ export function WorkspaceShell({
               puntos={
                 puntosHabilitados
                   ? {
-                      puedeAjustar: permissionCodes.includes(
-                        "ORGANIZATION_MANAGE",
-                      ),
+                      puedeAjustar: permissionCodes.includes("POINTS_MANAGE"),
                     }
                   : undefined
               }
@@ -2294,6 +2300,8 @@ export function WorkspaceShell({
               }
               branchName={branches.find((item) => item.id === branchId)?.name}
               error={setMessage}
+              puedeCobrar={permissionCodes.includes("ACCOUNT_COLLECT")}
+              puedeConfigurar={permissionCodes.includes("ACCOUNT_MANAGE")}
             />
           ) : null}
           {ready &&
@@ -2307,6 +2315,7 @@ export function WorkspaceShell({
               branchId={branchId}
               altaDelAsistente={proveedorDelAsistente}
               onAltaDelAsistenteUsada={limpiarProveedorDelAsistente}
+              puedeEditar={permissionCodes.includes("SUPPLIER_MANAGE")}
             />
           ) : null}
           {accessToken && organizationId && view === "Organización" ? (
@@ -2326,6 +2335,8 @@ export function WorkspaceShell({
                 setSavedOrganizationName({ organizationId, name })
               }
               onUsers={() => openAdministration("users")}
+              puedeFacturacion={permissionCodes.includes("FISCAL_MANAGE")}
+              puedeMercadoPago={permissionCodes.includes("MERCADO_PAGO_MANAGE")}
               vistaPedidos={
                 catalogoHabilitado && preventaHabilitada
                   ? {
@@ -2341,9 +2352,7 @@ export function WorkspaceShell({
               puntos={
                 puntosHabilitados
                   ? {
-                      puedeCambiar: permissionCodes.includes(
-                        "ORGANIZATION_MANAGE",
-                      ),
+                      puedeCambiar: permissionCodes.includes("POINTS_MANAGE"),
                       conCatalogo: catalogoHabilitado,
                     }
                   : undefined
@@ -5748,7 +5757,10 @@ function Inventory({
   colaDelAsistente,
   datoDeLaCola,
   onPosicionCola,
+  puedeAjustar = true,
 }: {
+  /** Ajustar stock con su propio permiso (SISTEMA-152). */
+  puedeAjustar?: boolean;
   token: string;
   organizationId: string;
   branchId: string;
@@ -6339,27 +6351,31 @@ function Inventory({
             </div>
           </section>
         ) : null}
-        <div className="mb-3 grid grid-cols-3 rounded-lg border border-slate-200 bg-white p-1">
+        <div
+          className={`mb-3 grid ${puedeAjustar ? "grid-cols-3" : "grid-cols-2"} rounded-lg border border-slate-200 bg-white p-1`}
+        >
           {[
             ["receive", "Recibir"],
             ["adjust", "Ajustar"],
             ["return", "Devolver"],
-          ].map(([mode, label]) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() =>
-                setInventoryMode(mode as "receive" | "adjust" | "return")
-              }
-              className={`rounded-md px-2 py-2 text-xs font-semibold transition ${
-                inventoryMode === mode
-                  ? "bg-teal-700 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ]
+            .filter(([mode]) => mode !== "adjust" || puedeAjustar)
+            .map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() =>
+                  setInventoryMode(mode as "receive" | "adjust" | "return")
+                }
+                className={`rounded-md px-2 py-2 text-xs font-semibold transition ${
+                  inventoryMode === mode
+                    ? "bg-teal-700 text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
         </div>
         {inventoryMode === "receive" ? (
           <form
@@ -6637,6 +6653,22 @@ function Inventory({
 const cashChoiceNotice =
   "Hay varias cajas abiertas: cerrá el cobro y elegí arriba en cuál cobrar.";
 
+/** Permisos detallados de la venta que cambian la pantalla (SISTEMA-152). */
+type PermisosDeVenta = {
+  descuento: boolean;
+  concepto: boolean;
+  fiado: boolean;
+  anular: boolean;
+  devolver: boolean;
+};
+const TODOS_LOS_PERMISOS_DE_VENTA: PermisosDeVenta = {
+  descuento: true,
+  concepto: true,
+  fiado: true,
+  anular: true,
+  devolver: true,
+};
+
 function Sales({
   allowWithoutSession,
   userKey,
@@ -6664,7 +6696,13 @@ function Sales({
   ventaDelAsistente,
   onVentaDelAsistenteUsada,
   mercadoPago,
+  permisosVenta = TODOS_LOS_PERMISOS_DE_VENTA,
 }: {
+  /**
+   * Lo que el usuario puede hacer en la venta (SISTEMA-152): sin el permiso,
+   * el control no aparece. La API lo vuelve a controlar.
+   */
+  permisosVenta?: PermisosDeVenta;
   /** Cobro con QR (SISTEMA-136): si se ofrece y qué quedó sin resolver. */
   mercadoPago?: DisponibilidadMp & { recargar: () => Promise<void> };
   /**
@@ -8546,6 +8584,8 @@ function Sales({
         {ticketDialog}
         {invoiceDialog}
         <SalesHistory
+          puedeAnular={permisosVenta.anular}
+          puedeDevolver={permisosVenta.devolver}
           token={token}
           organizationId={organizationId}
           branchId={branchId}
@@ -9067,44 +9107,54 @@ function Sales({
           focusProductSearch();
         }}
         headerActions={
-          <SaleConceptMenu
-            disabled={submitting}
-            onAdd={() => setConceptOpen(true)}
-            onPrize={
-              premiosHabilitados &&
-              customers.some(
-                (c) => c.id === customerId && c.tieneCuentaCatalogo,
-              )
-                ? () => setPremioOpen(true)
-                : undefined
-            }
-          />
+          permisosVenta.concepto ||
+          (premiosHabilitados &&
+            customers.some(
+              (c) => c.id === customerId && c.tieneCuentaCatalogo,
+            )) ? (
+            <SaleConceptMenu
+              disabled={submitting}
+              onAdd={
+                permisosVenta.concepto ? () => setConceptOpen(true) : undefined
+              }
+              onPrize={
+                premiosHabilitados &&
+                customers.some(
+                  (c) => c.id === customerId && c.tieneCuentaCatalogo,
+                )
+                  ? () => setPremioOpen(true)
+                  : undefined
+              }
+            />
+          ) : undefined
         }
         discount={
-          <SaleGeneralDiscount
-            subtotalMinor={subtotal - offerSavings}
-            discountMinor={discountMinor}
-            totalDiscountMinor={
-              discountMinor +
-              // Descuento por producto: precio de lista menos el precio rebajado.
-              lines.reduce((sum, line) => {
-                if (line.description || line.requestedUnitPriceMinor == null)
-                  return sum;
-                const list = Number(
-                  productoPorId(products, line.productId)?.prices[0]
-                    ?.amountMinor ?? 0,
-                );
-                return (
-                  sum +
-                  Math.max(list - line.requestedUnitPriceMinor, 0) *
-                    line.quantity
-                );
-              }, 0)
-            }
-            disabled={!lines.length || submitting}
-            onApply={applyDiscount}
-            onInvalid={error}
-          />
+          !permisosVenta.descuento ? null : (
+            <SaleGeneralDiscount
+              subtotalMinor={subtotal - offerSavings}
+              discountMinor={discountMinor}
+              totalDiscountMinor={
+                discountMinor +
+                // Descuento por producto: precio de lista menos el precio rebajado.
+                lines.reduce((sum, line) => {
+                  if (line.description || line.requestedUnitPriceMinor == null)
+                    return sum;
+                  const list = Number(
+                    productoPorId(products, line.productId)?.prices[0]
+                      ?.amountMinor ?? 0,
+                  );
+                  return (
+                    sum +
+                    Math.max(list - line.requestedUnitPriceMinor, 0) *
+                      line.quantity
+                  );
+                }, 0)
+              }
+              disabled={!lines.length || submitting}
+              onApply={applyDiscount}
+              onInvalid={error}
+            />
+          )
         }
         prize={
           premioVenta ? (
@@ -9433,7 +9483,7 @@ function Sales({
                           <Plus size={15} />
                         </button>
                       </div>
-                      {line.description ? (
+                      {line.description || !permisosVenta.descuento ? (
                         <>
                           <p className="text-right text-xs font-medium text-slate-600">
                             {money(unitPrice)}
@@ -9588,6 +9638,7 @@ function Sales({
       ) : null}
       {checkoutOpen && !resumeNeeded ? (
         <SaleCheckoutDialog
+          sinCuentaCorriente={!permisosVenta.fiado}
           mercadoPago={
             mercadoPago?.visible
               ? {
@@ -9835,7 +9886,12 @@ function SalesHistory({
   fiscalCapabilities,
   onInvoiced,
   actualizacion,
+  puedeAnular = true,
+  puedeDevolver = true,
 }: {
+  /** Anular y devolver, cada uno con su permiso (SISTEMA-152). */
+  puedeAnular?: boolean;
+  puedeDevolver?: boolean;
   token: string;
   organizationId: string;
   branchId: string;
@@ -10690,15 +10746,19 @@ function SalesHistory({
                     )}
                     {/* Devolución de toda la venta o de productos, con la
                         plata y el stock (SISTEMA-110). */}
-                    <NotaCreditoBoton
-                      key={`nc:${selectedSale.id}`}
-                      token={token}
-                      organizationId={organizationId}
-                      branchId={branchId}
-                      sale={selectedSale}
-                      onDone={onCreditNote}
-                    />
-                    {selectedSale.status === "COMPLETED" ? (
+                    {puedeDevolver && (
+                      <NotaCreditoBoton
+                        key={`nc:${selectedSale.id}`}
+                        token={token}
+                        organizationId={organizationId}
+                        branchId={branchId}
+                        sale={selectedSale}
+                        onDone={onCreditNote}
+                      />
+                    )}
+                    {selectedSale.status === "COMPLETED" &&
+                    !puedeAnular ? null : selectedSale.status ===
+                      "COMPLETED" ? (
                       <details className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                         <summary className="cursor-pointer text-sm font-medium text-slate-600 focus-visible:outline-2 focus-visible:outline-teal-700">
                           Anular la venta
@@ -11201,6 +11261,7 @@ function Administration({
           organizationId={organizationId}
           users={users}
           options={options}
+          rolesConPermisos={roles}
           onDone={() => void load()}
           onError={onError}
         />

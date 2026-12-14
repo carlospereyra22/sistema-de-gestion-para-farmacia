@@ -8,6 +8,7 @@ import { AuditService } from "../src/audit/audit.service";
 import { SupplierPayablesService } from "../src/supplier-payables/supplier-payables.service";
 import { PartiesService } from "../src/parties/parties.service";
 import type { PayableInput } from "../src/supplier-payables/payable-rules";
+import { concederDerivados } from "./support/permisos-derivados";
 
 describe("supplier invoices isolated schema", () => {
   let app: TestingModule, db: PrismaService, otherDb: PrismaService;
@@ -76,6 +77,7 @@ describe("supplier invoices isolated schema", () => {
         },
       },
     });
+    await concederDerivados(db, role.id);
     await db.userOrganization.create({
       data: {
         userId: user.id,
@@ -152,6 +154,7 @@ describe("supplier invoices isolated schema", () => {
     await db.rolePermission.create({
       data: { roleId: role.id, permissionId: permission.id },
     });
+    await concederDerivados(db, role.id);
     await expect(
       service.updateSupplierTerms(f.user.id, f.org.id, randomUUID(), input),
     ).rejects.toThrow();

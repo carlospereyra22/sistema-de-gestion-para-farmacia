@@ -7,6 +7,7 @@ import { OrganizationsService } from "../src/organizations/organizations.service
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
 import { FiscalTrialService } from "../src/fiscal/fiscal-trial.service";
+import { concederDerivados } from "./support/permisos-derivados";
 
 describe("homologation trials (rollback DB, mocked ARCA only)", () => {
   let app: TestingModule;
@@ -62,6 +63,7 @@ describe("homologation trials (rollback DB, mocked ARCA only)", () => {
               permissions: { create: { permissionId: permission.id } },
             },
           });
+          await concederDerivados(tx, role.id);
           await tx.userOrganization.create({
             data: {
               organizationId: org.id,

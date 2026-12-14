@@ -62,7 +62,10 @@ export function SuppliersWorkspace({
   visible = true,
   altaDelAsistente,
   onAltaDelAsistenteUsada,
+  puedeEditar = true,
 }: {
+  /** Crear y editar proveedores (SISTEMA-152); sin el permiso, sólo se ven. */
+  puedeEditar?: boolean;
   token: string;
   organizationId: string;
   /** Sucursal desde la que se opera: sin conexión, lo hecho queda en la PC. */
@@ -296,13 +299,15 @@ export function SuppliersWorkspace({
           <Download size={15} />
           Exportar
         </button>
-        <button
-          className={primary}
-          onClick={() => setEditor({ readOnly: false })}
-        >
-          <Plus size={17} />
-          Nuevo proveedor
-        </button>
+        {puedeEditar && (
+          <button
+            className={primary}
+            onClick={() => setEditor({ readOnly: false })}
+          >
+            <Plus size={17} />
+            Nuevo proveedor
+          </button>
+        )}
       </div>
       <div
         className={`grid flex-1 items-stretch gap-4 ${selected ? "xl:grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-1"}`}

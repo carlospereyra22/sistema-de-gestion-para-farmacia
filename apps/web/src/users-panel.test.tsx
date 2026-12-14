@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { UserCreateOptions, UserListItem } from "./lib/api";
+import { faltantesDelUsuario } from "./lib/datos-del-usuario";
 import { UserCard, UsersPanel } from "./users-panel";
 
 const item = (extra: Partial<UserListItem> = {}): UserListItem => ({
@@ -116,5 +117,55 @@ describe("listado de usuarios con muchos", () => {
     expect(html).toContain("u4@x.com");
     expect(html).not.toContain("u5@x.com");
     expect(html).toContain("7 usuarios · 5 por página");
+  });
+});
+
+describe("datos obligatorios del empleado (SISTEMA-152)", () => {
+  const completo = {
+    documentNumber: "30123456",
+    firstName: "Juan",
+    lastName: "Pérez",
+    username: "jperez",
+    email: "juan@farmacia.com",
+  };
+
+  it("pide documento, nombre, apellido, usuario y correo al crear", () => {
+    expect(faltantesDelUsuario(completo, false)).toBeUndefined();
+    expect(
+      faltantesDelUsuario({ ...completo, documentNumber: "" }, false),
+    ).toBe("Escribí el documento.");
+    expect(
+      faltantesDelUsuario({ ...completo, username: "juan perez" }, false),
+    ).toContain("sin espacios");
+  });
+
+  it("al editar una cuenta de antes sólo pide el nombre", () => {
+    expect(
+      faltantesDelUsuario(
+        { ...completo, lastName: "", documentNumber: "", username: "" },
+        true,
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("permisos ajustados en la tarjeta (SISTEMA-152)", () => {
+  it("sigue diciendo el rol, con la marca de ajustado", () => {
+    const html = renderToStaticMarkup(
+      <UserCard
+        item={{
+          displayName: "Daniel",
+          active: true,
+          isCurrentUser: false,
+          ajustes: { agregados: ["SALE_DISCOUNT"], quitados: [] },
+          user: { id: "u2", email: "daniel@farmacia.com", active: true },
+          roles: [{ role: { id: "r1", code: "CAJERO", name: "Cajero" } }],
+          branches: [],
+        }}
+        selected={false}
+        onSelect={() => undefined}
+      />,
+    );
+    expect(html).toContain("Cajero · ajustado");
   });
 });

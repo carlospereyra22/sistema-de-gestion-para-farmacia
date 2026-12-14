@@ -619,6 +619,18 @@ model SubscriptionPlan {
   extraBranchMinor BigInt                     @default(0)
   includedUsers    Int                        @default(1)
   includedBranches Int                        @default(1)
+  /// Planes Farmatec (SISTEMA-152). La 2ª sucursal puede costar distinto que la 3ª en
+  /// adelante (`extraBranchMinor`); null = mismo precio para todas.
+  secondBranchMinor   BigInt?
+  /// Usuarios que trae cada sucursal contratada por encima de las incluidas.
+  usersPerExtraBranch Int     @default(0)
+  /// Módulos que el plan habilita: catálogo online e IA (catálogo y gestión).
+  catalogIncluded     Boolean @default(true)
+  iaIncluded          Boolean @default(true)
+  /// Se ofrece en las altas nuevas. Estándar queda sólo para lo que ya existía.
+  offered             Boolean @default(true)
+  sortOrder           Int     @default(0)
+  description         String?
   createdAt        DateTime                   @default(now()) @db.Timestamptz(6)
   updatedAt        DateTime                   @updatedAt @db.Timestamptz(6)
   subscriptions    OrganizationSubscription[]
@@ -638,6 +650,10 @@ model OrganizationSubscription {
   extraUsers       Int              @default(0)
   extraBranches    Int              @default(0)
   agreedPriceMinor BigInt?
+  /// Promoción de alta (SISTEMA-152): % de descuento en los primeros cobros. Se copia
+  /// de la promoción vigente al dar de alta; cambiarla después no toca a las ya creadas.
+  discountPercent   Int @default(0)
+  discountedCharges Int @default(0)
   contactName      String?
   contactPhone     String?
   contactEmail     String?
@@ -845,6 +861,12 @@ model User {
   supplierPayableInvoices SupplierPayableInvoice[]
   id            String             @id @default(uuid()) @db.Uuid
   email         String             @unique
+  /// Datos de la persona y usuario para entrar (SISTEMA-152). El usuario se guarda
+  /// en minúsculas y es único en todo el sistema; se entra con él o con el correo.
+  username       String?           @unique
+  firstName      String?
+  lastName       String?
+  documentNumber String?
   passwordHash  String
   active        Boolean            @default(true)
   mustChangePassword Boolean       @default(false)
@@ -906,6 +928,15 @@ model Role {
   name           String
   /// Texto libre que explica para quién es el rol (SISTEMA-83).
   description    String?
+  /// Rol personal (SISTEMA-152): permisos ajustados para una sola persona, a
+  /// partir de su rol (`basadoEn`). No aparece en Roles y permisos.
+  personal       Boolean                @default(false)
+  basadoEnId     String?                @db.Uuid
+  basadoEn       Role?                  @relation("RolPersonal", fields: [basadoEnId], references: [id], onDelete: SetNull)
+  personalizados Role[]                 @relation("RolPersonal")
+  /// Lo que se le suma y se le saca a la persona respecto de su rol.
+  agregados      String[]               @default([])
+  quitados       String[]               @default([])
   createdAt      DateTime               @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime               @updatedAt @db.Timestamptz(6)
   organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)

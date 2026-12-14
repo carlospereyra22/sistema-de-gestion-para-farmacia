@@ -38,6 +38,24 @@ describe("entrar sin conexión", () => {
     });
   });
 
+  it("entra también con su usuario (SISTEMA-152)", async () => {
+    await guardarAcceso(
+      "clave-de-ana-123",
+      { ...ana, username: "anita" },
+      ahora,
+      1000,
+    );
+    const resultado = await entrarSinConexion(
+      "Anita",
+      "clave-de-ana-123",
+      ahora + 60_000,
+    );
+    expect(resultado).toMatchObject({
+      ok: true,
+      sesion: { alcance: "ana@farmacia.com" },
+    });
+  });
+
   it("nunca guarda la contraseña", async () => {
     await guardar();
     const guardado = await almacenLocal().leer("acceso|ana@farmacia.com");

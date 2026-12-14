@@ -62,7 +62,19 @@ describe("branch product lifecycle (local rollback fixtures)", () => {
     const permissions = await tx.permission.findMany({
       where: {
         code: {
-          in: ["CATALOG_READ", "CATALOG_MANAGE", "SALE_MANAGE", "SALE_READ"],
+          in: [
+            "CATALOG_READ",
+            "CATALOG_MANAGE",
+            "CATALOG_PRICE",
+            "SALE_MANAGE",
+            "SALE_DISCOUNT",
+            "SALE_PRICE_OVERRIDE",
+            "SALE_MANUAL_ITEM",
+            "SALE_ACCOUNT",
+            "SALE_CANCEL",
+            "SALE_RETURN",
+            "SALE_READ",
+          ],
         },
       },
     });

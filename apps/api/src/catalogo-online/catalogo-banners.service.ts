@@ -73,7 +73,7 @@ const sinImagen = {
 
 type FilaBanner = Prisma.CatalogBannerGetPayload<{ select: typeof sinImagen }>;
 
-const PERMISO = ["ORGANIZATION_MANAGE"] as const;
+const PERMISO = ["CATALOGO_ONLINE_MANAGE"] as const;
 
 /**
  * Banners del catálogo online desde la gestión (SISTEMA-124). Los maneja quien

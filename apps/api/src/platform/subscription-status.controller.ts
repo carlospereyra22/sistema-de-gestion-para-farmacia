@@ -20,6 +20,7 @@ import {
   resolveSubscriptionAccess,
 } from "./subscription-access";
 import { AlwaysAvailable } from "./subscription-gate";
+import { contractedQuota } from "./subscription-fee";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -44,9 +45,58 @@ export class SubscriptionStatusService {
     const isOwner = membership.roles.some(({ role }) => role.code === "OWNER");
     const subscription = await this.prisma.organizationSubscription.findUnique({
       where: { organizationId },
+      include: { plan: true },
     });
+    // Plan, módulos que incluye y cupo usado (SISTEMA-152), para Roles y permisos.
+    const [usuarios, sucursales, organizacion] = await Promise.all([
+      this.prisma.userOrganization.count({
+        where: { organizationId, active: true },
+      }),
+      this.prisma.branch.count({
+        where: { organizationId, active: true, deletedAt: null },
+      }),
+      this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: {
+          catalogEnabled: true,
+          preventaEnabled: true,
+          pointsEnabled: true,
+          juegosEnabled: true,
+          mercadoPagoEnabled: true,
+          iaGestionEnabled: true,
+        },
+      }),
+    ]);
+    const modulos = {
+      catalog: Boolean(organizacion?.catalogEnabled),
+      preventa: Boolean(organizacion?.preventaEnabled),
+      points: Boolean(organizacion?.pointsEnabled),
+      juegos: Boolean(organizacion?.juegosEnabled),
+      mercadoPago: Boolean(organizacion?.mercadoPagoEnabled),
+      iaGestion: Boolean(organizacion?.iaGestionEnabled),
+    };
+    const contratado = subscription
+      ? {
+          plan: {
+            name: subscription.plan.name,
+            catalogIncluded: subscription.plan.catalogIncluded,
+            iaIncluded: subscription.plan.iaIncluded,
+          },
+          quota: subscription.exempt
+            ? null
+            : contractedQuota(subscription.plan, subscription),
+          used: { users: usuarios, branches: sucursales },
+          modulos,
+        }
+      : {
+          plan: null,
+          quota: null,
+          used: { users: usuarios, branches: sucursales },
+          modulos,
+        };
     if (!subscription || subscription.exempt)
       return {
+        ...contratado,
         stage: "EXEMPT" as const,
         access: "FULL" as const,
         daysOverdue: 0,
@@ -61,6 +111,7 @@ export class SubscriptionStatusService {
     const until = coveredUntil(subscription);
     const today = commercialToday(now);
     return {
+      ...contratado,
       ...result,
       coveredUntil: until,
       daysLeft:

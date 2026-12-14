@@ -41,7 +41,10 @@ function setup() {
         roles: [
           {
             role: {
-              permissions: [{ permission: { code: "ACCOUNT_MANAGE" } }],
+              permissions: [
+                { permission: { code: "ACCOUNT_MANAGE" } },
+                { permission: { code: "ACCOUNT_COLLECT" } },
+              ],
             },
           },
         ],

@@ -88,7 +88,21 @@ describe("catálogo online", () => {
     });
     // Los permisos base los carga el seed, no las migraciones.
     const permissions = await Promise.all(
-      ["ORGANIZATION_MANAGE", "SALE_READ", "SALE_MANAGE"].map((code) =>
+      [
+        "ORGANIZATION_MANAGE",
+        "CATALOGO_ONLINE_MANAGE",
+        "POINTS_MANAGE",
+        "MERCADO_PAGO_MANAGE",
+        "FISCAL_MANAGE",
+        "SALE_READ",
+        "SALE_MANAGE",
+        "SALE_DISCOUNT",
+        "SALE_PRICE_OVERRIDE",
+        "SALE_MANUAL_ITEM",
+        "SALE_ACCOUNT",
+        "SALE_CANCEL",
+        "SALE_RETURN",
+      ].map((code) =>
         db.permission.upsert({
           where: { code },
           create: { code, description: code },

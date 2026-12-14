@@ -73,6 +73,24 @@ export type PlatformSubscription = {
   contactEmail: string | null;
   feeMinor: string;
   quota: { users: number; branches: number };
+  /** Planes Farmatec (SISTEMA-152): renglones de lista, promoción y plan. */
+  feeLines?: PlatformFeeLine[];
+  discountPercent?: number;
+  discountedCharges?: number;
+  plan?: {
+    id: string;
+    code: string;
+    name: string;
+    catalogIncluded: boolean;
+    iaIncluded: boolean;
+    offered: boolean;
+  };
+};
+export type PlatformFeeLine = {
+  concept: "BASE" | "SECOND_BRANCH" | "EXTRA_BRANCHES" | "EXTRA_USERS";
+  quantity: number;
+  unitMinor: string;
+  amountMinor: string;
 };
 export type PlatformOrganization = {
   id: string;
@@ -81,6 +99,8 @@ export type PlatformOrganization = {
   balanceMinor: string;
   activeBranches: number;
   activeUsers: number;
+  /** Usuarios sumados en los últimos 30 días (SISTEMA-152). */
+  newUsers?: number;
   /** Sucursales activas, para el selector de Soporte. */
   branches?: { id: string; name: string }[];
   subscription: PlatformSubscription | null;
@@ -149,13 +169,21 @@ export type PlatformOrganizationDetail = {
   paleta?: unknown;
   billing: PlatformBilling;
   subscription: PlatformSubscription | null;
-  branches: { id: string; name: string; code: string; active: boolean }[];
+  branches: {
+    id: string;
+    name: string;
+    code: string;
+    active: boolean;
+    createdAt?: string;
+  }[];
   roles: { code: string; name: string }[];
   users: {
     id: string;
     email: string;
     active: boolean;
     displayName: string | null;
+    /** Desde cuándo está en la farmacia (SISTEMA-152). */
+    createdAt?: string;
     /** Sucursales de la farmacia a las que tiene acceso. */
     branchIds?: string[];
     mustChangePassword: boolean;
@@ -169,6 +197,8 @@ export type PlatformTemporaryAccess = {
 export type PlatformOrganizationCreated = PlatformTemporaryAccess & {
   id: string;
   name: string;
+  /** Claves de todos los usuarios del alta (SISTEMA-152). */
+  users?: (PlatformTemporaryAccess & { role: string })[];
 };
 export type PlatformPlan = {
   id: string;
@@ -179,6 +209,36 @@ export type PlatformPlan = {
   extraBranchMinor: string;
   includedUsers: number;
   includedBranches: number;
+  /** Planes Farmatec (SISTEMA-152). */
+  secondBranchMinor?: string | null;
+  usersPerExtraBranch?: number;
+  catalogIncluded?: boolean;
+  iaIncluded?: boolean;
+  offered?: boolean;
+  sortOrder?: number;
+  description?: string | null;
+};
+/** Promoción de alta (SISTEMA-152): cada alta copia la vigente. */
+export type PlatformPromocion = {
+  trialDays: number;
+  discountPercent: number;
+  discountedCharges: number;
+};
+export type PlatformNewOrganization = {
+  organizationName: string;
+  branchName: string;
+  ownerEmail: string;
+  trialDays: number;
+  contactName: string;
+  contactPhone: string;
+  planId?: string;
+  ownerName?: string;
+  extraBranchNames?: string[];
+  users?: { email: string; displayName: string; roleCode: string }[];
+  /** Usuarios contratados de más, que el dueño crea después. */
+  extraUsers?: number;
+  discountPercent?: number;
+  discountedCharges?: number;
 };
 
 async function platformRequest<T>(
@@ -294,21 +354,22 @@ export const getPlatformOrganization = (token: string, id: string) =>
 
 export const createPlatformOrganization = (
   token: string,
-  input: {
-    organizationName: string;
-    branchName: string;
-    ownerEmail: string;
-    trialDays: number;
-    contactName: string;
-    contactPhone: string;
-  },
+  input: PlatformNewOrganization,
 ) =>
   platformRequest<PlatformOrganizationCreated>(token, "/organizations", input);
 
 export const addPlatformUser = (
   token: string,
   organizationId: string,
-  input: { email: string; displayName: string; roleCode: string },
+  input: {
+    email: string;
+    displayName: string;
+    roleCode: string;
+    /** Con el cupo lleno, contrata un usuario extra. */
+    expandQuota?: boolean;
+    /** Sucursales a las que entra (SISTEMA-152); sin indicar, todas. */
+    branchIds?: string[];
+  },
 ) =>
   platformRequest<PlatformTemporaryAccess>(
     token,
@@ -319,7 +380,7 @@ export const addPlatformUser = (
 export const addPlatformBranch = (
   token: string,
   organizationId: string,
-  input: { name: string },
+  input: { name: string; expandQuota?: boolean },
 ) =>
   platformRequest<{ id: string }>(
     token,
@@ -345,6 +406,7 @@ export const updatePlatformSubscription = (
     extraUsers: number;
     extraBranches: number;
     agreedPriceMinor: string | null;
+    planId?: string;
     contactName: string;
     contactPhone: string;
     contactEmail: string;
@@ -466,8 +528,19 @@ export const updatePlatformPlan = (
     baseMinor: string;
     extraUserMinor: string;
     extraBranchMinor: string;
+    secondBranchMinor?: string | null;
+    includedUsers?: number;
+    usersPerExtraBranch?: number;
   },
 ) => platformRequest<{ id: string }>(token, `/plans/${planId}`, input, "PATCH");
+
+export const getPlatformPromocion = (token: string) =>
+  platformRequest<PlatformPromocion>(token, "/promocion");
+
+export const updatePlatformPromocion = (
+  token: string,
+  input: PlatformPromocion,
+) => platformRequest<PlatformPromocion>(token, "/promocion", input, "PUT");
 
 /** Certificado de Farmatec para el padrón de ARCA (SISTEMA-70). */
 export type PadronAmbiente = "HOMOLOGATION" | "PRODUCTION";

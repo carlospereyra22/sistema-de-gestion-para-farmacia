@@ -53,7 +53,17 @@ describe("Premio de los juegos en una venta", () => {
             },
           });
           const permisos = await Promise.all(
-            ["SALE_MANAGE", "SALE_READ", "PARTY_READ"].map((code) =>
+            [
+              "SALE_MANAGE",
+              "SALE_DISCOUNT",
+              "SALE_PRICE_OVERRIDE",
+              "SALE_MANUAL_ITEM",
+              "SALE_ACCOUNT",
+              "SALE_CANCEL",
+              "SALE_RETURN",
+              "SALE_READ",
+              "PARTY_READ",
+            ].map((code) =>
               tx.permission.upsert({
                 where: { code },
                 create: { code, description: code },

@@ -36,26 +36,54 @@ const row = (index: number): PlatformOrganization => ({
 
 const render = (rows: PlatformOrganization[]) =>
   renderToStaticMarkup(
-    <PlatformOrganizationsTable rows={rows} onOpen={() => {}} />,
+    <PlatformOrganizationsTable
+      rows={rows}
+      onOpen={() => {}}
+      hoy="2026-11-14"
+    />,
   );
 
 describe("PlatformOrganizationsTable", () => {
-  it("muestra estado, vencimiento, cupos y abono", () => {
+  it("muestra la situación en palabras, cupos y abono", () => {
     const html = render([row(1)]);
 
     expect(html).toContain("Farmacia 1");
     expect(html).toContain("En prueba");
-    expect(html).toContain("21/11/2026");
+    expect(html).toContain("Termina el 21/11 (en 7 días)");
+    expect(html).toContain("Nueva");
     expect(html).toContain('title="2 de 2"');
     expect(html).toContain('title="1 de 1"');
     expect(html).toContain("65.000,00");
   });
 
-  it("muestra el saldo solo cuando debe", () => {
+  it("muestra lo que debe en rojo y Nada cuando no debe", () => {
     expect(render([{ ...row(1), balanceMinor: "2500000" }])).toContain(
       "$ 25.000,00",
     );
-    expect(render([row(1)])).toContain("—");
+    expect(render([row(1)])).toContain("Nada");
+  });
+
+  it("muestra el plan y los usuarios nuevos", () => {
+    const html = render([
+      {
+        ...row(1),
+        newUsers: 2,
+        subscription: {
+          ...subscription,
+          plan: {
+            id: "p",
+            code: "GESTION",
+            name: "Gestión",
+            catalogIncluded: false,
+            iaIncluded: false,
+            offered: true,
+          },
+        },
+      },
+    ]);
+
+    expect(html).toContain("Plan Gestión");
+    expect(html).toContain("2 nuevos");
   });
 
   it("una farmacia exenta muestra lo que usa, sin cupo", () => {
@@ -78,7 +106,7 @@ describe("PlatformOrganizationsTable", () => {
   });
 
   it("avisa cuando la búsqueda no da resultados", () => {
-    expect(render([])).toContain("No hay farmacias para esta búsqueda.");
+    expect(render([])).toContain("No hay farmacias en esta pestaña.");
   });
 
   it("pagina con el componente común a partir de 11 farmacias", () => {
@@ -102,5 +130,35 @@ describe("PlatformCredentialsDialog", () => {
     expect(html).toContain("una sola vez");
     expect(html).toContain("duena@example.com");
     expect(html).toContain("clave-temporal");
+  });
+});
+
+describe("PlatformCredentialsDialog con varios usuarios", () => {
+  it("muestra la clave de cada uno con su rol", () => {
+    const html = renderToStaticMarkup(
+      <PlatformCredentialsDialog
+        title="Farmacia creada"
+        email="duena@example.com"
+        password="clave-duena"
+        users={[
+          {
+            email: "duena@example.com",
+            role: "Dueño",
+            temporaryPassword: "clave-duena",
+          },
+          {
+            email: "caja@example.com",
+            role: "Empleado",
+            temporaryPassword: "clave-caja",
+          },
+        ]}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(html).toContain("Estas claves se muestran");
+    expect(html).toContain("Correo · Empleado");
+    expect(html).toContain("clave-caja");
+    expect(html).toContain("Copiar todas");
   });
 });

@@ -105,3 +105,20 @@ describe("IA del catálogo y de la gestión en el panel de plataforma (SISTEMA-1
     );
   });
 });
+
+describe("módulos atados al plan (SISTEMA-152)", () => {
+  it("con Gestión no deja prender el catálogo ni la IA", () => {
+    const html = renderToStaticMarkup(
+      <PlatformModulos
+        token="t"
+        organizationId="o"
+        catalogEnabled={false}
+        plan={{ name: "Gestión", catalogIncluded: false, iaIncluded: false }}
+        onChanged={() => undefined}
+        onError={() => undefined}
+      />,
+    );
+    expect(html).toContain("No viene con el plan Gestión");
+    expect(html.match(/disabled=""/g)).toHaveLength(3);
+  });
+});

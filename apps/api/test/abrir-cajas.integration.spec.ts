@@ -61,16 +61,26 @@ describe("abrir cajas (base local, fixtures con rollback)", () => {
     const permissions = await Promise.all(
       [
         "CATALOG_MANAGE",
+        "CATALOG_PRICE",
         "CATALOG_READ",
         "PURCHASE_READ",
         "PURCHASE_MANAGE",
         "PURCHASE_RECEIVE",
         "SALE_MANAGE",
+        "SALE_DISCOUNT",
+        "SALE_PRICE_OVERRIDE",
+        "SALE_MANUAL_ITEM",
+        "SALE_ACCOUNT",
+        "SALE_CANCEL",
+        "SALE_RETURN",
         "SALE_READ",
         "CASH_READ",
         "CASH_MANAGE",
+        "CASH_MOVEMENT",
+        "CASH_CONFIGURE",
         "INVENTORY_READ",
         "INVENTORY_MANAGE",
+        "INVENTORY_ADJUST",
       ].map((code) =>
         tx.permission.upsert({
           where: { code },

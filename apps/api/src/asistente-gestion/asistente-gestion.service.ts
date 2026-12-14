@@ -2880,7 +2880,7 @@ export class AsistenteGestionService {
     c: Contexto,
     cobro: Extract<Interpretacion, { intencion: "cobrar_cliente" }>,
   ): Promise<Hechos> {
-    exigirAlguno(c, ["ACCOUNT_MANAGE"], "registrar cobros");
+    exigirAlguno(c, ["ACCOUNT_COLLECT"], "registrar cobros");
     const branchId = exigirSucursalElegida(c);
     const cliente = await this.cliente(c, cobro.cliente);
     if (!("uno" in cliente))
@@ -2989,7 +2989,7 @@ export class AsistenteGestionService {
     c: Contexto,
     precio: Extract<Interpretacion, { intencion: "cambiar_precio" }>,
   ): Promise<Hechos> {
-    exigirAlguno(c, ["CATALOG_MANAGE"], "cambiar precios");
+    exigirAlguno(c, ["CATALOG_PRICE"], "cambiar precios");
     const producto = await this.productoUnico(c, precio.producto);
     if (!("uno" in producto))
       return this.repreguntar(
@@ -3129,7 +3129,9 @@ export class AsistenteGestionService {
     que: "cliente" | "proveedor",
     datos: DatosDeAlta,
   ): Promise<Hechos> {
-    exigirAlguno(c, ["PARTY_MANAGE"], "dar de alta clientes y proveedores");
+    if (que === "proveedor")
+      exigirAlguno(c, ["SUPPLIER_MANAGE"], "dar de alta proveedores");
+    else exigirAlguno(c, ["PARTY_MANAGE"], "dar de alta clientes");
     if (!datos.nombre)
       return {
         texto:
@@ -3298,7 +3300,9 @@ export class AsistenteGestionService {
       { intencion: "modificar_cliente" | "modificar_proveedor" }
     >,
   ): Promise<Hechos> {
-    exigirAlguno(c, ["PARTY_MANAGE"], "modificar clientes y proveedores");
+    if (pedido.intencion === "modificar_proveedor")
+      exigirAlguno(c, ["SUPPLIER_MANAGE"], "modificar proveedores");
+    else exigirAlguno(c, ["PARTY_MANAGE"], "modificar clientes");
     const datos = pedido.datos;
     const avisoCuit = datos.cuitMal
       ? `⚠ El CUIT «${datos.cuitMal}» no es válido (tiene que tener 11 dígitos y el dígito verificador correcto): no lo cambié.`

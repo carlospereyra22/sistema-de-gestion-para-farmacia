@@ -73,6 +73,7 @@ describe("proveedores y cuentas por pagar sin conexión (esquema aislado)", () =
     const codes = [
       "PARTY_READ",
       "PARTY_MANAGE",
+      "SUPPLIER_MANAGE",
       "PAYABLE_READ",
       "PAYABLE_MANAGE",
       "PAYABLE_PAY",

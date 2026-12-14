@@ -55,7 +55,20 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
             },
           });
           const permissions = await tx.permission.findMany({
-            where: { code: { in: ["SALE_MANAGE", "SALE_READ"] } },
+            where: {
+              code: {
+                in: [
+                  "SALE_MANAGE",
+                  "SALE_DISCOUNT",
+                  "SALE_PRICE_OVERRIDE",
+                  "SALE_MANUAL_ITEM",
+                  "SALE_ACCOUNT",
+                  "SALE_CANCEL",
+                  "SALE_RETURN",
+                  "SALE_READ",
+                ],
+              },
+            },
           });
           const role = await tx.role.create({
             data: {

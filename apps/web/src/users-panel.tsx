@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useState,
   type FormEvent,
   type ReactElement,
@@ -11,18 +12,30 @@ import {
   Pencil,
   Plus,
   Save,
+  SlidersHorizontal,
   ShieldCheck,
   Store,
 } from "lucide-react";
 import {
+  ajustarPermisosDeUsuario,
   cerrarSesionDeUsuario,
   createUser,
   listarSesionesDeUsuario,
   updateUser,
+  type RoleListItem,
   type UserCreateOptions,
   type UserListItem,
 } from "./lib/api";
 import { bloqueoDeDueno } from "./lib/usuarios-dueno";
+import {
+  ajustesDesde,
+  permisosEfectivos,
+  textoDeAjustes,
+} from "./lib/permisos-de-persona";
+import { getSubscriptionStatus } from "./lib/subscription-status";
+import type { ModulosDeLaFarmacia } from "./lib/role-permissions";
+import { PermisosPersonaDialog } from "./permisos-persona-dialog";
+import { faltantesDelUsuario } from "./lib/datos-del-usuario";
 import { SesionesAbiertasDialog } from "./sesiones-abiertas-dialog";
 import { StatusToast } from "./status-toast";
 import { field, primary, secondary } from "./supplier-payables/dialog";
@@ -114,7 +127,7 @@ export function UserCard({
                 />
               }
             >
-              {role.name ?? role.code}
+              {`${role.name ?? role.code}${item.ajustes ? " · ajustado" : ""}`}
             </Chip>
           ))}
           {item.branches.map(({ branch }) => (
@@ -186,7 +199,10 @@ export function UsersPanel({
   options,
   onDone,
   onError,
+  rolesConPermisos = [],
 }: {
+  /** Permisos de cada rol, para ajustar los de una persona (SISTEMA-152). */
+  rolesConPermisos?: RoleListItem[];
   token: string;
   organizationId: string;
   users: UserListItem[];
@@ -195,8 +211,24 @@ export function UsersPanel({
   onError: (value: string) => void;
 }): ReactElement {
   const [editingId, setEditingId] = useState<string>();
-  const [displayName, setDisplayName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [documentNumber, setDocumentNumber] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [ajustandoPermisos, setAjustandoPermisos] = useState(false);
+  const [modulos, setModulos] = useState<ModulosDeLaFarmacia>();
+  useEffect(() => {
+    let vigente = true;
+    void getSubscriptionStatus(token, organizationId)
+      .then((estado) => {
+        if (vigente) setModulos(estado.modulos);
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [token, organizationId]);
   const [password, setPassword] = useState("");
   const [roleIds, setRoleIds] = useState<string[]>([]);
   const [branchIds, setBranchIds] = useState<string[]>([]);
@@ -221,7 +253,10 @@ export function UsersPanel({
   const branches = options?.branches ?? [];
   const startNew = () => {
     setEditingId(undefined);
-    setDisplayName("");
+    setFirstName("");
+    setLastName("");
+    setDocumentNumber("");
+    setUsername("");
     setEmail("");
     setPassword("");
     setRoleIds([]);
@@ -231,7 +266,11 @@ export function UsersPanel({
   const select = (item: UserListItem) => {
     const activeBranches = new Set(branches.map(({ id }) => id));
     setEditingId(item.user.id);
-    setDisplayName(item.displayName ?? "");
+    // Cuentas de antes sin nombre y apellido: el nombre visible va al nombre.
+    setFirstName(item.user.firstName ?? item.displayName ?? "");
+    setLastName(item.user.lastName ?? "");
+    setDocumentNumber(item.user.documentNumber ?? "");
+    setUsername(item.user.username ?? "");
     setEmail(item.user.email);
     setPassword("");
     setRoleIds(item.roles.map(({ role }) => role.id));
@@ -243,9 +282,39 @@ export function UsersPanel({
     );
     setActive(item.active);
   };
+  // Permisos de la persona (SISTEMA-152): con un solo rol, que no sea dueño.
+  const rolElegido =
+    roleIds.length === 1
+      ? rolesConPermisos.find(({ id }) => id === roleIds[0])
+      : undefined;
+  const codigosDelRol = (rolElegido?.permissions ?? []).map(
+    ({ permission }) => permission.code,
+  );
+  const mismoRolQueAntes =
+    editing?.roles.length === 1 && editing.roles[0]?.role.id === roleIds[0];
+  const permisosActuales = permisosEfectivos(
+    codigosDelRol,
+    mismoRolQueAntes ? editing?.ajustes?.agregados : [],
+    mismoRolQueAntes ? editing?.ajustes?.quitados : [],
+  );
+  const puedeAjustar =
+    Boolean(editing) &&
+    !ownAccess &&
+    !accessLocked &&
+    Boolean(rolElegido) &&
+    rolElegido?.code !== "OWNER";
+  const ajustesActuales = ajustesDesde(codigosDelRol, permisosActuales);
+  const nombreCompleto = [firstName.trim(), lastName.trim()]
+    .filter(Boolean)
+    .join(" ");
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
+    const faltan = faltantesDelUsuario(
+      { documentNumber, firstName, lastName, username, email },
+      Boolean(editing),
+    );
+    if (faltan) return onError(faltan);
     if (!editing && password.length < minPasswordLength)
       return onError(
         `La contraseña necesita al menos ${minPasswordLength} caracteres.`,
@@ -259,20 +328,30 @@ export function UsersPanel({
           active,
           roleIds,
           branchIds,
-          displayName: displayName.trim(),
+          displayName: nombreCompleto,
+          username: username.trim(),
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          documentNumber: documentNumber.trim(),
         });
         setNotice(
-          `Guardaste los cambios de ${displayName.trim() || editing.user.email}.`,
+          `Guardaste los cambios de ${nombreCompleto || editing.user.email}.`,
         );
       } else {
         await createUser(token, organizationId, {
           email,
           password,
-          displayName: displayName.trim() || undefined,
+          displayName: nombreCompleto || undefined,
+          username: username.trim(),
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          documentNumber: documentNumber.trim(),
           roleIds,
           branchIds,
         });
-        setNotice(`Creaste el usuario ${email}.`);
+        setNotice(
+          `Creaste el usuario ${nombreCompleto}. Entra con ${username.trim().toLowerCase()} o ${email}.`,
+        );
         startNew();
       }
       onDone();
@@ -393,19 +472,61 @@ export function UsersPanel({
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>
-            <p className="mb-1 text-sm font-medium text-slate-700">Nombre</p>
+            <p className="mb-1 text-sm font-medium text-slate-700">
+              Documento <span className="text-red-600">*</span>
+            </p>
             <input
-              aria-label="Nombre del usuario"
+              aria-label="Documento del usuario"
               className={field}
-              value={displayName}
-              maxLength={120}
-              placeholder="Como aparece en los tickets"
-              onChange={(event) => setDisplayName(event.target.value)}
+              value={documentNumber}
+              inputMode="numeric"
+              maxLength={20}
+              placeholder="Sin puntos"
+              onChange={(event) => setDocumentNumber(event.target.value)}
             />
           </div>
           <div>
             <p className="mb-1 text-sm font-medium text-slate-700">
-              Email <span className="text-red-600">*</span>
+              Usuario <span className="text-red-600">*</span>
+            </p>
+            <input
+              aria-label="Usuario para entrar"
+              className={field}
+              value={username}
+              maxLength={40}
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="Ej. jperez"
+              onChange={(event) => setUsername(event.target.value)}
+            />
+          </div>
+          <div>
+            <p className="mb-1 text-sm font-medium text-slate-700">
+              Nombre <span className="text-red-600">*</span>
+            </p>
+            <input
+              aria-label="Nombre"
+              className={field}
+              value={firstName}
+              maxLength={80}
+              onChange={(event) => setFirstName(event.target.value)}
+            />
+          </div>
+          <div>
+            <p className="mb-1 text-sm font-medium text-slate-700">
+              Apellido <span className="text-red-600">*</span>
+            </p>
+            <input
+              aria-label="Apellido"
+              className={field}
+              value={lastName}
+              maxLength={80}
+              onChange={(event) => setLastName(event.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <p className="mb-1 text-sm font-medium text-slate-700">
+              Correo <span className="text-red-600">*</span>
             </p>
             <input
               aria-label="Email del usuario"
@@ -414,7 +535,7 @@ export function UsersPanel({
               className={field}
               value={email}
               disabled={Boolean(editing)}
-              title={editing ? "El email de ingreso no se cambia." : undefined}
+              title={editing ? "El correo no se cambia." : undefined}
               onChange={(event) => setEmail(event.target.value)}
             />
           </div>
@@ -502,12 +623,60 @@ export function UsersPanel({
                 disabled={
                   accessLocked || (rolDuenoBloqueado && role.code === "OWNER")
                 }
-                onChange={(enabled) =>
-                  setRoleIds((current) => toggle(current, role.id, enabled))
-                }
+                onChange={(enabled) => {
+                  setRoleIds((current) => toggle(current, role.id, enabled));
+                }}
               />
             ))}
           </div>
+          {puedeAjustar && rolElegido && editing && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-marca-908 bg-marca-971 px-4 py-3">
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-slate-900">
+                  Permisos de esta persona
+                </span>
+                <span className="block text-xs text-slate-600">
+                  {mismoRolQueAntes
+                    ? `Sigue siendo ${rolElegido.name}: ${textoDeAjustes(ajustesActuales).toLowerCase()}.`
+                    : "Guardá primero el cambio de rol y después ajustá sus permisos."}
+                </span>
+              </span>
+              <button
+                type="button"
+                className={secondary}
+                disabled={!mismoRolQueAntes}
+                onClick={() => setAjustandoPermisos(true)}
+              >
+                <SlidersHorizontal size={15} aria-hidden="true" />
+                Ajustar permisos
+              </button>
+            </div>
+          )}
+          {ajustandoPermisos && editing && rolElegido && (
+            <PermisosPersonaDialog
+              nombre={nombreCompleto || editing.user.email}
+              rol={rolElegido.name}
+              codigosDelRol={codigosDelRol}
+              inicial={permisosActuales}
+              modulos={modulos}
+              onClose={() => setAjustandoPermisos(false)}
+              onGuardar={async (codigos) => {
+                await ajustarPermisosDeUsuario(
+                  token,
+                  organizationId,
+                  editing.user.id,
+                  codigos,
+                );
+                setAjustandoPermisos(false);
+                setNotice(
+                  codigos
+                    ? `Guardaste los permisos de ${nombreCompleto || editing.user.email}.`
+                    : `${nombreCompleto || editing.user.email} volvió a los permisos de ${rolElegido.name}.`,
+                );
+                onDone();
+              }}
+            />
+          )}
           <div className="mt-4 mb-2 flex items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-slate-900">
               Sucursales

@@ -86,7 +86,7 @@ it("checks scope, permission, stale prices and duplicates before any update", as
   expect(catalog.assertPermission).toHaveBeenCalledWith(
     "actor",
     "org",
-    "CATALOG_MANAGE",
+    "CATALOG_PRICE",
   );
   expect(tx.priceList.findFirst).toHaveBeenCalledWith({
     where: { id: "list", organizationId: "org", active: true },
