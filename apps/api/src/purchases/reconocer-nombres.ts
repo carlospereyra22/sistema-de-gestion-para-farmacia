@@ -46,6 +46,9 @@ const FORMAS: Record<string, string> = {
   comps: "comprimido",
   comprimido: "comprimido",
   comprimidos: "comprimido",
+  compr: "comprimido",
+  comprim: "comprimido",
+  cmp: "comprimido",
   cpr: "comprimido",
   cpd: "comprimido",
   cp: "comprimido",
@@ -60,7 +63,10 @@ const FORMAS: Record<string, string> = {
   cap: "capsula",
   capsula: "capsula",
   capsulas: "capsula",
+  capsul: "capsula",
   cps: "capsula",
+  softgel: "capsula",
+  softgels: "capsula",
   jbe: "jarabe",
   jar: "jarabe",
   jarabe: "jarabe",
@@ -76,12 +82,22 @@ const FORMAS: Record<string, string> = {
   iny: "inyectable",
   inyectable: "inyectable",
   inyect: "inyectable",
+  vial: "vial",
+  viales: "vial",
+  jga: "jeringa",
+  jeringa: "jeringa",
+  jeringas: "jeringa",
   crema: "crema",
   cr: "crema",
+  crem: "crema",
   gel: "gel",
   ung: "unguento",
   unguento: "unguento",
   pomada: "pomada",
+  pom: "pomada",
+  inh: "inhalador",
+  inhal: "inhalador",
+  inhalador: "inhalador",
   sol: "solucion",
   solucion: "solucion",
   spray: "spray",
@@ -95,13 +111,20 @@ const FORMAS: Record<string, string> = {
   supositorios: "supositorio",
   ovulo: "ovulo",
   ovulos: "ovulo",
+  ovul: "ovulo",
+  supos: "supositorio",
   parche: "parche",
   parches: "parche",
+  parch: "parche",
   colirio: "colirio",
   locion: "locion",
+  loc: "locion",
   shampoo: "shampoo",
   polvo: "polvo",
+  polv: "polvo",
   emulsion: "emulsion",
+  emul: "emulsion",
+  spr: "spray",
   comprimidosrecubiertos: "comprimido",
 };
 
@@ -227,8 +250,13 @@ function preparar(nombre: string) {
       .replace(/\b\d{1,3}(?:\.\d{3}){2,}(?![\d.])/g, (n) =>
         n.replace(/\./g, ""),
       )
-      // "(9BLIST)": cuántos blísteres trae la caja, no una concentración.
-      .replace(/\(?\b\d+\s*(?:blisters?|blist|bl)\b\)?/g, " ")
+      // "(9BLIST)", "(X10BLIST)", "X 10 BLISTERS": cómo viene armada la caja,
+      // no una concentración (SISTEMA-158). Pegado a otro número no:
+      // "X10X10 BLISTER" es la caja de 100.
+      .replace(
+        /(?<![\dx])\(?\s*(?:x\s*)?\d+\s*(?:blisters?|blist|bl)\b\s*\)?/g,
+        " ",
+      )
       // 0,5 → 0.5 (decimal con coma).
       .replace(/(\d),(\d)/g, "$1.$2")
       // Un punto que no es decimal separa ("comp.x 16").
@@ -268,18 +296,20 @@ function preparar(nombre: string) {
 /**
  * El final del renglón después de un guion: "… -SAVANT" o "… -VENT 3" es el
  * laboratorio; "… -5952" o "…X250ML-4810", un código del proveedor. El
- * laboratorio va con un espacio antes del guion: "ALLEGRA-D" es el nombre.
+ * laboratorio va con un espacio de algún lado del guion ("… -SAVANT.",
+ * "…CAPS- VENT 3"): "ALLEGRA-D" es el nombre. El punto final no cuenta.
  */
 function separarSufijo(nombre: string) {
-  const codigo = /\s*-\s*\d{3,}\s*$/.exec(nombre);
+  const codigo = /\s*-\s*\d{3,}[\s.]*$/.exec(nombre);
   if (codigo) return { resto: nombre.slice(0, codigo.index), sufijo: [] };
-  const laboratorio = /\s-\s*([a-z][a-z ]*[a-z])(?:\s+\d{1,2})?\s*$/i.exec(
-    nombre.normalize("NFD").replace(/[̀-ͯ]/g, ""),
-  );
+  const laboratorio =
+    /(?:\s-\s*|-\s+)([a-z][a-z .&]*[a-z])(?:\s+\d{1,2})?[\s.,;]*$/i.exec(
+      nombre.normalize("NFD").replace(/[̀-ͯ]/g, ""),
+    );
   if (!laboratorio) return { resto: nombre, sufijo: [] };
   const sufijo = laboratorio[1]!
     .toLowerCase()
-    .split(/\s+/)
+    .split(/[\s.&]+/)
     .filter((w) => w.length >= 2 && !SIN_PESO.has(w));
   if (!sufijo.some((w) => w.length >= 3)) return { resto: nombre, sufijo: [] };
   return { resto: nombre.slice(0, laboratorio.index), sufijo };
@@ -313,6 +343,10 @@ export function analizarNombre(nombre: string): NombreAnalizado {
         // x 100 ml: el tamaño del envase.
         medidas.push(medida(siguiente, unidad));
         i += 2;
+      } else if (cantidad !== null && Number(siguiente) === cantidad) {
+        // La misma cantidad otra vez ("X 80COMP" y "Caja x 80 comprimidos",
+        // nombre y presentación juntos): no es otra medida (SISTEMA-158).
+        i += 1;
       } else if (!/^\d+$/.test(siguiente) || cantidad !== null) {
         // "x 12.5" o una segunda cantidad: es una medida, no el envase.
         medidas.push(medida(siguiente, ""));
@@ -580,6 +614,91 @@ function hayVarianteMasPrecisa<T>(
       ) &&
       c.nombre.palabras.some((p) => sobrantes.some((w) => p.startsWith(w))),
   );
+}
+
+/** Palabras de nombres de laboratorio que no lo identifican. */
+export const PALABRAS_GENERICAS_DE_LABORATORIO = new Set([
+  "laboratorio",
+  "laboratorios",
+  "lab",
+  "labs",
+  "sa",
+  "srl",
+  "saic",
+  "sacifi",
+  "argentina",
+  "pharma",
+  "pharm",
+  "farma",
+  "generic",
+  "generics",
+  "genericos",
+  "group",
+  "de",
+  "del",
+  "y",
+]);
+
+/**
+ * ¿La factura nombra este laboratorio? (SISTEMA-158) Alguna palabra propia
+ * ("savant" de "Savant Pharm"), entera, abreviada desde 5 letras o, al final
+ * después del guion, cortada ("SAVA"). "Pharm" o "Laboratorios" solas no.
+ */
+export function nombraLaboratorio(
+  factura: NombreAnalizado,
+  laboratorio: readonly string[],
+) {
+  const propias = laboratorio.filter(
+    (l) => l.length >= 3 && !PALABRAS_GENERICAS_DE_LABORATORIO.has(l),
+  );
+  return factura.palabras.some((w) =>
+    propias.some(
+      (l) =>
+        mismaPalabra(w, l) ||
+        (Boolean(factura.sufijo?.includes(w)) && abreviaLaboratorio(w, l)),
+    ),
+  );
+}
+
+/**
+ * Sales y formas de la droga que las facturas casi nunca escriben
+ * ("DICLOFENAC 100 MG" es diclofenac sódico o potásico).
+ */
+const SALES = new Set([
+  "sodico",
+  "potasico",
+  "calcico",
+  "magnesico",
+  "clorhidrato",
+  "bromhidrato",
+  "sulfato",
+  "maleato",
+  "besilato",
+  "citrato",
+  "fosfato",
+  "acetato",
+  "mesilato",
+  "succinato",
+  "tartrato",
+  "fumarato",
+  "hiclato",
+  "hidrato",
+  "monohidrato",
+  "dihidrato",
+  "trihidrato",
+  "acido",
+]);
+
+/**
+ * La droga para reconocer un genérico por su nombre (SISTEMA-158):
+ * "diclofenac sódico" queda "diclofenac"; "clavulánico,ácido" queda
+ * "clavulanico". Si la factura dice la sal y es otra, la palabra de más hace
+ * que no coincida.
+ */
+export function drogaParaReconocer(droga: string) {
+  return analizarNombre(droga.replace(/[,+]/g, " "))
+    .palabras.filter((w) => !SALES.has(w))
+    .join(" ");
 }
 
 /** Las palabras de peso del nombre, para buscar candidatos (4+ letras). */

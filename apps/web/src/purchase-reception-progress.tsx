@@ -28,7 +28,7 @@ export function PurchaseReceptionProgress({
     ordered > 0 ? Math.min(100, Math.max(0, (received / ordered) * 100)) : 0;
   const number = (value: number) => value.toLocaleString("es-AR");
   return (
-    <div className="min-w-40 max-w-52">
+    <div className="w-full max-w-52">
       <p className="whitespace-nowrap text-xs text-slate-600">
         <strong className={partial ? "text-amber-700" : "text-slate-800"}>
           {number(received)}

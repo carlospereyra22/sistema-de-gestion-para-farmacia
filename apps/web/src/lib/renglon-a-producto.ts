@@ -38,7 +38,7 @@ export type DatosDeRenglon = {
 const DOSIS = /\d+(?:[.,]\d+)*\s*(?:MG|MCG|UG|UI)(?![A-Z])/i;
 // Formas farmacéuticas, pegadas o no al número: 80COMP, 15 CAPS, X 6 AMP.
 const FORMA =
-  /(?:^|[^A-Z])(?:COMP(?:R|RIMIDOS?)?|CAPS(?:ULAS?)?|TABL?|GRAG(?:EAS?)?|AMP(?:OLLAS?)?|JBE|JARABE|GTS|GOTAS|SUSP|INY(?:ECTABLES?)?|OVULOS?|SUPOS(?:ITORIOS?)?|COLIRIO|INHAL(?:ADOR)?|SOBRES?)(?![A-Z])/i;
+  /(?:^|[^A-Z])(?:COMP(?:R|RIM|RIMIDOS?)?|CMP|CPR|CAPS(?:UL|ULAS?)?|CPS|TABL?|GRAG(?:EAS?)?|AMP(?:OLLAS?)?|VIAL(?:ES)?|JBE|JARABE|GTS|GOTAS|SUSP|INY(?:ECTABLES?)?|OVULOS?|SUPOS(?:ITORIOS?)?|COLIRIO|INHAL(?:ADOR)?|SOBRES?)(?![A-Z])/i;
 
 // La forma que dice la factura (COMP es Comprimidos), la palabra para la
 // presentación y si va en caja o en frasco.
@@ -49,7 +49,7 @@ const FORMAS: {
   envase: "Caja" | "Frasco";
 }[] = [
   {
-    patron: /^COMP(?:R|RIMIDOS?)?$/i,
+    patron: /^(?:COMP(?:R|RIM|RIMIDOS?)?|CMP|CPR)$/i,
     nombre: "Comprimidos",
     palabra: "comprimidos",
     envase: "Caja",
@@ -67,7 +67,7 @@ const FORMAS: {
     envase: "Caja",
   },
   {
-    patron: /^CAPS(?:ULAS?)?$/i,
+    patron: /^(?:CAPS(?:UL|ULAS?)?|CPS)$/i,
     nombre: "Cápsulas",
     palabra: "cápsulas",
     envase: "Caja",
@@ -82,6 +82,12 @@ const FORMAS: {
     patron: /^INY(?:ECTABLES?)?$/i,
     nombre: "Inyectable",
     palabra: "inyectables",
+    envase: "Caja",
+  },
+  {
+    patron: /^VIAL(?:ES)?$/i,
+    nombre: "Vial",
+    palabra: "viales",
     envase: "Caja",
   },
   { patron: /^OVULOS?$/i, nombre: "Óvulos", palabra: "óvulos", envase: "Caja" },

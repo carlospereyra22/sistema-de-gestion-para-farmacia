@@ -1,4 +1,9 @@
-import { cantidadDeFoto, precioDeFoto, renglonesDeFoto } from "./foto-factura";
+import {
+  cantidadDeFoto,
+  costoDeFoto,
+  precioDeFoto,
+  renglonesDeFoto,
+} from "./foto-factura";
 
 describe("leer la foto de una factura", () => {
   it("toma cantidades enteras y descarta las dudosas", () => {
@@ -54,5 +59,39 @@ describe("leer la foto de una factura", () => {
 
   it("una respuesta sin renglones no sirve", () => {
     expect(renglonesDeFoto({ texto: "no puedo" })).toBeNull();
+  });
+});
+
+describe("remito con el importe del renglón (SISTEMA-158)", () => {
+  it("sin precio unitario, el costo es el importe ÷ la cantidad", () => {
+    expect(costoDeFoto(null, "36.333,15", 5)).toBe(7266.63);
+    expect(costoDeFoto(undefined, 40784.23, "1")).toBe(40784.23);
+    // Con precio unitario manda el precio.
+    expect(costoDeFoto("6.724,14", "20.172,42", 3)).toBe(6724.14);
+    // Sin cantidad no se puede dividir.
+    expect(costoDeFoto(null, "36.333,15", null)).toBeNull();
+  });
+
+  it("lee el renglón del remito de la foto", () => {
+    expect(
+      renglonesDeFoto({
+        renglones: [
+          {
+            codigo: "7793640232261",
+            descripcion: "ASPIRINA PREVENT COM.RE X50",
+            cantidad: 5,
+            precioUnitario: null,
+            importe: "36.333,15",
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        code: "7793640232261",
+        name: "ASPIRINA PREVENT COM.RE X50",
+        quantity: 5,
+        cost: 7266.63,
+      },
+    ]);
   });
 });

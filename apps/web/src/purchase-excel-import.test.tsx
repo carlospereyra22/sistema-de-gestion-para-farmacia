@@ -107,9 +107,14 @@ describe("PurchaseExcelReview de una factura PDF", () => {
       />,
     );
     expect(html).toContain("Revisar factura");
-    expect(html).toContain("2 renglones · 8 unidades · 2 para revisar");
-    expect(html).toContain("En la factura");
-    expect(html).toContain("$ 6724,14");
+    // Las cifras del encabezado (SISTEMA-158).
+    expect(html).toContain('>2</dd><dt class="text-slate-600">renglones</dt>');
+    expect(html).toContain('>8</dd><dt class="text-slate-600">unidades</dt>');
+    expect(html).toContain(
+      '>2</dd><dt class="text-slate-600">para revisar</dt>',
+    );
+    expect(html).toContain("Producto en la factura");
+    expect(html).toMatch(/\$\s6\.724,14/);
     expect(html).toContain('<div hidden=""');
     // SISTEMA-157: cada renglón se puede quitar (una bonificación, un flete).
     expect(html).toContain(
@@ -143,7 +148,11 @@ describe("PurchaseExcelReview", () => {
         onConfirm={noop}
       />,
     );
-    expect(html).toContain("pedido-drogueria.xlsx · 2 filas · 1 para revisar");
+    expect(html).toContain("pedido-drogueria.xlsx");
+    expect(html).toContain('>2</dd><dt class="text-slate-600">filas</dt>');
+    expect(html).toContain(
+      '>1</dd><dt class="text-slate-600">para revisar</dt>',
+    );
     expect(html).toContain("Por código");
     expect(html).toContain("Elegí un producto");
     expect(html).toContain("Vincular");
@@ -202,11 +211,12 @@ describe("sugerencia de la base de medicamentos (SISTEMA-157)", () => {
         onConfirm={noop}
       />,
     );
-    expect(html).toContain("<strong>SUPER-O 36 5 mg comp.rec.x 30</strong>");
+    expect(html).toContain("SUPER-O 36 5 mg comp.rec.x 30</strong>");
+    expect(html).toContain("Sugerido de la base");
     expect(html).toContain("Biotenk");
     expect(html).toContain('value="92013,00"');
     expect(html).toContain("Crear y vincular");
-    expect(html).toContain("En la base de medicamentos: revisalo");
+    expect(html).toContain("En la base: revisalo");
   });
 });
 
@@ -246,7 +256,7 @@ describe("precio para crear a mano (SISTEMA-157)", () => {
     expect(html).toContain(
       `aria-label="Precio de venta para crear el renglón ${rows[0]!.rowNumber}"`,
     );
-    expect(html).toContain("Vinculalo o poné el precio de venta");
+    expect(html).toContain("Vinculalo o poné el precio");
     // Sin precio todavía no se puede crear de una.
     expect(html).not.toContain("agregar todo");
   });

@@ -31,7 +31,19 @@ import {
   palabrasParaConsultar,
   prepararMedicamentos,
 } from "./reconocer-en-la-base";
-import { analizarNombre } from "./reconocer-nombres";
+import { analizarNombre, drogaParaReconocer } from "./reconocer-nombres";
+import {
+  INSTRUCCIONES_ARMADO,
+  armadoControlado,
+  armadoPorReglas,
+  coincidenciasDeArmado,
+  hablaDeBlisteres,
+  leerArmadoDeIa,
+  mensajeArmado,
+  totalDeLaBase,
+  totalDeLaFactura,
+  type ArmadoDeCaja,
+} from "./armado-de-caja";
 import {
   claveDeCodigo,
   claveDeNombre,
@@ -50,6 +62,15 @@ export type EnLaBase = {
   /** "reglas": el único candidato; "ia": lo eligieron dos modelos. */
   como: "reglas" | "ia";
   referencia: ReturnType<typeof referenceFromCatalog>;
+  /**
+   * El producto de la farmacia que ya es ese medicamento (SISTEMA-158): se
+   * vincula, no se crea otro.
+   */
+  productoId?: string;
+  /** Cómo viene armada la caja, controlado con la cuenta (SISTEMA-158). */
+  armado?: ArmadoDeCaja;
+  /** El total de unidades de la caja (factura o base), para armarlo a mano. */
+  unidades?: number;
 };
 
 /** Alcance de lo aprendido: el proveedor o, sin proveedor, la farmacia. */
@@ -209,45 +230,194 @@ export class ReconocerProductosService {
         };
       }),
     );
-    const referencia = (rowNumber: number, id: string) => {
-      const m = conCandidatos
-        .find((r) => r.rowNumber === rowNumber)
-        ?.medicamentos.get(id);
-      return m ? referenceFromCatalog(m, m.barcodes[0]!.barcode) : null;
-    };
-    const unicos: EnLaBase[] = conCandidatos.flatMap((r) => {
-      const ref =
-        r.candidatos.length === 1
-          ? referencia(r.rowNumber, r.candidatos[0]!.id)
-          : null;
-      return ref
-        ? [{ rowNumber: r.rowNumber, como: "reglas" as const, referencia: ref }]
-        : [];
-    });
+    const elegidos: {
+      rowNumber: number;
+      como: EnLaBase["como"];
+      id: string;
+    }[] = conCandidatos.flatMap((r) =>
+      r.candidatos.length === 1
+        ? [
+            {
+              rowNumber: r.rowNumber,
+              como: "reglas" as const,
+              id: r.candidatos[0]!.id,
+            },
+          ]
+        : [],
+    );
     const configuracion = this.configuracionIa();
     const paraIa = conCandidatos.filter((r) => r.candidatos.length > 1);
-    if (!configuracion || !paraIa.length) return unicos;
-    const tandas: RenglonConCandidatos[][] = [];
-    for (let i = 0; i < paraIa.length; i += RENGLONES_POR_PEDIDO)
-      tandas.push(paraIa.slice(i, i + RENGLONES_POR_PEDIDO));
-    const conPlazo = {
-      ...configuracion,
-      hasta: Date.now() + PLAZO_DE_LA_IA_MS,
-    };
-    const elegidos = await Promise.all(
-      tandas.map((tanda) => this.elegirConIa(conPlazo, tanda)),
+    // Los renglones que hablan de blísteres y las reglas no entienden solos:
+    // el armado lo interpreta la IA, a la vez que elige (SISTEMA-158).
+    const armadoParaIa = conCandidatos.filter(
+      (r) =>
+        r.candidatos.length &&
+        hablaDeBlisteres(r.name) &&
+        !armadoPorReglas(r.name, null),
     );
-    return [
-      ...unicos,
-      ...elegidos.flatMap((mapa) =>
-        [...mapa].flatMap(([rowNumber, id]) => {
-          const ref = referencia(rowNumber, id);
-          return ref
-            ? [{ rowNumber, como: "ia" as const, referencia: ref }]
-            : [];
-        }),
-      ),
+    let armadosDeIa = new Map<
+      number,
+      { blisteres: number; porBlister: number }
+    >();
+    if (configuracion && (paraIa.length || armadoParaIa.length)) {
+      const tandas: RenglonConCandidatos[][] = [];
+      for (let i = 0; i < paraIa.length; i += RENGLONES_POR_PEDIDO)
+        tandas.push(paraIa.slice(i, i + RENGLONES_POR_PEDIDO));
+      const conPlazo = {
+        ...configuracion,
+        hasta: Date.now() + PLAZO_DE_LA_IA_MS,
+      };
+      const [conIa, armados] = await Promise.all([
+        Promise.all(tandas.map((tanda) => this.elegirConIa(conPlazo, tanda))),
+        armadoParaIa.length
+          ? this.armadosConIa(
+              conPlazo,
+              armadoParaIa.map((r) => ({
+                renglon: r.rowNumber,
+                texto: r.name,
+              })),
+            )
+          : Promise.resolve(armadosDeIa),
+      ]);
+      armadosDeIa = armados;
+      for (const mapa of conIa)
+        for (const [rowNumber, id] of mapa)
+          elegidos.push({ rowNumber, como: "ia", id });
+    }
+    // Lo que ya está en el catálogo no se ofrece crear (SISTEMA-158).
+    const existentes = await this.yaEnElCatalogo(
+      organizationId,
+      branchId,
+      elegidos.map((e) => e.id),
+    );
+    return elegidos.flatMap(({ rowNumber, como, id }) => {
+      const renglon = conCandidatos.find((r) => r.rowNumber === rowNumber);
+      const m = renglon?.medicamentos.get(id);
+      if (!renglon || !m) return [];
+      const productoId = existentes.get(id);
+      const referencia = referenceFromCatalog(m, m.barcodes[0]!.barcode);
+      // Cómo viene armada la caja, controlado con el total de la base.
+      const base = totalDeLaBase(referencia.presentation);
+      const deIa = armadosDeIa.get(rowNumber);
+      const armado =
+        armadoPorReglas(renglon.name, base) ??
+        (deIa
+          ? armadoControlado(
+              deIa.blisteres,
+              deIa.porBlister,
+              { factura: totalDeLaFactura(renglon.name), base },
+              "ia",
+            )
+          : null);
+      const unidades = totalDeLaFactura(renglon.name) ?? base;
+      return [
+        {
+          rowNumber,
+          como,
+          referencia,
+          ...(productoId ? { productoId } : {}),
+          ...(armado ? { armado } : {}),
+          ...(unidades ? { unidades } : {}),
+        },
+      ];
+    });
+  }
+
+  /**
+   * Cómo vienen armadas las cajas que las reglas no entienden, con IA
+   * (SISTEMA-158). Se les pregunta a dos modelos a la vez y vale lo que
+   * coinciden (10 de 8 no es 8 de 10); con un solo modelo, lo que dice ese.
+   * Después se controla la cuenta con el total (armadoControlado).
+   */
+  private async armadosConIa(
+    configuracion: ConfiguracionIa & { hasta: number },
+    renglones: { renglon: number; texto: string }[],
+  ) {
+    const preguntados = new Set(renglones.map((r) => r.renglon));
+    const mensajes = [
+      { role: "system" as const, content: INSTRUCCIONES_ARMADO },
+      { role: "user" as const, content: mensajeArmado(renglones) },
     ];
+    const modelos = modelosParaCompras(
+      cadenaDeModelos(configuracion, "redactar"),
+    ).slice(0, 2);
+    const respuestas = await Promise.all(
+      modelos.map(async ({ servicio, modelo }) => {
+        const queda = configuracion.hasta - Date.now();
+        if (queda < MINIMO_PARA_PEDIR_MS) return null;
+        try {
+          const crudo = await pedirJson(
+            servicio,
+            modelo,
+            mensajes,
+            1000 + 60 * renglones.length,
+            0,
+            this.llamar,
+            (motivo) => this.log.warn(`${modelo}: ${motivo}`),
+            true,
+            Math.min(queda, TIEMPO_MAXIMO_MS),
+          );
+          return leerArmadoDeIa(crudo, preguntados);
+        } catch (error) {
+          if (error instanceof IaLimitada || error instanceof ServicioCaido)
+            return null;
+          throw error;
+        }
+      }),
+    );
+    return coincidenciasDeArmado(
+      respuestas.filter((r): r is NonNullable<typeof r> => r !== null),
+    );
+  }
+
+  /**
+   * Para cada medicamento de la base, el producto de la farmacia que ya lo
+   * tiene (SISTEMA-158): con cualquiera de sus códigos de barras, propio o
+   * de su referencia. Si hay más de uno, ninguno: lo elige el usuario.
+   */
+  private async yaEnElCatalogo(
+    organizationId: string,
+    branchId: string,
+    itemIds: string[],
+  ) {
+    const resultado = new Map<string, string>();
+    if (!itemIds.length) return resultado;
+    const codigos = await this.prisma.medicineCatalogBarcode.findMany({
+      where: { itemId: { in: [...new Set(itemIds)] } },
+      select: { itemId: true, barcode: true },
+    });
+    if (!codigos.length) return resultado;
+    const todos = [...new Set(codigos.map((c) => c.barcode))];
+    const productos = await this.prisma.product.findMany({
+      where: {
+        organizationId,
+        active: true,
+        branchStates: { none: { branchId, status: { not: "ACTIVE" } } },
+        OR: [
+          { barcodes: { some: { code: { in: todos } } } },
+          { externalReferenceBarcode: { in: todos } },
+        ],
+      },
+      select: {
+        id: true,
+        externalReferenceBarcode: true,
+        barcodes: { select: { code: true } },
+      },
+    });
+    const porCodigo = new Map<string, Set<string>>();
+    for (const p of productos)
+      for (const codigo of [
+        ...p.barcodes.map((b) => b.code),
+        ...(p.externalReferenceBarcode ? [p.externalReferenceBarcode] : []),
+      ])
+        porCodigo.set(codigo, (porCodigo.get(codigo) ?? new Set()).add(p.id));
+    const porItem = new Map<string, Set<string>>();
+    for (const c of codigos)
+      for (const id of porCodigo.get(c.barcode) ?? [])
+        porItem.set(c.itemId, (porItem.get(c.itemId) ?? new Set()).add(id));
+    for (const [itemId, ids] of porItem)
+      if (ids.size === 1) resultado.set(itemId, [...ids][0]!);
+    return resultado;
   }
 
   /** Doble control con dos modelos distintos (ver elegirConDosModelos). */
@@ -415,25 +585,45 @@ export class ReconocerProductosService {
         barcodes: { select: { code: true } },
         laboratory: { select: { name: true } },
         activeIngredient: true,
+        concentration: true,
+        pharmaceuticalForm: true,
       },
     });
-    return filas.map((p) => ({
-      id: p.id,
-      nombres: [
-        p.name,
-        // La presentación a veces está aparte ("Ibuprofeno 400" + "x 20 comp").
-        p.presentation?.trim() ? `${p.name} ${p.presentation}` : "",
-        p.externalReferenceName?.trim()
-          ? `${p.externalReferenceName} ${p.externalReferencePresentation ?? ""}`
-          : "",
-      ].filter(Boolean),
-      codigos: [
-        ...p.barcodes.map((b) => b.code),
-        ...(p.externalReferenceBarcode ? [p.externalReferenceBarcode] : []),
-      ],
-      ...(p.laboratory?.name ? { laboratorio: p.laboratory.name } : {}),
-      ...(p.activeIngredient?.trim() ? { droga: p.activeIngredient } : {}),
-    }));
+    return filas.map((p) => {
+      const droga = p.activeIngredient?.trim()
+        ? drogaParaReconocer(p.activeIngredient)
+        : "";
+      // Como genérico (SISTEMA-158): la droga con lo cargado del producto y
+      // con la presentación del padrón ("500 mg comp.x 80").
+      const porDroga = droga
+        ? [
+            [droga, p.concentration, p.pharmaceuticalForm, p.presentation]
+              .filter((parte) => parte?.trim())
+              .join(" "),
+            p.externalReferencePresentation?.trim()
+              ? `${droga} ${p.externalReferencePresentation}`
+              : "",
+          ].filter((texto) => texto !== droga && texto)
+        : [];
+      return {
+        id: p.id,
+        nombres: [
+          p.name,
+          // La presentación a veces está aparte ("Ibuprofeno 400" + "x 20 comp").
+          p.presentation?.trim() ? `${p.name} ${p.presentation}` : "",
+          p.externalReferenceName?.trim()
+            ? `${p.externalReferenceName} ${p.externalReferencePresentation ?? ""}`
+            : "",
+        ].filter(Boolean),
+        codigos: [
+          ...p.barcodes.map((b) => b.code),
+          ...(p.externalReferenceBarcode ? [p.externalReferenceBarcode] : []),
+        ],
+        ...(p.laboratory?.name ? { laboratorio: p.laboratory.name } : {}),
+        ...(p.activeIngredient?.trim() ? { droga: p.activeIngredient } : {}),
+        ...(porDroga.length ? { porDroga } : {}),
+      };
+    });
   }
 
   /**

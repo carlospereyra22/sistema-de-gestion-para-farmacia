@@ -9,8 +9,12 @@ vi.mock("./api-fetch", () => ({
   },
 }));
 
-const { esFotoDeFactura, reconocimientoDeCompras } =
-  await import("./reconocer-factura");
+const {
+  esFotoDeFactura,
+  reconocimientoDeCompras,
+  repartirEnLaBase,
+  textoReconocido,
+} = await import("./reconocer-factura");
 const { importNotice } = await import("./purchase-excel");
 
 const json = (cuerpo: unknown, status = 200) =>
@@ -100,5 +104,34 @@ describe("foto de una factura (SISTEMA-137)", () => {
 
   it("el aviso dice que salió de la foto", () => {
     expect(importNotice(3, "foto")).toContain("desde la foto de la factura");
+  });
+});
+
+describe("lo de la base que ya está en el catálogo (SISTEMA-158)", () => {
+  it("se propone vincular, no crear", () => {
+    const referencia = {
+      source: "official" as const,
+      name: "FABAMOX",
+      presentation: "500 mg comp.x 80",
+      laboratory: "Savant",
+      activeIngredient: "amoxicilina",
+      barcode: "7795300000010",
+      troquel: "",
+      priceMinor: 10141900,
+      pamiPriceMinor: null,
+      updatedAt: null,
+      saleType: "Venta Bajo Receta",
+    };
+    const { yaCargados, paraCrear } = repartirEnLaBase([
+      { rowNumber: 1, como: "reglas", referencia, productoId: "p1" },
+      { rowNumber: 2, como: "ia", referencia },
+    ]);
+    expect(yaCargados).toEqual([
+      { rowNumber: 1, estado: "sugerido", productId: "p1", como: "padron" },
+    ]);
+    expect(paraCrear.map((r) => r.rowNumber)).toEqual([2]);
+    expect(textoReconocido(yaCargados[0]!)).toBe(
+      "Ya lo tenés cargado: revisalo",
+    );
   });
 });
