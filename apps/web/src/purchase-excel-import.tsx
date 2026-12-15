@@ -39,8 +39,10 @@ import {
   Layers,
   Link2,
   ListPlus,
+  LoaderCircle,
   PackagePlus,
   Plus,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -134,6 +136,83 @@ type CreateProducts = (
   onProgress: (done: number) => void,
 ) => Promise<BulkProductResult>;
 
+/**
+ * Mientras la IA lee la foto de la factura (SISTEMA-159): del mismo tamaño que
+ * la revisión, así la revisión aparece en el mismo lugar al terminar. Animación
+ * suave, sin contador de segundos (pedido del usuario); la foto siempre se lee con conexión.
+ */
+function LeyendoFotoConIa({ nombre }: { nombre: string }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialogo = ref.current;
+    dialogo?.showModal();
+    return () => dialogo?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label="Leyendo la foto de la factura"
+      aria-busy="true"
+      data-revision-compra=""
+      // No se cierra con Esc: la lectura sigue en el servidor.
+      onCancel={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      className="visible m-auto outline-none flex h-[min(780px,92dvh)] max-h-[92dvh] w-[min(1680px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-velo/35"
+    >
+      <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-5 py-4">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
+          <Sparkles size={22} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Leyendo la factura con IA
+          </h2>
+          <p className="truncate text-sm text-slate-500">
+            <span className="font-medium text-slate-600">{nombre}</span>
+            {" · "}Cuando termine vas a ver los renglones para revisarlos.
+          </p>
+        </div>
+      </header>
+      <div className="grid min-h-0 flex-1 place-items-center px-5 py-8">
+        <div className="grid w-full max-w-xl justify-items-center gap-5 text-center">
+          <span className="relative grid size-20 place-items-center">
+            <span className="absolute inset-0 rounded-full bg-marca-970 motion-safe:animate-ping motion-safe:[animation-duration:2s]" />
+            <span className="relative grid size-20 place-items-center rounded-full bg-marca-970 text-marca-535">
+              <LoaderCircle
+                size={36}
+                aria-hidden="true"
+                className="motion-safe:animate-spin motion-safe:[animation-duration:1.6s]"
+              />
+            </span>
+          </span>
+          <div role="status" aria-live="polite">
+            <p className="text-lg font-semibold text-slate-900">
+              La IA está leyendo los renglones de la foto…
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              Puede tardar hasta un minuto. No cierres esta ventana.
+            </p>
+          </div>
+          <div aria-hidden="true" className="grid w-full gap-2.5">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-11 rounded-xl bg-slate-100 motion-safe:animate-pulse"
+                style={{ animationDelay: `${i * 200}ms` }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 export function PurchaseExcelImport({
   products,
   existingLines,
@@ -176,6 +255,8 @@ export function PurchaseExcelImport({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState("");
+  // La foto que está leyendo la IA (SISTEMA-159): tarda, se muestra en grande.
+  const [leyendoFoto, setLeyendoFoto] = useState<string>();
   const [loaded, setLoaded] = useState<Loaded>();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [assigned, setAssigned] = useState<Record<number, string>>({});
@@ -390,6 +471,7 @@ export function PurchaseExcelImport({
     if (!leerFoto)
       return onError("Para leer la foto de una factura hace falta conexión.");
     setReading("Leyendo foto…");
+    setLeyendoFoto(file.name || "foto");
     try {
       const lines = await leerFoto(file);
       if (!lines.length)
@@ -412,6 +494,7 @@ export function PurchaseExcelImport({
       );
     } finally {
       setReading("");
+      setLeyendoFoto(undefined);
     }
   };
 
@@ -486,6 +569,7 @@ export function PurchaseExcelImport({
           if (file) void read(file);
         }}
       />
+      {leyendoFoto !== undefined && <LeyendoFotoConIa nombre={leyendoFoto} />}
       {loaded && sheet && (
         <PurchaseExcelReview
           source={loaded.source}
@@ -726,6 +810,14 @@ export function PurchaseExcelReview({
           : p.name,
       laboratorio: p.laboratory?.name ?? "",
     };
+  };
+  /**
+   * El precio al que hoy se vende un producto ya cargado (SISTEMA-159), para
+   * compararlo con el costo de la factura. null si no tiene precio.
+   */
+  const precioActual = (id: string) => {
+    const centavos = productoPorId(products, id)?.prices?.[0]?.amountMinor;
+    return centavos ? pesosDeCentavos(Number(centavos)) : null;
   };
   const lines = purchaseExcelLines(rows, selected, assigned, existingLines);
   const chosen = rows.filter(
@@ -983,7 +1075,12 @@ export function PurchaseExcelReview({
         event.preventDefault();
         cancel();
       }}
-      className="m-auto flex max-h-[92dvh] w-[min(1680px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-velo/40"
+      // Mismo tamaño que «Nueva compra» (SISTEMA-159): la tapa entera y aquella
+      // se esconde (data-revision-compra), así parece la misma ventana. `visible`
+      // porque el diálogo de la compra, que lo contiene, queda invisible junto
+      // con su fondo: éste repite el mismo oscuro (velo/35) para que no cambie.
+      data-revision-compra=""
+      className="visible m-auto flex h-[min(780px,92dvh)] max-h-[92dvh] w-[min(1680px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-velo/35"
     >
       <header className="flex shrink-0 items-start gap-3 border-b border-slate-200 px-5 py-4 max-lg:py-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
@@ -992,11 +1089,24 @@ export function PurchaseExcelReview({
               <FileSpreadsheet size={22} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-slate-900">
-                {pdf
-                  ? "Revisión de productos de la factura"
-                  : "Revisión del Excel"}
-              </h2>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h2 className="text-lg font-semibold text-slate-900">
+                  {pdf
+                    ? "Revisión de productos de la factura"
+                    : "Revisión del Excel"}
+                </h2>
+                {/* Junto al título y no como cartel suelto (SISTEMA-159): dice de dónde salieron los renglones. */}
+                {source === "foto" && (
+                  <span
+                    role="status"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[13px] font-medium text-amber-800"
+                  >
+                    <Sparkles size={14} aria-hidden="true" />
+                    Leído con IA de una foto · revisalo con la factura en la
+                    mano
+                  </span>
+                )}
+              </div>
               <p className="text-sm text-slate-500">
                 <span className="font-medium text-slate-600">{fileName}</span>
                 {pdf && (
@@ -1063,7 +1173,7 @@ export function PurchaseExcelReview({
           <X size={18} />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-5 py-4">
         <div
           hidden={pdf}
           className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
@@ -1110,15 +1220,6 @@ export function PurchaseExcelReview({
             </label>
           ))}
         </div>
-        {source === "foto" && (
-          <p
-            role="status"
-            className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
-          >
-            Leído con IA de una foto: revisá cada renglón con la factura en la
-            mano antes de agregarlo.
-          </p>
-        )}
         {!pdf && mapping.quantity === null && (
           <p
             role="alert"
@@ -1147,500 +1248,521 @@ export function PurchaseExcelReview({
             </ul>
           </div>
         )}
-        {/* Tabla desde 1024 px (SISTEMA-158): bajo 1536 la presentación va en la columna del producto y bajo 1440 el estado va debajo del precio. Más angosto, tarjetas. */}
-        <div className="rounded-xl border border-slate-200">
-          <table className="w-full text-sm max-lg:block lg:table-fixed">
-            <thead className="bg-marca-985 text-left text-slate-700 max-lg:hidden">
-              <tr>
-                <th className="w-10 p-3">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-teal-700"
-                    aria-label="Marcar todos los renglones"
-                    title="Marcar o desmarcar todos"
-                    checked={
-                      rows.length > 0 &&
-                      rows.every((r) => selected.has(r.rowNumber))
-                    }
-                    onChange={(e) => {
-                      for (const r of rows)
-                        onToggle(r.rowNumber, e.target.checked);
-                    }}
-                  />
-                </th>
-                <th className="w-12 p-3">#</th>
-                <th className="w-[15%] p-3">
-                  {pdf ? "Producto en la factura" : "Producto en el Excel"}
-                </th>
-                <th className="p-3">Producto del catálogo / Vinculación</th>
-                <th className="w-56 p-3 text-center max-2xl:hidden">
-                  Presentación
-                </th>
-                <th className="w-20 p-3 text-center">Cant.</th>
-                <th className="w-28 p-3 text-center">Costo</th>
-                <th className="w-40 p-3 text-center">Precio de venta</th>
-                <th className="w-44 p-3 text-center max-[1439px]:hidden">
-                  Estado
-                </th>
-                <th className="w-24 p-3 text-center min-[1440px]:w-52">
-                  Acciones
-                </th>
-              </tr>
-            </thead>
-            <tbody className="max-lg:block">
-              {rows.map((row) => {
-                const productId = assigned[row.rowNumber] || row.productId;
-                const reconocido = row.productId
-                  ? undefined
-                  : reconocidos[row.rowNumber];
-                const sugerido =
-                  !aMano[row.rowNumber] &&
-                  reconocido?.estado === "sugerido" &&
-                  reconocido.productId
-                    ? reconocido.productId
-                    : null;
-                const status = aMano[row.rowNumber]
-                  ? row.quantity
-                    ? "Vinculado a mano"
-                    : row.issue
-                  : reconocido && row.quantity
-                    ? textoReconocido(reconocido)
-                    : assigned[row.rowNumber]
-                      ? row.quantity
-                        ? "Vinculado a mano"
-                        : row.issue
-                      : (row.issue ??
-                        (row.pack
-                          ? `Exhibidor ×${row.pack.factor}`
-                          : row.matchedBy === "code"
-                            ? "Por código"
-                            : "Por nombre"));
-                const sugerenciaBase = !productId ? deLaBase(row) : undefined;
-                const manual = !productId && crearAMano(row);
-                const precioManual = manual ? precioElegido(row) : undefined;
-                const estado = sugerenciaBase
-                  ? sugerenciaBase.como === "ia"
-                    ? "En la base, con IA: revisalo"
-                    : "En la base: revisalo"
-                  : manual
-                    ? precioManual
-                      ? "Se crea con este precio"
-                      : "Vinculalo o poné el precio"
-                    : status;
-                const precioBase =
-                  sugerenciaBase &&
-                  textoDePrecio(
-                    row.rowNumber,
-                    sugerenciaBase.referencia.priceMinor,
+        {/* Los avisos quedan arriba; con pocos renglones la tabla va al medio del lugar que sobra (SISTEMA-159). */}
+        <div className="my-auto">
+          {/* Tabla desde 1024 px (SISTEMA-158): bajo 1536 la presentación va en la columna del producto y bajo 1440 el estado va debajo del precio. Más angosto, tarjetas. */}
+          <div className="rounded-xl border border-slate-200">
+            <table className="w-full text-sm max-lg:block lg:table-fixed">
+              <thead className="bg-marca-985 text-left text-slate-700 max-lg:hidden">
+                <tr>
+                  <th className="w-10 p-3">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-teal-700"
+                      aria-label="Marcar todos los renglones"
+                      title="Marcar o desmarcar todos"
+                      checked={
+                        rows.length > 0 &&
+                        rows.every((r) => selected.has(r.rowNumber))
+                      }
+                      onChange={(e) => {
+                        for (const r of rows)
+                          onToggle(r.rowNumber, e.target.checked);
+                      }}
+                    />
+                  </th>
+                  <th className="w-12 p-3">#</th>
+                  <th className="w-[15%] p-3">
+                    {pdf ? "Producto en la factura" : "Producto en el Excel"}
+                  </th>
+                  <th className="p-3">Producto del catálogo / Vinculación</th>
+                  <th className="w-56 p-3 text-center max-2xl:hidden">
+                    Presentación
+                  </th>
+                  <th className="w-20 p-3 text-center">Cant.</th>
+                  <th className="w-28 p-3 text-center">Costo</th>
+                  <th className="w-40 p-3 text-center">Precio de venta</th>
+                  <th className="w-44 p-3 text-center max-[1439px]:hidden">
+                    Estado
+                  </th>
+                  <th className="w-24 p-3 text-center min-[1440px]:w-52">
+                    Acciones
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="max-lg:block">
+                {rows.map((row) => {
+                  const productId = assigned[row.rowNumber] || row.productId;
+                  const reconocido = row.productId
+                    ? undefined
+                    : reconocidos[row.rowNumber];
+                  const sugerido =
+                    !aMano[row.rowNumber] &&
+                    reconocido?.estado === "sugerido" &&
+                    reconocido.productId
+                      ? reconocido.productId
+                      : null;
+                  const status = aMano[row.rowNumber]
+                    ? row.quantity
+                      ? "Vinculado a mano"
+                      : row.issue
+                    : reconocido && row.quantity
+                      ? textoReconocido(reconocido)
+                      : assigned[row.rowNumber]
+                        ? row.quantity
+                          ? "Vinculado a mano"
+                          : row.issue
+                        : (row.issue ??
+                          (row.pack
+                            ? `Exhibidor ×${row.pack.factor}`
+                            : row.matchedBy === "code"
+                              ? "Por código"
+                              : "Por nombre"));
+                  const sugerenciaBase = !productId ? deLaBase(row) : undefined;
+                  const manual = !productId && crearAMano(row);
+                  const precioManual = manual ? precioElegido(row) : undefined;
+                  const estado = sugerenciaBase
+                    ? sugerenciaBase.como === "ia"
+                      ? "En la base, con IA: revisalo"
+                      : "En la base: revisalo"
+                    : manual
+                      ? precioManual
+                        ? "Se crea con este precio"
+                        : "Vinculalo o poné el precio"
+                      : status;
+                  const precioBase =
+                    sugerenciaBase &&
+                    textoDePrecio(
+                      row.rowNumber,
+                      sugerenciaBase.referencia.priceMinor,
+                    );
+                  const precioBaseMal =
+                    sugerenciaBase !== undefined && precioElegido(row) === null;
+                  const armado = sugerenciaBase ? armadoDe(row) : undefined;
+                  const blister = sugerenciaBase ? blisterDe(row) : undefined;
+                  const ocupado = bulkBusy || creating !== undefined;
+                  const conElBlister = conBlister.has(row.rowNumber);
+                  const crearDistinto = onCreateProduct
+                    ? () => {
+                        setCreating(row.rowNumber);
+                        void onCreateProduct(row).finally(() =>
+                          setCreating(undefined),
+                        );
+                      }
+                    : undefined;
+                  const packFactor =
+                    !row.pack && onSavePack && searchPackBase
+                      ? invoicePackFactor(row.name)
+                      : null;
+                  const warn =
+                    !productId ||
+                    !row.quantity ||
+                    Boolean(row.issue && !assigned[row.rowNumber]);
+                  const presentacion = armado && (
+                    <PresentacionDeLaCaja
+                      rowNumber={row.rowNumber}
+                      armado={armado}
+                      conBlister={conElBlister}
+                      editando={editandoArmados.has(row.rowNumber)}
+                      onCorregir={() => {
+                        setEditandoArmados((antes) =>
+                          new Set(antes).add(row.rowNumber),
+                        );
+                        setArmadosEscritos((antes) => ({
+                          ...antes,
+                          [row.rowNumber]: {
+                            blisteres: armado.blisteresTexto,
+                            porBlister: armado.porBlisterTexto,
+                          },
+                        }));
+                      }}
+                      onListo={() =>
+                        setEditandoArmados((antes) => {
+                          const despues = new Set(antes);
+                          despues.delete(row.rowNumber);
+                          return despues;
+                        })
+                      }
+                      onArmado={(blisteres, porBlister) =>
+                        setArmadosEscritos((antes) => ({
+                          ...antes,
+                          [row.rowNumber]: { blisteres, porBlister },
+                        }))
+                      }
+                      blister={blister}
+                      onPrecioBlister={(texto) =>
+                        setPreciosBlister((antes) => ({
+                          ...antes,
+                          [row.rowNumber]: texto,
+                        }))
+                      }
+                      ocupado={ocupado}
+                    />
                   );
-                const precioBaseMal =
-                  sugerenciaBase !== undefined && precioElegido(row) === null;
-                const armado = sugerenciaBase ? armadoDe(row) : undefined;
-                const blister = sugerenciaBase ? blisterDe(row) : undefined;
-                const ocupado = bulkBusy || creating !== undefined;
-                const conElBlister = conBlister.has(row.rowNumber);
-                const crearDistinto = onCreateProduct
-                  ? () => {
-                      setCreating(row.rowNumber);
-                      void onCreateProduct(row).finally(() =>
-                        setCreating(undefined),
-                      );
-                    }
-                  : undefined;
-                const packFactor =
-                  !row.pack && onSavePack && searchPackBase
-                    ? invoicePackFactor(row.name)
-                    : null;
-                const warn =
-                  !productId ||
-                  !row.quantity ||
-                  Boolean(row.issue && !assigned[row.rowNumber]);
-                const presentacion = armado && (
-                  <PresentacionDeLaCaja
-                    rowNumber={row.rowNumber}
-                    armado={armado}
-                    conBlister={conElBlister}
-                    editando={editandoArmados.has(row.rowNumber)}
-                    onCorregir={() => {
-                      setEditandoArmados((antes) =>
-                        new Set(antes).add(row.rowNumber),
-                      );
-                      setArmadosEscritos((antes) => ({
-                        ...antes,
-                        [row.rowNumber]: {
-                          blisteres: armado.blisteresTexto,
-                          porBlister: armado.porBlisterTexto,
-                        },
-                      }));
-                    }}
-                    onListo={() =>
-                      setEditandoArmados((antes) => {
-                        const despues = new Set(antes);
-                        despues.delete(row.rowNumber);
-                        return despues;
-                      })
-                    }
-                    onArmado={(blisteres, porBlister) =>
-                      setArmadosEscritos((antes) => ({
-                        ...antes,
-                        [row.rowNumber]: { blisteres, porBlister },
-                      }))
-                    }
-                    blister={blister}
-                    onPrecioBlister={(texto) =>
-                      setPreciosBlister((antes) => ({
-                        ...antes,
-                        [row.rowNumber]: texto,
-                      }))
-                    }
-                    ocupado={ocupado}
-                  />
-                );
-                const precioMalDelRenglon = sugerenciaBase
-                  ? precioBaseMal
-                  : precioManual === null;
-                return (
-                  <tr
-                    key={row.rowNumber}
-                    className="border-t border-slate-100 align-middle first:border-t-0 max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-5 max-lg:gap-y-2.5 max-lg:p-3"
-                  >
-                    <td className="p-3 max-lg:-mr-2 max-lg:self-start max-lg:p-0 max-lg:pt-0.5">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-teal-700"
-                        aria-label={`Importar fila ${row.rowNumber}`}
-                        title="Marcalo para crearlo o agregarlo al pedido"
-                        checked={selected.has(row.rowNumber)}
-                        onChange={(e) =>
-                          onToggle(row.rowNumber, e.target.checked)
-                        }
-                      />
-                    </td>
-                    <td className="p-3 font-semibold text-slate-700 tabular-nums max-lg:-mr-2 max-lg:self-start max-lg:p-0">
-                      {row.rowNumber}
-                    </td>
-                    <td className="p-3 max-lg:min-w-0 max-lg:flex-1 max-lg:p-0">
-                      <div className="border-l-2 border-teal-600 pl-3">
-                        <div className="font-semibold text-slate-900">
-                          {row.name || "—"}
-                        </div>
-                        {row.code && (
-                          <div className="text-[13px] text-slate-500">
-                            {row.pack
-                              ? `Exhibidor ${row.pack.code} · ${row.pack.factor} unidades de ${row.code}`
-                              : etiquetaDelCodigo(row.code, pdf)}
+                  const precioMalDelRenglon = sugerenciaBase
+                    ? precioBaseMal
+                    : precioManual === null;
+                  return (
+                    <tr
+                      key={row.rowNumber}
+                      className="border-t border-slate-100 align-middle first:border-t-0 max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-5 max-lg:gap-y-2.5 max-lg:p-3"
+                    >
+                      <td className="p-3 max-lg:-mr-2 max-lg:self-start max-lg:p-0 max-lg:pt-0.5">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-teal-700"
+                          aria-label={`Importar fila ${row.rowNumber}`}
+                          title="Marcalo para crearlo o agregarlo al pedido"
+                          checked={selected.has(row.rowNumber)}
+                          onChange={(e) =>
+                            onToggle(row.rowNumber, e.target.checked)
+                          }
+                        />
+                      </td>
+                      <td className="p-3 font-semibold text-slate-700 tabular-nums max-lg:-mr-2 max-lg:self-start max-lg:p-0">
+                        {row.rowNumber}
+                      </td>
+                      <td className="p-3 max-lg:min-w-0 max-lg:flex-1 max-lg:p-0">
+                        <div className="border-l-2 border-teal-600 pl-3">
+                          <div className="font-semibold text-slate-900">
+                            {row.name || "—"}
                           </div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="p-3 max-lg:basis-full max-lg:p-0">
-                      {packing === row.rowNumber &&
-                      packFactor &&
-                      searchPackBase &&
-                      onSavePack ? (
-                        <PurchasePackPicker
-                          initialQuery={packSearchText(row.name)}
-                          initialFactor={packFactor}
-                          search={searchPackBase}
-                          onPick={async (reference, factor) => {
-                            await onSavePack(row, reference.barcode, factor);
-                            setPacking(undefined);
-                          }}
-                          onCancel={() => setPacking(undefined)}
-                        />
-                      ) : linking === row.rowNumber ? (
-                        <ExcelProductPicker
-                          products={products}
-                          initialQuery={row.name}
-                          onPick={(id) => {
-                            onAssign(row.rowNumber, id);
-                            setLinking(undefined);
-                          }}
-                          onCancel={() => setLinking(undefined)}
-                        />
-                      ) : sugerenciaBase ? (
-                        <div className="grid gap-2">
-                          <SugerenciaDeLaBase
-                            rowNumber={row.rowNumber}
-                            referencia={sugerenciaBase.referencia}
-                            como={sugerenciaBase.como}
-                            tieneArmado={Boolean(armado)}
-                            conBlister={conElBlister}
-                            onConBlister={(si) =>
-                              setConBlister((antes) => {
-                                const despues = new Set(antes);
-                                if (si) despues.add(row.rowNumber);
-                                else despues.delete(row.rowNumber);
-                                return despues;
-                              })
-                            }
-                            ocupado={ocupado}
-                          />
-                          {presentacion && (
-                            <div className="hidden max-w-sm lg:max-2xl:block">
-                              {presentacion}
+                          {row.code && (
+                            <div className="text-[13px] text-slate-500">
+                              {row.pack
+                                ? `Exhibidor ${row.pack.code} · ${row.pack.factor} unidades de ${row.code}`
+                                : etiquetaDelCodigo(row.code, pdf)}
                             </div>
                           )}
                         </div>
-                      ) : (
-                        <div className="grid gap-1.5">
-                          {sugerido && (
-                            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
-                              <span className="text-amber-900">
-                                ¿Es{" "}
-                                <strong>
-                                  {productoCompleto(sugerido).nombre}
-                                </strong>
-                                {productoCompleto(sugerido).laboratorio && (
-                                  <span className="text-slate-500">
-                                    {" · "}
-                                    {productoCompleto(sugerido).laboratorio}
-                                  </span>
-                                )}
-                                ?
-                              </span>
+                      </td>
+                      <td className="p-3 max-lg:basis-full max-lg:p-0">
+                        {packing === row.rowNumber &&
+                        packFactor &&
+                        searchPackBase &&
+                        onSavePack ? (
+                          <PurchasePackPicker
+                            initialQuery={packSearchText(row.name)}
+                            initialFactor={packFactor}
+                            search={searchPackBase}
+                            onPick={async (reference, factor) => {
+                              await onSavePack(row, reference.barcode, factor);
+                              setPacking(undefined);
+                            }}
+                            onCancel={() => setPacking(undefined)}
+                          />
+                        ) : linking === row.rowNumber ? (
+                          <ExcelProductPicker
+                            products={products}
+                            initialQuery={row.name}
+                            onPick={(id) => {
+                              onAssign(row.rowNumber, id);
+                              setLinking(undefined);
+                            }}
+                            onCancel={() => setLinking(undefined)}
+                          />
+                        ) : sugerenciaBase ? (
+                          <div className="grid gap-2">
+                            <SugerenciaDeLaBase
+                              rowNumber={row.rowNumber}
+                              referencia={sugerenciaBase.referencia}
+                              como={sugerenciaBase.como}
+                              tieneArmado={Boolean(armado)}
+                              conBlister={conElBlister}
+                              onConBlister={(si) =>
+                                setConBlister((antes) => {
+                                  const despues = new Set(antes);
+                                  if (si) despues.add(row.rowNumber);
+                                  else despues.delete(row.rowNumber);
+                                  return despues;
+                                })
+                              }
+                              ocupado={ocupado}
+                            />
+                            {presentacion && (
+                              <div className="hidden max-w-sm lg:max-2xl:block">
+                                {presentacion}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="grid gap-1.5">
+                            {sugerido && (
+                              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
+                                <span className="text-amber-900">
+                                  ¿Es{" "}
+                                  <strong>
+                                    {productoCompleto(sugerido).nombre}
+                                  </strong>
+                                  {productoCompleto(sugerido).laboratorio && (
+                                    <span className="text-slate-500">
+                                      {" · "}
+                                      {productoCompleto(sugerido).laboratorio}
+                                    </span>
+                                  )}
+                                  ?
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Aceptar ${productName(sugerido)} para el renglón ${row.rowNumber}`}
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800"
+                                  onClick={() =>
+                                    onAssign(row.rowNumber, sugerido)
+                                  }
+                                >
+                                  <Check size={14} aria-hidden="true" />
+                                  <span className="text-sm">Aceptar</span>
+                                </button>
+                              </div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2 whitespace-nowrap">
+                              {productId && (
+                                <span className="font-medium text-slate-800">
+                                  {productName(productId)}
+                                </span>
+                              )}
                               <button
                                 type="button"
-                                aria-label={`Aceptar ${productName(sugerido)} para el renglón ${row.rowNumber}`}
-                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800"
-                                onClick={() =>
-                                  onAssign(row.rowNumber, sugerido)
+                                className={
+                                  productId
+                                    ? "inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50"
+                                    : "inline-flex h-9 items-center gap-1.5 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800"
                                 }
+                                onClick={() => setLinking(row.rowNumber)}
                               >
-                                <Check size={14} aria-hidden="true" />
-                                <span className="text-sm">Aceptar</span>
+                                <Link2 size={15} aria-hidden="true" />
+                                <span className="text-sm">
+                                  {productId ? "Cambiar" : "Vincular"}
+                                </span>
                               </button>
+                              {packFactor && (
+                                <button
+                                  type="button"
+                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50"
+                                  onClick={() => setPacking(row.rowNumber)}
+                                >
+                                  <Boxes size={15} aria-hidden="true" />
+                                  <span className="text-sm">
+                                    Exhibidor ×{packFactor}
+                                  </span>
+                                </button>
+                              )}
+                              {!productId && onCreateProduct && (
+                                <button
+                                  type="button"
+                                  aria-label={`Crear producto ${row.name || row.code}`}
+                                  disabled={creating !== undefined}
+                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50"
+                                  onClick={crearDistinto}
+                                >
+                                  <Plus size={15} aria-hidden="true" />
+                                  <span className="text-sm">
+                                    {creating === row.rowNumber
+                                      ? "Creando…"
+                                      : "Crear producto"}
+                                  </span>
+                                </button>
+                              )}
                             </div>
-                          )}
-                          <div className="flex flex-wrap items-center gap-2 whitespace-nowrap">
-                            {productId && (
-                              <span className="font-medium text-slate-800">
-                                {productName(productId)}
+                          </div>
+                        )}
+                      </td>
+                      <td
+                        className={`p-3 max-lg:basis-full max-lg:p-0 max-lg:[&>div]:max-w-sm lg:max-2xl:hidden ${armado ? "" : "max-lg:hidden"}`}
+                      >
+                        {presentacion || (
+                          <span className="block text-center text-slate-300">
+                            —
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3 text-center max-lg:p-0 max-lg:text-left">
+                        <span className="mr-2 text-slate-500 lg:hidden">
+                          Cant.
+                        </span>
+                        <span className="inline-flex min-w-11 justify-center rounded-lg bg-marca-970 px-2.5 py-1 font-semibold text-marca-535 tabular-nums">
+                          {row.quantity || "—"}
+                        </span>
+                      </td>
+                      <td className="p-3 text-center font-medium whitespace-nowrap text-slate-800 tabular-nums max-lg:p-0 max-lg:text-left">
+                        <span className="mr-2 font-normal text-slate-500 lg:hidden">
+                          Costo
+                        </span>
+                        {costoEnPesos(row.cost)}
+                      </td>
+                      <td className="p-3 max-lg:p-0">
+                        {sugerenciaBase || manual ? (
+                          <label className="flex flex-wrap items-center gap-x-2 gap-y-1 lg:justify-center">
+                            <span className="text-slate-500 lg:hidden">
+                              Precio de venta
+                            </span>
+                            <CampoDePesos
+                              ariaLabel={
+                                sugerenciaBase
+                                  ? `Precio de venta del renglón ${row.rowNumber}`
+                                  : `Precio de venta para crear el renglón ${row.rowNumber}`
+                              }
+                              value={
+                                sugerenciaBase
+                                  ? precioBase || ""
+                                  : (precios[row.rowNumber] ?? "")
+                              }
+                              placeholder="0,00"
+                              mal={precioMalDelRenglon}
+                              disabled={ocupado}
+                              lapiz
+                              ancho="w-32"
+                              onChange={(texto) =>
+                                setPrecios((antes) => ({
+                                  ...antes,
+                                  [row.rowNumber]: texto,
+                                }))
+                              }
+                            />
+                            {precioMalDelRenglon && (
+                              <span
+                                role="alert"
+                                className="basis-full text-xs text-red-700"
+                              >
+                                Escribilo como 101419,50.
                               </span>
                             )}
-                            <button
-                              type="button"
-                              className={
-                                productId
-                                  ? "inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50"
-                                  : "inline-flex h-9 items-center gap-1.5 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800"
+                          </label>
+                        ) : productId || sugerido ? (
+                          // Ya cargado (o sugerido): el precio al que se vende hoy.
+                          <div className="flex flex-wrap items-center gap-x-2 lg:block lg:text-center">
+                            <span className="text-slate-500 lg:hidden">
+                              Precio de venta
+                            </span>
+                            <span
+                              className={`font-semibold whitespace-nowrap tabular-nums ${productId ? "text-slate-900" : "text-slate-600"}`}
+                            >
+                              {precioActual(productId || sugerido || "") ??
+                                "Sin precio"}
+                            </span>
+                            <span className="block text-[13px] text-slate-500">
+                              {productId
+                                ? "Precio actual"
+                                : "Si es el sugerido"}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="block text-center text-slate-300 max-lg:hidden">
+                            —
+                          </span>
+                        )}
+                        <p
+                          className={`mt-1.5 hidden text-center text-xs leading-snug lg:max-[1439px]:block ${warn ? "text-amber-700" : "text-emerald-700"}`}
+                        >
+                          {estado}
+                        </p>
+                      </td>
+                      <td className="p-3 text-center max-lg:p-0 max-lg:text-left lg:max-[1439px]:hidden">
+                        <span
+                          className={`inline-flex items-start text-left gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug ${warn ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}
+                        >
+                          {warn ? (
+                            <Clock3
+                              size={15}
+                              aria-hidden="true"
+                              className="mt-px shrink-0"
+                            />
+                          ) : (
+                            <CircleCheck
+                              size={15}
+                              aria-hidden="true"
+                              className="mt-px shrink-0"
+                            />
+                          )}
+                          {estado}
+                        </span>
+                      </td>
+                      <td className="p-3 max-lg:basis-full max-lg:p-0">
+                        <div className="flex justify-center gap-2 max-lg:justify-start lg:max-[1439px]:grid lg:max-[1439px]:grid-cols-2 lg:max-[1439px]:justify-items-center lg:max-[1439px]:gap-1.5">
+                          {sugerenciaBase && onCreateProducts && (
+                            <BotonDeAccion
+                              etiqueta={`Crear ${sugerenciaBase.referencia.name} y vincularlo al renglón ${row.rowNumber}`}
+                              ayuda="Crear y vincular el de la base"
+                              tono="principal"
+                              disabled={
+                                precioBaseMal || blisterMal(row) || ocupado
                               }
+                              onClick={() => void crearDeLaBase(row)}
+                            >
+                              {creating === row.rowNumber ? (
+                                <Clock3 size={16} aria-hidden="true" />
+                              ) : (
+                                <Plus size={16} aria-hidden="true" />
+                              )}
+                            </BotonDeAccion>
+                          )}
+                          {sugerenciaBase && crearDistinto && (
+                            <BotonDeAccion
+                              etiqueta={`Crear un producto distinto para el renglón ${row.rowNumber}`}
+                              ayuda="Crear distinto"
+                              tono="normal"
+                              disabled={ocupado}
+                              onClick={crearDistinto}
+                            >
+                              <PackagePlus size={16} aria-hidden="true" />
+                            </BotonDeAccion>
+                          )}
+                          {sugerenciaBase && (
+                            <BotonDeAccion
+                              etiqueta={`Elegir otro producto del catálogo para el renglón ${row.rowNumber}`}
+                              ayuda="Elegir otro del catálogo"
+                              disabled={ocupado}
                               onClick={() => setLinking(row.rowNumber)}
                             >
-                              <Link2 size={15} aria-hidden="true" />
-                              <span className="text-sm">
-                                {productId ? "Cambiar" : "Vincular"}
-                              </span>
-                            </button>
-                            {packFactor && (
-                              <button
-                                type="button"
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50"
-                                onClick={() => setPacking(row.rowNumber)}
-                              >
-                                <Boxes size={15} aria-hidden="true" />
-                                <span className="text-sm">
-                                  Exhibidor ×{packFactor}
-                                </span>
-                              </button>
-                            )}
-                            {!productId && onCreateProduct && (
-                              <button
-                                type="button"
-                                aria-label={`Crear producto ${row.name || row.code}`}
-                                disabled={creating !== undefined}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50"
-                                onClick={crearDistinto}
-                              >
-                                <Plus size={15} aria-hidden="true" />
-                                <span className="text-sm">
-                                  {creating === row.rowNumber
-                                    ? "Creando…"
-                                    : "Crear producto"}
-                                </span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </td>
-                    <td
-                      className={`p-3 max-lg:basis-full max-lg:p-0 max-lg:[&>div]:max-w-sm lg:max-2xl:hidden ${armado ? "" : "max-lg:hidden"}`}
-                    >
-                      {presentacion || (
-                        <span className="block text-center text-slate-300">
-                          —
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-3 text-center max-lg:p-0 max-lg:text-left">
-                      <span className="mr-2 text-slate-500 lg:hidden">
-                        Cant.
-                      </span>
-                      <span className="inline-flex min-w-11 justify-center rounded-lg bg-marca-970 px-2.5 py-1 font-semibold text-marca-535 tabular-nums">
-                        {row.quantity || "—"}
-                      </span>
-                    </td>
-                    <td className="p-3 text-center font-medium whitespace-nowrap text-slate-800 tabular-nums max-lg:p-0 max-lg:text-left">
-                      <span className="mr-2 font-normal text-slate-500 lg:hidden">
-                        Costo
-                      </span>
-                      {costoEnPesos(row.cost)}
-                    </td>
-                    <td className="p-3 max-lg:p-0">
-                      {sugerenciaBase || manual ? (
-                        <label className="flex flex-wrap items-center gap-x-2 gap-y-1 lg:justify-center">
-                          <span className="text-slate-500 lg:hidden">
-                            Precio de venta
-                          </span>
-                          <CampoDePesos
-                            ariaLabel={
-                              sugerenciaBase
-                                ? `Precio de venta del renglón ${row.rowNumber}`
-                                : `Precio de venta para crear el renglón ${row.rowNumber}`
-                            }
-                            value={
-                              sugerenciaBase
-                                ? precioBase || ""
-                                : (precios[row.rowNumber] ?? "")
-                            }
-                            placeholder="0,00"
-                            mal={precioMalDelRenglon}
-                            disabled={ocupado}
-                            lapiz
-                            ancho="w-32"
-                            onChange={(texto) =>
-                              setPrecios((antes) => ({
-                                ...antes,
-                                [row.rowNumber]: texto,
-                              }))
-                            }
-                          />
-                          {precioMalDelRenglon && (
-                            <span
-                              role="alert"
-                              className="basis-full text-xs text-red-700"
-                            >
-                              Escribilo como 101419,50.
-                            </span>
+                              <Link2 size={16} aria-hidden="true" />
+                            </BotonDeAccion>
                           )}
-                        </label>
-                      ) : (
-                        <span className="block text-center text-slate-300 max-lg:hidden">
-                          —
-                        </span>
-                      )}
-                      <p
-                        className={`mt-1.5 hidden text-center text-xs leading-snug lg:max-[1439px]:block ${warn ? "text-amber-700" : "text-emerald-700"}`}
-                      >
-                        {estado}
-                      </p>
-                    </td>
-                    <td className="p-3 text-center max-lg:p-0 max-lg:text-left lg:max-[1439px]:hidden">
-                      <span
-                        className={`inline-flex items-start text-left gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug ${warn ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}
-                      >
-                        {warn ? (
-                          <Clock3
-                            size={15}
-                            aria-hidden="true"
-                            className="mt-px shrink-0"
-                          />
-                        ) : (
-                          <CircleCheck
-                            size={15}
-                            aria-hidden="true"
-                            className="mt-px shrink-0"
-                          />
-                        )}
-                        {estado}
-                      </span>
-                    </td>
-                    <td className="p-3 max-lg:basis-full max-lg:p-0">
-                      <div className="flex justify-center gap-2 max-lg:justify-start lg:max-[1439px]:grid lg:max-[1439px]:grid-cols-2 lg:max-[1439px]:justify-items-center lg:max-[1439px]:gap-1.5">
-                        {sugerenciaBase && onCreateProducts && (
                           <BotonDeAccion
-                            etiqueta={`Crear ${sugerenciaBase.referencia.name} y vincularlo al renglón ${row.rowNumber}`}
-                            ayuda="Crear y vincular el de la base"
-                            tono="principal"
-                            disabled={
-                              precioBaseMal || blisterMal(row) || ocupado
+                            etiqueta={`Quitar ${pdf ? "renglón" : "fila"} ${row.rowNumber}${row.name ? ` (${row.name})` : ""}`}
+                            ayuda="No cargar este renglón"
+                            tono="peligro"
+                            disabled={bulkBusy}
+                            onClick={() =>
+                              setQuitados((antes) =>
+                                new Set(antes).add(row.rowNumber),
+                              )
                             }
-                            onClick={() => void crearDeLaBase(row)}
                           >
-                            {creating === row.rowNumber ? (
-                              <Clock3 size={16} aria-hidden="true" />
-                            ) : (
-                              <Plus size={16} aria-hidden="true" />
-                            )}
+                            <Trash2 size={16} aria-hidden="true" />
                           </BotonDeAccion>
-                        )}
-                        {sugerenciaBase && crearDistinto && (
-                          <BotonDeAccion
-                            etiqueta={`Crear un producto distinto para el renglón ${row.rowNumber}`}
-                            ayuda="Crear distinto"
-                            tono="normal"
-                            disabled={ocupado}
-                            onClick={crearDistinto}
-                          >
-                            <PackagePlus size={16} aria-hidden="true" />
-                          </BotonDeAccion>
-                        )}
-                        {sugerenciaBase && (
-                          <BotonDeAccion
-                            etiqueta={`Elegir otro producto del catálogo para el renglón ${row.rowNumber}`}
-                            ayuda="Elegir otro del catálogo"
-                            disabled={ocupado}
-                            onClick={() => setLinking(row.rowNumber)}
-                          >
-                            <Link2 size={16} aria-hidden="true" />
-                          </BotonDeAccion>
-                        )}
-                        <BotonDeAccion
-                          etiqueta={`Quitar ${pdf ? "renglón" : "fila"} ${row.rowNumber}${row.name ? ` (${row.name})` : ""}`}
-                          ayuda="No cargar este renglón"
-                          tono="peligro"
-                          disabled={bulkBusy}
-                          onClick={() =>
-                            setQuitados((antes) =>
-                              new Set(antes).add(row.rowNumber),
-                            )
-                          }
-                        >
-                          <Trash2 size={16} aria-hidden="true" />
-                        </BotonDeAccion>
-                      </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!rows.length && (
+                  <tr>
+                    <td colSpan={10} className="p-6 text-center text-slate-500">
+                      {quitados.size
+                        ? `Quitaste ${pdf ? "todos los renglones" : "todas las filas"}.`
+                        : "No hay filas con productos en esta hoja."}
                     </td>
                   </tr>
-                );
-              })}
-              {!rows.length && (
-                <tr>
-                  <td colSpan={10} className="p-6 text-center text-slate-500">
-                    {quitados.size
-                      ? `Quitaste ${pdf ? "todos los renglones" : "todas las filas"}.`
-                      : "No hay filas con productos en esta hoja."}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                )}
+              </tbody>
+            </table>
+          </div>
+          {quitados.size > 0 && (
+            <p className="mt-2 text-sm text-slate-500">
+              {quitados.size === 1
+                ? `Quitaste 1 ${pdf ? "renglón" : "fila"}.`
+                : `Quitaste ${quitados.size} ${pdf ? "renglones" : "filas"}.`}{" "}
+              <button
+                type="button"
+                disabled={bulkBusy}
+                className="font-medium text-teal-700 disabled:opacity-50"
+                onClick={() => setQuitados(new Set())}
+              >
+                Volver a mostrar
+              </button>
+            </p>
+          )}
         </div>
-        {quitados.size > 0 && (
-          <p className="mt-2 text-sm text-slate-500">
-            {quitados.size === 1
-              ? `Quitaste 1 ${pdf ? "renglón" : "fila"}.`
-              : `Quitaste ${quitados.size} ${pdf ? "renglones" : "filas"}.`}{" "}
-            <button
-              type="button"
-              disabled={bulkBusy}
-              className="font-medium text-teal-700 disabled:opacity-50"
-              onClick={() => setQuitados(new Set())}
-            >
-              Volver a mostrar
-            </button>
-          </p>
-        )}
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-4">
         <p className="text-sm text-slate-600" aria-live="polite">
