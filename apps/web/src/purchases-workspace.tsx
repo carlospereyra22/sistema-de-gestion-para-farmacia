@@ -1498,6 +1498,7 @@ export function PurchasesWorkspace({
           page={receivingPage}
           summary={receiveSummary}
           footer={detail ? null : editorFooter}
+          altoFijo={Boolean(draft && !detail && draft.step === "edit")}
           onBack={leaveReception}
           subtitle={
             draft?.purchase
@@ -1775,7 +1776,14 @@ export function PurchasesWorkspace({
                   modificar los datos: no se duplicará la operación.
                 </p>
               )}
-              <fieldset disabled={busy || Boolean(draft.locked)}>
+              <fieldset
+                disabled={busy || Boolean(draft.locked)}
+                className={
+                  draft.step === "edit"
+                    ? "flex min-h-0 flex-1 flex-col"
+                    : undefined
+                }
+              >
                 {draft.step === "edit" ? (
                   <>
                     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -1992,7 +2000,8 @@ export function PurchasesWorkspace({
                         </div>
                       )}
                     </div>
-                    <div className="max-h-[32dvh] overflow-auto rounded-lg border border-slate-200">
+                    {/* Ocupa el alto que deja el diálogo (SISTEMA-159). */}
+                    <div className="flex min-h-48 flex-1 flex-col overflow-auto rounded-lg border border-slate-200">
                       <table className="w-full text-left text-sm">
                         <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_rgb(226_232_240)]">
                           <tr>
@@ -2088,7 +2097,7 @@ export function PurchasesWorkspace({
                         </tbody>
                       </table>
                       {!draft.lines.length && (
-                        <p className="p-8 text-center text-sm text-slate-500">
+                        <p className="my-auto p-8 text-center text-sm text-slate-500">
                           Agregá los productos de esta compra.
                         </p>
                       )}
@@ -2167,7 +2176,10 @@ export function PurchaseSurface({
   children,
   confirmation,
   headerActions,
+  altoFijo = false,
 }: {
+  /** Diálogo del tamaño de la revisión de la factura (SISTEMA-159). */
+  altoFijo?: boolean;
   page: boolean;
   summary?: ReactNode;
   footer?: ReactNode;
@@ -2186,9 +2198,10 @@ export function PurchaseSurface({
         close={close}
         confirmation={confirmation}
         headerActions={headerActions}
+        altoFijo={altoFijo}
+        footer={footer}
       >
         {children}
-        {footer}
       </PurchaseDialog>
     );
   return (
@@ -2241,13 +2254,21 @@ function PurchaseDialog({
   children,
   confirmation,
   headerActions,
+  altoFijo = false,
+  footer,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   confirmation?: ReactNode;
   headerActions?: ReactNode;
+  altoFijo?: boolean;
+  footer?: ReactNode;
 }) {
+  // Con alto fijo (SISTEMA-159) mide lo mismo que la revisión de la factura
+  // (purchase-excel-import.tsx): al importar, la revisión lo tapa entero y este
+  // se esconde, así parece la misma ventana. El pie queda siempre a la vista.
+  const fijo = altoFijo && !confirmation;
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -2271,11 +2292,16 @@ function PurchaseDialog({
         e.preventDefault();
         close();
       }}
-      className={`m-auto ${confirmation ? "w-[min(440px,calc(100vw-2rem))]" : "w-[min(1080px,calc(100vw-2rem))]"} max-w-[calc(100vw-2rem)] max-h-[90dvh] overflow-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-velo/35`}
+      className={`m-auto ${confirmation ? "w-[min(440px,calc(100vw-2rem))]" : "w-[min(1680px,calc(100vw-2rem))]"} max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white shadow-xl backdrop:bg-velo/35 ${fijo ? "h-[min(780px,92dvh)] max-h-[92dvh] flex-col overflow-hidden p-0 open:flex has-[dialog[data-revision-compra][open]]:invisible" : "max-h-[90dvh] overflow-auto p-5"}`}
     >
       {confirmation}
-      <div hidden={Boolean(confirmation)}>
-        <header className="mb-4 flex items-center justify-between">
+      <div
+        hidden={Boolean(confirmation)}
+        className={fijo ? "flex min-h-0 flex-1 flex-col" : undefined}
+      >
+        <header
+          className={`flex items-center justify-between ${fijo ? "shrink-0 px-5 pt-5 pb-4" : "mb-4"}`}
+        >
           <h2 className="flex items-center gap-2 font-semibold">
             <ShoppingBag size={20} className="text-teal-700" />
             {title}
@@ -2291,7 +2317,14 @@ function PurchaseDialog({
             </button>
           </div>
         </header>
-        {children}
+        {fijo ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-5">
+            {children}
+          </div>
+        ) : (
+          children
+        )}
+        {footer}
       </div>
     </dialog>
   );

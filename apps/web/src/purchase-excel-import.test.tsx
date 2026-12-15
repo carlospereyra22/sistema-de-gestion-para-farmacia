@@ -159,6 +159,35 @@ describe("PurchaseExcelReview", () => {
     expect(html).toContain("A · Código");
     expect(html).toContain("Agregar 1 producto al pedido");
   });
+
+  it("en lo ya cargado muestra el precio al que se vende hoy (SISTEMA-159)", () => {
+    const conPrecio = [
+      { ...products[0], prices: [{ amountMinor: "1250050" }] },
+    ] as CatalogProduct[];
+    const html = renderToStaticMarkup(
+      <PurchaseExcelReview
+        fileName="pedido-drogueria.xlsx"
+        sheetNames={["Pedido"]}
+        sheetIndex={0}
+        sheetData={data}
+        headerRow={0}
+        mapping={mapping}
+        rows={previewPurchaseExcel(data, 0, mapping, conPrecio)}
+        products={conPrecio}
+        existingLines={[]}
+        selected={new Set([2])}
+        assigned={{}}
+        onSheet={noop}
+        onMapping={noop}
+        onToggle={noop}
+        onAssign={noop}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    );
+    expect(html).toMatch(/\$\s12\.500,50/);
+    expect(html).toContain("Precio actual");
+  });
 });
 
 describe("sugerencia de la base de medicamentos (SISTEMA-157)", () => {
