@@ -6,9 +6,9 @@ import {
 } from "@nestjs/common";
 import {
   IaLimitada,
-  ServicioCaido,
   cadenaDeModelos,
   configuracionIa,
+  enCadena,
   pedirJson,
 } from "../ia/ia-cadena";
 import {
@@ -27,6 +27,19 @@ const TIEMPO_POR_MODELO_MS = 25_000;
  * cada pedido a los 30 s (TIEMPO_MAXIMO_MS de api-fetch).
  */
 const PLAZO_TOTAL_MS = 28_000;
+/**
+ * Si un modelo no leyó la foto en este tiempo, se le pide también al próximo
+ * (SISTEMA-157). Más que el relevo del chat: una factura con muchos renglones
+ * tarda unos segundos aunque el modelo ande bien.
+ */
+export const RELEVO_FOTO_MS = 3_000;
+/** Con menos plazo que esto no se empieza otra vuelta por los modelos. */
+const MINIMO_PARA_REINTENTAR_MS = 5_000;
+/** Entre una vuelta y otra, para que los modelos saturados se liberen. */
+const ESPERA_ENTRE_VUELTAS_MS = 2_000;
+
+const esperar = (ms: number) =>
+  new Promise<void>((listo) => setTimeout(listo, ms));
 
 /**
  * Lee la foto de una factura de compra con una IA que ve imágenes (SISTEMA-137).
@@ -38,6 +51,12 @@ export class FotoFacturaService {
   private readonly log = new Logger("FotoFactura");
   /** Para las pruebas: reemplaza la llamada al servicio de IA. */
   llamar: typeof fetch = (url, init) => fetch(url, init);
+  /** Para las pruebas: cuánto se espera antes de pedirle al próximo modelo. */
+  relevoMs = RELEVO_FOTO_MS;
+  /** Para las pruebas: la pausa entre una vuelta por los modelos y otra. */
+  esperaEntreVueltasMs = ESPERA_ENTRE_VUELTAS_MS;
+  /** Para las pruebas: lo más que se espera en total. */
+  plazoMs = PLAZO_TOTAL_MS;
   constructor(private readonly purchases: PurchasesService) {}
 
   async leer(
@@ -73,38 +92,62 @@ export class FotoFacturaService {
         ],
       },
     ];
-    const hasta = Date.now() + PLAZO_TOTAL_MS;
+    const hasta = Date.now() + this.plazoMs;
+    const cuantos = cadenaDeModelos(configuracion, "redactar").length;
     // Si algún modelo contestó sin renglones, el problema es la foto; si no
     // contestó ninguno, el servicio.
     let contesto = false;
-    for (const { servicio, modelo } of cadenaDeModelos(
-      configuracion,
-      "redactar",
-    )) {
-      const queda = hasta - Date.now();
-      if (queda < 5_000) break;
+    // Los modelos que contestaron sin renglones: con uno puede ser ese modelo
+    // (GLM a veces no lee una foto buena); con dos ya es la foto.
+    const sinRenglones = new Set<string>();
+    let vueltas = 0;
+    // SISTEMA-157: antes se probaba un modelo por vez y cada uno podía tardar
+    // 25 s (Gemini saturado tarda 7 a 9 s en contestar 503). Ahora, si uno
+    // tarda, se le pide también al próximo, sin cortar al primero, y vale la
+    // primera lectura con renglones. Un modelo caído se saltea un minuto;
+    // uno saturado (503), 10 s.
+    let renglones: ReturnType<typeof renglonesDeFoto> = null;
+    // Si ninguno contestó (todos saturados o caídos), se vuelve a probar
+    // mientras quede plazo: la saturación de Gemini dura segundos. Si alguno
+    // contestaron dos sin renglones, el problema es la foto y no se insiste.
+    while (
+      !renglones &&
+      sinRenglones.size < Math.min(2, cuantos) &&
+      hasta - Date.now() > MINIMO_PARA_REINTENTAR_MS
+    ) {
+      if (vueltas++ > 0) await esperar(this.esperaEntreVueltasMs);
       try {
-        const respuesta = await pedirJson(
-          servicio,
-          modelo,
-          mensajes,
-          8000,
-          0,
-          this.llamar,
-          (motivo) => this.log.warn(`${modelo}: ${motivo}`),
-          true,
-          Math.min(queda, TIEMPO_POR_MODELO_MS),
+        renglones = await enCadena(
+          { ...configuracion, hasta },
+          "redactar",
+          async (servicio, modelo) => {
+            const respuesta = await pedirJson(
+              servicio,
+              modelo,
+              mensajes,
+              8000,
+              0,
+              this.llamar,
+              (motivo) => this.log.warn(`${modelo}: ${motivo}`),
+              true,
+              // Leer una factura entera tarda más que el tope de la cadena.
+              Math.min(hasta - Date.now(), TIEMPO_POR_MODELO_MS),
+            );
+            if (respuesta !== null) contesto = true;
+            const leidos = renglonesDeFoto(respuesta);
+            if (!leidos && respuesta !== null) sinRenglones.add(modelo);
+            if (!leidos)
+              this.log.warn(`${modelo}: la respuesta no trae renglones`);
+            return leidos;
+          },
+          this.relevoMs,
         );
-        if (respuesta !== null) contesto = true;
-        const renglones = renglonesDeFoto(respuesta);
-        if (renglones) return { renglones };
-        this.log.warn(`${modelo}: la respuesta no trae renglones`);
       } catch (error) {
-        if (error instanceof IaLimitada || error instanceof ServicioCaido)
-          continue;
-        throw error;
+        // Todos topeados: para la farmacia es lo mismo que no contestar.
+        if (!(error instanceof IaLimitada)) throw error;
       }
     }
+    if (renglones) return { renglones };
     throw new ServiceUnavailableException(
       contesto
         ? "No se pudo leer la foto. Probá con una foto más nítida y derecha, o importá el PDF de la factura."
