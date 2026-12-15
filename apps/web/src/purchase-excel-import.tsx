@@ -1,4 +1,5 @@
 import { Boton } from "./boton";
+import type { BorradorDeRenglon } from "./lib/renglon-a-producto";
 import { productoPorId } from "./lib/indice-productos";
 import { PurchasePackPicker } from "./purchase-pack-picker";
 import type { MedicineReference } from "./lib/api";
@@ -139,10 +140,7 @@ export function PurchaseExcelImport({
     detalle: { source: ImportSource; yaEnCompra: number },
   ) => void;
   onError: (message: string) => void;
-  onCreateProduct?: (draft: {
-    barcode: string;
-    name: string;
-  }) => Promise<string | undefined>;
+  onCreateProduct?: (draft: BorradorDeRenglon) => Promise<string | undefined>;
   onCreateProducts?: CreateProducts;
   packActions?: PackActions;
 }) {
@@ -464,6 +462,7 @@ export function PurchaseExcelImport({
               const productId = await onCreateProduct({
                 barcode: row.code,
                 name: row.name,
+                cost: row.cost,
               });
               if (productId) assign(row.rowNumber, productId);
             })

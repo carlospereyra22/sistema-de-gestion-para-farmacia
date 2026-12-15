@@ -348,3 +348,14 @@ pediátricas (jarabe, gotas, suspensión, "PED.") se avisa que en niños va seg�
 peso. La Ficha muestra la acción terapéutica de la presentación
 (`MedicineCatalogItem.therapeuticAction`, por CLAVE del padrón) cuando se conoce:
 Aspirinetas → antiagregante plaquetario.
+
+## Forma farmacéutica con un solo nombre (SISTEMA-156)
+
+Forma farmacéutica sigue siendo texto libre, pero la API la guarda siempre con
+el mismo nombre, venga de la carga a mano, de la factura de compra o de otra
+pantalla: `comp`, `COMPR.` o `Comprimido` quedan `Comprimidos`; `cap`, `caps` o
+`capsula` quedan `Cápsulas`; lo mismo con tabletas, grageas, ampollas,
+inyectable, óvulos, supositorios, sobres, jarabe, suspensión, gotas, colirio,
+inhalador, crema, gel y pomada (`catalog/forma-farmaceutica.ts`). Lo que no
+reconoce, incluidas las formas del padrón (`Cápsulas/Softgels`), se guarda como
+vino. Los productos ya guardados no se modificaron: se ordenan al editarlos.

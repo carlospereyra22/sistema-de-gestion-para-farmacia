@@ -429,6 +429,12 @@ import { ProductSaveErrorDialog } from "./product-save-error-dialog";
 import { MedicineReferenceNote } from "./medicine-reference-note";
 import { medicineSources } from "./lib/medicine-search";
 import { medicineNameIsFree } from "./lib/medicine-lookup";
+import {
+  datosDeRenglon,
+  laboratorioAlFinal,
+  laboratorioDelCatalogo,
+  type BorradorDeRenglon,
+} from "./lib/renglon-a-producto";
 import { getMedicinePacks } from "./lib/api";
 import {
   intactPacks,
@@ -992,7 +998,7 @@ export function WorkspaceShell({
     resolve: (productId?: string) => void;
   }>();
   const createProductForPurchase = useCallback(
-    (draft: { barcode: string; name: string }) =>
+    (draft: BorradorDeRenglon) =>
       new Promise<string | undefined>((resolve) =>
         setPurchaseNewProduct((current) => {
           current?.resolve();
@@ -2899,7 +2905,7 @@ function Products({
   error: (value: string) => void;
   initialProduct?: CatalogProduct;
   /** Abre sólo el editor de un producto nuevo con código y nombre precargados. */
-  initialNewProduct?: { barcode: string; name: string };
+  initialNewProduct?: BorradorDeRenglon;
   onSaved?: (productId: string) => void;
   onEditorClose?: () => void;
   branchId: string;
@@ -3947,16 +3953,69 @@ function Products({
   // Desde Compras: igual que escanear el código en Nuevo producto (busca la
   // referencia y, si el código ya es de otro producto, abre ése), con el
   // nombre de la factura mientras no llegue el del padrón.
+  // Sin EAN (SISTEMA-156): el código de la droguería no es código de barras;
+  // el nombre trae el laboratorio al final y dice si es medicamento.
+  const datosDeFactura = useRef<{
+    nombre: string;
+    laboratorio: string;
+    medicamento: boolean;
+  }>(undefined);
   useEffect(() => {
     if (!initialNewProduct) return;
     const code = initialNewProduct.barcode.trim();
-    if (externalGtin(code)) startCodeSearch(code);
-    else {
+    const datos = datosDeRenglon(initialNewProduct);
+    if (externalGtin(code)) {
+      startCodeSearch(code);
+      setName(initialNewProduct.name);
+    } else {
       clearForm(true);
-      setBarcode(code);
+      setName(datos.name);
+      if (datos.esMedicamento) {
+        setMedicationMode("medicine");
+        setIsMedication(true);
+        setSaleUnit("BOX");
+      }
+      setSuggestedLaboratoryName(datos.laboratorio);
+      setConcentration(datos.concentracion);
+      setPharmaceuticalForm(datos.forma);
+      setPresentation(datos.presentacion);
+      datosDeFactura.current = {
+        nombre: datos.name,
+        laboratorio: datos.laboratorio,
+        medicamento: datos.esMedicamento,
+      };
+      // Para vincularlo con la base y traer precio y datos del padrón.
+      if (datos.busqueda) {
+        setReferenceQuery(datos.busqueda);
+        void searchReferences("official", undefined, datos.busqueda);
+      }
     }
-    setName(initialNewProduct.name);
+    setManualCost(datos.costo);
   }, [initialNewProduct]); // eslint-disable-line react-hooks/exhaustive-deps
+  // El laboratorio y la categoría se eligen cuando llegan las opciones.
+  useEffect(() => {
+    const datos = datosDeFactura.current;
+    if (!datos || !options) return;
+    datosDeFactura.current = undefined;
+    // Sin guion, el laboratorio (o la droguería) se reconoce por el catálogo
+    // y también sale del nombre, salvo que ya lo hayan cambiado.
+    const alFinal = datos.laboratorio
+      ? undefined
+      : laboratorioAlFinal(datos.nombre, options.laboratories);
+    if (alFinal)
+      setName((actual) => (actual === datos.nombre ? alFinal.nombre : actual));
+    const laboratorio =
+      alFinal?.laboratorio ??
+      laboratorioDelCatalogo(datos.laboratorio, options.laboratories);
+    if (laboratorio) {
+      setLaboratoryId(laboratorio.id);
+      setSuggestedLaboratoryName("");
+    }
+    const categoria = datos.medicamento
+      ? findMedicationCategory(options.categories)
+      : undefined;
+    if (categoria) setCategoryId(categoria.id);
+  }, [initialNewProduct, options]);
   const toggleProductActive = (product: CatalogProduct) => {
     setLifecycle({ product, status: product.active ? "ARCHIVED" : "ACTIVE" });
   };

@@ -87,6 +87,17 @@ Las recepciones históricas no se recrean. Sus movimientos/auditorías se consul
   producto, abre ése. El nombre de la factura queda precargado hasta que llegue
   el del padrón. Al guardar, el renglón queda vinculado y tildado; si se cierra
   sin guardar, queda como estaba.
+  Desde SISTEMA-156 (14/12/2026), el costo unitario neto del renglón llena
+  Costo (también en "Crear N y agregar todo"). El código va a Código de barras
+  sólo si es un EAN/GTIN válido: el código interno de la droguería (ej.
+  `0101418`) no se copia, y sigue sirviendo para reconocer el producto en la
+  próxima factura del proveedor. Sin EAN, el nombre se lee así: el laboratorio
+  que la droguería escribe al final después de un guion (`... -SAVANT.`,
+  `... CAPS- VENT 3`) sale del nombre y se elige en Laboratorio (el del
+  catálogo aunque esté abreviado, o sugerido si no existe). Sin guion (`... 30COMP BIOTENK`), las últimas palabras después de la presentación también salen del nombre si coinciden con un laboratorio del catálogo; con dosis o forma
+  farmacéutica (`500MG`, `80COMP`, `15 CAPS`) abre con Es medicamento prendido,
+  categoría Medicamentos, concentración, forma y presentación leídas del nombre (`500 mg`, `Comprimidos` para COMP, `Cápsulas` para CAPS, y `Caja x 80 comprimidos`; el principio activo no, porque el nombre puede ser una marca) y una búsqueda en el padrón por la droga para
+  vincularlo. Todo queda a revisión antes de guardar (`lib/renglon-a-producto.ts`).
 - El editor amplio acepta hasta 100 productos distintos. Enter sobre un código agrega el producto y devuelve el foco al buscador; repetirlo enfoca su cantidad, no duplica filas. Costos y cantidades se editan antes de guardar. Guardar pedido no acredita stock.
 - Compra directa prepara productos y después cantidades/lotes. Continuar no escribe en la base; confirmar crea compra y primera recepción juntas, atómicamente.
 - Recibir permite cantidades parciales, varios artículos y varios lotes con una confirmación global. La opción "máx" dentro del campo completa la cantidad del lote con lo pendiente, descontando lo cargado en los otros lotes del producto (05/11/2026). Las filas vacías/cero quedan pendientes. Se muestran pedido, recibido, pendiente y resumen de esta entrega. El escáner identifica el producto: no inventa lote ni vencimiento. El número de lote sugiere los lotes del producto en la sucursal, incluidos los agotados, y acepta uno nuevo. Con un lote existente el vencimiento se completa y queda fijo, porque la API rechaza otra fecha; para cambiarlo se corrige el lote en Inventario (05/11/2026).

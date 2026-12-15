@@ -5,9 +5,11 @@ import {
   lookupMedicineBarcode,
   type MedicineReference,
 } from "./api";
+import { importeACentavos } from "./costo-producto";
 import { findMedicationCategory } from "./medication-category";
 
-export type BulkProductRow = Pick<ImportRow, "rowNumber" | "code" | "name">;
+export type BulkProductRow = Pick<ImportRow, "rowNumber" | "code" | "name"> &
+  Partial<Pick<ImportRow, "cost">>;
 export type BulkProductResult = {
   created: { rowNumber: number; productId: string }[];
   failed: { rowNumber: number; name: string; reason: string }[];
@@ -54,7 +56,10 @@ export function bulkProductInput(
   code: string,
   reference: MedicineReference & { priceMinor: number },
   options: BulkOptions,
+  /** Costo unitario del renglón ("10830.00"): queda como costo a mano. */
+  cost = "",
 ) {
+  const costo = cost ? importeACentavos(cost) : null;
   const key = reference.laboratory.trim().toLocaleLowerCase("es-AR");
   const laboratory = options.laboratories.find(
     (item) => item.name.trim().toLocaleLowerCase("es-AR") === key,
@@ -65,6 +70,7 @@ export function bulkProductInput(
     isMedication: true,
     saleUnit: "BOX" as const,
     priceMinor: reference.priceMinor,
+    ...(costo && costo > 0n ? { manualCostMinor: Number(costo) } : {}),
     categoryId: findMedicationCategory(options.categories)?.id,
     laboratoryId: laboratory?.id,
     laboratoryName: laboratory ? undefined : reference.laboratory || undefined,
@@ -129,7 +135,7 @@ export async function createProductsFromBase(
       const { id } = await createCatalogProduct(
         token,
         organizationId,
-        bulkProductInput(code, bulkReference(matches), options),
+        bulkProductInput(code, bulkReference(matches), options, row.cost),
         branchId,
       );
       if (!id) throw new Error("No se pudo crear el producto.");

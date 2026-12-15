@@ -87,6 +87,15 @@ describe("datos del producto", () => {
     );
   });
 
+  it("guarda el costo de la factura como costo a mano", () => {
+    expect(
+      bulkProductInput("1", withPrice, options, "10830.50").manualCostMinor,
+    ).toBe(1083050);
+    expect(bulkProductInput("1", withPrice, options)).not.toHaveProperty(
+      "manualCostMinor",
+    );
+  });
+
   it("un laboratorio nuevo se manda por nombre", () => {
     expect(
       bulkProductInput("1", withPrice, { ...options, laboratories: [] }),
