@@ -111,6 +111,11 @@ describe("PurchaseExcelReview de una factura PDF", () => {
     expect(html).toContain("En la factura");
     expect(html).toContain("$ 6724,14");
     expect(html).toContain('<div hidden=""');
+    // SISTEMA-157: cada renglón se puede quitar (una bonificación, un flete).
+    expect(html).toContain(
+      'aria-label="Quitar renglón 1 (DICLOGESIC PLUS B12 COM.RE X10)"',
+    );
+    expect(html).toContain('title="No cargar este renglón"');
   });
 });
 
@@ -147,6 +152,106 @@ describe("PurchaseExcelReview", () => {
   });
 });
 
+describe("sugerencia de la base de medicamentos (SISTEMA-157)", () => {
+  it("muestra el medicamento de la base con su PVP para cambiarlo y crearlo", () => {
+    const sheet = invoiceSheet(
+      parseInvoiceLines([
+        "7795371459115 DICLOGESIC PLUS B12 COM.RE X10 3 13.000,00 48,30 25,00 6.724,14 20.172,42",
+      ]),
+    );
+    const rows = previewPurchaseExcel(sheet, -1, invoiceMapping, products);
+    const html = renderToStaticMarkup(
+      <PurchaseExcelReview
+        source="foto"
+        fileName="factura.png"
+        sheetNames={["Factura"]}
+        sheetIndex={0}
+        sheetData={sheet}
+        headerRow={-1}
+        mapping={invoiceMapping}
+        rows={rows}
+        products={products}
+        existingLines={[]}
+        selected={new Set()}
+        assigned={{}}
+        enLaBase={{
+          [rows[0]!.rowNumber]: {
+            rowNumber: rows[0]!.rowNumber,
+            como: "reglas",
+            referencia: {
+              source: "official",
+              name: "SUPER-O 36",
+              presentation: "5 mg comp.rec.x 30",
+              laboratory: "Biotenk",
+              activeIngredient: "",
+              barcode: "7796363003798",
+              troquel: "",
+              priceMinor: 9201300,
+              pamiPriceMinor: null,
+              updatedAt: null,
+              saleType: "",
+            },
+          },
+        }}
+        onSheet={noop}
+        onMapping={noop}
+        onToggle={noop}
+        onAssign={noop}
+        onCreateProducts={() => Promise.reject(new Error("x"))}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    );
+    expect(html).toContain("<strong>SUPER-O 36 5 mg comp.rec.x 30</strong>");
+    expect(html).toContain("Biotenk");
+    expect(html).toContain('value="92013,00"');
+    expect(html).toContain("Crear y vincular");
+    expect(html).toContain("En la base de medicamentos: revisalo");
+  });
+});
+
+describe("precio para crear a mano (SISTEMA-157)", () => {
+  it("el renglón sin código de barras ni base pide el precio de venta", () => {
+    const sheet = invoiceSheet(
+      parseInvoiceLines([
+        "7795371459115 DICLOGESIC PLUS B12 COM.RE X10 3 13.000,00 48,30 25,00 6.724,14 20.172,42",
+      ]),
+    );
+    const rows = previewPurchaseExcel(sheet, -1, invoiceMapping, products).map(
+      (r) => ({ ...r, code: "0103929" }),
+    );
+    const html = renderToStaticMarkup(
+      <PurchaseExcelReview
+        source="foto"
+        fileName="factura.png"
+        sheetNames={["Factura"]}
+        sheetIndex={0}
+        sheetData={sheet}
+        headerRow={-1}
+        mapping={invoiceMapping}
+        rows={rows}
+        products={products}
+        existingLines={[]}
+        selected={new Set()}
+        assigned={{}}
+        onSheet={noop}
+        onMapping={noop}
+        onToggle={noop}
+        onAssign={noop}
+        onCreateProducts={() => Promise.reject(new Error("x"))}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    );
+    expect(html).toContain(
+      `aria-label="Precio de venta para crear el renglón ${rows[0]!.rowNumber}"`,
+    );
+    expect(html).toContain("Vinculalo o poné el precio de venta");
+    // Sin precio todavía no se puede crear de una.
+    expect(html).not.toContain("agregar todo");
+  });
+});
+
 describe("crear y agregar todo", () => {
   const review = (onCreateProducts?: () => Promise<never>) =>
     renderToStaticMarkup(
@@ -157,7 +262,10 @@ describe("crear y agregar todo", () => {
         sheetData={data}
         headerRow={0}
         mapping={mapping}
-        rows={previewPurchaseExcel(data, 0, mapping, products)}
+        rows={previewPurchaseExcel(data, 0, mapping, products).map((r) =>
+          // Con código de barras se crea desde la base sin pedir precio.
+          r.code ? r : { ...r, code: "7790001000028" },
+        )}
         products={products}
         existingLines={[]}
         selected={new Set()}

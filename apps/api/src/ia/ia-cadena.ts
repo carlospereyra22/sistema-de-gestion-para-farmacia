@@ -30,6 +30,11 @@ const CAIDO_MS = 60_000;
  * tiempo, así cada mensaje no pierde segundos en él (SISTEMA-137).
  */
 const CLAVE_RECHAZADA_MS = 15 * 60_000;
+/**
+ * Un 503 es "saturado ahora" (Gemini: "high demand"): se libera en segundos,
+ * y apartarlo un minuto dejaba sólo a los modelos lentos (SISTEMA-157).
+ */
+const SATURADO_MS = 10_000;
 
 /** Un servicio de IA (Groq, Gemini, Cerebras, OpenRouter, Ollama...). */
 export type ServicioIa = {
@@ -445,7 +450,9 @@ export async function pedirJson(
     alFallar(
       `el servicio respondió ${respuesta.status} ${detalle.slice(0, 160)}`,
     );
-    // Caído (5xx): reintentar con el mismo modelo no sirve.
+    // Saturado (503): enseguida no, pero en unos segundos sí.
+    if (respuesta.status === 503) throw new ServicioCaido(SATURADO_MS);
+    // Caído (otro 5xx): reintentar con el mismo modelo no sirve.
     if (respuesta.status >= 500) throw new ServicioCaido();
     // Clave rechazada: tampoco, y por más tiempo.
     if (respuesta.status === 401 || respuesta.status === 403)

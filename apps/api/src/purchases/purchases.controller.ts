@@ -306,6 +306,23 @@ export class PurchasesController {
       body.rows,
     );
   }
+  /**
+   * Sugiere el medicamento de la base (con su código y su PVP) para los
+   * renglones sin código de barras que no están en el catálogo (SISTEMA-157).
+   */
+  @Post("reconocer/base") enLaBase(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Body() body: ReconocerDto,
+  ) {
+    return this.reconocimiento.enLaBase(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      body.rows,
+    );
+  }
   /** Aprende los vínculos que se hicieron a mano en una factura (SISTEMA-137). */
   @Post("reconocer/aprender") aprender(
     @Req() request: AuthenticatedRequest,

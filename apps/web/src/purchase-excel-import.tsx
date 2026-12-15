@@ -10,7 +10,10 @@ import {
   type PurchasePack,
 } from "./lib/purchase-pack";
 import {
+  blisteresDeLaFactura,
+  esCodigoDeBarras,
   pendingProductRows,
+  presentacionDelBlister,
   productRowGroups,
   type BulkProductResult,
   type BulkProductRow,
@@ -28,10 +31,12 @@ import {
 import {
   renglonesParaReconocer,
   textoReconocido,
+  type EnLaBase,
   type Reconocido,
   type Reconocimiento,
   esFotoDeFactura,
 } from "./lib/reconocer-factura";
+import { importeACentavos } from "./lib/costo-producto";
 import type { CatalogProduct } from "./lib/api";
 import type { PurchaseDraftLine } from "./lib/purchases";
 import { invoiceMapping, invoiceSheet } from "./lib/purchase-invoice-pdf";
@@ -154,6 +159,9 @@ export function PurchaseExcelImport({
     {},
   );
   const [buscandoConIa, setBuscandoConIa] = useState(false);
+  // Lo que no está en el catálogo, buscado en la base de medicamentos (SISTEMA-157).
+  const [enLaBase, setEnLaBase] = useState<Record<number, EnLaBase>>({});
+  const [buscandoEnLaBase, setBuscandoEnLaBase] = useState(false);
   const sheet = loaded?.sheets[loaded.sheetIndex];
   const rows = useMemo(
     () =>
@@ -181,6 +189,8 @@ export function PurchaseExcelImport({
     pedido.current = clave;
     setReconocidos({});
     setBuscandoConIa(false);
+    setEnLaBase({});
+    setBuscandoEnLaBase(false);
     if (!renglones.length) return;
     let vigente = true;
     void reconocimiento
@@ -193,6 +203,24 @@ export function PurchaseExcelImport({
         const faltan = renglones.filter(
           (r) => !reconocidosYa.has(r.rowNumber) && r.name,
         );
+        // A la vez que la IA: lo que no está en el catálogo, en la base de
+        // medicamentos, con su PVP (SISTEMA-157).
+        if (reconocimiento.enLaBase && faltan.length) {
+          setBuscandoEnLaBase(true);
+          void reconocimiento
+            .enLaBase(faltan)
+            .then((sugeridos) => {
+              if (!vigente || pedido.current !== clave) return;
+              setEnLaBase(
+                Object.fromEntries(sugeridos.map((r) => [r.rowNumber, r])),
+              );
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (vigente && pedido.current === clave)
+                setBuscandoEnLaBase(false);
+            });
+        }
         if (reconocimiento.reconocerConIa && faltan.length) {
           setBuscandoConIa(true);
           void reconocimiento
@@ -442,7 +470,8 @@ export function PurchaseExcelImport({
           selected={selected}
           assigned={assigned}
           reconocidos={reconocidos}
-          buscandoConIa={buscandoConIa}
+          buscandoConIa={buscandoConIa || buscandoEnLaBase}
+          enLaBase={enLaBase}
           onSheet={(sheetIndex) => reconfigure({ sheetIndex })}
           onMapping={(column, index) =>
             reconfigure({ mapping: { ...loaded.mapping, [column]: index } })
@@ -530,13 +559,14 @@ export function PurchaseExcelReview({
   sheetData,
   headerRow,
   mapping,
-  rows,
+  rows: todas,
   products,
   existingLines,
   selected,
   assigned: aMano,
   reconocidos = {},
   buscandoConIa = false,
+  enLaBase = {},
   onSheet,
   onMapping,
   onToggle,
@@ -564,6 +594,8 @@ export function PurchaseExcelReview({
   reconocidos?: Record<number, Reconocido>;
   /** La IA está buscando los productos que no se reconocieron (SISTEMA-137). */
   buscandoConIa?: boolean;
+  /** El medicamento de la base para lo que no está en el catálogo (SISTEMA-157). */
+  enLaBase?: Record<number, EnLaBase>;
   onSheet: (index: number) => void;
   onMapping: (column: ExcelColumn, index: number | null) => void;
   onToggle: (rowNumber: number, checked: boolean) => void;
@@ -582,6 +614,10 @@ export function PurchaseExcelReview({
   onCancel: () => void;
   onConfirm: (lines: PurchaseDraftLine[], yaEnCompra: number) => void;
 }) {
+  // Renglones que la farmacia no quiere cargar (una bonificación, un flete):
+  // dejan de contar para las unidades, los productos a crear y el pedido.
+  const [quitados, setQuitados] = useState<Set<number>>(() => new Set());
+  const rows = todas.filter((r) => !quitados.has(r.rowNumber));
   const ref = useRef<HTMLDialogElement>(null);
   // Lo vinculado a mano manda; si no, lo que el servidor vinculó seguro.
   const assigned: Record<number, string> = {
@@ -608,6 +644,13 @@ export function PurchaseExcelReview({
   const [packing, setPacking] = useState<number>();
   const [bulkDone, setBulkDone] = useState<number>();
   const [failures, setFailures] = useState<BulkProductResult["failed"]>([]);
+  // Precio de venta de cada sugerencia de la base: arranca en su PVP y se
+  // puede cambiar antes de crear el producto (SISTEMA-157).
+  const [precios, setPrecios] = useState<Record<number, string>>({});
+  const [aviso, setAviso] = useState("");
+  // Renglones con blísteres en la factura que también se venden por blíster:
+  // se elige en cada uno; si no, queda sólo la caja (pedido del usuario).
+  const [conBlister, setConBlister] = useState<Set<number>>(() => new Set());
   const bulkBusy = bulkDone !== undefined;
   // Con la creación en curso no se cierra: quedarían productos sin agregar.
   const cancel = () => {
@@ -649,30 +692,120 @@ export function PurchaseExcelReview({
   const pending = pendingProductRows(rows, assigned).filter(
     (r) => !reconocidos[r.rowNumber],
   );
-  const pendingProducts = productRowGroups(pending).length;
-  const createAll = async () => {
-    if (!onCreateProducts || bulkBusy) return;
+  // La sugerencia de la base, sólo para lo que no tiene producto ni
+  // reconocimiento del catálogo.
+  const deLaBase = (row: ImportRow) =>
+    !assigned[row.rowNumber] && !row.productId && !reconocidos[row.rowNumber]
+      ? enLaBase[row.rowNumber]
+      : undefined;
+  // Sin código de barras ni medicamento de la base: se crea a mano con el
+  // precio que se escriba (SISTEMA-157).
+  const crearAMano = (row: ImportRow) =>
+    Boolean(onCreateProducts) &&
+    !assigned[row.rowNumber] &&
+    !row.productId &&
+    !reconocidos[row.rowNumber] &&
+    !enLaBase[row.rowNumber] &&
+    !esCodigoDeBarras(row.code);
+  const textoDePrecio = (rowNumber: number, minor: number | null) =>
+    precios[rowNumber] ??
+    (minor === null ? "" : (minor / 100).toFixed(2).replace(".", ","));
+  /**
+   * Centavos del precio elegido: undefined si no corresponde o está vacío,
+   * null si está mal escrito.
+   */
+  const precioElegido = (row: ImportRow) => {
+    const sugerencia = deLaBase(row);
+    if (!sugerencia && !crearAMano(row)) return undefined;
+    const texto = textoDePrecio(
+      row.rowNumber,
+      sugerencia ? sugerencia.referencia.priceMinor : null,
+    );
+    if (!sugerencia && !texto.trim()) return undefined;
+    const centavos = importeACentavos(texto);
+    return centavos && centavos > 0n ? Number(centavos) : null;
+  };
+  // Blísteres por caja según la factura, si se eligió vender por blíster.
+  const blisteresDe = (row: ImportRow) =>
+    conBlister.has(row.rowNumber) ? blisteresDeLaFactura(row.name) : null;
+  const conReferencia = (row: ImportRow): BulkProductRow => {
+    const sugerencia = deLaBase(row);
+    const precio = precioElegido(row);
+    const blisteres = blisteresDe(row);
+    if (sugerencia && precio)
+      return {
+        ...row,
+        referencia: sugerencia.referencia,
+        precioMinor: precio,
+        ...(blisteres ? { blisteres } : {}),
+      };
+    return crearAMano(row) && precio ? { ...row, precioMinor: precio } : row;
+  };
+  const precioMal = pending.some((r) => precioElegido(r) === null);
+  // Lo que se puede crear de una: con código de barras, con el medicamento de
+  // la base o con el precio escrito. El resto se vincula o se completa.
+  const creables = pending.filter(
+    (r) =>
+      esCodigoDeBarras(r.code) ||
+      deLaBase(r) ||
+      (crearAMano(r) && precioElegido(r)),
+  );
+  const pendingProducts = productRowGroups(creables).length;
+  const crearDeLaBase = async (row: ImportRow) => {
+    if (!onCreateProducts || creating !== undefined || bulkBusy) return;
     setFailures([]);
-    setBulkDone(0);
-    const result = await onCreateProducts(pending, setBulkDone).catch(
-      (cause: unknown): BulkProductResult => ({
-        created: [],
-        failed: pending.map((row) => ({
+    setCreating(row.rowNumber);
+    try {
+      const result = await onCreateProducts([conReferencia(row)], () => {});
+      if (result.failed.length) setFailures(result.failed);
+    } catch (cause) {
+      setFailures([
+        {
           rowNumber: row.rowNumber,
           name: row.name || row.code,
           reason:
             cause instanceof Error
               ? cause.message
               : "No se pudo crear el producto.",
-        })),
-      }),
-    );
+        },
+      ]);
+    } finally {
+      setCreating(undefined);
+    }
+  };
+  const createAll = async () => {
+    if (!onCreateProducts || bulkBusy) return;
+    setFailures([]);
+    setBulkDone(0);
+    setAviso("");
+    const quedan = pending.length - creables.length;
+    const result = await onCreateProducts(
+      creables.map(conReferencia),
+      setBulkDone,
+    ).catch((cause: unknown): BulkProductResult => ({
+      created: [],
+      failed: creables.map((row) => ({
+        rowNumber: row.rowNumber,
+        name: row.name || row.code,
+        reason:
+          cause instanceof Error
+            ? cause.message
+            : "No se pudo crear el producto.",
+      })),
+    }));
     setBulkDone(undefined);
     if (result.failed.length) {
       setFailures(result.failed);
       return;
     }
     const created = result.created;
+    // Si quedan renglones sin producto, no se cierra: se completan y se agrega.
+    if (quedan > 0) {
+      setAviso(
+        `Se crearon ${productRowGroups(creables).length}. Faltan ${quedan}: vinculalos o poné su precio de venta.`,
+      );
+      return;
+    }
     onConfirm(
       purchaseExcelLines(
         rows,
@@ -836,6 +969,9 @@ export function PurchaseExcelReview({
                 <th className="p-2 text-right">Cant.</th>
                 <th className="p-2 text-right">Costo</th>
                 <th className="p-2">Estado</th>
+                <th className="w-10 p-2">
+                  <span className="sr-only">Quitar</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -866,6 +1002,103 @@ export function PurchaseExcelReview({
                           : row.matchedBy === "code"
                             ? "Por código"
                             : "Por nombre"));
+                const sugerenciaBase = !productId ? deLaBase(row) : undefined;
+                const manual = !productId && crearAMano(row);
+                const precioManual = manual ? precioElegido(row) : undefined;
+                const estado = sugerenciaBase
+                  ? sugerenciaBase.como === "ia"
+                    ? "En la base, sugerido por IA: revisalo"
+                    : "En la base de medicamentos: revisalo"
+                  : manual
+                    ? precioManual
+                      ? "Se crea con este precio"
+                      : "Vinculalo o poné el precio de venta"
+                    : status;
+                const precioBase =
+                  sugerenciaBase &&
+                  textoDePrecio(
+                    row.rowNumber,
+                    sugerenciaBase.referencia.priceMinor,
+                  );
+                const precioBaseMal =
+                  sugerenciaBase !== undefined && precioElegido(row) === null;
+                const deLaBaseCaja = sugerenciaBase && (
+                  <div className="mb-1 grid gap-1 rounded-lg bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+                    <span>
+                      En la base:{" "}
+                      <strong>
+                        {sugerenciaBase.referencia.name}{" "}
+                        {sugerenciaBase.referencia.presentation}
+                      </strong>
+                      {sugerenciaBase.referencia.laboratory &&
+                        ` · ${sugerenciaBase.referencia.laboratory}`}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="flex items-center gap-1">
+                        Precio de venta $
+                        <input
+                          aria-label={`Precio de venta del renglón ${row.rowNumber}`}
+                          inputMode="decimal"
+                          disabled={bulkBusy || creating !== undefined}
+                          className={`h-7 w-24 rounded border bg-white px-1.5 text-right text-xs text-slate-800 ${precioBaseMal ? "border-red-400" : "border-amber-300"}`}
+                          value={precioBase}
+                          onChange={(e) =>
+                            setPrecios((antes) => ({
+                              ...antes,
+                              [row.rowNumber]: e.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                      {onCreateProducts && (
+                        <button
+                          type="button"
+                          aria-label={`Crear ${sugerenciaBase.referencia.name} y vincularlo al renglón ${row.rowNumber}`}
+                          disabled={
+                            precioBaseMal || bulkBusy || creating !== undefined
+                          }
+                          className="inline-flex items-center gap-1 font-semibold text-teal-700 disabled:opacity-50"
+                          onClick={() => void crearDeLaBase(row)}
+                        >
+                          <Plus size={14} aria-hidden="true" />
+                          {creating === row.rowNumber
+                            ? "Creando…"
+                            : "Crear y vincular"}
+                        </button>
+                      )}
+                    </div>
+                    {blisteresDeLaFactura(row.name) && (
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          aria-label={`Vender también por blíster el renglón ${row.rowNumber}`}
+                          disabled={bulkBusy || creating !== undefined}
+                          checked={conBlister.has(row.rowNumber)}
+                          onChange={(e) =>
+                            setConBlister((antes) => {
+                              const despues = new Set(antes);
+                              if (e.target.checked) despues.add(row.rowNumber);
+                              else despues.delete(row.rowNumber);
+                              return despues;
+                            })
+                          }
+                        />
+                        ¿Vender también por blíster?{" "}
+                        {blisteresDeLaFactura(row.name)} por caja (
+                        {presentacionDelBlister(
+                          sugerenciaBase.referencia,
+                          blisteresDeLaFactura(row.name)!,
+                        )}
+                        )
+                      </label>
+                    )}
+                    {precioBaseMal && (
+                      <span role="alert" className="text-red-700">
+                        Escribí el precio como 101419,50.
+                      </span>
+                    )}
+                  </div>
+                );
                 const packFactor =
                   !row.pack && onSavePack && searchPackBase
                     ? invoicePackFactor(row.name)
@@ -947,6 +1180,7 @@ export function PurchaseExcelReview({
                         />
                       ) : (
                         <>
+                          {deLaBaseCaja}
                           {confirmar}
                           <div className="flex items-center gap-2">
                             <span className={productId ? "" : "text-slate-400"}>
@@ -992,6 +1226,25 @@ export function PurchaseExcelReview({
                               </button>
                             )}
                           </div>
+                          {manual && (
+                            <label className="mt-1 flex items-center gap-1 text-xs text-slate-600">
+                              Precio de venta $
+                              <input
+                                aria-label={`Precio de venta para crear el renglón ${row.rowNumber}`}
+                                inputMode="decimal"
+                                placeholder="para crearlo"
+                                disabled={bulkBusy || creating !== undefined}
+                                className={`h-7 w-24 rounded border bg-white px-1.5 text-right text-xs text-slate-800 ${precioManual === null ? "border-red-400" : "border-slate-300"}`}
+                                value={precios[row.rowNumber] ?? ""}
+                                onChange={(e) =>
+                                  setPrecios((antes) => ({
+                                    ...antes,
+                                    [row.rowNumber]: e.target.value,
+                                  }))
+                                }
+                              />
+                            </label>
+                          )}
                         </>
                       )}
                     </td>
@@ -1002,21 +1255,54 @@ export function PurchaseExcelReview({
                     <td
                       className={`p-2 text-xs ${warn ? "text-amber-700" : "text-teal-700"}`}
                     >
-                      {status}
+                      {estado}
+                    </td>
+                    <td className="p-1 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Quitar ${pdf ? "renglón" : "fila"} ${row.rowNumber}${row.name ? ` (${row.name})` : ""}`}
+                        title="No cargar este renglón"
+                        disabled={bulkBusy}
+                        className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 disabled:opacity-50"
+                        onClick={() =>
+                          setQuitados((antes) =>
+                            new Set(antes).add(row.rowNumber),
+                          )
+                        }
+                      >
+                        <X size={15} aria-hidden="true" />
+                      </button>
                     </td>
                   </tr>
                 );
               })}
               {!rows.length && (
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-slate-500">
-                    No hay filas con productos en esta hoja.
+                  <td colSpan={8} className="p-6 text-center text-slate-500">
+                    {quitados.size
+                      ? `Quitaste ${pdf ? "todos los renglones" : "todas las filas"}.`
+                      : "No hay filas con productos en esta hoja."}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+        {quitados.size > 0 && (
+          <p className="mt-2 text-sm text-slate-500">
+            {quitados.size === 1
+              ? `Quitaste 1 ${pdf ? "renglón" : "fila"}.`
+              : `Quitaste ${quitados.size} ${pdf ? "renglones" : "filas"}.`}{" "}
+            <button
+              type="button"
+              disabled={bulkBusy}
+              className="font-medium text-teal-700 disabled:opacity-50"
+              onClick={() => setQuitados(new Set())}
+            >
+              Volver a mostrar
+            </button>
+          </p>
+        )}
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-4">
         <p className="text-sm text-slate-600" aria-live="polite">
@@ -1024,6 +1310,9 @@ export function PurchaseExcelReview({
             <span className="mr-2 font-medium text-teal-700">
               Buscando con IA los productos que no se reconocieron…
             </span>
+          )}
+          {aviso && (
+            <span className="mr-2 font-medium text-amber-700">{aviso}</span>
           )}
           {chosenProducts > lines.length
             ? `${chosenProducts - lines.length} productos no se agregan: ya están en el pedido o se superan los 100 productos.`
@@ -1055,10 +1344,10 @@ export function PurchaseExcelReview({
           >
             Cancelar
           </button>
-          {onCreateProducts && pending.length > 0 && (
+          {onCreateProducts && creables.length > 0 && (
             <button
               type="button"
-              disabled={bulkBusy}
+              disabled={bulkBusy || precioMal}
               onClick={() => void createAll()}
               className="h-10 rounded-lg border border-teal-600 bg-white px-4 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-60"
             >

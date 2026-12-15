@@ -1,5 +1,5 @@
 import { apiFetch as fetch } from "./api-fetch";
-import { apiBaseUrl } from "./api";
+import { apiBaseUrl, type MedicineReference } from "./api";
 import type { ImportRow } from "./purchase-excel";
 import type { InvoiceLine } from "./purchase-invoice-pdf";
 import { prepararArchivo } from "./archivos-chat";
@@ -17,6 +17,17 @@ export type Reconocido = {
   como: "proveedor" | "codigo" | "padron" | "nombre" | "ia";
 };
 
+/**
+ * El medicamento de la base sugerido para un renglón sin código de barras que
+ * no está en el catálogo (SISTEMA-157): con su código y su PVP se crea el
+ * producto. "reglas": el único candidato; "ia": lo eligieron dos modelos.
+ */
+export type EnLaBase = {
+  rowNumber: number;
+  como: "reglas" | "ia";
+  referencia: MedicineReference & { priceMinor: number };
+};
+
 export type Reconocimiento = {
   reconocer: (
     rows: { rowNumber: number; code: string; name: string }[],
@@ -28,6 +39,10 @@ export type Reconocimiento = {
   reconocerConIa?: (
     rows: { rowNumber: number; code: string; name: string }[],
   ) => Promise<Reconocido[]>;
+  /** Sugerencias de la base de medicamentos (SISTEMA-157). */
+  enLaBase?: (
+    rows: { rowNumber: number; code: string; name: string }[],
+  ) => Promise<EnLaBase[]>;
   aprender: (
     links: { code: string; name: string; productId: string }[],
   ) => Promise<void>;
@@ -118,6 +133,12 @@ export function reconocimientoDeCompras(
       rows.length
         ? enviar<Reconocido[]>(token, `${base}/ia`, { ...proveedor, rows })
         : Promise.resolve([]),
+    enLaBase: async (rows) =>
+      rows.length
+        ? (await enviar<EnLaBase[]>(token, `${base}/base`, { rows })).filter(
+            (r) => r.referencia.priceMinor !== null,
+          )
+        : [],
     aprender: async (links) => {
       if (links.length)
         await enviar(token, `${base}/aprender`, { ...proveedor, links });

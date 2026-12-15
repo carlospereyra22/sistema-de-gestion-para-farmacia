@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MedicineReference } from "./api";
 import {
+  blisterInput,
+  blisteresDeLaFactura,
   bulkProductInput,
+  presentacionDelBlister,
+  productoAManoInput,
   bulkReference,
   createRows,
+  esCodigoDeBarras,
   pendingProductRows,
 } from "./purchase-bulk-products";
 import type { ImportRow } from "./purchase-excel";
@@ -166,10 +171,117 @@ describe("creación de a uno", () => {
     expect(result.failed.map((item) => item.rowNumber)).toEqual([8, 9]);
   });
 
-  it("un renglón sin código falla sin consultar", async () => {
+  it("un renglón sin código de barras ni base falla sin consultar", async () => {
     const create = vi.fn();
-    const result = await createRows([row({ code: " " })], create, () => {});
+    // "0101418" es el código interno de la droguería, no uno de barras.
+    for (const code of [" ", "0101418"]) {
+      const result = await createRows([row({ code })], create, () => {});
+      expect(result.failed[0]?.reason).toContain(
+        "No tiene código de barras ni está en la base de medicamentos: poné el precio",
+      );
+    }
     expect(create).not.toHaveBeenCalled();
-    expect(result.failed[0]?.reason).toBe("No tiene código para buscarlo.");
+  });
+
+  it("con el medicamento de la base elegido, lo crea aunque no tenga código de barras (SISTEMA-157)", async () => {
+    const create = vi.fn().mockResolvedValue("p1");
+    const result = await createRows(
+      [
+        {
+          ...row({ code: "0101418" }),
+          referencia: { ...reference, priceMinor: 2000000 },
+          precioMinor: 1800000,
+        },
+      ],
+      create,
+      () => {},
+    );
+    expect(result.created).toEqual([{ rowNumber: 1, productId: "p1" }]);
+    expect(create.mock.calls[0]?.[0].precioMinor).toBe(1800000);
+  });
+});
+
+describe("blísteres de la factura (SISTEMA-157)", () => {
+  const fabamox = {
+    ...reference,
+    name: "FABAMOX",
+    presentation: "500 mg comp.x 80",
+    priceMinor: 10141900,
+  };
+  const opciones = { categories: [], laboratories: [] };
+
+  it("lee cuántos blísteres trae la caja", () => {
+    expect(
+      blisteresDeLaFactura("AMOXICILINA 500MG X 80COMP (X10BLIST) -SAVANT."),
+    ).toBe(10);
+    expect(blisteresDeLaFactura("AMOXICILINA 500MG X 80COMP")).toBeNull();
+  });
+
+  it("80 comprimidos en 10 blísteres son blísteres de 8", () => {
+    expect(presentacionDelBlister(fabamox, 10)).toBe("blíster x 8");
+    expect(presentacionDelBlister(fabamox, 7)).toBe("blíster");
+  });
+
+  it("con el PVP, el blíster sigue a la referencia dividida", () => {
+    const blister = blisterInput(fabamox, 10, opciones);
+    expect(blister).toMatchObject({
+      saleUnit: "BLISTER",
+      presentation: "blíster x 8",
+      priceDivisor: 10,
+      externalReferencePriceMinor: 10141900,
+    });
+    expect(blister).not.toHaveProperty("priceBaseMinor");
+  });
+
+  it("con precio a mano, la caja queda a mano y el blíster parte de ese precio", () => {
+    expect(
+      bulkProductInput("7798032936659", fabamox, opciones, "", 9000000),
+    ).toMatchObject({
+      priceMinor: 9000000,
+      priceManual: true,
+      externalReferencePriceMinor: 10141900,
+    });
+    const blister = blisterInput(fabamox, 10, opciones, 9000000);
+    expect(blister).toMatchObject({
+      priceBaseMinor: 9000000,
+      priceDivisor: 10,
+    });
+    expect(blister).not.toHaveProperty("externalReferenceName");
+  });
+});
+
+describe("crear a mano con el precio escrito (SISTEMA-157)", () => {
+  it("sin código de barras ni base, se crea con el precio, código interno y costo", () => {
+    expect(
+      productoAManoInput(
+        { name: "DICLOFENAC 100 MG  X 15 CAPS- VENT 3", cost: "842.53" },
+        1500000,
+      ),
+    ).toEqual({
+      name: "DICLOFENAC 100 MG X 15 CAPS- VENT 3",
+      generateInternalBarcode: true,
+      saleUnit: "BOX",
+      priceMinor: 1500000,
+      manualCostMinor: 84253,
+    });
+  });
+
+  it("con el precio escrito se crea aunque el código sea interno", async () => {
+    const create = vi.fn().mockResolvedValue("p2");
+    const result = await createRows(
+      [{ ...row({ code: "0103929" }), precioMinor: 1500000 }],
+      create,
+      () => {},
+    );
+    expect(result.created).toEqual([{ rowNumber: 1, productId: "p2" }]);
+  });
+});
+
+describe("código de barras", () => {
+  it("distingue el código de barras del código interno del proveedor", () => {
+    expect(esCodigoDeBarras("7798389330162")).toBe(true);
+    expect(esCodigoDeBarras("77983893")).toBe(true);
+    expect(esCodigoDeBarras("0101418")).toBe(false);
+    expect(esCodigoDeBarras("AB12345678")).toBe(false);
   });
 });

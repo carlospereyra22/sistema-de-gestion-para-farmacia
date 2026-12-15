@@ -10,6 +10,8 @@ import {
   pedirJson,
   type ConfiguracionIa,
 } from "../ia/ia-cadena";
+import { gtinOf } from "../catalog/medicine-reference-snapshot";
+import { referenceFromCatalog } from "../catalog/medicine-catalog";
 import { PrismaService } from "../prisma/prisma.service";
 import { PurchasesService } from "./purchases.service";
 import {
@@ -24,6 +26,11 @@ import {
   prepararProductos,
   type RenglonConCandidatos,
 } from "./reconocer-con-ia";
+import {
+  candidatosEnLaBase,
+  palabrasParaConsultar,
+  prepararMedicamentos,
+} from "./reconocer-en-la-base";
 import { analizarNombre } from "./reconocer-nombres";
 import {
   claveDeCodigo,
@@ -33,6 +40,17 @@ import {
   type Reconocido,
   type RenglonFactura,
 } from "./reconocer-productos";
+
+/** Cuántos medicamentos de la base se comparan, como mucho, por renglón. */
+const MEDICAMENTOS_POR_RENGLON = 2000;
+
+/** El medicamento de la base sugerido para un renglón (SISTEMA-157). */
+export type EnLaBase = {
+  rowNumber: number;
+  /** "reglas": el único candidato; "ia": lo eligieron dos modelos. */
+  como: "reglas" | "ia";
+  referencia: ReturnType<typeof referenceFromCatalog>;
+};
 
 /** Alcance de lo aprendido: el proveedor o, sin proveedor, la farmacia. */
 const ORGANIZACION = "ORG";
@@ -142,6 +160,94 @@ export class ReconocerProductosService {
         como: "ia" as const,
       })),
     );
+  }
+
+  /**
+   * El medicamento de la base de los renglones sin código de barras que no
+   * están en el catálogo (SISTEMA-157): con su código y su PVP se crea el
+   * producto. Sólo sugiere; ver reconocer-en-la-base.ts. Un único candidato
+   * (pasó todos los filtros estrictos) se sugiere solo: la IA a veces no se
+   * anima con el exacto (SUPER-O 36 5 mg x 30). Entre varios, el que eligen
+   * dos modelos; sin IA, ninguno.
+   */
+  async enLaBase(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    renglones: RenglonFactura[],
+  ): Promise<EnLaBase[]> {
+    await this.purchases.puedeComprar(actorId, organizationId, branchId);
+    // Con código de barras ya se busca por el código.
+    const validos = renglones
+      .filter((r) => r.name.trim() && !gtinOf(r.code.replace(/\s/g, "")))
+      .slice(0, RENGLONES_MAXIMOS);
+    if (!validos.length) return [];
+    const laboratorios = await this.laboratorios(organizationId);
+    const conCandidatos = await Promise.all(
+      validos.map(async (r) => {
+        const palabras = palabrasParaConsultar(r.name, laboratorios);
+        const medicamentos = palabras.length
+          ? await this.prisma.medicineCatalogItem.findMany({
+              where: {
+                OR: palabras.map((w) => ({ searchText: { contains: w } })),
+              },
+              include: { barcodes: { take: 1, orderBy: { gtin: "asc" } } },
+              take: MEDICAMENTOS_POR_RENGLON,
+            })
+          : [];
+        // Sin código de barras no se puede crear el producto.
+        const conCodigo = medicamentos.filter((m) => m.barcodes.length);
+        return {
+          rowNumber: r.rowNumber,
+          name: r.name.trim(),
+          medicamentos: new Map(conCodigo.map((m) => [m.id, m])),
+          candidatos: candidatosEnLaBase(
+            r.name,
+            prepararMedicamentos(conCodigo),
+            laboratorios,
+          ),
+        };
+      }),
+    );
+    const referencia = (rowNumber: number, id: string) => {
+      const m = conCandidatos
+        .find((r) => r.rowNumber === rowNumber)
+        ?.medicamentos.get(id);
+      return m ? referenceFromCatalog(m, m.barcodes[0]!.barcode) : null;
+    };
+    const unicos: EnLaBase[] = conCandidatos.flatMap((r) => {
+      const ref =
+        r.candidatos.length === 1
+          ? referencia(r.rowNumber, r.candidatos[0]!.id)
+          : null;
+      return ref
+        ? [{ rowNumber: r.rowNumber, como: "reglas" as const, referencia: ref }]
+        : [];
+    });
+    const configuracion = this.configuracionIa();
+    const paraIa = conCandidatos.filter((r) => r.candidatos.length > 1);
+    if (!configuracion || !paraIa.length) return unicos;
+    const tandas: RenglonConCandidatos[][] = [];
+    for (let i = 0; i < paraIa.length; i += RENGLONES_POR_PEDIDO)
+      tandas.push(paraIa.slice(i, i + RENGLONES_POR_PEDIDO));
+    const conPlazo = {
+      ...configuracion,
+      hasta: Date.now() + PLAZO_DE_LA_IA_MS,
+    };
+    const elegidos = await Promise.all(
+      tandas.map((tanda) => this.elegirConIa(conPlazo, tanda)),
+    );
+    return [
+      ...unicos,
+      ...elegidos.flatMap((mapa) =>
+        [...mapa].flatMap(([rowNumber, id]) => {
+          const ref = referencia(rowNumber, id);
+          return ref
+            ? [{ rowNumber, como: "ia" as const, referencia: ref }]
+            : [];
+        }),
+      ),
+    ];
   }
 
   /** Doble control con dos modelos distintos (ver elegirConDosModelos). */
