@@ -36,6 +36,7 @@ function textoDeCompra(
   textosDeCompras.set(compra, { catalogo, texto });
   return texto;
 }
+import type { BorradorDeRenglon } from "./lib/renglon-a-producto";
 import {
   getMedicinePacks,
   saveMedicinePack,
@@ -216,10 +217,7 @@ export function PurchasesWorkspace({
   initialPurchaseId?: string;
   onInitialConsumed?: () => void;
   /** Abre Nuevo producto precargado y devuelve el id guardado. */
-  onCreateProduct?: (draft: {
-    barcode: string;
-    name: string;
-  }) => Promise<string | undefined>;
+  onCreateProduct?: (draft: BorradorDeRenglon) => Promise<string | undefined>;
   /** Abre Cuentas por pagar con la deuda de esa compra. */
   onRegisterDebt: (purchaseId: string) => void;
   /** Comprar y recibir son tareas separadas: cada rol ve solo la suya. */

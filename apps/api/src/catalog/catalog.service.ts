@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { formaFarmaceutica } from "./forma-farmaceutica";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   exigirPermiso,
@@ -1142,7 +1143,8 @@ export class CatalogService {
           : {}),
         ...(input.pharmaceuticalForm !== undefined
           ? {
-              pharmaceuticalForm: input.pharmaceuticalForm.trim() || null,
+              pharmaceuticalForm:
+                formaFarmaceutica(input.pharmaceuticalForm) || null,
             }
           : {}),
         ...(input.concentration !== undefined
@@ -2228,7 +2230,10 @@ export class CatalogService {
         categoryId: input.categoryId,
         laboratoryId,
         activeIngredient: input.activeIngredient?.trim(),
-        pharmaceuticalForm: input.pharmaceuticalForm?.trim(),
+        pharmaceuticalForm:
+          input.pharmaceuticalForm === undefined
+            ? undefined
+            : formaFarmaceutica(input.pharmaceuticalForm),
         concentration: input.concentration?.trim(),
         presentation: input.presentation?.trim(),
         externalReferenceSource: input.externalReferenceSource,
