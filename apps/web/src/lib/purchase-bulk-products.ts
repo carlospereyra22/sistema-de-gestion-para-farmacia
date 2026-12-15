@@ -6,8 +6,9 @@ import {
   type MedicineReference,
 } from "./api";
 import { importeACentavos } from "./costo-producto";
+import { externalGtin } from "./external-product";
 import { findMedicationCategory } from "./medication-category";
-import { unidadesDeLaCaja } from "./split-boxes";
+import { precioFraccionado } from "./split-boxes";
 
 export type BulkProductRow = Pick<ImportRow, "rowNumber" | "code" | "name"> &
   Partial<Pick<ImportRow, "cost">> & {
@@ -23,29 +24,141 @@ export type BulkProductRow = Pick<ImportRow, "rowNumber" | "code" | "name"> &
      */
     precioMinor?: number;
     /**
-     * Blísteres por caja ("80COMP (X10BLIST)": 10): se crea también el
-     * blíster con precio fraccionado y la caja se abre en él (SISTEMA-157).
+     * Cómo viene armada la caja ("80COMP (X10BLIST)": 10 blísteres de 8):
+     * se crea también el blíster con precio fraccionado y la caja se abre en
+     * él (SISTEMA-157; armado controlado en SISTEMA-158).
      */
-    blisteres?: number;
+    armado?: ArmadoDeCaja;
+    /**
+     * Recargo por vender suelto del blíster, en puntos básicos, si se cambió
+     * su precio (SISTEMA-158). Sin él, el blíster es la caja ÷ blísteres.
+     */
+    blisterRecargoBps?: number;
   };
 
-/** Cuántos blísteres trae la caja según la factura: "(X10BLIST)" → 10. */
-export function blisteresDeLaFactura(nombre: string) {
-  const n = Number(/\bx\s*(\d{1,3})\s*bl[ií]st/i.exec(nombre)?.[1]);
-  return Number.isInteger(n) && n >= 2 ? n : null;
+/**
+ * Cómo viene armada la caja: blísteres × unidades por blíster = total. Lo
+ * interpreta el servidor (reglas e IA, armado-de-caja.ts, SISTEMA-158); acá
+ * sólo se muestra y se corrige.
+ */
+export type ArmadoDeCaja = {
+  blisteres: number;
+  porBlister: number;
+  total: number;
+  /** "reglas": leído de la factura; "ia": interpretado con IA. */
+  como?: "reglas" | "ia";
+};
+
+/**
+ * El armado que escribió el usuario (SISTEMA-158): los dos números enteros de
+ * 2 en adelante y, si se conoce el total de la caja, que la cuenta dé eso.
+ * null si no sirve.
+ */
+export function armadoEscrito(
+  blisteres: string,
+  porBlister: string,
+  unidades: number | null | undefined,
+): ArmadoDeCaja | null {
+  const b = Number(blisteres.trim());
+  const p = Number(porBlister.trim());
+  if (!Number.isInteger(b) || !Number.isInteger(p) || b < 2 || p < 2)
+    return null;
+  if (b > 100 || p > 1000) return null;
+  if (unidades && b * p !== unidades) return null;
+  return { blisteres: b, porBlister: p, total: b * p };
 }
 
-/** "blíster x 8" si la caja dice cuántas unidades trae; si no, "blíster". */
-export function presentacionDelBlister(
-  reference: Pick<MedicineReference, "presentation" | "name">,
+/** ¿El renglón habla de blísteres? ("(X10BLIST)", "BLISTER X 8", "10 BL"). */
+export const mencionaBlisteres = (nombre: string) =>
+  /(?<![a-z])bl(?:is(?:t(?:er(?:e?s)?)?)?|t)?\.?(?![a-z])/i.test(
+    nombre.normalize("NFD").replace(/[̀-ͯ]/g, ""),
+  );
+
+/** "10 blísteres de 8 (80 en total)". */
+export const textoDelArmado = (armado: ArmadoDeCaja) =>
+  `${armado.blisteres} blísteres de ${armado.porBlister} (${armado.total} en total)`;
+
+/**
+ * Lo que sale el blíster (SISTEMA-158): la caja ÷ blísteres más el recargo,
+ * con la misma cuenta y redondeo que la API.
+ */
+export function precioDelBlister(
+  cajaMinor: number,
   blisteres: number,
+  recargoBps = 0,
 ) {
-  const unidades =
-    unidadesDeLaCaja(reference.presentation) ??
-    unidadesDeLaCaja(reference.name);
-  return unidades && unidades % blisteres === 0
-    ? `blíster x ${unidades / blisteres}`
-    : "blíster";
+  return Number(precioFraccionado(BigInt(cajaMinor), blisteres, recargoBps));
+}
+
+/** El recargo máximo que acepta la API (10.000 %). */
+const RECARGO_MAXIMO_BPS = 1_000_000;
+
+/**
+ * El recargo por vender suelto para que el blíster salga lo que se escribió
+ * (SISTEMA-158). Queda como porcentaje, así sigue a la caja cuando cambia su
+ * precio (igual que «Abrir caja», BOX_SPLIT.md). null si es menos que la
+ * caja ÷ blísteres o un recargo fuera de lo que acepta la API.
+ */
+export function recargoDelBlister(
+  cajaMinor: number,
+  blisteres: number,
+  blisterMinor: number,
+): number | null {
+  if (cajaMinor <= 0 || blisteres < 1 || blisterMinor <= 0) return null;
+  const sinRecargo = precioDelBlister(cajaMinor, blisteres);
+  if (blisterMinor < sinRecargo) return null;
+  const bps = Math.max(
+    0,
+    Math.round((blisterMinor * blisteres * 10000) / cajaMinor) - 10000,
+  );
+  return bps <= RECARGO_MAXIMO_BPS ? bps : null;
+}
+
+const pesos = new Intl.NumberFormat("es-AR", {
+  style: "currency",
+  currency: "ARS",
+});
+const porcentaje = new Intl.NumberFormat("es-AR", {
+  maximumFractionDigits: 2,
+});
+
+/** Centavos a pesos para mostrar: 1014190 → "$ 10.141,90". */
+export const pesosDeCentavos = (centavos: number) =>
+  pesos.format(centavos / 100);
+
+/**
+ * La cuenta del blíster junto a su precio (SISTEMA-158): "Caja ÷ 10", con el
+ * recargo si lo hay y lo que queda si el redondeo lo cambia.
+ */
+export function textoDelBlister(blister: {
+  blisteres: number;
+  texto: string;
+  recargo: number | null;
+  queda: number | null;
+}) {
+  const cuenta = `Caja ÷ ${blister.blisteres}`;
+  if (!blister.recargo || blister.queda === null) return cuenta;
+  const conRecargo = `${cuenta} + ${porcentaje.format(blister.recargo / 100)} % por vender suelto`;
+  const escrito = importeACentavos(blister.texto);
+  return escrito !== null && Number(escrito) !== blister.queda
+    ? `${conRecargo} · queda ${pesosDeCentavos(blister.queda)}`
+    : conRecargo;
+}
+
+/** La presentación del blíster: "blíster x 8" (SISTEMA-158). */
+export const presentacionDelBlister = (
+  armado: Pick<ArmadoDeCaja, "porBlister">,
+) => `blíster x ${armado.porBlister}`;
+
+/**
+ * Qué es el código del renglón (SISTEMA-158): el de barras del producto si es
+ * un EAN/GTIN válido (con su dígito verificador); si no, el código interno
+ * de la droguería ("0101418").
+ */
+export function etiquetaDelCodigo(code: string, deFactura: boolean) {
+  const limpio = code.trim();
+  if (externalGtin(limpio)) return `Cód. de barras: ${limpio}`;
+  return deFactura ? `Cód. droguería: ${limpio}` : `Código: ${limpio}`;
 }
 
 /** Un código de barras (8 a 14 dígitos), no un código interno del proveedor. */
@@ -141,9 +254,11 @@ export function bulkProductInput(
  */
 export function blisterInput(
   reference: MedicineReference & { priceMinor: number },
-  blisteres: number,
+  armado: ArmadoDeCaja,
   options: BulkOptions,
   precioMinor?: number,
+  /** Recargo por vender suelto (SISTEMA-158). */
+  recargoBps = 0,
 ) {
   const caja = bulkProductInput("", reference, options, "", precioMinor);
   const aMano =
@@ -152,11 +267,11 @@ export function blisterInput(
     name: caja.name,
     isMedication: true,
     saleUnit: "BLISTER" as const,
-    presentation: presentacionDelBlister(reference, blisteres),
+    presentation: presentacionDelBlister(armado),
     // El servidor calcula el precio con la base y el divisor.
     priceMinor: 0,
-    priceDivisor: blisteres,
-    priceMarkupBps: 0,
+    priceDivisor: armado.blisteres,
+    priceMarkupBps: recargoBps,
     ...(aMano
       ? { priceBaseMinor: precioMinor }
       : {
@@ -255,16 +370,17 @@ export async function createProductsFromBase(
         );
       // Primero el blíster: la caja nace vinculada a él.
       const blister =
-        row.referencia && row.blisteres
+        row.referencia && row.armado
           ? (
               await createCatalogProduct(
                 token,
                 organizationId,
                 blisterInput(
                   referencia,
-                  row.blisteres,
+                  row.armado,
                   options,
                   row.precioMinor,
+                  row.blisterRecargoBps,
                 ),
                 branchId,
               )
@@ -283,7 +399,10 @@ export async function createProductsFromBase(
             row.precioMinor,
           ),
           ...(blister
-            ? { splitTargetProductId: blister, splitFactor: row.blisteres }
+            ? {
+                splitTargetProductId: blister,
+                splitFactor: row.armado!.blisteres,
+              }
             : {}),
         },
         branchId,

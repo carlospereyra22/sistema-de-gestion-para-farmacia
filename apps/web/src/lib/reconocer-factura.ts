@@ -26,7 +26,44 @@ export type EnLaBase = {
   rowNumber: number;
   como: "reglas" | "ia";
   referencia: MedicineReference & { priceMinor: number };
+  /**
+   * El producto del catálogo que ya es ese medicamento (SISTEMA-158): se
+   * propone vincularlo en vez de crear otro.
+   */
+  productoId?: string;
+  /**
+   * Cómo viene armada la caja según la factura (SISTEMA-158): reglas o IA,
+   * controlado con la cuenta en el servidor. Sin él no se sabe.
+   */
+  armado?: {
+    blisteres: number;
+    porBlister: number;
+    total: number;
+    como: "reglas" | "ia";
+  };
+  /** El total de unidades de la caja (factura o base), si se sabe. */
+  unidades?: number;
 };
+
+/**
+ * Reparte las sugerencias de la base (SISTEMA-158): lo que ya está en el
+ * catálogo pasa a ser una sugerencia del catálogo ("¿Es …?"); el resto queda
+ * para crear.
+ */
+export function repartirEnLaBase(sugeridos: readonly EnLaBase[]) {
+  const yaCargados: Reconocido[] = [];
+  const paraCrear: EnLaBase[] = [];
+  for (const s of sugeridos)
+    if (s.productoId)
+      yaCargados.push({
+        rowNumber: s.rowNumber,
+        estado: "sugerido",
+        productId: s.productoId,
+        como: "padron",
+      });
+    else paraCrear.push(s);
+  return { yaCargados, paraCrear };
+}
 
 export type Reconocimiento = {
   reconocer: (
@@ -81,7 +118,11 @@ async function mensajeDelServidor(response: Response, respaldo: string) {
 export function textoReconocido(r: Reconocido) {
   if (r.estado === "varios") return "Hay varios parecidos: elegí cuál";
   if (r.estado === "sugerido")
-    return r.como === "ia" ? "Sugerido por IA: revisalo" : "Sugerido: revisalo";
+    return r.como === "ia"
+      ? "Sugerido por IA: revisalo"
+      : r.como === "padron"
+        ? "Ya lo tenés cargado: revisalo"
+        : "Sugerido: revisalo";
   return {
     proveedor: "Aprendido del proveedor",
     codigo: "Por código",

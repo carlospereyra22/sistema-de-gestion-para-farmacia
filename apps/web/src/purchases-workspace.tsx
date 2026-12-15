@@ -140,6 +140,23 @@ import {
   type BorradorCompra,
 } from "./lib/borradores-compra";
 
+/**
+ * Anchos de la lista de compras (SISTEMA-158): con el menú abierto en una
+ * pantalla de 1200 px no entraba y Acciones quedaba cortada. Bajo 1536 px
+ * Productos va debajo del proveedor y Acciones se angosta; Proveedor y Estado
+ * se reparten lo que sobra. Desde 1536 px cada columna tiene su parte, así
+ * ninguna queda gigante.
+ */
+const ANCHO_DE_COLUMNA: Record<string, string> = {
+  "Nº / Fecha": "w-28 2xl:w-[10%]",
+  Proveedor: "2xl:w-[17%]",
+  Productos: "w-28 max-2xl:hidden 2xl:w-[10%]",
+  Recepción: "w-40 2xl:w-[15%]",
+  "Total estimado": "w-32 2xl:w-[12%]",
+  Estado: "2xl:w-[16%]",
+  Acciones: "w-[232px] text-center 2xl:w-[20%]",
+};
+
 const field =
   "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm";
 const money = (n: number) =>
@@ -1359,7 +1376,7 @@ export function PurchasesWorkspace({
             </p>
           )}
           <div className="min-h-0 flex-1 overflow-auto">
-            <table className="w-full min-w-[1120px] table-fixed text-left text-[15px]">
+            <table className="w-full min-w-[860px] table-fixed text-left text-[15px]">
               <thead className="sticky top-0 z-10 bg-slate-50 text-[13px] text-slate-500">
                 <tr>
                   {[
@@ -1372,7 +1389,7 @@ export function PurchasesWorkspace({
                     "Acciones",
                   ].map((h) => (
                     <th
-                      className={`px-4 py-3.5 ${h === "Acciones" ? "w-[272px] text-center" : ""}`}
+                      className={`px-4 py-3.5 ${ANCHO_DE_COLUMNA[h] ?? ""}`}
                       key={h}
                     >
                       {h}
@@ -1399,8 +1416,13 @@ export function PurchasesWorkspace({
                     <td className="px-4 py-4">
                       {p.supplierName ??
                         suppliers.find((s) => s.id === p.supplierId)?.name}
+                      {/* Bajo 1536 px la columna Productos no entra: va acá. */}
+                      <p className="text-[13px] text-slate-500 2xl:hidden">
+                        {p.items.length}{" "}
+                        {p.items.length === 1 ? "artículo" : "artículos"}
+                      </p>
                     </td>
-                    <td className="px-4 py-4">
+                    <td className="px-4 py-4 max-2xl:hidden">
                       {p.items.length}{" "}
                       {p.items.length === 1 ? "artículo" : "artículos"}
                     </td>
@@ -1412,7 +1434,7 @@ export function PurchasesWorkspace({
                     </td>
                     <td className="px-4 py-4">
                       <span
-                        className={`inline-flex items-center gap-2 whitespace-nowrap text-[13px] font-medium ${
+                        className={`inline-flex items-start gap-2 text-[13px] leading-snug font-medium ${
                           p.closedAt || p.status === "CANCELLED"
                             ? "text-slate-500"
                             : p.status === "PARTIALLY_RECEIVED"
@@ -1424,7 +1446,7 @@ export function PurchasesWorkspace({
                       >
                         <span
                           aria-hidden="true"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-current"
+                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-current"
                         />
                         {purchaseStatus(p)}
                       </span>
@@ -1434,7 +1456,7 @@ export function PurchasesWorkspace({
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-4 text-center">
+                    <td className="px-2 py-4 text-center 2xl:px-4">
                       <PurchaseRowActions
                         purchase={p}
                         continuing={draft?.purchase?.id === p.id}
@@ -1757,8 +1779,10 @@ export function PurchasesWorkspace({
                 {draft.step === "edit" ? (
                   <>
                     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                      {/* Todas las etiquetas con la misma altura (h-5) y el campo
+                          a mt-1, con o sin ayuda: la fila queda derecha. */}
                       <label className="text-sm">
-                        Proveedor
+                        <span className="flex h-5 items-center">Proveedor</span>
                         <SearchableSaleSelect
                           label="Proveedor"
                           floatingOptions
@@ -1772,7 +1796,7 @@ export function PurchasesWorkspace({
                         />
                       </label>
                       <div className="text-sm">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex h-5 items-center gap-1.5">
                           <span>Modalidad</span>
                           <PurchaseHelp label="Ayuda sobre modalidad">
                             <strong>Pedido pendiente:</strong> guardá lo
@@ -1805,7 +1829,7 @@ export function PurchasesWorkspace({
                         </div>
                       </div>
                       <div className="text-sm">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex h-5 items-center gap-1.5">
                           <label htmlFor="purchase-reference">
                             Factura / remito / referencia
                           </label>
@@ -1823,13 +1847,15 @@ export function PurchasesWorkspace({
                         <input
                           id="purchase-reference"
                           maxLength={120}
-                          className={field}
+                          className={`${field} mt-1`}
                           value={draft.reference}
                           onChange={(e) => patch({ reference: e.target.value })}
                         />
                       </div>
                       <div className="text-sm">
-                        <p>Fecha (opcional)</p>
+                        <p className="flex h-5 items-center">
+                          Fecha (opcional)
+                        </p>
                         <div className="mt-1">
                           <SelectorFecha
                             compact

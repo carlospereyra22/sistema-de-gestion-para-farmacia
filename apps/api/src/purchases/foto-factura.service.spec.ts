@@ -2,8 +2,16 @@ import { olvidarTopes } from "../ia/ia-cadena";
 import type { PurchasesService } from "./purchases.service";
 import { FotoFacturaService } from "./foto-factura.service";
 
-const VARIABLES = ["VISION_IA_URL", "VISION_IA_MODELO", "VISION_IA_CLAVE"];
-const antes = Object.fromEntries(VARIABLES.map((v) => [v, process.env[v]]));
+// Todas las VISION_IA_* de la PC (apps/api/.env puede traer respaldos 3 a 10):
+// los tests arman sus propios modelos y al final se dejan como estaban.
+const esDeVision = (v: string) => v.startsWith("VISION_IA_");
+const antes = Object.fromEntries(
+  Object.entries(process.env).filter(([v]) => esDeVision(v)),
+);
+const sinModelosDeLaPc = () => {
+  for (const v of Object.keys(process.env))
+    if (esDeVision(v)) delete process.env[v];
+};
 
 const completado = (contenido: unknown) =>
   new Response(
@@ -34,14 +42,14 @@ const leer = (fotos: FotoFacturaService) =>
 describe("leer la foto de una factura con IA (SISTEMA-137)", () => {
   beforeEach(() => {
     olvidarTopes();
+    sinModelosDeLaPc();
     process.env.VISION_IA_URL = "https://ia.prueba/v1";
     process.env.VISION_IA_MODELO = "modelo-que-ve";
     process.env.VISION_IA_CLAVE = "clave";
   });
   afterAll(() => {
-    for (const v of VARIABLES)
-      if (antes[v] === undefined) delete process.env[v];
-      else process.env[v] = antes[v];
+    sinModelosDeLaPc();
+    Object.assign(process.env, antes);
   });
 
   it("manda la foto como imagen y devuelve los renglones", async () => {

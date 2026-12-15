@@ -17,11 +17,12 @@ export const INSTRUCCIONES_FOTO = [
   "Sos un lector de facturas de compra de droguerías argentinas.",
   "Transcribí cada renglón de producto de la imagen, tal como está escrito. Puede ser una factura, un remito o un presupuesto, impreso o en una foto torcida.",
   "Ignorá lo escrito a mano (tildes, marcas, firmas, anotaciones): no es parte de la descripción ni de los números.",
-  'Devolvé sólo JSON: {"renglones":[{"codigo":"...","descripcion":"...","cantidad":0,"precioUnitario":0}]}.',
+  'Devolvé sólo JSON: {"renglones":[{"codigo":"...","descripcion":"...","cantidad":0,"precioUnitario":0,"importe":0}]}.',
   "codigo: el código de barras (EAN, 8 a 14 dígitos) o el troquel o código del renglón; vacío si no hay.",
   "descripcion: el nombre del producto con su presentación, exactamente como figura (no lo corrijas ni lo completes).",
   "cantidad: las unidades facturadas del renglón (número entero).",
-  "precioUnitario: el precio unitario neto del renglón (con los descuentos del renglón, sin IVA), con punto decimal; null si no se lee.",
+  "precioUnitario: el precio unitario neto del renglón (con los descuentos del renglón, sin IVA), con punto decimal; null si no se lee o si el comprobante no lo trae.",
+  "importe: el importe total del renglón (cantidad × precio), con punto decimal; null si no se lee. Los remitos suelen traer sólo este importe, con títulos como Valor Ref., Importe o Total: ponelo acá y dejá precioUnitario en null.",
   "No inventes renglones ni datos: si un número no se lee bien, poné null.",
   "No incluyas subtotales, totales, impuestos, percepciones ni renglones que no sean productos.",
 ].join("\n");
@@ -35,6 +36,7 @@ export const RespuestaFoto = z.object({
         descripcion: z.string().nullish(),
         cantidad: numeroOTexto,
         precioUnitario: numeroOTexto,
+        importe: numeroOTexto,
       }),
     )
     .max(MAXIMO_RENGLONES * 2),
@@ -88,6 +90,24 @@ export function precioDeFoto(valor: unknown): number | null {
   return Number.isFinite(n) && n < 1e10 ? Math.round(n * 100) / 100 : null;
 }
 
+/**
+ * El costo unitario del renglón: el precio unitario si lo trae; si no, el
+ * importe del renglón ÷ la cantidad (remitos con "Valor Ref.", SISTEMA-158).
+ */
+export function costoDeFoto(
+  precioUnitario: unknown,
+  importe: unknown,
+  cantidad: unknown,
+): number | null {
+  const precio = precioDeFoto(precioUnitario);
+  if (precio !== null) return precio;
+  const total = precioDeFoto(importe);
+  const unidades = cantidadDeFoto(cantidad);
+  return total !== null && unidades
+    ? Math.round((total / unidades) * 100) / 100
+    : null;
+}
+
 /** Los renglones válidos de la respuesta de la IA. */
 export function renglonesDeFoto(respuesta: unknown): RenglonDeFoto[] | null {
   const leida = RespuestaFoto.safeParse(respuesta);
@@ -102,7 +122,7 @@ export function renglonesDeFoto(respuesta: unknown): RenglonDeFoto[] | null {
         .trim()
         .slice(0, 300),
       quantity: cantidadDeFoto(r.cantidad),
-      cost: precioDeFoto(r.precioUnitario),
+      cost: costoDeFoto(r.precioUnitario, r.importe, r.cantidad),
     }))
     .filter((r) => r.name || r.code)
     .slice(0, MAXIMO_RENGLONES);

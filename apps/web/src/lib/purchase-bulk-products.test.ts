@@ -1,14 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MedicineReference } from "./api";
 import {
+  armadoEscrito,
   blisterInput,
-  blisteresDeLaFactura,
   bulkProductInput,
+  mencionaBlisteres,
+  precioDelBlister,
   presentacionDelBlister,
+  recargoDelBlister,
+  textoDelArmado,
+  textoDelBlister,
   productoAManoInput,
   bulkReference,
   createRows,
   esCodigoDeBarras,
+  etiquetaDelCodigo,
   pendingProductRows,
 } from "./purchase-bulk-products";
 import type { ImportRow } from "./purchase-excel";
@@ -210,20 +216,66 @@ describe("blísteres de la factura (SISTEMA-157)", () => {
   };
   const opciones = { categories: [], laboratories: [] };
 
-  it("lee cuántos blísteres trae la caja", () => {
+  const diezDeOcho = { blisteres: 10, porBlister: 8, total: 80 };
+
+  it("sabe si la factura habla de blísteres", () => {
     expect(
-      blisteresDeLaFactura("AMOXICILINA 500MG X 80COMP (X10BLIST) -SAVANT."),
-    ).toBe(10);
-    expect(blisteresDeLaFactura("AMOXICILINA 500MG X 80COMP")).toBeNull();
+      mencionaBlisteres("AMOXICILINA 500MG X 80COMP (X10BLIST) -SAVANT."),
+    ).toBe(true);
+    expect(mencionaBlisteres("IBUPROFENO X 30 COMP BLISTER DE 10")).toBe(true);
+    expect(mencionaBlisteres("AMOXICILINA 500MG X 80COMP")).toBe(false);
+    expect(mencionaBlisteres("BLANQUEADOR X 1")).toBe(false);
+  });
+
+  it("el armado corregido a mano tiene que dar el total (SISTEMA-158)", () => {
+    expect(armadoEscrito("10", "8", 80)).toEqual(diezDeOcho);
+    // 8 de 10 también da 80: es otra cosa, pero la cuenta cierra; lo decide
+    // el usuario mirando la factura.
+    expect(armadoEscrito("8", "10", 80)).toMatchObject({
+      blisteres: 8,
+      porBlister: 10,
+    });
+    expect(armadoEscrito("10", "7", 80)).toBeNull();
+    expect(armadoEscrito("10", "", 80)).toBeNull();
+    expect(armadoEscrito("1", "80", 80)).toBeNull();
+    expect(armadoEscrito("3", "10", null)).toMatchObject({ total: 30 });
+    expect(textoDelArmado(diezDeOcho)).toBe("10 blísteres de 8 (80 en total)");
   });
 
   it("80 comprimidos en 10 blísteres son blísteres de 8", () => {
-    expect(presentacionDelBlister(fabamox, 10)).toBe("blíster x 8");
-    expect(presentacionDelBlister(fabamox, 7)).toBe("blíster");
+    expect(presentacionDelBlister(diezDeOcho)).toBe("blíster x 8");
+  });
+
+  it("el precio del blíster: caja ÷ blísteres, o lo escrito como recargo (SISTEMA-158)", () => {
+    // $ 101.419 ÷ 10 = $ 10.141,90.
+    expect(precioDelBlister(10141900, 10)).toBe(1014190);
+    expect(recargoDelBlister(10141900, 10, 1014190)).toBe(0);
+    // $ 11.156,09 es 10 % más: queda como recargo y sigue a la caja.
+    expect(recargoDelBlister(10141900, 10, 1115609)).toBe(1000);
+    expect(precioDelBlister(10141900, 10, 1000)).toBe(1115609);
+    // Menos que caja ÷ blísteres no.
+    expect(recargoDelBlister(10141900, 10, 1000000)).toBeNull();
+    expect(
+      textoDelBlister({
+        blisteres: 10,
+        texto: "11156,09",
+        recargo: 1000,
+        queda: 1115609,
+      }),
+    ).toBe("Caja ÷ 10 + 10 % por vender suelto");
+    // Si el redondeo lo cambia, dice cuánto queda.
+    expect(
+      textoDelBlister({
+        blisteres: 10,
+        texto: "11156,10",
+        recargo: 1000,
+        queda: 1115609,
+      }),
+    ).toContain("queda");
   });
 
   it("con el PVP, el blíster sigue a la referencia dividida", () => {
-    const blister = blisterInput(fabamox, 10, opciones);
+    const blister = blisterInput(fabamox, diezDeOcho, opciones);
     expect(blister).toMatchObject({
       saleUnit: "BLISTER",
       presentation: "blíster x 8",
@@ -241,11 +293,15 @@ describe("blísteres de la factura (SISTEMA-157)", () => {
       priceManual: true,
       externalReferencePriceMinor: 10141900,
     });
-    const blister = blisterInput(fabamox, 10, opciones, 9000000);
+    const blister = blisterInput(fabamox, diezDeOcho, opciones, 9000000);
     expect(blister).toMatchObject({
       priceBaseMinor: 9000000,
       priceDivisor: 10,
+      priceMarkupBps: 0,
     });
+    expect(
+      blisterInput(fabamox, diezDeOcho, opciones, 9000000, 1000),
+    ).toMatchObject({ priceMarkupBps: 1000 });
     expect(blister).not.toHaveProperty("externalReferenceName");
   });
 });
@@ -283,5 +339,19 @@ describe("código de barras", () => {
     expect(esCodigoDeBarras("77983893")).toBe(true);
     expect(esCodigoDeBarras("0101418")).toBe(false);
     expect(esCodigoDeBarras("AB12345678")).toBe(false);
+  });
+});
+
+describe("qué es el código del renglón (SISTEMA-158)", () => {
+  it("distingue el código de barras del interno de la droguería", () => {
+    expect(etiquetaDelCodigo("7795378001072", true)).toBe(
+      "Cód. de barras: 7795378001072",
+    );
+    expect(etiquetaDelCodigo("0101418", true)).toBe("Cód. droguería: 0101418");
+    // 13 dígitos con el verificador mal: no es un código de barras.
+    expect(etiquetaDelCodigo("7795378001073", true)).toBe(
+      "Cód. droguería: 7795378001073",
+    );
+    expect(etiquetaDelCodigo("A-77", false)).toBe("Código: A-77");
   });
 });

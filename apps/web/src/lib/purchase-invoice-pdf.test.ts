@@ -60,16 +60,65 @@ describe("invoiceTextLines", () => {
   });
 });
 
-describe("PDF sin renglones", () => {
+describe("remito con el importe de cada renglón (SISTEMA-158)", () => {
+  // Remito 0149-00047926 de Monroe Americana: "Valor Ref." es el total.
   const remito = [
     "Remito",
-    "0149-00047325",
+    "0149-00047926",
+    "Código de Barra Descripción Cantidad Unidad por Lote Vto Valor Ref.",
+    "## Éticos ##",
+    "7793640002093 ACTRON PEDIATRICO 4% SUSP. X100ML 2 22.737,86",
+    "7793640232261 ASPIRINA PREVENT COM.RE X50 5 36.333,15",
     "7795378001072 MIGRAL COMPOSITUM COMPR. X100 1 40.784,23",
+    "7791984999574 MELATOL 3MG CAPSU. X30 1 13.086,55",
+    "GLN: 7798123600810",
+    "Total de Líneas: 10 - Total de Unidades: 24",
   ];
 
-  it("un remito no se importa y lo dice", () => {
+  it("el costo unitario es el importe ÷ la cantidad", () => {
+    expect(parseInvoiceLines(remito)).toEqual([
+      expect.objectContaining({
+        code: "7793640002093",
+        name: "ACTRON PEDIATRICO 4% SUSP. X100ML",
+        quantity: 2,
+        cost: 11368.93,
+      }),
+      expect.objectContaining({
+        code: "7793640232261",
+        name: "ASPIRINA PREVENT COM.RE X50",
+        quantity: 5,
+        cost: 7266.63,
+      }),
+      expect.objectContaining({ quantity: 1, cost: 40784.23 }),
+      expect.objectContaining({
+        name: "MELATOL 3MG CAPSU. X30",
+        cost: 13086.55,
+      }),
+    ]);
+  });
+
+  it("una factura común no cambia: manda la cuenta cantidad × precio", () => {
+    expect(
+      parseInvoiceLine(
+        "7795371459115 DICLOGESIC PLUS B12 COM.RE X10 3 13.000,00 48,30 25,00 6.724,14 20.172,42",
+        true,
+      ),
+    ).toMatchObject({ quantity: 3, cost: 6724.14 });
+    // Sin "Valor Ref." ni remito, dos números sueltos no son un renglón.
+    expect(
+      parseInvoiceLines([
+        "7795378001072 MIGRAL COMPOSITUM COMPR. X100 1 40.784,23",
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("PDF sin renglones", () => {
+  const remito = ["Remito", "0149-00047325", "Total de Líneas: 0"];
+
+  it("un remito sin importes no se importa y lo dice", () => {
     expect(parseInvoiceLines(remito)).toEqual([]);
-    expect(invoiceEmptyMessage(remito)).toContain("es un remito");
+    expect(invoiceEmptyMessage(remito)).toContain("este remito no informa");
   });
 
   it("otro PDF pide una factura, sin hablar de remitos", () => {

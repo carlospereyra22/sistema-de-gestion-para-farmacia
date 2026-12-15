@@ -1,7 +1,9 @@
 import {
   analizarNombre,
   compararNombres,
+  drogaParaReconocer,
   elegir,
+  nombraLaboratorio,
   type NombreAnalizado,
 } from "./reconocer-nombres";
 
@@ -388,5 +390,91 @@ describe("remitos y presupuestos con el laboratorio al final (SISTEMA-137)", () 
         laboratorios,
       ),
     ).toBeNull();
+  });
+});
+
+describe("lo que cada droguería escribe distinto (SISTEMA-158)", () => {
+  it("el armado en blísteres no es un número del producto", () => {
+    const clave = analizarNombre("AMOXICILINA 500MG X 80COMP").clave;
+    for (const nombre of [
+      "AMOXICILINA 500MG X 80COMP (X10BLIST)",
+      "AMOXICILINA 500MG X 80COMP X10 BLIST",
+      "AMOXICILINA 500MG X 80COMP (10 BLISTERS)",
+      "AMOXICILINA 500MG X 80COMP X 10 BLISTER",
+    ])
+      expect(analizarNombre(nombre).clave).toBe(clave);
+    // Pegado a otro número es la caja: 10 blísteres de 10.
+    expect(analizarNombre("IBUPROFENO 400 X10X10 BLISTER").medidas).not.toEqual(
+      [],
+    );
+  });
+
+  it("el laboratorio del final, con guion pegado, número o punto", () => {
+    expect(analizarNombre("DICLOFENAC 100 MG X 15 CAPS- VENT 3")).toMatchObject(
+      {
+        palabras: ["diclofenac", "vent"],
+        medidas: [{ valor: "100", unidad: "mg" }],
+        cantidad: 15,
+        forma: "capsula",
+        sufijo: ["vent"],
+      },
+    );
+    expect(
+      analizarNombre("AMOXICILINA 500MG X 80COMP (X10BLIST) -SAVANT.").sufijo,
+    ).toEqual(["savant"]);
+    // Sin espacio de ningún lado es parte del nombre.
+    expect(analizarNombre("ALLEGRA-D X 10 COMP").sufijo).toBeUndefined();
+    // Un código del proveedor al final, aunque tenga punto.
+    expect(analizarNombre("ALCOHOL X250ML-4810.").palabras).toEqual([
+      "alcohol",
+    ]);
+  });
+
+  it("la cantidad repetida en el nombre y la presentación es una sola", () => {
+    expect(
+      analizarNombre("AMOXICILINA 500MG X 80COMP Caja x 80 comprimidos").clave,
+    ).toBe(analizarNombre("AMOXICILINA 500MG X 80COMP").clave);
+    // Otra cantidad sigue siendo otra medida: no es el mismo envase.
+    expect(analizarNombre("IBUPROFENO 400 X 20 X 12.5").medidas).toHaveLength(
+      2,
+    );
+  });
+
+  it("entiende más formas abreviadas", () => {
+    expect(analizarNombre("ATENOLOL 50 MG X 30 CMP").forma).toBe("comprimido");
+    expect(analizarNombre("OMEPRAZOL 20 X 14 CAPSUL").forma).toBe("capsula");
+    expect(analizarNombre("CEFTRIAXONA 1 G X 1 VIAL").forma).toBe("vial");
+    expect(analizarNombre("ENOXAPARINA 40 MG X 2 JGA").forma).toBe("jeringa");
+    expect(analizarNombre("SALBUTAMOL INH 200 DS").forma).toBe("inhalador");
+  });
+
+  it("sabe si la factura nombra el laboratorio", () => {
+    const savant = ["savant", "pharm"];
+    expect(
+      nombraLaboratorio(
+        analizarNombre("AMOXICILINA 500 X 80 -SAVANT."),
+        savant,
+      ),
+    ).toBe(true);
+    expect(
+      nombraLaboratorio(analizarNombre("AMOXICILINA 500 X 80 -SAVA"), savant),
+    ).toBe(true);
+    expect(
+      nombraLaboratorio(analizarNombre("AMOXICILINA 500 X 80 -BAGO"), savant),
+    ).toBe(false);
+    // "Pharm" solo no es Savant.
+    expect(
+      nombraLaboratorio(analizarNombre("AMOXICILINA 500 X 80 PHARM"), savant),
+    ).toBe(false);
+  });
+
+  it("la droga sin la sal, para el genérico", () => {
+    expect(drogaParaReconocer("diclofenac sódico")).toBe("diclofenac");
+    expect(drogaParaReconocer("amoxicilina,clavulánico,ácido")).toBe(
+      "amoxicilina clavulanico",
+    );
+    expect(drogaParaReconocer("diclofenac potásico+paracetamol")).toBe(
+      "diclofenac paracetamol",
+    );
   });
 });

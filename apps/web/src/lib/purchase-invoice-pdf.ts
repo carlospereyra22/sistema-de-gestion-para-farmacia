@@ -57,7 +57,15 @@ const money = (token: string) =>
  * droguería ubica distinto el código, la cantidad y los precios, pero siempre
  * se cumple cantidad × precio unitario = importe del renglón.
  */
-export function parseInvoiceLine(text: string): InvoiceLine | null {
+export function parseInvoiceLine(
+  text: string,
+  /**
+   * El comprobante trae el importe del renglón y no el precio unitario
+   * (remitos con "Valor Ref.", SISTEMA-158): "… 5 36.333,15" son 5 unidades
+   * por $ 36.333,15 en total, $ 7.266,63 cada una.
+   */
+  conImporteDelRenglon = false,
+): InvoiceLine | null {
   const code = text.match(barcodePattern)?.[0];
   if (!code) return null;
   const tokens = text.replace(code, " ").split(/\s+/).filter(Boolean);
@@ -91,6 +99,29 @@ export function parseInvoiceLine(text: string): InvoiceLine | null {
       }
     }
   }
+  // Remito con el importe del renglón: la cantidad y el importe son los dos
+  // últimos números del renglón; el costo unitario es importe ÷ cantidad.
+  if (!best && conImporteDelRenglon) {
+    const importe = tokens.at(-1) ?? "";
+    const cantidad = tokens.at(-2) ?? "";
+    const q = Number(cantidad);
+    if (
+      moneyPattern.test(importe) &&
+      importe.includes(",") &&
+      /^\d+$/.test(cantidad) &&
+      q >= 1 &&
+      q <= 100_000
+    ) {
+      const total = money(importe);
+      best = {
+        q,
+        p: Math.round(total / q),
+        t: total,
+        tIndex: tokens.length - 1,
+        error: 0,
+      };
+    }
+  }
   // Sin cuenta que cierre, sólo interesa si parece un renglón con precios
   // (para revisarlo); un CUIT o un GLN sueltos no son productos.
   if (!best && numbers.filter(({ token }) => token.includes(",")).length < 2)
@@ -118,15 +149,27 @@ export function parseInvoiceLine(text: string): InvoiceLine | null {
  * precios pero no cierran la cuenta se devuelven sin cantidad para revisarlos.
  */
 export function parseInvoiceLines(lines: string[]): InvoiceLine[] {
+  const conImporte = importePorRenglon(lines);
   return lines
-    .map(parseInvoiceLine)
+    .map((line) => parseInvoiceLine(line, conImporte))
     .filter((line): line is InvoiceLine => line !== null);
 }
 
-/** Explica por qué un PDF no trajo renglones. Un remito no informa el costo unitario. */
+/**
+ * El comprobante trae el importe de cada renglón en vez del precio unitario
+ * (SISTEMA-158): los remitos de las droguerías ("Valor Ref.").
+ */
+export function importePorRenglon(lines: readonly string[]) {
+  return lines.some((line) => /\bvalor\s*ref\b|\bremito\b/i.test(line));
+}
+
+/**
+ * Explica por qué un PDF no trajo renglones. Un remito con "Valor Ref." sí
+ * se lee (SISTEMA-158); uno sin importes no informa el costo.
+ */
 export function invoiceEmptyMessage(lines: string[]) {
   return lines.some((line) => /\bremito\b/i.test(line))
-    ? "Importá la factura: este PDF es un remito y no informa el costo de cada producto."
+    ? "Importá la factura: este remito no informa el importe de cada producto."
     : "Importá una factura de droguería: no encontramos productos con precio en este PDF.";
 }
 

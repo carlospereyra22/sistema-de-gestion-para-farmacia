@@ -95,7 +95,7 @@ export function PurchaseRowActions({
 
   return (
     <div
-      className={`inline-flex h-10 w-56 items-stretch overflow-hidden whitespace-nowrap rounded-lg border shadow-sm ${actionStyle}`}
+      className={`inline-flex h-10 w-full max-w-56 items-stretch overflow-hidden whitespace-nowrap rounded-lg border shadow-sm ${actionStyle}`}
     >
       <button
         type="button"

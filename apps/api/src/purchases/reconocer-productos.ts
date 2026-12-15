@@ -2,6 +2,7 @@ import { gtinOf } from "../catalog/medicine-reference-snapshot";
 import {
   analizarNombre,
   elegir,
+  nombraLaboratorio,
   palabrasParaBuscar,
   type NombreAnalizado,
 } from "./reconocer-nombres";
@@ -11,9 +12,11 @@ import {
  * 1. lo aprendido de ese proveedor (o de la farmacia sin proveedor);
  * 2. el código: el del catálogo o, por el padrón de medicamentos, otro código
  *    o el troquel de la misma presentación;
- * 3. el nombre por partes (ver reconocer-nombres.ts).
+ * 3. el nombre por partes (ver reconocer-nombres.ts);
+ * 4. como genérico: la droga, la concentración, la cantidad y la forma de un
+ *    producto del laboratorio que nombra la factura (SISTEMA-158).
  * Los pasos 1 y 2 y un nombre "tal cual" vinculan solos; un nombre parecido
- * se propone y el usuario confirma.
+ * o un genérico se propone y el usuario confirma.
  */
 
 export type RenglonFactura = { rowNumber: number; code: string; name: string };
@@ -28,6 +31,12 @@ export type ProductoParaReconocer = {
   laboratorio?: string;
   /** Droga (principio activo), si se conoce: "IBUPROFENO FABOGESIC". */
   droga?: string;
+  /**
+   * El producto escrito como genérico (SISTEMA-158): la droga con su
+   * concentración y presentación ("amoxicilina 500 mg comp. x 80" para
+   * FABAMOX de Savant). Sólo vale si la factura nombra su laboratorio.
+   */
+  porDroga?: string[];
 };
 
 export type Reconocido = {
@@ -68,36 +77,34 @@ export function reconocerRenglones(
 ): Reconocido[] {
   const disponibles = new Set(productos.map((p) => p.id));
   const porCodigo = new Map<string, Set<string>>();
-  const nombres: { item: string; nombre: NombreAnalizado }[] = [];
-  const porRaiz = new Map<string, number[]>();
+  const porMarca = indiceDeNombres();
+  const porDroga = indiceDeNombres();
   for (const p of productos) {
     for (const codigo of p.codigos) {
       const clave = claveDeCodigo(codigo);
       if (!clave) continue;
       porCodigo.set(clave, (porCodigo.get(clave) ?? new Set()).add(p.id));
     }
-    for (const texto of p.nombres) {
-      if (!texto.trim()) continue;
-      const nombre = {
-        ...analizarNombre(texto),
-        ...(p.laboratorio?.trim()
-          ? { laboratorio: analizarNombre(p.laboratorio).palabras }
-          : {}),
-        ...(p.droga?.trim()
-          ? {
-              droga: analizarNombre(p.droga).palabras.filter(
-                (w) => w.length >= 4,
-              ),
-            }
-          : {}),
-      };
-      const i = nombres.push({ item: p.id, nombre }) - 1;
-      for (const palabra of palabrasParaBuscar(nombre)) {
-        const lista = porRaiz.get(raiz(palabra)) ?? [];
-        lista.push(i);
-        porRaiz.set(raiz(palabra), lista);
-      }
-    }
+    const laboratorio = p.laboratorio?.trim()
+      ? analizarNombre(p.laboratorio).palabras
+      : [];
+    const droga = p.droga?.trim()
+      ? analizarNombre(p.droga.replace(/[,+]/g, " ")).palabras.filter(
+          (w) => w.length >= 4,
+        )
+      : [];
+    const extras = {
+      ...(laboratorio.length ? { laboratorio } : {}),
+      ...(droga.length ? { droga } : {}),
+    };
+    for (const texto of p.nombres)
+      if (texto.trim())
+        porMarca.sumar(p.id, { ...analizarNombre(texto), ...extras });
+    // Sin laboratorio no hay genérico: sería la droga de cualquiera.
+    if (laboratorio.length)
+      for (const texto of p.porDroga ?? [])
+        if (texto.trim())
+          porDroga.sumar(p.id, { ...analizarNombre(texto), ...extras });
   }
   const unico = (ids: Iterable<string>) => {
     const lista = [...new Set(ids)];
@@ -138,21 +145,47 @@ export function reconocerRenglones(
     // 3. El nombre por partes.
     if (!r.name.trim()) return [];
     const factura = analizarNombre(r.name);
-    const indices = new Set<number>();
-    for (const palabra of palabrasParaBuscar(factura))
-      for (const i of porRaiz.get(raiz(palabra)) ?? []) indices.add(i);
-    const elegido = elegir(
-      factura,
-      [...indices].map((i) => nombres[i]!),
-      laboratorios,
-    );
-    if (!elegido) return [];
-    if (elegido.tipo === "varios") return resultado("varios", null, "nombre");
+    const elegido = elegir(factura, porMarca.candidatos(factura), laboratorios);
+    if (elegido?.tipo === "varios") return resultado("varios", null, "nombre");
     // El mismo producto puede estar dos veces (su nombre y el del padrón).
-    return resultado(
-      elegido.tipo === "igual" ? "vinculado" : "sugerido",
-      elegido.item,
-      "nombre",
-    );
+    if (elegido)
+      return resultado(
+        elegido.tipo === "igual" ? "vinculado" : "sugerido",
+        elegido.item,
+        "nombre",
+      );
+
+    // 4. Como genérico, sólo de un laboratorio que la factura nombra.
+    const genericos = porDroga
+      .candidatos(factura)
+      .filter((c) => nombraLaboratorio(factura, c.nombre.laboratorio ?? []));
+    const generico = elegir(factura, genericos, laboratorios);
+    if (!generico) return [];
+    if (generico.tipo === "varios") return resultado("varios", null, "nombre");
+    // Otra marca con la misma droga: lo confirma el usuario.
+    return resultado("sugerido", generico.item, "nombre");
   });
+}
+
+/** Nombres analizados, con un índice por palabra (sus 5 primeras letras). */
+function indiceDeNombres() {
+  const nombres: { item: string; nombre: NombreAnalizado }[] = [];
+  const porRaiz = new Map<string, number[]>();
+  return {
+    sumar(item: string, nombre: NombreAnalizado) {
+      const i = nombres.push({ item, nombre }) - 1;
+      for (const palabra of palabrasParaBuscar(nombre)) {
+        const lista = porRaiz.get(raiz(palabra)) ?? [];
+        lista.push(i);
+        porRaiz.set(raiz(palabra), lista);
+      }
+    },
+    /** Los nombres que comparten alguna palabra de peso con la factura. */
+    candidatos(factura: NombreAnalizado) {
+      const indices = new Set<number>();
+      for (const palabra of palabrasParaBuscar(factura))
+        for (const i of porRaiz.get(raiz(palabra)) ?? []) indices.add(i);
+      return [...indices].map((i) => nombres[i]!);
+    },
+  };
 }

@@ -127,3 +127,115 @@ describe("reconocer los renglones de una factura", () => {
     expect(reconocer([{ name: "PARACETAMOL 500" }])).toEqual([]);
   });
 });
+
+describe("productos ya cargados escritos distinto (SISTEMA-158)", () => {
+  const catalogo: ProductoParaReconocer[] = [
+    {
+      // Cargado desde una factura: el nombre tal cual y la presentación aparte.
+      id: "amoxi-savant",
+      nombres: [
+        "AMOXICILINA 500MG X 80COMP (X10BLIST)",
+        "AMOXICILINA 500MG X 80COMP (X10BLIST) Caja x 80 comprimidos",
+      ],
+      codigos: [],
+      laboratorio: "savant pharm",
+      droga: "AMOXICILINA",
+    },
+    {
+      // La marca de Savant, cargada desde la base.
+      id: "fabamox-80",
+      nombres: ["FABAMOX", "FABAMOX 500 mg comp.x 80"],
+      codigos: ["7795300000010"],
+      laboratorio: "Savant Pharm",
+      droga: "amoxicilina",
+      porDroga: ["amoxicilina 500 mg comp.x 80"],
+    },
+    {
+      id: "amoxidal-16",
+      nombres: ["AMOXIDAL", "AMOXIDAL 500 mg comp.rec.x 16"],
+      codigos: [],
+      laboratorio: "Roemmers",
+      droga: "amoxicilina",
+      porDroga: ["amoxicilina 500 mg comp.rec.x 16"],
+    },
+    {
+      id: "lafenac",
+      nombres: ["LAFENAC 100 mg cáps.x 15"],
+      codigos: [],
+      laboratorio: "Lafedar",
+      droga: "diclofenac sódico",
+      porDroga: ["diclofenac 100 mg cáps.x 15"],
+    },
+    {
+      id: "super-o",
+      nombres: ["SUPER-O 36 5 mg comp.rec.x 30"],
+      codigos: [],
+      laboratorio: "Biotenk",
+      droga: "ácidos grasos omega 3",
+    },
+  ];
+  const reconocerEn = (productos: ProductoParaReconocer[], name: string) =>
+    reconocerRenglones(
+      [{ rowNumber: 1, code: "0101418", name }],
+      productos,
+      sinAprender,
+      new Map(),
+      new Set(["savant", "pharm", "roemmers", "lafedar", "vent", "biotenk"]),
+    )[0];
+
+  it("encuentra el producto cargado con la misma factura, con el punto final", () => {
+    expect(
+      reconocerEn(
+        [catalogo[0]!],
+        "AMOXICILINA 500MG X 80COMP (X10BLIST) - SAVANT.",
+      ),
+    ).toMatchObject({ productId: "amoxi-savant" });
+  });
+
+  it("el genérico encuentra la marca del laboratorio que nombra la factura", () => {
+    expect(
+      reconocerEn(
+        catalogo.slice(1),
+        "AMOXICILINA 500MG X 80COMP (X10BLIST) -SAVANT.",
+      ),
+    ).toEqual({
+      rowNumber: 1,
+      // Otra marca: siempre lo confirma el usuario.
+      estado: "sugerido",
+      productId: "fabamox-80",
+      como: "nombre",
+    });
+  });
+
+  it("el genérico nunca es de otro laboratorio ni sin laboratorio", () => {
+    expect(
+      reconocerEn(catalogo.slice(1), "AMOXICILINA 500MG X 80COMP -BAGO"),
+    ).toBeUndefined();
+    expect(
+      reconocerEn(catalogo.slice(1), "AMOXICILINA 500MG X 80COMP"),
+    ).toBeUndefined();
+    // La misma droga y laboratorio, otro envase: no.
+    expect(
+      reconocerEn(catalogo.slice(1), "AMOXICILINA 500MG X 16COMP -SAVANT"),
+    ).toBeUndefined();
+  });
+
+  it("la sal de la droga no hace falta, pero otra sal no es el mismo", () => {
+    expect(
+      reconocerEn(catalogo, "DICLOFENAC 100 MG X 15 CAPS- LAFEDAR"),
+    ).toMatchObject({ estado: "sugerido", productId: "lafenac" });
+    expect(
+      reconocerEn(catalogo, "DICLOFENAC POTASICO 100 MG X 15 CAPS- LAFEDAR"),
+    ).toBeUndefined();
+    // Vent 3 no es Lafedar.
+    expect(
+      reconocerEn(catalogo, "DICLOFENAC 100 MG X 15 CAPS- VENT 3"),
+    ).toBeUndefined();
+  });
+
+  it("la marca escrita como la droguería, con el laboratorio al final", () => {
+    expect(
+      reconocerEn(catalogo, "SUPER-O 36 5MG X 30COMP -BIOTENK"),
+    ).toMatchObject({ productId: "super-o" });
+  });
+});
