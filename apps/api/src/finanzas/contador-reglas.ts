@@ -37,18 +37,61 @@ export const ROLES_CONTADOR: Record<
   },
 };
 
-export const CODIGOS_ROL_CONTADOR = Object.values(ROLES_CONTADOR).map(
-  (rol) => rol.code,
-);
+/**
+ * Los mismos dos accesos, sólo con Contabilidad (SISTEMA-160): el dueño decide
+ * si el contador ve Tesorería. Los roles de arriba la incluyen y no cambian,
+ * para no quitársela a los contadores que ya estaban.
+ */
+export const ROLES_CONTADOR_SIN_TESORERIA: Record<
+  AccesoContador,
+  { code: string; name: string; description: string; permisos: string[] }
+> = {
+  VER: {
+    code: "CONTADOR_LECTURA_CONTABLE",
+    name: "Contador (sólo ver Contabilidad)",
+    description:
+      "El contador de la farmacia: ve Contabilidad, sin Tesorería ni registrar nada.",
+    permisos: ["ACCOUNTING_READ"],
+  },
+  MODIFICAR: {
+    code: "CONTADOR_CONTABLE",
+    name: "Contador (Contabilidad)",
+    description:
+      "El contador de la farmacia: ve y registra en Contabilidad, sin Tesorería.",
+    permisos: ["ACCOUNTING_READ", "ACCOUNTING_MANAGE"],
+  },
+};
+
+/** El rol de un acceso, con o sin Tesorería. */
+export const rolContador = (acceso: AccesoContador, conTesoreria: boolean) =>
+  (conTesoreria ? ROLES_CONTADOR : ROLES_CONTADOR_SIN_TESORERIA)[acceso];
+
+export const CODIGOS_ROL_CONTADOR = [
+  ...Object.values(ROLES_CONTADOR),
+  ...Object.values(ROLES_CONTADOR_SIN_TESORERIA),
+].map((rol) => rol.code);
 
 /** El acceso que dan los roles de un usuario, o null si no es contador. */
 export function accesoDeRoles(
   codigos: readonly string[],
 ): AccesoContador | null {
-  if (codigos.includes(ROLES_CONTADOR.MODIFICAR.code)) return "MODIFICAR";
-  if (codigos.includes(ROLES_CONTADOR.VER.code)) return "VER";
+  if (
+    codigos.includes(ROLES_CONTADOR.MODIFICAR.code) ||
+    codigos.includes(ROLES_CONTADOR_SIN_TESORERIA.MODIFICAR.code)
+  )
+    return "MODIFICAR";
+  if (
+    codigos.includes(ROLES_CONTADOR.VER.code) ||
+    codigos.includes(ROLES_CONTADOR_SIN_TESORERIA.VER.code)
+  )
+    return "VER";
   return null;
 }
+
+/** Si los roles de contador incluyen Tesorería (SISTEMA-160). */
+export const tesoreriaDeRoles = (codigos: readonly string[]) =>
+  codigos.includes(ROLES_CONTADOR.MODIFICAR.code) ||
+  codigos.includes(ROLES_CONTADOR.VER.code);
 
 /** Código del link: 32 bytes al azar, en base64url (43 caracteres). */
 export const nuevoCodigo = () => randomBytes(32).toString("base64url");

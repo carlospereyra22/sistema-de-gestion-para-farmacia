@@ -14,6 +14,8 @@ export type Contador = {
   email: string;
   nombre: string | null;
   acceso: AccesoContador | null;
+  /** Si además de Contabilidad ve Tesorería (SISTEMA-160). */
+  conTesoreria: boolean;
   activo: boolean;
   otrosRoles: boolean;
   desde: string;
@@ -22,6 +24,7 @@ export type Contador = {
 export type InvitacionPendiente = {
   id: string;
   acceso: AccesoContador;
+  conTesoreria: boolean;
   creadoPor: string;
   creadaAt: string;
   expiraAt: string;
@@ -69,13 +72,15 @@ export const obtenerContadores = (alcance: AlcanceFinanzas) =>
 export const invitarContador = (
   alcance: AlcanceFinanzas,
   acceso: AccesoContador,
+  conTesoreria: boolean,
 ) =>
   conSesion<{
     id: string;
     codigo: string;
     acceso: AccesoContador;
+    conTesoreria: boolean;
     expiraAt: string;
-  }>(alcance, "/invitaciones", "POST", { acceso });
+  }>(alcance, "/invitaciones", "POST", { acceso, conTesoreria });
 
 export const anularInvitacion = (alcance: AlcanceFinanzas, id: string) =>
   conSesion<{ id: string }>(alcance, `/invitaciones/${id}/anular`, "POST");
@@ -85,7 +90,13 @@ export const cambiarAccesoContador = (
   alcance: AlcanceFinanzas,
   userId: string,
   acceso: AccesoContador | null,
-) => conSesion<{ userId: string }>(alcance, `/${userId}`, "PATCH", { acceso });
+  /** Sin decir, queda como estaba. */
+  conTesoreria?: boolean,
+) =>
+  conSesion<{ userId: string }>(alcance, `/${userId}`, "PATCH", {
+    acceso,
+    ...(conTesoreria === undefined ? {} : { conTesoreria }),
+  });
 
 /** Lo saca de la lista: borra su acceso a la farmacia, no su historial. */
 export const quitarContador = (alcance: AlcanceFinanzas, userId: string) =>
@@ -112,9 +123,12 @@ export function codigoDeLaDireccion(pathname: string): string | null {
 
 export const verInvitacion = (codigo: string) =>
   fetch(`${apiBaseUrl}/invitaciones-contador/${codigo}`).then((respuesta) =>
-    leer<{ farmacia: string; acceso: AccesoContador; expiraAt: string }>(
-      respuesta,
-    ),
+    leer<{
+      farmacia: string;
+      acceso: AccesoContador;
+      conTesoreria?: boolean;
+      expiraAt: string;
+    }>(respuesta),
   );
 
 export const aceptarInvitacion = (

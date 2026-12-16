@@ -1307,6 +1307,29 @@ body {
   background: var(--color-fondo);
 }
 
+/*
+ * Un popup (<dialog>) se muestra arriba de todo, pero hereda el texto de donde
+ * está en la página: dentro de una celda de tabla venía sin cortar líneas,
+ * alineado a la derecha o en mayúsculas, y se salía del recuadro (Eliminar
+ * cierre en Historial, SISTEMA-160). En la capa base: las clases de cada popup
+ * siguen mandando.
+ */
+@layer base {
+  dialog {
+    white-space: normal;
+    text-align: start;
+    text-transform: none;
+    letter-spacing: normal;
+    font-style: normal;
+    font-weight: 400;
+    word-break: normal;
+    overflow-wrap: break-word;
+    /* La letra de la página, no la chica de una celda o de una etiqueta. */
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+}
+
 button,
 input,
 textarea,

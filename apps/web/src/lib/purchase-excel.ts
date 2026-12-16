@@ -3,7 +3,14 @@ import { externalGtin } from "./external-product";
 import type { PurchaseDraftLine } from "./purchases";
 
 export type ExcelColumn = "code" | "name" | "quantity" | "cost";
-export type ExcelMapping = Record<ExcelColumn, number | null>;
+export type ExcelMapping = Record<ExcelColumn, number | null> & {
+  /**
+   * La columna del laboratorio, si el Excel la trae aparte (SISTEMA-160): se
+   * suma al nombre para reconocer un genérico ("AMOXICILINA 500 MG X 80 COMP"
+   * de Savant es FABAMOX). Se detecta sola; no se elige en pantalla.
+   */
+  laboratory?: number | null;
+};
 export type ExcelSheet = { sheet: string; data: unknown[][] };
 export type ImportRow = {
   rowNumber: number;
@@ -17,6 +24,8 @@ export type ImportRow = {
   // Exhibidor: código de la factura y unidades que trae.
   pack?: { code: string; factor: number };
 };
+
+const laboratoryAliases = ["laboratorio", "laboratorios", "lab"];
 
 const aliases: Record<ExcelColumn, string[]> = {
   code: [
@@ -98,6 +107,13 @@ export function detectExcelHeader(data: unknown[][]): {
     for (const [columnIndex, cell] of row.entries()) {
       const label = normalizePurchaseText(excelCellText(cell));
       if (!label) continue;
+      if (
+        mapping.laboratory === undefined &&
+        laboratoryAliases.includes(label)
+      ) {
+        mapping.laboratory = columnIndex;
+        continue;
+      }
       for (const column of Object.keys(aliases) as ExcelColumn[]) {
         if (
           mapping[column] === null &&
@@ -274,7 +290,24 @@ export function previewPurchaseExcel(
     const get = (column: ExcelColumn) =>
       mapping[column] === null ? null : row[mapping[column]!];
     const code = excelBarcode(get("code"));
-    const name = excelCellText(get("name"));
+    const soloNombre = excelCellText(get("name"));
+    // El laboratorio de su columna, si el nombre no lo dice (SISTEMA-160).
+    // "vent3" va como "vent 3": pegado, el 3 se lee como una medida más y
+    // descarta al producto "DICLOFENAC 100 MG X 15 CAPS- VENT 3".
+    const laboratorio =
+      mapping.laboratory === undefined || mapping.laboratory === null
+        ? ""
+        : excelCellText(row[mapping.laboratory])
+            .replace(/(\p{L})(\d)/gu, "$1 $2")
+            .replace(/(\d)(\p{L})/gu, "$1 $2");
+    const name =
+      laboratorio &&
+      soloNombre &&
+      !normalizePurchaseText(soloNombre)
+        .replace(/\s/g, "")
+        .includes(normalizePurchaseText(laboratorio).replace(/\s/g, ""))
+        ? `${soloNombre} - ${laboratorio}`
+        : soloNombre;
     const rawQuantity = get("quantity");
     const quantity = parseExcelQuantity(rawQuantity);
     const rawCost = get("cost");
@@ -284,7 +317,7 @@ export function previewPurchaseExcel(
     const barcodeLike = /^\d{8,14}$/.test(code);
     const byName =
       !byCode.length && (!code || !barcodeLike)
-        ? (nameIndex.get(normalizePurchaseText(name)) ?? [])
+        ? (nameIndex.get(normalizePurchaseText(soloNombre)) ?? [])
         : [];
     const candidates = byCode.length ? byCode : byName;
     const product = candidates.length === 1 ? candidates[0] : undefined;

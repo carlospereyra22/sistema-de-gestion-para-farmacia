@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import { Type } from "class-transformer";
 import {
+  IsBoolean,
   IsEmail,
   IsIn,
   IsOptional,
@@ -33,6 +34,8 @@ import { ContadorService } from "./contador.service";
 
 export class InvitarContadorDto {
   @IsIn(ACCESOS_CONTADOR) acceso!: AccesoContador;
+  /** Si además de Contabilidad ve Tesorería (SISTEMA-160); sin decir, sí. */
+  @IsOptional() @IsBoolean() conTesoreria?: boolean;
 }
 
 /** null le quita el acceso. */
@@ -40,6 +43,8 @@ export class AccesoContadorDto {
   @ValidateIf((dto: AccesoContadorDto) => dto.acceso !== null)
   @IsIn(ACCESOS_CONTADOR)
   acceso!: AccesoContador | null;
+  /** Sin decir, queda como estaba (SISTEMA-160). */
+  @IsOptional() @IsBoolean() conTesoreria?: boolean;
 }
 
 export class AceptarInvitacionDto {
@@ -79,7 +84,12 @@ export class ContadorController {
     @Param("organizationId", ParseUUIDPipe) org: string,
     @Body() body: InvitarContadorDto,
   ) {
-    return this.contador.invitar(req.auth!.sub, org, body.acceso);
+    return this.contador.invitar(
+      req.auth!.sub,
+      org,
+      body.acceso,
+      body.conTesoreria,
+    );
   }
 
   @Post("invitaciones/:invitacionId/anular") anular(
@@ -96,7 +106,13 @@ export class ContadorController {
     @Param("userId", ParseUUIDPipe) userId: string,
     @Body() body: AccesoContadorDto,
   ) {
-    return this.contador.cambiarAcceso(req.auth!.sub, org, userId, body.acceso);
+    return this.contador.cambiarAcceso(
+      req.auth!.sub,
+      org,
+      userId,
+      body.acceso,
+      body.conTesoreria,
+    );
   }
 
   /** Lo saca de la lista: borra su acceso a la farmacia, no su historial. */

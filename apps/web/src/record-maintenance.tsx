@@ -50,8 +50,13 @@ function MaintenanceDialog({
         event.preventDefault();
         if (!pending.current) close();
       }}
-      // Si Chrome lo cierra igual (Esc repetido), el estado lo acompaña.
-      onClose={close}
+      // Si Chrome lo cierra igual (Esc repetido), el estado lo acompaña. Sólo
+      // si quedó cerrado: el "close" del desmontaje doble de React (modo
+      // desarrollo) llega cuando ya se volvió a abrir y lo quitaba al instante,
+      // así Editar y Eliminar caja no hacían nada (SISTEMA-160).
+      onClose={() => {
+        if (!ref.current?.open) close();
+      }}
     >
       <form
         onSubmit={(event) => {
@@ -228,8 +233,14 @@ export function LotMetadataEditor({
 export function RegisterManager({
   registers,
   branchName,
+  abrirAhora = 0,
   ...scope
-}: Scope & { registers: CashRegister[]; branchName?: string }) {
+}: Scope & {
+  registers: CashRegister[];
+  branchName?: string;
+  /** Al cambiar, abre en Cajas (el botón Crear caja de la pantalla vacía). */
+  abrirAhora?: number;
+}) {
   const [selected, setSelected] = useState<CashRegister>();
   const [name, setName] = useState("");
   const [responsibleName, setResponsibleName] = useState("");
@@ -256,6 +267,16 @@ export function RegisterManager({
     if (open) panel?.showModal();
     return () => panel?.close();
   }, [open]);
+  // Sólo cuando cambia: al volver a Caja se monta de nuevo con el mismo
+  // número y no tiene que abrirse solo.
+  const abrirVisto = useRef(abrirAhora);
+  useEffect(() => {
+    if (abrirAhora === abrirVisto.current) return;
+    abrirVisto.current = abrirAhora;
+    setTab("registers");
+    setRulesVisit((value) => value + 1);
+    setOpen(true);
+  }, [abrirAhora]);
   const choose = (register: CashRegister, action: typeof mode) => {
     setSelected(register);
     setName(register.name);
@@ -366,11 +387,11 @@ export function RegisterManager({
           <div
             className={
               tab === "registers"
-                ? "mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]"
+                ? "mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)] lg:items-stretch"
                 : "hidden"
             }
           >
-            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold">Cajas configuradas</h3>
                 <input
@@ -381,7 +402,9 @@ export function RegisterManager({
                   className="h-9 min-w-0 max-w-full border px-3 text-xs"
                 />
               </div>
-              <div className="max-h-[50dvh] space-y-2 overflow-y-auto">
+              <div
+                className={`max-h-[50dvh] space-y-2 overflow-y-auto ${registers.length ? "" : "grid flex-1 place-items-center"}`}
+              >
                 {registers
                   .filter((register) =>
                     register.name
@@ -448,9 +471,19 @@ export function RegisterManager({
                     </div>
                   ))}
                 {!registers.length && (
-                  <p className="py-8 text-center text-sm text-slate-500">
-                    Todavía no hay cajas. Creá la primera para esta sucursal.
-                  </p>
+                  <div className="grid place-items-center gap-2 px-4 py-12 text-center">
+                    <span className="grid size-12 place-items-center rounded-xl bg-marca-970 text-marca-535">
+                      <CashRegisterIcon size={24} />
+                    </span>
+                    <p className="mt-2 text-sm font-semibold text-slate-800">
+                      Todavía no hay cajas
+                    </p>
+                    <p className="max-w-xs text-sm text-slate-500">
+                      Creá la primera de esta sucursal con el formulario
+                      <span className="max-lg:hidden"> de la derecha</span>
+                      <span className="lg:hidden"> de abajo</span>.
+                    </p>
+                  </div>
                 )}
                 {registers.length > 0 &&
                   !registers.some((register) =>

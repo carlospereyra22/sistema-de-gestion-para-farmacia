@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   datosDeRenglon,
+  drogaDeLaBase,
   laboratorioDelCatalogo,
   laboratorioAlFinal,
   detallesFarmaceuticos,
@@ -132,5 +133,54 @@ describe("renglón de factura a Nuevo producto", () => {
       forma: "",
       presentacion: "",
     });
+  });
+});
+
+describe("principio activo desde la base (SISTEMA-160)", () => {
+  const ref = (
+    name: string,
+    presentation: string,
+    activeIngredient: string,
+  ) => ({
+    name,
+    presentation,
+    activeIngredient,
+  });
+  const diclo = datosDeRenglon({
+    barcode: "0103929",
+    name: "DICLO 100 MG X 15 CAPS - vent 3",
+  });
+
+  it("la abreviatura encuentra la droga y se queda con lo común", () => {
+    expect(
+      drogaDeLaBase(diclo, [
+        ref("DICLOFENAC VENT 3", "100 mg cáps.x 15", "diclofenac sódico"),
+        ref("LAFENAC", "100 mg cáps.x 15", "diclofenac potásico"),
+        // "diclorhidrato" no es el comienzo de la droga.
+        ref("KUVAN POLVO", "100 mg sob.x 30", "sapropterina diclorhidrato"),
+        // Otra concentración: no cuenta.
+        ref("DICLOGESIC", "50 mg comp.x 10", "betametasona"),
+      ]),
+    ).toBe("diclofenac");
+  });
+
+  it("con una sola droga, ésa", () => {
+    const amoxi = datosDeRenglon({
+      barcode: "",
+      name: "AMOXICILINA 500 MG X 80 COMP - savant",
+    });
+    expect(
+      drogaDeLaBase(amoxi, [ref("FABAMOX", "500 mg comp.x 80", "amoxicilina")]),
+    ).toBe("amoxicilina");
+  });
+
+  it("con drogas distintas o sin coincidencias, vacío", () => {
+    expect(
+      drogaDeLaBase(diclo, [
+        ref("DICLOFENAC", "100 mg cáps.x 15", "diclofenac sódico"),
+        ref("DICLOMIX", "100 mg cáps.x 15", "ibuprofeno"),
+      ]),
+    ).toBe("");
+    expect(drogaDeLaBase(diclo, [])).toBe("");
   });
 });

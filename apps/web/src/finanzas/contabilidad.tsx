@@ -1107,16 +1107,19 @@ function TablaSumas({
       footer={
         datos ? (
           <div className="flex flex-wrap justify-end gap-x-8 gap-y-2 border-t border-slate-200 bg-niebla-973 px-4 py-3 text-sm font-semibold tabular-nums text-slate-800">
+            {/* A la izquierda: a la derecha corría los totales de sus columnas (SISTEMA-160). */}
+            <span className="mr-auto">
+              {datos.totalDebeMinor === datos.totalHaberMinor &&
+              datos.totalDeudorMinor === datos.totalAcreedorMinor ? (
+                <StatusLabel tone="ok">Balancea</StatusLabel>
+              ) : (
+                <StatusLabel tone="danger">No balancea</StatusLabel>
+              )}
+            </span>
             <span>Debe {pesos(datos.totalDebeMinor)}</span>
             <span>Haber {pesos(datos.totalHaberMinor)}</span>
             <span>Deudor {pesos(datos.totalDeudorMinor)}</span>
             <span>Acreedor {pesos(datos.totalAcreedorMinor)}</span>
-            {datos.totalDebeMinor === datos.totalHaberMinor &&
-            datos.totalDeudorMinor === datos.totalAcreedorMinor ? (
-              <StatusLabel tone="ok">Balancea</StatusLabel>
-            ) : (
-              <StatusLabel tone="danger">No balancea</StatusLabel>
-            )}
           </div>
         ) : null
       }

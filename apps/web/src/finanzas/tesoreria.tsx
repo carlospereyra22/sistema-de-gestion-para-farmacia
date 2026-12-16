@@ -533,13 +533,21 @@ function PestanaCuentas({
                   <span className="flex-1 text-sm text-slate-600">
                     {cuenta.nombre}
                   </span>
-                  {puedeOperar && (
-                    <Boton
-                      icono={<Power size={14} />}
-                      onClick={() => onActivar(cuenta)}
-                    >
-                      Activar
-                    </Boton>
+                  {/* La de una caja eliminada vuelve al restaurar la caja:
+                      activarla acá no cambiaba nada (SISTEMA-160). */}
+                  {puedeOperar && cuenta.cashRegisterId ? (
+                    <span className="text-xs text-slate-500">
+                      Se restaura con su caja, desde Caja › Configurar cajas
+                    </span>
+                  ) : (
+                    puedeOperar && (
+                      <Boton
+                        icono={<Power size={14} />}
+                        onClick={() => onActivar(cuenta)}
+                      >
+                        Activar
+                      </Boton>
+                    )
                   )}
                 </li>
               ))}

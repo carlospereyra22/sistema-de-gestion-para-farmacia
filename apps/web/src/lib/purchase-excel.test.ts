@@ -420,3 +420,68 @@ describe("aviso de importación a una compra", () => {
     );
   });
 });
+
+describe("Excel con el laboratorio en otra columna (SISTEMA-160)", () => {
+  // Como Productos_presupuesto.xlsx: título arriba y el laboratorio aparte.
+  const presupuesto = [
+    ["Productos del presupuesto", null, null, null, null, null],
+    ["Presupuesto 0100041722 · 26/11/2026", null, null, null, null, null],
+    [null, null, null, null, null, null],
+    [
+      "Código",
+      "Artículo",
+      "Laboratorio",
+      "Cantidad",
+      "Precio unitario",
+      "Subtotal",
+    ],
+    ["0101418", "AMOXICILINA 500 MG X 80 COMP", "savant", 10, 10830, 108300],
+    ["0103929", "DICLO 100 MG X 15 CAPS", "vent3", 100, 842.53, 84253.36],
+    [
+      "0104949",
+      "SUPER O 36 5 MG X 30 COMP - biotenk",
+      "biotenk",
+      4,
+      25763.76,
+      103055.05,
+    ],
+  ];
+
+  it("detecta la columna y suma el laboratorio al nombre", () => {
+    const { headerRow, mapping } = detectExcelHeader(presupuesto);
+    expect(headerRow).toBe(3);
+    expect(mapping).toMatchObject({
+      code: 0,
+      name: 1,
+      laboratory: 2,
+      quantity: 3,
+      cost: 4,
+    });
+    const rows = previewPurchaseExcel(presupuesto, headerRow, mapping, []);
+    expect(rows.map((r) => r.name)).toEqual([
+      "AMOXICILINA 500 MG X 80 COMP - savant",
+      "DICLO 100 MG X 15 CAPS - vent 3",
+      // Si el nombre ya lo dice, no se repite.
+      "SUPER O 36 5 MG X 30 COMP - biotenk",
+    ]);
+  });
+
+  it("el nombre exacto del catálogo se sigue encontrando sin el laboratorio", () => {
+    const productos = [
+      {
+        id: "diclo",
+        name: "DICLO 100 MG X 15 CAPS",
+        active: true,
+        barcodes: [],
+      },
+    ] as unknown as CatalogProduct[];
+    const { headerRow, mapping } = detectExcelHeader(presupuesto);
+    const rows = previewPurchaseExcel(
+      presupuesto,
+      headerRow,
+      mapping,
+      productos,
+    );
+    expect(rows[1]).toMatchObject({ productId: "diclo", matchedBy: "name" });
+  });
+});

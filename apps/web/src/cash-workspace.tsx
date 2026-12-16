@@ -91,6 +91,8 @@ export function CashWorkspace({
   const { enLinea } = useConectividad();
   const sinConexion = !enLinea || token === TOKEN_SIN_CONEXION;
   const [tab, setTab] = useState<"session" | "history" | "all">("session");
+  // Abre Configurar cajas desde la pantalla sin cajas (SISTEMA-160).
+  const [pedirCaja, setPedirCaja] = useState(0);
   const [opening, setOpening] = useState("");
   const [cashBusy, setCashBusy] = useState(false);
   const cashPending = useRef(false);
@@ -353,6 +355,7 @@ export function CashWorkspace({
             branchId={branchId}
             registers={management.registers}
             done={done}
+            abrirAhora={pedirCaja}
           />,
           toolbarTarget,
         )}
@@ -437,6 +440,39 @@ export function CashWorkspace({
             )
           }
         />
+      ) : !registers.length && !session ? (
+        // Sin cajas no hay nada que abrir: en vez del hueco y de Abrir caja,
+        // cómo crear la primera (SISTEMA-160).
+        <section className="cash-card grid place-items-center px-6 py-16 text-center">
+          <span className="grid size-16 place-items-center rounded-2xl bg-marca-970 text-marca-535">
+            <CashRegisterIcon size={30} />
+          </span>
+          <h2 className="mt-5 text-lg font-semibold text-slate-900">
+            {management?.registers.some((r) => !r.active)
+              ? "No hay cajas habilitadas en esta sucursal"
+              : "Todavía no hay cajas en esta sucursal"}
+          </h2>
+          <p className="mt-2 max-w-md text-sm text-slate-500">
+            Con una caja abrís la sesión del día, cobrás en efectivo y hacés el
+            arqueo al cerrar.
+          </p>
+          {management?.canManage ? (
+            <button
+              type="button"
+              onClick={() => setPedirCaja((n) => n + 1)}
+              className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800"
+            >
+              <CashRegisterIcon size={18} />
+              {management.registers.some((r) => !r.active)
+                ? "Crear o restaurar una caja"
+                : "Crear caja"}
+            </button>
+          ) : (
+            <p className="mt-6 text-sm text-slate-600">
+              Pedile a quien administra la farmacia que cree una.
+            </p>
+          )}
+        </section>
       ) : (
         <div className={`cash-session ${session ? "" : "is-closed"}`}>
           {session ? (

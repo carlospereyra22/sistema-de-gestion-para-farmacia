@@ -1,7 +1,10 @@
 import {
+  CODIGOS_ROL_CONTADOR,
   CODIGO_VALIDO,
   ROLES_CONTADOR,
   accesoDeRoles,
+  rolContador,
+  tesoreriaDeRoles,
   estadoDeInvitacion,
   huellaDeCodigo,
   nuevoCodigo,
@@ -52,5 +55,33 @@ describe("link del contador", () => {
     expect(accesoDeRoles(["CONTADOR_LECTURA"])).toBe("VER");
     expect(accesoDeRoles(["CONTADOR_LECTURA", "CONTADOR"])).toBe("MODIFICAR");
     expect(accesoDeRoles(["ADMIN"])).toBeNull();
+  });
+});
+
+describe("contador con o sin Tesorería (SISTEMA-160)", () => {
+  it("sin Tesorería sólo tiene los permisos de Contabilidad", () => {
+    expect(rolContador("VER", false).permisos).toEqual(["ACCOUNTING_READ"]);
+    expect(rolContador("MODIFICAR", false).permisos).toEqual([
+      "ACCOUNTING_READ",
+      "ACCOUNTING_MANAGE",
+    ]);
+  });
+
+  it("con Tesorería son los roles de siempre", () => {
+    expect(rolContador("VER", true).code).toBe("CONTADOR_LECTURA");
+    expect(rolContador("MODIFICAR", true).code).toBe("CONTADOR");
+  });
+
+  it("los roles nuevos también son de contador y dicen si ven Tesorería", () => {
+    expect(CODIGOS_ROL_CONTADOR).toEqual(
+      expect.arrayContaining([
+        "CONTADOR_LECTURA_CONTABLE",
+        "CONTADOR_CONTABLE",
+      ]),
+    );
+    expect(accesoDeRoles(["CONTADOR_CONTABLE"])).toBe("MODIFICAR");
+    expect(accesoDeRoles(["CONTADOR_LECTURA_CONTABLE"])).toBe("VER");
+    expect(tesoreriaDeRoles(["CONTADOR_CONTABLE"])).toBe(false);
+    expect(tesoreriaDeRoles(["CONTADOR_LECTURA"])).toBe(true);
   });
 });

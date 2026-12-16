@@ -177,3 +177,5 @@ Juegos del catálogo (02/12/2026, SISTEMA-132): la migración `20261202190000_ju
 `20261214150000_tesoreria_saldo_inicial_cero` (14/12/2026, SISTEMA-151): `CuentaTesoreria.saldoInicialCero` (booleano, falso por defecto): se declaró que la cuenta empezó sin plata, así el saldo inicial queda revisado sin un movimiento en cero. Aditiva.
 
 `20261214160000_finanzas_contador` (14/12/2026, SISTEMA-151): `InvitacionContador` (link para el contador: huella SHA-256 del código, única; `acceso` VER/MODIFICAR con CHECK; quién la creó; vence a los 7 días; `usadaAt`/`usadaPorId` o `revocadaAt`). Sin FK a propósito: es un registro de auditoría que no debe frenar nada. Los roles `CONTADOR_LECTURA` y `CONTADOR` no van en la migración: se crean en cada organización la primera vez que se usa la función. Aditiva.
+
+`20261216100000_contador_con_tesoreria` (16/12/2026, SISTEMA-160): `InvitacionContador.conTesoreria` (boolean, por defecto `true`: los links anteriores incluían Tesorería). Sin Tesorería, el contador recibe `CONTADOR_LECTURA_CONTABLE` o `CONTADOR_CONTABLE` (sólo permisos de Contabilidad), que también se crean al usarse. Aditiva.

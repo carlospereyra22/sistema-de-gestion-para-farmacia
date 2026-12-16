@@ -53,6 +53,10 @@ La caja abierta y la cerrada ocupan lo mismo, para que la pantalla no salte al c
 
 Abre un popup con las pestañas Cajas, Reglas operativas y Cierres y arqueos. Crear una caja usa la sucursal activa, no abre una sesión y bloquea envíos simultáneos. Los errores se muestran dentro del popup.
 
+Sin cajas (SISTEMA-160): en Sesión no se muestra el hueco de los indicadores ni «Abrir caja», que no tiene qué abrir. En su lugar, un recuadro dice «Todavía no hay cajas en esta sucursal» (o «No hay cajas habilitadas» si sólo hay eliminadas), con el botón «Crear caja» que abre este popup en Cajas. Sin permiso para configurar, pide que la cree quien administra. En el popup, la lista vacía ocupa lo mismo que el formulario y señala dónde crearla.
+
+Editar y Eliminar caja abren su confirmación (`MaintenanceDialog`). Hasta SISTEMA-160, en modo desarrollo, el `close` del desmontaje doble de React llegaba cuando el popup ya se había vuelto a abrir y lo quitaba al instante: los botones parecían no hacer nada. Ahora el aviso de cierre sólo cuenta si el popup quedó cerrado.
+
 Ventas muestra la caja donde se cobra y, con varias abiertas, permite cambiarla. Cuenta corriente y notas de crédito identifican las sesiones por el nombre de la caja y sugieren la elegida en el equipo o, si no hay, la que abrió el usuario.
 
 ## Actualización de datos

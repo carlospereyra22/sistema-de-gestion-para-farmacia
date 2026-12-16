@@ -22,16 +22,19 @@ import {
 const campo =
   "mt-1.5 h-11 w-full rounded-lg border border-niebla-913 bg-white px-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-petroleo-558 focus:outline-none focus:ring-2 focus:ring-petroleo-558/20";
 
-const QUE_PUEDE: Record<AccesoContador, string> = {
-  VER: "Vas a poder ver Tesorería y Contabilidad (libro diario, sumas y saldos, estados, impuestos) y exportarlos.",
-  MODIFICAR:
-    "Vas a poder ver y registrar en Tesorería y Contabilidad: asientos, cierres de mes y de ejercicio e impuestos.",
+/** Qué va a poder hacer, con o sin Tesorería (SISTEMA-160). */
+const quePuede = (acceso: AccesoContador, conTesoreria: boolean) => {
+  const donde = conTesoreria ? "Tesorería y Contabilidad" : "Contabilidad";
+  return acceso === "VER"
+    ? `Vas a poder ver ${donde} (libro diario, sumas y saldos, estados, impuestos) y exportarlos.`
+    : `Vas a poder ver y registrar en ${donde}: asientos, cierres de mes y de ejercicio e impuestos.`;
 };
 
 export function InvitacionContador({ codigo }: { codigo: string }) {
   const [invitacion, setInvitacion] = useState<{
     farmacia: string;
     acceso: AccesoContador;
+    conTesoreria?: boolean;
     expiraAt: string;
   }>();
   const [problema, setProblema] = useState("");
@@ -135,8 +138,8 @@ export function InvitacionContador({ codigo }: { codigo: string }) {
               Acceso de contador a {invitacion.farmacia}
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              {QUE_PUEDE[invitacion.acceso]} No vas a ver ventas, stock ni la
-              configuración de la farmacia.
+              {quePuede(invitacion.acceso, invitacion.conTesoreria !== false)}{" "}
+              No vas a ver ventas, stock ni la configuración de la farmacia.
             </p>
             <p className="mt-1 text-xs text-slate-500">
               El link vence el {fechaYHora(invitacion.expiraAt)} y sirve una

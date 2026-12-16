@@ -388,6 +388,19 @@ export class TesoreriaService {
         }
         datos.activa = input.activa;
       }
+      // La cuenta de una caja eliminada se ve desactivada por la caja, no por
+      // ella misma: activarla no cambiaba nada y se podía repetir sin fin
+      // (SISTEMA-160). Se restaura restaurando la caja.
+      if (input.activa === true && cuenta.cashRegisterId) {
+        const caja = await tx.cashRegister.findFirst({
+          where: { id: cuenta.cashRegisterId },
+          select: { active: true, name: true },
+        });
+        if (caja && !caja.active)
+          throw new BadRequestException(
+            `La caja ${caja.name} está eliminada. Restaurala desde Caja › Configurar cajas y su cuenta vuelve sola.`,
+          );
+      }
       const actualizada = await tx.cuentaTesoreria.update({
         where: { id: cuenta.id },
         data: datos,

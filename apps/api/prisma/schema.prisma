@@ -3417,6 +3417,9 @@ model InvitacionContador {
   tokenHash       String    @unique @db.VarChar(64)
   /// VER o MODIFICAR.
   acceso          String    @db.VarChar(10)
+  /// Si además de Contabilidad ve Tesorería (SISTEMA-160). Los links
+  /// anteriores la incluían.
+  conTesoreria    Boolean   @default(true)
   creadoPorId     String    @db.Uuid
   creadoPorNombre String    @db.VarChar(160)
   expiraAt        DateTime  @db.Timestamptz(6)
