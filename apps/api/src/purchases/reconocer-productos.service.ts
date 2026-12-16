@@ -395,20 +395,28 @@ export class ReconocerProductosService {
         branchStates: { none: { branchId, status: { not: "ACTIVE" } } },
         OR: [
           { barcodes: { some: { code: { in: todos } } } },
-          { externalReferenceBarcode: { in: todos } },
+          // El blíster de una caja comparte la referencia de la caja: por la
+          // referencia vale sólo la caja (SISTEMA-160).
+          {
+            externalReferenceBarcode: { in: todos },
+            splitSources: { none: {} },
+          },
         ],
       },
       select: {
         id: true,
         externalReferenceBarcode: true,
         barcodes: { select: { code: true } },
+        splitSources: { select: { id: true }, take: 1 },
       },
     });
     const porCodigo = new Map<string, Set<string>>();
     for (const p of productos)
       for (const codigo of [
         ...p.barcodes.map((b) => b.code),
-        ...(p.externalReferenceBarcode ? [p.externalReferenceBarcode] : []),
+        ...(p.externalReferenceBarcode && !p.splitSources.length
+          ? [p.externalReferenceBarcode]
+          : []),
       ])
         porCodigo.set(codigo, (porCodigo.get(codigo) ?? new Set()).add(p.id));
     const porItem = new Map<string, Set<string>>();
@@ -587,43 +595,10 @@ export class ReconocerProductosService {
         activeIngredient: true,
         concentration: true,
         pharmaceuticalForm: true,
+        splitSources: { select: { id: true }, take: 1 },
       },
     });
-    return filas.map((p) => {
-      const droga = p.activeIngredient?.trim()
-        ? drogaParaReconocer(p.activeIngredient)
-        : "";
-      // Como genérico (SISTEMA-158): la droga con lo cargado del producto y
-      // con la presentación del padrón ("500 mg comp.x 80").
-      const porDroga = droga
-        ? [
-            [droga, p.concentration, p.pharmaceuticalForm, p.presentation]
-              .filter((parte) => parte?.trim())
-              .join(" "),
-            p.externalReferencePresentation?.trim()
-              ? `${droga} ${p.externalReferencePresentation}`
-              : "",
-          ].filter((texto) => texto !== droga && texto)
-        : [];
-      return {
-        id: p.id,
-        nombres: [
-          p.name,
-          // La presentación a veces está aparte ("Ibuprofeno 400" + "x 20 comp").
-          p.presentation?.trim() ? `${p.name} ${p.presentation}` : "",
-          p.externalReferenceName?.trim()
-            ? `${p.externalReferenceName} ${p.externalReferencePresentation ?? ""}`
-            : "",
-        ].filter(Boolean),
-        codigos: [
-          ...p.barcodes.map((b) => b.code),
-          ...(p.externalReferenceBarcode ? [p.externalReferenceBarcode] : []),
-        ],
-        ...(p.laboratory?.name ? { laboratorio: p.laboratory.name } : {}),
-        ...(p.activeIngredient?.trim() ? { droga: p.activeIngredient } : {}),
-        ...(porDroga.length ? { porDroga } : {}),
-      };
-    });
+    return filas.map(productoParaReconocer);
   }
 
   /**
@@ -742,6 +717,67 @@ export class ReconocerProductosService {
     }
     return resultado;
   }
+}
+
+/** Un producto de la farmacia, como lo compara el reconocimiento de compras. */
+export function productoParaReconocer(p: {
+  id: string;
+  name: string;
+  presentation: string | null;
+  externalReferenceName: string | null;
+  externalReferencePresentation: string | null;
+  externalReferenceBarcode: string | null;
+  barcodes: { code: string }[];
+  laboratory: { name: string } | null;
+  activeIngredient: string | null;
+  concentration: string | null;
+  pharmaceuticalForm: string | null;
+  /** Las cajas que se abren en este producto (SISTEMA-103). */
+  splitSources: { id: string }[];
+}): ProductoParaReconocer {
+  // El blíster que sale de abrir una caja (SISTEMA-160) no se le compra a
+  // la droguería: tiene la misma droga, laboratorio y referencia que la
+  // caja y la volvía dudosa ("hay varios parecidos"). Cuenta sólo por su
+  // propio código de barras.
+  if (p.splitSources.length)
+    return {
+      id: p.id,
+      nombres: [],
+      codigos: p.barcodes.map((b) => b.code),
+    };
+  const droga = p.activeIngredient?.trim()
+    ? drogaParaReconocer(p.activeIngredient)
+    : "";
+  // Como genérico (SISTEMA-158): la droga con lo cargado del producto y
+  // con la presentación del padrón ("500 mg comp.x 80").
+  const porDroga = droga
+    ? [
+        [droga, p.concentration, p.pharmaceuticalForm, p.presentation]
+          .filter((parte) => parte?.trim())
+          .join(" "),
+        p.externalReferencePresentation?.trim()
+          ? `${droga} ${p.externalReferencePresentation}`
+          : "",
+      ].filter((texto) => texto !== droga && texto)
+    : [];
+  return {
+    id: p.id,
+    nombres: [
+      p.name,
+      // La presentación a veces está aparte ("Ibuprofeno 400" + "x 20 comp").
+      p.presentation?.trim() ? `${p.name} ${p.presentation}` : "",
+      p.externalReferenceName?.trim()
+        ? `${p.externalReferenceName} ${p.externalReferencePresentation ?? ""}`
+        : "",
+    ].filter(Boolean),
+    codigos: [
+      ...p.barcodes.map((b) => b.code),
+      ...(p.externalReferenceBarcode ? [p.externalReferenceBarcode] : []),
+    ],
+    ...(p.laboratory?.name ? { laboratorio: p.laboratory.name } : {}),
+    ...(p.activeIngredient?.trim() ? { droga: p.activeIngredient } : {}),
+    ...(porDroga.length ? { porDroga } : {}),
+  };
 }
 
 function palabrasDeLaboratorio(nombres: string[]) {

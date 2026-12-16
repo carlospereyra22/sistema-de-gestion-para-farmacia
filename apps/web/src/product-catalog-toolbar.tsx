@@ -75,7 +75,7 @@ export function ProductCatalogToolbar({
             aria-label="Buscar productos"
             value={filters.query}
             onChange={(e) => update("query", e.target.value)}
-            placeholder="Buscar por nombre, código de barras, laboratorio..."
+            placeholder="Buscar por nombre, droga, código de barras, laboratorio..."
             className="h-12 w-full min-w-0 border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
           />
         </label>

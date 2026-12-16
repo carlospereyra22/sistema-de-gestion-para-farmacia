@@ -27,6 +27,30 @@ it("searches names, barcodes and laboratories without accent sensitivity", () =>
     expect(matchesCatalogExtras(product, lots, query, "", "")).toBe(true);
   expect(matchesCatalogExtras(product, lots, "otro", "", "")).toBe(false);
 });
+it("busca por droga y por palabras en cualquier orden (SISTEMA-160)", () => {
+  const fabamox = {
+    id: "fabamox",
+    name: "FABAMOX",
+    barcodes: [{ code: "7798032936659" }],
+    laboratory: { id: "lab", name: "Savant Generic" },
+    externalReferenceSource: null,
+    externalReferenceName: null,
+    activeIngredient: "amoxicilina",
+    concentration: null,
+    presentation: "500 mg comp.x 80",
+  };
+  for (const query of [
+    "amoxicilina",
+    "Amoxicilina 500",
+    "savant amoxicilina",
+    "fabamox 80",
+  ])
+    expect(matchesCatalogExtras(fabamox, [], query, "", "")).toBe(true);
+  expect(matchesCatalogExtras(fabamox, [], "ibuprofeno", "", "")).toBe(false);
+  expect(matchesCatalogExtras(fabamox, [], "amoxicilina 875", "", "")).toBe(
+    false,
+  );
+});
 it("combines expiry and reference filters without treating expired stock as upcoming", () => {
   expect(matchesCatalogExtras(product, lots, "", "expired", "unlinked")).toBe(
     true,

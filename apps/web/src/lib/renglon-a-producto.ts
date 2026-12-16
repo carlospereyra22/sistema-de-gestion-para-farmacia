@@ -308,3 +308,57 @@ export function datosDeRenglon(borrador: BorradorDeRenglon): DatosDeRenglon {
       : { concentracion: "", forma: "", presentacion: "" }),
   };
 }
+
+const sinAcentos = (texto: string) =>
+  texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("es-AR");
+
+/**
+ * El principio activo de un renglón, según los medicamentos de la base que
+ * coinciden con él (SISTEMA-160): los que empiezan como el renglón (nombre o
+ * droga: "DICLO" es diclofenac) y tienen su concentración. Si todos son de la
+ * misma droga, ésa; si sólo comparten el comienzo ("diclofenac sódico" y
+ * "diclofenac potásico"), lo común ("diclofenac"). Con drogas distintas o sin
+ * coincidencias, vacío: se completa a mano.
+ */
+export function drogaDeLaBase(
+  datos: Pick<DatosDeRenglon, "busqueda" | "concentracion">,
+  referencias: readonly {
+    name: string;
+    presentation: string;
+    activeIngredient: string;
+  }[],
+): string {
+  const primera = sinAcentos(datos.busqueda).split(/[^a-z0-9]+/)[0] ?? "";
+  if (primera.length < 4) return "";
+  const numero = /\d+(?:[.,]\d+)*/.exec(datos.concentracion)?.[0];
+  const drogas = referencias
+    .filter((r) => {
+      // La primera palabra del nombre o de la droga: "sapropterina
+      // diclorhidrato" no es un diclo.
+      const inicios = [r.name, r.activeIngredient].map(
+        (texto) =>
+          sinAcentos(texto)
+            .split(/[^a-z0-9]+/)
+            .find(Boolean) ?? "",
+      );
+      return (
+        r.activeIngredient.trim() &&
+        inicios.some((p) => p.startsWith(primera)) &&
+        (!numero ||
+          new RegExp(`(^|[^\\d])${numero.replace(".", "\\.")}([^\\d]|$)`).test(
+            `${r.name} ${r.presentation}`,
+          ))
+      );
+    })
+    .map((r) =>
+      sinAcentos(r.activeIngredient).replace(/\s+/g, " ").trim().split(" "),
+    );
+  if (!drogas.length) return "";
+  // Las palabras que comparten todas, desde el comienzo.
+  const comun: string[] = [];
+  for (const [i, palabra] of drogas[0]!.entries()) {
+    if (!drogas.every((d) => d[i] === palabra)) break;
+    comun.push(palabra);
+  }
+  return comun.join(" ");
+}

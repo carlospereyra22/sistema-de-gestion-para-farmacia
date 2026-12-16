@@ -44,6 +44,7 @@ import {
   visibleCategoryTree,
 } from "./lib/category-tree";
 import { CatalogItemDialog } from "./catalog-item-dialog";
+import { ProductFilterSelect } from "./product-filter-select";
 import { ProductImageDialog } from "./product-image";
 export function CatalogOptionsTitle() {
   return (
@@ -591,31 +592,34 @@ export function CatalogOptionsManager({
           }}
         >
           {action.type === "categories" && (
-            <label className="mt-4 block text-sm text-slate-600">
-              Categoría superior
-              <select
-                aria-label="Categoría superior"
+            <div className="mt-4 text-sm text-slate-600">
+              <p className="mb-1">Categoría superior</p>
+              <ProductFilterSelect
+                compact
+                flotante
+                label="Categoría superior"
+                icon={null}
                 value={action.parentId ?? ""}
-                onChange={(event) =>
-                  setAction({ ...action, parentId: event.target.value || null })
+                onChange={(valor) =>
+                  setAction({ ...action, parentId: valor || null })
                 }
-                className="mt-2 h-11 w-full rounded-lg border border-slate-200 px-3 text-sm"
-              >
-                <option value="">Ninguna · categoría principal</option>
-                {options?.categories
-                  .filter(
-                    (item) =>
-                      !categoryBranch(options.categories, action.id).has(
-                        item.id,
-                      ),
-                  )
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.path ?? item.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+                options={[
+                  { value: "", label: "Ninguna · categoría principal" },
+                  ...(options?.categories ?? [])
+                    .filter(
+                      (item) =>
+                        !categoryBranch(
+                          options?.categories ?? [],
+                          action.id,
+                        ).has(item.id),
+                    )
+                    .map((item) => ({
+                      value: item.id,
+                      label: item.path ?? item.name,
+                    })),
+                ]}
+              />
+            </div>
           )}
         </CatalogItemDialog>
       )}
@@ -709,20 +713,25 @@ export function CatalogOptionsManager({
                 className="h-10 min-w-0 flex-[1_1_180px] rounded-lg border border-slate-200 px-3 text-sm"
               />
               {category && (
-                <select
-                  aria-label="Crear dentro de"
-                  value={parentId}
-                  onChange={(event) => setParentId(event.target.value)}
-                  disabled={busy}
-                  className="h-10 min-w-0 max-w-full flex-[1_1_100%] rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 sm:flex-[0_1_280px]"
-                >
-                  <option value="">Categoría principal</option>
-                  {options?.categories.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      Dentro de {item.path ?? item.name}
-                    </option>
-                  ))}
-                </select>
+                // El selector de la app, no el nativo (SISTEMA-160).
+                <div className="min-w-0 max-w-full flex-[1_1_100%] text-sm sm:flex-[0_1_280px]">
+                  <ProductFilterSelect
+                    compact
+                    flotante
+                    label="Crear dentro de"
+                    icon={null}
+                    value={parentId}
+                    disabled={busy}
+                    onChange={setParentId}
+                    options={[
+                      { value: "", label: "Categoría principal" },
+                      ...(options?.categories ?? []).map((item) => ({
+                        value: item.id,
+                        label: `Dentro de ${item.path ?? item.name}`,
+                      })),
+                    ]}
+                  />
+                </div>
               )}
               {category && (
                 <CategoryIconPicker

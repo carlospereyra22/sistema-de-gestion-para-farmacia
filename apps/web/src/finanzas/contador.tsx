@@ -43,11 +43,15 @@ const NOMBRE_ACCESO: Record<AccesoContador, string> = {
   MODIFICAR: "Puede modificar",
 };
 
-const DETALLE_ACCESO: Record<AccesoContador, string> = {
-  VER: "Mira Tesorería y Contabilidad, exporta y revisa. No registra nada.",
-  MODIFICAR:
-    "Además carga asientos, genera los del mes, cierra períodos y ejercicios y registra en Tesorería.",
-};
+/** Qué hace cada acceso, con o sin Tesorería (SISTEMA-160). */
+const detalleAcceso = (acceso: AccesoContador, conTesoreria: boolean) =>
+  acceso === "VER"
+    ? `Mira ${conTesoreria ? "Tesorería y Contabilidad" : "Contabilidad"}, exporta y revisa. No registra nada.`
+    : `Además carga asientos, genera los del mes y cierra períodos y ejercicios${conTesoreria ? "; también registra en Tesorería" : ""}.`;
+
+/** "Sólo ver · con Tesorería". */
+const nombreCompleto = (acceso: AccesoContador, conTesoreria: boolean) =>
+  `${NOMBRE_ACCESO[acceso]} · ${conTesoreria ? "con Tesorería" : "sólo Contabilidad"}`;
 
 /** Botón de la barra de Tesorería y Contabilidad; sólo con USER_MANAGE. */
 export function BotonContador({
@@ -87,7 +91,13 @@ export function DialogoContador({
     invitaciones: InvitacionPendiente[];
   }>();
   const [acceso, setAcceso] = useState<AccesoContador>("VER");
-  const [link, setLink] = useState<{ url: string; acceso: AccesoContador }>();
+  // El dueño decide si ve Tesorería (SISTEMA-160); como antes, arranca en sí.
+  const [conTesoreria, setConTesoreria] = useState(true);
+  const [link, setLink] = useState<{
+    url: string;
+    acceso: AccesoContador;
+    conTesoreria: boolean;
+  }>();
   const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -117,8 +127,12 @@ export function DialogoContador({
   };
   const generar = () =>
     hacer(async () => {
-      const invitacion = await invitarContador(alcance, acceso);
-      setLink({ url: linkDeInvitacion(invitacion.codigo), acceso });
+      const invitacion = await invitarContador(alcance, acceso, conTesoreria);
+      setLink({
+        url: linkDeInvitacion(invitacion.codigo),
+        acceso,
+        conTesoreria,
+      });
       setCopiado(false);
     });
   const copiar = async () => {
@@ -131,7 +145,7 @@ export function DialogoContador({
     }
   };
   const textoWhatsApp = link
-    ? `Hola, te paso el acceso a la contabilidad de la farmacia en Farmatec (${NOMBRE_ACCESO[link.acceso].toLowerCase()}). Abrí este link y creá tu usuario: ${link.url} — vale 7 días.`
+    ? `Hola, te paso el acceso a la contabilidad de la farmacia en Farmatec (${nombreCompleto(link.acceso, link.conTesoreria).toLowerCase()}). Abrí este link y creá tu usuario: ${link.url} — vale 7 días.`
     : "";
   return (
     <Dialogo
@@ -149,7 +163,7 @@ export function DialogoContador({
         Generá un link y pasáselo a tu contador. Con él crea su usuario (o usa
         el que ya tiene, si atiende otras farmacias) y entra{" "}
         <strong className="font-semibold text-slate-800">
-          sólo a Tesorería y Contabilidad
+          sólo a Contabilidad y, si querés, a Tesorería
         </strong>
         : no ve ventas, stock, clientes ni la configuración.
       </p>
@@ -191,13 +205,30 @@ export function DialogoContador({
                   {NOMBRE_ACCESO[opcion]}
                 </span>
                 <span className="mt-0.5 block text-xs leading-4 text-slate-500">
-                  {DETALLE_ACCESO[opcion]}
+                  {detalleAcceso(opcion, conTesoreria)}
                 </span>
               </span>
             </button>
           ))}
         </div>
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-teal-700"
+              checked={conTesoreria}
+              onChange={(evento) => setConTesoreria(evento.target.checked)}
+            />
+            <span>
+              <span className="font-semibold text-slate-800">
+                También ve Tesorería
+              </span>
+              <span className="block text-xs text-slate-500">
+                Cuentas, saldos, movimientos y cierres de caja. Sin esto, sólo
+                Contabilidad.
+              </span>
+            </span>
+          </label>
           <Boton
             variante="primario"
             icono={<Link2 size={15} />}
@@ -210,7 +241,8 @@ export function DialogoContador({
         {link && (
           <div className="mt-3 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
             <p className="text-sm font-semibold text-slate-800">
-              Link listo ({NOMBRE_ACCESO[link.acceso].toLowerCase()})
+              Link listo (
+              {nombreCompleto(link.acceso, link.conTesoreria).toLowerCase()})
             </p>
             <input
               readOnly
@@ -285,6 +317,9 @@ export function DialogoContador({
                     {contador.otrosRoles
                       ? " · tiene otros roles (ver Usuarios)"
                       : ""}
+                    {contador.activo && contador.acceso
+                      ? ` · ${contador.conTesoreria ? "con Tesorería" : "sólo Contabilidad"}`
+                      : ""}
                   </span>
                 </span>
                 {aQuitar === contador.userId ? (
@@ -314,6 +349,34 @@ export function DialogoContador({
                   </div>
                 ) : (
                   <>
+                    {/* Tesorería sí o no, sin cambiar lo que puede hacer (SISTEMA-160). */}
+                    <label
+                      className={`flex items-center gap-2 text-sm ${contador.activo && contador.acceso ? "cursor-pointer text-slate-700" : "text-slate-400"}`}
+                      title="Si además de Contabilidad ve Tesorería."
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-teal-700"
+                        aria-label={`${contador.nombre || contador.email} ve Tesorería`}
+                        checked={contador.conTesoreria}
+                        disabled={
+                          ocupado || !contador.activo || !contador.acceso
+                        }
+                        onChange={(evento) => {
+                          const acceso = contador.acceso;
+                          if (!acceso) return;
+                          void hacer(() =>
+                            cambiarAccesoContador(
+                              alcance,
+                              contador.userId,
+                              acceso,
+                              evento.target.checked,
+                            ),
+                          );
+                        }}
+                      />
+                      Tesorería
+                    </label>
                     <div className="w-48">
                       <ProductFilterSelect
                         flotante
@@ -377,7 +440,7 @@ export function DialogoContador({
                 className="flex flex-wrap items-center gap-3 px-4 py-2.5"
               >
                 <span className="min-w-0 flex-1 text-sm text-slate-700">
-                  {NOMBRE_ACCESO[invitacion.acceso]}
+                  {nombreCompleto(invitacion.acceso, invitacion.conTesoreria)}
                   <span className="block text-xs text-slate-500">
                     Lo generó {invitacion.creadoPor} · vence el{" "}
                     {fechaYHora(invitacion.expiraAt)}

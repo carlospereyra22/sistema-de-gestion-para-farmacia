@@ -432,6 +432,7 @@ import { medicineNameIsFree } from "./lib/medicine-lookup";
 import {
   datosDeRenglon,
   laboratorioAlFinal,
+  drogaDeLaBase,
   laboratorioDelCatalogo,
   type BorradorDeRenglon,
 } from "./lib/renglon-a-producto";
@@ -3712,6 +3713,7 @@ function Products({
         return;
       }
       setReferenceResults(found);
+      return found;
     } catch (cause) {
       if (!controller.signal.aborted)
         setReferenceError(
@@ -3987,7 +3989,14 @@ function Products({
       // Para vincularlo con la base y traer precio y datos del padrón.
       if (datos.busqueda) {
         setReferenceQuery(datos.busqueda);
-        void searchReferences("official", undefined, datos.busqueda);
+        // El principio activo, si los medicamentos de la base que coinciden
+        // con el renglón son de la misma droga (SISTEMA-160).
+        void searchReferences("official", undefined, datos.busqueda).then(
+          (found) => {
+            const droga = found ? drogaDeLaBase(datos, found) : "";
+            if (droga) setActiveIngredient((actual) => actual || droga);
+          },
+        );
       }
     }
     setManualCost(datos.costo);

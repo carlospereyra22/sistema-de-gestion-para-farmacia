@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronLeft,
@@ -291,6 +298,26 @@ export function MenuAcciones({
 }) {
   const [abierto, setAbierto] = useState<{ top: number; left: number }>();
   const boton = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  // Sin lugar abajo se abre hacia arriba; sin lugar en ninguno, queda dentro
+  // de la pantalla y se desplaza por dentro (se cortaba, SISTEMA-160).
+  const [lugar, setLugar] = useState<{ top: number; maxHeight?: number }>();
+  useLayoutEffect(() => {
+    const caja = boton.current?.getBoundingClientRect();
+    const alto = menu.current?.scrollHeight;
+    if (!abierto || !caja || !alto) {
+      setLugar(undefined);
+      return;
+    }
+    const margen = 8;
+    const abajo = window.innerHeight - caja.bottom - 6 - margen;
+    const arriba = caja.top - 6 - margen;
+    if (alto <= abajo) setLugar({ top: caja.bottom + 6 });
+    else if (alto <= arriba) setLugar({ top: caja.top - 6 - alto });
+    else if (arriba > abajo)
+      setLugar({ top: margen, maxHeight: caja.top - 6 - margen });
+    else setLugar({ top: caja.bottom + 6, maxHeight: abajo });
+  }, [abierto]);
   useEffect(() => {
     if (!abierto) return;
     const cerrar = () => setAbierto(undefined);
@@ -341,8 +368,15 @@ export function MenuAcciones({
               onKeyDown={(evento) => {
                 if (evento.key === "Escape") setAbierto(undefined);
               }}
-              className="fixed z-[61] w-68 rounded-xl border border-slate-200 bg-white p-1 shadow-[0_12px_32px_-8px_rgba(15,60,80,.25)]"
-              style={{ top: abierto.top, left: abierto.left }}
+              ref={menu}
+              className="fixed z-[61] w-68 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_12px_32px_-8px_rgba(15,60,80,.25)]"
+              style={{
+                top: lugar?.top ?? abierto.top,
+                left: abierto.left,
+                maxHeight: lugar?.maxHeight,
+                // Hasta medirlo no se ve: no salta de abajo a arriba.
+                visibility: lugar ? "visible" : "hidden",
+              }}
             >
               {visibles.map((accion) => (
                 <button

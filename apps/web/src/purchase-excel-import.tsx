@@ -403,6 +403,19 @@ export function PurchaseExcelImport({
       ...Object.fromEntries(numbers.map((number) => [number, productId])),
     }));
     setSelected((current) => new Set([...current, ...numbers]));
+    // Se aprende al vincular (SISTEMA-160), no al agregar al pedido: si se
+    // cancela la revisión, la próxima factura igual lo reconoce.
+    const row = rows.find((r) => r.rowNumber === rowNumber);
+    if (row)
+      void reconocimiento
+        ?.aprender([
+          {
+            code: row.code.trim().slice(0, 60),
+            name: row.name.trim().slice(0, 300),
+            productId,
+          },
+        ])
+        .catch(() => undefined);
   };
 
   const show = (next: Loaded) => {
@@ -640,23 +653,7 @@ export function PurchaseExcelImport({
           onCancel={() => setLoaded(undefined)}
           onConfirm={(lines, yaEnCompra) => {
             const source = loaded.source;
-            // Lo vinculado a mano (o una sugerencia aceptada) se aprende para
-            // la próxima factura de este proveedor.
-            void reconocimiento
-              ?.aprender(
-                rows.flatMap((r) =>
-                  assigned[r.rowNumber] && selected.has(r.rowNumber)
-                    ? [
-                        {
-                          code: r.code.trim().slice(0, 60),
-                          name: r.name.trim().slice(0, 300),
-                          productId: assigned[r.rowNumber]!,
-                        },
-                      ]
-                    : [],
-                ),
-              )
-              .catch(() => undefined);
+            // Lo vinculado ya se aprendió al vincularlo (assign).
             setLoaded(undefined);
             onImport(lines, { source, yaEnCompra });
           }}
@@ -1487,83 +1484,54 @@ export function PurchaseExcelReview({
                           </div>
                         ) : (
                           <div className="grid gap-1.5">
-                            {sugerido && (
-                              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
-                                <span className="text-amber-900">
-                                  ¿Es{" "}
-                                  <strong>
-                                    {productoCompleto(sugerido).nombre}
-                                  </strong>
-                                  {productoCompleto(sugerido).laboratorio && (
-                                    <span className="text-slate-500">
-                                      {" · "}
-                                      {productoCompleto(sugerido).laboratorio}
-                                    </span>
-                                  )}
-                                  ?
-                                </span>
+                            {sugerido ? (
+                              // Lo ya cargado que parece ser (SISTEMA-160): como
+                              // la sugerencia de la base; las acciones van en Acciones.
+                              <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm">
+                                <div className="grid min-w-0 flex-1 gap-1.5">
+                                  <span className="inline-flex w-fit items-center gap-1.5 rounded-md bg-amber-100/80 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-800">
+                                    <Sparkles size={13} aria-hidden="true" />
+                                    {reconocido?.como === "ia"
+                                      ? "Ya cargado, sugerido con IA"
+                                      : "Ya cargado: ¿es este?"}
+                                  </span>
+                                  <span className="leading-snug">
+                                    <strong className="font-semibold text-slate-900">
+                                      {productoCompleto(sugerido).nombre}
+                                    </strong>
+                                    {productoCompleto(sugerido).laboratorio && (
+                                      <span className="text-slate-500">
+                                        {" · "}
+                                        {productoCompleto(sugerido).laboratorio}
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                                {/* Aceptar va junto a la sugerencia (pedido del usuario, SISTEMA-160). */}
                                 <button
                                   type="button"
                                   aria-label={`Aceptar ${productName(sugerido)} para el renglón ${row.rowNumber}`}
-                                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800"
+                                  title="Es este: vincularlo"
+                                  disabled={ocupado}
+                                  className="grid size-9 shrink-0 place-items-center rounded-lg bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-50"
                                   onClick={() =>
                                     onAssign(row.rowNumber, sugerido)
                                   }
                                 >
-                                  <Check size={14} aria-hidden="true" />
-                                  <span className="text-sm">Aceptar</span>
+                                  <Check size={18} aria-hidden="true" />
                                 </button>
                               </div>
+                            ) : // Sólo lo vinculado; los botones van en Acciones
+                            // (pedido del usuario, SISTEMA-160).
+                            productId ? (
+                              <span className="font-medium text-slate-800">
+                                {productName(productId)}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">
+                                Sin vincular
+                              </span>
                             )}
-                            <div className="flex flex-wrap items-center gap-2 whitespace-nowrap">
-                              {productId && (
-                                <span className="font-medium text-slate-800">
-                                  {productName(productId)}
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                className={
-                                  productId
-                                    ? "inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50"
-                                    : "inline-flex h-9 items-center gap-1.5 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800"
-                                }
-                                onClick={() => setLinking(row.rowNumber)}
-                              >
-                                <Link2 size={15} aria-hidden="true" />
-                                <span className="text-sm">
-                                  {productId ? "Cambiar" : "Vincular"}
-                                </span>
-                              </button>
-                              {packFactor && (
-                                <button
-                                  type="button"
-                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50"
-                                  onClick={() => setPacking(row.rowNumber)}
-                                >
-                                  <Boxes size={15} aria-hidden="true" />
-                                  <span className="text-sm">
-                                    Exhibidor ×{packFactor}
-                                  </span>
-                                </button>
-                              )}
-                              {!productId && onCreateProduct && (
-                                <button
-                                  type="button"
-                                  aria-label={`Crear producto ${row.name || row.code}`}
-                                  disabled={creating !== undefined}
-                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 bg-white px-3 font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50"
-                                  onClick={crearDistinto}
-                                >
-                                  <Plus size={15} aria-hidden="true" />
-                                  <span className="text-sm">
-                                    {creating === row.rowNumber
-                                      ? "Creando…"
-                                      : "Crear producto"}
-                                  </span>
-                                </button>
-                              )}
-                            </div>
                           </div>
                         )}
                       </td>
@@ -1679,6 +1647,72 @@ export function PurchaseExcelReview({
                       </td>
                       <td className="p-3 max-lg:basis-full max-lg:p-0">
                         <div className="flex justify-center gap-2 max-lg:justify-start lg:max-[1439px]:grid lg:max-[1439px]:grid-cols-2 lg:max-[1439px]:justify-items-center lg:max-[1439px]:gap-1.5">
+                          {/* Vincular, Crear producto y Exhibidor, siempre acá (SISTEMA-160). */}
+                          {!sugerenciaBase && !sugerido && (
+                            <BotonDeAccion
+                              etiqueta={`${productId ? "Cambiar" : "Vincular"} el renglón ${row.rowNumber}`}
+                              ayuda={
+                                productId
+                                  ? "Cambiar por otro del catálogo"
+                                  : "Vincular a un producto del catálogo"
+                              }
+                              tono={productId ? "normal" : "principal"}
+                              disabled={ocupado}
+                              onClick={() => setLinking(row.rowNumber)}
+                            >
+                              <Link2 size={16} aria-hidden="true" />
+                            </BotonDeAccion>
+                          )}
+                          {!sugerenciaBase &&
+                            !sugerido &&
+                            !productId &&
+                            onCreateProduct && (
+                              <BotonDeAccion
+                                etiqueta={`Crear producto ${row.name || row.code}`}
+                                ayuda="Crear producto"
+                                disabled={creating !== undefined}
+                                onClick={() => crearDistinto?.()}
+                              >
+                                {creating === row.rowNumber ? (
+                                  <Clock3 size={16} aria-hidden="true" />
+                                ) : (
+                                  <Plus size={16} aria-hidden="true" />
+                                )}
+                              </BotonDeAccion>
+                            )}
+                          {!sugerenciaBase &&
+                            !sugerido &&
+                            Boolean(packFactor) && (
+                              <BotonDeAccion
+                                etiqueta={`Exhibidor ×${packFactor} en el renglón ${row.rowNumber}`}
+                                ayuda={`Es un exhibidor de ${packFactor} unidades`}
+                                disabled={ocupado}
+                                onClick={() => setPacking(row.rowNumber)}
+                              >
+                                <Boxes size={16} aria-hidden="true" />
+                              </BotonDeAccion>
+                            )}
+                          {sugerido && crearDistinto && (
+                            <BotonDeAccion
+                              etiqueta={`Crear un producto distinto para el renglón ${row.rowNumber}`}
+                              ayuda="Crear distinto"
+                              tono="normal"
+                              disabled={ocupado}
+                              onClick={crearDistinto}
+                            >
+                              <PackagePlus size={16} aria-hidden="true" />
+                            </BotonDeAccion>
+                          )}
+                          {sugerido && (
+                            <BotonDeAccion
+                              etiqueta={`Elegir otro producto del catálogo para el renglón ${row.rowNumber}`}
+                              ayuda="Elegir otro del catálogo"
+                              disabled={ocupado}
+                              onClick={() => setLinking(row.rowNumber)}
+                            >
+                              <Link2 size={16} aria-hidden="true" />
+                            </BotonDeAccion>
+                          )}
                           {sugerenciaBase && onCreateProducts && (
                             <BotonDeAccion
                               etiqueta={`Crear ${sugerenciaBase.referencia.name} y vincularlo al renglón ${row.rowNumber}`}

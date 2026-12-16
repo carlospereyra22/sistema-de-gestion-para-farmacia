@@ -17,8 +17,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import {
   CODIGOS_ROL_CONTADOR,
   MENSAJE_DE_ESTADO,
-  ROLES_CONTADOR,
   accesoDeRoles,
+  rolContador,
+  tesoreriaDeRoles,
   estadoDeInvitacion,
   huellaDeCodigo,
   nuevoCodigo,
@@ -52,53 +53,56 @@ export class ContadorService {
     return acceso;
   }
 
-  /** Los dos roles del contador, creados la primera vez que hacen falta. */
-  private async rolesContador(tx: Tx, organizationId: string) {
-    const roles = {} as Record<AccesoContador, string>;
-    for (const acceso of ["VER", "MODIFICAR"] as const) {
-      const definicion = ROLES_CONTADOR[acceso];
-      const existente = await tx.role.findUnique({
+  /**
+   * El rol del contador para un acceso, con o sin Tesorería (SISTEMA-160),
+   * creado la primera vez que hace falta y siempre con los permisos de su
+   * definición: sólo Finanzas.
+   */
+  private async rolDeContador(
+    tx: Tx,
+    organizationId: string,
+    acceso: AccesoContador,
+    conTesoreria: boolean,
+  ) {
+    const definicion = rolContador(acceso, conTesoreria);
+    const permisos = await tx.permission.findMany({
+      where: { code: { in: definicion.permisos } },
+      select: { id: true },
+    });
+    const existente = await tx.role.findUnique({
+      where: {
+        organizationId_code: { organizationId, code: definicion.code },
+      },
+      select: { id: true },
+    });
+    if (existente) {
+      await tx.rolePermission.deleteMany({
         where: {
-          organizationId_code: { organizationId, code: definicion.code },
-        },
-        select: { id: true },
-      });
-      const permisos = await tx.permission.findMany({
-        where: { code: { in: definicion.permisos } },
-        select: { id: true },
-      });
-      if (existente) {
-        // Siempre con los permisos de la definición: sólo Finanzas.
-        await tx.rolePermission.deleteMany({
-          where: {
-            roleId: existente.id,
-            permissionId: { notIn: permisos.map((permiso) => permiso.id) },
-          },
-        });
-        await tx.rolePermission.createMany({
-          data: permisos.map((permiso) => ({
-            roleId: existente.id,
-            permissionId: permiso.id,
-          })),
-          skipDuplicates: true,
-        });
-        roles[acceso] = existente.id;
-        continue;
-      }
-      const rol = await tx.role.create({
-        data: {
-          organizationId,
-          code: definicion.code,
-          name: definicion.name,
-          description: definicion.description,
-          permissions: {
-            create: permisos.map((permiso) => ({ permissionId: permiso.id })),
-          },
+          roleId: existente.id,
+          permissionId: { notIn: permisos.map((permiso) => permiso.id) },
         },
       });
-      roles[acceso] = rol.id;
+      await tx.rolePermission.createMany({
+        data: permisos.map((permiso) => ({
+          roleId: existente.id,
+          permissionId: permiso.id,
+        })),
+        skipDuplicates: true,
+      });
+      return existente.id;
     }
-    return roles;
+    const rol = await tx.role.create({
+      data: {
+        organizationId,
+        code: definicion.code,
+        name: definicion.name,
+        description: definicion.description,
+        permissions: {
+          create: permisos.map((permiso) => ({ permissionId: permiso.id })),
+        },
+      },
+    });
+    return rol.id;
   }
 
   async listar(actorId: string, organizationId: string) {
@@ -130,6 +134,9 @@ export class ContadorService {
         email: miembro.user.email,
         nombre: miembro.displayName,
         acceso: accesoDeRoles(miembro.roles.map(({ role }) => role.code)),
+        conTesoreria: tesoreriaDeRoles(
+          miembro.roles.map(({ role }) => role.code),
+        ),
         activo: miembro.active && miembro.user.active,
         // Con otros roles además del de contador, se administra desde Usuarios.
         otrosRoles: miembro.roles.some(
@@ -140,6 +147,7 @@ export class ContadorService {
       invitaciones: invitaciones.map((invitacion) => ({
         id: invitacion.id,
         acceso: invitacion.acceso as AccesoContador,
+        conTesoreria: invitacion.conTesoreria,
         creadoPor: invitacion.creadoPorNombre,
         creadaAt: invitacion.createdAt.toISOString(),
         expiraAt: invitacion.expiraAt.toISOString(),
@@ -151,6 +159,7 @@ export class ContadorService {
     actorId: string,
     organizationId: string,
     acceso: AccesoContador,
+    conTesoreria = true,
   ) {
     const actor = await this.gestionar(actorId, organizationId);
     const codigo = nuevoCodigo();
@@ -162,6 +171,7 @@ export class ContadorService {
           organizationId,
           tokenHash: huellaDeCodigo(codigo),
           acceso,
+          conTesoreria,
           creadoPorId: actorId,
           creadoPorNombre: actor.nombre,
           expiraAt: vencimientoDesde(new Date()),
@@ -173,13 +183,18 @@ export class ContadorService {
         entityType: "INVITACION_CONTADOR",
         entityId: invitacion.id,
         action: "CREATED",
-        after: { acceso, expiraAt: invitacion.expiraAt.toISOString() },
+        after: {
+          acceso,
+          conTesoreria,
+          expiraAt: invitacion.expiraAt.toISOString(),
+        },
       });
       // El código se muestra esta única vez: no se puede volver a leer.
       return {
         id: invitacion.id,
         codigo,
         acceso,
+        conTesoreria,
         expiraAt: invitacion.expiraAt.toISOString(),
       };
     });
@@ -219,6 +234,8 @@ export class ContadorService {
     organizationId: string,
     userId: string,
     acceso: AccesoContador | null,
+    /** Sin decir, queda como estaba (SISTEMA-160). */
+    conTesoreria?: boolean,
   ) {
     await this.gestionar(actorId, organizationId);
     if (userId === actorId)
@@ -239,6 +256,10 @@ export class ContadorService {
         CODIGOS_ROL_CONTADOR.includes(role.code),
       );
       const otros = miembro.roles.length - deContador.length;
+      const teniaTesoreria = tesoreriaDeRoles(
+        miembro.roles.map(({ role }) => role.code),
+      );
+      const tesoreria = conTesoreria ?? teniaTesoreria;
       await tx.userOrganizationRole.deleteMany({
         where: {
           membershipId: miembro.id,
@@ -246,9 +267,16 @@ export class ContadorService {
         },
       });
       if (acceso) {
-        const roles = await this.rolesContador(tx, organizationId);
         await tx.userOrganizationRole.create({
-          data: { membershipId: miembro.id, roleId: roles[acceso] },
+          data: {
+            membershipId: miembro.id,
+            roleId: await this.rolDeContador(
+              tx,
+              organizationId,
+              acceso,
+              tesoreria,
+            ),
+          },
         });
         if (!miembro.active) {
           await assertQuotaAvailable(tx, organizationId, "users");
@@ -265,9 +293,16 @@ export class ContadorService {
           data: { active: false },
         });
         // Un usuario necesita algún rol: queda el de sólo ver, inactivo.
-        const roles = await this.rolesContador(tx, organizationId);
         await tx.userOrganizationRole.create({
-          data: { membershipId: miembro.id, roleId: roles.VER },
+          data: {
+            membershipId: miembro.id,
+            roleId: await this.rolDeContador(
+              tx,
+              organizationId,
+              "VER",
+              teniaTesoreria,
+            ),
+          },
         });
       }
       await this.audit.recordInTransaction(tx, {
@@ -276,10 +311,13 @@ export class ContadorService {
         entityType: "CONTADOR",
         entityId: userId,
         action: acceso ? "ACCESS_CHANGED" : "ACCESS_REMOVED",
-        before: { acceso: miembro.active ? anterior : null },
-        after: { acceso },
+        before: {
+          acceso: miembro.active ? anterior : null,
+          conTesoreria: teniaTesoreria,
+        },
+        after: { acceso, conTesoreria: acceso ? tesoreria : null },
       });
-      return { userId, acceso };
+      return { userId, acceso, conTesoreria: tesoreria };
     });
   }
 
@@ -384,6 +422,7 @@ export class ContadorService {
     return {
       farmacia: farmacia.name,
       acceso: invitacion.acceso as AccesoContador,
+      conTesoreria: invitacion.conTesoreria,
       expiraAt: invitacion.expiraAt.toISOString(),
     };
   }
@@ -432,7 +471,12 @@ export class ContadorService {
       const invitacion = await this.invitacionVigente(tx, codigo);
       const organizationId = invitacion.organizationId;
       const acceso = invitacion.acceso as AccesoContador;
-      const roles = await this.rolesContador(tx, organizationId);
+      const roleId = await this.rolDeContador(
+        tx,
+        organizationId,
+        acceso,
+        invitacion.conTesoreria,
+      );
       const usuario =
         existente ??
         (await tx.user.create({
@@ -477,7 +521,7 @@ export class ContadorService {
         },
       });
       await tx.userOrganizationRole.create({
-        data: { membershipId: membresia.id, roleId: roles[acceso] },
+        data: { membershipId: membresia.id, roleId },
       });
       const sucursales = await tx.branch.findMany({
         where: { organizationId, active: true, deletedAt: null },

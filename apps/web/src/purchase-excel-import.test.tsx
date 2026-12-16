@@ -375,7 +375,12 @@ describe("PurchaseExcelReview con lo reconocido en el servidor (SISTEMA-137)", (
     const html = render({
       2: { rowNumber: 2, estado: "sugerido", productId: "ibu", como: "nombre" },
     });
-    expect(html).toContain("¿Es <strong>Ibuprofeno 400 mg x 20 comp</strong>?");
+    // Como la sugerencia de la base: recuadro y acciones aparte (SISTEMA-160).
+    expect(html).toContain("Ya cargado: ¿es este?");
+    expect(html).toMatch(/<strong[^>]*>Ibuprofeno 400 mg x 20 comp<\/strong>/);
+    expect(html).toContain(
+      'aria-label="Aceptar Ibuprofeno 400 mg x 20 comp para el renglón 2"',
+    );
     expect(html).toContain("Sugerido: revisalo");
     expect(html).toContain("Aceptar 1 sugerencia");
     expect(html).toContain("Agregar 0 productos al pedido");
@@ -385,7 +390,8 @@ describe("PurchaseExcelReview con lo reconocido en el servidor (SISTEMA-137)", (
     const html = render({
       2: { rowNumber: 2, estado: "sugerido", productId: "ibu", como: "ia" },
     });
-    expect(html).toContain("¿Es <strong>Ibuprofeno 400 mg x 20 comp</strong>?");
+    expect(html).toContain("Ya cargado, sugerido con IA");
+    expect(html).toMatch(/<strong[^>]*>Ibuprofeno 400 mg x 20 comp<\/strong>/);
     expect(html).toContain("Sugerido por IA: revisalo");
     expect(html).toContain("Agregar 0 productos al pedido");
   });

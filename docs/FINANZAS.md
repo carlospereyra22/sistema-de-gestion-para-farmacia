@@ -284,7 +284,12 @@ botón **Contador**:
 
 1. Elige qué puede hacer: **Sólo ver** (rol `CONTADOR_LECTURA`: ver Tesorería y
    Contabilidad y exportar) o **Puede modificar** (rol `CONTADOR`: además
-   registrar en las dos).
+   registrar en las dos). Y si además de Contabilidad **ve Tesorería**
+   («También ve Tesorería», tildado por defecto; SISTEMA-160). Sin Tesorería
+   usa los roles `CONTADOR_LECTURA_CONTABLE` o `CONTADOR_CONTABLE`, que sólo
+   tienen los permisos de Contabilidad; los dos de siempre no cambian, para no
+   quitársela a los contadores que ya estaban. En la lista, el tilde
+   «Tesorería» de cada contador se la da o se la saca sin cambiar lo demás.
 2. **Genera un link** (`/contador/<código>`) y lo copia o lo manda por WhatsApp.
    Vale 7 días y una sola vez; se muestra sólo en ese momento. Los links sin usar
    se pueden anular.

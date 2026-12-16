@@ -256,4 +256,12 @@ describe("record maintenance UI and scoped requests", () => {
       ),
     ).rejects.toThrow("Sólo un administrador");
   });
+
+  it("sin cajas muestra cómo crear la primera (SISTEMA-160)", () => {
+    const html = renderToStaticMarkup(
+      <RegisterManager {...scope} registers={[]} />,
+    );
+    expect(html).toContain("Todavía no hay cajas");
+    expect(html).toContain("Creá la primera de esta sucursal");
+  });
 });

@@ -10,7 +10,11 @@ type ProductoFiltrable = Pick<
   | "laboratory"
   | "externalReferenceSource"
   | "externalReferenceName"
->;
+> &
+  // Para buscar por droga (SISTEMA-160).
+  Partial<
+    Pick<CatalogProduct, "activeIngredient" | "concentration" | "presentation">
+  >;
 
 export function matchesCatalogExtras(
   product: ProductoFiltrable,
@@ -26,10 +30,22 @@ export function matchesCatalogExtras(
   // El texto normalizado de cada producto se arma una vez (SISTEMA-74).
   const text = textoEnCache(textos, product, (p) =>
     normalize(
-      `${p.name} ${p.brand ?? ""} ${p.laboratory?.name ?? ""} ${p.barcodes.map((b) => b.code).join(" ")}`,
+      [
+        p.name,
+        p.brand,
+        p.laboratory?.name,
+        p.activeIngredient,
+        p.concentration,
+        p.presentation,
+        ...p.barcodes.map((b) => b.code),
+      ]
+        .filter(Boolean)
+        .join(" "),
     ),
   );
-  if (!text.includes(normalize(query.trim()))) return false;
+  // Cada palabra en cualquier orden: "amoxicilina savant 500" (SISTEMA-160).
+  const palabras = normalize(query.trim()).split(/\s+/).filter(Boolean);
+  if (!palabras.every((palabra) => text.includes(palabra))) return false;
   const linked = Boolean(
     product.externalReferenceSource && product.externalReferenceName,
   );
