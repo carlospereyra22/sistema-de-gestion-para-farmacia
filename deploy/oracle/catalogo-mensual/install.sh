@@ -35,8 +35,13 @@ install -d -o root -g root -m 755 /usr/local/lib/gestion-catalogo
 find /usr/local/lib/gestion-catalogo -maxdepth 1 -type f -delete
 install -m 644 "$scripts"/*.py "$scripts"/*.sql /usr/local/lib/gestion-catalogo/
 rm -f /usr/local/lib/gestion-catalogo/test_*.py
-install -m 755 "$aqui/gestion-catalogo-mensual.sh" /usr/local/sbin/gestion-catalogo-mensual
-install -m 644 "$aqui/gestion-catalogo-mensual.service" "$aqui/gestion-catalogo-mensual.timer" /etc/systemd/system/
+# El repo puede traer finales CRLF desde Windows: bash y systemd necesitan LF.
+sed 's/\r$//' "$aqui/gestion-catalogo-mensual.sh" > /usr/local/sbin/gestion-catalogo-mensual
+chmod 755 /usr/local/sbin/gestion-catalogo-mensual
+for unidad in gestion-catalogo-mensual.service gestion-catalogo-mensual.timer; do
+  sed 's/\r$//' "$aqui/$unidad" > "/etc/systemd/system/$unidad"
+  chmod 644 "/etc/systemd/system/$unidad"
+done
 systemd-analyze verify /etc/systemd/system/gestion-catalogo-mensual.service /etc/systemd/system/gestion-catalogo-mensual.timer
 
 # Navegador para Farmar (Playwright): dependencias del sistema como root y el
