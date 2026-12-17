@@ -7,8 +7,14 @@ import {
   CalendarClock,
   MessagesSquare,
   RefreshCw,
+  TrendingUp,
   X,
 } from "lucide-react";
+import {
+  EVENTO_ABRIR_PARA_REVISAR,
+  EVENTO_PRECIOS_REVISADOS,
+  getCantidadParaRevisar,
+} from "./lib/precios-revisar-api";
 import { IconoMercadoPago } from "./icono-mercado-pago";
 import {
   getOfflineIssues,
@@ -45,6 +51,7 @@ export function NotificationBell({
   mensajesSinLeer = 0,
   onVerMensajes,
   pendientesMp = 0,
+  puedeRevisarPrecios = false,
 }: {
   token: string;
   organizationId: string;
@@ -65,6 +72,8 @@ export function NotificationBell({
   onVerMensajes?: () => void;
   /** Cobros de Mercado Pago sin venta o devoluciones pendientes (SISTEMA-136). */
   pendientesMp?: number;
+  /** Cambia precios (CATALOG_PRICE): ve los precios para revisar (SISTEMA-161). */
+  puedeRevisarPrecios?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const storageKey = `seen-alerts:${encodeURIComponent(userKey)}:${organizationId}:${branchId}`;
@@ -110,7 +119,11 @@ export function NotificationBell({
   const sinConexionTotal = sinEnviar.length + avisosAbiertos;
   // Lo que se cuenta en el numerito: lo sin conexión, los mensajes del chat y
   // lo de Mercado Pago sin resolver.
-  const avisosFijos = sinConexionTotal + mensajesSinLeer + pendientesMp;
+  // Precios para revisar (SISTEMA-161): como en la droguería, se muestran
+  // hasta resolverse, no se "leen".
+  const [preciosParaRevisar, setPreciosParaRevisar] = useState(0);
+  const avisosFijos =
+    sinConexionTotal + mensajesSinLeer + pendientesMp + preciosParaRevisar;
   const [filter, setFilter] = useState<"all" | "accounts" | "stock">("all");
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -122,13 +135,18 @@ export function NotificationBell({
     pending.current = true;
     setLoading(true);
     try {
-      const [due, offlineIssues] = await Promise.allSettled([
+      const [due, offlineIssues, paraRevisar] = await Promise.allSettled([
         getAccountDueDates(token, organizationId, branchId),
         token === TOKEN_SIN_CONEXION
           ? Promise.reject(new Error("Sin conexión"))
           : getOfflineIssues(token, organizationId, branchId),
+        token === TOKEN_SIN_CONEXION || !puedeRevisarPrecios
+          ? Promise.reject(new Error("Sin conexión o sin permiso"))
+          : getCantidadParaRevisar(token, organizationId),
       ]);
       if (!mounted.current) return;
+      if (paraRevisar.status === "fulfilled")
+        setPreciosParaRevisar(paraRevisar.value.cantidad);
       // Sin conexión o sin permiso se conserva el último número conocido.
       if (offlineIssues.status === "fulfilled")
         setAvisosAbiertos(offlineIssues.value.length);
@@ -146,7 +164,13 @@ export function NotificationBell({
       pending.current = false;
       if (mounted.current) setLoading(false);
     }
-  }, [token, organizationId, branchId]);
+  }, [token, organizationId, branchId, puedeRevisarPrecios]);
+  useEffect(() => {
+    // Revisados en Listas de precios: el número se actualiza enseguida.
+    const contar = () => void refresh();
+    window.addEventListener(EVENTO_PRECIOS_REVISADOS, contar);
+    return () => window.removeEventListener(EVENTO_PRECIOS_REVISADOS, contar);
+  }, [refresh]);
   useEffect(() => {
     mounted.current = true;
     void refresh();
@@ -368,6 +392,31 @@ export function NotificationBell({
                     {mensajesSinLeer === 1
                       ? "1 cliente te escribió por el chat"
                       : `${mensajesSinLeer} clientes te escribieron por el chat`}
+                  </span>
+                </span>
+              </button>
+            )}
+            {preciosParaRevisar > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate("Listas de precios");
+                  window.dispatchEvent(new Event(EVENTO_ABRIR_PARA_REVISAR));
+                }}
+                className="mb-2 flex w-full items-start gap-3 rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-left hover:bg-amber-50"
+              >
+                <span className="mt-0.5 rounded-lg bg-white p-2 text-amber-700">
+                  <TrendingUp size={17} aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-xs font-semibold text-slate-700">
+                    Subió el costo: precios para revisar
+                  </strong>
+                  <span className="mt-1 block text-[11px] leading-5 text-slate-600">
+                    {preciosParaRevisar === 1
+                      ? "1 producto: elegí si mantenés el margen o dejás el precio"
+                      : `${preciosParaRevisar} productos: elegí si mantenés el margen o dejás el precio`}
                   </span>
                 </span>
               </button>

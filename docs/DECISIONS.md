@@ -756,3 +756,10 @@ El historial de inventario daba error 500 en preprod («Do not know how to seria
 
 - La API registra un `json replacer` en Express (`common/http/json-bigint.ts`): todo `BigInt` que llegue a una respuesta sale como texto, el mismo formato que ya usan los endpoints con `.toString()`. Un olvido en un endpoint deja de tirar la pantalla.
 - Cada endpoint sigue eligiendo qué devuelve: la red no decide permisos. El historial de inventario ya no trae el costo (`omit`), porque sólo pide `INVENTORY_READ`.
+
+## Precios para revisar cuando sube el costo (16/12/2026, SISTEMA-161)
+
+- Se trae de la droguería (DRO-8/DRO-17) la tabla `PrecioParaRevisar` y su pestaña, sólo con el motivo `COSTO`: en farmacia el PVP ya se aplica solo y no hay Precio general editable sin conexión.
+- Compras e Inventario escriben en una tabla del catálogo (`anotarCosto`, en la misma transacción de la recepción, antes de crear el lote), como en la droguería: el aviso tiene que quedar junto con el costo o no quedar.
+- Se compara con el último costo **de la sucursal** (el que muestra el editor) aunque el precio sea de la organización.
+- Sólo avisan los aumentos, por pedido del usuario. En vez del diálogo para elegir listas de la droguería, una sola casilla «Mover también las otras listas» (tildada).

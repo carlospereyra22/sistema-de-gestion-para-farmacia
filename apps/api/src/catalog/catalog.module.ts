@@ -19,6 +19,8 @@ import { ExternalCatalogController } from "./external-catalog.controller";
 import { EquivalentesController } from "./equivalentes.controller";
 import { EquivalentesService } from "./equivalentes.service";
 import { ClavesDrogaService } from "./claves-droga.service";
+import { PreciosParaRevisarController } from "./precios-para-revisar.controller";
+import { PreciosParaRevisarService } from "./precios-para-revisar.service";
 
 @Module({
   imports: [AuthModule, AuditModule],
@@ -28,6 +30,7 @@ import { ClavesDrogaService } from "./claves-droga.service";
     ExternalCatalogController,
     CatalogOfflineController,
     EquivalentesController,
+    PreciosParaRevisarController,
   ],
   providers: [
     ExternalCatalogService,
@@ -43,6 +46,7 @@ import { ClavesDrogaService } from "./claves-droga.service";
     CatalogPriceRefreshService,
     EquivalentesService,
     ClavesDrogaService,
+    PreciosParaRevisarService,
   ],
   // El asistente del chat del catálogo contesta el prospecto (DRO-42).
   exports: [MonografiasService, MedicineCatalogService],

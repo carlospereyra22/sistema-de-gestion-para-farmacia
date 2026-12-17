@@ -1,0 +1,471 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { createHash } from "node:crypto";
+import { Type } from "class-transformer";
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsUUID,
+  Matches,
+  ValidateNested,
+} from "class-validator";
+import type { Prisma, ResolucionPrecioRevisar } from "@prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
+import { CatalogService } from "./catalog.service";
+import {
+  precioAlMantenerMargen,
+  precioAutomatico,
+  proporcional,
+  seCalculaDesdeLaBase,
+  sinPrecioAutomatico,
+} from "./precios-para-revisar";
+
+export const ACCIONES_REVISION = ["AJUSTAR", "A_MANO", "DEJAR"] as const;
+export type AccionRevision = (typeof ACCIONES_REVISION)[number];
+
+export class RevisionDto {
+  @IsUUID() id!: string;
+  /** AJUSTAR: mantener el margen. DEJAR: dejar el precio. */
+  @IsIn(ACCIONES_REVISION) accion!: AccionRevision;
+  /** Precio de venta nuevo, sólo para "a mano". */
+  @IsOptional() @Matches(/^\d{1,12}$/) amountMinor?: string;
+  /** Precio general que se vio al decidir (null si no tenía). */
+  @IsOptional() @Matches(/^\d{1,12}$/) expectedGeneralMinor?: string | null;
+}
+export class ResolverRevisionesDto {
+  @IsUUID() requestId!: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2000)
+  @ValidateNested({ each: true })
+  @Type(() => RevisionDto)
+  items!: RevisionDto[];
+  /**
+   * Mover en la misma proporción las otras listas que tienen el producto
+   * cargado. Las que no lo tienen ya usan el Precio general.
+   */
+  @IsOptional() @IsBoolean() otrasListas?: boolean;
+}
+
+const RESOLUCION: Record<AccionRevision, ResolucionPrecioRevisar> = {
+  AJUSTAR: "AJUSTADO",
+  A_MANO: "A_MANO",
+  DEJAR: "SIN_CAMBIO",
+};
+const PRECIO_GENERAL = "Precio general";
+
+/**
+ * Precios para revisar (SISTEMA-161): compras más caras de productos cuyo
+ * precio no sigue al PVP. Cambiar precios pide CATALOG_PRICE; los costos se
+ * muestran sólo con COST_READ (sin él, sólo el % de aumento).
+ */
+@Injectable()
+export class PreciosParaRevisarService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly catalog: CatalogService,
+  ) {}
+
+  private abiertos(organizationId: string): Prisma.PrecioParaRevisarWhereInput {
+    return {
+      organizationId,
+      resueltoAt: null,
+      // Si después pasó a seguir al PVP, ya no hay nada que decidir.
+      product: { active: true, ...sinPrecioAutomatico },
+    };
+  }
+
+  async cantidad(actorId: string, organizationId: string) {
+    await this.catalog.assertPermission(
+      actorId,
+      organizationId,
+      "CATALOG_PRICE",
+    );
+    const cantidad = await this.prisma.precioParaRevisar.count({
+      where: this.abiertos(organizationId),
+    });
+    return { cantidad };
+  }
+
+  async listar(actorId: string, organizationId: string) {
+    await this.catalog.assertPermission(
+      actorId,
+      organizationId,
+      "CATALOG_PRICE",
+    );
+    const verCostos = await this.catalog.veCostos(actorId, organizationId);
+    const filas = await this.prisma.precioParaRevisar.findMany({
+      where: this.abiertos(organizationId),
+      include: {
+        product: {
+          select: {
+            name: true,
+            presentation: true,
+            priceDivisor: true,
+            priceMarkupBps: true,
+            priceBaseMinor: true,
+            priceManual: true,
+          },
+        },
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+      take: 2000,
+    });
+    const generales = await this.prisma.productPrice.findMany({
+      where: {
+        productId: { in: [...new Set(filas.map((f) => f.productId))] },
+        priceList: { organizationId, name: PRECIO_GENERAL },
+      },
+      select: { productId: true, amountMinor: true },
+    });
+    const general = new Map(generales.map((g) => [g.productId, g.amountMinor]));
+    return filas.map((f) => {
+      const actual = general.get(f.productId) ?? null;
+      const propuesto = precioAlMantenerMargen(
+        f.product,
+        actual,
+        f.anteriorMinor,
+        f.nuevoMinor,
+      );
+      return {
+        id: f.id,
+        productId: f.productId,
+        nombre: f.product.name,
+        presentacion: f.product.presentation,
+        motivo: f.motivo,
+        // Sin permiso de costos sólo viaja cuánto subió.
+        anteriorMinor: verCostos ? f.anteriorMinor.toString() : null,
+        nuevoMinor: verCostos ? f.nuevoMinor.toString() : null,
+        aumentoBps: Number(
+          ((f.nuevoMinor - f.anteriorMinor) * 10000n) / f.anteriorMinor,
+        ),
+        precioGeneralMinor: actual?.toString() ?? null,
+        propuestoMinor: propuesto?.precio.toString() ?? null,
+        /** Fraccionado: el precio sale de la base; no se carga a mano. */
+        fraccionado: seCalculaDesdeLaBase(f.product),
+        createdAt: f.createdAt.toISOString(),
+        updatedAt: f.updatedAt.toISOString(),
+      };
+    });
+  }
+
+  async resolver(
+    actorId: string,
+    organizationId: string,
+    input: ResolverRevisionesDto,
+  ) {
+    await this.catalog.assertPermission(
+      actorId,
+      organizationId,
+      "CATALOG_PRICE",
+    );
+    const ids = input.items.map((i) => i.id);
+    if (new Set(ids).size !== ids.length)
+      throw new BadRequestException("Hay renglones repetidos.");
+    const otrasListas = input.otrasListas ?? true;
+    const digest = createHash("sha256")
+      .update(JSON.stringify([input.items, otrasListas]))
+      .digest("hex");
+    return this.prisma.$transaction(
+      async (tx) => {
+        const general = await tx.priceList.upsert({
+          where: {
+            organizationId_name: { organizationId, name: PRECIO_GENERAL },
+          },
+          update: {},
+          create: { organizationId, name: PRECIO_GENERAL },
+        });
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId + ":price-list:" + general.id}, 0))`;
+        const previo = await tx.auditLog.findFirst({
+          where: {
+            organizationId,
+            action: "PRECIOS_REVISADOS",
+            after: { path: ["requestId"], equals: input.requestId },
+          },
+        });
+        if (previo) {
+          const datos = previo.after as { digest?: string; actorId?: string };
+          if (datos.digest !== digest || datos.actorId !== actorId)
+            throw new ConflictException(
+              "El identificador de guardado ya fue utilizado.",
+            );
+          return { ok: true, repetido: true, revisados: 0, listas: [] };
+        }
+        const filas = await tx.precioParaRevisar.findMany({
+          where: { id: { in: ids }, organizationId },
+          include: { product: true },
+        });
+        if (filas.length !== ids.length)
+          throw new NotFoundException("Algún renglón ya no está disponible.");
+        if (filas.some((f) => f.resueltoAt))
+          throw new ConflictException(
+            "Alguno de esos precios ya se revisó. Actualizá la lista.",
+          );
+        const fila = new Map(filas.map((f) => [f.id, f]));
+        const actuales = new Map(
+          (
+            await tx.productPrice.findMany({
+              where: {
+                priceListId: general.id,
+                productId: { in: filas.map((f) => f.productId) },
+              },
+              select: { productId: true, amountMinor: true },
+            })
+          ).map((p) => [p.productId, p.amountMinor]),
+        );
+        const cambios: {
+          productId: string;
+          antes: bigint | null;
+          despues: bigint;
+          baseAntes: bigint | null;
+          baseDespues: bigint | null;
+        }[] = [];
+        for (const item of input.items) {
+          const f = fila.get(item.id)!;
+          const p = f.product;
+          const actual = actuales.get(f.productId) ?? null;
+          if (
+            (item.expectedGeneralMinor ?? null) !== (actual?.toString() ?? null)
+          )
+            throw new ConflictException(
+              "Los precios cambiaron desde que abriste la lista. Actualizá y volvé a intentarlo.",
+            );
+          if (item.accion === "DEJAR") continue;
+          if (!p.active)
+            throw new BadRequestException(
+              `${p.name} está archivado: no se puede cambiar su precio.`,
+            );
+          if (precioAutomatico(p))
+            throw new ConflictException(
+              `${p.name} ahora toma el PVP: su precio se actualiza solo.`,
+            );
+          if (item.accion === "A_MANO") {
+            if (seCalculaDesdeLaBase(p))
+              throw new BadRequestException(
+                `${p.name} tiene precio fraccionado: cambiá el precio de la caja en Productos.`,
+              );
+            if (item.amountMinor === undefined)
+              throw new BadRequestException(
+                `Falta el precio nuevo de ${p.name}.`,
+              );
+            cambios.push({
+              productId: p.id,
+              antes: actual,
+              despues: BigInt(item.amountMinor),
+              baseAntes: null,
+              baseDespues: null,
+            });
+            continue;
+          }
+          const nuevo = precioAlMantenerMargen(
+            p,
+            actual,
+            f.anteriorMinor,
+            f.nuevoMinor,
+          );
+          if (!nuevo)
+            throw new BadRequestException(
+              `${p.name} no tiene precio de venta: cargalo a mano.`,
+            );
+          cambios.push({
+            productId: p.id,
+            antes: actual,
+            despues: nuevo.precio,
+            baseAntes: nuevo.base === null ? null : p.priceBaseMinor,
+            baseDespues: nuevo.base,
+          });
+        }
+        for (const c of cambios) {
+          if (c.antes === c.despues && c.baseAntes === c.baseDespues) continue;
+          await tx.productPrice.upsert({
+            where: {
+              productId_priceListId: {
+                productId: c.productId,
+                priceListId: general.id,
+              },
+            },
+            create: {
+              productId: c.productId,
+              priceListId: general.id,
+              amountMinor: c.despues,
+            },
+            update: { amountMinor: c.despues },
+          });
+          if (c.baseDespues !== null)
+            await tx.product.update({
+              where: { id: c.productId },
+              data: { priceBaseMinor: c.baseDespues },
+            });
+          // Como una edición del producto: una edición hecha sin conexión
+          // que llega después no pisa este precio (SISTEMA-79).
+          await tx.auditLog.create({
+            data: {
+              actorId,
+              organizationId,
+              entityType: "PRODUCT",
+              entityId: c.productId,
+              action: "PRODUCT_UPDATED",
+              before: {
+                priceMinor: c.antes?.toString() ?? null,
+                ...(c.baseDespues !== null
+                  ? { priceBaseMinor: c.baseAntes?.toString() ?? null }
+                  : {}),
+              },
+              after: {
+                priceMinor: c.despues.toString(),
+                ...(c.baseDespues !== null
+                  ? { priceBaseMinor: c.baseDespues.toString() }
+                  : {}),
+                origen: "PARA_REVISAR",
+              },
+            },
+          });
+        }
+        const listas = otrasListas
+          ? await moverOtrasListas(tx, {
+              organizationId,
+              actorId,
+              cambios: cambios.filter(
+                (c) => c.antes !== null && c.antes !== c.despues,
+              ) as { productId: string; antes: bigint; despues: bigint }[],
+            })
+          : [];
+        const ahora = new Date();
+        for (const accion of ACCIONES_REVISION) {
+          const deEsta = input.items
+            .filter((i) => i.accion === accion)
+            .map((i) => i.id);
+          if (deEsta.length)
+            await tx.precioParaRevisar.updateMany({
+              where: { id: { in: deEsta }, resueltoAt: null },
+              data: {
+                resolucion: RESOLUCION[accion],
+                resueltoAt: ahora,
+                resueltoPorId: actorId,
+              },
+            });
+        }
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            organizationId,
+            entityType: "PRECIO_PARA_REVISAR",
+            action: "PRECIOS_REVISADOS",
+            after: {
+              requestId: input.requestId,
+              actorId,
+              digest,
+              otrasListas,
+              items: input.items.map((i) => ({ ...i })),
+              resumen: listas,
+            },
+          },
+        });
+        return {
+          ok: true,
+          repetido: false,
+          revisados: input.items.length,
+          listas,
+        };
+      },
+      { timeout: 60000 },
+    );
+  }
+}
+
+export type ResumenLista = { nombre: string; productos: number };
+
+/**
+ * Mueve en la misma proporción que el Precio general las otras listas
+ * activas que tienen el producto cargado, con el mismo candado que el
+ * guardado de cada lista y un PRICE_LIST_UPDATED por lista.
+ */
+async function moverOtrasListas(
+  tx: Prisma.TransactionClient,
+  datos: {
+    organizationId: string;
+    actorId: string;
+    cambios: { productId: string; antes: bigint; despues: bigint }[];
+  },
+): Promise<ResumenLista[]> {
+  if (!datos.cambios.length) return [];
+  const porProducto = new Map(datos.cambios.map((c) => [c.productId, c]));
+  const precios = await tx.productPrice.findMany({
+    where: {
+      productId: { in: [...porProducto.keys()] },
+      priceList: {
+        organizationId: datos.organizationId,
+        active: true,
+        NOT: { name: PRECIO_GENERAL },
+      },
+    },
+    select: {
+      priceListId: true,
+      productId: true,
+      amountMinor: true,
+      priceList: { select: { name: true } },
+    },
+  });
+  const listas = [...new Set(precios.map((p) => p.priceListId))].sort();
+  const resumen: ResumenLista[] = [];
+  for (const listaId of listas) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${datos.organizationId + ":price-list:" + listaId}, 0))`;
+    const deEsta = precios.filter((p) => p.priceListId === listaId);
+    const cambiados = deEsta
+      .map((p) => {
+        const c = porProducto.get(p.productId)!;
+        return {
+          productId: p.productId,
+          antes: p.amountMinor,
+          despues: proporcional(p.amountMinor, c.antes, c.despues),
+        };
+      })
+      .filter((c) => c.antes !== c.despues);
+    if (!cambiados.length) continue;
+    for (const c of cambiados)
+      await tx.productPrice.update({
+        where: {
+          productId_priceListId: {
+            productId: c.productId,
+            priceListId: listaId,
+          },
+        },
+        data: { amountMinor: c.despues },
+      });
+    await tx.priceList.update({
+      where: { id: listaId },
+      data: { updatedAt: new Date() },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: datos.actorId,
+        organizationId: datos.organizationId,
+        entityType: "PRICE_LIST",
+        entityId: listaId,
+        action: "PRICE_LIST_UPDATED",
+        after: {
+          actorId: datos.actorId,
+          origen: "PARA_REVISAR",
+          changes: cambiados.map((c) => ({
+            productId: c.productId,
+            expectedMinor: c.antes.toString(),
+            amountMinor: c.despues.toString(),
+          })),
+        },
+      },
+    });
+    resumen.push({
+      nombre: deEsta[0]!.priceList.name,
+      productos: cambiados.length,
+    });
+  }
+  return resumen.sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
