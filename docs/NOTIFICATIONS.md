@@ -18,4 +18,6 @@ La depuración se realiza al cargar, abrir y cada minuto con la aplicación mont
 
 **Mercado Pago** (SISTEMA-136): «Mercado Pago sin resolver» cuenta los cobros sin venta y las devoluciones sin terminar de la sucursal, y abre Ventas. Se va cuando se resuelven.
 
+**Precios para revisar** (SISTEMA-161): con permiso para cambiar precios, «Subió el costo: precios para revisar» cuenta los productos que no toman el PVP y cuyo costo subió en una compra o un ingreso de stock. Abre la pestaña Para revisar de Listas de precios y se va al resolverlos. Ver BUSINESS_RULES.md.
+
 No hay notificaciones push, correo, sonidos ni servicio en segundo plano con la aplicación cerrada. No se introdujeron migraciones ni infraestructura externa.

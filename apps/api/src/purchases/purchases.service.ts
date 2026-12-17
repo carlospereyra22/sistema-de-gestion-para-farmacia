@@ -25,6 +25,7 @@ import type {
   OperacionCompraSinConexion,
 } from "./purchase-input";
 import { stockAvailability } from "../inventory/stock-availability";
+import { anotarCosto } from "../catalog/precios-para-revisar";
 import { abrirCajasEnTx } from "../inventory/stock-split";
 import {
   MAXIMO_BORRADORES,
@@ -552,6 +553,14 @@ export class PurchasesService {
             `El lote ${number} ya tiene otro vencimiento. Revisalo sin sobrescribirlo.`,
           );
       }
+      // SISTEMA-161: un costo mayor al último no cambia el precio de venta
+      // de lo que no sigue al PVP; queda para revisar. Antes de tocar el lote.
+      await anotarCosto(tx, {
+        organizationId,
+        branchId,
+        productId: item.productId,
+        costoMinor: item.unitCostMinor,
+      });
       // Solo cuentan los exhibidores completos que llegaron en esta entrega.
       const packCount = item.packFactor
         ? Math.floor(line.quantity / item.packFactor)

@@ -6,7 +6,6 @@ import {
   Download,
   CalendarDays,
   FlaskConical,
-  LockKeyhole,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -37,6 +36,11 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 import { ListPriceInput } from "./list-price-input";
 import { preservePriceListSelection } from "./lib/price-list-selection";
+import { PreciosRevisarPanel } from "./precios-revisar-panel";
+import {
+  EVENTO_ABRIR_PARA_REVISAR,
+  getCantidadParaRevisar,
+} from "./lib/precios-revisar-api";
 
 const money = (value: string | null | undefined) =>
   value == null
@@ -94,6 +98,8 @@ export function PriceListsWorkspace({
   onError,
   onEditProduct,
   branchId,
+  puedeRevisarPrecios = false,
+  onPreciosCambiados,
 }: {
   active: boolean;
   token: string;
@@ -103,12 +109,18 @@ export function PriceListsWorkspace({
   products: CatalogProduct[];
   onError: (message: string) => void;
   onEditProduct: (product: CatalogProduct) => void;
+  /** Cambia precios (CATALOG_PRICE): ve la pestaña Para revisar (SISTEMA-161). */
+  puedeRevisarPrecios?: boolean;
+  /** Después de revisar precios, el catálogo de la pantalla se recarga. */
+  onPreciosCambiados?: () => void;
 }) {
   const [lists, setLists] = useState<PriceList[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [laboratory, setLaboratory] = useState("");
+  // Con PVP: medicamentos vinculados al padrón; sin PVP: precio con margen.
+  const [tipoPrecio, setTipoPrecio] = useState<"" | "CON_PVP" | "SIN_PVP">("");
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState<string[]>([]);
   const [draft, setDraft] = useState<Record<string, PriceChange>>({});
@@ -224,7 +236,10 @@ export function PriceListsWorkspace({
     }
   }, [active]);
   const selected = lists.find((list) => list.id === selectedId);
-  const readOnly = !selected || selected.name === "Precio general";
+  // El Precio general también se ajusta acá (SISTEMA-161); lo que no se
+  // hace en él es agregar o quitar productos, porque todos lo usan.
+  const esGeneral = selected?.name === "Precio general";
+  const readOnly = !selected;
   const changes = Object.values(draft);
   useEffect(() => {
     if (!changes.length) return;
@@ -257,6 +272,22 @@ export function PriceListsWorkspace({
       current = false;
     };
   }, [active, token, organizationId, products]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pestaña "Para revisar" (SISTEMA-161): compras más caras de productos que
+  // no toman el PVP. Sin conexión no se cuenta; queda el último número.
+  const [pestana, setPestana] = useState<"listas" | "revisar">("listas");
+  const [paraRevisar, setParaRevisar] = useState(0);
+  const contarParaRevisar = () =>
+    getCantidadParaRevisar(token, organizationId)
+      .then((r) => setParaRevisar(r.cantidad))
+      .catch(() => {});
+  useEffect(() => {
+    if (active && puedeRevisarPrecios) void contarParaRevisar();
+  }, [active, puedeRevisarPrecios, token, organizationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const abrir = () => setPestana("revisar");
+    window.addEventListener(EVENTO_ABRIR_PARA_REVISAR, abrir);
+    return () => window.removeEventListener(EVENTO_ABRIR_PARA_REVISAR, abrir);
+  }, []);
   const execute = async (action: () => Promise<void>) => {
     if (pending.current) return;
     pending.current = true;
@@ -303,8 +334,15 @@ export function PriceListsWorkspace({
     (p) =>
       matches(p, query) &&
       (!category || p.category?.id === category) &&
-      (!laboratory || p.laboratory?.id === laboratory),
+      (!laboratory || p.laboratory?.id === laboratory) &&
+      (!tipoPrecio || (tipoPrecio === "CON_PVP") === conPvp(p)),
   );
+  const aManoAlGuardar = changes.filter((c) => {
+    const producto = productoPorId(products, c.productId);
+    return (
+      producto && conPvp(producto) && !producto.priceManual && c.amountMinor
+    );
+  }).length;
   const pages = Math.max(1, Math.ceil(visible.length / 10));
   const currentPage = Math.min(page, pages);
   const rows = visible.slice((currentPage - 1) * 10, currentPage * 10);
@@ -359,8 +397,11 @@ export function PriceListsWorkspace({
         selectedId,
         requestId.current,
         changes,
-        branchId,
+        // El Precio general se cambia sólo con conexión (sin respaldo en la PC).
+        esGeneral ? undefined : branchId,
       );
+      // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
+      if (esGeneral) onPreciosCambiados?.();
       setDraft({});
       requestId.current = crypto.randomUUID();
       setSelection([]);
@@ -368,8 +409,52 @@ export function PriceListsWorkspace({
       setGuardado("Cambios guardados.");
     });
   if (!active) return null;
+  const pestanas = puedeRevisarPrecios && (
+    <div
+      role="tablist"
+      aria-label="Listas de precios"
+      className="inline-flex gap-1 rounded-xl bg-slate-100 p-1 text-sm"
+    >
+      {(
+        [
+          { id: "listas", label: "Listas" },
+          {
+            id: "revisar",
+            label: `Para revisar${paraRevisar ? ` (${paraRevisar})` : ""}`,
+          },
+        ] as const
+      ).map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={pestana === item.id}
+          onClick={() => setPestana(item.id)}
+          className={`rounded-lg px-4 py-2 ${pestana === item.id ? "bg-white font-semibold text-teal-800 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+        >
+          <span>{item.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+  if (pestanas && pestana === "revisar")
+    return (
+      <div className="space-y-5">
+        {pestanas}
+        <PreciosRevisarPanel
+          token={token}
+          organizationId={organizationId}
+          onCambio={() => {
+            void load().catch(() => {});
+            void contarParaRevisar();
+            onPreciosCambiados?.();
+          }}
+        />
+      </div>
+    );
   return (
     <div className="space-y-5">
+      {pestanas}
       <section
         aria-label="Lista de precios seleccionada"
         className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-slate-200 bg-white px-5 py-3"
@@ -466,12 +551,7 @@ export function PriceListsWorkspace({
                     </span>
                   </div>
                 </div>
-                {list.name === "Precio general" ? (
-                  <span className="flex items-center gap-2 text-sm text-slate-500">
-                    <LockKeyhole size={16} />
-                    Solo lectura
-                  </span>
-                ) : (
+                {list.name === "Precio general" ? null : (
                   <button
                     className={secondary}
                     disabled={busy || changes.length > 0}
@@ -539,8 +619,24 @@ export function PriceListsWorkspace({
             }}
           />
         </div>
+        <div className="w-full sm:w-44">
+          <ProductFilterSelect
+            label="Precio"
+            icon={<Tags size={18} />}
+            value={tipoPrecio}
+            options={[
+              { value: "", label: "Todos" },
+              { value: "SIN_PVP", label: "Sin PVP (con margen)" },
+              { value: "CON_PVP", label: "Con PVP" },
+            ]}
+            onChange={(value) => {
+              setTipoPrecio(value as "" | "CON_PVP" | "SIN_PVP");
+              setPage(1);
+            }}
+          />
+        </div>
         <button
-          disabled={readOnly || busy}
+          disabled={readOnly || esGeneral || busy}
           className={`${secondary} h-12`}
           onClick={() => {
             setAddIds([]);
@@ -699,7 +795,7 @@ export function PriceListsWorkspace({
                       <button
                         aria-label={`Acciones de ${product.name}`}
                         aria-expanded={menu === product.id}
-                        disabled={readOnly || busy}
+                        disabled={readOnly || esGeneral || busy}
                         className="disabled:opacity-30"
                         onClick={(event) => {
                           const rect =
@@ -788,6 +884,13 @@ export function PriceListsWorkspace({
             Descartar cambios
           </button>
           <p className="text-sm text-slate-500">
+            {esGeneral && aManoAlGuardar > 0 && (
+              <span className="mb-2 block font-medium text-amber-700">
+                {aManoAlGuardar === 1
+                  ? "1 medicamento con PVP queda con precio a mano: deja de actualizarse solo."
+                  : `${aManoAlGuardar} medicamentos con PVP quedan con precio a mano: dejan de actualizarse solos.`}
+              </span>
+            )}
             Los cambios se aplican solo a {selected?.name}. Los productos no
             incluidos usan{" "}
             {lists.find((list) => list.id === selected?.fallbackPriceListId)
@@ -1296,4 +1399,12 @@ export function PriceListsWorkspace({
         )}
     </div>
   );
+}
+
+/** Vinculado al padrón (el precio puede seguir al PVP). */
+function conPvp(p: {
+  externalReferenceSource?: string | null;
+  externalReferenceName?: string | null;
+}) {
+  return Boolean(p.externalReferenceSource && p.externalReferenceName);
 }

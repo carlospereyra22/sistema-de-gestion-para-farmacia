@@ -52,6 +52,7 @@ import {
 import { stockAvailability } from "./stock-availability";
 import { abrirCajasEnTx, splitPayload, type SplitInput } from "./stock-split";
 import { inventoryCosts, lotAdjustments, lotReturns } from "./lot-costs";
+import { anotarCosto } from "../catalog/precios-para-revisar";
 
 function lotSupplierStock(
   stock: ReturnType<typeof lotReturnableStock>,
@@ -796,6 +797,14 @@ export class InventoryService {
           },
         });
     }
+    // SISTEMA-161: un costo mayor al último no cambia el precio de venta de lo
+    // que no sigue al PVP; queda para revisar. Se lee antes de tocar el lote.
+    await anotarCosto(tx, {
+      organizationId: input.organizationId,
+      branchId: input.branchId,
+      productId: input.productId,
+      costoMinor: BigInt(input.unitCostMinor),
+    });
     const existing = await tx.productLot.findUnique({
       where: {
         branchId_productId_number: {

@@ -83,6 +83,7 @@ model PrintJob {
 }
 
 model Organization {
+  preciosParaRevisar PrecioParaRevisar[]
   preventaSettings PreventaSettings?
   catalogSettings CatalogSettings?
   catalogBanners CatalogBanner[]
@@ -282,6 +283,7 @@ model Laboratory {
 }
 
 model Product {
+  preciosParaRevisar PrecioParaRevisar[]
   purchaseAliases PurchaseProductAlias[]
   preventaOrderItems PreventaOrderItem[]
   catalogFavorites CatalogFavorite[]
@@ -3429,4 +3431,44 @@ model InvitacionContador {
   createdAt       DateTime  @default(now()) @db.Timestamptz(6)
 
   @@index([organizationId])
+}
+
+// ── Precios para revisar (SISTEMA-161, traído de DRO-8 de la droguería) ──
+// Una compra o un ingreso de stock con un costo mayor al último, de un
+// producto cuyo precio no sigue al PVP, no cambia el precio: queda acá hasta
+// que alguien mantiene el margen, deja el precio o lo carga a mano.
+
+/// Qué cambió. En farmacia sólo el costo (el PVP se aplica solo).
+enum MotivoPrecioRevisar {
+  COSTO
+}
+
+/// Mantener el margen, precio a mano o dejar el precio como estaba.
+enum ResolucionPrecioRevisar {
+  AJUSTADO
+  A_MANO
+  SIN_CAMBIO
+}
+
+model PrecioParaRevisar {
+  id             String                   @id @default(uuid()) @db.Uuid
+  organizationId String                   @db.Uuid
+  productId      String                   @db.Uuid
+  motivo         MotivoPrecioRevisar
+  // Costo antes y después. Si hay varias compras antes de revisar, queda el
+  // primer "antes" y el último "después".
+  anteriorMinor  BigInt
+  nuevoMinor     BigInt
+  createdAt      DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime                 @updatedAt @db.Timestamptz(6)
+  resolucion     ResolucionPrecioRevisar?
+  resueltoAt     DateTime?                @db.Timestamptz(6)
+  // Sin usuario: lo cerró el sistema (el costo volvió a lo de antes o el
+  // producto pasó a precio automático).
+  resueltoPorId  String?                  @db.Uuid
+  organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product        Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, resueltoAt])
+  @@index([productId])
 }

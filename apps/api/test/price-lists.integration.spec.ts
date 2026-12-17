@@ -171,9 +171,16 @@ describe("Price lists lifecycle (rollback-only local fixtures)", () => {
               requestId: randomUUID(),
             }),
           ).rejects.toThrow("cambiaron");
+          // SISTEMA-161: en el Precio general se cambia el precio, pero no
+          // se quitan productos.
           await expect(
-            prices.save(user.id, org.id, general.id, update),
-          ).rejects.toThrow("solo lectura");
+            prices.save(user.id, org.id, general.id, {
+              requestId: randomUUID(),
+              changes: [
+                { productId: p.id, expectedMinor: "1000", amountMinor: null },
+              ],
+            }),
+          ).rejects.toThrow("no se quitan");
           await expect(
             prices.effective(user.id, org.id, undefined, foreign.id),
           ).rejects.toThrow("no disponible");

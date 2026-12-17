@@ -19,8 +19,10 @@ import {
   Min,
   ValidateNested,
 } from "class-validator";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CatalogService } from "./catalog.service";
+import { precioQueQuedaAMano } from "./precio-general-a-mano";
 
 export class PriceChangeDto {
   @IsUUID() productId!: string;
@@ -183,12 +185,16 @@ export class PriceListUpdates {
       ],
     });
   }
-  private async editable(organizationId: string, id: string) {
+  private async editable(
+    organizationId: string,
+    id: string,
+    permitirGeneral = false,
+  ) {
     const list = await this.prisma.priceList.findFirst({
       where: { id, organizationId, active: true },
     });
     if (!list) throw new NotFoundException("Lista no disponible.");
-    if (list.name === "Precio general")
+    if (list.name === "Precio general" && !permitirGeneral)
       throw new BadRequestException(
         "Precio general es de solo lectura. Creá una lista personalizada.",
       );
@@ -205,7 +211,8 @@ export class PriceListUpdates {
       organizationId,
       "CATALOG_PRICE",
     );
-    await this.editable(organizationId, id);
+    // El ajuste masivo también vale en el Precio general (SISTEMA-161).
+    await this.editable(organizationId, id, true);
     const prices = await this.prisma.productPrice.findMany({
       where: {
         priceListId: id,
@@ -265,8 +272,12 @@ export class PriceListUpdates {
           where: { id, organizationId, active: true },
         });
         if (!list) throw new NotFoundException("Lista no disponible.");
-        if (list.name === "Precio general")
-          throw new BadRequestException("Precio general es de solo lectura.");
+        const general = list.name === "Precio general";
+        // En el Precio general no se quitan productos: todos lo usan.
+        if (general && input.changes.some((c) => c.amountMinor === null))
+          throw new BadRequestException(
+            "Del Precio general no se quitan productos: cambiá el precio.",
+          );
         const prior = await tx.auditLog.findFirst({
           where: {
             organizationId,
@@ -322,6 +333,14 @@ export class PriceListUpdates {
               },
               update: { amountMinor: BigInt(change.amountMinor) },
             });
+            if (general && before !== change.amountMinor)
+              await precioGeneralCambiado(tx, {
+                actorId,
+                organizationId,
+                productId: change.productId,
+                antes: before,
+                despues: change.amountMinor,
+              });
           }
         }
         await tx.priceList.update({
@@ -348,4 +367,56 @@ export class PriceListUpdates {
       { timeout: 60000 },
     );
   }
+}
+
+/**
+ * Un precio cambiado en el Precio general desde Listas de precios
+ * (SISTEMA-161), como en el editor del producto: si el precio se calculaba
+ * solo (PVP o fraccionado), queda a mano y deja de actualizarse. Se audita
+ * como edición del producto, así una edición sin conexión posterior no lo pisa.
+ */
+async function precioGeneralCambiado(
+  tx: Prisma.TransactionClient,
+  datos: {
+    actorId: string;
+    organizationId: string;
+    productId: string;
+    antes: string | null;
+    despues: string;
+  },
+) {
+  const producto = await tx.product.findUniqueOrThrow({
+    where: { id: datos.productId },
+    select: {
+      externalReferenceSource: true,
+      externalReferenceName: true,
+      priceManual: true,
+      priceDivisor: true,
+      saleUnit: true,
+    },
+  });
+  const aMano = precioQueQuedaAMano(producto);
+  if (aMano)
+    await tx.product.update({
+      where: { id: datos.productId },
+      data: { priceManual: true },
+    });
+  await tx.auditLog.create({
+    data: {
+      actorId: datos.actorId,
+      organizationId: datos.organizationId,
+      entityType: "PRODUCT",
+      entityId: datos.productId,
+      action: "PRODUCT_UPDATED",
+      before: {
+        priceMinor: datos.antes,
+        ...(aMano ? { priceManual: false } : {}),
+      },
+      after: {
+        priceMinor: datos.despues,
+        ...(aMano ? { priceManual: true } : {}),
+        origen: "LISTA_PRECIO_GENERAL",
+      },
+    },
+  });
 }

@@ -62,12 +62,15 @@ it("supports reductions, rounds cents and rejects negative final prices", () => 
   expect(() => increasedPrice(1000n, "FIXED", -1001)).toThrow("negativo");
   expect(() => increasedPrice(1000n, "FIXED", Number.NaN)).toThrow();
 });
-it("protects the general list server side", async () => {
+it("del Precio general no se quitan productos (SISTEMA-161)", async () => {
   const { service, tx } = setup("Precio general");
-  await expect(service.save("actor", "org", "list", input)).rejects.toThrow(
-    "solo lectura",
-  );
-  expect(tx.productPrice.upsert).not.toHaveBeenCalled();
+  await expect(
+    service.save("actor", "org", "list", {
+      requestId: "req",
+      changes: [{ productId: "p", expectedMinor: "1000", amountMinor: null }],
+    }),
+  ).rejects.toThrow("no se quitan");
+  expect(tx.productPrice.deleteMany).not.toHaveBeenCalled();
 });
 it("checks scope, permission, stale prices and duplicates before any update", async () => {
   const { service, tx, catalog } = setup();

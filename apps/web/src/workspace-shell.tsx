@@ -1739,6 +1739,7 @@ export function WorkspaceShell({
               onVerMensajes={() => verMensajes()}
               onNavigate={setPage}
               pendientesMp={mercadoPago.pendientes}
+              puedeRevisarPrecios={permissionCodes.includes("CATALOG_PRICE")}
             />
           )}
           {pedidosCatalogo.llegada ? (
@@ -2204,6 +2205,10 @@ export function WorkspaceShell({
               branchId={branchId}
               onError={setMessage}
               onEditProduct={setListEditingProduct}
+              puedeRevisarPrecios={permissionCodes.includes("CATALOG_PRICE")}
+              onPreciosCambiados={() =>
+                void latestRefresh.current().catch(() => {})
+              }
             />
           ) : null}
           {ready && view === "Listas de precios" && listEditingProduct ? (
@@ -3001,10 +3006,14 @@ function Products({
     prices: Map<string, string | null>;
   }>();
   const [costs, setCosts] = useState<InventoryCosts>();
+  // Una compra en $0 (stock de muestra o inicial) no es un costo
+  // (SISTEMA-161): el costo se sigue cargando a mano.
   const lastCosts = useMemo(
     () =>
       new Map(
-        costs?.products.map((item) => [item.productId, item.unitCostMinor]),
+        costs?.products
+          .filter((item) => BigInt(item.unitCostMinor) > 0n)
+          .map((item) => [item.productId, item.unitCostMinor]),
       ),
     [costs],
   );
@@ -3326,10 +3335,10 @@ function Products({
               : {}),
             imageDataUrl: productImage,
             name,
+            // Desde Listas de precios también se cambia el Precio general
+            // (SISTEMA-161), como en Productos.
             priceMinor:
-              !initialProduct &&
-              !fractionEnabled &&
-              (selectedReference || !priceLocked)
+              !fractionEnabled && (selectedReference || !priceLocked)
                 ? Math.round(Number(price) * 100)
                 : undefined,
             barcode,
@@ -4720,7 +4729,7 @@ function Products({
                   </div>
                   <p className="mt-1 hidden text-sm text-slate-500 sm:block">
                     {initialProduct
-                      ? "Los datos del producto se comparten entre todas las listas. El precio de esta lista se edita en la columna Nuevo precio."
+                      ? "Los datos del producto se comparten entre todas las listas. El precio de venta de acá es el Precio general; el de otras listas se cambia en la columna Nuevo precio."
                       : "Completá los datos comerciales y farmacéuticos del catálogo."}
                   </p>
                 </div>
@@ -5495,7 +5504,7 @@ function Products({
                       <Input
                         label="Precio de venta"
                         prefix="$"
-                        disabled={fractionEnabled || !!initialProduct}
+                        disabled={fractionEnabled}
                         type="number"
                         value={
                           fractionEnabled
@@ -5513,7 +5522,7 @@ function Products({
                         labelClassName="mt-0 text-xs font-semibold text-slate-600"
                         className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
                       />
-                      {priceSynced && !fractionEnabled && !initialProduct && (
+                      {priceSynced && !fractionEnabled && (
                         <p className="mt-1 text-xs text-slate-500">
                           {priceManual ? (
                             <>
@@ -5560,7 +5569,6 @@ function Products({
                           if (priceLocked) setPriceManual(true);
                         }}
                         margenEditable={!fractionEnabled}
-                        deshabilitado={!!initialProduct}
                       />
                     )}
                     <div className="mt-0 block text-xs font-semibold text-slate-600">
@@ -5604,11 +5612,7 @@ function Products({
                           : "Cómo se descuenta del stock al vender."}
                       </span>
                     </div>
-                    <ProductoIva
-                      iva={ivaElegido}
-                      onIva={setVatRate}
-                      deshabilitado={!!initialProduct}
-                    />
+                    <ProductoIva iva={ivaElegido} onIva={setVatRate} />
                     {isMedication && (
                       <label className="mt-0 block text-xs font-semibold text-slate-600">
                         Requiere receta

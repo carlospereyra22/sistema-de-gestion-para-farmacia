@@ -9,12 +9,16 @@ import "./index.css";
 import { localAppUrl } from "./lib/local-app-url";
 import { recibirVuelta } from "./lib/mercado-pago";
 import { pwaInstall } from "./lib/pwa-install";
+import { protegerNumerosDeLaRueda } from "./lib/rueda-en-numeros";
 import { registrarServiceWorker } from "./registrar-service-worker";
 import { aplicarTema, temaActual } from "./lib/tema";
 import { VersionNuevaAviso } from "./version-nueva-aviso";
 
 // Respaldo del script de index.html (aplica el tema guardado en esta PC).
 aplicarTema(document, temaActual(), (listo) => listo());
+
+// La rueda del mouse no cambia precios ni márgenes sin querer (SISTEMA-161).
+protegerNumerosDeLaRueda(document);
 
 pwaInstall.start(
   window,
