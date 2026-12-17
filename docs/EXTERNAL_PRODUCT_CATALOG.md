@@ -84,6 +84,8 @@ Si una tienda no se deja descargar (caída, o sigue respondiendo 429 después de
 
 `--sin-instalar` prepara y audita sin tocar la base. Una corrida cortada se retoma con la misma `--fecha`.
 
+Disco (SISTEMA-163, 17/12/2026): nada crece mes a mes. Al empezar se borran las carpetas `staging/refresh-*` de otras fechas (queda a lo sumo una corrida fallida para revisar); al instalar bien se borran las de la corrida, se dejan en `images/` sólo las fotos que usa la captura instalada (si no hay ninguna usada, no se toca la caché) y se conservan los últimos 24 resúmenes. En el servidor, al terminar (salga bien o mal), se podan la caché de uv y los respaldos de más de 100 días.
+
 En el servidor corre el día 1 de cada mes a las 04:00 de Argentina con un temporizador de systemd, sin Docker, con usuario propio y la conexión en `CATALOGO_DATABASE_URL` (sólo `localhost`/`127.0.0.1` y esta base; nunca la comercial) y los respaldos en `CATALOGO_RESPALDOS`. Instalación y operación: `deploy/oracle/catalogo-mensual/README.md`. En la PC, `install.py` sigue usando `apps/api/.env` como antes.
 
 ## API y formulario

@@ -16,6 +16,7 @@ carpeta de respaldos (ver install.py). Una corrida cortada se retoma con la
 misma --fecha: las descargas reutilizan lo ya bajado.
 """
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -32,6 +33,7 @@ COBERTURA_MINIMA = 0.90
 ESPERAS_429_MIN = [10, 20, 40]
 BAJAS_MAXIMAS = 0.01
 BAJAS_MAXIMAS_MINIMO = 50
+RESUMENES_CONSERVADOS = 24
 
 
 class Detener(Exception):
@@ -126,6 +128,49 @@ def promover(origen: Path, destino: Path, anterior: Path):
     shutil.copytree(origen, destino)
 
 
+def limpiar_intentos_viejos(staging: Path, fecha: str):
+    """Borra las carpetas de trabajo de corridas de otras fechas (una corrida
+    cortada se retoma con su misma fecha). Así nunca se apilan descargas."""
+    vigentes = {f"refresh-{fecha}", f"refresh-{fecha}-prepared"}
+    borradas = []
+    for carpeta in sorted(staging.glob("refresh-*")) if staging.exists() else []:
+        if carpeta.is_dir() and carpeta.name not in vigentes:
+            shutil.rmtree(carpeta)
+            borradas.append(carpeta.name)
+    return borradas
+
+
+def limpiar_cache_fotos(cache: Path, instalado: Path):
+    """Deja en la caché sólo las fotos que usa la captura instalada: las de
+    fichas que salieron o cambiaron de foto no se acumulan mes a mes."""
+    usadas = set()
+    for nombre in ("images.jsonl", "medicine-images.jsonl"):
+        archivo = instalado / nombre
+        if not archivo.exists():
+            continue
+        with archivo.open(encoding="utf-8") as filas:
+            for linea in filas:
+                if linea.strip():
+                    url = json.loads(linea)["url"]
+                    usadas.add(hashlib.sha256(url.encode()).hexdigest() + ".json")
+    # Sin ninguna foto usada algo anda mal: no se vacía la caché entera.
+    if not usadas or not cache.exists():
+        return 0
+    borradas = 0
+    for foto in cache.glob("*.json"):
+        if foto.name not in usadas:
+            foto.unlink()
+            borradas += 1
+    return borradas
+
+
+def limpiar_resumenes(carpeta: Path, conservar=RESUMENES_CONSERVADOS):
+    """Conserva sólo los últimos resúmenes (uno por corrida)."""
+    resumenes = sorted(carpeta.glob("*.json"))
+    for viejo in resumenes[:-conservar] if len(resumenes) > conservar else []:
+        viejo.unlink()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--datos", type=Path, required=True)
@@ -143,6 +188,7 @@ def main():
     destino_resumen = datos / "resumenes" / f"{a.fecha}.json"
     destino_resumen.parent.mkdir(parents=True, exist_ok=True)
     try:
+        resumen["intentos_viejos_borrados"] = limpiar_intentos_viejos(datos / "staging", a.fecha)
         resumen["captura_anterior"] = []
         for tienda in TIENDAS:
             try:
@@ -207,6 +253,10 @@ def main():
                      datos / "staging" / f"anterior-sources-{tienda}")
         promover(preparado, datos / "current", datos / "staging" / "anterior-current")
         resumen["instalado"] = True
+        # Lo de esta corrida ya quedó copiado en sources/ y current/.
+        shutil.rmtree(refresco)
+        shutil.rmtree(preparado)
+        resumen["fotos_viejas_borradas"] = limpiar_cache_fotos(datos / "images", datos / "current")
         registrar(f"Listo: {resumen['codigos']['nuevos']} códigos nuevos.")
     except Detener as motivo:
         resumen["detenido"] = str(motivo)
@@ -215,6 +265,7 @@ def main():
     finally:
         resumen["fin"] = ahora()
         destino_resumen.write_text(json.dumps(resumen, ensure_ascii=False, indent=2), encoding="utf-8")
+        limpiar_resumenes(destino_resumen.parent)
         registrar(f"Resumen: {destino_resumen}")
 
 

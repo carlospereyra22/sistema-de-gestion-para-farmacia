@@ -10,6 +10,9 @@ aqui="$(cd "$(dirname "$0")" && pwd)"
 scripts="$aqui/../../../scripts/external-catalog"
 test -f "$scripts/actualizar_mensual.py"
 actualizar="${1:-}"
+# uv busca uv.toml en la carpeta actual: parado en /home/ubuntu, el usuario del
+# servicio no puede leerla y falla (paso el 17/12/2026).
+cd /
 
 if [ "$actualizar" != "--actualizar" ]; then
   for destino in /usr/local/lib/gestion-catalogo /usr/local/sbin/gestion-catalogo-mensual \
@@ -43,6 +46,8 @@ sudo -u gestion-catalogo env PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH
   UV_CACHE_DIR=/var/lib/gestion-catalogo/uv-cache UV_PYTHON_INSTALL_DIR=/var/lib/gestion-catalogo/python \
   /usr/local/bin/uv run --python 3.12 --with playwright python -m playwright install chromium
 UV_CACHE_DIR=/root/.cache/uv /usr/local/bin/uv run --python 3.12 --with playwright python -m playwright install-deps chromium
+# Los paquetes que bajo apt para Chromium no se guardan (SISTEMA-163).
+apt-get clean
 
 systemctl daemon-reload
 systemctl enable --now gestion-catalogo-mensual.timer

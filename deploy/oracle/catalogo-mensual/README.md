@@ -20,6 +20,13 @@ Usuario del sistema `gestion-catalogo`, datos en `/var/lib/gestion-catalogo/dato
 (unos 5 GB), scripts en `/usr/local/lib/gestion-catalogo`. Nunca toca la base
 comercial.
 
+Nada crece sin límite (SISTEMA-163): cada corrida borra las carpetas de trabajo
+de corridas anteriores y, si instala, las propias y las fotos que la captura ya no
+usa; conserva 24 resúmenes; y al terminar, salga bien o mal, poda la caché de uv y
+los respaldos de más de 100 días. Los respaldos del catálogo hechos a mano
+(`/var/backups/gestion-external/catalog*.dump`, `/home/ubuntu/external-catalog*.dump`)
+los borra a los 100 días la revisión diaria del disco (`deploy/oracle/disco`).
+
 ## 1. uv (una vez)
 
 ```bash
@@ -38,6 +45,13 @@ dueno=$(sudo -u postgres psql -tAc "SELECT pg_get_userbyid(datdba) FROM pg_datab
 # Si el dueño es postgres, FRENAR: darle esa pertenencia sería darle superusuario.
 # Primero pasar la base y sus esquemas a un dueño propio y volver a este paso.
 test "$dueno" != postgres
+# Producción (17/12/2026) tenía dueño postgres. Se respaldó la base y, en una
+# transacción, se creó gestion_catalogo_dueno (NOLOGIN) y se le pasó la base, los
+# esquemas reference_catalog y beauty_odbl y sus tablas y vistas (los permisos de
+# lectura se conservan). aporte_farmacia sigue de postgres: la carga no lo toca.
+# A gestion_catalogo_carga se le hizo además
+# ALTER ROLE gestion_catalogo_carga SET role = gestion_catalogo_dueno, para que
+# las tablas nuevas que cree la carga queden del mismo dueño.
 sudo -u postgres psql -v ON_ERROR_STOP=1 -v carga="$carga" -v aportes="$aportes" -v dueno="$dueno" <<'SQL'
 CREATE ROLE gestion_catalogo_carga LOGIN PASSWORD :'carga';
 GRANT :"dueno" TO gestion_catalogo_carga;
@@ -80,8 +94,25 @@ sudo chmod 640 /etc/gestion-catalogo/environment
 sudo bash /home/ubuntu/gestion-releases/<id>/deploy/oracle/catalogo-mensual/install.sh
 ```
 
-Desde la PC (PowerShell, en la carpeta del repo), subir la captura vigente; sin
-`staging`:
+Si ninguna PC tiene `data/external-catalog` (así se instaló en producción el
+17/12/2026), `baseline` y `current` se arman desde la base del servidor: el
+`payload` de cada candidato vigente es la ficha preparada completa. `sources` e
+`images` se omiten: la primera corrida no compara cobertura contra la vez
+anterior y vuelve a bajar todas las fotos.
+
+```bash
+D=/var/lib/gestion-catalogo/datos
+Q="select payload::text from (select source, fingerprint, payload from reference_catalog.candidate where eligible union all select source, fingerprint, payload from beauty_odbl.candidate where eligible) s"
+sudo -u gestion-catalogo mkdir -p $D/baseline $D/current
+sudo -u postgres psql -X -At -d catalogo_juncos_external -c "$Q where source not like \$\$public_%\$\$ order by source, fingerprint" | sudo -u gestion-catalogo tee $D/baseline/candidates.jsonl >/dev/null
+sudo -u postgres psql -X -At -d catalogo_juncos_external -c "$Q order by source, fingerprint" | sudo -u gestion-catalogo tee $D/current/candidates.jsonl >/dev/null
+```
+
+Sin `baseline` no correr: la instalación marca como no vigentes las fichas que no
+trae la preparación y se perderían las de SEPA y las demás fuentes base.
+
+Si en cambio la PC tiene la captura (PowerShell, en la carpeta del repo), subir la
+vigente; sin `staging`:
 
 ```powershell
 scp -r data/external-catalog/baseline data/external-catalog/current data/external-catalog/sources data/external-catalog/images ubuntu@<servidor>:/tmp/catalogo-datos/
