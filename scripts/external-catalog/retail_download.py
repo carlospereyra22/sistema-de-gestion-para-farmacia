@@ -19,6 +19,12 @@ from concurrent.futures import ThreadPoolExecutor
 from vtex_page import page_product
 
 
+def url_ascii(url):
+    """Codifica los caracteres no ASCII (una ñ en un sitemap de Farmalife,
+    17/12/2026) sin tocar los ya codificados ni los separadores de la URL."""
+    return urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%~")
+
+
 class Snapshot:
     def __init__(self, root):
         self.root = Path(root)
@@ -34,7 +40,7 @@ class Snapshot:
             if hashlib.sha256(raw).hexdigest() == meta['sha256']:
                 return raw, meta
         time.sleep(.35)
-        request = urllib.request.Request(url, headers={'User-Agent': 'CatalogoJuncos/1.0 (public catalogue reference)'})
+        request = urllib.request.Request(url_ascii(url), headers={'User-Agent': 'CatalogoJuncos/1.0 (public catalogue reference)'})
         for attempt in range(3):
             try:
                 with urllib.request.urlopen(request, timeout=60) as response:
