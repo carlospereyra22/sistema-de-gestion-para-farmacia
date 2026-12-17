@@ -10,6 +10,9 @@ aqui="$(cd "$(dirname "$0")" && pwd)"
 scripts="$aqui/../../../scripts/external-catalog"
 test -f "$scripts/actualizar_mensual.py"
 actualizar="${1:-}"
+# uv busca uv.toml en la carpeta actual: parado en /home/ubuntu, el usuario del
+# servicio no puede leerla y falla (paso el 17/12/2026).
+cd /
 
 if [ "$actualizar" != "--actualizar" ]; then
   for destino in /usr/local/lib/gestion-catalogo /usr/local/sbin/gestion-catalogo-mensual \
@@ -32,8 +35,13 @@ install -d -o root -g root -m 755 /usr/local/lib/gestion-catalogo
 find /usr/local/lib/gestion-catalogo -maxdepth 1 -type f -delete
 install -m 644 "$scripts"/*.py "$scripts"/*.sql /usr/local/lib/gestion-catalogo/
 rm -f /usr/local/lib/gestion-catalogo/test_*.py
-install -m 755 "$aqui/gestion-catalogo-mensual.sh" /usr/local/sbin/gestion-catalogo-mensual
-install -m 644 "$aqui/gestion-catalogo-mensual.service" "$aqui/gestion-catalogo-mensual.timer" /etc/systemd/system/
+# El repo puede traer finales CRLF desde Windows: bash y systemd necesitan LF.
+sed 's/\r$//' "$aqui/gestion-catalogo-mensual.sh" > /usr/local/sbin/gestion-catalogo-mensual
+chmod 755 /usr/local/sbin/gestion-catalogo-mensual
+for unidad in gestion-catalogo-mensual.service gestion-catalogo-mensual.timer; do
+  sed 's/\r$//' "$aqui/$unidad" > "/etc/systemd/system/$unidad"
+  chmod 644 "/etc/systemd/system/$unidad"
+done
 systemd-analyze verify /etc/systemd/system/gestion-catalogo-mensual.service /etc/systemd/system/gestion-catalogo-mensual.timer
 
 # Navegador para Farmar (Playwright): dependencias del sistema como root y el
@@ -43,6 +51,8 @@ sudo -u gestion-catalogo env PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH
   UV_CACHE_DIR=/var/lib/gestion-catalogo/uv-cache UV_PYTHON_INSTALL_DIR=/var/lib/gestion-catalogo/python \
   /usr/local/bin/uv run --python 3.12 --with playwright python -m playwright install chromium
 UV_CACHE_DIR=/root/.cache/uv /usr/local/bin/uv run --python 3.12 --with playwright python -m playwright install-deps chromium
+# Los paquetes que bajo apt para Chromium no se guardan (SISTEMA-163).
+apt-get clean
 
 systemctl daemon-reload
 systemctl enable --now gestion-catalogo-mensual.timer

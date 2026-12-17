@@ -5,12 +5,25 @@
 #
 # Si el disco pasa el 80 %, primero borra sola lo que se puede regenerar (logs
 # viejos del sistema, paquetes de apt descargados, caché de Docker y de pnpm).
-# Nunca toca la base, los respaldos ni las versiones (de eso se ocupa cada
-# publicación). Si igual sigue alto, falla: queda en `systemctl --failed` y el
-# panel de plataforma muestra el aviso.
+# Nunca toca la base ni las versiones (de eso se ocupa cada publicación). Si igual
+# sigue alto, falla: queda en `systemctl --failed` y el panel de plataforma
+# muestra el aviso.
+#
+# Siempre (aunque haya lugar), borra los respaldos del catálogo externo de más de
+# 100 días que no hace la actualización mensual: los manuales de una publicación
+# o instalación a mano (SISTEMA-163). Los de la mensual los borra ella misma.
 set -uo pipefail
 umbral=80
+dias_respaldos_catalogo=100
 uso() { df --output=pcent / | tail -1 | tr -dc '0-9'; }
+
+for carpeta in /var/backups/gestion-external /home/ubuntu; do
+  if [ -d "$carpeta" ]; then
+    find "$carpeta" -maxdepth 1 -type f \( -name 'catalog*.dump' -o -name 'external-catalog*.dump' \) \
+      -mtime +"$dias_respaldos_catalogo" -print -delete 2>/dev/null |
+      sed 's/^/Respaldo viejo del catálogo borrado: /' || true
+  fi
+done
 
 antes=$(uso)
 if [ "$antes" -ge "$umbral" ]; then
