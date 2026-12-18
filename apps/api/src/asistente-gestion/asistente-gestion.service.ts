@@ -32,6 +32,7 @@ import { accountToday } from "../accounts/account-due-date";
 import { AccountsService } from "../accounts/accounts.service";
 import { PuntosService } from "../accounts/puntos.service";
 import { CashService } from "../cash/cash.service";
+import { MedicineCatalogService } from "../catalog/medicine-catalog.service";
 import { readCashSettings } from "../cash/cash-settings";
 import { InventoryService } from "../inventory/inventory.service";
 import { archivoDelChat } from "../catalogo-online/catalogo-chat-archivos";
@@ -41,6 +42,7 @@ import {
   TIPOS_CON_LISTA,
 } from "../catalogo-online/catalogo-chat-lista";
 import { ultimosCostos } from "./costos";
+import { textoDelPadron } from "./padron";
 import { rangoDeCodigo } from "../sales/historial-ventas";
 import {
   configuracionIaDeGestion,
@@ -225,6 +227,8 @@ export class AsistenteGestionService {
     private readonly inventarioDeReportes: ReportInventoryService,
     private readonly comprasDeReportes: ReportPurchasesService,
     private readonly clientesDeReportes: ReportCustomersService,
+    // Precio de un medicamento que la farmacia no tiene cargado (SISTEMA-163).
+    private readonly medicamentos: MedicineCatalogService,
   ) {}
 
   /** Para las pruebas: la IA que se usa y cómo se la llama. */
@@ -2131,8 +2135,14 @@ export class AsistenteGestionService {
   private async producto(c: Contexto, busqueda: string): Promise<Hechos> {
     exigirAlguno(c, ["CATALOG_READ"], "ver el catálogo");
     const ids = await this.idsDeProductos(c.organizationId, busqueda);
-    if (!ids.length)
-      return { texto: `No encontré «${busqueda}» en el catálogo.` };
+    if (!ids.length) {
+      // Como el buscador de Inicio: si no está cargado, el PVP del padrón.
+      const texto = textoDelPadron(
+        busqueda,
+        await this.medicamentos.search(busqueda),
+      );
+      return { texto, datos: texto };
+    }
     const productos = await this.datosDeProductos(c, ids.slice(0, OPCIONES));
     const verCostos = c.codigos.has("COST_READ");
     const renglones = productos.map((p) =>
