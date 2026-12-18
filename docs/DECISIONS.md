@@ -763,3 +763,54 @@ El historial de inventario daba error 500 en preprod («Do not know how to seria
 - Compras e Inventario escriben en una tabla del catálogo (`anotarCosto`, en la misma transacción de la recepción, antes de crear el lote), como en la droguería: el aviso tiene que quedar junto con el costo o no quedar.
 - Se compara con el último costo **de la sucursal** (el que muestra el editor) aunque el precio sea de la organización.
 - Sólo avisan los aumentos, por pedido del usuario. En vez del diálogo para elegir listas de la droguería, una sola casilla «Mover también las otras listas» (tildada).
+
+## La IA responde siempre rápido: Groq primero (18/12/2026, SISTEMA-164)
+
+- Pedido del usuario: la IA de la gestión y la del catálogo tienen que responder
+  bien y **siempre rápido**, aunque un servicio gratis esté caído.
+- Medición del 18/12/2026 con el mismo pedido: Z.ai gratis devolvía 429
+  «sobrecargado» en todos los pedidos (`glm-4.6v-flash` y `glm-4.7-flash`;
+  `glm-4.5-flash` tardaba 3 a 9 s). Groq contestó en 0,3 a 1 s, Gemini en 0,8 a
+  2,7 s y Nemotron de NVIDIA (OpenRouter) en 5 a 10 s.
+- **Orden de la cadena:** Groq (dos cuentas) primero, después Gemini, Z.ai y
+  Nemotron al final. Reemplaza «Z.ai primero» de SISTEMA-137. El principal se
+  elige midiendo, no por costumbre.
+- **Tiempos:** relevo de 2,5 s a 1,5 s (`RELEVO_MS`); un mensaje del chat del
+  catálogo o del asistente tiene un plazo de 10 s (`PLAZO_DEL_CHAT_MS`) en lugar de
+  25 s. Compras y los documentos adjuntos siguen con 25 s (`PLAZO_DE_LA_IA_MS`):
+  son tareas más largas.
+- **Topes:** si todos los servicios están en su tope, el chat del catálogo contesta
+  enseguida sin IA (antes el mensaje esperaba hasta 30 s a que se liberaran).
+- **Nemotron sin razonar:** gastaba 360 a 480 tokens pensando y tardaba 7 s. Con
+  `RAZONAMIENTO=no` y la URL de OpenRouter se manda `reasoning: { enabled: false }`
+  (el `thinking` de Z.ai OpenRouter lo ignora): contesta en 1 a 3 s. Sólo en el
+  chat; la lectura de fotos sigue razonando, para no perder calidad.
+- **Que no falle (pedido del usuario: "tiene que poder responder todo... no pueden
+  fallar"):** antes de dar por bueno el cambio se corrió la prueba con frases
+  reales contra la IA de verdad (`prueba-ia-real.spec.ts`): entendió 117 de 117
+  con Groq primero. Al probar contra la API aparecieron dos fallas, arregladas:
+  - «precio del ibuprofeno 600» encontraba los ACTRON cargados aflojando la
+    búsqueda a «ibuprofeno» y no miraba el padrón. Ahora, si sólo encontró con
+    una palabra de la búsqueda (`busquedaAflojada`), muestra también el PVP del
+    padrón de lo pedido y, aparte, lo cargado; ese texto va sin redactar porque
+    la IA mezclaba los dos.
+  - La redacción de la gestión borraba los precios («no hay precio disponible»)
+    aunque los datos los tenían. Ahora, si los datos traen importes y la
+    respuesta ninguno (`perdioLosImportes`), se le pide una vez que los ponga y,
+    si no, va el texto del sistema. En el catálogo no se aplica: sus datos traen
+    a veces importes que no hacen a la pregunta (la deuda en un saludo) y ya
+    tiene `faltaLaLista`.
+
+## Catálogo externo por novedades y puesta a punto del servidor (SISTEMA-164, 18/12/2026)
+
+- **Sólo lo que no tenemos (idea del usuario).** La actualización mensual bajaba las 5
+  tiendas enteras y exigía que respondieran todas: con Farmar (403) y Farmacorp (429)
+  no se instaló nada. Ahora se lee a diario la lista de cada tienda, se piden sólo las
+  fichas nuevas y se instala una vez por semana. Ver `EXTERNAL_PRODUCT_CATALOG.md`.
+- **Farmar y Farmacorp por sus páginas públicas**, permitidas en su `robots.txt`, con
+  nuestro nombre y despacio. Si una tienda también las cierra, se respeta: no se
+  esquivan bloqueos y sus fichas instaladas se conservan.
+- **Puesta a punto del servidor** en un script que se puede repetir
+  (`deploy/oracle/servidor/afinar.sh`) y que sin opciones sólo revisa: swap, SSH, TLS,
+  logs y PostgreSQL. Las consultas lentas se registran sin sus datos. Las API suman
+  permisos mínimos de systemd (`deploy/oracle/recursos/`), primero en test.

@@ -197,7 +197,7 @@ export function CatalogoPublicoCarrito({
           Agregá productos desde el catálogo.
         </p>
         <Link
-          to={`/${slug}`}
+          to={contexto.rutaCatalogo}
           className="mt-2 inline-flex h-11 items-center rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800"
         >
           Ver el catálogo
@@ -342,7 +342,7 @@ export function CatalogoPublicoCarrito({
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 pb-28 lg:pb-0">
       <div className="flex flex-wrap items-center gap-3">
         <Link
-          to={`/${slug}`}
+          to={contexto.rutaCatalogo}
           aria-label="Seguir comprando"
           className="flex size-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
         >
@@ -358,7 +358,7 @@ export function CatalogoPublicoCarrito({
           </p>
         </div>
         <Link
-          to={`/${slug}`}
+          to={contexto.rutaCatalogo}
           className="hidden h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:inline-flex"
         >
           <Store size={16} aria-hidden /> Seguir comprando
@@ -548,7 +548,7 @@ export function CatalogoPublicoCarrito({
             </ul>
             <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 sm:px-5">
               <Link
-                to={`/${slug}`}
+                to={contexto.rutaCatalogo}
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800"
               >
                 <ArrowLeft size={15} aria-hidden /> Agregar más productos

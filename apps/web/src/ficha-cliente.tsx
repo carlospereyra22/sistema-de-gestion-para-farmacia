@@ -44,6 +44,7 @@ import { Pagination } from "./pagination";
 import { ProductThumbnail } from "./product-image";
 import { EditorDeSeguimiento, type Edicion } from "./seguimientos-cliente";
 import { PayableDialog } from "./supplier-payables/dialog";
+import { Tarjeta, TarjetaConMas } from "./tarjeta-con-mas";
 
 const pesos = (minor: string) => formatMoneyMinor(minor);
 
@@ -82,33 +83,6 @@ export function Indicador({
         <div className="mt-0.5 text-sm text-slate-500">{detalle}</div>
       ) : null}
     </div>
-  );
-}
-
-export function Tarjeta({
-  titulo,
-  icono,
-  accion,
-  children,
-}: {
-  titulo: string;
-  icono: ReactNode;
-  accion?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-base font-semibold text-slate-800">
-          <span aria-hidden className="text-teal-600">
-            {icono}
-          </span>
-          {titulo}
-        </h3>
-        {accion}
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -560,6 +534,11 @@ export function FichaClienteVista({
   const correo = cliente.billingEmail || cliente.email;
   const whatsapp = whatsappLink(telefono);
   const atrasados = ficha?.productos?.filter((p) => p.atrasado) ?? [];
+  // Lo que hay que recordarle va primero: no puede quedar detrás de "Ver más".
+  const masLleva = [
+    ...atrasados,
+    ...(ficha?.productos?.filter((p) => !p.atrasado) ?? []),
+  ];
   const ultimas = ficha?.ventas?.items.slice(0, ULTIMAS_COMPRAS) ?? [];
   const hayMas = (ficha?.ventas?.total ?? 0) > ultimas.length;
   const relacion = Boolean(ficha?.cuentaCorriente || ficha?.catalogo || puntos);
@@ -926,88 +905,85 @@ export function FichaClienteVista({
               </section>
             ) : null}
 
-            {ficha.productos?.length ? (
-              <Tarjeta
+            {masLleva.length ? (
+              <TarjetaConMas
                 titulo="Lo que más lleva"
+                tituloCompleto={`Lo que más lleva ${cliente.name}`}
                 icono={<Repeat size={17} />}
                 {...(atrasados.length
                   ? {
                       accion: (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                          <AlarmClock size={13} aria-hidden />
-                          {atrasados.length} para recordarle
+                        <span className="whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+                          {atrasados.length} a recordar
                         </span>
                       ),
                     }
                   : {})}
-              >
-                <ul className="space-y-2">
-                  {ficha.productos.map((p) => (
-                    <li
-                      key={p.productId}
-                      className={`flex items-center gap-3 rounded-lg border p-2 ${p.atrasado ? "border-amber-200 bg-amber-50/50" : "border-slate-100"}`}
-                    >
-                      <ProductThumbnail
-                        token={token}
-                        organizationId={organizationId}
-                        productId={p.productId}
-                        name={p.name}
-                        preview={false}
-                        {...(p.imageUpdatedAt
-                          ? { version: p.imageUpdatedAt }
-                          : {})}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-slate-900">
-                          {p.name}
+                items={masLleva}
+                claseLista="space-y-2"
+                clave={(p) => p.productId}
+                renglon={(p) => (
+                  <div
+                    className={`flex items-center gap-3 rounded-lg border p-2 ${p.atrasado ? "border-amber-200 bg-amber-50/50" : "border-slate-100"}`}
+                  >
+                    <ProductThumbnail
+                      token={token}
+                      organizationId={organizationId}
+                      productId={p.productId}
+                      name={p.name}
+                      preview={false}
+                      {...(p.imageUpdatedAt
+                        ? { version: p.imageUpdatedAt }
+                        : {})}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-900">
+                        {p.name}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        {p.compras} {p.compras === 1 ? "vez" : "veces"}
+                        {p.cadaDias ? ` · cada ${p.cadaDias} días` : ""} ·
+                        última {fechaCorta(p.ultimaCompra)}
+                      </p>
+                      {p.atrasado && p.proximaCompra ? (
+                        <p className="text-xs font-medium text-amber-700">
+                          Le tocaba el {fechaCorta(p.proximaCompra)}: ofrecéselo
                         </p>
-                        <p className="truncate text-xs text-slate-500">
-                          {p.compras} {p.compras === 1 ? "vez" : "veces"}
-                          {p.cadaDias ? ` · cada ${p.cadaDias} días` : ""} ·
-                          última {fechaCorta(p.ultimaCompra)}
+                      ) : p.proximaCompra ? (
+                        <p className="text-xs text-teal-700">
+                          Próxima compra estimada: {fechaCorta(p.proximaCompra)}
                         </p>
-                        {p.atrasado && p.proximaCompra ? (
-                          <p className="text-xs font-medium text-amber-700">
-                            Le tocaba el {fechaCorta(p.proximaCompra)}:
-                            ofrecéselo
-                          </p>
-                        ) : p.proximaCompra ? (
-                          <p className="text-xs text-teal-700">
-                            Próxima compra estimada:{" "}
-                            {fechaCorta(p.proximaCompra)}
-                          </p>
-                        ) : null}
-                      </div>
-                      {ficha.puedeCambiarSeguimientos &&
-                      !ficha.seguimientos?.productos.includes(p.productId) ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEdicion({
-                              tipo: "nuevo",
-                              cliente: {
-                                id: cliente.id,
-                                name: cliente.name,
-                                phone: telefono ?? null,
-                              },
-                              producto: {
-                                id: p.productId,
-                                name: p.name,
-                                presentation: p.presentation,
-                              },
-                              ...(p.cadaDias ? { everyDays: p.cadaDias } : {}),
-                            })
-                          }
-                          aria-label={`Hacer seguimiento de ${p.name}`}
-                          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50"
-                        >
-                          Seguir
-                        </button>
                       ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </Tarjeta>
+                    </div>
+                    {ficha.puedeCambiarSeguimientos &&
+                    !ficha.seguimientos?.productos.includes(p.productId) ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEdicion({
+                            tipo: "nuevo",
+                            cliente: {
+                              id: cliente.id,
+                              name: cliente.name,
+                              phone: telefono ?? null,
+                            },
+                            producto: {
+                              id: p.productId,
+                              name: p.name,
+                              presentation: p.presentation,
+                            },
+                            ...(p.cadaDias ? { everyDays: p.cadaDias } : {}),
+                          })
+                        }
+                        aria-label={`Hacer seguimiento de ${p.name}`}
+                        className="shrink-0 rounded-md px-2 py-1 text-xs! font-medium text-teal-700 hover:bg-teal-50"
+                      >
+                        Seguir
+                      </button>
+                    ) : null}
+                  </div>
+                )}
+              />
             ) : null}
           </div>
         </div>

@@ -92,6 +92,9 @@ tienen costo y un **precio de venta manual**. Por eso:
 si lo que se busca no está entre los productos de la farmacia, el asistente lo busca
 en el padrón de medicamentos, igual que el buscador de Inicio, y contesta el PVP de
 hasta 5 presentaciones con su laboratorio. Si tampoco está en el padrón, lo dice.
+Si lo cargado se encontró sólo con una palabra de la búsqueda («ibuprofeno 600»
+encuentra los ACTRON por «ibuprofeno»), muestra el PVP del padrón de lo pedido y,
+aparte, lo cargado, sin redactar (SISTEMA-164: antes decía que no había precio).
 
 ### Archivos (PDF, Excel, CSV o TXT, hasta 10 MB)
 
@@ -244,14 +247,20 @@ que cambiarlo también en la guía.**
 
 Cadena de hasta 10 servicios compatibles con `/chat/completions` (Z.ai, Cloudflare,
 Groq, NVIDIA, Gemini, OpenRouter…), en `apps/api/src/ia/ia-cadena.ts`. El asistente
-lee `GESTION_IA_*` y, sin ellas, los `CHAT_IA_*` del chat del catálogo. 25 segundos
+lee `GESTION_IA_*` y, sin ellas, los `CHAT_IA_*` del chat del catálogo. 10 segundos
 por mensaje entre entender y redactar; 20 mensajes por minuto por usuario.
 
-Desde SISTEMA-137 (de DRO-48): Z.ai (`glm-4.6v-flash`) es el primer servicio en
-el archivo de claves. Si un servicio no contesta en 2,5 s se le pide también al
-siguiente y vale la primera respuesta (`RELEVO_MS`): en la práctica contesta en
-1 s y casi nunca pasa de 4 s. Un servicio que rechaza la clave (401 o 403) se
-saltea 15 minutos en lugar de probarlo en cada mensaje.
+Desde SISTEMA-164 la IA tiene que responder siempre rápido: Groq (dos cuentas) es
+el primer servicio en el archivo de claves, después Gemini, Z.ai y Nemotron de
+NVIDIA (sin razonar, 1 a 3 s: con `RAZONAMIENTO=no` en OpenRouter se manda su
+campo `reasoning`). Z.ai gratis, que era el primero desde SISTEMA-137,
+quedó contestando 429 «sobrecargado». Si un servicio no contesta en 1,5 s se le
+pide también al siguiente y vale la primera respuesta (`RELEVO_MS`); cada mensaje
+tiene 10 s en total (`PLAZO_DEL_CHAT_MS`) y, si no alcanza, va la respuesta del
+sistema. Un servicio que rechaza la clave (401 o 403) se
+saltea 15 minutos en lugar de probarlo en cada mensaje. Si la IA, al redactar,
+saca los precios que traen los datos, se le pide una vez que los ponga y, si no,
+va el texto del sistema (SISTEMA-164).
 
 - PC (Docker): `.cache/docker-local/asistente-ia.env` (fuera de git), las mismas
   credenciales que la droguería.

@@ -124,7 +124,7 @@ function Lista({ contexto }: { contexto: ContextoCatalogo }) {
           </span>
           <p className="font-semibold">Todavía no hiciste pedidos</p>
           <Link
-            to={`/${slug}`}
+            to={contexto.rutaCatalogo}
             className="inline-flex h-11 items-center rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white"
           >
             Ver el catálogo
@@ -299,7 +299,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
               {contexto.portada.name} lo revisa y te lo confirma.
             </p>
             <Link
-              to={`/${slug}`}
+              to={contexto.rutaCatalogo}
               className="mt-3 inline-flex h-9 items-center rounded-xl bg-white px-3 text-sm font-semibold text-teal-800"
             >
               Seguir comprando

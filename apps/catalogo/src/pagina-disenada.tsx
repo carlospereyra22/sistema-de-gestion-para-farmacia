@@ -20,6 +20,8 @@ import type {
 } from "@gestion/contracts";
 
 import type { ContextoCatalogo } from "./catalogo";
+import { AvisoDeFicha } from "./ficha-pedida";
+import { useFichaPedida } from "./use-ficha-pedida";
 import { BarraCarrito } from "./barra-carrito";
 import { CarritoLateral } from "./carrito-lateral";
 import { CarruselBanners } from "./carrusel-banners";
@@ -109,7 +111,7 @@ export function PaginaDisenada({
 }) {
   const { slug, portada, carrito, cotizacion } = contexto;
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [, setParams] = useSearchParams();
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
   const [carritoAbierto, setCarritoAbierto] = useState(false);
   const [ventana, setVentana] = useState<{ titulo: string; texto: string }>();
@@ -117,18 +119,7 @@ export function PaginaDisenada({
 
   // Sin el catálogo incrustado, la ficha que pide el chat (?ver=<id>) la abre
   // esta página (con el catálogo, la abre él).
-  const ver = conCatalogo ? null : params.get("ver");
-  useEffect(() => {
-    if (!ver) return;
-    void getProductosCatalogo(slug, { ids: [ver] })
-      .then(({ items }) => {
-        if (items[0]) setAmpliado(items[0]);
-      })
-      .catch(() => undefined);
-    const sinVer = new URLSearchParams(params);
-    sinVer.delete("ver");
-    setParams(sinVer, { replace: true });
-  }, [ver, slug, params, setParams]);
+  const ficha = useFichaPedida(slug, setAmpliado, !conCatalogo);
 
   const filtrar = useCallback(
     (filtros: Filtros) => {
@@ -230,6 +221,7 @@ export function PaginaDisenada({
           {carritoAbierto ? (
             <CarritoLateral contexto={contexto} onCerrar={cerrarCarrito} />
           ) : null}
+          <AvisoDeFicha aviso={ficha.aviso} onCerrar={ficha.cerrar} />
           {ampliado ? (
             <DetalleProducto
               slug={slug}

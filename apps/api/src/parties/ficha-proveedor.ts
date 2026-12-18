@@ -19,7 +19,7 @@ export type RenglonRecibido = {
 export function productosDelProveedor(
   renglones: readonly RenglonRecibido[],
   hoy: Date,
-  limite = 12,
+  limite = 50,
 ) {
   const haceUnAnio = hoy.getTime() - 365 * 86_400_000;
   const porProducto = new Map<string, RenglonRecibido[]>();

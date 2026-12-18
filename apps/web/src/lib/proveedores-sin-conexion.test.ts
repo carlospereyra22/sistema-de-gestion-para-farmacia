@@ -117,4 +117,19 @@ describe("proveedores sin conexión", () => {
       }),
     ).toEqual({ accountEnabled: false, accountTermDays: null });
   });
+
+  it("la compra mínima sólo se manda si cambió", () => {
+    const igual = { accountEnabled: true, accountTermDays: 30 };
+    const conMinimo = { ...drogueria, minimumPurchaseMinor: "15000000" };
+    expect(camposCambiados(conMinimo, igual)).toEqual({});
+    expect(
+      camposCambiados(drogueria, { ...igual, minimumPurchaseMinor: null }),
+    ).toEqual({});
+    expect(
+      camposCambiados(drogueria, { ...igual, minimumPurchaseMinor: "500000" }),
+    ).toEqual({ minimumPurchaseMinor: "500000" });
+    expect(
+      camposCambiados(conMinimo, { ...igual, minimumPurchaseMinor: null }),
+    ).toEqual({ minimumPurchaseMinor: null });
+  });
 });

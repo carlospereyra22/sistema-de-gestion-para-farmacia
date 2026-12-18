@@ -48,6 +48,7 @@ import {
   configuracionIaDeGestion,
   IaLimitada,
   PLAZO_DE_LA_IA_MS,
+  PLAZO_DEL_CHAT_MS,
   type ConfiguracionIa,
 } from "../ia/ia-cadena";
 import { OffersService } from "../offers/offers.service";
@@ -134,6 +135,7 @@ import {
 } from "./asistente-gestion-ia";
 import {
   accionPosible,
+  busquedaAflojada,
   busquedasPosibles,
   coincidencias,
   completarConElMensaje,
@@ -1105,7 +1107,7 @@ export class AsistenteGestionService {
     // Las herramientas de esta farmacia para este usuario («tipo MCP»).
     const modulos = modulosDe(organizacion);
     const herramientas = herramientasDe(modulos, codigos);
-    const hasta = Date.now() + PLAZO_DE_LA_IA_MS;
+    const hasta = Date.now() + PLAZO_DEL_CHAT_MS;
     const conPlazo = { ...configuracion, hasta };
     const charla: TurnoAsistenteGestion[] = (pedido.charla ?? []).slice(
       -TURNOS_DE_CHARLA,
@@ -2134,7 +2136,17 @@ export class AsistenteGestionService {
    */
   private async producto(c: Contexto, busqueda: string): Promise<Hechos> {
     exigirAlguno(c, ["CATALOG_READ"], "ver el catálogo");
-    const ids = await this.idsDeProductos(c.organizationId, busqueda);
+    const { ids, usada } = await this.buscarProductos(
+      c.organizationId,
+      busqueda,
+    );
+    // Encontró sólo con una palabra («ibuprofeno 600» → los ACTRON cargados):
+    // lo pedido puede estar en el padrón (SISTEMA-164). Antes contestaba «no
+    // tengo el precio del ibuprofeno 600» aunque el padrón lo tenía.
+    const delPadron =
+      usada && busquedaAflojada(busqueda, usada)
+        ? await this.medicamentos.search(busqueda)
+        : [];
     if (!ids.length) {
       // Como el buscador de Inicio: si no está cargado, el PVP del padrón.
       const texto = textoDelPadron(
@@ -2160,10 +2172,22 @@ export class AsistenteGestionService {
         .filter(Boolean)
         .join(", "),
     );
-    const texto = [
+    const cargados = [
       ...renglones,
       ...(ids.length > OPCIONES ? [`Hay ${ids.length - OPCIONES} más.`] : []),
-    ].join("\n");
+    ];
+    if (delPadron.length && usada) {
+      // Lo pedido según el padrón y lo parecido que está cargado: va tal cual,
+      // porque la IA los mezclaba («el ibuprofeno 600 está cargado como
+      // ACTRON») aunque los cargados no dicen 600.
+      const texto = [
+        textoDelPadron(busqueda, delPadron),
+        `Cargados en la farmacia con «${usada}»:`,
+        ...cargados,
+      ].join("\n");
+      return { texto, datos: texto, irA: "Productos", sinRedactar: true };
+    }
+    const texto = cargados.join("\n");
     return { texto, datos: texto, irA: "Productos" };
   }
 
@@ -3608,11 +3632,16 @@ export class AsistenteGestionService {
    * Actron. Devuelve los de la primera que encuentra algo.
    */
   private async idsDeProductos(organizationId: string, texto: string) {
+    return (await this.buscarProductos(organizationId, texto)).ids;
+  }
+
+  /** Como {@link idsDeProductos}, y con qué variante los encontró. */
+  private async buscarProductos(organizationId: string, texto: string) {
     for (const busqueda of busquedasPosibles(texto)) {
       const ids = await this.idsPorTexto(organizationId, busqueda);
-      if (ids.length) return ids;
+      if (ids.length) return { ids, usada: busqueda };
     }
-    return [];
+    return { ids: [] as string[], usada: null };
   }
 
   private async idsPorTexto(organizationId: string, texto: string) {

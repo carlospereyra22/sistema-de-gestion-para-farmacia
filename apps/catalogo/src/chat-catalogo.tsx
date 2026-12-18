@@ -72,6 +72,7 @@ import {
   type MensajeChat,
   type MensajePendiente,
 } from "./lib/chat";
+import { bajarAlCatalogo } from "./lib/diseno";
 
 type DatosChat = NonNullable<PortadaCatalogo["chat"]>;
 
@@ -110,6 +111,7 @@ export function ChatCatalogo({
   nombre,
   logo,
   conSesion,
+  conCatalogo,
   abajo,
   onIngresar,
   onAgregarAlCarrito,
@@ -119,6 +121,8 @@ export function ChatCatalogo({
   nombre: string;
   logo: ReactNode;
   conSesion: boolean;
+  /** El inicio tiene el catálogo con filtros; si no, está en /buscar. */
+  conCatalogo: boolean;
   abajo: string;
   onIngresar: () => void;
   /** El botón del pedido por el chat (DRO-40). */
@@ -506,6 +510,7 @@ export function ChatCatalogo({
                             {mensaje.shortcuts?.length ? (
                               <BotonesDelAsistente
                                 slug={slug}
+                                conCatalogo={conCatalogo}
                                 atajos={mensaje.shortcuts}
                                 onAgregar={onAgregarAlCarrito}
                                 onAbrir={() => {
@@ -794,11 +799,13 @@ const ICONO_DEL_ATAJO: Record<Atajo["tipo"], LucideIcon> = {
  */
 function BotonesDelAsistente({
   slug,
+  conCatalogo,
   atajos,
   onAbrir,
   onAgregar,
 }: {
   slug: string;
+  conCatalogo: boolean;
   atajos: readonly Atajo[];
   onAbrir: () => void;
   onAgregar: (renglones: readonly RenglonDelChat[]) => void;
@@ -807,12 +814,13 @@ function BotonesDelAsistente({
     <span className="mt-2 flex flex-col gap-1.5">
       {atajos.map((atajo) => {
         const Icono = ICONO_DEL_ATAJO[atajo.tipo];
-        const to = rutaDelAtajo(slug, atajo);
+        const to = rutaDelAtajo(slug, atajo, conCatalogo);
         if (atajo.tipo === "agregar")
           return (
             <BotonAgregar
               key={`agregar-${atajo.renglones.map((r) => r.productId).join(",")}`}
               slug={slug}
+              conCatalogo={conCatalogo}
               atajo={atajo}
               onAgregar={onAgregar}
               onAbrir={onAbrir}
@@ -844,7 +852,10 @@ function BotonesDelAsistente({
           <Link
             key={to}
             to={to}
-            onClick={onAbrir}
+            onClick={() => {
+              onAbrir();
+              if (atajo.tipo === "busqueda" && conCatalogo) bajarAlCatalogo();
+            }}
             className="flex min-w-0 items-center gap-2 whitespace-normal rounded-xl border border-teal-200 bg-white px-3 py-1.5 text-[13px] font-medium text-teal-900 transition-colors hover:border-teal-300 hover:bg-teal-50"
           >
             <Icono size={16} aria-hidden className="shrink-0 text-teal-700" />
@@ -870,11 +881,13 @@ function BotonesDelAsistente({
  */
 function BotonAgregar({
   slug,
+  conCatalogo,
   atajo,
   onAgregar,
   onAbrir,
 }: {
   slug: string;
+  conCatalogo: boolean;
   atajo: Extract<Atajo, { tipo: "agregar" }>;
   onAgregar: (renglones: readonly RenglonDelChat[]) => void;
   onAbrir: () => void;
@@ -883,7 +896,7 @@ function BotonAgregar({
   if (agregado)
     return (
       <Link
-        to={rutaDelAtajo(slug, atajo)}
+        to={rutaDelAtajo(slug, atajo, conCatalogo)}
         onClick={onAbrir}
         className="flex min-w-0 items-center gap-2 whitespace-normal rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-[13px] font-medium text-teal-900 transition-colors hover:bg-teal-100"
       >

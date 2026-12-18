@@ -842,6 +842,28 @@ export async function productInternalBarcode(
     );
   return response.json();
 }
+/** El código interno de un producto todavía sin guardar (SISTEMA-164). */
+export type PropuestaDeCodigo = { productId: string; code: string };
+export async function proponerCodigoInterno(
+  token: string,
+  organizationId: string,
+  productId?: string,
+): Promise<PropuestaDeCodigo> {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/catalog/internal-barcode/propuesta`,
+    {
+      method: "POST",
+      headers: authJson(token),
+      body: JSON.stringify(productId ? { productId } : {}),
+    },
+  );
+  if (!response.ok)
+    throw await responseError(
+      response,
+      "No se pudo generar el código interno.",
+    );
+  return response.json();
+}
 export async function getProductImage(
   token: string,
   organizationId: string,
@@ -1221,6 +1243,8 @@ async function createCatalogProductEnLinea(
   token: string,
   organizationId: string,
   input: {
+    /** El id propuesto con el código interno que se vio o imprimió. */
+    productId?: string;
     generateInternalBarcode?: boolean;
     brand?: string;
     isMedication?: boolean;
@@ -1616,6 +1640,8 @@ export type Party = CustomerBilling & {
   notes?: string | null;
   accountEnabled?: boolean;
   accountTermDays?: number | null;
+  /** Compra mínima del proveedor en centavos; null: no tiene (SISTEMA-164). */
+  minimumPurchaseMinor?: string | null;
   updatedAt?: string;
   priceListId?: string | null;
   id: string;
@@ -2032,6 +2058,8 @@ async function getPartiesDelServidor(
 export type SupplierProfileInput = {
   accountEnabled: boolean;
   accountTermDays: number | null;
+  /** Centavos; null: no tiene. Sin el campo queda como está (SISTEMA-164). */
+  minimumPurchaseMinor?: string | null;
   name?: string;
   phone?: string;
   email?: string;
@@ -5677,11 +5705,13 @@ export async function createCatalogProduct(
     enLinea,
     async () => {
       // El producto nuevo se usa enseguida: su id es el de la PC.
-      const id = crypto.randomUUID();
+      // Con un código interno ya propuesto, el id es ese: el código sale de él.
+      const { productId, ...cuerpo } = input;
+      const id = productId ?? crypto.randomUUID();
       await guardarOperacionCatalogo(
         organizationId,
         branchId,
-        { tipo: "ALTA", cuerpo: input },
+        { tipo: "ALTA", cuerpo },
         id,
       );
       return { id, donde: "PC" as const };

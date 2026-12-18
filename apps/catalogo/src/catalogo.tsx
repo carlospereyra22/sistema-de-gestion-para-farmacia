@@ -93,6 +93,8 @@ const almacen = () => {
 /** Lo que comparten las páginas del catálogo público. */
 export type ContextoCatalogo = {
   slug: string;
+  /** Dónde está el catálogo con filtros: el inicio o /buscar. */
+  rutaCatalogo: string;
   portada: PortadaCatalogo;
   carrito: RenglonCarrito[];
   setCarrito: (carrito: RenglonCarrito[]) => void;
@@ -320,8 +322,14 @@ function CatalogoDeFarmacia() {
   if (falla && !portada) return <NoDisponible mensaje={falla} />;
   if (!portada) return <Cargando />;
 
+  const raiz = `/${slug}`;
+  // Inicio con diseño propio; sin la sección del catálogo, el catálogo con
+  // filtros está en /buscar.
+  const conCatalogo = diseno?.conCatalogo ?? true;
+  const rutaCatalogo = conCatalogo ? raiz : `${raiz}/buscar`;
   const contexto: ContextoCatalogo = {
     slug,
+    rutaCatalogo,
     portada,
     carrito,
     setCarrito,
@@ -329,7 +337,6 @@ function CatalogoDeFarmacia() {
     recargar,
   };
   const unidades = unidadesEnCarrito(carrito);
-  const raiz = `/${slug}`;
   const salir = () =>
     void salirDelCatalogo(slug)
       .catch(() => undefined)
@@ -337,9 +344,6 @@ function CatalogoDeFarmacia() {
       .then(() => navigate(raiz));
   // En la vista previa se ve el diseño aunque el catálogo pida ingresar.
   const bloqueado = portada.requireLogin && !portada.user && !codigoVista;
-  // Inicio con diseño propio; sin la sección del catálogo, el catálogo con
-  // filtros está en /buscar.
-  const conCatalogo = diseno?.conCatalogo ?? true;
   const enInicioDisenado = Boolean(diseno) && !bloqueado && pathname === raiz;
   const buscador = diseno?.encabezado.disposicion === "BUSCADOR";
   const conNombre = diseno?.encabezado.mostrarNombre ?? true;
@@ -404,7 +408,7 @@ function CatalogoDeFarmacia() {
       : []),
     {
       clave: "CATALOGO",
-      to: conCatalogo ? raiz : `${raiz}/buscar`,
+      to: rutaCatalogo,
       end: true,
       icono: <Store size={18} />,
       texto: "Catálogo",
@@ -766,11 +770,7 @@ function CatalogoDeFarmacia() {
                 Inicio
               </EnlaceAbajo>
             ) : null}
-            <EnlaceAbajo
-              to={conCatalogo ? raiz : `${raiz}/buscar`}
-              end
-              icono={<Store size={22} />}
-            >
+            <EnlaceAbajo to={rutaCatalogo} end icono={<Store size={22} />}>
               Catálogo
             </EnlaceAbajo>
             {portada.productosHabilitado ? (
@@ -830,6 +830,7 @@ function CatalogoDeFarmacia() {
           nombre={portada.name}
           logo={<Logo portada={portada} slug={slug} />}
           conSesion={Boolean(portada.user)}
+          conCatalogo={conCatalogo}
           onIngresar={() => navigate(`${raiz}/ingresar`)}
           onAgregarAlCarrito={(renglones) =>
             setCarrito(conLoDelChat(carrito, renglones))

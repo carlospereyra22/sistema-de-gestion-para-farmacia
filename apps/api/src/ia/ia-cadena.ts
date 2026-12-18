@@ -18,6 +18,15 @@ export const TIEMPO_MAXIMO_MS = 12_000;
  * podía tardar minutos.
  */
 export const PLAZO_DE_LA_IA_MS = 25_000;
+/**
+ * El plazo de un mensaje del chat del catálogo o del asistente de la gestión
+ * (SISTEMA-164): la IA tiene que contestar siempre rápido. Con Groq primero,
+ * entender y redactar tardan 1 a 2 s; si la cadena no llega en este tiempo,
+ * va la respuesta del sistema en lugar de hacer esperar. Las tareas pesadas
+ * (renglones de una factura, documentos adjuntos) siguen con
+ * {@link PLAZO_DE_LA_IA_MS}.
+ */
+export const PLAZO_DEL_CHAT_MS = 10_000;
 /** Con menos que esto por delante no vale la pena pedirle a otro modelo. */
 export const MINIMO_PARA_PEDIR_MS = 2_000;
 /**
@@ -266,9 +275,10 @@ export function cadenaDeModelos(
  * Si el modelo no contestó en este tiempo, se le pide también al próximo de
  * la cadena y vale la primera respuesta (SISTEMA-137: Z.ai gratis contesta en
  * menos de 1 s, pero a veces se cuelga y esperar sus 12 s hacía tardar la
- * respuesta 10 a 17 s).
+ * respuesta 10 a 17 s). Bajó a 1,5 s en SISTEMA-164: Groq contesta en 0,3 a
+ * 1 s, así que si tarda más algo anda mal y conviene pedirle ya al siguiente.
  */
-export const RELEVO_MS = 2_500;
+export const RELEVO_MS = 1_500;
 
 /**
  * Le pide a cada modelo de la cadena, en orden, hasta que uno conteste:
@@ -384,6 +394,15 @@ export async function enCadena<T>(
   });
 }
 
+/** OpenRouter tiene su propia forma de apagar el razonamiento. */
+function esOpenRouter(url: string) {
+  try {
+    return new URL(url).hostname.endsWith("openrouter.ai");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Pide JSON a la IA; null si contesta algo que no es JSON o rechaza el
  * pedido. Si el servicio llegó a su tope por minuto, tira
@@ -420,7 +439,11 @@ export async function pedirJson(
         model: modelo,
         temperature: temperatura,
         ...(configuracion.razonamiento === "no"
-          ? { thinking: { type: "disabled" } }
+          ? // OpenRouter lo apaga con su propio campo (SISTEMA-164: Nemotron
+            // de NVIDIA bajó de 7 s a 1-3 s); Z.ai y los demás, con thinking.
+            esOpenRouter(configuracion.url)
+            ? { reasoning: { enabled: false } }
+            : { thinking: { type: "disabled" } }
           : configuracion.razonamiento
             ? { reasoning_effort: configuracion.razonamiento }
             : {}),
@@ -495,6 +518,18 @@ export function numerosRespaldados(
   fuentes: readonly string[],
 ) {
   return numeroSinRespaldo(respuesta, fuentes) === null;
+}
+
+/** Un importe en pesos: «$ 4.600,00». */
+const IMPORTE = /\$\s?\d[\d.]*(?:,\d{1,2})?/;
+
+/**
+ * La IA borró los precios (SISTEMA-164): los datos del sistema traen importes
+ * y la respuesta ninguno. Pasaba con «precio del ibuprofeno 600»: el sistema
+ * daba el PVP del padrón y la IA contestaba «no hay precio disponible».
+ */
+export function perdioLosImportes(respuesta: string, datos: string) {
+  return IMPORTE.test(datos) && !IMPORTE.test(respuesta);
 }
 
 /** El primer número de la respuesta que no está en las fuentes, o null. */

@@ -24,6 +24,7 @@ import {
   IsString,
   MinLength,
   MaxLength,
+  Matches,
   ValidateNested,
   validate,
 } from "class-validator";
@@ -59,6 +60,13 @@ class SupplierProfileDto {
   @IsOptional() @IsString() @MaxLength(160) contactName?: string;
   @IsOptional() @IsString() @MaxLength(250) address?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  /** Compra mínima en centavos (SISTEMA-164); nulo: no tiene. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[1-9]\d{0,13}$/, {
+    message: "La compra mínima tiene que ser mayor a cero.",
+  })
+  minimumPurchaseMinor?: string | null;
 }
 class SupplierTermsDto extends SupplierProfileDto {
   @IsBoolean() accountEnabled!: boolean;

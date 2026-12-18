@@ -334,6 +334,22 @@ describe("IA opcional del asistente (DRO-39)", () => {
     expect(llamadas[0]!.cuerpo.reasoning_effort).toBeUndefined();
   });
 
+  it("sin razonar en OpenRouter (Nemotron, SISTEMA-164): lo apaga con el campo de OpenRouter", async () => {
+    const { llamar, llamadas } = contesta('{"intencion":"saludo"}');
+    await interpretarConIa(
+      {
+        ...configuracion,
+        url: "https://openrouter.ai/api/v1",
+        razonamiento: "no",
+      },
+      "hola",
+      [],
+      llamar,
+    );
+    expect(llamadas[0]!.cuerpo.reasoning).toEqual({ enabled: false });
+    expect(llamadas[0]!.cuerpo.thinking).toBeUndefined();
+  });
+
   describe("redactar", () => {
     const nbsp = "\u00a0";
     const entrada: ParaRedactar = {

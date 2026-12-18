@@ -7,7 +7,11 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { Prisma } from "@prisma/client";
-import { supplierProfile, type SupplierProfile } from "./supplier-profile";
+import {
+  compraMinima,
+  supplierProfile,
+  type SupplierProfile,
+} from "./supplier-profile";
 import {
   billingData,
   CustomerBillingDto,
@@ -47,6 +51,14 @@ export type OperacionClienteSinConexion = {
   | { tipo: "EDICION"; customerId: string; cuerpo: UpdateCustomerBillingDto }
 );
 
+/** El proveedor para la web: los centavos (BigInt) van como texto. */
+const proveedorParaLaWeb = <T extends { minimumPurchaseMinor: bigint | null }>(
+  proveedor: T,
+) => ({
+  ...proveedor,
+  minimumPurchaseMinor: proveedor.minimumPurchaseMinor?.toString() ?? null,
+});
+
 @Injectable()
 export class PartiesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -77,10 +89,12 @@ export class PartiesService {
               creditLimitMinor: customer.creditLimitMinor?.toString() ?? null,
             })),
           )
-      : this.prisma.supplier.findMany({
-          where: { organizationId },
-          orderBy: { name: "asc" },
-        });
+      : this.prisma.supplier
+          .findMany({
+            where: { organizationId },
+            orderBy: { name: "asc" },
+          })
+          .then((proveedores) => proveedores.map(proveedorParaLaWeb));
   }
   async create(
     actorId: string,
@@ -91,7 +105,7 @@ export class PartiesService {
     priceListId?: string,
     billing: CustomerBillingDto = {},
     terms = { accountEnabled: false, accountTermDays: null as number | null },
-    profile: SupplierProfile = {},
+    profile: SupplierProfile & { minimumPurchaseMinor?: string | null } = {},
   ) {
     // Proveedores con su propio permiso (SISTEMA-152).
     await this.assert(
@@ -139,6 +153,7 @@ export class PartiesService {
       : this.prisma.$transaction(async (tx) => {
           this.validateSupplierTerms(terms);
           const fields = supplierProfile({ ...profile, name });
+          const minimo = compraMinima(profile.minimumPurchaseMinor) ?? null;
           const supplier = await tx.supplier.create({
             data: {
               organizationId,
@@ -146,6 +161,7 @@ export class PartiesService {
               taxId: document?.trim(),
               ...terms,
               ...fields,
+              minimumPurchaseMinor: minimo,
             },
           });
           await tx.auditLog.create({
@@ -155,10 +171,14 @@ export class PartiesService {
               entityType: "SUPPLIER",
               entityId: supplier.id,
               action: "SUPPLIER_CREATED",
-              after: { ...terms, ...fields },
+              after: {
+                ...terms,
+                ...fields,
+                minimumPurchaseMinor: minimo?.toString() ?? null,
+              },
             },
           });
-          return supplier;
+          return proveedorParaLaWeb(supplier);
         });
   }
   /**
@@ -526,8 +546,15 @@ export class PartiesService {
           throw new ConflictException(
             "Ese proveedor ya existe con otros datos.",
           );
-        const { name, document, accountEnabled, accountTermDays, ...perfil } =
-          op.cuerpo;
+        const {
+          name,
+          document,
+          accountEnabled,
+          accountTermDays,
+          minimumPurchaseMinor,
+          ...perfil
+        } = op.cuerpo;
+        const minimo = compraMinima(minimumPurchaseMinor) ?? null;
         const terms = {
           accountEnabled: accountEnabled ?? false,
           accountTermDays: accountEnabled ? (accountTermDays ?? null) : null,
@@ -542,6 +569,7 @@ export class PartiesService {
             taxId: document?.trim(),
             ...terms,
             ...fields,
+            minimumPurchaseMinor: minimo,
           },
         });
         await tx.auditLog.create({
@@ -552,7 +580,12 @@ export class PartiesService {
             entityType: "SUPPLIER",
             entityId: supplier.id,
             action: "SUPPLIER_CREATED",
-            after: { ...terms, ...fields, ...marca },
+            after: {
+              ...terms,
+              ...fields,
+              minimumPurchaseMinor: minimo?.toString() ?? null,
+              ...marca,
+            },
           },
         });
         entityId = supplier.id;
@@ -609,11 +642,21 @@ export class PartiesService {
             });
           }
         } else {
-          const { accountEnabled, accountTermDays, ...perfil } = op.cuerpo;
+          const {
+            accountEnabled,
+            accountTermDays,
+            minimumPurchaseMinor,
+            ...perfil
+          } = op.cuerpo;
+          compraMinima(minimumPurchaseMinor);
           const pedidos: Record<string, string | number | boolean | null> = {
             ...supplierProfile(perfil),
             ...(accountEnabled !== undefined ? { accountEnabled } : {}),
             ...(accountTermDays !== undefined ? { accountTermDays } : {}),
+            // En centavos y como texto: así va a la auditoría.
+            ...(minimumPurchaseMinor !== undefined
+              ? { minimumPurchaseMinor }
+              : {}),
           };
           const pisados = camposPisados(
             registros,
@@ -651,12 +694,19 @@ export class PartiesService {
             const before = Object.fromEntries(
               Object.keys(pedidos).map((campo) => [
                 campo,
-                (supplier as Record<string, unknown>)[campo] ?? null,
+                (proveedorParaLaWeb(supplier) as Record<string, unknown>)[
+                  campo
+                ] ?? null,
               ]),
             ) as Prisma.InputJsonObject;
             await tx.supplier.update({
               where: { id: supplier.id, organizationId },
-              data: pedidos as Prisma.SupplierUpdateInput,
+              data: {
+                ...pedidos,
+                ...("minimumPurchaseMinor" in pedidos
+                  ? { minimumPurchaseMinor: compraMinima(minimumPurchaseMinor) }
+                  : {}),
+              } as Prisma.SupplierUpdateInput,
             });
             await tx.auditLog.create({
               data: {
@@ -744,6 +794,7 @@ export class PartiesService {
     input: SupplierProfile & {
       accountEnabled: boolean;
       accountTermDays?: number | null;
+      minimumPurchaseMinor?: string | null;
       expectedUpdatedAt?: string;
     },
   ) {
@@ -766,9 +817,14 @@ export class PartiesService {
           ? (input.accountTermDays ?? null)
           : null,
       };
+      // Sin el campo (una PC con la versión anterior) queda como está.
+      const minimo = compraMinima(input.minimumPurchaseMinor);
       const result = await tx.supplier.update({
         where: { id: supplierId },
-        data,
+        data: {
+          ...data,
+          ...(minimo !== undefined ? { minimumPurchaseMinor: minimo } : {}),
+        },
       });
       await tx.auditLog.create({
         data: {
@@ -786,11 +842,18 @@ export class PartiesService {
             notes: before.notes,
             accountEnabled: before.accountEnabled,
             accountTermDays: before.accountTermDays,
+            minimumPurchaseMinor:
+              before.minimumPurchaseMinor?.toString() ?? null,
           },
-          after: data,
+          after: {
+            ...data,
+            ...(minimo !== undefined
+              ? { minimumPurchaseMinor: minimo?.toString() ?? null }
+              : {}),
+          },
         },
       });
-      return result;
+      return proveedorParaLaWeb(result);
     });
   }
   async updateBilling(

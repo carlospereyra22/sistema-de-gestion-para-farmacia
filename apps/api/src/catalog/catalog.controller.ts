@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Header,
   ParseUUIDPipe,
   Param,
@@ -63,7 +64,12 @@ class AbrirEnPresentacionNuevaDto {
 class EquivalentBarcodeDto {
   @IsString() @MinLength(8) @MaxLength(14) code!: string;
 }
+class ProponerCodigoInternoDto {
+  @IsOptional() @IsUUID() productId?: string;
+}
 export class CreateProductDto {
+  /** Id propuesto con el código interno; sólo vale si se genera el código. */
+  @IsOptional() @IsUUID() productId?: string;
   @IsOptional() @IsBoolean() generateInternalBarcode?: boolean;
   @IsOptional() @IsString() @MaxLength(120) brand?: string;
   @IsOptional() @IsBoolean() isMedication?: boolean;
@@ -279,6 +285,19 @@ export class CatalogController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.catalog.options(request.auth!.sub, id);
+  }
+  // Sólo propone el código para verlo e imprimirlo: no guarda nada. Es POST
+  // para que la copia sin conexión no repita una propuesta vieja.
+  @Post("internal-barcode/propuesta") @HttpCode(200) proponerCodigoInterno(
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: ProponerCodigoInternoDto,
+  ) {
+    return this.catalog.proponerCodigoInterno(
+      request.auth!.sub,
+      organizationId,
+      body.productId,
+    );
   }
   @Get("products/:productId/internal-barcode") internalBarcode(
     @Param("organizationId", ParseUUIDPipe) organizationId: string,

@@ -16,6 +16,7 @@ import {
   Phone,
   ReceiptText,
   Repeat,
+  ShoppingBasket,
   ShoppingCart,
   StickyNote,
   TrendingDown,
@@ -25,11 +26,12 @@ import {
 } from "lucide-react";
 
 import { Boton } from "./boton";
-import { ComprasPorMes, Dato, Indicador, Tarjeta } from "./ficha-cliente";
+import { ComprasPorMes, Dato, Indicador } from "./ficha-cliente";
 import type { Party } from "./lib/api";
 import { fechaCorta, haceCuanto, variacion } from "./lib/ficha-cliente";
 import {
   cambioDeCosto,
+  compraMinimaTexto,
   estadosDeCompra,
   movimientosDelProveedor,
   type FiltroDeMovimientos,
@@ -48,6 +50,7 @@ import {
   paymentMethods,
 } from "./supplier-payables/api";
 import { PayableDialog } from "./supplier-payables/dialog";
+import { Tarjeta, TarjetaConMas } from "./tarjeta-con-mas";
 
 const pesos = (minor: string) => formatMoneyMinor(minor);
 
@@ -606,7 +609,7 @@ export function FichaProveedorVista({
             </Boton>
           ) : null}
         </div>
-        <dl className="grid gap-x-6 gap-y-4 border-t border-slate-100 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        <dl className="grid gap-x-6 gap-y-4 border-t border-slate-100 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
           <Dato icono={<FileText size={16} />} titulo="CUIT / Documento">
             {proveedor.taxId ? (
               <span className="font-medium text-slate-800">
@@ -655,6 +658,11 @@ export function FichaProveedorVista({
           <Dato icono={<CalendarDays size={16} />} titulo="Plazo habitual">
             <span className="font-medium text-slate-800">
               {plazoHabitual(proveedor)}
+            </span>
+          </Dato>
+          <Dato icono={<ShoppingBasket size={16} />} titulo="Compra mínima">
+            <span className="font-medium text-slate-800">
+              {compraMinimaTexto(proveedor)}
             </span>
           </Dato>
         </dl>
@@ -773,173 +781,181 @@ export function FichaProveedorVista({
           {/* La última tarjeta se estira: las dos columnas terminan parejas. */}
           <div className="flex flex-col gap-4 [&>*:last-child]:flex-1">
             {cuenta ? (
-              <Tarjeta
-                titulo="Deudas"
-                icono={<ReceiptText size={17} />}
-                accion={
-                  cuenta.deudasAbiertas ? (
-                    <span className="text-sm text-slate-500">
-                      {cuenta.deudasAbiertas}{" "}
-                      {cuenta.deudasAbiertas === 1 ? "abierta" : "abiertas"}
-                    </span>
-                  ) : undefined
-                }
-              >
-                {!cuenta.deudas.length ? (
+              cuenta.deudas.length ? (
+                <TarjetaConMas
+                  titulo="Deudas"
+                  tituloCompleto={`Deudas con ${proveedor.name}`}
+                  icono={<ReceiptText size={17} />}
+                  accion={
+                    cuenta.deudasAbiertas ? (
+                      <span className="text-sm text-slate-500">
+                        {cuenta.deudasAbiertas}{" "}
+                        {cuenta.deudasAbiertas === 1 ? "abierta" : "abiertas"}
+                      </span>
+                    ) : undefined
+                  }
+                  items={cuenta.deudas}
+                  claseLista="divide-y divide-slate-100 rounded-xl border border-slate-200"
+                  clave={(d) => d.id}
+                  renglon={(d, cerrar) => (
+                    <Fila
+                      etiqueta={`Abrir la deuda ${numeroDeComprobante(d.pointOfSale, d.documentNumber)} en Cuentas por pagar`}
+                      onAbrir={
+                        onDeuda
+                          ? () => {
+                              cerrar();
+                              onDeuda(d.id);
+                            }
+                          : undefined
+                      }
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-slate-900">
+                          {documentLabels[d.documentType] ?? d.documentType}{" "}
+                          {numeroDeComprobante(d.pointOfSale, d.documentNumber)}
+                        </p>
+                        <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                          {fechaCorta(d.issuedOn)}
+                          <Etiqueta
+                            tono={
+                              tonoDeVencimiento[d.dueStatus] ??
+                              "bg-slate-100 text-slate-500"
+                            }
+                          >
+                            {dueLabels[d.dueStatus] ?? d.dueStatus}
+                            {d.nextDueOn && d.balanceMinor !== "0"
+                              ? ` · ${fechaCorta(d.nextDueOn)}`
+                              : ""}
+                          </Etiqueta>
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-slate-900">
+                          {pesos(d.balanceMinor)}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          de {pesos(d.amountMinor)}
+                        </p>
+                      </div>
+                    </Fila>
+                  )}
+                />
+              ) : (
+                <Tarjeta titulo="Deudas" icono={<ReceiptText size={17} />}>
                   <Vacio>No tiene deudas registradas.</Vacio>
-                ) : (
-                  <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                    {cuenta.deudas.slice(0, 6).map((d) => (
-                      <li key={d.id}>
-                        <Fila
-                          etiqueta={`Abrir la deuda ${numeroDeComprobante(d.pointOfSale, d.documentNumber)} en Cuentas por pagar`}
-                          onAbrir={onDeuda ? () => onDeuda(d.id) : undefined}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-slate-900">
-                              {documentLabels[d.documentType] ?? d.documentType}{" "}
-                              {numeroDeComprobante(
-                                d.pointOfSale,
-                                d.documentNumber,
-                              )}
-                            </p>
-                            <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                              {fechaCorta(d.issuedOn)}
-                              <Etiqueta
-                                tono={
-                                  tonoDeVencimiento[d.dueStatus] ??
-                                  "bg-slate-100 text-slate-500"
-                                }
-                              >
-                                {dueLabels[d.dueStatus] ?? d.dueStatus}
-                                {d.nextDueOn && d.balanceMinor !== "0"
-                                  ? ` · ${fechaCorta(d.nextDueOn)}`
-                                  : ""}
-                              </Etiqueta>
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm font-semibold text-slate-900">
-                              {pesos(d.balanceMinor)}
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              de {pesos(d.amountMinor)}
-                            </p>
-                          </div>
-                        </Fila>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Tarjeta>
+                </Tarjeta>
+              )
             ) : null}
 
             {cuenta?.notas.length ? (
-              <Tarjeta titulo="Notas de crédito" icono={<FileText size={17} />}>
-                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                  {cuenta.notas.slice(0, 5).map((n) => (
-                    <li key={n.id}>
-                      <Fila
-                        etiqueta="Abrir la deuda de la nota de crédito"
-                        onAbrir={
-                          onDeuda ? () => onDeuda(n.invoiceId) : undefined
-                        }
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900">
-                            {creditReasonLabels[
-                              n.reason as keyof typeof creditReasonLabels
-                            ] ?? n.reason}
-                            {n.voidedAt ? (
-                              <Etiqueta tono="bg-slate-100 text-slate-500">
-                                Anulada
-                              </Etiqueta>
-                            ) : n.status === "EXPECTED" ? (
-                              <Etiqueta tono="bg-amber-50 text-amber-700">
-                                La espero
-                              </Etiqueta>
-                            ) : (
-                              <Etiqueta tono="bg-emerald-50 text-emerald-700">
-                                Recibida
-                              </Etiqueta>
-                            )}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {n.issuedOn
-                              ? `${fechaCorta(n.issuedOn)}${n.documentNumber ? ` · N° ${n.documentNumber}` : ""}`
-                              : `Cargada el ${fechaCorta(n.createdAt)}`}
-                          </p>
-                        </div>
-                        <span
-                          className={`text-sm font-semibold ${n.voidedAt ? "text-slate-400 line-through" : "text-slate-900"}`}
-                        >
-                          {pesos(n.amountMinor)}
-                        </span>
-                      </Fila>
-                    </li>
-                  ))}
-                </ul>
-              </Tarjeta>
+              <TarjetaConMas
+                titulo="Notas de crédito"
+                tituloCompleto={`Notas de crédito de ${proveedor.name}`}
+                icono={<FileText size={17} />}
+                items={cuenta.notas}
+                claseLista="divide-y divide-slate-100 rounded-xl border border-slate-200"
+                clave={(n) => n.id}
+                renglon={(n, cerrar) => (
+                  <Fila
+                    etiqueta="Abrir la deuda de la nota de crédito"
+                    onAbrir={
+                      onDeuda
+                        ? () => {
+                            cerrar();
+                            onDeuda(n.invoiceId);
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900">
+                        {creditReasonLabels[
+                          n.reason as keyof typeof creditReasonLabels
+                        ] ?? n.reason}
+                        {n.voidedAt ? (
+                          <Etiqueta tono="bg-slate-100 text-slate-500">
+                            Anulada
+                          </Etiqueta>
+                        ) : n.status === "EXPECTED" ? (
+                          <Etiqueta tono="bg-amber-50 text-amber-700">
+                            La espero
+                          </Etiqueta>
+                        ) : (
+                          <Etiqueta tono="bg-emerald-50 text-emerald-700">
+                            Recibida
+                          </Etiqueta>
+                        )}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {n.issuedOn
+                          ? `${fechaCorta(n.issuedOn)}${n.documentNumber ? ` · N° ${n.documentNumber}` : ""}`
+                          : `Cargada el ${fechaCorta(n.createdAt)}`}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-sm font-semibold ${n.voidedAt ? "text-slate-400 line-through" : "text-slate-900"}`}
+                    >
+                      {pesos(n.amountMinor)}
+                    </span>
+                  </Fila>
+                )}
+              />
             ) : null}
 
             {compras?.productos.length ? (
-              <Tarjeta
+              <TarjetaConMas
                 titulo="Lo que más le compro"
+                tituloCompleto={`Lo que más le compro a ${proveedor.name}`}
                 icono={<Package size={17} />}
-              >
-                <ul className="space-y-2">
-                  {compras.productos.map((p) => {
-                    const costo = cambioDeCosto(p.cambioCostoPorcentaje);
-                    return (
-                      <li
-                        key={p.productId}
-                        className="flex items-center gap-3 rounded-lg border border-slate-100 p-2"
-                      >
-                        <ProductThumbnail
-                          token={token}
-                          organizationId={organizationId}
-                          productId={p.productId}
-                          name={p.productName}
-                          preview={false}
-                          {...(p.imageUpdatedAt
-                            ? { version: p.imageUpdatedAt }
-                            : {})}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-slate-900">
-                            {p.productName}
+                items={compras.productos}
+                claseLista="space-y-2"
+                clave={(p) => p.productId}
+                renglon={(p) => {
+                  const costo = cambioDeCosto(p.cambioCostoPorcentaje);
+                  return (
+                    <div className="flex items-center gap-3 rounded-lg border border-slate-100 p-2">
+                      <ProductThumbnail
+                        token={token}
+                        organizationId={organizationId}
+                        productId={p.productId}
+                        name={p.productName}
+                        preview={false}
+                        {...(p.imageUpdatedAt
+                          ? { version: p.imageUpdatedAt }
+                          : {})}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-slate-900">
+                          {p.productName}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          {p.unidades.toLocaleString("es-AR")} u. · última{" "}
+                          {fechaCorta(p.ultimaCompra)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-slate-900">
+                          {pesos(p.ultimoCostoMinor)}
+                        </p>
+                        {costo ? (
+                          <p
+                            className={`inline-flex items-center gap-0.5 text-xs font-medium ${costo.tono === "sube" ? "text-rose-700" : costo.tono === "baja" ? "text-emerald-700" : "text-slate-500"}`}
+                          >
+                            {costo.tono === "sube" ? (
+                              <TrendingUp size={12} aria-hidden />
+                            ) : costo.tono === "baja" ? (
+                              <TrendingDown size={12} aria-hidden />
+                            ) : null}
+                            {costo.texto}
                           </p>
-                          <p className="truncate text-xs text-slate-500">
-                            {p.unidades.toLocaleString("es-AR")} u. · última{" "}
-                            {fechaCorta(p.ultimaCompra)}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-sm font-semibold text-slate-900">
-                            {pesos(p.ultimoCostoMinor)}
-                          </p>
-                          {costo ? (
-                            <p
-                              className={`inline-flex items-center gap-0.5 text-xs font-medium ${costo.tono === "sube" ? "text-rose-700" : costo.tono === "baja" ? "text-emerald-700" : "text-slate-500"}`}
-                            >
-                              {costo.tono === "sube" ? (
-                                <TrendingUp size={12} aria-hidden />
-                              ) : costo.tono === "baja" ? (
-                                <TrendingDown size={12} aria-hidden />
-                              ) : null}
-                              {costo.texto}
-                            </p>
-                          ) : (
-                            <p className="text-xs text-slate-400">
-                              último costo
-                            </p>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Tarjeta>
+                        ) : (
+                          <p className="text-xs text-slate-400">último costo</p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }}
+              />
             ) : null}
           </div>
         </div>

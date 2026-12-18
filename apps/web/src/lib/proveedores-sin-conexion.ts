@@ -140,6 +140,11 @@ export function camposCambiados(
   const plazo = despues.accountEnabled ? despues.accountTermDays : null;
   if (plazo !== (antes.accountEnabled ? (antes.accountTermDays ?? null) : null))
     cambios.accountTermDays = plazo;
+  if (
+    despues.minimumPurchaseMinor !== undefined &&
+    despues.minimumPurchaseMinor !== (antes.minimumPurchaseMinor ?? null)
+  )
+    cambios.minimumPurchaseMinor = despues.minimumPurchaseMinor;
   return cambios;
 }
 

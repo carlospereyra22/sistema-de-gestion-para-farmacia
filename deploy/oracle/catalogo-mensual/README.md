@@ -1,4 +1,4 @@
-# Catálogo externo: actualización mensual y aportes en el servidor
+# Catálogo externo: novedades diarias y aportes en el servidor
 
 SISTEMA-112 (aportes de las farmacias) y SISTEMA-113 (actualización mensual).
 Todo esto se hace **una sola vez** por servidor, con autorización explícita y
@@ -7,13 +7,11 @@ Docker. Detalle del proceso en `docs/EXTERNAL_PRODUCT_CATALOG.md`.
 
 ## Qué queda andando
 
-- **Día 1 de cada mes a las 04:00 de Argentina** (`gestion-catalogo-mensual.timer`):
-  descarga Farmalife, Farmaplus, Farmar, Farmamix y Farmacorp, prepara, baja fotos
-  (y, para las fichas que quedan sin foto, la busca por código en Farmacity,
-  Carrefour, Jumbo y Más Online: SISTEMA-163),
-  audita e instala **sólo si los controles dan bien**. Sólo suma productos; los que
-  una tienda deja de publicar quedan como históricos. Antes de instalar respalda la
-  base en `/var/backups/gestion-catalogo` (quedan los de tres meses).
+- **Todos los días a las 04:00 de Argentina** (`gestion-catalogo-mensual.timer`; el
+  nombre quedó de cuando era mensual): lee la lista de las 5 tiendas y pide sólo las
+  fichas que no tenemos. Una vez por semana, o antes con 300 novedades, prepara, baja
+  fotos, audita e instala **sólo si los controles dan bien**. Sólo suma. Antes de
+  instalar respalda la base en `/var/backups/gestion-catalogo` (quedan dos).
 - **Cada 10 minutos** (dentro de la API de cada ambiente): los aportes de las
   farmacias. Producción y test comparten la base del catálogo; cada uno guarda y ve
   sólo los suyos.
@@ -22,16 +20,18 @@ Usuario del sistema `gestion-catalogo`, datos en `/var/lib/gestion-catalogo/dato
 (unos 5 GB), scripts en `/usr/local/lib/gestion-catalogo`. Nunca toca la base
 comercial.
 
-Nada crece sin límite (SISTEMA-163): cada corrida borra las carpetas de trabajo
-de corridas anteriores y, si instala, las propias y las fotos que la captura ya no
-usa; conserva 24 resúmenes; y al terminar, salga bien o mal, poda la caché de uv y
-los respaldos de más de 100 días. Los respaldos del catálogo hechos a mano
-(`/var/backups/gestion-external/catalog*.dump`, `/home/ubuntu/external-catalog*.dump`)
-los borra a los 100 días la revisión diaria del disco (`deploy/oracle/disco`).
+Nada crece sin límite: cada corrida borra las carpetas de trabajo anteriores y, si
+instala, también las propias y la caché de fotos entera: ya están en la base y se
+rearma desde ahí la semana siguiente. Conserva 60 resúmenes y, al terminar, salga bien
+o mal, poda la caché de uv y deja los últimos dos respaldos.
+Los respaldos hechos a mano (`/var/backups/gestion-external/catalog*.dump`,
+`/home/ubuntu/external-catalog*.dump`) y las bases `catalogo_juncos_external_prev_*`
+los borra la revisión diaria del disco (`deploy/oracle/disco`) apenas el catálogo
+vigente está sano y hay un respaldo propio más nuevo. `sudo gestion-disco --ver` dice
+qué borraría.
 
-Memoria: el servicio tiene un tope de 6 GB (`MemoryMax`). Cada descarga arma la
-tienda entera en memoria; con 2 GB la de Farmalife se cortó (oom-kill) el
-17/12/2026. Si vuelve a pasar, `journalctl -k | grep -i oom` lo muestra.
+Memoria: tope de 4 GB (`MemoryMax`). Ya no se guarda una tienda entera en memoria
+(con 2 GB la de Farmalife se cortó el 17/12/2026).
 
 ## 1. uv (una vez)
 
@@ -103,8 +103,8 @@ sudo bash /home/ubuntu/gestion-releases/<id>/deploy/oracle/catalogo-mensual/inst
 Si ninguna PC tiene `data/external-catalog` (así se instaló en producción el
 17/12/2026), `baseline` y `current` se arman desde la base del servidor: el
 `payload` de cada candidato vigente es la ficha preparada completa. `sources` e
-`images` se omiten: la primera corrida no compara cobertura contra la vez
-anterior y vuelve a bajar todas las fotos.
+`images` se omiten: los libros y las fotos se arman solos desde la base
+(SISTEMA-164).
 
 ```bash
 D=/var/lib/gestion-catalogo/datos
@@ -179,9 +179,10 @@ frena nada. No hace falta ninguna variable nueva: usa
 | Apagarla                 | `sudo systemctl disable --now gestion-catalogo-mensual.timer`      |
 | Actualizar los scripts   | `sudo bash .../catalogo-mensual/install.sh --actualizar`           |
 
-Si el resumen dice `"detenido"`, la base quedó como estaba: leer el motivo (una
-tienda devolvió mucho menos, faltarían códigos vigentes, falló la auditoría) y el
-registro del paso en `datos/staging/refresh-<fecha>/logs/`.
+Si el resumen dice `"detenido"`, la base quedó como estaba: leer el motivo y el
+registro del paso en `datos/staging/refresh-<fecha>/logs/`. Lo leído no se pierde: la
+próxima corrida lo vuelve a intentar. `"avisos"` nombra las tiendas que llevan más de
+10 días sin poder leerse.
 
 **Nunca** reemplazar la base entera por una restaurada (como el 01/11/2026): se
 perderían los aportes de las farmacias.

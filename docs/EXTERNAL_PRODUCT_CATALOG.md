@@ -11,7 +11,8 @@ Catálogo de referencia no medicinal, independiente de productos comerciales, ve
 Las herramientas están en `scripts/external-catalog/`. Los datos de trabajo se mantienen exclusivamente en `data/external-catalog/`, ignorado por Git:
 
 - `baseline/candidates.jsonl`: evidencias originales de SEPA, Excel, v6 y Open Beauty Facts.
-- `sources/`: captura vigente de cada tienda, cobertura y datos necesarios para reanudar.
+- `libros/`: todo lo visto de cada tienda, una línea por dirección (SISTEMA-164).
+- `sources/`: capturas completas hechas a mano (antes de SISTEMA-164).
 - `current/`: preparación instalada, inventario, manifiesto y verificaciones vigentes.
 - `images/`: caché reutilizable de fotografías descargadas.
 - `staging/`: preparación pendiente de validar; nunca equivale a una importación.
@@ -70,25 +71,35 @@ uv run --python 3.12 --with openpyxl --with pillow --with httpx python -m unitte
 
 `--previous` conserva referencias válidas de capturas anteriores cuando el código ya no aparece en el nuevo listado, señalándolas como históricas. No rescata códigos que la captura actual excluye ni productos fuera del alcance. En la primera instalación se omite ese argumento. Las fotos VTEX nuevas se solicitan en la variante de 800 px del mismo identificador de imagen; se conservan URL de origen y de descarga.
 
-## Actualización mensual (SISTEMA-113)
+## Actualización por novedades (SISTEMA-164)
 
-`scripts/external-catalog/actualizar_mensual.py --datos <carpeta>` hace el ciclo completo con los mismos scripts de arriba: descarga las 5 tiendas (reanudable; si una pide bajar el ritmo con 429, espera 10, 20 y 40 minutos y retoma), controla la cobertura, prepara con `--previous`, baja fotos, audita, instala con respaldo, verifica y recién entonces promueve la captura a `sources/` y `current/` (conserva sólo la versión anterior en `staging/anterior-*`). Deja un resumen en `resumenes/<fecha>.json` con los productos por tienda y los códigos nuevos.
+Reemplaza a la actualización mensual (SISTEMA-113), que bajaba las 5 tiendas enteras y, si fallaban dos, no instalaba nada hasta el mes siguiente. Ahora `actualizar_mensual.py --datos <carpeta>` corre **todos los días** y pide **sólo lo que no tenemos**.
 
-No instala nada, y deja el motivo en el resumen, si:
+**Leer (todos los días, `novedades.py`).** Cada tienda publica en su sitemap la lista de sus productos. Se compara con el libro de la tienda (`libros/<tienda>.jsonl`: todo lo visto, también lo descartado) y se piden sólo las páginas nuevas, más un repaso de hasta 150 fichas de más de 90 días. La primera vez el libro se arma solo con `reference_catalog.source_record`.
 
-- una tienda devuelve menos del 90 % de los productos de la vez anterior (sitio caído o cambiado) o no deja cobertura;
-- faltarían más del 1 % (mínimo 50) de los códigos vigentes: sólo suma, y los que una tienda deja de publicar siguen como históricos;
-- falla la preparación, las fotos, la auditoría o la instalación (en ese caso la transacción no se confirma).
+- Cada tienda va por su cuenta: si una falla, las demás avanzan igual. Lo leído se guarda página por página; el día siguiente sigue donde quedó.
+- Cupo de 2.500 páginas y 3 horas por tienda y por día: un atraso grande se completa en varios días.
+- Se identifica como `CatalogoJuncos/1.0`, de a una página por vez y con pausa. Un 429 espera lo que pide la tienda (hasta 3 veces); un 403 corta la tienda por ese día. No se intenta esquivar un bloqueo.
+- **Farmar** y **Farmacorp** se leen por la página pública de cada producto, que su `robots.txt` permite. La API interna de Farmar responde 403 desde el 17/12/2026 y `products.json` de Farmacorp responde 429 desde el primer pedido: no se usan más. La página de Farmar no trae la categoría: un repaso conserva la conocida y una ficha nueva se clasifica por el nombre.
+- Una ficha que falta 7 días en la lista pasa a histórica (no se borra). Si la lista trae menos del 70 % de lo conocido, no se dan bajas.
 
-Si una tienda no se deja descargar (caída, o sigue respondiendo 429 después de las esperas), se usa su captura anterior, queda en `captura_anterior` del resumen y las demás se actualizan igual. No se intenta esquivar un bloqueo de la tienda. El 22/11/2026 Farmacorp respondió 429 desde la primera página y se mantuvo su captura del 01/11. `--usar-anterior <tienda>` hace lo mismo a propósito.
+**Instalar (una vez por semana, o antes con 300 novedades).** Prepara con `--previous`, completa la caché con las fotos ya instaladas (no se vuelven a bajar), baja las nuevas, audita, respalda, instala y verifica. No instala, y deja el motivo en el resumen, si:
 
-Si además no hay captura anterior de esa tienda (SISTEMA-163: el servidor arrancó sin `sources/`, y el 17/12/2026 Farmar empezó a responder 403 a su API, tanto desde el servidor como desde la PC), la corrida sigue sin ella: queda en `sin_captura` del resumen y sus fichas instaladas se conservan como referencias históricas por `--previous` (con la advertencia «Referencia histórica ausente del listado vigente»). Se tolera una sola tienda así y sólo si hay fichas instaladas (`current/candidates.jsonl`); si no, no se instala.
+- faltarían más del 1 % (mínimo 50) de los códigos vigentes;
+- quedarían menos del 98 % de las fotos que hay hoy;
+- falla la preparación, las fotos, la auditoría o la instalación (la transacción no se confirma).
 
-`--sin-instalar` prepara y audita sin tocar la base. Una corrida cortada se retoma con la misma `--fecha`.
+Al instalar bien no queda nada repetido en el disco: se borran la caché de fotos, la preparación y las descargas, que ya están en la base. Quedan los libros, la lista instalada y los últimos dos respaldos.
 
-Disco (SISTEMA-163, 17/12/2026): nada crece mes a mes. Al empezar se borran las carpetas `staging/refresh-*` de otras fechas (queda a lo sumo una corrida fallida para revisar); al instalar bien se borran las de la corrida, se dejan en `images/` sólo las fotos que usa la captura instalada (si no hay ninguna usada, no se toca la caché) y se conservan los últimos 24 resúmenes. En el servidor, al terminar (salga bien o mal), se podan la caché de uv y los respaldos de más de 100 días.
+Opciones: `--instalar-ya`, `--sin-instalar` (prepara y audita), `--tienda farmar` (sólo esa, se repite) y `--maximo 50` (páginas por tienda).
 
-En el servidor corre el día 1 de cada mes a las 04:00 de Argentina con un temporizador de systemd, sin Docker, con usuario propio y la conexión en `CATALOGO_DATABASE_URL` (sólo `localhost`/`127.0.0.1` y esta base; nunca la comercial) y los respaldos en `CATALOGO_RESPALDOS`. Instalación y operación: `deploy/oracle/catalogo-mensual/README.md`. En la PC, `install.py` sigue usando `apps/api/.env` como antes.
+**Seguimiento.** `resumenes/<fecha>.json` (últimos 60) dice por tienda cuántas publica, cuántas nuevas se leyeron, cuántas faltan y el motivo si se cortó; `estado.json` guarda la última lectura buena. Una tienda sin leer por más de 10 días hace fallar el servicio, para que se vea en `systemctl --failed`.
+
+Corrección de SISTEMA-164: `catalog_readiness.py` buscaba la conexión de la PC (`apps/api/.env`), así que en el servidor la verificación posterior habría fallado siempre, aun con las 5 tiendas.
+
+Prueba del 18/12/2026 con las fichas reales del servidor en una base temporal: las 5 tiendas leídas, 2.319 direcciones que no teníamos (Farmaplus 746, Farmar 574, Farmacorp 541, Farmamix 348, Farmalife 110), instalación y verificación bien, sin perder ninguno de los 28.519 códigos. Se leyeron 12 fichas por tienda y no se bajaron todas las fotos.
+
+En el servidor corre a las 04:00 de Argentina con un temporizador de systemd, sin Docker, con usuario propio y la conexión en `CATALOGO_DATABASE_URL` (sólo `localhost`/`127.0.0.1` y esta base; nunca la comercial) y los respaldos en `CATALOGO_RESPALDOS`. Instalación y operación: `deploy/oracle/catalogo-mensual/README.md`. Los descargadores completos (`retail_download.py`, `farmamix_download.py`) quedan para uso manual.
 
 ## API y formulario
 

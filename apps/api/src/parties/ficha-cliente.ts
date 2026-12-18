@@ -107,7 +107,7 @@ export const DIAS_PARA_RECORDAR = 3;
 export function productosQueRepite(
   renglones: readonly RenglonDeFicha[],
   hoy: Date,
-  limite = 12,
+  limite = 50,
 ) {
   const porProducto = new Map<
     string,

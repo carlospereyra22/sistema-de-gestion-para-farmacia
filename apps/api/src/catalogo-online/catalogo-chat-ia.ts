@@ -60,6 +60,7 @@ export {
   numerosRespaldados,
   olvidarTopes,
   PLAZO_DE_LA_IA_MS,
+  PLAZO_DEL_CHAT_MS,
   type ConfiguracionIa,
   type ServicioIa,
 } from "../ia/ia-cadena";

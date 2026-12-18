@@ -23,7 +23,7 @@ import { expectedSalePrice, fractionalPrice } from "./fractional-price";
 import { assertSplitLink } from "./split-link";
 import { withProductBarcode } from "./product-barcode";
 import { cambiosDelProducto } from "./producto-sin-conexion";
-import { internalBarcode } from "./internal-barcode";
+import { internalBarcode, proponerCodigoInterno } from "./internal-barcode";
 import {
   addEquivalentBarcode,
   removeEquivalentBarcode,
@@ -102,6 +102,16 @@ export const DEFAULT_CATALOG_CATEGORIES = [
 @Injectable()
 export class CatalogService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Ver e imprimir el código interno antes de guardar: no escribe nada. */
+  async proponerCodigoInterno(
+    actorId: string,
+    organizationId: string,
+    productId?: string,
+  ) {
+    await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    return proponerCodigoInterno(this.prisma, organizationId, productId);
+  }
 
   async internalBarcode(
     actorId: string,
@@ -1865,6 +1875,8 @@ export class CatalogService {
     actorId: string,
     organizationId: string,
     input: {
+      /** Id propuesto junto con el código interno ya impreso (SISTEMA-164). */
+      productId?: string;
       generateInternalBarcode?: boolean;
       brand?: string;
       isMedication?: boolean;
@@ -1901,6 +1913,17 @@ export class CatalogService {
   ) {
     await this.assert(actorId, organizationId, "CATALOG_MANAGE");
     await this.permisoDelCostoManual(actorId, organizationId, input);
+    const id = input.generateInternalBarcode ? input.productId : undefined;
+    if (
+      id &&
+      (await this.prisma.product.findUnique({
+        where: { id },
+        select: { id: true },
+      }))
+    )
+      throw new ConflictException(
+        "Este producto ya se guardó. Cerrá el formulario y buscalo en Productos.",
+      );
     const preparado = await this.prepararAlta(
       this.prisma,
       organizationId,
@@ -1913,7 +1936,7 @@ export class CatalogService {
       input.barcode,
       () =>
         this.prisma.$transaction((tx) =>
-          this.crearEnTx(tx, actorId, organizationId, input, preparado),
+          this.crearEnTx(tx, actorId, organizationId, input, preparado, id),
         ),
     );
   }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Instala la actualizacion mensual del catalogo externo en el servidor
-# (SISTEMA-113). Se corre como root desde la carpeta de una version publicada:
+# Instala la busqueda diaria de novedades del catalogo externo en el servidor
+# (SISTEMA-164). Se corre como root desde la carpeta de una version publicada:
 #   sudo bash deploy/oracle/catalogo-mensual/install.sh
 # Para actualizar los scripts despues, volver a correrlo con --actualizar.
-# No arranca ninguna corrida: el temporizador corre el dia 1 de cada mes.
+# No arranca ninguna corrida: el temporizador corre todos los dias a las 04:00.
 set -euo pipefail
 test "$EUID" -eq 0
 aqui="$(cd "$(dirname "$0")" && pwd)"
@@ -44,15 +44,8 @@ for unidad in gestion-catalogo-mensual.service gestion-catalogo-mensual.timer; d
 done
 systemd-analyze verify /etc/systemd/system/gestion-catalogo-mensual.service /etc/systemd/system/gestion-catalogo-mensual.timer
 
-# Navegador para Farmar (Playwright): dependencias del sistema como root y el
-# navegador en la carpeta del usuario del servicio.
-export PLAYWRIGHT_BROWSERS_PATH=/var/lib/gestion-catalogo/navegadores
-sudo -u gestion-catalogo env PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" \
-  UV_CACHE_DIR=/var/lib/gestion-catalogo/uv-cache UV_PYTHON_INSTALL_DIR=/var/lib/gestion-catalogo/python \
-  /usr/local/bin/uv run --python 3.12 --with playwright python -m playwright install chromium
-UV_CACHE_DIR=/root/.cache/uv /usr/local/bin/uv run --python 3.12 --with playwright python -m playwright install-deps chromium
-# Los paquetes que bajo apt para Chromium no se guardan (SISTEMA-163).
-apt-get clean
+# El navegador para Farmar ya no se usa (SISTEMA-164): se lee su pagina publica.
+rm -rf /var/lib/gestion-catalogo/navegadores
 
 systemctl daemon-reload
 systemctl enable --now gestion-catalogo-mensual.timer
