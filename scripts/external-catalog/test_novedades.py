@@ -230,6 +230,12 @@ class ConexionTest(unittest.TestCase):
         fuente = (Path(install.__file__).parent / "catalog_readiness.py").read_text(encoding="utf-8")
         self.assertNotIn("local_credentials", fuente)
 
+    def test_el_respaldo_no_pide_los_aportes_de_las_farmacias(self):
+        # El rol de la carga no puede leer aporte_farmacia: el 18/12/2026 frenó la instalación.
+        self.assertEqual(install.SCHEMAS, ("reference_catalog", "beauty_odbl"))
+        fuente = Path(install.__file__).read_text(encoding="utf-8")
+        self.assertIn('*[f"--schema={schema}" for schema in SCHEMAS]', fuente)
+
 
 if __name__ == "__main__":
     unittest.main()

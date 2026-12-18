@@ -17,6 +17,9 @@ from catalog_normalization import canonical_records
 from image_payload import MEDICINE_SOURCES, attach_code_image, attach_image, jpeg_bytes
 
 DB = "catalogo_juncos_external"
+# Lo que toca la instalación y, por eso, lo que se respalda. Los aportes de las
+# farmacias (aporte_farmacia) son de otro rol: esta carga no los lee ni los cambia.
+SCHEMAS = ("reference_catalog", "beauty_odbl")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 def local_credentials():
@@ -93,8 +96,13 @@ def main():
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / ("catalogo-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".dump")
         env = dict(os.environ, PGPASSWORD=credentials["password"])
-        subprocess.run([postgres_tool("pg_dump"), "-h", credentials["host"], "-p", str(credentials["port"]), "-U", credentials["user"], "-d", DB, "-Fc", "-f", str(target)], env=env, check=True)
-        subprocess.run([postgres_tool("pg_restore"), "--list", str(target)], stdout=subprocess.DEVNULL, check=True)
+        try:
+            subprocess.run([postgres_tool("pg_dump"), "-h", credentials["host"], "-p", str(credentials["port"]), "-U", credentials["user"], "-d", DB, *[f"--schema={schema}" for schema in SCHEMAS], "-Fc", "-f", str(target)], env=env, check=True)
+            subprocess.run([postgres_tool("pg_restore"), "--list", str(target)], stdout=subprocess.DEVNULL, check=True)
+        except BaseException:
+            # Un respaldo a medias no sirve y ocuparía el lugar de uno bueno.
+            target.unlink(missing_ok=True)
+            raise
         print("Existing external database backed up:", target)
     path = a.prepared / "candidates.jsonl"
     prepared_hash = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -173,9 +181,11 @@ def main():
                 # Sólo si la ficha quedó sin foto propia.
                 attach_code_image(record, code_images.get(record['gtin14']))
         for schema, beauty in [("reference_catalog", False), ("beauty_odbl", True)]:
+            # Lo que no cambió conserva su valor guardado: si no, cada instalación
+            # escribiría de nuevo todas las fotos y la base crecería al doble.
             conn.execute(psycopg.sql.SQL("UPDATE {}.product SET eligible=false").format(psycopg.sql.Identifier(schema)))
             with conn.cursor() as cur:
-                cur.executemany(psycopg.sql.SQL("INSERT INTO {}.product(gtin14,payload,evidence,batch_id) VALUES (%s,%s,%s,%s) ON CONFLICT(gtin14) DO UPDATE SET payload=EXCLUDED.payload,evidence=EXCLUDED.evidence,batch_id=EXCLUDED.batch_id,eligible=true").format(psycopg.sql.Identifier(schema)), [(r['gtin14'], Jsonb(r['payload']), Jsonb(r['evidence']), batch) for r in normalized_rows if r['beauty'] == beauty])
+                cur.executemany(psycopg.sql.SQL("INSERT INTO {}.product AS p(gtin14,payload,evidence,batch_id) VALUES (%s,%s,%s,%s) ON CONFLICT(gtin14) DO UPDATE SET payload=CASE WHEN p.payload=EXCLUDED.payload THEN p.payload ELSE EXCLUDED.payload END,evidence=CASE WHEN p.evidence=EXCLUDED.evidence THEN p.evidence ELSE EXCLUDED.evidence END,batch_id=EXCLUDED.batch_id,eligible=true").format(psycopg.sql.Identifier(schema)), [(r['gtin14'], Jsonb(r['payload']), Jsonb(r['evidence']), batch) for r in normalized_rows if r['beauty'] == beauty])
         total = conn.execute("SELECT count(DISTINCT gtin14) FROM (SELECT gtin14 FROM reference_catalog.candidate WHERE eligible UNION ALL SELECT gtin14 FROM beauty_odbl.candidate WHERE eligible) s").fetchone()[0]
         conn.execute('ANALYZE reference_catalog.product')
         conn.execute('ANALYZE beauty_odbl.product')
