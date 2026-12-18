@@ -537,6 +537,7 @@ import {
   type BranchListItem,
   type AlicuotaIva,
   type CatalogProduct,
+  type PropuestaDeCodigo,
   type CatalogOptions,
   type MedicineReference,
   type SaleUnit,
@@ -3001,6 +3002,8 @@ function Products({
   // Abrir cajas (SISTEMA-103) desde la fila del producto.
   const [splittingProduct, setSplittingProduct] = useState<CatalogProduct>();
   const [generateInternalBarcode, setGenerateInternalBarcode] = useState(false);
+  // El código interno que se ve e imprime antes de guardar (SISTEMA-164).
+  const [codigoPropuesto, setCodigoPropuesto] = useState<PropuestaDeCodigo>();
   const [fractionEnabled, setFractionEnabled] = useState(false);
   const [fractionDivisor, setFractionDivisor] = useState("2");
   // Abrir cajas (SISTEMA-103): en qué producto se abre esta caja.
@@ -3404,6 +3407,9 @@ function Products({
           organizationId,
           {
             generateInternalBarcode,
+            ...(generateInternalBarcode && codigoPropuesto
+              ? { productId: codigoPropuesto.productId }
+              : {}),
             brand: brand || undefined,
             isMedication,
             ...(isMedication && isGeneric ? { isGeneric: true } : {}),
@@ -3635,6 +3641,7 @@ function Products({
     setNewFormRevision((value) => value + 1);
     setEditingProduct(undefined);
     setGenerateInternalBarcode(false);
+    setCodigoPropuesto(undefined);
     setName("");
     setPrice("");
     setBarcode("");
@@ -3973,6 +3980,7 @@ function Products({
     setReferenceBarcodeWarning("");
     setEditingProduct(product);
     setGenerateInternalBarcode(false);
+    setCodigoPropuesto(undefined);
     setSuggestedLaboratoryName("");
     setSelectedReference(undefined);
     setName(product.name);
@@ -4758,7 +4766,11 @@ function Products({
                       draftName={name}
                       draftSaleUnit={saleUnit}
                       pending={generateInternalBarcode}
-                      onPendingChange={setGenerateInternalBarcode}
+                      propuesta={codigoPropuesto}
+                      onPendingChange={(pendiente, propuesta) => {
+                        setGenerateInternalBarcode(pendiente);
+                        setCodigoPropuesto(propuesta);
+                      }}
                     />
                   </div>
                   <p className="mt-1 hidden text-sm text-slate-500 sm:block">

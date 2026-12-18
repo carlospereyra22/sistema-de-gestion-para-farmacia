@@ -4,7 +4,11 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { internalBarcode, internalBarcodeCode } from "./internal-barcode";
+import {
+  internalBarcode,
+  internalBarcodeCode,
+  proponerCodigoInterno,
+} from "./internal-barcode";
 import { CatalogService } from "./catalog.service";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -44,6 +48,29 @@ describe("internal product barcodes", () => {
         where: { id: "product", organizationId: "org", active: true },
       }),
     );
+  });
+  it("propone el código de un producto nuevo sin escribir nada", async () => {
+    const state = setup();
+    const propuesta = await proponerCodigoInterno(state.tx, "org");
+    expect(propuesta.code).toBe(
+      internalBarcodeCode("org", propuesta.productId),
+    );
+    expect(state.create).not.toHaveBeenCalled();
+    expect(state.audit).not.toHaveBeenCalled();
+  });
+  it("si el código propuesto ya es de otro producto, prueba con otro id", async () => {
+    const state = setup();
+    state.findUnique.mockResolvedValueOnce({ productId: "otro" });
+    const propuesta = await proponerCodigoInterno(state.tx, "org");
+    expect(state.findUnique).toHaveBeenCalledTimes(2);
+    expect(propuesta.code).toMatch(/^SG\d{12}$/);
+  });
+  it("no propone para un producto de otra organización", async () => {
+    const state = setup();
+    state.findFirst.mockResolvedValue(null);
+    await expect(
+      proponerCodigoInterno(state.tx, "org", "ajeno"),
+    ).rejects.toThrow("no disponible");
   });
   it("adds a secondary code with audit, and reuses it on retry", async () => {
     const state = setup();

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ConflictException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
@@ -8,6 +8,39 @@ export function internalBarcodeCode(organizationId: string, productId: string) {
     .update(`internal-barcode-v1:${organizationId}:${productId}`)
     .digest("hex");
   return `SG${(BigInt(`0x${hash.slice(0, 16)}`) % 1000000000000n).toString().padStart(12, "0")}`;
+}
+
+/**
+ * El código que va a tener un producto, para verlo e imprimirlo antes de
+ * guardar (SISTEMA-164). No escribe nada: si el producto no se guarda, no queda
+ * nada que borrar. En un alta propone también el id, porque el código sale de él.
+ */
+export async function proponerCodigoInterno(
+  db: Pick<Prisma.TransactionClient, "product" | "productBarcode">,
+  organizationId: string,
+  productId?: string,
+) {
+  if (
+    productId &&
+    !(await db.product.findFirst({
+      where: { id: productId, organizationId, active: true },
+      select: { id: true },
+    }))
+  )
+    throw new NotFoundException("Producto no disponible.");
+  // En un alta, si el código ya es de otro producto se prueba con otro id.
+  for (let intento = 0; intento < (productId ? 1 : 5); intento++) {
+    const id = productId ?? randomUUID();
+    const code = internalBarcodeCode(organizationId, id);
+    const existente = await db.productBarcode.findUnique({
+      where: { organizationId_code: { organizationId, code } },
+    });
+    if (!existente || existente.productId === productId)
+      return { productId: id, code };
+  }
+  throw new ConflictException(
+    "No se pudo asignar un código interno único. Contactá al administrador.",
+  );
 }
 
 export async function internalBarcode(

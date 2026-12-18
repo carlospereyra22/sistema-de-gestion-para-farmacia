@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Barcode, Printer, X } from "lucide-react";
-import { productInternalBarcode } from "./lib/api";
+import {
+  productInternalBarcode,
+  proponerCodigoInterno,
+  type PropuestaDeCodigo,
+} from "./lib/api";
+import { SinConexionError } from "./lib/api-fetch";
 import { barcodeLabelsHtml, internalBarcodeSvg } from "./lib/barcode-labels";
 import { printTicketFrame } from "./lib/browser-ticket-print";
 
@@ -11,6 +16,7 @@ export function ProductInternalBarcode({
   draftName,
   draftSaleUnit,
   pending,
+  propuesta,
   onPendingChange,
 }: {
   token: string;
@@ -19,7 +25,9 @@ export function ProductInternalBarcode({
   draftName: string;
   draftSaleUnit: "BOX" | "BLISTER" | "UNIT";
   pending: boolean;
-  onPendingChange: (pending: boolean) => void;
+  /** El código ya generado y todavía sin guardar. */
+  propuesta?: PropuestaDeCodigo;
+  onPendingChange: (pending: boolean, propuesta?: PropuestaDeCodigo) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [data, setData] =
@@ -74,16 +82,48 @@ export function ProductInternalBarcode({
       if (current === generation.current) setBusy(false);
     }
   }
+  // Se genera al momento para verlo e imprimirlo; recién se guarda con el
+  // producto. Sin conexión queda pedido y se crea al guardar.
+  async function generar() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    const current = generation.current;
+    try {
+      const nueva = await proponerCodigoInterno(
+        token,
+        organizationId,
+        productId,
+      );
+      if (current !== generation.current) return;
+      setLoaded(false);
+      onPendingChange(true, nueva);
+    } catch (error) {
+      if (current !== generation.current) return;
+      if (error instanceof SinConexionError) onPendingChange(true);
+      else
+        setError(
+          error instanceof Error
+            ? error.message
+            : "No se pudo generar el código.",
+        );
+    } finally {
+      lock.current = false;
+      if (current === generation.current) setBusy(false);
+    }
+  }
+  const guardado = data?.code ?? null;
+  const code = guardado ?? (pending ? propuesta?.code : undefined);
+  // Antes de guardar, la etiqueta sale con lo que se escribió en el formulario.
+  const nombre = guardado ? data!.name : draftName.trim();
+  const saleUnit = guardado ? data!.saleUnit : draftSaleUnit;
   const unit =
-    data?.saleUnit === "BLISTER"
-      ? "Blíster"
-      : data?.saleUnit === "BOX"
-        ? "Caja"
-        : "Unidad";
+    saleUnit === "BLISTER" ? "Blíster" : saleUnit === "BOX" ? "Caja" : "Unidad";
   const validCopies = Number.isInteger(copies) && copies >= 1 && copies <= 210;
   const html =
-    data?.code && validCopies
-      ? barcodeLabelsHtml(data.name, unit, data.code, copies)
+    open && code && validCopies
+      ? barcodeLabelsHtml(nombre, unit, code, copies)
       : "";
   return (
     <>
@@ -98,7 +138,7 @@ export function ProductInternalBarcode({
         className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-teal-700 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
       >
         <Barcode size={17} />
-        Código interno
+        {pending && propuesta ? propuesta.code : "Código interno"}
       </button>
       <dialog
         ref={dialog}
@@ -119,8 +159,8 @@ export function ProductInternalBarcode({
               Código interno y etiquetas
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              {(data?.code ? data.name : draftName) || "Nuevo producto"} ·{" "}
-              {data?.code ? "Datos guardados" : "Borrador"}
+              {nombre || "Nuevo producto"} ·{" "}
+              {guardado ? "Datos guardados" : "Sin guardar todavía"}
             </p>
           </div>
           <button
@@ -146,10 +186,10 @@ export function ProductInternalBarcode({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void load()}
+              onClick={() => void (data ? generar() : load())}
               className="ml-2 underline"
             >
-              Reintentar consulta
+              Reintentar
             </button>
           </p>
         )}
@@ -158,7 +198,7 @@ export function ProductInternalBarcode({
             Preparando código…
           </p>
         )}
-        {data && !data.code && (
+        {data && !code && (
           <div className="rounded-xl border border-dashed border-teal-200 bg-teal-50/50 p-5 text-center">
             <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white text-teal-700">
               <Barcode size={28} aria-hidden="true" />
@@ -170,38 +210,59 @@ export function ProductInternalBarcode({
             </p>
             <p className="mb-4 text-sm text-slate-500">
               {pending
-                ? "Guardá el producto para confirmar el código y poder imprimir sus etiquetas."
-                : "Se creará junto con el producto cuando guardes los cambios."}
+                ? "Sin conexión no se puede mostrar el código: se crea al guardar el producto, y ahí podés imprimir las etiquetas."
+                : "Generalo para verlo e imprimir las etiquetas. Se guarda junto con el producto."}
             </p>
             <button
               type="button"
               disabled={busy}
-              onClick={() => onPendingChange(!pending)}
+              onClick={() => {
+                if (pending) onPendingChange(false);
+                else void generar();
+              }}
               className="rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-40"
             >
               {pending ? "Descartar generación" : "Generar código interno"}
             </button>
           </div>
         )}
-        {data?.code && (
+        {code && (
           <>
+            {!guardado && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                <p className="min-w-0 flex-1">
+                  Este código se guarda cuando guardás el producto. Si cancelás,
+                  se descarta y las etiquetas impresas no sirven.
+                  {nombre
+                    ? ""
+                    : " Todavía no escribiste el nombre: la etiqueta sale sin él."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onPendingChange(false)}
+                  className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100"
+                >
+                  Descartar código
+                </button>
+              </div>
+            )}
             <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="mb-3 text-xs font-medium uppercase tracking-wide text-slate-500">
                 Vista previa de una etiqueta
               </p>
               <div className="mx-auto max-w-72 rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center">
                 <p className="text-sm font-semibold text-slate-800">
-                  {data.name}
+                  {nombre || "Sin nombre"}
                 </p>
                 <p className="mb-2 text-xs text-slate-500">
                   {unit} · Código interno
                 </p>
                 <img
-                  alt={`Código de barras ${data.code}`}
-                  src={`data:image/svg+xml,${encodeURIComponent(internalBarcodeSvg(data.code))}`}
+                  alt={`Código de barras ${code}`}
+                  src={`data:image/svg+xml,${encodeURIComponent(internalBarcodeSvg(code))}`}
                   className="mx-auto h-14 w-full"
                 />
-                <p className="mt-2 font-mono text-sm">{data.code}</p>
+                <p className="mt-2 font-mono text-sm">{code}</p>
               </div>
             </div>
             <div className="mb-4 flex flex-wrap items-end gap-3">
@@ -271,9 +332,9 @@ export function ProductInternalBarcode({
           </>
         )}
         <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-400">
-          {data?.code
+          {guardado
             ? "Se usan los datos guardados. Si cambiaste el nombre o la unidad, guardá el producto antes de imprimir."
-            : "Cerrar esta ventana conserva la selección en el formulario. Cancelar el producto descarta la generación."}
+            : "Podés cerrar esta ventana: el código queda en el formulario hasta que guardes o canceles el producto."}
         </p>
       </dialog>
     </>

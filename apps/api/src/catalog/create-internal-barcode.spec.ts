@@ -21,6 +21,7 @@ function setup() {
   };
   const prisma = {
     productBarcode: { findFirst: jest.fn().mockResolvedValue(null) },
+    product: { findUnique: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(async (run: (value: typeof tx) => Promise<unknown>) =>
       run(tx),
     ),
@@ -67,6 +68,35 @@ it("creates an optional secondary internal code alongside the original barcode a
       }),
     }),
   );
+});
+
+it("crea el producto con el id propuesto, así vale el código ya impreso", async () => {
+  const { service, tx } = setup();
+  await service.create("actor", "org", {
+    name: "Producto",
+    priceMinor: 0,
+    generateInternalBarcode: true,
+    productId: "propuesto",
+  });
+  expect(tx.product.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({ id: "propuesto" }),
+    }),
+  );
+});
+
+it("no crea dos veces el mismo producto propuesto", async () => {
+  const { service, prisma } = setup();
+  prisma.product.findUnique.mockResolvedValue({ id: "propuesto" });
+  await expect(
+    service.create("actor", "org", {
+      name: "Producto",
+      priceMinor: 0,
+      generateInternalBarcode: true,
+      productId: "propuesto",
+    }),
+  ).rejects.toThrow("ya se guardó");
+  expect(prisma.$transaction).not.toHaveBeenCalled();
 });
 
 it.each([false, undefined])(
