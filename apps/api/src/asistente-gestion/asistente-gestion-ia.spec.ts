@@ -428,6 +428,27 @@ describe("redactarConIa", () => {
     expect(pedidos[1]).toContain("Escribiste «15.000,00»");
   });
 
+  it("si borra los precios de los datos, se descarta (SISTEMA-164)", async () => {
+    const motivos: string[] = [];
+    await expect(
+      redactarConIa(
+        configuracion,
+        {
+          ...entrada,
+          datos:
+            "«ibuprofeno 600» no está cargado en la farmacia. En el padrón de medicamentos:\n• IBUPROFENO VENT-3 600 mg comp.x 20 PVP $ 7.834,00",
+          mensaje: "precio del ibuprofeno 600",
+        },
+        contesta({
+          respuesta:
+            "El ibuprofeno 600 no está cargado: no hay precio disponible.",
+        }),
+        (m) => motivos.push(m),
+      ),
+    ).resolves.toBeNull();
+    expect(motivos.join()).toContain("sacó los importes");
+  });
+
   it("con la redacción apagada no le pide nada", async () => {
     const llamar = contesta({ respuesta: "x" });
     await expect(

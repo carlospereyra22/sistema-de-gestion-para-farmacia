@@ -112,6 +112,16 @@ export function busquedasPosibles(texto: string): string[] {
 }
 
 /**
+ * Si la variante con la que se encontraron productos es una sola palabra de
+ * una búsqueda más larga («ibuprofeno» de «ibuprofeno 600»): lo encontrado
+ * puede no ser lo pedido y conviene mirar también el padrón (SISTEMA-164).
+ */
+export function busquedaAflojada(texto: string, usada: string) {
+  const completa = busquedasPosibles(texto)[0] ?? "";
+  return !usada.includes(" ") && completa.includes(" ");
+}
+
+/**
  * El texto sin la presentación repetida al final: «agiolax env x 100 g env x
  * 100 g» → «agiolax env x 100 g» (el catálogo muestra nombre y presentación,
  * y el nombre a veces ya la trae). Normalizado, para comparar.

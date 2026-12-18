@@ -87,7 +87,7 @@ import {
   faltaLaLista,
   IaLimitada,
   interpretarConIa,
-  PLAZO_DE_LA_IA_MS,
+  PLAZO_DEL_CHAT_MS,
   preguntaSinContestar,
   problemaConElBoton,
   productoSinRespaldo,
@@ -109,12 +109,6 @@ import {
   type SesionPortal,
 } from "./catalogo-publico.service";
 
-/**
- * Cuánto puede esperar un mensaje a que la IA salga de su tope por minuto.
- * Corto: con muchas farmacias escribiendo, más vale contestar enseguida con
- * el texto del sistema (preciso, menos natural) que hacer esperar.
- */
-const ESPERA_POR_LA_IA_MS = 10_000;
 /**
  * Si contestar un mensaje falla, cuándo se vuelve a intentar (DRO-42). Antes
  * quedaba tomado TOMADO_MS (2 minutos), pensado para un proceso que se corta.
@@ -369,17 +363,11 @@ export class CatalogoChatAsistenteService
       armada = await this.armarRespuesta(entrada, llamar);
     } catch (error) {
       if (!(error instanceof IaLimitada)) throw error;
-      // La IA llegó a su tope por minuto: mejor esperar unos segundos que
-      // contestar peor. Si ya esperó bastante, contesta sin IA.
-      if (Date.now() - mensaje.createdAt.getTime() < ESPERA_POR_LA_IA_MS) {
-        await this.prisma.catalogChatMessage.update({
-          where: { id: messageId },
-          data: { botPendingAt: new Date(Date.now() + error.esperaMs) },
-        });
-        return;
-      }
+      // Todos los servicios en su tope: contesta enseguida sin IA (SISTEMA-164,
+      // la respuesta tiene que ser rápida). Antes el mensaje esperaba hasta
+      // 30 s a que se liberara un tope.
       this.logger.warn(
-        "La IA sigue en su tope por minuto: el asistente contesta sin IA.",
+        "Todos los servicios de IA están en su tope: el asistente contesta sin IA.",
       );
       armada = await this.armarRespuesta(entrada, llamar, { sinIa: true });
     }
@@ -505,7 +493,7 @@ export class CatalogoChatAsistenteService
     const configurada = opciones.sinIa ? null : configuracionIa();
     // Un plazo para todo el mensaje, entre entender y redactar (DRO-42).
     const ia = configurada
-      ? { ...configurada, hasta: Date.now() + PLAZO_DE_LA_IA_MS }
+      ? { ...configurada, hasta: Date.now() + PLAZO_DEL_CHAT_MS }
       : null;
     let consulta = mensaje.body;
     let historialDeLaConsulta = historial;

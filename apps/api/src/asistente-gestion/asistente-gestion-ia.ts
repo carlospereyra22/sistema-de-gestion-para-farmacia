@@ -11,6 +11,7 @@ import {
   enCadena,
   MINIMO_PARA_PEDIR_MS,
   numeroSinRespaldo,
+  perdioLosImportes,
   pedirJson,
   type ConfiguracionIa,
   type MensajeIa,
@@ -1087,8 +1088,13 @@ export async function redactarConIa(
     );
     if (respuesta === null) return null;
     const inventado = numeroSinRespaldo(respuesta, fuentes);
-    if (!inventado) return respuesta;
-    alDescartar(`escribió "${inventado}", que no está en los datos`);
+    const sinImportes = perdioLosImportes(respuesta, entrada.datos);
+    if (!inventado && !sinImportes) return respuesta;
+    alDescartar(
+      inventado
+        ? `escribió "${inventado}", que no está en los datos`
+        : "sacó los importes que están en los datos",
+    );
     const queda =
       configuracion.hasta === undefined
         ? Infinity
@@ -1098,7 +1104,9 @@ export async function redactarConIa(
       { role: "assistant", content: JSON.stringify({ respuesta }) },
       {
         role: "user",
-        content: `Escribiste «${inventado}», que no está en DATOS. Reescribí la respuesta copiando los números y las fechas tal cual están en DATOS (sin redondear ni calcular). Si un dato no está, no lo pongas. Respondé SOLO el JSON {"respuesta": "..."}.`,
+        content: inventado
+          ? `Escribiste «${inventado}», que no está en DATOS. Reescribí la respuesta copiando los números y las fechas tal cual están en DATOS (sin redondear ni calcular). Si un dato no está, no lo pongas. Respondé SOLO el JSON {"respuesta": "..."}.`
+          : `DATOS trae precios o importes y tu respuesta no tiene ninguno: no digas que no hay. Reescribí la respuesta con los precios tal cual están en DATOS. Respondé SOLO el JSON {"respuesta": "..."}.`,
       },
     );
   }

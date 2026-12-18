@@ -3,6 +3,7 @@ import {
   enCadena,
   IaLimitada,
   olvidarTopes,
+  perdioLosImportes,
   ServicioCaido,
   type ServicioIa,
 } from "./ia-cadena";
@@ -83,5 +84,26 @@ describe("cadena de IA: carrera con el respaldo (SISTEMA-137)", () => {
         10,
       ),
     ).rejects.toBeInstanceOf(IaLimitada);
+  });
+});
+
+describe("la IA borró los importes (SISTEMA-164)", () => {
+  it("los datos traen precio y la respuesta no", () => {
+    expect(
+      perdioLosImportes(
+        "No hay precio disponible.",
+        "• TAFIROL PVP $ 4.600,00",
+      ),
+    ).toBe(true);
+    expect(
+      perdioLosImportes(
+        "El Tafirol sale $ 4.600,00.",
+        "• TAFIROL PVP $ 4.600,00",
+      ),
+    ).toBe(false);
+    // Sin importes en los datos no hay nada que perder.
+    expect(
+      perdioLosImportes("No hay caja abierta.", "No hay caja abierta."),
+    ).toBe(false);
   });
 });

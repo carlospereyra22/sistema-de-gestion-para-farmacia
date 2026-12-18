@@ -2,6 +2,7 @@ import { configuracionIa, configuracionIaDeGestion } from "../ia/ia-cadena";
 import {
   aCentavos,
   accionPosible,
+  busquedaAflojada,
   busquedasPosibles,
   coincidencias,
   completarConElMensaje,
@@ -89,6 +90,16 @@ describe("búsquedas de productos (actrones es Actron)", () => {
     expect(busquedas[0]).toBe("actrones 600mg");
     expect(busquedas).toContain("actron 600");
     expect(busquedas.at(-1)).toBe("actron");
+  });
+
+  it("aflojada: encontró sólo con una palabra de una búsqueda más larga (SISTEMA-164)", () => {
+    // «ibuprofeno 600» encontró los ACTRON por «ibuprofeno»: mirar el padrón.
+    expect(busquedaAflojada("precio del ibuprofeno 600", "ibuprofeno")).toBe(
+      true,
+    );
+    expect(busquedaAflojada("ibuprofeno 600", "ibuprofeno 600")).toBe(false);
+    // Una palabra sola no se aflojó.
+    expect(busquedaAflojada("tafirol", "tafirol")).toBe(false);
   });
 });
 
