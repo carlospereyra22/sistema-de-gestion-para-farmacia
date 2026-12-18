@@ -88,6 +88,11 @@ tienen costo y un **precio de venta manual**. Por eso:
   (`PATCH …/catalog/products/:id/details` con `priceMinor`).
 - Una lista personalizada: como en Listas de precios.
 
+**Precio de un medicamento no cargado** (17/12/2026, SISTEMA-163, pedido del usuario):
+si lo que se busca no está entre los productos de la farmacia, el asistente lo busca
+en el padrón de medicamentos, igual que el buscador de Inicio, y contesta el PVP de
+hasta 5 presentaciones con su laboratorio. Si tampoco está en el padrón, lo dice.
+
 ### Archivos (PDF, Excel, CSV o TXT, hasta 10 MB)
 
 - Factura de proveedor: abre Compras con el archivo en el importador (TXT o CSV: abre

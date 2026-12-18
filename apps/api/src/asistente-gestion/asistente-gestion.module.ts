@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { AccountsModule } from "../accounts/accounts.module";
 import { AuthModule } from "../auth/auth.module";
 import { CashModule } from "../cash/cash.module";
+import { CatalogModule } from "../catalog/catalog.module";
 import { InventoryModule } from "../inventory/inventory.module";
 import { OffersModule } from "../offers/offers.module";
 import { PreventaModule } from "../preventa/preventa.module";
@@ -21,6 +22,7 @@ import { AsistenteGestionService } from "./asistente-gestion.service";
     AuthModule,
     AccountsModule,
     CashModule,
+    CatalogModule,
     InventoryModule,
     OffersModule,
     PreventaModule,

@@ -10,7 +10,6 @@ import {
 } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
-import { AllowWhenReadOnly } from "../platform/subscription-gate";
 import {
   PreciosParaRevisarService,
   ResolverRevisionesDto,
@@ -23,7 +22,6 @@ import {
 export class PreciosParaRevisarController {
   constructor(private readonly revisar: PreciosParaRevisarService) {}
 
-  @AllowWhenReadOnly()
   @Get()
   listar(
     @Param("organizationId", ParseUUIDPipe) organizationId: string,
@@ -32,7 +30,6 @@ export class PreciosParaRevisarController {
     return this.revisar.listar(request.auth!.sub, organizationId);
   }
 
-  @AllowWhenReadOnly()
   @Get("cantidad")
   cantidad(
     @Param("organizationId", ParseUUIDPipe) organizationId: string,
