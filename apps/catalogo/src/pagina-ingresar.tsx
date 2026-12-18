@@ -115,7 +115,7 @@ export function CatalogoPublicoIngresar({
         </p>
         {!portada.requireLogin ? (
           <Link
-            to={`/${slug}`}
+            to={contexto.rutaCatalogo}
             className="text-center text-sm font-medium text-teal-700 hover:text-teal-900"
           >
             Ver el catálogo sin ingresar

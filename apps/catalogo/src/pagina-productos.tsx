@@ -18,6 +18,8 @@ import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { ALTO_CARRUSEL, COLUMNAS_PRODUCTOS } from "./lib/diseno";
 import { EncabezadoOfertas } from "./bloques-vitrina";
 import type { ContextoCatalogo } from "./catalogo";
+import { AvisoDeFicha } from "./ficha-pedida";
+import { useFichaPedida } from "./use-ficha-pedida";
 import { compraDe } from "./lib/compra";
 import { Tarjeta, TarjetaCargando } from "./tarjeta-producto";
 import { BarraCarrito } from "./barra-carrito";
@@ -157,18 +159,7 @@ export function CatalogoPublicoProductos({
   // La ficha de un producto que abre un botón del asistente del chat
   // (SISTEMA-135): ?ver=<id>. Se saca de la dirección para que cerrar la ficha
   // no la vuelva a abrir.
-  const ver = params.get("ver");
-  useEffect(() => {
-    if (!ver) return;
-    void getProductosCatalogo(slug, { ids: [ver] })
-      .then(({ items }) => {
-        if (items[0]) setAmpliado(items[0]);
-      })
-      .catch(() => undefined);
-    const sinVer = new URLSearchParams(params);
-    sinVer.delete("ver");
-    setParams(sinVer, { replace: true });
-  }, [ver, slug, params, setParams]);
+  const ficha = useFichaPedida(slug, setAmpliado);
 
   // La búsqueda espera a que se deje de escribir.
   useEffect(() => {
@@ -681,6 +672,7 @@ export function CatalogoPublicoProductos({
         <CarritoLateral contexto={contexto} onCerrar={cerrarCarrito} />
       ) : null}
 
+      <AvisoDeFicha aviso={ficha.aviso} onCerrar={ficha.cerrar} />
       {ampliado ? (
         <DetalleProducto
           slug={slug}

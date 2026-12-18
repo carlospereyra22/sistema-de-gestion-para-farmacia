@@ -92,8 +92,12 @@ const conBusqueda = (ruta: string, params: Record<string, string>) => {
   return query ? `${ruta}?${query}` : ruta;
 };
 
-/** A dónde lleva cada atajo dentro del catálogo. */
-export function rutaDelAtajo(slug: string, atajo: Atajo) {
+/**
+ * A dónde lleva cada atajo dentro del catálogo. `conCatalogo`: si el inicio
+ * tiene el catálogo con filtros; con un diseño propio que no lo pone, la
+ * búsqueda va a /buscar (en el inicio no la leería nadie).
+ */
+export function rutaDelAtajo(slug: string, atajo: Atajo, conCatalogo: boolean) {
   const base = `/${slug}`;
   const id = (valor: string) => encodeURIComponent(valor);
   switch (atajo.tipo) {
@@ -101,7 +105,7 @@ export function rutaDelAtajo(slug: string, atajo: Atajo) {
       // La hoja del comprobante en Mi cuenta: ahí se imprime o se guarda en PDF.
       return `${base}/cuenta/comprobante/${id(atajo.saleId)}?doc=${atajo.documento}`;
     case "busqueda":
-      return conBusqueda(base, { q: atajo.q });
+      return conBusqueda(conCatalogo ? base : `${base}/buscar`, { q: atajo.q });
     case "producto":
       // La ficha del producto, desde donde se agrega al carrito.
       return conBusqueda(base, { ver: atajo.productId });

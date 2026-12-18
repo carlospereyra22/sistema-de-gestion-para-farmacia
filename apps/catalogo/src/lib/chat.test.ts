@@ -25,7 +25,7 @@ const mensaje = (id: string, createdAt: string): MensajeChat => ({
 describe("chat del catálogo (DRO-39)", () => {
   it("cada atajo del asistente lleva a su lugar del catálogo", () => {
     const id = "8a1f0c1e-0000-4000-8000-000000000002";
-    const ruta = (atajo: Atajo) => rutaDelAtajo("drogueria-sur", atajo);
+    const ruta = (atajo: Atajo) => rutaDelAtajo("drogueria-sur", atajo, true);
     expect(
       ruta({
         tipo: "documento",
@@ -150,12 +150,26 @@ describe("pedir por el chat (DRO-40)", () => {
 
   it("después de agregar, el botón lleva al carrito", () => {
     expect(
-      rutaDelAtajo("drogueria-sur", {
-        tipo: "agregar",
-        renglones: [actron],
-        etiqueta: "Agregar al carrito",
-      }),
+      rutaDelAtajo(
+        "drogueria-sur",
+        {
+          tipo: "agregar",
+          renglones: [actron],
+          etiqueta: "Agregar al carrito",
+        },
+        true,
+      ),
     ).toBe("/drogueria-sur/carrito");
+  });
+
+  it("la búsqueda va a /buscar si el inicio propio no tiene el catálogo", () => {
+    expect(
+      rutaDelAtajo(
+        "farmacia-lider",
+        { tipo: "busqueda", q: "ibuprofeno", etiqueta: "x" },
+        false,
+      ),
+    ).toBe("/farmacia-lider/buscar?q=ibuprofeno");
   });
 });
 
