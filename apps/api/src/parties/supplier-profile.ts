@@ -7,6 +7,18 @@ export type SupplierProfile = {
   address?: string;
   notes?: string;
 };
+/**
+ * Compra mínima en centavos (SISTEMA-164): nulo es que no tiene y sin el
+ * campo queda como está.
+ */
+export function compraMinima(valor: string | null | undefined) {
+  if (valor === undefined || valor === null) return valor;
+  if (!/^[1-9]\d{0,13}$/.test(valor))
+    throw new BadRequestException(
+      "Revisá la compra mínima del proveedor: tiene que ser mayor a cero.",
+    );
+  return BigInt(valor);
+}
 export function supplierProfile(input: SupplierProfile) {
   const result: Partial<Record<keyof SupplierProfile, string | null>> = {};
   const limits = {

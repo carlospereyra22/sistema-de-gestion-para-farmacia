@@ -16,16 +16,19 @@ export type SupplierTerms = {
 export function SupplierTermsFields({
   value,
   onChange,
+  enColumna = false,
 }: {
   value: SupplierTerms;
   onChange: (value: SupplierTerms) => void;
+  /** Todo en una columna y sin línea arriba, para ponerlo al lado de otro bloque. */
+  enColumna?: boolean;
 }) {
   return (
     <section
       aria-label="Condiciones de pago"
-      className="mt-5 border-t border-slate-100 pt-4"
+      className={enColumna ? undefined : "mt-5 border-t border-slate-100 pt-4"}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={`grid gap-4 ${enColumna ? "" : "sm:grid-cols-2"}`}>
         <div className="text-sm text-slate-500">
           <p className="mb-1">Condición de pago</p>
           <ProductFilterSelect

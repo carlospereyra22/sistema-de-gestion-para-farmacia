@@ -13,6 +13,7 @@ const proveedor = {
   contactName: "Marta",
   accountEnabled: true,
   accountTermDays: 30,
+  minimumPurchaseMinor: "15000000",
   active: true,
 } as Party;
 
@@ -33,6 +34,8 @@ it("la ficha del proveedor abre con sus datos y la vuelta al listado", () => {
     "Cuenta corriente",
     "Plazo habitual",
     "30 días",
+    "Compra mínima",
+    "150.000,00",
     "Persona de contacto",
     "https://wa.me/543515551234",
     "30-12345678-9",
@@ -49,13 +52,18 @@ it("sin permiso para editar no ofrece el botón", () => {
     <FichaProveedorVista
       token="t"
       organizationId="o"
-      proveedor={{ ...proveedor, accountEnabled: false }}
+      proveedor={{
+        ...proveedor,
+        accountEnabled: false,
+        minimumPurchaseMinor: null,
+      }}
       puedeEditar={false}
       onVolver={() => undefined}
       onEditar={() => undefined}
     />,
   );
   expect(html).toContain("Sin cuenta corriente");
+  expect(html).toContain("No tiene");
   // Los datos que faltan se ven como "Sin cargar", no se esconden.
   expect(html).toContain("Sin cargar");
   expect(html).not.toContain("Editar proveedor");

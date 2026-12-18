@@ -1,4 +1,5 @@
 /** Textos de la ficha del proveedor (SISTEMA-163). La cuenta la hace la API. */
+import { formatMoneyMinor } from "./report-format";
 
 export const estadosDeCompra: Record<string, string> = {
   ORDERED: "Pedida",
@@ -16,6 +17,15 @@ export function plazoHabitual(proveedor: {
   if (proveedor.accountTermDays == null) return "Sin plazo definido";
   if (proveedor.accountTermDays === 0) return "Al recibir";
   return `${proveedor.accountTermDays} días`;
+}
+
+/** "$ 150.000,00" o "No tiene" (SISTEMA-164). */
+export function compraMinimaTexto(proveedor: {
+  minimumPurchaseMinor?: string | null;
+}): string {
+  return proveedor.minimumPurchaseMinor
+    ? formatMoneyMinor(proveedor.minimumPurchaseMinor)
+    : "No tiene";
 }
 
 /**

@@ -1077,6 +1077,8 @@ model Supplier {
   notes String? @db.VarChar(1000)
   accountEnabled Boolean @default(false)
   accountTermDays Int?
+  /// Compra mínima en centavos; nulo: no tiene (SISTEMA-164).
+  minimumPurchaseMinor BigInt?
   payableInvoices SupplierPayableInvoice[]
   movements InventoryMovement[]
   id String @id @default(uuid()) @db.Uuid

@@ -443,6 +443,7 @@ describe("proveedores y cuentas por pagar sin conexión (esquema aislado)", () =
         notes: "Entrega los martes",
         accountEnabled: true,
         accountTermDays: 15,
+        minimumPurchaseMinor: "15000000",
       },
     });
     expect(resultado.offlineIssues.map((i) => i.kind)).toEqual([
@@ -456,6 +457,7 @@ describe("proveedores y cuentas por pagar sin conexión (esquema aislado)", () =
       notes: "Entrega los martes",
       accountEnabled: true,
       accountTermDays: 15,
+      minimumPurchaseMinor: 15000000n,
     });
   });
 

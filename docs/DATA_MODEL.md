@@ -74,6 +74,8 @@ Fase 2 incorpora `Category`, `Laboratory`, `Product`, `ProductBarcode`, `PriceLi
 
 `20261111400000_role_description` (SISTEMA-83): `Role.description` (texto opcional) explica para quién es el rol. Los roles existentes quedan sin descripción. El código del rol no cambia después de creado (OWNER y ADMIN tienen reglas atadas a él).
 
+`20261218120000_proveedor_compra_minima` (SISTEMA-164): `Supplier.minimumPurchaseMinor` (centavos, nulo: no tiene compra mínima; CHECK mayor a cero). Aditiva. Ver SUPPLIERS.md.
+
 `20261217130000_notas_credito_proveedor` (SISTEMA-163): notas de crédito de proveedores. `SupplierCreditNote` (sobre una deuda, FK compuesta con organización y sucursal; estado `EXPECTED` o `RECEIVED`, motivo `MISSING`/`RETURN`/`DISCOUNT`/`PRICE`/`OTHER`, `appliesToBalance`, importe, número y fecha, quién la cargó y quién la recibió, anulación con motivo; `operationId` único por organización) y `SupplierCreditNoteItem` (producto, nombre, cantidad y costo de lo que acredita). La recibida que descuenta baja el saldo de la deuda. Aditiva. Ver SUPPLIER_PAYABLES.md.
 
 `20261217140000_seguimientos_clientes` (SISTEMA-163): `CustomerFollowUp`, el seguimiento de un cliente: un producto (FK compuesta con la organización) que toma cada `everyDays` días (1 a 365), `quantity` por vez (1 a 999), desde `startsOn` y opcionalmente hasta `endsOn`, con notas. Terminarlo pone `active=false` con `endedAt` y `endedById` (no se borra). Un solo seguimiento activo por cliente y producto (índice único parcial). Aditiva. Ver CUSTOMERS.md.

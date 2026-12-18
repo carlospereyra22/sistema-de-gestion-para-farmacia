@@ -1616,6 +1616,8 @@ export type Party = CustomerBilling & {
   notes?: string | null;
   accountEnabled?: boolean;
   accountTermDays?: number | null;
+  /** Compra mínima del proveedor en centavos; null: no tiene (SISTEMA-164). */
+  minimumPurchaseMinor?: string | null;
   updatedAt?: string;
   priceListId?: string | null;
   id: string;
@@ -2032,6 +2034,8 @@ async function getPartiesDelServidor(
 export type SupplierProfileInput = {
   accountEnabled: boolean;
   accountTermDays: number | null;
+  /** Centavos; null: no tiene. Sin el campo queda como está (SISTEMA-164). */
+  minimumPurchaseMinor?: string | null;
   name?: string;
   phone?: string;
   email?: string;

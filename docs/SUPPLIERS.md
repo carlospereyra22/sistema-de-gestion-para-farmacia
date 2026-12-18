@@ -23,8 +23,13 @@ Reemplaza a la ficha lateral: una pantalla propia, como la de Clientes ("Proveed
 - Un solo bloque "Compras y pagos", del alto de la pantalla, con los 10 movimientos más recientes y los botones Todo / Compras / Pagos para separarlos. Cada compra abre en Compras (muestra lo recibido contra lo pedido) y cada pago abre su deuda en Cuentas por pagar. "Ver historial completo" abre todas las compras (paginadas de a 20) o los últimos 100 pagos.
 - El gráfico de lo recibido por mes va ancho, arriba del bloque de compras y pagos. A la derecha: deudas (primero las que tienen saldo) y notas de crédito.
 - "Lo que más le compro": unidades, último costo y cuánto subió o bajó en el año (contra el primer costo de los últimos 12 meses).
+- Deudas, notas de crédito y "Lo que más le compro" muestran 5 renglones; si hay más, "Ver más" (arriba a la derecha del bloque) abre la lista completa: hasta 100 deudas, 30 notas y 50 productos (18/12/2026, SISTEMA-164). Es la pieza `TarjetaConMas` (`apps/web/src/tarjeta-con-mas.tsx`), la misma de la ficha del cliente.
 
 La API es `GET /organizations/:id/suppliers/:supplierId/ficha?pagina=` (`apps/api/src/parties/fichas.service.ts`, reglas en `ficha-proveedor.ts`). Pide PARTY_READ; las compras sólo con PURCHASE_READ y la cuenta sólo con PAYABLE_READ, siempre en las sucursales del usuario. El saldo es el mismo de Cuentas por pagar (pagos y notas de crédito recibidas que descuentan); las notas esperadas se muestran aparte. "Comprado" es lo recibido a costo de compra; los borradores no cuentan. No agrega tablas ni migraciones.
+
+## Compra mínima (18/12/2026, SISTEMA-164)
+
+Al crear o editar un proveedor se elige si tiene compra mínima y, si tiene, el importe. Se ve en la ficha, en el listado y en el CSV. Se guarda en centavos en `Supplier.minimumPurchaseMinor` (nulo: no tiene; nunca cero) con los mismos permisos, auditoría y modo sin conexión que el resto de los datos. Es informativa: no bloquea ni avisa al cargar una compra. Los proveedores de antes quedan en "No tiene" aunque el mínimo esté escrito en Observaciones: hay que cargarlo. El asistente todavía no la carga ni la cambia (la conserva).
 
 ## Sin conexión (10/11/2026, SISTEMA-73)
 

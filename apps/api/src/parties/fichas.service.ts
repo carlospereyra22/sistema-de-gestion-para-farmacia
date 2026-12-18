@@ -472,7 +472,7 @@ export class FichasService {
         deudasAbiertas: abiertas.length,
         // Primero las que tienen saldo; después las últimas saldadas.
         deudas: [...abiertas, ...deudas.filter((d) => d.balanceMinor === "0")]
-          .slice(0, 30)
+          .slice(0, 100)
           .map((d) => ({
             id: d.id,
             documentType: d.documentType,

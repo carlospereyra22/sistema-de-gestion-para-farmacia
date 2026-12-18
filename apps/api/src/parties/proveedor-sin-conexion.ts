@@ -8,6 +8,8 @@ import type { SupplierProfile } from "./supplier-profile";
 export type CondicionesProveedor = {
   accountEnabled?: boolean;
   accountTermDays?: number | null;
+  /** Compra mínima en centavos; nulo: no tiene (SISTEMA-164). */
+  minimumPurchaseMinor?: string | null;
 };
 
 export type OperacionProveedorSinConexion = {

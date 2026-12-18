@@ -25,7 +25,10 @@ import {
 import { Pagination } from "./pagination";
 import { StatusToast } from "./status-toast";
 import { alGuardarParte, avisarParteGuardada } from "./lib/asistente-gestion";
+import { CompraMinimaCampos } from "./compra-minima";
 import { FichaProveedorVista } from "./ficha-proveedor";
+import { compraMinimaTexto } from "./lib/ficha-proveedor";
+import { aCentavos, aTextoDeImporte } from "./lib/finanzas";
 import { normalizePhone } from "./lib/phone-number";
 import { OperationConfirmDialog } from "./operation-confirm-dialog";
 import { PhoneInput } from "./phone-input";
@@ -180,6 +183,7 @@ export function SuppliersWorkspace({
         "Dirección",
         "Cuenta corriente",
         "Plazo (días)",
+        "Compra mínima",
         "Observaciones",
       ],
       ...filtered.map((s) => [
@@ -190,6 +194,7 @@ export function SuppliersWorkspace({
         s.address ?? "",
         s.accountEnabled ? "Sí" : "No",
         s.accountEnabled ? String(s.accountTermDays ?? "") : "",
+        s.minimumPurchaseMinor ? aTextoDeImporte(s.minimumPurchaseMinor) : "",
         s.notes ?? "",
       ]),
     ];
@@ -357,7 +362,7 @@ export function SuppliersWorkspace({
                 </button>
               </div>
               <div className="flex-1 overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-base">
+                <table className="w-full min-w-[1020px] text-left text-base">
                   <thead className="bg-slate-50/80 text-sm text-slate-500">
                     <tr>
                       {[
@@ -365,6 +370,7 @@ export function SuppliersWorkspace({
                         "Contacto",
                         "Cuenta corriente",
                         "Plazo habitual",
+                        "Compra mínima",
                         "Observaciones",
                         "Acciones",
                       ].map((h) => (
@@ -437,6 +443,9 @@ export function SuppliersWorkspace({
                                 ? "Sin plazo definido"
                                 : `${s.accountTermDays} días`
                               : "—"}
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-2.5 text-sm tabular-nums text-slate-500">
+                            {compraMinimaTexto(s)}
                           </td>
                           <td className="max-w-64 px-5 py-2.5 text-sm text-slate-500">
                             <p
@@ -595,12 +604,27 @@ function SupplierEditor({
     accountEnabled: supplier?.accountEnabled ?? false,
     accountTermDays: supplier?.accountTermDays ?? null,
   });
+  // Lo escrito en el campo; null si no tiene compra mínima (SISTEMA-164).
+  const [minimo, setMinimo] = useState<string | null>(
+    supplier?.minimumPurchaseMinor
+      ? aTextoDeImporte(supplier.minimumPurchaseMinor)
+      : null,
+  );
   const save = async () => {
     if (gate.current) return;
+    const minimumPurchaseMinor = minimo === null ? null : aCentavos(minimo);
+    if (minimumPurchaseMinor !== null && !Number(minimumPurchaseMinor)) {
+      setError("Ingresá el importe de la compra mínima, mayor a cero.");
+      return;
+    }
     gate.current = true;
     setBusy(true);
     setError("");
-    const profile = { ...value, phone: normalizePhone(value.phone) };
+    const profile = {
+      ...value,
+      phone: normalizePhone(value.phone),
+      minimumPurchaseMinor,
+    };
     try {
       let donde: DondeQuedo = "SERVIDOR";
       if (supplier)
@@ -670,6 +694,12 @@ function SupplierEditor({
                   </dd>
                 </div>
               ))}
+            <div>
+              <dt className="text-sm text-slate-400">Compra mínima</dt>
+              <dd className="mt-0.5 text-base">
+                {compraMinimaTexto(supplier ?? {})}
+              </dd>
+            </div>
           </dl>
           <div className="my-5 flex items-center gap-3">
             <AccountBadge enabled={value.accountEnabled} />
@@ -741,10 +771,14 @@ function SupplierEditor({
                 ),
               )}
             </div>
-            <SupplierTermsFields
-              value={value}
-              onChange={(terms) => setValue({ ...value, ...terms })}
-            />
+            <div className="mt-5 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+              <SupplierTermsFields
+                enColumna
+                value={value}
+                onChange={(terms) => setValue({ ...value, ...terms })}
+              />
+              <CompraMinimaCampos importe={minimo} onChange={setMinimo} />
+            </div>
             <label className="mt-4 block text-sm text-slate-500">
               Observaciones
               <textarea
