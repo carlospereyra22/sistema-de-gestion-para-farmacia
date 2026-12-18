@@ -26,7 +26,9 @@ import { DecidedWhenOccurred } from "../platform/subscription-gate";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import {
+  NewCreditNoteDto,
   NewPayableDto,
+  ReceiveCreditNoteDto,
   PayableQueryDto,
   PaySupplierDto,
   VoidSupplierPaymentDto,
@@ -179,6 +181,63 @@ export class SupplierPayablesController {
     query: PayableQueryDto,
   ) {
     return this.service.list(req.auth!.sub, org, branch, query);
+  }
+  /** Para preguntar por la nota de crédito al cancelar lo pendiente. */
+  @Get("por-compra/:purchaseId/faltantes") faltantesDeLaCompra(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") org: string,
+    @Param("branchId") branch: string,
+    @Param("purchaseId", ParseUUIDPipe) purchaseId: string,
+  ) {
+    return this.service.faltantesDeLaCompra(
+      req.auth!.sub,
+      org,
+      branch,
+      purchaseId,
+    );
+  }
+  @Post(":id/credit-notes") createCreditNote(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") org: string,
+    @Param("branchId") branch: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: NewCreditNoteDto,
+  ) {
+    return this.service.createCreditNote(req.auth!.sub, org, branch, id, body);
+  }
+  @Post(":id/credit-notes/:noteId/receive") receiveCreditNote(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") org: string,
+    @Param("branchId") branch: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("noteId", ParseUUIDPipe) noteId: string,
+    @Body() body: ReceiveCreditNoteDto,
+  ) {
+    return this.service.receiveCreditNote(
+      req.auth!.sub,
+      org,
+      branch,
+      id,
+      noteId,
+      body,
+    );
+  }
+  @Post(":id/credit-notes/:noteId/void") voidCreditNote(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") org: string,
+    @Param("branchId") branch: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("noteId", ParseUUIDPipe) noteId: string,
+    @Body() body: VoidSupplierPaymentDto,
+  ) {
+    return this.service.voidCreditNote(
+      req.auth!.sub,
+      org,
+      branch,
+      id,
+      noteId,
+      body.reason,
+    );
   }
   @Get(":id") detail(
     @Req() req: AuthenticatedRequest,

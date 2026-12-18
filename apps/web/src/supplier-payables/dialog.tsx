@@ -14,12 +14,21 @@ export function PayableDialog({
   children,
   confirmation,
   confirmationLabel = "Confirmar salida",
+  amplio = false,
+  grande = false,
+  icono,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   confirmation?: ReactNode;
   confirmationLabel?: string;
+  /** Más ancho, para el detalle de la deuda con sus productos (SISTEMA-163). */
+  amplio?: boolean;
+  /** Del tamaño de los diálogos de compras: 1680 px y casi toda la altura. */
+  grande?: boolean;
+  /** Ícono del título; por defecto, el de un documento. */
+  icono?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     titleId = useId();
@@ -45,14 +54,14 @@ export function PayableDialog({
         e.preventDefault();
         onClose();
       }}
-      className={`m-auto ${confirmation ? "w-[min(440px,calc(100vw-2rem))]" : "w-[min(760px,calc(100vw-2rem))]"} max-h-[90dvh] overflow-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl backdrop:bg-velo/35`}
+      className={`m-auto ${confirmation ? "w-[min(440px,calc(100vw-2rem))]" : grande ? "w-[min(1680px,calc(100vw-2rem))]" : amplio ? "w-[min(1080px,calc(100vw-2rem))]" : "w-[min(760px,calc(100vw-2rem))]"} ${grande ? "max-h-[92dvh]" : "max-h-[90dvh]"} overflow-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl backdrop:bg-velo/35`}
     >
       {confirmation}
       <div hidden={Boolean(confirmation)}>
         <header className="mb-5 flex items-center justify-between gap-3">
           <h2 id={titleId} className="flex items-center gap-2 font-semibold">
             <span className="rounded-xl bg-teal-50 p-2 text-teal-700">
-              <FileText size={20} />
+              {icono ?? <FileText size={20} />}
             </span>
             {title}
           </h2>

@@ -82,6 +82,8 @@ No instala nada, y deja el motivo en el resumen, si:
 
 Si una tienda no se deja descargar (caída, o sigue respondiendo 429 después de las esperas), se usa su captura anterior, queda en `captura_anterior` del resumen y las demás se actualizan igual. No se intenta esquivar un bloqueo de la tienda. El 22/11/2026 Farmacorp respondió 429 desde la primera página y se mantuvo su captura del 01/11. `--usar-anterior <tienda>` hace lo mismo a propósito.
 
+Si además no hay captura anterior de esa tienda (SISTEMA-163: el servidor arrancó sin `sources/`, y el 17/12/2026 Farmar empezó a responder 403 a su API, tanto desde el servidor como desde la PC), la corrida sigue sin ella: queda en `sin_captura` del resumen y sus fichas instaladas se conservan como referencias históricas por `--previous` (con la advertencia «Referencia histórica ausente del listado vigente»). Se tolera una sola tienda así y sólo si hay fichas instaladas (`current/candidates.jsonl`); si no, no se instala.
+
 `--sin-instalar` prepara y audita sin tocar la base. Una corrida cortada se retoma con la misma `--fecha`.
 
 Disco (SISTEMA-163, 17/12/2026): nada crece mes a mes. Al empezar se borran las carpetas `staging/refresh-*` de otras fechas (queda a lo sumo una corrida fallida para revisar); al instalar bien se borran las de la corrida, se dejan en `images/` sólo las fotos que usa la captura instalada (si no hay ninguna usada, no se toca la caché) y se conservan los últimos 24 resúmenes. En el servidor, al terminar (salga bien o mal), se podan la caché de uv y los respaldos de más de 100 días.
@@ -128,6 +130,16 @@ Las tiendas publican muchos medicamentos (de venta libre y algunos bajo receta) 
 - **Productos existentes:** el worker (`FotosMedicamentosService`, cada hora, `MEDICINE_PHOTOS_SCHEDULER=off` lo apaga) recorre los productos activos sin foto de las farmacias de `EXTERNAL_CATALOG_ORGANIZATION_ID` y les pone la foto. Marca `Product.fotoTiendaEn` y audita `PRODUCT_IMAGE_STORE_SAVED` sin usuario, con código, tienda y huella. Nunca reemplaza una foto, no toca productos a los que se les quitó una foto (`PRODUCT_IMAGE_REMOVED`) y, si después la quitan, no vuelve.
 - **Alta:** al escanear un código de la base, la respuesta trae la foto y el formulario la muestra si el producto no tiene foto ni se le eligió o quitó una. Se guarda con el producto, como cualquier foto.
 - **Cifras del 23/11/2026 (captura local del 22/11):** 780 fotos nuevas bajadas sin fallas (Farmaplus 442, Farmalife 186, Farmar 85, Farmamix 67). Con las que ya estaban, 3.712 códigos de la base de medicamentos de la PC tienen foto. Sin foto quedan sobre todo los que ninguna tienda vende online.
+
+## Fotos por código de otras tiendas (SISTEMA-163)
+
+El 17/12/2026 había 4.937 fichas vigentes sin foto (de 28.866), casi todas (3.944) llegadas sólo por SEPA, que no trae fotos, y que ninguna de las 5 tiendas capturadas vende. Una muestra mostró que la mayoría está en tiendas que no capturamos enteras.
+
+- **Qué tiendas:** Farmacity, Carrefour, Jumbo y Más Online, en ese orden (`fotos_por_codigo.py`, `CODE_SOURCES` en `image_payload.py`). Sólo aportan la foto: no suman productos ni cambian nombre, marca o presentación.
+- **Cómo:** para cada ficha vigente sin foto propia, sin advertencias (`review_reason`) y fuera de Open Beauty, consulta la búsqueda pública de VTEX por EAN (`fq=alternateIds_Ean:<código>`) y usa una foto de la variante cuyo EAN es **exactamente** el código. Misma bajada que `retail_images.py` (dominios permitidos, 10 MB, JPEG de hasta 800 px y 60 KB, caché en `images/`). Pausa de 0,35 s y dos consultas a la vez por tienda; si una tienda responde 429 no se le consulta más en esa corrida.
+- **Carteles:** algunas tiendas publican un cartel "Imagen no disponible" como foto. Los conocidos (huella de los bytes en `CARTELES`) se saltean y se prueba la foto o tienda siguiente; además, una imagen idéntica en dos códigos distintos se descarta y queda en `repetidas_descartadas` del informe, para sumarla a `CARTELES`.
+- **Mes a mes:** deja `code-images.jsonl` y `code-image-report.json`. Corre en `actualizar_mensual.py` después de las fotos de medicamentos; un código que ya tenía foto el mes anterior la reutiliza sin consultar. Si el paso falla no frena la actualización: se instalan las fotos por código del mes anterior. `install.py` las pone en la ficha (`payload.image`, con `source` de la tienda y licencia `SOURCE_IMAGE_NO_OPEN_LICENSE_GRANTED`) sólo si quedó sin foto propia; nunca pisa una. La API y la gestión las muestran como cualquier foto del catálogo.
+- **Prueba del 17/12/2026:** 37 fichas sin foto al azar de la base local: 19 con foto (Carrefour 11, Jumbo 5, Farmacity 2, Más Online 1), revisadas a ojo contra el nombre; dos carteles de Jumbo descartados.
 
 ## Estado comprobable
 

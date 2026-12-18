@@ -99,7 +99,7 @@ describe("permisos por módulo", () => {
     expect(products?.permissions[1].code).toBe("CATALOG_MANAGE");
     expect(
       toggleRolePermission(["CATALOG_MANAGE"], "CATALOG_MANAGE", true),
-    ).toEqual(["CATALOG_MANAGE"]);
+    ).toEqual(["CATALOG_MANAGE", "CATALOG_READ"]);
     expect(
       toggleRolePermission(["CATALOG_MANAGE"], "CATALOG_MANAGE", false),
     ).toEqual([]);

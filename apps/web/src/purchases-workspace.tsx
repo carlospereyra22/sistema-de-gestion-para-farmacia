@@ -49,6 +49,8 @@ import { createPortal } from "react-dom";
 import { PurchaseHelp, PurchaseExitDialog } from "./purchase-dialog-extras";
 import { purchaseCostLabel, purchaseTotalLabel } from "./lib/purchase-cost";
 import { ReceiptDebtFields } from "./supplier-payables/receipt-debt";
+import { hoyEnArgentina } from "./lib/pagar-sin-conexion";
+import { PreguntaNotaCredito } from "./supplier-payables/pregunta-nota-credito";
 import {
   suggestedDebt,
   receiptDebtBody,
@@ -177,8 +179,9 @@ type Draft = {
   /** Borrador guardado en el servidor del que salió esta compra (SISTEMA-137). */
   borradorId?: string;
 };
-const fresh = (): Draft => ({
-  mode: "order",
+/** Compra nueva: «Ya llegó» si puede ingresar mercadería (SISTEMA-163). */
+const fresh = (mode: "order" | "direct" = "order"): Draft => ({
+  mode,
   step: "edit",
   supplierId: "",
   reference: "",
@@ -210,8 +213,10 @@ export function PurchasesWorkspace({
   onInitialConsumed,
   onCreateProduct,
   onRegisterDebt,
+  onCreditNote,
   canBuy = true,
   canReceiveGoods = true,
+  canRegisterDebt = true,
   stockLots = [],
   facturaDelAsistente,
   onFacturaDelAsistenteUsada,
@@ -237,12 +242,20 @@ export function PurchasesWorkspace({
   onCreateProduct?: (draft: BorradorDeRenglon) => Promise<string | undefined>;
   /** Abre Cuentas por pagar con la deuda de esa compra. */
   onRegisterDebt: (purchaseId: string) => void;
+  /** Abre la deuda en Cuentas por pagar para cargar su nota de crédito (SISTEMA-163). */
+  onCreditNote?: (invoiceId: string) => void;
   /** Comprar y recibir son tareas separadas: cada rol ve solo la suya. */
   canBuy?: boolean;
   canReceiveGoods?: boolean;
+  /**
+   * Registrar la deuda con el proveedor (PAYABLE_MANAGE, SISTEMA-163): sin él,
+   * una compra que ya llegó se recibe sin deuda en vez de fallar.
+   */
+  canRegisterDebt?: boolean;
   /** Lotes del stock de la sucursal (la copia del inicio): sirven sin conexión. */
   stockLots?: ReceiptLot[];
 }) {
+  const modoInicial = canReceiveGoods ? "direct" : "order";
   const packActions = useMemo(
     () => ({
       load: (codes: string[]) => getMedicinePacks(token, organizationId, codes),
@@ -255,6 +268,8 @@ export function PurchasesWorkspace({
   );
   const storageKey = `purchase-draft-v2:${userKey}:${organizationId}:${branchId}`;
   const [cancelPurchase, setCancelPurchase] = useState<Purchase>();
+  // Después de cancelar lo pendiente: ¿el proveedor hizo nota de crédito? (SISTEMA-163)
+  const [preguntaNota, setPreguntaNota] = useState<string>();
   const [pendingDraftAction, setPendingDraftAction] = useState<
     | { kind: "new" }
     | { kind: "receive"; purchase: Purchase }
@@ -587,7 +602,7 @@ export function PurchasesWorkspace({
     }
     setDetail(undefined);
     setDraft({
-      ...(draft ?? fresh()),
+      ...(draft ?? fresh(modoInicial)),
       supplierId: facturaDelAsistente.supplierId ?? draft?.supplierId ?? "",
       // Una compra en TXT o CSV: los renglones que leyó el asistente.
       ...(facturaDelAsistente.renglones
@@ -653,7 +668,9 @@ export function PurchasesWorkspace({
     // Una compra en curso sin guardar (por ejemplo, después de recargar la
     // página) se retoma; si salió de un borrador guardado, se empieza otra.
     setDraft((d) =>
-      d && (d.locked || !d.borradorId || d.step === "receive") ? d : fresh(),
+      d && (d.locked || !d.borradorId || d.step === "receive")
+        ? d
+        : fresh(modoInicial),
     );
     setDiscard(false);
     setOpen(true);
@@ -750,9 +767,16 @@ export function PurchasesWorkspace({
           if (draft.mode === "direct" && draft.step === "edit") {
             patch({
               step: "receive",
-              debt:
-                draft.debt ??
-                suggestedDebt(suppliers.find((s) => s.id === draft.supplierId)),
+              debt: !canRegisterDebt
+                ? { enabled: false, dueOn: "" }
+                : (draft.debt ??
+                  suggestedDebt(
+                    suppliers.find((s) => s.id === draft.supplierId),
+                    // El plazo cuenta desde la fecha de la factura (SISTEMA-163).
+                    draft.orderedAt
+                      ? new Date(`${draft.orderedAt}T12:00:00-03:00`)
+                      : undefined,
+                  )),
               lots: draft.lines.flatMap((l) => {
                 const previous = draft.lots.filter(
                   (r) => r.itemId === l.productId,
@@ -1185,7 +1209,7 @@ export function PurchasesWorkspace({
             } else if (pendingDraftAction.kind === "borrador") {
               abrirCompra(desdeBorrador(pendingDraftAction.borrador));
             } else {
-              setDraft(fresh());
+              setDraft(fresh(modoInicial));
               setDetail(undefined);
               setDiscard(false);
               setError("");
@@ -1228,11 +1252,25 @@ export function PurchasesWorkspace({
             setNotice(
               "Pendiente cancelado. Se conservó el historial de la compra.",
             );
+            setPreguntaNota(cancelPurchase.id);
             await load();
             onChanged();
           }}
         />
       )}
+      {preguntaNota ? (
+        <PreguntaNotaCredito
+          scope={{ token, organizationId, branchId }}
+          purchaseId={preguntaNota}
+          onClose={() => setPreguntaNota(undefined)}
+          onEsperada={setNotice}
+          onCargar={(invoiceId) => {
+            setPreguntaNota(undefined);
+            setDetail(undefined);
+            onCreditNote?.(invoiceId);
+          }}
+        />
+      ) : null}
       {descartando && (
         <OperationConfirmDialog
           title="Descartar borrador"
@@ -1748,6 +1786,7 @@ export function PurchasesWorkspace({
                               `/${detail.id}`,
                             ),
                           );
+                          setPreguntaNota(detail.id);
                           await load();
                           onChanged();
                         } catch (e) {
@@ -1805,30 +1844,20 @@ export function PurchasesWorkspace({
                       </label>
                       <div className="text-sm">
                         <div className="flex h-5 items-center gap-1.5">
-                          <span>Modalidad</span>
-                          <PurchaseHelp label="Ayuda sobre modalidad">
-                            <strong>Pedido pendiente:</strong> guardá lo
-                            encargado sin sumar stock. Después recibís lo que
-                            vaya llegando.
-                            <br />
-                            <br />
-                            <strong>Compra directa:</strong> la mercadería ya
-                            llegó. Cargá los productos y confirmá cantidades y
-                            lotes para ingresarlos al inventario.
-                          </PurchaseHelp>
+                          <span>Mercadería</span>
                         </div>
                         <div className="mt-1">
                           <ProductFilterSelect
                             compact
-                            label="Modalidad"
+                            label="Mercadería"
                             icon={null}
                             disabled={busy || Boolean(draft.locked)}
                             value={draft.mode}
                             options={[
-                              { value: "order", label: "Pedido pendiente" },
                               ...(canReceiveGoods
-                                ? [{ value: "direct", label: "Compra directa" }]
+                                ? [{ value: "direct", label: "Ya llegó" }]
                                 : []),
+                              { value: "order", label: "Todavía no llegó" },
                             ]}
                             onChange={(value) =>
                               patch({ mode: value as "order" | "direct" })
@@ -1861,13 +1890,28 @@ export function PurchasesWorkspace({
                         />
                       </div>
                       <div className="text-sm">
-                        <p className="flex h-5 items-center">
-                          Fecha (opcional)
-                        </p>
+                        <div className="flex h-5 items-center gap-1.5">
+                          <span>
+                            {draft.mode === "order"
+                              ? "Fecha del pedido"
+                              : "Fecha de la factura o remito"}
+                          </span>
+                          <PurchaseHelp label="Ayuda sobre la fecha">
+                            {draft.mode === "order"
+                              ? "El día en que lo encargaste. Vacía, hoy."
+                              : "La que dice el comprobante del proveedor: desde ese día cuenta el plazo de la cuenta corriente. Vacía, hoy. El día en que llegó lo anota el sistema solo."}
+                          </PurchaseHelp>
+                        </div>
                         <div className="mt-1">
                           <SelectorFecha
                             compact
-                            label="Fecha de la compra"
+                            label={
+                              draft.mode === "order"
+                                ? "Fecha del pedido"
+                                : "Fecha de la factura o remito"
+                            }
+                            vacio="Hoy"
+                            max={hoyEnArgentina()}
                             disabled={busy || Boolean(draft.locked)}
                             value={draft.orderedAt}
                             onChange={(orderedAt) => patch({ orderedAt })}
@@ -2136,6 +2180,7 @@ export function PurchasesWorkspace({
                   </>
                 )}
                 {draft.step === "receive" &&
+                  canRegisterDebt &&
                   draft.purchase?.canRegisterDebt !== false && (
                     <ReceiptDebtFields
                       registered={draft.purchase?.hasRegisteredDebt}

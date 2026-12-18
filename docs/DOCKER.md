@@ -39,7 +39,8 @@ externo (SISTEMA-112), `CATALOG_APORTES_SCHEDULER=off`, y la de fotos de
 medicamentos (SISTEMA-122), `MEDICINE_PHOTOS_SCHEDULER=off`, y el vencimiento de puntos
 de clientes (SISTEMA-129), `POINTS_EXPIRY_SCHEDULER=off`, y el asistente del chat del
 catálogo (SISTEMA-135), `CATALOG_CHAT_BOT_WORKER=off`, y los cobros, devoluciones y
-permisos de Mercado Pago (SISTEMA-136), `MERCADO_PAGO_WORKER=off`: los corre sólo el worker. Las acciones a pedido (actualizar precios de una
+permisos de Mercado Pago (SISTEMA-136), `MERCADO_PAGO_WORKER=off`, y los avisos automáticos
+por WhatsApp de los seguimientos de clientes (SISTEMA-163), `SEGUIMIENTOS_WORKER=off`: los corre sólo el worker. Las acciones a pedido (actualizar precios de una
 farmacia, enviar una factura desde la web) siguen funcionando en la API.
 
 **IA del chat del catálogo y del asistente de la gestión (SISTEMA-135).** Las claves de

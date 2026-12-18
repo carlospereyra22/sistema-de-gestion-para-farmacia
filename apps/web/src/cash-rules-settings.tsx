@@ -144,7 +144,7 @@ export function CashRulesSettings({
                 />
                 <span
                   aria-hidden
-                  className="h-6 w-10 rounded-full bg-slate-200 transition peer-checked:bg-teal-700 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-600 peer-disabled:opacity-50"
+                  className="h-6 w-10 rounded-full bg-slate-200 transition peer-checked:bg-marca-535 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-600 peer-disabled:opacity-50"
                 />
                 <span
                   aria-hidden

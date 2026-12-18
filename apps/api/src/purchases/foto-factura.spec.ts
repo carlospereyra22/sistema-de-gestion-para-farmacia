@@ -1,9 +1,12 @@
 import {
   cantidadDeFoto,
   costoDeFoto,
+  descripcionConLaboratorio,
   precioDeFoto,
   renglonesDeFoto,
 } from "./foto-factura";
+import { reconocerRenglones } from "./reconocer-productos";
+import { productoParaReconocer } from "./reconocer-productos.service";
 
 describe("leer la foto de una factura", () => {
   it("toma cantidades enteras y descarta las dudosas", () => {
@@ -93,5 +96,54 @@ describe("remito con el importe del renglón (SISTEMA-158)", () => {
         cost: 7266.63,
       },
     ]);
+  });
+});
+
+describe("el laboratorio de su columna (SISTEMA-163)", () => {
+  it("se suma a la descripción si no lo dice ya", () => {
+    expect(
+      descripcionConLaboratorio("AMOXICILINA 500 MG X 80 COMP", "savant"),
+    ).toBe("AMOXICILINA 500 MG X 80 COMP - savant");
+    expect(
+      descripcionConLaboratorio("AMOXICILINA 500MG - SAVANT", "Savant"),
+    ).toBe("AMOXICILINA 500MG - SAVANT");
+    expect(descripcionConLaboratorio("DICLO 100 MG", "")).toBe("DICLO 100 MG");
+  });
+
+  it("con el laboratorio del presupuesto, la amoxicilina genérica encuentra FABAMOX de Savant", () => {
+    const [renglon] = renglonesDeFoto({
+      renglones: [
+        {
+          codigo: "0101418",
+          descripcion: "AMOXICILINA 500 MG X 80 COMP",
+          laboratorio: "savant",
+          cantidad: 10,
+          precioUnitario: "10.830,00",
+        },
+      ],
+    })!;
+    const fabamox = productoParaReconocer({
+      id: "fabamox",
+      name: "FABAMOX",
+      presentation: "500 mg comp.x 80",
+      externalReferenceName: "FABAMOX",
+      externalReferencePresentation: "500 mg comp.x 80",
+      externalReferenceBarcode: null,
+      barcodes: [{ code: "7798032936659" }],
+      laboratory: { name: "Savant Generic" },
+      activeIngredient: "amoxicilina",
+      concentration: "500 mg",
+      pharmaceuticalForm: "Comprimidos/Pastillas/Tabletas/Grageas",
+      splitSources: [],
+    });
+    expect(
+      reconocerRenglones(
+        [{ rowNumber: 1, code: renglon!.code, name: renglon!.name }],
+        [fabamox],
+        { proveedor: new Map(), organizacion: new Map() },
+        new Map(),
+        new Set(["savant", "generic"]),
+      )[0],
+    ).toMatchObject({ estado: "sugerido", productId: "fabamox" });
   });
 });

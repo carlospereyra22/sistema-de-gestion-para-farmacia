@@ -428,7 +428,7 @@ export function RolesPanel({
         agregando={agregando}
         onAgregarSugeridos={() => void agregarSugeridos()}
       />
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.85fr)]">
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.85fr)] lg:items-stretch">
         {notice ? (
           <StatusToast
             key={notice}
@@ -484,132 +484,139 @@ export function RolesPanel({
             </div>
           )}
         </section>
-        <form
-          ref={panelRef}
-          style={panelHeight ? { height: panelHeight } : undefined}
-          onSubmit={(event) => void save(event)}
-          aria-label="Configuración del rol"
-          className="side-config-panel rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+        {/* El bloque del rol mide lo mismo que la lista de roles (SISTEMA-163):
+            como mínimo, lo que queda de pantalla; si la lista es más alta, se
+            estira con ella y los permisos usan ese lugar. */}
+        <div
+          className="relative min-w-0"
+          style={panelHeight ? { minHeight: panelHeight } : undefined}
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-slate-900">
-                {editing ? "Configuración del rol" : "Nuevo rol"}
-              </h2>
-              {editing && (
-                <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
-                  {locked ? (
-                    <Lock size={13} aria-hidden="true" />
-                  ) : (
-                    <Pencil size={13} aria-hidden="true" />
-                  )}
-                  {locked ? "Solo lectura" : "Editando"}: {editing.name}
-                </span>
-              )}
-            </div>
-          </div>
-          {locked && (
-            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              El rol de dueño siempre conserva todos los permisos: se puede ver,
-              pero no editar.
-            </p>
-          )}
-          <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-            <div>
-              <p className="mb-1 text-sm font-medium text-slate-700">
-                Nombre <span className="text-red-600">*</span>
-              </p>
-              <input
-                aria-label="Nombre del rol"
-                className={field}
-                value={name}
-                disabled={locked}
-                maxLength={60}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  if (!editing && !codeTouched)
-                    setCode(suggestedRoleCode(event.target.value));
-                }}
-              />
-            </div>
-            <div>
-              <p className="mb-1 text-sm font-medium text-slate-700">
-                Código <span className="text-red-600">*</span>
-              </p>
-              <input
-                aria-label="Código del rol"
-                className={`${field} uppercase`}
-                value={code}
-                disabled={Boolean(editing)}
-                title={
-                  editing
-                    ? "El código no cambia una vez creado el rol."
-                    : undefined
-                }
-                maxLength={32}
-                onChange={(event) => {
-                  setCodeTouched(true);
-                  setCode(
-                    event.target.value
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9_]/g, "_"),
-                  );
-                }}
-              />
-            </div>
-          </div>
-          <div className="mt-3">
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Descripción
-            </p>
-            <input
-              aria-label="Descripción del rol"
-              maxLength={300}
-              disabled={locked}
-              value={description}
-              placeholder="Para quién es este rol y qué hace."
-              onChange={(event) => setDescription(event.target.value)}
-              className={field}
-            />
-          </div>
-          <div className="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-slate-900">
-              Permisos del rol
-            </h3>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
-              <Check size={13} aria-hidden="true" />
-              {selected} de {disponibles.length} permisos
-            </span>
-          </div>
-          {/* En escritorio la lista de módulos tiene scroll propio dentro del panel fijo. */}
-          <div
-            role="group"
-            aria-label="Permisos del rol"
-            className="side-config-scroll"
+          <form
+            ref={panelRef}
+            onSubmit={(event) => void save(event)}
+            aria-label="Configuración del rol"
+            className="side-config-panel rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:absolute lg:inset-0"
           >
-            <RolePermissionPicker
-              value={permissionCodes}
-              disabled={locked}
-              modulos={modulos}
-              onChange={(permission, enabled) =>
-                setPermissionCodes((current) =>
-                  toggleRolePermission(current, permission, enabled),
-                )
-              }
-            />
-          </div>
-          {!locked && (
-            <div className="mt-3 flex shrink-0 justify-end gap-3 border-t border-slate-100 pt-3">
-              <button type="button" onClick={startNew} className={secondary}>
-                Cancelar
-              </button>
-              <button type="submit" disabled={busy} className={primary}>
-                <Save size={16} aria-hidden="true" />
-                {busy ? "Guardando…" : editing ? "Guardar rol" : "Crear rol"}
-              </button>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold text-slate-900">
+                  {editing ? "Configuración del rol" : "Nuevo rol"}
+                </h2>
+                {editing && (
+                  <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
+                    {locked ? (
+                      <Lock size={13} aria-hidden="true" />
+                    ) : (
+                      <Pencil size={13} aria-hidden="true" />
+                    )}
+                    {locked ? "Solo lectura" : "Editando"}: {editing.name}
+                  </span>
+                )}
+              </div>
             </div>
-          )}
-        </form>
+            {locked && (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                El rol de dueño siempre conserva todos los permisos: se puede
+                ver, pero no editar.
+              </p>
+            )}
+            <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+              <div>
+                <p className="mb-1 text-sm font-medium text-slate-700">
+                  Nombre <span className="text-red-600">*</span>
+                </p>
+                <input
+                  aria-label="Nombre del rol"
+                  className={field}
+                  value={name}
+                  disabled={locked}
+                  maxLength={60}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    if (!editing && !codeTouched)
+                      setCode(suggestedRoleCode(event.target.value));
+                  }}
+                />
+              </div>
+              <div>
+                <p className="mb-1 text-sm font-medium text-slate-700">
+                  Código <span className="text-red-600">*</span>
+                </p>
+                <input
+                  aria-label="Código del rol"
+                  className={`${field} uppercase`}
+                  value={code}
+                  disabled={Boolean(editing)}
+                  title={
+                    editing
+                      ? "El código no cambia una vez creado el rol."
+                      : undefined
+                  }
+                  maxLength={32}
+                  onChange={(event) => {
+                    setCodeTouched(true);
+                    setCode(
+                      event.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9_]/g, "_"),
+                    );
+                  }}
+                />
+              </div>
+            </div>
+            <div className="mt-3">
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Descripción
+              </p>
+              <input
+                aria-label="Descripción del rol"
+                maxLength={300}
+                disabled={locked}
+                value={description}
+                placeholder="Para quién es este rol y qué hace."
+                onChange={(event) => setDescription(event.target.value)}
+                className={field}
+              />
+            </div>
+            <div className="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-slate-900">
+                Permisos del rol
+              </h3>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
+                <Check size={13} aria-hidden="true" />
+                {selected} de {disponibles.length} permisos
+              </span>
+            </div>
+            {/* En escritorio la lista de módulos tiene scroll propio dentro del panel fijo. */}
+            <div
+              role="group"
+              aria-label="Permisos del rol"
+              className="side-config-scroll"
+            >
+              <RolePermissionPicker
+                value={permissionCodes}
+                disabled={locked}
+                modulos={modulos}
+                onChange={(permission, enabled) =>
+                  setPermissionCodes((current) =>
+                    toggleRolePermission(current, permission, enabled),
+                  )
+                }
+              />
+            </div>
+            {!locked && (
+              <div className="mt-3 flex shrink-0 justify-end gap-3 border-t border-slate-100 pt-3">
+                <button type="button" onClick={startNew} className={secondary}>
+                  Cancelar
+                </button>
+                <button type="submit" disabled={busy} className={primary}>
+                  <Save size={16} aria-hidden="true" />
+                  {busy ? "Guardando…" : editing ? "Guardar rol" : "Crear rol"}
+                </button>
+              </div>
+            )}
+          </form>
+        </div>
       </div>
     </>
   );

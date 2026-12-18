@@ -1,6 +1,32 @@
 # Clientes
 
-El directorio ocupa todo el ancho disponible. Seleccionar una fila abre una ficha lateral; cerrarla recupera el ancho de la tabla. En pantallas pequeñas el detalle se coloca arriba del listado.
+El directorio ocupa todo el ancho disponible. Seleccionar una fila abre la ficha del cliente en una pantalla propia (ver abajo); "Clientes" o Esc vuelven al listado.
+
+## Ficha del cliente (17/12/2026, SISTEMA-163)
+
+Reemplaza a la ficha lateral. Sirve para hacer seguimiento a cualquier cliente, tenga o no cuenta corriente:
+
+- Arriba, los datos del cliente a la vista (documento, condición frente al IVA, domicilio, teléfono, correo y lista de precios; lo que falta dice "Sin cargar"), las observaciones y un botón de WhatsApp si el teléfono tiene código de país.
+- Indicadores: comprado en total, últimos 12 meses contra los 12 anteriores, ticket promedio y última compra con cada cuántos días compra.
+- "Últimas compras" ocupa el alto de la pantalla y muestra las 8 más recientes, si vinieron del catálogo online y si tuvieron devolución. Un click abre el detalle de la compra en una ventana: fecha y hora, total, sucursal, comprobante, forma de pago y cada producto con su foto, cantidad, precio unitario y subtotal. "Ver historial completo" abre todas, paginadas de a 20.
+- El gráfico de compras por mes va ancho, arriba de las últimas compras. A la derecha, juntos: cuenta corriente, pedidos del catálogo online y puntos.
+- "Lo que más lleva": los productos que repite, contados por días distintos (dos ventas el mismo día son una compra), con cada cuántos días los lleva. Sólo con 3 días distintos o más estima la próxima compra y, si pasó más de 1,5 veces su intervalo, lo marca "Le tocaba el …: ofrecéselo": con 2 puede ser casualidad. "Seguir" lo pasa a seguimiento.
+- Una línea "N seguimientos · N para avisar" lleva a la pestaña Seguimientos filtrada por el cliente (ver abajo).
+
+La cuenta la hace la API (`GET /organizations/:id/customers/:customerId/ficha?pagina=`, `apps/api/src/parties/fichas.service.ts`, reglas en `ficha-cliente.ts`). Pide PARTY_READ; las compras sólo con SALE_READ y sólo de las ventas completadas en las sucursales del usuario (las anuladas no cuentan). Las fechas son las de Argentina. No agrega tablas ni migraciones.
+
+## Pestaña Seguimientos (17/12/2026, SISTEMA-163)
+
+Clientes tiene dos pestañas: "Clientes" (el directorio) y "Seguimientos". No es una sección aparte del menú.
+
+- **Seguimiento:** un producto que el cliente toma cada tantos días (un tratamiento): cada cuántos días, cuánto lleva por vez, desde cuándo y hasta cuándo (opcional), notas, un mensaje propio (si no, el de la farmacia) y si aceptó que le escribamos solos por WhatsApp. Le toca la última compra más el intervalo, nunca antes de que empiece; sin compras, el día que empieza. "Pronto" en los 3 días anteriores, "se le pasó" después. Muestra el stock en las sucursales del usuario (sin stock o que no alcanza, resaltado) y el último aviso.
+- **Pestañas internas:** "Para avisar" (le toca pronto o se le pasó y todavía no se le avisó por esa fecha), "Todos" y "Sugeridos". Arriba: para avisar, atrasados, en seguimiento y falta de stock.
+- **Sugeridos:** lo que cada cliente compró en 3 días distintos o más en el último año (en las sucursales del usuario, con SALE_READ), que nadie sigue y no se descartó. No aparece si le tocaba hace más de 90 días (ya lo dejó). "Seguir" abre el alta con el intervalo calculado; la cruz lo descarta para siempre (`CustomerFollowUpDismissal`).
+- **Avisar:** muestra el mensaje armado para retocarlo esa vez. "Abrir WhatsApp" lo abre listo (wa.me) y lo anota; "Enviar ahora" lo manda por WhatsApp Business si la cuenta está cargada. Cada aviso queda en `CustomerFollowUpNotice` (a mano, directo o automático).
+- **WhatsApp y mensaje:** el mensaje general con variables `{cliente}` (primer nombre), `{producto}`, `{farmacia}` (nombre del catálogo o de la organización) y `{fecha}` (dd/mm que le toca), con vista previa; cuántos días antes avisar (0 a 7); y el envío automático.
+- **Envío automático:** con la cuenta de WhatsApp Business de la farmacia (Cloud API de Meta): identificador del número, token permanente (cifrado con `CredentialVault`, contexto `whatsapp:v1:token:<org>`, nunca vuelve a la web) y una plantilla aprobada de categoría Utilidad con una variable, el mensaje (sugerida: `aviso_seguimiento`, "Te escribimos por tu tratamiento: {{1}} Respondé este mensaje si querés que te lo separemos."). Fuera de la ventana de 24 h Meta sólo acepta plantillas y cobra cada mensaje. El worker revisa cada 10 minutos, desde la hora elegida y hasta las 21 h, y le escribe una vez por fecha a los clientes que aceptaron, con teléfono con código de país, cuando falta `diasAntes` o menos o se le pasó hasta 30 días; si ya se le avisó a mano por esa fecha, no repite. Con dos copias, el índice único parcial (seguimiento, fecha) para automáticos hace que salga uno solo. Si Meta no responde, queda "sin confirmar" y no se repite; si contesta límite o caída, reintenta hasta 3 veces; un rechazo queda anotado y se ve en la configuración. Variable `SEGUIMIENTOS_WORKER=off` (ver DOCKER.md).
+- **Permisos:** ver, PARTY_READ (y anotar un aviso a mano); cargar, cambiar, terminar, descartar y "Enviar ahora", PARTY_MANAGE; configurar WhatsApp, ORGANIZATION_MANAGE.
+- **API:** `GET /organizations/:id/seguimientos[?cliente=]`, `GET …/seguimientos/sugeridos`, `POST …/seguimientos/sugeridos/descartar`, `POST …/seguimientos/:id/avisado`, `POST …/seguimientos/:id/enviar`, `GET|PUT /organizations/:id/whatsapp`, `POST …/whatsapp/probar`, y el alta y cambios por cliente: `POST/PATCH /organizations/:id/customers/:customerId/seguimientos[/:id]`, `POST …/seguimientos/:id/terminar`. Código en `apps/api/src/seguimientos/`; web en `seguimientos-workspace.tsx`, `seguimientos-cliente.tsx` y `seguimientos-whatsapp.tsx`.
 
 Incluye búsqueda por nombre, documento, teléfono, correo o referencia de ficha, filtro de lista de precios, clientes eliminados y paginación. La ficha es una referencia abreviada del identificador existente, no una numeración comercial nueva.
 

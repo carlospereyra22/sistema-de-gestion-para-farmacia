@@ -30,6 +30,15 @@ export function payableToday(now = new Date()) {
     .map((type) => parts.find((p) => p.type === type)!.value)
     .join("-");
 }
+/**
+ * Día de la factura o remito de una compra (SISTEMA-163): "2026-12-10" queda
+ * igual; una fecha con hora, el día que era en Argentina.
+ */
+export function fechaDelComprobante(fecha: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(fecha)
+    ? fecha
+    : payableToday(new Date(fecha));
+}
 export function civilDate(value: string): Date {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
     throw new BadRequestException("Revisá las fechas del comprobante.");

@@ -115,7 +115,9 @@ describe("PurchaseExcelReview de una factura PDF", () => {
     );
     expect(html).toContain("Producto en la factura");
     expect(html).toMatch(/\$\s6\.724,14/);
-    expect(html).toContain('<div hidden=""');
+    // Una factura PDF no tiene columnas: ni franja ni selectores.
+    expect(html).not.toContain("Columnas reconocidas");
+    expect(html).not.toContain("Sin usar");
     // SISTEMA-157: cada renglón se puede quitar (una bonificación, un flete).
     expect(html).toContain(
       'aria-label="Quitar renglón 1 (DICLOGESIC PLUS B12 COM.RE X10)"',
@@ -156,7 +158,8 @@ describe("PurchaseExcelReview", () => {
     expect(html).toContain("Por código");
     expect(html).toContain("Elegí un producto");
     expect(html).toContain("Vincular");
-    expect(html).toContain("A · Código");
+    // Las columnas se ven reconocidas, sin selectores (SISTEMA-163).
+    expect(html).toContain("Columnas reconocidas");
     expect(html).toContain("Agregar 1 producto al pedido");
   });
 
@@ -450,5 +453,62 @@ describe("PurchaseExcelReview de la foto de una factura (SISTEMA-137)", () => {
 
   it("una factura PDF no lleva el aviso de la IA", () => {
     expect(render("pdf")).not.toContain("Leído con IA");
+  });
+});
+
+describe("columnas del Excel reconocidas solas (SISTEMA-163)", () => {
+  it("muestra qué columna tomó de cada dato y no pide elegirlas", () => {
+    const html = renderToStaticMarkup(
+      <PurchaseExcelReview
+        fileName="pedido.xlsx"
+        sheetNames={["Pedido"]}
+        sheetIndex={0}
+        sheetData={data}
+        headerRow={0}
+        mapping={mapping}
+        rows={previewPurchaseExcel(data, 0, mapping, products)}
+        products={products}
+        existingLines={[]}
+        selected={new Set()}
+        assigned={{}}
+        onSheet={noop}
+        onMapping={noop}
+        onToggle={noop}
+        onAssign={noop}
+        onCreateProduct={() => Promise.resolve()}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    );
+    expect(html).toContain("Columnas reconocidas");
+    expect(html).toContain("Corregir");
+    expect(html).not.toContain("Sin usar");
+  });
+
+  it("si falta la cantidad, muestra para elegirla", () => {
+    const html = renderToStaticMarkup(
+      <PurchaseExcelReview
+        fileName="pedido.xlsx"
+        sheetNames={["Pedido"]}
+        sheetIndex={0}
+        sheetData={data}
+        headerRow={0}
+        mapping={{ ...mapping, quantity: null }}
+        rows={[]}
+        products={products}
+        existingLines={[]}
+        selected={new Set()}
+        assigned={{}}
+        onSheet={noop}
+        onMapping={noop}
+        onToggle={noop}
+        onAssign={noop}
+        onCreateProduct={() => Promise.resolve()}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    );
+    expect(html).toContain("Faltan columnas por reconocer");
+    expect(html).toContain("Cantidad");
   });
 });

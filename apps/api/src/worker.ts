@@ -12,7 +12,8 @@ import { AppModule } from "./app.module";
  * al iniciar los módulos. Las copias de la API corren con las tareas
  * apagadas (PRICE_REFRESH_SCHEDULER, FISCAL_QUEUE_WORKER,
  * SUBSCRIPTION_SCHEDULER, CATALOG_APORTES_SCHEDULER, MEDICINE_PHOTOS_SCHEDULER,
- * POINTS_EXPIRY_SCHEDULER, CATALOG_CHAT_BOT_WORKER y MERCADO_PAGO_WORKER en
+ * POINTS_EXPIRY_SCHEDULER, CATALOG_CHAT_BOT_WORKER, MERCADO_PAGO_WORKER y
+ * SEGUIMIENTOS_WORKER en
  * "off") y este proceso las deja encendidas. Los cobros, devoluciones y permisos
  * de Mercado Pago (SISTEMA-136) también se revisan desde acá. El asistente del chat del catálogo (SISTEMA-135)
  * contesta desde acá los mensajes pendientes.
@@ -29,6 +30,7 @@ async function bootstrap(): Promise<void> {
     "POINTS_EXPIRY_SCHEDULER",
     "CATALOG_CHAT_BOT_WORKER",
     "MERCADO_PAGO_WORKER",
+    "SEGUIMIENTOS_WORKER",
   ].filter((nombre) => process.env[nombre] === "off");
   if (apagadas.length)
     logger.warn(

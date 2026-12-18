@@ -90,6 +90,23 @@ class DiaEspecialDto {
   hours!: HorasDto[];
 }
 
+/** Productos del catálogo (SISTEMA-163): lo que la farmacia saca. */
+class ProductosOcultosDto {
+  @IsArray()
+  @ArrayMaxSize(5000)
+  @IsUUID("all", { each: true })
+  productIds!: string[];
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsUUID("all", { each: true })
+  categoryIds!: string[];
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsUUID("all", { each: true })
+  laboratoryIds!: string[];
+  @IsBoolean() hideOpenedBoxUnits!: boolean;
+}
+
 class ConfiguracionDto {
   @IsString() @MinLength(3) @MaxLength(60) slug!: string;
   @IsUUID() branchId!: string;
@@ -532,6 +549,28 @@ export class CatalogoOnlineController {
         ...body,
         priceListId: body.priceListId ?? null,
       },
+    );
+  }
+
+  /** Productos del catálogo (SISTEMA-163): lo que la farmacia sacó. */
+  @Get("productos-ocultos")
+  productosOcultos(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.productosOcultos(request.auth!.sub, organizationId);
+  }
+
+  @Put("productos-ocultos")
+  guardarProductosOcultos(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: ProductosOcultosDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.guardarProductosOcultos(
+      request.auth!.sub,
+      organizationId,
+      body,
     );
   }
 

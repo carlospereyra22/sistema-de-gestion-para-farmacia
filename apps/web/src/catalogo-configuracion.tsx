@@ -39,6 +39,7 @@ import { CatalogoLogo } from "./catalogo-logo";
 import { Boton } from "./boton";
 import { EditorDisenoCatalogo } from "./catalogo-diseno-editor";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
+import { CatalogoProductosOcultos } from "./catalogo-productos-ocultos";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
@@ -308,6 +309,15 @@ export function CatalogoConfiguracion({
           onPublicado={setAviso}
         />
       ) : null}
+
+      {/* Qué productos se muestran (SISTEMA-163): se guarda aparte. */}
+      <CatalogoProductosOcultos
+        token={token}
+        organizationId={organizationId}
+        branchId={datos.branchId}
+        onError={onError}
+        onGuardado={setAviso}
+      />
 
       <section className="grid gap-x-8 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
         <div>
@@ -587,9 +597,14 @@ function OpcionesAvanzadas({
   return (
     <section
       key={brillo}
+      // Toda la tarjeta abre el editor, como el chat; el botón queda para el
+      // teclado. Con el editor abierto no hace nada (su "Cerrar" burbujea acá).
+      onClick={() => {
+        if (!abierto) setAbierto(true);
+      }}
       className={`flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 ${
-        brillo ? "publicado-brillo" : ""
-      }`}
+        abierto ? "" : "cursor-pointer transition-colors hover:border-teal-300"
+      } ${brillo ? "publicado-brillo" : ""}`}
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
         <LayoutTemplate size={20} aria-hidden />

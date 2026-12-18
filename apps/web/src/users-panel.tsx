@@ -6,8 +6,10 @@ import {
   type ReactElement,
 } from "react";
 import {
+  AtSign,
   Check,
   KeyRound,
+  Mail,
   MonitorSmartphone,
   Pencil,
   Plus,
@@ -26,7 +28,7 @@ import {
   type UserCreateOptions,
   type UserListItem,
 } from "./lib/api";
-import { bloqueoDeDueno } from "./lib/usuarios-dueno";
+import { bloqueoDeDueno, sePuedenAjustarPermisos } from "./lib/usuarios-dueno";
 import {
   ajustesDesde,
   permisosEfectivos,
@@ -77,24 +79,32 @@ export function UserCard({
   item,
   selected,
   onSelect,
+  onAjustar,
 }: {
   item: UserListItem;
   selected: boolean;
   onSelect: () => void;
+  /** Abre "Ajustar permisos" de esta persona, si se puede (SISTEMA-163). */
+  onAjustar?: () => void;
 }): ReactElement {
   const title = item.displayName || item.user.email;
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      aria-label={`Editar usuario ${item.user.email}`}
-      className={`group flex w-full cursor-pointer gap-4 rounded-xl border p-4 text-left transition-colors ${selected ? "border-teal-600 bg-teal-50/40 ring-1 ring-teal-600" : "border-slate-200 bg-white hover:border-teal-400 hover:shadow-sm"} ${item.active ? "" : "opacity-70"}`}
+    // Toda la tarjeta edita (el botón la cubre entera); "Ajustar permisos" va
+    // encima, como un botón aparte (un botón no puede ir dentro de otro).
+    <div
+      className={`group relative flex w-full gap-4 rounded-xl border p-4 text-left transition-colors ${selected ? "border-teal-600 bg-teal-50/40 ring-1 ring-teal-600" : "border-slate-200 bg-white hover:border-teal-400 hover:shadow-sm"} ${item.active ? "" : "opacity-70"}`}
     >
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-pressed={selected}
+        aria-label={`Editar usuario ${item.user.email}`}
+        className="absolute inset-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+      />
       <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800">
         {userInitials(item)}
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="pointer-events-none min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="min-w-0 text-base font-semibold break-words text-slate-900">
             {title}
@@ -110,11 +120,31 @@ export function UserCard({
             {item.active ? "Activo" : "Inactivo"}
           </span>
         </span>
-        {item.displayName && (
-          <span className="mt-0.5 block text-sm break-words text-slate-500">
-            {item.user.email}
+        {/* Con qué entra (SISTEMA-163): el usuario y el correo. */}
+        {item.user.username || item.displayName ? (
+          <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            {item.user.username ? (
+              <span
+                title="Usuario para entrar"
+                className="inline-flex items-center gap-1 font-medium text-slate-700"
+              >
+                <AtSign size={14} aria-hidden className="text-teal-600" />
+                <span className="sr-only">Usuario: </span>
+                {item.user.username}
+              </span>
+            ) : null}
+            {item.displayName ? (
+              <span className="inline-flex min-w-0 items-center gap-1 break-all text-slate-500">
+                <Mail
+                  size={14}
+                  aria-hidden
+                  className="shrink-0 text-slate-400"
+                />
+                {item.user.email}
+              </span>
+            ) : null}
           </span>
-        )}
+        ) : null}
         <span className="mt-3 flex flex-wrap items-center gap-1.5">
           {item.roles.map(({ role }) => (
             <Chip
@@ -140,15 +170,28 @@ export function UserCard({
               {branch.name}
             </Chip>
           ))}
-          <span
-            className={`ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium ${selected ? "bg-teal-700 text-white" : "text-teal-700 group-hover:bg-teal-50"}`}
-          >
-            <Pencil size={14} aria-hidden="true" />
-            {selected ? "Editando" : "Editar usuario"}
+          <span className="ml-auto flex items-center gap-1.5">
+            {onAjustar ? (
+              <button
+                type="button"
+                onClick={onAjustar}
+                title={`Darle o sacarle permisos sin cambiar su rol (${item.roles[0]?.role.name ?? "rol"})`}
+                className="pointer-events-auto relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-700 transition-colors hover:border-teal-400 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600"
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span className="text-sm font-medium">Ajustar permisos</span>
+              </button>
+            ) : null}
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium ${selected ? "bg-teal-700 text-white" : "text-teal-700 group-hover:bg-teal-50"}`}
+            >
+              <Pencil size={14} aria-hidden="true" />
+              {selected ? "Editando" : "Editar usuario"}
+            </span>
           </span>
         </span>
       </span>
-    </button>
+    </div>
   );
 }
 
@@ -431,6 +474,14 @@ export function UsersPanel({
               item={item}
               selected={item.user.id === editingId}
               onSelect={() => select(item)}
+              {...(sePuedenAjustarPermisos(item, users, rolesConPermisos)
+                ? {
+                    onAjustar: () => {
+                      select(item);
+                      setAjustandoPermisos(true);
+                    },
+                  }
+                : {})}
             />
           ))}
           {users.length === 0 && (

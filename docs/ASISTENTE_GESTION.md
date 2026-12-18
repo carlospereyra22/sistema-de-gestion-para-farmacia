@@ -8,8 +8,10 @@ farmacia no tiene (cotizaciones, remitos, reparto de la droguería) no se trajo.
 Se ve como el chat del catálogo: botón redondo flotante abajo a la derecha y una
 ventanita de chat, en todas las pantallas. En Ventas no flota (SISTEMA-137,
 pedido del usuario: tapaba el pie de cobro): es un botón más de la barra de
-arriba, «Asistente / Con IA», al lado de «Ventas / Historial», y la ventanita se
-abre debajo de la barra.
+arriba, «Asistente / Con IA», al lado de «Ventas / Historial». La ventanita se
+abre abajo a la derecha, como en el resto, y mientras está abierta tapa el pie de
+cobro (SISTEMA-163, pedido del usuario: colgada debajo de la barra tapaba el
+carrito); se cierra con el mismo botón.
 
 ## Regla central: la IA no ejecuta nada
 

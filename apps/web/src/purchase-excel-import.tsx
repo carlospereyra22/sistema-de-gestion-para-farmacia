@@ -8,6 +8,7 @@ import {
 import type { BorradorDeRenglon } from "./lib/renglon-a-producto";
 import { productoPorId } from "./lib/indice-productos";
 import { PurchasePackPicker } from "./purchase-pack-picker";
+import { ProductFilterSelect } from "./product-filter-select";
 import type { MedicineReference } from "./lib/api";
 import {
   applyPacks,
@@ -790,6 +791,24 @@ export function PurchaseExcelReview({
     ...sheetData.slice(0, 30).map((row) => row.length),
   );
   const header = sheetData[headerRow] ?? [];
+  const [corregirColumnas, setCorregirColumnas] = useState(false);
+  const columnasCompletas =
+    mapping.quantity !== null &&
+    (mapping.code !== null || mapping.name !== null);
+  const columnasUsadas = (
+    [
+      ["code", "Código"],
+      ["name", "Producto"],
+      ["laboratory", "Laboratorio"],
+      ["quantity", "Cantidad"],
+      ["cost", "Costo"],
+    ] as const
+  ).flatMap(([clave, nombre]) => {
+    const indice = mapping[clave];
+    return indice === null || indice === undefined
+      ? []
+      : [{ clave, nombre, indice }];
+  });
   const productName = (id: string) =>
     productoPorId(products, id)?.name ?? "Producto";
   /**
@@ -1171,58 +1190,107 @@ export function PurchaseExcelReview({
         </button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-5 py-4">
-        <div
-          hidden={pdf}
-          className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
-        >
-          {sheetNames.length > 1 && (
-            <label className="text-sm">
-              Hoja
-              <select
-                className={fieldClass}
-                value={sheetIndex}
-                onChange={(e) => onSheet(Number(e.target.value))}
+        {/* Las columnas se reconocen solas (SISTEMA-163): se muestra qué tomó
+            de cada una. Elegirlas a mano queda sólo si falta alguna o para
+            corregir. */}
+        {!pdf && (
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5">
+            <span
+              className={`inline-flex items-center gap-1.5 text-sm font-medium ${columnasCompletas ? "text-emerald-700" : "text-amber-700"}`}
+            >
+              {columnasCompletas ? (
+                <CircleCheck size={16} aria-hidden />
+              ) : (
+                <Clock3 size={16} aria-hidden />
+              )}
+              {columnasCompletas
+                ? "Columnas reconocidas"
+                : "Faltan columnas por reconocer"}
+            </span>
+            {columnasUsadas.map(({ clave, nombre, indice }) => (
+              <span
+                key={clave}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600"
               >
-                {sheetNames.map((name, index) => (
-                  <option key={name} value={index}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {(Object.keys(columnLabels) as ExcelColumn[]).map((column) => (
-            <label key={column} className="text-sm">
-              {columnLabels[column]}
-              <select
-                className={fieldClass}
-                value={mapping[column] ?? ""}
-                onChange={(e) =>
-                  onMapping(
-                    column,
-                    e.target.value === "" ? null : Number(e.target.value),
-                  )
-                }
+                <span className="grid size-5 place-items-center rounded bg-teal-50 text-[11px] font-semibold text-teal-700">
+                  {columnLetter(indice)}
+                </span>
+                <span className="font-medium text-slate-800">{nombre}</span>
+                {excelCellText(header[indice]) &&
+                excelCellText(header[indice]).toLowerCase() !==
+                  nombre.toLowerCase() ? (
+                  <span className="text-slate-400">
+                    · {excelCellText(header[indice])}
+                  </span>
+                ) : null}
+              </span>
+            ))}
+            {columnasCompletas ? (
+              <button
+                type="button"
+                aria-expanded={corregirColumnas}
+                onClick={() => setCorregirColumnas(!corregirColumnas)}
+                className="ml-auto rounded-lg px-2 py-1 text-slate-500 hover:bg-white hover:text-teal-700"
               >
-                <option value="">Sin usar</option>
-                {Array.from({ length: columnCount }, (_, index) => (
-                  <option key={index} value={index}>
-                    {columnLetter(index)}
-                    {excelCellText(header[index])
-                      ? ` · ${excelCellText(header[index])}`
-                      : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
+                <span className="text-xs font-medium">
+                  {corregirColumnas ? "Listo" : "Corregir"}
+                </span>
+              </button>
+            ) : null}
+          </div>
+        )}
+        {pdf || (columnasCompletas && !corregirColumnas) ? null : (
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {sheetNames.length > 1 && (
+              <div className="text-sm">
+                <p className="mb-1">Hoja</p>
+                <ProductFilterSelect
+                  compact
+                  flotante
+                  label="Hoja"
+                  icon={<FileSpreadsheet size={16} />}
+                  value={String(sheetIndex)}
+                  options={sheetNames.map((name, index) => ({
+                    value: String(index),
+                    label: name,
+                  }))}
+                  onChange={(valor) => onSheet(Number(valor))}
+                />
+              </div>
+            )}
+            {(Object.keys(columnLabels) as ExcelColumn[]).map((column) => (
+              <div key={column} className="text-sm">
+                <p className="mb-1">{columnLabels[column]}</p>
+                <ProductFilterSelect
+                  compact
+                  flotante
+                  label={columnLabels[column]}
+                  icon={null}
+                  value={
+                    mapping[column] === null ? "" : String(mapping[column])
+                  }
+                  options={[
+                    { value: "", label: "Sin usar" },
+                    ...Array.from({ length: columnCount }, (_, index) => ({
+                      value: String(index),
+                      label: `${columnLetter(index)}${excelCellText(header[index]) ? ` · ${excelCellText(header[index])}` : ""}`,
+                    })),
+                  ]}
+                  onChange={(valor) =>
+                    onMapping(column, valor === "" ? null : Number(valor))
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        )}
         {!pdf && mapping.quantity === null && (
           <p
             role="alert"
             className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
           >
-            No encontramos la columna de cantidad. Elegila arriba para seguir.
+            No encontramos la columna de cantidad. Elegila abajo de «Faltan
+            columnas» para seguir.
           </p>
         )}
         {failures.length > 0 && (
@@ -1246,7 +1314,7 @@ export function PurchaseExcelReview({
           </div>
         )}
         {/* Los avisos quedan arriba; con pocos renglones la tabla va al medio del lugar que sobra (SISTEMA-159). */}
-        <div className="my-auto">
+        <div>
           {/* Tabla desde 1024 px (SISTEMA-158): bajo 1536 la presentación va en la columna del producto y bajo 1440 el estado va debajo del precio. Más angosto, tarjetas. */}
           <div className="rounded-xl border border-slate-200">
             <table className="w-full text-sm max-lg:block lg:table-fixed">
@@ -1888,7 +1956,9 @@ function ExcelProductPicker({
             (!p.branchStatus || p.branchStatus === "ACTIVE") &&
             words.every(
               (word) =>
-                normalizePurchaseText(p.name).includes(word) ||
+                normalizePurchaseText(
+                  `${p.name} ${p.presentation ?? ""} ${p.laboratory?.name ?? ""}`,
+                ).includes(word) ||
                 p.barcodes.some((b) => b.code.includes(word)),
             ),
         )
@@ -1914,18 +1984,36 @@ function ExcelProductPicker({
           <X size={16} />
         </button>
       </div>
-      <ul className="max-h-48 overflow-y-auto rounded-lg border border-slate-200">
-        {results.map((p) => (
-          <li key={p.id}>
-            <button
-              type="button"
-              className="w-full px-2 py-1.5 text-left hover:bg-teal-50"
-              onClick={() => onPick(p.id)}
-            >
-              {p.name}
-            </button>
-          </li>
-        ))}
+      <ul className="max-h-64 overflow-y-auto rounded-lg border border-slate-200">
+        {results.map((p) => {
+          // Con la presentación y el laboratorio se distinguen dos productos
+          // del mismo nombre (ACTRON 400 y ACTRON 600, por ejemplo).
+          const presentacion = p.presentation?.trim() ?? "";
+          const detalle = [p.laboratory?.name, p.barcodes[0]?.code]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <li key={p.id} className="border-b border-slate-100 last:border-0">
+              <button
+                type="button"
+                className="w-full px-2 py-1.5 text-left hover:bg-teal-50"
+                onClick={() => onPick(p.id)}
+              >
+                <span className="block text-sm text-slate-800">
+                  <span className="font-medium">{p.name}</span>
+                  {presentacion && !p.name.includes(presentacion) ? (
+                    <span className="text-slate-600"> {presentacion}</span>
+                  ) : null}
+                </span>
+                {detalle ? (
+                  <span className="block text-xs text-slate-500">
+                    {detalle}
+                  </span>
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
         {!results.length && (
           <li className="px-2 py-1.5 text-xs text-slate-500">
             Sin resultados. Probá con menos palabras.

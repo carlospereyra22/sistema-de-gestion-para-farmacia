@@ -342,6 +342,7 @@ model Product {
   splitTarget    Product?        @relation("ProductSplit", fields: [splitTargetProductId, organizationId], references: [id, organizationId], onDelete: Restrict)
   splitSources   Product[]       @relation("ProductSplit")
   offerTargets   OfferTarget[]
+  followUps      CustomerFollowUp[]
 
   @@unique([id, organizationId])
   @@index([organizationId, name])
@@ -1140,12 +1141,64 @@ model SupplierPayableInvoice {
   purchase Purchase? @relation(fields: [purchaseId, organizationId, branchId, supplierId], references: [id, organizationId, branchId, supplierId], onDelete: Restrict)
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
   dues SupplierPayableDue[]
+  creditNotes    SupplierCreditNote[]
   @@unique([organizationId, operationId])
   @@unique([id, organizationId, branchId])
   @@unique([organizationId, supplierId, documentType, documentKey], map: "PayableInvoice_document_key")
   @@index([organizationId, branchId, issuedOn])
   @@index([organizationId, supplierId])
   @@index([purchaseId])
+}
+
+/// Nota de crédito de un proveedor sobre una deuda (SISTEMA-163): por
+/// faltantes que facturó igual, devoluciones, bonificaciones o diferencias de
+/// precio. EXPECTED = el proveedor la debe (todavía no llegó); RECEIVED = ya
+/// llegó, con su número y fecha. Si `appliesToBalance`, la recibida baja el
+/// saldo de la deuda; si no (la deuda se cargó sin lo que acredita), queda
+/// sólo para el control. Anular conserva el registro.
+model SupplierCreditNote {
+  id               String                   @id @default(uuid()) @db.Uuid
+  organizationId   String                   @db.Uuid
+  branchId         String                   @db.Uuid
+  invoiceId        String                   @db.Uuid
+  operationId      String                   @db.Uuid
+  requestHash      String                   @db.VarChar(64)
+  status           String                   @db.VarChar(10)
+  reason           String                   @db.VarChar(12)
+  appliesToBalance Boolean                  @default(true)
+  amountMinor      BigInt
+  pointOfSale      String?                  @db.VarChar(10)
+  documentNumber   String?                  @db.VarChar(60)
+  issuedOn         DateTime?                @db.Date
+  notes            String?                  @db.VarChar(500)
+  createdById      String                   @db.Uuid
+  createdByName    String                   @db.VarChar(160)
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(6)
+  receivedAt       DateTime?                @db.Timestamptz(6)
+  receivedById     String?                  @db.Uuid
+  receivedByName   String?                  @db.VarChar(160)
+  voidedAt         DateTime?                @db.Timestamptz(6)
+  voidedById       String?                  @db.Uuid
+  voidedByName     String?                  @db.VarChar(160)
+  voidReason       String?                  @db.VarChar(300)
+  invoice          SupplierPayableInvoice   @relation(fields: [invoiceId, organizationId, branchId], references: [id, organizationId, branchId], onDelete: Restrict)
+  items            SupplierCreditNoteItem[]
+
+  @@unique([organizationId, operationId])
+  @@index([invoiceId])
+}
+
+/// Qué acredita la nota: el producto y cuántas unidades (los faltantes).
+model SupplierCreditNoteItem {
+  id            String             @id @default(uuid()) @db.Uuid
+  creditNoteId  String             @db.Uuid
+  productId     String?            @db.Uuid
+  productName   String             @db.VarChar(240)
+  quantity      Int
+  unitCostMinor BigInt
+  creditNote    SupplierCreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+
+  @@index([creditNoteId])
 }
 
 model SupplierPayableDue {
@@ -1291,9 +1344,99 @@ model Customer {
   pointsMovements CustomerPointsMovement[]
   juegoJugadas JuegoJugada[]
   juegoTickets JuegoTicketMovimiento[]
+  followUps CustomerFollowUp[]
   @@index([organizationId, name])
   @@index([priceListId])
   @@index([groupId])
+}
+
+/// Seguimiento de un cliente (SISTEMA-163): un producto que toma cada tantos
+/// días (un tratamiento), para tenerlo en stock y avisarle si se le pasó. Lo
+/// carga la farmacia; terminarlo no lo borra. Uno activo por producto.
+model CustomerFollowUp {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  customerId String @db.Uuid
+  productId String @db.Uuid
+  everyDays Int
+  quantity Int @default(1)
+  startsOn DateTime @db.Date
+  endsOn DateTime? @db.Date
+  notes String? @db.VarChar(300)
+  /// Mensaje propio para este cliente; sin él, el de la farmacia.
+  message String? @db.VarChar(500)
+  /// El cliente aceptó que le escribamos solos por WhatsApp cuando le toca.
+  autoNotify Boolean @default(false)
+  active Boolean @default(true)
+  createdById String @db.Uuid
+  createdByName String @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  endedAt DateTime? @db.Timestamptz(6)
+  endedById String? @db.Uuid
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  notices CustomerFollowUpNotice[]
+  @@index([organizationId, customerId])
+}
+
+/// Aviso de un seguimiento (SISTEMA-163): a mano (se abrió WhatsApp), enviado
+/// ahora por la API o automático del worker. `dueOn` es la fecha que le tocaba:
+/// un solo aviso automático por fecha (índice único parcial en la migración).
+model CustomerFollowUpNotice {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  followUpId String @db.Uuid
+  customerId String @db.Uuid
+  dueOn DateTime @db.Date
+  /// MANUAL | DIRECTO | AUTOMATICO
+  channel String @db.VarChar(12)
+  /// ENVIANDO | ENVIADO | FALLIDO | INCIERTO
+  status String @db.VarChar(12)
+  phone String @db.VarChar(40)
+  message String @db.VarChar(1000)
+  externalId String? @db.VarChar(128)
+  error String? @db.VarChar(300)
+  attempts Int @default(0)
+  createdById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  sentAt DateTime? @db.Timestamptz(6)
+  followUp CustomerFollowUp @relation(fields: [followUpId], references: [id], onDelete: Restrict)
+  @@index([followUpId, dueOn])
+  @@index([organizationId, status])
+}
+
+/// Sugerido que la farmacia no quiere seguir (SISTEMA-163): no vuelve a aparecer.
+model CustomerFollowUpDismissal {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  customerId String @db.Uuid
+  productId String @db.Uuid
+  createdById String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([customerId, productId])
+  @@index([organizationId])
+}
+
+/// WhatsApp de cada farmacia para los seguimientos (SISTEMA-163): el mensaje
+/// general y, para el envío automático, la cuenta de WhatsApp Business (Meta).
+/// El token va cifrado con CredentialVault y nunca sale hacia la web.
+model WhatsappConfig {
+  organizationId String @id @db.Uuid
+  defaultMessage String @db.VarChar(500)
+  daysBefore Int @default(1)
+  autoEnabled Boolean @default(false)
+  sendHour Int @default(10)
+  phoneNumberId String? @db.VarChar(40)
+  encryptedToken String?
+  templateName String? @db.VarChar(120)
+  templateLanguage String @default("es_AR") @db.VarChar(10)
+  lastError String? @db.VarChar(300)
+  lastErrorAt DateTime? @db.Timestamptz(6)
+  updatedById String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
 }
 
 /// Grupo de clientes (SISTEMA-127): "Clientes del barrio", "Obras sociales".
@@ -2154,6 +2297,16 @@ model CatalogSettings {
   showPrescription Boolean @default(false)
   /// Los bajo receta se pueden enviar (SISTEMA-127). Apagado, sólo retiro.
   prescriptionDelivery Boolean @default(false)
+  /// Productos del catálogo (SISTEMA-163): de entrada se muestra todo y la
+  /// farmacia saca productos sueltos, categorías enteras (con sus
+  /// subcategorías) y laboratorios enteros. Ids de esta organización; uno que
+  /// ya no existe no oculta nada.
+  hiddenProductIds String[] @default([]) @db.Uuid
+  hiddenCategoryIds String[] @default([]) @db.Uuid
+  hiddenLaboratoryIds String[] @default([]) @db.Uuid
+  /// Oculta los productos que salen de abrir una caja (SISTEMA-103: el destino
+  /// de `Product.splitTargetProductId`, ej. el blíster de una caja x100).
+  hideOpenedBoxUnits Boolean @default(true)
   /// Módulo Productos del catálogo (SISTEMA-133, de DRO-34 de la droguería): la
   /// lista con precios, ofertas, stock y favoritos. Apagado no aparece y la
   /// API no sirve los favoritos. Arranca apagado.

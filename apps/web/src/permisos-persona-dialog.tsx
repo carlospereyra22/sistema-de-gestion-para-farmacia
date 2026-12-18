@@ -4,6 +4,7 @@ import { Boton } from "./boton";
 import { ajustesDesde, textoDeAjustes } from "./lib/permisos-de-persona";
 import {
   rolePermissionLabel,
+  toggleRolePermission,
   type ModulosDeLaFarmacia,
 } from "./lib/role-permissions";
 import { RolePermissionPicker } from "./role-permission-picker";
@@ -167,9 +168,7 @@ export function PermisosPersonaDialog({
             disabled={busy}
             onChange={(codigo, activo) =>
               setElegidos((actuales) =>
-                activo
-                  ? [...new Set([...actuales, codigo])]
-                  : actuales.filter((actual) => actual !== codigo),
+                toggleRolePermission(actuales, codigo, activo),
               )
             }
           />

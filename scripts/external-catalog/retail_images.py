@@ -17,7 +17,11 @@ from urllib.parse import urlsplit
 from PIL import Image, ImageOps
 
 HOSTS = {'farmalife.vteximg.com.br', 'farmalife.vtexassets.com', 'farmarstorage.blob.core.windows.net', 'cdn.shopify.com',
-         'pedidosfarma.vtexassets.com', 'pedidosfarma.vteximg.com.br', 'acdn-us.mitiendanube.com'}
+         'pedidosfarma.vtexassets.com', 'pedidosfarma.vteximg.com.br', 'acdn-us.mitiendanube.com',
+         # Fotos por código (SISTEMA-163): tiendas que no se capturan enteras.
+         'farmacityar.vteximg.com.br', 'farmacityar.vtexassets.com', 'carrefourar.vteximg.com.br',
+         'carrefourar.vtexassets.com', 'jumboargentina.vteximg.com.br', 'jumboargentina.vtexassets.com',
+         'masonlineprod.vteximg.com.br', 'masonlineprod.vtexassets.com'}
 Image.MAX_IMAGE_PIXELS = 20_000_000
 
 

@@ -257,6 +257,23 @@ async function main() {
         );
     }
 
+    // Token de WhatsApp Business de los seguimientos (SISTEMA-163).
+    const cuentasWhatsapp = await prisma.whatsappConfig.findMany({
+      where: { encryptedToken: { not: null } },
+      select: { organizationId: true, encryptedToken: true },
+    });
+    for (const fila of cuentasWhatsapp) {
+      const org = fila.organizationId;
+      const valor = await convertir(
+        fila.encryptedToken,
+        `whatsapp:v1:token:${org}`,
+      );
+      if (valor)
+        sentencias.push(
+          `UPDATE "WhatsappConfig" SET "encryptedToken" = ${valor} WHERE "organizationId" = '${org}';`,
+        );
+    }
+
     const admins = await prisma.platformAdmin.findMany({
       where: { totpSecret: { not: null } },
       select: { id: true, userId: true, totpSecret: true },

@@ -14,7 +14,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from rules import gtin_error
 from catalog_normalization import canonical_records
-from image_payload import MEDICINE_SOURCES, attach_image, jpeg_bytes
+from image_payload import MEDICINE_SOURCES, attach_code_image, attach_image, jpeg_bytes
 
 DB = "catalogo_juncos_external"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -103,6 +103,11 @@ def main():
     batch_key = prepared_hash + ':' + (image_hash or '') + ':' + inventory_hash
     if medicine_hash:
         batch_key += ':' + medicine_hash
+    # Fotos por código de tiendas que no se capturan (SISTEMA-163).
+    code_path = a.prepared / 'code-images.jsonl'
+    code_hash = hashlib.sha256(code_path.read_bytes()).hexdigest() if code_path.exists() else ''
+    if code_hash:
+        batch_key += ':code:' + code_hash
     batch = hashlib.sha256(batch_key.encode()).hexdigest()
     report = json.loads((a.prepared / "report.json").read_text(encoding="utf-8"))
     manifest = json.loads(a.manifest.read_text(encoding="utf-8"))
@@ -116,6 +121,15 @@ def main():
     medicine_photos = medicine_rows(medicine_path) if medicine_path.exists() else None
     if medicine_photos is not None:
         manifest['medicine_images_sha256'] = medicine_hash
+    code_images = {}
+    for line in code_path.read_text(encoding='utf-8').splitlines() if code_path.exists() else []:
+        if line.strip():
+            r = json.loads(line)
+            if r['gtin14'] in code_images:
+                raise ValueError('Code photo with repeated code')
+            code_images[r['gtin14']] = r
+    if code_hash:
+        manifest['code_images_sha256'] = code_hash
     for line in path.read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
         if gtin_error(r["code"]) or r["gtin14"] != r["code"].zfill(14) or not r["name"]:
@@ -152,6 +166,8 @@ def main():
         for record in normalized_rows:
             if not record['beauty']:
                 attach_image(record, images.get(record['gtin14']))
+                # Sólo si la ficha quedó sin foto propia.
+                attach_code_image(record, code_images.get(record['gtin14']))
         for schema, beauty in [("reference_catalog", False), ("beauty_odbl", True)]:
             conn.execute(psycopg.sql.SQL("UPDATE {}.product SET eligible=false").format(psycopg.sql.Identifier(schema)))
             with conn.cursor() as cur:

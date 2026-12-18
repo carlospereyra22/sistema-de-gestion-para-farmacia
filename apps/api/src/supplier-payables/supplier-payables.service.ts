@@ -42,6 +42,14 @@ import {
   paymentMethods,
   type PaymentInput,
 } from "./payment-rules";
+import {
+  creditoAplicado,
+  creditoEsperado,
+  deudaIncluyeFaltantes,
+  faltantesDeCompra,
+  vencimientosConCredito,
+  type CreditNoteInput,
+} from "./credit-note-rules";
 
 const include = {
   payments: {
@@ -52,6 +60,10 @@ const include = {
   dues: { orderBy: { sequence: "asc" as const } },
   purchase: { include: { items: true } },
   receipt: { include: { items: true } },
+  creditNotes: {
+    include: { items: true },
+    orderBy: { createdAt: "asc" as const },
+  },
 } satisfies Prisma.SupplierPayableInvoiceInclude;
 type Invoice = Prisma.SupplierPayableInvoiceGetPayload<{
   include: typeof include;
@@ -130,7 +142,38 @@ export class SupplierPayablesService {
       issuedOn: invoice.issuedOn.toISOString().slice(0, 10),
       amountMinor: invoice.amountMinor.toString(),
       balanceMinor: balance.toString(),
-      paidMinor: (invoice.amountMinor - balance).toString(),
+      paidMinor: invoice.payments
+        .filter((p) => !p.voidedAt)
+        .reduce((sum, p) => sum + p.amountMinor, 0n)
+        .toString(),
+      // Notas de crédito (SISTEMA-163): las recibidas que descuentan ya
+      // bajaron el saldo; las esperadas se muestran aparte.
+      creditedMinor: creditoAplicado(invoice.creditNotes).toString(),
+      expectedCreditMinor: creditoEsperado(invoice.creditNotes).toString(),
+      creditNotes: invoice.creditNotes.map((n) => ({
+        id: n.id,
+        status: n.status,
+        reason: n.reason,
+        appliesToBalance: n.appliesToBalance,
+        amountMinor: n.amountMinor.toString(),
+        pointOfSale: n.pointOfSale,
+        documentNumber: n.documentNumber,
+        issuedOn: n.issuedOn?.toISOString().slice(0, 10) ?? null,
+        notes: n.notes,
+        createdByName: n.createdByName,
+        createdAt: n.createdAt.toISOString(),
+        receivedAt: n.receivedAt?.toISOString() ?? null,
+        receivedByName: n.receivedByName,
+        voidedAt: n.voidedAt?.toISOString() ?? null,
+        voidedByName: n.voidedByName,
+        voidReason: n.voidReason,
+        items: n.items.map((i) => ({
+          productId: i.productId,
+          productName: i.productName,
+          quantity: i.quantity,
+          unitCostMinor: i.unitCostMinor.toString(),
+        })),
+      })),
       paymentStatus:
         balance === 0n
           ? "PAID"
@@ -174,7 +217,18 @@ export class SupplierPayablesService {
       ...(balance === 0n ? { dueStatus: "PAID" } : {}),
     };
   }
+  /**
+   * Lo que queda de cada vencimiento: menos los pagos vigentes y, desde
+   * SISTEMA-163, menos las notas de crédito recibidas que descuentan (del
+   * vencimiento más viejo al más nuevo).
+   */
   private outstandingDues(invoice: Invoice) {
+    return vencimientosConCredito(
+      this.duesAfterPayments(invoice),
+      creditoAplicado(invoice.creditNotes),
+    );
+  }
+  private duesAfterPayments(invoice: Invoice) {
     return invoice.dues.map((d) => ({
       ...d,
       balanceMinor:
@@ -851,7 +905,427 @@ export class SupplierPayablesService {
       include,
     });
     if (!invoice) throw new NotFoundException("Factura no disponible.");
-    return this.present(invoice);
+    return {
+      ...this.present(invoice),
+      ...(await this.contextoDeCompra(this.prisma, org, invoice)),
+    };
+  }
+  /**
+   * Qué productos son de la deuda y qué faltó de la compra (SISTEMA-163):
+   * lo recibido en la entrega (o lo pedido si la deuda es de la compra), con
+   * foto y costo, y los faltantes con su nota de crédito si ya la hay.
+   */
+  private async contextoDeCompra(
+    db: Prisma.TransactionClient | PrismaService,
+    org: string,
+    invoice: Invoice,
+  ) {
+    const compra = invoice.purchase;
+    if (!compra) return { productos: [], faltantes: null };
+    const ids = [
+      ...new Set([
+        ...compra.items.map((i) => i.productId),
+        ...(invoice.receipt?.items.map((i) => i.productId) ?? []),
+      ]),
+    ];
+    const productos = await db.product.findMany({
+      where: { organizationId: org, id: { in: ids } },
+      select: {
+        id: true,
+        name: true,
+        presentation: true,
+        image: { select: { updatedAt: true } },
+      },
+    });
+    const porId = new Map(productos.map((p) => [p.id, p]));
+    const renglon = (productId: string, nombreGuardado?: string) => {
+      const producto = porId.get(productId);
+      return {
+        productId,
+        name: producto?.name ?? nombreGuardado ?? "Producto",
+        presentation: producto?.presentation ?? null,
+        imageUpdatedAt: producto?.image?.updatedAt.toISOString() ?? null,
+      };
+    };
+    const items = new Map(compra.items.map((i) => [i.id, i]));
+    const lineas = invoice.receipt
+      ? invoice.receipt.items.map((r) => {
+          const pedido = items.get(r.purchaseItemId);
+          return {
+            ...renglon(r.productId, r.productName),
+            orderedQuantity: pedido?.orderedQuantity ?? r.quantity,
+            quantity: r.quantity,
+            cancelledQuantity: pedido?.cancelledQuantity ?? 0,
+            unitCostMinor: r.unitCostMinor.toString(),
+            totalMinor: (BigInt(r.quantity) * r.unitCostMinor).toString(),
+          };
+        })
+      : compra.items.map((i) => ({
+          ...renglon(i.productId),
+          orderedQuantity: i.orderedQuantity,
+          quantity: i.receivedQuantity,
+          cancelledQuantity: i.cancelledQuantity,
+          unitCostMinor: i.unitCostMinor.toString(),
+          totalMinor: (BigInt(i.orderedQuantity) * i.unitCostMinor).toString(),
+        }));
+    const faltan = faltantesDeCompra(compra.items, (id) => renglon(id).name);
+    if (faltan.totalMinor === 0n) return { productos: lineas, faltantes: null };
+    // La nota por faltantes puede estar en cualquier deuda de la compra.
+    const nota = await db.supplierCreditNote.findFirst({
+      where: {
+        organizationId: org,
+        reason: "MISSING",
+        voidedAt: null,
+        invoice: { purchaseId: compra.id },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, status: true, invoiceId: true },
+    });
+    const recibido = invoice.receipt
+      ? invoice.receipt.items.reduce(
+          (s, i) => s + BigInt(i.quantity) * i.unitCostMinor,
+          0n,
+        )
+      : compra.items.reduce(
+          (s, i) => s + BigInt(i.receivedQuantity) * i.unitCostMinor,
+          0n,
+        );
+    return {
+      productos: lineas,
+      faltantes: {
+        totalMinor: faltan.totalMinor.toString(),
+        items: faltan.items.map((i) => ({
+          ...renglon(i.productId),
+          quantity: i.quantity,
+          unitCostMinor: i.unitCostMinor.toString(),
+          totalMinor: i.totalMinor.toString(),
+        })),
+        receivedValueMinor: recibido.toString(),
+        incluidosEnLaDeuda: deudaIncluyeFaltantes(
+          invoice.amountMinor,
+          recibido,
+          faltan.totalMinor,
+        ),
+        nota,
+      },
+    };
+  }
+  /**
+   * Las deudas de un proveedor en esas sucursales, con el mismo saldo que
+   * Cuentas por pagar (pagos y notas de crédito). Para la ficha del proveedor
+   * (SISTEMA-163): quien llama ya controló permisos y sucursales.
+   */
+  async deudasDelProveedor(
+    org: string,
+    supplierId: string,
+    sucursales: string[],
+  ) {
+    const today = payableToday();
+    return (
+      await this.prisma.supplierPayableInvoice.findMany({
+        where: {
+          organizationId: org,
+          supplierId,
+          branchId: { in: sucursales },
+        },
+        include,
+        orderBy: { issuedOn: "desc" },
+      })
+    ).map((invoice) => this.present(invoice, today));
+  }
+  /**
+   * Para preguntar por la nota de crédito al cancelar lo pendiente de una
+   * compra: la deuda más reciente de la compra con sus faltantes.
+   */
+  async faltantesDeLaCompra(
+    actor: string,
+    org: string,
+    branch: string,
+    purchaseId: string,
+  ) {
+    const { codes } = await this.access(actor, org, branch);
+    if (!codes.has("PAYABLE_READ"))
+      throw new ForbiddenException(
+        "No tenés permiso para consultar cuentas por pagar.",
+      );
+    const invoice = await this.prisma.supplierPayableInvoice.findFirst({
+      where: { organizationId: org, branchId: branch, purchaseId },
+      include,
+      orderBy: { createdAt: "desc" },
+    });
+    if (!invoice) return { deuda: null };
+    const { faltantes } = await this.contextoDeCompra(
+      this.prisma,
+      org,
+      invoice,
+    );
+    const presente = this.present(invoice);
+    return {
+      deuda: {
+        id: invoice.id,
+        supplierName: presente.supplierName,
+        amountMinor: presente.amountMinor,
+        balanceMinor: presente.balanceMinor,
+      },
+      faltantes,
+      puedeCargar: codes.has("PAYABLE_MANAGE"),
+    };
+  }
+  /** Carga una nota de crédito: esperada (todavía no llegó) o recibida. */
+  async createCreditNote(
+    actor: string,
+    org: string,
+    branch: string,
+    invoiceId: string,
+    input: CreditNoteInput,
+  ) {
+    const { codes, member } = await this.access(actor, org, branch);
+    if (!codes.has("PAYABLE_MANAGE"))
+      throw new ForbiddenException(
+        "No tenés permiso para cargar notas de crédito.",
+      );
+    const amount = payableAmount(input.amountMinor);
+    const expected = payableAmount(input.expectedBalanceMinor);
+    const recibida = input.status === "RECEIVED";
+    if (recibida && !input.issuedOn)
+      throw new BadRequestException("Indicá la fecha de la nota de crédito.");
+    if (input.issuedOn && input.issuedOn > payableToday())
+      throw new BadRequestException(
+        "La fecha de la nota de crédito no puede ser futura.",
+      );
+    const issuedOn = input.issuedOn ? civilDate(input.issuedOn) : null;
+    const nombre = member.displayName || "Usuario sin nombre configurado";
+    const requestHash = createHash("sha256")
+      .update(JSON.stringify({ invoiceId, ...input }))
+      .digest("hex");
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`payable-credit:${org}:${input.operationId}`},0))::text`;
+      const previa = await tx.supplierCreditNote.findUnique({
+        where: {
+          organizationId_operationId: {
+            organizationId: org,
+            operationId: input.operationId,
+          },
+        },
+      });
+      if (previa) {
+        if (previa.branchId !== branch || previa.requestHash !== requestHash)
+          throw new ConflictException(
+            "La solicitud de nota de crédito ya se usó con otros datos.",
+          );
+        return { id: previa.id };
+      }
+      const invoice = await this.bloquearDeuda(
+        tx,
+        org,
+        branch,
+        invoiceId,
+        false,
+      );
+      if (!invoice) throw new NotFoundException("Deuda no disponible.");
+      const balance = this.outstandingDues(invoice).reduce(
+        (s, d) => s + d.balanceMinor,
+        0n,
+      );
+      if (balance !== expected)
+        throw new ConflictException({
+          code: "BALANCE_CHANGED",
+          message:
+            "El saldo cambió. Actualizá la deuda antes de cargar la nota de crédito.",
+        });
+      if (issuedOn && issuedOn < invoice.issuedOn)
+        throw new BadRequestException(
+          "La nota de crédito no puede ser anterior a la deuda.",
+        );
+      this.validarCredito(invoice, input.appliesToBalance, amount, recibida);
+      const nota = await tx.supplierCreditNote.create({
+        data: {
+          organizationId: org,
+          branchId: branch,
+          invoiceId: invoice.id,
+          operationId: input.operationId,
+          requestHash,
+          status: input.status,
+          reason: input.reason,
+          appliesToBalance: input.appliesToBalance,
+          amountMinor: amount,
+          pointOfSale: input.pointOfSale?.trim() || null,
+          documentNumber: input.documentNumber?.trim() || null,
+          issuedOn,
+          notes: input.notes?.trim() || null,
+          createdById: actor,
+          createdByName: nombre,
+          ...(recibida
+            ? {
+                receivedAt: new Date(),
+                receivedById: actor,
+                receivedByName: nombre,
+              }
+            : {}),
+          items: {
+            create: (input.items ?? []).map((i) => ({
+              productId: i.productId ?? null,
+              productName: i.productName.trim().slice(0, 240),
+              quantity: i.quantity,
+              unitCostMinor: BigInt(i.unitCostMinor),
+            })),
+          },
+        },
+      });
+      await this.audit.recordInTransaction(tx, {
+        organizationId: org,
+        branchId: branch,
+        actorId: actor,
+        entityType: "SUPPLIER_CREDIT_NOTE",
+        entityId: nota.id,
+        action: recibida ? "CREDIT_NOTE_RECEIVED" : "CREDIT_NOTE_EXPECTED",
+        after: { invoiceId: invoice.id, ...input },
+      });
+      return { id: nota.id };
+    });
+  }
+  /**
+   * Una nota que descuenta y ya llegó no puede dejar la deuda en negativo:
+   * no supera el saldo (el que queda después de pagos y otras notas).
+   */
+  private validarCredito(
+    invoice: Invoice,
+    descuenta: boolean,
+    amount: bigint,
+    recibida: boolean,
+  ) {
+    if (!descuenta || !recibida) return;
+    const saldo = this.outstandingDues(invoice).reduce(
+      (s, d) => s + d.balanceMinor,
+      0n,
+    );
+    if (amount > saldo)
+      throw new BadRequestException(
+        "La nota de crédito supera el saldo de la deuda. Si ya pagaste esa parte, el proveedor te debe la diferencia: cargala sin descontar del saldo.",
+      );
+  }
+  /** La nota esperada llegó: se le pone número, fecha e importe final. */
+  async receiveCreditNote(
+    actor: string,
+    org: string,
+    branch: string,
+    invoiceId: string,
+    noteId: string,
+    input: {
+      amountMinor: string;
+      issuedOn: string;
+      pointOfSale?: string;
+      documentNumber?: string;
+    },
+  ) {
+    const { codes, member } = await this.access(actor, org, branch);
+    if (!codes.has("PAYABLE_MANAGE"))
+      throw new ForbiddenException(
+        "No tenés permiso para cargar notas de crédito.",
+      );
+    const amount = payableAmount(input.amountMinor);
+    if (input.issuedOn > payableToday())
+      throw new BadRequestException(
+        "La fecha de la nota de crédito no puede ser futura.",
+      );
+    const issuedOn = civilDate(input.issuedOn);
+    return this.prisma.$transaction(async (tx) => {
+      const invoice = await this.bloquearDeuda(
+        tx,
+        org,
+        branch,
+        invoiceId,
+        false,
+      );
+      if (!invoice) throw new NotFoundException("Deuda no disponible.");
+      const nota = invoice.creditNotes.find((n) => n.id === noteId);
+      if (!nota || nota.voidedAt)
+        throw new NotFoundException("Nota de crédito no disponible.");
+      if (nota.status === "RECEIVED")
+        throw new ConflictException("Esa nota de crédito ya se cargó.");
+      if (issuedOn < invoice.issuedOn)
+        throw new BadRequestException(
+          "La nota de crédito no puede ser anterior a la deuda.",
+        );
+      this.validarCredito(invoice, nota.appliesToBalance, amount, true);
+      const nombre = member.displayName || "Usuario sin nombre configurado";
+      await tx.supplierCreditNote.update({
+        where: { id: nota.id },
+        data: {
+          status: "RECEIVED",
+          amountMinor: amount,
+          issuedOn,
+          pointOfSale: input.pointOfSale?.trim() || null,
+          documentNumber: input.documentNumber?.trim() || null,
+          receivedAt: new Date(),
+          receivedById: actor,
+          receivedByName: nombre,
+        },
+      });
+      await this.audit.recordInTransaction(tx, {
+        organizationId: org,
+        branchId: branch,
+        actorId: actor,
+        entityType: "SUPPLIER_CREDIT_NOTE",
+        entityId: nota.id,
+        action: "CREDIT_NOTE_RECEIVED",
+        before: {
+          status: nota.status,
+          amountMinor: nota.amountMinor.toString(),
+        },
+        after: { invoiceId: invoice.id, ...input },
+      });
+      return { id: nota.id };
+    });
+  }
+  /** Anula una nota (cargada por error): se conserva con su motivo. */
+  async voidCreditNote(
+    actor: string,
+    org: string,
+    branch: string,
+    invoiceId: string,
+    noteId: string,
+    reason: string,
+  ) {
+    const { codes, member } = await this.access(actor, org, branch);
+    if (!codes.has("PAYABLE_MANAGE"))
+      throw new ForbiddenException(
+        "No tenés permiso para anular notas de crédito.",
+      );
+    if (reason.trim().length < 3 || reason.length > 300)
+      throw new BadRequestException("Indicá un motivo de 3 a 300 caracteres.");
+    return this.prisma.$transaction(async (tx) => {
+      const invoice = await this.bloquearDeuda(
+        tx,
+        org,
+        branch,
+        invoiceId,
+        false,
+      );
+      if (!invoice) throw new NotFoundException("Deuda no disponible.");
+      const nota = invoice.creditNotes.find((n) => n.id === noteId);
+      if (!nota) throw new NotFoundException("Nota de crédito no disponible.");
+      if (nota.voidedAt) return { id: nota.id };
+      await tx.supplierCreditNote.update({
+        where: { id: nota.id },
+        data: {
+          voidedAt: new Date(),
+          voidedById: actor,
+          voidedByName: member.displayName || "Usuario sin nombre configurado",
+          voidReason: reason.trim(),
+        },
+      });
+      await this.audit.recordInTransaction(tx, {
+        organizationId: org,
+        branchId: branch,
+        actorId: actor,
+        entityType: "SUPPLIER_CREDIT_NOTE",
+        entityId: nota.id,
+        action: "CREDIT_NOTE_VOIDED",
+        after: { invoiceId: invoice.id, reason: reason.trim() },
+      });
+      return { id: nota.id };
+    });
   }
   /**
    * Copia de las deudas de la sucursal para usar Cuentas por pagar sin

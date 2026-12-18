@@ -381,6 +381,7 @@ Pedido del usuario: que cada cosa que se puede hacer tenga su permiso y que nadi
 - Inicio muestra los números del negocio (ventas del día, caja, deudas) sólo con REPORT_READ.
 - Roles de entrada de cada farmacia nueva: **Dueño** (antes "Owner"), Administrador, **Cajero** (vende y cobra, también a cuenta corriente; sin descuentos, anulaciones, retiros de caja ni reportes) y **Encargado** (todo lo operativo de la sucursal y reportes de ventas; sin ganancias, usuarios, roles ni configuración de la organización). Las farmacias que ya existían los suman con "Agregar roles Cajero y Encargado" en Roles y permisos. Empleado y Usuario siguen existiendo.
 - El editor de roles muestra sólo las secciones de los módulos que la farmacia tiene prendidos, y arriba el plan, los módulos, el cupo y cuántos permisos se pueden asignar.
+- Permisos en cascada (17/12/2026, SISTEMA-163, pedido del usuario): al marcar un permiso, en un rol o en los ajustes de una persona, se marca solo lo que necesita para funcionar (por ejemplo, ver compras marca ver productos y ver clientes y proveedores). Al sacarlo, se saca solo lo que dependía de él. Debajo del módulo se avisa qué se marcó o sacó. Recibir mercadería no marca ver compras, para que quien sólo recibe siga sin ver costos. La lista de qué necesita cada permiso está en `apps/web/src/lib/permisos-en-cascada.ts`. Compras sin "Cargar facturas de proveedores" (PAYABLE_MANAGE) recibe sin ofrecer la deuda, en vez de fallar al guardar.
 
 ## Datos del empleado, usuario para entrar y equipo por sucursal (14/12/2026, SISTEMA-152)
 

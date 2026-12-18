@@ -3,16 +3,21 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from "class-validator";
 import { documentTypes } from "./payable-rules";
 import { paymentMethods } from "./payment-rules";
+import { creditReasons, creditStatuses } from "./credit-note-rules";
 export class PaySupplierDto {
   @IsUUID() operationId!: string;
   @IsString() @Matches(/^\d{1,14}$/) amountMinor!: string;
@@ -22,6 +27,38 @@ export class PaySupplierDto {
   @IsOptional() @IsString() @MaxLength(160) reference?: string;
   /** Cuenta de Tesorería de la que sale la plata (SISTEMA-151). */
   @IsOptional() @IsUUID() cuentaTesoreriaId?: string;
+}
+class CreditNoteItemDto {
+  @IsOptional() @IsUUID() productId?: string;
+  @IsString() @MaxLength(240) productName!: string;
+  @IsInt() @Min(1) @Max(1000000) quantity!: number;
+  @IsString() @Matches(/^\d{1,14}$/) unitCostMinor!: string;
+}
+/** Nota de crédito de un proveedor (SISTEMA-163). */
+export class NewCreditNoteDto {
+  @IsUUID() operationId!: string;
+  @IsIn(creditStatuses) status!: (typeof creditStatuses)[number];
+  @IsIn(creditReasons) reason!: (typeof creditReasons)[number];
+  @IsBoolean() appliesToBalance!: boolean;
+  @IsString() @Matches(/^\d{1,14}$/) amountMinor!: string;
+  @IsString() @Matches(/^\d{1,14}$/) expectedBalanceMinor!: string;
+  @IsOptional() @IsString() @MaxLength(10) pointOfSale?: string;
+  @IsOptional() @IsString() @MaxLength(60) documentNumber?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) issuedOn?: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => CreditNoteItemDto)
+  items?: CreditNoteItemDto[];
+}
+/** La nota esperada llegó: número, fecha e importe final. */
+export class ReceiveCreditNoteDto {
+  @IsString() @Matches(/^\d{1,14}$/) amountMinor!: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) issuedOn!: string;
+  @IsOptional() @IsString() @MaxLength(10) pointOfSale?: string;
+  @IsOptional() @IsString() @MaxLength(60) documentNumber?: string;
 }
 export class VoidSupplierPaymentDto {
   @IsString() @MaxLength(300) reason!: string;

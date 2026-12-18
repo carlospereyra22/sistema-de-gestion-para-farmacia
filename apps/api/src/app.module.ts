@@ -21,6 +21,7 @@ import { InventoryModule } from "./inventory/inventory.module";
 import { OffersModule } from "./offers/offers.module";
 import { OrganizationsModule } from "./organizations/organizations.module";
 import { PartiesModule } from "./parties/parties.module";
+import { SeguimientosModule } from "./seguimientos/seguimientos.module";
 import { PlatformModule } from "./platform/platform.module";
 import { PurchasesModule } from "./purchases/purchases.module";
 import { SupplierPayablesModule } from "./supplier-payables/supplier-payables.module";
@@ -60,6 +61,7 @@ import { UsersModule } from "./users/users.module";
     OrganizationsModule,
     FiscalModule,
     PartiesModule,
+    SeguimientosModule,
     PlatformModule,
     PurchasesModule,
     SupplierPayablesModule,

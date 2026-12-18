@@ -17,7 +17,10 @@ IOSchedulingClass=idle
 # Las descargas son lentas a proposito (pausas entre consultas) y pueden esperar
 # si una tienda pide bajar el ritmo.
 TimeoutStartSec=14h
-MemoryMax=2G
+# Cada descarga guarda en memoria la tienda entera antes de escribirla: con 2G
+# Farmalife (unos 6.200 productos) se cortó por memoria el 17/12/2026. El VPS
+# tiene 11 GB; la API y la base usan cerca de 2. Nice e IO idle la dejan atrás.
+MemoryMax=6G
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

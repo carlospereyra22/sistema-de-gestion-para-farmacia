@@ -430,6 +430,57 @@ export async function documentosDelPeriodo(
       lineas: asientoDeFacturaProveedor(factura.importe),
     });
 
+  // Notas de crédito de proveedores (SISTEMA-163): sólo las recibidas que
+  // bajan la deuda; el asiento es el de la factura al revés. Si se anula, se
+  // revierte en el período de la anulación.
+  const notasProveedor = await tx.$queryRaw<
+    {
+      id: string;
+      fecha: Date;
+      importe: bigint;
+      anuladaAt: Date | null;
+      branchId: string;
+      proveedor: string;
+      punto: string | null;
+      numero: string | null;
+    }[]
+  >`
+    SELECT n.id, n."issuedOn" AS fecha, n."amountMinor" AS importe,
+      n."voidedAt" AS "anuladaAt", n."branchId", s.name AS proveedor,
+      n."pointOfSale" AS punto, n."documentNumber" AS numero
+    FROM "SupplierCreditNote" n
+    JOIN "SupplierPayableInvoice" i ON i.id = n."invoiceId"
+    JOIN "Supplier" s ON s.id = i."supplierId"
+    WHERE n."organizationId" = ${org}::uuid AND n.status = 'RECEIVED'
+      AND n."appliesToBalance"
+      AND ((n."issuedOn" >= ${rango.primerDia}::date AND n."issuedOn" <= ${rango.ultimoDia}::date)
+        OR (n."voidedAt" >= ${desde} AND n."voidedAt" < ${hasta}))`;
+  for (const nota of notasProveedor) {
+    const lineas = revertir(asientoDeFacturaProveedor(nota.importe));
+    const fechaNota = nota.fecha.toISOString().slice(0, 10);
+    const numero = nota.numero
+      ? ` ${nota.punto ? `${nota.punto}-` : ""}${nota.numero}`
+      : "";
+    if (fechaNota >= rango.primerDia && fechaNota <= rango.ultimoDia)
+      documentos.push({
+        origenTipo: "NOTA_CREDITO_PROVEEDOR",
+        origenId: nota.id,
+        fecha: fechaNota,
+        descripcion: `Nota de crédito${numero} · ${nota.proveedor}`,
+        branchId: nota.branchId,
+        lineas,
+      });
+    if (nota.anuladaAt && nota.anuladaAt >= desde && nota.anuladaAt < hasta)
+      documentos.push({
+        origenTipo: "ANULACION_NC_PROVEEDOR",
+        origenId: nota.id,
+        fecha: civil(nota.anuladaAt),
+        descripcion: `Anulación de nota de crédito${numero} · ${nota.proveedor}`,
+        branchId: nota.branchId,
+        lineas: revertir(lineas),
+      });
+  }
+
   // Pagos a proveedores (por su fecha de pago) y sus anulaciones.
   const pagosProveedor = await tx.$queryRaw<
     {

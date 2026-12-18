@@ -24,6 +24,7 @@ export async function startHttpApp(
   process.env.POINTS_EXPIRY_SCHEDULER = "off";
   process.env.FISCAL_QUEUE_WORKER = "off";
   process.env.MERCADO_PAGO_WORKER = "off";
+  process.env.SEGUIMIENTOS_WORKER = "off";
   const schema = `${prefix}_${randomUUID().replaceAll("-", "")}`;
   const main = await Test.createTestingModule({
     imports: [AppModule],

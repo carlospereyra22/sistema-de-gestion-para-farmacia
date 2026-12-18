@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { consultaDeBusqueda } from "./catalogo-busqueda";
+import { sinOcultosSql, type Ocultos } from "./catalogo-ocultos";
 
 /**
  * Listado del catálogo resuelto en la base (SISTEMA-138). Antes se traían los
@@ -14,7 +15,7 @@ export type CatalogoDelListado = {
   organizationId: string;
   branchId: string;
   showPrescription: boolean;
-};
+} & Ocultos;
 
 export type FiltroDelListado = {
   q?: string;
@@ -45,7 +46,8 @@ function visibles(catalogo: CatalogoDelListado): Prisma.Sql {
     AND NOT EXISTS (
       SELECT 1 FROM "ProductBranchState" s
       WHERE s."productId" = p.id AND s."branchId" = ${catalogo.branchId}::uuid
-        AND s.status <> 'ACTIVE')`;
+        AND s.status <> 'ACTIVE')
+    ${sinOcultosSql(catalogo)}`;
 }
 
 function conStockEn(catalogo: CatalogoDelListado): Prisma.Sql {

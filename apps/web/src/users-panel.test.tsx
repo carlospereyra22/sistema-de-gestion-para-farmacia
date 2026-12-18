@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { UserCreateOptions, UserListItem } from "./lib/api";
 import { faltantesDelUsuario } from "./lib/datos-del-usuario";
+import { sePuedenAjustarPermisos } from "./lib/usuarios-dueno";
 import { UserCard, UsersPanel } from "./users-panel";
 
 const item = (extra: Partial<UserListItem> = {}): UserListItem => ({
@@ -167,5 +168,44 @@ describe("permisos ajustados en la tarjeta (SISTEMA-152)", () => {
       />,
     );
     expect(html).toContain("Cajero · ajustado");
+  });
+});
+
+describe("ajustar permisos desde la tarjeta (SISTEMA-163)", () => {
+  const roles = [
+    { id: "r1", code: "CAJERO", name: "Cajero", permissions: [] },
+    { id: "r9", code: "OWNER", name: "Dueño", permissions: [] },
+  ];
+  const yo = item({
+    isCurrentUser: true,
+    user: { id: "yo", email: "yo@example.com", active: true },
+    roles: [{ role: { id: "r9", code: "OWNER", name: "Dueño" } }],
+  });
+
+  it("aparece el botón para un cajero, no para uno mismo ni para el dueño", () => {
+    expect(sePuedenAjustarPermisos(item(), [yo, item()], roles)).toBe(true);
+    expect(sePuedenAjustarPermisos(yo, [yo, item()], roles)).toBe(false);
+    const otroDueno = item({
+      roles: [{ role: { id: "r9", code: "OWNER", name: "Dueño" } }],
+    });
+    expect(sePuedenAjustarPermisos(otroDueno, [yo, otroDueno], roles)).toBe(
+      false,
+    );
+  });
+
+  it("la tarjeta muestra Ajustar permisos sólo si se puede", () => {
+    const con = renderToStaticMarkup(
+      <UserCard
+        item={item()}
+        selected={false}
+        onSelect={() => undefined}
+        onAjustar={() => undefined}
+      />,
+    );
+    expect(con).toContain("Ajustar permisos");
+    const sin = renderToStaticMarkup(
+      <UserCard item={item()} selected={false} onSelect={() => undefined} />,
+    );
+    expect(sin).not.toContain("Ajustar permisos");
   });
 });

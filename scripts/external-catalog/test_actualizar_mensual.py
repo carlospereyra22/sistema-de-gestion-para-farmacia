@@ -1,7 +1,9 @@
+import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import actualizar_mensual as mensual
 
@@ -117,6 +119,61 @@ class ActualizacionMensualTest(unittest.TestCase):
             mensual.limpiar_resumenes(carpeta, conservar=3)
             self.assertEqual(sorted(p.name for p in carpeta.glob("*.json")),
                              ["20260301.json", "20260401.json", "20260501.json"])
+
+    def test_una_tienda_sin_captura_se_tolera_sola_y_con_fichas_instaladas(self):
+        with tempfile.TemporaryDirectory() as raiz:
+            datos = Path(raiz)
+            with self.assertRaises(mensual.Detener):
+                mensual.sin_captura_permitida("farmar", [], datos)
+            (datos / "current").mkdir()
+            (datos / "current" / "candidates.jsonl").write_text("", encoding="utf-8")
+            mensual.sin_captura_permitida("farmar", [], datos)
+            with self.assertRaises(mensual.Detener):
+                mensual.sin_captura_permitida("farmamix", ["farmar"], datos)
+
+    def test_la_cobertura_no_exige_la_tienda_sin_captura(self):
+        with tempfile.TemporaryDirectory() as raiz:
+            datos, refresco = Path(raiz) / "datos", Path(raiz) / "refresco"
+            for tienda in mensual.TIENDAS:
+                if tienda != "farmar":
+                    cobertura(refresco, tienda, 1000)
+            with self.assertRaises(mensual.Detener):
+                mensual.controlar_cobertura(datos, refresco)
+            detalle = mensual.controlar_cobertura(datos, refresco, ["farmar"])
+            self.assertNotIn("farmar", detalle)
+
+    def test_si_fallan_las_fotos_por_codigo_quedan_las_del_mes_anterior(self):
+        with tempfile.TemporaryDirectory() as raiz:
+            datos, preparado = Path(raiz) / "datos", Path(raiz) / "preparado"
+            (datos / "current").mkdir(parents=True)
+            preparado.mkdir()
+            (datos / "current" / "code-images.jsonl").write_text('{"gtin14": "1"}\n', encoding="utf-8")
+            (preparado / "code-images.jsonl").write_text("a medias", encoding="utf-8")
+            with mock.patch.object(mensual, "correr", return_value=1):
+                self.assertEqual(mensual.fotos_por_codigo(datos, preparado, Path(raiz) / "logs"), "fallo")
+            self.assertEqual((preparado / "code-images.jsonl").read_text(encoding="utf-8"), '{"gtin14": "1"}\n')
+
+    def test_sin_mes_anterior_una_falla_no_deja_fotos_a_medias(self):
+        with tempfile.TemporaryDirectory() as raiz:
+            datos, preparado = Path(raiz) / "datos", Path(raiz) / "preparado"
+            preparado.mkdir()
+            (preparado / "code-images.jsonl").write_text("a medias", encoding="utf-8")
+            with mock.patch.object(mensual, "correr", return_value=1):
+                mensual.fotos_por_codigo(datos, preparado, Path(raiz) / "logs")
+            self.assertFalse((preparado / "code-images.jsonl").exists())
+
+    def test_la_limpieza_de_la_cache_conserva_las_fotos_por_codigo(self):
+        with tempfile.TemporaryDirectory() as raiz:
+            cache, instalado = Path(raiz) / "cache", Path(raiz) / "current"
+            cache.mkdir()
+            instalado.mkdir()
+            url = "https://farmacityar.vteximg.com.br/arquivos/ids/1/a.jpg"
+            (instalado / "code-images.jsonl").write_text(json.dumps({"url": url}) + "\n", encoding="utf-8")
+            usada = cache / (hashlib.sha256(url.encode()).hexdigest() + ".json")
+            usada.write_text("{}", encoding="utf-8")
+            (cache / "vieja.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(mensual.limpiar_cache_fotos(cache, instalado), 1)
+            self.assertTrue(usada.exists())
 
 
 if __name__ == "__main__":

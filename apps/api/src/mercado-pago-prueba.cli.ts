@@ -15,6 +15,7 @@ async function main(): Promise<void> {
     "POINTS_EXPIRY_SCHEDULER",
     "CATALOG_CHAT_BOT_WORKER",
     "MERCADO_PAGO_WORKER",
+    "SEGUIMIENTOS_WORKER",
     "FISCAL_QUEUE_WORKER",
   ])
     process.env[tarea] = "off";
