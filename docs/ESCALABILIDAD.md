@@ -168,9 +168,31 @@ agrandar la instancia ni crear otra sin pasar a pago. Separar producción de tes
 y de la demo es la Etapa D (servidor pago).
 
 Pendientes que tocan el servidor fuera de una publicación (piden autorización):
-swap de 2 a 4 GB para que un pico no termine en un corte; mismos topes para
+la puesta a punto de abajo; mismos topes para
 `drogueria-demo-api` (vive en su repo); y, más adelante, compilar la imagen
 fuera del servidor y sólo descargarla.
+
+## Puesta a punto del servidor (18/12/2026, SISTEMA-164)
+
+`deploy/oracle/servidor/afinar.sh` revisa y corrige lo que no depende de una
+publicación. Se puede repetir; sin opciones sólo informa.
+
+```bash
+sudo bash deploy/oracle/servidor/afinar.sh                    # sólo revisa
+sudo bash deploy/oracle/servidor/afinar.sh --aplicar          # sin cortar el servicio
+sudo bash deploy/oracle/servidor/afinar.sh --aplicar --base   # ajusta y reinicia PostgreSQL
+```
+
+Revisión del 18/12/2026 (sólo lectura):
+
+- **Bien:** entrada sólo con clave, firewall con 22, 80 y 443, PostgreSQL sólo local,
+  respaldo diario restaurado y comprobado, certificado renovado solo, disco al 12 %.
+- **Falta:** swap; cerrar root y X11 en SSH; TLS 1.0 y 1.1 en la configuración general
+  de nginx; tope de logs; apagar `rpcbind`; PostgreSQL con los valores de fábrica
+  (128 a 160 MB de memoria en una máquina de 11 GB, sin registro de consultas lentas);
+  reiniciar el servidor (99 días encendido, con un kernel nuevo esperando).
+
+El script no reinicia el servidor: eso se hace a mano y fuera de hora.
 
 ## Límites de esta etapa
 

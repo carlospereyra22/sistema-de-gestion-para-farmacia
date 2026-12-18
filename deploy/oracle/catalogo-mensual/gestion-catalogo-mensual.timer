@@ -1,8 +1,8 @@
 [Unit]
-Description=Actualizacion mensual del catalogo externo, dia 1 a las 04:00 de Argentina (SISTEMA-113)
+Description=Novedades del catalogo externo, todos los dias a las 04:00 de Argentina (SISTEMA-164)
 
 [Timer]
-OnCalendar=*-*-01 07:00:00 UTC
+OnCalendar=*-*-* 07:00:00 UTC
 Persistent=true
 RandomizedDelaySec=15m
 Unit=gestion-catalogo-mensual.service

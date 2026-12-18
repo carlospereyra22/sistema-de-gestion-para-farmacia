@@ -27,7 +27,10 @@ def read(path):
 
 def variants(source, products, memberships=None):
     for product in products:
-        if source in ('farmalife', 'farmaplus'):
+        if 'source_ref' in product:
+            # Fila plana: Farmamix y los libros de novedades.py.
+            yield dict(product)
+        elif source in ('farmalife', 'farmaplus'):
             for item in product.get('items', []):
                 images = item.get('images', [])
                 title = item.get('nameComplete') or item.get('name') or product['productName']
@@ -42,8 +45,6 @@ def variants(source, products, memberships=None):
                        'presentation': stated_presentation(item) or (stated_presentation(product) if len(product.get('items', [])) == 1 else '') or presentation(title),
                        'image_url': images[0]['imageUrl'] if images else '',
                        'image_label': (images[0].get('imageText') or '') if images else ''}
-        elif source == 'farmamix':
-            yield dict(product)
         elif source == 'farmar':
             categories = sorted((memberships or {}).get(str(product['productId']), []), key=lambda x: x['level'], reverse=True)
             yield {'code': str(product.get('barcode') or '').strip(), 'name': product['description'].strip(),
@@ -200,7 +201,7 @@ def prepare(root, baseline, out, sources=None, previous=None, full_catalog=False
         if any(partition.get('error') for partition in coverage[source].get('brand_partitions', [])):
             raise ValueError('Source brand partitions incomplete: ' + source)
         observed_date = datetime.fromtimestamp((directory / 'catalogue.json').stat().st_mtime, timezone.utc).date().isoformat()
-        memberships = read(directory / 'memberships.json') if source == 'farmar' else None
+        memberships = read(directory / 'memberships.json') if source == 'farmar' and coverage[source].get('formato') != 'libro' else None
         for item in variants(source, read(directory / 'catalogue.json'), memberships):
             row = dict(item, source='public_' + source, presentation=item.get('presentation') or presentation(item['name']),
                        license='PUBLIC_FACTS_NO_OPEN_LICENSE_GRANTED', verification='CHECKSUM_VALID_NOT_PHYSICALLY_VERIFIED',

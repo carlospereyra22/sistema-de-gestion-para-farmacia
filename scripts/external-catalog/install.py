@@ -34,6 +34,10 @@ def server_credentials():
         raise ValueError("CATALOGO_DATABASE_URL must point to the local catalogo_juncos_external")
     return dict(host=url.hostname, port=url.port or 5432, user=unquote(url.username or ""), password=unquote(url.password or ""))
 
+def credentials():
+    """La conexión que corresponde: la del servidor o la de la PC."""
+    return server_credentials() if os.environ.get("CATALOGO_DATABASE_URL") else local_credentials()
+
 def postgres_tool(name):
     found = shutil.which(name)
     if found:

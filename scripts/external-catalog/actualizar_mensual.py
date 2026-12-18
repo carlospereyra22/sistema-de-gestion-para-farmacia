@@ -1,19 +1,22 @@
-"""Actualización mensual del catálogo externo (SISTEMA-113).
+"""Actualización del catálogo externo (SISTEMA-113; por novedades desde SISTEMA-164).
 
-Descarga las 5 tiendas, prepara, baja fotos, audita e instala SÓLO si los
-controles dan bien; si no, no toca la base y deja el motivo en el resumen.
-Sólo suma: las fichas que una tienda ya no publica quedan como históricas
-(retail_prepare --previous). Nunca toca la base comercial ni los aportes de las
-farmacias (esquema aporte_farmacia).
+Corre todos los días. De cada tienda lee la lista de productos y pide sólo los
+que no tenemos (novedades.py). Una vez por semana, o antes si se juntaron muchas
+novedades, prepara, baja fotos, audita e instala SÓLO si los controles dan bien;
+si no, no toca la base y deja el motivo en el resumen.
+
+Una tienda que falla no frena a las demás. Sólo suma: las fichas que una tienda
+ya no publica quedan como históricas. Nunca toca la base comercial ni los aportes
+de las farmacias (esquema aporte_farmacia).
 
 Uso (desde la raíz del repo o desde el servidor):
-  uv run --python 3.12 --with playwright --with httpx --with pillow --with openpyxl \
+  uv run --python 3.12 --with httpx --with pillow --with openpyxl \
     --with "psycopg[binary]" python scripts/external-catalog/actualizar_mensual.py \
-    --datos data/external-catalog [--fecha AAAAMMDD] [--sin-instalar]
+    --datos data/external-catalog [--instalar-ya | --sin-instalar] [--tienda farmar]
 
 En el servidor, CATALOGO_DATABASE_URL y CATALOGO_RESPALDOS indican la base y la
-carpeta de respaldos (ver install.py). Una corrida cortada se retoma con la
-misma --fecha: las descargas reutilizan lo ya bajado.
+carpeta de respaldos (ver install.py). Lo leído queda en datos/libros/: una
+corrida cortada sigue donde quedó.
 """
 import argparse
 import hashlib
@@ -21,19 +24,26 @@ import json
 import shutil
 import subprocess
 import sys
-import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+import novedades
+
 AQUI = Path(__file__).resolve().parent
-TIENDAS = ["farmalife", "farmaplus", "farmar", "farmamix", "farmacorp"]
-# Una tienda que devuelve menos que esto respecto de la vez anterior se toma
-# como sitio caído o cambiado: no se instala nada.
-COBERTURA_MINIMA = 0.90
-ESPERAS_429_MIN = [10, 20, 40]
+TIENDAS = list(novedades.TIENDAS)
+# Se junta todos los días y se instala una vez por semana (cada instalación
+# respalda la base entera), o antes si hay muchas novedades.
+DIAS_ENTRE_INSTALACIONES = 7
+NOVEDADES_PARA_ADELANTAR = 300
+# Una tienda que no se puede leer hace más que esto hace fallar el servicio: se
+# ve en `systemctl --failed`.
+DIAS_SIN_LEER = 10
+# Instalar con muchas fotos menos que las de hoy indica un problema.
+FOTOS_MINIMAS = 0.98
 BAJAS_MAXIMAS = 0.01
 BAJAS_MAXIMAS_MINIMO = 50
-RESUMENES_CONSERVADOS = 24
+RESUMENES_CONSERVADOS = 60
 
 
 class Detener(Exception):
@@ -59,39 +69,6 @@ def correr(argumentos, registro: Path):
     return resultado.returncode
 
 
-def fue_429(registro: Path):
-    try:
-        cola = registro.read_text(encoding="utf-8", errors="replace")[-4000:]
-    except FileNotFoundError:
-        return False
-    return "429" in cola and "Too Many Requests" in cola
-
-
-def descargar(tienda, destino: Path, registros: Path):
-    registro = registros / f"{tienda}.log"
-    if tienda == "farmamix":
-        argumentos = [AQUI / "farmamix_download.py", "--output", destino]
-    else:
-        argumentos = [AQUI / "retail_download.py", tienda, "--output", destino]
-    for intento, espera in enumerate([0, *ESPERAS_429_MIN]):
-        if espera:
-            registrar(f"{tienda}: la tienda pidió bajar el ritmo; espero {espera} min y retomo.")
-            time.sleep(espera * 60)
-        if correr(argumentos, registro) == 0:
-            return
-        if not fue_429(registro):
-            break
-    raise Detener(f"No se pudo descargar {tienda}. Ver {registro}.")
-
-
-def productos(cobertura: Path):
-    try:
-        datos = json.loads(cobertura.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    return datos.get("products")
-
-
 def gtins(candidatos: Path):
     if not candidatos.exists():
         return set()
@@ -99,42 +76,23 @@ def gtins(candidatos: Path):
         return {json.loads(linea)["gtin14"] for linea in archivo if linea.strip()}
 
 
-def sin_captura_permitida(tienda, sin_captura, datos: Path):
-    """Una tienda sin descarga ni captura anterior sólo se tolera si es la única
-    y si hay fichas instaladas para conservar; si no, no se instala."""
-    if sin_captura:
-        raise Detener(f"{tienda}: sin descarga ni captura anterior, y ya falta {', '.join(sin_captura)}.")
-    if not (datos / "current" / "candidates.jsonl").exists():
-        raise Detener(f"{tienda}: sin descarga ni captura anterior, y no hay fichas instaladas para conservar.")
+# Lo único de una preparación que usa la siguiente.
+SE_CONSERVA = ("candidates.jsonl", "code-images.jsonl", "report.json", "manifest.json",
+               "postgres-result.json", "readiness.json", "coverage-audit.json")
 
 
-def controlar_cobertura(datos: Path, refresco: Path, sin_captura=()):
-    detalle = {}
-    for tienda in [t for t in TIENDAS if t not in sin_captura]:
-        antes = productos(datos / "sources" / tienda / "coverage.json")
-        despues = productos(refresco / tienda / "coverage.json")
-        detalle[tienda] = {"antes": antes, "ahora": despues}
-        if not despues:
-            raise Detener(f"{tienda}: la descarga no dejó cobertura.")
-        if antes and despues < antes * COBERTURA_MINIMA:
-            raise Detener(f"{tienda}: devolvió {despues} productos contra {antes} de la vez anterior.")
-    return detalle
-
-
-def usar_captura_anterior(anterior: Path, destino: Path):
-    """Reemplaza una descarga incompleta por la captura vigente de esa tienda."""
+def promover(preparado: Path, destino: Path):
+    """Deja en destino sólo lo que hace falta para la próxima corrida."""
+    nuevo = destino.with_name(destino.name + ".nuevo")
+    if nuevo.exists():
+        shutil.rmtree(nuevo)
+    nuevo.mkdir(parents=True)
+    for nombre in SE_CONSERVA:
+        if (preparado / nombre).exists():
+            shutil.copyfile(preparado / nombre, nuevo / nombre)
     if destino.exists():
         shutil.rmtree(destino)
-    shutil.copytree(anterior, destino)
-
-
-def promover(origen: Path, destino: Path, anterior: Path):
-    """Reemplaza destino por origen; conserva sólo la versión inmediata anterior."""
-    if anterior.exists():
-        shutil.rmtree(anterior)
-    if destino.exists():
-        destino.rename(anterior)
-    shutil.copytree(origen, destino)
+    nuevo.rename(destino)
 
 
 def limpiar_intentos_viejos(staging: Path, fecha: str):
@@ -170,30 +128,6 @@ def fotos_por_codigo(datos: Path, preparado: Path, registros: Path):
     return "fallo"
 
 
-def limpiar_cache_fotos(cache: Path, instalado: Path):
-    """Deja en la caché sólo las fotos que usa la captura instalada: las de
-    fichas que salieron o cambiaron de foto no se acumulan mes a mes."""
-    usadas = set()
-    for nombre in ("images.jsonl", "medicine-images.jsonl", "code-images.jsonl"):
-        archivo = instalado / nombre
-        if not archivo.exists():
-            continue
-        with archivo.open(encoding="utf-8") as filas:
-            for linea in filas:
-                if linea.strip():
-                    url = json.loads(linea)["url"]
-                    usadas.add(hashlib.sha256(url.encode()).hexdigest() + ".json")
-    # Sin ninguna foto usada algo anda mal: no se vacía la caché entera.
-    if not usadas or not cache.exists():
-        return 0
-    borradas = 0
-    for foto in cache.glob("*.json"):
-        if foto.name not in usadas:
-            foto.unlink()
-            borradas += 1
-    return borradas
-
-
 def limpiar_resumenes(carpeta: Path, conservar=RESUMENES_CONSERVADOS):
     """Conserva sólo los últimos resúmenes (uno por corrida)."""
     resumenes = sorted(carpeta.glob("*.json"))
@@ -201,114 +135,223 @@ def limpiar_resumenes(carpeta: Path, conservar=RESUMENES_CONSERVADOS):
         viejo.unlink()
 
 
+def leer_json(archivo: Path, defecto):
+    try:
+        return json.loads(archivo.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return defecto
+
+
+def limpiar_lo_instalado(datos: Path):
+    """Todo lo instalado ya está en la base: no se guarda otra vez en el disco.
+    La caché de fotos se vuelve a armar desde la base cuando haga falta."""
+    for carpeta in (datos / "images", datos / "staging", datos / "sources"):
+        if carpeta.exists():
+            shutil.rmtree(carpeta)
+
+
+def contar_fotos(carpeta: Path):
+    """Códigos con foto de una preparación (propia o por código)."""
+    codigos = set()
+    for nombre in ("images.jsonl", "code-images.jsonl"):
+        codigos |= gtins(carpeta / nombre)
+    return len(codigos)
+
+
+def sembrar_fotos(cache: Path):
+    """Pasa a la caché las fotos que ya están instaladas, para no bajarlas de
+    nuevo ni perderlas si la tienda las sacó. Devuelve (instaladas, copiadas)."""
+    import psycopg
+    from install import DB, credentials
+    cache.mkdir(parents=True, exist_ok=True)
+    fichas = ("SELECT payload->'image'->>'url', payload->'image'->>'sha256', payload->'image'->>'data_url' "
+              "FROM reference_catalog.product WHERE eligible AND payload ? 'image'")
+    medicamentos = ("SELECT url, sha256, 'data:image/jpeg;base64,' || translate(encode(foto, 'base64'), E'\\n', '') "
+                    "FROM reference_catalog.medicine_image")
+    instaladas = copiadas = 0
+
+    def guardar(url, sha256, data_url):
+        destino = cache / (hashlib.sha256(url.encode()).hexdigest() + ".json")
+        if destino.exists():
+            return 0
+        destino.write_text(json.dumps({"data_url": data_url, "sha256": sha256, "url": url}), encoding="utf-8")
+        return 1
+
+    with psycopg.connect(**credentials(), dbname=DB, options="-c default_transaction_read_only=on") as conexion:
+        with conexion.cursor(name="fotos_instaladas") as cursor:
+            cursor.itersize = 200
+            cursor.execute(fichas)
+            for fila in cursor:
+                instaladas += 1
+                copiadas += guardar(*fila)
+        # La crea la primera instalación con fotos de medicamentos (SISTEMA-122).
+        if conexion.execute("SELECT to_regclass('reference_catalog.medicine_image')").fetchone()[0]:
+            with conexion.cursor(name="fotos_medicamentos") as cursor:
+                cursor.itersize = 200
+                cursor.execute(medicamentos)
+                for fila in cursor:
+                    copiadas += guardar(*fila)
+    return instaladas, copiadas
+
+
+def anotar_estado(estado, resultados, cuando):
+    """Guarda cuándo se pudo leer cada tienda y cuántas novedades hay sin instalar."""
+    for tienda, resultado in resultados.items():
+        ficha = estado.setdefault("tiendas", {}).setdefault(tienda, {"desde": cuando})
+        ficha["ultimo_intento"] = cuando
+        ficha["motivo"] = resultado["motivo"]
+        if resultado["lista_leida"]:
+            ficha["ultima_lectura"] = cuando
+        ficha["faltan"] = resultado["faltan"] if resultado["faltan"] is not None else ficha.get("faltan")
+    estado["sin_instalar"] = estado.get("sin_instalar", 0) + sum(r["cambiadas"] for r in resultados.values())
+    return estado
+
+
+def tiendas_sin_leer(estado):
+    """Avisos de las tiendas que hace demasiado que no se pueden leer."""
+    avisos = []
+    for tienda, ficha in sorted(estado.get("tiendas", {}).items()):
+        dias = novedades.dias_desde(ficha.get("ultima_lectura") or ficha.get("desde"))
+        if dias > DIAS_SIN_LEER:
+            avisos.append(f"{tienda}: hace {dias} días que no se puede leer ({ficha.get('motivo')}).")
+    return avisos
+
+
+def toca_instalar(estado):
+    """Por qué corresponde instalar hoy, o None."""
+    if not estado.get("instalado"):
+        return "primera instalación por novedades"
+    if not estado.get("sin_instalar"):
+        return None
+    if estado["sin_instalar"] >= NOVEDADES_PARA_ADELANTAR:
+        return f"{estado['sin_instalar']} novedades juntas"
+    if novedades.dias_desde(estado["instalado"]) >= DIAS_ENTRE_INSTALACIONES:
+        return "pasó una semana"
+    return None
+
+
+def instalar(datos: Path, fecha: str, resumen, sin_instalar):
+    """Prepara, controla e instala lo que hay en los libros."""
+    refresco = datos / "staging" / f"refresh-{fecha}"
+    preparado = datos / "staging" / f"refresh-{fecha}-prepared"
+    registros = refresco / "logs"
+    # Se arma siempre desde los libros: lo que quedó de otro intento no sirve.
+    for carpeta in (refresco, preparado):
+        if carpeta.exists():
+            shutil.rmtree(carpeta)
+    resumen["fichas"] = {t: novedades.captura(t, datos / "libros" / f"{t}.jsonl", refresco) for t in TIENDAS}
+    con_fichas = [t for t in TIENDAS if resumen["fichas"][t]]
+    if not con_fichas:
+        raise Detener("No hay fichas de ninguna tienda.")
+
+    registrar("Preparando las fichas...")
+    anteriores = gtins(datos / "current" / "candidates.jsonl")
+    preparar = [AQUI / "retail_prepare.py", "--retail", refresco,
+                "--baseline", datos / "baseline" / "candidates.jsonl",
+                "--output", preparado, "--full-retail-catalog", "--sources", *con_fichas]
+    if anteriores:
+        preparar += ["--previous", datos / "current" / "candidates.jsonl"]
+    if correr(preparar, registros / "preparar.log"):
+        raise Detener("Falló la preparación.")
+    nuevos = gtins(preparado / "candidates.jsonl")
+    faltan = anteriores - nuevos
+    resumen["codigos"] = {"antes": len(anteriores), "ahora": len(nuevos),
+                          "nuevos": len(nuevos - anteriores), "faltan": len(faltan)}
+    resumen["codigos"]["ejemplos_que_faltan"] = sorted(faltan)[:50]
+    # Sólo sumar: los que una tienda dejó de publicar siguen como históricos.
+    # Pueden salir pocos con razón (una tienda lo pasó a medicamento); muchos
+    # indican un problema y no se instala.
+    if len(faltan) > max(BAJAS_MAXIMAS_MINIMO, len(anteriores) * BAJAS_MAXIMAS):
+        raise Detener(f"Faltarían {len(faltan)} códigos que hoy están vigentes.")
+
+    instaladas, copiadas = sembrar_fotos(datos / "images")
+    registrar(f"Bajando fotos nuevas ({instaladas} ya instaladas, {copiadas} copiadas a la caché)...")
+    if correr([AQUI / "retail_images.py", preparado, "--cache", datos / "images"], registros / "fotos.log"):
+        raise Detener("Falló la descarga de fotos.")
+    # Fotos de medicamentos (SISTEMA-122): una foto que no baja no frena nada.
+    registrar("Bajando fotos de medicamentos...")
+    if correr([AQUI / "medicine_images.py", preparado, "--cache", datos / "images"],
+              registros / "fotos-medicamentos.log"):
+        raise Detener("Falló la descarga de fotos de medicamentos.")
+    registrar("Buscando fotos por código para las fichas sin foto...")
+    resumen["fotos_por_codigo"] = fotos_por_codigo(datos, preparado, registros)
+    resumen["fotos"] = {"antes": instaladas, "ahora": contar_fotos(preparado)}
+    if resumen["fotos"]["ahora"] < instaladas * FOTOS_MINIMAS:
+        raise Detener(f"Quedarían {resumen['fotos']['ahora']} fotos y hoy hay {instaladas}.")
+    registrar("Auditando la cobertura...")
+    if correr([AQUI / "coverage_audit.py", refresco, preparado], registros / "auditoria.log"):
+        raise Detener("La auditoría de cobertura no cerró.")
+    if sin_instalar:
+        registrar("Preparado y auditado; no se instala (--sin-instalar).")
+        return False
+    registrar("Instalando (con respaldo previo)...")
+    if correr([AQUI / "install.py", preparado, "--manifest", preparado / "manifest.json"],
+              registros / "instalar.log"):
+        raise Detener("Falló la instalación; la base quedó como estaba.")
+    if correr([AQUI / "catalog_readiness.py", preparado], registros / "verificar.log"):
+        raise Detener("Se instaló, pero la verificación posterior falló: revisar.")
+    promover(preparado, datos / "current")
+    limpiar_lo_instalado(datos)
+    registrar(f"Listo: {resumen['codigos']['nuevos']} códigos nuevos.")
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--datos", type=Path, required=True)
     parser.add_argument("--fecha", default=datetime.now().strftime("%Y%m%d"))
     parser.add_argument("--sin-instalar", action="store_true",
-                        help="Prepara y audita, pero no toca la base")
-    parser.add_argument("--usar-anterior", action="append", default=[], choices=TIENDAS,
-                        help="No descarga esa tienda: usa su captura vigente")
+                        help="Prepara y audita ahora, pero no toca la base")
+    parser.add_argument("--instalar-ya", action="store_true",
+                        help="Instala ahora, sin esperar la semana")
+    parser.add_argument("--tienda", action="append", choices=TIENDAS,
+                        help="Lee sólo esa tienda (se puede repetir)")
+    parser.add_argument("--maximo", type=int, default=novedades.PAGINAS_POR_CORRIDA,
+                        help="Páginas por tienda en esta corrida")
     a = parser.parse_args()
     datos = a.datos.resolve()
-    refresco = datos / "staging" / f"refresh-{a.fecha}"
-    preparado = datos / "staging" / f"refresh-{a.fecha}-prepared"
-    registros = refresco / "logs"
+    archivo_estado = datos / "estado.json"
+    estado = leer_json(archivo_estado, {})
     resumen = {"fecha": a.fecha, "inicio": ahora(), "instalado": False}
     destino_resumen = datos / "resumenes" / f"{a.fecha}.json"
     destino_resumen.parent.mkdir(parents=True, exist_ok=True)
+    falla = None
     try:
         resumen["intentos_viejos_borrados"] = limpiar_intentos_viejos(datos / "staging", a.fecha)
-        resumen["captura_anterior"] = []
-        resumen["sin_captura"] = []
-        for tienda in TIENDAS:
-            try:
-                if tienda in a.usar_anterior:
-                    raise Detener(f"{tienda}: se pidió no descargarla.")
-                registrar(f"Descargando {tienda}...")
-                descargar(tienda, refresco, registros)
-            except Detener as motivo:
-                # Una tienda caída o que no deja descargar no frena a las demás:
-                # sigue con su captura anterior y queda anotado.
-                anterior = datos / "sources" / tienda
-                if (anterior / "coverage.json").exists():
-                    registrar(f"{motivo} Se usa su captura anterior.")
-                    usar_captura_anterior(anterior, refresco / tienda)
-                    resumen["captura_anterior"].append(tienda)
-                    continue
-                # Sin captura anterior (Farmar bloqueó su API el 17/12/2026): sus
-                # fichas instaladas se conservan como históricas (--previous).
-                sin_captura_permitida(tienda, resumen["sin_captura"], datos)
-                registrar(f"{motivo} Sin captura anterior: se conservan sus fichas instaladas.")
-                if (refresco / tienda).exists():
-                    shutil.rmtree(refresco / tienda)
-                resumen["sin_captura"].append(tienda)
-        resumen["tiendas"] = controlar_cobertura(datos, refresco, resumen["sin_captura"])
-
-        registrar("Preparando las fichas...")
-        anteriores = gtins(datos / "current" / "candidates.jsonl")
-        preparar = [AQUI / "retail_prepare.py", "--retail", refresco,
-                    "--baseline", datos / "baseline" / "candidates.jsonl",
-                    "--output", preparado, "--full-retail-catalog"]
-        if resumen["sin_captura"]:
-            preparar += ["--sources", *[t for t in TIENDAS if t not in resumen["sin_captura"]]]
-        if anteriores:
-            preparar += ["--previous", datos / "current" / "candidates.jsonl"]
-        if correr(preparar, registros / "preparar.log"):
-            raise Detener("Falló la preparación.")
-        registrar("Bajando fotos nuevas...")
-        if correr([AQUI / "retail_images.py", preparado, "--cache", datos / "images"],
-                  registros / "fotos.log"):
-            raise Detener("Falló la descarga de fotos.")
-        # Fotos de medicamentos (SISTEMA-122): una foto que no baja no frena nada.
-        registrar("Bajando fotos de medicamentos...")
-        if correr([AQUI / "medicine_images.py", preparado, "--cache", datos / "images"],
-                  registros / "fotos-medicamentos.log"):
-            raise Detener("Falló la descarga de fotos de medicamentos.")
-        registrar("Buscando fotos por código para las fichas sin foto...")
-        resumen["fotos_por_codigo"] = fotos_por_codigo(datos, preparado, registros)
-        registrar("Auditando la cobertura...")
-        if correr([AQUI / "coverage_audit.py", refresco, preparado], registros / "auditoria.log"):
-            raise Detener("La auditoría de cobertura no cerró.")
-
-        nuevos = gtins(preparado / "candidates.jsonl")
-        faltan = anteriores - nuevos
-        resumen["codigos"] = {"antes": len(anteriores), "ahora": len(nuevos),
-                              "nuevos": len(nuevos - anteriores), "faltan": len(faltan)}
-        resumen["codigos"]["ejemplos_que_faltan"] = sorted(faltan)[:50]
-        # Sólo sumar: los que una tienda dejó de publicar siguen como históricos.
-        # Pueden salir pocos con razón (una tienda lo pasó a medicamento); muchos
-        # indican un problema y no se instala.
-        if len(faltan) > max(BAJAS_MAXIMAS_MINIMO, len(anteriores) * BAJAS_MAXIMAS):
-            raise Detener(f"Faltarían {len(faltan)} códigos que hoy están vigentes.")
-        if a.sin_instalar:
-            registrar("Preparado y auditado; no se instala (--sin-instalar).")
-            return
-        registrar("Instalando (con respaldo previo)...")
-        if correr([AQUI / "install.py", preparado, "--manifest", preparado / "manifest.json"],
-                  registros / "instalar.log"):
-            raise Detener("Falló la instalación; la base quedó como estaba.")
-        if correr([AQUI / "catalog_readiness.py", preparado], registros / "verificar.log"):
-            raise Detener("Se instaló, pero la verificación posterior falló: revisar.")
-        for tienda in [t for t in TIENDAS if t not in resumen["sin_captura"]]:
-            promover(refresco / tienda, datos / "sources" / tienda,
-                     datos / "staging" / f"anterior-sources-{tienda}")
-        promover(preparado, datos / "current", datos / "staging" / "anterior-current")
-        resumen["instalado"] = True
-        # Lo de esta corrida ya quedó copiado en sources/ y current/.
-        shutil.rmtree(refresco)
-        shutil.rmtree(preparado)
-        resumen["fotos_viejas_borradas"] = limpiar_cache_fotos(datos / "images", datos / "current")
-        registrar(f"Listo: {resumen['codigos']['nuevos']} códigos nuevos.")
+        tiendas = a.tienda or TIENDAS
+        # Cada tienda es otro servidor: en paralelo, pero de a una página cada una.
+        with ThreadPoolExecutor(max_workers=len(tiendas)) as ejecutor:
+            tareas = {t: ejecutor.submit(novedades.recolectar, t, datos / "libros" / f"{t}.jsonl",
+                                         maximo=a.maximo, avisar=registrar) for t in tiendas}
+            resultados = {t: tarea.result() for t, tarea in tareas.items()}
+        resumen["tiendas"] = resultados
+        anotar_estado(estado, resultados, ahora())
+        motivo = "pedido a mano" if a.instalar_ya or a.sin_instalar else toca_instalar(estado)
+        if motivo:
+            registrar(f"Se prepara la instalación: {motivo}.")
+            if instalar(datos, a.fecha, resumen, a.sin_instalar):
+                resumen["instalado"] = True
+                estado["instalado"] = ahora()
+                estado["sin_instalar"] = 0
+        else:
+            registrar(f"Hoy no se instala: {estado['sin_instalar']} novedades guardadas.")
+        resumen["avisos"] = tiendas_sin_leer(estado)
+        if resumen["avisos"]:
+            falla = " ".join(resumen["avisos"])
     except Detener as motivo:
-        resumen["detenido"] = str(motivo)
-        registrar(f"NO SE INSTALÓ: {motivo}")
-        raise SystemExit(1)
+        resumen["detenido"] = falla = str(motivo)
+    except Exception as error:
+        resumen["detenido"] = f"Error inesperado: {type(error).__name__}: {error}"
+        raise
     finally:
         resumen["fin"] = ahora()
+        archivo_estado.write_text(json.dumps(estado, ensure_ascii=False, indent=2), encoding="utf-8")
         destino_resumen.write_text(json.dumps(resumen, ensure_ascii=False, indent=2), encoding="utf-8")
         limpiar_resumenes(destino_resumen.parent)
         registrar(f"Resumen: {destino_resumen}")
+    if falla:
+        registrar(f"REVISAR: {falla}")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

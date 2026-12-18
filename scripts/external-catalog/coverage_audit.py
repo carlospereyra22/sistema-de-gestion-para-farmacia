@@ -20,14 +20,19 @@ def audit(retail, prepared):
         if not root.exists():
             continue
         catalogue = read(root / 'catalogue.json')
-        memberships = read(root / 'memberships.json') if source == 'farmar' else None
+        libro = read(root / 'coverage.json').get('formato') == 'libro'
+        memberships = read(root / 'memberships.json') if source == 'farmar' and not libro else None
         expected = list(variants(source, catalogue, memberships))
         saved = [row for row in inventory if row['source'] == 'public_' + source]
         if len(expected) != len(saved) or {r['source_id'] for r in expected} != {r['source_id'] for r in saved}:
             raise ValueError('Inventory omits a source variant: ' + source)
         result = {'downloaded_products': len(catalogue), 'downloaded_variants': len(expected), 'all_variants_have_disposition': True,
                   'catalogue_sha256': hashlib.sha256((root / 'catalogue.json').read_bytes()).hexdigest()}
-        if source in ('farmalife', 'farmaplus'):
+        if libro:
+            # Novedades (SISTEMA-164): no hay páginas crudas que conciliar; ya se
+            # comprobó que cada ficha del libro tiene su destino.
+            result['formato'] = 'libro'
+        elif source in ('farmalife', 'farmaplus'):
             coverage = read(root / 'coverage.json')
             for recovered in coverage.get('page_recovered_products', []):
                 from vtex_page import page_product

@@ -14,7 +14,7 @@ from collections import Counter
 from pathlib import Path
 import psycopg
 from PIL import Image
-from install import local_credentials, DB
+from install import credentials, DB
 from rules import gtin_error
 from catalog_normalization import canonical_brand
 
@@ -25,7 +25,7 @@ def run(prepared):
     report = json.loads((prepared / 'report.json').read_text(encoding='utf-8'))
     errors, codes, image_count, empty_fields = [], set(), 0, Counter()
     type_reviews = []
-    with psycopg.connect(**local_credentials(), dbname=DB, options='-c default_transaction_read_only=on') as conn:
+    with psycopg.connect(**credentials(), dbname=DB, options='-c default_transaction_read_only=on') as conn:
         for schema in ['reference_catalog', 'beauty_odbl']:
             with conn.cursor(name=schema + '_audit') as cur:
                 cur.execute(psycopg.sql.SQL('SELECT gtin14,payload,evidence FROM {}.product WHERE eligible').format(psycopg.sql.Identifier(schema)))
