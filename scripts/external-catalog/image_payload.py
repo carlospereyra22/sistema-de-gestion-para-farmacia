@@ -28,3 +28,20 @@ def attach_image(record, image):
         raise ValueError('Photo provenance missing from exact-code evidence')
     jpeg_bytes(image['data_url'], image['sha256'])
     record['payload']['image'] = {key: image[key] for key in ['data_url', 'url', 'source', 'source_ref', 'license', 'sha256']}
+
+
+# Fotos por código exacto de tiendas argentinas que no se capturan (SISTEMA-163).
+CODE_SOURCES = ('public_farmacity', 'public_carrefour', 'public_jumbo', 'public_masonline')
+
+
+def attach_code_image(record, image):
+    """Pone una foto por código sólo en una ficha sin foto propia ni advertencias."""
+    if not image or record['beauty'] or record['payload'].get('image') or record['payload'].get('review_reason'):
+        return False
+    if image['gtin14'] != record['gtin14']:
+        raise ValueError('Code photo belongs to a different code')
+    if image['source'] not in CODE_SOURCES:
+        raise ValueError('Code photo from a source outside the allowlist')
+    jpeg_bytes(image['data_url'], image['sha256'])
+    record['payload']['image'] = {key: image[key] for key in ['data_url', 'url', 'source', 'source_ref', 'license', 'sha256']}
+    return True

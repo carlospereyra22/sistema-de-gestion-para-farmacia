@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  CalendarClock,
   CalendarDays,
   Eye,
   FileText,
@@ -20,10 +19,10 @@ import {
   documentLabels,
   dueLabels,
   paymentLabels,
-  paymentMethods,
   getPayableDetail,
   getPayableOptions,
   getPayablePage,
+  type CreditNote,
   type Invoice,
   type InvoicePage,
   type PayableOptions,
@@ -32,6 +31,9 @@ import {
 import { InvoiceEditor } from "./invoice-editor";
 import { PaymentEditor } from "./payment-editor";
 import { VoidPayment } from "./void-payment";
+import { CreditNoteEditor } from "./credit-note-editor";
+import { PayableDetail } from "./payable-detail";
+import { VoidCreditNote } from "./void-credit-note";
 import { primary, secondary, PayableDialog } from "./dialog";
 import { suscribirBandeja } from "../lib/bandeja-ventas";
 import type { DondeQuedo } from "../lib/api";
@@ -80,6 +82,8 @@ export function SupplierPayablesWorkspace({
   userKey,
   initialPurchaseId,
   onInitialConsumed,
+  initialInvoice,
+  onInitialInvoiceConsumed,
   onPurchase,
 }: {
   token: string;
@@ -89,6 +93,12 @@ export function SupplierPayablesWorkspace({
   userKey: string;
   initialPurchaseId?: string;
   onInitialConsumed: () => void;
+  /**
+   * Deuda que se abre al llegar (SISTEMA-163): desde Compras, con su nota de
+   * crédito; desde la ficha del proveedor, sólo el detalle.
+   */
+  initialInvoice?: { id: string; conNota: boolean };
+  onInitialInvoiceConsumed?: () => void;
   onPurchase: (id: string) => void;
 }) {
   const scope: PayableScope = { token, organizationId, branchId };
@@ -111,6 +121,12 @@ export function SupplierPayablesWorkspace({
   }, [claveVisto, options, data]);
   const [paying, setPaying] = useState<Invoice>(),
     [voiding, setVoiding] = useState<string>();
+  // Notas de crédito (SISTEMA-163).
+  const [notaEditor, setNotaEditor] = useState<{
+    esperando?: boolean;
+    llego?: CreditNote;
+  }>();
+  const [anulandoNota, setAnulandoNota] = useState<CreditNote>();
   const [paymentFilter, setPaymentFilter] = useState("ALL");
   const paymentKey = (id: string) =>
     `supplier-payment:${userKey}:${organizationId}:${branchId}:${id}`;
@@ -201,6 +217,19 @@ export function SupplierPayablesWorkspace({
       onInitialConsumed();
     }
   }, [initialPurchaseId, options, onInitialConsumed]);
+  useEffect(() => {
+    if (!initialInvoice || !options) return;
+    onInitialInvoiceConsumed?.();
+    void getPayableDetail(scope, initialInvoice.id)
+      .then((leida) => {
+        setDetail(leida);
+        if (initialInvoice.conNota && options.canCreate) setNotaEditor({});
+      })
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message : "No se pudo abrir la deuda."),
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sólo al llegar
+  }, [initialInvoice, options]);
   const openDetail = async (id: string) => {
     setError("");
     try {
@@ -532,8 +561,39 @@ export function SupplierPayablesWorkspace({
           }}
         />
       )}
-      {detail && !voiding && (
+      {detail && notaEditor && options ? (
+        <CreditNoteEditor
+          invoice={detail}
+          scope={scope}
+          today={options.today}
+          esperando={notaEditor.esperando ?? false}
+          {...(notaEditor.llego ? { llego: notaEditor.llego } : {})}
+          onClose={() => setNotaEditor(undefined)}
+          onSaved={(mensaje) => {
+            setNotaEditor(undefined);
+            setNotice(mensaje);
+            setRevision((r) => r + 1);
+            void openDetail(detail.id);
+          }}
+        />
+      ) : null}
+      {detail && anulandoNota ? (
+        <VoidCreditNote
+          invoice={detail}
+          nota={anulandoNota}
+          scope={scope}
+          onClose={() => setAnulandoNota(undefined)}
+          onSaved={() => {
+            setAnulandoNota(undefined);
+            setNotice("Nota de crédito anulada.");
+            setRevision((r) => r + 1);
+            void openDetail(detail.id);
+          }}
+        />
+      ) : null}
+      {detail && !voiding && !notaEditor && !anulandoNota && (
         <PayableDialog
+          amplio
           title={
             detail.documentNumber
               ? `${documentLabels[detail.documentType]} ${detail.pointOfSale ? detail.pointOfSale + "-" : ""}${detail.documentNumber}`
@@ -542,152 +602,29 @@ export function SupplierPayablesWorkspace({
           onClose={() => setDetail(undefined)}
         >
           {toast}
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="font-semibold">
-                {detail.supplierName}
-                {detail.porEnviar && <PorEnviar />}
-              </h3>
-              <p className="mt-1 text-sm text-slate-500">
-                Emisión {dateLabel(detail.issuedOn)} · {branchName}
-              </p>
-            </div>
-            <DueBadge status={detail.dueStatus} />
-          </div>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-100 bg-teal-50/50 p-4">
-            <div>
-              <p className="text-sm text-teal-700">Saldo pendiente</p>
-              <p className="mt-1 text-xl font-semibold text-teal-800">
-                {ars(detail.balanceMinor)}
-              </p>
-            </div>
-            <p className="text-sm text-slate-500">
-              Importe original {ars(detail.amountMinor)}
-            </p>
-            {options?.canPay &&
-              (detail.balanceMinor !== "0" ||
-                sessionStorage.getItem(paymentKey(detail.id))) && (
-                <button
-                  className={primary}
-                  onClick={() => void openPayment(detail.id)}
-                >
-                  {sessionStorage.getItem(paymentKey(detail.id))
-                    ? "Verificar pago"
-                    : "Registrar pago"}
-                </button>
-              )}
-          </div>
-          <h3 className="mb-2 flex items-center gap-2 text-base font-medium">
-            <CalendarClock size={16} className="text-teal-600" />
-            Vencimientos
-          </h3>
-          <div className="overflow-auto rounded-xl border border-slate-200">
-            <table className="w-full text-base">
-              <thead className="bg-slate-50 text-left text-sm text-slate-500">
-                <tr>
-                  <th className="p-3">Fecha</th>
-                  <th className="p-3 text-right">Importe pendiente</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.dues.map((d) => (
-                  <tr key={d.id} className="border-t border-slate-100">
-                    <td className="p-3">{dateLabel(d.dueOn)}</td>
-                    <td className="p-3 text-right font-medium">
-                      {ars(d.balanceMinor)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <section className="mt-5">
-            <h3 className="mb-2 text-base font-semibold">Historial de pagos</h3>
-            {!detail.payments.length ? (
-              <p className="text-sm text-slate-400">
-                Todavía no se registraron pagos.
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                {detail.payments.map((p) => (
-                  <div key={p.id} className="p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`text-base font-medium ${p.voidedAt ? "text-slate-400 line-through" : "text-teal-800"}`}
-                      >
-                        {ars(p.amountMinor)}
-                        {p.porEnviar && <PorEnviar />}
-                      </span>
-                      <span className="text-sm text-slate-500">
-                        {dateLabel(p.paidOn)} · {paymentMethods[p.method]}
-                      </span>
-                      {options?.canPay && !p.voidedAt && (
-                        <button
-                          className="text-sm text-slate-400 hover:text-rose-600"
-                          onClick={() => setVoiding(p.id)}
-                        >
-                          Anular pago
-                        </button>
-                      )}
-                    </div>
-                    <p className="mt-1 text-sm text-slate-400">
-                      {p.createdByName}
-                      {p.reference ? ` · ${p.reference}` : ""}
-                    </p>
-                    {p.voidedAt && (
-                      <p className="mt-1 text-sm text-rose-600">
-                        Anulado por {p.voidedByName}: {p.voidReason}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
+          <PayableDetail
+            detail={detail}
+            scope={scope}
+            branchName={branchName}
+            canPay={Boolean(options?.canPay)}
+            canManage={Boolean(options?.canCreate) && !detail.porEnviar}
+            pagoGuardado={Boolean(
+              sessionStorage.getItem(paymentKey(detail.id)),
             )}
-          </section>
-          {detail.purchaseId && (
-            <div className="mt-4 rounded-xl border border-slate-200 p-3 text-sm text-slate-500">
-              <button
-                type="button"
-                className="font-medium text-teal-700 underline underline-offset-2"
-                onClick={() => {
-                  const id = detail.purchaseId!;
-                  setDetail(undefined);
-                  onPurchase(id);
-                }}
-              >
-                Ver compra{" "}
-                {detail.purchaseReference ||
-                  detail.purchaseId.slice(0, 8).toUpperCase()}
-              </button>
-              <p className="mt-1">
-                {detail.receiptId
-                  ? "Importe de esta entrega"
-                  : "Estimado del pedido"}
-                : {ars(detail.purchaseEstimatedMinor ?? "0")}
-              </p>
-              {detail.differenceMinor !== "0" && detail.differenceMinor && (
-                <p className="mt-1 text-amber-700">
-                  Diferencia con el comprobante: {ars(detail.differenceMinor)}.
-                  El pedido conserva sus importes.
-                </p>
-              )}
-            </div>
-          )}
-          {(detail.reference || detail.notes) && (
-            <div className="mt-4 space-y-1 text-base text-slate-600">
-              {detail.reference && <p>Referencia: {detail.reference}</p>}
-              {detail.notes && <p>{detail.notes}</p>}
-            </div>
-          )}
-          <p className="mt-5 text-sm text-slate-400">
-            Registrada por {detail.createdByName} ·{" "}
-            {new Date(detail.createdAt).toLocaleString("es-AR", {
-              hourCycle: "h23",
-              timeZone: "America/Argentina/Buenos_Aires",
-            })}
-          </p>
-          <footer className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <p className="text-sm text-slate-400">No modifica stock ni Caja.</p>
+            porEnviar={detail.porEnviar ? <PorEnviar /> : null}
+            onPay={() => void openPayment(detail.id)}
+            onVoidPayment={setVoiding}
+            onCreditNote={(esperando) => setNotaEditor({ esperando })}
+            onCreditNoteArrived={(llego) => setNotaEditor({ llego })}
+            onVoidCreditNote={setAnulandoNota}
+            onPurchase={() => {
+              const id = detail.purchaseId!;
+              setDetail(undefined);
+              onPurchase(id);
+            }}
+          />
+          <footer className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <p className="text-sm text-slate-500">No modifica stock ni Caja.</p>
             <button
               type="button"
               className={secondary}

@@ -30,6 +30,15 @@ import {
   type EstadoPedido,
 } from "./catalogo-reglas";
 import { CORTES_STOCK_INICIALES, cortesDeStock } from "./catalogo-stock";
+import { conSubcategorias } from "./catalogo-ocultos";
+
+/** Lo que la farmacia saca del catálogo online (SISTEMA-163). */
+export type OcultosNuevos = {
+  productIds: string[];
+  categoryIds: string[];
+  laboratoryIds: string[];
+  hideOpenedBoxUnits: boolean;
+};
 import { serializarPedido } from "./catalogo-publico.service";
 import {
   avisosDelCatalogo,
@@ -304,6 +313,148 @@ export class CatalogoOnlineService {
       select: { allowOutOfStock: true },
     });
     return ajustes?.allowOutOfStock ?? true;
+  }
+
+  /**
+   * Productos del catálogo (SISTEMA-163): lo que la farmacia sacó, con
+   * nombres para mostrarlo, y cuántos blísteres de cajas abiertas hay.
+   */
+  async productosOcultos(actorId: string, organizationId: string) {
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
+    const ajustes = await this.prisma.catalogSettings.findUnique({
+      where: { organizationId },
+      select: {
+        hiddenProductIds: true,
+        hiddenCategoryIds: true,
+        hiddenLaboratoryIds: true,
+        hideOpenedBoxUnits: true,
+      },
+    });
+    return this.detalleDeOcultos(
+      this.prisma,
+      organizationId,
+      ajustes ?? {
+        hiddenProductIds: [],
+        hiddenCategoryIds: [],
+        hiddenLaboratoryIds: [],
+        hideOpenedBoxUnits: true,
+      },
+      Boolean(ajustes),
+    );
+  }
+
+  async guardarProductosOcultos(
+    actorId: string,
+    organizationId: string,
+    datos: OcultosNuevos,
+  ) {
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
+    const nuevos = {
+      hiddenProductIds: [...new Set(datos.productIds)],
+      hiddenCategoryIds: [...new Set(datos.categoryIds)],
+      hiddenLaboratoryIds: [...new Set(datos.laboratoryIds)],
+      hideOpenedBoxUnits: datos.hideOpenedBoxUnits,
+    };
+    return this.prisma.$transaction(async (tx) => {
+      const antes = await tx.catalogSettings.findUnique({
+        where: { organizationId },
+        select: {
+          hiddenProductIds: true,
+          hiddenCategoryIds: true,
+          hiddenLaboratoryIds: true,
+          hideOpenedBoxUnits: true,
+        },
+      });
+      if (!antes)
+        throw new BadRequestException(
+          "Guardá primero la configuración del catálogo.",
+        );
+      // Sólo de esta farmacia: un id ajeno o inexistente no se guarda.
+      const [productos, categorias, laboratorios] = await Promise.all([
+        tx.product.count({
+          where: { organizationId, id: { in: nuevos.hiddenProductIds } },
+        }),
+        tx.category.count({
+          where: { organizationId, id: { in: nuevos.hiddenCategoryIds } },
+        }),
+        tx.laboratory.count({
+          where: { organizationId, id: { in: nuevos.hiddenLaboratoryIds } },
+        }),
+      ]);
+      if (
+        productos !== nuevos.hiddenProductIds.length ||
+        categorias !== nuevos.hiddenCategoryIds.length ||
+        laboratorios !== nuevos.hiddenLaboratoryIds.length
+      )
+        throw new BadRequestException(
+          "Algún producto, categoría o laboratorio ya no existe. Actualizá y volvé a intentarlo.",
+        );
+      await tx.catalogSettings.update({
+        where: { organizationId },
+        data: nuevos,
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorId,
+          entityType: "CatalogSettings",
+          entityId: organizationId,
+          action: "CATALOG_HIDDEN_PRODUCTS_UPDATED",
+          before: antes,
+          after: nuevos,
+        },
+      });
+      return this.detalleDeOcultos(tx, organizationId, nuevos, true);
+    });
+  }
+
+  private async detalleDeOcultos(
+    db: Pick<
+      Prisma.TransactionClient,
+      "product" | "category" | "laboratory" | "$queryRaw"
+    >,
+    organizationId: string,
+    ocultos: {
+      hiddenProductIds: string[];
+      hiddenCategoryIds: string[];
+      hiddenLaboratoryIds: string[];
+      hideOpenedBoxUnits: boolean;
+    },
+    configurado: boolean,
+  ) {
+    const [productos, categorias, laboratorios, blisteres, subcategorias] =
+      await Promise.all([
+        db.product.findMany({
+          where: { organizationId, id: { in: ocultos.hiddenProductIds } },
+          select: { id: true, name: true, presentation: true },
+          orderBy: { name: "asc" },
+        }),
+        db.category.findMany({
+          where: { organizationId, id: { in: ocultos.hiddenCategoryIds } },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+        db.laboratory.findMany({
+          where: { organizationId, id: { in: ocultos.hiddenLaboratoryIds } },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+        // Los que salen de abrir una caja (SISTEMA-103), para el interruptor.
+        db.product.count({
+          where: { organizationId, active: true, splitSources: { some: {} } },
+        }),
+        conSubcategorias(db, organizationId, ocultos.hiddenCategoryIds),
+      ]);
+    return {
+      configurado,
+      hideOpenedBoxUnits: ocultos.hideOpenedBoxUnits,
+      blisteres,
+      productos,
+      categorias,
+      laboratorios,
+      // Con sus subcategorías: lo que de verdad queda afuera.
+      categoriasOcultas: subcategorias.length,
+    };
   }
 
   async guardarConfiguracion(

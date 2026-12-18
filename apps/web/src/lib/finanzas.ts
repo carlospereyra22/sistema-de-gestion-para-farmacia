@@ -193,6 +193,14 @@ export const ORIGENES_ASIENTO = [
   { value: "FACTURA_PROVEEDOR", label: "Factura de proveedor" },
   { value: "PAGO_PROVEEDOR", label: "Pago a proveedor" },
   { value: "ANULACION_PAGO_PROVEEDOR", label: "Anulación de pago" },
+  {
+    value: "NOTA_CREDITO_PROVEEDOR",
+    label: "Nota de crédito de proveedor",
+  },
+  {
+    value: "ANULACION_NC_PROVEEDOR",
+    label: "Anulación de nota de crédito de proveedor",
+  },
   { value: "MOVIMIENTO_CAJA", label: "Movimiento de caja" },
   { value: "DIFERENCIA_CAJA", label: "Diferencia de caja" },
   { value: "TESORERIA", label: "Tesorería" },

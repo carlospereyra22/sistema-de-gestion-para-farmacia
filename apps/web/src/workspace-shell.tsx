@@ -853,6 +853,16 @@ export function WorkspaceShell({
     () => setPayablePurchaseId(undefined),
     [],
   );
+  // Deuda que se abre en Cuentas por pagar: desde Compras para cargar su nota
+  // de crédito, o desde la ficha del proveedor para verla (SISTEMA-163).
+  const [payableInvoice, setPayableInvoice] = useState<{
+    id: string;
+    conNota: boolean;
+  }>();
+  const consumePayableInvoice = useCallback(
+    () => setPayableInvoice(undefined),
+    [],
+  );
   const [accountToolbarTarget, setAccountToolbarTarget] =
     useState<HTMLDivElement | null>(null);
   const [cashToolbarTarget, setCashToolbarTarget] =
@@ -2351,6 +2361,7 @@ export function WorkspaceShell({
               }
               altaDelAsistente={clienteDelAsistente}
               onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
+              products={products}
             />
           ) : null}
           {ready &&
@@ -2387,6 +2398,22 @@ export function WorkspaceShell({
               altaDelAsistente={proveedorDelAsistente}
               onAltaDelAsistenteUsada={limpiarProveedorDelAsistente}
               puedeEditar={permissionCodes.includes("SUPPLIER_MANAGE")}
+              onCompra={
+                canOpenView("Compras", permissionCodes)
+                  ? (id) => {
+                      setInitialPurchaseId(id);
+                      setPage("Compras");
+                    }
+                  : undefined
+              }
+              onDeuda={
+                canOpenView("Cuentas por pagar", permissionCodes)
+                  ? (id) => {
+                      setPayableInvoice({ id, conNota: false });
+                      setPage("Cuentas por pagar");
+                    }
+                  : undefined
+              }
             />
           ) : null}
           {accessToken && organizationId && view === "Organización" ? (
@@ -2472,6 +2499,8 @@ export function WorkspaceShell({
               userKey={email}
               initialPurchaseId={payablePurchaseId}
               onInitialConsumed={consumePayablePurchase}
+              initialInvoice={payableInvoice}
+              onInitialInvoiceConsumed={consumePayableInvoice}
               onPurchase={(id) => {
                 setInitialPurchaseId(id);
                 setPage("Compras");
@@ -2496,6 +2525,7 @@ export function WorkspaceShell({
               userKey={email}
               canBuy={permissionCodes.includes("PURCHASE_MANAGE")}
               canReceiveGoods={permissionCodes.includes("PURCHASE_RECEIVE")}
+              canRegisterDebt={permissionCodes.includes("PAYABLE_MANAGE")}
               stockLots={stock}
               onChanged={() => void refresh()}
               initialPurchaseId={initialPurchaseId}
@@ -2503,6 +2533,10 @@ export function WorkspaceShell({
               onCreateProduct={createProductForPurchase}
               onRegisterDebt={(id) => {
                 setPayablePurchaseId(id);
+                setPage("Cuentas por pagar");
+              }}
+              onCreditNote={(invoiceId) => {
+                setPayableInvoice({ id: invoiceId, conNota: true });
                 setPage("Cuentas por pagar");
               }}
             />
@@ -4778,7 +4812,7 @@ function Products({
                         ? "var(--color-marca-535)"
                         : "var(--color-slate-300)",
                     }}
-                    className="relative h-6 w-11 shrink-0 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-teal-700 peer-checked:before:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
+                    className="relative h-6 w-11 shrink-0 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-535 peer-checked:before:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
                   />
                 </label>
                 <button

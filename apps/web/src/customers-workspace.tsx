@@ -1,22 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Search,
-  Plus,
-  Pencil,
-  Trash2,
-  RotateCcw,
-  X,
-  Phone,
-  Mail,
-  MapPin,
-  FileText,
-  Tag,
-  Users,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Search, Plus, Pencil, Trash2, RotateCcw, Users } from "lucide-react";
 import {
   getParties,
   getPriceLists,
   setCustomerActive,
+  type CatalogProduct,
   type CustomerBilling,
   type Party,
   type PriceList,
@@ -26,9 +14,10 @@ import { StatusToast } from "./status-toast";
 import { alGuardarParte, avisarParteGuardada } from "./lib/asistente-gestion";
 import { CatalogItemDialog } from "./catalog-item-dialog";
 import { CustomerEditor } from "./customer-editor";
-import { ClientePuntos } from "./cliente-puntos";
+import { FichaClienteVista } from "./ficha-cliente";
+import { SeguimientosWorkspace } from "./seguimientos-workspace";
 import { ProductFilterSelect } from "./product-filter-select";
-import { primary, secondary } from "./supplier-payables/dialog";
+import { primary } from "./supplier-payables/dialog";
 
 import { filterCustomers } from "./lib/customer-directory";
 const rowAction =
@@ -68,6 +57,7 @@ export function CustomersWorkspace({
   organizationId,
   branchId,
   puntos,
+  products,
   altaDelAsistente,
   onAltaDelAsistenteUsada,
 }: {
@@ -77,6 +67,8 @@ export function CustomersWorkspace({
   branchId?: string;
   /** Con el módulo Puntos de clientes (SISTEMA-129): la ficha los muestra. */
   puntos?: { puedeAjustar: boolean };
+  /** Catálogo, para elegir el producto de un seguimiento (SISTEMA-163). */
+  products?: CatalogProduct[];
   /** Cliente que armó el asistente (SISTEMA-135): abre el alta con esos datos. */
   altaDelAsistente?: {
     nombre: string;
@@ -96,6 +88,18 @@ export function CustomersWorkspace({
     [archived, setArchived] = useState(false),
     [page, setPage] = useState(1),
     [selectedId, setSelectedId] = useState<string>();
+  // Pestaña Seguimientos (SISTEMA-163); desde la ficha, filtrada por el cliente.
+  const [pestana, setPestana] = useState<"clientes" | "seguimientos">(
+      "clientes",
+    ),
+    [seguimientosDe, setSeguimientosDe] = useState<{
+      id: string;
+      name: string;
+    }>();
+  const limpiarSeguimientosDe = useCallback(
+    () => setSeguimientosDe(undefined),
+    [],
+  );
   const [editor, setEditor] = useState<{
       customer?: Party;
       inicial?: { nombre: string; facturacion: Partial<CustomerBilling> };
@@ -160,13 +164,14 @@ export function CustomersWorkspace({
   );
   const pages = Math.max(1, Math.ceil(filtered.length / 10)),
     current = Math.min(page, pages);
-  const selected = filtered.find((c) => c.id === selectedId);
-  // La ficha ya muestra estos datos; así la tabla entra sin cortarse.
-  const sideColumn = selected ? "hidden 2xl:table-cell" : "";
+  // La ficha del cliente es una pantalla propia (SISTEMA-163).
+  const selected = items.find((c) => c.id === selectedId);
+  const sideColumn = "";
   const listName = (c: Party) =>
     !c.priceListId
       ? "Precio general"
       : (lists.find((p) => p.id === c.priceListId)?.name ?? "Lista asignada");
+  const volverAlListado = useCallback(() => setSelectedId(undefined), []);
   const restore = async (c: Party) => {
     if (restoreGate.current) return;
     restoreGate.current = true;
@@ -182,8 +187,105 @@ export function CustomersWorkspace({
       setRestoring(false);
     }
   };
+  const dialogos = (
+    <>
+      {editor && (
+        <CustomerEditor
+          key={editor.customer?.id ?? "new"}
+          customer={editor.customer}
+          initialName={editor.inicial?.nombre}
+          initialBilling={editor.inicial?.facturacion}
+          customers={items}
+          priceLists={lists}
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          onClose={() => setEditor(undefined)}
+          onSaved={() => {
+            // Lo abrió el asistente: la charla lo da por hecho.
+            if (editor.inicial)
+              avisarParteGuardada({ que: "clientes", desde: "pantalla" });
+            setEditor(undefined);
+            notify("Cliente guardado.");
+            void load();
+          }}
+        />
+      )}
+      {notice && (
+        <StatusToast
+          key={notice.id}
+          message={notice.message}
+          onClose={() => setNotice(undefined)}
+        />
+      )}
+    </>
+  );
+  if (selected)
+    return (
+      <div className="flex min-h-[calc(100dvh-120px)] flex-col gap-4">
+        <FichaClienteVista
+          key={selected.id}
+          token={token}
+          organizationId={organizationId}
+          cliente={selected}
+          listaDePrecios={listName(selected)}
+          {...(puntos ? { puntos } : {})}
+          onVolver={volverAlListado}
+          onEditar={() => setEditor({ customer: selected })}
+          onAviso={notify}
+          {...(products ? { productos: products } : {})}
+          onVerSeguimientos={() => {
+            setSeguimientosDe({ id: selected.id, name: selected.name });
+            setPestana("seguimientos");
+            setSelectedId(undefined);
+          }}
+        />
+        {dialogos}
+      </div>
+    );
+  const pestanas = (
+    <div
+      role="tablist"
+      aria-label="Clientes y seguimientos"
+      className="flex flex-wrap gap-4 border-b border-slate-200"
+    >
+      {(
+        [
+          ["clientes", "Clientes"],
+          ["seguimientos", "Seguimientos"],
+        ] as const
+      ).map(([clave, texto]) => (
+        <button
+          key={clave}
+          type="button"
+          role="tab"
+          aria-selected={pestana === clave}
+          onClick={() => setPestana(clave)}
+          className={`border-b-2 px-1 pb-3 text-sm ${pestana === clave ? "border-teal-600 font-semibold text-teal-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+        >
+          {texto}
+        </button>
+      ))}
+    </div>
+  );
+  if (pestana === "seguimientos")
+    return (
+      <div className="flex min-h-[calc(100dvh-120px)] flex-col gap-4">
+        {pestanas}
+        <SeguimientosWorkspace
+          token={token}
+          organizationId={organizationId}
+          productos={products ?? []}
+          clientes={items}
+          clienteInicial={seguimientosDe}
+          onClienteUsado={limpiarSeguimientosDe}
+        />
+        {dialogos}
+      </div>
+    );
   return (
     <div className="flex min-h-[calc(100dvh-120px)] flex-col gap-4">
+      {pestanas}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
         <label className="relative min-w-[220px] flex-1">
           <Search size={16} className="absolute left-3 top-3 text-slate-400" />
@@ -285,10 +387,12 @@ export function CustomersWorkspace({
                   >
                     <td className="px-5 py-2.5">
                       <button
-                        aria-expanded={selectedId === c.id}
-                        aria-controls="customer-detail"
-                        className="flex items-center gap-3 text-left font-semibold text-slate-800"
-                        onClick={() => setSelectedId(c.id)}
+                        aria-label={`Abrir la ficha de ${c.name}`}
+                        className="flex items-center gap-3 text-left font-semibold text-slate-800 hover:text-teal-700"
+                        onClick={(evento) => {
+                          evento.stopPropagation();
+                          setSelectedId(c.id);
+                        }}
                       >
                         <Avatar name={c.name} />
                         {c.name}
@@ -385,145 +489,8 @@ export function CustomersWorkspace({
             }}
           />
         </section>
-        {selected && (
-          <aside
-            id="customer-detail"
-            aria-label={`Detalle de ${selected.name}`}
-            className="order-first flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm xl:order-none"
-          >
-            <header className="flex items-start gap-3 border-b border-slate-100 bg-slate-50/60 p-5">
-              <Avatar name={selected.name} />
-              <div className="min-w-0 flex-1">
-                <p className="mb-1 text-sm font-medium text-slate-500">
-                  Ficha del cliente
-                </p>
-                <h2 className="break-words text-lg font-semibold text-slate-800">
-                  {selected.name}
-                </h2>
-                <div className="mt-2">
-                  <State active={selected.active} />
-                </div>
-              </div>
-              <button
-                aria-label="Cerrar detalle del cliente"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-                onClick={() => setSelectedId(undefined)}
-              >
-                <X size={17} />
-              </button>
-            </header>
-            <dl className="space-y-5 p-5">
-              {[
-                [
-                  FileText,
-                  "CUIT / CUIL / DNI",
-                  selected.billingTaxId || selected.document,
-                ],
-                [Tag, "Lista de precios", listName(selected)],
-                [FileText, "Ficha", selected.id.slice(0, 8)],
-                [
-                  MapPin,
-                  "Domicilio de facturación",
-                  [
-                    selected.billingAddress,
-                    selected.billingCity,
-                    selected.billingProvince,
-                    selected.billingPostalCode,
-                  ]
-                    .filter(Boolean)
-                    .join(", "),
-                ],
-                [
-                  FileText,
-                  "Condición frente al IVA",
-                  selected.billingVatCondition,
-                ],
-              ].map(([Icon, label, value]) => {
-                const ItemIcon = Icon as typeof FileText;
-                return (
-                  <div key={String(label)} className="flex gap-2.5">
-                    <ItemIcon
-                      size={17}
-                      className="mt-0.5 shrink-0 text-slate-400"
-                    />
-                    <div className="min-w-0">
-                      <dt className="text-sm font-medium text-slate-500">
-                        {String(label)}
-                      </dt>
-                      <dd
-                        className={`mt-0.5 break-words text-base leading-relaxed ${value ? "text-slate-800" : "text-slate-400"}`}
-                      >
-                        {value ? String(value) : "Sin especificar"}
-                      </dd>
-                    </div>
-                  </div>
-                );
-              })}
-            </dl>
-            <div className="mx-5 space-y-3 border-t border-slate-100 py-5 text-sm text-slate-500">
-              <h3 className="text-base font-medium text-slate-700">Contacto</h3>
-              <p className="flex items-center gap-2">
-                <Phone size={16} />
-                {selected.billingPhone || "Sin teléfono"}
-              </p>
-              <p className="flex items-center gap-2 break-all">
-                <Mail size={16} />
-                {selected.billingEmail || "Sin email"}
-              </p>
-              {selected.notes && (
-                <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
-                  <h3 className="mb-1.5 text-sm font-medium text-slate-600">
-                    Observaciones
-                  </h3>
-                  <p className="whitespace-pre-wrap break-words leading-relaxed">
-                    {selected.notes}
-                  </p>
-                </div>
-              )}
-            </div>
-            {puntos ? (
-              <ClientePuntos
-                token={token}
-                organizationId={organizationId}
-                customerId={selected.id}
-                puedeAjustar={puntos.puedeAjustar}
-                onAviso={notify}
-              />
-            ) : null}
-            <footer className="mt-auto border-t border-slate-100 p-4">
-              <button
-                className={`${secondary} w-full`}
-                onClick={() => setEditor({ customer: selected })}
-              >
-                <Pencil size={16} />
-                Editar cliente
-              </button>
-            </footer>
-          </aside>
-        )}
       </div>
-      {editor && (
-        <CustomerEditor
-          key={editor.customer?.id ?? "new"}
-          customer={editor.customer}
-          initialName={editor.inicial?.nombre}
-          initialBilling={editor.inicial?.facturacion}
-          customers={items}
-          priceLists={lists}
-          token={token}
-          organizationId={organizationId}
-          branchId={branchId}
-          onClose={() => setEditor(undefined)}
-          onSaved={() => {
-            // Lo abrió el asistente: la charla lo da por hecho.
-            if (editor.inicial)
-              avisarParteGuardada({ que: "clientes", desde: "pantalla" });
-            setEditor(undefined);
-            notify("Cliente guardado.");
-            void load();
-          }}
-        />
-      )}
+      {dialogos}
       {deleting && (
         <CatalogItemDialog
           mode="delete"
@@ -537,13 +504,6 @@ export function CustomersWorkspace({
             notify("Cliente eliminado del listado activo.");
             await load();
           }}
-        />
-      )}
-      {notice && (
-        <StatusToast
-          key={notice.id}
-          message={notice.message}
-          onClose={() => setNotice(undefined)}
         />
       )}
     </div>

@@ -17,9 +17,10 @@ export const INSTRUCCIONES_FOTO = [
   "Sos un lector de facturas de compra de droguerías argentinas.",
   "Transcribí cada renglón de producto de la imagen, tal como está escrito. Puede ser una factura, un remito o un presupuesto, impreso o en una foto torcida.",
   "Ignorá lo escrito a mano (tildes, marcas, firmas, anotaciones): no es parte de la descripción ni de los números.",
-  'Devolvé sólo JSON: {"renglones":[{"codigo":"...","descripcion":"...","cantidad":0,"precioUnitario":0,"importe":0}]}.',
+  'Devolvé sólo JSON: {"renglones":[{"codigo":"...","descripcion":"...","laboratorio":"...","cantidad":0,"precioUnitario":0,"importe":0}]}.',
   "codigo: el código de barras (EAN, 8 a 14 dígitos) o el troquel o código del renglón; vacío si no hay.",
   "descripcion: el nombre del producto con su presentación, exactamente como figura (no lo corrijas ni lo completes).",
+  "laboratorio: el laboratorio del renglón si el comprobante lo trae en su propia columna (Laboratorio, Lab.); vacío si no.",
   "cantidad: las unidades facturadas del renglón (número entero).",
   "precioUnitario: el precio unitario neto del renglón (con los descuentos del renglón, sin IVA), con punto decimal; null si no se lee o si el comprobante no lo trae.",
   "importe: el importe total del renglón (cantidad × precio), con punto decimal; null si no se lee. Los remitos suelen traer sólo este importe, con títulos como Valor Ref., Importe o Total: ponelo acá y dejá precioUnitario en null.",
@@ -34,6 +35,7 @@ export const RespuestaFoto = z.object({
       z.object({
         codigo: z.union([z.string(), z.number()]).nullish(),
         descripcion: z.string().nullish(),
+        laboratorio: z.union([z.string(), z.number()]).nullish(),
         cantidad: numeroOTexto,
         precioUnitario: numeroOTexto,
         importe: numeroOTexto,
@@ -108,6 +110,29 @@ export function costoDeFoto(
     : null;
 }
 
+const sinMarcas = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * La descripción con el laboratorio de su columna, si no lo dice ya
+ * (SISTEMA-163): "AMOXICILINA 500 MG X 80 COMP - savant". Sin él, un genérico
+ * no encuentra la marca de ese laboratorio (FABAMOX de Savant), igual que en
+ * la importación de Excel (SISTEMA-160).
+ */
+export function descripcionConLaboratorio(
+  descripcion: string,
+  laboratorio: string,
+): string {
+  const lab = laboratorio.replace(/\s+/g, " ").trim().slice(0, 80);
+  return lab && descripcion && !sinMarcas(descripcion).includes(sinMarcas(lab))
+    ? `${descripcion} - ${lab}`
+    : descripcion;
+}
+
 /** Los renglones válidos de la respuesta de la IA. */
 export function renglonesDeFoto(respuesta: unknown): RenglonDeFoto[] | null {
   const leida = RespuestaFoto.safeParse(respuesta);
@@ -117,10 +142,12 @@ export function renglonesDeFoto(respuesta: unknown): RenglonDeFoto[] | null {
       code: String(r.codigo ?? "")
         .replace(/\s/g, "")
         .slice(0, 60),
-      name: String(r.descripcion ?? "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 300),
+      name: descripcionConLaboratorio(
+        String(r.descripcion ?? "")
+          .replace(/\s+/g, " ")
+          .trim(),
+        String(r.laboratorio ?? ""),
+      ).slice(0, 300),
       quantity: cantidadDeFoto(r.cantidad),
       cost: costoDeFoto(r.precioUnitario, r.importe, r.cantidad),
     }))

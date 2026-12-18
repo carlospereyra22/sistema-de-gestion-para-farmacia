@@ -33,7 +33,13 @@ El agente reserva el ID de forma exclusiva antes del RAW y persiste hash/estado 
 ## Datos y presentación
 
 - Encabezado: Administración → Organización; nombre del comercio, dirección, ciudad, provincia, CUIT y teléfono. Se guarda por organización en PostgreSQL (`Organization.ticketHeader`), con ORGANIZATION_READ/MANAGE y auditoría transaccional. Sin ejemplos personales en inputs ni fallback del agente. Se omiten campos vacíos. Si no se configuró, se usa solo el nombre administrativo existente.
-- Atendió: Administración → Usuarios → campo opcional Nombre para el ticket en Nuevo usuario, o botón Editar de cada usuario existente. Se elimina el panel superior independiente. Campo `UserOrganization.displayName`, específico de la organización, opcional, hasta 120 caracteres. Con USER_MANAGE se puede editar el nombre propio o de otro miembro sin tocar roles, sucursales, email ni contraseña. Se audita dentro de la transacción. Un usuario de otra organización no se puede editar.
+- Atendió: **nombre y apellido** del usuario que hizo la venta (regla del
+  negocio, confirmada el 17/12/2026, SISTEMA-163). Son obligatorios al crear el
+  usuario en Administración → Usuarios, y al editarlos se actualiza el nombre
+  del ticket (`UserOrganization.displayName` = "Nombre Apellido", hasta 120
+  caracteres, propio de cada farmacia). El nombre de usuario y el correo son
+  para entrar y nunca salen en el ticket. El cambio se audita dentro de la
+  transacción; un usuario de otra farmacia no se puede editar.
 - Los tickets recuperan el nombre del actor que registró la venta/cobro según su auditoría, no el nombre de quien reimprime. Si no tiene nombre configurado, se omite Atendió, nunca se sustituye por email. El nombre mostrado es configuración actual, no snapshot histórico.
 - Ticket, fecha, atendió, sucursal y cliente se presentan en dos columnas: etiqueta izquierda y valor derecha, con wrap de valores largos.
 - Ventas: endpoint `GET .../sales/:saleId/ticket` con JWT, acceso a sucursal y SALE_READ. Precios, cantidades, descuentos, pagos, total y fecha vienen de la venta persistida. Se usa BigInt para subtotal/vuelto; no precios actuales. Nombre actual de producto/cliente y encabezado son metadatos, no snapshots.

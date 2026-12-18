@@ -819,16 +819,15 @@ export function AsistenteGestion({
   // ninguna barra con overflow o transform lo recorte.
   const ventanita = createPortal(
     <>
-      {/* En Ventas, la ventanita cuelga debajo de la barra de arriba, lejos
-          de Cobrar; en el resto, abajo de todo con el botón redondo. */}
-      <div
-        className={`fixed right-4 z-40 flex flex-col items-end gap-3 md:right-6 md:flex-row md:items-end ${enEncabezado ? "top-[4.5rem] min-[1800px]:top-[5.5rem]" : "bottom-4 md:bottom-6"}`}
-      >
+      {/* La ventanita va siempre abajo a la derecha. En Ventas se abre desde el
+          botón de la barra de arriba y, mientras está abierta, tapa el pie de
+          Cobrar (pedido del usuario, SISTEMA-163): arriba tapaba el carrito. */}
+      <div className="fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 md:right-6 md:bottom-6 md:flex-row md:items-end">
         {abierto ? (
           <section
             role="dialog"
             aria-label="Asistente"
-            className={`flex ${enEncabezado ? "h-[min(30rem,calc(100dvh-15rem))]" : "h-[min(36rem,calc(100dvh-8rem))]"} w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]`}
+            className="flex h-[min(36rem,calc(100dvh-8rem))] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]"
           >
             <header className="flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
               <span className="grid size-9 place-items-center rounded-full bg-white/15">

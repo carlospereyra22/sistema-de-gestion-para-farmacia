@@ -21,6 +21,7 @@ import {
 } from "./catalogo-banners";
 import { CatalogoOnlineService } from "./catalogo-online.service";
 import { exigirGrupos, gruposElegidos } from "../parties/grupos-clientes";
+import { conSubcategorias } from "./catalogo-ocultos";
 import { productosVisibles } from "./catalogo-publico.service";
 
 export type BannerNuevo = {
@@ -341,15 +342,27 @@ export class CatalogoBannersService {
       // (desde SISTEMA-127, también los de venta bajo receta).
       const ajustes = await tx.catalogSettings.findUnique({
         where: { organizationId },
-        select: { branchId: true, showPrescription: true },
+        select: {
+          branchId: true,
+          showPrescription: true,
+          hiddenProductIds: true,
+          hiddenCategoryIds: true,
+          hiddenLaboratoryIds: true,
+          hideOpenedBoxUnits: true,
+        },
       });
       const existen = ajustes
         ? await tx.product.count({
             where: {
+              // Ni los que la farmacia sacó del catálogo (SISTEMA-163).
               ...productosVisibles({
+                ...ajustes,
                 organizationId,
-                branchId: ajustes.branchId,
-                showPrescription: ajustes.showPrescription,
+                hiddenCategoryIds: await conSubcategorias(
+                  tx,
+                  organizationId,
+                  ajustes.hiddenCategoryIds,
+                ),
               }),
               id: { in: ids },
             },

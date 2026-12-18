@@ -99,9 +99,18 @@ def gtins(candidatos: Path):
         return {json.loads(linea)["gtin14"] for linea in archivo if linea.strip()}
 
 
-def controlar_cobertura(datos: Path, refresco: Path):
+def sin_captura_permitida(tienda, sin_captura, datos: Path):
+    """Una tienda sin descarga ni captura anterior sólo se tolera si es la única
+    y si hay fichas instaladas para conservar; si no, no se instala."""
+    if sin_captura:
+        raise Detener(f"{tienda}: sin descarga ni captura anterior, y ya falta {', '.join(sin_captura)}.")
+    if not (datos / "current" / "candidates.jsonl").exists():
+        raise Detener(f"{tienda}: sin descarga ni captura anterior, y no hay fichas instaladas para conservar.")
+
+
+def controlar_cobertura(datos: Path, refresco: Path, sin_captura=()):
     detalle = {}
-    for tienda in TIENDAS:
+    for tienda in [t for t in TIENDAS if t not in sin_captura]:
         antes = productos(datos / "sources" / tienda / "coverage.json")
         despues = productos(refresco / tienda / "coverage.json")
         detalle[tienda] = {"antes": antes, "ahora": despues}
@@ -140,11 +149,32 @@ def limpiar_intentos_viejos(staging: Path, fecha: str):
     return borradas
 
 
+def fotos_por_codigo(datos: Path, preparado: Path, registros: Path):
+    """Fotos por código de tiendas que no se capturan (SISTEMA-163). Nunca frena
+    la actualización: si el paso falla, quedan las del mes anterior."""
+    anterior = datos / "current" / "code-images.jsonl"
+    argumentos = [AQUI / "fotos_por_codigo.py", preparado, "--cache", datos / "images"]
+    if anterior.exists():
+        argumentos += ["--anterior", anterior]
+    if correr(argumentos, registros / "fotos-por-codigo.log") == 0:
+        try:
+            return json.loads((preparado / "code-image-report.json").read_text(encoding="utf-8"))["con_foto"]
+        except (FileNotFoundError, KeyError, ValueError):
+            return None
+    registrar("Las fotos por código fallaron; se usan las del mes anterior.")
+    destino = preparado / "code-images.jsonl"
+    if anterior.exists():
+        shutil.copyfile(anterior, destino)
+    elif destino.exists():
+        destino.unlink()
+    return "fallo"
+
+
 def limpiar_cache_fotos(cache: Path, instalado: Path):
     """Deja en la caché sólo las fotos que usa la captura instalada: las de
     fichas que salieron o cambiaron de foto no se acumulan mes a mes."""
     usadas = set()
-    for nombre in ("images.jsonl", "medicine-images.jsonl"):
+    for nombre in ("images.jsonl", "medicine-images.jsonl", "code-images.jsonl"):
         archivo = instalado / nombre
         if not archivo.exists():
             continue
@@ -190,6 +220,7 @@ def main():
     try:
         resumen["intentos_viejos_borrados"] = limpiar_intentos_viejos(datos / "staging", a.fecha)
         resumen["captura_anterior"] = []
+        resumen["sin_captura"] = []
         for tienda in TIENDAS:
             try:
                 if tienda in a.usar_anterior:
@@ -200,18 +231,27 @@ def main():
                 # Una tienda caída o que no deja descargar no frena a las demás:
                 # sigue con su captura anterior y queda anotado.
                 anterior = datos / "sources" / tienda
-                if not (anterior / "coverage.json").exists():
-                    raise
-                registrar(f"{motivo} Se usa su captura anterior.")
-                usar_captura_anterior(anterior, refresco / tienda)
-                resumen["captura_anterior"].append(tienda)
-        resumen["tiendas"] = controlar_cobertura(datos, refresco)
+                if (anterior / "coverage.json").exists():
+                    registrar(f"{motivo} Se usa su captura anterior.")
+                    usar_captura_anterior(anterior, refresco / tienda)
+                    resumen["captura_anterior"].append(tienda)
+                    continue
+                # Sin captura anterior (Farmar bloqueó su API el 17/12/2026): sus
+                # fichas instaladas se conservan como históricas (--previous).
+                sin_captura_permitida(tienda, resumen["sin_captura"], datos)
+                registrar(f"{motivo} Sin captura anterior: se conservan sus fichas instaladas.")
+                if (refresco / tienda).exists():
+                    shutil.rmtree(refresco / tienda)
+                resumen["sin_captura"].append(tienda)
+        resumen["tiendas"] = controlar_cobertura(datos, refresco, resumen["sin_captura"])
 
         registrar("Preparando las fichas...")
         anteriores = gtins(datos / "current" / "candidates.jsonl")
         preparar = [AQUI / "retail_prepare.py", "--retail", refresco,
                     "--baseline", datos / "baseline" / "candidates.jsonl",
                     "--output", preparado, "--full-retail-catalog"]
+        if resumen["sin_captura"]:
+            preparar += ["--sources", *[t for t in TIENDAS if t not in resumen["sin_captura"]]]
         if anteriores:
             preparar += ["--previous", datos / "current" / "candidates.jsonl"]
         if correr(preparar, registros / "preparar.log"):
@@ -225,6 +265,8 @@ def main():
         if correr([AQUI / "medicine_images.py", preparado, "--cache", datos / "images"],
                   registros / "fotos-medicamentos.log"):
             raise Detener("Falló la descarga de fotos de medicamentos.")
+        registrar("Buscando fotos por código para las fichas sin foto...")
+        resumen["fotos_por_codigo"] = fotos_por_codigo(datos, preparado, registros)
         registrar("Auditando la cobertura...")
         if correr([AQUI / "coverage_audit.py", refresco, preparado], registros / "auditoria.log"):
             raise Detener("La auditoría de cobertura no cerró.")
@@ -248,7 +290,7 @@ def main():
             raise Detener("Falló la instalación; la base quedó como estaba.")
         if correr([AQUI / "catalog_readiness.py", preparado], registros / "verificar.log"):
             raise Detener("Se instaló, pero la verificación posterior falló: revisar.")
-        for tienda in TIENDAS:
+        for tienda in [t for t in TIENDAS if t not in resumen["sin_captura"]]:
             promover(refresco / tienda, datos / "sources" / tienda,
                      datos / "staging" / f"anterior-sources-{tienda}")
         promover(preparado, datos / "current", datos / "staging" / "anterior-current")

@@ -323,6 +323,63 @@ export async function guardarConfiguracionCatalogo(
   return (await response.json()) as ConfiguracionCatalogo;
 }
 
+/**
+ * Productos del catálogo (SISTEMA-163): de entrada se muestra todo y la
+ * farmacia saca productos sueltos, categorías enteras y laboratorios enteros.
+ */
+export type ProductosOcultosCatalogo = {
+  /** Sin configuración guardada todavía no se puede ocultar nada. */
+  configurado: boolean;
+  hideOpenedBoxUnits: boolean;
+  /** Productos activos que salen de abrir una caja (SISTEMA-103). */
+  blisteres: number;
+  productos: { id: string; name: string; presentation: string | null }[];
+  categorias: { id: string; name: string }[];
+  laboratorios: { id: string; name: string }[];
+  /** Categorías que quedan afuera contando las subcategorías. */
+  categoriasOcultas: number;
+};
+
+export type ProductosOcultosParaGuardar = {
+  productIds: string[];
+  categoryIds: string[];
+  laboratoryIds: string[];
+  hideOpenedBoxUnits: boolean;
+};
+
+export async function getProductosOcultosCatalogo(
+  token: string,
+  organizationId: string,
+): Promise<ProductosOcultosCatalogo> {
+  const response = await apiFetch(
+    gestion(organizationId, "productos-ocultos"),
+    { headers: conToken(token) },
+  );
+  if (!response.ok)
+    throw await error(
+      response,
+      "No se pudo ver qué productos muestra el catálogo.",
+    );
+  return (await response.json()) as ProductosOcultosCatalogo;
+}
+
+export async function guardarProductosOcultosCatalogo(
+  token: string,
+  organizationId: string,
+  datos: ProductosOcultosParaGuardar,
+): Promise<ProductosOcultosCatalogo> {
+  const response = await apiFetch(
+    gestion(organizationId, "productos-ocultos"),
+    { method: "PUT", headers: conToken(token), body: JSON.stringify(datos) },
+  );
+  if (!response.ok)
+    throw await error(
+      response,
+      "No se pudo guardar qué productos muestra el catálogo.",
+    );
+  return (await response.json()) as ProductosOcultosCatalogo;
+}
+
 /** Logo del catálogo (SISTEMA-125): el propio y el de la farmacia, en data URL. */
 export type LogosCatalogo = {
   propio: string | null;

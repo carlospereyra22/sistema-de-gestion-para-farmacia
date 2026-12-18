@@ -1,4 +1,5 @@
 import {
+  fechaDelComprobante,
   payableToday,
   civilDate,
   documentIdentity,
@@ -67,4 +68,10 @@ it("counts only due installments, not the entire invoice", () => {
       "2026-10-20",
     ).todayMinor,
   ).toBe("100");
+});
+
+test("la fecha de la factura de una compra es el día en Argentina", () => {
+  expect(fechaDelComprobante("2026-12-10")).toBe("2026-12-10");
+  // 01:00 UTC del 11 todavía es el 10 en Argentina.
+  expect(fechaDelComprobante("2026-12-11T01:00:00.000Z")).toBe("2026-12-10");
 });

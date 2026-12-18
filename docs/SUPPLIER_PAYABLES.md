@@ -156,3 +156,62 @@ Registrar pago valida el formulario y abre una confirmación con proveedor, impo
 Los importes de Registrar pago y Registrar deuda usan `MoneyInput`, con el `$` y los puntos de miles que pone la web. `moneyInputMinor` los convierte a centavos; `inputMinor` sigue rechazando separadores de miles porque lo usa la deuda de la recepción de Compras. Un borrador anterior con punto decimal ("1000.50") se sigue leyendo como decimal.
 
 La lista de `ProductFilterSelect` dentro de un diálogo abre hacia donde entra completa y se achica si no entra de ningún lado (`lib/select-list-placement.ts`).
+
+## Notas de crédito y detalle ampliado (SISTEMA-163, 17/12/2026)
+
+El proveedor suele facturar el pedido completo y mandar después una **nota de
+crédito** por lo que no llegó. También las hay por devoluciones, bonificaciones
+o diferencias de precio. Antes no existían (era la "etapa 4" de este documento).
+
+- **Detalle de la deuda**: cuatro datos arriba (Facturado, Pagado, Notas de
+  crédito y Saldo, con lo que quedaría al llegar la nota esperada); los
+  productos de la entrega con foto, pedido, recibido, lo que faltó, costo y
+  subtotal; las notas de crédito; vencimientos y pagos lado a lado; y el acceso a
+  la compra.
+- **Faltantes**: si la compra tiene unidades canceladas, el detalle avisa
+  "Faltaron N unidades por $X" y pregunta si el proveedor hizo la nota:
+  **Sí, cargarla** / **Todavía no, la espero**. Cuando la nota esperada llega,
+  **Ya llegó: cargarla** le pone número, fecha e importe final.
+- **Al cancelar lo pendiente** en Compras se hace la misma pregunta (si la compra
+  tiene deuda, faltantes sin nota y el usuario tiene `PAYABLE_MANAGE`). "Sí,
+  cargarla" abre la deuda en Cuentas por pagar con el formulario; "Todavía no"
+  la deja anotada como esperada; "No corresponde" no guarda nada.
+- **Saldo**: lo baja sólo una nota **recibida, vigente y que descuenta**, del
+  vencimiento más viejo al más nuevo (como un pago). La esperada no lo baja: se
+  muestra aparte. Una nota que descuenta no puede superar el saldo; si esa parte
+  ya se pagó, se carga sin descontar (el proveedor queda debiendo la diferencia).
+- **Descuenta o no**: si la deuda se cargó sólo por lo recibido (lo que propone
+  la recepción), los faltantes no están en la deuda y la nota por faltantes se
+  propone **sin descontar** (si no, se restarían dos veces). Si el importe de la
+  deuda alcanza lo recibido más lo que faltó (el proveedor facturó todo), se
+  propone descontando. Se puede cambiar en el formulario, con la explicación.
+- **Anular** una nota exige motivo y la conserva a la vista; si descontaba, el
+  saldo vuelve a subir.
+- **Contabilidad**: la nota recibida que descuenta genera el asiento de la
+  factura al revés (`NOTA_CREDITO_PROVEEDOR`, por su fecha) y su anulación lo
+  revierte (`ANULACION_NC_PROVEEDOR`). No mueve Caja ni stock.
+- **Sin conexión**: las notas sólo se cargan con internet. La copia de la PC
+  muestra las que ya estaban.
+- API: `POST :id/credit-notes` (con `operationId`, saldo esperado e
+  idempotencia), `POST :id/credit-notes/:noteId/receive`,
+  `POST :id/credit-notes/:noteId/void` y `GET por-compra/:purchaseId/faltantes`.
+  Permiso `PAYABLE_MANAGE` para cargar y anular, `PAYABLE_READ` para ver.
+  Auditoría `CREDIT_NOTE_EXPECTED`, `CREDIT_NOTE_RECEIVED` y
+  `CREDIT_NOTE_VOIDED`.
+- Migración `20261217130000_notas_credito_proveedor` (aditiva):
+  `SupplierCreditNote` y `SupplierCreditNoteItem`, con CHECK de estado, motivo,
+  importe, recibida con fecha y anulación con motivo.
+
+## Fecha de la factura en compras que ya llegaron (17/12/2026, SISTEMA-163)
+
+- En Compras, la mercadería se carga como **"Ya llegó"** (antes "Compra
+  directa", y es lo que viene elegido si el usuario puede recibir) o
+  **"Todavía no llegó"** (antes "Pedido pendiente").
+- Con "Ya llegó", la fecha del encabezado es la **fecha de la factura o
+  remito**. La deuda que se registra toma esa fecha como emisión, y el
+  vencimiento que se sugiere suma el plazo del proveedor desde ese día. Vacía,
+  es hoy. No puede ser futura.
+- El día en que llegó la mercadería lo anota el sistema solo: es el de la
+  recepción.
+- Una compra hecha sin conexión conserva la fecha de factura cargada; si no
+  tiene, usa la hora en que se hizo.

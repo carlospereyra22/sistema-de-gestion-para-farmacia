@@ -9,6 +9,7 @@ import io
 import hashlib
 import json
 import re
+import sys
 import time
 import urllib.request
 import urllib.parse
@@ -186,12 +187,18 @@ def farmaplus(root):
     vtex(root, 'https://www.farmaplus.com.ar')
 
 
+def canal_navegador(plataforma=sys.platform):
+    """Edge en las PC con Windows; en el servidor no hay Edge y se usa el Chromium
+    que instala install.sh (Farmar falló así el 17/12/2026)."""
+    return 'msedge' if plataforma == 'win32' else None
+
+
 def farmar(root):
     from playwright.sync_api import sync_playwright
     cache = root / 'raw'
     cache.mkdir(exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel='msedge', headless=True)
+        browser = p.chromium.launch(channel=canal_navegador(), headless=True)
         page = browser.new_page()
         visitor_headers = {}
         def capture(request):

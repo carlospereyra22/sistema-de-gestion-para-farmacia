@@ -27,6 +27,11 @@ export type ReceiptInput = {
   items: ReceiptLineInput[];
   /** Recepción hecha sin conexión: cuándo pasó de verdad (SISTEMA-69). */
   occurredAt?: Date;
+  /**
+   * Fecha de la factura o remito (AAAA-MM-DD, SISTEMA-163): desde ahí cuenta
+   * el plazo de la deuda. Sin ella, el día en que llegó.
+   */
+  issuedOn?: string;
 };
 export type DirectPurchaseInput = PurchaseInput & {
   debt?: ReceiptInput["debt"];

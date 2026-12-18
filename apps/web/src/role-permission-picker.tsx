@@ -1,7 +1,9 @@
-import type { ReactElement } from "react";
-import { ChevronDown } from "lucide-react";
+import { useState, type ReactElement } from "react";
+import { ChevronDown, Link2 } from "lucide-react";
+import { cambiarPermiso, textoDeLaCascada } from "./lib/permisos-en-cascada";
 import {
   modulesByCode,
+  rolePermissionLabel,
   seccionesDisponibles,
   type ModulosDeLaFarmacia,
 } from "./lib/role-permissions";
@@ -20,6 +22,12 @@ export function RolePermissionPicker({
 }): ReactElement {
   const secciones = seccionesDisponibles(modulos);
   const visibles = new Set(secciones.map(({ title }) => title));
+  // Lo que se marcó o sacó solo (SISTEMA-163), debajo del módulo tocado.
+  const [aviso, setAviso] = useState<{ modulo: string; texto: string }>();
+  const nombre = (codigo: string) =>
+    secciones
+      .flatMap(({ permissions }) => permissions)
+      .find((p) => p.code === codigo)?.label ?? rolePermissionLabel(codigo);
   return (
     <div className="space-y-2">
       {secciones.map((module) => {
@@ -70,7 +78,17 @@ export function RolePermissionPicker({
                       className="mt-0.5 size-4 accent-teal-700"
                       disabled={disabled}
                       checked={value.includes(code)}
-                      onChange={(event) => onChange(code, event.target.checked)}
+                      onChange={(event) => {
+                        const activo = event.target.checked;
+                        const texto = textoDeLaCascada(
+                          cambiarPermiso(value, code, activo),
+                          nombre,
+                        );
+                        setAviso(
+                          texto ? { modulo: module.title, texto } : undefined,
+                        );
+                        onChange(code, activo);
+                      }}
                     />
                     <span className="min-w-0 text-sm text-slate-700">
                       <span className="block font-medium">{label}</span>
@@ -83,6 +101,15 @@ export function RolePermissionPicker({
                   </label>
                 );
               })}
+              {aviso?.modulo === module.title ? (
+                <p
+                  role="status"
+                  className="flex items-start gap-2 rounded-lg bg-teal-50 px-2.5 py-2 text-xs leading-5 text-teal-800"
+                >
+                  <Link2 size={14} aria-hidden className="mt-0.5 shrink-0" />
+                  {aviso.texto}
+                </p>
+              ) : null}
             </div>
           </details>
         );

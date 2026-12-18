@@ -8,7 +8,9 @@ Docker. Detalle del proceso en `docs/EXTERNAL_PRODUCT_CATALOG.md`.
 ## Qué queda andando
 
 - **Día 1 de cada mes a las 04:00 de Argentina** (`gestion-catalogo-mensual.timer`):
-  descarga Farmalife, Farmaplus, Farmar, Farmamix y Farmacorp, prepara, baja fotos,
+  descarga Farmalife, Farmaplus, Farmar, Farmamix y Farmacorp, prepara, baja fotos
+  (y, para las fichas que quedan sin foto, la busca por código en Farmacity,
+  Carrefour, Jumbo y Más Online: SISTEMA-163),
   audita e instala **sólo si los controles dan bien**. Sólo suma productos; los que
   una tienda deja de publicar quedan como históricos. Antes de instalar respalda la
   base en `/var/backups/gestion-catalogo` (quedan los de tres meses).
@@ -26,6 +28,10 @@ usa; conserva 24 resúmenes; y al terminar, salga bien o mal, poda la caché de 
 los respaldos de más de 100 días. Los respaldos del catálogo hechos a mano
 (`/var/backups/gestion-external/catalog*.dump`, `/home/ubuntu/external-catalog*.dump`)
 los borra a los 100 días la revisión diaria del disco (`deploy/oracle/disco`).
+
+Memoria: el servicio tiene un tope de 6 GB (`MemoryMax`). Cada descarga arma la
+tienda entera en memoria; con 2 GB la de Farmalife se cortó (oom-kill) el
+17/12/2026. Si vuelve a pasar, `journalctl -k | grep -i oom` lo muestra.
 
 ## 1. uv (una vez)
 

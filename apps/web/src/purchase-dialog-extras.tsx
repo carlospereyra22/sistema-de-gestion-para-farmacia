@@ -22,7 +22,7 @@ export function PurchaseHelp({
       <span
         id={id}
         role="tooltip"
-        className="invisible absolute left-1/2 top-full z-50 w-[min(280px,70vw)] -translate-x-1/2 pt-2 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+        className="pointer-events-none invisible absolute left-1/2 top-full z-50 w-[min(280px,70vw)] -translate-x-1/2 pt-2 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-has-[:focus-visible]:visible group-has-[:focus-visible]:opacity-100"
       >
         <span className="block rounded-xl border border-slate-200 bg-white p-3 text-xs font-normal leading-relaxed text-slate-600 shadow-lg">
           {children}

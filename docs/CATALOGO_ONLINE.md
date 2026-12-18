@@ -71,6 +71,27 @@ publicitarlos ni venderlos a distancia sin receta: el usuario lo decidió sabien
 ese riesgo, y sigue pendiente confirmarlo con alguien que conozca la normativa de
 cada provincia.
 
+**Productos del catálogo (SISTEMA-163, 17/12/2026).** De entrada se muestra todo, y en
+Configuración → "Productos del catálogo" → "Elegir qué se oculta" la farmacia saca:
+
+- **Productos sueltos**, buscados por nombre o código.
+- **Categorías enteras**, con todas sus subcategorías a cualquier profundidad. El árbol se
+  resuelve en cada pedido (`conSubcategorias`), así que una subcategoría creada o movida
+  después queda oculta sin volver a guardar.
+- **Laboratorios enteros.** Un producto sin categoría o sin laboratorio se sigue viendo.
+- **Blísteres de cajas abiertas** (`hideOpenedBoxUnits`, prendido de entrada, también en
+  los catálogos que ya existían): los productos que salen de abrir una caja (destino de
+  `Product.splitTargetProductId`, SISTEMA-103), para que no se publique el blíster x10
+  junto a la caja.
+
+Se guarda aparte de la configuración general (`GET/PUT
+organizations/:organizationId/catalogo-online/productos-ocultos`, permiso
+`CATALOGO_ONLINE_MANAGE`, auditoría `CATALOG_HIDDEN_PRODUCTS_UPDATED`); sólo se aceptan
+ids de la farmacia. La regla está en la API (`catalogo-ocultos.ts`), dentro de
+`productosVisibles` y del listado en SQL, así que vale para el listado, la búsqueda, las
+ofertas, la vitrina y los banners, los favoritos, el carrito, el pedido y el chat. Los
+pedidos y compras viejos siguen mostrando lo que se compró aunque hoy esté oculto.
+
 El cliente nunca ve cantidades de stock, costos ni datos de la gestión: sólo
 "hay / sin stock".
 

@@ -11,7 +11,10 @@ import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { SupplierPayablesService } from "../supplier-payables/supplier-payables.service";
 import { hidePurchaseCosts } from "./purchase-cost-visibility";
-import { payableToday } from "../supplier-payables/payable-rules";
+import {
+  fechaDelComprobante,
+  payableToday,
+} from "../supplier-payables/payable-rules";
 import { rangoDeHistorial } from "../common/db/rango-historial";
 import { offlineOccurredAt } from "../sales/offline-sale";
 import { verificarOperacionDeOtro } from "../sales/operacion-firmada";
@@ -259,6 +262,9 @@ export class PurchasesService {
             debt: input.debt,
             notes: input.notes,
             ...(input.occurredAt ? { occurredAt: input.occurredAt } : {}),
+            ...(input.orderedAt
+              ? { issuedOn: fechaDelComprobante(input.orderedAt) }
+              : {}),
             items: input.receipts.map((line) => ({
               ...line,
               itemId:
@@ -722,7 +728,7 @@ export class PurchasesService {
           documentType: "OTRO",
           pointOfSale: "",
           documentNumber: "",
-          issuedOn: payableToday(input.occurredAt),
+          issuedOn: input.issuedOn ?? payableToday(input.occurredAt),
           amountMinor: input.debt.amountMinor,
           dues: [
             { dueOn: input.debt.dueOn, amountMinor: input.debt.amountMinor },
@@ -766,7 +772,7 @@ export class PurchasesService {
         branchId,
         {
           ...op.cuerpo,
-          orderedAt: occurredAt.toISOString(),
+          orderedAt: op.cuerpo.orderedAt ?? occurredAt.toISOString(),
         },
         alTerminar,
       );
@@ -777,7 +783,8 @@ export class PurchasesService {
         branchId,
         {
           ...op.cuerpo,
-          orderedAt: occurredAt.toISOString(),
+          // La fecha de la factura que se cargó; si no, cuándo llegó.
+          orderedAt: op.cuerpo.orderedAt ?? occurredAt.toISOString(),
           occurredAt,
         },
         alTerminar,

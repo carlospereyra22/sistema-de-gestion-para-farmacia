@@ -31,7 +31,11 @@ describe("purchase dialog help and exit", () => {
       <PurchaseHelp label="Ayuda sobre modalidad">No suma stock.</PurchaseHelp>,
     );
     expect(html).toContain('role="tooltip"');
-    expect(html).toContain("group-focus-within:visible");
+    // Sólo con el teclado: después de un clic no queda abierta tapando lo de
+    // abajo, y no atrapa el mouse (SISTEMA-163).
+    expect(html).toContain("group-has-[:focus-visible]:visible");
+    expect(html).not.toContain("group-focus-within");
+    expect(html).toContain("pointer-events-none");
     expect(html).toContain("group-hover:visible");
     expect(html).toContain("No suma stock.");
   });

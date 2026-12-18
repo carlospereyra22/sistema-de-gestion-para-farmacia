@@ -43,7 +43,92 @@ export type InvoiceInput = {
   notes?: string;
   dues: { dueOn: string | null; amountMinor: string }[];
 };
-export type Invoice = {
+/** Nota de crédito de un proveedor sobre una deuda (SISTEMA-163). */
+export type CreditNote = {
+  id: string;
+  /** EXPECTED: el proveedor la debe; RECEIVED: ya llegó. */
+  status: "EXPECTED" | "RECEIVED";
+  reason: CreditReason;
+  /** Si baja el saldo de la deuda (no, si la deuda se cargó sin los faltantes). */
+  appliesToBalance: boolean;
+  amountMinor: string;
+  pointOfSale: string | null;
+  documentNumber: string | null;
+  issuedOn: string | null;
+  notes: string | null;
+  createdByName: string;
+  createdAt: string;
+  receivedAt: string | null;
+  receivedByName: string | null;
+  voidedAt: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
+  items: {
+    productId: string | null;
+    productName: string;
+    quantity: number;
+    unitCostMinor: string;
+  }[];
+};
+export const creditReasonLabels = {
+  MISSING: "Faltantes",
+  RETURN: "Devolución",
+  DISCOUNT: "Bonificación",
+  PRICE: "Diferencia de precio",
+  OTHER: "Otro motivo",
+} as const;
+export type CreditReason = keyof typeof creditReasonLabels;
+type ProductoDeLaDeuda = {
+  productId: string;
+  name: string;
+  presentation: string | null;
+  imageUpdatedAt: string | null;
+};
+/** Lo que se ve sólo en el detalle con conexión (SISTEMA-163). */
+export type InvoiceProducts = {
+  productos?: (ProductoDeLaDeuda & {
+    orderedQuantity: number;
+    quantity: number;
+    cancelledQuantity: number;
+    unitCostMinor: string;
+    totalMinor: string;
+  })[];
+  faltantes?: {
+    totalMinor: string;
+    items: (ProductoDeLaDeuda & {
+      quantity: number;
+      unitCostMinor: string;
+      totalMinor: string;
+    })[];
+    receivedValueMinor: string;
+    /** El importe de la deuda alcanza lo recibido más lo que faltó. */
+    incluidosEnLaDeuda: boolean;
+    nota: { id: string; status: string; invoiceId: string } | null;
+  } | null;
+};
+export type CreditNoteInput = {
+  operationId: string;
+  status: "EXPECTED" | "RECEIVED";
+  reason: CreditReason;
+  appliesToBalance: boolean;
+  amountMinor: string;
+  expectedBalanceMinor: string;
+  pointOfSale?: string;
+  documentNumber?: string;
+  issuedOn?: string;
+  notes?: string;
+  items?: {
+    productId?: string;
+    productName: string;
+    quantity: number;
+    unitCostMinor: string;
+  }[];
+};
+export type Invoice = InvoiceProducts & {
+  /** Notas de crédito (SISTEMA-163); la copia sin conexión vieja no las trae. */
+  creditNotes?: CreditNote[];
+  creditedMinor?: string;
+  expectedCreditMinor?: string;
   paidMinor: string;
   payments: {
     id: string;
@@ -138,7 +223,12 @@ export class PayableError extends Error {
 export async function payableRequest<T>(
   scope: PayableScope,
   path = "",
-  body?: InvoiceInput | SupplierPaymentInput | { reason: string },
+  body?:
+    | InvoiceInput
+    | SupplierPaymentInput
+    | CreditNoteInput
+    | { reason: string }
+    | { amountMinor: string; issuedOn: string },
   signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(
@@ -500,6 +590,66 @@ export async function voidSupplierPayment(
     },
   );
   return donde;
+}
+
+/** Cargar una nota de crédito (sólo con conexión). */
+export function createCreditNote(
+  scope: PayableScope,
+  invoiceId: string,
+  body: CreditNoteInput,
+) {
+  return payableRequest<{ id: string }>(
+    scope,
+    `/${invoiceId}/credit-notes`,
+    body,
+  );
+}
+/** La nota esperada llegó: número, fecha e importe final. */
+export function receiveCreditNote(
+  scope: PayableScope,
+  invoiceId: string,
+  noteId: string,
+  body: {
+    amountMinor: string;
+    issuedOn: string;
+    pointOfSale?: string;
+    documentNumber?: string;
+  },
+) {
+  return payableRequest<{ id: string }>(
+    scope,
+    `/${invoiceId}/credit-notes/${noteId}/receive`,
+    body,
+  );
+}
+export function voidCreditNote(
+  scope: PayableScope,
+  invoiceId: string,
+  noteId: string,
+  reason: string,
+) {
+  return payableRequest<{ id: string }>(
+    scope,
+    `/${invoiceId}/credit-notes/${noteId}/void`,
+    { reason },
+  );
+}
+/** Al cancelar lo pendiente de una compra: su deuda y lo que faltó. */
+export type FaltantesDeCompra = {
+  deuda: {
+    id: string;
+    supplierName: string;
+    amountMinor: string;
+    balanceMinor: string;
+  } | null;
+  faltantes?: InvoiceProducts["faltantes"];
+  puedeCargar?: boolean;
+};
+export function getFaltantesDeCompra(scope: PayableScope, purchaseId: string) {
+  return payableRequest<FaltantesDeCompra>(
+    scope,
+    `/por-compra/${purchaseId}/faltantes`,
+  );
 }
 
 /**

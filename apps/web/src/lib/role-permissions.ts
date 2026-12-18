@@ -1,3 +1,4 @@
+import { cambiarPermiso } from "./permisos-en-cascada";
 import {
   ArrowLeftRight,
   BadgePercent,
@@ -377,14 +378,16 @@ export function rolePermissionLabel(code: string): string {
   );
 }
 
+/**
+ * Marca o saca un permiso con lo que lo acompaña (SISTEMA-163): al marcarlo,
+ * lo que necesita; al sacarlo, lo que dependía de él.
+ */
 export function toggleRolePermission(
   current: readonly string[],
   code: string,
   enabled: boolean,
 ): string[] {
-  return enabled
-    ? [...new Set([...current, code])]
-    : current.filter((permission) => permission !== code);
+  return cambiarPermiso(current, code, enabled).codigos;
 }
 
 /** Permisos distintos que se pueden asignar (un mismo código puede estar en varios módulos). */

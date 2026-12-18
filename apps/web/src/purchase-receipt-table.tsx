@@ -20,6 +20,7 @@ import {
 import { ProductThumbnail } from "./product-image";
 import { fichaDeProducto } from "./lib/ficha-producto";
 import { splitTarget } from "./lib/split-boxes";
+import { SelectorVencimiento } from "./selector-vencimiento";
 
 const inputClass =
   "h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-800 outline-none focus:border-teal-500";
@@ -280,10 +281,9 @@ export function PurchaseReceiptTable({
                         />
                       </td>
                       <td className="px-2 py-2">
-                        <input
-                          aria-label={`Vencimiento de ${name}, lote ${index + 1}`}
-                          type="date"
-                          className={`${inputClass} ${existing ? "bg-slate-50 text-slate-500" : ""}`}
+                        <SelectorVencimiento
+                          label={`Vencimiento de ${name}, lote ${index + 1}`}
+                          className={inputClass}
                           readOnly={Boolean(existing)}
                           title={
                             existing
@@ -291,11 +291,11 @@ export function PurchaseReceiptTable({
                               : undefined
                           }
                           value={lot.expiresAt}
-                          onChange={(event) =>
+                          onChange={(expiresAt) =>
                             onLotsChange(
                               lots.map((row) =>
                                 row.key === lot.key
-                                  ? { ...row, expiresAt: event.target.value }
+                                  ? { ...row, expiresAt }
                                   : row,
                               ),
                             )

@@ -37,6 +37,7 @@ import {
   productosParaOfertas,
   type FiltroDelListado,
 } from "./catalogo-listado";
+import { conSubcategorias, sinOcultos, type Ocultos } from "./catalogo-ocultos";
 import { nivelDeStock } from "./catalogo-stock";
 import { ajustesPreventa } from "../preventa/preventa-comun";
 import { grupoDelCliente, leTocaAlGrupo } from "../parties/grupos-clientes";
@@ -107,11 +108,14 @@ import {
  * vendibles en la sucursal. También lo usan los banners (SISTEMA-124) para
  * validar el destino "un producto".
  */
-export function productosVisibles(catalogo: {
-  organizationId: string;
-  branchId: string;
-  showPrescription: boolean;
-}): Prisma.ProductWhereInput {
+export function productosVisibles(
+  catalogo: {
+    organizationId: string;
+    branchId: string;
+    showPrescription: boolean;
+  } & Ocultos,
+): Prisma.ProductWhereInput {
+  const ocultos = sinOcultos(catalogo);
   return {
     organizationId: catalogo.organizationId,
     active: true,
@@ -121,6 +125,8 @@ export function productosVisibles(catalogo: {
     branchStates: {
       none: { branchId: catalogo.branchId, status: { not: "ACTIVE" } },
     },
+    // Lo que la farmacia sacó del catálogo (SISTEMA-163).
+    ...(ocultos.length ? { AND: ocultos } : {}),
   };
 }
 
@@ -260,6 +266,13 @@ export class CatalogoPublicoService {
       // del catálogo y la farmacia lo prendió (SISTEMA-135).
       chatBotEnabled:
         catalogo.chatBotEnabled && catalogo.organization.iaCatalogoEnabled,
+      // Una categoría oculta se lleva sus subcategorías (SISTEMA-163): de acá
+      // en adelante `hiddenCategoryIds` ya viene con todo el árbol.
+      hiddenCategoryIds: await conSubcategorias(
+        this.prisma,
+        catalogo.organizationId,
+        catalogo.hiddenCategoryIds,
+      ),
     };
   }
 
