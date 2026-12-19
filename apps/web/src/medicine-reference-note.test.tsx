@@ -48,6 +48,14 @@ describe("nota de referencia del medicamento", () => {
     expect(html).toContain("Beta / MEGALABS ARG.");
   });
 
+  it("pide escanear la caja si la base no tiene el código (SISTEMA-169)", () => {
+    expect(
+      renderToStaticMarkup(
+        <MedicineReferenceNote reference={{ ...reference, barcode: "" }} />,
+      ),
+    ).toContain("Sin código de barras: escaneá el de la caja");
+  });
+
   it("sin avisos no ocupa espacio entre resultados", () => {
     expect(
       renderToStaticMarkup(<MedicineReferenceNote reference={reference} />),

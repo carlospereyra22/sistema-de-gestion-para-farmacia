@@ -1,5 +1,6 @@
 import {
   compararConPadron,
+  medicamentosQueFaltan,
   parseFeb,
   parseIoma,
   parseSiafar,
@@ -225,6 +226,7 @@ describe("lista de FEB (SISTEMA-166)", () => {
         presentacion: "500 mg f.a. x 100",
         laboratorio: "",
         priceMinor: 119255200,
+        droga: "ampicilina",
       },
     ]);
     expect(parseFeb("<html>error</html>")).toEqual([]);
@@ -383,5 +385,84 @@ describe("descarga de SIAFAR", () => {
     await expect(
       new ListasPreciosService().leer("siafar", ahora),
     ).rejects.toThrow("nombre");
+  });
+});
+
+describe("medicamentos que la base no tiene (SISTEMA-169)", () => {
+  // Con una base chica, uno que falta ya sería una lista desconocida.
+  const conocidos = Array.from({ length: 20 }, (_, n) => ({
+    name: `CONOCIDO ${"ABCDEFGHIJKLMNOPQRST"[n]}`,
+  }));
+  const faltan = (base: object[], lista: object[]) =>
+    medicamentosQueFaltan(
+      [...conocidos, ...base].map((uno) => item(uno)),
+      [...conocidos.map(({ name }) => ({ nombre: name })), ...lista].map(
+        (una) => fila(100000, { laboratorio: "", ...una }),
+      ),
+    ).map(({ nombre, presentacion }) => `${nombre} ${presentacion}`);
+
+  it("trae los que faltan, también otra presentación de uno conocido", () => {
+    expect(
+      faltan(
+        [{ name: "EFLUELDA" }],
+        [
+          { nombre: "EFLUELDA" },
+          { nombre: "EFLUELDA", presentacion: "20 mg comp.x 30" },
+          { nombre: "BIOFERON", presentacion: "f.a. x 1" },
+        ],
+      ),
+    ).toEqual(["EFLUELDA 20 mg comp.x 30", "BIOFERON f.a. x 1"]);
+  });
+
+  it("no repite el que la base tiene escrito de otra forma", () => {
+    expect(
+      faltan(
+        [
+          { name: "DERMICOL", presentation: "fco.got. x 15 g", priceMinor: 1n },
+          { name: "ALTERNA", presentation: "botella x 1000 ml" },
+          { name: "VACUNA", presentation: "jga.prell.x 1 x 0.5 ml" },
+          {
+            name: "SUERO",
+            presentation: "env.x 100 ml x 60 unid.",
+            priceSource: "listas",
+            priceMinor: 5n,
+            sourceRowKey: "suero|envx100mlx1unid",
+          },
+        ],
+        [
+          { nombre: "DERMICOL", presentacion: "emul.der.fco.got.x15g" },
+          { nombre: "ALTERNA", presentacion: "env. x 1000 ml" },
+          { nombre: "VACUNA", presentacion: "jga.prell.x 0.5 ml" },
+          { nombre: "SUERO", presentacion: "env.x 100 ml x 1 unid." },
+        ],
+      ),
+    ).toEqual([]);
+  });
+
+  it("si el parecido tiene su propio renglón, es otro medicamento", () => {
+    expect(
+      faltan(
+        [{ name: "JEVITY", presentation: "env.x 220 ml" }],
+        [
+          { nombre: "JEVITY", presentacion: "env.x 220 ml" },
+          { nombre: "JEVITY", presentacion: "env.bot.x 220 ml" },
+        ],
+      ),
+    ).toEqual(["JEVITY env.bot.x 220 ml"]);
+  });
+
+  it("descarta el repetido con dos precios y una lista desconocida", () => {
+    expect(
+      faltan(
+        [],
+        [{ nombre: "DOBLE" }, { nombre: "DOBLE", priceMinor: 200000 }],
+      ),
+    ).toEqual([]);
+    expect(
+      faltan(
+        [],
+        Array.from({ length: 10 }, (_, n) => ({ nombre: `INVENTADO ${n}` })),
+      ),
+    ).toEqual([]);
   });
 });
