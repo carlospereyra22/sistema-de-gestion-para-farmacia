@@ -45,7 +45,7 @@ type Base = Cliente & {
   ): Promise<T>;
 };
 
-const FUENTES = ["official", "preciosderemedios", "alfabeta"];
+const FUENTES = ["official", "preciosderemedios", "alfabeta", "listas"];
 export const PRODUCTOS_POR_TANDA = 500;
 const MAXIMO_MINOR = 999_999_999_999n;
 
@@ -276,7 +276,7 @@ export async function pasarDeFuente(
   const pasan = precios.filter(
     (precio) =>
       precio.vinculo.fuente === FUENTE_SIN_ACTUALIZACION &&
-      ["official", "alfabeta"].includes(precio.fuente),
+      precio.fuente !== FUENTE_SIN_ACTUALIZACION,
   );
   if (!pasan.length) return 0;
   const [resultado] = await db.$queryRaw<{ pasaron: number }[]>(Prisma.sql`

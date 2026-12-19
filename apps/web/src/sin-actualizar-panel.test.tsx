@@ -14,10 +14,11 @@ const medicamento = {
 const pintar = (
   montos: Record<string, string | null> = {},
   link = medicamento.link,
+  cambioPendiente = false,
 ) =>
   renderToStaticMarkup(
     <ListaSinActualizar
-      productos={[{ ...medicamento, link }]}
+      productos={[{ ...medicamento, link, cambioPendiente }]}
       montos={montos}
       page={1}
       busy={false}
@@ -34,6 +35,11 @@ describe("medicamentos sin actualización automática (SISTEMA-165)", () => {
     expect(html).toContain("17.200,00");
     expect(html).toMatch(/desde el.*0?5\/11\/2026/);
     expect(html).toContain('aria-label="Nuevo precio de MAGNESIO CITRATO"');
+  });
+
+  it("avisa si cambió y todavía no se leyó (SISTEMA-166)", () => {
+    expect(pintar({}, medicamento.link, true)).toContain("próxima corrida");
+    expect(pintar()).not.toContain("próxima corrida");
   });
 
   it("abre la ficha en otra pestaña, sólo si tiene link", () => {

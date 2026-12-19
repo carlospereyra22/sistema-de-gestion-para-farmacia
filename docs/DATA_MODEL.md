@@ -18,6 +18,8 @@ Fase 2 incorpora `Category`, `Laboratory`, `Product`, `ProductBarcode`, `PriceLi
 
 `20261106030000_supplier_return_optional_supplier` (SISTEMA-36): `SupplierReturn.supplierId` admite nulo para devolver stock sin proveedor. `20261106040000_inventory_movement_supplier`: `InventoryMovement.supplierId` guarda el proveedor de cada carga (nulo: sin proveedor), completado desde las recepciones de Compras. Las unidades por proveedor de un lote se calculan desde esas cargas y `SupplierReturn`; no se guardan aparte.
 
+`20261219120000_medicamentos_fuente_listas` (SISTEMA-166): el CHECK de `MedicineCatalogItem.priceSource` admite `listas`: las listas completas de IOMA, SIAFAR y FEB.
+
 `20261119120000_dosis_por_marca` (SISTEMA-108): `MedicineCatalogItem.doseText` y `doseSource`, dosis de la marca cuando el padrón no la escribe, con su fuente.
 
 `20261118140000_accion_por_presentacion` (SISTEMA-108): `MedicineCatalogItem.therapeuticAction`, acción terapéutica de cada presentación según el padrón.

@@ -1,4 +1,8 @@
-import { LECTURAS_KEY, diaArgentino } from "../src/catalog/alfabeta-precios";
+import {
+  CAMBIO_PENDIENTE,
+  LECTURAS_KEY,
+  diaArgentino,
+} from "../src/catalog/alfabeta-precios";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { AlfaBetaService } from "../src/catalog/alfabeta.service";
@@ -269,6 +273,173 @@ describe("base de medicamentos en esquema aislado", () => {
     ],
   });
 
+  it("SIAFAR enlaza, sube precios y nunca los baja (SISTEMA-166)", async () => {
+    const remedio = (n: number, priceMinor: number) =>
+      product({
+        externalKey: `r-${n}`,
+        name: `ZOLOM ${n}`,
+        presentation: "10 mg comp.x 30",
+        priceSource: "preciosderemedios",
+        priceMinor,
+        referenceUrl: remedies,
+        sourceRow: "a",
+        barcodes: [],
+      } as never);
+    await service.importRecords([
+      remedio(1, 100000),
+      remedio(2, 100000),
+      product({ externalKey: "padron", name: "ZOLOM 3" }),
+    ]);
+    const fila = (n: number, priceMinor: number) => ({
+      nombre: `ZOLOM ${n}`,
+      presentacion: "10 mg comp.x 30",
+      laboratorio: "Lab",
+      priceMinor,
+    });
+    expect(
+      await service.refreshLista("siafar", [
+        fila(1, 110050),
+        fila(2, 90000),
+        fila(3, 500),
+      ]),
+    ).toMatchObject({ confirmadas: 1, cambiadas: 1, enlazadas: 1 });
+    const fichas = await db.medicineCatalogItem.findMany({
+      orderBy: { name: "asc" },
+    });
+    expect(fichas.map((f) => [f.priceSource, f.priceMinor])).toEqual([
+      ["listas", 110050n],
+      ["preciosderemedios", 100000n],
+      ["official", 900000n],
+    ]);
+    expect(fichas[0]!.priceCheckedAt).not.toBeNull();
+    // La enlazada ya no sale a AlfaBeta; la otra sí.
+    alfabeta.page.mockResolvedValue(null);
+    await service.refreshLinkedSources();
+    expect(alfabeta.page.mock.calls.flat()).toEqual([
+      "https://www.alfabeta.net/precio/zolom-2.html",
+    ]);
+  });
+
+  it("corrige precios cruzados con FEB y no toma el de otro producto por un + (SISTEMA-166)", async () => {
+    const heredado = (
+      externalKey: string,
+      name: string,
+      presentation: string,
+      priceMinor: number,
+    ) =>
+      product({
+        externalKey,
+        name,
+        presentation,
+        priceSource: "preciosderemedios",
+        priceMinor,
+        referenceUrl: remedies,
+        sourceRow: "a",
+        barcodes: [],
+      } as never);
+    await service.importRecords([
+      heredado("a500", "AMPIGEN SIMPLE", "500 mg x 100", 169363500),
+      heredado("a1000", "AMPIGEN SIMPLE", "1000 mg x 100", 119255200),
+      heredado("gel", "ENARGY GEL", "caja x 6", 1410000),
+      heredado("mas", "ENARGY GEL +", "caja x 6", 1710000),
+      ...Array.from({ length: 5 }, (_, n) =>
+        product({
+          externalKey: `padron-${n}`,
+          name: `PADRON ${n}`,
+          barcodes: [],
+        }),
+      ),
+    ]);
+    const hoy = diaArgentino(new Date());
+    alfabeta.mapa.mockResolvedValue([
+      { path: "ampigen-simple.html", fecha: "2026-01-01" },
+      { path: "enargy-gel.html", fecha: hoy },
+      ...Array.from({ length: 5 }, (_, n) => ({
+        path: `padron-${n}.html`,
+        fecha: hoy,
+      })),
+    ]);
+    const fila = (
+      nombre: string,
+      presentacion: string,
+      priceMinor: number,
+    ) => ({ nombre, presentacion, laboratorio: "", priceMinor });
+    await service.refreshLista("feb", [
+      fila("AMPIGEN SIMPLE", "500 mg x 100", 119255200),
+      fila("AMPIGEN SIMPLE", "1000 mg x 100", 169363500),
+      ...Array.from({ length: 5 }, (_, n) =>
+        fila(`PADRON ${n}`, "cáps.x 10", 900000),
+      ),
+    ]);
+    alfabeta.page.mockResolvedValue({
+      name: "ENARGY GEL",
+      presentations: [
+        { presentation: "caja x 6", priceMinor: 1500000, updatedAt: null },
+      ],
+    });
+    expect(await service.refreshLinkedSources()).toMatchObject({
+      alDia: { feb: hoy },
+      probadas: 1,
+    });
+    expect(
+      (
+        await db.medicineCatalogItem.findMany({
+          where: { priceSource: { not: "official" } },
+          orderBy: { externalKey: "asc" },
+        })
+      ).map((f) => [f.externalKey, f.priceMinor, f.priceSource]),
+    ).toEqual([
+      ["a1000", 169363500n, "listas"],
+      ["a500", 119255200n, "listas"],
+      ["gel", 1500000n, "alfabeta"],
+      ["mas", 1710000n, "preciosderemedios"],
+    ]);
+  });
+
+  it("si FEB da menos que Precios de Remedios, decide AlfaBeta una sola vez (SISTEMA-166)", async () => {
+    await service.importRecords([
+      product({
+        externalKey: "cruzado",
+        name: "AMPIGEN SIMPLE",
+        presentation: "10 mg comp. x 30",
+        priceSource: "preciosderemedios",
+        priceMinor: 169363500,
+        referenceUrl: remedies,
+        sourceRow: "a",
+        barcodes: [],
+      } as never),
+    ]);
+    // Revisada hoy y sin cambios en el mapa: antes se daba por vigente.
+    await db.medicineCatalogItem.updateMany({
+      data: { priceCheckedAt: new Date() },
+    });
+    alfabeta.mapa.mockResolvedValue([
+      { path: "ampigen-simple.html", fecha: "2026-01-01" },
+    ]);
+    const filas = [
+      {
+        nombre: "AMPIGEN SIMPLE",
+        presentacion: "10 mg comp. x 30",
+        laboratorio: "",
+        priceMinor: 119255200,
+      },
+    ];
+    expect(await service.refreshLista("feb", filas)).toMatchObject({
+      confirmadas: 0,
+    });
+    alfabeta.page.mockResolvedValue(null);
+    await service.refreshLinkedSources();
+    expect(alfabeta.page).toHaveBeenCalledTimes(1);
+    // AlfaBeta no resolvió: no se vuelve a abrir la misma página cada vez.
+    await service.refreshLista("feb", filas);
+    await service.refreshLinkedSources();
+    expect(alfabeta.page).toHaveBeenCalledTimes(1);
+    expect(await db.medicineCatalogItem.findFirstOrThrow()).toMatchObject({
+      priceMinor: 169363500n,
+      priceSource: "preciosderemedios",
+    });
+  });
+
   it("un salto de precio queda para revisar y conserva el precio", async () => {
     await service.importRecords([deAlfaBeta(1, 100000)]);
     enElMapa("zolom-1");
@@ -412,6 +583,66 @@ describe("base de medicamentos en esquema aislado", () => {
       pendientes: 1,
     });
     expect(alfabeta.page).toHaveBeenCalledTimes(antes);
+    // Si una farmacia lo tiene, queda avisado hasta que se pueda leer.
+    const organization = await db.organization.create({
+      data: { name: `Cupo ${randomUUID()}` },
+    });
+    await db.product.create({
+      data: {
+        organizationId: organization.id,
+        name: "BUSCAPINA DUO",
+        isMedication: true,
+        externalReferenceSource: "alfabeta",
+        externalReferenceName: "BUSCAPINA DUO",
+        externalReferencePresentation: "comp.rec.x 20",
+        externalReferencePriceMinor: 2300000n,
+      },
+    });
+    expect((await service.refreshLinkedSources()).alfabeta).toMatchObject({
+      enUsoSinLeer: 1,
+    });
+    expect((await item()).reviewReason).toBe(CAMBIO_PENDIENTE);
+    await db.platformSetting.deleteMany();
+    await service.refreshLinkedSources();
+    expect((await item()).reviewReason).toBeNull();
+  });
+
+  it("un producto vinculado sin ficha la recibe y toma el precio de AlfaBeta (SISTEMA-166)", async () => {
+    const organization = await db.organization.create({
+      data: { name: `Sin ficha ${randomUUID()}` },
+    });
+    const producto = await db.product.create({
+      data: {
+        organizationId: organization.id,
+        name: "SOLUGASTRIL",
+        externalReferenceSource: "preciosderemedios",
+        externalReferenceName: "SOLUGASTRIL",
+        externalReferencePresentation: "20 mg comp.x 28",
+        externalReferencePriceMinor: 3500000n,
+      },
+    });
+    enElMapa("solugastril");
+    alfabeta.page.mockResolvedValue({
+      name: "SOLUGASTRIL",
+      presentations: [
+        {
+          presentation: "20 mg comp.x 28 (VL)",
+          priceMinor: 3542868,
+          updatedAt: null,
+        },
+      ],
+    });
+    await service.refreshLinkedSources();
+    await service.refreshLinkedSources();
+    expect(await db.medicineCatalogItem.findMany()).toMatchObject([
+      {
+        name: "SOLUGASTRIL",
+        presentation: "20 mg comp.x 28",
+        priceSource: "alfabeta",
+        priceMinor: 3542868n,
+      },
+    ]);
+    await db.product.delete({ where: { id: producto.id } });
   });
 
   it("los nuevos del padrón entran solos y los que salen siguen con AlfaBeta (SISTEMA-165)", async () => {
@@ -464,5 +695,49 @@ describe("base de medicamentos en esquema aislado", () => {
         where: { externalKey: "ab-50" },
       }),
     ).toMatchObject({ priceSource: "alfabeta", priceMinor: 120000n });
+  });
+
+  it("una ficha oficial que el padrón nunca trajo también se actualiza (SISTEMA-166)", async () => {
+    await service.importRecords([
+      product({
+        externalKey: "ab-60",
+        name: "NUNCA VISTA",
+        presentation: "comp. x 10",
+        priceMinor: 100000,
+        barcodes: [],
+      } as never),
+      product({
+        externalKey: "ab-61",
+        name: "EN PADRON",
+        barcodes: [],
+      } as never),
+      product({ externalKey: "ab-62", name: "RECIEN", barcodes: [] } as never),
+    ]);
+    await db.medicineCatalogItem.update({
+      where: { externalKey: "ab-60" },
+      data: { createdAt: new Date("2026-11-01T12:00:00.000Z") },
+    });
+    await db.medicineCatalogItem.update({
+      where: { externalKey: "ab-61" },
+      data: { priceCheckedAt: new Date() },
+    });
+    const fila = (nombre: string, presentacion: string) => ({
+      nombre,
+      presentacion,
+      laboratorio: "",
+      priceMinor: 120000,
+    });
+    await service.refreshLista("feb", [
+      fila("NUNCA VISTA", "comp. x 10"),
+      fila("RECIEN", "cáps.x 10"),
+    ]);
+    const ficha = (externalKey: string) =>
+      db.medicineCatalogItem.findUniqueOrThrow({ where: { externalKey } });
+    expect(await ficha("ab-60")).toMatchObject({
+      priceSource: "listas",
+      priceMinor: 120000n,
+    });
+    // Recién cargada: todavía puede traerla el padrón.
+    expect((await ficha("ab-62")).priceSource).toBe("official");
   });
 });

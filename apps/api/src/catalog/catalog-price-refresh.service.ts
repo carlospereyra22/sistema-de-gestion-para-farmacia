@@ -10,6 +10,8 @@ import { Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AlfaBetaService } from "./alfabeta.service";
+import { FUENTE_LISTAS, LISTAS, type Lista } from "./listas-precios";
+import { ListasPreciosService } from "./listas-precios.service";
 import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
 import { MedicineCatalogService } from "./medicine-catalog.service";
 import {
@@ -59,7 +61,7 @@ const ESPERA_RECUPERACION_MS = 60 * 1000;
 const REMEDIOS_POR_PAUSA = 100;
 export const PRICE_REFRESH_PAUSED_KEY = "priceRefresh.paused";
 
-type ReferenceSource = "official" | "preciosderemedios" | "alfabeta";
+type ReferenceSource = "official" | "preciosderemedios" | "alfabeta" | "listas";
 /** Lo que ya se buscó por nombre en la corrida y si la fuente responde. */
 type Busquedas = {
   hechas: Map<string, Promise<MedicineReference[]>>;
@@ -115,6 +117,7 @@ export class CatalogPriceRefreshService
   private padronFallo = false;
   /** AlfaBeta no se pudo leer completa: se repite sólo las primeras veces. */
   private alfabetaFallo = false;
+  private listasFallo = false;
   /** Corrida global en curso en este proceso. */
   private corridaEnCurso?: string;
 
@@ -124,6 +127,7 @@ export class CatalogPriceRefreshService
     private readonly audit: AuditService,
     private readonly alfabeta: AlfaBetaService,
     private readonly catalog: MedicineCatalogService,
+    private readonly listas: ListasPreciosService,
   ) {}
 
   onModuleInit() {
@@ -214,6 +218,7 @@ export class CatalogPriceRefreshService
     let fallo = false;
     this.padronFallo = false;
     this.alfabetaFallo = false;
+    this.listasFallo = false;
     try {
       if ((await this.refreshAll(undefined, "SCHEDULED")).skipped) return;
     } catch (cause) {
@@ -226,7 +231,7 @@ export class CatalogPriceRefreshService
     if (
       !fallo &&
       !this.padronFallo &&
-      !(this.alfabetaFallo && intento < REINTENTOS)
+      !((this.alfabetaFallo || this.listasFallo) && intento < REINTENTOS)
     )
       return;
     const espera = intento < REINTENTOS ? REINTENTO_MS : REINTENTO_LARGO_MS;
@@ -684,14 +689,63 @@ export class CatalogPriceRefreshService
     /** Cambió la base: se repasan los productos que dependen de ella. */
     cambio: boolean;
   }> {
+    const partes = [
+      // La más al día va última: queda como fuente de lo que varias traen.
+      await this.refreshLista("siafar"),
+      await this.refreshLista("feb"),
+      await this.refreshLista("ioma"),
+      await this.refreshAlfaBeta(),
+    ];
+    return {
+      message: partes.map((parte) => parte.message).join(" "),
+      complete: partes.every((parte) => parte.complete),
+      cambio: partes.some((parte) => parte.cambio),
+    };
+  }
+
+  // Un pedido cada una, con todos los precios. Van antes que
+  // AlfaBeta para gastar su cupo sólo en lo que falta.
+  private async refreshLista(lista: Lista) {
+    const { nombre } = LISTAS[lista];
     try {
-      const { alfabeta: result } = await this.catalog.refreshLinkedSources();
+      const result = await this.catalog.refreshLista(
+        lista,
+        await this.listas.leer(lista),
+      );
+      return {
+        message: `${nombre}: ${result.filas} precios, ${result.confirmadas} medicamentos al día, ${result.cambiadas} cambiados, ${result.enlazadas} enlazados${result.sospechosa ? " (respuesta sospechosa, no se aplicó nada)" : ""}.`,
+        complete: !result.sospechosa,
+        cambio: result.cambiadas > 0 || result.enlazadas > 0,
+      };
+    } catch (cause) {
+      const detail =
+        cause instanceof Error ? cause.message : "error desconocido";
+      this.logger.warn(`No se pudo leer ${nombre}: ${detail}`);
+      this.listasFallo = true;
+      return {
+        message: `${nombre}: error ${detail}`,
+        complete: false,
+        cambio: false,
+      };
+    }
+  }
+
+  private async refreshAlfaBeta() {
+    try {
+      const {
+        alfabeta: result,
+        alDia,
+        probadas,
+      } = await this.catalog.refreshLinkedSources();
+      const listas = (Object.keys(LISTAS) as Lista[]).flatMap((lista) =>
+        alDia[lista] ? [`${LISTAS[lista].nombre} ${alDia[lista]}`] : [],
+      );
       this.alfabetaFallo =
         result.failedLinks > 0 || result.stopped || result.sospechosa;
       return {
-        message: `AlfaBeta: ${result.links} fichas leídas, ${result.updated} precios cambiados, ${result.missing} sin la presentación, ${result.review} a revisar, ${result.failedLinks} fichas caídas, ${result.pendientes} con cambios para la próxima corrida, ${result.porEnlazar} por enlazar${result.stopped ? " (fuente caída, se dejó de consultar)" : ""}${result.limite ? " (el sitio no admite más consultas por hoy; sigue mañana)" : ""}${result.sospechosa ? " (respuesta sospechosa, no se aplicó nada)" : ""}.`,
+        message: `AlfaBeta: ${result.links} fichas leídas, ${result.updated} precios cambiados, ${result.missing} sin la presentación, ${result.review} a revisar, ${result.failedLinks} fichas caídas, ${result.pendientes} con cambios para la próxima corrida (${result.enUsoSinLeer} en uso)${result.stopped ? " (fuente caída, se dejó de consultar)" : ""}${result.limite ? " (el sitio no admite más consultas por hoy; sigue mañana)" : ""}${result.sospechosa ? " (respuesta sospechosa, no se aplicó nada)" : ""}.${listas.length ? ` Listas al día hasta: ${listas.join(", ")}; ${probadas} precios corregidos con ellas.` : ""}`,
         complete: !this.alfabetaFallo,
-        cambio: result.updated > 0 || result.vinculadas > 0,
+        cambio: result.updated > 0 || result.vinculadas > 0 || probadas > 0,
       };
     } catch (cause) {
       const detail =
@@ -739,7 +793,8 @@ export class CatalogPriceRefreshService
     if (this.findReference(vinculo, fromCatalog)) return fromCatalog;
     if (source === "official")
       return officialCandidates(indices.padron, name, vinculo.codigo);
-    if (source === FUENTE_SIN_ACTUALIZACION) return [];
+    if (source === FUENTE_SIN_ACTUALIZACION || source === FUENTE_LISTAS)
+      return [];
     // Un mismo medicamento se busca una sola vez en toda la corrida, aunque lo
     // tengan muchas farmacias.
     const key = normalized(name);
@@ -942,7 +997,8 @@ function isReferenceSource(value: string | null): value is ReferenceSource {
   return (
     value === "official" ||
     value === "preciosderemedios" ||
-    value === "alfabeta"
+    value === "alfabeta" ||
+    value === FUENTE_LISTAS
   );
 }
 

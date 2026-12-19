@@ -1,3 +1,4 @@
+import type { ListasPreciosService } from "../src/catalog/listas-precios.service";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { AuditService } from "../src/audit/audit.service";
@@ -48,6 +49,7 @@ describe("actualización de PVP (esquema aislado)", () => {
       {
         references: async () => referencias,
       } as unknown as MedicineCatalogService,
+      {} as ListasPreciosService,
     );
   /** Corrida global sin descargar nada: la base de PVP ya está al día. */
   const correr = async () => {

@@ -167,10 +167,9 @@ export function ListaSinActualizar({
           Sin actualización automática ({productos.length})
         </h3>
         <p className="mt-1 text-sm text-slate-600">
-          No están en el padrón oficial y su fuente de precios dejó de estar
-          disponible para el sistema. Conservan el último precio. Abrí «Ver
-          precio», fijate que sea la misma presentación y cargá el nuevo: queda
-          a mano y sale de esta lista.
+          No están en el padrón oficial y el sistema no pudo tomar su precio.
+          Conservan el último precio. Abrí «Ver precio», fijate que sea la misma
+          presentación y cargá el nuevo: queda a mano y sale de esta lista.
         </p>
       </header>
       <ul className="divide-y divide-slate-100">
@@ -190,6 +189,13 @@ export function ListaSinActualizar({
                   {medicamento.presentacion && (
                     <p className="text-sm text-slate-500">
                       {medicamento.presentacion}
+                    </p>
+                  )}
+                  {medicamento.cambioPendiente && (
+                    <p className="mt-1 text-sm text-amber-800">
+                      Cambió de precio y todavía no se pudo leer. Se actualiza
+                      solo en la próxima corrida; si lo vendés antes, mirá el
+                      precio.
                     </p>
                   )}
                   {medicamento.link && (

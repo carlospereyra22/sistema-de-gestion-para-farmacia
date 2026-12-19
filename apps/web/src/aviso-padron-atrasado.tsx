@@ -1,7 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 
 /**
- * El padrón oficial o AlfaBeta no se actualizan hace más de un día (SISTEMA-165).
+ * El padrón oficial, las listas o AlfaBeta no se actualizan hace más de un día (SISTEMA-165).
  * Se muestra hasta que una actualización sale bien.
  */
 export function AvisoPadronAtrasado({ desde }: { desde: string }) {

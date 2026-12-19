@@ -819,6 +819,15 @@ El historial de inventario daba error 500 en preprod («Do not know how to seria
 
 El sitio detectó la lectura automática: responde 403 o filas inventadas. Se dejó de consultar en vez de disfrazar los pedidos: es la voluntad del dueño y, si volviera a detectarlos, podría entregar precios falsos verosímiles. La base de medicamentos se conserva. Lo reemplaza AlfaBeta (decisión siguiente). Ver MEDICINE_CATALOG.md.
 
+## IOMA, SIAFAR y FEB antes que AlfaBeta (19/12/2026, SISTEMA-166)
+
+El límite diario de AlfaBeta no alcanzaba para enlazar rápido lo que no está en el padrón. La
+Confederación Farmacéutica Argentina publica cada día su lista completa en un PDF: un pedido,
+sin captcha ni registro. El vademécum de IOMA también se baja entero y trae el precio al
+público. El buscador de la Federación de Educadores Bonaerenses (FEB) cubrió casi todo el
+resto: AlfaBeta pasó de 1.483 medicamentos a 16. Ninguna es una farmacia online, como pidió el usuario. Se usan sólo para subir o confirmar, porque algunos precios están atrasados. Los
+sitios no publican condiciones de uso; si lo hicieran o pidieran no leerlas, se dejan de usar.
+
 ## AlfaBeta para lo que no está en el padrón (18/12/2026, SISTEMA-165)
 
 El usuario necesita que todos los medicamentos se actualicen solos, dos veces por día, y

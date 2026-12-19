@@ -55,7 +55,18 @@ async function main(): Promise<void> {
       }
       case "actualizar": {
         const started = Date.now();
-        const result = await service.refreshLinkedSources();
+        const { ListasPreciosService } =
+          await import("./catalog/listas-precios.service");
+        const listas = app.get(ListasPreciosService);
+        const result = {
+          siafar: await service.refreshLista(
+            "siafar",
+            await listas.leer("siafar"),
+          ),
+          feb: await service.refreshLista("feb", await listas.leer("feb")),
+          ioma: await service.refreshLista("ioma", await listas.leer("ioma")),
+          ...(await service.refreshLinkedSources()),
+        };
         logger.log(
           `${JSON.stringify(result)} en ${Math.round((Date.now() - started) / 1000)} s`,
         );

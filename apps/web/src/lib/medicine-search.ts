@@ -4,6 +4,7 @@ export const medicineSources = {
   alfabeta: "AlfaBeta",
   official: "Vademécum nacional",
   preciosderemedios: "Precios de Remedios",
+  listas: "SIAFAR / IOMA / FEB",
 } satisfies Record<MedicineReference["source"], string>;
 
 export function groupMedicines(references: MedicineReference[]) {

@@ -47,12 +47,63 @@ lectura puede mandar precios falsos con nombres reales, y no habría cómo notar
   automática», y avisan como cualquier otro producto cuando sube el costo.
 - El link de cada ficha (`referenceUrl`) se conserva. En esa lista, «Ver precio» lo abre
   en el navegador de la persona, que mira el precio y lo carga; el sistema no lo lee.
-- Las que publica AlfaBeta vuelven a ser automáticas (sección siguiente). Las reglas de
+- Las que publican IOMA, SIAFAR, FEB o AlfaBeta vuelven a ser automáticas (secciones siguientes). Las reglas de
   abajo sobre leer Precios de Remedios quedan como historial.
+
+## Listas completas: IOMA, SIAFAR y FEB (19/12/2026, SISTEMA-166)
+
+Van después del padrón y antes que AlfaBeta (`listas-precios.ts`, fuente `listas`). Son
+precios de venta al público y cada una es **un solo pedido** por corrida.
+
+- **IOMA:** `https://sistemas.ioma.gba.gov.ar/vademecum/` carga de una vez su vademécum
+  completo, unos 7.090 medicamentos. Se usa `precio_venta`, no lo que paga el afiliado. De los
+  que comparte con el padrón coincide en 5.738 de 5.743.
+- **SIAFAR:** la Confederación Farmacéutica Argentina publica un PDF por día con unos 13.850
+  precios en `https://siafar.com/precios/pdf/`. Cada celda es texto con su posición y sin
+  comprimir, así que se lee sin librerías. La columna de PAMI se descarta. Coincide con el
+  padrón en el 97 %.
+- **FEB:** el buscador público de la Federación de Educadores Bonaerenses
+  (`https://feb.org.ar/buscador-de-medicamentos/`) entrega su tabla completa, unos 20.280
+  medicamentos. Se usa «Precio de lista», sin centavos. Tiene casi toda la base y coincide con
+  el padrón salvo en los cambios de los últimos uno o dos días. Cubrió 611 de los 627 que
+  dependían de AlfaBeta, incluidos los 32 que tenían cargados las farmacias (19/12/2026).
+- **Hasta qué día está al día** (`alDiaHasta`): ni FEB ni IOMA informan la fecha de su lista. Se
+  mide en cada corrida con lo que también trae el padrón, agrupado por la fecha de cambio del
+  mapa de AlfaBeta. Si uno cargado por una farmacia cambió después de ese día, se lee de
+  AlfaBeta. Así el atraso de una lista no deja un precio viejo. Queda en el mensaje de la
+  corrida («Listas al día hasta»).
+- **Precio discutido** (`PRECIO_DISCUTIDO`): Precios de Remedios llegó a dar precios cruzados
+  entre dosis (AMPIGEN SIMPLE 500 y 1000 mg, WEZLANA 45 y 90 mg) o inflados. Si una lista da
+  menos que un precio de esa fuente, se confirma en AlfaBeta aunque el mapa no informe cambios.
+- **Lista probada** (`listaProbada`): si el último cambio que informa el mapa es anterior al día
+  hasta el que la lista está al día, su precio corrige al guardado sin abrir AlfaBeta. Es la
+  única forma en que una lista baja un precio, y sólo uno de Precios de Remedios. Medido contra
+  el padrón: 13.248 coincidencias de 13.265.
+- **El «+» del nombre cuenta** (`nameKey`, `igualSignoMas`): ENARGY GEL y ENARGY GEL + son dos
+  productos. AlfaBeta quita el signo del enlace y el sistema había tomado el precio del otro.
+- **Cruce:** ninguna trae código de barras. Se usa nombre y presentación: enteros si la lista no
+  los corta; si no, iguales hasta donde SIAFAR los corta (25 y 24 letras). FEB no trae laboratorio. Si se repiten, además el laboratorio.
+- **Escrito distinto:** «SEPTICIDE 500» figura como «SEPTICIDE». Se enlaza sólo si coinciden
+  marca, dosis, cantidad, forma y **precio**, con un único renglón posible. Ese renglón
+  queda en `sourceRowKey` y se sigue aunque después cambie el precio.
+- **No bajan un precio** salvo que esté probado (arriba). Cuando difieren del padrón casi siempre es porque están
+  atrasadas. Un precio menor no se usa y esa ficha se lee de AlfaBeta. Más del doble tampoco.
+- A lo leído de AlfaBeta sólo lo confirman. Desde ahí la ficha pasa a `listas`, y se vuelve a
+  leer en AlfaBeta si éste informa un cambio posterior o si dejan de confirmarla tres días.
+- **Controles:** se rechaza una lista incompleta (menos de 4.000 en IOMA, 8.000 en SIAFAR, 14.000 en FEB) o,
+  en SIAFAR, de más de 7 días. Si discrepa en más del 30 % de las fichas, no se aplica nada.
+- **Otros sitios revisados:** remedi.ar publica la lista de SIAFAR;
+  `preciosdemedicamentos.com.ar`, `farmatools.com.ar` y `turemedio.org` usan el padrón. AMPROSA
+  y Droguería EyG no publican precios; OSUNR no permite leerlo; PAMI abierto es mensual. Pricely
+  coincide bien por código de barras, pero su precio es el de Farmacity: no se usa sin
+  decisión del usuario, que descartó las farmacias online.
+  Previta (`previta.4hc.ai`) bloquea a los programas con una verificación de navegador y usa los
+  precios y claves del padrón: no agrega nada. `farmacias.com.ar` también bloquea. IOSFA no
+  publica precios y `cuantocuestalamedicina.com` usa los de PAMI.
 
 ## AlfaBeta: precio de lo que no está en el padrón (18/12/2026, SISTEMA-165)
 
-Segunda fuente de la corrida de las 09:00 y 17:00, después del padrón
+Tercera fuente de la corrida de las 09:00 y 17:00, después del padrón y de las listas
 (`refreshLinkedSources`, reglas en `alfabeta-precios.ts`).
 
 - **Mapa:** `sitemap.xml` lista unas 10.250 fichas con la fecha de su último precio. Con
@@ -60,8 +111,11 @@ Segunda fuente de la corrida de las 09:00 y 17:00, después del padrón
 - **Enlace:** se arma con el nombre. El sitio quita eñes, acentos y signos sin
   reemplazarlos («MEJORAL PARA NIÑOS» es `mejoral-para-nios`, «L-GLUTAMINA» `lglutamina`).
   El título de la página y la presentación exacta tienen que coincidir; si no, no se usa.
-- **Cupo:** hasta 50 cambios de precio por corrida (100 por día). Enlazar las
-  que conservan precio vigente usa lo que sobra, hasta 30 (60 por día). El sitio admite
+- **Sólo lo que cambió (SISTEMA-166):** si el mapa no informa un cambio desde la última
+  revisión, el precio guardado sigue vigente y la página no se abre. Los que alguna farmacia
+  tiene cargados se abren igual una vez, para enlazarlos, y se repasan una vez por mes.
+- **Cupo:** 100 páginas por día. Lo que tienen cargado las farmacias puede usarlo entero en una
+  corrida; el resto, hasta 30 por corrida. El sitio admite
   unas 100 páginas diarias por conexión y test y producción comparten la suya.
 - **No usar una cuenta registrada:** el sitio amplía el límite a quien se registra, pero a
   las 18 fichas pide un captcha (probado el 18/12/2026). Es para personas; automatizarla
@@ -70,15 +124,16 @@ Segunda fuente de la corrida de las 09:00 y 17:00, después del padrón
   día. En los cambios de mes hubo hasta 131 (30/11): ese día van primero las
   de las farmacias y el resto al siguiente. No se reparten pedidos entre varias
   direcciones IP para eludir el límite.
+- **En uso y sin leer (SISTEMA-166):** si uno que tiene una farmacia cambió y no entró en el
+  cupo, aparece ese mismo día en «Sin actualización automática» con el aviso y su link
+  (`CAMBIO_PENDIENTE`). Se quita solo al leerlo, primero en la corrida siguiente.
 - **Nombres con signos:** el mapa y los listados del sitio omiten los que llevan `+ . % -`
   o eñe (unos 85 de la base), aunque su ficha existe. Se busca directo por el link
   deducido y se repasa cada día si alguna farmacia lo tiene; si no, cada semana.
 - **Límite del sitio:** al agotarse responde 200 con un aviso. Se reconoce
   (`LimiteAlfaBetaError`), se guarda lo leído y se sigue al día siguiente, sin reintentos.
 - **Orden:** (1) las que alguna farmacia tiene cargadas y cambiaron o nunca se leyeron;
-  (2) el repaso mensual de ésas; (3) las demás que cambiaron; (4) las que faltan enlazar.
-  Enlazar
-  toda la base lleva unas semanas; mientras, esas fichas conservan su precio vigente.
+  (2) el repaso mensual de ésas; (3) las demás que cambiaron.
 - **Lecturas:** `PlatformSetting` `alfabeta.lecturas` guarda por ficha la fecha del mapa y
   el día de lectura. Se anota después de guardar los precios: si algo falla se relee.
 - Al coincidir, la ficha y los productos vinculados pasan a la fuente `alfabeta`. Los que
@@ -86,6 +141,15 @@ Segunda fuente de la corrida de las 09:00 y 17:00, después del padrón
 - Si AlfaBeta no publica la presentación o da un precio muy distinto, queda en
   `reviewReason`, se relee cuando la página cambie y el producto aparece en «Sin
   actualización automática».
+
+**Vinculados sin ficha (SISTEMA-166):** un producto que tomaba el precio de Precios de
+Remedios y no tenía ficha en la base la recibe al empezar la corrida (`agregarVinculados`),
+para que las listas o AlfaBeta le den precio como a los demás.
+
+**Oficiales que el padrón nunca trajo (SISTEMA-166):** 232 fichas de la carga inicial del
+02/12/2026 figuraban como oficiales sin estar en el padrón y conservaban aquel precio sin
+aviso. Pasados 3 días sin que el padrón las traiga, las cubren las listas o AlfaBeta, igual
+que a las que salen de él.
 
 **Medicamentos nuevos:** los del padrón con precio, vigentes, y que no estén por CLAVE ni
 por código entran solos en cada corrida (81 en la primera, 18/12/2026).
@@ -96,8 +160,9 @@ Claros/SEPA (6 de 1.243 códigos) y la lista de PAMI (precio PAMI, no PVP).
 ## Orden de la corrida (18/12/2026, SISTEMA-165)
 
 1. Padrón oficial: se descarga, actualiza la base y **se aplica enseguida** a los productos.
-2. AlfaBeta (lo que el padrón no trae), con tope de 10 minutos y corte a los 5 fallos seguidos. Se
-   aplica en una segunda pasada.
+2. SIAFAR, FEB e IOMA, de una sola descarga cada una.
+3. AlfaBeta (lo que falta), con tope de 10 minutos y corte a los 5 fallos seguidos. Todas
+   se aplican en una segunda pasada.
 
 Antes los precios oficiales esperaban a que terminaran las otras fuentes: una corrida
 llegó a durar 11 horas y, cortada en el medio, no actualizaba nada.
@@ -105,13 +170,13 @@ llegó a durar 11 horas y, cortada en el medio, no actualizaba nada.
 - **Fuente sospechosa:** si no aparece la mitad de sus fichas (4 o más revisadas), no se
   aplica ningún precio de esa fuente y la corrida queda `PARTIAL`.
 - **Reintentos:** si falla el padrón o la base, a los 15 minutos (dos veces) y después cada
-  hora hasta el próximo horario. Si falla sólo AlfaBeta, dos veces. Un reinicio cierra la corrida en curso y se repite al arrancar.
-- **Aviso:** si el padrón o AlfaBeta no se actualizan hace más de 26 horas, la campanita muestra «Precios
+  hora hasta el próximo horario. Si falla sólo una lista o AlfaBeta, dos veces. Un reinicio cierra la corrida en curso y se repite al arrancar.
+- **Aviso:** si el padrón, las listas o AlfaBeta no se actualizan hace más de 26 horas, la campanita muestra «Precios
   de medicamentos sin actualizar» a quien cambia precios.
 
 ## Reglas
 
-- **Prioridad:** padrón oficial; si no está, AlfaBeta.
+- **Prioridad:** padrón oficial; si no está, IOMA, SIAFAR y FEB; si no, AlfaBeta.
 - **Padrón:** cruza por CLAVE (`ab-<CLAVE>`), después por código y, solo para lo que ya
   viene del padrón, por nombre y presentación exactos con una única coincidencia.
 - **Dado de baja (`BAJA=1`):** la web oficial lo sigue publicando con precio, así que
@@ -221,7 +286,7 @@ pnpm --filter @gestion/api catalogo-medicamentos importar <archivo.jsonl>
 pnpm --filter @gestion/api catalogo-medicamentos actualizar
 ```
 
-`actualizar` lee AlfaBeta sin tocar productos. `importar` solo agrega lo que
+`actualizar` lee SIAFAR, FEB, IOMA y AlfaBeta sin tocar productos. `importar` solo agrega lo que
 falta y no pisa precios ya actualizados; también guarda los pendientes.
 
 ## Generar el archivo de carga

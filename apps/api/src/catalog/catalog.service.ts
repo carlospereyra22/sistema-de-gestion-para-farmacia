@@ -853,7 +853,7 @@ export class CatalogService {
       concentration?: string;
       presentation?: string;
       externalReferenceSource?:
-        "official" | "preciosderemedios" | "alfabeta" | null;
+        "official" | "preciosderemedios" | "alfabeta" | "listas" | null;
       externalReferenceName?: string | null;
       externalReferencePresentation?: string | null;
       externalReferenceBarcode?: string | null;
@@ -973,7 +973,7 @@ export class CatalogService {
       concentration?: string;
       presentation?: string;
       externalReferenceSource?:
-        "official" | "preciosderemedios" | "alfabeta" | null;
+        "official" | "preciosderemedios" | "alfabeta" | "listas" | null;
       externalReferenceName?: string | null;
       externalReferencePresentation?: string | null;
       externalReferenceBarcode?: string | null;
@@ -1044,7 +1044,7 @@ export class CatalogService {
       concentration?: string;
       presentation?: string;
       externalReferenceSource?:
-        "official" | "preciosderemedios" | "alfabeta" | null;
+        "official" | "preciosderemedios" | "alfabeta" | "listas" | null;
       externalReferenceName?: string | null;
       externalReferencePresentation?: string | null;
       externalReferenceBarcode?: string | null;
@@ -1895,7 +1895,8 @@ export class CatalogService {
       pharmaceuticalForm?: string;
       concentration?: string;
       presentation?: string;
-      externalReferenceSource?: "official" | "preciosderemedios" | "alfabeta";
+      externalReferenceSource?:
+        "official" | "preciosderemedios" | "alfabeta" | "listas";
       externalReferenceName?: string;
       externalReferencePresentation?: string;
       externalReferenceBarcode?: string;
@@ -2041,7 +2042,7 @@ export class CatalogService {
           ...(conReferencia
             ? {
                 externalReferenceSource: caja.externalReferenceSource as
-                  "official" | "preciosderemedios" | "alfabeta",
+                  "official" | "preciosderemedios" | "alfabeta" | "listas",
                 externalReferenceName: caja.externalReferenceName!,
                 externalReferencePresentation:
                   caja.externalReferencePresentation ?? undefined,
@@ -2110,7 +2111,8 @@ export class CatalogService {
       pharmaceuticalForm?: string;
       concentration?: string;
       presentation?: string;
-      externalReferenceSource?: "official" | "preciosderemedios" | "alfabeta";
+      externalReferenceSource?:
+        "official" | "preciosderemedios" | "alfabeta" | "listas";
       externalReferenceName?: string;
       externalReferencePresentation?: string;
       externalReferenceBarcode?: string;
@@ -2188,7 +2190,8 @@ export class CatalogService {
       pharmaceuticalForm?: string;
       concentration?: string;
       presentation?: string;
-      externalReferenceSource?: "official" | "preciosderemedios" | "alfabeta";
+      externalReferenceSource?:
+        "official" | "preciosderemedios" | "alfabeta" | "listas";
       externalReferenceName?: string;
       externalReferencePresentation?: string;
       externalReferenceBarcode?: string;

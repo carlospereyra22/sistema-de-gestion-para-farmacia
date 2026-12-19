@@ -1,3 +1,4 @@
+import type { ListasPreciosService } from "./listas-precios.service";
 import { Prisma } from "@prisma/client";
 import {
   CatalogPriceRefreshService,
@@ -175,11 +176,19 @@ function setup() {
     stopped: false,
     sospechosa: false,
   };
+  const listas = { leer: jest.fn().mockResolvedValue([]) };
   const catalog = {
+    refreshLista: jest.fn().mockResolvedValue({
+      filas: 13858,
+      confirmadas: 0,
+      cambiadas: 0,
+      enlazadas: 0,
+      sospechosa: false,
+    }),
     refreshOfficial: jest.fn().mockResolvedValue({ updated: 0, delisted: 0 }),
     refreshLinkedSources: jest
       .fn()
-      .mockResolvedValue({ alfabeta: emptySource }),
+      .mockResolvedValue({ alfabeta: emptySource, alDia: {}, probadas: 0 }),
     references: jest.fn().mockResolvedValue([]),
   };
   const audit = { recordInTransaction: jest.fn().mockResolvedValue(undefined) };
@@ -189,6 +198,7 @@ function setup() {
     audit as unknown as AuditService,
     alfabeta as unknown as AlfaBetaService,
     catalog as unknown as MedicineCatalogService,
+    listas as unknown as ListasPreciosService,
   );
   // La copia local devuelve lo que la descarga acaba de guardar.
   tx.medicineReferenceSnapshot.createMany.mockImplementation(
@@ -212,6 +222,7 @@ function setup() {
     alfabeta,
     references,
     catalog,
+    listas,
     audit,
     snapshot,
   };
@@ -340,6 +351,8 @@ describe("corrida con la base de medicamentos", () => {
       base = fromCatalog({ source: "alfabeta", priceMinor: 990000 });
       return {
         alfabeta: { links: 1, failedLinks: 0, updated: 0, vinculadas: 1 },
+        alDia: {},
+        probadas: 0,
       };
     });
     await service.refreshAll();
@@ -367,6 +380,8 @@ describe("corrida con la base de medicamentos", () => {
           stopped: false,
           sospechosa: false,
         },
+        alDia: {},
+        probadas: 0,
       };
     });
     await service.refreshAll();
@@ -421,8 +436,26 @@ describe("corrida con la base de medicamentos", () => {
         stopped: false,
         sospechosa: false,
       },
+      alDia: {},
+      probadas: 0,
     });
     await service.refreshAll();
+    expect(prisma.priceRefreshRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "PARTIAL" }),
+      }),
+    );
+  });
+
+  it("si una lista falla, sigue con las otras y AlfaBeta y la corrida queda parcial (SISTEMA-166)", async () => {
+    const { service, catalog, listas, prisma } = setup();
+    listas.leer.mockRejectedValueOnce(new Error("caída"));
+    await service.refreshAll();
+    expect(catalog.refreshLista.mock.calls).toEqual([
+      ["feb", []],
+      ["ioma", []],
+    ]);
+    expect(catalog.refreshLinkedSources).toHaveBeenCalledTimes(1);
     expect(prisma.priceRefreshRun.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: "PARTIAL" }),
