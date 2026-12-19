@@ -270,8 +270,8 @@ export function planLista<
 >(
   items: T[],
   filas: FilaLista[],
-  /** Nombres del resto de la base, para saber si uno es único. */
-  otrosNombres: string[] = [],
+  /** El resto de la base: para saber si un nombre es único y de quién es cada renglón. */
+  resto: Pick<CatalogItemForRefresh, "name" | "presentation">[] = [],
 ): PlanLista<T> {
   const porClave = agrupar(filas, (fila) =>
     clave(fila.nombre, fila.presentacion),
@@ -301,7 +301,7 @@ export function planLista<
   };
   const porNombre = agrupar(filas, (fila) => soloNombre(fila.nombre));
   const enLaBase = agrupar(
-    [...items.map(({ name }) => name), ...otrosNombres],
+    [...items, ...resto].map(({ name }) => name),
     soloNombre,
   );
   /**
@@ -337,6 +337,16 @@ export function planLista<
         ? [fila]
         : [];
   };
+  const conRenglonPropio = new Set(
+    [...items, ...resto].map((item) => clave(item.name, item.presentation)),
+  );
+  /**
+   * El renglón lleva el nombre exacto de otra ficha de la base: es de ella
+   * (SISTEMA-171). "IBU 400 blíster x 10" había tomado el de "IBU 400 x 10".
+   */
+  const esDeOtra = (item: T, renglon: string) =>
+    renglon !== clave(item.name, item.presentation) &&
+    conRenglonPropio.has(renglon);
   const repetidas = agrupar(items, (item) =>
     clave(item.name, item.presentation),
   );
@@ -359,10 +369,20 @@ export function planLista<
     const completa = nameKey(item.name, item.presentation);
     const exactas = porCompleta.get(completa);
     let candidatas = exactas ?? porClave.get(propia) ?? [];
-    if (!candidatas.length && item.priceSource === FUENTE_LISTAS)
-      candidatas = porClave.get(item.sourceRowKey) ?? [];
-    if (!candidatas.length) candidatas = escritoDistinto(item);
-    if (!candidatas.length) candidatas = unicoConEseNombre(item);
+    const cruzada =
+      item.priceSource === FUENTE_LISTAS && esDeOtra(item, item.sourceRowKey);
+    if (!candidatas.length) {
+      if (item.priceSource === FUENTE_LISTAS && !cruzada)
+        candidatas = porClave.get(item.sourceRowKey) ?? [];
+      if (!candidatas.length) candidatas = escritoDistinto(item);
+      if (!candidatas.length) candidatas = unicoConEseNombre(item);
+      if (
+        candidatas.some((fila) =>
+          esDeOtra(item, clave(fila.nombre, fila.presentacion)),
+        )
+      )
+        candidatas = [];
+    }
     const distintos = new Set(candidatas.map((fila) => fila.priceMinor));
     // Nombre repetido o cortado: además tiene que coincidir el laboratorio.
     const todas = candidatas;
@@ -405,7 +425,9 @@ export function planLista<
       if (diferencia < 0n) plan.atrasadas += 1;
       continue;
     }
-    if (!igual && diferencia < 0n) {
+    // El precio guardado era de otro medicamento: vale el de su renglón.
+    const corrige = cruzada && rowKey === propia;
+    if (!igual && diferencia < 0n && !corrige) {
       plan.atrasadas += 1;
       if (item.priceSource === "preciosderemedios") plan.discutidas.push(item);
       continue;
