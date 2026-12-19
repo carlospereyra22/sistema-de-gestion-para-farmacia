@@ -870,6 +870,68 @@ describe("base de medicamentos en esquema aislado", () => {
     expect(await service.buscarEnFeb("nada", lista)).toEqual([]);
   });
 
+  it("carga los códigos confirmados sin pisar ni repetir (SISTEMA-173)", async () => {
+    const ficha = (name: string, barcodes: string[] = []) =>
+      product({ externalKey: `cc-${name}`, name, barcodes } as never);
+    await service.importRecords([
+      ficha("SIN CODIGO"),
+      ficha("CON CODIGO", ["7795356999681"]),
+      ficha("MAL CARGADO", ["7793571459818"]),
+      ficha("AJENO"),
+      ficha("REPETIDO"),
+      product({
+        externalKey: "cc-REPETIDO-2",
+        name: "REPETIDO",
+        laboratory: "Otro",
+        barcodes: [],
+      } as never),
+    ]);
+    const uno = (nombre: string, codigo: string, reemplaza?: string) => ({
+      nombre,
+      presentacion: "cáps.x 10",
+      codigo,
+      ...(reemplaza ? { reemplaza } : {}),
+    });
+    const confirmados = [
+      uno("SIN CODIGO", "7790001000026"),
+      uno("CON CODIGO", "7790001000033"),
+      uno("MAL CARGADO", "7795371459818", "7793571459818"),
+      // Es el código de otro medicamento de la base.
+      uno("AJENO", "7795356999681"),
+      uno("REPETIDO", "7790001000040"),
+      uno("NO ESTA", "7790001000057"),
+    ];
+    expect(await service.cargarCodigosConfirmados(confirmados)).toBe(2);
+    expect(await service.cargarCodigosConfirmados(confirmados)).toBe(0);
+    const fichas = await db.medicineCatalogItem.findMany({
+      where: { externalKey: { startsWith: "cc-" } },
+      select: {
+        name: true,
+        priceMinor: true,
+        barcodes: { select: { barcode: true, gtin: true } },
+      },
+      orderBy: { externalKey: "asc" },
+    });
+    expect(
+      Object.fromEntries(
+        fichas.map(({ name, barcodes }) => [
+          name,
+          barcodes.map(({ barcode }) => barcode).join(),
+        ]),
+      ),
+    ).toEqual({
+      "SIN CODIGO": "7790001000026",
+      "CON CODIGO": "7795356999681",
+      "MAL CARGADO": "7795371459818",
+      AJENO: "",
+      REPETIDO: "",
+    });
+    expect(fichas.every(({ priceMinor }) => priceMinor === 900000n)).toBe(true);
+    expect((await service.byBarcode("7790001000026"))[0]?.name).toBe(
+      "SIN CODIGO",
+    );
+  });
+
   it("toma el código que cargó la farmacia en el producto vinculado (SISTEMA-169)", async () => {
     await service.importRecords([
       ...conocidos,
