@@ -165,6 +165,40 @@ describe("lista de SIAFAR (SISTEMA-166)", () => {
       ).toEqual([]);
   });
 
+  it("no toma el renglón de otra ficha y corrige la que ya lo tomó (SISTEMA-171)", () => {
+    const blister = item({
+      name: "IBU 400",
+      presentation: "400mg blist.comp.x 10",
+      priceMinor: 364000n,
+    });
+    const comun = { name: "IBU 400", presentation: "400 mg comp.x 10" };
+    const renglon = (presentacion: string, priceMinor: number) =>
+      fila(priceMinor, { nombre: "IBU 400", presentacion, laboratorio: "" });
+    const suyo = renglon("400mg blist.comp.x 10", 191300);
+    const ajeno = renglon("400 mg comp.x 10", 364000);
+    // Mismo precio y medidas, pero ese renglón es del IBU 400 común.
+    expect(planLista([blister], [ajeno], [comun]).aplicar).toEqual([]);
+    const cruzada = {
+      ...blister,
+      priceSource: "listas",
+      sourceRowKey: "ibu400|400mgcompx10",
+    };
+    expect(planLista([cruzada], [ajeno], [comun]).aplicar).toEqual([]);
+    expect(planLista([cruzada], [suyo, ajeno], [comun])).toMatchObject({
+      aplicar: [{ priceMinor: 191300n, rowKey: "ibu400|400mgblistcompx10" }],
+      cambiadas: 1,
+      atrasadas: 0,
+    });
+    // Una enlazada a su propio renglón sigue sin bajar.
+    expect(
+      planLista(
+        [{ ...cruzada, sourceRowKey: "ibu400|400mgblistcompx10" }],
+        [suyo, ajeno],
+        [comun],
+      ),
+    ).toMatchObject({ aplicar: [], atrasadas: 1 });
+  });
+
   it("único con ese nombre: reconoce la presentación escrita de otra forma (SISTEMA-168)", () => {
     const dermicol = item({
       name: "DERMICOL TRIO",
@@ -191,7 +225,11 @@ describe("lista de SIAFAR (SISTEMA-166)", () => {
       planLista([dermicol], [otra(103000), otra(150000, "cr.x 30 g")]).aplicar,
     ).toEqual([]);
     expect(
-      planLista([dermicol], [otra(103000)], ["DERMICOL TRIO"]).aplicar,
+      planLista(
+        [dermicol],
+        [otra(103000)],
+        [{ name: "DERMICOL TRIO", presentation: "cr.x 30 g" }],
+      ).aplicar,
     ).toEqual([]);
   });
 

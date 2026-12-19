@@ -913,14 +913,10 @@ export class MedicineCatalogService {
     const deLaLista = new Set(propias.map(({ id }) => id));
     const otras = (
       await this.prisma.medicineCatalogItem.findMany({
-        select: { id: true, name: true },
+        select: { id: true, name: true, presentation: true },
       })
     ).filter(({ id }) => !deLaLista.has(id));
-    const plan = planLista(
-      propias,
-      filas,
-      otras.map(({ name }) => name),
-    );
+    const plan = planLista(propias, filas, otras);
     if (plan.sospechosa)
       this.logger.error(
         `${LISTAS[lista].nombre} no coincide con ${plan.atrasadas + plan.dudosas} medicamentos: no se aplica ningún precio de esa fuente.`,
