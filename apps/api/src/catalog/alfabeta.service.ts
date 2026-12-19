@@ -3,11 +3,27 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
 } from "@nestjs/common";
 import { ConsultationCache } from "./consultation-cache";
 
 export type AlfaBetaMatch = { id: string; name: string; laboratory: string };
+/**
+ * El sitio no admite más consultas por hoy: responde 200 con un aviso, o manda a
+ * un captcha. Corta la corrida.
+ */
+export class LimiteAlfaBetaError extends BadGatewayException {
+  constructor() {
+    super(
+      "AlfaBeta llegó a su límite de consultas por hoy. Probá mañana o buscá en Medicamentos.",
+    );
+  }
+}
+const limiteDiario =
+  /superado el l(?:&iacute;|í)mite m(?:&aacute;|á)ximo diario/i;
+
 const base = "https://www.alfabeta.net/precio/";
+const mapaDelSitio = "https://www.alfabeta.net/sitemap.xml";
 const safeId = /^[a-z0-9][a-z0-9-]{0,180}\.html$/;
 // Página guardada en la base de medicamentos; `idL` elige el laboratorio cuando
 // dos comparten el nombre.
@@ -146,6 +162,24 @@ export function parseAlfaBetaDetail(html: string) {
   return { name, presentations };
 }
 
+/** Ficha de precio del mapa del sitio y el día de su último precio. */
+export type FichaDelMapa = { path: string; fecha: string };
+
+export function parseAlfaBetaMapa(xml: string): FichaDelMapa[] {
+  const fichas = [
+    ...xml.matchAll(
+      /<loc>\s*https:\/\/www\.alfabeta\.net\/precio\/([^<\s]+)\s*<\/loc>\s*<lastmod>(\d{4}-\d{2}-\d{2})/g,
+    ),
+  ]
+    .map((match) => ({ path: match[1]!, fecha: match[2]! }))
+    .filter(({ path }) => safePage.test(path));
+  if (!fichas.length)
+    throw new BadGatewayException(
+      "No se pudo leer el mapa de AlfaBeta. Intentá nuevamente más tarde.",
+    );
+  return fichas;
+}
+
 @Injectable()
 export class AlfaBetaService {
   // Queda en el registro de la API cuándo y por qué falló AlfaBeta: si cambia
@@ -187,6 +221,16 @@ export class AlfaBetaService {
     );
   }
 
+  /**
+   * Mapa público del sitio: dice qué fichas cambiaron de precio y cuándo. Con
+   * un solo pedido se sabe cuáles hay que volver a leer (SISTEMA-165).
+   */
+  mapa() {
+    return this.leer("mapa del sitio", parseAlfaBetaMapa, mapaDelSitio, {
+      signal: AbortSignal.timeout(60_000),
+    });
+  }
+
   // Lee una página por su link guardado. Sin caché: es para actualizar precios.
   async page(url: string) {
     const path = url.startsWith(base) ? url.slice(base.length) : "";
@@ -214,19 +258,31 @@ export class AlfaBetaService {
 
   private async request(path: string, init: RequestInit = {}): Promise<string> {
     try {
-      const response = await fetch(base + path, {
-        ...init,
-        redirect: "error",
+      const response = await fetch(path === mapaDelSitio ? path : base + path, {
         signal: AbortSignal.timeout(8000),
+        ...init,
+        redirect: "manual",
       });
+      // Manda a verificar que sea una persona: no se insiste ni se resuelve.
+      if (response.headers.get("location")?.includes("captcha"))
+        throw new LimiteAlfaBetaError();
+      if (response.status === 404)
+        throw new NotFoundException("AlfaBeta no publica esta ficha.");
       if (!response.ok) throw new Error("Source unavailable");
       const data = await response.arrayBuffer();
       const charset =
         /charset=([\w-]+)/i.exec(
           response.headers.get("content-type") ?? "",
         )?.[1] ?? "utf-8";
-      return new TextDecoder(charset).decode(data);
-    } catch {
+      const html = new TextDecoder(charset).decode(data);
+      if (limiteDiario.test(html)) throw new LimiteAlfaBetaError();
+      return html;
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof LimiteAlfaBetaError
+      )
+        throw error;
       throw new BadGatewayException(
         "AlfaBeta no está disponible en este momento. Probá nuevamente en unos minutos.",
       );

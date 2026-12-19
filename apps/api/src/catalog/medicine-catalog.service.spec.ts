@@ -1,82 +1,108 @@
 import type { PrismaService } from "../prisma/prisma.service";
-import type { AlfaBetaService } from "./alfabeta.service";
+import { LimiteAlfaBetaError, type AlfaBetaService } from "./alfabeta.service";
 import type { CatalogItemForRefresh, SourceRow } from "./medicine-catalog";
 import { MedicineCatalogService } from "./medicine-catalog.service";
 
 describe("actualización de fuentes de medicamentos", () => {
-  const pagina = (nombre: string, paginacion: string) => `
-    <table><tr data-price="1250.50">
-      <td class="product-text"><span class="font-bold">${nombre}</span>
-      <span class="font-normal">Comp. x 20</span></td>
-      <td><div class="laboratorio-text">LABORATORIO</div></td>
-    </tr></table><div>Mostrando ${paginacion}</div>`;
-
-  it("lee primero la página indicada y evita recorrer las anteriores si encuentra la fila", async () => {
+  const enlaces = (cantidad: number) =>
+    Array.from({ length: cantidad }, (_, index) => ({
+      id: String(index),
+      referenceUrl: `https://www.alfabeta.net/precio/${index}.html`,
+      sourceRowKey: String(index),
+      laboratory: "",
+      priceMinor: 1000n,
+      priceSource: "alfabeta",
+    })) as CatalogItemForRefresh[];
+  const fila = (url: string): SourceRow[] => [
+    {
+      rowKey: /(\d+)\.html/.exec(url)![1]!,
+      laboratory: "",
+      priceMinor: 1100,
+    },
+  ];
+  const conEscritura = () => {
+    const escribir = jest.fn().mockResolvedValue(1);
     const service = new MedicineCatalogService(
-      {} as PrismaService,
+      {
+        $executeRaw: escribir,
+        medicineCatalogItem: { update: jest.fn() },
+      } as unknown as PrismaService,
       {} as AlfaBetaService,
     );
-    service.pause = jest.fn().mockResolvedValue(undefined);
-    const request = jest
-      .spyOn(global, "fetch")
-      .mockResolvedValue(new Response(pagina("MEDICAMENTO", "16-20 de 20")));
-    try {
-      const rows = await service["remediesRows"](
-        "https://preciosderemedios.com.ar/result/?busqueda=medicamento&pagina=2",
-        new Set(["medicamentocompx20"]),
-      );
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(String(request.mock.calls[0]?.[0])).toContain("pagina=2");
-      expect(rows).toEqual([
-        {
-          rowKey: "medicamentocompx20",
-          laboratory: "LABORATORIO",
-          priceMinor: 125050,
-        },
-      ]);
-    } finally {
-      request.mockRestore();
-    }
+    return { escribir, service };
+  };
+
+  it("si la fuente no encuentra la mitad de sus fichas no aplica ningún precio (SISTEMA-165)", async () => {
+    const { service, escribir } = conEscritura();
+    const result = await service["refreshSource"](
+      enlaces(8),
+      new Map(),
+      async (url) => (Number(/(\d+)\.html/.exec(url)![1]) < 4 ? fila(url) : []),
+    );
+    expect(result).toMatchObject({ missing: 4, updated: 0, sospechosa: true });
+    expect(escribir).not.toHaveBeenCalled();
   });
 
-  it("vuelve a la primera página si el resultado dejó de estar en la indicada", async () => {
-    const service = new MedicineCatalogService(
-      {} as PrismaService,
-      {} as AlfaBetaService,
+  it("con pocas fichas sin fila aplica las demás", async () => {
+    const { service, escribir } = conEscritura();
+    const result = await service["refreshSource"](
+      enlaces(8),
+      new Map(),
+      async (url) => (url.endsWith("/0.html") ? [] : fila(url)),
     );
-    service.pause = jest.fn().mockResolvedValue(undefined);
-    const request = jest
-      .spyOn(global, "fetch")
-      .mockResolvedValueOnce(
-        new Response(pagina("OTRO MEDICAMENTO", "16-20 de 20")),
-      )
-      .mockResolvedValueOnce(new Response(pagina("MEDICAMENTO", "1-15 de 20")));
+    expect(result).toMatchObject({ missing: 1, updated: 7, sospechosa: false });
+    expect(escribir).toHaveBeenCalledTimes(1);
+  });
+
+  it("al llegar al límite diario guarda lo leído y no lo cuenta como falla (SISTEMA-165)", async () => {
+    const { service } = conEscritura();
+    const read = jest.fn(async (url: string) => {
+      if (Number(/(\d+)\.html/.exec(url)![1]) >= 3)
+        throw new LimiteAlfaBetaError();
+      return fila(url);
+    });
+    expect(
+      await service["refreshSource"](enlaces(30), new Map(), read),
+    ).toMatchObject({
+      limite: true,
+      updated: 3,
+      failedLinks: 0,
+      stopped: false,
+    });
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it("corta una fuente que tarda más de 10 minutos", async () => {
+    const { service } = conEscritura();
+    let ahora = 0;
+    const reloj = jest.spyOn(Date, "now").mockImplementation(() => ahora);
     try {
-      const rows = await service["remediesRows"](
-        "https://preciosderemedios.com.ar/result/?busqueda=medicamento&pagina=2",
-        new Set(["medicamentocompx20"]),
+      const read = jest.fn(async (url: string) => {
+        ahora += 5 * 60_000;
+        return fila(url);
+      });
+      const result = await service["refreshSource"](
+        enlaces(30),
+        new Map(),
+        read,
       );
-      expect(request).toHaveBeenCalledTimes(2);
-      expect(String(request.mock.calls[0]?.[0])).toContain("pagina=2");
-      expect(
-        new URL(String(request.mock.calls[1]?.[0])).searchParams.has("pagina"),
-      ).toBe(false);
-      expect(rows.some((row) => row.rowKey === "medicamentocompx20")).toBe(
-        true,
-      );
+      expect(result.stopped).toBe(true);
+      expect(read.mock.calls.length).toBeLessThan(30);
     } finally {
-      request.mockRestore();
+      reloj.mockRestore();
     }
   });
 
   it("reintenta una vez cuando una solicitud agota el tiempo de espera", async () => {
     const service = new MedicineCatalogService(
-      {} as PrismaService,
+      {
+        medicineCatalogItem: { update: jest.fn() },
+      } as unknown as PrismaService,
       {} as AlfaBetaService,
     );
     const item = {
       id: "producto",
-      referenceUrl: "https://preciosderemedios.com.ar/result/?busqueda=prueba",
+      referenceUrl: "https://www.alfabeta.net/precio/prueba.html",
       sourceRowKey: "prueba",
     } as CatalogItemForRefresh;
     const read = jest
@@ -100,7 +126,7 @@ describe("actualización de fuentes de medicamentos", () => {
     );
     const item = {
       id: "producto",
-      referenceUrl: "https://preciosderemedios.com.ar/result/?busqueda=prueba",
+      referenceUrl: "https://www.alfabeta.net/precio/prueba.html",
       sourceRowKey: "prueba",
     } as CatalogItemForRefresh;
     const read = jest.fn().mockRejectedValue(new Error("Link inválido"));
@@ -108,111 +134,6 @@ describe("actualización de fuentes de medicamentos", () => {
     const result = await service["refreshSource"]([item], new Map(), read);
     expect(read).toHaveBeenCalledTimes(1);
     expect(result.failedLinks).toBe(1);
-  });
-
-  it("recupera un enlace lento con búsquedas específicas", async () => {
-    const service = new MedicineCatalogService(
-      {} as PrismaService,
-      {} as AlfaBetaService,
-    );
-    const item = {
-      id: "producto",
-      referenceUrl:
-        "https://preciosderemedios.com.ar/result/?busqueda=acido&combo=Omega+3",
-      sourceRowKey: "producto",
-    } as CatalogItemForRefresh;
-    const read = jest.fn().mockRejectedValue(new Error("TimeoutError"));
-    const recover = jest.fn().mockResolvedValue([]);
-
-    const result = await service["refreshSource"](
-      [item],
-      new Map(),
-      read,
-      recover,
-    );
-
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(recover).toHaveBeenCalledWith(item.referenceUrl, [item]);
-    expect(result).toEqual(
-      expect.objectContaining({ links: 1, failedLinks: 0, missing: 1 }),
-    );
-  });
-
-  it("conserva la combinación y acota por nombre si el enlace amplio no responde", async () => {
-    const service = new MedicineCatalogService(
-      {} as PrismaService,
-      {} as AlfaBetaService,
-    );
-    const read = jest
-      .fn()
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        { rowKey: "omega3tgcapsx60", laboratory: "", priceMinor: 100 },
-      ]);
-    service["remediesRows"] = read;
-    const item = {
-      name: "OMEGA 3 TG",
-      sourceRowKey: "omega3tgcapsx60",
-    } as CatalogItemForRefresh;
-
-    const rows = await service["recoverRemediesRows"](
-      "https://preciosderemedios.com.ar/result/?busqueda=acido&combo=Omega+3",
-      [item],
-    );
-
-    expect(read).toHaveBeenCalledTimes(2);
-    expect(new URL(read.mock.calls[0][0]).searchParams.get("busqueda")).toBe(
-      "omega 3 tg",
-    );
-    expect(new URL(read.mock.calls[1][0]).searchParams.get("busqueda")).toBe(
-      "omega 3",
-    );
-    expect(new URL(read.mock.calls[1][0]).searchParams.get("combo")).toBe(
-      "Omega 3",
-    );
-    expect(rows).toEqual([
-      { rowKey: "omega3tgcapsx60", laboratory: "", priceMinor: 100 },
-    ]);
-  });
-
-  it("busca juntas las presentaciones con un nombre compartido", async () => {
-    const service = new MedicineCatalogService(
-      {} as PrismaService,
-      {} as AlfaBetaService,
-    );
-    const rows = [
-      { rowKey: "vitaminaccalihepatcapsx60", laboratory: "", priceMinor: 100 },
-      {
-        rowKey: "vitaminacnatuliv1000mgsobresx15",
-        laboratory: "",
-        priceMinor: 200,
-      },
-    ];
-    const read = jest.fn().mockResolvedValue(rows);
-    service["remediesRows"] = read;
-
-    const found = await service["recoverRemediesRows"](
-      "https://preciosderemedios.com.ar/result/?busqueda=vita&combo=Asc%C3%B3rbico+%C3%A1cido",
-      [
-        {
-          name: "VITAMINA C CALIHEPAT+",
-          sourceRowKey: "vitaminaccalihepatcapsx60",
-        } as CatalogItemForRefresh,
-        {
-          name: "VITAMINA C NATULIV",
-          sourceRowKey: "vitaminacnatuliv1000mgsobresx15",
-        } as CatalogItemForRefresh,
-      ],
-    );
-
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(new URL(read.mock.calls[0][0]).searchParams.get("busqueda")).toBe(
-      "vitamina c",
-    );
-    expect(new URL(read.mock.calls[0][0]).searchParams.get("combo")).toBe(
-      "Ascórbico ácido",
-    );
-    expect(found).toEqual(rows);
   });
 
   it("espacia las solicitudes aunque se inicien simultáneamente", async () => {
@@ -233,66 +154,22 @@ describe("actualización de fuentes de medicamentos", () => {
     }
   });
 
-  it("consulta hasta ocho enlaces a la vez y completa todos los resultados", async () => {
-    const service = new MedicineCatalogService(
-      {} as PrismaService,
-      {} as AlfaBetaService,
+  it("consulta de a un enlace por vez y completa todos (SISTEMA-165)", async () => {
+    const { service } = conEscritura();
+    let activos = 0;
+    let maximo = 0;
+    const result = await service["refreshSource"](
+      enlaces(9),
+      new Map(),
+      async (url) => {
+        maximo = Math.max(maximo, (activos += 1));
+        await new Promise((resolve) => setImmediate(resolve));
+        activos -= 1;
+        return fila(url);
+      },
     );
-    const items = Array.from({ length: 9 }, (_, index) => ({
-      id: String(index),
-      referenceUrl: `https://preciosderemedios.com.ar/result/${index}`,
-      sourceRowKey: String(index),
-    })) as CatalogItemForRefresh[];
-    const releases: Array<() => void> = [];
-    let active = 0;
-    let maximum = 0;
-    const read = jest.fn(async () => {
-      active += 1;
-      maximum = Math.max(maximum, active);
-      await new Promise<void>((resolve) => releases.push(resolve));
-      active -= 1;
-      return [];
-    });
-
-    const resultPromise = service["refreshSource"](items, new Map(), read);
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(read).toHaveBeenCalledTimes(8);
-    releases.splice(0).forEach((release) => release());
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(read).toHaveBeenCalledTimes(9);
-    releases.splice(0).forEach((release) => release());
-
-    const result = await resultPromise;
-    expect(maximum).toBe(8);
-    expect(result.links).toBe(9);
-    expect(result.missing).toBe(9);
-    expect(result.failedLinks).toBe(0);
-  });
-
-  it("no espera al enlace lento para consultar el siguiente", async () => {
-    const service = new MedicineCatalogService(
-      {} as PrismaService,
-      {} as AlfaBetaService,
-    );
-    const items = Array.from({ length: 9 }, (_, index) => ({
-      id: String(index),
-      referenceUrl: `https://preciosderemedios.com.ar/result/${index}`,
-      sourceRowKey: String(index),
-    })) as CatalogItemForRefresh[];
-    let liberarPrimero: (() => void) | undefined;
-    const read = jest.fn((url: string) =>
-      url.endsWith("/0")
-        ? new Promise<SourceRow[]>((resolve) => {
-            liberarPrimero = () => resolve([]);
-          })
-        : Promise.resolve([]),
-    );
-
-    const resultPromise = service["refreshSource"](items, new Map(), read);
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(read).toHaveBeenCalledTimes(9);
-    liberarPrimero?.();
-    expect((await resultPromise).links).toBe(9);
+    expect(maximo).toBe(1);
+    expect(result).toMatchObject({ links: 9, updated: 9, failedLinks: 0 });
   });
 });
 

@@ -278,7 +278,7 @@ export function PriceListsWorkspace({
   const [paraRevisar, setParaRevisar] = useState(0);
   const contarParaRevisar = () =>
     getCantidadParaRevisar(token, organizationId)
-      .then((r) => setParaRevisar(r.cantidad))
+      .then((r) => setParaRevisar(r.cantidad + (r.sinActualizar ?? 0)))
       .catch(() => {});
   useEffect(() => {
     if (active && puedeRevisarPrecios) void contarParaRevisar();

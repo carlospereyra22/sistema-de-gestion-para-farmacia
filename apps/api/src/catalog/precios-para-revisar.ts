@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { fractionalPrice } from "./fractional-price";
+import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
 
 // Precios para revisar (SISTEMA-161, traído de DRO-8 y DRO-17 de la
 // droguería; decisiones del usuario del 16/12/2026):
@@ -25,11 +26,14 @@ type ProductoConPrecio = {
 /**
  * El precio lo escribe la actualización del PVP: vinculado, sin precio a
  * mano y con un precio que sale de la referencia (caja, o fraccionado). La
- * misma cuenta que `expectedSalePrice` y `propagar-precios.ts`.
+ * misma cuenta que `expectedSalePrice` y `propagar-precios.ts`. Los de una
+ * fuente que ya no se actualiza no lo son (SISTEMA-165): avisan cuando sube
+ * el costo, como cualquier otro producto.
  */
 export function precioAutomatico(p: ProductoConPrecio) {
   return (
     Boolean(p.externalReferenceSource && p.externalReferenceName) &&
+    p.externalReferenceSource !== FUENTE_SIN_ACTUALIZACION &&
     !p.priceManual &&
     (p.priceDivisor != null || p.saleUnit === "BOX")
   );
@@ -38,7 +42,10 @@ export function precioAutomatico(p: ProductoConPrecio) {
 /** Lo mismo que `precioAutomatico`, como filtro de Prisma (los que NO lo son). */
 export const sinPrecioAutomatico: Prisma.ProductWhereInput = {
   NOT: {
-    externalReferenceSource: { not: null },
+    AND: [
+      { externalReferenceSource: { not: null } },
+      { externalReferenceSource: { not: FUENTE_SIN_ACTUALIZACION } },
+    ],
     externalReferenceName: { not: null },
     priceManual: false,
     OR: [{ priceDivisor: { not: null } }, { saleUnit: "BOX" }],
@@ -65,6 +72,7 @@ export function precioAlMantenerMargen(
     priceMarkupBps: number;
     priceBaseMinor: bigint | null;
     priceManual: boolean;
+    externalReferenceSource?: string | null;
   },
   precioActual: bigint | null,
   costoAntes: bigint,
@@ -93,7 +101,12 @@ export function precioAlMantenerMargen(
 export const seCalculaDesdeLaBase = (p: {
   priceDivisor: number | null;
   priceManual: boolean;
-}) => p.priceDivisor != null && !p.priceManual;
+  externalReferenceSource?: string | null;
+}) =>
+  p.priceDivisor != null &&
+  !p.priceManual &&
+  // La caja de referencia quedó vieja: se mueve el precio y queda a mano.
+  p.externalReferenceSource !== FUENTE_SIN_ACTUALIZACION;
 
 /**
  * Último costo del producto en la sucursal, el mismo que muestra el editor

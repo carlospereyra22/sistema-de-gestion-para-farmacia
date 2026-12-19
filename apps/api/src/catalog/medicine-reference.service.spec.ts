@@ -2,8 +2,6 @@ import {
   buildMedicineSearchQueries,
   concentrationFromText,
   parsePriceMinor,
-  parsePriceRemedies,
-  parsePriceRemediesCombos,
   MedicineReferenceService,
 } from "./medicine-reference.service";
 
@@ -41,67 +39,18 @@ describe("medicine reference parsing", () => {
     expect(concentrationFromText("gts.x 20 ml", "SERTAL")).toBe("");
   });
 
-  it("extracts and ranks Precios de Remedios candidates", () => {
-    const html = `
-      <tr data-price="37.451">
-        <td class="product-text"><span>ACTRON 600</span><span>comp. x 10</span></td>
-        <td class="laboratorio-text">Bayer</td>
-      </tr>
-      <tr data-price="12.000">
-        <td class="product-text"><span>OTRO PRODUCTO</span></td>
-        <td class="laboratorio-text">Laboratorio</td>
-      </tr>
-    `;
-
-    expect(parsePriceRemedies(html, "Actron 600 x10")).toEqual([
-      expect.objectContaining({
-        source: "preciosderemedios",
-        name: "ACTRON 600",
-        presentation: "comp. x 10",
-        laboratory: "Bayer",
-        priceMinor: 3745100,
-      }),
-    ]);
-  });
-  it("busca las presentaciones dentro de la combinación de Precios de Remedios", async () => {
-    const groups = `
-      <a href="?busqueda=buscapina+duo&amp;combo=Hioscina+butilbromuro+%2B+Paracetamol">Ver productos</a>
-      <a href="https://ejemplo.com/?busqueda=buscapina+duo&amp;combo=Otro">Ajeno</a>
-    `;
-    expect(parsePriceRemediesCombos(groups, "buscapina duo")).toEqual([
-      "Hioscina butilbromuro + Paracetamol",
-    ]);
-    const products = `
-      <tr class="border-b" data-price="11278">
-        <td class="product-column"><div class="product-text responsive-text"><span class="font-bold">BUSCAPINA DUO</span><span class="font-normal">Bls. Comp. Rec. x 10</span></div></td>
-        <td class="laboratorio-column"><div class="laboratorio-text responsive-text">OPELLA</div></td>
-      </tr>
-    `;
-    const fetchMock = jest
-      .spyOn(global, "fetch")
-      .mockResolvedValueOnce(new Response(groups))
-      .mockResolvedValueOnce(new Response(products));
+  it("no consulta más Precios de Remedios por internet (SISTEMA-165)", async () => {
+    const pedido = jest.spyOn(global, "fetch");
     try {
-      const service = new MedicineReferenceService();
-      const result = await service.search("buscapina duo", "preciosderemedios");
-      expect(result).toEqual([
-        expect.objectContaining({
-          name: "BUSCAPINA DUO",
-          presentation: "Bls. Comp. Rec. x 10",
-          laboratory: "OPELLA",
-          priceMinor: 1127800,
-        }),
-      ]);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(fetchMock.mock.calls[1]?.[0]).toContain(
-        "combo=Hioscina+butilbromuro+%2B+Paracetamol",
-      );
       expect(
-        await service.search("BUSCAPINA DUO", "preciosderemedios"),
-      ).toEqual(result);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+        await new MedicineReferenceService().search(
+          "buscapina duo",
+          "preciosderemedios",
+        ),
+      ).toEqual([]);
+      expect(pedido).not.toHaveBeenCalled();
     } finally {
-      fetchMock.mockRestore();
+      pedido.mockRestore();
     }
   });
 });

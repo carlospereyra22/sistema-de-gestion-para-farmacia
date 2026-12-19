@@ -4,6 +4,7 @@ import {
   proporcional,
   seCalculaDesdeLaBase,
 } from "./precios-para-revisar";
+import { padronAtrasado } from "./precios-para-revisar.service";
 
 const vinculado = {
   externalReferenceSource: "official",
@@ -32,6 +33,25 @@ describe("precios para revisar (SISTEMA-161)", () => {
     expect(precioAutomatico(sinVinculo)).toBe(false);
     expect(precioAutomatico({ ...vinculado, priceManual: true })).toBe(false);
     expect(precioAutomatico({ ...vinculado, saleUnit: "BLISTER" })).toBe(false);
+  });
+
+  it("un vinculado a una fuente que ya no se actualiza avisa y no se calcula desde la caja (SISTEMA-165)", () => {
+    const congelado = {
+      ...vinculado,
+      externalReferenceSource: "preciosderemedios",
+    };
+    expect(precioAutomatico(congelado)).toBe(false);
+    expect(seCalculaDesdeLaBase({ ...congelado, priceDivisor: 10 })).toBe(
+      false,
+    );
+  });
+
+  it("el padrón se da por atrasado después de 26 horas", () => {
+    const ultima = new Date("2026-12-18T12:00:00Z");
+    expect(padronAtrasado(ultima, new Date("2026-12-19T13:59:00Z"))).toBe(
+      false,
+    );
+    expect(padronAtrasado(ultima, new Date("2026-12-19T14:01:00Z"))).toBe(true);
   });
 
   it("mantener el margen sube el precio el mismo % que el costo, al centavo", () => {

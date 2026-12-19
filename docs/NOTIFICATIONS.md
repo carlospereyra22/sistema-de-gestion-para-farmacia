@@ -20,4 +20,6 @@ La depuración se realiza al cargar, abrir y cada minuto con la aplicación mont
 
 **Precios para revisar** (SISTEMA-161): con permiso para cambiar precios, «Subió el costo: precios para revisar» cuenta los productos que no toman el PVP y cuyo costo subió en una compra o un ingreso de stock. Abre la pestaña Para revisar de Listas de precios y se va al resolverlos. Ver BUSINESS_RULES.md.
 
+**Precios de medicamentos sin actualizar** (SISTEMA-165): a quien cambia precios, si el padrón oficial o AlfaBeta no se actualizan hace más de 26 horas. Se va solo cuando una actualización sale bien.
+
 No hay notificaciones push, correo, sonidos ni servicio en segundo plano con la aplicación cerrada. No se introdujeron migraciones ni infraestructura externa.

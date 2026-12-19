@@ -1,3 +1,4 @@
+import { LECTURAS_KEY, diaArgentino } from "../src/catalog/alfabeta-precios";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { AlfaBetaService } from "../src/catalog/alfabeta.service";
@@ -32,12 +33,9 @@ const product = (
   }) as CatalogImportRecord;
 
 const remedies = "https://preciosderemedios.com.ar/result/?busqueda=a&combo=b";
-const remediesPage = (price: number, footer = "") =>
-  `<tr data-price="${price}"><td><span class="font-bold x">ZOLOM</span> <span class="font-normal x">10mg Comp. x 30</span></td><td><div class="laboratorio-text x">ELEA</div></td></tr>${footer}`;
-
 describe("base de medicamentos en esquema aislado", () => {
   let db: PrismaService, service: MedicineCatalogService;
-  const alfabeta = { page: jest.fn() };
+  const alfabeta = { page: jest.fn(), mapa: jest.fn() };
   const schema = `medicine_catalog_${randomUUID().replaceAll("-", "")}`;
   const realFetch = global.fetch;
 
@@ -77,6 +75,8 @@ describe("base de medicamentos en esquema aislado", () => {
   afterEach(async () => {
     global.fetch = realFetch;
     alfabeta.page.mockReset();
+    alfabeta.mapa.mockReset().mockResolvedValue([]);
+    await db.platformSetting.deleteMany();
     await db.medicineCatalogItem.deleteMany();
     await db.medicineLaboratoryAlias.deleteMany();
   });
@@ -173,7 +173,7 @@ describe("base de medicamentos en esquema aislado", () => {
       { CLAVE: 1, PRECIO: 9500, TROQUEL: "55", BAJA: 0 },
       { CLAVE: 2, PRECIO: "", BAJA: 1 },
     ]);
-    expect(result).toEqual({ updated: 1, delisted: 1 });
+    expect(result).toEqual({ updated: 1, delisted: 1, created: 0 });
     const official = await db.medicineCatalogItem.findUniqueOrThrow({
       where: { externalKey: "ab-1" },
     });
@@ -249,47 +249,30 @@ describe("base de medicamentos en esquema aislado", () => {
     ).rejects.toThrow();
   });
 
-  it("lee un link una vez, sigue las páginas y actualiza", async () => {
-    await service.importRecords([
-      product({
-        priceSource: "preciosderemedios",
-        priceMinor: 1000000,
-        referenceUrl: remedies,
-        sourceRow: "ZOLOM 10mg Comp. x 30",
-      } as never),
-    ]);
-    const fetchMock = jest
-      .fn()
-      .mockResolvedValueOnce(
-        new Response("<p>Mostrando 1-15 de 16</p>", { status: 200 }),
-      )
-      .mockResolvedValueOnce(
-        new Response(remediesPage(12000), { status: 200 }),
-      );
-    global.fetch = fetchMock as unknown as typeof fetch;
-    const { remedies: result } = await service.refreshLinkedSources();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[1]![0])).toContain("pagina=2");
-    expect(result).toEqual(expect.objectContaining({ links: 1, updated: 1 }));
-    const item = await db.medicineCatalogItem.findFirstOrThrow();
-    expect(item.priceMinor).toBe(1200000n);
-    expect(item.officialDelisted).toBe(false);
+  const deAlfaBeta = (n: number, priceMinor = 1000000) =>
+    product({
+      externalKey: `ab-${n}`,
+      priceSource: "alfabeta",
+      priceMinor,
+      referenceUrl: `https://www.alfabeta.net/precio/zolom-${n}.html`,
+      sourceRow: "10 mg comp. x 30",
+      barcodes: [],
+    } as never);
+  const enElMapa = (...paths: string[]) =>
+    alfabeta.mapa.mockResolvedValue(
+      paths.map((path) => ({ path: `${path}.html`, fecha: "2026-12-01" })),
+    );
+  const pagina = (priceMinor: number, name = "ZOLOM 1") => ({
+    name,
+    presentations: [
+      { presentation: "10 mg comp. x 30 (VL)", priceMinor, updatedAt: null },
+    ],
   });
 
   it("un salto de precio queda para revisar y conserva el precio", async () => {
-    await service.importRecords([
-      product({
-        priceSource: "preciosderemedios",
-        priceMinor: 100000,
-        referenceUrl: remedies,
-        sourceRow: "ZOLOM 10mg Comp. x 30",
-      } as never),
-    ]);
-    global.fetch = jest
-      .fn()
-      .mockResolvedValue(
-        new Response(remediesPage(90000), { status: 200 }),
-      ) as unknown as typeof fetch;
+    await service.importRecords([deAlfaBeta(1, 100000)]);
+    enElMapa("zolom-1");
+    alfabeta.page.mockResolvedValue(pagina(9000000));
     await service.refreshLinkedSources();
     const item = await db.medicineCatalogItem.findFirstOrThrow();
     expect(item.priceMinor).toBe(100000n);
@@ -298,30 +281,23 @@ describe("base de medicamentos en esquema aislado", () => {
 
   it("con la fuente caída conserva precios y deja de insistir", async () => {
     await service.importRecords(
-      Array.from({ length: 7 }, (_, index) =>
-        product({
-          externalKey: `ab-${index}`,
-          priceSource: "preciosderemedios",
-          referenceUrl: `${remedies}${index}`,
-          sourceRow: "ZOLOM 10mg Comp. x 30",
-          barcodes: [],
-        } as never),
-      ),
+      Array.from({ length: 7 }, (_, index) => deAlfaBeta(index)),
     );
-    const fetchMock = jest.fn().mockRejectedValue(new Error("caída"));
-    global.fetch = fetchMock as unknown as typeof fetch;
-    const { remedies: result } = await service.refreshLinkedSources();
-    // Los enlaces ya iniciados terminan aunque el quinto fallo detenga nuevas consultas.
-    expect(fetchMock).toHaveBeenCalledTimes(7);
-    expect(result).toEqual(
-      expect.objectContaining({ failedLinks: 7, stopped: true, updated: 0 }),
-    );
+    enElMapa(...Array.from({ length: 7 }, (_, n) => `zolom-${n}`));
+    alfabeta.page.mockRejectedValue(new Error("caída"));
+    const { alfabeta: result } = await service.refreshLinkedSources();
+    expect(alfabeta.page).toHaveBeenCalledTimes(5);
+    expect(result).toMatchObject({
+      failedLinks: 5,
+      stopped: true,
+      updated: 0,
+    });
     expect(
-      await db.medicineCatalogItem.count({ where: { priceMinor: 900000n } }),
+      await db.medicineCatalogItem.count({ where: { priceMinor: 1000000n } }),
     ).toBe(7);
   });
 
-  it("si Remedios cae, AlfaBeta se actualiza igual", async () => {
+  it("no consulta Precios de Remedios: conserva su precio y AlfaBeta se actualiza (SISTEMA-165)", async () => {
     await service.importRecords([
       product({
         priceSource: "preciosderemedios",
@@ -338,9 +314,9 @@ describe("base de medicamentos en esquema aislado", () => {
         barcodes: [],
       } as never),
     ]);
-    global.fetch = jest
-      .fn()
-      .mockRejectedValue(new Error("caída")) as unknown as typeof fetch;
+    enElMapa("glutamina");
+    const pedido = jest.fn();
+    global.fetch = pedido as unknown as typeof fetch;
     alfabeta.page.mockResolvedValue({
       name: "GLUTAMINA",
       presentations: [
@@ -359,5 +335,134 @@ describe("base de medicamentos en esquema aislado", () => {
       where: { externalKey: "ab-2" },
     });
     expect(item.priceMinor).toBe(4200000n);
+    expect(pedido).not.toHaveBeenCalled();
+    const deRemedios = await db.medicineCatalogItem.findUniqueOrThrow({
+      where: { externalKey: "ab-1" },
+    });
+    expect(deRemedios.priceMinor).toBe(900000n);
+    // Se sigue encontrando por nombre, como siempre.
+    expect((await service.search("actron")).map((r) => r.source)).toContain(
+      "preciosderemedios",
+    );
+  });
+
+  it("pasa de Remedios a AlfaBeta, y sólo vuelve a leer lo que cambió (SISTEMA-165)", async () => {
+    await service.importRecords([
+      product({
+        name: "BUSCAPINA DUO",
+        presentation: "comp.rec.x 20",
+        priceSource: "preciosderemedios",
+        priceMinor: 2000000,
+        referenceUrl: remedies,
+      } as never),
+    ]);
+    const precio = (priceMinor: number) =>
+      alfabeta.page.mockResolvedValue({
+        name: "BUSCAPINA DUO",
+        presentations: [
+          { presentation: "comp.rec.x 20 (VL)", priceMinor, updatedAt: null },
+          {
+            presentation: "comp.rec.x 60 (VL)",
+            priceMinor: 1,
+            updatedAt: null,
+          },
+        ],
+      });
+    const item = () => db.medicineCatalogItem.findFirstOrThrow();
+    enElMapa("buscapina-duo");
+    precio(2240200);
+    expect((await service.refreshLinkedSources()).alfabeta).toMatchObject({
+      links: 1,
+      updated: 1,
+      vinculadas: 1,
+    });
+    expect(await item()).toMatchObject({
+      priceSource: "alfabeta",
+      priceMinor: 2240200n,
+      referenceUrl: "https://www.alfabeta.net/precio/buscapina-duo.html",
+    });
+    // Sin cambios en el mapa no se abre la ficha.
+    precio(2300000);
+    await service.refreshLinkedSources();
+    expect(alfabeta.page).toHaveBeenCalledTimes(1);
+    alfabeta.mapa.mockResolvedValue([
+      { path: "buscapina-duo.html", fecha: "2026-12-02" },
+    ]);
+    await service.refreshLinkedSources();
+    expect((await item()).priceMinor).toBe(2300000n);
+    // Agotado el tope del día no se abre ninguna más, aunque haya cambios.
+    const leida = diaArgentino(new Date());
+    await db.platformSetting.update({
+      where: { key: LECTURAS_KEY },
+      data: {
+        value: {
+          ultima: null,
+          fichas: Object.fromEntries(
+            Array.from({ length: 100 }, (_, n) => [
+              `otra-${n}.html`,
+              { fecha: "2026-12-01", leida },
+            ]),
+          ),
+        },
+      },
+    });
+    const antes = alfabeta.page.mock.calls.length;
+    expect((await service.refreshLinkedSources()).alfabeta).toMatchObject({
+      links: 0,
+      pendientes: 1,
+    });
+    expect(alfabeta.page).toHaveBeenCalledTimes(antes);
+  });
+
+  it("los nuevos del padrón entran solos y los que salen siguen con AlfaBeta (SISTEMA-165)", async () => {
+    await service.importRecords([
+      product({
+        externalKey: "ab-50",
+        name: "SALIDO",
+        presentation: "comp. x 10",
+        priceMinor: 100000,
+        barcodes: ["7790001000028"],
+      } as never),
+      product({ externalKey: "ab-51", name: "SIGUE", barcodes: [] } as never),
+    ]);
+    await db.medicineCatalogItem.updateMany({
+      data: { priceCheckedAt: new Date("2026-11-01T12:00:00.000Z") },
+    });
+    const fila = {
+      LABORATORIO: "Lab",
+      DROGA: "",
+      FORMA: "",
+      TIPO_DE_VENTA: "Venta Libre",
+      TROQUEL: "",
+      BAJA: "0",
+      VIGENCIA: 1,
+      PRECIO: 9000,
+    };
+    const resultado = await service.refreshOfficial([
+      { ...fila, CLAVE: 51, NOMBRE: "SIGUE", PRESENTACION: "x 1" },
+      {
+        ...fila,
+        CLAVE: 52,
+        NOMBRE: "NUEVO",
+        PRESENTACION: "comp. x 30",
+        C_BARRA: "7795356999681",
+      },
+    ]);
+    expect(resultado.created).toBe(1);
+    expect((await service.byBarcode("7795356999681"))[0]?.name).toBe("NUEVO");
+    alfabeta.page.mockResolvedValue({
+      name: "SALIDO",
+      presentations: [
+        { presentation: "comp. x 10", priceMinor: 120000, updatedAt: null },
+      ],
+    });
+    enElMapa("salido", "sigue", "nuevo");
+    await service.refreshLinkedSources();
+    expect(alfabeta.page).toHaveBeenCalledTimes(1);
+    expect(
+      await db.medicineCatalogItem.findUniqueOrThrow({
+        where: { externalKey: "ab-50" },
+      }),
+    ).toMatchObject({ priceSource: "alfabeta", priceMinor: 120000n });
   });
 });

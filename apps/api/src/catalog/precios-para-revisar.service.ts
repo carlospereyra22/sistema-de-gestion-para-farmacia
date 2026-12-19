@@ -20,6 +20,9 @@ import {
 import type { Prisma, ResolucionPrecioRevisar } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CatalogService } from "./catalog.service";
+import { LECTURAS_KEY, lecturasGuardadas } from "./alfabeta-precios";
+import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
+import { precioQueQuedaAMano } from "./precio-general-a-mano";
 import {
   precioAlMantenerMargen,
   precioAutomatico,
@@ -61,6 +64,15 @@ const RESOLUCION: Record<AccionRevision, ResolucionPrecioRevisar> = {
   DEJAR: "SIN_CAMBIO",
 };
 const PRECIO_GENERAL = "Precio general";
+// Las corridas son a las 09:00 y 17:00: más de 26 horas son al menos dos perdidas.
+const PADRON_ATRASADO_MS = 26 * 60 * 60 * 1000;
+
+export const padronAtrasado = (ultima: Date, ahora: Date) =>
+  ahora.getTime() - ultima.getTime() > PADRON_ATRASADO_MS;
+
+const sinActualizacion = (p: Parameters<typeof precioQueQuedaAMano>[0]) =>
+  p.externalReferenceSource === FUENTE_SIN_ACTUALIZACION &&
+  precioQueQuedaAMano(p);
 
 /**
  * Precios para revisar (SISTEMA-161): compras más caras de productos cuyo
@@ -92,7 +104,132 @@ export class PreciosParaRevisarService {
     const cantidad = await this.prisma.precioParaRevisar.count({
       where: this.abiertos(organizationId),
     });
-    return { cantidad };
+    const sinActualizar = await this.prisma.product.count({
+      where: await this.sinActualizacion(organizationId),
+    });
+    return {
+      cantidad,
+      sinActualizar,
+      padronAtrasadoDesde: await this.padronAtrasadoDesde(),
+    };
+  }
+
+  /**
+   * Nadie les actualiza el precio ni se los cargó a mano (SISTEMA-165): su
+   * fuente ya no se consulta, o AlfaBeta dejó de publicarlos o informa un
+   * precio que no se puede aplicar solo.
+   */
+  private async sinActualizacion(
+    organizationId: string,
+  ): Promise<Prisma.ProductWhereInput> {
+    const trabadas = await this.prisma.medicineCatalogItem.findMany({
+      where: { priceSource: "alfabeta", reviewReason: { not: null } },
+      select: { name: true, presentation: true },
+      take: 1000,
+    });
+    return {
+      organizationId,
+      active: true,
+      externalReferenceName: { not: null },
+      priceManual: false,
+      AND: [
+        { OR: [{ priceDivisor: { not: null } }, { saleUnit: "BOX" }] },
+        {
+          OR: [
+            { externalReferenceSource: FUENTE_SIN_ACTUALIZACION },
+            ...trabadas.map((ficha) => ({
+              externalReferenceSource: "alfabeta",
+              externalReferenceName: ficha.name,
+              externalReferencePresentation: ficha.presentation,
+            })),
+          ],
+        },
+      ],
+    };
+  }
+
+  /** Última actualización del padrón o de AlfaBeta, sólo si está atrasada. */
+  private async padronAtrasadoDesde(): Promise<string | null> {
+    const ultima = await this.prisma.priceRefreshRun.findFirst({
+      where: {
+        organizationId: null,
+        status: { in: ["SUCCEEDED", "PARTIAL"] },
+        snapshotRows: { not: null },
+      },
+      orderBy: { startedAt: "desc" },
+      select: { startedAt: true },
+    });
+    const ahora = new Date();
+    if (ultima && padronAtrasado(ultima.startedAt, ahora))
+      return ultima.startedAt.toISOString();
+    const alfabeta = lecturasGuardadas(
+      (
+        await this.prisma.platformSetting.findUnique({
+          where: { key: LECTURAS_KEY },
+        })
+      )?.value,
+    ).ultima;
+    return alfabeta && padronAtrasado(new Date(alfabeta), ahora)
+      ? alfabeta
+      : null;
+  }
+
+  async sinActualizar(actorId: string, organizationId: string) {
+    await this.catalog.assertPermission(
+      actorId,
+      organizationId,
+      "CATALOG_PRICE",
+    );
+    const general = await this.prisma.priceList.findUnique({
+      where: { organizationId_name: { organizationId, name: PRECIO_GENERAL } },
+      select: { id: true },
+    });
+    const productos = await this.prisma.product.findMany({
+      where: await this.sinActualizacion(organizationId),
+      select: {
+        id: true,
+        name: true,
+        presentation: true,
+        externalReferenceName: true,
+        externalReferencePresentation: true,
+        prices: {
+          where: { priceList: { organizationId, name: PRECIO_GENERAL } },
+          select: { amountMinor: true, updatedAt: true },
+        },
+      },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: 2000,
+    });
+    // El link de cada ficha sigue en la base propia: lo abre una persona para
+    // mirar el precio. El sistema no lo consulta.
+    const fichas = await this.prisma.medicineCatalogItem.findMany({
+      where: {
+        priceSource: { in: [FUENTE_SIN_ACTUALIZACION, "alfabeta"] },
+        referenceUrl: { not: null },
+        name: { in: productos.map((p) => p.externalReferenceName ?? "") },
+      },
+      select: { name: true, presentation: true, referenceUrl: true },
+      orderBy: { id: "asc" },
+    });
+    const clave = (nombre: string | null, presentacion: string | null) =>
+      JSON.stringify([nombre, presentacion ?? ""]);
+    const links = new Map(
+      fichas.map((f) => [clave(f.name, f.presentation), f.referenceUrl]),
+    );
+    return {
+      priceListId: general?.id ?? null,
+      productos: productos.map((p) => ({
+        productId: p.id,
+        nombre: p.name,
+        presentacion: p.presentation,
+        precioGeneralMinor: p.prices[0]?.amountMinor.toString() ?? null,
+        precioDesde: p.prices[0]?.updatedAt.toISOString() ?? null,
+        link:
+          links.get(
+            clave(p.externalReferenceName, p.externalReferencePresentation),
+          ) ?? null,
+      })),
+    };
   }
 
   async listar(actorId: string, organizationId: string) {
@@ -113,6 +250,7 @@ export class PreciosParaRevisarService {
             priceMarkupBps: true,
             priceBaseMinor: true,
             priceManual: true,
+            externalReferenceSource: true,
           },
         },
       },
@@ -227,6 +365,7 @@ export class PreciosParaRevisarService {
           despues: bigint;
           baseAntes: bigint | null;
           baseDespues: bigint | null;
+          sinActualizacion: boolean;
         }[] = [];
         for (const item of input.items) {
           const f = fila.get(item.id)!;
@@ -262,6 +401,7 @@ export class PreciosParaRevisarService {
               despues: BigInt(item.amountMinor),
               baseAntes: null,
               baseDespues: null,
+              sinActualizacion: sinActualizacion(p),
             });
             continue;
           }
@@ -281,6 +421,7 @@ export class PreciosParaRevisarService {
             despues: nuevo.precio,
             baseAntes: nuevo.base === null ? null : p.priceBaseMinor,
             baseDespues: nuevo.base,
+            sinActualizacion: sinActualizacion(p),
           });
         }
         for (const c of cambios) {
@@ -299,6 +440,16 @@ export class PreciosParaRevisarService {
             },
             update: { amountMinor: c.despues },
           });
+          // De una fuente que ya no se actualiza: el precio elegido queda a mano.
+          const aMano =
+            c.sinActualizacion && c.antes !== c.despues
+              ? { priceManual: true }
+              : {};
+          if (c.sinActualizacion && c.antes !== c.despues)
+            await tx.product.update({
+              where: { id: c.productId },
+              data: aMano,
+            });
           if (c.baseDespues !== null)
             await tx.product.update({
               where: { id: c.productId },
@@ -324,6 +475,7 @@ export class PreciosParaRevisarService {
                 ...(c.baseDespues !== null
                   ? { priceBaseMinor: c.baseDespues.toString() }
                   : {}),
+                ...aMano,
                 origen: "PARA_REVISAR",
               },
             },

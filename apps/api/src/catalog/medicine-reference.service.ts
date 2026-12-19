@@ -66,13 +66,9 @@ export type MedicineReference = {
   foto?: string;
 };
 
-type PriceRemediesCandidate = MedicineReference & { score: number };
-
 const OFFICIAL_MEDICINE_URL = "https://cnpm.msal.gov.ar/api/vademecum";
-const PRICE_REMEDIES_URL = "https://preciosderemedios.com.ar/result/";
 const REQUEST_TIMEOUT_MS = 7_000;
 const MAX_RESULTS = 8;
-const MAX_REMEDIES_COMBOS = 10;
 
 function normalized(value: unknown): string {
   return String(value ?? "")
@@ -234,117 +230,8 @@ export function officialReferences(payload: unknown[]): MedicineReference[] {
   return references;
 }
 
-function decodeHtml(value: string): string {
-  return value
-    .replace(/<br\s*\/?\s*>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&#(?:x([0-9a-f]+)|([0-9]+));/gi, (_full, hex, decimal) => {
-      const codePoint = Number.parseInt(hex ?? decimal, hex ? 16 : 10);
-      return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : "";
-    })
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function extractClassContent(row: string, className: string): string {
-  const pattern = new RegExp(
-    `<(td|div)\\b[^>]*class=["'][^"']*\\b${className}\\b[^"']*["'][^>]*>([\\s\\S]*?)<\\/\\1>`,
-    "i",
-  );
-  return (pattern.exec(row)?.[2] ?? "").trim();
-}
-
-export function parsePriceRemedies(
-  html: string,
-  query: string,
-): MedicineReference[] {
-  const rows =
-    html.match(/<tr\b[^>]*data-price=["'][^"']+["'][\s\S]*?<\/tr>/gi) ?? [];
-  const candidates: PriceRemediesCandidate[] = [];
-
-  for (const row of rows) {
-    const priceMatch = /data-price=["']([^"']+)["']/i.exec(row);
-    const productHtml = extractClassContent(row, "product-text");
-    const spans = [...productHtml.matchAll(/<span\b[^>]*>([\s\S]*?)<\/span>/gi)]
-      .map((match) => decodeHtml(match[1] ?? ""))
-      .filter(Boolean);
-    const name = spans[0] ?? decodeHtml(productHtml);
-    const presentation = spans.slice(1).join(" ");
-    const laboratory = decodeHtml(extractClassContent(row, "laboratorio-text"));
-    const priceMinor = parsePriceMinor(priceMatch?.[1]);
-    const score = scoreCandidate(
-      [name, presentation, laboratory].filter(Boolean).join(" "),
-      query,
-    );
-
-    if (!name || priceMinor === null || score <= 0) continue;
-    candidates.push({
-      source: "preciosderemedios",
-      name,
-      presentation,
-      laboratory,
-      activeIngredient: "",
-      barcode: "",
-      troquel: "",
-      priceMinor,
-      pamiPriceMinor: null,
-      updatedAt: null,
-      saleType: "",
-      score,
-    });
-  }
-
-  return candidates
-    .sort((first, second) => second.score - first.score)
-    .slice(0, MAX_RESULTS)
-    .map((candidate) => ({
-      source: candidate.source,
-      name: candidate.name,
-      presentation: candidate.presentation,
-      laboratory: candidate.laboratory,
-      activeIngredient: candidate.activeIngredient,
-      barcode: candidate.barcode,
-      troquel: candidate.troquel,
-      priceMinor: candidate.priceMinor,
-      pamiPriceMinor: candidate.pamiPriceMinor,
-      updatedAt: candidate.updatedAt,
-      saleType: candidate.saleType,
-    }));
-}
-
-export function parsePriceRemediesCombos(
-  html: string,
-  query: string,
-): string[] {
-  const combos = new Set<string>();
-  for (const match of html.matchAll(/<a\b[^>]*href=["']([^"']+)["']/gi)) {
-    try {
-      const url = new URL(
-        (match[1] ?? "").replace(/&amp;/gi, "&"),
-        PRICE_REMEDIES_URL,
-      );
-      const combo = url.searchParams.get("combo")?.trim();
-      if (
-        url.origin === new URL(PRICE_REMEDIES_URL).origin &&
-        url.pathname === new URL(PRICE_REMEDIES_URL).pathname &&
-        normalized(url.searchParams.get("busqueda")) === normalized(query) &&
-        combo
-      )
-        combos.add(combo);
-    } catch {
-      // Ignoramos enlaces ajenos o mal formados del HTML externo.
-    }
-  }
-  return [...combos];
-}
-
 @Injectable()
 export class MedicineReferenceService {
-  private readonly remediesSearches = new ConsultationCache<
-    MedicineReference[]
-  >(5 * 60_000, 200);
   private barcodeIndex?: {
     expires: number;
     rows: Map<string, MedicineReference[]>;
@@ -551,11 +438,9 @@ export class MedicineReferenceService {
       );
     }
 
-    if (source === "preciosderemedios") {
-      return this.remediesSearches.get(normalized(searchText), () =>
-        this.searchPriceRemedies(searchText),
-      );
-    }
+    // Precios de Remedios no se consulta más por internet (SISTEMA-165): sus
+    // fichas se buscan en la base propia. Una web anterior puede pedirla igual.
+    if (source === "preciosderemedios") return [];
     // Con copia local reciente no se consulta el padrón por internet.
     if (await this.localSnapshotFresh()) return this.searchSnapshot(searchText);
     return this.searchOfficial(searchText);
@@ -624,48 +509,9 @@ export class MedicineReferenceService {
     return [];
   }
 
-  private async searchPriceRemedies(
-    query: string,
-  ): Promise<MedicineReference[]> {
-    const url = new URL(PRICE_REMEDIES_URL);
-    url.searchParams.set("busqueda", query);
-    const html = await this.requestText(url.toString(), {
-      headers: { Accept: "text/html,application/xhtml+xml" },
-    });
-    const direct = parsePriceRemedies(html, query);
-    if (direct.length) return direct;
-
-    const combos = parsePriceRemediesCombos(html, query);
-    if (combos.length > MAX_REMEDIES_COMBOS)
-      throw new BadRequestException(
-        "Hay demasiadas combinaciones. Escribí un nombre más específico.",
-      );
-    const pages: string[] = [];
-    for (let start = 0; start < combos.length; start += 5) {
-      const batch = combos.slice(start, start + 5);
-      pages.push(
-        ...(await Promise.all(
-          batch.map((combo) => {
-            const detailUrl = new URL(url);
-            detailUrl.searchParams.set("combo", combo);
-            return this.requestText(detailUrl.toString(), {
-              headers: { Accept: "text/html,application/xhtml+xml" },
-            });
-          }),
-        )),
-      );
-    }
-    return parsePriceRemedies(pages.join("\n"), query);
-  }
-
   private async requestJson<T>(url: string, init: RequestInit): Promise<T> {
     const response = await this.request(url, init);
     return (await response.json()) as T;
-  }
-
-  private async requestText(url: string, init: RequestInit): Promise<string> {
-    const response = await this.request(url, init);
-    return response.text();
   }
 
   private async request(url: string, init: RequestInit): Promise<Response> {

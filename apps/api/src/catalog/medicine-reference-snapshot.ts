@@ -126,7 +126,7 @@ export async function replaceOfficialSnapshot(
   );
 }
 
-// Guarda lo que devolvió una búsqueda por nombre (Precios de Remedios, AlfaBeta).
+// Guarda lo que devolvió una búsqueda por nombre (AlfaBeta).
 export async function replaceLookupSnapshot(
   tx: SnapshotClient,
   runId: string,

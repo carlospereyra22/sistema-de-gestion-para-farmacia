@@ -814,3 +814,19 @@ El historial de inventario daba error 500 en preprod («Do not know how to seria
   (`deploy/oracle/servidor/afinar.sh`) y que sin opciones sólo revisa: swap, SSH, TLS,
   logs y PostgreSQL. Las consultas lentas se registran sin sus datos. Las API suman
   permisos mínimos de systemd (`deploy/oracle/recursos/`), primero en test.
+
+## Dejar de leer Precios de Remedios (18/12/2026, SISTEMA-165)
+
+El sitio detectó la lectura automática: responde 403 o filas inventadas. Se dejó de consultar en vez de disfrazar los pedidos: es la voluntad del dueño y, si volviera a detectarlos, podría entregar precios falsos verosímiles. La base de medicamentos se conserva. Lo reemplaza AlfaBeta (decisión siguiente). Ver MEDICINE_CATALOG.md.
+
+## AlfaBeta para lo que no está en el padrón (18/12/2026, SISTEMA-165)
+
+El usuario necesita que todos los medicamentos se actualicen solos, dos veces por día, y
+desde una guía de precios, no desde una farmacia online (se probó y descartó Farmaplus).
+AlfaBeta permite en su `robots.txt` leer las fichas `/precio/` y publica un mapa con la
+fecha del último precio de cada una: con un pedido se sabe cuáles cambiaron y se leen
+sólo ésas, dentro de su límite diario. No se esquiva ningún límite ni bloqueo. El pie del
+sitio prohíbe reproducir su contenido: se toma el precio para actualizar el propio y no
+se republican sus fichas. Como la actualización es parte del servicio que se cobra, la
+opción sin ese riesgo es su suscripción (Manual Farmacéutico Digital). Detalle en
+`MEDICINE_CATALOG.md`.

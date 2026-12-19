@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AlfaBetaService } from "./alfabeta.service";
+import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
 import { MedicineCatalogService } from "./medicine-catalog.service";
 import {
   isPartialSnapshot,
@@ -29,22 +30,29 @@ import {
 import {
   aplicarTanda,
   marcarRevisados,
+  pasarDeFuente,
   productosPorCambiar,
   tandasPorFarmacia,
   vinculosEnUso,
   type PrecioDeVinculo,
   type ProductoPorCambiar,
   type Vinculo,
+  type VinculoConProductos,
 } from "./propagar-precios";
 
 const SCHEDULED_UTC_HOURS = [12, 20] as const;
 // Una corrida global que quedó RUNNING más de esto (proceso caído) se cierra.
-const STALE_RUN_MS = 2 * 60 * 60 * 1000;
+const STALE_RUN_MS = 45 * 60 * 1000;
 // Búsquedas por nombre simultáneas en fuentes que no se descargan completas.
 const LOOKUP_CONCURRENCY = 2;
 // Corrida programada que falló o no pudo leer el padrón: se repite (SISTEMA-138).
 const REINTENTO_MS = 15 * 60 * 1000;
 const REINTENTOS = 2;
+// Después de los primeros reintentos se insiste cada hora hasta el próximo
+// horario: los precios no esperan medio día por una caída larga (SISTEMA-165).
+const REINTENTO_LARGO_MS = 60 * 60 * 1000;
+// Búsquedas seguidas sin respuesta para dejar de consultar AlfaBeta.
+const MAX_FALLOS_SEGUIDOS = 5;
 // Al arrancar, cuánto se espera para recuperar la corrida que se perdió.
 const ESPERA_RECUPERACION_MS = 60 * 1000;
 // Cada cuántos remedios se deja atender otros pedidos del mismo proceso.
@@ -52,6 +60,12 @@ const REMEDIOS_POR_PAUSA = 100;
 export const PRICE_REFRESH_PAUSED_KEY = "priceRefresh.paused";
 
 type ReferenceSource = "official" | "preciosderemedios" | "alfabeta";
+/** Lo que ya se buscó por nombre en la corrida y si la fuente responde. */
+type Busquedas = {
+  hechas: Map<string, Promise<MedicineReference[]>>;
+  fallosSeguidos: number;
+};
+type Indices = { padron: OfficialIndex; base: OfficialIndex };
 export type PriceRefreshTrigger = "SCHEDULED" | "COMMAND" | "ORGANIZATION";
 
 function normalized(value: string): string {
@@ -99,6 +113,10 @@ export class CatalogPriceRefreshService
   private running = false;
   /** La última corrida global no pudo leer el padrón: conviene repetirla. */
   private padronFallo = false;
+  /** AlfaBeta no se pudo leer completa: se repite sólo las primeras veces. */
+  private alfabetaFallo = false;
+  /** Corrida global en curso en este proceso. */
+  private corridaEnCurso?: string;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -115,9 +133,22 @@ export class CatalogPriceRefreshService
     this.programarRecuperacion(ESPERA_RECUPERACION_MS);
   }
 
-  onModuleDestroy() {
+  async onModuleDestroy() {
     if (this.timer) clearTimeout(this.timer);
     if (this.timerExtra) clearTimeout(this.timerExtra);
+    // Reinicio a mitad de una corrida: se cierra para que se repita apenas
+    // arranque, sin esperar a darla por caída.
+    if (this.corridaEnCurso)
+      await this.prisma.priceRefreshRun
+        .updateMany({
+          where: { id: this.corridaEnCurso, status: "RUNNING" },
+          data: {
+            status: "FAILED",
+            finishedAt: new Date(),
+            message: "Se reinició el sistema durante la corrida.",
+          },
+        })
+        .catch(() => undefined);
   }
 
   private scheduleNextRun() {
@@ -175,10 +206,14 @@ export class CatalogPriceRefreshService
     }
   }
 
-  /** Corrida de las 09:00 y 17:00, con reintentos si falla la fuente o la base. */
+  /**
+   * Corrida de las 09:00 y 17:00. Si falla el padrón o la base se repite a los
+   * 15 minutos dos veces y después cada hora, hasta el próximo horario.
+   */
   private async correrProgramada(intento = 0): Promise<void> {
     let fallo = false;
     this.padronFallo = false;
+    this.alfabetaFallo = false;
     try {
       if ((await this.refreshAll(undefined, "SCHEDULED")).skipped) return;
     } catch (cause) {
@@ -188,15 +223,21 @@ export class CatalogPriceRefreshService
         cause instanceof Error ? cause.stack : undefined,
       );
     }
-    if (!fallo && !this.padronFallo) return;
-    if (intento < REINTENTOS) {
+    if (
+      !fallo &&
+      !this.padronFallo &&
+      !(this.alfabetaFallo && intento < REINTENTOS)
+    )
+      return;
+    const espera = intento < REINTENTOS ? REINTENTO_MS : REINTENTO_LARGO_MS;
+    if (Date.now() + espera < nextArgentinaPriceRefresh().getTime()) {
       this.logger.warn(
-        `La actualización de precios se repite en ${REINTENTO_MS / 60_000} minutos (reintento ${intento + 1} de ${REINTENTOS}).`,
+        `La actualización de precios se repite en ${espera / 60_000} minutos (reintento ${intento + 1}).`,
       );
       if (this.timerExtra) clearTimeout(this.timerExtra);
       this.timerExtra = setTimeout(
         () => void this.correrProgramada(intento + 1),
-        REINTENTO_MS,
+        espera,
       );
     } else
       this.logger.error(
@@ -221,6 +262,7 @@ export class CatalogPriceRefreshService
     try {
       const run = await this.startRun(organizationId, trigger);
       if (!run) return { checked: 0, updated: 0, skipped: true, runId: null };
+      if (global) this.corridaEnCurso = run.id;
       try {
         const result = await this.execute(run.id, organizationId);
         await this.prisma.priceRefreshRun.update({
@@ -249,7 +291,10 @@ export class CatalogPriceRefreshService
         throw cause;
       }
     } finally {
-      if (global) this.running = false;
+      if (global) {
+        this.running = false;
+        this.corridaEnCurso = undefined;
+      }
     }
   }
 
@@ -288,30 +333,43 @@ export class CatalogPriceRefreshService
     }
   }
 
+  /**
+   * Primero el padrón oficial, que da el precio de casi todos los productos, y
+   * se aplica enseguida. Recién después las fuentes secundarias: si una tarda,
+   * se cae o devuelve cualquier cosa, los precios oficiales ya están puestos
+   * (SISTEMA-165).
+   */
   private async execute(runId: string, organizationId?: string) {
+    const mensajes: string[] = [];
+    let completa = true;
     let snapshotRows: number | undefined;
-    let message: string | undefined;
-    let catalogComplete = true;
     if (!organizationId) {
       const download = await this.downloadOfficial(runId);
+      if (download.message) mensajes.push(download.message);
       // Una fuente que falla no frena a las demás: la base conserva sus precios.
-      this.padronFallo = download.status !== "SUCCEEDED";
-      const catalog = await this.refreshCatalog(download.payload);
-      catalogComplete = catalog.complete && download.status === "SUCCEEDED";
-      if (download.status === "ABORTED")
+      const padron = download.payload
+        ? await this.refreshPadron(download.payload)
+        : { complete: false };
+      if (padron.message) mensajes.push(padron.message);
+      this.padronFallo = !padron.complete;
+      completa = padron.complete;
+      if (download.status === "ABORTED") {
+        mensajes.push((await this.refreshSecundarias()).message);
         return {
           checked: 0,
           updated: 0,
           run: {
             status: "ABORTED",
             snapshotRows: download.rows,
-            message: [download.message, catalog.message].join(" "),
+            message: mensajes.join(" "),
           },
         };
-      snapshotRows = download.rows;
-      message = [download.message, catalog.message].filter(Boolean).join(" ");
+      }
+      // Sin filas, la corrida no cuenta como "padrón al día".
+      if (padron.complete) snapshotRows = download.rows;
     }
-    if (await this.isPaused())
+    if (await this.isPaused()) {
+      if (!organizationId) await this.refreshSecundarias();
       return {
         checked: 0,
         updated: 0,
@@ -321,22 +379,86 @@ export class CatalogPriceRefreshService
           message: "Aplicación automática de precios en pausa.",
         },
       };
-    const index = officialIndex(
-      (
-        await this.prisma.medicineReferenceSnapshot.findMany({
-          where: { source: "official" },
-        })
-      ).map(referenceFromSnapshot),
-    );
-    const catalogIndex = officialIndex(await this.catalog.references());
+    }
     // Un mismo remedio lo tienen muchas farmacias: se busca una sola vez por
     // vínculo distinto y la base lo aplica a todos sus productos (SISTEMA-138).
     const vinculos = await vinculosEnUso(this.prisma, organizationId);
     const checked = vinculos.reduce((suma, v) => suma + v.productos, 0);
-    const revisado = new Date();
-    const lookups = new Map<string, Promise<MedicineReference[]>>();
-    const precios: PrecioDeVinculo[] = [];
+    let indices = await this.indices();
+    // Los que no toman el precio del padrón: se repasan sólo si una fuente
+    // secundaria cambió la base.
+    let repasar: VinculoConProductos[] = [];
+    const primera = await this.actualizarVinculos(
+      runId,
+      vinculos.filter((vinculo) => vinculo.fuente !== "alfabeta"),
+      indices,
+      organizationId,
+    );
+    if (!organizationId) {
+      const secundarias = await this.refreshSecundarias();
+      mensajes.push(secundarias.message);
+      completa &&= secundarias.complete;
+      if (secundarias.cambio) {
+        indices = await this.indices();
+        repasar = primera.deSecundarias;
+      }
+    }
+    const segunda = await this.actualizarVinculos(
+      runId,
+      [
+        ...vinculos.filter((vinculo) => vinculo.fuente === "alfabeta"),
+        ...repasar,
+      ],
+      indices,
+      organizationId,
+    );
+    const updated = primera.updated + segunda.updated;
+    const failed = primera.failed + segunda.failed;
+    const sinFuente =
+      (repasar.length ? 0 : primera.sinFuente) + segunda.sinFuente;
+    if (sinFuente)
+      mensajes.push(
+        `${sinFuente} productos sin una fuente que los actualice conservan su último precio.`,
+      );
+    return {
+      checked,
+      updated,
+      run: {
+        status: completa && failed === 0 ? "SUCCEEDED" : "PARTIAL",
+        snapshotRows,
+        checked,
+        updated,
+        failed,
+        message: mensajes.join(" ") || undefined,
+      },
+    };
+  }
+
+  private async indices(): Promise<Indices> {
+    const padron = await this.prisma.medicineReferenceSnapshot.findMany({
+      where: { source: "official" },
+    });
+    return {
+      padron: officialIndex(padron.map(referenceFromSnapshot)),
+      base: officialIndex(await this.catalog.references()),
+    };
+  }
+
+  /** Busca el PVP de cada vínculo y lo aplica a todos sus productos. */
+  private async actualizarVinculos(
+    runId: string,
+    vinculos: VinculoConProductos[],
+    indices: Indices,
+    organizationId?: string,
+  ) {
+    const deSecundarias: VinculoConProductos[] = [];
     let failed = 0;
+    let sinFuente = 0;
+    if (!vinculos.length)
+      return { updated: 0, failed, sinFuente, deSecundarias };
+    const revisado = new Date();
+    const busquedas: Busquedas = { hechas: new Map(), fallosSeguidos: 0 };
+    const precios: PrecioDeVinculo[] = [];
     let revisados = 0;
     const tareas = vinculos.map((vinculo) => async () => {
       revisados += 1;
@@ -347,15 +469,25 @@ export class CatalogPriceRefreshService
           vinculo,
           await this.candidates(
             vinculo,
-            index,
-            catalogIndex,
-            lookups,
+            indices,
+            busquedas,
             runId,
             Boolean(organizationId),
           ),
         );
-        if (precio) precios.push(precio);
-        else
+        // Sin precio nuevo desde esa fuente: el guardado no se vuelve a
+        // aplicar, así no pisa el que haya cargado la farmacia.
+        if (
+          precio?.fuente === FUENTE_SIN_ACTUALIZACION ||
+          (!precio && vinculo.fuente === FUENTE_SIN_ACTUALIZACION)
+        ) {
+          sinFuente += vinculo.productos;
+          deSecundarias.push(vinculo);
+        } else if (precio) {
+          precios.push(precio);
+          if (precio.fuente !== "official" && vinculo.fuente !== "alfabeta")
+            deSecundarias.push(vinculo);
+        } else
           this.logger.warn(
             `Sin precio válido para ${vinculo.nombre} ${vinculo.presentacion} (${vinculo.productos} productos vinculados); conservan su precio.`,
           );
@@ -368,29 +500,26 @@ export class CatalogPriceRefreshService
         );
       }
     });
-    // El padrón está en memoria; sólo las otras fuentes salen a internet, de a
-    // pocas búsquedas simultáneas.
+    // El padrón está en memoria; sólo AlfaBeta sale a internet, de a pocas
+    // búsquedas simultáneas.
     await runLimited(tareas, LOOKUP_CONCURRENCY);
     const aplicado = await this.aplicar(runId, precios, organizationId);
     failed += aplicado.failed;
+    const detalle = (cause: unknown) =>
+      cause instanceof Error ? cause.message : "error desconocido";
     await marcarRevisados(this.prisma, precios, revisado, organizationId).catch(
       (cause: unknown) =>
         this.logger.warn(
-          `No se pudo guardar la fecha de revisión: ${cause instanceof Error ? cause.message : "error desconocido"}`,
+          `No se pudo guardar la fecha de revisión: ${detalle(cause)}`,
         ),
     );
-    return {
-      checked,
-      updated: aplicado.updated,
-      run: {
-        status: catalogComplete && failed === 0 ? "SUCCEEDED" : "PARTIAL",
-        snapshotRows,
-        checked,
-        updated: aplicado.updated,
-        failed,
-        message,
-      },
-    };
+    await pasarDeFuente(this.prisma, precios, organizationId).catch(
+      (cause: unknown) =>
+        this.logger.warn(
+          `No se pudo cambiar la fuente de los productos: ${detalle(cause)}`,
+        ),
+    );
+    return { updated: aplicado.updated, failed, sinFuente, deSecundarias };
   }
 
   private precioDe(
@@ -527,46 +656,54 @@ export class CatalogPriceRefreshService
     return { status: "SUCCEEDED", rows: references.length, payload };
   }
 
-  // Actualiza la base de medicamentos. `payload` solo llega si el padrón se
-  // descargó completo; Precios de Remedios y AlfaBeta se leen siempre.
-  private async refreshCatalog(
-    payload?: unknown[],
-  ): Promise<{ message: string; complete: boolean }> {
-    const parts: string[] = [];
-    let complete = true;
-    if (payload) {
-      try {
-        const official = await this.catalog.refreshOfficial(payload);
-        parts.push(`padrón ${official.updated}, bajas ${official.delisted}`);
-      } catch (cause) {
-        complete = false;
-        const detail =
-          cause instanceof Error ? cause.message : "error desconocido";
-        this.logger.warn(
-          `No se pudo actualizar el padrón de la base: ${detail}`,
-        );
-        parts.push(`padrón: error ${detail}`);
-      }
-    }
+  // Pone al día la base de medicamentos con el padrón recién descargado.
+  private async refreshPadron(
+    payload: unknown[],
+  ): Promise<{ message?: string; complete: boolean }> {
     try {
-      const { remedies, alfabeta } = await this.catalog.refreshLinkedSources();
-      for (const [label, result] of [
-        ["Remedios", remedies],
-        ["AlfaBeta", alfabeta],
-      ] as const) {
-        if (result.failedLinks > 0 || result.stopped) complete = false;
-        parts.push(
-          `${label} ${result.updated} cambiados, ${result.missing} sin fila, ${result.review} a revisar, ${result.failedLinks} links caídos${result.stopped ? " (fuente caída, se dejó de consultar)" : ""}`,
-        );
-      }
+      const official = await this.catalog.refreshOfficial(payload);
+      return {
+        message: `Base de medicamentos: padrón ${official.updated}, nuevos ${official.created}, bajas ${official.delisted}.`,
+        complete: true,
+      };
     } catch (cause) {
-      complete = false;
+      const detail =
+        cause instanceof Error ? cause.message : "error desconocido";
+      this.logger.warn(`No se pudo actualizar el padrón de la base: ${detail}`);
+      return {
+        message: `Base de medicamentos: padrón: error ${detail}.`,
+        complete: false,
+      };
+    }
+  }
+
+  // Lo que el padrón no trae, desde AlfaBeta.
+  private async refreshSecundarias(): Promise<{
+    message: string;
+    complete: boolean;
+    /** Cambió la base: se repasan los productos que dependen de ella. */
+    cambio: boolean;
+  }> {
+    try {
+      const { alfabeta: result } = await this.catalog.refreshLinkedSources();
+      this.alfabetaFallo =
+        result.failedLinks > 0 || result.stopped || result.sospechosa;
+      return {
+        message: `AlfaBeta: ${result.links} fichas leídas, ${result.updated} precios cambiados, ${result.missing} sin la presentación, ${result.review} a revisar, ${result.failedLinks} fichas caídas, ${result.pendientes} con cambios para la próxima corrida, ${result.porEnlazar} por enlazar${result.stopped ? " (fuente caída, se dejó de consultar)" : ""}${result.limite ? " (el sitio no admite más consultas por hoy; sigue mañana)" : ""}${result.sospechosa ? " (respuesta sospechosa, no se aplicó nada)" : ""}.`,
+        complete: !this.alfabetaFallo,
+        cambio: result.updated > 0 || result.vinculadas > 0,
+      };
+    } catch (cause) {
       const detail =
         cause instanceof Error ? cause.message : "error desconocido";
       this.logger.warn(`No se pudo actualizar la base: ${detail}`);
-      parts.push(`error: ${detail}`);
+      this.alfabetaFallo = true;
+      return {
+        message: `AlfaBeta: error ${detail}.`,
+        complete: false,
+        cambio: false,
+      };
     }
-    return { message: `Base de medicamentos: ${parts.join("; ")}.`, complete };
   }
 
   medicineCatalogStatus() {
@@ -590,49 +727,56 @@ export class CatalogPriceRefreshService
 
   private async candidates(
     vinculo: Vinculo,
-    index: OfficialIndex,
-    catalogIndex: OfficialIndex,
-    lookups: Map<string, Promise<MedicineReference[]>>,
+    indices: Indices,
+    busquedas: Busquedas,
     runId: string,
     preferSnapshot: boolean,
   ): Promise<MedicineReference[]> {
     const { fuente: source, nombre: name } = vinculo;
     if (!name || !isReferenceSource(source)) return [];
     // La base propia manda. Lo que no está ahí sigue con su fuente de siempre.
-    const fromCatalog = officialCandidates(catalogIndex, name, vinculo.codigo);
+    const fromCatalog = officialCandidates(indices.base, name, vinculo.codigo);
     if (this.findReference(vinculo, fromCatalog)) return fromCatalog;
     if (source === "official")
-      return officialCandidates(index, name, vinculo.codigo);
+      return officialCandidates(indices.padron, name, vinculo.codigo);
+    if (source === FUENTE_SIN_ACTUALIZACION) return [];
     // Un mismo medicamento se busca una sola vez en toda la corrida, aunque lo
     // tengan muchas farmacias.
-    const key = `${source}|${normalized(name)}`;
-    let lookup = lookups.get(key);
+    const key = normalized(name);
+    let lookup = busquedas.hechas.get(key);
     if (!lookup) {
-      lookup = this.lookup(source, name, runId, preferSnapshot);
-      lookups.set(key, lookup);
+      lookup = this.lookup(name, runId, preferSnapshot, busquedas);
+      busquedas.hechas.set(key, lookup);
     }
     return lookup;
   }
 
-  // Precios de Remedios y AlfaBeta sólo permiten buscar por nombre. La corrida
-  // global consulta la fuente y guarda el resultado; la de una farmacia usa lo
-  // guardado y sólo sale a internet si ese medicamento nunca se consultó.
+  // AlfaBeta sólo permite buscar por nombre. La corrida global la consulta y
+  // guarda el resultado; la de una farmacia usa lo guardado y sólo sale a
+  // internet si ese medicamento nunca se consultó.
   private async lookup(
-    source: "preciosderemedios" | "alfabeta",
     name: string,
     runId: string,
     preferSnapshot: boolean,
+    busquedas: Busquedas,
   ): Promise<MedicineReference[]> {
+    const source = "alfabeta";
     if (preferSnapshot) {
       const saved = await this.prisma.medicineReferenceSnapshot.findMany({
         where: { source, lookupKey: normalized(name) },
       });
       if (saved.length) return saved.map(referenceFromSnapshot);
     }
-    const references =
-      source === "alfabeta"
-        ? await this.alfaBetaReferences(name)
-        : await this.references.search(name, source);
+    if (busquedas.fallosSeguidos >= MAX_FALLOS_SEGUIDOS)
+      throw new Error("AlfaBeta no responde; se dejó de consultar.");
+    let references: MedicineReference[];
+    try {
+      references = await this.alfaBetaReferences(name);
+      busquedas.fallosSeguidos = 0;
+    } catch (cause) {
+      busquedas.fallosSeguidos += 1;
+      throw cause;
+    }
     await this.prisma.$transaction((tx) =>
       replaceLookupSnapshot(tx, runId, source, name, references),
     );

@@ -7,11 +7,27 @@ import {
   esCombinacionConGuiaSimple,
   viaParaForma,
 } from "./dosis-por-forma";
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 
 import { PrismaService } from "../prisma/prisma.service";
-import { AlfaBetaService } from "./alfabeta.service";
+import { AlfaBetaService, LimiteAlfaBetaError } from "./alfabeta.service";
+import {
+  LECTURAS_KEY,
+  SIN_PRESENTACION,
+  type Cupo,
+  diaArgentino,
+  fichasPorLeer,
+  lecturasGuardadas,
+  mismaFicha,
+  pathDe,
+} from "./alfabeta-precios";
+import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
 import {
   alfaBetaRowKey,
   aliasKey,
@@ -19,11 +35,10 @@ import {
   catalogSearchWords,
   compactKey,
   decideSourceRow,
+  medicamentosNuevos,
   officialCatalogRows,
-  parseRemediesRows,
   planOfficialUpdates,
   referenceFromCatalog,
-  remediesHasMorePages,
   type CatalogItemForRefresh,
   type CatalogPriceUpdate,
   type SourceRow,
@@ -64,11 +79,20 @@ const REMEDIES_LINK_CORRECTIONS = new Map([
   ],
 ]);
 const REQUEST_PAUSE_MS = 1500;
-const REQUEST_TIMEOUT_MS = 30_000;
-const MAX_PAGES = 40;
-const SOURCE_CONCURRENCY = 8;
+// Tope de una fuente secundaria: nunca puede demorar la corrida.
+const MAX_SOURCE_MS = 10 * 60 * 1000;
+// De a una: al primer aviso de límite no queda ningún pedido en camino.
+const SOURCE_CONCURRENCY = 1;
 // Tantos links seguidos sin respuesta: la fuente está caída, no se insiste.
 const MAX_CONSECUTIVE_FAILURES = 5;
+// AlfaBeta admite unas 100 páginas por día y por conexión, que test y producción
+// comparten. Los cambios de precio tienen el cupo mayor; enlazar las que
+// conservan precio vigente, lo que sobra. El del día cuenta reintentos y
+// corridas a mano.
+const CUPO_CORRIDA: Cupo = { cambios: 50, enlazar: 30 };
+const CUPO_DIA: Cupo = { cambios: 100, enlazar: 60 };
+// Sin aparecer en el padrón más que esto respecto de las demás: salió de él.
+const FUERA_DEL_PADRON_MS = 3 * 24 * 60 * 60 * 1000;
 const WRITE_CHUNK = 2000;
 const SEARCH_CANDIDATES = 300;
 const SEARCH_RESULTS = 30;
@@ -101,13 +125,6 @@ function transientSourceError(cause: unknown): boolean {
     /timeout|fetch failed|respondi[oó] (?:429|5\d\d)|no est[aá] disponible/i.test(
       cause.message,
     )
-  );
-}
-
-function sourceTimedOut(cause: unknown): boolean {
-  return (
-    cause instanceof Error &&
-    (cause.name === "TimeoutError" || /timeout/i.test(cause.message))
   );
 }
 
@@ -157,7 +174,28 @@ export type LinkedSourceResult = {
   missing: number;
   review: number;
   stopped: boolean;
+  /** No se aplicó nada: casi ninguna ficha apareció. */
+  sospechosa: boolean;
+  /** El sitio avisó que no admite más consultas por hoy: no es una falla. */
+  limite: boolean;
+  /** Pasaron a tomar el precio de AlfaBeta. */
+  vinculadas: number;
+  /** Cambiaron de precio y quedan para la próxima corrida. */
+  pendientes: number;
+  /** Con precio vigente, todavía sin leer de AlfaBeta. */
+  porEnlazar: number;
 };
+
+/** Con menos fichas no se puede distinguir una fuente rota de un caso suelto. */
+const MIN_ITEMS_SOSPECHA = 4;
+
+/**
+ * Una fuente que de golpe no encuentra la mitad de sus fichas cambió o está
+ * entregando otra cosa: no se le cree tampoco lo que sí coincide (SISTEMA-165).
+ */
+export function fuenteSospechosa(revisadas: number, sinFila: number) {
+  return revisadas >= MIN_ITEMS_SOSPECHA && sinFila * 2 >= revisadas;
+}
 
 const emptyResult = (): LinkedSourceResult => ({
   links: 0,
@@ -167,6 +205,11 @@ const emptyResult = (): LinkedSourceResult => ({
   missing: 0,
   review: 0,
   stopped: false,
+  sospechosa: false,
+  limite: false,
+  vinculadas: 0,
+  pendientes: 0,
+  porEnlazar: 0,
 });
 
 const REFRESH_SELECT = {
@@ -400,38 +443,156 @@ export class MedicineCatalogService {
         where: { id: { in: plan.delisted } },
         data: { officialDelisted: true },
       });
+    // Antes que las guías, para que los nuevos también queden vinculados.
+    const created = await this.agregarNuevos(items, payload).catch(
+      (cause: unknown) => {
+        this.logger.warn(
+          `No se pudieron agregar los medicamentos nuevos: ${cause instanceof Error ? cause.message : "error desconocido"}`,
+        );
+        return 0;
+      },
+    );
     // Las guías no deben frenar la actualización de precios.
     await this.actualizarGuias(payload).catch((cause: unknown) =>
       this.logger.warn(
         `No se pudieron actualizar las guías por principio activo: ${cause instanceof Error ? cause.message : "error desconocido"}`,
       ),
     );
-    return { updated: plan.updates.length, delisted: plan.delisted.length };
+    return {
+      updated: plan.updates.length,
+      delisted: plan.delisted.length,
+      created,
+    };
   }
 
-  // Precios de Remedios y AlfaBeta se leen por su link guardado: un pedido por
-  // link (más sus páginas), no uno por producto.
+  /**
+   * Los medicamentos nuevos del padrón entran solos a la base (SISTEMA-165):
+   * vigentes, con precio, y que no estén ya por CLAVE ni por código.
+   */
+  private async agregarNuevos(
+    items: CatalogItemForRefresh[],
+    payload: unknown[],
+  ): Promise<number> {
+    // Una base vacía se arma con su carga inicial, no con la corrida.
+    if (!items.length) return 0;
+    const nuevos = medicamentosNuevos(items, payload);
+    if (!nuevos.length) return 0;
+    return (await this.importRecords(nuevos)).created;
+  }
+
+  /** Fichas cuyo precio no da el padrón: AlfaBeta las tiene que cubrir. */
+  private async fichasSinPadron() {
+    const oficial = await this.prisma.medicineCatalogItem.aggregate({
+      where: { priceSource: "official" },
+      _max: { priceCheckedAt: true },
+    });
+    const ultima = oficial._max.priceCheckedAt;
+    return this.prisma.medicineCatalogItem.findMany({
+      where: {
+        OR: [
+          { priceSource: { in: [FUENTE_SIN_ACTUALIZACION, "alfabeta"] } },
+          // Salió del padrón: las demás se revisaron y ésta no.
+          ...(ultima
+            ? [
+                {
+                  priceSource: "official",
+                  priceCheckedAt: {
+                    lt: new Date(ultima.getTime() - FUERA_DEL_PADRON_MS),
+                  },
+                },
+              ]
+            : []),
+        ],
+      },
+      select: { ...REFRESH_SELECT, priceCheckedAt: true, reviewReason: true },
+    });
+  }
+
+  /**
+   * Lo que el padrón no trae, desde AlfaBeta (SISTEMA-165). El mapa del sitio
+   * dice qué fichas cambiaron: se leen sólo ésas, con un tope por corrida para
+   * respetar su límite diario. Precios de Remedios ya no se consulta: sus
+   * fichas pasan a AlfaBeta cuando coinciden nombre y presentación.
+   */
   async refreshLinkedSources() {
-    const items = await this.refreshItems();
+    const items = await this.fichasSinPadron();
+    if (!items.length) return { alfabeta: emptyResult() };
+    const mapa = await this.alfabeta.mapa();
+    const guardado = await this.prisma.platformSetting.findUnique({
+      where: { key: LECTURAS_KEY },
+    });
+    const lecturas = lecturasGuardadas(guardado?.value);
+    const clave = (nombre: string | null, presentacion: string | null) =>
+      JSON.stringify([nombre, presentacion ?? ""]);
+    const enUso = new Set(
+      (
+        await this.prisma.product.findMany({
+          where: {
+            active: true,
+            externalReferenceName: {
+              in: [...new Set(items.map((item) => item.name))],
+            },
+          },
+          distinct: ["externalReferenceName", "externalReferencePresentation"],
+          select: {
+            externalReferenceName: true,
+            externalReferencePresentation: true,
+          },
+        })
+      ).map((p) =>
+        clave(p.externalReferenceName, p.externalReferencePresentation),
+      ),
+    );
+    const hoy = diaArgentino(new Date());
+    const leidasHoy = Object.values(lecturas.fichas).filter(
+      (ficha) => ficha.leida === hoy,
+    ).length;
+    const cupo = (para: keyof Cupo) =>
+      Math.min(CUPO_CORRIDA[para], Math.max(0, CUPO_DIA[para] - leidasHoy));
+    const elegidas = fichasPorLeer(
+      items,
+      mapa,
+      lecturas,
+      (item) => enUso.has(clave(item.name, item.presentation)),
+      { cambios: cupo("cambios"), enlazar: cupo("enlazar") },
+    );
     const aliases = new Map(
       (await this.prisma.medicineLaboratoryAlias.findMany()).map((alias) => [
         aliasKey(alias.catalogName, alias.sourceName),
         alias.status,
       ]),
     );
-    return {
-      remedies: await this.refreshSource(
-        items.filter((item) => item.priceSource === "preciosderemedios"),
-        aliases,
-        (url, wanted) => this.remediesRows(url, wanted),
-        (url, group) => this.recoverRemediesRows(url, group),
-      ),
-      alfabeta: await this.refreshSource(
-        items.filter((item) => item.priceSource === "alfabeta"),
-        aliases,
-        (url) => this.alfaBetaRows(url),
-      ),
-    };
+    const leidas = new Set<string>();
+    const alfabeta = await this.refreshSource(
+      elegidas.items,
+      aliases,
+      async (url) => {
+        const filas = await this.alfaBetaRows(url);
+        leidas.add(url);
+        return filas;
+      },
+    );
+    alfabeta.pendientes = elegidas.pendientes;
+    alfabeta.porEnlazar = elegidas.porEnlazar;
+    // Se anota recién con los precios ya guardados: si algo falló antes, la
+    // próxima corrida las vuelve a leer.
+    if (!alfabeta.sospechosa) {
+      const fechas = new Map(mapa.map((ficha) => [ficha.path, ficha.fecha]));
+      for (const path of [...leidas].map(pathDe))
+        lecturas.fichas[path] = {
+          fecha: fechas.get(path.replace(/\?.*$/, "")) ?? "",
+          leida: hoy,
+        };
+      // Sin ninguna lectura por el límite no cuenta: si se repite, se avisa.
+      if (!alfabeta.stopped && (leidas.size || !alfabeta.limite))
+        lecturas.ultima = new Date().toISOString();
+      await this.prisma.platformSetting.upsert({
+        where: { key: LECTURAS_KEY },
+        create: { key: LECTURAS_KEY, value: lecturas },
+        update: { value: lecturas },
+      });
+    }
+    return { alfabeta };
   }
 
   private refreshItems(): Promise<CatalogItemForRefresh[]> {
@@ -441,12 +602,10 @@ export class MedicineCatalogService {
   private async refreshSource(
     items: CatalogItemForRefresh[],
     aliases: Map<string, string>,
-    read: (url: string, wanted: Set<string>) => Promise<SourceRow[]>,
-    recover?: (
-      url: string,
-      group: CatalogItemForRefresh[],
-    ) => Promise<SourceRow[]>,
+    read: (url: string) => Promise<SourceRow[]>,
   ) {
+    const vence = Date.now() + MAX_SOURCE_MS;
+    const leidas: { group: CatalogItemForRefresh[]; rows: SourceRow[] }[] = [];
     const result = emptyResult();
     const links = new Map<string, CatalogItemForRefresh[]>();
     for (const item of items)
@@ -459,37 +618,30 @@ export class MedicineCatalogService {
     const entries = [...links];
     let next = 0;
     const worker = async () => {
-      while (next < entries.length && !result.stopped) {
+      while (next < entries.length && !result.stopped && !result.limite) {
+        if (Date.now() > vence) {
+          result.stopped = true;
+          return;
+        }
         const entry = entries[next++];
         if (!entry) break;
         const [url, group] = entry;
         let rows: SourceRow[] | null = null;
         let error: unknown = null;
         try {
-          const wanted = new Set(group.map((item) => item.sourceRowKey));
           try {
-            rows = await read(url, wanted);
+            rows = await read(url);
           } catch (cause) {
             if (!transientSourceError(cause)) throw cause;
-            if (recover && sourceTimedOut(cause)) {
-              this.logger.warn(
-                `El enlace de medicamentos agotó el tiempo; se buscan sus productos por nombre: ${url}`,
-              );
-              try {
-                rows = await recover(url, group);
-              } catch (recoveryCause) {
-                this.logger.warn(
-                  `Falló la búsqueda por nombre (${recoveryCause instanceof Error ? recoveryCause.message : "error desconocido"}); se reintenta el enlace: ${url}`,
-                );
-                rows = await read(url, wanted);
-              }
-            } else {
-              this.logger.warn(`Reintentando enlace de medicamentos: ${url}`);
-              rows = await read(url, wanted);
-            }
+            this.logger.warn(`Reintentando enlace de medicamentos: ${url}`);
+            rows = await read(url);
           }
         } catch (cause) {
           error = cause;
+        }
+        if (error instanceof LimiteAlfaBetaError) {
+          result.limite = true;
+          return;
         }
         result.links += 1;
         if (error !== null || rows === null) {
@@ -504,7 +656,7 @@ export class MedicineCatalogService {
           }
         } else {
           failures = 0;
-          await this.applyRows(group, rows, aliases, result);
+          leidas.push({ group, rows });
         }
         if (result.links % 50 === 0)
           this.logger.log(
@@ -517,32 +669,58 @@ export class MedicineCatalogService {
         worker(),
       ),
     );
+    await this.aplicarLeidas(leidas, aliases, result);
     return result;
   }
 
-  private async applyRows(
-    group: CatalogItemForRefresh[],
-    rows: SourceRow[],
+  // Primero se decide todo y recién después se escribe: si la fuente parece
+  // rota no cambia ningún precio.
+  private async aplicarLeidas(
+    leidas: { group: CatalogItemForRefresh[]; rows: SourceRow[] }[],
     aliases: Map<string, string>,
     result: LinkedSourceResult,
   ) {
     const updates: CatalogPriceUpdate[] = [];
-    for (const item of group) {
-      const decision = decideSourceRow(item, rows, aliases);
-      if (decision.kind === "missing") result.missing += 1;
-      else if (decision.kind === "review") {
-        result.review += 1;
+    const decisiones = leidas.flatMap(({ group, rows }) =>
+      group.map((item) => ({
+        item,
+        decision: decideSourceRow(item, rows, aliases),
+      })),
+    );
+    const faltan = decisiones.filter(
+      ({ decision }) => decision.kind === "missing",
+    );
+    result.missing = faltan.length;
+    // Sólo cuentan las que ya se leían de ahí: una ficha nueva puede no tener
+    // la presentación.
+    const conocidas = (lista: typeof decisiones) =>
+      lista.filter(({ item }) => item.priceSource === "alfabeta").length;
+    if (fuenteSospechosa(conocidas(decisiones), conocidas(faltan))) {
+      result.sospechosa = true;
+      this.logger.error(
+        `AlfaBeta no devolvió ${conocidas(faltan)} de ${conocidas(decisiones)} medicamentos: no se aplica ningún precio de esa fuente.`,
+      );
+      return;
+    }
+    for (const { item, decision } of decisiones) {
+      if (decision.kind !== "price") {
+        if (decision.kind === "review") result.review += 1;
+        // Queda anotado para no volver a leerla hasta que cambie.
         await this.prisma.medicineCatalogItem.update({
           where: { id: item.id },
-          data: { reviewReason: decision.reason },
+          data: {
+            reviewReason:
+              decision.kind === "review" ? decision.reason : SIN_PRESENTACION,
+          },
         });
       } else {
+        if (item.priceSource !== "alfabeta") result.vinculadas += 1;
         if (decision.priceMinor === item.priceMinor) result.unchanged += 1;
         else result.updated += 1;
         updates.push({
           id: item.id,
           priceMinor: decision.priceMinor.toString(),
-          priceSource: item.priceSource,
+          priceSource: "alfabeta",
           referenceUrl: item.referenceUrl,
           sourceRowKey: item.sourceRowKey,
           troquel: item.troquel,
@@ -553,108 +731,14 @@ export class MedicineCatalogService {
     await this.savePrices(updates);
   }
 
-  private async remediesRows(url: string, wanted: Set<string>) {
-    if (!url.startsWith(REMEDIES_URL))
-      throw new Error("Link de Precios de Remedios inválido.");
-    const rows: SourceRow[] = [];
-    const found = new Set<string>();
-    const visited = new Map<number, boolean>();
-    const configuredPage = Number(new URL(url).searchParams.get("pagina"));
-    const firstPage =
-      Number.isInteger(configuredPage) &&
-      configuredPage >= 1 &&
-      configuredPage <= MAX_PAGES
-        ? configuredPage
-        : 1;
-    const readPage = async (page: number) => {
-      const target = new URL(url);
-      if (page === 1) target.searchParams.delete("pagina");
-      else target.searchParams.set("pagina", String(page));
-      await this.waitForSourceRequest();
-      const response = await fetch(target, {
-        headers: { Accept: "text/html,application/xhtml+xml" },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      if (!response.ok) throw new Error(`Respondió ${response.status}.`);
-      const html = await response.text();
-      for (const row of parseRemediesRows(html)) {
-        rows.push(row);
-        found.add(row.rowKey);
-      }
-      visited.set(page, remediesHasMorePages(html));
-    };
-    const complete = () => [...wanted].every((key) => found.has(key));
-
-    // Un enlace a página 2 o 3 suele resolverse con una sola solicitud. Si la
-    // paginación cambió, se vuelve al inicio y se busca la fila exacta.
-    await readPage(firstPage);
-    if (complete()) return rows;
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      if (!visited.has(page)) await readPage(page);
-      if (complete() || visited.get(page) === false) break;
-    }
-    return rows;
-  }
-
-  // Algunos enlaces históricos buscan sustancias demasiado amplias y el sitio
-  // no responde. Conservamos su filtro de combinación y acotamos la búsqueda
-  // a cada nombre, sin aceptar una fila distinta como precio del producto.
-  private async recoverRemediesRows(
-    url: string,
-    group: CatalogItemForRefresh[],
-  ): Promise<SourceRow[]> {
-    const recovered: SourceRow[] = [];
-    const searched = new Set<string>();
-    const wanted = new Set(group.map((item) => item.sourceRowKey));
-    const readByName = async (name: string, keys: Set<string>) => {
-      const term = name.trim().toLowerCase();
-      if (!term || searched.has(term)) return [];
-      searched.add(term);
-      const target = new URL(url);
-      target.searchParams.set("busqueda", term);
-      return this.remediesRows(target.toString(), keys);
-    };
-
-    if (group.length > 1) {
-      const names = group.map((item) =>
-        item.name.trim().toLowerCase().split(/\s+/),
-      );
-      const firstName = names[0] ?? [];
-      let prefixLength = 0;
-      while (
-        firstName[prefixLength] &&
-        names.every((words) => words[prefixLength] === firstName[prefixLength])
-      )
-        prefixLength += 1;
-      const prefix = firstName.slice(0, prefixLength).join(" ");
-      const commonSearch =
-        prefix || new URL(url).searchParams.get("combo") || "";
-      try {
-        recovered.push(...(await readByName(commonSearch, wanted)));
-      } catch (cause) {
-        this.logger.warn(
-          `La búsqueda compartida no respondió; se prueban nombres individuales: ${cause instanceof Error ? cause.message : "error desconocido"}`,
-        );
-      }
-    }
-
-    for (const item of group) {
-      if (!recovered.some((row) => row.rowKey === item.sourceRowKey)) {
-        const itemKeys = new Set([item.sourceRowKey]);
-        let rows = await readByName(item.name, itemKeys);
-        const words = item.name.trim().split(/\s+/);
-        if (!rows.some((row) => itemKeys.has(row.rowKey)) && words.length > 2) {
-          rows = await readByName(words.slice(0, -1).join(" "), itemKeys);
-        }
-        recovered.push(...rows);
-      }
-    }
-    return recovered;
-  }
-
   private async alfaBetaRows(url: string): Promise<SourceRow[]> {
     await this.waitForSourceRequest();
-    const page = await this.alfabeta.page(url);
+    const page = await this.alfabeta.page(url).catch((cause: unknown) => {
+      if (cause instanceof NotFoundException) return null;
+      throw cause;
+    });
+    if (!page) return [];
+    if (!mismaFicha(page.name, url)) return [];
     return page.presentations.map((row) => ({
       rowKey: alfaBetaRowKey(row.presentation),
       laboratory: "",

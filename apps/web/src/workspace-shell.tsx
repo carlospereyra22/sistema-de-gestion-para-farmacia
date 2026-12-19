@@ -3187,6 +3187,10 @@ function Products({
         editingProduct.externalReferencePriceMinor != null),
     );
   const priceLocked = priceSynced && !priceManual;
+  // Su fuente ya no se puede consultar: el precio no cambia solo (SISTEMA-165).
+  const priceFrozen =
+    (selectedReference?.source ?? editingProduct?.externalReferenceSource) ===
+    "preciosderemedios";
   const referencePriceMinor =
     selectedReference?.priceMinor ??
     editingProduct?.externalReferencePriceMinor ??
@@ -3727,12 +3731,11 @@ function Products({
         setRetailLinkHint(
           "El padrón oficial no respondió. Buscamos una referencia por nombre; revisá la presentación antes de vincular.",
         );
-        setReferenceSource("preciosderemedios");
         found = await searchMedicineReferences(
           token,
           organizationId,
           retailMedicineNameQuery(queryText),
-          "preciosderemedios",
+          "official",
           controller.signal,
         );
         if (!controller.signal.aborted) setReferenceResults(found);
@@ -3751,12 +3754,11 @@ function Products({
         setRetailLinkHint(
           "El padrón no tiene una coincidencia segura con este código. Buscamos otra referencia por nombre; revisá la presentación antes de vincular.",
         );
-        setReferenceSource("preciosderemedios");
         const alternatives = await searchMedicineReferences(
           token,
           organizationId,
           retailMedicineNameQuery(queryText),
-          "preciosderemedios",
+          "official",
           controller.signal,
         );
         if (!controller.signal.aborted) setReferenceResults(alternatives);
@@ -3967,7 +3969,11 @@ function Products({
     setProductImage(undefined);
     setImageBusy(false);
     referenceRequest.current?.abort();
-    setReferenceSource(product.externalReferenceSource ?? "official");
+    // Precios de Remedios ya no se consulta: sus fichas están en la base
+    // propia, que es la opción Medicamentos (SISTEMA-165).
+    setReferenceSource(
+      product.externalReferenceSource === "alfabeta" ? "alfabeta" : "official",
+    );
     setReferenceQuery("");
     setReferenceResults([]);
     setAlfaReferenceResults([]);
@@ -5570,7 +5576,9 @@ function Products({
                       />
                       {priceSynced && !fractionEnabled && (
                         <p className="mt-1 text-xs text-slate-500">
-                          {priceManual ? (
+                          {priceFrozen ? (
+                            "No se actualiza solo: no está en el padrón oficial. Cargá el precio cuando cambie."
+                          ) : priceManual ? (
                             <>
                               Precio manual: no se actualiza solo.{" "}
                               <button

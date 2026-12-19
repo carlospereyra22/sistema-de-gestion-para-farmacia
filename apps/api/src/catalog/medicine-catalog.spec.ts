@@ -5,10 +5,8 @@ import {
   compactKey,
   decideSourceRow,
   officialCatalogRows,
-  parseRemediesRows,
   planOfficialUpdates,
   referenceFromCatalog,
-  remediesHasMorePages,
   type CatalogItemForRefresh,
 } from "./medicine-catalog";
 
@@ -183,41 +181,11 @@ describe("cruce de la base con el padrón", () => {
   });
 });
 
-const remediesHtml = `
-<tr class="border-b" data-price="32950"><td><div class="product-text" title="ACALIX A.P. 120mg Caps. x 30"><span class="font-bold text-gray-900">ACALIX A.P.</span> <span class="font-normal text-gray-600">120mg Caps. x 30</span></div></td><td><div class="laboratorio-text responsive-text">ROEMMERS</div></td></tr>
-<tr class="border-b" data-price="34447.5"><td><div class="product-text"><span class="font-bold text-gray-900">ACALIX CRONOS</span> <span class="font-normal text-gray-600">180mg Caps. x 30</span></div></td><td><div class="laboratorio-text responsive-text">ROEMMERS</div></td></tr>`;
-
-describe("lectura de Precios de Remedios", () => {
-  it("lee nombre, presentación, laboratorio y precio de cada fila", () => {
-    expect(parseRemediesRows(remediesHtml)).toEqual([
-      {
-        rowKey: compactKey("ACALIX A.P. 120mg Caps. x 30"),
-        laboratory: "ROEMMERS",
-        priceMinor: 3295000,
-      },
-      {
-        rowKey: compactKey("ACALIX CRONOS 180mg Caps. x 30"),
-        laboratory: "ROEMMERS",
-        priceMinor: 3444750,
-      },
-    ]);
-  });
-
-  it("detecta si quedan páginas aunque el número venga en otra etiqueta", () => {
-    expect(
-      remediesHasMorePages("Mostrando <b>1-15</b>  de  <b>36</b> resultados"),
-    ).toBe(true);
-    expect(remediesHasMorePages("Mostrando 31-36 de 36")).toBe(false);
-    expect(remediesHasMorePages("Sin resultados")).toBe(false);
-  });
-});
-
 describe("decisión de precio por link", () => {
   const linked = {
     sourceRowKey: "fila",
     laboratory: "Elea",
     priceMinor: 100000n,
-    priceSource: "preciosderemedios",
   };
   const source = (priceMinor: number | null, laboratory = "ELEA") => ({
     rowKey: "fila",
