@@ -1,5 +1,6 @@
 import {
   AlfaBetaService,
+  LimiteAlfaBetaError,
   filterAlfaBetaMatches,
   parseAlfaBetaDetail,
   parseAlfaBetaSearch,
@@ -27,6 +28,32 @@ describe("AlfaBeta read-only consultation", () => {
         laboratory: "Roemmers",
       },
     ]);
+  });
+  it("reconoce el aviso de límite diario, que llega como página normal (SISTEMA-165)", async () => {
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(
+        new Response(
+          "Usted ha superado el l&iacute;mite m&aacute;ximo diario de consultas permitidas de forma an&oacute;nima.",
+        ),
+      );
+    await expect(
+      new AlfaBetaService().page(
+        "https://www.alfabeta.net/precio/omeprazol-richet.html",
+      ),
+    ).rejects.toBeInstanceOf(LimiteAlfaBetaError);
+  });
+  it("si manda a un captcha lo trata como límite, sin insistir (SISTEMA-165)", async () => {
+    const pedido = jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "/precio/hcaptcha-verify.jsp" },
+      }),
+    );
+    await expect(
+      new AlfaBetaService().page("https://www.alfabeta.net/precio/uno.html"),
+    ).rejects.toBeInstanceOf(LimiteAlfaBetaError);
+    expect(pedido).toHaveBeenCalledTimes(1);
   });
   it("does not confuse format failures with no matches", () => {
     expect(parseAlfaBetaSearch("<b>0</b> coincidencias")).toEqual([]);
@@ -119,7 +146,7 @@ describe("AlfaBeta read-only consultation", () => {
       "https://www.alfabeta.net/precio/srv",
       expect.objectContaining({
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         body: "patron=medicamento&src=prs&mde=pat",
       }),
     );

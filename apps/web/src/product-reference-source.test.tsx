@@ -15,7 +15,6 @@ describe("fuente para buscar por nombre", () => {
   it.each([
     { value: "official", label: "Medicamentos" },
     { value: "alfabeta", label: "AlfaBeta" },
-    { value: "preciosderemedios", label: "Remedios" },
   ] as const)("muestra $label cuando está elegida", ({ value, label }) => {
     const html = renderToStaticMarkup(
       <ProductReferenceSource value={value} onChange={() => undefined} />,

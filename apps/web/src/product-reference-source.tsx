@@ -4,7 +4,6 @@ import { ProductFilterSelect } from "./product-filter-select";
 const productReferenceSources = [
   { value: "official", label: "Medicamentos" },
   { value: "alfabeta", label: "AlfaBeta" },
-  { value: "preciosderemedios", label: "Remedios" },
 ] as const;
 
 export function ProductReferenceSource({

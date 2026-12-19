@@ -291,4 +291,80 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
     expect(vinculado!.priceManual).toBe(true);
     expect(shampoo!.priceManual).toBe(false);
   }, 60000);
+
+  it("un vinculado a Precios de Remedios se lista, avisa si sube el costo y queda a mano (SISTEMA-165)", async () => {
+    const f = await fixture();
+    const congelado = await f.db.product.create({
+      data: {
+        organizationId: f.org,
+        name: "Magnesio",
+        isMedication: true,
+        externalReferenceSource: "preciosderemedios",
+        externalReferenceName: "MAGNESIO",
+        externalReferencePriceMinor: 1000000n,
+        prices: { create: { priceListId: f.general, amountMinor: 1000000n } },
+      },
+    });
+    const link = "https://preciosderemedios.com.ar/result/?busqueda=magnesio";
+    await f.db.medicineCatalogItem.createMany({
+      data: [
+        { presentation: "", referenceUrl: link },
+        { presentation: "comp.x 30", referenceUrl: `${link}&combo=otra` },
+      ].map((ficha) => ({
+        ...ficha,
+        externalKey: `ab-${randomUUID()}`,
+        name: "MAGNESIO",
+        priceSource: "preciosderemedios",
+        priceMinor: 1000000n,
+      })),
+    });
+    const lista = await f.revisar.sinActualizar(f.dueño, f.org);
+    expect(lista.priceListId).toBe(f.general);
+    expect(lista.productos).toMatchObject([
+      { productId: congelado.id, precioGeneralMinor: "1000000", link },
+    ]);
+    expect(await f.revisar.cantidad(f.dueño, f.org)).toMatchObject({
+      cantidad: 0,
+      sinActualizar: 1,
+    });
+    await f.ingreso(congelado.id, "A", 500000);
+    await f.ingreso(congelado.id, "B", 550000);
+    const [fila] = await f.revisar.listar(f.dueño, f.org);
+    expect(fila).toMatchObject({
+      productId: congelado.id,
+      propuestoMinor: "1100000",
+    });
+    await f.revisar.resolver(f.dueño, f.org, {
+      requestId: randomUUID(),
+      items: [
+        { id: fila!.id, accion: "AJUSTAR", expectedGeneralMinor: "1000000" },
+      ],
+    });
+    expect(await f.precio(f.general, congelado.id)).toBe(1100000n);
+    expect(await f.revisar.cantidad(f.dueño, f.org)).toMatchObject({
+      cantidad: 0,
+      sinActualizar: 0,
+    });
+  }, 60000);
+
+  it("avisa si hace más de un día que no se aplica el padrón (SISTEMA-165)", async () => {
+    const f = await fixture();
+    const atraso = async () =>
+      (await f.revisar.cantidad(f.dueño, f.org)).padronAtrasadoDesde;
+    expect(await atraso()).toBeNull();
+    const vieja = new Date(Date.now() - 30 * 3600_000);
+    const corrida = { trigger: "SCHEDULED", status: "SUCCEEDED" };
+    await f.db.priceRefreshRun.create({
+      data: { ...corrida, startedAt: vieja, snapshotRows: 16000 },
+    });
+    // Una corrida que no pudo leer el padrón no cuenta.
+    await f.db.priceRefreshRun.create({
+      data: { trigger: "SCHEDULED", status: "PARTIAL" },
+    });
+    expect(await atraso()).toBe(vieja.toISOString());
+    await f.db.priceRefreshRun.create({
+      data: { ...corrida, snapshotRows: 16000 },
+    });
+    expect(await atraso()).toBeNull();
+  }, 60000);
 });

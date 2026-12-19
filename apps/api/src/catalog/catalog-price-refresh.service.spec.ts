@@ -23,6 +23,7 @@ jest.mock("./propagar-precios", () => ({
   productosPorCambiar: jest.fn(),
   aplicarTanda: jest.fn(),
   marcarRevisados: jest.fn(),
+  pasarDeFuente: jest.fn(),
 }));
 const simulado = jest.mocked(propagar);
 /** PVP que la corrida mandó a aplicar, en centavos. */
@@ -86,6 +87,7 @@ function setup() {
     .mockReset()
     .mockImplementation(async (_db, _run, _org, productos) => productos.length);
   simulado.marcarRevisados.mockReset().mockResolvedValue(undefined);
+  simulado.pasarDeFuente.mockReset().mockResolvedValue(0);
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([]),
     product: {
@@ -171,12 +173,13 @@ function setup() {
     missing: 0,
     review: 0,
     stopped: false,
+    sospechosa: false,
   };
   const catalog = {
     refreshOfficial: jest.fn().mockResolvedValue({ updated: 0, delisted: 0 }),
     refreshLinkedSources: jest
       .fn()
-      .mockResolvedValue({ remedies: emptySource, alfabeta: emptySource }),
+      .mockResolvedValue({ alfabeta: emptySource }),
     references: jest.fn().mockResolvedValue([]),
   };
   const audit = { recordInTransaction: jest.fn().mockResolvedValue(undefined) };
@@ -217,7 +220,7 @@ function setup() {
 describe("corrida con la base de medicamentos", () => {
   const fromCatalog = (overrides: Record<string, unknown> = {}) =>
     official({
-      source: "preciosderemedios",
+      source: "alfabeta",
       priceMinor: 880000,
       ...overrides,
     });
@@ -261,7 +264,7 @@ describe("corrida con la base de medicamentos", () => {
     );
   });
 
-  it("si el padrón cae, Remedios y AlfaBeta se leen igual", async () => {
+  it("si el padrón cae, AlfaBeta se lee igual", async () => {
     const { service, catalog, references } = setup();
     references.downloadOfficial.mockRejectedValue(new Error("caído"));
     await service.refreshAll();
@@ -291,10 +294,124 @@ describe("corrida con la base de medicamentos", () => {
     );
   });
 
+  it("aplica los precios del padrón antes de salir a otra fuente (SISTEMA-165)", async () => {
+    const { service, product, catalog } = setup();
+    product.externalReferenceSource = "official";
+    catalog.references.mockResolvedValue([fromCatalog({ source: "official" })]);
+    const orden: string[] = [];
+    simulado.aplicarTanda.mockImplementation(async () => {
+      orden.push("precios");
+      return 1;
+    });
+    catalog.refreshLinkedSources.mockImplementation(async () => {
+      orden.push("alfabeta");
+      throw new Error("caída");
+    });
+    expect((await service.refreshAll()).updated).toBe(1);
+    expect(orden).toEqual(["precios", "alfabeta"]);
+  });
+
+  it("un vinculado a Precios de Remedios conserva su precio sin salir a internet (SISTEMA-165)", async () => {
+    const { service, product, catalog, alfabeta, references, prisma } = setup();
+    product.externalReferenceSource = "preciosderemedios";
+    for (const base of [[], [fromCatalog({ source: "preciosderemedios" })]]) {
+      catalog.references.mockResolvedValue(base);
+      await service.refreshAll();
+    }
+    expect(aplicados()).toEqual([]);
+    expect(alfabeta.search).not.toHaveBeenCalled();
+    expect(references.search).not.toHaveBeenCalled();
+    expect(prisma.priceRefreshRun.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "SUCCEEDED",
+          message: expect.stringContaining("conservan su último precio"),
+        }),
+      }),
+    );
+  });
+
+  it("un vinculado a Precios de Remedios pasa a AlfaBeta en la misma corrida (SISTEMA-165)", async () => {
+    const { service, product, catalog } = setup();
+    product.externalReferenceSource = "preciosderemedios";
+    let base = fromCatalog({ source: "preciosderemedios" });
+    catalog.references.mockImplementation(async () => [base]);
+    catalog.refreshLinkedSources.mockImplementation(async () => {
+      base = fromCatalog({ source: "alfabeta", priceMinor: 990000 });
+      return {
+        alfabeta: { links: 1, failedLinks: 0, updated: 0, vinculadas: 1 },
+      };
+    });
+    await service.refreshAll();
+    expect(aplicados()).toEqual([990000n]);
+    expect(simulado.pasarDeFuente.mock.lastCall![1]).toMatchObject([
+      { fuente: "alfabeta", vinculo: { fuente: "preciosderemedios" } },
+    ]);
+  });
+
+  it("si AlfaBeta cambió un precio de la base lo aplica en la misma corrida", async () => {
+    const { service, product, catalog } = setup();
+    product.externalReferenceSource = "official";
+    let precio = 880000;
+    catalog.references.mockImplementation(async () => [
+      fromCatalog({ priceMinor: precio }),
+    ]);
+    catalog.refreshLinkedSources.mockImplementation(async () => {
+      precio = 900000;
+      const vacio = { links: 1, failedLinks: 0, updated: 1, unchanged: 0 };
+      return {
+        alfabeta: {
+          ...vacio,
+          missing: 0,
+          review: 0,
+          stopped: false,
+          sospechosa: false,
+        },
+      };
+    });
+    await service.refreshAll();
+    expect(aplicados()).toEqual([880000n, 900000n]);
+  });
+
+  it("deja de buscar en AlfaBeta después de cinco fallos seguidos", async () => {
+    const { service, alfabeta } = setup();
+    alfabeta.search.mockRejectedValue(new Error("caída"));
+    simulado.vinculosEnUso.mockResolvedValue(
+      Array.from({ length: 30 }, (_, n) => ({
+        fuente: "alfabeta",
+        nombre: `REMEDIO ${n}`,
+        presentacion: "x 1",
+        codigo: "",
+        productos: 1,
+      })),
+    );
+    await service.refreshAll();
+    expect(alfabeta.search.mock.calls.length).toBeLessThanOrEqual(6);
+  });
+
+  it("un reinicio a mitad de la corrida la cierra para repetirla al arrancar", async () => {
+    const { service, prisma, references } = setup();
+    let soltar = () => {};
+    references.downloadOfficial.mockImplementation(
+      () => new Promise((r) => (soltar = () => r([official()]))),
+    );
+    const corrida = service.refreshAll();
+    await new Promise((r) => setImmediate(r));
+    await service.onModuleDestroy();
+    expect(prisma.priceRefreshRun.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: "run", status: "RUNNING" },
+        data: expect.objectContaining({ status: "FAILED" }),
+      }),
+    );
+    soltar();
+    await corrida;
+  });
+
   it("no informa éxito si una fuente dejó enlaces sin consultar", async () => {
     const { service, catalog, prisma } = setup();
     catalog.refreshLinkedSources.mockResolvedValue({
-      remedies: {
+      alfabeta: {
         links: 5,
         failedLinks: 1,
         updated: 0,
@@ -302,15 +419,7 @@ describe("corrida con la base de medicamentos", () => {
         missing: 0,
         review: 0,
         stopped: false,
-      },
-      alfabeta: {
-        links: 0,
-        failedLinks: 0,
-        updated: 0,
-        unchanged: 0,
-        missing: 0,
-        review: 0,
-        stopped: false,
+        sospechosa: false,
       },
     });
     await service.refreshAll();
@@ -510,14 +619,22 @@ describe("corrida perdida y reintentos (SISTEMA-138)", () => {
     expect(references.downloadOfficial).toHaveBeenCalledTimes(1);
     service.onModuleDestroy();
   });
-  it("si el padrón no responde reintenta dos veces más, cada 15 minutos", async () => {
+  it("si el padrón no responde insiste a los 15 minutos, dos veces, y después cada hora", async () => {
     const { service, references } = setup();
     references.downloadOfficial.mockRejectedValue(new Error("caído"));
     await service.recuperarCorridaPerdida();
-    for (const veces of [1, 2, 3, 3]) {
+    for (const [veces, minutos] of [
+      [1, 15],
+      [2, 15],
+      [3, 60],
+      [4, 60],
+    ] as const) {
       expect(references.downloadOfficial).toHaveBeenCalledTimes(veces);
-      await jest.advanceTimersByTimeAsync(15 * 60 * 1000);
+      await jest.advanceTimersByTimeAsync(minutos * 60 * 1000);
     }
+    // Al acercarse el próximo horario ya no reintenta: corre el programado.
+    await jest.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(references.downloadOfficial.mock.calls.length).toBeLessThan(12);
     service.onModuleDestroy();
   });
   it("deja de reintentar cuando el padrón vuelve", async () => {

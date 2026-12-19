@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
 
 /**
  * Aplica los PVP a los productos de todas las farmacias desde la base de datos
@@ -260,6 +261,41 @@ export async function marcarRevisados(
     WHERE ${mismoVinculo} AND p.active ${deLaFarmacia(organizationId)}
       AND p."externalReferenceCheckedAt" IS NULL
       AND p."externalReferencePriceMinor" = r.monto`);
+}
+
+/**
+ * Los vinculados a Precios de Remedios toman la fuente que hoy da su precio
+ * (SISTEMA-165): el padrón si ya los incorporó, o AlfaBeta. Mismo nombre,
+ * presentación y código; sólo cambia la fuente. Devuelve cuántos pasaron.
+ */
+export async function pasarDeFuente(
+  db: Cliente,
+  precios: PrecioDeVinculo[],
+  organizationId?: string,
+): Promise<number> {
+  const pasan = precios.filter(
+    (precio) =>
+      precio.vinculo.fuente === FUENTE_SIN_ACTUALIZACION &&
+      ["official", "alfabeta"].includes(precio.fuente),
+  );
+  if (!pasan.length) return 0;
+  const [resultado] = await db.$queryRaw<{ pasaron: number }[]>(Prisma.sql`
+    WITH r AS (${tablaDePrecios(pasan)}),
+    cambiados AS (
+      UPDATE "Product" p
+      SET "externalReferenceSource" = r.fuente_precio, "updatedAt" = now()
+      FROM r WHERE ${mismoVinculo} AND p.active ${deLaFarmacia(organizationId)}
+      RETURNING p.id, p."organizationId", r.fuente AS antes, r.fuente_precio AS despues
+    ),
+    auditoria AS (
+      INSERT INTO "AuditLog" (id, "organizationId", "entityType", "entityId", action, "before", "after")
+      SELECT gen_random_uuid(), "organizationId", 'PRODUCT', id, 'EXTERNAL_REFERENCE_SOURCE_UPDATED',
+        jsonb_build_object('externalReferenceSource', antes),
+        jsonb_build_object('externalReferenceSource', despues)
+      FROM cambiados
+    )
+    SELECT count(*)::int AS pasaron FROM cambiados`);
+  return resultado?.pasaron ?? 0;
 }
 
 /** Tandas de una sola farmacia: si una falla, no arrastra a las demás. */

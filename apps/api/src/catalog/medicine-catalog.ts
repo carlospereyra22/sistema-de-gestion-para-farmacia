@@ -98,6 +98,58 @@ export function officialCatalogRows(payload: unknown[]): OfficialCatalogRow[] {
   return rows;
 }
 
+/**
+ * Filas del padrón que la base todavía no tiene (SISTEMA-165): vigentes, con
+ * precio, y sin coincidencia por CLAVE ni por código.
+ */
+export function medicamentosNuevos(
+  items: Pick<CatalogItemForRefresh, "externalKey" | "barcodes">[],
+  payload: unknown[],
+) {
+  const claves = new Set(items.map((item) => item.externalKey));
+  const codigos = new Set(
+    items.flatMap((item) => item.barcodes.map((b) => plainCode(b.barcode))),
+  );
+  return payload.flatMap((valor) => {
+    const [fila] = officialCatalogRows([valor]);
+    if (!fila?.key || !fila.name || !fila.presentation || fila.delisted)
+      return [];
+    const item = valor as Record<string, unknown>;
+    if (
+      String(item.VIGENCIA) === "0" ||
+      !fila.priceMinor ||
+      fila.priceMinor <= 0 ||
+      claves.has(fila.key) ||
+      fila.barcodes.some((codigo) => codigos.has(codigo))
+    )
+      return [];
+    claves.add(fila.key);
+    for (const codigo of fila.barcodes) codigos.add(codigo);
+    return [
+      {
+        kind: "product" as const,
+        externalKey: fila.key,
+        name: fila.name,
+        presentation: fila.presentation,
+        activeIngredient: text(item.DROGA),
+        laboratory: text(item.LABORATORIO),
+        pharmaceuticalForm: text(item.FORMA),
+        saleCondition: text(item.TIPO_DE_VENTA),
+        troquel: fila.troquel,
+        priceSource: "official",
+        priceMinor: fila.priceMinor,
+        referenceUrl: null,
+        sourceRow: "",
+        officialDelisted: false,
+        laboratoryMismatch: null,
+        barcodes: [item.C_BARRA, item.GTIN1]
+          .map(text)
+          .filter((codigo) => plainCode(codigo)),
+      },
+    ];
+  });
+}
+
 export type OfficialPlan = {
   updates: CatalogPriceUpdate[];
   delisted: string[];
@@ -153,53 +205,6 @@ function nameKey(name: string, presentation: string) {
   return `${compactKey(name)}|${compactKey(presentation)}`;
 }
 
-function cleanHtml(value: string): string {
-  return value
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&#(?:x([0-9a-f]+)|([0-9]+));/gi, (_full, hex, decimal) => {
-      const code = Number.parseInt(hex ?? decimal, hex ? 16 : 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
-    })
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-// Filas de una página de Precios de Remedios: nombre y presentación vienen en
-// dos spans y el precio en `data-price`.
-export function parseRemediesRows(html: string): SourceRow[] {
-  const rows: SourceRow[] = [];
-  for (const match of html.matchAll(
-    /<tr\b[^>]*data-price=["']([^"']+)["'][^>]*>[\s\S]*?<\/tr>/gi,
-  )) {
-    const row = match[0];
-    const name = /<span class="font-bold[^"]*">([\s\S]*?)<\/span>/i.exec(row);
-    const presentation =
-      /<span class="font-normal[^"]*">([\s\S]*?)<\/span>/i.exec(row);
-    const laboratory = /class="laboratorio-text[^"]*">([\s\S]*?)<\/div>/i.exec(
-      row,
-    );
-    if (!name?.[1]) continue;
-    rows.push({
-      rowKey: compactKey(
-        `${cleanHtml(name[1])} ${cleanHtml(presentation?.[1] ?? "")}`,
-      ),
-      laboratory: cleanHtml(laboratory?.[1] ?? ""),
-      priceMinor: parsePriceMinor(match[1]),
-    });
-  }
-  return rows;
-}
-
-// Lee 'Mostrando 1-15 de 36'.
-export function remediesHasMorePages(html: string): boolean {
-  const total = /Mostrando\s+\d+-(\d+)\s+de\s+(\d+)/.exec(
-    html.replace(/<[^>]+>/g, " "),
-  );
-  return Boolean(total && Number(total[1]) < Number(total[2]));
-}
-
 // AlfaBeta agrega al final la condición de venta: 'comp.rec.x 14 (VL)'.
 export function alfaBetaRowKey(presentation: string): string {
   return compactKey(presentation.replace(/\s*\([A-Z]{1,4}\)\s*$/, ""));
@@ -214,7 +219,7 @@ export type RowDecision =
 export function decideSourceRow(
   item: Pick<
     CatalogItemForRefresh,
-    "sourceRowKey" | "laboratory" | "priceMinor" | "priceSource"
+    "sourceRowKey" | "laboratory" | "priceMinor"
   >,
   rows: SourceRow[],
   aliases: Map<string, string>,
@@ -238,7 +243,7 @@ export function decideSourceRow(
   if (ratio < MIN_PRICE_RATIO || ratio > MAX_PRICE_RATIO)
     return {
       kind: "review",
-      reason: `${item.priceSource === "alfabeta" ? "AlfaBeta" : "Precios de Remedios"} informa ${(price / 100).toFixed(2)} y es muy distinto al precio anterior.`,
+      reason: `AlfaBeta informa ${(price / 100).toFixed(2)} y es muy distinto al precio anterior.`,
     };
   return { kind: "price", priceMinor: BigInt(price) };
 }

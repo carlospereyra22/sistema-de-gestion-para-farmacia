@@ -3,6 +3,7 @@ import { Check, RotateCcw, Search, TrendingUp, Undo2 } from "lucide-react";
 import { Boton } from "./boton";
 import { ListPriceInput } from "./list-price-input";
 import { Pagination } from "./pagination";
+import { SinActualizarPanel } from "./sin-actualizar-panel";
 import { StatusToast } from "./status-toast";
 import {
   EVENTO_PRECIOS_REVISADOS,
@@ -401,6 +402,14 @@ export function PreciosRevisarPanel({
           onChange={setPage}
         />
       )}
+      <SinActualizarPanel
+        token={token}
+        organizationId={organizationId}
+        onCambio={() => {
+          window.dispatchEvent(new Event(EVENTO_PRECIOS_REVISADOS));
+          onCambio();
+        }}
+      />
       {toast && (
         <StatusToast
           message={toast.mensaje}

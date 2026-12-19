@@ -15,6 +15,7 @@ import {
   EVENTO_PRECIOS_REVISADOS,
   getCantidadParaRevisar,
 } from "./lib/precios-revisar-api";
+import { AvisoPadronAtrasado } from "./aviso-padron-atrasado";
 import { IconoMercadoPago } from "./icono-mercado-pago";
 import {
   getOfflineIssues,
@@ -122,8 +123,14 @@ export function NotificationBell({
   // Precios para revisar (SISTEMA-161): como en la droguería, se muestran
   // hasta resolverse, no se "leen".
   const [preciosParaRevisar, setPreciosParaRevisar] = useState(0);
+  // Los precios oficiales no se actualizan hace más de un día (SISTEMA-165).
+  const [padronAtrasado, setPadronAtrasado] = useState<string | null>(null);
   const avisosFijos =
-    sinConexionTotal + mensajesSinLeer + pendientesMp + preciosParaRevisar;
+    sinConexionTotal +
+    mensajesSinLeer +
+    pendientesMp +
+    preciosParaRevisar +
+    (padronAtrasado ? 1 : 0);
   const [filter, setFilter] = useState<"all" | "accounts" | "stock">("all");
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -145,8 +152,10 @@ export function NotificationBell({
           : getCantidadParaRevisar(token, organizationId),
       ]);
       if (!mounted.current) return;
-      if (paraRevisar.status === "fulfilled")
+      if (paraRevisar.status === "fulfilled") {
         setPreciosParaRevisar(paraRevisar.value.cantidad);
+        setPadronAtrasado(paraRevisar.value.padronAtrasadoDesde ?? null);
+      }
       // Sin conexión o sin permiso se conserva el último número conocido.
       if (offlineIssues.status === "fulfilled")
         setAvisosAbiertos(offlineIssues.value.length);
@@ -396,6 +405,7 @@ export function NotificationBell({
                 </span>
               </button>
             )}
+            {padronAtrasado && <AvisoPadronAtrasado desde={padronAtrasado} />}
             {preciosParaRevisar > 0 && (
               <button
                 type="button"

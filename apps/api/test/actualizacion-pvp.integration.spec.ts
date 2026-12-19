@@ -54,7 +54,12 @@ describe("actualización de PVP (esquema aislado)", () => {
     const s = servicio();
     Object.assign(s, {
       downloadOfficial: async () => ({ status: "SUCCEEDED", rows: 0 }),
-      refreshCatalog: async () => ({ message: "", complete: true }),
+      refreshPadron: async () => ({ complete: true }),
+      refreshSecundarias: async () => ({
+        message: "",
+        complete: true,
+        cambio: false,
+      }),
     });
     return s.refreshAll();
   };
@@ -241,6 +246,51 @@ describe("actualización de PVP (esquema aislado)", () => {
     // Una segunda corrida igual no cambia nada, ni siquiera la fecha.
     expect(await correr()).toMatchObject({ checked: 2, updated: 0 });
     expect(await estado(igual.id)).toEqual(despues);
+  });
+
+  it("de Precios de Remedios: lo que ya está en el padrón pasa al padrón y el resto conserva su precio (SISTEMA-165)", async () => {
+    referencias = [
+      referencia(1),
+      referencia(2, { source: "preciosderemedios" }),
+    ];
+    const deRemedios = { externalReferenceSource: "preciosderemedios" };
+    const pasa = await producto(farmacias[0]!, 1, deRemedios);
+    // El que la farmacia ya corrigió no vuelve al precio viejo de la base.
+    const queda = await producto(farmacias[0]!, 2, deRemedios, 700_000n);
+    expect(await correr()).toMatchObject({ checked: 2, updated: 1 });
+    expect((await estado(pasa.id)).venta).toBe(1_000_100n);
+    expect((await estado(queda.id)).venta).toBe(700_000n);
+    const fuente = async (id: string) =>
+      (await db.product.findUniqueOrThrow({ where: { id } }))
+        .externalReferenceSource;
+    expect(await fuente(pasa.id)).toBe("official");
+    expect(await fuente(queda.id)).toBe("preciosderemedios");
+    expect(
+      await db.auditLog.count({
+        where: { action: "EXTERNAL_REFERENCE_SOURCE_UPDATED" },
+      }),
+    ).toBe(1);
+  });
+
+  it("lo que trae AlfaBeta pasa a esa fuente y queda auditado (SISTEMA-165)", async () => {
+    referencias = [referencia(1, { source: "alfabeta" })];
+    const p = await producto(farmacias[0]!, 1, {
+      externalReferenceSource: "preciosderemedios",
+    });
+    expect(await correr()).toMatchObject({ updated: 1 });
+    expect((await estado(p.id)).venta).toBe(1_000_100n);
+    expect(
+      (await db.product.findUniqueOrThrow({ where: { id: p.id } }))
+        .externalReferenceSource,
+    ).toBe("alfabeta");
+    expect(
+      await db.auditLog.findFirst({
+        where: {
+          entityId: p.id,
+          action: "EXTERNAL_REFERENCE_SOURCE_UPDATED",
+        },
+      }),
+    ).toMatchObject({ after: { externalReferenceSource: "alfabeta" } });
   });
 
   it("crea el precio general si el producto o la farmacia no lo tenían", async () => {

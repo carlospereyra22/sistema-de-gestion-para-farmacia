@@ -31,6 +31,27 @@ export type Revision = {
   amountMinor?: string;
   expectedGeneralMinor: string | null;
 };
+export type CantidadParaRevisar = {
+  cantidad: number;
+  /** Medicamentos sin actualización automática (SISTEMA-165). */
+  sinActualizar?: number;
+  /** Última vez que se aplicó el padrón, sólo si está atrasado. */
+  padronAtrasadoDesde?: string | null;
+};
+export type MedicamentoSinActualizar = {
+  productId: string;
+  nombre: string;
+  presentacion: string | null;
+  precioGeneralMinor: string | null;
+  precioDesde: string | null;
+  /** Ficha publicada del medicamento, para mirar el precio a mano. */
+  link?: string | null;
+};
+export type SinActualizar = {
+  /** Id del Precio general; null si la farmacia todavía no lo tiene. */
+  priceListId: string | null;
+  productos: MedicamentoSinActualizar[];
+};
 export type ResumenLista = { nombre: string; productos: number };
 
 async function pedir<T>(
@@ -72,7 +93,11 @@ export const getPreciosParaRevisar = (token: string, organizationId: string) =>
   pedir<PrecioParaRevisar[]>(token, organizationId, "");
 
 export const getCantidadParaRevisar = (token: string, organizationId: string) =>
-  pedir<{ cantidad: number }>(token, organizationId, "/cantidad");
+  pedir<CantidadParaRevisar>(token, organizationId, "/cantidad");
+
+/** Vinculados a una fuente que ya no se puede consultar (SISTEMA-165). */
+export const getSinActualizar = (token: string, organizationId: string) =>
+  pedir<SinActualizar>(token, organizationId, "/sin-actualizar");
 
 export const resolverRevisiones = (
   token: string,

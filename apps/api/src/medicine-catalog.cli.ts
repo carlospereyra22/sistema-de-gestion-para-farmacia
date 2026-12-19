@@ -10,7 +10,7 @@ import type { Monografia } from "./catalog/monografias";
 //   pnpm --filter @gestion/api catalogo-medicamentos importar <archivo.jsonl>
 //   pnpm --filter @gestion/api catalogo-medicamentos actualizar
 //   pnpm --filter @gestion/api catalogo-medicamentos guias
-// `actualizar` lee Precios de Remedios y AlfaBeta sin tocar productos.
+// `actualizar` lee AlfaBeta sin tocar productos.
 // `guias` carga las guías por principio activo (SISTEMA-108).
 // `dosis-marcas` completa la dosis de las marcas cargadas sin dosis escrita.
 // `monografias <archivo.json>` carga las fichas de PR Vademécum (SISTEMA-123),

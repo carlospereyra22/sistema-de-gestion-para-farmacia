@@ -31,10 +31,87 @@ sigue sirviendo para revisarlos.
 Carga del 04/11/2026: 17.848 productos (padrón 16.441, Precios de Remedios 1.398,
 AlfaBeta 9), 109 dados de baja en el padrón y 141 laboratorios.
 
+## Precios de Remedios ya no se consulta (18/12/2026, SISTEMA-165)
+
+Desde el 17/12/2026 el sitio rechaza la lectura automática (403) y, peor, responde 200
+con filas inventadas. No se lo consulta más: ni en la corrida, ni por nombre, ni al
+buscar en Nuevo producto. Tampoco se esquiva el bloqueo: si vuelve a detectar la
+lectura puede mandar precios falsos con nombres reales, y no habría cómo notarlo.
+
+- Sus fichas **se conservan** y se siguen buscando por nombre o código en la base propia,
+  con su último precio y su fecha.
+- Si el padrón incorpora una (por CLAVE o código), la ficha y los productos vinculados
+  **pasan solos al padrón** (`pasarDeFuente`, auditado `EXTERNAL_REFERENCE_SOURCE_UPDATED`).
+- El resto conserva su precio. No se vuelve a aplicar el guardado, así no pisa el que
+  cargue la farmacia. Se ven en Listas de precios → Para revisar → «Sin actualización
+  automática», y avisan como cualquier otro producto cuando sube el costo.
+- El link de cada ficha (`referenceUrl`) se conserva. En esa lista, «Ver precio» lo abre
+  en el navegador de la persona, que mira el precio y lo carga; el sistema no lo lee.
+- Las que publica AlfaBeta vuelven a ser automáticas (sección siguiente). Las reglas de
+  abajo sobre leer Precios de Remedios quedan como historial.
+
+## AlfaBeta: precio de lo que no está en el padrón (18/12/2026, SISTEMA-165)
+
+Segunda fuente de la corrida de las 09:00 y 17:00, después del padrón
+(`refreshLinkedSources`, reglas en `alfabeta-precios.ts`).
+
+- **Mapa:** `sitemap.xml` lista unas 10.250 fichas con la fecha de su último precio. Con
+  ese único pedido se sabe cuáles cambiaron y se abren sólo ésas.
+- **Enlace:** se arma con el nombre. El sitio quita eñes, acentos y signos sin
+  reemplazarlos («MEJORAL PARA NIÑOS» es `mejoral-para-nios`, «L-GLUTAMINA» `lglutamina`).
+  El título de la página y la presentación exacta tienen que coincidir; si no, no se usa.
+- **Cupo:** hasta 50 cambios de precio por corrida (100 por día). Enlazar las
+  que conservan precio vigente usa lo que sobra, hasta 30 (60 por día). El sitio admite
+  unas 100 páginas diarias por conexión y test y producción comparten la suya.
+- **No usar una cuenta registrada:** el sitio amplía el límite a quien se registra, pero a
+  las 18 fichas pide un captcha (probado el 18/12/2026). Es para personas; automatizarla
+  arriesga que la bloqueen. Ante un captcha la corrida se corta y no se resuelve.
+- **Alcanza en el día:** medido el 18/12/2026, cambian de 1 a 30 páginas de la base por
+  día. En los cambios de mes hubo hasta 131 (30/11): ese día van primero las
+  de las farmacias y el resto al siguiente. No se reparten pedidos entre varias
+  direcciones IP para eludir el límite.
+- **Nombres con signos:** el mapa y los listados del sitio omiten los que llevan `+ . % -`
+  o eñe (unos 85 de la base), aunque su ficha existe. Se busca directo por el link
+  deducido y se repasa cada día si alguna farmacia lo tiene; si no, cada semana.
+- **Límite del sitio:** al agotarse responde 200 con un aviso. Se reconoce
+  (`LimiteAlfaBetaError`), se guarda lo leído y se sigue al día siguiente, sin reintentos.
+- **Orden:** (1) las que alguna farmacia tiene cargadas y cambiaron o nunca se leyeron;
+  (2) el repaso mensual de ésas; (3) las demás que cambiaron; (4) las que faltan enlazar.
+  Enlazar
+  toda la base lleva unas semanas; mientras, esas fichas conservan su precio vigente.
+- **Lecturas:** `PlatformSetting` `alfabeta.lecturas` guarda por ficha la fecha del mapa y
+  el día de lectura. Se anota después de guardar los precios: si algo falla se relee.
+- Al coincidir, la ficha y los productos vinculados pasan a la fuente `alfabeta`. Los que
+  salen del padrón (tres días sin aparecer) también se buscan acá.
+- Si AlfaBeta no publica la presentación o da un precio muy distinto, queda en
+  `reviewReason`, se relee cuando la página cambie y el producto aparece en «Sin
+  actualización automática».
+
+**Medicamentos nuevos:** los del padrón con precio, vigentes, y que no estén por CLAVE ni
+por código entran solos en cada corrida (81 en la primera, 18/12/2026).
+
+Descartadas: Kairos (responde 403 a un programa), farmacias online (Farmaplus, Farmaonline; decisión del usuario), Precios
+Claros/SEPA (6 de 1.243 códigos) y la lista de PAMI (precio PAMI, no PVP).
+
+## Orden de la corrida (18/12/2026, SISTEMA-165)
+
+1. Padrón oficial: se descarga, actualiza la base y **se aplica enseguida** a los productos.
+2. AlfaBeta (lo que el padrón no trae), con tope de 10 minutos y corte a los 5 fallos seguidos. Se
+   aplica en una segunda pasada.
+
+Antes los precios oficiales esperaban a que terminaran las otras fuentes: una corrida
+llegó a durar 11 horas y, cortada en el medio, no actualizaba nada.
+
+- **Fuente sospechosa:** si no aparece la mitad de sus fichas (4 o más revisadas), no se
+  aplica ningún precio de esa fuente y la corrida queda `PARTIAL`.
+- **Reintentos:** si falla el padrón o la base, a los 15 minutos (dos veces) y después cada
+  hora hasta el próximo horario. Si falla sólo AlfaBeta, dos veces. Un reinicio cierra la corrida en curso y se repite al arrancar.
+- **Aviso:** si el padrón o AlfaBeta no se actualizan hace más de 26 horas, la campanita muestra «Precios
+  de medicamentos sin actualizar» a quien cambia precios.
+
 ## Reglas
 
-- **Prioridad:** padrón oficial; si no está, Precios de Remedios; los casos de
-  laboratorio distinto, AlfaBeta.
+- **Prioridad:** padrón oficial; si no está, AlfaBeta.
 - **Padrón:** cruza por CLAVE (`ab-<CLAVE>`), después por código y, solo para lo que ya
   viene del padrón, por nombre y presentación exactos con una única coincidencia.
 - **Dado de baja (`BAJA=1`):** la web oficial lo sigue publicando con precio, así que
@@ -47,8 +124,8 @@ AlfaBeta 9), 109 dados de baja en el padrón y 141 laboratorios.
   que muestra el sitio antes de leer las presentaciones. Si hay más de diez
   combinaciones, pide precisar el nombre para evitar consultas excesivas.
 - Nuevo producto consulta primero la base propia para las opciones Medicamentos y
-  Remedios. Si un nombre aún no está cargado, Remedios consulta el sitio externo;
-  las respuestas externas repetidas se conservan cinco minutos en memoria.
+  Remedios. La opción Remedios se quitó (SISTEMA-165): Medicamentos ya busca en toda
+  la base.
 - **Laboratorio:** una fila con alias en `duda` o `distinto` no se usa.
 - **Control de precio:** un valor menor a la mitad o mayor al doble del anterior no se
   aplica; queda en `reviewReason`.
@@ -131,10 +208,8 @@ AlfaBeta 9), 109 dados de baja en el padrón y 141 laboratorios.
 ## Limitaciones
 
 - El padrón informa pesos enteros, sin centavos.
-- Un producto nuevo del padrón no entra solo a la base: hay que agregarlo con una carga.
 - La búsqueda devuelve hasta 30 resultados, sin páginas.
-- AlfaBeta limita a unas 100 páginas diarias por IP. La base usa 9 por corrida y por
-  ambiente, 36 por día con test y producción en el mismo VPS.
+- AlfaBeta limita a unas 100 páginas diarias por IP: ver «Cupo» más arriba.
 
 ## Comandos
 
@@ -146,7 +221,7 @@ pnpm --filter @gestion/api catalogo-medicamentos importar <archivo.jsonl>
 pnpm --filter @gestion/api catalogo-medicamentos actualizar
 ```
 
-`actualizar` lee Remedios y AlfaBeta sin tocar productos. `importar` solo agrega lo que
+`actualizar` lee AlfaBeta sin tocar productos. `importar` solo agrega lo que
 falta y no pisa precios ya actualizados; también guarda los pendientes.
 
 ## Generar el archivo de carga

@@ -38,6 +38,14 @@ export class PreciosParaRevisarController {
     return this.revisar.cantidad(request.auth!.sub, organizationId);
   }
 
+  @Get("sin-actualizar")
+  sinActualizar(
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.revisar.sinActualizar(request.auth!.sub, organizationId);
+  }
+
   @Post("resolver")
   resolver(
     @Param("organizationId", ParseUUIDPipe) organizationId: string,
