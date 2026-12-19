@@ -13,6 +13,7 @@ import { AlfaBetaService } from "./alfabeta.service";
 import { FUENTE_LISTAS, LISTAS, type Lista } from "./listas-precios";
 import { ListasPreciosService } from "./listas-precios.service";
 import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
+import { sinCondicionDeVenta } from "./medicine-catalog";
 import { MedicineCatalogService } from "./medicine-catalog.service";
 import {
   isPartialSnapshot,
@@ -931,14 +932,32 @@ export class CatalogPriceRefreshService
     if (sameBarcode.length === 1) return sameBarcode[0];
     if (sameBarcode.length > 1 || !vinculo.presentacion.trim())
       return undefined;
-    const sameNameAndPresentation = references.filter(
-      (reference) =>
-        normalized(reference.name) === normalized(vinculo.nombre) &&
-        normalized(reference.presentation) === normalized(vinculo.presentacion),
+    const delNombre = references.filter(
+      (reference) => normalized(reference.name) === normalized(vinculo.nombre),
     );
-    return sameNameAndPresentation.length === 1
-      ? sameNameAndPresentation[0]
-      : undefined;
+    // AlfaBeta agrega "(VL)" a la presentación y la base no (SISTEMA-167).
+    const conPresentacion = (texto: (presentacion: string) => string) =>
+      delNombre.filter(
+        (reference) =>
+          normalized(texto(reference.presentation)) ===
+          normalized(texto(vinculo.presentacion)),
+      );
+    const exactas = conPresentacion((presentacion) => presentacion);
+    const iguales = exactas.length
+      ? exactas
+      : conPresentacion(sinCondicionDeVenta);
+    // Un medicamento con varios códigos llega una vez por código: es el mismo.
+    const distintos = new Set(
+      iguales.map((reference) =>
+        JSON.stringify([
+          reference.source,
+          normalized(reference.laboratory),
+          normalized(reference.presentation),
+          reference.priceMinor,
+        ]),
+      ),
+    );
+    return distintos.size === 1 ? iguales[0] : undefined;
   }
 
   private async alfaBetaReferences(name: string): Promise<MedicineReference[]> {

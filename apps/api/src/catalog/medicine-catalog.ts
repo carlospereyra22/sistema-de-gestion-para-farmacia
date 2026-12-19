@@ -213,8 +213,11 @@ export function nameKey(name: string, presentation: string) {
 }
 
 // AlfaBeta agrega al final la condición de venta: 'comp.rec.x 14 (VL)'.
+export function sinCondicionDeVenta(presentation: string): string {
+  return presentation.replace(/\s*\([A-Z]{1,4}\)\s*$/, "");
+}
 export function alfaBetaRowKey(presentation: string): string {
-  return compactKey(presentation.replace(/\s*\([A-Z]{1,4}\)\s*$/, ""));
+  return compactKey(sinCondicionDeVenta(presentation));
 }
 
 export type RowDecision =
