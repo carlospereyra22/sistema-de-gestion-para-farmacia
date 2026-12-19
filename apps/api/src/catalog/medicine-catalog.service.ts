@@ -45,7 +45,10 @@ import {
   type FilaLista,
   type Lista,
 } from "./listas-precios";
-import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
+import {
+  FUENTE_SIN_ACTUALIZACION,
+  fueraDelPadron,
+} from "./fuente-sin-actualizacion";
 import {
   alfaBetaRowKey,
   aliasKey,
@@ -112,8 +115,6 @@ const CUPO_DIA = 100;
 const CUPO_RESTO = 30;
 /** Cambios del padrón que sirven para medir el atraso de una lista. */
 const CAMBIOS_RECIENTES_MS = 16 * 24 * 3600_000;
-// Sin aparecer en el padrón más que esto respecto de las demás: salió de él.
-const FUERA_DEL_PADRON_MS = 3 * 24 * 60 * 60 * 1000;
 const WRITE_CHUNK = 2000;
 const SEARCH_CANDIDATES = 300;
 const SEARCH_RESULTS = 30;
@@ -567,11 +568,6 @@ export class MedicineCatalogService {
 
   /** Fichas cuyo precio no da el padrón: AlfaBeta las tiene que cubrir. */
   private async fichasSinPadron() {
-    const oficial = await this.prisma.medicineCatalogItem.aggregate({
-      where: { priceSource: "official" },
-      _max: { priceCheckedAt: true },
-    });
-    const ultima = oficial._max.priceCheckedAt;
     return this.prisma.medicineCatalogItem.findMany({
       where: {
         OR: [
@@ -580,25 +576,7 @@ export class MedicineCatalogService {
               in: [FUENTE_SIN_ACTUALIZACION, "alfabeta", FUENTE_LISTAS],
             },
           },
-          // Salió del padrón: las demás se revisaron y ésta no.
-          ...(ultima
-            ? [
-                {
-                  priceSource: "official",
-                  priceCheckedAt: {
-                    lt: new Date(ultima.getTime() - FUERA_DEL_PADRON_MS),
-                  },
-                },
-                // Se cargó como oficial y el padrón nunca la trajo.
-                {
-                  priceSource: "official",
-                  priceCheckedAt: null,
-                  createdAt: {
-                    lt: new Date(ultima.getTime() - FUERA_DEL_PADRON_MS),
-                  },
-                },
-              ]
-            : []),
+          ...(await fueraDelPadron(this.prisma)),
         ],
       },
       select: {
@@ -644,7 +622,18 @@ export class MedicineCatalogService {
         filas,
       ),
     );
-    const plan = planLista(await this.fichasSinPadron(), filas);
+    const propias = await this.fichasSinPadron();
+    const deLaLista = new Set(propias.map(({ id }) => id));
+    const otras = (
+      await this.prisma.medicineCatalogItem.findMany({
+        select: { id: true, name: true },
+      })
+    ).filter(({ id }) => !deLaLista.has(id));
+    const plan = planLista(
+      propias,
+      filas,
+      otras.map(({ name }) => name),
+    );
     if (plan.sospechosa)
       this.logger.error(
         `${LISTAS[lista].nombre} no coincide con ${plan.atrasadas + plan.dudosas} medicamentos: no se aplica ningún precio de esa fuente.`,

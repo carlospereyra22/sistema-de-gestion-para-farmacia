@@ -157,6 +157,17 @@ condición de venta que AlfaBeta agrega al final, como «(VL)». Antes esos prod
 de buscar en AlfaBeta y no se actualizaban cuando su límite diario estaba agotado. Si dos
 laboratorios comparten nombre y presentación sigue siendo ambiguo y no se aplica nada.
 
+**Presentación escrita de otra forma (SISTEMA-168):** si un medicamento es el único con su
+nombre en la base y en la lista, se reconoce aunque la presentación cambie («fco.got. x 15 g»
+y «emul.der.fco.got.x15g»). Con otro precio tienen que coincidir medidas y forma; con el mismo
+precio alcanza con una. Medido contra el padrón (19/12/2026): 207 enlaces, todos del mismo
+producto; 6 con otro precio por atraso de la lista.
+
+**Los que nadie confirma (SISTEMA-168):** lo que no trae el padrón ni una lista se lee una vez
+en AlfaBeta aunque ninguna farmacia lo use y el mapa no informe cambios, después de todo lo
+demás. Si un producto sigue vinculado a un oficial que el padrón dejó de traer hace más de 3
+días y nadie más le da precio, aparece en «Sin actualización automática».
+
 **Medicamentos nuevos:** los del padrón con precio, vigentes, y que no estén por CLAVE ni
 por código entran solos en cada corrida (81 en la primera, 18/12/2026).
 

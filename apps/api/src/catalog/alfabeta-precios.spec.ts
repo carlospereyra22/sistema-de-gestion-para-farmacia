@@ -187,12 +187,14 @@ describe("hasta qué día está al día una lista (SISTEMA-166)", () => {
   it("un precio discutido se confirma aunque el mapa no informe cambios", () => {
     const leer = (reviewReason: string | null) =>
       nombres(
-        elegir([ficha("AMPIGEN", { reviewReason })], {
+        elegir([ficha("AMPIGEN", { reviewReason }), ficha("OTRO")], {
+          "otro.html": "2026-12-17",
           "ampigen.html": "2026-11-30",
         }),
       );
-    expect(leer(null)).toEqual([]);
-    expect(leer(PRECIO_DISCUTIDO)).toEqual(["AMPIGEN"]);
+    // Sin discusión va al final, después de los que cambiaron.
+    expect(leer(null)).toEqual(["OTRO", "AMPIGEN"]);
+    expect(leer(PRECIO_DISCUTIDO)).toEqual(["AMPIGEN", "OTRO"]);
   });
 });
 
@@ -210,7 +212,7 @@ describe("fichas de AlfaBeta por corrida (SISTEMA-165)", () => {
     expect(mismaFicha("GLUTAMINA", `${PRECIO}lglutamina.html`)).toBe(false);
   });
 
-  it("lee las que usan las farmacias y las que cambiaron; el resto sigue vigente", () => {
+  it("lee primero las que usan las farmacias, después las que cambiaron y al final las que nadie confirmó (SISTEMA-168)", () => {
     const r = elegir(
       [ficha("VIEJA"), ficha("CAMBIO"), ficha("EN USO")],
       {
@@ -220,7 +222,7 @@ describe("fichas de AlfaBeta por corrida (SISTEMA-165)", () => {
       },
       { usados: ["EN USO"] },
     );
-    expect(nombres(r)).toEqual(["EN USO", "CAMBIO"]);
+    expect(nombres(r)).toEqual(["EN USO", "CAMBIO", "VIEJA"]);
     expect(r.pendientes).toBe(0);
     expect(r.items[0]).toMatchObject({
       referenceUrl: `${PRECIO}en-uso.html`,
@@ -244,7 +246,7 @@ describe("fichas de AlfaBeta por corrida (SISTEMA-165)", () => {
       AHORA,
     );
     expect(nombres(r)).toEqual(["UNO", "DOS"]);
-    expect(r).toMatchObject({ pendientes: 1, cambiaronEnUso: [] });
+    expect(r).toMatchObject({ pendientes: 2, cambiaronEnUso: [] });
   });
 
   it("las cargadas por farmacias usan todo el cupo del día en una corrida (SISTEMA-166)", () => {

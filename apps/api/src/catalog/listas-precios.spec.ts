@@ -161,6 +161,36 @@ describe("lista de SIAFAR (SISTEMA-166)", () => {
       ).toEqual([]);
   });
 
+  it("único con ese nombre: reconoce la presentación escrita de otra forma (SISTEMA-168)", () => {
+    const dermicol = item({
+      name: "DERMICOL TRIO",
+      presentation: "fco.got. x 15 g",
+    });
+    const otra = (precio: number, presentacion = "emul.der.fco.got.x15g") =>
+      fila(precio, {
+        nombre: "DERMICOL TRIO",
+        presentacion,
+        laboratorio: "",
+      });
+    expect(planLista([dermicol], [otra(103000)]).aplicar).toMatchObject([
+      { priceMinor: 103000n },
+    ]);
+    // Con otras medidas sólo vale si además cuesta lo mismo.
+    expect(
+      planLista([dermicol], [otra(100000, "fco.got. x 1 unid.")]).aplicar,
+    ).toHaveLength(1);
+    expect(
+      planLista([dermicol], [otra(103000, "fco.got. x 30 g")]).aplicar,
+    ).toEqual([]);
+    // Si hay otro con ese nombre, en la lista o en la base, no se sabe cuál es.
+    expect(
+      planLista([dermicol], [otra(103000), otra(150000, "cr.x 30 g")]).aplicar,
+    ).toEqual([]);
+    expect(
+      planLista([dermicol], [otra(103000)], ["DERMICOL TRIO"]).aplicar,
+    ).toEqual([]);
+  });
+
   it("si discrepa con muchos no aplica ninguno", () => {
     const items = Array.from({ length: 20 }, (_, n) =>
       item({ name: `ZOLOM ${n}` }),
