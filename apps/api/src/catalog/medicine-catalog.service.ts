@@ -39,10 +39,13 @@ import {
 import {
   FUENTE_LISTAS,
   LISTAS,
+  buscarEnLista,
   compararConPadron,
+  fichaDeLaFila,
   medicamentosQueFaltan,
   planLista,
   type ContraPadron,
+  type ListaParaBuscar,
   type FilaLista,
   type Lista,
 } from "./listas-precios";
@@ -364,6 +367,58 @@ export class MedicineCatalogService {
       .map(({ item }) =>
         referenceFromCatalog(item, item.barcodes[0]?.barcode ?? ""),
       );
+  }
+
+  /**
+   * Busca en la lista de FEB (SISTEMA-170) y une cada fila con su ficha de la
+   * base, que aporta laboratorio y código de barras y es la que se vincula.
+   */
+  async buscarEnFeb(
+    query: string,
+    lista: ListaParaBuscar,
+  ): Promise<MedicineReference[]> {
+    const filas = buscarEnLista(lista, query, SEARCH_RESULTS);
+    const comienzos = new Set(
+      filas.flatMap(
+        ({ nombre }) => /[a-z0-9]+/.exec(snapshotKey(nombre))?.[0] ?? [],
+      ),
+    );
+    if (!comienzos.size) return [];
+    const fichas = await this.prisma.medicineCatalogItem.findMany({
+      where: {
+        OR: [...comienzos].map((comienzo) => ({
+          searchText: { startsWith: comienzo },
+        })),
+      },
+      include: { barcodes: { take: 1, orderBy: { gtin: "asc" } } },
+    });
+    const usadas = new Set<string>();
+    return filas.map((fila) => {
+      const ficha = fichaDeLaFila(fila, fichas, lista.precios);
+      if (ficha && !usadas.has(ficha.id)) {
+        usadas.add(ficha.id);
+        return {
+          ...referenceFromCatalog(ficha, ficha.barcodes[0]?.barcode ?? ""),
+          febPriceMinor: fila.priceMinor,
+        };
+      }
+      return {
+        source: FUENTE_LISTAS,
+        name: fila.nombre,
+        presentation: fila.presentacion,
+        laboratory: "",
+        activeIngredient: fila.droga ?? "",
+        barcode: "",
+        troquel: "",
+        priceMinor: fila.priceMinor,
+        pamiPriceMinor: null,
+        updatedAt: null,
+        saleType: "",
+        referenceUrl: LISTAS.feb.url,
+        febPriceMinor: fila.priceMinor,
+        sinFicha: true,
+      };
+    });
   }
 
   /**
@@ -858,14 +913,10 @@ export class MedicineCatalogService {
     const deLaLista = new Set(propias.map(({ id }) => id));
     const otras = (
       await this.prisma.medicineCatalogItem.findMany({
-        select: { id: true, name: true },
+        select: { id: true, name: true, presentation: true },
       })
     ).filter(({ id }) => !deLaLista.has(id));
-    const plan = planLista(
-      propias,
-      filas,
-      otras.map(({ name }) => name),
-    );
+    const plan = planLista(propias, filas, otras);
     if (plan.sospechosa)
       this.logger.error(
         `${LISTAS[lista].nombre} no coincide con ${plan.atrasadas + plan.dudosas} medicamentos: no se aplica ningún precio de esa fuente.`,

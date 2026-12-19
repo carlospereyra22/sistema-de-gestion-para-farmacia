@@ -16,7 +16,13 @@ import {
   buscarMedicamentosEnLaPc,
   leerBaseMedicamentos,
 } from "./lib/base-medicamentos-local";
-import { groupMedicines, medicineSources } from "./lib/medicine-search";
+import {
+  comoLoPublicaFeb,
+  fuentesDelBuscador,
+  groupMedicines,
+  nombreDeFuente,
+  type FuenteDelBuscador,
+} from "./lib/medicine-search";
 import {
   MedicinePresentationHeader,
   MedicinePresentationRow,
@@ -90,7 +96,7 @@ export function MedicineSearchResults({
                         </>
                       )}
                       <dt className="text-slate-500">Fuente</dt>
-                      <dd>{medicineSources[item.source]}</dd>
+                      <dd>{nombreDeFuente(item)}</dd>
                     </dl>
                   </details>
                 </MedicinePresentationRow>
@@ -116,9 +122,6 @@ export function MedicineSearchResults({
   );
 }
 
-/** Fuente del buscador: las de referencia, AlfaBeta o nuestra base en la PC. */
-type Fuente = MedicineReference["source"] | "alfabeta" | "pc";
-
 export function DashboardMedicineSearch({
   token,
   organizationId,
@@ -130,7 +133,7 @@ export function DashboardMedicineSearch({
 }) {
   const [query, setQuery] = useState("");
   // "pc": nuestra base de medicamentos guardada en la PC (SISTEMA-86).
-  const [source, setSource] = useState<Fuente>("alfabeta");
+  const [source, setSource] = useState<FuenteDelBuscador>("alfabeta");
   const { enLinea } = useConectividad();
   // Sin conexión, AlfaBeta pasa sola a nuestra base; al volver, vuelve.
   const cambioAutomatico = useRef(false);
@@ -185,7 +188,7 @@ export function DashboardMedicineSearch({
     setAlfaResults([]);
     setSearched("");
     setBaseDeLaPc(undefined);
-    // Sin conexión, AlfaBeta no responde: se consulta nuestra base de
+    // Sin conexión, AlfaBeta y FEB no responden: se consulta nuestra base de
     // medicamentos guardada en la PC (SISTEMA-86).
     const enLaPc = async () => {
       const found = await buscarMedicamentosEnLaPc(text);
@@ -198,6 +201,11 @@ export function DashboardMedicineSearch({
     };
     try {
       if (source === "pc") return await enLaPc();
+      if (
+        source === "feb" &&
+        (!conectividad().enLinea || token === TOKEN_SIN_CONEXION)
+      )
+        return await enLaPc();
       if (source === "alfabeta") {
         if (!conectividad().enLinea || token === TOKEN_SIN_CONEXION)
           return await enLaPc();
@@ -226,7 +234,7 @@ export function DashboardMedicineSearch({
         controller.signal,
       );
       if (!controller.signal.aborted) {
-        setResults(found);
+        setResults(found.map(comoLoPublicaFeb));
         setSearched(text);
       }
     } catch (cause) {
@@ -287,19 +295,12 @@ export function DashboardMedicineSearch({
               label="Fuente"
               icon={<Database size={18} />}
               value={source}
-              options={[
-                { value: "alfabeta", label: "AlfaBeta · Principal" },
-                ...Object.entries(medicineSources)
-                  // Las listas completas no se buscan aparte: sus precios ya están en la base.
-                  .filter(([value]) => !["alfabeta", "listas"].includes(value))
-                  .map(([value, label]) => ({ value, label })),
-                { value: "pc", label: "Nuestra base · en la PC" },
-              ]}
+              options={fuentesDelBuscador}
               onChange={(value) => {
                 resetResults();
                 // Elegida a mano: no se cambia sola al volver internet.
                 cambioAutomatico.current = false;
-                setSource(value as Fuente);
+                setSource(value as FuenteDelBuscador);
               }}
             />
           </div>
@@ -357,7 +358,9 @@ export function DashboardMedicineSearch({
             role="note"
             className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
           >
-            {enLinea ? "" : "Sin conexión: AlfaBeta necesita internet. "}
+            {enLinea
+              ? ""
+              : `Sin conexión: ${source === "feb" ? "FEB" : "AlfaBeta"} necesita internet. `}
             Resultados de nuestra base de medicamentos guardada en la PC
             {baseDeLaPc
               ? ` (precios al ${new Date(baseDeLaPc).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })})`
@@ -394,10 +397,10 @@ export function DashboardMedicineSearch({
             los resultados.
           </p>
         )}
-        {results.length >= 8 && (
+        {results.length >= 30 && (
           <p className="mt-3 text-xs text-slate-500">
-            Se muestran hasta 8 coincidencias por consulta. Agregá concentración
-            o presentación para precisar la búsqueda.
+            Se muestran hasta 30 coincidencias por consulta. Agregá
+            concentración o presentación para precisar la búsqueda.
           </p>
         )}
       </div>

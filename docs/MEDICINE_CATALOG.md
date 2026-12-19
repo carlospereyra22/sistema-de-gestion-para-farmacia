@@ -56,7 +56,8 @@ Van después del padrón y antes que AlfaBeta (`listas-precios.ts`, fuente `list
 precios de venta al público y cada una es **un solo pedido** por corrida.
 
 - **IOMA:** `https://sistemas.ioma.gba.gov.ar/vademecum/` carga de una vez su vademécum
-  completo, unos 7.090 medicamentos. Se usa `precio_venta`, no lo que paga el afiliado. De los
+  completo, unos 7.090 medicamentos. Se usa `precio_venta`, no lo que cubre
+  IOMA (la columna «IOMA» del buscador de FEB) ni lo que paga el afiliado. De los
   que comparte con el padrón coincide en 5.738 de 5.743.
 - **SIAFAR:** la Confederación Farmacéutica Argentina publica un PDF por día con unos 13.850
   precios en `https://siafar.com/precios/pdf/`. Cada celda es texto con su posición y sin
@@ -86,7 +87,12 @@ precios de venta al público y cada una es **un solo pedido** por corrida.
 - **Escrito distinto:** «SEPTICIDE 500» figura como «SEPTICIDE». Se enlaza sólo si coinciden
   marca, dosis, cantidad, forma y **precio**, con un único renglón posible. Ese renglón
   queda en `sourceRowKey` y se sigue aunque después cambie el precio.
-- **No bajan un precio** salvo que esté probado (arriba). Cuando difieren del padrón casi siempre es porque están
+- **Cada renglón es de su ficha (SISTEMA-171):** si un renglón lleva el nombre exacto de otra ficha
+  de la base, es de ella, aunque coincidan marca, dosis, cantidad y precio. «IBU 400 400mg
+  blist.comp.x 10» ($ 1.913) había quedado con el precio de «IBU 400 400 mg comp.x 10» ($ 3.640).
+  La que ya quedó cruzada toma el de su propio renglón, aunque sea menor. Era la única entre
+  2.263 enlazadas (19/12/2026).
+- **No bajan un precio** salvo que esté probado o estuviera cruzado (arriba). Cuando difieren del padrón casi siempre es porque están
   atrasadas. Un precio menor no se usa y esa ficha se lee de AlfaBeta. Más del doble tampoco.
 - A lo leído de AlfaBeta sólo lo confirman. Desde ahí la ficha pasa a `listas`, y se vuelve a
   leer en AlfaBeta si éste informa un cambio posterior o si dejan de confirmarla tres días.

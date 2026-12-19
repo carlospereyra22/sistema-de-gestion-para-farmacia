@@ -6,7 +6,13 @@ import {
   MedicineSearchResults,
 } from "./dashboard-medicine-search";
 import { searchMedicineReferences, type MedicineReference } from "./lib/api";
-import { groupMedicines, referenceMoney } from "./lib/medicine-search";
+import {
+  comoLoPublicaFeb,
+  detalleDeFeb,
+  fuentesDelBuscador,
+  groupMedicines,
+  referenceMoney,
+} from "./lib/medicine-search";
 import { MedicinePresentationRow } from "./medicine-presentation-row";
 
 const reference: MedicineReference = {
@@ -188,6 +194,29 @@ describe("dashboard medicine search", () => {
     expect(html).not.toContain('target="_blank"');
     expect(html).not.toContain('action="https://');
     expect(html).not.toContain("sin salir del inicio");
+  });
+  it("ofrece FEB y ya no Precios de Remedios (SISTEMA-170)", () => {
+    expect(fuentesDelBuscador.map(({ label }) => label)).toEqual([
+      "AlfaBeta · Principal",
+      "FEB · Precio de lista",
+      "Vademécum nacional",
+      "Nuestra base · en la PC",
+    ]);
+  });
+  it("muestra el precio de lista de FEB y avisa si difiere de la base", () => {
+    const deFeb = { ...reference, febPriceMinor: 1050000 };
+    const html = renderToStaticMarkup(
+      <MedicineSearchResults results={[comoLoPublicaFeb(deFeb)]} />,
+    );
+    expect(html).toContain("10.500,00");
+    expect(html).not.toContain("10.615,00");
+    expect(html).toContain("FEB · Precio de lista");
+    expect(comoLoPublicaFeb(reference)).toBe(reference);
+    expect(detalleDeFeb(reference)).toBeUndefined();
+    expect(detalleDeFeb(deFeb)).toContain("10.500,00");
+    expect(detalleDeFeb({ ...deFeb, febPriceMinor: 1061600 })).toBe(
+      "FEB · Precio de lista",
+    );
   });
   it("passes cancellation and authentication through the read-only API", async () => {
     const fetchMock = vi

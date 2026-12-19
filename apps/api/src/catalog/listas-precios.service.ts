@@ -1,11 +1,14 @@
-import { Injectable } from "@nestjs/common";
+import { BadGatewayException, Injectable, Logger } from "@nestjs/common";
+import { ConsultationCache } from "./consultation-cache";
 import {
   LISTAS,
   parseFeb,
   parseIoma,
   parseSiafar,
+  prepararBusqueda,
   type FilaLista,
   type Lista,
+  type ListaParaBuscar,
 } from "./listas-precios";
 
 const MIN_FILAS: Record<Lista, number> = {
@@ -15,9 +18,33 @@ const MIN_FILAS: Record<Lista, number> = {
 };
 const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_DIAS = 7;
+/** El buscador usa la lista de la última hora: un pedido por hora a FEB. */
+const BUSCADOR_MS = 60 * 60_000;
 
 @Injectable()
 export class ListasPreciosService {
+  private readonly logger = new Logger(ListasPreciosService.name);
+  private readonly buscador = new ConsultationCache<ListaParaBuscar>(
+    BUSCADOR_MS,
+    1,
+  );
+
+  /** La lista de FEB para buscar por nombre (SISTEMA-170). */
+  paraBuscarEnFeb(): Promise<ListaParaBuscar> {
+    return this.buscador.get("feb", async () => {
+      try {
+        return prepararBusqueda(await this.leer("feb"));
+      } catch (cause) {
+        this.logger.warn(
+          `No se pudo leer FEB para el buscador: ${cause instanceof Error ? cause.message : String(cause)}`,
+        );
+        throw new BadGatewayException(
+          "FEB no está disponible en este momento. Probá nuevamente en unos minutos o cambiá la fuente.",
+        );
+      }
+    });
+  }
+
   /** Baja una lista completa: un solo pedido. */
   async leer(lista: Lista, ahora = new Date()): Promise<FilaLista[]> {
     const { nombre } = LISTAS[lista];
