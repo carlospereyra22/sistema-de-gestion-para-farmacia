@@ -928,6 +928,8 @@ async function laboratoryLogoEnLinea(
   if (value === undefined)
     return ((await response.json()) as { dataUrl: string }).dataUrl;
 }
+/** Dónde buscar un medicamento por nombre. */
+export type FuenteDeBusqueda = MedicineReference["source"] | "feb";
 export type MedicineReference = {
   pharmaceuticalForm?: string;
   concentration?: string;
@@ -947,6 +949,11 @@ export type MedicineReference = {
   referenceUrl?: string | null;
   officialDelisted?: boolean;
   laboratoryMismatch?: string | null;
+  // Sólo al buscar en FEB (SISTEMA-170): su precio de lista. `priceMinor` es el
+  // de la ficha de la base, que es el que se actualiza todos los días.
+  febPriceMinor?: number;
+  // No se sabe qué ficha de la base es: se muestra, pero no se vincula.
+  sinFicha?: boolean;
   // Foto de una tienda, sólo al escanear un código de la base (SISTEMA-122).
   foto?: string;
 };
@@ -1117,7 +1124,7 @@ export async function searchMedicineReferences(
   token: string,
   organizationId: string,
   query: string,
-  source: MedicineReference["source"],
+  source: FuenteDeBusqueda,
   signal?: AbortSignal,
 ): Promise<MedicineReference[]> {
   return conBaseDeLaPc(

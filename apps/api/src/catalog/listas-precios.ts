@@ -433,6 +433,32 @@ export function planLista<
   return plan;
 }
 
+/** El mismo medicamento con el nombre o la presentación de otra forma. */
+function mismoEscritoDistinto(
+  item: Pick<CatalogItemForRefresh, "name" | "presentation" | "priceMinor">,
+  fila: FilaLista,
+): boolean {
+  if (
+    marca(item.name) !== marca(fila.nombre) ||
+    signosMas(item.name) !== signosMas(fila.nombre)
+  )
+    return false;
+  const forma = formas(fila.presentacion);
+  const mismasMedidas =
+    medidas(item.name, item.presentation) ===
+    medidas(fila.nombre, fila.presentacion);
+  const mismaForma = formas(item.presentation).some((una) =>
+    forma.includes(una),
+  );
+  const mismoPrecio = esIgual(BigInt(fila.priceMinor), item.priceMinor);
+  return (
+    (mismasMedidas && (mismaForma || mismoPrecio)) ||
+    (mismaForma &&
+      mismoPrecio &&
+      soloNombre(item.name) === soloNombre(fila.nombre))
+  );
+}
+
 /** Más que esto de la lista sin estar en la base: no es la lista de siempre. */
 const MAX_NUEVOS = 0.2;
 
@@ -470,25 +496,11 @@ export function medicamentosQueFaltan(
     ),
     (item) => marca(item.name),
   );
-  const yaEsta = (fila: FilaLista) => {
-    const propias = medidas(fila.nombre, fila.presentacion);
-    const forma = formas(fila.presentacion);
-    if (enlazados.has(clave(fila.nombre, fila.presentacion))) return true;
-    return (sinRenglon.get(marca(fila.nombre)) ?? []).some((item) => {
-      if (signosMas(item.name) !== signosMas(fila.nombre)) return false;
-      const coinciden = [
-        medidas(item.name, item.presentation) === propias,
-        formas(item.presentation).some((una) => forma.includes(una)),
-        esIgual(BigInt(fila.priceMinor), item.priceMinor),
-      ];
-      return (
-        (coinciden[0] && (coinciden[1] || coinciden[2])) ||
-        (coinciden[1] &&
-          coinciden[2] &&
-          soloNombre(item.name) === soloNombre(fila.nombre))
-      );
-    });
-  };
+  const yaEsta = (fila: FilaLista) =>
+    enlazados.has(clave(fila.nombre, fila.presentacion)) ||
+    (sinRenglon.get(marca(fila.nombre)) ?? []).some((item) =>
+      mismoEscritoDistinto(item, fila),
+    );
   const faltan = [...renglones].flatMap(([propia, iguales]) => {
     // Dos precios para el mismo nombre: no se sabe cuál es cuál.
     const precios = new Set(iguales.map((fila) => fila.priceMinor));
@@ -498,4 +510,109 @@ export function medicamentosQueFaltan(
       : [fila];
   });
   return faltan.length > renglones.size * MAX_NUEVOS ? [] : faltan;
+}
+
+/** Una lista entera lista para buscar por nombre (SISTEMA-170). */
+export type ListaParaBuscar = {
+  filas: { fila: FilaLista; palabras: string[] }[];
+  /** Precios de cada nombre: con más de uno no se sabe cuál es cuál. */
+  precios: Map<string, Set<number>>;
+};
+
+export function prepararBusqueda(filas: FilaLista[]): ListaParaBuscar {
+  const precios = new Map<string, Set<number>>();
+  const unicas = new Map<string, FilaLista>();
+  for (const fila of filas) {
+    const propia = nameKey(fila.nombre, fila.presentacion);
+    precios.set(
+      propia,
+      (precios.get(propia) ?? new Set()).add(fila.priceMinor),
+    );
+    unicas.set(`${propia}|${fila.priceMinor}`, fila);
+  }
+  return {
+    precios,
+    filas: [...unicas.values()].map((fila) => ({
+      fila,
+      palabras: palabras(
+        `${fila.nombre} ${fila.presentacion} ${fila.droga ?? ""}`,
+      ),
+    })),
+  };
+}
+
+/**
+ * Filas con todas las palabras buscadas, en el nombre, la presentación o la
+ * droga. Los números tienen que ser iguales: "400" no trae 4000. Primero los
+ * nombres que empiezan con lo buscado.
+ */
+export function buscarEnLista(
+  { filas }: ListaParaBuscar,
+  texto: string,
+  limite: number,
+): FilaLista[] {
+  const buscadas = palabras(texto);
+  if (!buscadas.length) return [];
+  const empieza = (fila: FilaLista) =>
+    palabras(fila.nombre).join(" ").startsWith(buscadas.join(" ")) ? 0 : 1;
+  return filas
+    .filter((una) =>
+      buscadas.every((buscada) =>
+        una.palabras.some((palabra) =>
+          /^\d/.test(buscada) ? palabra === buscada : palabra.includes(buscada),
+        ),
+      ),
+    )
+    .map(({ fila }) => ({ fila, orden: empieza(fila) }))
+    .sort(
+      (a, b) =>
+        a.orden - b.orden ||
+        a.fila.nombre.localeCompare(b.fila.nombre, "es") ||
+        a.fila.presentacion.localeCompare(b.fila.presentacion, "es"),
+    )
+    .slice(0, limite)
+    .map(({ fila }) => fila);
+}
+
+/**
+ * La ficha de la base de una fila, si se sabe cuál es: la de igual nombre, la
+ * enlazada a ese renglón o la única escrita de otra forma. Ante la duda,
+ * ninguna.
+ */
+export function fichaDeLaFila<
+  T extends Pick<
+    CatalogItemForRefresh,
+    "name" | "presentation" | "priceMinor" | "priceSource" | "sourceRowKey"
+  >,
+>(
+  fila: FilaLista,
+  fichas: T[],
+  precios: ListaParaBuscar["precios"],
+): T | undefined {
+  const propia = nameKey(fila.nombre, fila.presentacion);
+  const mismoPrecio = (item: T) =>
+    esIgual(BigInt(fila.priceMinor), item.priceMinor);
+  const iguales = fichas.filter(
+    (item) => nameKey(item.name, item.presentation) === propia,
+  );
+  if (iguales.length) {
+    const seguras =
+      iguales.length > 1 || (precios.get(propia)?.size ?? 0) > 1
+        ? iguales.filter(mismoPrecio)
+        : iguales;
+    return seguras.length === 1 ? seguras[0] : undefined;
+  }
+  const renglon = clave(fila.nombre, fila.presentacion);
+  // Las que tienen su propio renglón en la lista no son ésta.
+  const otras = fichas.filter(
+    (item) => !precios.has(nameKey(item.name, item.presentation)),
+  );
+  const enlazadas = otras.filter(
+    (item) =>
+      item.priceSource === FUENTE_LISTAS && item.sourceRowKey === renglon,
+  );
+  const distintas = enlazadas.length
+    ? enlazadas
+    : otras.filter((item) => mismoEscritoDistinto(item, fila));
+  return distintas.length === 1 ? distintas[0] : undefined;
 }

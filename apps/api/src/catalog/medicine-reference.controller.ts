@@ -31,6 +31,7 @@ class AlfaBetaQueryDto {
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { CatalogService } from "./catalog.service";
+import { ListasPreciosService } from "./listas-precios.service";
 import { MedicineCatalogService } from "./medicine-catalog.service";
 import { MedicineReferenceService } from "./medicine-reference.service";
 import { ExternalCatalogService } from "./external-catalog.service";
@@ -78,8 +79,9 @@ class MedicineReferenceQueryDto {
   q!: string;
 
   @IsOptional()
-  @IsIn(["official", "preciosderemedios"])
-  source?: "official" | "preciosderemedios";
+  // "preciosderemedios" ya no se ofrece: la puede pedir una web anterior.
+  @IsIn(["official", "preciosderemedios", "feb"])
+  source?: "official" | "preciosderemedios" | "feb";
 }
 
 @Controller("organizations/:organizationId/catalog/medicine-references")
@@ -92,6 +94,7 @@ export class MedicineReferenceController {
     private readonly externalCatalog: ExternalCatalogService,
     private readonly medicineCatalog: MedicineCatalogService,
     private readonly monografias: MonografiasService,
+    private readonly listas: ListasPreciosService,
   ) {}
 
   @Get("barcode/:code")
@@ -310,6 +313,11 @@ export class MedicineReferenceController {
       "CATALOG_MANAGE",
     );
     const source = query.source ?? "official";
+    if (source === "feb")
+      return this.medicineCatalog.buscarEnFeb(
+        query.q,
+        await this.listas.paraBuscarEnFeb(),
+      );
     // La base propia incluye fichas de ambas fuentes y se actualiza con el cron.
     // La consulta externa queda para nombres que todavía no ingresaron.
     if (source === "official" || source === "preciosderemedios") {

@@ -427,7 +427,7 @@ import {
 } from "./lib/stock-adjustment";
 import { ProductSaveErrorDialog } from "./product-save-error-dialog";
 import { MedicineReferenceNote } from "./medicine-reference-note";
-import { medicineSources } from "./lib/medicine-search";
+import { detalleDeFeb, medicineSources } from "./lib/medicine-search";
 import { medicineNameIsFree } from "./lib/medicine-lookup";
 import {
   datosDeRenglon,
@@ -518,6 +518,7 @@ import {
   getCatalogOptions,
   ensureDefaultCatalogCategories,
   searchMedicineReferences,
+  type FuenteDeBusqueda,
   addEquivalentBarcode,
   searchAlfaBeta,
   type AlfaBetaMatch,
@@ -3165,7 +3166,7 @@ function Products({
     [],
   );
   const [referenceSource, setReferenceSource] =
-    useState<MedicineReference["source"]>("official");
+    useState<FuenteDeBusqueda>("official");
   const [alfaReferenceResults, setAlfaReferenceResults] = useState<
     AlfaBetaMatch[]
   >([]);
@@ -3237,10 +3238,7 @@ function Products({
   // distinto del código guardado del producto (`barcode`).
   const [searchCode, setSearchCode] = useState("");
   const productSearchInput = useRef<HTMLInputElement>(null);
-  const scheduleReferenceSearch = (
-    source: MedicineReference["source"],
-    query: string,
-  ) => {
+  const scheduleReferenceSearch = (source: FuenteDeBusqueda, query: string) => {
     window.clearTimeout(referenceTypingTimer.current);
     referenceTypingTimer.current = undefined;
     if (query.trim().length < 3) return;
@@ -3687,7 +3685,7 @@ function Products({
     setRetailLinkHint("");
   };
   const searchReferences = async (
-    source: MedicineReference["source"],
+    source: FuenteDeBusqueda,
     retailName?: string,
     query?: string,
   ) => {
@@ -3764,6 +3762,8 @@ function Products({
         if (!controller.signal.aborted) setReferenceResults(alternatives);
         return;
       }
+      // Sin ficha en la base su precio no se actualizaría: no se vincula.
+      found = found.filter((reference) => !reference.sinFicha);
       setReferenceResults(found);
       return found;
     } catch (cause) {
@@ -5308,9 +5308,10 @@ function Products({
                                         : "Sin precio"}
                                     </span>
                                     <span className="block text-[10px] text-slate-500">
-                                      {reference.source === "official"
-                                        ? "Padrón oficial"
-                                        : medicineSources[reference.source]}
+                                      {detalleDeFeb(reference) ??
+                                        (reference.source === "official"
+                                          ? "Padrón oficial"
+                                          : medicineSources[reference.source])}
                                     </span>
                                     <span className="hidden text-[10px] text-slate-500">
                                       Catálogo interno

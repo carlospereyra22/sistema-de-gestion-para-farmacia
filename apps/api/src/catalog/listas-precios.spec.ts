@@ -1,10 +1,13 @@
 import {
+  buscarEnLista,
   compararConPadron,
+  fichaDeLaFila,
   medicamentosQueFaltan,
   parseFeb,
   parseIoma,
   parseSiafar,
   planLista,
+  prepararBusqueda,
 } from "./listas-precios";
 import { ListasPreciosService } from "./listas-precios.service";
 
@@ -464,5 +467,113 @@ describe("medicamentos que la base no tiene (SISTEMA-169)", () => {
         Array.from({ length: 10 }, (_, n) => ({ nombre: `INVENTADO ${n}` })),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("buscador de FEB (SISTEMA-170)", () => {
+  const feb = (
+    nombre: string,
+    presentacion: string,
+    priceMinor = 100000,
+    droga = "ibuprofeno",
+  ) => ({ nombre, presentacion, laboratorio: "", priceMinor, droga });
+  const buscar = (texto: string, ...filas: ReturnType<typeof feb>[]) =>
+    buscarEnLista(prepararBusqueda(filas), texto, 30).map(
+      ({ nombre, presentacion }) => `${nombre} ${presentacion}`,
+    );
+
+  it("busca todas las palabras en nombre, presentación y droga", () => {
+    const filas = [
+      feb("IBUPIRAC", "400 mg comp.x 10"),
+      feb("ACTRON 600", "cáps.x 10"),
+      feb("ACTRON", "4000 mg cáps.x 10"),
+      feb("ACTRON 400", "cáps.x 20"),
+      feb("ACTRON 400", "cáps.x 20"),
+    ];
+    expect(buscar("Ibuprofeno 400", ...filas)).toEqual([
+      "ACTRON 400 cáps.x 20",
+      "IBUPIRAC 400 mg comp.x 10",
+    ]);
+    expect(buscar("actron 400mg", ...filas)).toEqual([]);
+    expect(buscar("áctron", ...filas)).toHaveLength(3);
+    expect(buscar("--", ...filas)).toEqual([]);
+  });
+
+  it("pone primero los nombres que empiezan con lo buscado", () => {
+    expect(
+      buscar("actron", feb("A PLUS ACTRON", "x 1"), feb("ACTRON", "x 1")),
+    ).toEqual(["ACTRON x 1", "A PLUS ACTRON x 1"]);
+  });
+
+  const ficha = (
+    filas: ReturnType<typeof feb>[],
+    fichas: ReturnType<typeof item>[],
+  ) => fichaDeLaFila(filas[0]!, fichas, prepararBusqueda(filas).precios);
+
+  it("une la fila con su ficha, aunque el precio todavía difiera", () => {
+    const suya = item({ name: "ACTRON", presentation: "cáps.x 10" });
+    const otra = item({ name: "ACTRON", presentation: "cáps.x 20" });
+    expect(ficha([feb("ACTRON", "cáps.x 10", 90000)], [otra, suya])).toBe(suya);
+    const distinta = item({ name: "DERMICOL", presentation: "got.fco.x 15" });
+    expect(ficha([feb("DERMICOL", "fco.got. x 15")], [distinta])).toBe(
+      distinta,
+    );
+    const enlazada = item({
+      name: "SUERO",
+      presentation: "env.x 60",
+      priceSource: "listas",
+      priceMinor: 5n,
+      sourceRowKey: "suero|envx100mlx1unid",
+    });
+    expect(ficha([feb("SUERO", "env.x 100 ml x 1 unid.")], [enlazada])).toBe(
+      enlazada,
+    );
+  });
+
+  it("ante la duda no elige ninguna", () => {
+    const una = item({ name: "ACTRON", presentation: "cáps.x 10" });
+    // Dos laboratorios con el mismo nombre y precio.
+    expect(
+      ficha([feb("ACTRON", "cáps.x 10")], [una, { ...una }]),
+    ).toBeUndefined();
+    // FEB lo trae con dos precios: sólo vale el que coincide.
+    const dos = [
+      feb("ACTRON", "cáps.x 10", 200000),
+      feb("ACTRON", "cáps.x 10"),
+    ];
+    expect(ficha(dos, [una])).toBeUndefined();
+    expect(ficha([...dos].reverse(), [una])).toBe(una);
+    // La parecida tiene su propio renglón.
+    expect(
+      ficha([feb("ACTRON", "x 10 cáps."), feb("ACTRON", "cáps.x 10")], [una]),
+    ).toBeUndefined();
+  });
+
+  it("baja la lista una sola vez por hora y avisa si FEB no responde", async () => {
+    const pedido = jest
+      .spyOn(global, "fetch")
+      .mockRejectedValueOnce(new Error("sin red"))
+      .mockImplementation(
+        async () =>
+          new Response(
+            Array.from(
+              { length: 14_000 },
+              (_, n) =>
+                `<tr><td>x</td><td>REMEDIO ${n}</td><td>x 1</td><td>PRECIO DE LISTA: $ 10,00</td></tr>`,
+            ).join(""),
+          ),
+      );
+    const listas = new ListasPreciosService();
+    await expect(listas.paraBuscarEnFeb()).rejects.toThrow(
+      "FEB no está disponible",
+    );
+    const [una, otra] = await Promise.all([
+      listas.paraBuscarEnFeb(),
+      listas.paraBuscarEnFeb(),
+    ]);
+    expect(una).toBe(otra);
+    expect(buscarEnLista(una, "remedio 7", 30)).toHaveLength(1);
+    expect(pedido).toHaveBeenCalledTimes(2);
+    pedido.mockRestore();
   });
 });
