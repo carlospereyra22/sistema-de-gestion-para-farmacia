@@ -290,7 +290,8 @@ export function DashboardMedicineSearch({
               options={[
                 { value: "alfabeta", label: "AlfaBeta · Principal" },
                 ...Object.entries(medicineSources)
-                  .filter(([value]) => value !== "alfabeta")
+                  // Las listas completas no se buscan aparte: sus precios ya están en la base.
+                  .filter(([value]) => !["alfabeta", "listas"].includes(value))
                   .map(([value, label]) => ({ value, label })),
                 { value: "pc", label: "Nuestra base · en la PC" },
               ]}

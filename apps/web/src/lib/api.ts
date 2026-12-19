@@ -767,7 +767,8 @@ export type CatalogProduct = {
   pharmaceuticalForm: string | null;
   concentration: string | null;
   presentation: string | null;
-  externalReferenceSource: "official" | "preciosderemedios" | "alfabeta" | null;
+  externalReferenceSource:
+    "official" | "preciosderemedios" | "alfabeta" | "listas" | null;
   externalReferenceName: string | null;
   externalReferencePresentation: string | null;
   externalReferenceBarcode: string | null;
@@ -931,7 +932,7 @@ export type MedicineReference = {
   pharmaceuticalForm?: string;
   concentration?: string;
   prescriptionRequired?: boolean;
-  source: "official" | "preciosderemedios" | "alfabeta";
+  source: "official" | "preciosderemedios" | "alfabeta" | "listas";
   name: string;
   presentation: string;
   laboratory: string;
@@ -1268,7 +1269,8 @@ async function createCatalogProductEnLinea(
     pharmaceuticalForm?: string;
     concentration?: string;
     presentation?: string;
-    externalReferenceSource?: "official" | "preciosderemedios" | "alfabeta";
+    externalReferenceSource?:
+      "official" | "preciosderemedios" | "alfabeta" | "listas";
     externalReferenceName?: string;
     externalReferencePresentation?: string;
     externalReferenceBarcode?: string;
@@ -1396,7 +1398,7 @@ async function updateCatalogProductEnLinea(
     concentration: string;
     presentation: string;
     externalReferenceSource?:
-      "official" | "preciosderemedios" | "alfabeta" | null;
+      "official" | "preciosderemedios" | "alfabeta" | "listas" | null;
     externalReferenceName?: string | null;
     externalReferencePresentation?: string | null;
     externalReferenceBarcode?: string | null;

@@ -410,12 +410,13 @@ Pedido del usuario: que cada cosa que se puede hacer tenga su permiso y que nadi
 ## Precios de medicamentos: sólo de fuentes confiables (18/12/2026, SISTEMA-165)
 
 - Los precios del padrón oficial se aplican primero; ninguna otra fuente puede demorarlos ni frenarlos.
-- Precios de Remedios no se consulta más: rechaza la lectura automática y entrega datos falsos. Los medicamentos de esa fuente se conservan en la base con su último precio; si el padrón los incorpora pasan solos, si los publica AlfaBeta toman su precio, y si no, la farmacia carga el precio a mano desde Listas de precios → Para revisar → «Sin actualización automática». Mientras tanto avisan cuando sube el costo.
-- AlfaBeta: precio de lo que no está en el padrón, dos veces por día. Sólo se aplica si coinciden el medicamento y la presentación exacta; un precio menor a la mitad o mayor al doble del anterior queda para revisar. Primero los que alguna farmacia tiene cargados.
+- Precios de Remedios no se consulta más: rechaza la lectura automática y entrega datos falsos. Los medicamentos de esa fuente se conservan en la base con su último precio; si el padrón los incorpora pasan solos, si los publican IOMA, SIAFAR, FEB o AlfaBeta toman su precio, y si no, la farmacia carga el precio a mano desde Listas de precios → Para revisar → «Sin actualización automática». Mientras tanto avisan cuando sube el costo.
+- IOMA, SIAFAR (Confederación Farmacéutica Argentina) y FEB (Federación de Educadores Bonaerenses), SISTEMA-166: listas completas, segunda fuente para lo que no está en el padrón. Nunca bajan un precio; tampoco aplican uno mayor al doble. Única excepción: un precio heredado de Precios de Remedios se corrige hacia abajo si está probado que la lista ya tiene el último cambio; si no, lo confirma AlfaBeta.
+- AlfaBeta: precio de lo que no está en el padrón ni en las listas, dos veces por día. Sólo se aplica si coinciden el medicamento y la presentación exacta; un precio menor a la mitad o mayor al doble del anterior queda para revisar. Primero los que alguna farmacia tiene cargados.
 - No se usan precios de farmacias con venta online (decisión del usuario): sólo padrones o guías de precios. Ninguna IA decide ni completa un precio.
 - Los medicamentos nuevos del padrón (vigentes y con precio) entran solos a la base.
 - De una fuente que de golpe no devuelve la mitad de sus medicamentos no se aplica ningún precio.
-- Si el padrón o AlfaBeta no se actualizan hace más de 26 horas se avisa en la campanita a quien puede cambiar precios. Ver MEDICINE_CATALOG.md.
+- Si el padrón, las listas o AlfaBeta no se actualizan hace más de 26 horas se avisa en la campanita a quien puede cambiar precios. Ver MEDICINE_CATALOG.md.
 
 ## Precios para revisar cuando sube el costo (16/12/2026, SISTEMA-161)
 

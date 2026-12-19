@@ -44,7 +44,7 @@ type OfficialMedicine = {
 type MedicineReferenceSource = "official" | "preciosderemedios";
 
 export type MedicineReference = {
-  source: MedicineReferenceSource | "alfabeta";
+  source: MedicineReferenceSource | "alfabeta" | "listas";
   name: string;
   presentation: string;
   laboratory: string;

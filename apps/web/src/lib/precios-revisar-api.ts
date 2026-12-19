@@ -46,6 +46,8 @@ export type MedicamentoSinActualizar = {
   precioDesde: string | null;
   /** Ficha publicada del medicamento, para mirar el precio a mano. */
   link?: string | null;
+  /** Su fuente informó un cambio que se lee en la próxima corrida. */
+  cambioPendiente?: boolean;
 };
 export type SinActualizar = {
   /** Id del Precio general; null si la farmacia todavía no lo tiene. */

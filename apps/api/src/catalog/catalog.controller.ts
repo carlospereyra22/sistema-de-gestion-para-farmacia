@@ -90,8 +90,9 @@ export class CreateProductDto {
   @IsOptional() @IsString() concentration?: string;
   @IsOptional() @IsString() presentation?: string;
   @IsOptional()
-  @IsIn(["official", "preciosderemedios", "alfabeta"])
-  externalReferenceSource?: "official" | "preciosderemedios" | "alfabeta";
+  @IsIn(["official", "preciosderemedios", "alfabeta", "listas"])
+  externalReferenceSource?:
+    "official" | "preciosderemedios" | "alfabeta" | "listas";
   @IsOptional() @IsString() @MinLength(2) externalReferenceName?: string;
   @IsOptional() @IsString() externalReferencePresentation?: string;
   @IsOptional() @IsString() externalReferenceBarcode?: string;
@@ -184,9 +185,9 @@ export class UpdateProductDto {
   @IsOptional() @IsString() concentration?: string;
   @IsOptional() @IsString() presentation?: string;
   @IsOptional()
-  @IsIn(["official", "preciosderemedios", "alfabeta"])
+  @IsIn(["official", "preciosderemedios", "alfabeta", "listas"])
   externalReferenceSource?:
-    "official" | "preciosderemedios" | "alfabeta" | null;
+    "official" | "preciosderemedios" | "alfabeta" | "listas" | null;
   @IsOptional() @IsString() @MinLength(2) externalReferenceName?: string | null;
   @IsOptional() @IsString() externalReferencePresentation?: string | null;
   @IsOptional() @IsString() externalReferenceBarcode?: string | null;

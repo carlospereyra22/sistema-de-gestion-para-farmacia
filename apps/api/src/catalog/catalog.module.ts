@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AlfaBetaService } from "./alfabeta.service";
+import { ListasPreciosService } from "./listas-precios.service";
 import { AuthModule } from "../auth/auth.module";
 import { AuditModule } from "../audit/audit.module";
 import { CatalogPriceRefreshService } from "./catalog-price-refresh.service";
@@ -38,6 +39,7 @@ import { PreciosParaRevisarService } from "./precios-para-revisar.service";
     MonografiasService,
     FotosMedicamentosService,
     AlfaBetaService,
+    ListasPreciosService,
     CatalogService,
     CatalogOfflineService,
     PriceListUpdates,

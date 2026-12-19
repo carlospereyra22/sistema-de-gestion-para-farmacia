@@ -366,5 +366,18 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
       data: { ...corrida, snapshotRows: 16000 },
     });
     expect(await atraso()).toBeNull();
+    // SIAFAR sin actualizar también avisa (SISTEMA-166).
+    await f.db.medicineCatalogItem.create({
+      data: {
+        externalKey: "siafar-vieja",
+        name: "ZOLOM",
+        presentation: "x 30",
+        priceSource: "listas",
+        priceMinor: 1000n,
+        referenceUrl: "https://siafar.com/precios/pdf/",
+        priceCheckedAt: vieja,
+      },
+    });
+    expect(await atraso()).toBe(vieja.toISOString());
   }, 60000);
 });

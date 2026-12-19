@@ -37,7 +37,8 @@ export type AltaDeProducto = {
   pharmaceuticalForm?: string;
   concentration?: string;
   presentation?: string;
-  externalReferenceSource?: "official" | "preciosderemedios" | "alfabeta";
+  externalReferenceSource?:
+    "official" | "preciosderemedios" | "alfabeta" | "listas";
   externalReferenceName?: string;
   externalReferencePresentation?: string;
   externalReferenceBarcode?: string;
@@ -73,7 +74,7 @@ export type EdicionDeProducto = {
   concentration?: string;
   presentation?: string;
   externalReferenceSource?:
-    "official" | "preciosderemedios" | "alfabeta" | null;
+    "official" | "preciosderemedios" | "alfabeta" | "listas" | null;
   externalReferenceName?: string | null;
   externalReferencePresentation?: string | null;
   externalReferenceBarcode?: string | null;

@@ -12,7 +12,8 @@ import { snapshotKey } from "./medicine-reference-snapshot";
 // Reglas puras de la base de medicamentos (SISTEMA-26). Ver
 // docs/MEDICINE_CATALOG.md.
 
-export type CatalogPriceSource = "official" | "preciosderemedios" | "alfabeta";
+export type CatalogPriceSource =
+  "official" | "preciosderemedios" | "alfabeta" | "listas";
 
 export type CatalogItemForRefresh = Pick<
   MedicineCatalogItem,
@@ -50,6 +51,8 @@ export type OfficialCatalogRow = {
 };
 
 export type SourceRow = {
+  /** Título de la página leída, si lo tiene. */
+  nombre?: string;
   rowKey: string;
   laboratory: string;
   priceMinor: number | null;
@@ -201,8 +204,12 @@ export function planOfficialUpdates(
   return plan;
 }
 
-function nameKey(name: string, presentation: string) {
-  return `${compactKey(name)}|${compactKey(presentation)}`;
+/**
+ * Nombre y presentación para cruzar fuentes. Conserva el "+" del nombre:
+ * "ENARGY GEL" y "ENARGY GEL +" son dos productos con distinto precio.
+ */
+export function nameKey(name: string, presentation: string) {
+  return `${name.split("+").map(compactKey).join("+")}|${compactKey(presentation)}`;
 }
 
 // AlfaBeta agrega al final la condición de venta: 'comp.rec.x 14 (VL)'.

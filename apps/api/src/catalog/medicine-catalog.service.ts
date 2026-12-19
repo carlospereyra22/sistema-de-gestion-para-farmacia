@@ -13,20 +13,38 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { PrismaService } from "../prisma/prisma.service";
-import { AlfaBetaService, LimiteAlfaBetaError } from "./alfabeta.service";
 import {
+  AlfaBetaService,
+  LimiteAlfaBetaError,
+  type FichaDelMapa,
+} from "./alfabeta.service";
+import {
+  CAMBIO_PENDIENTE,
   LECTURAS_KEY,
+  PRECIO_DISCUTIDO,
   SIN_PRESENTACION,
-  type Cupo,
+  alDiaHasta,
   diaArgentino,
   fichasPorLeer,
   lecturasGuardadas,
+  linkDeducido,
+  listaProbada,
   mismaFicha,
+  igualSignoMas,
   pathDe,
 } from "./alfabeta-precios";
+import {
+  FUENTE_LISTAS,
+  LISTAS,
+  compararConPadron,
+  planLista,
+  type ContraPadron,
+  type FilaLista,
+  type Lista,
+} from "./listas-precios";
 import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
 import {
   alfaBetaRowKey,
@@ -34,6 +52,7 @@ import {
   catalogSearchText,
   catalogSearchWords,
   compactKey,
+  nameKey,
   decideSourceRow,
   medicamentosNuevos,
   officialCatalogRows,
@@ -86,11 +105,13 @@ const SOURCE_CONCURRENCY = 1;
 // Tantos links seguidos sin respuesta: la fuente está caída, no se insiste.
 const MAX_CONSECUTIVE_FAILURES = 5;
 // AlfaBeta admite unas 100 páginas por día y por conexión, que test y producción
-// comparten. Los cambios de precio tienen el cupo mayor; enlazar las que
-// conservan precio vigente, lo que sobra. El del día cuenta reintentos y
-// corridas a mano.
-const CUPO_CORRIDA: Cupo = { cambios: 50, enlazar: 30 };
-const CUPO_DIA: Cupo = { cambios: 100, enlazar: 60 };
+// comparten. El del día cuenta reintentos y corridas a mano.
+// Lo que tienen cargado las farmacias puede usarlo entero en una corrida; el
+// resto, sólo una parte, para que siempre quede lugar.
+const CUPO_DIA = 100;
+const CUPO_RESTO = 30;
+/** Cambios del padrón que sirven para medir el atraso de una lista. */
+const CAMBIOS_RECIENTES_MS = 16 * 24 * 3600_000;
 // Sin aparecer en el padrón más que esto respecto de las demás: salió de él.
 const FUERA_DEL_PADRON_MS = 3 * 24 * 60 * 60 * 1000;
 const WRITE_CHUNK = 2000;
@@ -182,8 +203,8 @@ export type LinkedSourceResult = {
   vinculadas: number;
   /** Cambiaron de precio y quedan para la próxima corrida. */
   pendientes: number;
-  /** Con precio vigente, todavía sin leer de AlfaBeta. */
-  porEnlazar: number;
+  /** De ésas, las que alguna farmacia tiene cargadas: se le avisa. */
+  enUsoSinLeer: number;
 };
 
 /** Con menos fichas no se puede distinguir una fuente rota de un caso suelto. */
@@ -209,7 +230,7 @@ const emptyResult = (): LinkedSourceResult => ({
   limite: false,
   vinculadas: 0,
   pendientes: 0,
-  porEnlazar: 0,
+  enUsoSinLeer: 0,
 });
 
 const REFRESH_SELECT = {
@@ -480,6 +501,70 @@ export class MedicineCatalogService {
     return (await this.importRecords(nuevos)).created;
   }
 
+  /**
+   * Medicamentos vinculados por una farmacia que no tienen ficha propia
+   * (SISTEMA-166): sin ella no se leían de AlfaBeta y quedaban con su último
+   * precio.
+   */
+  private async agregarVinculados(): Promise<void> {
+    const productos = await this.prisma.product.findMany({
+      where: {
+        active: true,
+        externalReferenceSource: FUENTE_SIN_ACTUALIZACION,
+        externalReferenceName: { not: null },
+        externalReferencePriceMinor: { gt: 0n },
+      },
+      distinct: ["externalReferenceName", "externalReferencePresentation"],
+      select: {
+        externalReferenceName: true,
+        externalReferencePresentation: true,
+        externalReferencePriceMinor: true,
+        externalReferenceBarcode: true,
+      },
+    });
+    if (!productos.length) return;
+    const conFicha = new Set(
+      (
+        await this.prisma.medicineCatalogItem.findMany({
+          where: {
+            name: { in: productos.map((p) => p.externalReferenceName ?? "") },
+          },
+          select: { name: true, presentation: true },
+        })
+      ).map((ficha) => nameKey(ficha.name, ficha.presentation)),
+    );
+    const faltan = productos.flatMap((p) => {
+      const name = p.externalReferenceName ?? "";
+      const presentation = p.externalReferencePresentation ?? "";
+      const propia = nameKey(name, presentation);
+      if (conFicha.has(propia)) return [];
+      conFicha.add(propia);
+      return [
+        {
+          kind: "product" as const,
+          externalKey: `vinculo-${createHash("sha256").update(propia).digest("hex").slice(0, 24)}`,
+          name,
+          presentation,
+          activeIngredient: "",
+          laboratory: "",
+          pharmaceuticalForm: "",
+          saleCondition: "",
+          troquel: "",
+          priceSource: FUENTE_SIN_ACTUALIZACION,
+          priceMinor: Number(p.externalReferencePriceMinor),
+          referenceUrl: linkDeducido(name),
+          sourceRow: "",
+          officialDelisted: false,
+          laboratoryMismatch: null,
+          barcodes: p.externalReferenceBarcode
+            ? [p.externalReferenceBarcode]
+            : [],
+        },
+      ];
+    });
+    if (faltan.length) await this.importRecords(faltan);
+  }
+
   /** Fichas cuyo precio no da el padrón: AlfaBeta las tiene que cubrir. */
   private async fichasSinPadron() {
     const oficial = await this.prisma.medicineCatalogItem.aggregate({
@@ -490,7 +575,11 @@ export class MedicineCatalogService {
     return this.prisma.medicineCatalogItem.findMany({
       where: {
         OR: [
-          { priceSource: { in: [FUENTE_SIN_ACTUALIZACION, "alfabeta"] } },
+          {
+            priceSource: {
+              in: [FUENTE_SIN_ACTUALIZACION, "alfabeta", FUENTE_LISTAS],
+            },
+          },
           // Salió del padrón: las demás se revisaron y ésta no.
           ...(ultima
             ? [
@@ -500,12 +589,101 @@ export class MedicineCatalogService {
                     lt: new Date(ultima.getTime() - FUERA_DEL_PADRON_MS),
                   },
                 },
+                // Se cargó como oficial y el padrón nunca la trajo.
+                {
+                  priceSource: "official",
+                  priceCheckedAt: null,
+                  createdAt: {
+                    lt: new Date(ultima.getTime() - FUERA_DEL_PADRON_MS),
+                  },
+                },
               ]
             : []),
         ],
       },
-      select: { ...REFRESH_SELECT, priceCheckedAt: true, reviewReason: true },
+      select: {
+        ...REFRESH_SELECT,
+        priceCheckedAt: true,
+        priceUpdatedAt: true,
+        reviewReason: true,
+      },
     });
+  }
+
+  /** Comparación de cada lista leída con el padrón, hasta consultar el mapa. */
+  private readonly comparadas = new Map<Lista, ContraPadron[]>();
+
+  private porProbar: {
+    lista: Lista;
+    id: string;
+    priceMinor: bigint;
+    rowKey: string;
+  }[] = [];
+
+  /** Lo que el padrón no trae, desde una lista completa (SISTEMA-166). */
+  async refreshLista(lista: Lista, filas: FilaLista[]) {
+    await this.agregarVinculados();
+    this.comparadas.set(
+      lista,
+      compararConPadron(
+        await this.prisma.medicineCatalogItem.findMany({
+          where: {
+            priceSource: "official",
+            officialDelisted: false,
+            priceUpdatedAt: {
+              gte: new Date(Date.now() - CAMBIOS_RECIENTES_MS),
+            },
+          },
+          select: {
+            name: true,
+            presentation: true,
+            priceMinor: true,
+            priceUpdatedAt: true,
+          },
+        }),
+        filas,
+      ),
+    );
+    const plan = planLista(await this.fichasSinPadron(), filas);
+    if (plan.sospechosa)
+      this.logger.error(
+        `${LISTAS[lista].nombre} no coincide con ${plan.atrasadas + plan.dudosas} medicamentos: no se aplica ningún precio de esa fuente.`,
+      );
+    await this.savePrices(
+      plan.aplicar.map(({ item, priceMinor, rowKey }) => ({
+        id: item.id,
+        priceMinor: priceMinor.toString(),
+        priceSource: FUENTE_LISTAS,
+        referenceUrl: LISTAS[lista].url,
+        sourceRowKey: rowKey,
+        troquel: item.troquel,
+        officialDelisted: item.officialDelisted,
+      })),
+    );
+    this.porProbar = [
+      ...this.porProbar.filter((uno) => uno.lista !== lista),
+      ...plan.porProbar.map(({ item, priceMinor, rowKey }) => ({
+        lista,
+        id: item.id,
+        priceMinor,
+        rowKey,
+      })),
+    ];
+    if (plan.discutidas.length)
+      await this.prisma.medicineCatalogItem.updateMany({
+        where: {
+          id: { in: plan.discutidas.map(({ id }) => id) },
+          reviewReason: null,
+        },
+        data: { reviewReason: PRECIO_DISCUTIDO },
+      });
+    return {
+      filas: filas.length,
+      confirmadas: plan.aplicar.length,
+      cambiadas: plan.sospechosa ? 0 : plan.cambiadas,
+      enlazadas: plan.sospechosa ? 0 : plan.enlazadas,
+      sospechosa: plan.sospechosa,
+    };
   }
 
   /**
@@ -515,9 +693,20 @@ export class MedicineCatalogService {
    * fichas pasan a AlfaBeta cuando coinciden nombre y presentación.
    */
   async refreshLinkedSources() {
-    const items = await this.fichasSinPadron();
-    if (!items.length) return { alfabeta: emptyResult() };
+    await this.agregarVinculados();
+    let items = await this.fichasSinPadron();
+    if (!items.length)
+      return { alfabeta: emptyResult(), alDia: {}, probadas: 0 };
     const mapa = await this.alfabeta.mapa();
+    const alDia: Partial<Record<Lista, string>> = {};
+    for (const [lista, comparadas] of this.comparadas) {
+      const hasta = alDiaHasta(comparadas, mapa);
+      if (hasta) alDia[lista] = hasta;
+    }
+    // Cada corrida mide de nuevo: si una lista falla, no vale la anterior.
+    this.comparadas.clear();
+    const probadas = await this.aplicarProbadas(items, mapa, alDia);
+    if (probadas) items = await this.fichasSinPadron();
     const guardado = await this.prisma.platformSetting.findUnique({
       where: { key: LECTURAS_KEY },
     });
@@ -547,14 +736,19 @@ export class MedicineCatalogService {
     const leidasHoy = Object.values(lecturas.fichas).filter(
       (ficha) => ficha.leida === hoy,
     ).length;
-    const cupo = (para: keyof Cupo) =>
-      Math.min(CUPO_CORRIDA[para], Math.max(0, CUPO_DIA[para] - leidasHoy));
     const elegidas = fichasPorLeer(
       items,
       mapa,
       lecturas,
       (item) => enUso.has(clave(item.name, item.presentation)),
-      { cambios: cupo("cambios"), enlazar: cupo("enlazar") },
+      { enUso: Math.max(0, CUPO_DIA - leidasHoy), resto: CUPO_RESTO },
+      new Date(),
+      new Map(
+        (Object.entries(alDia) as [Lista, string][]).map(([lista, hasta]) => [
+          LISTAS[lista].url,
+          hasta,
+        ]),
+      ),
     );
     const aliases = new Map(
       (await this.prisma.medicineLaboratoryAlias.findMany()).map((alias) => [
@@ -573,7 +767,16 @@ export class MedicineCatalogService {
       },
     );
     alfabeta.pendientes = elegidas.pendientes;
-    alfabeta.porEnlazar = elegidas.porEnlazar;
+    // Se avisa a la farmacia el mismo día; al leerla se quita solo.
+    const sinLeer = elegidas.cambiaronEnUso.filter(
+      ({ link }) => !leidas.has(link),
+    );
+    alfabeta.enUsoSinLeer = sinLeer.length;
+    if (sinLeer.length)
+      await this.prisma.medicineCatalogItem.updateMany({
+        where: { id: { in: sinLeer.map(({ id }) => id) } },
+        data: { reviewReason: CAMBIO_PENDIENTE },
+      });
     // Se anota recién con los precios ya guardados: si algo falló antes, la
     // próxima corrida las vuelve a leer.
     if (!alfabeta.sospechosa) {
@@ -592,7 +795,44 @@ export class MedicineCatalogService {
         update: { value: lecturas },
       });
     }
-    return { alfabeta };
+    return { alfabeta, alDia, probadas };
+  }
+
+  /**
+   * Precios de las listas que corrigen al guardado, sin abrir AlfaBeta: sólo
+   * los que ya incluyen el último cambio. Entre dos listas vale el mayor,
+   * porque las que se equivocan es por atraso.
+   */
+  private async aplicarProbadas(
+    items: Awaited<ReturnType<MedicineCatalogService["fichasSinPadron"]>>,
+    mapa: FichaDelMapa[],
+    alDia: Partial<Record<Lista, string>>,
+  ): Promise<number> {
+    const fechas = new Map(mapa.map((ficha) => [ficha.path, ficha.fecha]));
+    const porId = new Map(items.map((item) => [item.id, item]));
+    const elegidas = new Map<string, (typeof this.porProbar)[number]>();
+    for (const uno of this.porProbar) {
+      const item = porId.get(uno.id);
+      // Otra lista ya le confirmó el precio en esta corrida.
+      if (!item || item.priceSource === FUENTE_LISTAS) continue;
+      if (!listaProbada(item, fechas, alDia[uno.lista])) continue;
+      const previa = elegidas.get(uno.id);
+      if (!previa || previa.priceMinor < uno.priceMinor)
+        elegidas.set(uno.id, uno);
+    }
+    this.porProbar = [];
+    await this.savePrices(
+      [...elegidas.values()].map(({ id, lista, priceMinor, rowKey }) => ({
+        id,
+        priceMinor: priceMinor.toString(),
+        priceSource: FUENTE_LISTAS,
+        referenceUrl: LISTAS[lista].url,
+        sourceRowKey: rowKey,
+        troquel: porId.get(id)!.troquel,
+        officialDelisted: porId.get(id)!.officialDelisted,
+      })),
+    );
+    return elegidas.size;
   }
 
   private refreshItems(): Promise<CatalogItemForRefresh[]> {
@@ -684,7 +924,13 @@ export class MedicineCatalogService {
     const decisiones = leidas.flatMap(({ group, rows }) =>
       group.map((item) => ({
         item,
-        decision: decideSourceRow(item, rows, aliases),
+        decision: decideSourceRow(
+          item,
+          rows.filter(
+            (row) => !row.nombre || igualSignoMas(row.nombre, item.name),
+          ),
+          aliases,
+        ),
       })),
     );
     const faltan = decisiones.filter(
@@ -705,6 +951,8 @@ export class MedicineCatalogService {
     for (const { item, decision } of decisiones) {
       if (decision.kind !== "price") {
         if (decision.kind === "review") result.review += 1;
+        // SIAFAR o IOMA ya le dan precio.
+        if (item.priceSource === FUENTE_LISTAS) continue;
         // Queda anotado para no volver a leerla hasta que cambie.
         await this.prisma.medicineCatalogItem.update({
           where: { id: item.id },
@@ -717,6 +965,12 @@ export class MedicineCatalogService {
         if (item.priceSource !== "alfabeta") result.vinculadas += 1;
         if (decision.priceMinor === item.priceMinor) result.unchanged += 1;
         else result.updated += 1;
+        // AlfaBeta confirma el precio de las listas: sigue con esa fuente.
+        if (
+          item.priceSource === FUENTE_LISTAS &&
+          decision.priceMinor === item.priceMinor
+        )
+          continue;
         updates.push({
           id: item.id,
           priceMinor: decision.priceMinor.toString(),
@@ -740,6 +994,7 @@ export class MedicineCatalogService {
     if (!page) return [];
     if (!mismaFicha(page.name, url)) return [];
     return page.presentations.map((row) => ({
+      nombre: page.name,
       rowKey: alfaBetaRowKey(row.presentation),
       laboratory: "",
       priceMinor: row.priceMinor,
