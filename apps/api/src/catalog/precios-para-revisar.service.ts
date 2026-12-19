@@ -25,7 +25,10 @@ import {
   LECTURAS_KEY,
   lecturasGuardadas,
 } from "./alfabeta-precios";
-import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
+import {
+  FUENTE_SIN_ACTUALIZACION,
+  fueraDelPadron,
+} from "./fuente-sin-actualizacion";
 import { precioQueQuedaAMano } from "./precio-general-a-mano";
 import {
   precioAlMantenerMargen,
@@ -139,6 +142,19 @@ export class PreciosParaRevisarService {
       select: { name: true, presentation: true, reviewReason: true },
       take: 1000,
     });
+    // Figuran como oficiales, pero ni el padrón ni otra fuente les da precio.
+    const salieron = await fueraDelPadron(this.prisma);
+    const sinPadron = salieron.length
+      ? await this.prisma.medicineCatalogItem.findMany({
+          where: { OR: salieron },
+          select: {
+            name: true,
+            presentation: true,
+            barcodes: { select: { barcode: true } },
+          },
+          take: 1000,
+        })
+      : [];
     return {
       organizationId,
       active: true,
@@ -156,6 +172,17 @@ export class PreciosParaRevisarService {
               externalReferenceName: ficha.name,
               externalReferencePresentation: ficha.presentation,
             })),
+            ...sinPadron.map((ficha) => ({
+              externalReferenceName: ficha.name,
+              externalReferencePresentation: ficha.presentation,
+            })),
+            {
+              externalReferenceBarcode: {
+                in: sinPadron.flatMap((ficha) =>
+                  ficha.barcodes.map(({ barcode }) => barcode),
+                ),
+              },
+            },
           ],
         },
       ],

@@ -347,6 +347,45 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
     });
   }, 60000);
 
+  it("avisa de un oficial que el padrón dejó de traer (SISTEMA-168)", async () => {
+    const f = await fixture();
+    const crear = (name: string, codigo: string | null) =>
+      f.db.product.create({
+        data: {
+          organizationId: f.org,
+          name,
+          isMedication: true,
+          externalReferenceSource: "official",
+          externalReferenceName: name,
+          externalReferencePresentation: "x 60 unid.",
+          externalReferenceBarcode: codigo,
+          externalReferencePriceMinor: 1000000n,
+          prices: { create: { priceListId: f.general, amountMinor: 1000000n } },
+        },
+      });
+    const porNombre = await crear("SALIO UPL", null);
+    const porCodigo = await crear("OTRO NOMBRE", "7798187300084");
+    await crear("SIGUE", null);
+    const ficha = (name: string, dias: number, codigo: string) =>
+      f.db.medicineCatalogItem.create({
+        data: {
+          externalKey: `ab-${randomUUID()}`,
+          name,
+          presentation: "x 60 unid.",
+          priceSource: "official",
+          priceMinor: 1000000n,
+          priceCheckedAt: new Date(Date.now() - dias * 24 * 3600_000),
+          barcodes: { create: { barcode: codigo } },
+        },
+      });
+    await ficha("SALIO UPL", 5, "7798187300084");
+    await ficha("SIGUE", 0, "7798187300053");
+    const lista = await f.revisar.sinActualizar(f.dueño, f.org);
+    expect(lista.productos.map((p) => p.productId).sort()).toEqual(
+      [porNombre.id, porCodigo.id].sort(),
+    );
+  }, 60000);
+
   it("avisa si hace más de un día que no se aplica el padrón (SISTEMA-165)", async () => {
     const f = await fixture();
     const atraso = async () =>

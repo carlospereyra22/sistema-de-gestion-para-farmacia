@@ -195,6 +195,7 @@ const palabras = (texto: string) =>
     .match(/\d+(?:[.,]\d+)?|[a-z]+/g) ?? [];
 const UNIDADES = new Set(["mg", "mcg", "g", "ml", "ui", "x", "u", "de", "por"]);
 
+const soloNombre = (nombre: string) => nameKey(nombre, "");
 const signosMas = (nombre: string) =>
   nombre.slice(0, LARGO_NOMBRE).split("+").length;
 /** Marca sin la dosis: "SEPTICIDE 500" y "SEPTICIDE" son la misma. */
@@ -256,7 +257,12 @@ export function planLista<
     | "priceMinor"
     | "sourceRowKey"
   >,
->(items: T[], filas: FilaLista[]): PlanLista<T> {
+>(
+  items: T[],
+  filas: FilaLista[],
+  /** Nombres del resto de la base, para saber si uno es único. */
+  otrosNombres: string[] = [],
+): PlanLista<T> {
   const porClave = agrupar(filas, (fila) =>
     clave(fila.nombre, fila.presentacion),
   );
@@ -283,6 +289,44 @@ export function planLista<
     );
     return renglones.size === 1 ? iguales : [];
   };
+  const porNombre = agrupar(filas, (fila) => soloNombre(fila.nombre));
+  const enLaBase = agrupar(
+    [...items.map(({ name }) => name), ...otrosNombres],
+    soloNombre,
+  );
+  /**
+   * Único con ese nombre en la base y en la lista, con la presentación escrita
+   * de otra forma (SISTEMA-168). Si el precio difiere tienen que coincidir las
+   * medidas y la forma; si es el mismo, alcanza con una de las dos. Contra el
+   * padrón acertó en todos los casos.
+   */
+  const unicoConEseNombre = (item: T) => {
+    const propio = soloNombre(item.name);
+    const suyas = porNombre.get(propio) ?? [];
+    const [fila] = suyas;
+    if (
+      !fila ||
+      suyas.length > 1 ||
+      enLaBase.get(propio)!.length > 1 ||
+      // Cortado: podría ser otro que empieza igual.
+      fila.nombre.length === LARGO_NOMBRE
+    )
+      return [];
+    const mismasMedidas =
+      medidas(fila.nombre, fila.presentacion) ===
+      medidas(item.name, item.presentation);
+    const forma = formas(item.presentation);
+    const mismaForma = formas(fila.presentacion).some((una) =>
+      forma.includes(una),
+    );
+    return esIgual(BigInt(fila.priceMinor), item.priceMinor)
+      ? mismasMedidas || mismaForma
+        ? [fila]
+        : []
+      : mismasMedidas && mismaForma
+        ? [fila]
+        : [];
+  };
   const repetidas = agrupar(items, (item) =>
     clave(item.name, item.presentation),
   );
@@ -308,6 +352,7 @@ export function planLista<
     if (!candidatas.length && item.priceSource === FUENTE_LISTAS)
       candidatas = porClave.get(item.sourceRowKey) ?? [];
     if (!candidatas.length) candidatas = escritoDistinto(item);
+    if (!candidatas.length) candidatas = unicoConEseNombre(item);
     const distintos = new Set(candidatas.map((fila) => fila.priceMinor));
     // Nombre repetido o cortado: además tiene que coincidir el laboratorio.
     const todas = candidatas;

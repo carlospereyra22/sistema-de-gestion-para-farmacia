@@ -229,8 +229,11 @@ export function fichasPorLeer<T extends FichaPorLeer>(
         item.reviewReason === PRECIO_DISCUTIDO ||
         !item.priceCheckedAt ||
         fecha >= diaArgentino(item.priceCheckedAt);
-      if (!usado && !cambio) continue;
-      orden = !usado ? 2 : cambio ? 0 : 1;
+      // Una lista la confirmó y no cambió desde entonces: sigue vigente.
+      if (!usado && !cambio && item.priceSource === "listas") continue;
+      // Ninguna fuente le da precio: se lee una vez, al final, para que no
+      // quede con uno que nadie confirmó (SISTEMA-168).
+      orden = usado ? (cambio ? 0 : 1) : cambio ? 2 : 3;
     } else if (
       fecha === undefined
         ? !sinPrecio &&
