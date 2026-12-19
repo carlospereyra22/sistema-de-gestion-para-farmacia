@@ -1,3 +1,7 @@
+import {
+  CODIGOS_CONFIRMADOS,
+  type CodigoConfirmado,
+} from "./codigos-confirmados";
 import { DOSIS_PEDIATRICAS } from "./dosis-pediatricas";
 import {
   categoriaDeForma,
@@ -523,6 +527,11 @@ export class MedicineCatalogService {
         `No se pudieron tomar los códigos cargados por las farmacias: ${cause instanceof Error ? cause.message : "error desconocido"}`,
       ),
     );
+    await this.cargarCodigosConfirmados().catch((cause: unknown) =>
+      this.logger.warn(
+        `No se pudieron cargar los códigos confirmados: ${cause instanceof Error ? cause.message : "error desconocido"}`,
+      ),
+    );
     const items = await this.refreshItems();
     const plan = planOfficialUpdates(items, officialCatalogRows(payload));
     await this.savePrices(plan.updates);
@@ -710,18 +719,9 @@ export class MedicineCatalogService {
         : [];
     });
     if (!elegidos.length) return;
-    const gtins = elegidos.map(({ gtin }) => gtin);
-    const [deOtra, exhibidores] = await Promise.all([
-      this.prisma.medicineCatalogBarcode.findMany({
-        where: { gtin: { in: gtins } },
-        select: { gtin: true },
-      }),
-      this.prisma.medicineCatalogPack.findMany({ select: { barcode: true } }),
-    ]);
-    const ocupados = new Set([
-      ...deOtra.map(({ gtin }) => gtin),
-      ...exhibidores.map(({ barcode }) => gtinOf(barcode)),
-    ]);
+    const ocupados = await this.codigosOcupados(
+      elegidos.map(({ gtin }) => gtin),
+    );
     const libres = elegidos.filter(({ gtin }) => !ocupados.has(gtin));
     if (!libres.length) return;
     await this.prisma.$transaction([
@@ -748,6 +748,90 @@ export class MedicineCatalogService {
         })),
       }),
     ]);
+  }
+
+  /** De esos códigos, los que ya son de un medicamento o de un exhibidor. */
+  private async codigosOcupados(gtins: string[]): Promise<Set<string | null>> {
+    const [deOtra, exhibidores] = await Promise.all([
+      this.prisma.medicineCatalogBarcode.findMany({
+        where: { gtin: { in: gtins } },
+        select: { gtin: true },
+      }),
+      this.prisma.medicineCatalogPack.findMany({ select: { barcode: true } }),
+    ]);
+    return new Set([
+      ...deOtra.map(({ gtin }) => gtin),
+      ...exhibidores.map(({ barcode }) => gtinOf(barcode)),
+    ]);
+  }
+
+  /**
+   * Códigos encontrados una única vez (SISTEMA-174). Van a la ficha con ese
+   * nombre y presentación, sólo si no tiene código: si una farmacia cargó el
+   * de la caja, vale ése. Devuelve cuántos cargó; después no hay nada que hacer.
+   */
+  async cargarCodigosConfirmados(
+    confirmados: CodigoConfirmado[] = CODIGOS_CONFIRMADOS,
+  ): Promise<number> {
+    const porNombre = new Map<
+      string,
+      { id: string; barcodes: { id: string; barcode: string }[] }[]
+    >();
+    for (const ficha of await this.prisma.medicineCatalogItem.findMany({
+      where: { name: { in: confirmados.map(({ nombre }) => nombre) } },
+      select: {
+        id: true,
+        name: true,
+        presentation: true,
+        barcodes: { select: { id: true, barcode: true } },
+      },
+    })) {
+      const propia = nameKey(ficha.name, ficha.presentation);
+      porNombre.set(propia, [...(porNombre.get(propia) ?? []), ficha]);
+    }
+    const pendientes = confirmados.flatMap(
+      ({ nombre, presentacion, codigo, reemplaza }) => {
+        const fichas = porNombre.get(nameKey(nombre, presentacion)) ?? [];
+        const [ficha] = fichas;
+        const gtin = gtinOf(codigo);
+        if (!ficha || fichas.length > 1 || !gtin) return [];
+        const mal = ficha.barcodes.filter(
+          ({ barcode }) => barcode === reemplaza,
+        );
+        return ficha.barcodes.length === mal.length &&
+          (mal.length > 0 || !reemplaza)
+          ? [{ itemId: ficha.id, barcode: codigo, gtin, mal }]
+          : [];
+      },
+    );
+    if (!pendientes.length) return 0;
+    const ocupados = await this.codigosOcupados(
+      pendientes.map(({ gtin }) => gtin),
+    );
+    const libres = pendientes.filter(({ gtin }) => !ocupados.has(gtin));
+    if (!libres.length) return 0;
+    await this.prisma.$transaction([
+      this.prisma.medicineCatalogBarcode.deleteMany({
+        where: {
+          id: { in: libres.flatMap(({ mal }) => mal.map(({ id }) => id)) },
+        },
+      }),
+      this.prisma.medicineCatalogBarcode.createMany({
+        data: libres.map(({ itemId, barcode, gtin }) => ({
+          itemId,
+          barcode,
+          gtin,
+        })),
+        skipDuplicates: true,
+      }),
+      // La PC baja de nuevo la base cuando cambia `updatedAt`.
+      this.prisma.medicineCatalogItem.updateMany({
+        where: { id: { in: libres.map(({ itemId }) => itemId) } },
+        data: { updatedAt: new Date() },
+      }),
+    ]);
+    this.logger.log(`Códigos de barras confirmados cargados: ${libres.length}`);
+    return libres.length;
   }
 
   /** Lo que FEB publica y la base no tiene, con su precio de lista. */
