@@ -1,17 +1,18 @@
-import type { MedicineReference } from "./lib/api";
+import type { FuenteDeBusqueda } from "./lib/api";
 import { ProductFilterSelect } from "./product-filter-select";
 
 const productReferenceSources = [
   { value: "official", label: "Medicamentos" },
   { value: "alfabeta", label: "AlfaBeta" },
+  { value: "feb", label: "FEB" },
 ] as const;
 
 export function ProductReferenceSource({
   value,
   onChange,
 }: {
-  value: MedicineReference["source"];
-  onChange: (source: MedicineReference["source"]) => void;
+  value: FuenteDeBusqueda;
+  onChange: (source: FuenteDeBusqueda) => void;
 }) {
   return (
     <div className="w-[152px] shrink-0">

@@ -10,6 +10,7 @@ import {
   MedicineCatalogService,
   type CatalogImportRecord,
 } from "../src/catalog/medicine-catalog.service";
+import { prepararBusqueda } from "../src/catalog/listas-precios";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { PrismaService } from "../src/prisma/prisma.service";
 
@@ -837,6 +838,36 @@ describe("base de medicamentos en esquema aislado", () => {
     expect(await service.refreshLista("feb", filas)).toMatchObject({
       agregadas: 0,
     });
+  });
+
+  it("busca en FEB y une cada resultado con su ficha (SISTEMA-170)", async () => {
+    await service.importRecords([
+      ...conocidos,
+      product({ externalKey: "ab-75", barcodes: ["7793640215479"] } as never),
+    ]);
+    const lista = prepararBusqueda([
+      feb("ACTRON 400", "cáps.x 10", 880000),
+      feb("ACTRON MUJER", "cáps.x 10", 500000),
+    ]);
+    expect(await service.buscarEnFeb("actron", lista)).toMatchObject([
+      {
+        // Se muestra el precio de lista; se vincula la ficha con el suyo.
+        source: "official",
+        name: "ACTRON 400",
+        laboratory: "Bayer",
+        barcode: "7793640215479",
+        priceMinor: 900000,
+        febPriceMinor: 880000,
+      },
+      {
+        source: "listas",
+        name: "ACTRON MUJER",
+        activeIngredient: "interferon",
+        febPriceMinor: 500000,
+        sinFicha: true,
+      },
+    ]);
+    expect(await service.buscarEnFeb("nada", lista)).toEqual([]);
   });
 
   it("toma el código que cargó la farmacia en el producto vinculado (SISTEMA-169)", async () => {

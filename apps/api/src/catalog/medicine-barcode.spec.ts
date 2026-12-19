@@ -3,6 +3,7 @@ import {
   MedicineReferenceService,
   parsePriceMinor,
 } from "./medicine-reference.service";
+import type { ListasPreciosService } from "./listas-precios.service";
 import type { MedicineCatalogService } from "./medicine-catalog.service";
 import { MedicineReferenceController } from "./medicine-reference.controller";
 import type { CatalogService } from "./catalog.service";
@@ -115,6 +116,7 @@ describe("medicine barcode lookup", () => {
           ]),
       } as unknown as MedicineCatalogService,
       sinFichas,
+      {} as ListasPreciosService,
     );
     const request = { auth: { sub: "actor" } } as AuthenticatedRequest;
     const code = "7793640215479";
@@ -138,6 +140,7 @@ describe("medicine barcode lookup", () => {
       } as unknown as ExternalCatalogService,
       noCatalog,
       sinFichas,
+      {} as ListasPreciosService,
     );
     const request = { auth: { sub: "actor" } } as AuthenticatedRequest;
     expect(
@@ -176,6 +179,7 @@ describe("medicine barcode lookup", () => {
       } as unknown as ExternalCatalogService,
       noCatalog,
       sinFichas,
+      {} as ListasPreciosService,
     );
     expect(
       await controller.barcode(
@@ -203,6 +207,7 @@ describe("medicine barcode lookup", () => {
       {} as ExternalCatalogService,
       { search } as unknown as MedicineCatalogService,
       sinFichas,
+      {} as ListasPreciosService,
     );
     const request = { auth: { sub: "actor" } } as AuthenticatedRequest;
     expect(
@@ -224,5 +229,31 @@ describe("medicine barcode lookup", () => {
       "otro medicamento",
       "preciosderemedios",
     );
+  });
+  it("busca en FEB sólo con permiso y une los resultados con la base (SISTEMA-170)", async () => {
+    const assertPermission = jest.fn().mockResolvedValue(undefined);
+    const lista = { filas: [], precios: new Map() };
+    const paraBuscarEnFeb = jest.fn().mockResolvedValue(lista);
+    const buscarEnFeb = jest.fn().mockResolvedValue([{ name: "ACTRON" }]);
+    const controller = new MedicineReferenceController(
+      { assertPermission } as unknown as CatalogService,
+      {} as MedicineReferenceService,
+      {} as AlfaBetaService,
+      {} as ExternalCatalogService,
+      { buscarEnFeb } as unknown as MedicineCatalogService,
+      sinFichas,
+      { paraBuscarEnFeb } as unknown as ListasPreciosService,
+    );
+    const request = { auth: { sub: "actor" } } as AuthenticatedRequest;
+    const query = { q: "actron", source: "feb" as const };
+    expect(await controller.search(request, "org", query)).toEqual([
+      { name: "ACTRON" },
+    ]);
+    expect(buscarEnFeb).toHaveBeenCalledWith("actron", lista);
+    assertPermission.mockRejectedValueOnce(new Error("forbidden"));
+    await expect(controller.search(request, "org", query)).rejects.toThrow(
+      "forbidden",
+    );
+    expect(paraBuscarEnFeb).toHaveBeenCalledTimes(1);
   });
 });
