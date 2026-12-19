@@ -36,6 +36,11 @@ x-app: &app
     # un modelo que lea imágenes. Ver docs/PURCHASES_V2.md.
     - path: ../../.cache/docker-local/asistente-ia.env
       required: false
+    # Registro de clientes en el catálogo (SISTEMA-172): SMTP_* y
+    # GOOGLE_CLIENT_ID. Sin él, el correo con el link queda en el log de la API
+    # (`docker logs`) y no hay botón de Google. Ver docs/CATALOGO_ONLINE.md.
+    - path: ../../.cache/docker-local/correo.env
+      required: false
     # Mercado Pago (SISTEMA-136), sólo credenciales de prueba: MP_APP_ID,
     # MP_CLIENT_SECRET, MP_REDIRECT_URI, MP_WEBHOOK_SECRET y, para probar sin
     # vincular, MP_PRUEBA_ACCESS_TOKEN. Ver docs/MERCADO_PAGO.md.

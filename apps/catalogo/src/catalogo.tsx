@@ -62,6 +62,14 @@ import {
 import { CatalogoPublicoCuenta } from "./pagina-cuenta";
 import { FranjaAvisos } from "./franja-avisos";
 import { CatalogoPublicoIngresar } from "./pagina-ingresar";
+import {
+  CatalogoPublicoOlvide,
+  CatalogoPublicoRestablecer,
+} from "./pagina-contrasena";
+import {
+  CatalogoPublicoConfirmar,
+  CatalogoPublicoRegistrarme,
+} from "./pagina-registrarme";
 import { CatalogoPublicoJuegos } from "./pagina-juegos";
 import { CatalogoPublicoPedidos } from "./pagina-pedidos";
 import { CatalogoPublicoProductos } from "./pagina-productos";
@@ -345,6 +353,28 @@ function CatalogoDeFarmacia() {
   // En la vista previa se ve el diseño aunque el catálogo pida ingresar.
   const bloqueado = portada.requireLogin && !portada.user && !codigoVista;
   const enInicioDisenado = Boolean(diseno) && !bloqueado && pathname === raiz;
+  // Registro, confirmación y contraseña (SISTEMA-172): se llega también con
+  // el catálogo cerrado a quien no ingresó (el link del correo, "Creá tu cuenta").
+  const rutasDeCuenta = (
+    <>
+      <Route
+        path="registrarme"
+        element={<CatalogoPublicoRegistrarme contexto={contexto} />}
+      />
+      <Route
+        path="confirmar"
+        element={<CatalogoPublicoConfirmar contexto={contexto} />}
+      />
+      <Route
+        path="olvide"
+        element={<CatalogoPublicoOlvide contexto={contexto} />}
+      />
+      <Route
+        path="restablecer"
+        element={<CatalogoPublicoRestablecer contexto={contexto} />}
+      />
+    </>
+  );
   const buscador = diseno?.encabezado.disposicion === "BUSCADOR";
   const conNombre = diseno?.encabezado.mostrarNombre ?? true;
   // El encabezado y el pie tienen siempre el mismo ancho: no saltan al
@@ -667,7 +697,13 @@ function CatalogoDeFarmacia() {
         }
       >
         {bloqueado ? (
-          <CatalogoPublicoIngresar contexto={contexto} />
+          <Routes>
+            {rutasDeCuenta}
+            <Route
+              path="*"
+              element={<CatalogoPublicoIngresar contexto={contexto} />}
+            />
+          </Routes>
         ) : (
           <Routes>
             <Route
@@ -743,6 +779,7 @@ function CatalogoDeFarmacia() {
               path="ingresar"
               element={<CatalogoPublicoIngresar contexto={contexto} />}
             />
+            {rutasDeCuenta}
             <Route
               path="*"
               element={<NoDisponible mensaje="No encontramos esa página." />}

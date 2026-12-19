@@ -128,6 +128,8 @@ class ConfiguracionDto {
   @IsOptional() @IsBoolean() productListEnabled?: boolean;
   // Semáforo de stock (SISTEMA-133): interruptor propio.
   @IsOptional() @IsBoolean() stockLevelsEnabled?: boolean;
+  // Registro de clientes desde el catálogo, con correo o Google (SISTEMA-172).
+  @IsOptional() @IsBoolean() selfSignupEnabled?: boolean;
   // Semáforo de stock (SISTEMA-133): hasta cuántas unidades es Bajo y Medio.
   @IsOptional() @IsInt() @Min(1) @Max(1_000_000) stockLowMax?: number;
   @IsOptional() @IsInt() @Min(1) @Max(1_000_000) stockMediumMax?: number;

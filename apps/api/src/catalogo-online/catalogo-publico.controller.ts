@@ -45,6 +45,7 @@ import {
   MensajeChatDto,
 } from "./catalogo-chat.dto";
 import { CatalogoPublicoService } from "./catalogo-publico.service";
+import { RegistroPortalService } from "./registro-portal.service";
 import {
   COOKIE_PORTAL,
   DURACION_SESION_PORTAL_MS,
@@ -95,6 +96,32 @@ class FiltroProductosDto {
 class IngresoDto {
   @IsEmail() @MaxLength(254) email!: string;
   @IsString() @MinLength(1) @MaxLength(200) password!: string;
+}
+
+/** Registro desde el catálogo (SISTEMA-172). */
+class RegistroDto {
+  @IsString() @MinLength(1) @MaxLength(120) name!: string;
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsString() @MinLength(8) @MaxLength(200) password!: string;
+}
+
+/** El secreto del link del correo (SISTEMA-172). */
+class TokenDto {
+  @IsString() @MinLength(20) @MaxLength(100) token!: string;
+}
+
+class GoogleDto {
+  /** El token que devuelve el botón de Google (un JWT). */
+  @IsString() @MinLength(20) @MaxLength(4096) credential!: string;
+}
+
+class RecuperarDto {
+  @IsEmail() @MaxLength(254) email!: string;
+}
+
+class RestablecerDto {
+  @IsString() @MinLength(20) @MaxLength(100) token!: string;
+  @IsString() @MinLength(8) @MaxLength(200) password!: string;
 }
 
 class RenglonDto {
@@ -157,6 +184,7 @@ export class CatalogoPublicoController {
     private readonly catalogo: CatalogoPublicoService,
     private readonly limite: LimiteDeLogin,
     private readonly chat: CatalogoChatService,
+    private readonly registro: RegistroPortalService,
   ) {}
 
   /** Chat con la droguería (DRO-39): sólo con el usuario de la farmacia. */
@@ -458,6 +486,74 @@ export class CatalogoPublicoController {
       throw error;
     }
     this.limite.registrarExito(clave);
+    return this.ponerCookie(slug, valor, response);
+  }
+
+  /**
+   * Registro con correo (SISTEMA-172): le llega el link para confirmarlo.
+   * Responde lo mismo aunque el correo ya tenga usuario.
+   */
+  @Post("registrarse")
+  @HttpCode(202)
+  registrarse(@Param("slug") slug: string, @Body() body: RegistroDto) {
+    return this.registro.registrarse(slugDe(slug), body);
+  }
+
+  /** Abrió el link del correo: se crea su usuario y queda ingresado. */
+  @Post("registro/confirmar")
+  @HttpCode(200)
+  async confirmarRegistro(
+    @Param("slug") slug: string,
+    @Body() body: TokenDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const valor = await this.registro.confirmarRegistro(
+      slugDe(slug),
+      body.token,
+    );
+    return this.ponerCookie(slug, valor, response);
+  }
+
+  /** Ingreso o registro con Google (SISTEMA-172). */
+  @Post("google")
+  @HttpCode(200)
+  async ingresarConGoogle(
+    @Param("slug") slug: string,
+    @Body() body: GoogleDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const valor = await this.registro.ingresarConGoogle(
+      slugDe(slug),
+      body.credential,
+    );
+    return this.ponerCookie(slug, valor, response);
+  }
+
+  /** "Olvidé mi contraseña" (SISTEMA-172). Responde lo mismo exista o no. */
+  @Post("recuperar")
+  @HttpCode(202)
+  recuperar(@Param("slug") slug: string, @Body() body: RecuperarDto) {
+    return this.registro.pedirRecuperacion(slugDe(slug), body.email);
+  }
+
+  /** Contraseña nueva con el link del correo; deja ingresado (SISTEMA-172). */
+  @Post("restablecer")
+  @HttpCode(200)
+  async restablecer(
+    @Param("slug") slug: string,
+    @Body() body: RestablecerDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const valor = await this.registro.restablecer(
+      slugDe(slug),
+      body.token,
+      body.password,
+    );
+    return this.ponerCookie(slug, valor, response);
+  }
+
+  /** Cookie de la sesión del portal y la portada de quien quedó ingresado. */
+  private ponerCookie(slug: string, valor: string, response: Response) {
     response.cookie(COOKIE_PORTAL, valor, {
       httpOnly: true,
       sameSite: "strict",

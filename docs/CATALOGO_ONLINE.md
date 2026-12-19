@@ -35,7 +35,10 @@ Menú **Catálogo online**, con tres pestañas:
 | ------------------- | ------------------------------------- | ------------------------------------------------------- |
 | Pedidos             | `SALE_READ` (resolver: `SALE_MANAGE`) | Ver los pedidos, confirmarlos, rechazarlos, entregarlos |
 | Usuarios del portal | `ORGANIZATION_MANAGE`                 | Dar acceso a un cliente: correo y contraseña inicial    |
-| Configuración       | `ORGANIZATION_MANAGE`                 | Publicar, dirección, sucursal, lista, switches          |
+
+Desde SISTEMA-172 el cliente también se puede crear el usuario solo (ver "Registro de
+clientes y Google").
+| Configuración | `ORGANIZATION_MANAGE` | Publicar, dirección, sucursal, lista, switches |
 
 Configuración:
 
@@ -165,6 +168,82 @@ y no coincide, el pedido se rechaza con "Los precios cambiaron" para que lo revi
 - Límite de intentos de ingreso: el mismo `LimiteDeLogin` de la gestión, con clave
   `catalogo:<slug>:<correo>`.
 
+## Registro de clientes y Google (SISTEMA-172, 19/12/2026)
+
+Cualquier persona se puede crear un usuario desde el catálogo, con correo y contraseña o con
+Google, si la farmacia prende **Los clientes pueden crearse un usuario** en Configuración
+(`CatalogSettings.selfSignupEnabled`, prendido de entrada, también en los catálogos que ya existían, por decisión del usuario). Decisiones del usuario: un solo
+SMTP de la plataforma, entra apenas confirma el correo (sin aprobación) y Google en la misma
+tarea.
+
+**Con correo.**
+
+1. "Creá tu cuenta" (`/<slug>/registrarme`): nombre, correo y contraseña (8 o más).
+2. La API guarda un registro pendiente (`CatalogPortalSignup`, argon2 y sha256 del link) y
+   manda un correo con `/<slug>/confirmar?token=…`. Vale 24 h; registrarse otra vez con el
+   mismo correo reemplaza el link.
+3. Al abrirlo, en una transacción: se crea un **Cliente** (nombre, correo de facturación, sin
+   lista propia ni cuenta corriente, nota "Se registró en el catálogo el dd/mm/aaaa"), su
+   **usuario del portal** (`signupSource = EMAIL`) y la sesión, y se borra el pendiente. Hasta
+   ese momento no hay cliente: los correos que nunca se confirman no llenan Clientes.
+4. Auditoría sin actor: `CUSTOMER_CREATED` (`origen: CATALOGO`) y
+   `CATALOG_PORTAL_USER_SIGNED_UP`.
+
+**No se averigua quién es cliente.** Registrarse con un correo que ya tiene usuario responde
+lo mismo ("Revisá tu correo") y al dueño le llega "Ya tenés usuario" con los links para
+ingresar o recuperar la contraseña. "Olvidé mi contraseña" con un correo desconocido también
+responde lo mismo y no manda nada. Los correos salen sin esperar (`enviarSinEsperar`), así la
+respuesta tarda igual; una falla del SMTP queda en el log de la API.
+
+**Con Google** (Google Identity Services). El botón de Google devuelve un token firmado (ID
+token) y la API lo verifica con `google-auth-library` contra `GOOGLE_CLIENT_ID` (firma,
+destinatario y vencimiento; no lleva secreto). Exige el correo confirmado en Google. Después:
+
+- ya vinculado (mismo `googleSub`): ingresa, aunque el registro esté cerrado;
+- hay un usuario con ese correo, también uno creado por la farmacia: se le vincula la cuenta
+  (`CATALOG_PORTAL_GOOGLE_LINKED`) e ingresa. Si ya tenía otra cuenta de Google, 409;
+- nadie con ese correo y registro abierto: Cliente y usuario sin contraseña
+  (`signupSource = GOOGLE`); con el registro cerrado, 403.
+
+Un usuario sin contraseña que intenta entrar con contraseña recibe el mensaje de siempre; con
+"Olvidé mi contraseña" se arma una.
+
+**Olvidé mi contraseña** (`/<slug>/olvide` → correo con `/<slug>/restablecer?token=…`):
+`CatalogPortalToken`, 1 h y una sola vez. Al guardar la nueva se usan todos sus links
+pendientes, se cierran sus sesiones (`CATALOG_PORTAL_PASSWORD_RESET`) y queda ingresado.
+
+**Topes.** Hasta 3 correos por dirección y 60 por farmacia cada 15 minutos
+(`limite-correos.ts`, en memoria de cada copia de la API): detrás del proxy todos los
+clientes llegan con la misma IP. Los pendientes y links vencidos hace más de un día se borran
+en cada registro o pedido de recuperación.
+
+**Configuración del servidor** (una para todas las farmacias):
+
+- `SMTP_HOST`, `SMTP_PORT` (465 por defecto), `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`,
+  `SMTP_FROM`. El remitente es `"<nombre del catálogo>" <SMTP_FROM>`. Para empezar alcanza
+  Gmail con verificación en dos pasos y una contraseña de aplicación (unos 500 correos por
+  día); se puede pasar a Brevo, Resend o SES cambiando sólo las variables. Sin SMTP: en la PC
+  el correo con el link se escribe en el log de la API (`docker logs`); en producción no se
+  ofrecen el registro con correo ni "Olvidé mi contraseña" (sólo Google, si está).
+- `GOOGLE_CLIENT_ID`: Google Cloud Console → proyecto → pantalla de consentimiento OAuth
+  (externa, publicada) → Credenciales → ID de cliente OAuth → Aplicación web. En **Orígenes
+  de JavaScript autorizados** va el sitio del catálogo de cada ambiente
+  (`http://localhost:5175`, `https://preprod-catalogo-sistema-de-gestion.netlify.app` y el
+  de producción). No hace falta URI de redirección. Como todas las farmacias usan el mismo
+  sitio (`/<slug>`), alcanza con un origen por ambiente; un dominio propio por farmacia habrá
+  que agregarlo ahí.
+- `CATALOGO_ORIGIN`: los links de los correos se arman con él, nunca con el `Origin` del
+  pedido (cualquiera podría cambiarlo y llevarse el token).
+- En la PC con Docker van en `.cache/docker-local/correo.env` (fuera de git).
+
+La portada manda `registro` (`abierto`, `conCorreo`, `recuperar`, `googleClientId`) y la
+pantalla de ingreso muestra sólo lo que hay. Configuración informa `correoConfigurado` y
+`googleConfigurado`; Usuarios del portal muestra cómo se creó cada usuario.
+
+Código: `catalogo-online/registro-portal.service.ts` (y `registro-portal.ts`,
+`google-portal.ts`, `limite-correos.ts`), `correo/`; en el sitio, `pagina-registrarme.tsx`,
+`pagina-contrasena.tsx`, `boton-google.tsx`.
+
 ## API
 
 Gestión (`JwtAccessGuard`), bajo `organizations/:organizationId/catalogo-online/`:
@@ -195,6 +274,8 @@ Público, bajo `catalogo/:slug/`: `GET` (portada),
 `GET categorias`,
 `GET laboratorios`, `GET ofertas`, `GET productos/:id/imagen`,
 `GET banners/:id/imagen`, `GET logo`, `POST ingresar`, `POST salir`,
+`POST registrarse`, `POST registro/confirmar`, `POST google`, `POST recuperar`,
+`POST restablecer` (SISTEMA-172),
 `GET|POST pedidos`, `GET pedidos/:id`, `POST pedidos/:id/cancelar`,
 `GET cuenta`, `GET cuenta/comprobantes/:saleId`, `GET cuenta/recibos/:movementId`
 (ver "Mi cuenta").
@@ -252,7 +333,6 @@ Para publicar en producción (pendiente, requiere autorización):
 - Aviso al cliente (correo o WhatsApp) cuando cambia el estado, y aviso en la campana
   de la farmacia cuando llega un pedido.
 - Vitrina: orden de marcas, categorías ocultas por tipo de cliente, color.
-- Registro del cliente desde el catálogo (hoy el usuario lo crea la farmacia).
 - Dominio o subdominio propio por farmacia.
 - Revisión legal de qué productos de venta libre se pueden ofrecer.
 

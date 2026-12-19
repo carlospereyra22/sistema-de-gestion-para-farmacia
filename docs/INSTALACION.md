@@ -83,6 +83,8 @@ pnpm lint; pnpm typecheck; pnpm test; pnpm build
 | Herramientas del catálogo externo | Python 3 (`winget install Python.Python.3.12`) y la segunda base `catalogo_juncos_external`      | `EXTERNAL_PRODUCT_CATALOG.md`                |
 | Abrir PR desde la terminal        | GitHub CLI (`winget install GitHub.cli`); sin ella, se abre desde el enlace de GitHub            | skill `git-equipo`                           |
 | Asistentes                        | Claude Code o Codex; ambos leen `AGENTS.md` y `.agents/skills/`. No copiar skills a otra carpeta | `AGENTS.md`                                  |
+| Registro del catálogo con correo  | `SMTP_*` en `apps/api/.env` o en `.cache/docker-local/correo.env` (sin eso, el link va al log)   | `CATALOGO_ONLINE.md` (SISTEMA-172)           |
+| Ingresar con Google al catálogo   | `GOOGLE_CLIENT_ID` en el mismo archivo, con `http://localhost:5175` como origen autorizado       | `CATALOGO_ONLINE.md` (SISTEMA-172)           |
 
 ## 2. PC de desarrollo con Docker
 
@@ -221,6 +223,9 @@ Vive en el mismo VPS que producción, aislado: base `gestion_preprod`, servicio
   `SUBIR-A-NETLIFY-PREPROD`.
 - En Docker: `DOCKER.md`, "Pase del servidor a Docker". Es donde se prueba el
   pase antes de tocar producción.
+- Registro del catálogo (SISTEMA-172): `SMTP_*`, `GOOGLE_CLIENT_ID` y
+  `CATALOGO_ORIGIN` (el sitio del catálogo de test, para los links del correo) en
+  `/etc/gestion-preprod/environment`. Sin SMTP el catálogo sólo ofrece Google.
 
 ## 5. Servidor: producción
 

@@ -2322,6 +2322,10 @@ model CatalogSettings {
   /// el nivel, nunca las unidades.
   stockLowMax Int @default(10)
   stockMediumMax Int @default(50)
+  /// Cualquiera puede crearse un usuario desde el catálogo, con correo o con
+  /// Google (SISTEMA-172). Prendido de entrada, también en los catálogos que
+  /// ya existían (decisión del usuario). Apagado, sólo la farmacia los crea.
+  selfSignupEnabled Boolean @default(true)
   /// Chat del catálogo (SISTEMA-135, de DRO-39): el cliente con usuario del
   /// portal le escribe a la farmacia desde el catálogo (sólo con la sesión
   /// iniciada, decisión del usuario) y la farmacia contesta desde Mensajes.
@@ -2467,7 +2471,13 @@ model CatalogPortalUser {
   customerId String @db.Uuid
   name String @db.VarChar(120)
   email String @db.VarChar(254)
-  passwordHash String
+  /// Null: entra sólo con Google (SISTEMA-172) hasta que se arme una contraseña.
+  passwordHash String?
+  /// Cuenta de Google vinculada (`sub` del token de Google, SISTEMA-172).
+  googleSub String? @db.VarChar(255)
+  /// Cómo se creó (SISTEMA-172): PHARMACY (la farmacia), EMAIL (se registró
+  /// con correo) o GOOGLE (se registró con Google).
+  signupSource String @default("PHARMACY") @db.VarChar(10)
   active Boolean @default(true)
   /// Pedido mínimo propio en centavos (SISTEMA-125); null = el de la farmacia.
   minimumOrderMinor BigInt?
@@ -2479,10 +2489,50 @@ model CatalogPortalUser {
   orders CatalogOrder[]
   favorites CatalogFavorite[]
   chatMessages CatalogChatMessage[]
+  tokens CatalogPortalToken[]
 
   @@unique([organizationId, email])
+  @@unique([organizationId, googleSub])
   @@unique([id, organizationId])
   @@index([customerId])
+}
+
+/// Registro pendiente del catálogo (SISTEMA-172): alguien se anotó con correo y
+/// contraseña y todavía no abrió el link del correo. Al confirmarlo se crean el
+/// Cliente y el usuario del portal y la fila se borra; si no, vence a las 24 h
+/// y se borra sola en el próximo registro. No es un registro comercial.
+model CatalogPortalSignup {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  /// En minúsculas, como el del usuario del portal.
+  email String @db.VarChar(254)
+  name String @db.VarChar(120)
+  passwordHash String
+  /// sha256 del secreto del link (aleatorio de 32 bytes).
+  tokenHash String @db.VarChar(64)
+  expiresAt DateTime @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([organizationId, email])
+  @@index([tokenHash])
+  @@index([expiresAt])
+}
+
+/// Link de "Olvidé mi contraseña" del catálogo (SISTEMA-172): vale 1 h y una
+/// sola vez. Los vencidos se borran solos al pedir uno nuevo.
+model CatalogPortalToken {
+  id String @id @default(uuid()) @db.Uuid
+  portalUserId String @db.Uuid
+  /// sha256 del secreto del link (aleatorio de 32 bytes).
+  tokenHash String @db.VarChar(64)
+  expiresAt DateTime @db.Timestamptz(6)
+  usedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  portalUser CatalogPortalUser @relation(fields: [portalUserId], references: [id], onDelete: Cascade)
+
+  @@index([tokenHash])
+  @@index([portalUserId])
+  @@index([expiresAt])
 }
 
 /// Producto que un usuario del portal marcó como favorito (SISTEMA-133), para

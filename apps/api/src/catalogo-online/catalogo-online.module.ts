@@ -5,6 +5,7 @@ import { AuthModule } from "../auth/auth.module";
 import { CatalogModule } from "../catalog/catalog.module";
 import { SalesModule } from "../sales/sales.module";
 import { LimiteDeLogin } from "../auth/limite-login";
+import { CorreoModule } from "../correo/correo.module";
 import { CatalogoBannersService } from "./catalogo-banners.service";
 import { CatalogoDisenoService } from "./catalogo-diseno.service";
 import { CatalogoGruposService } from "./catalogo-grupos.service";
@@ -17,13 +18,23 @@ import { CatalogoPublicoController } from "./catalogo-publico.controller";
 import { CatalogoPublicoService } from "./catalogo-publico.service";
 import { JuegosController, JuegosPublicoController } from "./juegos.controller";
 import { JuegosService } from "./juegos.service";
+import { VerificadorGoogle } from "./google-portal";
+import { LimiteDeCorreos } from "./limite-correos";
+import { RegistroPortalService } from "./registro-portal.service";
 
 /**
  * Catálogo online (SISTEMA-107): página pública con los productos de la
  * farmacia, usuarios del portal y pedidos. Ver docs/CATALOGO_ONLINE.md.
  */
 @Module({
-  imports: [AuthModule, AccountsModule, SalesModule, CatalogModule],
+  imports: [
+    AuthModule,
+    AccountsModule,
+    SalesModule,
+    CatalogModule,
+    // Correos del registro y de "Olvidé mi contraseña" (SISTEMA-172).
+    CorreoModule,
+  ],
   controllers: [
     CatalogoOnlineController,
     CatalogoPublicoController,
@@ -44,6 +55,10 @@ import { JuegosService } from "./juegos.service";
     CatalogoChatService,
     CatalogoChatAsistenteService,
     LimiteDeLogin,
+    // Registro de clientes y Google (SISTEMA-172).
+    RegistroPortalService,
+    LimiteDeCorreos,
+    VerificadorGoogle,
   ],
   // La pantalla Pedidos (SISTEMA-119) lee los pedidos con este servicio.
   exports: [CatalogoOnlineService],

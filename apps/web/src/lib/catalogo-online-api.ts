@@ -25,6 +25,12 @@ export type ConfiguracionCatalogo = {
   published: boolean;
   displayName: string;
   requireLogin: boolean;
+  /** Cualquiera se puede crear un usuario, con correo o Google (SISTEMA-172). */
+  selfSignupEnabled: boolean;
+  /** El servidor tiene SMTP para los correos del registro (sólo se informa). */
+  correoConfigurado?: boolean;
+  /** El servidor tiene el ID de cliente de Google (sólo se informa). */
+  googleConfigurado?: boolean;
   showPricesPublic: boolean;
   /** Publicar los medicamentos bajo receta (SISTEMA-127). */
   showPrescription: boolean;
@@ -137,7 +143,12 @@ export type ConfiguracionParaGuardar = Omit<
   | "chatBotAi"
   | "chatBotHabilitado"
   | "whatsappPhone"
+  | "correoConfigurado"
+  | "googleConfigurado"
+  | "selfSignupEnabled"
 > & {
+  /** Sin el campo, el registro desde el catálogo no cambia (SISTEMA-172). */
+  selfSignupEnabled?: boolean;
   announcements?: string[];
   announcementSpacing?: SeparacionAvisos;
   /** Sin el campo, el pedido mínimo no cambia. */
@@ -230,6 +241,12 @@ export type UsuarioPortal = {
   minimumOrderMinor: string | null;
   lastLoginAt: string | null;
   createdAt: string;
+  /** Cómo se creó (SISTEMA-172): la farmacia, se registró con correo o con Google. */
+  signupSource?: "PHARMACY" | "EMAIL" | "GOOGLE";
+  /** Tiene una cuenta de Google vinculada. */
+  google?: boolean;
+  /** Tiene contraseña; sin ella entra sólo con Google. */
+  tienePassword?: boolean;
 };
 
 export type RenglonDePedido = {
