@@ -29,7 +29,9 @@ import {
   type ContextoOfertas,
   type OfertaMotor,
 } from "../offers/ofertas-motor";
+import { CorreoService } from "../correo/correo.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { googleClientId } from "./google-portal";
 import {
   categoriasDelListado,
   laboratoriosDelListado,
@@ -99,7 +101,7 @@ import {
 import {
   DURACION_SESION_PORTAL_MS,
   leerCookiePortal,
-  nuevoSecreto,
+  abrirSesion,
   secretoCoincide,
 } from "./portal-sesion";
 
@@ -217,6 +219,8 @@ export class CatalogoPublicoService {
     private readonly cuentas: AccountsService,
     /** Puntos de clientes (SISTEMA-129): saldo, "vas a sumar" y reserva. */
     @Optional() private readonly puntos?: PuntosService,
+    /** Correos (SISTEMA-172): sin él no se ofrecen registro ni recuperación. */
+    @Optional() private readonly correo?: CorreoService,
   ) {}
 
   /** Catálogo publicado de una farmacia activa, o 404. */
@@ -380,6 +384,24 @@ export class CatalogoPublicoService {
           : null,
       // Colores de la farmacia (SISTEMA-124): también en la pantalla de ingreso.
       paleta: leerPaleta(catalogo.organization.paleta),
+      // Registro de clientes y Google (SISTEMA-172): qué ofrece la pantalla
+      // de ingreso.
+      registro: this.opcionesDeRegistro(catalogo),
+    };
+  }
+
+  /**
+   * Lo que ofrece la pantalla de ingreso (SISTEMA-172). Sin correo no hay
+   * registro con correo ni "Olvidé mi contraseña"; sin `GOOGLE_CLIENT_ID`
+   * no hay botón de Google.
+   */
+  opcionesDeRegistro(catalogo: Pick<Catalogo, "selfSignupEnabled">) {
+    const conCorreo = this.correo?.disponible() ?? false;
+    return {
+      abierto: catalogo.selfSignupEnabled,
+      conCorreo: catalogo.selfSignupEnabled && conCorreo,
+      recuperar: conCorreo,
+      googleClientId: googleClientId(),
     };
   }
 
@@ -1218,7 +1240,9 @@ export class CatalogoPublicoService {
       },
       include: { customer: { select: { active: true, organizationId: true } } },
     });
-    const valida = usuario
+    // Sin contraseña (entra sólo con Google, SISTEMA-172) tarda lo mismo y
+    // dice lo mismo que una contraseña equivocada.
+    const valida = usuario?.passwordHash
       ? await verify(usuario.passwordHash, password)
       : await verify(await this.relleno(), password).then(() => false);
     if (
@@ -1231,21 +1255,7 @@ export class CatalogoPublicoService {
       throw new UnauthorizedException(
         "El correo o la contraseña no son correctos.",
       );
-    const { secreto, hash: tokenHash } = nuevoSecreto();
-    const sesion = await this.prisma.$transaction(async (tx) => {
-      await tx.catalogPortalUser.update({
-        where: { id: usuario.id },
-        data: { lastLoginAt: new Date() },
-      });
-      return tx.catalogPortalSession.create({
-        data: {
-          portalUserId: usuario.id,
-          tokenHash,
-          expiresAt: new Date(Date.now() + DURACION_SESION_PORTAL_MS),
-        },
-      });
-    });
-    return `${sesion.id}.${secreto}`;
+    return this.prisma.$transaction((tx) => abrirSesion(tx, usuario.id));
   }
 
   async salir(cookie: unknown) {

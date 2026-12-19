@@ -43,6 +43,7 @@ import { CatalogoProductosOcultos } from "./catalogo-productos-ocultos";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
+import { ayudaDelRegistro } from "./lib/catalogo-registro";
 
 const campo =
   "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm";
@@ -193,6 +194,7 @@ export function CatalogoConfiguracion({
           published: datos.published,
           displayName: datos.displayName,
           requireLogin: datos.requireLogin,
+          selfSignupEnabled: datos.selfSignupEnabled,
           showPricesPublic: datos.showPricesPublic,
           showPrescription: datos.showPrescription,
           prescriptionDelivery: datos.prescriptionDelivery,
@@ -384,6 +386,13 @@ export function CatalogoConfiguracion({
             hint="Nadie ve el catálogo sin ingresar."
             checked={datos.requireLogin}
             onChange={(v) => cambiar("requireLogin", v)}
+          />
+          {/* SISTEMA-172: registro desde el catálogo, con correo o Google. */}
+          <Interruptor
+            label="Los clientes pueden crearse un usuario"
+            hint={ayudaDelRegistro(datos)}
+            checked={datos.selfSignupEnabled}
+            onChange={(v) => cambiar("selfSignupEnabled", v)}
           />
           <Interruptor
             label="Retiro en la farmacia"

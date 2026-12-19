@@ -68,7 +68,21 @@ async function error(response: Response, fallback: string): Promise<Error> {
   }
 }
 
+/** Lo que ofrece la pantalla de ingreso (SISTEMA-172). */
+export type OpcionesDeRegistro = {
+  /** La farmacia deja que cualquiera se cree un usuario. */
+  abierto: boolean;
+  /** Se puede registrar con correo y contraseña (hay correo para el link). */
+  conCorreo: boolean;
+  /** Se ofrece "Olvidé mi contraseña". */
+  recuperar: boolean;
+  /** ID de cliente de Google; null: sin botón de Google. */
+  googleClientId: string | null;
+};
+
 export type PortadaCatalogo = {
+  /** Registro de clientes y Google (SISTEMA-172); sin el dato, nada. */
+  registro?: OpcionesDeRegistro;
   /** Colores de la farmacia (SISTEMA-124); null = los de siempre. */
   paleta?: unknown;
   slug: string;
@@ -442,6 +456,53 @@ export const ingresarAlCatalogo = (
     publico(slug, "/ingresar"),
     "No se pudo ingresar.",
     { method: "POST", body: JSON.stringify({ email, password }) },
+  );
+
+/** Registro con correo (SISTEMA-172): le llega el link para confirmarlo. */
+export const registrarseEnElCatalogo = (
+  slug: string,
+  datos: { name: string; email: string; password: string },
+) =>
+  pedirPublico<{ email: string }>(
+    publico(slug, "/registrarse"),
+    "No se pudo crear el usuario.",
+    { method: "POST", body: JSON.stringify(datos) },
+  );
+
+/** Abrió el link del correo: se crea el usuario y queda ingresado. */
+export const confirmarRegistro = (slug: string, token: string) =>
+  pedirPublico<PortadaCatalogo>(
+    publico(slug, "/registro/confirmar"),
+    "No se pudo confirmar el correo.",
+    { method: "POST", body: JSON.stringify({ token }) },
+  );
+
+/** Ingreso o registro con el token del botón de Google (SISTEMA-172). */
+export const ingresarConGoogle = (slug: string, credential: string) =>
+  pedirPublico<PortadaCatalogo>(
+    publico(slug, "/google"),
+    "No se pudo ingresar con Google.",
+    { method: "POST", body: JSON.stringify({ credential }) },
+  );
+
+/** "Olvidé mi contraseña" (SISTEMA-172). */
+export const pedirRecuperacion = (slug: string, email: string) =>
+  pedirPublico<{ email: string }>(
+    publico(slug, "/recuperar"),
+    "No se pudo mandar el correo.",
+    { method: "POST", body: JSON.stringify({ email }) },
+  );
+
+/** Contraseña nueva con el link del correo; deja ingresado (SISTEMA-172). */
+export const restablecerContrasena = (
+  slug: string,
+  token: string,
+  password: string,
+) =>
+  pedirPublico<PortadaCatalogo>(
+    publico(slug, "/restablecer"),
+    "No se pudo cambiar la contraseña.",
+    { method: "POST", body: JSON.stringify({ token, password }) },
   );
 
 export const salirDelCatalogo = (slug: string) =>

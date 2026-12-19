@@ -28,6 +28,7 @@ import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 import { VentanaPopup } from "./ventana-popup";
+import { origenDelUsuario } from "./lib/catalogo-registro";
 
 const pesos = (minor: string) =>
   new Intl.NumberFormat("es-AR", {
@@ -196,7 +197,13 @@ export function CatalogoUsuarios({
                 <td className="px-4 py-3 font-medium text-slate-800">
                   {usuario.name}
                 </td>
-                <td className="px-4 py-3 text-slate-600">{usuario.email}</td>
+                <td className="px-4 py-3 text-slate-600">
+                  {usuario.email}
+                  {/* Cómo se creó (SISTEMA-172). */}
+                  <span className="block text-[13px] text-slate-500">
+                    {origenDelUsuario(usuario.signupSource, usuario.google)}
+                  </span>
+                </td>
                 <td className="px-4 py-3 text-slate-700">
                   {usuario.customerName}
                 </td>

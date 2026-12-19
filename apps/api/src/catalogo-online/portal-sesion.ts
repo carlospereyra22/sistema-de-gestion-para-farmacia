@@ -1,5 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
+import type { Prisma } from "@prisma/client";
+
 /**
  * Sesión del portal del catálogo (SISTEMA-107). Es independiente de la sesión
  * de la farmacia: otra cookie, otra tabla y otro alcance (sólo /catalogo).
@@ -33,6 +35,31 @@ export function leerCookiePortal(
   const secreto = valor.slice(punto + 1);
   if (!UUID.test(sessionId) || secreto.length < 20) return null;
   return { sessionId, secreto };
+}
+
+/**
+ * Abre una sesión del portal (dentro de la transacción que la origina) y
+ * devuelve el valor de la cookie. Lo usan el ingreso, el registro y
+ * "Olvidé mi contraseña" (SISTEMA-172).
+ */
+export async function abrirSesion(
+  tx: Prisma.TransactionClient,
+  portalUserId: string,
+  ahora = new Date(),
+): Promise<string> {
+  const { secreto, hash: tokenHash } = nuevoSecreto();
+  await tx.catalogPortalUser.update({
+    where: { id: portalUserId },
+    data: { lastLoginAt: ahora },
+  });
+  const sesion = await tx.catalogPortalSession.create({
+    data: {
+      portalUserId,
+      tokenHash,
+      expiresAt: new Date(ahora.getTime() + DURACION_SESION_PORTAL_MS),
+    },
+  });
+  return `${sesion.id}.${secreto}`;
 }
 
 /** Compara el hash guardado con el del secreto recibido sin filtrar tiempos. */

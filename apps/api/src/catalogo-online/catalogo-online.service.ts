@@ -62,6 +62,8 @@ import {
 } from "./catalogo-chat-reglas";
 import { MODOS_ASISTENTE, type ModoAsistente } from "./catalogo-chat-asistente";
 import { configuracionIa } from "./catalogo-chat-ia";
+import { configuracionCorreo } from "../correo/configuracion-correo";
+import { googleClientId } from "./google-portal";
 import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
 
 export type ConfiguracionCatalogo = {
@@ -104,6 +106,8 @@ export type ConfiguracionCatalogo = {
    */
   stockLowMax?: number;
   stockMediumMax?: number;
+  /** Registro de clientes desde el catálogo (SISTEMA-172). Sin el campo, no cambia. */
+  selfSignupEnabled?: boolean;
   /**
    * Chat del catálogo (SISTEMA-135): prendido, burbuja, saludo, consultas
    * rápidas, horario de atención y WhatsApp secundario. Sin el campo, no cambia.
@@ -280,6 +284,9 @@ export class CatalogoOnlineService {
       stockLevelsEnabled: false,
       stockLowMax: CORTES_STOCK_INICIALES.bajoHasta,
       stockMediumMax: CORTES_STOCK_INICIALES.medioHasta,
+      // Prendido de entrada (SISTEMA-172, decisión del usuario).
+      selfSignupEnabled: true,
+      ...opcionesDelServidor(),
       chatEnabled: false,
       chatBubble: CHAT_INICIAL.bubble,
       chatGreeting: CHAT_INICIAL.greeting,
@@ -540,6 +547,9 @@ export class CatalogoOnlineService {
         : {}),
       ...(datos.stockLevelsEnabled !== undefined
         ? { stockLevelsEnabled: datos.stockLevelsEnabled }
+        : {}),
+      ...(datos.selfSignupEnabled !== undefined
+        ? { selfSignupEnabled: datos.selfSignupEnabled }
         : {}),
       ...cortes,
       ...chat,
@@ -1239,6 +1249,8 @@ export class CatalogoOnlineService {
       stockLevelsEnabled: valor.stockLevelsEnabled,
       stockLowMax: valor.stockLowMax,
       stockMediumMax: valor.stockMediumMax,
+      selfSignupEnabled: valor.selfSignupEnabled,
+      ...opcionesDelServidor(),
       chatEnabled: valor.chatEnabled,
       chatBubble: valor.chatBubble,
       chatGreeting: valor.chatGreeting,
@@ -1284,6 +1296,10 @@ export class CatalogoOnlineService {
       minimumOrderMinor: usuario.minimumOrderMinor?.toString() ?? null,
       lastLoginAt: usuario.lastLoginAt?.toISOString() ?? null,
       createdAt: usuario.createdAt.toISOString(),
+      // Cómo se creó y si entra con Google (SISTEMA-172).
+      signupSource: usuario.signupSource,
+      google: usuario.googleSub !== null,
+      tienePassword: usuario.passwordHash !== null,
     };
   }
 
@@ -1329,6 +1345,17 @@ export class CatalogoOnlineService {
 }
 
 /** Campos del chat (DRO-39) que llegan; los que no llegan quedan como estaban. */
+/**
+ * Lo que el servidor tiene configurado para el registro (SISTEMA-172): sólo se
+ * informa en Configuración, no se elige ahí.
+ */
+function opcionesDelServidor() {
+  return {
+    correoConfigurado: configuracionCorreo() !== null,
+    googleConfigurado: googleClientId() !== null,
+  };
+}
+
 function chatNuevo(datos: ConfiguracionCatalogo) {
   return {
     ...(datos.chatEnabled !== undefined

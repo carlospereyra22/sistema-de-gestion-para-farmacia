@@ -839,3 +839,15 @@ sitio prohíbe reproducir su contenido: se toma el precio para actualizar el pro
 se republican sus fichas. Como la actualización es parte del servicio que se cobra, la
 opción sin ese riesgo es su suscripción (Manual Farmacéutico Digital). Detalle en
 `MEDICINE_CATALOG.md`.
+
+## Registro de clientes en el catálogo con correo y Google (19/12/2026, SISTEMA-172)
+
+El usuario pidió que cualquier persona pueda crearse un usuario en el catálogo de una farmacia, sin
+esperar a que la farmacia se lo dé. Decidió: **un solo SMTP de la plataforma** (variables `SMTP_*` del
+servidor, el nombre del remitente es el de la farmacia), en lugar de que cada farmacia cargue el suyo;
+**al confirmar el correo se crea solo un Cliente** de la farmacia (sin lista propia ni cuenta corriente)
+y puede pedir enseguida, sin aprobación; y **Google en la misma tarea**, con Google Identity Services
+(token firmado que la API verifica contra `GOOGLE_CLIENT_ID`, sin secreto). Cada farmacia prende el
+registro en Configuración: viene prendido, también en los catálogos que ya existían (pedido del usuario), y se puede apagar. El correo no se dice en pantalla si ya tiene usuario (llega
+un aviso por correo), y un ingreso con Google vincula al usuario que ya tenía ese correo porque Google
+ya probó que es suyo. Detalle en `CATALOGO_ONLINE.md`.
