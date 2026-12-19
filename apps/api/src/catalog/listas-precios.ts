@@ -28,6 +28,8 @@ export type FilaLista = {
   presentacion: string;
   laboratorio: string;
   priceMinor: number;
+  /** Sólo FEB, que la escribe como el padrón: "amoxicilina+sulbactam". */
+  droga?: string;
 };
 
 // SIAFAR corta los nombres largos.
@@ -118,7 +120,7 @@ export function parseFeb(html: string): FilaLista[] {
       .replace(/\s+/g, " ")
       .trim();
   return html.split("<tr").flatMap((fila) => {
-    const [, nombre, presentacion, precio] = [
+    const [droga, nombre, presentacion, precio] = [
       ...fila.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g),
     ].map((celda) => texto(celda[1]!));
     const valor = /^PRECIO DE LISTA: ?\$ ?(\d{1,3}(?:\.\d{3})*,\d{2})$/.exec(
@@ -126,7 +128,15 @@ export function parseFeb(html: string): FilaLista[] {
     )?.[1];
     const priceMinor = Number(valor?.replace(/\D/g, "") ?? 0);
     return nombre && priceMinor > 0
-      ? [{ nombre, presentacion: presentacion!, laboratorio: "", priceMinor }]
+      ? [
+          {
+            nombre,
+            presentacion: presentacion!,
+            laboratorio: "",
+            priceMinor,
+            droga: droga!,
+          },
+        ]
       : [];
   });
 }
@@ -421,4 +431,71 @@ export function planLista<
     plan.porProbar = [];
   }
   return plan;
+}
+
+/** Más que esto de la lista sin estar en la base: no es la lista de siempre. */
+const MAX_NUEVOS = 0.2;
+
+/**
+ * Medicamentos de la lista que la base no tiene (SISTEMA-169), una fila por
+ * cada uno. Los que la base ya tiene escritos de otra forma no se repiten: los
+ * enlazados a ese renglón y los que no tienen uno propio en la lista y
+ * coinciden en marca, dosis y cantidad, con la misma forma o el mismo precio; o
+ * en nombre, forma y precio.
+ */
+export function medicamentosQueFaltan(
+  base: Pick<
+    CatalogItemForRefresh,
+    "name" | "presentation" | "priceMinor" | "priceSource" | "sourceRowKey"
+  >[],
+  filas: FilaLista[],
+): FilaLista[] {
+  const completa = (fila: FilaLista) => nameKey(fila.nombre, fila.presentacion);
+  const renglones = agrupar(filas, completa);
+  const enLaBase = new Set(
+    base.map((item) => nameKey(item.name, item.presentation)),
+  );
+  const enlazados = new Set(
+    base
+      .filter(
+        (item) =>
+          item.priceSource === FUENTE_LISTAS &&
+          item.sourceRowKey !== clave(item.name, item.presentation),
+      )
+      .map((item) => item.sourceRowKey),
+  );
+  const sinRenglon = agrupar(
+    base.filter(
+      (item) => !renglones.has(nameKey(item.name, item.presentation)),
+    ),
+    (item) => marca(item.name),
+  );
+  const yaEsta = (fila: FilaLista) => {
+    const propias = medidas(fila.nombre, fila.presentacion);
+    const forma = formas(fila.presentacion);
+    if (enlazados.has(clave(fila.nombre, fila.presentacion))) return true;
+    return (sinRenglon.get(marca(fila.nombre)) ?? []).some((item) => {
+      if (signosMas(item.name) !== signosMas(fila.nombre)) return false;
+      const coinciden = [
+        medidas(item.name, item.presentation) === propias,
+        formas(item.presentation).some((una) => forma.includes(una)),
+        esIgual(BigInt(fila.priceMinor), item.priceMinor),
+      ];
+      return (
+        (coinciden[0] && (coinciden[1] || coinciden[2])) ||
+        (coinciden[1] &&
+          coinciden[2] &&
+          soloNombre(item.name) === soloNombre(fila.nombre))
+      );
+    });
+  };
+  const faltan = [...renglones].flatMap(([propia, iguales]) => {
+    // Dos precios para el mismo nombre: no se sabe cuál es cuál.
+    const precios = new Set(iguales.map((fila) => fila.priceMinor));
+    const fila = iguales[0]!;
+    return enLaBase.has(propia) || precios.size > 1 || yaEsta(fila)
+      ? []
+      : [fila];
+  });
+  return faltan.length > renglones.size * MAX_NUEVOS ? [] : faltan;
 }

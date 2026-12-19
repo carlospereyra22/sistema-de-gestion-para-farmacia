@@ -6,10 +6,21 @@ export function MedicineReferenceNote({
 }: {
   reference: MedicineReference;
 }) {
-  if (!reference.officialDelisted && !reference.laboratoryMismatch) return null;
+  const sinCodigo = !reference.barcode.trim();
+  if (
+    !sinCodigo &&
+    !reference.officialDelisted &&
+    !reference.laboratoryMismatch
+  )
+    return null;
 
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 pt-1 text-[11px] leading-4">
+      {sinCodigo && (
+        <span className="text-amber-700">
+          Sin código de barras: escaneá el de la caja
+        </span>
+      )}
       {reference.officialDelisted && (
         <span className="text-amber-700">
           Dado de baja en el padrón oficial

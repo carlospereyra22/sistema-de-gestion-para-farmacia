@@ -40,6 +40,7 @@ import {
   FUENTE_LISTAS,
   LISTAS,
   compararConPadron,
+  medicamentosQueFaltan,
   planLista,
   type ContraPadron,
   type FilaLista,
@@ -116,6 +117,8 @@ const CUPO_RESTO = 30;
 /** Cambios del padrón que sirven para medir el atraso de una lista. */
 const CAMBIOS_RECIENTES_MS = 16 * 24 * 3600_000;
 const WRITE_CHUNK = 2000;
+/** Identificador de lo agregado desde FEB, hasta que lo traiga el padrón. */
+const CLAVE_FEB = "feb-";
 const SEARCH_CANDIDATES = 300;
 const SEARCH_RESULTS = 30;
 /** Base de medicamentos para buscar sin conexión en la PC (SISTEMA-69). */ export type BaseLocalMedicamentos =
@@ -186,6 +189,8 @@ export type CatalogImportRecord =
       officialDelisted: boolean;
       laboratoryMismatch: string | null;
       barcodes: string[];
+      /** El precio se acaba de leer de su fuente. */
+      priceCheckedAt?: Date;
     };
 
 export type LinkedSourceResult = {
@@ -457,6 +462,12 @@ export class MedicineCatalogService {
 
   // Actualiza la base con la descarga del padrón ya validada.
   async refreshOfficial(payload: unknown[]) {
+    // Antes de leer la base: con el código ya puede encontrarlo el padrón.
+    await this.tomarCodigosDeFarmacias().catch((cause: unknown) =>
+      this.logger.warn(
+        `No se pudieron tomar los códigos cargados por las farmacias: ${cause instanceof Error ? cause.message : "error desconocido"}`,
+      ),
+    );
     const items = await this.refreshItems();
     const plan = planOfficialUpdates(items, officialCatalogRows(payload));
     await this.savePrices(plan.updates);
@@ -498,8 +509,229 @@ export class MedicineCatalogService {
     // Una base vacía se arma con su carga inicial, no con la corrida.
     if (!items.length) return 0;
     const nuevos = medicamentosNuevos(items, payload);
-    if (!nuevos.length) return 0;
-    return (await this.importRecords(nuevos)).created;
+    const propios = new Map(
+      items
+        .filter((item) => item.externalKey.startsWith(CLAVE_FEB))
+        .map((item) => [nameKey(item.name, item.presentation), item]),
+    );
+    if (propios.size) await this.codigosDeBajas(items, propios, payload);
+    const porAgregar: typeof nuevos = [];
+    for (const nuevo of nuevos) {
+      const clave = nameKey(nuevo.name, nuevo.presentation);
+      const propio = propios.get(clave);
+      // Dos con el mismo nombre: el segundo es de otro laboratorio.
+      propios.delete(clave);
+      if (propio) await this.pasarAlPadron(propio, nuevo);
+      else porAgregar.push(nuevo);
+    }
+    if (!porAgregar.length) return 0;
+    return (await this.importRecords(porAgregar)).created;
+  }
+
+  /**
+   * El padrón incorporó un medicamento que se había agregado desde FEB
+   * (SISTEMA-169): la misma ficha recibe su CLAVE, código y datos. Conserva
+   * nombre y presentación, que es como la vinculan los productos.
+   */
+  private async pasarAlPadron(
+    item: CatalogItemForRefresh,
+    nuevo: ReturnType<typeof medicamentosNuevos>[number],
+  ): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.medicineCatalogItem.update({
+        where: { id: item.id },
+        data: {
+          externalKey: nuevo.externalKey,
+          activeIngredient: nuevo.activeIngredient,
+          laboratory: nuevo.laboratory,
+          pharmaceuticalForm: nuevo.pharmaceuticalForm,
+          saleCondition: nuevo.saleCondition,
+          searchText: catalogSearchText({
+            ...nuevo,
+            name: item.name,
+            presentation: item.presentation,
+          }),
+        },
+      }),
+      this.prisma.medicineCatalogBarcode.createMany({
+        data: [...new Set(nuevo.barcodes)].map((barcode) => ({
+          itemId: item.id,
+          barcode,
+          gtin: gtinOf(barcode),
+        })),
+        skipDuplicates: true,
+      }),
+    ]);
+    await this.savePrices([
+      {
+        id: item.id,
+        priceMinor: String(nuevo.priceMinor),
+        priceSource: "official",
+        referenceUrl: null,
+        sourceRowKey: "",
+        troquel: nuevo.troquel,
+        officialDelisted: false,
+      },
+    ]);
+  }
+
+  /**
+   * El padrón conserva el código de lo que dio de baja. De ahí se toma sólo el
+   * código: el precio lo sigue dando FEB.
+   */
+  private async codigosDeBajas(
+    items: CatalogItemForRefresh[],
+    propios: ReadonlyMap<string, CatalogItemForRefresh>,
+    payload: unknown[],
+  ): Promise<void> {
+    const usados = new Set(
+      items.flatMap((item) => item.barcodes.map((b) => gtinOf(b.barcode))),
+    );
+    const porNombre = new Map<string, Set<string>>();
+    for (const fila of officialCatalogRows(payload)) {
+      const clave = nameKey(fila.name, fila.presentation);
+      if (!fila.delisted || propios.get(clave)?.barcodes.length !== 0) continue;
+      const codigos = porNombre.get(clave) ?? new Set<string>();
+      for (const codigo of fila.barcodes)
+        if (gtinOf(codigo)) codigos.add(codigo);
+      porNombre.set(clave, codigos);
+    }
+    const data = [...porNombre].flatMap(([clave, codigos]) => {
+      const [barcode] = codigos;
+      const gtin = gtinOf(barcode ?? "");
+      if (codigos.size !== 1 || !barcode || usados.has(gtin)) return [];
+      usados.add(gtin);
+      return [{ itemId: propios.get(clave)!.id, barcode, gtin }];
+    });
+    if (data.length)
+      await this.prisma.medicineCatalogBarcode.createMany({
+        data,
+        skipDuplicates: true,
+      });
+  }
+
+  /**
+   * Medicamentos sin código de barras (SISTEMA-169): toman el que cargó la
+   * farmacia en el producto vinculado, y desde ahí se encuentran al escanear.
+   * Sólo el del envase entero, si todas cargaron el mismo y no es de otro.
+   */
+  private async tomarCodigosDeFarmacias(): Promise<void> {
+    const cargados = await this.prisma.$queryRaw<
+      { itemId: string; organizationId: string; code: string }[]
+    >`
+      SELECT i.id AS "itemId", p."organizationId", b.code
+      FROM "MedicineCatalogItem" i
+      JOIN "Product" p ON p."externalReferenceName" = i.name
+        AND COALESCE(p."externalReferencePresentation", '') = i.presentation
+        AND COALESCE(p."externalReferenceBarcode", '') = ''
+        AND p."externalReferenceSource" IS NOT NULL
+        AND p.active AND p."saleUnit"::text = 'BOX' AND p."priceDivisor" IS NULL
+      JOIN "ProductBarcode" b ON b."productId" = p.id
+        AND b."primary" AND b.kind::text = 'PACKAGE'
+      WHERE NOT EXISTS (
+          SELECT 1 FROM "MedicineCatalogBarcode" c WHERE c."itemId" = i.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM "MedicineCatalogItem" otra
+          WHERE otra.name = i.name AND otra.presentation = i.presentation
+            AND otra.id <> i.id)
+      ORDER BY i.id, p."organizationId"`;
+    const porFicha = new Map<string, Map<string, (typeof cargados)[number]>>();
+    const fichasDe = new Map<string, Set<string>>();
+    for (const uno of cargados) {
+      const gtin = gtinOf(uno.code);
+      // Los que empiezan con 2 son códigos internos de cada comercio.
+      if (!gtin || gtin.startsWith("02")) continue;
+      const codigos = porFicha.get(uno.itemId) ?? new Map();
+      if (!codigos.has(gtin)) codigos.set(gtin, uno);
+      porFicha.set(uno.itemId, codigos);
+      fichasDe.set(gtin, (fichasDe.get(gtin) ?? new Set()).add(uno.itemId));
+    }
+    const elegidos = [...porFicha.values()].flatMap((codigos) => {
+      const [primero] = [...codigos];
+      return codigos.size === 1 &&
+        primero &&
+        fichasDe.get(primero[0])!.size === 1
+        ? [{ gtin: primero[0], ...primero[1] }]
+        : [];
+    });
+    if (!elegidos.length) return;
+    const gtins = elegidos.map(({ gtin }) => gtin);
+    const [deOtra, exhibidores] = await Promise.all([
+      this.prisma.medicineCatalogBarcode.findMany({
+        where: { gtin: { in: gtins } },
+        select: { gtin: true },
+      }),
+      this.prisma.medicineCatalogPack.findMany({ select: { barcode: true } }),
+    ]);
+    const ocupados = new Set([
+      ...deOtra.map(({ gtin }) => gtin),
+      ...exhibidores.map(({ barcode }) => gtinOf(barcode)),
+    ]);
+    const libres = elegidos.filter(({ gtin }) => !ocupados.has(gtin));
+    if (!libres.length) return;
+    await this.prisma.$transaction([
+      this.prisma.medicineCatalogBarcode.createMany({
+        data: libres.map(({ itemId, code, gtin }) => ({
+          itemId,
+          barcode: code,
+          gtin,
+        })),
+        skipDuplicates: true,
+      }),
+      // La PC baja de nuevo la base cuando cambia `updatedAt`.
+      this.prisma.medicineCatalogItem.updateMany({
+        where: { id: { in: libres.map(({ itemId }) => itemId) } },
+        data: { updatedAt: new Date() },
+      }),
+      this.prisma.auditLog.createMany({
+        data: libres.map(({ itemId, organizationId, code }) => ({
+          organizationId,
+          entityType: "MEDICINE_CATALOG_BARCODE",
+          entityId: itemId,
+          action: "MEDICINE_CATALOG_BARCODE_ADDED",
+          after: { barcode: code },
+        })),
+      }),
+    ]);
+  }
+
+  /** Lo que FEB publica y la base no tiene, con su precio de lista. */
+  private async agregarDeFeb(filas: FilaLista[]): Promise<number> {
+    const base = await this.prisma.medicineCatalogItem.findMany({
+      select: {
+        name: true,
+        presentation: true,
+        priceMinor: true,
+        priceSource: true,
+        sourceRowKey: true,
+      },
+    });
+    if (!base.length) return 0;
+    const faltan = medicamentosQueFaltan(base, filas);
+    if (!faltan.length) return 0;
+    const ahora = new Date();
+    const { created } = await this.importRecords(
+      faltan.map((fila) => ({
+        kind: "product" as const,
+        externalKey: `${CLAVE_FEB}${createHash("sha256").update(nameKey(fila.nombre, fila.presentacion)).digest("hex").slice(0, 24)}`,
+        name: fila.nombre,
+        presentation: fila.presentacion,
+        activeIngredient: fila.droga ?? "",
+        laboratory: "",
+        pharmaceuticalForm: "",
+        saleCondition: "",
+        troquel: "",
+        priceSource: FUENTE_LISTAS,
+        priceMinor: fila.priceMinor,
+        referenceUrl: LISTAS.feb.url,
+        sourceRow: "",
+        officialDelisted: false,
+        laboratoryMismatch: null,
+        barcodes: [],
+        priceCheckedAt: ahora,
+      })),
+    );
+    return created;
   }
 
   /**
@@ -666,8 +898,19 @@ export class MedicineCatalogService {
         },
         data: { reviewReason: PRECIO_DISCUTIDO },
       });
+    // Si falla, los precios ya están guardados: se agregan en la siguiente.
+    const agregadas =
+      lista === "feb" && !plan.sospechosa
+        ? await this.agregarDeFeb(filas).catch((cause: unknown) => {
+            this.logger.warn(
+              `No se pudieron agregar los medicamentos de FEB: ${cause instanceof Error ? cause.message : "error desconocido"}`,
+            );
+            return 0;
+          })
+        : 0;
     return {
       filas: filas.length,
+      agregadas,
       confirmadas: plan.aplicar.length,
       cambiadas: plan.sospechosa ? 0 : plan.cambiadas,
       enlazadas: plan.sospechosa ? 0 : plan.enlazadas,
@@ -1381,6 +1624,7 @@ export class MedicineCatalogService {
               officialDelisted: record.officialDelisted,
               laboratoryMismatch: record.laboratoryMismatch,
               searchText: catalogSearchText(record),
+              priceCheckedAt: record.priceCheckedAt,
             })),
           });
           await tx.medicineCatalogBarcode.createMany({

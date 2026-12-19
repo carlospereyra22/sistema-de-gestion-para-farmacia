@@ -714,7 +714,7 @@ export class CatalogPriceRefreshService
         await this.listas.leer(lista),
       );
       return {
-        message: `${nombre}: ${result.filas} precios, ${result.confirmadas} medicamentos al día, ${result.cambiadas} cambiados, ${result.enlazadas} enlazados${result.sospechosa ? " (respuesta sospechosa, no se aplicó nada)" : ""}.`,
+        message: `${nombre}: ${result.filas} precios, ${result.confirmadas} medicamentos al día, ${result.cambiadas} cambiados, ${result.enlazadas} enlazados${result.agregadas ? `, ${result.agregadas} nuevos` : ""}${result.sospechosa ? " (respuesta sospechosa, no se aplicó nada)" : ""}.`,
         complete: !result.sospechosa,
         cambio: result.cambiadas > 0 || result.enlazadas > 0,
       };

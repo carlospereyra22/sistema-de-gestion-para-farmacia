@@ -171,6 +171,24 @@ días y nadie más le da precio, aparece en «Sin actualización automática».
 **Medicamentos nuevos:** los del padrón con precio, vigentes, y que no estén por CLAVE ni
 por código entran solos en cada corrida (81 en la primera, 18/12/2026).
 
+**Los que sólo publica FEB (SISTEMA-169):** la base toma también lo que el padrón no trae y FEB
+sí (2.366 el 19/12/2026), con su «Precio de lista» y su droga. Entran solos en cada corrida
+(`medicamentosQueFaltan`), con `externalKey` `feb-…`, y desde ahí se actualizan como los demás.
+
+- **Sin repetidos:** no se agrega el que la base ya tiene escrito de otra forma, ni un nombre
+  que FEB trae con dos precios. Si falta más del 20 % de la lista, no se agrega nada: no es la
+  lista de siempre.
+- **No se distinguen los discontinuados:** FEB no lo informa. Unos 600 no cambian de precio desde
+  antes de 2026 según AlfaBeta.
+- **Entran sin código de barras ni laboratorio:** FEB, SIAFAR e IOMA no publican el código. Al
+  elegirlos en Nuevo producto se avisa «Sin código de barras: escaneá el de la caja».
+- **Código:** en la corrida siguiente la base toma el que cargó la farmacia en el producto
+  vinculado, y desde ahí lo encuentran todas al escanear (`tomarCodigosDeFarmacias`, auditado
+  `MEDICINE_CATALOG_BARCODE_ADDED`). Sólo si es de la caja entera, si todas cargaron el mismo, y
+  si no es interno ni de otro medicamento. Vale para toda ficha sin código.
+- **Si el padrón lo incorpora**, la misma ficha recibe su CLAVE, código, laboratorio y precio
+  oficial; no se crea otra. De los dados de baja en el padrón se toma sólo el código.
+
 Descartadas: Kairos (responde 403 a un programa), farmacias online (Farmaplus, Farmaonline; decisión del usuario), Precios
 Claros/SEPA (6 de 1.243 códigos) y la lista de PAMI (precio PAMI, no PVP).
 

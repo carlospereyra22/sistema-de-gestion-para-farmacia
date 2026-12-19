@@ -740,4 +740,163 @@ describe("base de medicamentos en esquema aislado", () => {
     // Recién cargada: todavía puede traerla el padrón.
     expect((await ficha("ab-62")).priceSource).toBe("official");
   });
+
+  // Con una base chica, uno que falta ya sería una lista desconocida.
+  const conocidos = Array.from({ length: 20 }, (_, n) =>
+    product({
+      externalKey: `ab-9${n}`,
+      name: `CONOCIDO ${"ABCDEFGHIJKLMNOPQRST"[n]}`,
+      barcodes: [],
+    } as never),
+  );
+  const feb = (nombre: string, presentacion: string, priceMinor: number) => ({
+    nombre,
+    presentacion,
+    laboratorio: "",
+    droga: "interferon",
+    priceMinor,
+  });
+  const listaFeb = (...filas: ReturnType<typeof feb>[]) => [
+    ...conocidos.map((uno) =>
+      feb((uno as { name: string }).name, "cáps.x 10", 900000),
+    ),
+    ...filas,
+  ];
+
+  it("agrega lo que sólo publica FEB y después lo completa el padrón (SISTEMA-169)", async () => {
+    await service.importRecords(conocidos);
+    const filas = listaFeb(
+      feb("BIOFERON", "f.a. x 1", 6383300),
+      feb("DEBAJA", "comp. x 10", 500000),
+    );
+    expect(await service.refreshLista("feb", filas)).toMatchObject({
+      agregadas: 2,
+    });
+    expect(await service.refreshLista("feb", filas)).toMatchObject({
+      agregadas: 0,
+    });
+    const [nuevo] = await service.search("bioferon");
+    expect(nuevo).toMatchObject({
+      source: "listas",
+      presentation: "f.a. x 1",
+      activeIngredient: "interferon",
+      priceMinor: 6383300,
+      barcode: "",
+    });
+    const antes = await db.medicineCatalogItem.findFirstOrThrow({
+      where: { name: "BIOFERON" },
+    });
+    expect(antes.priceCheckedAt).not.toBeNull();
+
+    const padron = {
+      LABORATORIO: "Sidus",
+      DROGA: "interferon alfa",
+      FORMA: "Inyectables",
+      TIPO_DE_VENTA: "Venta Bajo Receta",
+      TROQUEL: "123",
+      VIGENCIA: 1,
+    };
+    const resultado = await service.refreshOfficial([
+      {
+        ...padron,
+        CLAVE: 70,
+        NOMBRE: "BIOFERON",
+        PRESENTACION: "f.a. x 1",
+        C_BARRA: "7795356999681",
+        PRECIO: 64000,
+        BAJA: "0",
+      },
+      {
+        ...padron,
+        CLAVE: 71,
+        NOMBRE: "DEBAJA",
+        PRESENTACION: "comp. x 10",
+        C_BARRA: "7790001000026",
+        PRECIO: 1000,
+        BAJA: "1",
+      },
+    ]);
+    expect(resultado.created).toBe(0);
+    expect(
+      await db.medicineCatalogItem.findUniqueOrThrow({
+        where: { externalKey: "ab-70" },
+      }),
+    ).toMatchObject({
+      id: antes.id,
+      laboratory: "Sidus",
+      priceSource: "official",
+      priceMinor: 6400000n,
+    });
+    expect((await service.byBarcode("7795356999681"))[0]?.name).toBe(
+      "BIOFERON",
+    );
+    // Del dado de baja se toma sólo el código.
+    expect(await service.byBarcode("7790001000026")).toMatchObject([
+      { name: "DEBAJA", source: "listas", priceMinor: 500000 },
+    ]);
+    expect(await service.refreshLista("feb", filas)).toMatchObject({
+      agregadas: 0,
+    });
+  });
+
+  it("toma el código que cargó la farmacia en el producto vinculado (SISTEMA-169)", async () => {
+    await service.importRecords([
+      ...conocidos,
+      product({ externalKey: "ab-80", name: "CON CODIGO" } as never),
+    ]);
+    const nombres = ["LIBRE", "DISCUTIDO", "AJENO", "INTERNO", "BLISTER"];
+    await service.importRecords(
+      nombres.map((name) =>
+        product({ externalKey: `feb-${name}`, name, barcodes: [] } as never),
+      ),
+    );
+    const cargar = async (
+      name: string,
+      code: string,
+      extra: { saleUnit?: "BOX" | "BLISTER" } = {},
+    ) => {
+      const { id: organizationId } = await db.organization.create({
+        data: { name: `${name} ${randomUUID()}` },
+      });
+      await db.product.create({
+        data: {
+          organizationId,
+          name,
+          isMedication: true,
+          externalReferenceSource: "listas",
+          externalReferenceName: name,
+          externalReferencePresentation: "cáps.x 10",
+          externalReferencePriceMinor: 900000n,
+          ...extra,
+          barcodes: { create: { code, primary: true } },
+        },
+      });
+      return organizationId;
+    };
+    const organizationId = await cargar("LIBRE", "7795356999681");
+    await cargar("LIBRE", "7795356999681");
+    await cargar("DISCUTIDO", "7790001000026");
+    await cargar("DISCUTIDO", "7790001000033");
+    // Es el de otro medicamento de la base.
+    await cargar("AJENO", "7793640215479");
+    await cargar("INTERNO", "2000000000015");
+    await cargar("BLISTER", "7790001000040", { saleUnit: "BLISTER" });
+    await service.refreshOfficial([]);
+    await service.refreshOfficial([]);
+    const conCodigo = await db.medicineCatalogItem.findMany({
+      where: { name: { in: nombres }, barcodes: { some: {} } },
+      include: { barcodes: true },
+    });
+    expect(conCodigo).toMatchObject([
+      { name: "LIBRE", barcodes: [{ barcode: "7795356999681" }] },
+    ]);
+    expect(
+      await db.auditLog.findMany({
+        where: { action: "MEDICINE_CATALOG_BARCODE_ADDED" },
+      }),
+    ).toHaveLength(1);
+    expect(organizationId).toBeTruthy();
+    await db.productBarcode.deleteMany();
+    await db.product.deleteMany();
+  });
 });
