@@ -766,7 +766,7 @@ export class MedicineCatalogService {
   }
 
   /**
-   * Códigos encontrados una única vez (SISTEMA-173). Van a la ficha con ese
+   * Códigos encontrados una única vez (SISTEMA-174). Van a la ficha con ese
    * nombre y presentación, sólo si no tiene código: si una farmacia cargó el
    * de la caja, vale ése. Devuelve cuántos cargó; después no hay nada que hacer.
    */

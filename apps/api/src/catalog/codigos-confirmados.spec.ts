@@ -2,7 +2,7 @@ import { CODIGOS_CONFIRMADOS } from "./codigos-confirmados";
 import { nameKey } from "./medicine-catalog";
 import { gtinOf } from "./medicine-reference-snapshot";
 
-describe("códigos de barras confirmados (SISTEMA-173)", () => {
+describe("códigos de barras confirmados (SISTEMA-174)", () => {
   it("todos son válidos y ninguno se repite", () => {
     const codigos = CODIGOS_CONFIRMADOS.map(({ codigo }) => gtinOf(codigo));
     expect(codigos).not.toContain(null);

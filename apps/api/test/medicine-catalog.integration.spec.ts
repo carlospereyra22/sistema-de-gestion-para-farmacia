@@ -870,7 +870,7 @@ describe("base de medicamentos en esquema aislado", () => {
     expect(await service.buscarEnFeb("nada", lista)).toEqual([]);
   });
 
-  it("carga los códigos confirmados sin pisar ni repetir (SISTEMA-173)", async () => {
+  it("carga los códigos confirmados sin pisar ni repetir (SISTEMA-174)", async () => {
     const ficha = (name: string, barcodes: string[] = []) =>
       product({ externalKey: `cc-${name}`, name, barcodes } as never);
     await service.importRecords([

@@ -1,5 +1,5 @@
 // Códigos de barras confirmados de medicamentos que la base tenía sin código
-// (SISTEMA-173). Búsqueda única del 19/12/2026: cada uno coincide en ANMAT y una
+// (SISTEMA-174). Búsqueda única del 19/12/2026: cada uno coincide en ANMAT y una
 // tienda, en dos tiendas sin relación entre sí, o sale del registro del fabricante
 // por número de artículo. Los de una sola fuente no están. No se consultan más y
 // de ninguna de esas fuentes se toma el precio. Ver docs/MEDICINE_CATALOG.md.

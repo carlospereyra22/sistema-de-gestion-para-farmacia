@@ -192,7 +192,7 @@ sí (2.366 el 19/12/2026), con su «Precio de lista» y su droga. Entran solos e
   vinculado, y desde ahí lo encuentran todas al escanear (`tomarCodigosDeFarmacias`, auditado
   `MEDICINE_CATALOG_BARCODE_ADDED`). Sólo si es de la caja entera, si todas cargaron el mismo, y
   si no es interno ni de otro medicamento. Vale para toda ficha sin código.
-- **Códigos confirmados (SISTEMA-173):** búsqueda única del 19/12/2026 en ANMAT, tiendas, Precios
+- **Códigos confirmados (SISTEMA-174):** búsqueda única del 19/12/2026 en ANMAT, tiendas, Precios
   Claros y el registro del fabricante. De 2.466 fichas sin código se cargan 242
   (`codigos-confirmados.ts`, `cargarCodigosConfirmados`): los que coinciden en dos fuentes sin
   relación entre sí o salen del fabricante por número de artículo. Con códigos conocidos la regla
