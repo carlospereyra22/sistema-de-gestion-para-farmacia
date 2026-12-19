@@ -151,6 +151,12 @@ para que las listas o AlfaBeta le den precio como a los demás.
 aviso. Pasados 3 días sin que el padrón las traiga, las cubren las listas o AlfaBeta, igual
 que a las que salen de él.
 
+**Cruce de productos sin código de barras (SISTEMA-167):** se vinculan por nombre y
+presentación. Una ficha con varios códigos cuenta como un solo medicamento, y se ignora la
+condición de venta que AlfaBeta agrega al final, como «(VL)». Antes esos productos dependían
+de buscar en AlfaBeta y no se actualizaban cuando su límite diario estaba agotado. Si dos
+laboratorios comparten nombre y presentación sigue siendo ambiguo y no se aplica nada.
+
 **Medicamentos nuevos:** los del padrón con precio, vigentes, y que no estén por CLAVE ni
 por código entran solos en cada corrida (81 en la primera, 18/12/2026).
 

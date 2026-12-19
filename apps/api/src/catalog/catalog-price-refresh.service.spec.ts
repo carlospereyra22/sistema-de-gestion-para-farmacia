@@ -246,6 +246,40 @@ describe("corrida con la base de medicamentos", () => {
     expect(aplicados()).toEqual([880000n]);
   });
 
+  it("una ficha con varios códigos de barras es un solo medicamento (SISTEMA-167)", async () => {
+    const { service, catalog, alfabeta } = setup();
+    catalog.references.mockResolvedValue([
+      fromCatalog(),
+      fromCatalog({ barcode: "7793640215486" }),
+    ]);
+    await service.refreshAll();
+    expect(alfabeta.search).not.toHaveBeenCalled();
+    expect(aplicados()).toEqual([880000n]);
+  });
+
+  it("dos laboratorios con el mismo nombre siguen siendo ambiguos (SISTEMA-167)", async () => {
+    const { service, catalog, alfabeta } = setup();
+    catalog.references.mockResolvedValue([
+      fromCatalog(),
+      fromCatalog({ barcode: "7793640215486", laboratory: "Otro" }),
+    ]);
+    alfabeta.search.mockResolvedValue([]);
+    await service.refreshAll();
+    expect(aplicados()).toEqual([]);
+  });
+
+  it("reconoce la presentación aunque AlfaBeta le agregue (VL) (SISTEMA-167)", async () => {
+    const { service, product, catalog, alfabeta } = setup();
+    product.externalReferencePresentation = "cáps. x 10 (VL)";
+    catalog.references.mockResolvedValue([
+      fromCatalog(),
+      fromCatalog({ barcode: "", presentation: "cáps. x 20", priceMinor: 1 }),
+    ]);
+    await service.refreshAll();
+    expect(alfabeta.search).not.toHaveBeenCalled();
+    expect(aplicados()).toEqual([880000n]);
+  });
+
   it("un vinculado al padrón dado de baja sigue con su otra fuente", async () => {
     const { service, product, catalog } = setup();
     product.externalReferenceSource = "official";
