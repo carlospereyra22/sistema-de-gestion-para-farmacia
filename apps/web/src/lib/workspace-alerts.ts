@@ -131,3 +131,75 @@ export function stockAlerts(
       Number(b.urgent) - Number(a.urgent) || a.title.localeCompare(b.title),
   );
 }
+
+/** Avisos de stock que arma el servidor (`products/alertas`, SISTEMA-177). */
+export type AlertasDeStock = {
+  minimo: number;
+  sinStock: GrupoDeAlertas<{ id: string; name: string; disponible: number }>;
+  bajo: GrupoDeAlertas<{ id: string; name: string; disponible: number }>;
+  vencidos: GrupoDeAlertas<LoteConAlerta>;
+  porVencer: GrupoDeAlertas<LoteConAlerta>;
+};
+type GrupoDeAlertas<T> = { total: number; items: T[] };
+type LoteConAlerta = {
+  id: string;
+  name: string;
+  number: string;
+  expiresAt: string | null;
+};
+
+/**
+ * Los mismos avisos que `stockAlerts`, pero con lo que contó el servidor: la
+ * campanita ya no recorre el catálogo y el stock enteros en cada PC.
+ */
+export function alertasDeStockDelServidor(
+  datos: AlertasDeStock,
+): WorkspaceAlert[] {
+  const minimum = datos.minimo;
+  const grupo = <T>(
+    { total, items }: GrupoDeAlertas<T>,
+    tipo: keyof typeof RESUMENES,
+    aviso: (item: T) => WorkspaceAlert,
+  ): WorkspaceAlert[] =>
+    total > AVISOS_SUELTOS
+      ? [
+          {
+            id: `stock-resumen:${tipo}`,
+            ...RESUMENES[tipo](total, minimum),
+            category: "stock",
+            urgent: tipo === "sin-stock" || tipo === "vencidos",
+          },
+        ]
+      : items.map(aviso);
+  const lote =
+    (vencido: boolean) =>
+    (item: LoteConAlerta): WorkspaceAlert => ({
+      id: `expiry:${item.id}`,
+      title: item.name,
+      detail: `Lote ${item.number} · ${vencido ? "vencido" : "vence dentro de 90 días"}${item.expiresAt ? ` · ${item.expiresAt.slice(0, 10).split("-").reverse().join("/")}` : ""}.`,
+      category: "stock",
+      urgent: vencido,
+    });
+  const alerts = [
+    ...grupo(datos.sinStock, "sin-stock", (item) => ({
+      id: `stock:${item.id}`,
+      title: item.name,
+      detail: "Sin stock disponible para vender.",
+      category: "stock",
+      urgent: true,
+    })),
+    ...grupo(datos.bajo, "stock-bajo", (item) => ({
+      id: `stock:${item.id}`,
+      title: item.name,
+      detail: `Stock bajo: ${item.disponible} unidades disponibles · mínimo de aviso ${minimum}.`,
+      category: "stock",
+      urgent: false,
+    })),
+    ...grupo(datos.vencidos, "vencidos", lote(true)),
+    ...grupo(datos.porVencer, "por-vencer", lote(false)),
+  ];
+  return alerts.sort(
+    (a, b) =>
+      Number(b.urgent) - Number(a.urgent) || a.title.localeCompare(b.title),
+  );
+}

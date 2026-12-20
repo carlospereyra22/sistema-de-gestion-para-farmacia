@@ -69,3 +69,37 @@ export function findProductByBarcode<T extends ProductCodes>(
     ),
   );
 }
+
+/**
+ * Busca por código como `findProductByBarcode`, pero con un índice armado una
+ * vez por lista (SISTEMA-177): el formulario de producto buscaba el código en
+ * cada dibujo recorriendo el catálogo entero (con 60.000 productos, en cada
+ * letra). Gana el primer producto de la lista, igual que `find`.
+ */
+export function productoPorCodigoEn<T extends ProductCodes>(
+  products: readonly T[],
+  code: string,
+): T | undefined {
+  const trimmed = code.trim();
+  if (!trimmed) return undefined;
+  let indice = indices.get(products) as IndiceDeCodigos<T> | undefined;
+  if (!indice) {
+    indice = { exactos: new Map(), gtins: new Map() };
+    for (const product of products)
+      for (const barcode of product.barcodes) {
+        if (!indice.exactos.has(barcode.code))
+          indice.exactos.set(barcode.code, product);
+        const gtin = externalGtin(barcode.code);
+        if (gtin && !indice.gtins.has(gtin)) indice.gtins.set(gtin, product);
+      }
+    indices.set(products, indice);
+  }
+  const gtin = externalGtin(trimmed);
+  return gtin ? indice.gtins.get(gtin) : indice.exactos.get(trimmed);
+}
+
+type IndiceDeCodigos<T> = { exactos: Map<string, T>; gtins: Map<string, T> };
+const indices = new WeakMap<
+  readonly ProductCodes[],
+  IndiceDeCodigos<ProductCodes>
+>();

@@ -29,6 +29,7 @@ export function DataTable({
   large = false,
   maxHeightClass = "",
   footer,
+  busy = false,
   children,
 }: {
   label: string;
@@ -42,6 +43,8 @@ export function DataTable({
    */
   maxHeightClass?: string;
   footer?: ReactNode;
+  /** Llega otra página del servidor: las filas actuales se atenúan (SISTEMA-177). */
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -55,6 +58,7 @@ export function DataTable({
       >
         <table
           aria-label={label}
+          aria-busy={busy || undefined}
           className={`w-full ${large ? "text-base" : "text-sm"} text-slate-700 ${minWidthClass}`}
         >
           <thead
@@ -80,7 +84,11 @@ export function DataTable({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">{children}</tbody>
+          <tbody
+            className={`divide-y divide-slate-100 transition-opacity ${busy ? "opacity-50" : ""}`}
+          >
+            {children}
+          </tbody>
         </table>
       </div>
       {footer}

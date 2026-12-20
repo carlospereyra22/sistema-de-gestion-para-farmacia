@@ -332,6 +332,10 @@ model Product {
   active         Boolean         @default(true)
   createdAt      DateTime        @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime        @updatedAt @db.Timestamptz(6)
+  /// Texto normalizado (sin acentos, en minúsculas) de nombre, marca, laboratorio,
+  /// droga, concentración, presentación y códigos, para buscar en la base con
+  /// trigramas (SISTEMA-177). Lo mantienen disparadores; la API no lo lee ni lo escribe.
+  textoBusqueda  String?         @ignore
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   category       Category?       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   laboratory     Laboratory?     @relation(fields: [laboratoryId], references: [id], onDelete: Restrict)
@@ -349,6 +353,8 @@ model Product {
   @@index([externalReferenceSource])
   /// Productos que apuntan al mismo remedio: actualización de PVP (SISTEMA-138).
   @@index([externalReferenceName, externalReferencePresentation])
+  /// Búsqueda por texto con trigramas, por organización (SISTEMA-177).
+  @@index([organizationId(ops: raw("uuid_ops")), textoBusqueda(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_organizationId_textoBusqueda_idx")
 }
 
 model ProductBranchState {
@@ -3723,4 +3729,20 @@ model PrecioParaRevisar {
 
   @@index([organizationId, resueltoAt])
   @@index([productId])
+}
+
+/// Cambios del catálogo y del stock por parte (SISTEMA-177): cada sentencia que
+/// cambia productos, códigos, fotos, precios, estados en la sucursal o lotes agrega
+/// una fila por parte tocada (disparadores). La versión de una parte es su id más
+/// alto: pedir las versiones lee como mucho 256 filas por ámbito, sin recorrer el
+/// catálogo. Sólo se inserta (las ventas en Serializable no chocan) y el worker
+/// borra las filas viejas. Ámbito: "producto", "lista:<id>" o "sucursal:<id>".
+model CatalogoCambio {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String   @db.Uuid
+  ambito         String   @db.VarChar(60)
+  parte          String   @db.Char(2)
+  creadoEn       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([organizationId, ambito, parte, id(sort: Desc)])
 }

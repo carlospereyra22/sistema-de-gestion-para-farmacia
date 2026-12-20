@@ -112,9 +112,29 @@ export class PurchasesService {
     const suppliers = await this.prisma.supplier.findMany({
       where: { organizationId, id: { in: purchases.map((p) => p.supplierId) } },
     });
+    // El nombre de cada producto (SISTEMA-177): la pantalla ya no tiene el
+    // catálogo entero para buscarlo. Una consulta para todos, sin un
+    // parámetro por producto.
+    const idsDeProductos = [
+      ...new Set(purchases.flatMap((p) => p.items.map((i) => i.productId))),
+    ];
+    const nombres = new Map(
+      idsDeProductos.length
+        ? (
+            await this.prisma.$queryRaw<{ id: string; name: string }[]>`
+              SELECT id, name FROM "Product"
+              WHERE "organizationId" = ${organizationId}::uuid
+                AND id = ANY(${idsDeProductos}::uuid[])`
+          ).map((fila) => [fila.id, fila.name])
+        : [],
+    );
     const rows = serializable(
       purchases.map((p) => ({
         ...p,
+        items: p.items.map((item) => ({
+          ...item,
+          productName: nombres.get(item.productId) ?? null,
+        })),
         canRegisterDebt,
         hasRegisteredDebt: p._count.payableInvoices > 0,
         supplierName:
@@ -126,10 +146,20 @@ export class PurchasesService {
   }
   // Lotes de la sucursal para recibir sobre ellos. Incluye los agotados: su
   // número sigue ocupado y conserva su vencimiento.
-  async lots(actorId: string, organizationId: string, branchId: string) {
+  async lots(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    /** Sólo los de estos productos: los de la compra que se recibe (SISTEMA-177). */
+    productIds?: readonly string[],
+  ) {
     await this.viewAccess(actorId, organizationId, branchId);
     const lots = await this.prisma.productLot.findMany({
-      where: { organizationId, branchId },
+      where: {
+        organizationId,
+        branchId,
+        ...(productIds ? { productId: { in: [...productIds] } } : {}),
+      },
       orderBy: [{ expiresAt: "asc" }, { createdAt: "asc" }],
       select: {
         id: true,

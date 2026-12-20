@@ -64,6 +64,32 @@ describe("copia local", () => {
     expect(seGuarda(`${base}/auth/me`, "GET")).toBe(false);
   });
 
+  it("no guarda las búsquedas ni las páginas de productos (SISTEMA-177)", () => {
+    // Los indicadores y avisos de stock sí: Inicio y la campanita sin conexión.
+    for (const ruta of ["metricas?branchId=b1", "alertas?branchId=b1&minimo=5"])
+      expect(
+        seGuarda(`${base}/organizations/o1/catalog/products/${ruta}`, "GET"),
+      ).toBe(true);
+    for (const ruta of [
+      "buscar?texto=ibu",
+      "por-ids?ids=x",
+      "por-codigo?codigo=1",
+    ])
+      expect(
+        seGuarda(`${base}/organizations/o1/catalog/products/${ruta}`, "GET"),
+      ).toBe(false);
+    expect(seGuarda(`${stock}?productIds=a,b`, "GET")).toBe(false);
+    expect(
+      seGuarda(
+        `${base}/organizations/o1/catalog/effective-prices?priceListId=l&productIds=a`,
+        "GET",
+      ),
+    ).toBe(false);
+    expect(
+      seGuarda(`${base}/organizations/o1/catalog/products?branchId=b1`, "GET"),
+    ).toBe(true);
+  });
+
   it("guarda lo que muestra la pantalla de Caja, no sus operaciones", () => {
     const caja = `${base}/organizations/o1/branches/b1/cash`;
     for (const ruta of [

@@ -226,6 +226,8 @@ export function PurchaseExcelImport({
   archivoInicial,
   onArchivoInicialUsado,
   reconocimiento,
+  prepararCandidatos,
+  asegurarProductos,
 }: {
   /**
    * Reconocer en el servidor lo que no se vinculó solo y aprender lo que se
@@ -253,6 +255,14 @@ export function PurchaseExcelImport({
   onCreateProduct?: (draft: BorradorDeRenglon) => Promise<string | undefined>;
   onCreateProducts?: CreateProducts;
   packActions?: PackActions;
+  /**
+   * Con conexión (SISTEMA-177): pide al servidor los productos que pueden
+   * coincidir con los códigos y nombres de la factura, así el reconocimiento
+   * de siempre corre sin el catálogo entero en la PC.
+   */
+  prepararCandidatos?: (codigos: string[], nombres: string[]) => Promise<void>;
+  /** Pide los productos que reconocieron el servidor o la IA, para mostrarlos. */
+  asegurarProductos?: (ids: string[]) => Promise<void>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState("");
@@ -265,11 +275,44 @@ export function PurchaseExcelImport({
   const [reconocidos, setReconocidos] = useState<Record<number, Reconocido>>(
     {},
   );
+  // Lo que reconoció el servidor (también con IA) o se eligió a mano tiene que
+  // estar a mano para mostrarlo (SISTEMA-177).
+  useEffect(() => {
+    if (!asegurarProductos) return;
+    const ids = [
+      ...Object.values(reconocidos).map((r) => r.productId),
+      ...Object.values(assigned),
+    ].filter((id): id is string => Boolean(id));
+    if (ids.length) void asegurarProductos(ids).catch(() => undefined);
+  }, [asegurarProductos, reconocidos, assigned]);
   const [buscandoConIa, setBuscandoConIa] = useState(false);
   // Lo que no está en el catálogo, buscado en la base de medicamentos (SISTEMA-157).
   const [enLaBase, setEnLaBase] = useState<Record<number, EnLaBase>>({});
   const [buscandoEnLaBase, setBuscandoEnLaBase] = useState(false);
   const sheet = loaded?.sheets[loaded.sheetIndex];
+  // Con conexión, antes de reconocer se piden los candidatos de esta hoja.
+  const candidatosPedidos = useRef("");
+  useEffect(() => {
+    if (!prepararCandidatos || !loaded || !sheet) return;
+    const crudos = previewPurchaseExcel(
+      sheet.data,
+      loaded.headerRow,
+      loaded.mapping,
+      [],
+    );
+    const codigos = [...new Set(crudos.map((r) => r.code).filter(Boolean))];
+    const nombres = [
+      ...new Set(
+        crudos
+          .map((r) => r.name.split(" - ")[0]!.trim())
+          .filter((nombre) => nombre.length >= 3),
+      ),
+    ];
+    const clave = JSON.stringify([codigos, nombres]);
+    if (clave === candidatosPedidos.current) return;
+    candidatosPedidos.current = clave;
+    void prepararCandidatos(codigos, nombres).catch(() => undefined);
+  }, [prepararCandidatos, loaded, sheet]);
   const rows = useMemo(
     () =>
       loaded && sheet

@@ -24,11 +24,7 @@ import {
 } from "./lib/precios-revisar-api";
 import { AvisoPadronAtrasado } from "./aviso-padron-atrasado";
 import { IconoMercadoPago } from "./icono-mercado-pago";
-import {
-  getOfflineIssues,
-  type CatalogProduct,
-  type StockLot,
-} from "./lib/api";
+import { getOfflineIssues } from "./lib/api";
 import { alcanceDe, TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import { useBandejaVentas } from "./lib/bandeja-ventas";
 import { SincronizacionPanel } from "./sincronizacion-panel";
@@ -36,7 +32,11 @@ import {
   getAccountDueDates,
   type AccountDueRow,
 } from "./lib/account-due-dates";
-import { accountAlerts, stockAlerts } from "./lib/workspace-alerts";
+import {
+  accountAlerts,
+  alertasDeStockDelServidor,
+} from "./lib/workspace-alerts";
+import { alertasDeStock } from "./lib/productos-api";
 import type { WorkspaceView } from "./lib/workspace-location";
 import { alertVersion, readSeenAlerts } from "./lib/seen-alerts";
 
@@ -58,8 +58,7 @@ export function NotificationBell({
   branchId,
   branchName,
   userKey,
-  products,
-  lots,
+  recarga,
   onNavigate,
   mensajesSinLeer = 0,
   onVerMensajes,
@@ -72,12 +71,11 @@ export function NotificationBell({
   branchName: string;
   userKey: string;
   /**
-   * Catálogo y stock que ya tiene la pantalla (SISTEMA-74): la campanita no
-   * los vuelve a pedir. Bajarlos cada minuto en cada PC era lo más pesado del
-   * sistema con catálogos grandes.
+   * Cambia cuando el shell actualiza el stock: se vuelven a pedir los avisos.
+   * Los cuenta el servidor (SISTEMA-177); antes se recorrían el catálogo y el
+   * stock enteros en cada PC.
    */
-  products: CatalogProduct[];
-  lots: StockLot[];
+  recarga?: unknown;
   onNavigate: (view: WorkspaceView) => void;
   /** Conversaciones del chat del catálogo sin leer (SISTEMA-135). */
   mensajesSinLeer?: number;
@@ -228,12 +226,25 @@ export function NotificationBell({
   // Se calcula una vez por cambio de datos (SISTEMA-175): antes, en cada
   // dibujo, cada aviso se comparaba contra la lista entera de vistos y su
   // huella se recalculaba letra por letra; con miles de avisos trababa todo.
+  const [avisosDeStock, setAvisosDeStock] = useState<WorkspaceAlert[]>([]);
+  useEffect(() => {
+    let current = true;
+    const cargar = () =>
+      void alertasDeStock(token, organizationId, branchId, minimum)
+        .then((datos) => {
+          if (current) setAvisosDeStock(alertasDeStockDelServidor(datos));
+        })
+        .catch(() => {});
+    cargar();
+    const timer = window.setInterval(cargar, 2 * 60_000);
+    return () => {
+      current = false;
+      window.clearInterval(timer);
+    };
+  }, [token, organizationId, branchId, minimum, recarga]);
   const alerts = useMemo(
-    () => [
-      ...accountAlerts(rows),
-      ...(products.length ? stockAlerts(products, lots, minimum) : []),
-    ],
-    [rows, products, lots, minimum],
+    () => [...accountAlerts(rows), ...avisosDeStock],
+    [rows, avisosDeStock],
   );
   const versiones = useMemo(
     () => new Map(alerts.map((alert) => [alert, alertVersion(alert)])),

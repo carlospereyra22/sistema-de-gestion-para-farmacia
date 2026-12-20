@@ -15,6 +15,7 @@ export function InventorySearchSelect({
   placeholder = "Nombre, laboratorio o código…",
   disabled = false,
   labelClassName = "block text-sm",
+  onQueryChange,
 }: {
   label: string;
   /** Para igualar las etiquetas del formulario donde se usa. */
@@ -25,6 +26,8 @@ export function InventorySearchSelect({
   inputRef?: RefObject<HTMLInputElement | null>;
   placeholder?: string;
   disabled?: boolean;
+  /** Lo que se escribe, para buscar en el servidor (SISTEMA-177). */
+  onQueryChange?: (query: string) => void;
 }) {
   const id = useId();
   const ownInput = useRef<HTMLInputElement>(null);
@@ -120,6 +123,7 @@ export function InventorySearchSelect({
           }}
           onChange={(event) => {
             setQuery(event.target.value);
+            onQueryChange?.(event.target.value);
             setOpen(true);
             setActive(-1);
             if (value) onChange("");

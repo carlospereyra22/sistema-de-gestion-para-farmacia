@@ -1,3 +1,4 @@
+import { idsDeProductos } from "../catalog/busqueda-productos";
 import {
   BadRequestException,
   Body,
@@ -379,8 +380,14 @@ export class PurchasesController {
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
+    @Query("productIds") productIds?: string,
   ) {
-    return this.purchases.lots(request.auth!.sub, organizationId, branchId);
+    return this.purchases.lots(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      idsDeProductos(productIds),
+    );
   }
   @Get(":purchaseId") detail(
     @Req() request: AuthenticatedRequest,

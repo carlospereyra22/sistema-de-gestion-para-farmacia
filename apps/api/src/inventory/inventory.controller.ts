@@ -40,6 +40,7 @@ import { InventoryService } from "./inventory.service";
 import { DecidedWhenOccurred } from "../platform/subscription-gate";
 import type { OperacionInventarioSinConexion } from "./inventario-sin-conexion";
 import { partesPedidas } from "../catalog/catalogo-por-partes";
+import { idsDeProductos } from "../catalog/busqueda-productos";
 
 /** Partes pedidas del stock o de los costos: "0a,1f,..." (hasta 32) (SISTEMA-77). */
 class StockPartsQuery {
@@ -247,8 +248,14 @@ export class InventoryController {
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
+    @Query("productIds") productIds?: string,
   ) {
-    return this.inventory.stock(request.auth!.sub, organizationId, branchId);
+    return this.inventory.stock(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      idsDeProductos(productIds),
+    );
   }
 
   /** Costos por partes (SISTEMA-78): la versión de cada parte. */
@@ -294,8 +301,14 @@ export class InventoryController {
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
+    @Query("productIds") productIds?: string,
   ) {
-    return this.inventory.costs(request.auth!.sub, organizationId, branchId);
+    return this.inventory.costs(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      idsDeProductos(productIds),
+    );
   }
 
   @Get("expiring")

@@ -5,6 +5,7 @@ import {
   findProductByBarcode,
   medicinesByName,
   primaryBarcodeOf,
+  productoPorCodigoEn,
 } from "./equivalent-barcodes";
 
 const actron = {
@@ -24,6 +25,27 @@ describe("códigos equivalentes", () => {
   it("encuentra el producto nacional con o sin ceros a la izquierda", () => {
     expect(findProductByBarcode([actron], "07793640215509")?.id).toBe("actron");
     expect(findProductByBarcode([actron], "4006381333931")?.id).toBe("actron");
+  });
+
+  it("el índice por código da lo mismo que recorrer la lista (SISTEMA-177)", () => {
+    const otro = {
+      id: "otro",
+      barcodes: [
+        { code: "7793640215509", primary: true, kind: "PACKAGE" as const },
+      ],
+    };
+    const lista = [actron, otro];
+    for (const codigo of [
+      "07793640215509",
+      "4006381333931",
+      "SG000000000001",
+      "nada",
+      " ",
+    ])
+      expect(productoPorCodigoEn(lista, codigo)?.id).toBe(
+        findProductByBarcode(lista, codigo)?.id,
+      );
+    expect(productoPorCodigoEn(lista, "SG000000000001")?.id).toBe("actron");
   });
 
   it("muestra el código nacional y reconoce el tipo del código escaneado", () => {

@@ -19,6 +19,7 @@ import {
   Min,
 } from "class-validator";
 import { Prisma } from "@prisma/client";
+import { condicionesDeTexto, palabrasDeBusqueda } from "./busqueda-productos";
 import { PrismaService } from "../prisma/prisma.service";
 import { CatalogService } from "./catalog.service";
 
@@ -105,15 +106,10 @@ export function condicionesDelAlcance(
     Prisma.sql`p."organizationId" = ${organizationId}::uuid`,
     Prisma.sql`p.active`,
   ];
-  const texto = alcance.q?.trim().toLocaleLowerCase("es-AR");
-  if (texto)
-    // Como la pantalla: el nombre o un código contienen el texto tal cual
-    // (strpos, sin comodines de LIKE). Los códigos en una sola pasada por la
-    // farmacia, no uno por producto: con 60.000 tardaba 2 segundos.
-    partes.push(Prisma.sql`(strpos(lower(p.name), ${texto}) > 0 OR p.id IN (
-      SELECT b."productId" FROM "ProductBarcode" b
-      WHERE b."organizationId" = ${organizationId}::uuid
-        AND strpos(lower(b.code), ${texto}) > 0))`);
+  // El texto se busca igual que en la pantalla (SISTEMA-177): cada palabra en
+  // nombre, marca, laboratorio, droga, concentración, presentación o códigos,
+  // con el índice de trigramas. Así "los filtrados" son los mismos que se ven.
+  partes.push(...condicionesDeTexto(palabrasDeBusqueda(alcance.q)));
   if (alcance.categoryId)
     partes.push(Prisma.sql`p."categoryId" = ${alcance.categoryId}::uuid`);
   if (alcance.laboratoryId)

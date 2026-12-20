@@ -17,7 +17,8 @@ export function InventoryToolbar({
   filters: InventoryFilters;
   // Resultados de los filtros actuales, para el contador.
   products: number;
-  lots: number;
+  /** Lotes de lo filtrado; sin el dato (página del servidor) no se muestra. */
+  lots?: number;
   onChange: (filters: InventoryFilters) => void;
 }) {
   const active = Object.values(filters).filter(Boolean).length;
@@ -77,8 +78,8 @@ export function InventoryToolbar({
       </div>
       <div className="mt-3 flex items-center justify-between gap-3">
         <p aria-live="polite" className="text-xs text-slate-500">
-          {plural(products, "producto", "productos")} ·{" "}
-          {plural(lots, "lote", "lotes")}
+          {plural(products, "producto", "productos")}
+          {lots === undefined ? null : ` · ${plural(lots, "lote", "lotes")}`}
         </p>
         <button
           type="button"

@@ -52,7 +52,9 @@ function lotsByProduct(stock: StockLot[]) {
   const groups = new Map<string, StockLot[]>();
   for (const lot of stock) {
     if (lot.quantity <= 0) continue;
-    groups.set(lot.productId, [...(groups.get(lot.productId) ?? []), lot]);
+    const lista = groups.get(lot.productId);
+    if (lista) lista.push(lot);
+    else groups.set(lot.productId, [lot]);
   }
   return groups;
 }
@@ -101,67 +103,143 @@ function matchesStock(filter: string, physical: number, sellable: number) {
   return catalogStockTone(physical, sellable) === filter;
 }
 
+// Mismo orden que localeCompare("es"), pero varias veces más rápido para
+// ordenar decenas de miles de filas (SISTEMA-177).
+const porNombre = new Intl.Collator("es");
+
 function byInventoryOrder(left: InventoryRow, right: InventoryRow) {
-  const byName = left.name.localeCompare(right.name, "es");
+  const byName = porNombre.compare(left.name, right.name);
   // Sin lotes no hay nada que atender: los productos sin stock van al final.
   if (!left.leading || !right.leading)
     return left.leading ? -1 : right.leading ? 1 : byName;
   return byLotOrder(left.leading, right.leading) || byName;
 }
 
+/**
+ * Lo que no depende de los filtros, armado una vez por cambio de catálogo o de
+ * stock (SISTEMA-177): opciones con su texto (la caché de texto normalizado
+ * es por opción, así que tienen que ser siempre las mismas), lotes por
+ * producto, totales y las filas sin filtrar ya ordenadas. Antes se rehacía
+ * todo en cada letra: con 60.000 productos, 350–450 ms por letra.
+ */
+export type InventarioPreparado = {
+  entries: (InventoryEntry & { option: InventoryOption })[];
+  options: InventoryOption[];
+  groups: Map<string, StockLot[]>;
+  totals: ReturnType<typeof catalogStockTotals>;
+  /** Filas sin filtros, en el orden de la tabla. */
+  base: InventoryRow[];
+  now: Date;
+};
+
+export function prepararInventario(
+  products: CatalogProduct[],
+  stock: StockLot[],
+  now = new Date(),
+): InventarioPreparado {
+  const entries = inventoryEntries(products, stock).map((entry) => ({
+    ...entry,
+    option: entryOption(entry),
+  }));
+  const groups = lotsByProduct(stock);
+  const totals = catalogStockTotals(stock);
+  const base = entries
+    .map(({ id, name, product }) =>
+      fila(id, name, product, groups, totals, "", "", "", now),
+    )
+    .sort(byInventoryOrder);
+  return {
+    entries,
+    options: entries.map((entry) => entry.option),
+    groups,
+    totals,
+    base,
+    now,
+  };
+}
+
+function fila(
+  id: string,
+  name: string,
+  product: CatalogProduct | undefined,
+  groups: Map<string, StockLot[]>,
+  totals: ReturnType<typeof catalogStockTotals>,
+  stockFilter: string,
+  expiry: string,
+  lot: string,
+  now: Date,
+): InventoryRow {
+  const physical = totals.physical.get(id) ?? 0;
+  const sellable = totals.sellable.get(id) ?? 0;
+  const allLots = groups.get(id) ?? [];
+  const lots = visibleProductLots(allLots, id, expiry, lot, now);
+  return {
+    productId: id,
+    name,
+    product,
+    lots,
+    hiddenLots: allLots.length - lots.length,
+    physical,
+    sellable,
+    leading: leadingLot(lots),
+    status: productStockStatus(
+      product?.active ?? true,
+      lots,
+      sellable,
+      stockFilter,
+    ),
+  };
+}
+
 // Una fila por producto. Sigue los mismos criterios de Productos: Stock mira el
 // total del producto; Vencimiento y la búsqueda por lote eligen qué lotes se ven
 // y dejan afuera los productos sin ningún lote que los cumpla.
+export function filasDeInventario(
+  preparado: InventarioPreparado,
+  filters: InventoryFilters,
+): InventoryRow[] {
+  const { base, groups, totals, now } = preparado;
+  const filteringLots = Boolean(filters.expiry || filters.lot.trim());
+  if (!filters.query.trim() && !filters.stock && !filteringLots) return base;
+  const matches = filters.query.trim()
+    ? new Set(
+        filterInventoryOptions(preparado.options, filters.query).map(
+          (option) => option.value,
+        ),
+      )
+    : undefined;
+  const candidatas = base.filter(
+    (row) =>
+      (!matches || matches.has(row.productId)) &&
+      matchesStock(filters.stock, row.physical, row.sellable),
+  );
+  // Sólo texto: el orden ya es el de la tabla.
+  if (!filters.stock && !filteringLots) return candidatas;
+  return candidatas
+    .flatMap((row) => {
+      const nueva = fila(
+        row.productId,
+        row.name,
+        row.product,
+        groups,
+        totals,
+        filters.stock,
+        filters.expiry,
+        filters.lot,
+        now,
+      );
+      return filteringLots && !nueva.lots.length ? [] : [nueva];
+    })
+    .sort(byInventoryOrder);
+}
+
 export function inventoryRows(
   products: CatalogProduct[],
   stock: StockLot[],
   filters: InventoryFilters,
   now = new Date(),
 ): InventoryRow[] {
-  const entries = inventoryEntries(products, stock);
-  const matches = new Set(
-    filterInventoryOptions(entries.map(entryOption), filters.query).map(
-      (option) => option.value,
-    ),
-  );
-  const groups = lotsByProduct(stock);
-  const totals = catalogStockTotals(stock);
-  const filteringLots = Boolean(filters.expiry || filters.lot.trim());
-  return entries
-    .flatMap(({ id, name, product }) => {
-      const physical = totals.physical.get(id) ?? 0;
-      const sellable = totals.sellable.get(id) ?? 0;
-      if (!matches.has(id) || !matchesStock(filters.stock, physical, sellable))
-        return [];
-      const allLots = groups.get(id) ?? [];
-      const lots = visibleProductLots(
-        allLots,
-        id,
-        filters.expiry,
-        filters.lot,
-        now,
-      );
-      if (filteringLots && !lots.length) return [];
-      return [
-        {
-          productId: id,
-          name,
-          product,
-          lots,
-          hiddenLots: allLots.length - lots.length,
-          physical,
-          sellable,
-          leading: leadingLot(lots),
-          status: productStockStatus(
-            product?.active ?? true,
-            lots,
-            sellable,
-            filters.stock,
-          ),
-        },
-      ];
-    })
-    .sort(byInventoryOrder);
+  return filasDeInventario(prepararInventario(products, stock, now), filters);
 }
 
 // Filtra primero y pagina después; si una actualización deja menos resultados,

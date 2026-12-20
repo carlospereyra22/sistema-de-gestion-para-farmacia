@@ -1,4 +1,5 @@
 import { almacenLocal } from "./almacen-local";
+import { almacenDeFicha } from "./ficha-local";
 import type { CurrentUserProfile } from "./api";
 
 // Copia local para trabajar sin conexión (SISTEMA-62). Guarda las respuestas
@@ -40,7 +41,20 @@ const RUTAS_NO_GUARDADAS = [
   /\/inventory\/(stock|costs)\/(partes|versiones)$/,
   // Un cobro de Mercado Pago sólo vale recién consultado (SISTEMA-136).
   /\/mercado-pago(\/|$)/,
+  // Búsquedas y páginas del catálogo (SISTEMA-177): cambian con cada letra;
+  // sin conexión se busca en la copia de la PC.
+  // Los indicadores y los avisos de stock sí se guardan (uno por sucursal).
+  /\/catalog\/products\/(buscar|por-ids|por-codigo)$/,
+  /\/catalog\/price-lists\/[^/]+\/(productos|exportar)$/,
+  // La ficha de venta tiene su propio almacén (`ficha-local.ts`).
+  /\/catalog\/ficha\//,
 ];
+
+/**
+ * Consultas de una página de productos y listas sin precios (SISTEMA-177):
+ * tampoco se guardan. Sin conexión, Listas usa la copia con precios.
+ */
+const CONSULTAS_NO_GUARDADAS = /[?&](productIds|sinPrecios)=/;
 
 let alcance: string | undefined;
 let ultimaSincronizacion: number | undefined;
@@ -71,10 +85,11 @@ export function rutaApi(url: string): { ruta: string; consulta: string } {
 
 export function seGuarda(url: string, metodo: string) {
   if (metodo !== "GET") return false;
-  const { ruta } = rutaApi(url);
+  const { ruta, consulta } = rutaApi(url);
   return (
     RUTAS_GUARDADAS.some((patron) => patron.test(ruta)) &&
-    !RUTAS_NO_GUARDADAS.some((patron) => patron.test(ruta))
+    !RUTAS_NO_GUARDADAS.some((patron) => patron.test(ruta)) &&
+    !CONSULTAS_NO_GUARDADAS.test(consulta)
   );
 }
 
@@ -259,6 +274,10 @@ export async function borrarCopiaLocal() {
     await almacen.borrar(`${PREFIJO_ACCESO}${dueno}`);
     for (const clave of await almacen.claves(`${dueno}|`))
       await almacen.borrar(clave);
+    // La ficha de venta de ese usuario (SISTEMA-177).
+    await almacenDeFicha()
+      .borrar(`${dueno}|`)
+      .catch(() => {});
   }
   usarAlcance(undefined);
   ultimaSincronizacion = undefined;

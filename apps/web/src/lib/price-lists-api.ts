@@ -1,4 +1,14 @@
-import { apiFetch as fetch, SinConexionError } from "./api-fetch";
+import {
+  apiFetch as fetch,
+  SinConexionError,
+  sucursalActualDeLaPc,
+} from "./api-fetch";
+import { alcanceActual } from "./cache-local";
+import {
+  almacenDeFicha,
+  baseDeFicha,
+  preciosDeListaEnFicha,
+} from "./ficha-local";
 import { bandejaDeLaPc, guardarCambioDeLista, listaEnEspera } from "./api";
 import { preciosPendientesDeLista } from "./catalogo-sin-conexion";
 import type { AlcanceDelAjuste, VistaPreviaDelAjuste } from "./ajuste-masivo";
@@ -70,9 +80,24 @@ export async function getEffectivePrices(
   try {
     precios = await preciosDe(token, org, customerId, priceListId);
   } catch (cause) {
-    if (!(cause instanceof SinConexionError) || (!customerId && !lista))
-      throw cause;
-    precios = await preciosDe(token, org, "", lista);
+    if (!(cause instanceof SinConexionError)) throw cause;
+    try {
+      if (!customerId && !lista) throw cause;
+      precios = await preciosDe(token, org, "", lista);
+    } catch (sinCopia) {
+      // Sin copia de esa lista (SISTEMA-177: ya no se guardan los precios de
+      // todas las listas): se calculan con la ficha de venta de la PC.
+      const alcance = alcanceActual();
+      const sucursal = sucursalActualDeLaPc();
+      if (!(sinCopia instanceof SinConexionError) || !alcance || !sucursal)
+        throw sinCopia;
+      precios = await preciosDeListaEnFicha(
+        almacenDeFicha(),
+        baseDeFicha(alcance, org, sucursal),
+        lista,
+      );
+      if (!precios.prices.length) throw sinCopia;
+    }
   }
   // Precios de la lista cambiados en la PC que todavía no llegaron (SISTEMA-80).
   const cambiados = lista

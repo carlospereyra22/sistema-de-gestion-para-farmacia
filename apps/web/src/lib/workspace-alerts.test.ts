@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { accountAlerts, AVISOS_SUELTOS, stockAlerts } from "./workspace-alerts";
+import {
+  accountAlerts,
+  alertasDeStockDelServidor,
+  AVISOS_SUELTOS,
+  stockAlerts,
+} from "./workspace-alerts";
 import type { AccountDueRow } from "./account-due-dates";
 import type { StockLot } from "./api";
 const row: AccountDueRow = {
@@ -122,4 +127,50 @@ it("con muchos productos agrupa los avisos en uno por tipo (SISTEMA-175)", () =>
   expect(stockAlerts(muchos.slice(0, AVISOS_SUELTOS), [], 5)).toHaveLength(
     AVISOS_SUELTOS,
   );
+});
+
+it("los avisos del servidor salen iguales a los calculados en la PC (SISTEMA-177)", () => {
+  const lotes: StockLot[] = [
+    { ...lot, quantity: 3, sellableQuantity: 3 },
+    {
+      ...lot,
+      id: "vencido",
+      productId: "two",
+      productName: "Dos",
+      number: "V",
+      sellableQuantity: 0,
+      expiredQuantity: 8,
+      expiryStatus: "EXPIRED",
+      expiresAt: "2026-10-01",
+    },
+  ];
+  const enLaPc = stockAlerts(products, lotes, 5);
+  const delServidor = alertasDeStockDelServidor({
+    minimo: 5,
+    sinStock: { total: 1, items: [{ id: "two", name: "Dos", disponible: 0 }] },
+    bajo: { total: 1, items: [{ id: "one", name: "Uno", disponible: 3 }] },
+    vencidos: {
+      total: 1,
+      items: [
+        {
+          id: "vencido",
+          name: "Dos",
+          number: "V",
+          expiresAt: "2026-10-01T00:00:00.000Z",
+        },
+      ],
+    },
+    porVencer: { total: 0, items: [] },
+  });
+  expect(delServidor).toEqual(enLaPc);
+  // Con más de 20 de un tipo va un resumen con el total.
+  const muchos = alertasDeStockDelServidor({
+    minimo: 5,
+    sinStock: { total: AVISOS_SUELTOS + 500, items: [] },
+    bajo: { total: 0, items: [] },
+    vencidos: { total: 0, items: [] },
+    porVencer: { total: 0, items: [] },
+  });
+  expect(muchos).toHaveLength(1);
+  expect(muchos[0]!.title).toContain("520");
 });

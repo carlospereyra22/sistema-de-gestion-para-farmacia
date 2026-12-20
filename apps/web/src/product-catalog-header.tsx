@@ -59,6 +59,7 @@ export function ProductCatalogMetrics({
   stock,
   selected,
   onSelect,
+  counts: delServidor,
 }: {
   products: Pick<CatalogProduct, "id" | "active">[];
   stock: Pick<
@@ -67,11 +68,19 @@ export function ProductCatalogMetrics({
   >[];
   selected?: CatalogMetricKey;
   onSelect: (key: CatalogMetricKey) => void;
+  /**
+   * Conteos del servidor (SISTEMA-177); null mientras llegan. Sin este dato
+   * (sin conexión) se cuentan en la PC.
+   */
+  counts?: Record<CatalogMetricKey, number> | null;
 }) {
   // Una vez por cambio de productos o stock (SISTEMA-175), no en cada letra.
   const counts = useMemo(
-    () => catalogMetricCounts(products, stock),
-    [products, stock],
+    () =>
+      delServidor === undefined
+        ? catalogMetricCounts(products, stock)
+        : delServidor,
+    [products, stock, delServidor],
   );
   return (
     <div aria-label="Resumen del catálogo" className="catalog-summary-metrics">
@@ -93,7 +102,7 @@ export function ProductCatalogMetrics({
           </span>
           <span className="min-w-0 text-left">
             <span className="block text-[26px] font-semibold leading-8 tracking-tight tabular-nums text-slate-800">
-              {counts[key].toLocaleString("es-AR")}
+              {counts ? counts[key].toLocaleString("es-AR") : "—"}
             </span>
             <span className="block text-[13px] text-slate-500">{label}</span>
           </span>
