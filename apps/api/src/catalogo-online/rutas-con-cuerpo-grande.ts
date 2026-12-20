@@ -13,7 +13,7 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
  * hecho sin conexión, que lleva los mismos cambios.
  */
 export const RUTA_CAMBIOS_DE_PRECIOS =
-  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/(catalog\/price-lists\/[0-9a-f-]{36}\/(changes|preview)|branches\/[0-9a-f-]{36}\/catalog\/offline(\/firmada)?)$/i;
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/(catalog\/price-lists\/[0-9a-f-]{36}\/(changes|preview|ajuste(\/vista-previa)?)|branches\/[0-9a-f-]{36}\/catalog\/offline(\/firmada)?)$/i;
 
 /** Subir un sticker propio: PNG o WebP de hasta 150 KB en base64. */
 export const RUTA_STICKERS =

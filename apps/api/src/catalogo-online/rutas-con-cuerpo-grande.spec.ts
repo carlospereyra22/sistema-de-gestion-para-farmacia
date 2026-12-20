@@ -64,6 +64,8 @@ describe("ajuste masivo de precios con muchos productos (SISTEMA-175)", () => {
     for (const ruta of [
       `/api/v1/organizations/${ID}/catalog/price-lists/${ID}/changes`,
       `/api/v1/organizations/${ID}/catalog/price-lists/${ID}/preview`,
+      `/api/v1/organizations/${ID}/catalog/price-lists/${ID}/ajuste`,
+      `/api/v1/organizations/${ID}/catalog/price-lists/${ID}/ajuste/vista-previa`,
       `/api/v1/organizations/${ID}/branches/${ID}/catalog/offline`,
       `/api/v1/organizations/${ID}/branches/${ID}/catalog/offline/firmada`,
     ])

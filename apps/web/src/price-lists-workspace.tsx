@@ -22,8 +22,9 @@ import {
   type PriceList,
 } from "./lib/api";
 import {
+  aplicarAjuste,
   parsePrice,
-  previewListIncrease,
+  vistaPreviaDelAjuste,
   saveListChanges,
   renamePriceList,
   type PriceChange,
@@ -37,6 +38,12 @@ import { StatusToast } from "./status-toast";
 import { ListPriceInput } from "./list-price-input";
 import { preservePriceListSelection } from "./lib/price-list-selection";
 import { PreciosRevisarPanel } from "./precios-revisar-panel";
+import {
+  alcanceDelAjuste,
+  filtrosDeLaLista,
+  type AlcanceDelAjuste,
+  type VistaPreviaDelAjuste,
+} from "./lib/ajuste-masivo";
 import {
   EVENTO_ABRIR_PARA_REVISAR,
   getCantidadParaRevisar,
@@ -154,47 +161,48 @@ export function PriceListsWorkspace({
   const [includeAll, setIncludeAll] = useState(false);
   const [addQuery, setAddQuery] = useState("");
   const [addIds, setAddIds] = useState<string[]>([]);
-  const [increaseIds, setIncreaseIds] = useState<string[]>([]);
+  // Ajuste masivo hecho por la base (SISTEMA-175): el alcance (filtros y
+  // elegidos) en lugar de un renglón por producto.
+  const [alcance, setAlcance] = useState<AlcanceDelAjuste | null>(null);
+  const [cantidadElegida, setCantidadElegida] = useState(0);
   const [mode, setMode] = useState<"PERCENT" | "FIXED">("PERCENT");
   const [increase, setIncrease] = useState("");
   const [direction, setDirection] = useState<"UP" | "DOWN">("UP");
-  const [preview, setPreview] = useState<(PriceChange & { name: string })[]>(
-    [],
-  );
+  const [preview, setPreview] = useState<VistaPreviaDelAjuste | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
+  const ajusteId = useRef(crypto.randomUUID());
+  const magnitud = parsePrice(increase || "0");
+  const valorDelAjuste =
+    magnitud === null
+      ? null
+      : Number(magnitud) * (direction === "DOWN" ? -1 : 1);
   useEffect(() => {
-    if (!active || modal !== "increase") return;
+    if (!active || modal !== "increase" || !alcance) return;
     let current = true;
-    setPreview([]);
+    setPreview(null);
     setPreviewError("");
-    const magnitude = parsePrice(increase || "0");
-    const value =
-      magnitude === null
-        ? null
-        : Number(magnitude) * (direction === "DOWN" ? -1 : 1);
-    // Sin tope de productos (SISTEMA-175): la vista previa va en lotes.
-    if (value === null || !increaseIds.length) {
+    if (valorDelAjuste === null || valorDelAjuste === 0) {
       setPreviewLoading(false);
-      setPreviewError(
-        value === null
-          ? "Ingresá un ajuste válido con hasta dos decimales."
-          : "Elegí al menos un producto.",
-      );
+      if (valorDelAjuste === null)
+        setPreviewError("Ingresá un ajuste válido con hasta dos decimales.");
       return;
     }
     setPreviewLoading(true);
     const timer = window.setTimeout(() => {
-      void previewListIncrease(
+      void vistaPreviaDelAjuste(
         token,
         organizationId,
         selectedId,
-        increaseIds,
+        alcance,
         mode,
-        value,
+        valorDelAjuste,
       )
-        .then((rows) => {
-          if (current) setPreview(rows);
+        .then((vista) => {
+          if (!current) return;
+          setPreview(vista);
+          if (vista.problema) setPreviewError(vista.problema);
+          ajusteId.current = crypto.randomUUID();
         })
         .catch((error: unknown) => {
           if (current)
@@ -207,7 +215,7 @@ export function PriceListsWorkspace({
         .finally(() => {
           if (current) setPreviewLoading(false);
         });
-    }, 250);
+    }, 300);
     return () => {
       current = false;
       window.clearTimeout(timer);
@@ -218,10 +226,9 @@ export function PriceListsWorkspace({
     token,
     organizationId,
     selectedId,
-    increaseIds,
+    alcance,
     mode,
-    increase,
-    direction,
+    valorDelAjuste,
   ]);
   const [subtitle, setSubtitle] = useState("");
   const [menu, setMenu] = useState<string>();
@@ -422,20 +429,76 @@ export function PriceListsWorkspace({
     setMessage("");
     setMenu(undefined);
   };
-  const openIncrease = (ids: string[]) => {
+  const openIncrease = () => {
     if (changes.length) {
       setMessage(
         "Guardá o descartá los cambios pendientes antes de preparar un ajuste.",
       );
       return;
     }
-    setIncreaseIds(ids);
+    const filtrados = visible.map((p) => p.id);
+    const elegido = alcanceDelAjuste(
+      filtrosDeLaLista({
+        q: busqueda,
+        categoryId: category,
+        laboratoryId: laboratory,
+        tipoPrecio,
+      }),
+      filtrados,
+      seleccionados,
+    );
+    if (!elegido) {
+      setMessage(
+        "Elegiste demasiados productos sueltos. Filtrá la lista o elegí todos los filtrados.",
+      );
+      return;
+    }
+    const sueltos = filtrados.filter((id) => seleccionados.has(id)).length;
+    setAlcance(elegido);
+    setCantidadElegida(sueltos || filtrados.length);
     setIncrease("");
     setDirection("UP");
     setMessage("");
-    setPreview([]);
+    setPreview(null);
+    setPreviewError("");
     setModal("increase");
     setMenu(undefined);
+  };
+  const guardarAjuste = async () => {
+    if (!preview || !alcance || valorDelAjuste === null || pending.current)
+      return;
+    pending.current = true;
+    setBusy(true);
+    setPreviewError("");
+    try {
+      const resultado = await aplicarAjuste(token, organizationId, selectedId, {
+        ...alcance,
+        mode,
+        value: valorDelAjuste,
+        requestId: ajusteId.current,
+        esperados: preview.cantidad,
+        listaActualizada: preview.listaActualizada,
+      });
+      setModal(null);
+      setSelection([]);
+      // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
+      if (esGeneral) onPreciosCambiados?.();
+      await load();
+      setGuardado(
+        resultado.cambiados === 1
+          ? "Ajuste guardado: 1 precio."
+          : `Ajuste guardado: ${resultado.cambiados.toLocaleString("es-AR")} precios.`,
+      );
+    } catch (error) {
+      setPreviewError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo guardar el ajuste.",
+      );
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   };
   const save = () =>
     execute(async () => {
@@ -701,15 +764,7 @@ export function PriceListsWorkspace({
         <button
           disabled={readOnly || busy || !visible.length}
           className={`${secondary} h-12`}
-          onClick={() =>
-            openIncrease(
-              selection.length
-                ? visible
-                    .filter((p) => seleccionados.has(p.id))
-                    .map((p) => p.id)
-                : visible.map((p) => p.id),
-            )
-          }
+          onClick={openIncrease}
         >
           <TrendingUp size={16} />
           Ajuste masivo
@@ -1212,31 +1267,22 @@ export function PriceListsWorkspace({
             <>
               <p className="mb-4 text-sm text-slate-500">
                 Ajustá{" "}
-                {increaseIds.length === 1
+                {cantidadElegida === 1
                   ? "el producto seleccionado"
-                  : `los ${increaseIds.length} productos seleccionados`}{" "}
+                  : `los ${cantidadElegida.toLocaleString("es-AR")} productos seleccionados`}{" "}
                 de{" "}
                 <strong className="font-medium text-slate-700">
                   {selected?.name}
                 </strong>
-                . Los cambios se preparan para revisar antes de guardar.
+                . Revisá la vista previa: al guardar se cambian todos juntos.
               </p>
               <PriceAdjustmentControls
                 direction={direction}
                 mode={mode}
                 value={increase}
-                onDirectionChange={(next) => {
-                  setDirection(next);
-                  setPreview([]);
-                }}
-                onModeChange={(next) => {
-                  setMode(next);
-                  setPreview([]);
-                }}
-                onValueChange={(next) => {
-                  setIncrease(next);
-                  setPreview([]);
-                }}
+                onDirectionChange={setDirection}
+                onModeChange={setMode}
+                onValueChange={setIncrease}
               />
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
                 <p
@@ -1244,21 +1290,29 @@ export function PriceListsWorkspace({
                   className="text-sm font-semibold text-slate-800"
                 >
                   Vista previa
+                  {previewLoading ? (
+                    <span className="ml-2 font-normal text-slate-500">
+                      Calculando…
+                    </span>
+                  ) : null}
                 </p>
                 <span
                   className={`rounded-full px-3 py-1 text-sm font-medium ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
                 >
-                  {
-                    preview.filter(
-                      (row) => row.amountMinor !== row.expectedMinor,
-                    ).length
-                  }{" "}
-                  precios a {direction === "DOWN" ? "bajar" : "aumentar"}
+                  {(preview?.cambian ?? 0).toLocaleString("es-AR")} precios a{" "}
+                  {direction === "DOWN" ? "bajar" : "aumentar"}
                 </span>
               </div>
               {previewError && (
                 <p role="alert" className="mt-2 text-sm text-red-700">
                   {previewError}
+                </p>
+              )}
+              {esGeneral && preview && preview.pasanAMano > 0 && (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  {preview.pasanAMano === 1
+                    ? "1 producto con PVP o fraccionado queda con precio a mano: deja de actualizarse solo."
+                    : `${preview.pasanAMano.toLocaleString("es-AR")} productos con PVP o fraccionados quedan con precio a mano: dejan de actualizarse solos.`}
                 </p>
               )}
               <div className="my-4 max-h-72 overflow-auto rounded-xl border border-slate-200">
@@ -1275,20 +1329,8 @@ export function PriceListsWorkspace({
                     </tr>
                   </thead>
                   <tbody>
-                    {/* Hasta 200 renglones (SISTEMA-175): con 60.000 la tabla
-                        trababa todo. El ajuste vale para todos. */}
-                    {(preview.length
-                      ? preview.slice(0, RENGLONES_A_LA_VISTA)
-                      : increaseIds
-                          .slice(0, RENGLONES_A_LA_VISTA)
-                          .map((id) => ({
-                            productId: id,
-                            name:
-                              productoPorId(products, id)?.name ?? "Producto",
-                            expectedMinor: preciosDeLaLista.get(id) ?? null,
-                            amountMinor: null,
-                          }))
-                    ).map((change) => (
+                    {/* Unos ejemplos (SISTEMA-175): el ajuste vale para todos. */}
+                    {(preview?.ejemplos ?? []).map((change) => (
                       <tr
                         key={change.productId}
                         className="border-t border-slate-100 even:bg-slate-50/60"
@@ -1300,36 +1342,44 @@ export function PriceListsWorkspace({
                           {money(change.expectedMinor)}
                         </td>
                         <td
-                          className={`whitespace-nowrap px-4 py-3 text-right font-semibold ${change.amountMinor === change.expectedMinor || change.amountMinor === null ? "text-slate-600" : direction === "DOWN" ? "text-orange-700" : "text-teal-700"}`}
+                          className={`whitespace-nowrap px-4 py-3 text-right font-semibold ${change.amountMinor === change.expectedMinor ? "text-slate-600" : direction === "DOWN" ? "text-orange-700" : "text-teal-700"}`}
                         >
-                          {change.amountMinor === null
-                            ? "—"
-                            : money(change.amountMinor)}
+                          {money(change.amountMinor)}
                         </td>
                       </tr>
                     ))}
+                    {!preview && (
+                      <tr>
+                        <td
+                          colSpan={3}
+                          className="px-4 py-6 text-center text-sm text-slate-500"
+                        >
+                          {previewLoading
+                            ? "Calculando la vista previa…"
+                            : "Ingresá cuánto ajustar para ver cómo quedan los precios."}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
-                {increaseIds.length > RENGLONES_A_LA_VISTA ? (
+                {preview && preview.cantidad > preview.ejemplos.length ? (
                   <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
                     Y{" "}
-                    {(increaseIds.length - RENGLONES_A_LA_VISTA).toLocaleString(
-                      "es-AR",
-                    )}{" "}
+                    {(
+                      preview.cantidad - preview.ejemplos.length
+                    ).toLocaleString("es-AR")}{" "}
                     productos más con el mismo ajuste.
                   </p>
                 ) : null}
               </div>
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                 <p className="max-w-sm text-sm leading-relaxed text-slate-500">
-                  Todavía no se guardará ningún precio. Después de aplicar,
-                  revisá la lista y pulsá Guardar cambios.
+                  Se guarda enseguida, en todos los productos a la vez. Necesita
+                  conexión.
                 </p>
                 <button
                   disabled={
-                    !preview.some(
-                      (row) => row.amountMinor !== row.expectedMinor,
-                    ) ||
+                    !preview?.cambian ||
                     busy ||
                     previewLoading ||
                     !!previewError
@@ -1339,30 +1389,11 @@ export function PriceListsWorkspace({
                       ? "inline-flex items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-40"
                       : primary
                   }
-                  onClick={() => {
-                    setDraft(
-                      Object.fromEntries(
-                        preview
-                          .filter(
-                            (row) => row.amountMinor !== row.expectedMinor,
-                          )
-                          .map(({ productId, expectedMinor, amountMinor }) => [
-                            productId,
-                            { productId, expectedMinor, amountMinor },
-                          ]),
-                      ),
-                    );
-                    requestId.current = crypto.randomUUID();
-                    setModal(null);
-                  }}
+                  onClick={() => void guardarAjuste()}
                 >
-                  Aplicar a los cambios (
-                  {
-                    preview.filter(
-                      (row) => row.amountMinor !== row.expectedMinor,
-                    ).length
-                  }
-                  )
+                  {busy
+                    ? "Guardando…"
+                    : `Guardar ajuste (${(preview?.cambian ?? 0).toLocaleString("es-AR")} precios)`}
                 </button>
               </div>
             </>
