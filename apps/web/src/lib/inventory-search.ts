@@ -234,6 +234,22 @@ export function filterInventoryOptions(
   });
 }
 
+/**
+ * Normaliza de antemano el texto de las opciones, en un momento libre
+ * (SISTEMA-177): así la primera letra no carga con 60.000 normalizaciones.
+ */
+export function prepararTextos(
+  options: readonly InventoryOption[],
+  desde = 0,
+  hasta = options.length,
+) {
+  for (let i = desde; i < Math.min(hasta, options.length); i++) {
+    const option = options[i]!;
+    if (!textoNormalizado.has(option))
+      textoNormalizado.set(option, normalizar(option.searchText));
+  }
+}
+
 export function inventoryEnterOption(
   results: InventoryOption[],
   active: number,

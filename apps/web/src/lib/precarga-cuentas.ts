@@ -3,9 +3,7 @@ import {
   getCustomerAccountMovements,
   getCustomerAccounts,
   getParties,
-  getPriceLists,
 } from "./api";
-import { getEffectivePrices } from "./price-lists-api";
 import { getAccountDueDates } from "./account-due-dates";
 
 // Con conexión se dejan guardados en la PC los clientes, sus cuentas, los
@@ -27,13 +25,8 @@ export async function precargarCuentas(
     getParties(token, organizationId, "customers").catch(() => []),
     getAccountDueDates(token, organizationId, branchId).catch(() => undefined),
   ]);
-  // Precios de cada lista: sin conexión la venta a un cliente usa la copia de
-  // su lista aunque nunca se le haya vendido con conexión.
-  const listas = await getPriceLists(token, organizationId).catch(() => []);
-  for (const lista of listas)
-    await getEffectivePrices(token, organizationId, "", lista.id).catch(
-      () => undefined,
-    );
+  // Los precios de cada lista ya no se guardan acá (29 MB con 60.000
+  // productos): sin conexión salen de la ficha de venta (SISTEMA-177).
   const conDeuda = cuentas
     .filter((cuenta) => !cuenta.porEnviar && cuenta.balanceMinor !== "0")
     .slice(0, maximo);

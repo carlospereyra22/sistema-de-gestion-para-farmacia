@@ -1,3 +1,4 @@
+import { conectividad } from "./lib/conectividad";
 import { productoPorId } from "./lib/indice-productos";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Check, Plus, X } from "lucide-react";
@@ -79,12 +80,23 @@ export function PurchaseReceiptTable({
     for (const lot of serverLots) byId.set(lot.id, lot);
     return [...byId.values()];
   }, [initialExistingLots, serverLots]);
+  const idsDeLaCompra = [...new Set(items.map((item) => item.productId))]
+    .sort()
+    .join(",");
   // Lotes recibidos sin conexión que todavía no llegaron (SISTEMA-69).
   const [pendingLots, setPendingLots] = useState<ReceiptLot[]>([]);
   useEffect(() => {
     if (!branchId) return;
     let current = true;
-    void getReceiptLots(token, organizationId, branchId)
+    // Con conexión, sólo los lotes de los productos de esta compra (SISTEMA-177).
+    void getReceiptLots(
+      token,
+      organizationId,
+      branchId,
+      conectividad().enLinea
+        ? idsDeLaCompra.split(",").filter(Boolean)
+        : undefined,
+    )
       .then((next) => {
         if (current) setExistingLots(next);
       })
@@ -103,7 +115,7 @@ export function PurchaseReceiptTable({
       current = false;
       stop();
     };
-  }, [token, organizationId, branchId]);
+  }, [token, organizationId, branchId, idsDeLaCompra]);
   const lotsByProduct = useMemo(() => {
     const groups = new Map<string, ReceiptLot[]>();
     for (const lot of lotesConPendientes(existingLots, pendingLots).sort(

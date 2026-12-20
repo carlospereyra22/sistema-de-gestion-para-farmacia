@@ -7,6 +7,27 @@ import {
 import { ProductCatalogToolbar } from "./product-catalog-toolbar";
 
 describe("product catalog header", () => {
+  it("usa los conteos del servidor y muestra una raya mientras llegan (SISTEMA-177)", () => {
+    const conteos = renderToStaticMarkup(
+      <ProductCatalogMetrics
+        products={[]}
+        stock={[]}
+        counts={{ out: 1234, low: 2, expiring: 3, expired: 4 }}
+        onSelect={() => {}}
+      />,
+    );
+    expect(conteos).toContain("1.234");
+    const cargando = renderToStaticMarkup(
+      <ProductCatalogMetrics
+        products={[]}
+        stock={[]}
+        counts={null}
+        onSelect={() => {}}
+      />,
+    );
+    expect(cargando).toContain("—");
+  });
+
   it("muestra sin stock, stock bajo, por vencer y vencidos como botones de filtro", () => {
     const html = renderToStaticMarkup(
       <ProductCatalogMetrics

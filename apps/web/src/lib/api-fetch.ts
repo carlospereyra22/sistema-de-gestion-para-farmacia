@@ -103,6 +103,11 @@ export function fijarSucursalActual(branchId: string) {
   sucursalActual = branchId;
 }
 
+/** La sucursal en uso en esta pestaña (para la ficha de venta, SISTEMA-177). */
+export function sucursalActualDeLaPc() {
+  return sucursalActual;
+}
+
 const RUTAS_POR_SUCURSAL =
   /\/organizations\/[0-9a-f-]{36}\/(catalogo-online|mensajes|pedidos)(\/|\?|$)/i;
 

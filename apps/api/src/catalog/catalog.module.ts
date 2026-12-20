@@ -23,6 +23,7 @@ import { EquivalentesService } from "./equivalentes.service";
 import { ClavesDrogaService } from "./claves-droga.service";
 import { PreciosParaRevisarController } from "./precios-para-revisar.controller";
 import { PreciosParaRevisarService } from "./precios-para-revisar.service";
+import { CatalogoCambiosService } from "./catalogo-cambios";
 
 @Module({
   imports: [AuthModule, AuditModule],
@@ -51,6 +52,7 @@ import { PreciosParaRevisarService } from "./precios-para-revisar.service";
     EquivalentesService,
     ClavesDrogaService,
     PreciosParaRevisarService,
+    CatalogoCambiosService,
   ],
   // El asistente del chat del catálogo contesta el prospecto (DRO-42).
   exports: [MonografiasService, MedicineCatalogService],

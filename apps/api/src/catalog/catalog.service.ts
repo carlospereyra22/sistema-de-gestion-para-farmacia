@@ -50,11 +50,39 @@ import {
   versionesDePartes,
 } from "./catalogo-por-partes";
 import {
+  condicionDeOfertas,
+  condicionesDeTexto,
+  consultasDeBusqueda,
+  palabrasDeBusqueda,
+  DIAS_POR_VENCER,
+  paginaPedida,
+  usaStock,
+  type FiltrosProductos,
+} from "./busqueda-productos";
+import { cargarOfertasMotor } from "../offers/ofertas-carga";
+import { estadoOferta } from "../offers/ofertas-motor";
+import {
+  AMBITO_PRODUCTO,
+  ambitoDeSucursal,
+  versionesDeCambios,
+} from "./catalogo-cambios";
+import {
+  ambitosDeFicha,
+  consultaDeFicha,
+  versionesDeFicha,
+  type FichaDeVenta,
+  type ListaDeFicha,
+} from "./ficha-de-venta";
+import { LOW_STOCK_UNITS } from "../inventory/stock-level";
+import {
   CATEGORY_ICONS,
   CATEGORY_COLORS,
   type CategoryIcon,
   type CategoryColor,
 } from "@gestion/contracts";
+
+/** Renglones máximos del PDF de una lista de precios (SISTEMA-177). */
+const RENGLONES_MAXIMOS_DEL_PDF = 20_000;
 
 /** Campos propios del producto que lleva el listado del catálogo. */
 const CATALOG_PRODUCT_FIELDS = {
@@ -213,6 +241,603 @@ export class CatalogService {
     }));
   }
 
+  /**
+   * Una página del catálogo ya filtrada, contada y ordenada por nombre
+   * (SISTEMA-177): Productos, Listas y Ventas no bajan el catálogo entero.
+   * Los productos salen armados igual que en el listado (`armarCatalogo`) y,
+   * con sucursal, con su stock físico y vendible.
+   */
+  async buscarProductos(
+    actorId: string,
+    organizationId: string,
+    consulta: Omit<FiltrosProductos, "categoryIds" | "conOferta"> & {
+      branchId?: string;
+      categoryId?: string;
+      conOferta?: boolean;
+      pagina?: number;
+      porPagina?: number;
+      /** Alcance y orden de Inventario (SISTEMA-177). */
+      inventario?: boolean;
+    },
+  ) {
+    const {
+      branchId,
+      categoryId,
+      conOferta,
+      pagina,
+      porPagina,
+      inventario,
+      ...filtros
+    } = consulta;
+    await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    if (!branchId && (usaStock(filtros) || filtros.estado === "inactive"))
+      throw new BadRequestException(
+        "Elegí una sucursal para filtrar por stock, lote, vencimiento o estado.",
+      );
+    const ahora = new Date();
+    const [verCostos, categoryIds, ofertas] = await Promise.all([
+      this.veCostos(actorId, organizationId),
+      categoryId
+        ? this.ramaDeCategoria(organizationId, categoryId)
+        : Promise.resolve(undefined),
+      conOferta
+        ? this.ofertasActivas(organizationId, branchId, ahora)
+        : Promise.resolve(undefined),
+    ]);
+    const paginaElegida = paginaPedida(pagina, porPagina);
+    const consultas = consultasDeBusqueda({
+      organizationId,
+      branchId,
+      inventario,
+      ahora,
+      pagina: paginaElegida,
+      filtros: {
+        ...filtros,
+        categoryIds,
+        conOferta: ofertas ? condicionDeOfertas(ofertas) : undefined,
+      },
+    });
+    const [filas, conteo] = await Promise.all([
+      this.prisma.$queryRaw<{ id: string }[]>(consultas.pagina),
+      this.prisma.$queryRaw<{ total: number }[]>(consultas.total),
+    ]);
+    const ids = filas.map((fila) => fila.id);
+    const [items, stock] = await Promise.all([
+      this.productosArmados(organizationId, branchId, ids, verCostos),
+      branchId ? this.stockDe(branchId, ids, ahora) : Promise.resolve([]),
+    ]);
+    return {
+      items,
+      stock,
+      total: conteo[0]?.total ?? 0,
+      pagina: paginaElegida.numero,
+      porPagina: paginaElegida.tamano,
+    };
+  }
+
+  /**
+   * Indicadores de arriba de Productos (SISTEMA-177): de los productos activos
+   * de la sucursal, cuántos están sin stock, con stock bajo, por vencer y
+   * vencidos (`catalogMetricCounts` de la web), en una sola consulta. Se
+   * guardan por versión del catálogo y del stock de la sucursal y por día: con
+   * 500.000 productos no se recalculan en cada pedido de cada PC.
+   */
+  async metricasProductos(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+  ) {
+    await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    const ahora = new Date();
+    const [{ version }] = await this.prisma.$queryRaw<
+      [{ version: bigint | null }]
+    >`
+      SELECT max(id) AS version FROM "CatalogoCambio"
+      WHERE "organizationId" = ${organizationId}::uuid
+        AND ambito IN (${AMBITO_PRODUCTO}, ${ambitoDeSucursal(branchId)})`;
+    const clave = `${organizationId}|${branchId}|${version ?? 0}|${ahora.toISOString().slice(0, 13)}`;
+    const guardadas = this.metricasGuardadas.get(clave);
+    if (guardadas) return guardadas;
+    const hasta = new Date(ahora.getTime() + DIAS_POR_VENCER * 86_400_000);
+    const [fila] = await this.prisma.$queryRaw<
+      [{ out: number; low: number; expiring: number; expired: number }]
+    >`
+      WITH s AS (
+        SELECT "productId",
+          sum(quantity) AS fisico,
+          coalesce(sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${ahora}), 0) AS vendible,
+          bool_or(quantity > 0 AND "expiresAt" < ${ahora}) AS vencido,
+          bool_or(quantity > 0 AND "expiresAt" >= ${ahora} AND "expiresAt" <= ${hasta}) AS por_vencer
+        FROM "ProductLot" WHERE "branchId" = ${branchId}::uuid
+        GROUP BY "productId"
+      )
+      SELECT
+        count(*) FILTER (WHERE coalesce(s.fisico, 0) <= 0)::int AS out,
+        count(*) FILTER (WHERE s.fisico > 0 AND s.vendible <= ${LOW_STOCK_UNITS})::int AS low,
+        count(*) FILTER (WHERE s.por_vencer)::int AS expiring,
+        count(*) FILTER (WHERE s.vencido)::int AS expired
+      FROM "Product" p
+      LEFT JOIN "ProductBranchState" e ON e."branchId" = ${branchId}::uuid AND e."productId" = p.id
+      LEFT JOIN s ON s."productId" = p.id
+      WHERE p."organizationId" = ${organizationId}::uuid
+        AND p.active AND (e.status IS NULL OR e.status = 'ACTIVE')`;
+    const metricas = {
+      out: fila.out,
+      low: fila.low,
+      expiring: fila.expiring,
+      expired: fila.expired,
+    };
+    if (this.metricasGuardadas.size >= 500) this.metricasGuardadas.clear();
+    this.metricasGuardadas.set(clave, metricas);
+    return metricas;
+  }
+  /**
+   * Avisos de stock de la campanita (SISTEMA-177), con las reglas de
+   * `stockAlerts` de la web: de los productos activos en la sucursal, sin
+   * unidades vendibles, con hasta `minimo` vendibles, y lotes con unidades
+   * vencidos o que vencen dentro de 90 días. Cada tipo trae el total y hasta
+   * 21 renglones (con más de 20 la campanita muestra un resumen).
+   */
+  async alertasDeStock(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    minimo: number,
+  ) {
+    await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    const ahora = new Date();
+    const hasta = new Date(ahora.getTime() + DIAS_POR_VENCER * 86_400_000);
+    const activos = Prisma.sql`
+      SELECT p.id, p.name FROM "Product" p
+      LEFT JOIN "ProductBranchState" e ON e."branchId" = ${branchId}::uuid AND e."productId" = p.id
+      WHERE p."organizationId" = ${organizationId}::uuid AND p.active
+        AND (e.status IS NULL OR e.status = 'ACTIVE')`;
+    const vendibles = Prisma.sql`
+      SELECT a.id, a.name, coalesce(v.vendible, 0)::int AS disponible
+      FROM (${activos}) a
+      LEFT JOIN (
+        SELECT "productId", sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${ahora}) AS vendible
+        FROM "ProductLot" WHERE "branchId" = ${branchId}::uuid GROUP BY "productId"
+      ) v ON v."productId" = a.id`;
+    const productos = (condicion: Prisma.Sql) =>
+      this.prisma.$queryRaw<
+        { id: string; name: string; disponible: number; total: number }[]
+      >(Prisma.sql`
+        SELECT x.id, x.name, x.disponible, count(*) OVER ()::int AS total
+        FROM (${vendibles}) x WHERE ${condicion}
+        ORDER BY x.name, x.id LIMIT 21`);
+    const lotes = (condicion: Prisma.Sql) =>
+      this.prisma.$queryRaw<
+        {
+          id: string;
+          name: string;
+          number: string;
+          expiresAt: Date | null;
+          total: number;
+        }[]
+      >(Prisma.sql`
+        SELECT l.id, a.name, l.number, l."expiresAt", count(*) OVER ()::int AS total
+        FROM "ProductLot" l JOIN (${activos}) a ON a.id = l."productId"
+        WHERE l."branchId" = ${branchId}::uuid AND l.quantity > 0 AND ${condicion}
+        ORDER BY a.name, l.number LIMIT 21`);
+    const [sinStock, bajo, vencidos, porVencer] = await Promise.all([
+      productos(Prisma.sql`x.disponible = 0`),
+      productos(
+        Prisma.sql`x.disponible > 0 AND x.disponible <= ${minimo}::int`,
+      ),
+      lotes(Prisma.sql`l."expiresAt" < ${ahora}`),
+      lotes(
+        Prisma.sql`l."expiresAt" >= ${ahora} AND l."expiresAt" <= ${hasta}`,
+      ),
+    ]);
+    const grupo = <T extends { total: number }>(filas: T[]) => ({
+      total: filas[0]?.total ?? 0,
+      // Sin la columna del total, que se repite en cada renglón.
+      items: filas.map((fila) => {
+        const renglon: Partial<T> = { ...fila };
+        delete renglon.total;
+        return renglon as Omit<T, "total">;
+      }),
+    });
+    return {
+      minimo,
+      sinStock: grupo(sinStock),
+      bajo: grupo(bajo),
+      vencidos: grupo(vencidos),
+      porVencer: grupo(porVencer),
+    };
+  }
+
+  /** Indicadores por farmacia, sucursal, versión y hora (en memoria de cada copia). */
+  private readonly metricasGuardadas = new Map<
+    string,
+    { out: number; low: number; expiring: number; expired: number }
+  >();
+
+  /**
+   * Una página de los productos de una lista con su precio en ella
+   * (SISTEMA-177), o de los que todavía no están (`fuera`, para agregar).
+   * Mismos filtros que Productos; sin sucursal, como el catálogo de la
+   * organización que usaba la pantalla.
+   */
+  async productosDeLista(
+    actorId: string,
+    organizationId: string,
+    priceListId: string,
+    consulta: Parameters<CatalogService["buscarProductos"]>[2] & {
+      fuera?: boolean;
+    },
+  ) {
+    const { fuera, ...resto } = consulta;
+    await this.assert(actorId, organizationId, "CATALOG_READ");
+    const lista = await this.prisma.priceList.findFirst({
+      where: { id: priceListId, organizationId, active: true },
+      select: { id: true },
+    });
+    if (!lista) throw new NotFoundException("Lista no disponible.");
+    const pagina = await this.buscarProductos(actorId, organizationId, {
+      ...resto,
+      branchId: undefined,
+      ...(fuera ? { fueraDeLista: priceListId } : { enLista: priceListId }),
+    });
+    const ids = pagina.items.map((producto) => producto.id);
+    const precios = ids.length
+      ? await this.prisma.productPrice.findMany({
+          where: { priceListId, productId: { in: ids } },
+          select: { productId: true, amountMinor: true },
+        })
+      : [];
+    return {
+      ...pagina,
+      precios: precios.map((precio) => ({
+        productId: precio.productId,
+        amountMinor: precio.amountMinor.toString(),
+      })),
+    };
+  }
+
+  /**
+   * Renglones del PDF de una lista (SISTEMA-177), armados por la base: nombre,
+   * categoría, precio en la lista y precio general. Un PDF de más de 20.000
+   * renglones no sirve para imprimir: se pide filtrar.
+   */
+  async exportarLista(
+    actorId: string,
+    organizationId: string,
+    priceListId: string,
+  ) {
+    await this.assert(actorId, organizationId, "CATALOG_READ");
+    const lista = await this.prisma.priceList.findFirst({
+      where: { id: priceListId, organizationId, active: true },
+      select: { id: true },
+    });
+    if (!lista) throw new NotFoundException("Lista no disponible.");
+    const general = await this.prisma.priceList.findFirst({
+      where: { organizationId, name: "Precio general", active: true },
+      select: { id: true },
+    });
+    const [{ cantidad }] = await this.prisma.$queryRaw<[{ cantidad: number }]>`
+      SELECT count(*)::int AS cantidad FROM "ProductPrice" pp
+      JOIN "Product" p ON p.id = pp."productId" AND p.active
+      WHERE pp."priceListId" = ${priceListId}::uuid`;
+    if (cantidad > RENGLONES_MAXIMOS_DEL_PDF)
+      throw new BadRequestException(
+        `La lista tiene ${cantidad.toLocaleString("es-AR")} productos: el PDF admite hasta ${RENGLONES_MAXIMOS_DEL_PDF.toLocaleString("es-AR")}.`,
+      );
+    const [filas, { categorias }] = await Promise.all([
+      this.prisma.$queryRaw<
+        {
+          name: string;
+          categoryId: string | null;
+          amountMinor: bigint;
+          generalMinor: bigint | null;
+        }[]
+      >`
+        SELECT p.name, p."categoryId", pp."amountMinor", g."amountMinor" AS "generalMinor"
+        FROM "ProductPrice" pp
+        JOIN "Product" p ON p.id = pp."productId" AND p.active
+        LEFT JOIN "ProductPrice" g ON g."productId" = p.id AND g."priceListId" = ${general?.id ?? null}::uuid
+        WHERE pp."priceListId" = ${priceListId}::uuid
+        ORDER BY p.name, p.id`,
+      this.diccionarioDelCatalogo(organizationId),
+    ]);
+    const categoria = new Map(categorias.map((c) => [c.id, c.path]));
+    return filas.map((fila) => ({
+      name: fila.name,
+      category:
+        (fila.categoryId && categoria.get(fila.categoryId)) || "Sin categoría",
+      amountMinor: fila.amountMinor.toString(),
+      generalMinor: fila.generalMinor?.toString() ?? null,
+    }));
+  }
+
+  /**
+   * Versión de cada parte de la ficha de venta de la sucursal y, si cambió
+   * respecto del que tiene la PC, el diccionario de categorías y laboratorios
+   * (SISTEMA-177). Sale de `CatalogoCambio`, sin recorrer el catálogo.
+   */
+  async fichaVersiones(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    diccionarioDeLaPc?: string,
+  ) {
+    await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    const general = await this.precioGeneralId(organizationId);
+    const listas = await this.otrasListas(organizationId, general);
+    const ids = listas.map((lista) => lista.id);
+    const [cambios, diccionario] = await Promise.all([
+      versionesDeCambios(
+        this.prisma,
+        organizationId,
+        ambitosDeFicha(general, branchId, ids),
+      ),
+      this.diccionarioDelCatalogo(organizationId),
+    ]);
+    const versionDiccionario = versionDe(diccionario);
+    return {
+      partes: versionesDeFicha(cambios, general, branchId, ids),
+      generalId: general,
+      listas,
+      diccionario:
+        diccionarioDeLaPc === versionDiccionario
+          ? { version: versionDiccionario }
+          : { version: versionDiccionario, ...diccionario },
+    };
+  }
+
+  /**
+   * Fichas de algunas partes (hasta 8), con la versión de cada una leída
+   * antes: si algo cambia en el medio, la PC la vuelve a pedir.
+   */
+  async fichaPartes(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    partes: readonly string[],
+  ) {
+    await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    const general = await this.precioGeneralId(organizationId);
+    const ids = (await this.otrasListas(organizationId, general)).map(
+      (lista) => lista.id,
+    );
+    const cambios = await versionesDeCambios(
+      this.prisma,
+      organizationId,
+      ambitosDeFicha(general, branchId, ids),
+    );
+    const todas = versionesDeFicha(cambios, general, branchId, ids);
+    const productos = await this.prisma.$queryRaw<FichaDeVenta[]>(
+      consultaDeFicha(
+        organizationId,
+        branchId,
+        general,
+        partes,
+        new Date(),
+        ids,
+      ),
+    );
+    return {
+      versiones: Object.fromEntries(
+        partes.map((parte) => [parte, todas[parte] ?? null]),
+      ),
+      productos,
+    };
+  }
+
+  /** Listas activas que no son el Precio general, ordenadas por id. */
+  private otrasListas(
+    organizationId: string,
+    generalId: string | null,
+  ): Promise<ListaDeFicha[]> {
+    return this.prisma.priceList.findMany({
+      where: {
+        organizationId,
+        active: true,
+        ...(generalId ? { id: { not: generalId } } : {}),
+      },
+      select: { id: true, name: true, fallbackPriceListId: true },
+      orderBy: { id: "asc" },
+    });
+  }
+
+  private async precioGeneralId(organizationId: string) {
+    const general = await this.prisma.priceList.findFirst({
+      where: { organizationId, name: "Precio general", active: true },
+      select: { id: true },
+    });
+    return general?.id ?? null;
+  }
+
+  /**
+   * Candidatos para reconocer los renglones de una factura (SISTEMA-177): los
+   * productos con alguno de esos códigos (también con o sin ceros adelante) o
+   * cuyo nombre tiene todas las palabras de alguno de esos nombres. Devuelve
+   * de más a propósito: la web aplica sobre ellos la misma regla exacta de
+   * siempre (`previewPurchaseExcel`), así el resultado no cambia.
+   */
+  async candidatosParaReconocer(
+    actorId: string,
+    organizationId: string,
+    branchId: string | undefined,
+    codigos: readonly string[],
+    nombres: readonly string[],
+  ) {
+    await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    const claves = [
+      ...new Set(
+        codigos
+          .map((codigo) => codigo.trim())
+          .filter(Boolean)
+          .flatMap((codigo) => [codigo, codigo.replace(/^0+/, "")]),
+      ),
+    ];
+    const condicionesPorNombre = nombres
+      .map((nombre) =>
+        palabrasDeBusqueda(nombre.replace(/[^\p{L}\p{N}]+/gu, " ")).filter(
+          (palabra) => palabra.length >= 2,
+        ),
+      )
+      .filter((palabras) => palabras.length)
+      .map(
+        (palabras) =>
+          Prisma.sql`(${Prisma.join(condicionesDeTexto(palabras), " AND ")})`,
+      );
+    const [porCodigo, porNombre] = await Promise.all([
+      claves.length
+        ? this.prisma.$queryRaw<{ id: string }[]>`
+            SELECT DISTINCT b."productId" AS id FROM "ProductBarcode" b
+            WHERE b."organizationId" = ${organizationId}::uuid
+              AND (b.code = ANY(${claves}::text[])
+                OR ltrim(b.code, '0') = ANY(${claves}::text[]))`
+        : Promise.resolve([]),
+      condicionesPorNombre.length
+        ? this.prisma.$queryRaw<{ id: string }[]>`
+            SELECT p.id FROM "Product" p
+            WHERE p."organizationId" = ${organizationId}::uuid
+              AND (${Prisma.join(condicionesPorNombre, " OR ")})
+            LIMIT 2000`
+        : Promise.resolve([]),
+    ]);
+    const ids = [...new Set([...porCodigo, ...porNombre].map((f) => f.id))];
+    const verCostos = await this.veCostos(actorId, organizationId);
+    const productos: Awaited<ReturnType<CatalogService["productosArmados"]>> =
+      [];
+    for (let i = 0; i < ids.length; i += 200)
+      productos.push(
+        ...(await this.productosArmados(
+          organizationId,
+          branchId,
+          ids.slice(i, i + 200),
+          verCostos,
+        )),
+      );
+    return productos;
+  }
+
+  /** Productos por id, armados como en el listado (hasta 200). */
+  async productosPorIds(
+    actorId: string,
+    organizationId: string,
+    branchId: string | undefined,
+    ids: readonly string[],
+  ) {
+    await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    const verCostos = await this.veCostos(actorId, organizationId);
+    return this.productosArmados(organizationId, branchId, ids, verCostos);
+  }
+
+  /** El producto de un código de barras de la organización, o null. */
+  async productoPorCodigo(
+    actorId: string,
+    organizationId: string,
+    branchId: string | undefined,
+    code: string,
+  ) {
+    await this.puedeVerCatalogo(actorId, organizationId, branchId);
+    const codigo = await this.prisma.productBarcode.findUnique({
+      where: { organizationId_code: { organizationId, code: code.trim() } },
+      select: { productId: true },
+    });
+    if (!codigo) return null;
+    const verCostos = await this.veCostos(actorId, organizationId);
+    const [producto] = await this.productosArmados(
+      organizationId,
+      branchId,
+      [codigo.productId],
+      verCostos,
+    );
+    return producto ?? null;
+  }
+
+  /** Arma los productos de esos ids, en ese orden, con categoría y laboratorio. */
+  private async productosArmados(
+    organizationId: string,
+    branchId: string | undefined,
+    ids: readonly string[],
+    verCostos: boolean,
+  ) {
+    if (!ids.length) return [];
+    const [productos, { categorias, laboratorios }] = await Promise.all([
+      this.armarCatalogo(organizationId, branchId, undefined, verCostos, ids),
+      this.diccionarioDelCatalogo(organizationId),
+    ]);
+    const categoria = new Map(categorias.map((c) => [c.id, c]));
+    const laboratorio = new Map(laboratorios.map((l) => [l.id, l]));
+    const porId = new Map(productos.map((p) => [p.id, p]));
+    return ids.flatMap((id) => {
+      const producto = porId.get(id);
+      if (!producto) return [];
+      const { categoryId, laboratoryId, ...resto } = producto;
+      return [
+        {
+          ...resto,
+          category: (categoryId && categoria.get(categoryId)) || null,
+          laboratory: (laboratoryId && laboratorio.get(laboratoryId)) || null,
+        },
+      ];
+    });
+  }
+
+  /** Stock físico y vendible de esos productos en la sucursal. */
+  private async stockDe(branchId: string, ids: readonly string[], ahora: Date) {
+    if (!ids.length) return [];
+    const filas = await this.prisma.$queryRaw<
+      { productId: string; fisico: bigint; vendible: bigint }[]
+    >`
+      SELECT "productId", sum(quantity) AS fisico,
+        coalesce(sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${ahora}), 0) AS vendible
+      FROM "ProductLot"
+      WHERE "branchId" = ${branchId}::uuid AND "productId" = ANY(${[...ids]}::uuid[])
+      GROUP BY "productId"`;
+    return filas.map((fila) => ({
+      productId: fila.productId,
+      fisico: Number(fila.fisico),
+      vendible: Number(fila.vendible),
+    }));
+  }
+
+  /** La categoría y todas sus subcategorías (`categoryBranch` de la web). */
+  private async ramaDeCategoria(organizationId: string, categoryId: string) {
+    const filas = await this.prisma.$queryRaw<{ id: string }[]>`
+      WITH RECURSIVE rama AS (
+        SELECT id FROM "Category"
+        WHERE id = ${categoryId}::uuid AND "organizationId" = ${organizationId}::uuid
+        UNION
+        SELECT c.id FROM "Category" c JOIN rama r ON c."parentId" = r.id
+        WHERE c."organizationId" = ${organizationId}::uuid
+      )
+      SELECT id FROM rama`;
+    return filas.map((fila) => fila.id);
+  }
+
+  /**
+   * Ofertas que hoy marcan productos en esa sucursal, con la regla de la
+   * pantalla: activas, de la sucursal, y no las de medio de pago o monto sobre
+   * todo el catálogo (no cambian el precio de un producto).
+   */
+  private async ofertasActivas(
+    organizationId: string,
+    branchId: string | undefined,
+    ahora: Date,
+  ) {
+    const ofertas = await cargarOfertasMotor(this.prisma, organizationId, {
+      desde: ahora,
+    });
+    return ofertas.filter(
+      (oferta) =>
+        estadoOferta(oferta, ahora) === "ACTIVA" &&
+        (!branchId ||
+          !oferta.branchIds ||
+          oferta.branchIds.includes(branchId)) &&
+        !(
+          oferta.allProducts &&
+          (oferta.type === "PAYMENT_METHOD" ||
+            oferta.type === "SPEND_THRESHOLD")
+        ),
+    );
+  }
+
   private async puedeVerCatalogo(
     actorId: string,
     organizationId: string,
@@ -264,20 +889,29 @@ export class CatalogService {
     partes?: string[],
     /** Sin COST_READ no viaja el costo a mano (SISTEMA-132). */
     verCostos = false,
+    /** Sólo estos productos: una página de la búsqueda (SISTEMA-177, hasta 200). */
+    ids?: readonly string[],
   ) {
-    const deLasPartes = partes
-      ? { OR: partes.map((parte) => ({ productId: rangoDeParte(parte) })) }
-      : {};
+    const deLasPartes = ids
+      ? { productId: { in: [...ids] } }
+      : partes
+        ? { OR: partes.map((parte) => ({ productId: rangoDeParte(parte) })) }
+        : {};
     const [products, barcodes, states, images, general] = await Promise.all([
       this.prisma.product.findMany({
         where: {
           organizationId,
+          ...(ids ? { id: { in: [...ids] } } : {}),
           ...(partes
             ? { OR: partes.map((parte) => ({ id: rangoDeParte(parte) })) }
             : {}),
-          ...(branchId
-            ? { branchStates: { none: { branchId, status: "DELETED" } } }
-            : { active: true }),
+          // Pedidos por id (una página, un carrito) van aunque estén
+          // borrados en la sucursal: Inventario muestra los que tienen unidades.
+          ...(ids
+            ? {}
+            : branchId
+              ? { branchStates: { none: { branchId, status: "DELETED" } } }
+              : { active: true }),
         },
         select: CATALOG_PRODUCT_FIELDS,
         orderBy: { name: "asc" },
@@ -583,8 +1217,40 @@ export class CatalogService {
     });
     return { categories };
   }
-  async priceLists(actorId: string, organizationId: string) {
+  async priceLists(
+    actorId: string,
+    organizationId: string,
+    /**
+     * Sin el arreglo de precios (SISTEMA-177): con 500.000 productos cada
+     * lista pesa decenas de MB. Trae `cantidad` (productos activos de la
+     * lista) y los precios se piden por página (`productosDeLista`).
+     */
+    sinPrecios = false,
+  ) {
     await this.assert(actorId, organizationId, "CATALOG_READ");
+    if (sinPrecios) {
+      const [listas, conteos] = await Promise.all([
+        this.prisma.priceList.findMany({
+          where: { organizationId, active: true },
+          orderBy: { name: "asc" },
+        }),
+        this.prisma.$queryRaw<{ priceListId: string; cantidad: number }[]>`
+          SELECT pp."priceListId", count(*)::int AS cantidad
+          FROM "ProductPrice" pp
+          JOIN "PriceList" l ON l.id = pp."priceListId"
+          JOIN "Product" p ON p.id = pp."productId" AND p.active
+          WHERE l."organizationId" = ${organizationId}::uuid AND l.active
+          GROUP BY pp."priceListId"`,
+      ]);
+      const cantidades = new Map(
+        conteos.map((fila) => [fila.priceListId, fila.cantidad]),
+      );
+      return listas.map((lista) => ({
+        ...lista,
+        prices: [] as { productId: string; amountMinor: string }[],
+        cantidad: cantidades.get(lista.id) ?? 0,
+      }));
+    }
     const lists = await this.prisma.priceList.findMany({
       where: { organizationId, active: true },
       include: { prices: true },

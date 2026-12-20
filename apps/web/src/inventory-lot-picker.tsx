@@ -17,6 +17,7 @@ export function InventoryLotPicker({
   onProductChange,
   onLotChange,
   lotInputRef,
+  onProductQueryChange,
 }: {
   stock: StockLot[];
   // Sólo productos con unidades: los demás no tienen lote para elegir.
@@ -26,6 +27,8 @@ export function InventoryLotPicker({
   onProductChange: (id: string) => void;
   onLotChange: (id: string) => void;
   lotInputRef: RefObject<HTMLInputElement | null>;
+  /** Lo que se escribe en Producto, para buscar en el servidor (SISTEMA-177). */
+  onProductQueryChange?: (query: string) => void;
 }) {
   const lots = visibleProductLots(stock, productId, "");
   return (
@@ -34,6 +37,7 @@ export function InventoryLotPicker({
         label="Producto"
         value={productId}
         options={productOptions}
+        onQueryChange={onProductQueryChange}
         onChange={(id) => {
           onProductChange(id);
           const next = visibleProductLots(stock, id, "");

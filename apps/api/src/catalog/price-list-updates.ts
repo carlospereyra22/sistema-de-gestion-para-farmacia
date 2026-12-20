@@ -81,6 +81,8 @@ export class PriceListUpdates {
     organizationId: string,
     customerId?: string,
     priceListId?: string,
+    /** Sólo estos productos (SISTEMA-177): una página de Productos o de Ventas. */
+    productIds?: readonly string[],
   ) {
     await this.catalog.assertPermission(
       actorId,
@@ -121,11 +123,18 @@ export class PriceListUpdates {
     // sin una lista de ids por producto que PostgreSQL rechaza con miles.
     const [products, prices] = await Promise.all([
       this.prisma.product.findMany({
-        where: { organizationId, active: true },
+        where: {
+          organizationId,
+          active: true,
+          ...(productIds ? { id: { in: [...productIds] } } : {}),
+        },
         select: { id: true },
       }),
       this.prisma.productPrice.findMany({
-        where: { priceListId: { in: lists } },
+        where: {
+          priceListId: { in: lists },
+          ...(productIds ? { productId: { in: [...productIds] } } : {}),
+        },
         select: { productId: true, priceListId: true, amountMinor: true },
       }),
     ]);

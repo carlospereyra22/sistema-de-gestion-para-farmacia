@@ -32,6 +32,12 @@ import {
 } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { partesPedidas } from "./catalogo-por-partes";
+import {
+  idsDeProductos,
+  type FiltroStock,
+  type FiltroVencimiento,
+} from "./busqueda-productos";
+import { Type } from "class-transformer";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { CatalogPriceRefreshService } from "./catalog-price-refresh.service";
 import { CatalogService } from "./catalog.service";
@@ -170,6 +176,88 @@ class CatalogPartsQuery extends CatalogBranchQuery {
   @Matches(/^[0-9a-f]{2}(,[0-9a-f]{2}){0,31}$/)
   partes!: string;
 }
+/** Códigos y nombres de los renglones de una factura (SISTEMA-177). */
+class ReconocerProductosDto {
+  @IsOptional() @IsUUID() branchId?: string;
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  codigos!: string[];
+  @IsArray()
+  @ArrayMaxSize(300)
+  @IsString({ each: true })
+  @MaxLength(300, { each: true })
+  nombres!: string[];
+}
+/** Avisos de stock: la sucursal y el mínimo de aviso (SISTEMA-177). */
+class AlertasDeStockQuery {
+  @IsUUID() branchId!: string;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  minimo?: number;
+}
+/** Ficha de venta (SISTEMA-177): siempre de una sucursal. */
+class FichaVersionesQuery {
+  @IsUUID() branchId!: string;
+  @IsOptional() @IsString() @MaxLength(40) diccionario?: string;
+}
+/** Partes de la ficha: "0a,1f,..." (hasta 8). */
+class FichaPartesQuery {
+  @IsUUID() branchId!: string;
+  @IsString()
+  @Matches(/^[0-9a-f]{2}(,[0-9a-f]{2}){0,7}$/)
+  partes!: string;
+}
+/** Búsqueda de productos en el servidor (SISTEMA-177). */
+class BuscarProductosQuery extends CatalogBranchQuery {
+  @IsOptional() @IsString() @MaxLength(200) texto?: string;
+  @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsUUID() laboratoryId?: string;
+  @IsOptional() @IsIn(["active", "inactive"]) estado?: "active" | "inactive";
+  @IsOptional() @IsIn(["available", "out", "low"]) stock?: FiltroStock;
+  @IsOptional()
+  @IsIn(["expired", "expiring", "expiring-60", "expiring-30", "undated"])
+  vencimiento?: FiltroVencimiento;
+  @IsOptional() @IsString() @MaxLength(60) lote?: string;
+  @IsOptional() @IsIn(["1"]) conOferta?: "1";
+  @IsOptional() @IsIn(["1"]) generico?: "1";
+  @IsOptional() @IsIn(["inventario"]) orden?: "inventario";
+  @IsOptional() @IsString() @MaxLength(120) marca?: string;
+  @IsOptional() @IsIn(["medicine", "other"]) tipo?: "medicine" | "other";
+  @IsOptional() @IsIn(["linked", "unlinked"]) referencia?:
+    "linked" | "unlinked";
+  @IsOptional() @IsIn(["with", "without"]) imagen?: "with" | "without";
+  @IsOptional() @IsIn(["with", "without"]) codigo?: "with" | "without";
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100000)
+  pagina?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  porPagina?: number;
+}
+/** Productos de una lista, o los que no están () para agregarlos. */
+class ProductosDeListaQuery extends BuscarProductosQuery {
+  @IsOptional() @IsIn(["1"]) fuera?: "1";
+}
+/** Productos por id: "id,id,..." (hasta 200). */
+class ProductosPorIdsQuery extends CatalogBranchQuery {
+  @IsString()
+  @Matches(/^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,199}$/i)
+  ids!: string;
+}
+class ProductoPorCodigoQuery extends CatalogBranchQuery {
+  @IsString() @MinLength(1) @MaxLength(80) codigo!: string;
+}
 export class UpdateProductDto {
   @IsOptional() @IsBoolean() generateInternalBarcode?: boolean;
   @IsOptional() @IsString() @MaxLength(120) brand?: string | null;
@@ -251,6 +339,104 @@ export class CatalogController {
       query.branchId,
       partes,
     );
+  }
+  /** Ficha de venta por partes, para buscar y vender sin conexión (SISTEMA-177). */
+  @Get("ficha/versiones") fichaVersiones(
+    @Param("organizationId") id: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: FichaVersionesQuery,
+  ) {
+    return this.catalog.fichaVersiones(
+      request.auth!.sub,
+      id,
+      query.branchId,
+      query.diccionario,
+    );
+  }
+  @Get("ficha/partes") fichaPartes(
+    @Param("organizationId") id: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: FichaPartesQuery,
+  ) {
+    return this.catalog.fichaPartes(request.auth!.sub, id, query.branchId, [
+      ...new Set(query.partes.split(",")),
+    ]);
+  }
+  /** Una página del catálogo filtrada, contada y ordenada (SISTEMA-177). */
+  @Get("products/buscar") buscarProductos(
+    @Param("organizationId") id: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: BuscarProductosQuery,
+  ) {
+    const { conOferta, generico, orden, ...resto } = query;
+    return this.catalog.buscarProductos(request.auth!.sub, id, {
+      ...resto,
+      conOferta: conOferta === "1",
+      generico: generico === "1",
+      inventario: orden === "inventario",
+    });
+  }
+  /** Candidatos para reconocer los renglones de una factura (SISTEMA-177). */
+  @AllowWhenReadOnly()
+  @Post("products/reconocer")
+  reconocerProductos(
+    @Param("organizationId") id: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: ReconocerProductosDto,
+  ) {
+    return this.catalog.candidatosParaReconocer(
+      request.auth!.sub,
+      id,
+      body.branchId,
+      body.codigos,
+      body.nombres,
+    );
+  }
+  /** Avisos de stock de la campanita (SISTEMA-177). */
+  @Get("products/alertas") alertasDeStock(
+    @Param("organizationId") id: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: AlertasDeStockQuery,
+  ) {
+    return this.catalog.alertasDeStock(
+      request.auth!.sub,
+      id,
+      query.branchId,
+      query.minimo ?? 5,
+    );
+  }
+  /** Indicadores de Productos de la sucursal (SISTEMA-177). */
+  @Get("products/metricas") metricasProductos(
+    @Param("organizationId") id: string,
+    @Req() request: AuthenticatedRequest,
+    @Query("branchId", ParseUUIDPipe) branchId: string,
+  ) {
+    return this.catalog.metricasProductos(request.auth!.sub, id, branchId);
+  }
+  /** Productos por id, para carritos, renglones e historiales (SISTEMA-177). */
+  @Get("products/por-ids") productosPorIds(
+    @Param("organizationId") id: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: ProductosPorIdsQuery,
+  ) {
+    return this.catalog.productosPorIds(request.auth!.sub, id, query.branchId, [
+      ...new Set(query.ids.toLowerCase().split(",")),
+    ]);
+  }
+  /** El producto de un código de barras, o null (SISTEMA-177). */
+  @Get("products/por-codigo") async productoPorCodigo(
+    @Param("organizationId") id: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: ProductoPorCodigoQuery,
+  ) {
+    return {
+      producto: await this.catalog.productoPorCodigo(
+        request.auth!.sub,
+        id,
+        query.branchId,
+        query.codigo,
+      ),
+    };
   }
   @Get("products") list(
     @Param("organizationId") id: string,
@@ -389,20 +575,48 @@ export class CatalogController {
   @Get("price-lists") priceLists(
     @Param("organizationId") id: string,
     @Req() request: AuthenticatedRequest,
+    @Query("sinPrecios") sinPrecios?: string,
   ) {
-    return this.catalog.priceLists(request.auth!.sub, id);
+    return this.catalog.priceLists(request.auth!.sub, id, sinPrecios === "1");
+  }
+  /** Productos de una lista con su precio, por página (SISTEMA-177). */
+  @Get("price-lists/:priceListId/productos") productosDeLista(
+    @Param("organizationId") id: string,
+    @Param("priceListId", ParseUUIDPipe) priceListId: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: ProductosDeListaQuery,
+  ) {
+    const { conOferta, fuera, generico, orden: _orden, ...resto } = query;
+    void _orden;
+    return this.catalog.productosDeLista(request.auth!.sub, id, priceListId, {
+      ...resto,
+      conOferta: conOferta === "1",
+      generico: generico === "1",
+      fuera: fuera === "1",
+    });
+  }
+  /** Renglones del PDF de una lista (SISTEMA-177). */
+  @Get("price-lists/:priceListId/exportar") exportarLista(
+    @Param("organizationId") id: string,
+    @Param("priceListId", ParseUUIDPipe) priceListId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalog.exportarLista(request.auth!.sub, id, priceListId);
   }
   @Get("effective-prices") effectivePrices(
     @Param("organizationId") id: string,
     @Req() request: AuthenticatedRequest,
     @Query("customerId") customerId?: string,
     @Query("priceListId") priceListId?: string,
+    @Query("productIds") productIds?: string,
   ) {
+    const ids = idsDeProductos(productIds);
     return this.priceUpdates.effective(
       request.auth!.sub,
       id,
       customerId,
       priceListId,
+      ids,
     );
   }
   @AllowWhenReadOnly()

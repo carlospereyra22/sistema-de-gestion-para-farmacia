@@ -146,7 +146,158 @@ consulte también el ajuste masivo. Necesita conexión.
 
 Pendiente, en este orden: Productos buscando y paginando en el servidor,
 después Listas de precios y la búsqueda de Ventas (hoy bajan el catálogo
-entero al navegador).
+entero al navegador). En curso en SISTEMA-177 (abajo).
+
+## 500.000 productos y 20 farmacias en un VPS (SISTEMA-177, en curso)
+
+Pedido del usuario (20/12/2026): 500.000+ productos por farmacia, 15 a 20
+farmacias a la vez en el VPS (2 OCPU / 12 GB, compartido), algunas con 9
+sucursales.
+
+Medido antes de empezar (Juncos, 60.909 productos, build de producción, PC
+nueva): entrar bajaba 170 MB en 95 pedidos (12,4 s) y la pantalla llegaba a 260 MB
+de memoria; el catálogo por partes se bajaba dos veces (sucursal y organización,
+52 MB cada una).
+
+**Base** (migración `20261220100000_busqueda_productos`):
+
+- `pg_trgm`, `unaccent` y `btree_gin` en `public` (las crea el dueño de la base,
+  sin superusuario). `Product."textoBusqueda"`: nombre, marca, laboratorio, droga,
+  concentración, presentación y códigos, sin acentos y en minúsculas, los mismos
+  campos que buscaba la web; lo mantienen disparadores (también al renombrar un
+  laboratorio o cambiar un código). Índice GIN `("organizationId",
+"textoBusqueda")`: una farmacia no recorre lo de otra.
+- `CatalogoCambio`: cada sentencia que cambia productos, códigos, fotos, precios,
+  estados o lotes agrega una fila por parte tocada. Sólo inserta (dos ventas
+  `Serializable` de la misma parte no chocan) y se limpia cada 15 minutos
+  (`catalog/catalogo-cambios.ts`).
+
+Con 2 farmacias de 500.000 productos (gestion_dev, esquema aislado):
+
+| Consulta                                     | Tiempo                                     |
+| -------------------------------------------- | ------------------------------------------ |
+| Contar "amoxicilina 500" / un código         | 23 ms / 22 ms                              |
+| Palabra muy común ("ibup", 1 de cada 30)     | ~160 ms                                    |
+| Página ordenada con `ORDER BY name LIMIT`    | 6–7 s (el planificador recorre por nombre) |
+| Página con CTE materializada (la que se usa) | 15–140 ms                                  |
+| Versiones por parte con `md5(string_agg)`    | 2,2 s por pedido                           |
+| Versiones por parte con `CatalogoCambio`     | 18 ms                                      |
+
+**API** (`catalog/busqueda-productos.ts`): `catalog/products/buscar` (todos los
+filtros de Productos, cuenta y página), `products/metricas` (indicadores,
+guardados por versión y hora), `products/por-ids`, `products/por-codigo`, y
+`productIds=` en `effective-prices`, `inventory/stock` e `inventory/costs`. Estas
+respuestas no van a la copia local de la PC. Con Juncos (60k) en Docker: 10–90 ms
+por pedido y ~1 KB comprimido por página.
+
+**Productos** (web, `lib/use-productos-paginados.ts`): con conexión la página,
+los indicadores, los lotes, los costos y el precio de lista salen del servidor
+sólo para lo que se ve; sin conexión filtra lo que tiene la PC, como antes.
+Escribir "ibuprofeno": de 62–75 ms por letra a 8–15 ms, sin tareas largas (3
+pedidos, 23 KB). Abrir Productos ya no baja los costos de todo el catálogo (5 MB).
+El formulario de producto busca por código con un índice armado una vez
+(`productoPorCodigoEn`), no recorriendo los dos catálogos en cada dibujo.
+
+**Listas de precios**: `price-lists?sinPrecios=1` trae las listas con su cantidad
+de productos (antes 9,2 MB y 1,8 s con todos los precios adentro; ahora 1 KB y
+0,16 s); `price-lists/:id/productos` da una página de la lista con su precio
+(`fuera=1`: los que faltan, para Agregar) y `price-lists/:id/exportar` arma
+el PDF en la base (hasta 20.000 renglones). El texto del ajuste masivo usa la
+misma condición que la pantalla: "ajustar los filtrados" toma exactamente los
+que se ven (antes el ajuste buscaba sólo nombre y código y la lista también la
+droga). Con conexión "Seleccionar todos" elige los de la página y, en Agregar,
+"Seleccionar los que se ven" (hasta 50); sin nada elegido el ajuste sigue
+tomando todos los filtrados. Escribir en el buscador: 4–7 ms por letra, un
+pedido de 12 KB por palabra. Sin conexión, Listas calcula con la copia de la PC
+como antes.
+
+**Inventario** (reportado por el usuario: "se traba mucho"): con 60.000 productos
+escribir en el filtro tardaba 340–450 ms por letra. `inventoryRows` rehacía todo
+en cada letra y creaba opciones nuevas, así la caché de texto normalizado (por
+opción) nunca acertaba. Ahora `prepararInventario` arma una vez por cambio de
+catálogo o stock las opciones, los lotes por producto, los totales y las filas
+ordenadas (con `Intl.Collator`); `filasDeInventario` sólo filtra (diferido) y,
+con sólo texto, no reordena. Los textos se normalizan en tandas con el tiempo
+libre del navegador. Elegir un producto para recibir pide los costos de ese
+producto, no los de toda la sucursal (5 MB). Resultado: filtro 31–44 ms por
+letra y selector de producto 20–42 ms, sin tareas largas; queda una de ~370 ms
+al abrir la pantalla, hasta que la tabla pase al servidor.
+
+**Ventas y ficha de venta** (decisión del usuario: ficha liviana en la PC con
+búsqueda local indexada). Con conexión la búsqueda de Ventas va al servidor
+(`buscar`, con `generico=1`) y se dibujan los mismos productos: de 57–86 ms
+por letra con una traba de 221 ms a 45–61 ms sin tareas largas. La ficha
+(`catalog/ficha-de-venta.ts`, `GET catalog/ficha/versiones` y `ficha/partes`, de a 8) lleva por producto nombre, presentación, droga, marca, laboratorio,
+categoría, códigos, receta, genérico, unidad, apertura de cajas, estado en la
+sucursal, precio general y disponible; versiones desde `CatalogoCambio` (una
+venta cambia sólo la parte de ese producto). Con 60.909 productos: 382 B por
+producto, 22 MB crudo / 3,5 MB gzip la primera vez (32 pedidos, 4,8 s). En la PC
+(`lib/ficha-local.ts`) se guarda en IndexedDB (`gestion-ficha`) un registro por
+producto con índices por código y por los 4 primeros caracteres de cada
+palabra; se sincroniza en segundo plano desde el shell (a los 5 s y cada 10
+minutos) y se borra al cerrar sesión. Buscar lee el índice de la palabra más
+larga y como mucho 400 coincidencias: 16–28 ms con 60k, sin subir la memoria
+de la pantalla. Diferencia con el servidor: sin conexión una palabra se busca
+por su comienzo ("ibup", no "profeno"). Mientras el shell tenga el catálogo,
+Ventas sin conexión sigue filtrando como antes; la ficha la reemplaza en la
+etapa siguiente.
+
+**Shell sin el catálogo de la organización e Inicio/campanita con el servidor**:
+el shell ya no baja el catálogo de toda la organización además del de la
+sucursal (las pantallas que lo usaban buscan en el servidor). Inicio toma sus
+cuatro alertas de `products/metricas` y la campanita, de
+`products/alertas?minimo=` (total y hasta 21 por tipo, con las reglas de
+`stockAlerts`); las dos respuestas se guardan en la PC para sin conexión. PC
+nueva, Juncos 60k: entrar de 170 MB a 140 MB (22 MB son la ficha en segundo
+plano) y memoria de 130 MB a 81 MB; con Productos, Ventas y Listas abiertas,
+87, 157 y 126 MB (antes 148, 227 y 260). Siguen bajando el catálogo (52 MB) y
+el stock (21 MB) de la sucursal, los precios de todas las listas (29 MB) y las
+listas con precios (9 MB) para sin conexión, y los lotes de compras (7 MB).
+
+**Precios de las listas sin conexión**: la ficha lleva también el precio de cada
+producto en las otras listas (`listas`, sólo donde tiene), con la versión de
+cada lista en la de la parte, y `ficha/versiones` trae los datos de las listas
+(nombre y respaldo). Sin conexión y sin copia de una lista, `getEffectivePrices`
+calcula sus precios con la ficha y la regla del servidor (lista, respaldo,
+Precio general). La precarga de Cuentas ya no guarda los precios de todas las
+listas. PC nueva: de 140 MB a 121 MB; ficha 443 B por producto (3,9 MB gzip).
+
+**Ventas con catálogo de trabajo** (`lib/use-catalogo-de-venta.ts`): con conexión
+Ventas ya no usa el catálogo, el stock ni los precios de todos los productos.
+Arma los suyos con lo que aparece (resultados de la búsqueda, carrito, ventas
+retomadas, códigos escaneados y lo del asistente) y pide al servidor su stock
+(`inventory/stock?productIds=`) y sus precios (`effective-prices?productIds=`
+con cliente y lista); un producto se muestra y se agrega cuando llegaron los
+tres. Un código que no está se busca con `products/por-codigo`. Cambiar de
+cliente o de lista vuelve a armar el cobro. Sin conexión, como antes. Abrir
+Ventas: de 6,1 MB a 0,2 MB; memoria de 157–227 MB a 87 MB; escribir 22–30 ms por
+letra.
+
+**Inventario con la tabla en el servidor** (`lib/use-catalogo-de-trabajo.ts`):
+`buscar?orden=inventario` incluye lo archivado que todavía tiene unidades y ordena
+por el lote que manda (primero lo que vence dentro de 90 días, después lo
+normal, los sin fecha al final y los vencidos), como `leadingLot`. La tabla
+pide la página (con 200 ms de espera al escribir) y arma sus filas con
+`filasDeInventario` sobre los lotes de esos productos; los selectores de
+producto de Recibir, Ajustar y Devolver buscan en el servidor mientras se
+escribe y un código escaneado que no está se busca con `por-codigo`. Sin
+conexión, como antes. Abrir Inventario: sin tareas largas (antes ~370 ms);
+filtro 5–12 ms por letra; selector de producto 2–6 ms; memoria 83 MB.
+
+**Compras con catálogo de trabajo**: con conexión el buscador de renglones busca
+en el servidor y un código que no está se busca con `por-codigo`. Importar una
+factura (Excel, PDF, foto o archivo leído con IA) pide antes
+`POST catalog/products/reconocer` con los códigos y nombres de la hoja: devuelve
+de más (código con o sin ceros adelante, nombre con todas sus palabras) y la web
+aplica la misma regla exacta de siempre (`previewPurchaseExcel`). Lo que
+reconocen el servidor, la base de medicamentos o la IA se pide por id antes de
+mostrarse. El listado de compras trae el nombre de cada producto (una consulta,
+`= ANY`) y la recepción pide sólo los lotes de los productos de esa compra
+(`purchases/lots?productIds=`: 6 KB en vez de 7 MB). La precarga para recibir
+sin conexión todavía baja todos los lotes.
+
+**Vencimiento en Inventario**: Recibir usa el mismo selector MM/AAAA que Compras
+(pedido del usuario, 21/12/2026): los lotes vencen por mes y año.
 
 ## Pendiente
 

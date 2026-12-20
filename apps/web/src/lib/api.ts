@@ -1539,6 +1539,8 @@ export type PriceList = {
   id: string;
   name: string;
   prices: { productId: string; amountMinor: string }[];
+  /** Productos de la lista, cuando se pide sin precios (SISTEMA-177). */
+  cantidad?: number;
 };
 async function changeCatalogNamedItemEnLinea(
   token: string,
@@ -4156,6 +4158,8 @@ export type Purchase = {
     orderedQuantity: number;
     receivedQuantity: number;
     unitCostMinor?: string;
+    /** Nombre del producto, del listado (SISTEMA-177). */
+    productName?: string | null;
   }[];
 };
 export type InventoryHistoryEntry = {
@@ -4194,9 +4198,11 @@ export async function getReceiptLots(
   token: string,
   organizationId: string,
   branchId: string,
+  /** Sólo los de estos productos (SISTEMA-177): los de la compra que se recibe. */
+  productIds?: readonly string[],
 ): Promise<ReceiptLot[]> {
   const response = await fetch(
-    `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/purchases/lots`,
+    `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/purchases/lots${productIds?.length ? `?${new URLSearchParams({ productIds: productIds.slice(0, 200).join(",") })}` : ""}`,
     { headers: { Authorization: `Bearer ${token}` } },
   );
   if (!response.ok)

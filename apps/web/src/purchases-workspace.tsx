@@ -1,3 +1,4 @@
+import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import {
   productoPorCodigo,
   productoPorId,
@@ -18,7 +19,7 @@ function textoDeCompra(
     id: string;
     reference?: string | null;
     supplierName?: string | null;
-    items: readonly { productId: string }[];
+    items: readonly { productId: string; productName?: string | null }[];
   },
   catalogo: readonly CatalogProduct[],
 ) {
@@ -28,9 +29,11 @@ function textoDeCompra(
     `${compra.id} ${compra.reference ?? ""} ${compra.supplierName ?? ""} ${compra.items
       .map((i) => {
         const producto = productoPorId(catalogo, i.productId);
+        // El nombre viene con la compra (SISTEMA-177); los códigos, si el
+        // producto está a mano.
         return producto
           ? `${producto.name} ${producto.barcodes.map((b) => b.code).join(" ")}`
-          : "Producto histórico";
+          : (i.productName ?? "Producto histórico");
       })
       .join(" ")}`.toLocaleLowerCase("es-AR");
   textosDeCompras.set(compra, { catalogo, texto });
@@ -121,7 +124,7 @@ import {
 } from "./lib/bandeja-ventas";
 import { SinConexionError } from "./lib/api-fetch";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
-import { conectividad } from "./lib/conectividad";
+import { conectividad, useConectividad } from "./lib/conectividad";
 import {
   comprasConPendientes,
   detalleConPendientes,
@@ -205,7 +208,7 @@ export function PurchasesWorkspace({
   branchId,
   branchName,
   userKey,
-  products,
+  products: productosCompletos,
   branches,
   toolbarTarget,
   onChanged,
@@ -320,6 +323,17 @@ export function PurchasesWorkspace({
     [from, setFrom] = useState(""),
     [to, setTo] = useState(""),
     [page, setPage] = useState(1);
+  // Mientras se escribe en el buscador de renglones, se busca en el servidor.
+  const busquedaDeRenglon = useRef<number | undefined>(undefined);
+  const buscarEnServidor = (texto: string) => {
+    if (!comprasEnLinea) return;
+    window.clearTimeout(busquedaDeRenglon.current);
+    if (!texto.trim()) return;
+    busquedaDeRenglon.current = window.setTimeout(
+      () => void trabajo.buscar(texto).catch(() => {}),
+      200,
+    );
+  };
   const [search, setSearch] = useState(""),
     [receiptSearch, setReceiptSearch] = useState(""),
     [reviewed, setReviewed] = useState(false),
@@ -414,6 +428,42 @@ export function PurchasesWorkspace({
       comprasConPendientes(rows, bandeja, organizationId, branchId, suppliers),
     [rows, bandeja, organizationId, branchId, suppliers],
   );
+  // Catálogo de trabajo (SISTEMA-177): con conexión, Compras no usa el
+  // catálogo entero; sólo lo que se busca, lo de la compra abierta, lo del
+  // borrador y lo que reconoce la factura (también con IA). Sin conexión, lo
+  // que tiene la PC, como antes.
+  const { enLinea: comprasEnLinea } = useConectividad();
+  const trabajo = useCatalogoDeTrabajo({
+    token,
+    organizationId,
+    branchId,
+    recarga: productosCompletos,
+    activo: comprasEnLinea,
+  });
+  const products = comprasEnLinea ? trabajo.productos : productosCompletos;
+  const nombresDeCompras = useMemo(
+    () =>
+      new Map(
+        rows.flatMap((compra) =>
+          compra.items.flatMap((item) =>
+            item.productName
+              ? [[item.productId, item.productName] as const]
+              : [],
+          ),
+        ),
+      ),
+    [rows],
+  );
+  const asegurarEnTrabajo = trabajo.asegurar;
+  useEffect(() => {
+    if (!comprasEnLinea) return;
+    const ids = [
+      ...(draft?.lines.map((line) => line.productId) ?? []),
+      ...(draft?.purchase?.items.map((item) => item.productId) ?? []),
+      ...(detail?.items.map((item) => item.productId) ?? []),
+    ].filter(Boolean);
+    if (ids.length) void asegurarEnTrabajo(ids).catch(() => {});
+  }, [comprasEnLinea, draft, detail, asegurarEnTrabajo]);
   /** Detalle con lo recibido sin conexión; si el pedido se hizo sin conexión, el de la PC. */
   const obtenerDetalle = async (id: string) => {
     const actual = await ventasDeLaPc().catch(() => bandeja);
@@ -485,7 +535,9 @@ export function PurchasesWorkspace({
     setReviewed(false);
   };
   const productName = (id: string) =>
-    productoPorId(products, id)?.name ?? "Producto histórico";
+    productoPorId(products, id)?.name ??
+    nombresDeCompras.get(id) ??
+    "Producto histórico";
   const availableProduct = (p: CatalogProduct) =>
     p.active && (!p.branchStatus || p.branchStatus === "ACTIVE");
   // El texto de cada producto se arma una vez, no en cada tecla (SISTEMA-74).
@@ -1559,6 +1611,12 @@ export function PurchasesWorkspace({
                 archivoInicial={archivoParaImportar}
                 onArchivoInicialUsado={() => setArchivoParaImportar(undefined)}
                 products={products}
+                prepararCandidatos={
+                  comprasEnLinea ? trabajo.reconocer : undefined
+                }
+                asegurarProductos={
+                  comprasEnLinea ? trabajo.asegurar : undefined
+                }
                 existingLines={draft.lines}
                 onCreateProduct={onCreateProduct}
                 onCreateProducts={(rows, onProgress) =>
@@ -1946,7 +2004,10 @@ export function PurchasesWorkspace({
                           placeholder="Buscar o escanear un producto"
                           className={`${field} pl-10`}
                           value={search}
-                          onChange={(e) => setSearch(e.target.value)}
+                          onChange={(e) => {
+                            setSearch(e.target.value);
+                            buscarEnServidor(e.target.value);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -1954,6 +2015,29 @@ export function PurchasesWorkspace({
                                 products,
                                 search,
                               );
+                              // Un código que no está a mano se busca en el
+                              // servidor (SISTEMA-177).
+                              if (
+                                !porCodigo &&
+                                comprasEnLinea &&
+                                /^\d{6,14}$/.test(search.trim())
+                              ) {
+                                void trabajo
+                                  .porCodigo(search.trim())
+                                  .then((encontrado) =>
+                                    encontrado && availableProduct(encontrado)
+                                      ? add(encontrado)
+                                      : setError(
+                                          "No se encontró un producto con ese código.",
+                                        ),
+                                  )
+                                  .catch(() =>
+                                    setError(
+                                      "No se pudo buscar el código. Reintentá.",
+                                    ),
+                                  );
+                                return;
+                              }
                               const exact =
                                 porCodigo && availableProduct(porCodigo)
                                   ? porCodigo

@@ -214,13 +214,25 @@ export class InventoryService {
     }
   }
 
-  async stock(actorId: string, organizationId: string, branchId: string) {
+  async stock(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    /** Sólo estos productos (SISTEMA-177). */
+    productIds?: readonly string[],
+  ) {
     const seesCosts = await this.puedeVerStock(
       actorId,
       organizationId,
       branchId,
     );
-    return this.armarStock(organizationId, branchId, seesCosts);
+    return this.armarStock(
+      organizationId,
+      branchId,
+      seesCosts,
+      undefined,
+      productIds,
+    );
   }
 
   /** Permiso de stock y si ve costos: el mostrador consulta stock sin costos. */
@@ -351,6 +363,8 @@ export class InventoryService {
     branchId: string,
     seesCosts: boolean,
     partes?: string[],
+    /** Sólo estos productos: una página de Productos (SISTEMA-177, hasta 200). */
+    productIds?: readonly string[],
   ) {
     const rangos = partes?.map((parte) => rangoDeParte(parte));
     const lots = await this.prisma.productLot.findMany({
@@ -359,6 +373,7 @@ export class InventoryService {
         branchId,
         quantity: { gt: 0 },
         ...(rangos ? { OR: rangos.map((productId) => ({ productId })) } : {}),
+        ...(productIds ? { productId: { in: [...productIds] } } : {}),
       },
       orderBy: [{ expiresAt: "asc" }, { createdAt: "asc" }],
     });
@@ -367,6 +382,7 @@ export class InventoryService {
       where: {
         organizationId,
         ...(rangos ? { OR: rangos.map((id) => ({ id })) } : {}),
+        ...(productIds ? { id: { in: [...productIds] } } : {}),
       },
       select: { id: true, name: true },
     });
@@ -414,10 +430,18 @@ export class InventoryService {
 
   // Sólo lectura de costos: lo que se pagó en cada recepción y el último costo
   // de cada producto en la sucursal.
-  async costs(actorId: string, organizationId: string, branchId: string) {
+  async costs(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    /** Sólo estos productos (SISTEMA-177). */
+    productIds?: readonly string[],
+  ) {
     await this.assert(actorId, organizationId, "COST_READ");
     await this.branch(organizationId, branchId);
-    return (await this.armarCostos(organizationId, branchId)).costos;
+    return (
+      await this.armarCostos(organizationId, branchId, undefined, productIds)
+    ).costos;
   }
 
   /**
@@ -550,11 +574,15 @@ export class InventoryService {
     organizationId: string,
     branchId: string,
     partes?: string[],
+    /** Sólo estos productos: una página de Productos (SISTEMA-177, hasta 200). */
+    productIds?: readonly string[],
   ) {
     const rangos = partes?.map((parte) => rangoDeParte(parte));
-    const porProducto = rangos
-      ? { OR: rangos.map((productId) => ({ productId })) }
-      : {};
+    const porProducto = productIds
+      ? { productId: { in: [...productIds] } }
+      : rangos
+        ? { OR: rangos.map((productId) => ({ productId })) }
+        : {};
     const [movements, lots] = await Promise.all([
       this.prisma.inventoryMovement.findMany({
         where: {
@@ -565,7 +593,7 @@ export class InventoryService {
             { type: "PURCHASE_RECEIPT" },
             { type: "ADJUSTMENT_IN", unitCostMinor: { not: null } },
           ],
-          ...(rangos ? { AND: [porProducto] } : {}),
+          ...(rangos || productIds ? { AND: [porProducto] } : {}),
         },
         orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
         select: {
