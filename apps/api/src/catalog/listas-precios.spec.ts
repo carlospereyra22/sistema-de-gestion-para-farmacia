@@ -97,6 +97,7 @@ describe("lista de SIAFAR (SISTEMA-166)", () => {
     expect(planLista([item()], [fila(250000)])).toMatchObject({
       aplicar: [],
       dudosas: 1,
+      saltos: [{ priceMinor: 250000n }],
     });
   });
 
@@ -104,6 +105,11 @@ describe("lista de SIAFAR (SISTEMA-166)", () => {
     const propio = item({ priceSource: "alfabeta" });
     expect(planLista([propio], [fila(108000)]).aplicar).toEqual([]);
     expect(planLista([propio], [fila(100000)]).aplicar).toHaveLength(1);
+    // Más del doble: se vuelve a mirar en AlfaBeta (SISTEMA-176).
+    expect(planLista([propio], [fila(250000)])).toMatchObject({
+      aplicar: [],
+      saltos: [{ priceMinor: 250000n }],
+    });
   });
 
   it("con el nombre cortado o repetido exige el laboratorio", () => {

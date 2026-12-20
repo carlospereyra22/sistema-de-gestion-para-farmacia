@@ -65,6 +65,8 @@ import {
   compactKey,
   nameKey,
   decideSourceRow,
+  diaPublicado,
+  fichaDeAlfaBeta,
   medicamentosNuevos,
   officialCatalogRows,
   planOfficialUpdates,
@@ -371,6 +373,47 @@ export class MedicineCatalogService {
       .map(({ item }) =>
         referenceFromCatalog(item, item.barcodes[0]?.barcode ?? ""),
       );
+  }
+
+  /**
+   * Une cada presentación leída en AlfaBeta con su ficha de la base, que es la
+   * que se vincula al producto (SISTEMA-176). Si AlfaBeta publicó su precio
+   * después que el nuestro, vale ése hasta la próxima actualización.
+   */
+  async conFichaDeLaBase(
+    detalle: Awaited<ReturnType<AlfaBetaService["detail"]>>,
+  ) {
+    const comienzo = /[a-z0-9]+/.exec(snapshotKey(detalle.name))?.[0];
+    const fichas = comienzo
+      ? await this.prisma.medicineCatalogItem.findMany({
+          where: { searchText: { startsWith: comienzo } },
+          include: { barcodes: { take: 1, orderBy: { gtin: "asc" } } },
+        })
+      : [];
+    return {
+      ...detalle,
+      presentations: detalle.presentations.map((fila) => {
+        const ficha = fichaDeAlfaBeta(
+          { ...detalle, presentation: fila.presentation },
+          fichas,
+        );
+        if (!ficha) return fila;
+        const propia = referenceFromCatalog(
+          ficha,
+          ficha.barcodes[0]?.barcode ?? "",
+        );
+        const publicado = diaPublicado(fila.updatedAt);
+        return {
+          ...fila,
+          ficha:
+            fila.priceMinor !== null &&
+            publicado &&
+            publicado > ficha.priceUpdatedAt
+              ? { ...propia, priceMinor: fila.priceMinor }
+              : propia,
+        };
+      }),
+    };
   }
 
   /**
@@ -969,6 +1012,12 @@ export class MedicineCatalogService {
     rowKey: string;
   }[] = [];
 
+  /**
+   * Precios de más del doble que informó una lista en esta corrida, por ficha:
+   * se toman si AlfaBeta publica el mismo (SISTEMA-176).
+   */
+  private readonly saltos = new Map<string, bigint>();
+
   /** Lo que el padrón no trae, desde una lista completa (SISTEMA-166). */
   async refreshLista(lista: Lista, filas: FilaLista[]) {
     await this.agregarVinculados();
@@ -1025,6 +1074,8 @@ export class MedicineCatalogService {
         rowKey,
       })),
     ];
+    for (const { item, priceMinor } of plan.saltos)
+      this.saltos.set(item.id, priceMinor);
     if (plan.discutidas.length)
       await this.prisma.medicineCatalogItem.updateMany({
         where: {
@@ -1074,6 +1125,11 @@ export class MedicineCatalogService {
     this.comparadas.clear();
     const probadas = await this.aplicarProbadas(items, mapa, alDia);
     if (probadas) items = await this.fichasSinPadron();
+    const porLeer = items.map((item) => {
+      const salto = this.saltos.get(item.id);
+      return salto === undefined ? item : { ...item, salto };
+    });
+    this.saltos.clear();
     const guardado = await this.prisma.platformSetting.findUnique({
       where: { key: LECTURAS_KEY },
     });
@@ -1104,7 +1160,7 @@ export class MedicineCatalogService {
       (ficha) => ficha.leida === hoy,
     ).length;
     const elegidas = fichasPorLeer(
-      items,
+      porLeer,
       mapa,
       lecturas,
       (item) => enUso.has(clave(item.name, item.presentation)),
@@ -1319,7 +1375,8 @@ export class MedicineCatalogService {
       if (decision.kind !== "price") {
         if (decision.kind === "review") result.review += 1;
         // SIAFAR o IOMA ya le dan precio.
-        if (item.priceSource === FUENTE_LISTAS) continue;
+        if (item.priceSource === FUENTE_LISTAS && item.salto === undefined)
+          continue;
         // Queda anotado para no volver a leerla hasta que cambie.
         await this.prisma.medicineCatalogItem.update({
           where: { id: item.id },
@@ -1365,6 +1422,7 @@ export class MedicineCatalogService {
       rowKey: alfaBetaRowKey(row.presentation),
       laboratory: "",
       priceMinor: row.priceMinor,
+      publicado: diaPublicado(row.updatedAt),
     }));
   }
 

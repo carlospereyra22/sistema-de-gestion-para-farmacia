@@ -4,6 +4,8 @@ import {
   catalogSearchWords,
   compactKey,
   decideSourceRow,
+  diaPublicado,
+  fichaDeAlfaBeta,
   officialCatalogRows,
   planOfficialUpdates,
   referenceFromCatalog,
@@ -246,6 +248,76 @@ describe("decisión de precio por link", () => {
       expect(decideSourceRow(linked, [source(price)], new Map()).kind).toBe(
         "review",
       );
+    },
+  );
+
+  it("acepta más del doble si se publicó después o una lista dice lo mismo (SISTEMA-176)", () => {
+    const nuestro = {
+      ...linked,
+      priceUpdatedAt: new Date("2026-12-10T12:00:00Z"),
+    };
+    const decide = (priceMinor: number, publicado: string, salto?: bigint) =>
+      decideSourceRow(
+        { ...nuestro, ...(salto === undefined ? {} : { salto }) },
+        [{ ...source(priceMinor), publicado: diaPublicado(publicado) }],
+        new Map(),
+      ).kind;
+    expect(decide(1000000, "18/12/26")).toBe("price");
+    expect(decide(1000000, "09/12/26")).toBe("review");
+    expect(decide(1000000, "09/12/26", 1000050n)).toBe("price");
+    expect(decide(1000000, "09/12/26", 800000n)).toBe("review");
+    // Nunca para bajar a menos de la mitad.
+    expect(decide(10000, "18/12/26", 10000n)).toBe("review");
+  });
+
+  // Casos reales de AlfaBeta contra la base (20/12/2026).
+  it.each([
+    ["todo igual", {}, {}, true],
+    ["otra presentación", { presentation: "grag.x 30" }, {}, false],
+    ["otro laboratorio", { laboratory: "Duncan" }, {}, false],
+    ["otra droga", { activeIngredient: "clotrimazol" }, {}, false],
+    ["la droga más larga", { activeIngredient: "factor IX recomb." }, {}, true],
+    [
+      "una combinación, de la que el padrón anota un componente",
+      { activeIngredient: "vit.+minerales" },
+      {},
+      true,
+    ],
+    ["la base sin laboratorio y la misma droga", {}, { laboratory: "" }, true],
+    [
+      "la base sin laboratorio y otra droga",
+      { activeIngredient: "vit.+minerales" },
+      { laboratory: "" },
+      false,
+    ],
+    ["la base sin droga", {}, { activeIngredient: "" }, true],
+    [
+      "la base sin ninguno de los dos",
+      {},
+      { laboratory: "", activeIngredient: "" },
+      false,
+    ],
+  ])(
+    "ficha de lo elegido en AlfaBeta (SISTEMA-176): %s",
+    (_, fila, ficha, si) => {
+      const base = {
+        name: "BENEFIX",
+        presentation: "grag.x 60",
+        laboratory: "Pfizer",
+        activeIngredient: "factor IX",
+      };
+      const nuestra = { ...base, ...ficha };
+      const elegida = {
+        ...base,
+        name: "Benefix",
+        presentation: "grag.x 60 (VL)",
+        ...fila,
+      };
+      expect(fichaDeAlfaBeta(elegida, [nuestra])).toBe(
+        si ? nuestra : undefined,
+      );
+      // Repetida en la base no se adivina cuál es.
+      expect(fichaDeAlfaBeta(elegida, [nuestra, nuestra])).toBeUndefined();
     },
   );
 

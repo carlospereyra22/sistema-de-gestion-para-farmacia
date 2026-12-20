@@ -107,9 +107,11 @@ describe("AlfaBeta read-only consultation", () => {
     );
   });
   it("extracts only presentation facts and preserves absent prices", () => {
-    const html = `<span class="tproducto">MEDICAMENTO</span><tr><td class="tddesc">comp. x 10</td><td class="tdprecio">$1.234,50</td><td class="tdfecha">(10/09/26)</td></tr><tr><td class="tddesc">comp. x 20</td><td class="tdprecio">No informado</td><td class="tdfecha"></td></tr><p>Unrelated advertising</p>`;
+    const html = `<tr class="lproducto"> <td class="textoe"><img alt=""><span class="tproducto">MEDICAMENTO</span></td> <td class="textor"><span class="defecto">G&eacute;minis</span></td> </tr> <tr class="sproducto"><td class="textoe"><i>tramadol</i></td><td class="textor"><i>Analg&eacute;sico</i></td></tr><tr><td class="tddesc">comp. x 10</td><td class="tdprecio">$1.234,50</td><td class="tdfecha">(10/09/26)</td></tr><tr><td class="tddesc">comp. x 20</td><td class="tdprecio">No informado</td><td class="tdfecha"></td></tr><p>Unrelated advertising</p>`;
     expect(parseAlfaBetaDetail(html)).toEqual({
       name: "MEDICAMENTO",
+      laboratory: "Géminis",
+      activeIngredient: "tramadol",
       presentations: [
         {
           presentation: "comp. x 10",

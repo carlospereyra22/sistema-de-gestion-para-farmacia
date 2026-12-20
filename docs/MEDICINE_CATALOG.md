@@ -204,6 +204,23 @@ sí (2.366 el 19/12/2026), con su «Precio de lista» y su droga. Entran solos e
 Descartadas: Kairos (responde 403 a un programa), farmacias online (Farmaplus, Farmaonline; decisión del usuario), Precios
 Claros/SEPA (6 de 1.243 códigos) y la lista de PAMI (precio PAMI, no PVP).
 
+### Subas de más del doble (19/12/2026, SISTEMA-176)
+
+Un laboratorio puede pasar años sin publicar una caja, y las listas repiten ese último precio:
+IBUPIRAC 800 MG x 50 sigue a $ 5.460 desde julio de 2024. Es el vigente y se muestra como
+cualquier otro. Cuando publique el nuevo va a subir varias veces, y el tope del doble lo dejaba
+trabado. Ahora:
+
+- **Lo informa una lista** (`planLista`, `saltos`): se abre la página de AlfaBeta, una vez por día
+  hasta confirmarlo y dentro del mismo tope diario. Se aplica si publica el mismo precio para esa
+  caja, con hasta un peso de diferencia.
+- **Lo informa AlfaBeta** (`decideSourceRow`): se aplica si la fecha del renglón es posterior a
+  nuestro precio.
+- Con una sola fuente y sin fecha posterior no se toma, y si una farmacia lo tiene se avisa en
+  «Sin actualización automática». Nunca se usa para bajar un precio.
+
+Con las listas del 19/12/2026 no había ninguno trabado.
+
 ## Orden de la corrida (18/12/2026, SISTEMA-165)
 
 1. Padrón oficial: se descarga, actualiza la base y **se aplica enseguida** a los productos.

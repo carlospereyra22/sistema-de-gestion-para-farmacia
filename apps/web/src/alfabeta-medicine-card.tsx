@@ -7,7 +7,7 @@ import {
   type AlfaBetaMatch,
   type MedicineReference,
 } from "./lib/api";
-import { referenceMoney } from "./lib/medicine-search";
+import { referenceMoney, referenciaDeAlfaBeta } from "./lib/medicine-search";
 import {
   MedicinePresentationHeader,
   MedicinePresentationRow,
@@ -189,19 +189,9 @@ export function AlfaBetaMedicineCard({
                   type="button"
                   disabled={presentation.priceMinor === null}
                   onClick={() =>
-                    onSelect({
-                      source: "alfabeta",
-                      name: detail.name,
-                      presentation: presentation.presentation,
-                      laboratory: item.laboratory,
-                      priceMinor: presentation.priceMinor,
-                      updatedAt: presentation.updatedAt,
-                      barcode: "",
-                      activeIngredient: "",
-                      troquel: "",
-                      pamiPriceMinor: null,
-                      saleType: "",
-                    })
+                    onSelect(
+                      referenciaDeAlfaBeta(item, detail.name, presentation),
+                    )
                   }
                   className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-teal-50/40 disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -286,19 +276,9 @@ export function AlfaBetaMedicineCard({
                       disabled={presentation.priceMinor === null}
                       className="mt-3 rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
                       onClick={() =>
-                        onSelect({
-                          source: "alfabeta",
-                          name: detail.name,
-                          presentation: presentation.presentation,
-                          laboratory: item.laboratory,
-                          priceMinor: presentation.priceMinor,
-                          updatedAt: presentation.updatedAt,
-                          barcode: "",
-                          activeIngredient: "",
-                          troquel: "",
-                          pamiPriceMinor: null,
-                          saleType: "",
-                        })
+                        onSelect(
+                          referenciaDeAlfaBeta(item, detail.name, presentation),
+                        )
                       }
                     >
                       Vincular esta presentación

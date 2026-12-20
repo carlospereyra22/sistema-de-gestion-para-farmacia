@@ -1057,6 +1057,8 @@ export type AlfaBetaDetail = {
     presentation: string;
     priceMinor: number | null;
     updatedAt: string | null;
+    /** La misma presentación en nuestra base: es la que se vincula. */
+    ficha?: MedicineReference;
   }[];
 };
 
