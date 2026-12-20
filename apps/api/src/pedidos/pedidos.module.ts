@@ -1,7 +1,8 @@
-import { Module } from "@nestjs/common";
+import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 
 import { AuthModule } from "../auth/auth.module";
 import { CatalogoOnlineModule } from "../catalogo-online/catalogo-online.module";
+import { middlewareSucursalActual } from "../catalogo-online/sucursal-pedida";
 import { PreventaModule } from "../preventa/preventa.module";
 import { PedidosController } from "./pedidos.controller";
 import { PedidosService } from "./pedidos.service";
@@ -15,4 +16,10 @@ import { PedidosService } from "./pedidos.service";
   controllers: [PedidosController],
   providers: [PedidosService],
 })
-export class PedidosModule {}
+export class PedidosModule implements NestModule {
+  // Los pedidos del catálogo se ven según la sucursal en la que trabaja el
+  // usuario (SISTEMA-173).
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(middlewareSucursalActual).forRoutes(PedidosController);
+  }
+}

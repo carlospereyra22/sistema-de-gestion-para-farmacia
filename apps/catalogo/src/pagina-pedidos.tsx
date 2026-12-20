@@ -338,6 +338,17 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
               ? "Envío a domicilio"
               : "Retiro en la farmacia"}
           </p>
+          {/* La sucursal del pedido (SISTEMA-173): dónde se retira o de dónde sale. */}
+          {pedido.sucursal && pedido.delivery === "PICKUP" ? (
+            <p className="text-slate-600">
+              {pedido.sucursal.nombre}
+              {pedido.sucursal.direccion
+                ? ` · ${pedido.sucursal.direccion}`
+                : ""}
+            </p>
+          ) : pedido.sucursal ? (
+            <p className="text-slate-600">Desde {pedido.sucursal.nombre}</p>
+          ) : null}
           {pedido.deliveryAddress ? (
             <p className="flex items-center gap-2 text-slate-600">
               <MapPin size={16} aria-hidden /> {pedido.deliveryAddress}

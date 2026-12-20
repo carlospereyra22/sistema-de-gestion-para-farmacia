@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 
 import { AccountsModule } from "../accounts/accounts.module";
 import { AuthModule } from "../auth/auth.module";
@@ -21,6 +21,12 @@ import { JuegosService } from "./juegos.service";
 import { VerificadorGoogle } from "./google-portal";
 import { LimiteDeCorreos } from "./limite-correos";
 import { RegistroPortalService } from "./registro-portal.service";
+import { BuscadorDeDirecciones } from "./direcciones";
+import { CatalogoSucursalesService } from "./catalogo-sucursales.service";
+import {
+  middlewareSucursalActual,
+  middlewareSucursalPedida,
+} from "./sucursal-pedida";
 
 /**
  * Catálogo online (SISTEMA-107): página pública con los productos de la
@@ -59,8 +65,24 @@ import { RegistroPortalService } from "./registro-portal.service";
     RegistroPortalService,
     LimiteDeCorreos,
     VerificadorGoogle,
+    // Catálogo con varias sucursales (SISTEMA-173): direcciones a puntos.
+    BuscadorDeDirecciones,
+    CatalogoSucursalesService,
   ],
   // La pantalla Pedidos (SISTEMA-119) lee los pedidos con este servicio.
   exports: [CatalogoOnlineService],
 })
-export class CatalogoOnlineModule {}
+export class CatalogoOnlineModule implements NestModule {
+  // La sucursal que eligió el cliente (SISTEMA-173) viaja en un encabezado de
+  // cada pedido del sitio del catálogo.
+  configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply(middlewareSucursalPedida)
+      .forRoutes(CatalogoPublicoController, JuegosPublicoController);
+    // La sucursal en la que trabaja el usuario de la gestión: sin "Ver
+    // todas las sucursales del catálogo" ve pedidos y mensajes sólo de ésa.
+    consumer
+      .apply(middlewareSucursalActual)
+      .forRoutes(CatalogoOnlineController, CatalogoChatController);
+  }
+}

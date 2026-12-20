@@ -89,6 +89,33 @@ function esErrorDeRed(error: unknown) {
   );
 }
 
+// ── Sucursal en la que se trabaja (SISTEMA-173) ───────────────────────────
+
+let sucursalActual = "";
+
+/**
+ * La sucursal elegida arriba a la derecha. Va en el encabezado
+ * `X-Sucursal-Actual` de los pedidos del catálogo online, los mensajes y la
+ * pantalla Pedidos: sin "Ver todas las sucursales del catálogo", la API
+ * muestra sólo los de esa sucursal.
+ */
+export function fijarSucursalActual(branchId: string) {
+  sucursalActual = branchId;
+}
+
+const RUTAS_POR_SUCURSAL =
+  /\/organizations\/[0-9a-f-]{36}\/(catalogo-online|mensajes|pedidos)(\/|\?|$)/i;
+
+export function conSucursalActual(
+  url: string,
+  headers: HeadersInit | undefined,
+): HeadersInit | undefined {
+  if (!sucursalActual || !RUTAS_POR_SUCURSAL.test(url)) return headers;
+  const copia = new Headers(headers);
+  copia.set("X-Sucursal-Actual", sucursalActual);
+  return copia;
+}
+
 /**
  * `fetch` de los clientes de la API de farmacia (se importa como `fetch`):
  * - avisa cuando la API responde 402 (corte por suscripción);
@@ -113,7 +140,7 @@ export async function apiFetch(
   const metodo = metodoDe(input, init);
   // Las pantallas tienen el token del inicio de la sesión: sale el último
   // renovado (SISTEMA-133, sin recargas ni titileos al renovarse).
-  const headers = conTokenVigente(init?.headers);
+  const headers = conSucursalActual(url, conTokenVigente(init?.headers));
   if (headers !== init?.headers) init = { ...init, headers };
   // Pestaña pausada por la sesión de otro usuario (SISTEMA-92): no sale nada.
   if (frenaPedido(url)) throw new PestanaPausadaError();

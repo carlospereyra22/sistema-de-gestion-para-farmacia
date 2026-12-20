@@ -17,6 +17,9 @@ opcional: apagado, cada módulo muestra sus pedidos como siempre.
   dos, la pantalla deja de existir y cada módulo vuelve a lo suyo; el valor se
   conserva y vuelve al prenderlo.
 
+**Por sucursal** (SISTEMA-173): los pedidos del catálogo que se ven acá son sólo los de las
+sucursales asignadas al usuario (ver "Varias sucursales" en `CATALOGO_ONLINE.md`).
+
 ## Qué cambia al prenderlo
 
 - Aparece **Pedidos** en el menú (después de Ventas) y **Catálogo online** y

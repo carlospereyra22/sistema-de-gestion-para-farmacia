@@ -44,7 +44,8 @@ Configuración:
 
 - **Link para tus clientes**: `<sitio del catálogo>/<slug>`. El final del link lleva
   minúsculas, números y guiones y es único entre todas las farmacias.
-- **Sucursal**: de ella sale el stock que se muestra y a ella llegan los pedidos.
+- **Sucursal**: de ella sale el stock que se muestra y a ella llegan los pedidos. Con varias
+  sucursales (SISTEMA-173) es la principal: ver "Varias sucursales".
 - **Catálogo publicado**: apagado, la dirección dice que no está disponible.
   También deja de estar disponible si la farmacia no tiene la suscripción al día
   (solo lectura o bloqueada).
@@ -243,6 +244,106 @@ pantalla de ingreso muestra sólo lo que hay. Configuración informa `correoConf
 Código: `catalogo-online/registro-portal.service.ts` (y `registro-portal.ts`,
 `google-portal.ts`, `limite-correos.ts`), `correo/`; en el sitio, `pagina-registrarme.tsx`,
 `pagina-contrasena.tsx`, `boton-google.tsx`.
+
+## Varias sucursales (SISTEMA-173, 19/12/2026)
+
+Para farmacias con varias sucursales (por ahora en Posadas, Misiones), cada una con sus
+productos y su stock. Pedido del usuario: el cliente ve el stock de la sucursal que le queda
+más cerca, retira en la que elige o recibe el envío de la más cercana que llega, y los pedidos
+y los mensajes le llegan sólo a esa sucursal.
+
+**Configuración → Sucursales del catálogo** (`CATALOGO_ONLINE_MANAGE`, se guarda aparte; no
+aparece si la farmacia tiene una sola sucursal):
+
+- **Una sucursal para todo** (`CatalogSettings.branchMode = UNICA`, el de siempre y el de todos
+  los catálogos que ya existían): como hasta ahora, el stock y los pedidos son de la "Sucursal"
+  de la configuración.
+- **Cada cliente compra en su sucursal** (`VARIAS`): una tarjeta por sucursal con "En el
+  catálogo", "Retiro en la sucursal", "Envío a domicilio" y "Hasta cuántos km" (en línea recta;
+  vacío, sin límite), en `CatalogBranch`. Cada sucursal prendida tiene que tener su
+  **ubicación**: "Marcar en el mapa" abre un mapa (OpenStreetMap) con "Buscar" la dirección,
+  "Estoy en la sucursal" y tocar el mapa; el punto se guarda en `Branch.latitude/longitude`.
+  Los interruptores de siempre "Retiro" y "Envío a domicilio" siguen mandando sobre los de
+  cada sucursal. La "Sucursal" de la configuración pasa a ser la principal (la de las ofertas
+  mientras el cliente no eligió). Auditoría: `CATALOG_BRANCHES_UPDATED`.
+
+**Qué ve el cliente** (con `VARIAS`):
+
+- Sin elegir sucursal (o sin dar la ubicación): los productos activos en alguna de las
+  sucursales del catálogo, con el stock sumado. "Mostrar productos sin stock", el semáforo y
+  "disponible" miran la suma.
+- Con una sucursal elegida: sólo esa sucursal (archivados, stock, semáforo, disponible y
+  ofertas de esa sucursal).
+- La primera vez, **el navegador pregunta la ubicación** y queda la sucursal más cercana, con
+  el aviso "Te mostramos Centro, la sucursal más cercana · Cambiar". No se vuelve a preguntar
+  sola; si el permiso está bloqueado no se pregunta.
+- En el encabezado, al lado del logo, un botón dice lo elegido: "Retiro en Centro · San Martín
+  2180", "Envío desde Centro · Junín 2000", "La más cercana · Centro" o "¿Cómo lo recibís?". En
+  el celular va en un renglón debajo del encabezado. Abre **"¿Cómo querés recibir tu pedido?"**:
+  - _Envío a domicilio_: dirección con "Buscar", "Usar mi ubicación" y un mapa para mover el
+    punto. Dice qué sucursal lo envía (la más cercana que llega) o que ninguna llega y ofrece
+    retirar en la más cercana.
+  - _Retiro en sucursal_: las que hacen retiro, de la más cercana a la más lejana (con la
+    distancia si dio la ubicación), con dirección y teléfono.
+  - "Ver productos de todas las sucursales" quita la elección.
+- Lo elegido se guarda en el navegador (`catalogo-entrega:<slug>`) y, con sesión, en el
+  usuario del portal (`preferredBranchId`, `deliveryMode`, `deliveryAddress`, punto): en otro
+  dispositivo arranca con eso. Cambiar de sucursal vuelve a cargar productos, precios y carrito.
+- Carrito: la entrega sale de lo elegido ("Cambiar" abre el mismo panel). No se confirma sin
+  sucursal ni, con envío, sin la dirección marcada.
+
+**Pedido.** La sucursal viaja en el encabezado `X-Catalogo-Sucursal` de cada pedido del
+sitio (un middleware la deja a mano de `catalogo(slug)`; una id que no es del catálogo se
+ignora). Con `VARIAS` el pedido exige sucursal elegida; retiro, que la sucursal haga retiros;
+envío, que haga envíos y que el punto quede dentro de su radio ("La sucursal Centro no llega a
+tu dirección (a 7,2 km). Elegí retiro u otra sucursal."). Se guardan `branchId` y el punto
+(`CatalogOrder.deliveryLatitude/Longitude`); Mis pedidos dice la sucursal y la gestión ofrece
+"Ver en el mapa" (Google Maps). Reintentar el mismo pedido con otra sucursal es 409.
+
+**Mensajes y avisos por sucursal.** Una conversación por cliente **y sucursal**
+(`CatalogChat.branchId`; las que ya existían quedaron en la sucursal del catálogo). El cliente
+le escribe a la sucursal elegida; sin elegir, el chat le pide "Elegir sucursal". El asistente
+contesta con el stock de la sucursal de la conversación.
+
+**Cada sucursal ve lo suyo** (pedido del usuario): en la gestión, quien no tiene el permiso
+**"Ver pedidos y mensajes de todas las sucursales"** (`CATALOGO_TODAS_SUCURSALES`, migración
+`20261219150000`) ve sólo los de **la sucursal en la que está trabajando** (la elegida arriba a la
+derecha; la gestión la manda en el encabezado `X-Sucursal-Actual`), aunque tenga varias asignadas.
+Vale para la bandeja de Mensajes, el numerito y el aviso de mensaje nuevo, los pedidos del
+catálogo (también en la pantalla Pedidos), el numerito y el aviso de pedido nuevo, y "Que conteste
+el asistente". Una conversación o un pedido de otra sucursal responde 404. El permiso lo tienen de
+entrada los roles Dueño y Administrador; el dueño se lo puede dar a cualquier rol en Roles →
+Catálogo online. Con el permiso se ven todas las sucursales de la farmacia y aparece el filtro
+"Sucursal". Si la gestión no dice en qué sucursal se trabaja, se ven las asignadas al usuario.
+Lo que aprendió el asistente sigue siendo de toda la farmacia.
+
+**Datos de la sucursal desde el catálogo.** El popup de cada sucursal ("Datos y ubicación") edita
+también nombre, dirección, ciudad, provincia y teléfono (los de Organización). Al tocar el mapa o
+usar la ubicación, la dirección de ese punto se completa sola (Nominatim `/reverse`; rutas
+`GET …/catalogo-online/direcciones/punto?lat&lng` y `GET catalogo/:slug/direcciones/punto`).
+
+**Direcciones a puntos.** Primero OpenStreetMap (Nominatim) y, si no encuentra, Georef (la API
+de direcciones del Gobierno). Se eligió Georef con el usuario, pero al probar tiene las calles
+de Posadas sin alturas (de 9 direcciones reales encontró 1); Nominatim encontró las 4 probadas
+con la altura exacta. Las dos son gratis y sin clave. Nominatim pide identificarse, no más de un
+pedido por segundo y no buscar letra por letra: se busca al tocar "Buscar", los pedidos salen
+de a uno, lo encontrado se guarda un día en memoria y hay un tope de 30 búsquedas por minuto
+por catálogo. El cliente siempre puede corregir el punto en el mapa. Variables opcionales:
+`NOMINATIM_URL` y `GEOREF_URL`. Los mosaicos del mapa también son de OpenStreetMap
+(`tile.openstreetmap.org`); si el uso crece hay que pasar a un proveedor propio.
+
+Rutas: público `GET catalogo/:slug/sucursales?lat&lng`, `GET catalogo/:slug/direcciones?q=`,
+`PUT catalogo/:slug/mi-ubicacion`; gestión `GET|PUT …/catalogo-online/sucursales`,
+`GET …/catalogo-online/direcciones?q=`, `GET …/pedidos?sucursal=` y
+`GET organizations/:id/mensajes?sucursal=`.
+
+Código: API `catalogo-sucursales.ts` (reglas puras), `catalogo-sucursales.service.ts`,
+`direcciones.ts`, `sucursal-pedida.ts`; gestión `catalogo-sucursales.tsx`,
+`lib/catalogo-sucursales.ts`; sitio `boton-entrega.tsx`, `panel-entrega.tsx`,
+`mapa-entrega.tsx`, `use-entrega.ts`, `lib/sucursal.ts`.
+
+Pendiente: costo de envío por sucursal, horario del chat por sucursal, distancia por calles
+(hoy en línea recta) y un catálogo "unificado" que pida a otra sucursal lo que falta.
 
 ## API
 
@@ -628,7 +729,9 @@ Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
 - **Mensajes viejos** (SISTEMA-137, de DRO-48 de la droguería: «se van acumulando
   muchos mensajes»): en la configuración del chat se elige borrar los mensajes de
   más de 7, 15, 30 o 90 días, o Nunca (lo de siempre; `chatRetentionDays` null). Se
-  borra **toda la conversación vieja** (cliente, asistente y equipo), con sus
+  borra **toda la conversación vieja** (cliente, asistente y equipo). Desde SISTEMA-173 los
+  catálogos nuevos arrancan en **7 días** (pedido del usuario); los que ya existían conservan lo
+  que tenían. Se borran los mensajes con sus
   archivos, y la conversación que queda vacía; los pedidos que salieron del chat no
   se tocan. Sin tarea programada: se borra al abrir la bandeja de Mensajes o el
   chat del cliente (como mucho cada 10 minutos por organización), y no se toca un

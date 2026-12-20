@@ -22,6 +22,8 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsLatitude,
+  IsLongitude,
   IsOptional,
   IsString,
   IsUUID,
@@ -167,6 +169,35 @@ class PedidoDto {
   @IsOptional()
   @IsIn(["CASH", "TRANSFER", "ACCOUNT"])
   paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT";
+  /** Punto de la dirección de entrega (SISTEMA-173). */
+  @IsOptional() @Type(() => Number) @IsLatitude() deliveryLatitude?: number;
+  @IsOptional() @Type(() => Number) @IsLongitude() deliveryLongitude?: number;
+}
+
+/** Ubicación del cliente para ordenar las sucursales (SISTEMA-173). */
+class CercaniaDto {
+  @IsOptional() @Type(() => Number) @IsLatitude() lat?: number;
+  @IsOptional() @Type(() => Number) @IsLongitude() lng?: number;
+}
+
+/** Un punto del mapa, para saber su dirección (SISTEMA-173). */
+class PuntoDto {
+  @Type(() => Number) @IsLatitude() lat!: number;
+  @Type(() => Number) @IsLongitude() lng!: number;
+}
+
+class BusquedaDireccionDto {
+  @IsString() @MinLength(3) @MaxLength(160) q!: string;
+}
+
+/** Lo último que eligió el cliente con sesión (SISTEMA-173). */
+class MiUbicacionDto {
+  @IsOptional() @IsUUID() sucursalId!: string | null;
+  @IsOptional() @IsIn(["PICKUP", "DELIVERY"]) entrega!:
+    "PICKUP" | "DELIVERY" | null;
+  @IsOptional() @IsString() @MaxLength(200) direccion?: string | null;
+  @IsOptional() @Type(() => Number) @IsLatitude() latitud?: number | null;
+  @IsOptional() @Type(() => Number) @IsLongitude() longitud?: number | null;
 }
 
 /** Valida la dirección pública antes de ir a la base. */
@@ -299,6 +330,52 @@ export class CatalogoPublicoController {
   @Get()
   portada(@Param("slug") slug: string, @Req() request: Request) {
     return this.catalogo.portada(slugDe(slug), this.cookie(request));
+  }
+
+  /** Sucursales del catálogo, de la más cercana a la más lejana (SISTEMA-173). */
+  @Get("sucursales")
+  sucursales(@Param("slug") slug: string, @Query() query: CercaniaDto) {
+    return this.catalogo.sucursales(
+      slugDe(slug),
+      query.lat !== undefined && query.lng !== undefined
+        ? { latitud: query.lat, longitud: query.lng }
+        : null,
+    );
+  }
+
+  /** Busca una dirección escrita para ubicarla en el mapa (SISTEMA-173). */
+  @Get("direcciones")
+  direcciones(
+    @Param("slug") slug: string,
+    @Query() query: BusquedaDireccionDto,
+  ) {
+    return this.catalogo.direcciones(slugDe(slug), query.q);
+  }
+
+  /** La dirección del punto que marcó el cliente (SISTEMA-173). */
+  @Get("direcciones/punto")
+  direccionDelPunto(@Param("slug") slug: string, @Query() query: PuntoDto) {
+    return this.catalogo.direccionDelPunto(slugDe(slug), {
+      latitud: query.lat,
+      longitud: query.lng,
+    });
+  }
+
+  /** Guarda lo que eligió el cliente con sesión (SISTEMA-173). */
+  @Put("mi-ubicacion")
+  @HttpCode(200)
+  miUbicacion(
+    @Param("slug") slug: string,
+    @Body() body: MiUbicacionDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.guardarUbicacion(slugDe(slug), this.cookie(request), {
+      sucursalId: body.sucursalId ?? null,
+      entrega: body.entrega ?? null,
+      direccion: body.direccion ?? null,
+      latitud: body.latitud ?? null,
+      longitud: body.longitud ?? null,
+    });
   }
 
   @Get("productos")

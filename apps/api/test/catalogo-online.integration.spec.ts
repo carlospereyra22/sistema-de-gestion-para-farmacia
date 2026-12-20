@@ -127,6 +127,10 @@ describe("catálogo online", () => {
         roles: { create: { roleId: role.id } },
       },
     });
+    // Ve los pedidos de sus sucursales (SISTEMA-173).
+    await db.userBranch.create({
+      data: { userId: user.id, branchId: branch.id },
+    });
     const general = await db.priceList.create({
       data: { organizationId: org.id, name: "Precio general" },
     });

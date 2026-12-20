@@ -53,6 +53,14 @@ import type {
 } from "@gestion/contracts";
 
 import { ChatCatalogo } from "./chat-catalogo";
+import { AvisoSucursalCercana, BotonEntrega } from "./boton-entrega";
+import { PanelEntrega } from "./panel-entrega";
+import { useEntrega } from "./use-entrega";
+import type {
+  EleccionDeEntrega,
+  ModoDeEntrega,
+  SucursalPublica,
+} from "./lib/sucursal";
 import { alturaDelBoton, conLoDelChat } from "./lib/chat";
 import { CatalogoPublicoCarrito } from "./pagina-carrito";
 import {
@@ -110,6 +118,14 @@ export type ContextoCatalogo = {
   cotizacion: Cotizacion | null;
   /** Volver a pedir la portada (después de ingresar o si venció la sesión). */
   recargar: () => Promise<void>;
+  /** Varias sucursales (SISTEMA-173): lo que eligió el cliente. */
+  entrega: {
+    modo: "UNICA" | "VARIAS";
+    eleccion: EleccionDeEntrega | null;
+    sucursal: SucursalPublica | null;
+    /** Abre "¿Cómo querés recibir tu pedido?". */
+    abrir: (inicial?: ModoDeEntrega) => void;
+  };
 };
 
 /**
@@ -136,6 +152,23 @@ function CatalogoDeFarmacia() {
   );
 
   const [cotizacion, setCotizacion] = useState<Cotizacion | null>(null);
+
+  const recargar = useCallback(async () => {
+    try {
+      setPortada(await getPortada(slug));
+      setFalla("");
+    } catch (cause) {
+      setFalla(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    void recargar();
+  }, [recargar]);
+
+  // Varias sucursales (SISTEMA-173): retiro o envío, y de qué sucursal.
+  const entrega = useEntrega(slug, portada, recargar);
+  const sucursalElegida = entrega.eleccion?.sucursalId ?? "todas";
   // El carrito se cotiza en el servidor (ofertas incluidas) cada vez que
   // cambia; espera un momento para no consultar en cada clic.
   const claveCarrito = carrito
@@ -166,20 +199,7 @@ function CatalogoDeFarmacia() {
       vigente = false;
       window.clearTimeout(espera);
     };
-  }, [slug, claveCarrito, portada?.user?.email]);
-
-  const recargar = useCallback(async () => {
-    try {
-      setPortada(await getPortada(slug));
-      setFalla("");
-    } catch (cause) {
-      setFalla(cause instanceof Error ? cause.message : String(cause));
-    }
-  }, [slug]);
-
-  useEffect(() => {
-    void recargar();
-  }, [recargar]);
+  }, [slug, claveCarrito, portada?.user?.email, sucursalElegida]);
 
   useEffect(() => {
     if (portada) document.title = portada.name;
@@ -343,7 +363,23 @@ function CatalogoDeFarmacia() {
     setCarrito,
     cotizacion,
     recargar,
+    entrega: {
+      modo: entrega.modo,
+      eleccion: entrega.eleccion,
+      sucursal: entrega.sucursal,
+      abrir: entrega.abrir,
+    },
   };
+  const conSucursales =
+    entrega.modo === "VARIAS" && !bloqueadoAntes(portada, codigoVista);
+  const botonEntrega = (ancho = false) => (
+    <BotonEntrega
+      eleccion={entrega.eleccion}
+      sucursal={entrega.sucursal}
+      onAbrir={() => entrega.abrir()}
+      ancho={ancho}
+    />
+  );
   const unidades = unidadesEnCarrito(carrito);
   const salir = () =>
     void salirDelCatalogo(slug)
@@ -599,6 +635,9 @@ function CatalogoDeFarmacia() {
             className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4 md:gap-6`}
           >
             {marca}
+            {conSucursales ? (
+              <span className="hidden min-w-0 lg:flex">{botonEntrega()}</span>
+            ) : null}
             <div className="flex min-w-0 flex-1 justify-center">
               <div className="flex w-full max-w-2xl">
                 <BuscadorEncabezado slug={slug} conCatalogo={conCatalogo} />
@@ -623,6 +662,9 @@ function CatalogoDeFarmacia() {
         ) : (
           <div className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4`}>
             {marca}
+            {conSucursales ? (
+              <span className="hidden min-w-0 lg:flex">{botonEntrega()}</span>
+            ) : null}
 
             {!bloqueado ? (
               <nav
@@ -651,6 +693,12 @@ function CatalogoDeFarmacia() {
             </div>
           </div>
         )}
+        {/* En pantallas angostas, la entrega va en su renglón (SISTEMA-173). */}
+        {conSucursales ? (
+          <div className={`mx-auto ${ancho} px-4 pb-2 lg:hidden`}>
+            {botonEntrega(true)}
+          </div>
+        ) : null}
       </header>
 
       {/* Menú de la farmacia (SISTEMA-139). En la disposición "Buscador"
@@ -705,7 +753,9 @@ function CatalogoDeFarmacia() {
             />
           </Routes>
         ) : (
-          <Routes>
+          // Al cambiar de sucursal (SISTEMA-173) las páginas vuelven a pedir
+          // productos, stock y precios.
+          <Routes key={sucursalElegida}>
             <Route
               index
               element={
@@ -856,12 +906,37 @@ function CatalogoDeFarmacia() {
         </nav>
       ) : null}
 
+      {entrega.panel ? (
+        <PanelEntrega
+          slug={slug}
+          eleccion={entrega.eleccion}
+          inicial={entrega.panel.inicial}
+          conEnvio={portada.deliveryEnabled}
+          conRetiro={portada.pickupEnabled}
+          onElegir={(nueva) => void entrega.cambiar(nueva)}
+          onCerrar={entrega.cerrar}
+        />
+      ) : null}
+      {entrega.avisoCercana ? (
+        <AvisoSucursalCercana
+          nombre={entrega.avisoCercana}
+          onCambiar={() => {
+            entrega.cerrarAviso();
+            entrega.abrir();
+          }}
+          onCerrar={entrega.cerrarAviso}
+        />
+      ) : null}
+
       {/* Chat con la farmacia (SISTEMA-135): sólo con la sesión iniciada
           (la API no manda el chat sin sesión). No en el carrito, que tiene su
           propio botón abajo. */}
       {portada.chat && pathname !== `${raiz}/carrito` ? (
         <ChatCatalogo
-          key={portada.user?.email ?? ""}
+          key={`${portada.user?.email ?? ""}:${sucursalElegida}`}
+          sucursal={entrega.sucursal}
+          conSucursales={entrega.modo === "VARIAS"}
+          onElegirSucursal={() => entrega.abrir()}
           slug={slug}
           datos={portada.chat}
           nombre={portada.name}
@@ -1175,4 +1250,9 @@ function useCodigoDeVistaPrevia(slug: string): string | null {
     }
   });
   return codigo && /^[A-Za-z0-9_-]{20,64}$/.test(codigo) ? codigo : null;
+}
+
+/** El catálogo pide ingresar y no hay sesión (fuera de la vista previa). */
+function bloqueadoAntes(portada: PortadaCatalogo, codigoVista: string | null) {
+  return portada.requireLogin && !portada.user && !codigoVista;
 }

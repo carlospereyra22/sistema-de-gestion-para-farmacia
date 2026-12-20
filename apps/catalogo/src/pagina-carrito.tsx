@@ -42,6 +42,7 @@ import {
   unidadesEnCarrito,
   type RenglonCarrito,
 } from "./lib/carrito";
+import { faltaEnLaEntrega } from "./lib/sucursal";
 
 const nuevoId = () => crypto.randomUUID();
 
@@ -53,14 +54,26 @@ export function CatalogoPublicoCarrito({
 }) {
   const { slug, portada, carrito, setCarrito, recargar, cotizacion } = contexto;
   const navigate = useNavigate();
-  const [entrega, setEntrega] = useState<Entrega | "">(
+  const [entregaPropia, setEntregaPropia] = useState<Entrega | "">(
     portada.pickupEnabled && !portada.deliveryEnabled
       ? "PICKUP"
       : !portada.pickupEnabled && portada.deliveryEnabled
         ? "DELIVERY"
         : "",
   );
-  const [direccion, setDireccion] = useState("");
+  const [direccionPropia, setDireccion] = useState("");
+  // Varias sucursales (SISTEMA-173): retiro o envío y la dirección salen de
+  // lo que eligió en "¿Cómo querés recibir tu pedido?".
+  const variasSucursales = contexto.entrega.modo === "VARIAS";
+  const eleccion = contexto.entrega.eleccion;
+  const entrega: Entrega | "" = variasSucursales
+    ? (eleccion?.entrega ?? "")
+    : entregaPropia;
+  const direccion = variasSucursales
+    ? (eleccion?.direccion ?? "")
+    : direccionPropia;
+  const setEntrega = (valor: Entrega) =>
+    variasSucursales ? contexto.entrega.abrir(valor) : setEntregaPropia(valor);
   const [notas, setNotas] = useState("");
   // Cómo paga (SISTEMA-129): con eso la farmacia registra la venta al
   // entregarlo. Cuenta corriente, sólo si la tiene habilitada.
@@ -225,6 +238,12 @@ export function CatalogoPublicoCarrito({
       setFalla("Escribí la dirección de entrega.");
       return;
     }
+    const falta = faltaEnLaEntrega(contexto.entrega.modo, eleccion, entrega);
+    if (falta) {
+      setFalla(falta);
+      contexto.entrega.abrir(entrega);
+      return;
+    }
     const pedido = {
       items: carrito.map(({ productId, quantity }) => ({
         productId,
@@ -232,6 +251,15 @@ export function CatalogoPublicoCarrito({
       })),
       delivery: entrega,
       deliveryAddress: entrega === "DELIVERY" ? direccion : undefined,
+      // El punto de la dirección (SISTEMA-173): la API revisa el radio.
+      ...(entrega === "DELIVERY" &&
+      eleccion?.latitud != null &&
+      eleccion.longitud != null
+        ? {
+            deliveryLatitude: eleccion.latitud,
+            deliveryLongitude: eleccion.longitud,
+          }
+        : {}),
       notes: notas || undefined,
       paymentMethod: formaDePago,
       // Sólo si la cotización corresponde a este carrito (puede estar llegando).
@@ -619,7 +647,11 @@ export function CatalogoPublicoCarrito({
                       Retiro en la farmacia
                     </span>
                     <span className="block truncate text-xs text-slate-500">
-                      {portada.address || "Pasás a buscarlo"}
+                      {variasSucursales
+                        ? entrega === "PICKUP" && contexto.entrega.sucursal
+                          ? `${contexto.entrega.sucursal.nombre} · ${contexto.entrega.sucursal.direccion}`
+                          : "Elegí la sucursal"
+                        : portada.address || "Pasás a buscarlo"}
                     </span>
                   </span>
                 </button>
@@ -642,13 +674,41 @@ export function CatalogoPublicoCarrito({
                     <span className="block text-xs text-slate-500">
                       {recetaSinEnvio
                         ? "Los medicamentos bajo receta se retiran en la farmacia"
-                        : "Te lo llevan a tu dirección"}
+                        : variasSucursales &&
+                            entrega === "DELIVERY" &&
+                            contexto.entrega.sucursal
+                          ? `Desde ${contexto.entrega.sucursal.nombre}`
+                          : "Te lo llevan a tu dirección"}
                     </span>
                   </span>
                 </button>
               ) : null}
             </div>
-            {entrega === "DELIVERY" ? (
+            {variasSucursales && entrega ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block text-xs text-slate-500">
+                    {entrega === "DELIVERY"
+                      ? "Dirección de entrega"
+                      : "Retirás en"}
+                  </span>
+                  <span className="block truncate font-semibold">
+                    {entrega === "DELIVERY"
+                      ? direccion || "Falta marcar tu dirección"
+                      : (contexto.entrega.sucursal?.nombre ??
+                        "Falta elegir la sucursal")}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => contexto.entrega.abrir(entrega)}
+                  className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-teal-700 hover:bg-teal-50"
+                >
+                  Cambiar
+                </button>
+              </div>
+            ) : null}
+            {entrega === "DELIVERY" && !variasSucursales ? (
               <label className="text-sm font-semibold">
                 Dirección de entrega
                 <input

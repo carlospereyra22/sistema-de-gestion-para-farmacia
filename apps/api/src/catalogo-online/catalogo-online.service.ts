@@ -30,6 +30,11 @@ import {
   type EstadoPedido,
 } from "./catalogo-reglas";
 import { CORTES_STOCK_INICIALES, cortesDeStock } from "./catalogo-stock";
+import {
+  PERMISO_TODAS_LAS_SUCURSALES,
+  sucursalesQueVe,
+} from "./catalogo-sucursales";
+import { sucursalActual } from "./sucursal-pedida";
 import { conSubcategorias } from "./catalogo-ocultos";
 
 /** Lo que la farmacia saca del catálogo online (SISTEMA-163). */
@@ -154,6 +159,7 @@ const inicioDelDia = (fecha: string) => new Date(`${fecha}T03:00:00.000Z`);
 
 const pedidoConRenglones = {
   items: { orderBy: { productName: "asc" } },
+  branch: { select: { name: true, address: true, city: true } },
 } as const;
 
 /**
@@ -296,7 +302,9 @@ export class CatalogoOnlineService {
       chatBotEnabled: false,
       chatBotMode: "FUERA_DE_HORARIO",
       chatBotStaffSilenceMinutes: 15,
-      chatRetentionDays: null,
+      // Los mensajes de más de 7 días se borran, de entrada (SISTEMA-173,
+      // pedido del usuario).
+      chatRetentionDays: 7,
       chatBotAi: configuracionIa() !== null,
       chatBotHabilitado,
       whatsappPhone: null,
@@ -775,6 +783,8 @@ export class CatalogoOnlineService {
    */
   async pedidosSinVer(actorId: string, organizationId: string) {
     await this.exigir(actorId, organizationId, ["SALE_READ"]);
+    // Sólo avisa los pedidos de sus sucursales (SISTEMA-173).
+    const sucursales = await this.sucursalesDelUsuario(actorId, organizationId);
     await this.prisma.catalogPedidosVistos.createMany({
       data: [{ organizationId, userId: actorId, seenUntil: new Date() }],
       skipDuplicates: true,
@@ -784,6 +794,7 @@ export class CatalogoOnlineService {
     });
     const nuevos = {
       organizationId,
+      branchId: { in: sucursales },
       createdAt: { gt: visto.seenUntil },
       status: { not: "CANCELLED" as const },
     };
@@ -847,13 +858,22 @@ export class CatalogoOnlineService {
       estados?: readonly EstadoPedido[];
       desde?: string;
       hasta?: string;
+      /** Sólo una de sus sucursales (SISTEMA-173). */
+      sucursal?: string;
     },
   ) {
     await this.exigir(actorId, organizationId, ["SALE_READ"]);
+    // Sólo los pedidos de sus sucursales (SISTEMA-173).
+    const sucursales = await this.sucursalesDelUsuario(
+      actorId,
+      organizationId,
+      filtro.sucursal,
+    );
     const [pedidos, recibidos] = await this.prisma.$transaction([
       this.prisma.catalogOrder.findMany({
         where: {
           organizationId,
+          branchId: { in: sucursales },
           ...(filtro.estado ? { status: filtro.estado } : {}),
           ...(filtro.estados ? { status: { in: [...filtro.estados] } } : {}),
           ...(filtro.desde || filtro.hasta
@@ -876,11 +896,14 @@ export class CatalogoOnlineService {
         include: {
           ...pedidoConRenglones,
           customer: { select: { name: true } },
-          branch: { select: { name: true } },
         },
       }),
       this.prisma.catalogOrder.count({
-        where: { organizationId, status: "RECEIVED" },
+        where: {
+          organizationId,
+          branchId: { in: sucursales },
+          status: "RECEIVED",
+        },
       }),
     ]);
     const ajustes = await this.prisma.catalogSettings.findUnique({
@@ -894,7 +917,17 @@ export class CatalogoOnlineService {
         ...serializarPedido(pedido),
         customerId: pedido.customerId,
         customerName: pedido.customer.name,
+        branchId: pedido.branchId,
         branchName: pedido.branch.name,
+        // Punto de la entrega, para "Ver en el mapa" (SISTEMA-173).
+        deliveryLatitude:
+          pedido.deliveryLatitude === null
+            ? null
+            : Number(pedido.deliveryLatitude),
+        deliveryLongitude:
+          pedido.deliveryLongitude === null
+            ? null
+            : Number(pedido.deliveryLongitude),
       })),
     };
   }
@@ -907,6 +940,19 @@ export class CatalogoOnlineService {
     datos: { expectedStatus: EstadoPedido; note?: string },
   ) {
     await this.exigir(actorId, organizationId, ["SALE_MANAGE"]);
+    // Un pedido de otra sucursal no existe para ese usuario (SISTEMA-173).
+    const deSusSucursales = await this.prisma.catalogOrder.findFirst({
+      where: {
+        id: orderId,
+        organizationId,
+        branchId: {
+          in: await this.sucursalesDelUsuario(actorId, organizationId),
+        },
+      },
+      select: { id: true },
+    });
+    if (!deSusSucursales)
+      throw new NotFoundException("No encontramos ese pedido.");
     // Con forma de pago, entregar registra la venta (SISTEMA-129): Ventas es
     // la autoridad de precios, stock, caja, cuenta corriente y puntos. El id
     // del pedido es la clave de reintento: entregar dos veces no duplica.
@@ -964,7 +1010,6 @@ export class CatalogoOnlineService {
         include: {
           ...pedidoConRenglones,
           customer: { select: { name: true } },
-          branch: { select: { name: true } },
         },
       });
       await tx.auditLog.create({
@@ -1341,6 +1386,57 @@ export class CatalogoOnlineService {
       throw new ForbiddenException(
         "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
       );
+  }
+
+  /**
+   * Sucursales activas asignadas al usuario (SISTEMA-173): ve los pedidos y
+   * los mensajes del catálogo, y recibe sus avisos, sólo de ésas. Con
+   * `filtro`, sólo esa (si es suya; si no, ninguna).
+   */
+  async sucursalesDelUsuario(
+    actorId: string,
+    organizationId: string,
+    filtro?: string,
+  ): Promise<string[]> {
+    const [asignadas, deLaFarmacia, todas] = await Promise.all([
+      this.prisma.userBranch.findMany({
+        where: {
+          userId: actorId,
+          branch: { organizationId, active: true, deletedAt: null },
+        },
+        select: { branchId: true },
+      }),
+      this.prisma.branch.findMany({
+        where: { organizationId, active: true, deletedAt: null },
+        select: { id: true },
+      }),
+      this.tienePermiso(actorId, organizationId, PERMISO_TODAS_LAS_SUCURSALES),
+    ]);
+    return sucursalesQueVe({
+      todas,
+      deLaFarmacia: deLaFarmacia.map((b) => b.id),
+      asignadas: asignadas.map((a) => a.branchId),
+      actual: sucursalActual(),
+      filtro,
+    });
+  }
+
+  /** Si el usuario activo de la farmacia tiene ese permiso. */
+  async tienePermiso(actorId: string, organizationId: string, codigo: string) {
+    const miembro = await this.prisma.userOrganization.findFirst({
+      where: {
+        userId: actorId,
+        organizationId,
+        active: true,
+        roles: {
+          some: {
+            role: { permissions: { some: { permission: { code: codigo } } } },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    return miembro !== null;
   }
 }
 

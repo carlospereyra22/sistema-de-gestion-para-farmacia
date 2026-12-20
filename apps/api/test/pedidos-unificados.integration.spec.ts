@@ -76,6 +76,12 @@ describe("pedidos del catálogo y de preventa juntos", () => {
         roles: { create: roleIds.map((roleId) => ({ roleId })) },
       },
     });
+    // Ve los pedidos de sus sucursales (SISTEMA-173): todas las de la farmacia.
+    await db.userBranch.createMany({
+      data: (
+        await db.branch.findMany({ where: { organizationId: organizationId } })
+      ).map((b) => ({ userId: user.id, branchId: b.id })),
+    });
     return user;
   }
 

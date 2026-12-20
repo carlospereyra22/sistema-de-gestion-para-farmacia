@@ -840,6 +840,21 @@ se republican sus fichas. Como la actualización es parte del servicio que se co
 opción sin ese riesgo es su suscripción (Manual Farmacéutico Digital). Detalle en
 `MEDICINE_CATALOG.md`.
 
+## Catálogo online con varias sucursales (19/12/2026, SISTEMA-173)
+
+Pedido del usuario: farmacias con varias sucursales (por ahora en Posadas) donde cada una tiene su
+stock. Decidió: sin elegir, el cliente ve la mercadería de todas (stock sumado); el navegador pide
+la ubicación al entrar y queda la sucursal más cercana; con una dirección escrita, la más cercana a
+esa dirección; retiro en la sucursal que elija o envío desde la más cercana que llega, con **radio
+en km por sucursal**; botón en el encabezado como el de las cadenas grandes ("Retiro en …", idea de
+una captura que mandó, con diseño propio); y **una conversación por sucursal**, con avisos sólo para
+quien trabaja en ella (`UserBranch`). Para las direcciones eligió Georef con un punto en el mapa;
+al probar, Georef no tiene alturas para Posadas, así que se busca primero en OpenStreetMap
+(Nominatim) y Georef queda de respaldo (las dos gratis y sin clave). Leaflet pasa a ser también
+dependencia del sitio del catálogo (ya lo usaba la web en Preventa), con carga diferida. La sucursal
+viaja en un encabezado de cada pedido del sitio y la API decide si vale. Detalle en
+`CATALOGO_ONLINE.md`.
+
 ## Registro de clientes en el catálogo con correo y Google (19/12/2026, SISTEMA-172)
 
 El usuario pidió que cualquier persona pueda crearse un usuario en el catálogo de una farmacia, sin

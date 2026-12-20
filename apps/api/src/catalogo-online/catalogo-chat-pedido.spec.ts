@@ -54,7 +54,11 @@ describe("pedirle al asistente que conteste", () => {
         ),
       },
     };
-    const gestion = { exigir: jest.fn(async () => undefined) };
+    const gestion = {
+      exigir: jest.fn(async () => undefined),
+      // Sólo las conversaciones de sus sucursales (SISTEMA-173).
+      sucursalesDelUsuario: jest.fn(async () => ["suc-1"]),
+    };
     const servicio = new CatalogoChatAsistenteService(
       prisma as unknown as PrismaService,
       {} as CatalogoChatService,
@@ -75,7 +79,13 @@ describe("pedirle al asistente que conteste", () => {
       enCola: 2,
     });
     expect(gestion.exigir).toHaveBeenCalledWith("yo", ORG, expect.anything());
-    expect(buscados).toEqual([{ organizationId: ORG, lastAuthor: "CUSTOMER" }]);
+    expect(buscados).toEqual([
+      {
+        organizationId: ORG,
+        branchId: { in: ["suc-1"] },
+        lastAuthor: "CUSTOMER",
+      },
+    ]);
     expect(marcados).toHaveLength(1);
     expect(marcados[0]!.where).toEqual({
       id: { in: ["m1", "m2"] },
@@ -97,7 +107,12 @@ describe("pedirle al asistente que conteste", () => {
       enCola: 1,
     });
     expect(buscados).toEqual([
-      { organizationId: ORG, lastAuthor: "CUSTOMER", id: { in: ["c2"] } },
+      {
+        organizationId: ORG,
+        branchId: { in: ["suc-1"] },
+        lastAuthor: "CUSTOMER",
+        id: { in: ["c2"] },
+      },
     ]);
     expect(marcados[0]!.where).toEqual({
       id: { in: ["m2"] },

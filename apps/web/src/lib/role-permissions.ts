@@ -136,6 +136,11 @@ const permissionModules: readonly PermissionModule[] = [
         code: "CATALOGO_ONLINE_MANAGE",
         label: "Configurar el catálogo: diseño, banners, usuarios y chat",
       },
+      {
+        code: "CATALOGO_TODAS_SUCURSALES",
+        label:
+          "Ver pedidos y mensajes de todas las sucursales (sin esto, sólo los de la sucursal en la que trabaja)",
+      },
     ],
   },
   {

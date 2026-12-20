@@ -103,6 +103,13 @@ describe("Puntos de clientes", () => {
               roles: { create: { roleId: role.id } },
             },
           });
+          // Ve los pedidos de sus sucursales (SISTEMA-173).
+          await tx.userBranch.createMany({
+            data: [centro!, norte!].map((b) => ({
+              userId: user.id,
+              branchId: b.id,
+            })),
+          });
           const customer = await tx.customer.create({
             data: {
               organizationId: org.id,

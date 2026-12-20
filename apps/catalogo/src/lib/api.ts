@@ -7,6 +7,11 @@ import type { ComprobanteParaImprimir } from "@gestion/documentos";
  */
 
 import type { MensajeChat } from "./chat";
+import {
+  sucursalParaLaApi,
+  type EleccionDeEntrega,
+  type SucursalPublica,
+} from "./sucursal";
 import type {
   ClienteDeCuenta,
   EmisorDeCuenta,
@@ -50,6 +55,8 @@ export type Pedido = {
   pointsReserved?: number;
   /** Cómo lo paga; null en los pedidos anteriores (SISTEMA-129). */
   paymentMethod?: FormaDePago | null;
+  /** Sucursal del pedido (SISTEMA-173). */
+  sucursal?: { nombre: string; direccion: string };
   /** La venta del pedido ya vendido: su comprobante y su factura (SISTEMA-129). */
   venta?: { saleId: string; factura: boolean } | null;
   items: RenglonDePedido[];
@@ -99,6 +106,17 @@ export type PortadaCatalogo = {
   recetaConEnvio?: boolean;
   address: string;
   phone: string;
+  /** Catálogo con varias sucursales (SISTEMA-173); sin el dato, una sola. */
+  sucursales?: {
+    modo: "UNICA" | "VARIAS";
+    /** La sucursal que eligió el cliente (la que manda en el encabezado). */
+    elegida: SucursalPublica | null;
+    /** La que se le pidió en el encabezado (para saber si dejó de valer). */
+    pedida?: string | null;
+    cantidad: number;
+    /** Lo último que eligió el cliente con sesión (en otro dispositivo). */
+    guardada: EleccionDeEntrega | null;
+  };
   user: {
     name: string;
     email: string;
@@ -314,10 +332,16 @@ async function pedirPublico<T>(
   fallback: string,
   init?: RequestInit,
 ): Promise<T> {
+  // La sucursal que eligió el cliente (SISTEMA-173): la API decide si vale.
+  const sucursal = sucursalParaLaApi();
   const response = await fetch(url, {
     ...init,
     credentials: "include",
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...(sucursal ? { "X-Catalogo-Sucursal": sucursal } : {}),
+      ...init?.headers,
+    },
   });
   if (response.status === 401)
     throw new IngresoRequeridoError((await error(response, fallback)).message);
@@ -535,6 +559,9 @@ export const enviarPedido = (
     pointsToRedeem?: number;
     /** Cómo paga (SISTEMA-129). */
     paymentMethod?: FormaDePago;
+    /** Punto de la dirección de entrega (SISTEMA-173). */
+    deliveryLatitude?: number;
+    deliveryLongitude?: number;
   },
 ) =>
   pedirPublico<Pedido>(
@@ -892,6 +919,10 @@ export type ChatDeLaFarmacia = {
   asistenteEscribiendo?: boolean;
   /** Alguien de la farmacia está escribiendo. */
   equipoEscribiendo?: boolean;
+  /** Con quién habla (SISTEMA-173): una conversación por sucursal. */
+  sucursal?: { id: string; nombre: string } | null;
+  /** Con varias sucursales y sin elegir: primero hay que elegir con cuál. */
+  elegirSucursal?: boolean;
 };
 
 /** Avisa que el cliente está escribiendo; si falla, no pasa nada. */
@@ -974,4 +1005,69 @@ export const escribirEnChat = (
     publico(slug, "/chat"),
     "No se pudo enviar el mensaje.",
     { method: "POST", body: JSON.stringify(mensaje) },
+  );
+
+// ── Varias sucursales (SISTEMA-173) ───────────────────────────────────────
+
+/** Las sucursales del catálogo, de la más cercana a la más lejana al punto. */
+export const getSucursalesCatalogo = (
+  slug: string,
+  punto?: { latitud: number; longitud: number } | null,
+) =>
+  pedirPublico<{ modo: "UNICA" | "VARIAS"; sucursales: SucursalPublica[] }>(
+    publico(
+      slug,
+      punto
+        ? `/sucursales?lat=${punto.latitud}&lng=${punto.longitud}`
+        : "/sucursales",
+    ),
+    "No se pudieron ver las sucursales.",
+  );
+
+export type DireccionEncontrada = {
+  texto: string;
+  latitud: number;
+  longitud: number;
+};
+
+/** Busca una dirección escrita para ubicarla en el mapa. */
+export const buscarDirecciones = (slug: string, texto: string) =>
+  pedirPublico<{ direcciones: DireccionEncontrada[] }>(
+    publico(slug, `/direcciones?q=${encodeURIComponent(texto)}`),
+    "No se pudo buscar la dirección.",
+  ).then((r) => r.direcciones);
+
+/** La dirección de un punto del mapa (se completa sola); null si no hay. */
+export const direccionDelPunto = (
+  slug: string,
+  punto: { latitud: number; longitud: number },
+) =>
+  pedirPublico<{ direccion: string | null }>(
+    publico(
+      slug,
+      `/direcciones/punto?lat=${punto.latitud}&lng=${punto.longitud}`,
+    ),
+    "No se pudo saber la dirección de ese punto.",
+  )
+    .then((r) => r.direccion)
+    .catch(() => null);
+
+/** Guarda lo que eligió el cliente con sesión (lo encuentra en otro dispositivo). */
+export const guardarMiUbicacion = (
+  slug: string,
+  eleccion: EleccionDeEntrega | null,
+) =>
+  pedirPublico<{ ok: boolean }>(
+    publico(slug, "/mi-ubicacion"),
+    "No se pudo guardar la sucursal elegida.",
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        sucursalId: eleccion?.sucursalId ?? null,
+        entrega: eleccion?.entrega ?? null,
+        direccion: eleccion?.direccion ?? null,
+        latitud: eleccion?.latitud ?? null,
+        longitud: eleccion?.longitud ?? null,
+      }),
+    },
   );

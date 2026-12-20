@@ -67,6 +67,8 @@ según dónde Nest deje `main.js`.
 | --------------------------- | ------------------------------------------------------------------------------------ |
 | `DATABASE_CONNECTION_LIMIT` | Tope de conexiones a PostgreSQL de ese proceso. Sin ella, Prisma usa núcleos × 2 + 1 |
 | `DATABASE_POOL_TIMEOUT`     | Segundos que un pedido espera una conexión libre                                     |
+| `NOMINATIM_URL`             | Opcional (SISTEMA-173): buscador de direcciones; por defecto, el de OpenStreetMap    |
+| `GEOREF_URL`                | Opcional (SISTEMA-173): respaldo de direcciones; por defecto, Georef del Gobierno    |
 
 La suma de todos los procesos (2 × API + worker + consola, más test) tiene que
 quedar por debajo de `max_connections` de PostgreSQL (100 por defecto). Con los

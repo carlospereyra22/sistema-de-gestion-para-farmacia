@@ -821,6 +821,12 @@ model Branch {
   city            String       @default("") @db.VarChar(100)
   province        String       @default("") @db.VarChar(100)
   phone           String       @default("") @db.VarChar(40)
+  /// Ubicación exacta de la sucursal (SISTEMA-173): el catálogo calcula la más
+  /// cercana al cliente. Las dos o ninguna.
+  latitude        Decimal?     @db.Decimal(9, 6)
+  longitude       Decimal?     @db.Decimal(9, 6)
+  catalogBranch   CatalogBranch?
+  catalogChats    CatalogChat[]
   // Formato de impresión de la sucursal (TICKET/A4); null = el de la organización.
   printFormat     String?      @db.VarChar(10)
   deletedAt       DateTime?    @db.Timestamptz(6)
@@ -2269,8 +2275,14 @@ model CatalogSettings {
   organizationId String @id @db.Uuid
   /// Dirección pública: /catalogo/<slug>. Única entre todas las farmacias.
   slug String @unique @db.VarChar(60)
-  /// Sucursal de la que sale el stock y a la que llegan los pedidos.
+  /// Sucursal de la que sale el stock y a la que llegan los pedidos. Con
+  /// `branchMode = VARIAS` (SISTEMA-173) es la principal: la de las ofertas
+  /// mientras el cliente no eligió sucursal.
   branchId String @db.Uuid
+  /// UNICA (como siempre: una sucursal para todo) o VARIAS (SISTEMA-173: cada
+  /// cliente ve y compra en su sucursal, la más cercana; las que participan
+  /// están en CatalogBranch).
+  branchMode String @default("UNICA") @db.VarChar(10)
   published Boolean @default(false)
   displayName String @db.VarChar(80)
   /// Sólo los usuarios del portal ven el catálogo.
@@ -2353,7 +2365,9 @@ model CatalogSettings {
   chatBotStaffSilenceMinutes Int @default(15)
   /// Días que se guardan los mensajes del chat (SISTEMA-137): los más viejos
   /// se borran, con sus archivos. Null = nunca. 7, 15, 30 o 90.
-  chatRetentionDays Int?
+  /// Desde SISTEMA-173 los catálogos nuevos arrancan en 7 (pedido del
+  /// usuario); los que ya existían conservan lo que tenían.
+  chatRetentionDays Int? @default(7)
   /// WhatsApp de la farmacia con código de país: link secundario en la ventanita. Null = sin link.
   whatsappPhone String? @db.VarChar(40)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -2363,6 +2377,24 @@ model CatalogSettings {
   priceList PriceList? @relation("CatalogSettingsPriceList", fields: [priceListId, organizationId], references: [id, organizationId], onDelete: Restrict)
 
   @@index([branchId])
+}
+
+/// Sucursal que participa del catálogo con varias sucursales (SISTEMA-173):
+/// si se ve, si hace retiro, si hace envíos y hasta cuántos km (en línea recta).
+model CatalogBranch {
+  branchId String @db.Uuid
+  organizationId String @db.Uuid
+  enabled Boolean @default(true)
+  pickupEnabled Boolean @default(true)
+  deliveryEnabled Boolean @default(false)
+  /// Radio de envío en km; null = sin límite.
+  deliveryRadiusKm Decimal? @db.Decimal(5, 1)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@id([branchId, organizationId])
+  @@index([organizationId])
 }
 
 /// Diseño propio del catálogo online (SISTEMA-139, "Opciones avanzadas"): la
@@ -2481,6 +2513,13 @@ model CatalogPortalUser {
   active Boolean @default(true)
   /// Pedido mínimo propio en centavos (SISTEMA-125); null = el de la farmacia.
   minimumOrderMinor BigInt?
+  /// Lo último que eligió en el catálogo con varias sucursales (SISTEMA-173):
+  /// sucursal, PICKUP o DELIVERY, y la dirección con su punto.
+  preferredBranchId String? @db.Uuid
+  deliveryMode String? @db.VarChar(10)
+  deliveryAddress String? @db.VarChar(200)
+  deliveryLatitude Decimal? @db.Decimal(9, 6)
+  deliveryLongitude Decimal? @db.Decimal(9, 6)
   lastLoginAt DateTime? @db.Timestamptz(6)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -2575,6 +2614,9 @@ model CatalogOrder {
   status CatalogOrderStatus @default(RECEIVED)
   delivery CatalogDelivery
   deliveryAddress String? @db.VarChar(200)
+  /// Punto de la dirección de entrega (SISTEMA-173), para el mapa.
+  deliveryLatitude Decimal? @db.Decimal(9, 6)
+  deliveryLongitude Decimal? @db.Decimal(9, 6)
   notes String? @db.VarChar(500)
   priceListId String @db.Uuid
   totalMinor BigInt
@@ -3160,6 +3202,9 @@ model CatalogChat {
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   customerId String @db.Uuid
+  /// Sucursal con la que habla el cliente (SISTEMA-173): una conversación por
+  /// cliente y sucursal; sólo la ven y la avisan los empleados de esa sucursal.
+  branchId String @db.Uuid
   lastMessageAt DateTime @db.Timestamptz(6)
   /// Principio del último mensaje, para la bandeja.
   lastMessagePreview String @db.VarChar(120)
@@ -3181,11 +3226,13 @@ model CatalogChat {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
   messages CatalogChatMessage[]
 
-  @@unique([organizationId, customerId])
+  @@unique([organizationId, customerId, branchId])
   @@unique([id, organizationId])
   @@index([organizationId, lastMessageAt])
+  @@index([organizationId, branchId, lastMessageAt])
 }
 
 enum CatalogChatAuthor {
