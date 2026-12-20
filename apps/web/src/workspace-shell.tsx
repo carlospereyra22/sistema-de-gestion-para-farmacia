@@ -7165,17 +7165,27 @@ function Sales({
   ]);
   const pricingReady =
     !pricingLoading && !pricingError && pricing?.key === pricingKey;
-  const products = catalogProducts.map((product) => {
-    const price =
+  // Precio de cada producto por id (SISTEMA-175): antes se buscaba recorriendo
+  // todos los precios por cada producto, en cada dibujo de la pantalla. Con
+  // 20.000 productos eran 400 millones de comparaciones y Ventas tardaba 11 s.
+  const preciosPorProducto = useMemo(
+    () =>
       pricing?.key === pricingKey
-        ? pricing.data.prices.find((p) => p.productId === product.id)
-            ?.amountMinor
-        : null;
-    return {
-      ...product,
-      prices: price == null ? [] : [{ amountMinor: price }],
-    };
-  });
+        ? new Map(pricing.data.prices.map((p) => [p.productId, p.amountMinor]))
+        : null,
+    [pricing, pricingKey],
+  );
+  const products = useMemo(
+    () =>
+      catalogProducts.map((product) => {
+        const price = preciosPorProducto?.get(product.id) ?? null;
+        return {
+          ...product,
+          prices: price == null ? [] : [{ amountMinor: price }],
+        };
+      }),
+    [catalogProducts, preciosPorProducto],
+  );
   // Ofertas (SISTEMA-103): se aplican solas en el carrito. La API las
   // recalcula al confirmar; si no coinciden responde 409 y se actualizan.
   const [ofertasVigentes, setOfertasVigentes] = useState<OfertaMotor[]>([]);

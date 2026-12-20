@@ -208,18 +208,28 @@ export function scanAutoDelay(found: boolean, rawCode: string) {
     : null;
 }
 
+const normalizar = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es-AR");
+
+// Texto de búsqueda ya normalizado de cada opción (SISTEMA-175): con 20.000
+// productos, normalizarlos todos en cada letra trababa el buscador.
+const textoNormalizado = new WeakMap<InventoryOption, string>();
+
 export function filterInventoryOptions(
   options: InventoryOption[],
   query: string,
 ) {
-  const normalize = (text: string) =>
-    text
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase("es-AR");
-  const words = normalize(query).trim().split(/\s+/).filter(Boolean);
+  const words = normalizar(query).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return options.slice();
   return options.filter((option) => {
-    const text = normalize(option.searchText);
+    let text = textoNormalizado.get(option);
+    if (text === undefined) {
+      text = normalizar(option.searchText);
+      textoNormalizado.set(option, text);
+    }
     return words.every((word) => text.includes(word));
   });
 }

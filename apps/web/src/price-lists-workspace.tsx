@@ -1,5 +1,5 @@
 import { productoPorId } from "./lib/indice-productos";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Box,
@@ -238,6 +238,15 @@ export function PriceListsWorkspace({
     }
   }, [active]);
   const selected = lists.find((list) => list.id === selectedId);
+  // Precios de la lista por producto (SISTEMA-175): buscarlos recorriendo la
+  // lista por cada producto era lento con miles de productos.
+  const preciosDeLaLista = useMemo(
+    () =>
+      new Map(
+        (selected?.prices ?? []).map((p) => [p.productId, p.amountMinor]),
+      ),
+    [selected],
+  );
   // El Precio general también se ajusta acá (SISTEMA-161); lo que no se
   // hace en él es agregar o quitar productos, porque todos lo usan.
   const esGeneral = selected?.name === "Precio general";
@@ -311,8 +320,7 @@ export function PriceListsWorkspace({
   const amount = (id: string) =>
     Object.hasOwn(draft, id)
       ? draft[id]!.amountMinor
-      : (selected?.prices.find((price) => price.productId === id)
-          ?.amountMinor ?? null);
+      : (preciosDeLaLista.get(id) ?? null);
   const included = products.filter((product) => amount(product.id) !== null);
   const categories = [
     ...new Map(
@@ -349,8 +357,7 @@ export function PriceListsWorkspace({
   const currentPage = Math.min(page, pages);
   const rows = visible.slice((currentPage - 1) * 10, currentPage * 10);
   const changePrice = (id: string, value: string | null) => {
-    const before =
-      selected?.prices.find((p) => p.productId === id)?.amountMinor ?? null;
+    const before = preciosDeLaLista.get(id) ?? null;
     setDraft((current) => {
       const next = { ...current };
       if (before === value) delete next[id];
@@ -746,10 +753,7 @@ export function PriceListsWorkspace({
                     {product.laboratory?.name ?? "Sin laboratorio"}
                   </td>
                   <td className="whitespace-nowrap p-3 text-right font-medium tabular-nums">
-                    {money(
-                      selected?.prices.find((p) => p.productId === product.id)
-                        ?.amountMinor,
-                    )}
+                    {money(preciosDeLaLista.get(product.id))}
                   </td>
                   <td className="whitespace-nowrap p-3 text-center font-medium text-teal-800">
                     {readOnly ? (
@@ -764,9 +768,7 @@ export function PriceListsWorkspace({
                           changePrice(
                             product.id,
                             value ??
-                              selected?.prices.find(
-                                (p) => p.productId === product.id,
-                              )?.amountMinor ??
+                              preciosDeLaLista.get(product.id) ??
                               product.prices[0]?.amountMinor ??
                               null,
                           )
@@ -1239,9 +1241,7 @@ export function PriceListsWorkspace({
                       : increaseIds.map((id) => ({
                           productId: id,
                           name: productoPorId(products, id)?.name ?? "Producto",
-                          expectedMinor:
-                            selected?.prices.find((p) => p.productId === id)
-                              ?.amountMinor ?? null,
+                          expectedMinor: preciosDeLaLista.get(id) ?? null,
                           amountMinor: null,
                         }))
                     ).map((change) => (
