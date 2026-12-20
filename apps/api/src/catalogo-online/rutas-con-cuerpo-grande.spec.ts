@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import {
   conAvisoDePeso,
   RUTA_ARCHIVOS_CHAT,
+  RUTA_CAMBIOS_DE_PRECIOS,
   RUTA_STICKERS,
 } from "./rutas-con-cuerpo-grande";
 
@@ -55,5 +56,27 @@ describe("rutas del chat con cuerpo grande (DRO-39)", () => {
     const liviano = conAvisoDePeso((_req, _res, siga) => siga(), "x");
     liviano({} as Request, {} as Response, next as NextFunction);
     expect(next).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe("ajuste masivo de precios con muchos productos (SISTEMA-175)", () => {
+  it("guardar, vista previa y la cola sin conexión aceptan 1 MB", () => {
+    for (const ruta of [
+      `/api/v1/organizations/${ID}/catalog/price-lists/${ID}/changes`,
+      `/api/v1/organizations/${ID}/catalog/price-lists/${ID}/preview`,
+      `/api/v1/organizations/${ID}/branches/${ID}/catalog/offline`,
+      `/api/v1/organizations/${ID}/branches/${ID}/catalog/offline/firmada`,
+    ])
+      expect(RUTA_CAMBIOS_DE_PRECIOS.test(ruta)).toBe(true);
+    expect(
+      RUTA_CAMBIOS_DE_PRECIOS.test(
+        `/api/v1/organizations/${ID}/catalog/price-lists`,
+      ),
+    ).toBe(false);
+    expect(
+      RUTA_CAMBIOS_DE_PRECIOS.test(
+        `/api/v1/organizations/${ID}/sales/${ID}/changes`,
+      ),
+    ).toBe(false);
   });
 });

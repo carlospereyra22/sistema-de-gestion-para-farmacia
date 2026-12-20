@@ -16,6 +16,7 @@ import {
   conAvisoDePeso,
   RUTA_ARCHIVOS_ASISTENTE,
   RUTA_ARCHIVOS_CHAT,
+  RUTA_CAMBIOS_DE_PRECIOS,
   RUTA_STICKERS,
   RUTA_FOTO_FACTURA,
 } from "./catalogo-online/rutas-con-cuerpo-grande";
@@ -74,6 +75,11 @@ async function bootstrap(): Promise<void> {
     json({ limit: "1mb" }),
     "La imagen es muy pesada. Probá con una más chica.",
   );
+  // Ajuste masivo de precios (SISTEMA-175): hasta 2.000 productos.
+  const muchosPrecios = conAvisoDePeso(
+    json({ limit: "1mb" }),
+    "Son demasiados productos de una vez. Hacé el ajuste en partes (por categoría o laboratorio).",
+  );
   // Archivos del chat del catálogo y del asistente de la gestión
   // (SISTEMA-135): los bytes tal cual, de hasta 10 MB.
   const archivos = conAvisoDePeso(
@@ -84,6 +90,11 @@ async function bootstrap(): Promise<void> {
     (request: Request, response: Response, siguiente: NextFunction): void => {
       if (RUTA_BANNERS.test(request.path) || RUTA_STICKERS.test(request.path))
         cuerpoGrande(request, response, siguiente);
+      else if (
+        request.method === "POST" &&
+        RUTA_CAMBIOS_DE_PRECIOS.test(request.path)
+      )
+        muchosPrecios(request, response, siguiente);
       else if (
         request.method === "POST" &&
         (RUTA_ARCHIVOS_CHAT.test(request.path) ||

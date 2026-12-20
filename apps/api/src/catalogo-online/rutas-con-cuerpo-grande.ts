@@ -5,6 +5,16 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
  * siempre. Las lee `main.ts` antes que el lector general de Nest.
  */
 
+/**
+ * Cambios de precios de una lista (SISTEMA-175): el ajuste masivo manda cada
+ * producto con su precio, hasta 2.000 (unos 200 KB). Con los 100 KB de siempre
+ * una farmacia con 1.235 productos no podía guardarlo ("request entity too
+ * large", visto en preproducción). También la vista previa y la cola de lo
+ * hecho sin conexión, que lleva los mismos cambios.
+ */
+export const RUTA_CAMBIOS_DE_PRECIOS =
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/(catalog\/price-lists\/[0-9a-f-]{36}\/(changes|preview)|branches\/[0-9a-f-]{36}\/catalog\/offline(\/firmada)?)$/i;
+
 /** Subir un sticker propio: PNG o WebP de hasta 150 KB en base64. */
 export const RUTA_STICKERS =
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/mensajes\/stickers$/i;
