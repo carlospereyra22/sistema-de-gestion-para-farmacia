@@ -11,6 +11,7 @@ import {
   precioAjustado,
   preciosPendientesDeLista,
 } from "./catalogo-sin-conexion";
+import { claveDelLote, enLotes } from "./lotes-de-precios";
 const base = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 export type PriceChange = {
   productId: string;
@@ -120,7 +121,37 @@ async function listaConRespaldo<T>(
     }
   return enLaPc(branchId);
 }
-export const saveListChanges = (
+/**
+ * Guarda los cambios de una lista en lotes de 1.000 (SISTEMA-175): con
+ * muchos productos un solo pedido era muy pesado. Cada lote tiene su clave de
+ * reintento (`claveDelLote`): si se corta a la mitad, volver a guardar con el
+ * mismo `requestId` sigue desde donde quedó sin repetir nada.
+ */
+export async function saveListChanges(
+  token: string,
+  org: string,
+  listId: string,
+  requestId: string,
+  changes: PriceChange[],
+  branchId?: string,
+  onAvance?: (hechos: number, total: number) => void,
+) {
+  const lotes = enLotes(changes);
+  let hechos = 0;
+  for (const [indice, lote] of lotes.entries()) {
+    await guardarLote(
+      token,
+      org,
+      listId,
+      claveDelLote(requestId, indice),
+      lote,
+      branchId,
+    );
+    hechos += lote.length;
+    onAvance?.(hechos, changes.length);
+  }
+}
+const guardarLote = (
   token: string,
   org: string,
   listId: string,
@@ -182,13 +213,20 @@ export const previewListIncrease = async (
   value: number,
 ): Promise<(PriceChange & { name: string })[]> => {
   try {
-    if (!(await listaEnEspera(org, listId)))
-      return await request<(PriceChange & { name: string })[]>(
-        token,
-        org,
-        `price-lists/${listId}/preview`,
-        { productIds, mode, value },
-      );
+    if (!(await listaEnEspera(org, listId))) {
+      // En lotes de 1.000 (SISTEMA-175): sin tope de productos.
+      const vista: (PriceChange & { name: string })[] = [];
+      for (const lote of enLotes(productIds))
+        vista.push(
+          ...(await request<(PriceChange & { name: string })[]>(
+            token,
+            org,
+            `price-lists/${listId}/preview`,
+            { productIds: lote, mode, value },
+          )),
+        );
+      return vista;
+    }
   } catch (cause) {
     if (!(cause instanceof SinConexionError)) throw cause;
   }

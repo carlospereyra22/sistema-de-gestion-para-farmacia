@@ -125,6 +125,8 @@ export function PriceListsWorkspace({
   const [selection, setSelection] = useState<string[]>([]);
   const [draft, setDraft] = useState<Record<string, PriceChange>>({});
   const [busy, setBusy] = useState(false);
+  // Guardado en lotes (SISTEMA-175): cuántos productos van guardados.
+  const [avance, setAvance] = useState<{ hechos: number; total: number }>();
   const pending = useRef(false);
   const requestId = useRef(crypto.randomUUID());
   const [message, setMessage] = useState("");
@@ -399,7 +401,10 @@ export function PriceListsWorkspace({
         changes,
         // El Precio general se cambia sólo con conexión (sin respaldo en la PC).
         esGeneral ? undefined : branchId,
-      );
+        changes.length > 1000
+          ? (hechos, total) => setAvance({ hechos, total })
+          : undefined,
+      ).finally(() => setAvance(undefined));
       // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
       if (esGeneral) onPreciosCambiados?.();
       setDraft({});
@@ -871,7 +876,11 @@ export function PriceListsWorkspace({
             className={`${primary} w-full`}
             onClick={() => void save()}
           >
-            {busy ? "Guardando…" : "Guardar cambios"}
+            {avance
+              ? `Guardando ${avance.hechos.toLocaleString("es-AR")} de ${avance.total.toLocaleString("es-AR")}…`
+              : busy
+                ? "Guardando…"
+                : "Guardar cambios"}
           </button>
           <button
             disabled={!changes.length || busy}
