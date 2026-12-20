@@ -110,6 +110,44 @@ El listado trae saldo, cantidad de movimientos y último cobro calculados en
 PostgreSQL; los movimientos se piden al abrir un cliente. Con 3.000 clientes de
 20 movimientos: de 1,4 s y 27 MB a 0,14 s y 1 MB.
 
+## De 60.000 a 500.000 productos (SISTEMA-175)
+
+Decisión del usuario (20/12/2026): la gestión tiene que andar con **500.000
+productos o más** por farmacia o droguería, y cada farmacia es independiente
+(una no puede frenar a otra). Regla para lo nuevo: nada recorre el catálogo
+entero en el navegador; lo masivo lo hace PostgreSQL con una instrucción por
+farmacia (`organizationId` siempre en el `WHERE`), sin un parámetro por
+producto (PostgreSQL acepta hasta 32.767; se usa `INSERT … SELECT` o
+`= ANY(array)`).
+
+Medido en la PC con Docker, Farmacia Juncos con 60.909 productos:
+
+| Qué                                     | Antes                                              | Ahora                                                                           |
+| --------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Ajuste masivo de una lista              | un renglón por producto en lotes de 1.000: minutos | vista previa 0,1 s; guardar 1,3 s (más 3,2 s de auditoría en el Precio general) |
+| Ajuste masivo filtrando por texto       | —                                                  | 0,05 s (los códigos en una pasada, no uno por producto: 2,2 s)                  |
+| Crear una lista con todos los productos | error con más de 32.767 productos                  | `INSERT … SELECT`                                                               |
+| Campanita con miles de avisos           | trababa el navegador                               | se agrupan de a tipo (más de 20) y se dibujan hasta 50                          |
+
+**Ajuste masivo** (`catalog/ajuste-masivo-precios.ts`): la pantalla manda el
+alcance (filtros de la lista: texto, categoría, laboratorio, con o sin PVP; y si
+se eligieron productos sueltos, `soloIds` o `excluirIds`, hasta 5.000) y el
+ajuste. `POST price-lists/:id/ajuste/vista-previa` devuelve cuántos son, cuántos
+cambian, cuántos quedan a mano, si alguno se pasa del rango y 50 ejemplos.
+`POST price-lists/:id/ajuste` lo guarda en una transacción, con el candado de la
+lista: rechaza si la lista o la cantidad cambiaron desde la vista previa, es
+idempotente por `requestId` y deja un registro `PRICE_LIST_BULK_ADJUSTED`. El
+redondeo es el mismo de `increasedPrice`. En el Precio general, además, deja a
+mano lo vinculado o fraccionado y escribe un `PRODUCT_UPDATED` por producto
+(con `INSERT … SELECT`), para que una edición sin conexión posterior no pise el
+precio. Ese registro por producto es lo que más tarda (~26 s estimados con
+500.000); si molesta, la alternativa es que la sincronización sin conexión
+consulte también el ajuste masivo. Necesita conexión.
+
+Pendiente, en este orden: Productos buscando y paginando en el servidor,
+después Listas de precios y la búsqueda de Ventas (hoy bajan el catálogo
+entero al navegador).
+
 ## Pendiente
 
 - Prueba con varias PCs reales por HTTP (la prueba de carga llama a los

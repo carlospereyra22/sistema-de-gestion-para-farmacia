@@ -1,16 +1,8 @@
 import { apiFetch as fetch, SinConexionError } from "./api-fetch";
-import {
-  bandejaDeLaPc,
-  getCatalogProducts,
-  getPriceLists,
-  guardarCambioDeLista,
-  listaEnEspera,
-  type CatalogProduct,
-} from "./api";
-import {
-  precioAjustado,
-  preciosPendientesDeLista,
-} from "./catalogo-sin-conexion";
+import { bandejaDeLaPc, guardarCambioDeLista, listaEnEspera } from "./api";
+import { preciosPendientesDeLista } from "./catalogo-sin-conexion";
+import type { AlcanceDelAjuste, VistaPreviaDelAjuste } from "./ajuste-masivo";
+import { claveDelLote, enLotes } from "./lotes-de-precios";
 const base = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 export type PriceChange = {
   productId: string;
@@ -120,7 +112,38 @@ async function listaConRespaldo<T>(
     }
   return enLaPc(branchId);
 }
-export const saveListChanges = (
+/**
+ * Guarda los cambios de una lista en lotes de 1.000 (SISTEMA-175): con
+ * muchos productos un solo pedido era muy pesado. Cada lote tiene su clave de
+ * reintento (`claveDelLote`): si se corta a la mitad, volver a guardar con el
+ * mismo `requestId` sigue desde donde quedó sin repetir nada.
+ */
+export async function saveListChanges(
+  token: string,
+  org: string,
+  listId: string,
+  requestId: string,
+  changes: PriceChange[],
+  branchId?: string,
+  onAvance?: (hechos: number, total: number) => void,
+) {
+  // Sin cambios va un pedido igual: el servidor dice qué pasa.
+  const lotes = changes.length ? enLotes(changes) : [changes];
+  let hechos = 0;
+  for (const [indice, lote] of lotes.entries()) {
+    await guardarLote(
+      token,
+      org,
+      listId,
+      claveDelLote(requestId, indice),
+      lote,
+      branchId,
+    );
+    hechos += lote.length;
+    onAvance?.(hechos, changes.length);
+  }
+}
+const guardarLote = (
   token: string,
   org: string,
   listId: string,
@@ -173,53 +196,58 @@ export const renamePriceList = (
         },
       }),
   );
-export const previewListIncrease = async (
+/**
+ * Ajuste masivo hecho por la base (SISTEMA-175): manda el alcance y no un
+ * renglón por producto. Necesita conexión, y que la lista no tenga cambios
+ * guardados en la PC esperando enviarse (llegarían después y pisarían).
+ */
+async function conConexionParaAjustar(org: string, listId: string) {
+  if (await listaEnEspera(org, listId))
+    throw new Error(
+      "Esta lista tiene cambios guardados en la PC que todavía no se enviaron. El ajuste masivo se puede hacer cuando vuelva la conexión y se envíen.",
+    );
+}
+const sinConexionParaAjustar = (cause: unknown): never => {
+  if (cause instanceof SinConexionError)
+    throw new Error("El ajuste masivo necesita conexión a internet.");
+  throw cause;
+};
+export async function vistaPreviaDelAjuste(
   token: string,
   org: string,
   listId: string,
-  productIds: string[],
+  alcance: AlcanceDelAjuste,
   mode: "PERCENT" | "FIXED",
   value: number,
-): Promise<(PriceChange & { name: string })[]> => {
-  try {
-    if (!(await listaEnEspera(org, listId)))
-      return await request<(PriceChange & { name: string })[]>(
-        token,
-        org,
-        `price-lists/${listId}/preview`,
-        { productIds, mode, value },
-      );
-  } catch (cause) {
-    if (!(cause instanceof SinConexionError)) throw cause;
-  }
-  // Sin conexión (o con cambios sin enviar): con los precios que ve la PC,
-  // igual que en el servidor (SISTEMA-80).
-  const [listas, catalogo] = await Promise.all([
-    getPriceLists(token, org),
-    getCatalogProducts(token, org).catch(() => [] as CatalogProduct[]),
-  ]);
-  const precios = new Map(
-    (listas.find((l) => l.id === listId)?.prices ?? []).map((p) => [
-      p.productId,
-      p.amountMinor,
-    ]),
-  );
-  if (productIds.some((id) => !precios.has(id)))
-    throw new Error(
-      "La selección incluye productos que no están en esta lista. Actualizá la selección.",
-    );
-  const nombres = new Map(catalogo.map((p) => [p.id, p.name]));
-  return productIds.map((productId) => ({
-    productId,
-    name: nombres.get(productId) ?? "Producto",
-    expectedMinor: precios.get(productId)!,
-    amountMinor: precioAjustado(
-      BigInt(precios.get(productId)!),
-      mode,
-      value,
-    ).toString(),
-  }));
-};
+) {
+  await conConexionParaAjustar(org, listId);
+  return request<VistaPreviaDelAjuste>(
+    token,
+    org,
+    `price-lists/${listId}/ajuste/vista-previa`,
+    { ...alcance, mode, value },
+  ).catch(sinConexionParaAjustar);
+}
+export async function aplicarAjuste(
+  token: string,
+  org: string,
+  listId: string,
+  pedido: AlcanceDelAjuste & {
+    mode: "PERCENT" | "FIXED";
+    value: number;
+    requestId: string;
+    esperados: number;
+    listaActualizada: string;
+  },
+) {
+  await conConexionParaAjustar(org, listId);
+  return request<{ cambiados: number; pasaronAMano?: number }>(
+    token,
+    org,
+    `price-lists/${listId}/ajuste`,
+    pedido,
+  ).catch(sinConexionParaAjustar);
+}
 
 export function parsePrice(value: string): string | null {
   const normalized = value.trim().replace(",", ".");

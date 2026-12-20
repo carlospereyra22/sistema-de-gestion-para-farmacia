@@ -620,33 +620,33 @@ export class CatalogService {
             data: { organizationId, name: name.trim() },
           });
           if (includeAll) {
-            const products = await tx.product.findMany({
-              where: { organizationId, active: true },
-              select: {
-                id: true,
-                prices: {
-                  where: {
-                    priceList: {
-                      organizationId,
-                      name: "Precio general",
-                      active: true,
-                    },
-                  },
-                },
-              },
+            // Lo copia la base (SISTEMA-175): antes se traían los productos y
+            // sus precios con un parámetro por producto, y con más de 32.767
+            // (tope de PostgreSQL) daba "error interno".
+            const general = await tx.priceList.findFirst({
+              where: { organizationId, name: "Precio general", active: true },
+              select: { id: true },
             });
-            if (products.some((product) => !product.prices[0]))
+            const [conteo] = await tx.$queryRaw<{ sinPrecio: bigint }[]>`
+              SELECT count(*) AS "sinPrecio" FROM "Product" p
+              WHERE p."organizationId" = ${organizationId}::uuid AND p.active
+                AND NOT EXISTS (
+                  SELECT 1 FROM "ProductPrice" pp
+                  WHERE pp."productId" = p.id
+                    AND pp."priceListId" = ${general?.id ?? null}::uuid)`;
+            if ((conteo?.sinPrecio ?? 0n) > 0n)
               throw new BadRequestException(
                 "Hay productos sin precio general. Completá sus precios desde Productos antes de crear una lista completa.",
               );
-            if (products.length)
-              await tx.productPrice.createMany({
-                data: products.map((product) => ({
-                  productId: product.id,
-                  priceListId: list.id,
-                  amountMinor: product.prices[0]!.amountMinor,
-                })),
-              });
+            if (general)
+              await tx.$executeRaw`
+                INSERT INTO "ProductPrice" ("productId", "priceListId", "amountMinor", "updatedAt")
+                SELECT pp."productId", ${list.id}::uuid, pp."amountMinor", now()
+                FROM "ProductPrice" pp
+                JOIN "Product" p ON p.id = pp."productId"
+                WHERE pp."priceListId" = ${general.id}::uuid
+                  AND p."organizationId" = ${organizationId}::uuid
+                  AND p.active`;
           }
           await tx.auditLog.create({
             data: {

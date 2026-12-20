@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Bell,
   CheckCheck,
@@ -32,6 +39,11 @@ import {
 import { accountAlerts, stockAlerts } from "./lib/workspace-alerts";
 import type { WorkspaceView } from "./lib/workspace-location";
 import { alertVersion, readSeenAlerts } from "./lib/seen-alerts";
+
+/** Avisos que se dibujan en el panel (SISTEMA-175). */
+const AVISOS_EN_PANEL = 50;
+/** Avisos vistos que se recuerdan en el navegador. */
+const VISTAS_GUARDADAS = 500;
 import { LOW_STOCK_UNITS } from "./lib/stock-level";
 import {
   addAlertHistory,
@@ -91,7 +103,12 @@ export function NotificationBell({
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem(historyKey, JSON.stringify(history));
+      // Los más recientes (SISTEMA-175): con miles de avisos el historial
+      // pesaba megas y se reescribía cada minuto.
+      localStorage.setItem(
+        historyKey,
+        JSON.stringify(history.slice(0, VISTAS_GUARDADAS)),
+      );
     } catch {
       /* History remains available in memory if storage is unavailable. */
     }
@@ -208,12 +225,29 @@ export function NotificationBell({
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
-  const alerts = [
-    ...accountAlerts(rows),
-    ...(products.length ? stockAlerts(products, lots, minimum) : []),
-  ];
-  const unread = alerts.filter((alert) => !seen.includes(alertVersion(alert)));
-  const unreadSnapshot = JSON.stringify(unread);
+  // Se calcula una vez por cambio de datos (SISTEMA-175): antes, en cada
+  // dibujo, cada aviso se comparaba contra la lista entera de vistos y su
+  // huella se recalculaba letra por letra; con miles de avisos trababa todo.
+  const alerts = useMemo(
+    () => [
+      ...accountAlerts(rows),
+      ...(products.length ? stockAlerts(products, lots, minimum) : []),
+    ],
+    [rows, products, lots, minimum],
+  );
+  const versiones = useMemo(
+    () => new Map(alerts.map((alert) => [alert, alertVersion(alert)])),
+    [alerts],
+  );
+  const version = (alert: WorkspaceAlert) =>
+    versiones.get(alert) ?? alertVersion(alert);
+  const vistas = useMemo(() => new Set(seen), [seen]);
+  const abiertas = useMemo(() => new Set(openedVersions), [openedVersions]);
+  const unread = useMemo(
+    () => alerts.filter((alert) => !vistas.has(versiones.get(alert)!)),
+    [alerts, vistas, versiones],
+  );
+  const unreadSnapshot = useMemo(() => JSON.stringify(unread), [unread]);
   useEffect(() => {
     if (!open || view !== "new") return;
     const entries = JSON.parse(unreadSnapshot) as WorkspaceAlert[];
@@ -225,21 +259,26 @@ export function NotificationBell({
   }, [open, view, unreadSnapshot]);
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(seen));
+      // Sólo los últimos: la lista no crece sin límite en el navegador.
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify(seen.slice(-VISTAS_GUARDADAS)),
+      );
     } catch {
       /* Keep read state in memory when browser storage is unavailable. */
     }
   }, [seen, storageKey]);
   const visible = alerts.filter(
     (alert) =>
-      (openedVersions.includes(alertVersion(alert)) ||
-        !seen.includes(alertVersion(alert))) &&
+      (abiertas.has(version(alert)) || !vistas.has(version(alert))) &&
       (filter === "all" || alert.category === filter),
   );
   const historyVisible = recentAlertHistory(history).filter(
     (alert) => filter === "all" || alert.category === filter,
   );
-  const displayed = view === "history" ? historyVisible : visible;
+  const todas = view === "history" ? historyVisible : visible;
+  // Como mucho 50 en el panel (SISTEMA-175); el resto, en Inventario.
+  const displayed = todas.slice(0, AVISOS_EN_PANEL);
   return (
     <div
       ref={container}
@@ -511,7 +550,7 @@ export function NotificationBell({
                 alert.category === "accounts" ? CalendarClock : Package;
               return (
                 <button
-                  key={alertVersion(alert)}
+                  key={version(alert)}
                   type="button"
                   onClick={() => {
                     setOpen(false);

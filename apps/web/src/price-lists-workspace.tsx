@@ -1,5 +1,5 @@
 import { productoPorId } from "./lib/indice-productos";
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useMemo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Box,
@@ -22,8 +22,9 @@ import {
   type PriceList,
 } from "./lib/api";
 import {
+  aplicarAjuste,
   parsePrice,
-  previewListIncrease,
+  vistaPreviaDelAjuste,
   saveListChanges,
   renamePriceList,
   type PriceChange,
@@ -37,6 +38,12 @@ import { StatusToast } from "./status-toast";
 import { ListPriceInput } from "./list-price-input";
 import { preservePriceListSelection } from "./lib/price-list-selection";
 import { PreciosRevisarPanel } from "./precios-revisar-panel";
+import {
+  alcanceDelAjuste,
+  filtrosDeLaLista,
+  type AlcanceDelAjuste,
+  type VistaPreviaDelAjuste,
+} from "./lib/ajuste-masivo";
 import {
   EVENTO_ABRIR_PARA_REVISAR,
   getCantidadParaRevisar,
@@ -90,6 +97,21 @@ function Modal({
     </dialog>
   );
 }
+/** Texto de búsqueda de cada producto, armado una sola vez (SISTEMA-175). */
+const textos = new WeakMap<CatalogProduct, string>();
+function textoDeBusqueda(product: CatalogProduct): string {
+  let texto = textos.get(product);
+  if (texto === undefined) {
+    texto =
+      `${product.name} ${product.activeIngredient ?? ""} ${product.barcodes.map((b) => b.code).join(" ")}`.toLocaleLowerCase();
+    textos.set(product, texto);
+  }
+  return texto;
+}
+
+/** Renglones que se dibujan en las ventanas de la lista (SISTEMA-175). */
+const RENGLONES_A_LA_VISTA = 200;
+
 export function PriceListsWorkspace({
   active,
   token,
@@ -125,6 +147,8 @@ export function PriceListsWorkspace({
   const [selection, setSelection] = useState<string[]>([]);
   const [draft, setDraft] = useState<Record<string, PriceChange>>({});
   const [busy, setBusy] = useState(false);
+  // Guardado en lotes (SISTEMA-175): cuántos productos van guardados.
+  const [avance, setAvance] = useState<{ hechos: number; total: number }>();
   const pending = useRef(false);
   const requestId = useRef(crypto.randomUUID());
   const [message, setMessage] = useState("");
@@ -137,46 +161,48 @@ export function PriceListsWorkspace({
   const [includeAll, setIncludeAll] = useState(false);
   const [addQuery, setAddQuery] = useState("");
   const [addIds, setAddIds] = useState<string[]>([]);
-  const [increaseIds, setIncreaseIds] = useState<string[]>([]);
+  // Ajuste masivo hecho por la base (SISTEMA-175): el alcance (filtros y
+  // elegidos) en lugar de un renglón por producto.
+  const [alcance, setAlcance] = useState<AlcanceDelAjuste | null>(null);
+  const [cantidadElegida, setCantidadElegida] = useState(0);
   const [mode, setMode] = useState<"PERCENT" | "FIXED">("PERCENT");
   const [increase, setIncrease] = useState("");
   const [direction, setDirection] = useState<"UP" | "DOWN">("UP");
-  const [preview, setPreview] = useState<(PriceChange & { name: string })[]>(
-    [],
-  );
+  const [preview, setPreview] = useState<VistaPreviaDelAjuste | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
+  const ajusteId = useRef(crypto.randomUUID());
+  const magnitud = parsePrice(increase || "0");
+  const valorDelAjuste =
+    magnitud === null
+      ? null
+      : Number(magnitud) * (direction === "DOWN" ? -1 : 1);
   useEffect(() => {
-    if (!active || modal !== "increase") return;
+    if (!active || modal !== "increase" || !alcance) return;
     let current = true;
-    setPreview([]);
+    setPreview(null);
     setPreviewError("");
-    const magnitude = parsePrice(increase || "0");
-    const value =
-      magnitude === null
-        ? null
-        : Number(magnitude) * (direction === "DOWN" ? -1 : 1);
-    if (value === null || !increaseIds.length || increaseIds.length > 2000) {
+    if (valorDelAjuste === null || valorDelAjuste === 0) {
       setPreviewLoading(false);
-      setPreviewError(
-        value === null
-          ? "Ingresá un ajuste válido con hasta dos decimales."
-          : "Seleccioná entre 1 y 2000 productos.",
-      );
+      if (valorDelAjuste === null)
+        setPreviewError("Ingresá un ajuste válido con hasta dos decimales.");
       return;
     }
     setPreviewLoading(true);
     const timer = window.setTimeout(() => {
-      void previewListIncrease(
+      void vistaPreviaDelAjuste(
         token,
         organizationId,
         selectedId,
-        increaseIds,
+        alcance,
         mode,
-        value,
+        valorDelAjuste,
       )
-        .then((rows) => {
-          if (current) setPreview(rows);
+        .then((vista) => {
+          if (!current) return;
+          setPreview(vista);
+          if (vista.problema) setPreviewError(vista.problema);
+          ajusteId.current = crypto.randomUUID();
         })
         .catch((error: unknown) => {
           if (current)
@@ -189,7 +215,7 @@ export function PriceListsWorkspace({
         .finally(() => {
           if (current) setPreviewLoading(false);
         });
-    }, 250);
+    }, 300);
     return () => {
       current = false;
       window.clearTimeout(timer);
@@ -200,10 +226,9 @@ export function PriceListsWorkspace({
     token,
     organizationId,
     selectedId,
-    increaseIds,
+    alcance,
     mode,
-    increase,
-    direction,
+    valorDelAjuste,
   ]);
   const [subtitle, setSubtitle] = useState("");
   const [menu, setMenu] = useState<string>();
@@ -236,6 +261,19 @@ export function PriceListsWorkspace({
     }
   }, [active]);
   const selected = lists.find((list) => list.id === selectedId);
+  // Precios de la lista por producto (SISTEMA-175): buscarlos recorriendo la
+  // lista por cada producto era lento con miles de productos.
+  const elegidosParaAgregar = useMemo(() => new Set(addIds), [addIds]);
+  // La selección como conjunto (SISTEMA-175): con 60.000 productos,
+  // "seleccionar todos" preguntaba por cada uno recorriendo la lista entera.
+  const seleccionados = useMemo(() => new Set(selection), [selection]);
+  const preciosDeLaLista = useMemo(
+    () =>
+      new Map(
+        (selected?.prices ?? []).map((p) => [p.productId, p.amountMinor]),
+      ),
+    [selected],
+  );
   // El Precio general también se ajusta acá (SISTEMA-161); lo que no se
   // hace en él es agregar o quitar productos, porque todos lo usan.
   const esGeneral = selected?.name === "Precio general";
@@ -309,33 +347,51 @@ export function PriceListsWorkspace({
   const amount = (id: string) =>
     Object.hasOwn(draft, id)
       ? draft[id]!.amountMinor
-      : (selected?.prices.find((price) => price.productId === id)
-          ?.amountMinor ?? null);
-  const included = products.filter((product) => amount(product.id) !== null);
-  const categories = [
-    ...new Map(
-      products
-        .filter((p) => p.category)
-        .map((p) => [p.category!.id, p.category!.path ?? p.category!.name]),
-    ).entries(),
-  ];
-  const laboratories = [
-    ...new Map(
-      products
-        .filter((p) => p.laboratory)
-        .map((p) => [p.laboratory!.id, p.laboratory!.name]),
-    ).entries(),
-  ];
+      : (preciosDeLaLista.get(id) ?? null);
+  // Con decenas de miles de productos (SISTEMA-175): se calcula una vez por
+  // cambio y la búsqueda se filtra diferida, así escribir no se traba.
+  const included = useMemo(
+    () =>
+      products.filter((product) =>
+        Object.hasOwn(draft, product.id)
+          ? draft[product.id]!.amountMinor !== null
+          : preciosDeLaLista.has(product.id),
+      ),
+    [products, draft, preciosDeLaLista],
+  );
+  const categories = useMemo(
+    () => [
+      ...new Map(
+        products
+          .filter((p) => p.category)
+          .map((p) => [p.category!.id, p.category!.path ?? p.category!.name]),
+      ).entries(),
+    ],
+    [products],
+  );
+  const laboratories = useMemo(
+    () => [
+      ...new Map(
+        products
+          .filter((p) => p.laboratory)
+          .map((p) => [p.laboratory!.id, p.laboratory!.name]),
+      ).entries(),
+    ],
+    [products],
+  );
   const matches = (product: CatalogProduct, text: string) =>
-    `${product.name} ${product.activeIngredient ?? ""} ${product.barcodes.map((b) => b.code).join(" ")}`
-      .toLocaleLowerCase()
-      .includes(text.toLocaleLowerCase());
-  const visible = included.filter(
-    (p) =>
-      matches(p, query) &&
-      (!category || p.category?.id === category) &&
-      (!laboratory || p.laboratory?.id === laboratory) &&
-      (!tipoPrecio || (tipoPrecio === "CON_PVP") === conPvp(p)),
+    textoDeBusqueda(product).includes(text.toLocaleLowerCase());
+  const busqueda = useDeferredValue(query);
+  const visible = useMemo(
+    () =>
+      included.filter(
+        (p) =>
+          matches(p, busqueda) &&
+          (!category || p.category?.id === category) &&
+          (!laboratory || p.laboratory?.id === laboratory) &&
+          (!tipoPrecio || (tipoPrecio === "CON_PVP") === conPvp(p)),
+      ),
+    [included, busqueda, category, laboratory, tipoPrecio],
   );
   const aManoAlGuardar = changes.filter((c) => {
     const producto = productoPorId(products, c.productId);
@@ -347,8 +403,7 @@ export function PriceListsWorkspace({
   const currentPage = Math.min(page, pages);
   const rows = visible.slice((currentPage - 1) * 10, currentPage * 10);
   const changePrice = (id: string, value: string | null) => {
-    const before =
-      selected?.prices.find((p) => p.productId === id)?.amountMinor ?? null;
+    const before = preciosDeLaLista.get(id) ?? null;
     setDraft((current) => {
       const next = { ...current };
       if (before === value) delete next[id];
@@ -374,20 +429,76 @@ export function PriceListsWorkspace({
     setMessage("");
     setMenu(undefined);
   };
-  const openIncrease = (ids: string[]) => {
+  const openIncrease = () => {
     if (changes.length) {
       setMessage(
         "Guardá o descartá los cambios pendientes antes de preparar un ajuste.",
       );
       return;
     }
-    setIncreaseIds(ids);
+    const filtrados = visible.map((p) => p.id);
+    const elegido = alcanceDelAjuste(
+      filtrosDeLaLista({
+        q: busqueda,
+        categoryId: category,
+        laboratoryId: laboratory,
+        tipoPrecio,
+      }),
+      filtrados,
+      seleccionados,
+    );
+    if (!elegido) {
+      setMessage(
+        "Elegiste demasiados productos sueltos. Filtrá la lista o elegí todos los filtrados.",
+      );
+      return;
+    }
+    const sueltos = filtrados.filter((id) => seleccionados.has(id)).length;
+    setAlcance(elegido);
+    setCantidadElegida(sueltos || filtrados.length);
     setIncrease("");
     setDirection("UP");
     setMessage("");
-    setPreview([]);
+    setPreview(null);
+    setPreviewError("");
     setModal("increase");
     setMenu(undefined);
+  };
+  const guardarAjuste = async () => {
+    if (!preview || !alcance || valorDelAjuste === null || pending.current)
+      return;
+    pending.current = true;
+    setBusy(true);
+    setPreviewError("");
+    try {
+      const resultado = await aplicarAjuste(token, organizationId, selectedId, {
+        ...alcance,
+        mode,
+        value: valorDelAjuste,
+        requestId: ajusteId.current,
+        esperados: preview.cantidad,
+        listaActualizada: preview.listaActualizada,
+      });
+      setModal(null);
+      setSelection([]);
+      // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
+      if (esGeneral) onPreciosCambiados?.();
+      await load();
+      setGuardado(
+        resultado.cambiados === 1
+          ? "Ajuste guardado: 1 precio."
+          : `Ajuste guardado: ${resultado.cambiados.toLocaleString("es-AR")} precios.`,
+      );
+    } catch (error) {
+      setPreviewError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo guardar el ajuste.",
+      );
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   };
   const save = () =>
     execute(async () => {
@@ -399,7 +510,10 @@ export function PriceListsWorkspace({
         changes,
         // El Precio general se cambia sólo con conexión (sin respaldo en la PC).
         esGeneral ? undefined : branchId,
-      );
+        changes.length > 1000
+          ? (hechos, total) => setAvance({ hechos, total })
+          : undefined,
+      ).finally(() => setAvance(undefined));
       // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
       if (esGeneral) onPreciosCambiados?.();
       setDraft({});
@@ -650,15 +764,7 @@ export function PriceListsWorkspace({
         <button
           disabled={readOnly || busy || !visible.length}
           className={`${secondary} h-12`}
-          onClick={() =>
-            openIncrease(
-              selection.length
-                ? visible
-                    .filter((p) => selection.includes(p.id))
-                    .map((p) => p.id)
-                : visible.map((p) => p.id),
-            )
-          }
+          onClick={openIncrease}
         >
           <TrendingUp size={16} />
           Ajuste masivo
@@ -688,7 +794,8 @@ export function PriceListsWorkspace({
                     disabled={readOnly}
                     checked={
                       !!visible.length &&
-                      visible.every((p) => selection.includes(p.id))
+                      visible.length <= seleccionados.size &&
+                      visible.every((p) => seleccionados.has(p.id))
                     }
                     onChange={(e) =>
                       setSelection(
@@ -717,7 +824,7 @@ export function PriceListsWorkspace({
                       type="checkbox"
                       aria-label={`Seleccionar ${product.name}`}
                       disabled={readOnly}
-                      checked={selection.includes(product.id)}
+                      checked={seleccionados.has(product.id)}
                       onChange={(e) =>
                         setSelection((ids) =>
                           e.target.checked
@@ -741,10 +848,7 @@ export function PriceListsWorkspace({
                     {product.laboratory?.name ?? "Sin laboratorio"}
                   </td>
                   <td className="whitespace-nowrap p-3 text-right font-medium tabular-nums">
-                    {money(
-                      selected?.prices.find((p) => p.productId === product.id)
-                        ?.amountMinor,
-                    )}
+                    {money(preciosDeLaLista.get(product.id))}
                   </td>
                   <td className="whitespace-nowrap p-3 text-center font-medium text-teal-800">
                     {readOnly ? (
@@ -759,9 +863,7 @@ export function PriceListsWorkspace({
                           changePrice(
                             product.id,
                             value ??
-                              selected?.prices.find(
-                                (p) => p.productId === product.id,
-                              )?.amountMinor ??
+                              preciosDeLaLista.get(product.id) ??
                               product.prices[0]?.amountMinor ??
                               null,
                           )
@@ -854,10 +956,7 @@ export function PriceListsWorkspace({
           <p className="text-sm text-slate-500">
             Seleccionados{" "}
             <strong className="block text-2xl text-slate-800">
-              {
-                selection.filter((id) => visible.some((p) => p.id === id))
-                  .length
-              }
+              {visible.filter((p) => seleccionados.has(p.id)).length}
             </strong>
           </p>
           <p className="text-sm text-slate-500">
@@ -871,7 +970,11 @@ export function PriceListsWorkspace({
             className={`${primary} w-full`}
             onClick={() => void save()}
           >
-            {busy ? "Guardando…" : "Guardar cambios"}
+            {avance
+              ? `Guardando ${avance.hechos.toLocaleString("es-AR")} de ${avance.total.toLocaleString("es-AR")}…`
+              : busy
+                ? "Guardando…"
+                : "Guardar cambios"}
           </button>
           <button
             disabled={!changes.length || busy}
@@ -1110,16 +1213,18 @@ export function PriceListsWorkspace({
                           p.prices[0] &&
                           matches(p, addQuery),
                       )
-                      .slice(0, 2000)
                       .map((p) => p.id),
                   )
                 }
               >
-                Seleccionar filtrados (máx. 2000)
+                Seleccionar filtrados
               </button>
               <div className="max-h-80 overflow-auto">
+                {/* Hasta 200 a la vista (SISTEMA-175): dibujar miles de renglones
+                    trababa la ventana. Buscar acota el resto. */}
                 {products
                   .filter((p) => amount(p.id) === null && matches(p, addQuery))
+                  .slice(0, RENGLONES_A_LA_VISTA)
                   .map((product) => (
                     <label
                       key={product.id}
@@ -1128,7 +1233,7 @@ export function PriceListsWorkspace({
                       <input
                         type="checkbox"
                         disabled={!product.prices[0]}
-                        checked={addIds.includes(product.id)}
+                        checked={elegidosParaAgregar.has(product.id)}
                         onChange={(e) =>
                           setAddIds((ids) =>
                             e.target.checked
@@ -1143,7 +1248,7 @@ export function PriceListsWorkspace({
                   ))}
               </div>
               <button
-                disabled={!addIds.length || addIds.length > 2000}
+                disabled={!addIds.length}
                 className={`${primary} mt-4`}
                 onClick={() => {
                   for (const id of addIds) {
@@ -1162,31 +1267,22 @@ export function PriceListsWorkspace({
             <>
               <p className="mb-4 text-sm text-slate-500">
                 Ajustá{" "}
-                {increaseIds.length === 1
+                {cantidadElegida === 1
                   ? "el producto seleccionado"
-                  : `los ${increaseIds.length} productos seleccionados`}{" "}
+                  : `los ${cantidadElegida.toLocaleString("es-AR")} productos seleccionados`}{" "}
                 de{" "}
                 <strong className="font-medium text-slate-700">
                   {selected?.name}
                 </strong>
-                . Los cambios se preparan para revisar antes de guardar.
+                . Revisá la vista previa: al guardar se cambian todos juntos.
               </p>
               <PriceAdjustmentControls
                 direction={direction}
                 mode={mode}
                 value={increase}
-                onDirectionChange={(next) => {
-                  setDirection(next);
-                  setPreview([]);
-                }}
-                onModeChange={(next) => {
-                  setMode(next);
-                  setPreview([]);
-                }}
-                onValueChange={(next) => {
-                  setIncrease(next);
-                  setPreview([]);
-                }}
+                onDirectionChange={setDirection}
+                onModeChange={setMode}
+                onValueChange={setIncrease}
               />
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
                 <p
@@ -1194,21 +1290,29 @@ export function PriceListsWorkspace({
                   className="text-sm font-semibold text-slate-800"
                 >
                   Vista previa
+                  {previewLoading ? (
+                    <span className="ml-2 font-normal text-slate-500">
+                      Calculando…
+                    </span>
+                  ) : null}
                 </p>
                 <span
                   className={`rounded-full px-3 py-1 text-sm font-medium ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
                 >
-                  {
-                    preview.filter(
-                      (row) => row.amountMinor !== row.expectedMinor,
-                    ).length
-                  }{" "}
-                  precios a {direction === "DOWN" ? "bajar" : "aumentar"}
+                  {(preview?.cambian ?? 0).toLocaleString("es-AR")} precios a{" "}
+                  {direction === "DOWN" ? "bajar" : "aumentar"}
                 </span>
               </div>
               {previewError && (
                 <p role="alert" className="mt-2 text-sm text-red-700">
                   {previewError}
+                </p>
+              )}
+              {esGeneral && preview && preview.pasanAMano > 0 && (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  {preview.pasanAMano === 1
+                    ? "1 producto con PVP o fraccionado queda con precio a mano: deja de actualizarse solo."
+                    : `${preview.pasanAMano.toLocaleString("es-AR")} productos con PVP o fraccionados quedan con precio a mano: dejan de actualizarse solos.`}
                 </p>
               )}
               <div className="my-4 max-h-72 overflow-auto rounded-xl border border-slate-200">
@@ -1225,17 +1329,8 @@ export function PriceListsWorkspace({
                     </tr>
                   </thead>
                   <tbody>
-                    {(preview.length
-                      ? preview
-                      : increaseIds.map((id) => ({
-                          productId: id,
-                          name: productoPorId(products, id)?.name ?? "Producto",
-                          expectedMinor:
-                            selected?.prices.find((p) => p.productId === id)
-                              ?.amountMinor ?? null,
-                          amountMinor: null,
-                        }))
-                    ).map((change) => (
+                    {/* Unos ejemplos (SISTEMA-175): el ajuste vale para todos. */}
+                    {(preview?.ejemplos ?? []).map((change) => (
                       <tr
                         key={change.productId}
                         className="border-t border-slate-100 even:bg-slate-50/60"
@@ -1247,27 +1342,44 @@ export function PriceListsWorkspace({
                           {money(change.expectedMinor)}
                         </td>
                         <td
-                          className={`whitespace-nowrap px-4 py-3 text-right font-semibold ${change.amountMinor === change.expectedMinor || change.amountMinor === null ? "text-slate-600" : direction === "DOWN" ? "text-orange-700" : "text-teal-700"}`}
+                          className={`whitespace-nowrap px-4 py-3 text-right font-semibold ${change.amountMinor === change.expectedMinor ? "text-slate-600" : direction === "DOWN" ? "text-orange-700" : "text-teal-700"}`}
                         >
-                          {change.amountMinor === null
-                            ? "—"
-                            : money(change.amountMinor)}
+                          {money(change.amountMinor)}
                         </td>
                       </tr>
                     ))}
+                    {!preview && (
+                      <tr>
+                        <td
+                          colSpan={3}
+                          className="px-4 py-6 text-center text-sm text-slate-500"
+                        >
+                          {previewLoading
+                            ? "Calculando la vista previa…"
+                            : "Ingresá cuánto ajustar para ver cómo quedan los precios."}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
+                {preview && preview.cantidad > preview.ejemplos.length ? (
+                  <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
+                    Y{" "}
+                    {(
+                      preview.cantidad - preview.ejemplos.length
+                    ).toLocaleString("es-AR")}{" "}
+                    productos más con el mismo ajuste.
+                  </p>
+                ) : null}
               </div>
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                 <p className="max-w-sm text-sm leading-relaxed text-slate-500">
-                  Todavía no se guardará ningún precio. Después de aplicar,
-                  revisá la lista y pulsá Guardar cambios.
+                  Se guarda enseguida, en todos los productos a la vez. Necesita
+                  conexión.
                 </p>
                 <button
                   disabled={
-                    !preview.some(
-                      (row) => row.amountMinor !== row.expectedMinor,
-                    ) ||
+                    !preview?.cambian ||
                     busy ||
                     previewLoading ||
                     !!previewError
@@ -1277,30 +1389,11 @@ export function PriceListsWorkspace({
                       ? "inline-flex items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-40"
                       : primary
                   }
-                  onClick={() => {
-                    setDraft(
-                      Object.fromEntries(
-                        preview
-                          .filter(
-                            (row) => row.amountMinor !== row.expectedMinor,
-                          )
-                          .map(({ productId, expectedMinor, amountMinor }) => [
-                            productId,
-                            { productId, expectedMinor, amountMinor },
-                          ]),
-                      ),
-                    );
-                    requestId.current = crypto.randomUUID();
-                    setModal(null);
-                  }}
+                  onClick={() => void guardarAjuste()}
                 >
-                  Aplicar a los cambios (
-                  {
-                    preview.filter(
-                      (row) => row.amountMinor !== row.expectedMinor,
-                    ).length
-                  }
-                  )
+                  {busy
+                    ? "Guardando…"
+                    : `Guardar ajuste (${(preview?.cambian ?? 0).toLocaleString("es-AR")} precios)`}
                 </button>
               </div>
             </>

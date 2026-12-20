@@ -5,7 +5,7 @@ import {
   saveListChanges,
   parsePriceAdjustment,
   parsePrice,
-  previewListIncrease,
+  vistaPreviaDelAjuste,
 } from "./price-lists-api";
 import { preservePriceListSelection } from "./price-list-selection";
 afterEach(() => vi.unstubAllGlobals());
@@ -18,16 +18,28 @@ it("parses signed adjustments without allowing negative product prices", () => {
     expect(parsePriceAdjustment(value)).toBeNull();
   expect(parsePrice("-5")).toBeNull();
 });
-it("sends a negative percentage to the server preview", async () => {
+it("manda el alcance y un porcentaje negativo a la vista previa del ajuste", async () => {
   const fetchMock = vi
     .fn()
-    .mockResolvedValue({ ok: true, json: async () => [] });
+    .mockResolvedValue({ ok: true, json: async () => ({ cantidad: 0 }) });
   vi.stubGlobal("fetch", fetchMock);
-  await previewListIncrease("token", "org", "list", ["p"], "PERCENT", -500);
+  await vistaPreviaDelAjuste(
+    "token",
+    "org",
+    "list",
+    { q: "ibu", excluirIds: ["p"] },
+    "PERCENT",
+    -500,
+  );
   expect(fetchMock).toHaveBeenCalledWith(
-    expect.stringContaining("/list/preview"),
+    expect.stringContaining("/list/ajuste/vista-previa"),
     expect.objectContaining({
-      body: JSON.stringify({ productIds: ["p"], mode: "PERCENT", value: -500 }),
+      body: JSON.stringify({
+        q: "ibu",
+        excluirIds: ["p"],
+        mode: "PERCENT",
+        value: -500,
+      }),
     }),
   );
 });

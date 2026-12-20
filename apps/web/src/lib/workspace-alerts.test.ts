@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { accountAlerts, stockAlerts } from "./workspace-alerts";
+import { accountAlerts, AVISOS_SUELTOS, stockAlerts } from "./workspace-alerts";
 import type { AccountDueRow } from "./account-due-dates";
 import type { StockLot } from "./api";
 const row: AccountDueRow = {
@@ -103,4 +103,23 @@ it("includes expired and upcoming lots without treating expired stock as sellabl
       0,
     ).some((alert) => alert.id === "expiry:lot"),
   ).toBe(false);
+});
+it("con muchos productos agrupa los avisos en uno por tipo (SISTEMA-175)", () => {
+  const muchos = Array.from({ length: 6000 }, (_, i) => ({
+    id: `p${i}`,
+    name: `Producto ${i}`,
+    active: true,
+  }));
+  const alerts = stockAlerts(muchos, [], 5);
+  expect(alerts).toEqual([
+    expect.objectContaining({
+      id: "stock-resumen:sin-stock",
+      title: "6.000 productos sin stock",
+      urgent: true,
+    }),
+  ]);
+  // Hasta el tope, uno por uno.
+  expect(stockAlerts(muchos.slice(0, AVISOS_SUELTOS), [], 5)).toHaveLength(
+    AVISOS_SUELTOS,
+  );
 });

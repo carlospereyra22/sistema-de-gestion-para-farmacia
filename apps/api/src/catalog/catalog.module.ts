@@ -9,6 +9,7 @@ import { CatalogService } from "./catalog.service";
 import { CatalogOfflineController } from "./catalogo-sin-conexion.controller";
 import { CatalogOfflineService } from "./catalogo-sin-conexion.service";
 import { PriceListUpdates } from "./price-list-updates";
+import { AjusteMasivoPrecios } from "./ajuste-masivo-precios";
 import { MedicineCatalogService } from "./medicine-catalog.service";
 import { MedicineReferenceController } from "./medicine-reference.controller";
 import { MedicineReferenceService } from "./medicine-reference.service";
@@ -43,6 +44,7 @@ import { PreciosParaRevisarService } from "./precios-para-revisar.service";
     CatalogService,
     CatalogOfflineService,
     PriceListUpdates,
+    AjusteMasivoPrecios,
     MedicineReferenceService,
     MedicineCatalogService,
     CatalogPriceRefreshService,

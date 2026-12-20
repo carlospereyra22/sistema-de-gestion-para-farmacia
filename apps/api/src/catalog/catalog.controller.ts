@@ -46,6 +46,11 @@ import {
   PriceChangesDto,
   PricePreviewDto,
 } from "./price-list-updates";
+import {
+  AjusteMasivoDto,
+  AjusteMasivoPrecios,
+  AplicarAjusteDto,
+} from "./ajuste-masivo-precios";
 import { AllowWhenReadOnly } from "../platform/subscription-gate";
 import { ALICUOTAS_IVA, type AlicuotaIva } from "./iva-producto";
 type SaleUnitValue = "BOX" | "BLISTER" | "UNIT";
@@ -211,6 +216,7 @@ export class CatalogController {
     private readonly catalog: CatalogService,
     private readonly priceRefresh: CatalogPriceRefreshService,
     private readonly priceUpdates: PriceListUpdates,
+    private readonly ajusteMasivo: AjusteMasivoPrecios,
   ) {}
   /** Versión de cada parte del catálogo, para que la PC pida sólo lo que cambió. */
   @Get("products/versiones") catalogVersions(
@@ -408,6 +414,25 @@ export class CatalogController {
     @Body() body: PricePreviewDto,
   ) {
     return this.priceUpdates.preview(request.auth!.sub, id, listId, body);
+  }
+  /** Ajuste masivo hecho por la base (SISTEMA-175): cuántos y ejemplos. */
+  @AllowWhenReadOnly()
+  @Post("price-lists/:priceListId/ajuste/vista-previa")
+  vistaPreviaAjuste(
+    @Param("organizationId") id: string,
+    @Param("priceListId") listId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: AjusteMasivoDto,
+  ) {
+    return this.ajusteMasivo.vistaPrevia(request.auth!.sub, id, listId, body);
+  }
+  @Post("price-lists/:priceListId/ajuste") aplicarAjuste(
+    @Param("organizationId") id: string,
+    @Param("priceListId") listId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: AplicarAjusteDto,
+  ) {
+    return this.ajusteMasivo.aplicar(request.auth!.sub, id, listId, body);
   }
   @Post("price-lists/:priceListId/changes") savePrices(
     @Param("organizationId") id: string,
