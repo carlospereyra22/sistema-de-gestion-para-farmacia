@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { Check, RotateCcw, Search, TrendingUp, Undo2 } from "lucide-react";
 import { Boton } from "./boton";
 import { ListPriceInput } from "./list-price-input";
@@ -64,6 +64,8 @@ export function PreciosRevisarPanel({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [seleccion, setSeleccion] = useState<string[]>([]);
+  // Como conjunto (SISTEMA-175): con miles de precios, elegir todos se trababa.
+  const enSeleccion = useMemo(() => new Set(seleccion), [seleccion]);
   const [montos, setMontos] = useState<Record<string, string | null>>({});
   const [otrasListas, setOtrasListas] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -206,7 +208,7 @@ export function PreciosRevisarPanel({
             <input
               type="checkbox"
               aria-label="Elegir los precios filtrados"
-              checked={visibles.every((f) => seleccion.includes(f.id))}
+              checked={visibles.every((f) => enSeleccion.has(f.id))}
               onChange={(e) =>
                 setSeleccion(e.target.checked ? visibles.map((f) => f.id) : [])
               }
@@ -272,7 +274,7 @@ export function PreciosRevisarPanel({
                     type="checkbox"
                     className="mt-1.5"
                     aria-label={`Elegir ${f.nombre}`}
-                    checked={seleccion.includes(f.id)}
+                    checked={enSeleccion.has(f.id)}
                     onChange={(e) =>
                       setSeleccion((actual) =>
                         e.target.checked

@@ -49,6 +49,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useDeferredValue,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -4129,7 +4130,10 @@ function Products({
       setOptionCreating(false);
     }
   };
-  const stockTotals = catalogStockTotals(stock);
+  // Con decenas de miles de productos (SISTEMA-175): los totales se calculan
+  // una vez por cambio de stock y la búsqueda se filtra "diferida", así la
+  // letra aparece al instante y el filtrado no traba el teclado.
+  const stockTotals = useMemo(() => catalogStockTotals(stock), [stock]);
   const stockForProduct = (productId: string) =>
     stockTotals.physical.get(productId) ?? 0;
   const stockToneForProduct = (productId: string) =>
@@ -4137,35 +4141,61 @@ function Products({
       stockForProduct(productId),
       stockTotals.sellable.get(productId) ?? 0,
     );
-  const categoryIds = categoryFilter
-    ? categoryBranch(options?.categories ?? [], categoryFilter)
-    : null;
-  const filteredProducts = products.filter((product) => {
-    const matchesQuery = matchesCatalogExtras(
-      product,
-      stock,
-      query,
-      expiryFilter,
-      "",
-    );
-    return (
-      matchesQuery &&
-      matchesCatalogAdditionalFilters(product, additionalFilters) &&
-      (!categoryIds || categoryIds.has(product.category?.id ?? "")) &&
-      (!laboratoryFilter || product.laboratory?.id === laboratoryFilter) &&
-      (statusFilter === "inactive" ? !product.active : product.active) &&
-      (!stockFilter ||
-        (stockFilter === "available"
-          ? stockForProduct(product.id) > 0
-          : stockToneForProduct(product.id) === stockFilter)) &&
-      (!lotQuery.trim() ||
-        lotesDelProducto(stock, product.id).some(
-          (lot) => lot.quantity > 0 && lotNumberMatches(lot.number, lotQuery),
-        )) &&
-      (!soloConOferta ||
-        ofertasDe(product).some(({ estado }) => estado === "ACTIVA"))
-    );
-  });
+  const busqueda = useDeferredValue(query);
+  const busquedaLote = useDeferredValue(lotQuery);
+  // Memorizado (SISTEMA-175): sin esto el filtro de decenas de miles de
+  // productos corría también en el dibujo urgente de cada letra.
+  const filteredProducts = useMemo(() => {
+    const categoryIds = categoryFilter
+      ? categoryBranch(options?.categories ?? [], categoryFilter)
+      : null;
+    return products.filter((product) => {
+      const matchesQuery = matchesCatalogExtras(
+        product,
+        stock,
+        busqueda,
+        expiryFilter,
+        "",
+      );
+      return (
+        matchesQuery &&
+        matchesCatalogAdditionalFilters(product, additionalFilters) &&
+        (!categoryIds || categoryIds.has(product.category?.id ?? "")) &&
+        (!laboratoryFilter || product.laboratory?.id === laboratoryFilter) &&
+        (statusFilter === "inactive" ? !product.active : product.active) &&
+        (!stockFilter ||
+          (stockFilter === "available"
+            ? stockForProduct(product.id) > 0
+            : stockToneForProduct(product.id) === stockFilter)) &&
+        (!busquedaLote.trim() ||
+          lotesDelProducto(stock, product.id).some(
+            (lot) =>
+              lot.quantity > 0 && lotNumberMatches(lot.number, busquedaLote),
+          )) &&
+        (!soloConOferta ||
+          ofertasDe(product).some(({ estado }) => estado === "ACTIVA"))
+      );
+    });
+    // ofertasDe y los totales salen de estos mismos datos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    products,
+    stock,
+    stockTotals,
+    busqueda,
+    busquedaLote,
+    expiryFilter,
+    additionalFilters,
+    categoryFilter,
+    options?.categories,
+    laboratoryFilter,
+    statusFilter,
+    stockFilter,
+    soloConOferta,
+    ofertasCatalogo,
+    ahoraCatalogo,
+    branchId,
+  ]);
   const productFilterKey = JSON.stringify([
     organizationId,
     query,
@@ -4365,9 +4395,10 @@ function Products({
             >
               {pageProducts.map((product) => {
                 const imported = equivalentBarcodes(product);
-                const lots = productLots(stock, product.id).map((lot) =>
-                  withStockAvailability(lot),
-                );
+                const lots = productLots(
+                  lotesDelProducto(stock, product.id),
+                  product.id,
+                ).map((lot) => withStockAvailability(lot));
                 // Stock total cuenta sólo lo vendible; lo vencido se muestra
                 // aparte, sin sumarse.
                 const sellableStock = stockTotals.sellable.get(product.id) ?? 0;
@@ -7668,24 +7699,51 @@ function Sales({
     premioDescuentoMinor -
     pointsDiscountMinor;
   const searchTerm = productQuery.trim().toLocaleLowerCase();
-  const exactBarcodeProduct = products.find(
-    (item) =>
-      available(item.id) > 0 &&
-      item.barcodes.some(
-        (barcode) => barcode.code.toLocaleLowerCase() === searchTerm,
-      ),
-  );
+  // Productos por código de barras (SISTEMA-175): antes se recorrían todos
+  // en cada dibujo para ver si lo escrito era un código.
+  const productosPorCodigo = useMemo(() => {
+    const indice = new Map<string, (typeof products)[number][]>();
+    for (const producto of products)
+      for (const { code } of producto.barcodes) {
+        const clave = code.toLocaleLowerCase();
+        const lista = indice.get(clave);
+        if (lista) lista.push(producto);
+        else indice.set(clave, [producto]);
+      }
+    return indice;
+  }, [products]);
+  const exactBarcodeProduct = searchTerm
+    ? productosPorCodigo.get(searchTerm)?.find((item) => available(item.id) > 0)
+    : undefined;
   // Un exhibidor se vende como N unidades del producto base.
   const packSale =
     searchTerm && !exactBarcodeProduct
       ? packSaleProduct(searchTerm, products, salePacks)
       : null;
-  const catalogMatches = filterSaleCatalog(products, productStock, {
-    query: productQuery,
-    categoryId: catalogCategoryId,
-    inStockOnly: catalogInStockOnly,
-    genericOnly: catalogGenericOnly,
-  });
+  // La búsqueda se filtra diferida (SISTEMA-175): la letra aparece al
+  // instante y el filtro de decenas de miles de productos corre después.
+  const busquedaDiferida = useDeferredValue(productQuery);
+  const catalogMatches = useMemo(
+    () =>
+      filterSaleCatalog(
+        products,
+        (id) => stockByProduct.get(id) ?? { available: 0, expired: 0 },
+        {
+          query: busquedaDiferida,
+          categoryId: catalogCategoryId,
+          inStockOnly: catalogInStockOnly,
+          genericOnly: catalogGenericOnly,
+        },
+      ),
+    [
+      products,
+      stockByProduct,
+      busquedaDiferida,
+      catalogCategoryId,
+      catalogInStockOnly,
+      catalogGenericOnly,
+    ],
+  );
   // El código del exhibidor no es de ningún producto: se muestra su envase base.
   const catalogRows = (
     packSale && !catalogMatches.length ? [packSale.product] : catalogMatches

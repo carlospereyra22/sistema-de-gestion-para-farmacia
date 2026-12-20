@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   Box,
   CalendarClock,
@@ -67,7 +68,11 @@ export function ProductCatalogMetrics({
   selected?: CatalogMetricKey;
   onSelect: (key: CatalogMetricKey) => void;
 }) {
-  const counts = catalogMetricCounts(products, stock);
+  // Una vez por cambio de productos o stock (SISTEMA-175), no en cada letra.
+  const counts = useMemo(
+    () => catalogMetricCounts(products, stock),
+    [products, stock],
+  );
   return (
     <div aria-label="Resumen del catálogo" className="catalog-summary-metrics">
       {metrics.map(({ key, label, icon: Icon, tone }) => (

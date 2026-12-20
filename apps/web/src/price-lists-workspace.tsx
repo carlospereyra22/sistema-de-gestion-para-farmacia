@@ -1,5 +1,5 @@
 import { productoPorId } from "./lib/indice-productos";
-import { useMemo, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useMemo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Box,
@@ -90,6 +90,21 @@ function Modal({
     </dialog>
   );
 }
+/** Texto de búsqueda de cada producto, armado una sola vez (SISTEMA-175). */
+const textos = new WeakMap<CatalogProduct, string>();
+function textoDeBusqueda(product: CatalogProduct): string {
+  let texto = textos.get(product);
+  if (texto === undefined) {
+    texto =
+      `${product.name} ${product.activeIngredient ?? ""} ${product.barcodes.map((b) => b.code).join(" ")}`.toLocaleLowerCase();
+    textos.set(product, texto);
+  }
+  return texto;
+}
+
+/** Renglones que se dibujan en las ventanas de la lista (SISTEMA-175). */
+const RENGLONES_A_LA_VISTA = 200;
+
 export function PriceListsWorkspace({
   active,
   token,
@@ -158,12 +173,13 @@ export function PriceListsWorkspace({
       magnitude === null
         ? null
         : Number(magnitude) * (direction === "DOWN" ? -1 : 1);
-    if (value === null || !increaseIds.length || increaseIds.length > 2000) {
+    // Sin tope de productos (SISTEMA-175): la vista previa va en lotes.
+    if (value === null || !increaseIds.length) {
       setPreviewLoading(false);
       setPreviewError(
         value === null
           ? "Ingresá un ajuste válido con hasta dos decimales."
-          : "Seleccioná entre 1 y 2000 productos.",
+          : "Elegí al menos un producto.",
       );
       return;
     }
@@ -240,6 +256,10 @@ export function PriceListsWorkspace({
   const selected = lists.find((list) => list.id === selectedId);
   // Precios de la lista por producto (SISTEMA-175): buscarlos recorriendo la
   // lista por cada producto era lento con miles de productos.
+  const elegidosParaAgregar = useMemo(() => new Set(addIds), [addIds]);
+  // La selección como conjunto (SISTEMA-175): con 60.000 productos,
+  // "seleccionar todos" preguntaba por cada uno recorriendo la lista entera.
+  const seleccionados = useMemo(() => new Set(selection), [selection]);
   const preciosDeLaLista = useMemo(
     () =>
       new Map(
@@ -321,31 +341,50 @@ export function PriceListsWorkspace({
     Object.hasOwn(draft, id)
       ? draft[id]!.amountMinor
       : (preciosDeLaLista.get(id) ?? null);
-  const included = products.filter((product) => amount(product.id) !== null);
-  const categories = [
-    ...new Map(
-      products
-        .filter((p) => p.category)
-        .map((p) => [p.category!.id, p.category!.path ?? p.category!.name]),
-    ).entries(),
-  ];
-  const laboratories = [
-    ...new Map(
-      products
-        .filter((p) => p.laboratory)
-        .map((p) => [p.laboratory!.id, p.laboratory!.name]),
-    ).entries(),
-  ];
+  // Con decenas de miles de productos (SISTEMA-175): se calcula una vez por
+  // cambio y la búsqueda se filtra diferida, así escribir no se traba.
+  const included = useMemo(
+    () =>
+      products.filter((product) =>
+        Object.hasOwn(draft, product.id)
+          ? draft[product.id]!.amountMinor !== null
+          : preciosDeLaLista.has(product.id),
+      ),
+    [products, draft, preciosDeLaLista],
+  );
+  const categories = useMemo(
+    () => [
+      ...new Map(
+        products
+          .filter((p) => p.category)
+          .map((p) => [p.category!.id, p.category!.path ?? p.category!.name]),
+      ).entries(),
+    ],
+    [products],
+  );
+  const laboratories = useMemo(
+    () => [
+      ...new Map(
+        products
+          .filter((p) => p.laboratory)
+          .map((p) => [p.laboratory!.id, p.laboratory!.name]),
+      ).entries(),
+    ],
+    [products],
+  );
   const matches = (product: CatalogProduct, text: string) =>
-    `${product.name} ${product.activeIngredient ?? ""} ${product.barcodes.map((b) => b.code).join(" ")}`
-      .toLocaleLowerCase()
-      .includes(text.toLocaleLowerCase());
-  const visible = included.filter(
-    (p) =>
-      matches(p, query) &&
-      (!category || p.category?.id === category) &&
-      (!laboratory || p.laboratory?.id === laboratory) &&
-      (!tipoPrecio || (tipoPrecio === "CON_PVP") === conPvp(p)),
+    textoDeBusqueda(product).includes(text.toLocaleLowerCase());
+  const busqueda = useDeferredValue(query);
+  const visible = useMemo(
+    () =>
+      included.filter(
+        (p) =>
+          matches(p, busqueda) &&
+          (!category || p.category?.id === category) &&
+          (!laboratory || p.laboratory?.id === laboratory) &&
+          (!tipoPrecio || (tipoPrecio === "CON_PVP") === conPvp(p)),
+      ),
+    [included, busqueda, category, laboratory, tipoPrecio],
   );
   const aManoAlGuardar = changes.filter((c) => {
     const producto = productoPorId(products, c.productId);
@@ -666,7 +705,7 @@ export function PriceListsWorkspace({
             openIncrease(
               selection.length
                 ? visible
-                    .filter((p) => selection.includes(p.id))
+                    .filter((p) => seleccionados.has(p.id))
                     .map((p) => p.id)
                 : visible.map((p) => p.id),
             )
@@ -700,7 +739,8 @@ export function PriceListsWorkspace({
                     disabled={readOnly}
                     checked={
                       !!visible.length &&
-                      visible.every((p) => selection.includes(p.id))
+                      visible.length <= seleccionados.size &&
+                      visible.every((p) => seleccionados.has(p.id))
                     }
                     onChange={(e) =>
                       setSelection(
@@ -729,7 +769,7 @@ export function PriceListsWorkspace({
                       type="checkbox"
                       aria-label={`Seleccionar ${product.name}`}
                       disabled={readOnly}
-                      checked={selection.includes(product.id)}
+                      checked={seleccionados.has(product.id)}
                       onChange={(e) =>
                         setSelection((ids) =>
                           e.target.checked
@@ -861,10 +901,7 @@ export function PriceListsWorkspace({
           <p className="text-sm text-slate-500">
             Seleccionados{" "}
             <strong className="block text-2xl text-slate-800">
-              {
-                selection.filter((id) => visible.some((p) => p.id === id))
-                  .length
-              }
+              {visible.filter((p) => seleccionados.has(p.id)).length}
             </strong>
           </p>
           <p className="text-sm text-slate-500">
@@ -1121,16 +1158,18 @@ export function PriceListsWorkspace({
                           p.prices[0] &&
                           matches(p, addQuery),
                       )
-                      .slice(0, 2000)
                       .map((p) => p.id),
                   )
                 }
               >
-                Seleccionar filtrados (máx. 2000)
+                Seleccionar filtrados
               </button>
               <div className="max-h-80 overflow-auto">
+                {/* Hasta 200 a la vista (SISTEMA-175): dibujar miles de renglones
+                    trababa la ventana. Buscar acota el resto. */}
                 {products
                   .filter((p) => amount(p.id) === null && matches(p, addQuery))
+                  .slice(0, RENGLONES_A_LA_VISTA)
                   .map((product) => (
                     <label
                       key={product.id}
@@ -1139,7 +1178,7 @@ export function PriceListsWorkspace({
                       <input
                         type="checkbox"
                         disabled={!product.prices[0]}
-                        checked={addIds.includes(product.id)}
+                        checked={elegidosParaAgregar.has(product.id)}
                         onChange={(e) =>
                           setAddIds((ids) =>
                             e.target.checked
@@ -1154,7 +1193,7 @@ export function PriceListsWorkspace({
                   ))}
               </div>
               <button
-                disabled={!addIds.length || addIds.length > 2000}
+                disabled={!addIds.length}
                 className={`${primary} mt-4`}
                 onClick={() => {
                   for (const id of addIds) {
@@ -1236,14 +1275,19 @@ export function PriceListsWorkspace({
                     </tr>
                   </thead>
                   <tbody>
+                    {/* Hasta 200 renglones (SISTEMA-175): con 60.000 la tabla
+                        trababa todo. El ajuste vale para todos. */}
                     {(preview.length
-                      ? preview
-                      : increaseIds.map((id) => ({
-                          productId: id,
-                          name: productoPorId(products, id)?.name ?? "Producto",
-                          expectedMinor: preciosDeLaLista.get(id) ?? null,
-                          amountMinor: null,
-                        }))
+                      ? preview.slice(0, RENGLONES_A_LA_VISTA)
+                      : increaseIds
+                          .slice(0, RENGLONES_A_LA_VISTA)
+                          .map((id) => ({
+                            productId: id,
+                            name:
+                              productoPorId(products, id)?.name ?? "Producto",
+                            expectedMinor: preciosDeLaLista.get(id) ?? null,
+                            amountMinor: null,
+                          }))
                     ).map((change) => (
                       <tr
                         key={change.productId}
@@ -1266,6 +1310,15 @@ export function PriceListsWorkspace({
                     ))}
                   </tbody>
                 </table>
+                {increaseIds.length > RENGLONES_A_LA_VISTA ? (
+                  <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
+                    Y{" "}
+                    {(increaseIds.length - RENGLONES_A_LA_VISTA).toLocaleString(
+                      "es-AR",
+                    )}{" "}
+                    productos más con el mismo ajuste.
+                  </p>
+                ) : null}
               </div>
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                 <p className="max-w-sm text-sm leading-relaxed text-slate-500">

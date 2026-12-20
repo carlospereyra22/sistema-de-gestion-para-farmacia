@@ -9,7 +9,10 @@ type Lot = Pick<
 
 // Lotes con existencias de un producto, en el orden en que se venden:
 // primero el que vence antes y al final los que no tienen fecha.
-export function productLots<T extends Lot>(stock: T[], productId: string) {
+export function productLots<T extends Lot>(
+  stock: readonly T[],
+  productId: string,
+) {
   return stock
     .filter((lot) => lot.productId === productId && lot.quantity > 0)
     .sort(byExpiry);

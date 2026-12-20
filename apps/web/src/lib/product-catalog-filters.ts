@@ -44,7 +44,7 @@ export function matchesCatalogExtras(
     ),
   );
   // Cada palabra en cualquier orden: "amoxicilina savant 500" (SISTEMA-160).
-  const palabras = normalize(query.trim()).split(/\s+/).filter(Boolean);
+  const palabras = palabrasDe(query);
   if (!palabras.every((palabra) => text.includes(palabra))) return false;
   const linked = Boolean(
     product.externalReferenceSource && product.externalReferenceName,
@@ -62,6 +62,18 @@ export function matchesCatalogExtras(
 }
 
 const textos = new WeakMap<ProductoFiltrable, string>();
+
+// La búsqueda se normaliza una vez y no por cada producto (SISTEMA-175): con
+// 60.000 productos eran 60.000 normalizaciones del mismo texto por letra.
+let ultimaBusqueda = "";
+let ultimasPalabras: string[] = [];
+function palabrasDe(query: string): string[] {
+  if (query !== ultimaBusqueda) {
+    ultimaBusqueda = query;
+    ultimasPalabras = normalize(query.trim()).split(/\s+/).filter(Boolean);
+  }
+  return ultimasPalabras;
+}
 const normalize = (value: string) =>
   value
     .normalize("NFD")
