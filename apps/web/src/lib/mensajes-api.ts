@@ -49,6 +49,9 @@ export type ChatEnBandeja = {
   id: string;
   customerId: string;
   customerName: string;
+  /** Sucursal con la que habla el cliente (SISTEMA-173). */
+  branchId?: string;
+  branchName?: string;
   lastMessageAt: string;
   lastMessagePreview: string;
   lastAuthor: AutorMensaje;
@@ -61,6 +64,8 @@ export type Conversacion = {
   id: string;
   customerId: string;
   customerName: string;
+  branchId?: string;
+  branchName?: string;
   leidoPorLaFarmaciaHasta: string | null;
   /** La farmacia está escribiendo (DRO-40). */
   farmaciaEscribiendo?: boolean;
@@ -73,6 +78,7 @@ export type ResumenSinLeer = {
   ultimo: {
     chatId: string;
     customerName: string;
+    branchName?: string;
     preview: string;
     at: string;
   } | null;
@@ -178,10 +184,12 @@ export const mensajesApi = {
       // Es sólo un aviso: si falla, no pasa nada.
     }
   },
-  bandeja: (token: string, organizationId: string) =>
+  bandeja: (token: string, organizationId: string, sucursal?: string) =>
     pedir<ChatEnBandeja[]>(
       token,
-      ruta(organizationId),
+      sucursal
+        ? `${ruta(organizationId)}?sucursal=${encodeURIComponent(sucursal)}`
+        : ruta(organizationId),
       "No se pudieron ver los mensajes.",
     ),
   sinLeer: (token: string, organizationId: string) =>

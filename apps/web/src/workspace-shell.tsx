@@ -194,7 +194,7 @@ import {
 import { filtrarHistorialLocal } from "./lib/historial-local";
 import { useHistorialVentas, VENTAS_POR_PAGINA } from "./use-historial-ventas";
 import { getSubscriptionStatus } from "./lib/subscription-status";
-import { SinConexionError } from "./lib/api-fetch";
+import { fijarSucursalActual, SinConexionError } from "./lib/api-fetch";
 import {
   alcanceDe,
   horaUltimaSincronizacion,
@@ -843,6 +843,11 @@ export function WorkspaceShell({
     );
   };
   const [branchId, setBranchId] = useState("");
+  // La API filtra los pedidos y mensajes del catálogo por la sucursal en la
+  // que se trabaja (SISTEMA-173).
+  useEffect(() => {
+    fijarSucursalActual(branchId);
+  }, [branchId]);
   const [purchaseToolbarTarget, setPurchaseToolbarTarget] =
     useState<HTMLDivElement | null>(null);
   const [initialPurchaseId, setInitialPurchaseId] = useState<string>();
@@ -2113,6 +2118,9 @@ export function WorkspaceShell({
               canSeeOrders={permissionCodes.includes("SALE_READ")}
               canManageOrders={permissionCodes.includes("SALE_MANAGE")}
               canConfigure={permissionCodes.includes("CATALOGO_ONLINE_MANAGE")}
+              verTodasLasSucursales={permissionCodes.includes(
+                "CATALOGO_TODAS_SUCURSALES",
+              )}
               juegosHabilitados={juegosHabilitados}
               canSeeMessages={puedeVerMensajes}
               mensajesSinLeer={mensajesSinLeer.chats}
@@ -2158,6 +2166,9 @@ export function WorkspaceShell({
               token={accessToken!}
               organizationId={organizationId!}
               branches={branches}
+              verTodasLasSucursales={permissionCodes.includes(
+                "CATALOGO_TODAS_SUCURSALES",
+              )}
               pestana={pestanaPedidos}
               onPestana={(pestana) => {
                 setPestanaPedidos(pestana);

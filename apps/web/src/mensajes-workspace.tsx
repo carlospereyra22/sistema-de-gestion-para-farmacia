@@ -21,9 +21,11 @@ import {
   RotateCw,
   Search,
   SendHorizontal,
+  Store,
   X,
 } from "lucide-react";
 import { Boton } from "./boton";
+import { ProductFilterSelect } from "./product-filter-select";
 
 import {
   cuandoEnBandeja,
@@ -75,11 +77,14 @@ const textoDeError = (cause: unknown, fallback: string) =>
 export function MensajesWorkspace({
   token,
   organizationId,
+  branches = [],
   chatInicial,
   onChatInicialUsado,
 }: {
   token: string;
   organizationId: string;
+  /** Sus sucursales (SISTEMA-173): con más de una, se puede filtrar. */
+  branches?: { id: string; name: string }[];
   /** Conversación que se pidió abrir desde el aviso de mensaje nuevo. */
   chatInicial?: string;
   onChatInicialUsado: () => void;
@@ -88,6 +93,10 @@ export function MensajesWorkspace({
   const [cargada, setCargada] = useState(false);
   const [falla, setFalla] = useState("");
   const [busqueda, setBusqueda] = useState("");
+  // Una conversación por sucursal (SISTEMA-173): la API manda sólo las de
+  // sus sucursales; con varias, se elige una o todas.
+  const [sucursal, setSucursal] = useState("");
+  const variasSucursales = branches.length > 1;
   const [abierto, setAbierto] = useState<string | undefined>(chatInicial);
   // Todos los stickers (también los quitados, para los mensajes viejos).
   const [stickers, setStickers] = useState<StickerDeLaGestion[] | null>(null);
@@ -115,14 +124,16 @@ export function MensajesWorkspace({
 
   const cargarBandeja = useCallback(async () => {
     try {
-      setChats(await mensajesApi.bandeja(token, organizationId));
+      setChats(
+        await mensajesApi.bandeja(token, organizationId, sucursal || undefined),
+      );
       setFalla("");
     } catch (cause) {
       setFalla(textoDeError(cause, "No se pudieron ver los mensajes."));
     } finally {
       setCargada(true);
     }
-  }, [token, organizationId]);
+  }, [token, organizationId, sucursal]);
 
   useEffect(() => {
     void cargarBandeja();
@@ -196,6 +207,21 @@ export function MensajesWorkspace({
               className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm focus:border-teal-600 focus:bg-white focus:outline-none"
             />
           </label>
+          {variasSucursales ? (
+            <div className="mt-2">
+              <ProductFilterSelect
+                compact
+                label="Sucursal"
+                value={sucursal}
+                icon={<Store size={16} aria-hidden />}
+                options={[
+                  { value: "", label: "Todas" },
+                  ...branches.map((b) => ({ value: b.id, label: b.name })),
+                ]}
+                onChange={setSucursal}
+              />
+            </div>
+          ) : null}
           {esperan > 0 || avisoAsistente ? (
             // Un renglón chico: cuántas esperan y el botón (con confirmación
             // en el mismo lugar, porque contesta a varias farmacias).
@@ -269,6 +295,12 @@ export function MensajesWorkspace({
                       className={`truncate text-sm ${chat.sinLeer ? "font-semibold text-slate-900" : "font-medium text-slate-700"}`}
                     >
                       {chat.customerName}
+                      {variasSucursales && chat.branchName ? (
+                        <span className="font-normal text-slate-500">
+                          {" "}
+                          · {chat.branchName}
+                        </span>
+                      ) : null}
                     </span>
                     <span
                       className={`shrink-0 text-[11px] ${chat.sinLeer ? "font-semibold text-teal-700" : "text-slate-400"}`}

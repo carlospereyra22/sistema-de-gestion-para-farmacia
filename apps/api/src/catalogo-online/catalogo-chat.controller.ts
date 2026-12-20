@@ -46,8 +46,11 @@ export class CatalogoChatController {
   bandeja(
     @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
     @Req() request: AuthenticatedRequest,
+    // Sólo una de sus sucursales (SISTEMA-173).
+    @Query("sucursal", new ParseUUIDPipe({ optional: true }))
+    sucursal?: string,
   ) {
-    return this.chat.bandeja(request.auth!.sub, organizationId);
+    return this.chat.bandeja(request.auth!.sub, organizationId, sucursal);
   }
 
   @Get("sin-leer")

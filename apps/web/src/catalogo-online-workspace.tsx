@@ -21,6 +21,7 @@ export function CatalogoOnlineWorkspace({
   canSeeOrders,
   canManageOrders,
   canConfigure,
+  verTodasLasSucursales = false,
   incrustado = false,
   juegosHabilitados = false,
   canSeeMessages = false,
@@ -35,6 +36,11 @@ export function CatalogoOnlineWorkspace({
   canSeeOrders: boolean;
   canManageOrders: boolean;
   canConfigure: boolean;
+  /**
+   * "Ver todas las sucursales del catálogo" (SISTEMA-173): ve los pedidos y
+   * mensajes de todas, con el filtro. Sin él, sólo los de su sucursal.
+   */
+  verTodasLasSucursales?: boolean;
   /** Dentro de Pedidos (SISTEMA-119): sin margen propio. */
   incrustado?: boolean;
   /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
@@ -109,6 +115,7 @@ export function CatalogoOnlineWorkspace({
         <MensajesWorkspace
           token={token}
           organizationId={organizationId}
+          branches={verTodasLasSucursales ? branches : []}
           chatInicial={chatInicial}
           onChatInicialUsado={() => setChatInicial(undefined)}
         />
@@ -117,6 +124,7 @@ export function CatalogoOnlineWorkspace({
         <CatalogoPedidos
           token={token}
           organizationId={organizationId}
+          branches={verTodasLasSucursales ? branches : []}
           canManage={canManageOrders}
           onError={onError}
         />

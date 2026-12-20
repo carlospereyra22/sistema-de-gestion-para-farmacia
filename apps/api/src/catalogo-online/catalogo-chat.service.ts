@@ -69,7 +69,8 @@ type Contenido = {
 };
 
 /**
- * Chat del catálogo (DRO-39). Una conversación por farmacia: la escribe
+ * Chat del catálogo (DRO-39). Una conversación por cliente y sucursal
+ * (SISTEMA-173; antes, una por cliente): la escribe
  * cualquiera de sus usuarios del portal y la contesta cualquiera de la
  * droguería con permiso. Las dos puntas consultan cada pocos segundos (sin
  * conexiones abiertas): sirve igual con varias copias de la API.
@@ -88,26 +89,41 @@ export class CatalogoChatService {
     const { catalogo, sesion } = await this.publico.exigirSesion(slug, cookie);
     if (!catalogo.chatEnabled)
       throw new NotFoundException("El chat no está disponible.");
-    return { catalogo, sesion };
+    // Una conversación por sucursal (SISTEMA-173): la que eligió el cliente.
+    // Con varias y sin elegir, null (el chat le pide que elija).
+    const sucursal =
+      catalogo.sucursalesDelCatalogo.find(
+        (s) => s.id === catalogo.sucursalElegida,
+      ) ?? null;
+    return { catalogo, sesion, sucursal };
   }
 
   /** Los mensajes de la farmacia, el aviso de horario y cuántos no leyó. */
   async chatDeLaFarmacia(slug: string, cookie: unknown, lectura: LecturaChat) {
-    const { catalogo, sesion } = await this.sesionConChat(slug, cookie);
+    const { catalogo, sesion, sucursal } = await this.sesionConChat(
+      slug,
+      cookie,
+    );
+    const conQuien = sucursal
+      ? { id: sucursal.id, nombre: sucursal.nombre }
+      : null;
     await borrarMensajesVencidos(this.prisma, catalogo.organizationId);
     const fueraDeHorario = avisoFueraDeHorario(
       horarioGuardado(catalogo.chatHours),
       new Date(),
       feriadosGuardados(catalogo.chatHolidays),
     );
-    const chat = await this.prisma.catalogChat.findUnique({
-      where: {
-        organizationId_customerId: {
-          organizationId: catalogo.organizationId,
-          customerId: sesion.customerId,
-        },
-      },
-    });
+    const chat = sucursal
+      ? await this.prisma.catalogChat.findUnique({
+          where: {
+            organizationId_customerId_branchId: {
+              organizationId: catalogo.organizationId,
+              customerId: sesion.customerId,
+              branchId: sucursal.id,
+            },
+          },
+        })
+      : null;
     if (!chat)
       return {
         mensajes: [],
@@ -115,6 +131,9 @@ export class CatalogoChatService {
         fueraDeHorario,
         asistenteEscribiendo: false,
         equipoEscribiendo: false,
+        sucursal: conQuien,
+        // Con varias sucursales y sin elegir, primero hay que elegir con cuál.
+        elegirSucursal: !sucursal,
       };
     const mensajes = await this.mensajes(chat.id, lectura.desde);
     let leidoHasta = chat.customerReadAt;
@@ -166,6 +185,8 @@ export class CatalogoChatService {
       })),
       sinLeer,
       fueraDeHorario,
+      sucursal: conQuien,
+      elegirSucursal: false,
     };
   }
 
@@ -219,7 +240,12 @@ export class CatalogoChatService {
     requestId: string,
     contenido: Contenido,
   ) {
-    const { catalogo, sesion } = await this.sesionConChat(slug, cookie);
+    const { catalogo, sesion, sucursal } = await this.sesionConChat(
+      slug,
+      cookie,
+    );
+    if (!sucursal)
+      throw new BadRequestException("Elegí con qué sucursal querés hablar.");
     const haceUnMinuto = new Date(Date.now() - 60_000);
     const recientes = await this.prisma.catalogChatMessage.count({
       where: {
@@ -234,6 +260,7 @@ export class CatalogoChatService {
     const { mensaje: guardado, nuevo } = await this.guardar(
       catalogo.organizationId,
       sesion.customerId,
+      sucursal.id,
       "CUSTOMER",
       { portalUserId: sesion.portalUserId, authorName: sesion.name },
       requestId,
@@ -300,6 +327,8 @@ export class CatalogoChatService {
   async guardarDelAsistente(
     organizationId: string,
     customerId: string,
+    /** La sucursal de la conversación (SISTEMA-173). */
+    branchId: string,
     respondeA: string,
     texto: string,
     /** Los botones de atajo que van debajo del mensaje. */
@@ -309,6 +338,7 @@ export class CatalogoChatService {
       const { mensaje } = await this.guardar(
         organizationId,
         customerId,
+        branchId,
         "BOT",
         { authorName: "Asistente" },
         respondeA,
@@ -331,22 +361,33 @@ export class CatalogoChatService {
   // ── La droguería, desde Mensajes ────────────────────────────────────────
 
   /** Las conversaciones, la más reciente primero, con cuántos sin leer. */
-  async bandeja(actorId: string, organizationId: string) {
+  async bandeja(actorId: string, organizationId: string, sucursal?: string) {
     await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
     await borrarMensajesVencidos(this.prisma, organizationId);
+    // Sólo las conversaciones de sus sucursales (SISTEMA-173).
+    const sucursales = await this.gestion.sucursalesDelUsuario(
+      actorId,
+      organizationId,
+      sucursal,
+    );
     const [chats, sinLeer] = await Promise.all([
       this.prisma.catalogChat.findMany({
-        where: { organizationId },
+        where: { organizationId, branchId: { in: sucursales } },
         orderBy: { lastMessageAt: "desc" },
         take: CHATS_EN_BANDEJA,
-        include: { customer: { select: { name: true } } },
+        include: {
+          customer: { select: { name: true } },
+          branch: { select: { name: true } },
+        },
       }),
-      this.sinLeerPorChat(organizationId),
+      this.sinLeerPorChat(organizationId, sucursales),
     ]);
     return chats.map((chat) => ({
       id: chat.id,
       customerId: chat.customerId,
       customerName: chat.customer.name,
+      branchId: chat.branchId,
+      branchName: chat.branch.name,
       lastMessageAt: chat.lastMessageAt.toISOString(),
       lastMessagePreview: chat.lastMessagePreview,
       lastAuthor: chat.lastAuthor,
@@ -366,12 +407,19 @@ export class CatalogoChatService {
    */
   async resumenSinLeer(actorId: string, organizationId: string) {
     await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
-    const sinLeer = await this.sinLeerPorChat(organizationId);
+    // Sólo avisa lo de sus sucursales (SISTEMA-173).
+    const sinLeer = await this.sinLeerPorChat(
+      organizationId,
+      await this.gestion.sucursalesDelUsuario(actorId, organizationId),
+    );
     if (!sinLeer.size) return { chats: 0, mensajes: 0, ultimo: null };
     const ultimo = await this.prisma.catalogChat.findFirst({
       where: { organizationId, id: { in: [...sinLeer.keys()] } },
       orderBy: { lastCustomerMessageAt: "desc" },
-      include: { customer: { select: { name: true } } },
+      include: {
+        customer: { select: { name: true } },
+        branch: { select: { name: true } },
+      },
     });
     return {
       chats: sinLeer.size,
@@ -380,6 +428,7 @@ export class CatalogoChatService {
         ? {
             chatId: ultimo.id,
             customerName: ultimo.customer.name,
+            branchName: ultimo.branch.name,
             preview: ultimo.lastMessagePreview,
             at: ultimo.lastCustomerMessageAt.toISOString(),
           }
@@ -394,9 +443,13 @@ export class CatalogoChatService {
     lectura: LecturaChat,
   ) {
     await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
+    await this.exigirChatDeSusSucursales(actorId, organizationId, chatId);
     const chat = await this.prisma.catalogChat.findFirst({
       where: { id: chatId, organizationId },
-      include: { customer: { select: { name: true } } },
+      include: {
+        customer: { select: { name: true } },
+        branch: { select: { name: true } },
+      },
     });
     if (!chat) throw new NotFoundException("No encontramos esa conversación.");
     const mensajes = await this.mensajes(chat.id, lectura.desde);
@@ -413,6 +466,8 @@ export class CatalogoChatService {
       id: chat.id,
       customerId: chat.customerId,
       customerName: chat.customer.name,
+      branchId: chat.branchId,
+      branchName: chat.branch.name,
       leidoPorLaFarmaciaHasta: chat.customerReadAt?.toISOString() ?? null,
       // La farmacia está escribiendo (DRO-40).
       farmaciaEscribiendo: estaEscribiendo(
@@ -425,11 +480,16 @@ export class CatalogoChatService {
 
   /** La farmacia está escribiendo: la droguería ve los puntitos (DRO-40). */
   async escribiendoComoFarmacia(slug: string, cookie: unknown) {
-    const { catalogo, sesion } = await this.sesionConChat(slug, cookie);
+    const { catalogo, sesion, sucursal } = await this.sesionConChat(
+      slug,
+      cookie,
+    );
+    if (!sucursal) return;
     await this.prisma.catalogChat.updateMany({
       where: {
         organizationId: catalogo.organizationId,
         customerId: sesion.customerId,
+        branchId: sucursal.id,
       },
       data: { customerTypingAt: new Date() },
     });
@@ -442,6 +502,7 @@ export class CatalogoChatService {
     chatId: string,
   ) {
     await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
+    await this.exigirChatDeSusSucursales(actorId, organizationId, chatId);
     await this.prisma.catalogChat.updateMany({
       where: { id: chatId, organizationId },
       data: { staffTypingAt: new Date() },
@@ -490,6 +551,7 @@ export class CatalogoChatService {
     messageId: string,
   ) {
     await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
+    await this.exigirChatDeSusSucursales(actorId, organizationId, chatId);
     return this.archivo(organizationId, messageId, { chatId });
   }
 
@@ -500,9 +562,10 @@ export class CatalogoChatService {
     requestId: string,
     contenido: Contenido,
   ) {
+    await this.exigirChatDeSusSucursales(actorId, organizationId, chatId);
     const chat = await this.prisma.catalogChat.findFirst({
       where: { id: chatId, organizationId },
-      select: { customerId: true },
+      select: { customerId: true, branchId: true },
     });
     if (!chat) throw new NotFoundException("No encontramos esa conversación.");
     const miembro = await this.prisma.userOrganization.findUnique({
@@ -512,6 +575,7 @@ export class CatalogoChatService {
     const { mensaje: guardado } = await this.guardar(
       organizationId,
       chat.customerId,
+      chat.branchId,
       "STAFF",
       {
         userId: actorId,
@@ -729,6 +793,26 @@ export class CatalogoChatService {
 
   // ── Común ───────────────────────────────────────────────────────────────
 
+  /**
+   * Una conversación de otra sucursal no existe para ese usuario
+   * (SISTEMA-173): sólo ve las de las sucursales que tiene asignadas.
+   */
+  private async exigirChatDeSusSucursales(
+    actorId: string,
+    organizationId: string,
+    chatId: string,
+  ) {
+    const sucursales = await this.gestion.sucursalesDelUsuario(
+      actorId,
+      organizationId,
+    );
+    const chat = await this.prisma.catalogChat.findFirst({
+      where: { id: chatId, organizationId, branchId: { in: sucursales } },
+      select: { id: true },
+    });
+    if (!chat) throw new NotFoundException("No encontramos esa conversación.");
+  }
+
   private async mensajes(chatId: string, desde?: Date) {
     if (desde)
       return this.prisma.catalogChatMessage.findMany({
@@ -745,12 +829,18 @@ export class CatalogoChatService {
   }
 
   /** Mensajes de la farmacia que la droguería todavía no leyó, por chat. */
-  private async sinLeerPorChat(organizationId: string) {
+  private async sinLeerPorChat(
+    organizationId: string,
+    /** Sólo las conversaciones de estas sucursales (SISTEMA-173). */
+    sucursales: readonly string[],
+  ) {
+    if (!sucursales.length) return new Map<string, number>();
     const filas = await this.prisma.$queryRaw<{ chatId: string; n: number }[]>`
       SELECT m."chatId", COUNT(*)::int AS n
       FROM "CatalogChatMessage" m
       JOIN "CatalogChat" c ON c.id = m."chatId"
       WHERE c."organizationId" = ${organizationId}::uuid
+        AND c."branchId" = ANY(${[...sucursales]}::uuid[])
         AND m."author" = 'CUSTOMER'
         AND (c."staffReadAt" IS NULL OR m."createdAt" > c."staffReadAt")
       GROUP BY m."chatId"`;
@@ -765,6 +855,7 @@ export class CatalogoChatService {
   private async guardar(
     organizationId: string,
     customerId: string,
+    branchId: string,
     author: CatalogChatAuthor,
     quien: { portalUserId?: string; userId?: string; authorName: string },
     requestId: string,
@@ -780,10 +871,17 @@ export class CatalogoChatService {
             ? vistaPreviaDelMensaje(`Sticker: ${cuerpo}`)
             : vistaPreviaDelMensaje(cuerpo);
         const chat = await tx.catalogChat.upsert({
-          where: { organizationId_customerId: { organizationId, customerId } },
+          where: {
+            organizationId_customerId_branchId: {
+              organizationId,
+              customerId,
+              branchId,
+            },
+          },
           create: {
             organizationId,
             customerId,
+            branchId,
             lastMessageAt: new Date(),
             lastMessagePreview: preview,
             lastAuthor: author,

@@ -344,6 +344,7 @@ export class CatalogoBannersService {
         where: { organizationId },
         select: {
           branchId: true,
+          branchMode: true,
           showPrescription: true,
           hiddenProductIds: true,
           hiddenCategoryIds: true,
@@ -358,6 +359,16 @@ export class CatalogoBannersService {
               ...productosVisibles({
                 ...ajustes,
                 organizationId,
+                // Con varias sucursales, un producto de cualquiera (SISTEMA-173).
+                sucursales:
+                  ajustes.branchMode === "VARIAS"
+                    ? (
+                        await tx.catalogBranch.findMany({
+                          where: { organizationId, enabled: true },
+                          select: { branchId: true },
+                        })
+                      ).map((f) => f.branchId)
+                    : undefined,
                 hiddenCategoryIds: await conSubcategorias(
                   tx,
                   organizationId,

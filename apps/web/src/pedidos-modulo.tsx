@@ -34,6 +34,7 @@ export function PedidosModulo({
   onEditarPreventa,
   onAbrirPreventaMovil,
   juegosHabilitados = false,
+  verTodasLasSucursales = false,
   mensajes,
   nuevoPedidoPara,
   onNuevoPedidoParaUsado,
@@ -42,6 +43,8 @@ export function PedidosModulo({
   token: string;
   organizationId: string;
   branches: { id: string; name: string }[];
+  /** "Ver todas las sucursales del catálogo" (SISTEMA-173). */
+  verTodasLasSucursales?: boolean;
   pestana: PestanaPedidos;
   onPestana: (pestana: PestanaPedidos) => void;
   acceso: {
@@ -142,6 +145,7 @@ export function PedidosModulo({
           canSeeOrders={false}
           canManageOrders={canManageCatalog}
           canConfigure={acceso.configurarCatalogo}
+          verTodasLasSucursales={verTodasLasSucursales}
           incrustado
           juegosHabilitados={juegosHabilitados}
           canSeeMessages={mensajes?.puedeVer ?? false}

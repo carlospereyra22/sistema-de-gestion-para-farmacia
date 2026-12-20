@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 
 import { Boton } from "./boton";
+import { ProductFilterSelect } from "./product-filter-select";
+import { linkDelMapa } from "./lib/catalogo-sucursales";
 
 import {
   decidirPedido,
@@ -78,15 +80,20 @@ export function EstadoPedidoEtiqueta({
 export function CatalogoPedidos({
   token,
   organizationId,
+  branches = [],
   canManage,
   onError,
 }: {
   token: string;
   organizationId: string;
+  /** Sus sucursales (SISTEMA-173): con más de una, se puede filtrar. */
+  branches?: { id: string; name: string }[];
   canManage: boolean;
   onError: (message: string) => void;
 }) {
   const [filtro, setFiltro] = useState<EstadoPedido | "">("");
+  const [sucursal, setSucursal] = useState("");
+  const variasSucursales = branches.length > 1;
   const [pedidos, setPedidos] = useState<PedidoDeLaFarmacia[]>([]);
   const [recibidos, setRecibidos] = useState(0);
   const [elegido, setElegido] = useState<string>();
@@ -117,6 +124,7 @@ export function CatalogoPedidos({
           token,
           organizationId,
           filtro || undefined,
+          sucursal || undefined,
         );
         setPedidos(datos.items);
         setRecibidos(datos.recibidos);
@@ -128,7 +136,7 @@ export function CatalogoPedidos({
         setCargando(false);
       }
     },
-    [token, organizationId, filtro, onError],
+    [token, organizationId, filtro, sucursal, onError],
   );
 
   useEffect(() => {
@@ -178,6 +186,21 @@ export function CatalogoPedidos({
               ) : null}
             </button>
           ))}
+          {variasSucursales ? (
+            <div className="w-56">
+              <ProductFilterSelect
+                compact
+                label="Sucursal"
+                value={sucursal}
+                icon={<Store size={16} aria-hidden />}
+                options={[
+                  { value: "", label: "Todas" },
+                  ...branches.map((b) => ({ value: b.id, label: b.name })),
+                ]}
+                onChange={setSucursal}
+              />
+            </div>
+          ) : null}
           <button
             type="button"
             onClick={() => void cargar()}
@@ -228,6 +251,11 @@ export function CatalogoPedidos({
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {item.delivery === "DELIVERY" ? "Envío" : "Retiro"}
+                    {variasSucursales ? (
+                      <span className="block text-xs text-slate-500">
+                        {item.branchName}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3">
                     <EstadoPedidoEtiqueta
@@ -341,12 +369,27 @@ export function DetallePedidoCatalogo({
             <Store size={16} aria-hidden />
           )}
           {pedido.delivery === "DELIVERY"
-            ? "Envío a domicilio"
+            ? `Envío a domicilio desde ${pedido.branchName}`
             : `Retira en ${pedido.branchName}`}
         </p>
         {pedido.deliveryAddress ? (
-          <p className="mt-1 flex items-center gap-2 text-slate-600">
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-slate-600">
             <MapPin size={15} aria-hidden /> {pedido.deliveryAddress}
+            {/* El punto que marcó el cliente (SISTEMA-173). */}
+            {pedido.deliveryLatitude != null &&
+            pedido.deliveryLongitude != null ? (
+              <a
+                href={linkDelMapa(
+                  pedido.deliveryLatitude,
+                  pedido.deliveryLongitude,
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-teal-700 underline-offset-2 hover:underline"
+              >
+                Ver en el mapa
+              </a>
+            ) : null}
           </p>
         ) : null}
         {pedido.notes ? (

@@ -14,8 +14,19 @@ import { sinOcultosSql, type Ocultos } from "./catalogo-ocultos";
 export type CatalogoDelListado = {
   organizationId: string;
   branchId: string;
+  /**
+   * Sucursales de las que sale lo que se ve (SISTEMA-173): una, o todas las
+   * del catálogo con el stock sumado. Sin el campo, la de `branchId`.
+   */
+  sucursales?: readonly string[];
   showPrescription: boolean;
 } & Ocultos;
+
+function sucursalesDe(catalogo: CatalogoDelListado): string[] {
+  return catalogo.sucursales?.length
+    ? [...catalogo.sucursales]
+    : [catalogo.branchId];
+}
 
 export type FiltroDelListado = {
   q?: string;
@@ -39,21 +50,33 @@ const conjunto = (ids: readonly string[]) =>
  * Un test de integración comprueba que las dos digan lo mismo.
  */
 function visibles(catalogo: CatalogoDelListado): Prisma.Sql {
+  const sucursales = sucursalesDe(catalogo);
+  // Con una sucursal, como siempre; con varias, que no esté archivado en
+  // alguna de ellas (SISTEMA-173).
+  const enLaSucursal =
+    sucursales.length === 1
+      ? Prisma.sql`AND NOT EXISTS (
+      SELECT 1 FROM "ProductBranchState" s
+      WHERE s."productId" = p.id AND s."branchId" = ${sucursales[0]}::uuid
+        AND s.status <> 'ACTIVE')`
+      : Prisma.sql`AND EXISTS (
+      SELECT 1 FROM unnest(${sucursales}::uuid[]) AS suc(id)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM "ProductBranchState" s
+        WHERE s."productId" = p.id AND s."branchId" = suc.id
+          AND s.status <> 'ACTIVE'))`;
   return Prisma.sql`
     p."organizationId" = ${catalogo.organizationId}::uuid
     AND p.active
     ${catalogo.showPrescription ? Prisma.empty : Prisma.sql`AND NOT p."prescriptionRequired"`}
-    AND NOT EXISTS (
-      SELECT 1 FROM "ProductBranchState" s
-      WHERE s."productId" = p.id AND s."branchId" = ${catalogo.branchId}::uuid
-        AND s.status <> 'ACTIVE')
+    ${enLaSucursal}
     ${sinOcultosSql(catalogo)}`;
 }
 
 function conStockEn(catalogo: CatalogoDelListado): Prisma.Sql {
   return Prisma.sql`AND EXISTS (
     SELECT 1 FROM "ProductLot" lote
-    WHERE lote."branchId" = ${catalogo.branchId}::uuid
+    WHERE lote."branchId" = ${conjunto(sucursalesDe(catalogo))}
       AND lote."productId" = p.id
       AND lote."organizationId" = p."organizationId"
       AND lote.quantity > 0)`;

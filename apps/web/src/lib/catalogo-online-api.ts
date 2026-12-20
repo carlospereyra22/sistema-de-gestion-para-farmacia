@@ -286,7 +286,11 @@ export type Pedido = {
 export type PedidoDeLaFarmacia = Pedido & {
   customerId: string;
   customerName: string;
+  branchId?: string;
   branchName: string;
+  /** Punto de la entrega (SISTEMA-173), para "Ver en el mapa". */
+  deliveryLatitude?: number | null;
+  deliveryLongitude?: number | null;
 };
 
 async function error(response: Response, fallback: string): Promise<Error> {
@@ -395,6 +399,118 @@ export async function guardarProductosOcultosCatalogo(
       "No se pudo guardar qué productos muestra el catálogo.",
     );
   return (await response.json()) as ProductosOcultosCatalogo;
+}
+
+/**
+ * Sucursales del catálogo (SISTEMA-173): una para todo (como siempre) o
+ * varias, cada una con su ubicación, retiro, envío y radio.
+ */
+export type ModoSucursales = "UNICA" | "VARIAS";
+
+export type SucursalDelCatalogo = {
+  branchId: string;
+  nombre: string;
+  direccion: string;
+  ciudad: string;
+  provincia: string;
+  telefono: string;
+  latitud: number | null;
+  longitud: number | null;
+  enabled: boolean;
+  pickupEnabled: boolean;
+  deliveryEnabled: boolean;
+  /** Radio de envío en km; null = sin límite. */
+  deliveryRadiusKm: number | null;
+};
+
+export type SucursalesDelCatalogo = {
+  modo: ModoSucursales;
+  principalId: string | null;
+  sucursales: SucursalDelCatalogo[];
+};
+
+export type DireccionEncontrada = {
+  texto: string;
+  latitud: number;
+  longitud: number;
+};
+
+export async function getSucursalesCatalogo(
+  token: string,
+  organizationId: string,
+): Promise<SucursalesDelCatalogo> {
+  const response = await apiFetch(gestion(organizationId, "sucursales"), {
+    headers: conToken(token),
+  });
+  if (!response.ok)
+    throw await error(
+      response,
+      "No se pudieron ver las sucursales del catálogo.",
+    );
+  return (await response.json()) as SucursalesDelCatalogo;
+}
+
+export async function guardarSucursalesCatalogo(
+  token: string,
+  organizationId: string,
+  datos: {
+    modo: ModoSucursales;
+    sucursales: (Omit<
+      SucursalDelCatalogo,
+      "nombre" | "direccion" | "ciudad" | "provincia" | "telefono"
+    > & {
+      /** Datos de la sucursal; sin el dato, no cambian. */
+      datos?: Pick<
+        SucursalDelCatalogo,
+        "nombre" | "direccion" | "ciudad" | "provincia" | "telefono"
+      >;
+    })[];
+  },
+): Promise<SucursalesDelCatalogo> {
+  const response = await apiFetch(gestion(organizationId, "sucursales"), {
+    method: "PUT",
+    headers: conToken(token),
+    body: JSON.stringify(datos),
+  });
+  if (!response.ok)
+    throw await error(
+      response,
+      "No se pudieron guardar las sucursales del catálogo.",
+    );
+  return (await response.json()) as SucursalesDelCatalogo;
+}
+
+/** La dirección del punto tocado en el mapa (SISTEMA-173); null si no hay. */
+export async function direccionDelPuntoCatalogo(
+  token: string,
+  organizationId: string,
+  punto: { latitud: number; longitud: number },
+): Promise<string | null> {
+  const response = await apiFetch(
+    gestion(
+      organizationId,
+      `direcciones/punto?lat=${punto.latitud}&lng=${punto.longitud}`,
+    ),
+    { headers: conToken(token) },
+  );
+  if (!response.ok) return null;
+  return ((await response.json()) as { direccion: string | null }).direccion;
+}
+
+/** Busca una dirección para ubicar la sucursal en el mapa (SISTEMA-173). */
+export async function buscarDireccionCatalogo(
+  token: string,
+  organizationId: string,
+  texto: string,
+): Promise<DireccionEncontrada[]> {
+  const response = await apiFetch(
+    gestion(organizationId, `direcciones?q=${encodeURIComponent(texto)}`),
+    { headers: conToken(token) },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo buscar la dirección.");
+  return ((await response.json()) as { direcciones: DireccionEncontrada[] })
+    .direcciones;
 }
 
 /** Logo del catálogo (SISTEMA-125): el propio y el de la farmacia, en data URL. */
@@ -553,13 +669,21 @@ export async function getPedidosCatalogo(
   token: string,
   organizationId: string,
   estado?: EstadoPedido,
+  /** Sólo una de sus sucursales (SISTEMA-173). */
+  sucursal?: string,
 ): Promise<{
   recibidos: number;
   descuentaStock: boolean;
   items: PedidoDeLaFarmacia[];
 }> {
   const response = await apiFetch(
-    gestion(organizationId, `pedidos${estado ? `?estado=${estado}` : ""}`),
+    gestion(
+      organizationId,
+      `pedidos?${new URLSearchParams({
+        ...(estado ? { estado } : {}),
+        ...(sucursal ? { sucursal } : {}),
+      }).toString()}`,
+    ),
     { headers: conToken(token) },
   );
   if (!response.ok)

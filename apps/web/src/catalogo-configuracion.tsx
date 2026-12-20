@@ -40,6 +40,7 @@ import { Boton } from "./boton";
 import { EditorDisenoCatalogo } from "./catalogo-diseno-editor";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
 import { CatalogoProductosOcultos } from "./catalogo-productos-ocultos";
+import { CatalogoSucursales } from "./catalogo-sucursales";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
@@ -295,6 +296,16 @@ export function CatalogoConfiguracion({
         </div>
       </section>
 
+      {/* Varias sucursales (SISTEMA-173): se guarda aparte. */}
+      {datos.exists ? (
+        <CatalogoSucursales
+          token={token}
+          organizationId={organizationId}
+          onError={onError}
+          onGuardado={setAviso}
+        />
+      ) : null}
+
       <CatalogoLogo
         token={token}
         organizationId={organizationId}
@@ -520,10 +531,12 @@ export function CatalogoConfiguracion({
         <div className="text-sm font-medium text-slate-700">
           Sucursal
           <span className="block text-xs font-normal text-slate-500">
-            De ella sale el stock y a ella llegan los pedidos.
+            De ella sale el stock y a ella llegan los pedidos. Con varias
+            sucursales, es la principal.
           </span>
           <div className="mt-1">
             <ProductFilterSelect
+              flotante
               label="Sucursal"
               value={datos.branchId}
               icon={<Building2 size={16} aria-hidden />}
@@ -539,6 +552,7 @@ export function CatalogoConfiguracion({
           </span>
           <div className="mt-1">
             <ProductFilterSelect
+              flotante
               label="Lista de precios"
               value={datos.priceListId ?? ""}
               icon={<Tags size={16} aria-hidden />}

@@ -334,7 +334,11 @@ export class CatalogoChatAsistenteService
       where: { id: messageId },
       include: {
         chat: {
-          select: { customerId: true, customer: { select: { name: true } } },
+          select: {
+            customerId: true,
+            branchId: true,
+            customer: { select: { name: true } },
+          },
         },
       },
     });
@@ -349,6 +353,8 @@ export class CatalogoChatAsistenteService
       id: mensaje.id,
       organizationId: mensaje.organizationId,
       chatId: mensaje.chatId,
+      // Contesta con el stock de la sucursal de la conversación (SISTEMA-173).
+      branchId: mensaje.chat.branchId,
       createdAt: mensaje.createdAt,
       body: mensaje.body,
       portalUserId: mensaje.portalUserId,
@@ -398,6 +404,7 @@ export class CatalogoChatAsistenteService
     await this.chat.guardarDelAsistente(
       mensaje.organizationId,
       mensaje.chat.customerId,
+      mensaje.chat.branchId,
       mensaje.id,
       texto,
       armada.atajos,
@@ -437,6 +444,8 @@ export class CatalogoChatAsistenteService
       id: string;
       organizationId: string;
       chatId: string;
+      /** Sucursal de la conversación (SISTEMA-173); sin ella, la del catálogo. */
+      branchId?: string;
       createdAt: Date;
       body: string;
       portalUserId: string;
@@ -462,7 +471,9 @@ export class CatalogoChatAsistenteService
       select: { slug: true },
     });
     const catalogo = ajustes
-      ? await this.publico.catalogo(ajustes.slug).catch(() => null)
+      ? await this.publico
+          .catalogo(ajustes.slug, mensaje.branchId ?? null)
+          .catch(() => null)
       : null;
     if (!catalogo?.chatEnabled || !catalogo.chatBotEnabled) return null;
     const sesion = await this.publico.sesionDelUsuario(
@@ -1885,6 +1896,10 @@ ${deLaBase.datos}`,
     const chats = await this.prisma.catalogChat.findMany({
       where: {
         organizationId,
+        // Sólo las conversaciones de sus sucursales (SISTEMA-173).
+        branchId: {
+          in: await this.gestion.sucursalesDelUsuario(actorId, organizationId),
+        },
         lastAuthor: "CUSTOMER",
         ...(chatIds ? { id: { in: chatIds } } : {}),
       },

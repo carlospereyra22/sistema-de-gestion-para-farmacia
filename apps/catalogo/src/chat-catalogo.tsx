@@ -18,6 +18,7 @@ import {
   ExternalLink,
   FileText,
   LogIn,
+  MapPin,
   Paperclip,
   Pill,
   RotateCw,
@@ -115,6 +116,9 @@ export function ChatCatalogo({
   abajo,
   onIngresar,
   onAgregarAlCarrito,
+  sucursal = null,
+  conSucursales = false,
+  onElegirSucursal,
 }: {
   slug: string;
   datos: DatosChat;
@@ -127,7 +131,14 @@ export function ChatCatalogo({
   onIngresar: () => void;
   /** El botón del pedido por el chat (DRO-40). */
   onAgregarAlCarrito: (renglones: readonly RenglonDelChat[]) => void;
+  /** Con varias sucursales (SISTEMA-173): con cuál habla. */
+  sucursal?: { nombre: string } | null;
+  conSucursales?: boolean;
+  /** Abre la elección de sucursal (sin elegir no se puede escribir). */
+  onElegirSucursal?: () => void;
 }) {
+  // Una conversación por sucursal: sin elegir, primero se elige.
+  const faltaSucursal = conSucursales && !sucursal;
   const [abierto, setAbierto] = useState(false);
   const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
   const [pendientes, setPendientes] = useState<MensajePendiente[]>([]);
@@ -402,7 +413,11 @@ export function ChatCatalogo({
                 {nombre}
               </p>
               <p className="text-xs text-white/80">
-                {fueraDeHorario ? "Fuera de horario" : "Te respondemos por acá"}
+                {conSucursales && sucursal
+                  ? `Sucursal ${sucursal.nombre}`
+                  : fueraDeHorario
+                    ? "Fuera de horario"
+                    : "Te respondemos por acá"}
               </p>
             </div>
             <button
@@ -437,6 +452,25 @@ export function ChatCatalogo({
             }}
           >
             <Burbuja propia={false}>{datos.greeting}</Burbuja>
+
+            {conSesion && faltaSucursal ? (
+              <div className="mt-2 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-600">
+                <p>
+                  Tenemos varias sucursales. ¿Con cuál querés hablar? Te
+                  sugerimos la más cercana a vos.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAbierto(false);
+                    onElegirSucursal?.();
+                  }}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white hover:bg-teal-800"
+                >
+                  <MapPin size={16} aria-hidden /> Elegir sucursal
+                </button>
+              </div>
+            ) : null}
 
             {!conSesion ? (
               <div className="mt-2 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-600">
@@ -588,7 +622,7 @@ export function ChatCatalogo({
             <div ref={fondo} />
           </div>
 
-          {conSesion ? (
+          {conSesion && !faltaSucursal ? (
             <form
               onSubmit={(event) => {
                 event.preventDefault();

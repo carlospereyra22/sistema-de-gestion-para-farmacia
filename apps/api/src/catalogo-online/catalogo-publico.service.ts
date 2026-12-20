@@ -41,6 +41,36 @@ import {
 } from "./catalogo-listado";
 import { conSubcategorias, sinOcultos, type Ocultos } from "./catalogo-ocultos";
 import { nivelDeStock } from "./catalogo-stock";
+import {
+  direccionesCercanas,
+  ordenarPorCercania,
+  problemaDeEntrega,
+  puntoValido,
+  sucursalesEfectivas,
+  type Punto,
+  type SucursalDelCatalogo,
+} from "./catalogo-sucursales";
+import { sucursalPedida } from "./sucursal-pedida";
+import { BuscadorDeDirecciones, type ZonaDeBusqueda } from "./direcciones";
+
+/**
+ * Dónde buscar las direcciones (SISTEMA-173): la ciudad y la provincia que más
+ * se repiten entre las sucursales del catálogo.
+ */
+export function zonaDeLasSucursales(
+  sucursales: readonly { ciudad: string; provincia: string }[],
+): ZonaDeBusqueda {
+  const masRepetida = (valores: string[]) => {
+    const cuenta = new Map<string, number>();
+    for (const v of valores.map((x) => x.trim()).filter(Boolean))
+      cuenta.set(v, (cuenta.get(v) ?? 0) + 1);
+    return [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  };
+  return {
+    ciudad: masRepetida(sucursales.map((s) => s.ciudad)),
+    provincia: masRepetida(sucursales.map((s) => s.provincia)),
+  };
+}
 import { ajustesPreventa } from "../preventa/preventa-comun";
 import { grupoDelCliente, leTocaAlGrupo } from "../parties/grupos-clientes";
 import { AccountsService } from "../accounts/accounts.service";
@@ -114,21 +144,34 @@ export function productosVisibles(
   catalogo: {
     organizationId: string;
     branchId: string;
+    /**
+     * Sucursales de las que sale lo que se ve (SISTEMA-173): una, o todas las
+     * del catálogo si el cliente no eligió. Sin el campo, la de `branchId`.
+     */
+    sucursales?: readonly string[];
     showPrescription: boolean;
   } & Ocultos,
 ): Prisma.ProductWhereInput {
   const ocultos = sinOcultos(catalogo);
+  const sucursales = catalogo.sucursales?.length
+    ? catalogo.sucursales
+    : [catalogo.branchId];
+  const noArchivado = (branchId: string): Prisma.ProductWhereInput => ({
+    branchStates: { none: { branchId, status: { not: "ACTIVE" } } },
+  });
+  // Con varias sucursales, alcanza con que no esté archivado en alguna.
+  const enAlguna =
+    sucursales.length === 1
+      ? [noArchivado(sucursales[0]!)]
+      : [{ OR: sucursales.map(noArchivado) }];
   return {
     organizationId: catalogo.organizationId,
     active: true,
     // Los de venta bajo receta, sólo si la farmacia los publica (SISTEMA-127):
     // llevan la marca "Bajo receta" y la receta se presenta al entregar.
     ...(catalogo.showPrescription ? {} : { prescriptionRequired: false }),
-    branchStates: {
-      none: { branchId: catalogo.branchId, status: { not: "ACTIVE" } },
-    },
     // Lo que la farmacia sacó del catálogo (SISTEMA-163).
-    ...(ocultos.length ? { AND: ocultos } : {}),
+    AND: [...enAlguna, ...ocultos],
   };
 }
 
@@ -150,7 +193,26 @@ type Catalogo = Prisma.CatalogSettingsGetPayload<{
       };
     };
   };
-}>;
+}> & {
+  /**
+   * Sucursales de las que sale lo que se ve (SISTEMA-173): la elegida por el
+   * cliente o, con varias y sin elegir, todas las del catálogo (stock sumado).
+   */
+  sucursales: string[];
+  /** A la que va el pedido; null = el cliente todavía no eligió. */
+  sucursalElegida: string | null;
+  /** Las sucursales del catálogo con retiro, envío, radio y ubicación. */
+  sucursalesDelCatalogo: SucursalPublica[];
+};
+
+/** Una sucursal del catálogo tal como la ve el cliente (SISTEMA-173). */
+export type SucursalPublica = SucursalDelCatalogo & {
+  nombre: string;
+  direccion: string;
+  ciudad: string;
+  provincia: string;
+  telefono: string;
+};
 
 export type SesionPortal = {
   portalUserId: string;
@@ -185,10 +247,15 @@ export type PedidoNuevo = {
   pointsToRedeem?: number;
   /** Cómo paga: efectivo, transferencia o cuenta corriente (SISTEMA-129). */
   paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT";
+  /** Punto de la dirección de entrega (SISTEMA-173). */
+  deliveryLatitude?: number;
+  deliveryLongitude?: number;
 };
 
 const pedidoConRenglones = {
   items: { orderBy: { productName: "asc" } },
+  // La sucursal del pedido (SISTEMA-173): Mis pedidos dice dónde se retira.
+  branch: { select: { name: true, address: true, city: true } },
 } as const;
 type PedidoConRenglones = Prisma.CatalogOrderGetPayload<{
   include: typeof pedidoConRenglones;
@@ -221,10 +288,19 @@ export class CatalogoPublicoService {
     @Optional() private readonly puntos?: PuntosService,
     /** Correos (SISTEMA-172): sin él no se ofrecen registro ni recuperación. */
     @Optional() private readonly correo?: CorreoService,
+    /** Direcciones a puntos del mapa (SISTEMA-173). */
+    @Optional() private readonly direccionesExternas?: BuscadorDeDirecciones,
   ) {}
 
-  /** Catálogo publicado de una farmacia activa, o 404. */
-  async catalogo(slug: string): Promise<Catalogo> {
+  /**
+   * Catálogo publicado de una farmacia activa, o 404. `pedida` es la sucursal
+   * que eligió el cliente (SISTEMA-173): por defecto, la del encabezado del
+   * pedido HTTP; el asistente del chat pasa la de la conversación.
+   */
+  async catalogo(
+    slug: string,
+    pedida: string | null = sucursalPedida(),
+  ): Promise<Catalogo> {
     const catalogo = await this.prisma.catalogSettings.findUnique({
       where: { slug },
       // Sin el logo: son bytes y no hacen falta en cada pedido.
@@ -264,8 +340,18 @@ export class CatalogoPublicoService {
       resolveSubscriptionAccess(suscripcion, new Date()).access !== "FULL"
     )
       throw new NotFoundException("Este catálogo no está disponible.");
+    const sucursalesDelCatalogo = await this.sucursalesDelCatalogo(catalogo);
+    const { sucursales, elegida } = sucursalesEfectivas(
+      catalogo.branchMode,
+      catalogo.branchId,
+      sucursalesDelCatalogo.map((s) => s.id),
+      pedida,
+    );
     return {
       ...catalogo,
+      sucursales,
+      sucursalElegida: elegida,
+      sucursalesDelCatalogo,
       // El asistente del chat contesta sólo si el superadmin habilitó la IA
       // del catálogo y la farmacia lo prendió (SISTEMA-135).
       chatBotEnabled:
@@ -280,6 +366,184 @@ export class CatalogoPublicoService {
     };
   }
 
+  /**
+   * Las sucursales del catálogo (SISTEMA-173). Con una sucursal, la principal
+   * con el retiro y el envío de la configuración. Con varias, las prendidas en
+   * `CatalogBranch` que siguen activas.
+   */
+  private async sucursalesDelCatalogo(
+    catalogo: Pick<
+      Catalogo,
+      | "organizationId"
+      | "branchId"
+      | "branchMode"
+      | "pickupEnabled"
+      | "deliveryEnabled"
+    >,
+  ): Promise<SucursalPublica[]> {
+    const datos = {
+      id: true,
+      name: true,
+      address: true,
+      city: true,
+      province: true,
+      phone: true,
+      latitude: true,
+      longitude: true,
+    } as const;
+    const publica = (
+      b: Prisma.BranchGetPayload<{ select: typeof datos }>,
+      ajustes: {
+        retiro: boolean;
+        envio: boolean;
+        radioKm: number | null;
+      },
+    ): SucursalPublica => ({
+      id: b.id,
+      nombre: b.name,
+      direccion: b.address,
+      ciudad: b.city,
+      provincia: b.province,
+      telefono: b.phone,
+      latitud: b.latitude === null ? null : Number(b.latitude),
+      longitud: b.longitude === null ? null : Number(b.longitude),
+      ...ajustes,
+    });
+    if (catalogo.branchMode !== "VARIAS") {
+      const principal = await this.prisma.branch.findFirst({
+        where: {
+          id: catalogo.branchId,
+          organizationId: catalogo.organizationId,
+        },
+        select: datos,
+      });
+      return principal
+        ? [
+            publica(principal, {
+              retiro: catalogo.pickupEnabled,
+              envio: catalogo.deliveryEnabled,
+              radioKm: null,
+            }),
+          ]
+        : [];
+    }
+    const filas = await this.prisma.catalogBranch.findMany({
+      where: {
+        organizationId: catalogo.organizationId,
+        enabled: true,
+        branch: { active: true, deletedAt: null },
+      },
+      include: { branch: { select: datos } },
+      orderBy: { branch: { name: "asc" } },
+    });
+    return filas.map((fila) =>
+      publica(fila.branch, {
+        // Los interruptores de la configuración mandan sobre los de cada una.
+        retiro: catalogo.pickupEnabled && fila.pickupEnabled,
+        envio: catalogo.deliveryEnabled && fila.deliveryEnabled,
+        radioKm:
+          fila.deliveryRadiusKm === null ? null : Number(fila.deliveryRadiusKm),
+      }),
+    );
+  }
+
+  /**
+   * Las sucursales del catálogo para elegir (SISTEMA-173), de la más cercana a
+   * la más lejana si el cliente dio su ubicación o la de su dirección.
+   */
+  async sucursales(slug: string, punto: Punto | null) {
+    const catalogo = await this.catalogo(slug);
+    return {
+      modo: catalogo.branchMode === "VARIAS" ? "VARIAS" : "UNICA",
+      sucursales: ordenarPorCercania(catalogo.sucursalesDelCatalogo, punto),
+    };
+  }
+
+  /**
+   * Busca una dirección escrita (SISTEMA-173) en la ciudad y la provincia de
+   * las sucursales, para ubicarla en el mapa.
+   */
+  async direcciones(slug: string, texto: string) {
+    const catalogo = await this.catalogo(slug);
+    if (!this.direccionesExternas) return { direcciones: [] };
+    // La ciudad y la provincia de todas las sucursales de la farmacia (las
+    // del catálogo pueden no tenerlas cargadas).
+    const todas = await this.prisma.branch.findMany({
+      where: {
+        organizationId: catalogo.organizationId,
+        active: true,
+        deletedAt: null,
+      },
+      select: { city: true, province: true, latitude: true, longitude: true },
+    });
+    const encontradas = await this.direccionesExternas.buscar(
+      texto,
+      zonaDeLasSucursales(
+        todas.map((b) => ({ ciudad: b.city, provincia: b.province })),
+      ),
+      `catalogo:${catalogo.organizationId}`,
+    );
+    return {
+      direcciones: direccionesCercanas(
+        encontradas,
+        todas.map((b) => ({
+          latitud: b.latitude === null ? null : Number(b.latitude),
+          longitud: b.longitude === null ? null : Number(b.longitude),
+        })),
+      ),
+    };
+  }
+
+  /** La dirección del punto que marcó el cliente (se completa sola). */
+  async direccionDelPunto(
+    slug: string,
+    punto: { latitud: number; longitud: number },
+  ) {
+    const catalogo = await this.catalogo(slug);
+    return {
+      direccion:
+        (await this.direccionesExternas?.inversa(
+          punto,
+          `catalogo:${catalogo.organizationId}`,
+        )) ?? null,
+    };
+  }
+
+  /**
+   * Lo que eligió el cliente con sesión (SISTEMA-173): así lo encuentra en
+   * otro dispositivo y el chat sabe con qué sucursal habla.
+   */
+  async guardarUbicacion(
+    slug: string,
+    cookie: unknown,
+    datos: {
+      sucursalId: string | null;
+      entrega: "PICKUP" | "DELIVERY" | null;
+      direccion?: string | null;
+      latitud?: number | null;
+      longitud?: number | null;
+    },
+  ) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    if (
+      datos.sucursalId &&
+      !catalogo.sucursalesDelCatalogo.some((s) => s.id === datos.sucursalId)
+    )
+      throw new BadRequestException("Esa sucursal no está en el catálogo.");
+    const conPunto = puntoValido(datos.latitud, datos.longitud);
+    await this.prisma.catalogPortalUser.update({
+      where: { id: sesion.portalUserId },
+      data: {
+        preferredBranchId: datos.sucursalId,
+        deliveryMode: datos.entrega,
+        deliveryAddress: datos.direccion?.trim().slice(0, 200) || null,
+        deliveryLatitude: conPunto ? datos.latitud : null,
+        deliveryLongitude: conPunto ? datos.longitud : null,
+      },
+    });
+    return { ok: true };
+  }
+
   /** Datos de la portada: nombre, opciones y, si hay, quién inició sesión. */
   async portada(slug: string, cookie: unknown) {
     const catalogo = await this.catalogo(slug);
@@ -287,10 +551,23 @@ export class CatalogoPublicoService {
     // Avisos y banners (SISTEMA-124): sólo para quien puede ver el catálogo.
     const puedeVer = !catalogo.requireLogin || Boolean(sesion);
     const vigentes = await this.ofertasVigentes(catalogo, sesion);
-    const sucursal = await this.prisma.branch.findUnique({
-      where: { id: catalogo.branchId },
-      select: { address: true, city: true, phone: true },
-    });
+    // La dirección y el teléfono de la sucursal elegida (SISTEMA-173); con
+    // varias y sin elegir, ninguna (el cliente ve la lista para elegir).
+    const sucursal = catalogo.sucursalesDelCatalogo.find(
+      (s) => s.id === catalogo.sucursalElegida,
+    );
+    const preferencia = sesion
+      ? await this.prisma.catalogPortalUser.findUnique({
+          where: { id: sesion.portalUserId },
+          select: {
+            preferredBranchId: true,
+            deliveryMode: true,
+            deliveryAddress: true,
+            deliveryLatitude: true,
+            deliveryLongitude: true,
+          },
+        })
+      : null;
     const hayJuegos = await this.hayJuegos(catalogo, puedeVer);
     return {
       slug: catalogo.slug,
@@ -305,8 +582,36 @@ export class CatalogoPublicoService {
       deliveryEnabled: catalogo.deliveryEnabled,
       // Los bajo receta se pueden enviar o sólo retirar (SISTEMA-127).
       recetaConEnvio: catalogo.prescriptionDelivery,
-      address: [sucursal?.address, sucursal?.city].filter(Boolean).join(", "),
-      phone: sucursal?.phone ?? "",
+      address: [sucursal?.direccion, sucursal?.ciudad]
+        .filter(Boolean)
+        .join(", "),
+      phone: sucursal?.telefono ?? "",
+      // Catálogo con varias sucursales (SISTEMA-173).
+      sucursales: {
+        modo: catalogo.branchMode === "VARIAS" ? "VARIAS" : "UNICA",
+        elegida: sucursal ?? null,
+        // La que pidió el sitio: si no vale, el sitio deja de pedirla.
+        pedida: sucursalPedida(),
+        cantidad: catalogo.sucursalesDelCatalogo.length,
+        // Lo último que eligió el cliente con sesión (en otro dispositivo).
+        guardada:
+          preferencia &&
+          (preferencia.preferredBranchId || preferencia.deliveryMode)
+            ? {
+                sucursalId: preferencia.preferredBranchId,
+                entrega: preferencia.deliveryMode,
+                direccion: preferencia.deliveryAddress,
+                latitud:
+                  preferencia.deliveryLatitude === null
+                    ? null
+                    : Number(preferencia.deliveryLatitude),
+                longitud:
+                  preferencia.deliveryLongitude === null
+                    ? null
+                    : Number(preferencia.deliveryLongitude),
+              }
+            : null,
+      },
       user: sesion
         ? {
             name: sesion.name,
@@ -813,7 +1118,7 @@ export class CatalogoPublicoService {
       by: ["productId"],
       where: {
         organizationId: catalogo.organizationId,
-        branchId: catalogo.branchId,
+        branchId: { in: catalogo.sucursales },
         quantity: { gt: 0 },
         productId: { in: productIds },
       },
@@ -840,7 +1145,7 @@ export class CatalogoPublicoService {
       by: ["productId"],
       where: {
         organizationId: catalogo.organizationId,
-        branchId: catalogo.branchId,
+        branchId: { in: catalogo.sucursales },
         quantity: { gt: 0 },
         productId: { in: productIds },
       },
@@ -895,7 +1200,11 @@ export class CatalogoPublicoService {
     listas: { elegida: string },
     ahora = new Date(),
   ): ContextoOfertas {
-    return { ahora, branchId: catalogo.branchId, priceListId: listas.elegida };
+    return {
+      ahora,
+      branchId: catalogo.sucursalElegida ?? catalogo.branchId,
+      priceListId: listas.elegida,
+    };
   }
 
   async productos(
@@ -1387,6 +1696,28 @@ export class CatalogoPublicoService {
         : undefined;
     if (pedido.delivery === "DELIVERY" && !direccion)
       throw new BadRequestException("Escribí la dirección de entrega.");
+    // Con varias sucursales (SISTEMA-173): la elegida tiene que hacer retiro,
+    // o envíos y llegar a la dirección (radio en línea recta).
+    const puntoDeEntrega =
+      pedido.delivery === "DELIVERY" &&
+      puntoValido(pedido.deliveryLatitude, pedido.deliveryLongitude)
+        ? {
+            latitud: pedido.deliveryLatitude,
+            longitud: pedido.deliveryLongitude!,
+          }
+        : null;
+    const sucursalDelPedido =
+      catalogo.sucursalesDelCatalogo.find(
+        (s) => s.id === catalogo.sucursalElegida,
+      ) ?? null;
+    const problema = problemaDeEntrega(
+      catalogo.branchMode,
+      sucursalDelPedido,
+      pedido.delivery,
+      puntoDeEntrega,
+    );
+    if (problema) throw new BadRequestException(problema);
+    const branchId = catalogo.sucursalElegida ?? catalogo.branchId;
     // Bajo receta y sin envío para ellos (SISTEMA-127): sólo retiro.
     if (pedido.delivery === "DELIVERY" && !catalogo.prescriptionDelivery) {
       const conReceta = await this.prisma.product.count({
@@ -1460,7 +1791,9 @@ export class CatalogoPublicoService {
             previo.requestHash !== requestHash ||
             previo.portalUserId !== sesion.portalUserId ||
             previo.pointsReserved !== (pedido.pointsToRedeem ?? 0) ||
-            previo.paymentMethod !== formaDePago
+            previo.paymentMethod !== formaDePago ||
+            // Otra sucursal (SISTEMA-173).
+            previo.branchId !== branchId
           )
             throw new ConflictException(
               "Este pedido ya se envió con otros datos. Revisá Mis pedidos.",
@@ -1540,12 +1873,14 @@ export class CatalogoPublicoService {
         const creado = await tx.catalogOrder.create({
           data: {
             organizationId: catalogo.organizationId,
-            branchId: catalogo.branchId,
+            branchId,
             number: lastOrderNumber,
             customerId: sesion.customerId,
             portalUserId: sesion.portalUserId,
             delivery: pedido.delivery,
             deliveryAddress: direccion ?? null,
+            deliveryLatitude: puntoDeEntrega?.latitud ?? null,
+            deliveryLongitude: puntoDeEntrega?.longitud ?? null,
             notes: notas,
             priceListId: listas.elegida,
             totalMinor: total,
@@ -1567,7 +1902,7 @@ export class CatalogoPublicoService {
         await tx.auditLog.create({
           data: {
             organizationId: catalogo.organizationId,
-            branchId: catalogo.branchId,
+            branchId,
             actorId: null,
             entityType: "CatalogOrder",
             entityId: creado.id,
@@ -3043,6 +3378,13 @@ export function serializarPedido(pedido: PedidoConRenglones) {
     // Puntos apartados para usar al pagarlo y forma de pago (SISTEMA-129).
     pointsReserved: pedido.pointsReserved,
     paymentMethod: pedido.paymentMethod,
+    // Sucursal del pedido (SISTEMA-173).
+    sucursal: {
+      nombre: pedido.branch.name,
+      direccion: [pedido.branch.address, pedido.branch.city]
+        .filter(Boolean)
+        .join(", "),
+    },
     items: pedido.items.map((item) => ({
       productId: item.productId,
       productName: item.productName,

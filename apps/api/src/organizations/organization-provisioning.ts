@@ -49,6 +49,11 @@ export const organizationPermissions = [
   ["CATALOG_PRICE", "Cambiar precios y listas de precios"],
   ["SUPPLIER_MANAGE", "Crear y editar proveedores"],
   ["CATALOGO_ONLINE_MANAGE", "Configurar el catálogo online"],
+  // Varias sucursales (SISTEMA-173): sin él, cada uno ve sólo su sucursal.
+  [
+    "CATALOGO_TODAS_SUCURSALES",
+    "Ver pedidos y mensajes del catálogo de todas las sucursales",
+  ],
   ["POINTS_MANAGE", "Configurar y ajustar puntos de clientes"],
   ["MERCADO_PAGO_MANAGE", "Conectar Mercado Pago"],
   ["FISCAL_MANAGE", "Configurar la facturación con ARCA"],

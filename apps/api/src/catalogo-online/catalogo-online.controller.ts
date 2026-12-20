@@ -23,6 +23,9 @@ import {
   IsIn,
   IsInt,
   IsISO8601,
+  IsLatitude,
+  IsLongitude,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -32,12 +35,14 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
 import { BASES_DISENO, type BaseDisenoCatalogo } from "@gestion/contracts";
 import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
 import { CatalogoDisenoService } from "./catalogo-diseno.service";
+import { CatalogoSucursalesService } from "./catalogo-sucursales.service";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
@@ -303,8 +308,64 @@ class CambioUsuarioDto {
   @IsOptional() @IsString() @MaxLength(20) minimumOrderMinor?: string | null;
 }
 
+/** Nombre, dirección y teléfono de una sucursal (SISTEMA-173). */
+class DatosDeSucursalDto {
+  @IsString() @MinLength(1) @MaxLength(120) nombre!: string;
+  @IsString() @MaxLength(160) direccion!: string;
+  @IsString() @MaxLength(100) ciudad!: string;
+  @IsString() @MaxLength(100) provincia!: string;
+  @IsString() @MaxLength(40) telefono!: string;
+}
+
+/** Configuración → Sucursales del catálogo (SISTEMA-173). */
+class SucursalDelCatalogoDto {
+  @IsUUID() branchId!: string;
+  @IsBoolean() enabled!: boolean;
+  @IsBoolean() pickupEnabled!: boolean;
+  @IsBoolean() deliveryEnabled!: boolean;
+  @ValidateIf((_, v) => v !== null)
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 1 })
+  @Min(0.1)
+  @Max(999.9)
+  deliveryRadiusKm!: number | null;
+  @ValidateIf((_, v) => v !== null)
+  @Type(() => Number)
+  @IsLatitude()
+  latitud!: number | null;
+  @ValidateIf((_, v) => v !== null)
+  @Type(() => Number)
+  @IsLongitude()
+  longitud!: number | null;
+  /** Datos de la sucursal, editables desde acá (SISTEMA-173). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DatosDeSucursalDto)
+  datos?: DatosDeSucursalDto;
+}
+
+class SucursalesDelCatalogoDto {
+  @IsIn(["UNICA", "VARIAS"]) modo!: "UNICA" | "VARIAS";
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => SucursalDelCatalogoDto)
+  sucursales!: SucursalDelCatalogoDto[];
+}
+
+class PuntoGestionDto {
+  @Type(() => Number) @IsLatitude() lat!: number;
+  @Type(() => Number) @IsLongitude() lng!: number;
+}
+
+class BusquedaDireccionGestionDto {
+  @IsString() @MinLength(3) @MaxLength(160) q!: string;
+}
+
 class FiltroPedidosDto {
   @IsOptional() @IsIn(ESTADOS) estado?: EstadoPedido;
+  /** Sólo una de sus sucursales (SISTEMA-173). */
+  @IsOptional() @IsUUID() sucursal?: string;
 }
 
 class DecisionDto {
@@ -329,6 +390,7 @@ export class CatalogoOnlineController {
     private readonly banners: CatalogoBannersService,
     private readonly grupos: CatalogoGruposService,
     private readonly diseno: CatalogoDisenoService,
+    private readonly sucursalesDelCatalogo: CatalogoSucursalesService,
   ) {}
 
   // Diseño propio del catálogo (SISTEMA-139, "Opciones avanzadas"). El
@@ -555,6 +617,53 @@ export class CatalogoOnlineController {
   }
 
   /** Productos del catálogo (SISTEMA-163): lo que la farmacia sacó. */
+  @Get("sucursales")
+  sucursales(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.sucursalesDelCatalogo.leer(request.auth!.sub, organizationId);
+  }
+
+  @Put("sucursales")
+  guardarSucursales(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: SucursalesDelCatalogoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.sucursalesDelCatalogo.guardar(
+      request.auth!.sub,
+      organizationId,
+      body,
+    );
+  }
+
+  @Get("direcciones/punto")
+  direccionDelPunto(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Query() query: PuntoGestionDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.sucursalesDelCatalogo.direccionDelPunto(
+      request.auth!.sub,
+      organizationId,
+      { latitud: query.lat, longitud: query.lng },
+    );
+  }
+
+  @Get("direcciones")
+  buscarDireccion(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Query() query: BusquedaDireccionGestionDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.sucursalesDelCatalogo.buscarDireccion(
+      request.auth!.sub,
+      organizationId,
+      query.q,
+    );
+  }
+
   @Get("productos-ocultos")
   productosOcultos(
     @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
