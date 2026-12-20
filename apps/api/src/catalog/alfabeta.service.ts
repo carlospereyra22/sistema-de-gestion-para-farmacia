@@ -159,7 +159,22 @@ export function parseAlfaBetaDetail(html: string) {
     throw new BadGatewayException(
       "No se pudieron leer las presentaciones de AlfaBeta. Intentá nuevamente más tarde.",
     );
-  return { name, presentations };
+  // Debajo del nombre: el laboratorio a la derecha y la droga en otro renglón.
+  const celdas = (fila: string) =>
+    [
+      ...(
+        new RegExp(
+          `<tr\\b[^>]*class=["']${fila}["'][^>]*>([\\s\\S]*?)<\\/tr>`,
+          "i",
+        ).exec(html)?.[1] ?? ""
+      ).matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi),
+    ].map((match) => plain(match[1] ?? ""));
+  return {
+    name,
+    laboratory: celdas("lproducto")[1] ?? "",
+    activeIngredient: celdas("sproducto")[0] ?? "",
+    presentations,
+  };
 }
 
 /** Ficha de precio del mapa del sitio y el día de su último precio. */

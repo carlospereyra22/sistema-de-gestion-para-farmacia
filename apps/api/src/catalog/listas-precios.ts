@@ -247,8 +247,9 @@ export type PlanLista<T> = {
    * subas de lo leído en AlfaBeta.
    */
   porProbar: { item: T; priceMinor: bigint; rowKey: string }[];
-  /** Más del doble: no se aplica. */
+  /** Más del doble: no se aplica sin que AlfaBeta lo confirme. */
   dudosas: number;
+  saltos: { item: T; priceMinor: bigint }[];
   sospechosa: boolean;
 };
 
@@ -361,6 +362,7 @@ export function planLista<
     discutidas: [],
     porProbar: [],
     dudosas: 0,
+    saltos: [],
     sospechosa: false,
   };
   let comparadas = 0;
@@ -423,6 +425,7 @@ export function planLista<
       plan.porProbar.push({ item, priceMinor: precio, rowKey });
     if (!igual && item.priceSource === "alfabeta") {
       if (diferencia < 0n) plan.atrasadas += 1;
+      else if (ratio > MAX_SUBA) plan.saltos.push({ item, priceMinor: precio });
       continue;
     }
     // El precio guardado era de otro medicamento: vale el de su renglón.
@@ -434,6 +437,7 @@ export function planLista<
     }
     if (ratio > MAX_SUBA) {
       plan.dudosas += 1;
+      plan.saltos.push({ item, priceMinor: precio });
       continue;
     }
     if (!igual) plan.cambiadas += 1;
@@ -451,6 +455,7 @@ export function planLista<
     plan.aplicar = [];
     plan.discutidas = [];
     plan.porProbar = [];
+    plan.saltos = [];
   }
   return plan;
 }

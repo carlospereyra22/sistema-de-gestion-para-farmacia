@@ -298,7 +298,9 @@ export class MedicineReferenceController {
       organizationId,
       "CATALOG_READ",
     );
-    return this.alfabeta.detail(id);
+    return this.medicineCatalog.conFichaDeLaBase(
+      await this.alfabeta.detail(id),
+    );
   }
 
   @Get()

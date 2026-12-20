@@ -209,7 +209,12 @@ export function fichasPorLeer<T extends FichaPorLeer>(
       item.priceCheckedAt !== null &&
       diaArgentino(item.priceCheckedAt) >= hace(VIGENCIA_LISTAS_DIAS);
     let orden: number;
-    if (porListas) {
+    if (item.salto !== undefined) {
+      // Una lista informa más del doble: se mira una vez por día hasta que
+      // AlfaBeta lo confirme, aunque el mapa no avise el cambio.
+      if (lectura?.leida === hoy) continue;
+      orden = usado ? 0 : 2;
+    } else if (porListas) {
       const alDia = listasAlDia.get(item.referenceUrl ?? "");
       if (
         !fecha ||
@@ -247,7 +252,8 @@ export function fichasPorLeer<T extends FichaPorLeer>(
     else if (vencida && usado) orden = 1;
     else continue;
     const link = PRECIO + path;
-    if (orden === 0 && !porListas) cambiaronEnUso.push({ id: item.id, link });
+    if (orden === 0 && (!porListas || item.salto !== undefined))
+      cambiaronEnUso.push({ id: item.id, link });
     const grupo = links.get(link) ?? { items: [], orden };
     grupo.orden = Math.min(grupo.orden, orden);
     grupo.items.push({

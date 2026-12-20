@@ -1,6 +1,7 @@
 import {
   PRECIO_DISCUTIDO,
   alDiaHasta,
+  diaArgentino,
   fichasPorLeer,
   listaProbada,
   mismaFicha,
@@ -83,6 +84,22 @@ describe("fichas con precio de SIAFAR (SISTEMA-166)", () => {
         ),
       ),
     ).toEqual([]);
+  });
+
+  it("con una suba de más del doble se mira una vez por día hasta confirmarla (SISTEMA-176)", () => {
+    const leer = (leida?: string) =>
+      elegir(
+        [deSiafar({ salto: 5800000n })],
+        {},
+        {
+          usados: ["UNO"],
+          fichas: leida ? { "uno.html": { fecha: "", leida } } : {},
+        },
+      );
+    expect(nombres(leer())).toEqual(["UNO"]);
+    expect(leer().cambiaronEnUso).toHaveLength(1);
+    expect(nombres(leer("2026-12-17"))).toEqual(["UNO"]);
+    expect(nombres(leer(diaArgentino(AHORA)))).toEqual([]);
   });
 
   it("si SIAFAR deja de confirmarla, la lee de AlfaBeta", () => {

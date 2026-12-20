@@ -870,6 +870,101 @@ describe("base de medicamentos en esquema aislado", () => {
     expect(await service.buscarEnFeb("nada", lista)).toEqual([]);
   });
 
+  it("lo elegido en AlfaBeta se vincula a su ficha de la base (SISTEMA-176)", async () => {
+    await service.importRecords([
+      ...conocidos,
+      product({ externalKey: "ab-75", barcodes: ["7793640215479"] } as never),
+    ]);
+    const fila = (presentation: string, updatedAt: string) => ({
+      presentation,
+      priceMinor: 950000,
+      updatedAt,
+    });
+    const { presentations } = await service.conFichaDeLaBase({
+      name: "ACTRON 400",
+      laboratory: "Bayer",
+      activeIngredient: "ibuprofeno",
+      presentations: [
+        fila("cáps.x 10 (VL)", "01/01/20"),
+        fila("cáps.x 10 (VL)", "01/01/90"),
+        fila("cáps.x 999", "01/01/20"),
+      ],
+    });
+    expect(presentations[0]).toMatchObject({
+      priceMinor: 950000,
+      ficha: {
+        source: "official",
+        name: "ACTRON 400",
+        presentation: "cáps.x 10",
+        barcode: "7793640215479",
+        priceMinor: 900000,
+      },
+    });
+    // Publicado después que el nuestro: vale el de AlfaBeta.
+    expect(presentations[1]).toMatchObject({
+      ficha: { source: "official", priceMinor: 950000 },
+    });
+    expect(presentations[2]).toEqual(fila("cáps.x 999", "01/01/20"));
+  });
+
+  it("toma una suba de varias veces cuando AlfaBeta publica la misma (SISTEMA-176)", async () => {
+    await service.importRecords([
+      product({
+        externalKey: "ibupirac-50",
+        name: "IBUPIRAC 800 MG",
+        presentation: "comp.x 50",
+        priceSource: "listas",
+        priceMinor: 546000,
+        referenceUrl: "https://feb.org.ar/buscador-de-medicamentos/",
+        sourceRow: "a",
+        barcodes: [],
+      } as never),
+    ]);
+    const enFeb = (priceMinor: number) =>
+      service.refreshLista("feb", [
+        {
+          nombre: "IBUPIRAC 800 MG",
+          presentacion: "comp.x 50",
+          laboratorio: "",
+          priceMinor,
+        },
+      ]);
+    const enAlfaBeta = (priceMinor: number) =>
+      alfabeta.page.mockResolvedValue({
+        name: "IBUPIRAC 800 MG",
+        presentations: [
+          {
+            presentation: "comp.x 50",
+            priceMinor,
+            // Anterior a la carga en la base: sólo lo confirma la lista.
+            updatedAt: "01/01/26",
+          },
+        ],
+      });
+    const precio = async () =>
+      (await db.medicineCatalogItem.findFirstOrThrow()).priceMinor;
+    enAlfaBeta(546021);
+    await enFeb(546000);
+    await service.refreshLinkedSources();
+    expect(alfabeta.page).not.toHaveBeenCalled();
+    // FEB sola no alcanza.
+    await enFeb(5800000);
+    await service.refreshLinkedSources();
+    expect(alfabeta.page).toHaveBeenCalledTimes(1);
+    expect(await precio()).toBe(546021n);
+    // Al otro día AlfaBeta ya publica el mismo.
+    enAlfaBeta(5800050);
+    await db.platformSetting.deleteMany();
+    await enFeb(5800000);
+    await service.refreshLinkedSources();
+    expect(await precio()).toBe(5800050n);
+    // Y las listas lo siguen confirmando, sin volver a abrirla.
+    await enFeb(5800000);
+    await service.refreshLinkedSources();
+    expect(alfabeta.page).toHaveBeenCalledTimes(2);
+    expect(await precio()).toBe(5800050n);
+  });
+
   it("carga los códigos confirmados sin pisar ni repetir (SISTEMA-174)", async () => {
     const ficha = (name: string, barcodes: string[] = []) =>
       product({ externalKey: `cc-${name}`, name, barcodes } as never);

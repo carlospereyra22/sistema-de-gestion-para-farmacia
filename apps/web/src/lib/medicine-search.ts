@@ -1,4 +1,9 @@
-import type { FuenteDeBusqueda, MedicineReference } from "./api";
+import type {
+  AlfaBetaDetail,
+  AlfaBetaMatch,
+  FuenteDeBusqueda,
+  MedicineReference,
+} from "./api";
 
 export const medicineSources = {
   alfabeta: "AlfaBeta",
@@ -45,6 +50,32 @@ export function detalleDeFeb(reference: MedicineReference) {
   return priceMinor !== null && Math.abs(priceMinor - febPriceMinor) <= 100
     ? "FEB · Precio de lista"
     : `Nuestra base · FEB: ${referenceMoney(febPriceMinor)}`;
+}
+
+/**
+ * Lo que se vincula al elegir una presentación en AlfaBeta: su ficha de nuestra
+ * base y, sólo si no la tenemos, la de AlfaBeta (SISTEMA-176).
+ */
+export function referenciaDeAlfaBeta(
+  { laboratory }: Pick<AlfaBetaMatch, "laboratory">,
+  name: string,
+  fila: AlfaBetaDetail["presentations"][number],
+): MedicineReference {
+  return (
+    fila.ficha ?? {
+      source: "alfabeta",
+      name,
+      presentation: fila.presentation,
+      laboratory,
+      priceMinor: fila.priceMinor,
+      updatedAt: fila.updatedAt,
+      barcode: "",
+      activeIngredient: "",
+      troquel: "",
+      pamiPriceMinor: null,
+      saleType: "",
+    }
+  );
 }
 
 export function groupMedicines(references: MedicineReference[]) {

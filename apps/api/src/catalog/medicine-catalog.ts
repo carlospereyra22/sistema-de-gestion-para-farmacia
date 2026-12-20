@@ -28,7 +28,12 @@ export type CatalogItemForRefresh = Pick<
   | "sourceRowKey"
   | "troquel"
   | "officialDelisted"
-> & { barcodes: Pick<MedicineCatalogBarcode, "barcode">[] };
+> & {
+  barcodes: Pick<MedicineCatalogBarcode, "barcode">[];
+  priceUpdatedAt?: Date | null;
+  /** Precio de más del doble que informó una lista, por confirmar. */
+  salto?: bigint;
+};
 
 export type CatalogPriceUpdate = {
   id: string;
@@ -56,12 +61,24 @@ export type SourceRow = {
   rowKey: string;
   laboratory: string;
   priceMinor: number | null;
+  /** Comienzo del día en que se publicó el precio, si la página lo dice. */
+  publicado?: Date | null;
 };
+
+/** "03/12/26", como lo escribe AlfaBeta, al comienzo de ese día en Argentina. */
+export function diaPublicado(valor: string | null): Date | null {
+  const partes = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(valor?.trim() ?? "");
+  if (!partes) return null;
+  const fecha = new Date(`20${partes[3]}-${partes[2]}-${partes[1]}T03:00:00Z`);
+  return Number.isNaN(fecha.getTime()) ? null : fecha;
+}
 
 // Una fila de precio más allá de esto respecto del anterior suele ser otro
 // envase: no se aplica y queda para revisar.
 const MIN_PRICE_RATIO = 0.5;
 const MAX_PRICE_RATIO = 2;
+/** Menos de un peso es redondeo entre fuentes. */
+const REDONDEO_MINOR = 100;
 
 const ALIAS_BLOCKED = new Set(["duda", "distinto"]);
 
@@ -220,6 +237,46 @@ export function alfaBetaRowKey(presentation: string): string {
   return compactKey(sinCondicionDeVenta(presentation));
 }
 
+/**
+ * La ficha de la base de una presentación elegida en AlfaBeta (SISTEMA-176).
+ * Nombre y presentación tienen que ser iguales, y también laboratorio y droga.
+ * Sólo se admite que falte uno de estos dos en la base (FEB no informa el
+ * laboratorio) o que la droga sea la misma escrita más corta: de una
+ * combinación, el padrón anota un solo componente. Ante la duda, ninguna.
+ */
+export function fichaDeAlfaBeta<
+  T extends Pick<
+    MedicineCatalogItem,
+    "name" | "presentation" | "laboratory" | "activeIngredient"
+  >,
+>(
+  fila: {
+    name: string;
+    presentation: string;
+    laboratory: string;
+    activeIngredient: string;
+  },
+  fichas: T[],
+): T | undefined {
+  const clave = (name: string, presentation: string) =>
+    nameKey(name, sinCondicionDeVenta(presentation));
+  const propia = clave(fila.name, fila.presentation);
+  const laboratorio = compactKey(fila.laboratory);
+  const droga = compactKey(fila.activeIngredient);
+  const combinada = fila.activeIngredient.includes("+");
+  const iguales = fichas.filter((ficha) => {
+    if (clave(ficha.name, ficha.presentation) !== propia) return false;
+    const suLaboratorio = compactKey(ficha.laboratory);
+    const suDroga = compactKey(ficha.activeIngredient);
+    if (laboratorio && suLaboratorio === laboratorio)
+      return (
+        suDroga === droga || !suDroga || combinada || droga.startsWith(suDroga)
+      );
+    return !suLaboratorio && droga !== "" && suDroga === droga;
+  });
+  return iguales.length === 1 ? iguales[0] : undefined;
+}
+
 export type RowDecision =
   | { kind: "price"; priceMinor: bigint }
   | { kind: "missing" }
@@ -229,28 +286,36 @@ export type RowDecision =
 export function decideSourceRow(
   item: Pick<
     CatalogItemForRefresh,
-    "sourceRowKey" | "laboratory" | "priceMinor"
+    "sourceRowKey" | "laboratory" | "priceMinor" | "priceUpdatedAt" | "salto"
   >,
   rows: SourceRow[],
   aliases: Map<string, string>,
 ): RowDecision {
-  const prices = new Set(
-    rows
-      .filter(
-        (row) =>
-          row.rowKey === item.sourceRowKey &&
-          row.priceMinor !== null &&
-          row.priceMinor > 0 &&
-          !ALIAS_BLOCKED.has(
-            aliases.get(aliasKey(item.laboratory, row.laboratory)) ?? "",
-          ),
-      )
-      .map((row) => row.priceMinor as number),
+  const propias = rows.filter(
+    (row) =>
+      row.rowKey === item.sourceRowKey &&
+      row.priceMinor !== null &&
+      row.priceMinor > 0 &&
+      !ALIAS_BLOCKED.has(
+        aliases.get(aliasKey(item.laboratory, row.laboratory)) ?? "",
+      ),
   );
+  const prices = new Set(propias.map((row) => row.priceMinor as number));
   if (prices.size !== 1) return { kind: "missing" };
   const [price] = [...prices] as [number];
   const ratio = price / Number(item.priceMinor);
-  if (ratio < MIN_PRICE_RATIO || ratio > MAX_PRICE_RATIO)
+  // Un precio que no se publicaba hace mucho sube varias veces de una. Es
+  // cierto si se publicó después del nuestro o si una lista informa el mismo
+  // (SISTEMA-176).
+  const subaCierta =
+    ratio > 1 &&
+    (propias.some(
+      ({ publicado }) =>
+        publicado && item.priceUpdatedAt && publicado > item.priceUpdatedAt,
+    ) ||
+      (item.salto !== undefined &&
+        Math.abs(price - Number(item.salto)) <= REDONDEO_MINOR));
+  if (!subaCierta && (ratio < MIN_PRICE_RATIO || ratio > MAX_PRICE_RATIO))
     return {
       kind: "review",
       reason: `AlfaBeta informa ${(price / 100).toFixed(2)} y es muy distinto al precio anterior.`,
