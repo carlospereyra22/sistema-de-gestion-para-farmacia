@@ -350,6 +350,15 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
 - La venta suma puntos por el canal Catálogo (la cuenta corriente, al cobrarse). Entregar dos veces no registra dos ventas.
 - Los pedidos anteriores, sin forma de pago, siguen como antes: se venden a mano en Ventas.
 
+## Catálogo online: formas de pago configurables (20/12/2026, SISTEMA-179)
+
+- Cada farmacia elige qué acepta en el catálogo: **efectivo**, **transferencia**, **tarjeta** y **Mercado Pago**. Todas arrancan **apagadas**, también en los catálogos que ya existían (decisión del usuario: el efectivo es para farmacias con reparto propio y se prende a mano). La cuenta corriente no se configura: se ofrece a los clientes que la tienen habilitada, como antes.
+- La transferencia se ofrece sólo con al menos una cuenta cargada. La farmacia puede cargar **una o varias** (hasta 5, por ejemplo su banco y su Mercado Pago), cada una con CBU/CVU o alias, titular y CUIT (validados con sus dígitos verificadores), banco o billetera y una aclaración. El cliente las ve todas al confirmar el pedido (en el carrito sólo se avisa, para que el botón quede a la vista) y en Mis pedidos mientras el pedido sigue sin cobrar.
+- El cliente puede adjuntar el comprobante de la transferencia (opcional): foto o PDF, hasta 10 MB y 5 por pedido. La farmacia marca **Pago recibido**; entregar una transferencia sin marcarlo pide confirmar el cobro y la deja como pagada.
+- **A qué cuenta transfirió** queda en el pedido (foto de la cuenta del momento; no cambia si la farmacia después edita sus cuentas). Con una sola cuenta queda indicada sola; con varias, el cliente la indica en su pedido («Transferí a esta cuenta») y la puede cambiar hasta que la farmacia controla el pago. Si nadie la indicó, la farmacia la elige al marcar «Pago recibido» o al entregar: con varias cuentas no se marca sin elegirla.
+- La API rechaza un pedido con una forma que la farmacia no acepta. Un catálogo sin ninguna forma de pago **no se puede publicar**; si uno ya publicado se queda sin formas, sigue publicado, la gestión avisa y el carrito dice que la farmacia todavía no configuró cómo cobrar.
+- Tarjeta y Mercado Pago se cobran con la cuenta de Mercado Pago que conecta la farmacia y se pagan al enviar el pedido (etapas siguientes de SISTEMA-179); hasta entonces se guardan pero no se ofrecen.
+
 ## Catálogo online: módulo Productos y semáforo de stock (05/12/2026, SISTEMA-133)
 
 - La farmacia puede prender (apagado por defecto) una lista de **Productos** en el catálogo con precio, ofertas, stock y favoritos. No muestra PVP. El **semáforo de stock** tiene su propio interruptor (también apagado por defecto): se puede mostrar el nivel sin la lista y la lista sin el nivel.

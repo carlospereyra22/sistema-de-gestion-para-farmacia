@@ -280,7 +280,31 @@ export type Pedido = {
    * registra la venta; null en los pedidos anteriores.
    */
   paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT" | null;
+  /** «Pago recibido» de la transferencia (SISTEMA-179). */
+  paymentConfirmedAt?: string | null;
+  /** A qué cuenta transfirió: la indicó el cliente o la farmacia (SISTEMA-179). */
+  cuentaTransferida?: CuentaTransferida | null;
+  /** Comprobantes de transferencia que adjuntó el cliente (SISTEMA-179). */
+  comprobantes?: ComprobanteDePedido[];
   items: RenglonDePedido[];
+};
+
+/** Foto de la cuenta a la que transfirió el cliente (SISTEMA-179). */
+export type CuentaTransferida = {
+  banco: string | null;
+  cbu: string | null;
+  alias: string | null;
+  titular: string;
+  cuit: string;
+};
+
+/** Comprobante de transferencia de un pedido (SISTEMA-179). */
+export type ComprobanteDePedido = {
+  id: string;
+  nombre: string;
+  tipo: string;
+  tamano: number;
+  createdAt: string;
 };
 
 export type PedidoDeLaFarmacia = Pedido & {
@@ -751,6 +775,133 @@ export async function decidirPedido(
   if (!response.ok)
     throw await error(response, "No se pudo actualizar el pedido.");
   return (await response.json()) as PedidoDeLaFarmacia;
+}
+
+/** «Pago recibido» de un pedido por transferencia (SISTEMA-179). */
+export async function marcarPagoRecibido(
+  token: string,
+  organizationId: string,
+  pedido: Pick<Pedido, "id" | "status">,
+  /** En qué cuenta llegó (su lugar en la lista), si la farmacia la elige. */
+  posicion?: number,
+): Promise<PedidoDeLaFarmacia> {
+  const response = await apiFetch(
+    gestion(organizationId, `pedidos/${pedido.id}/pago-recibido`),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify({
+        expectedStatus: pedido.status,
+        ...(posicion !== undefined ? { posicion } : {}),
+      }),
+    },
+  );
+  if (!response.ok) throw await error(response, "No se pudo marcar el pago.");
+  return (await response.json()) as PedidoDeLaFarmacia;
+}
+
+/** Las cuentas para transferir, para elegir en cuál llegó un pago (SISTEMA-179). */
+export async function getCuentasParaPedidos(
+  token: string,
+  organizationId: string,
+): Promise<DatosDeTransferencia[]> {
+  const response = await apiFetch(
+    gestion(organizationId, "pedidos/cuentas-de-transferencia"),
+    { headers: conToken(token) },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudieron ver las cuentas.");
+  return (await response.json()) as DatosDeTransferencia[];
+}
+
+/** El comprobante de una transferencia (con la sesión: un enlace no la manda). */
+export async function bajarComprobante(
+  token: string,
+  organizationId: string,
+  pedidoId: string,
+  comprobanteId: string,
+): Promise<Blob> {
+  const response = await apiFetch(
+    gestion(
+      organizationId,
+      `pedidos/${pedidoId}/comprobantes/${comprobanteId}`,
+    ),
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo abrir el comprobante.");
+  return response.blob();
+}
+
+// --- Formas de pago del catálogo (SISTEMA-179) -----------------------------------
+
+export type FormaDelCatalogo = "CASH" | "TRANSFER" | "CARD" | "MERCADO_PAGO";
+
+export type DatosDeTransferencia = {
+  cbu: string | null;
+  alias: string | null;
+  titular: string | null;
+  cuit: string | null;
+  banco: string | null;
+  nota: string | null;
+};
+
+export type FormasDePagoCatalogo = {
+  /** Sin configuración guardada todavía no se pueden elegir. */
+  configurado: boolean;
+  publicado: boolean;
+  formas: {
+    forma: FormaDelCatalogo;
+    prendida: boolean;
+    /** Se ofrece hoy en el catálogo. */
+    disponible: boolean;
+    /** Prendida pero sin ofrecer: por qué. */
+    motivo: string | null;
+  }[];
+  disponibles: FormaDelCatalogo[];
+  /** Cuentas para transferir, en orden (una o varias). */
+  cuentas: DatosDeTransferencia[];
+  proveedorTarjeta: string;
+  mercadoPago: {
+    habilitado: boolean;
+    conectada: boolean;
+    conClavePublica: boolean;
+  };
+};
+
+export type FormasDePagoParaGuardar = {
+  cashEnabled: boolean;
+  transferEnabled: boolean;
+  cardEnabled: boolean;
+  mercadoPagoEnabled: boolean;
+  cuentas: DatosDeTransferencia[];
+};
+
+export async function getFormasDePagoCatalogo(
+  token: string,
+  organizationId: string,
+): Promise<FormasDePagoCatalogo> {
+  const response = await apiFetch(gestion(organizationId, "formas-de-pago"), {
+    headers: conToken(token),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudieron ver las formas de pago.");
+  return (await response.json()) as FormasDePagoCatalogo;
+}
+
+export async function guardarFormasDePagoCatalogo(
+  token: string,
+  organizationId: string,
+  datos: FormasDePagoParaGuardar,
+): Promise<FormasDePagoCatalogo> {
+  const response = await apiFetch(gestion(organizationId, "formas-de-pago"), {
+    method: "PUT",
+    headers: conToken(token),
+    body: JSON.stringify(datos),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudieron guardar las formas de pago.");
+  return (await response.json()) as FormasDePagoCatalogo;
 }
 
 /** Grupo de clientes (SISTEMA-127). */

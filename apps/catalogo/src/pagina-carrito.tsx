@@ -33,6 +33,14 @@ import {
   type PuntosDelCarrito,
 } from "./lib/api";
 import {
+  AYUDA_FORMA,
+  avisoDeTransferencia,
+  despuesDeConfirmar,
+  formaInicial,
+  NOMBRE_FORMA,
+  opcionesDePago,
+} from "./lib/formas-de-pago";
+import {
   actualizarPrecios,
   avanceAlMinimo,
   minimoParaEntrega,
@@ -45,6 +53,16 @@ import {
 import { faltaEnLaEntrega } from "./lib/sucursal";
 
 const nuevoId = () => crypto.randomUUID();
+
+const ICONO_FORMA: Record<FormaDePago, typeof Banknote> = {
+  CASH: Banknote,
+  TRANSFER: ArrowLeftRight,
+  ACCOUNT: Wallet,
+};
+
+/** La farmacia no prendió ninguna forma de pago (SISTEMA-179). */
+const SIN_FORMAS_DE_PAGO =
+  "La farmacia todavía no configuró cómo cobrar en el catálogo. Consultale cómo pagar.";
 
 /** Carrito y confirmación del pedido (SISTEMA-107). */
 export function CatalogoPublicoCarrito({
@@ -76,9 +94,21 @@ export function CatalogoPublicoCarrito({
     variasSucursales ? contexto.entrega.abrir(valor) : setEntregaPropia(valor);
   const [notas, setNotas] = useState("");
   // Cómo paga (SISTEMA-129): con eso la farmacia registra la venta al
-  // entregarlo. Cuenta corriente, sólo si la tiene habilitada.
-  const [formaDePago, setFormaDePago] = useState<FormaDePago | "">("");
+  // entregarlo. Cuenta corriente, sólo si la tiene habilitada. Las demás,
+  // sólo las que acepta la farmacia (SISTEMA-179); con una sola, ya elegida.
   const conCuentaCorriente = Boolean(portada.user?.cuentaCorrienteHabilitada);
+  const opciones = opcionesDePago(
+    portada.formasDePago?.disponibles,
+    conCuentaCorriente,
+  );
+  const [formaElegida, setFormaDePago] = useState<FormaDePago | "">("");
+  const formaDePago =
+    formaElegida && opciones.includes(formaElegida)
+      ? formaElegida
+      : formaInicial(opciones);
+  // Las cuentas para transferir se muestran al confirmar, en el pedido
+  // (pedido del usuario: acá alargaban demasiado el carrito).
+  const cuentas = portada.formasDePago?.cuentas ?? [];
   const [sinStock, setSinStock] = useState<Set<string>>(new Set());
   // Venta bajo receta (SISTEMA-127): se piden y se avisa que lleve la receta.
   const [conReceta, setConReceta] = useState<Set<string>>(new Set());
@@ -222,6 +252,10 @@ export function CatalogoPublicoCarrito({
     setFalla("");
     if (!entrega) {
       setFalla("Elegí si retirás en la farmacia o preferís envío.");
+      return;
+    }
+    if (!opciones.length) {
+      setFalla(SIN_FORMAS_DE_PAGO);
       return;
     }
     if (!formaDePago) {
@@ -723,49 +757,43 @@ export function CatalogoPublicoCarrito({
             ) : null}
             <div className="flex flex-col gap-2">
               <h3 className="text-sm font-semibold">Forma de pago</h3>
-              <div className="flex flex-col gap-2">
-                {(
-                  [
-                    ["CASH", "Efectivo", "Al retirarlo o recibirlo", Banknote],
-                    [
-                      "TRANSFER",
-                      "Transferencia",
-                      "A la cuenta de la farmacia",
-                      ArrowLeftRight,
-                    ],
-                    ...(conCuentaCorriente
-                      ? ([
-                          [
-                            "ACCOUNT",
-                            "Cuenta corriente",
-                            "Se suma a tu cuenta",
-                            Wallet,
-                          ],
-                        ] as const)
-                      : []),
-                  ] as const
-                ).map(([valor, nombre, ayuda, Icono]) => (
-                  <button
-                    key={valor}
-                    type="button"
-                    aria-pressed={formaDePago === valor}
-                    onClick={() => setFormaDePago(valor)}
-                    className={opcion(formaDePago === valor)}
-                  >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 ring-1 ring-slate-200">
-                      <Icono size={19} aria-hidden />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold">
-                        {nombre}
-                      </span>
-                      <span className="block text-xs text-slate-500">
-                        {ayuda}
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {opciones.length ? (
+                <div className="flex flex-col gap-2">
+                  {opciones.map((valor) => {
+                    const Icono = ICONO_FORMA[valor];
+                    return (
+                      <button
+                        key={valor}
+                        type="button"
+                        aria-pressed={formaDePago === valor}
+                        onClick={() => setFormaDePago(valor)}
+                        className={opcion(formaDePago === valor)}
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 ring-1 ring-slate-200">
+                          <Icono size={19} aria-hidden />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">
+                            {NOMBRE_FORMA[valor]}
+                          </span>
+                          <span className="block text-xs text-slate-500">
+                            {AYUDA_FORMA[valor]}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  {SIN_FORMAS_DE_PAGO}
+                </p>
+              )}
+              {formaDePago === "TRANSFER" ? (
+                <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
+                  {avisoDeTransferencia(cuentas)}
+                </p>
+              ) : null}
             </div>
             <label className="text-sm font-semibold">
               Notas{" "}
@@ -838,11 +866,7 @@ export function CatalogoPublicoCarrito({
                 ? soloEnvio
                   ? "Sumá productos hasta el mínimo para envío a domicilio, o elegí retirarlo en la farmacia."
                   : "Sumá productos hasta llegar al pedido mínimo para confirmarlo."
-                : formaDePago === "ACCOUNT"
-                  ? "La farmacia revisa el pedido y te avisa si lo confirma. Al entregártelo se suma a tu cuenta corriente."
-                  : formaDePago === "TRANSFER"
-                    ? "La farmacia revisa el pedido y te avisa si lo confirma. Pagás por transferencia al retirarlo o al recibirlo."
-                    : "La farmacia revisa el pedido y te avisa si lo confirma. Pagás al retirarlo o al recibirlo."}
+                : despuesDeConfirmar(formaDePago)}
             </p>
           </section>
         </aside>

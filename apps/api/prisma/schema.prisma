@@ -2376,13 +2376,47 @@ model CatalogSettings {
   chatRetentionDays Int? @default(7)
   /// WhatsApp de la farmacia con código de país: link secundario en la ventanita. Null = sin link.
   whatsappPhone String? @db.VarChar(40)
+  /// Formas de pago del catálogo (SISTEMA-179). Todas arrancan apagadas,
+  /// también en los catálogos que ya existían (decisión del usuario: el
+  /// efectivo es para farmacias con reparto propio y se prende a mano). La
+  /// cuenta corriente no se configura acá: depende de cada cliente.
+  cashEnabled Boolean @default(false)
+  transferEnabled Boolean @default(false)
+  cardEnabled Boolean @default(false)
+  mercadoPagoEnabled Boolean @default(false)
+  /// Quién cobra con tarjeta: hoy sólo MERCADO_PAGO (la cuenta conectada de
+  /// la farmacia). Payway, MODO o Nave se suman después.
+  cardProvider String @default("MERCADO_PAGO") @db.VarChar(20)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branch Branch @relation("CatalogSettingsBranch", fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
   priceList PriceList? @relation("CatalogSettingsPriceList", fields: [priceListId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// Cuentas para transferir (SISTEMA-179): una o varias.
+  transferAccounts CatalogTransferAccount[]
 
   @@index([branchId])
+}
+
+/// Cuenta a la que el cliente puede transferir (SISTEMA-179): la farmacia
+/// carga una o varias (por ejemplo su banco y su Mercado Pago), hasta 5, en
+/// orden. CBU o CVU (22 números) o alias, titular, CUIT (11 números), banco o
+/// billetera y una aclaración opcional. Es configuración: guardar las
+/// reemplaza (queda en auditoría).
+model CatalogTransferAccount {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  position Int
+  cbu String? @db.VarChar(22)
+  alias String? @db.VarChar(20)
+  holder String @db.VarChar(120)
+  cuit String @db.VarChar(11)
+  bank String? @db.VarChar(80)
+  note String? @db.VarChar(200)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  settings CatalogSettings @relation(fields: [organizationId], references: [organizationId], onDelete: Restrict)
+
+  @@unique([organizationId, position])
 }
 
 /// Sucursal que participa del catálogo con varias sucursales (SISTEMA-173):
@@ -2642,6 +2676,15 @@ model CatalogOrder {
   /// forma de pago, al entregarlo se registra la venta (SISTEMA-129). Null en
   /// los pedidos anteriores, que se vendían a mano en Ventas.
   paymentMethod PaymentMethod?
+  /// «Pago recibido» de una transferencia (SISTEMA-179): quién de la farmacia
+  /// lo marcó y cuándo. Null mientras no se controló.
+  paymentConfirmedAt DateTime? @db.Timestamptz(6)
+  paymentConfirmedById String? @db.Uuid
+  /// A qué cuenta transfirió (SISTEMA-179): foto de la cuenta del momento
+  /// ({ banco, cbu, alias, titular, cuit }), así no cambia si la farmacia
+  /// después edita sus cuentas. La indica el cliente o, al marcar «Pago
+  /// recibido», la farmacia. Null mientras nadie la indicó.
+  transferAccount Json?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   branch Branch @relation("CatalogOrderBranch", fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
@@ -2649,12 +2692,31 @@ model CatalogOrder {
   portalUser CatalogPortalUser @relation(fields: [portalUserId, organizationId], references: [id, organizationId], onDelete: Restrict)
   items CatalogOrderItem[]
   offers CatalogOrderOffer[]
+  receipts CatalogOrderReceipt[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, number])
   @@unique([organizationId, requestId])
   @@index([organizationId, status, createdAt])
   @@index([portalUserId, createdAt])
+}
+
+/// Comprobante de una transferencia que el cliente adjuntó a su pedido
+/// (SISTEMA-179): foto o PDF, hasta 10 MB. No se borra.
+model CatalogOrderReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  orderId String @db.Uuid
+  portalUserId String @db.Uuid
+  fileName String @db.VarChar(160)
+  mimeType String @db.VarChar(80)
+  sizeBytes Int
+  content Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  order CatalogOrder @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([organizationId])
 }
 
 /// Hasta cuándo vio cada usuario los pedidos del catálogo (SISTEMA-132): lo que

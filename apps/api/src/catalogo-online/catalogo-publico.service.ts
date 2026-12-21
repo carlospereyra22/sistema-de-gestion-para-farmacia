@@ -102,6 +102,19 @@ import type {
   RenglonDelComprobante,
 } from "./catalogo-chat-asistente";
 import { readDocumentTemplate } from "../organizations/document-template";
+import {
+  comprobanteDeTransferencia,
+  cuentaElegida,
+  fotoDeCuenta,
+  leerCuentaTransferida,
+  listaDeFormas,
+  MAXIMO_COMPROBANTES,
+  NOMBRE_DE_FORMA,
+} from "./catalogo-formas-pago";
+import {
+  cuentasDeTransferencia,
+  formasDelCatalogo,
+} from "./formas-pago-estado";
 import { readFiscalProfile } from "../organizations/fiscal-profile";
 import { acentoDeDocumentos, leerPaleta } from "../organizations/paleta";
 import {
@@ -252,10 +265,21 @@ export type PedidoNuevo = {
   deliveryLongitude?: number;
 };
 
-const pedidoConRenglones = {
+export const pedidoConRenglones = {
   items: { orderBy: { productName: "asc" } },
   // La sucursal del pedido (SISTEMA-173): Mis pedidos dice dónde se retira.
   branch: { select: { name: true, address: true, city: true } },
+  // Comprobantes de transferencia (SISTEMA-179), sin los bytes.
+  receipts: {
+    select: {
+      id: true,
+      fileName: true,
+      mimeType: true,
+      sizeBytes: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "asc" },
+  },
 } as const;
 type PedidoConRenglones = Prisma.CatalogOrderGetPayload<{
   include: typeof pedidoConRenglones;
@@ -676,6 +700,9 @@ export class CatalogoPublicoService {
         null,
       // ALL: todo pedido; DELIVERY: sólo el envío a domicilio (SISTEMA-125).
       minimumOrderScope: catalogo.minimumOrderScope,
+      // Formas de pago que ofrece la farmacia (SISTEMA-179). Los datos para
+      // transferir, sólo a quien inició sesión (es quien puede pedir).
+      formasDePago: await this.formasDePagoPublicas(catalogo, Boolean(sesion)),
       // Chat del catálogo (SISTEMA-135): sólo con la sesión iniciada
       // (decisión del usuario); sin sesión el botón no aparece.
       chat:
@@ -692,6 +719,26 @@ export class CatalogoPublicoService {
       // Registro de clientes y Google (SISTEMA-172): qué ofrece la pantalla
       // de ingreso.
       registro: this.opcionesDeRegistro(catalogo),
+    };
+  }
+
+  /**
+   * Formas de pago del catálogo (SISTEMA-179): las que la farmacia prendió y
+   * se pueden usar, y las cuentas para transferir si se ofrece transferencia
+   * (sólo con la sesión iniciada: es quien puede pedir).
+   */
+  private async formasDePagoPublicas(catalogo: Catalogo, conSesion: boolean) {
+    const disponibles = await formasDelCatalogo(
+      this.prisma,
+      catalogo.organizationId,
+      catalogo,
+    );
+    return {
+      disponibles,
+      cuentas:
+        conSesion && disponibles.includes("TRANSFER")
+          ? await cuentasDeTransferencia(this.prisma, catalogo.organizationId)
+          : [],
     };
   }
 
@@ -1733,12 +1780,24 @@ export class CatalogoPublicoService {
         );
     }
     // Forma de pago (SISTEMA-129): con ella, al entregarlo se registra la
-    // venta. Cuenta corriente sólo para quien la tiene habilitada.
+    // venta. Cuenta corriente sólo para quien la tiene habilitada. Efectivo y
+    // transferencia, sólo si la farmacia los acepta (SISTEMA-179).
     const formaDePago = pedido.paymentMethod;
     if (!formaDePago || !["CASH", "TRANSFER", "ACCOUNT"].includes(formaDePago))
-      throw new BadRequestException(
-        "Elegí cómo vas a pagar: efectivo, transferencia o cuenta corriente.",
+      throw new BadRequestException("Elegí cómo vas a pagar.");
+    if (formaDePago !== "ACCOUNT") {
+      const disponibles = await formasDelCatalogo(
+        this.prisma,
+        catalogo.organizationId,
+        catalogo,
       );
+      if (!disponibles.includes(formaDePago))
+        throw new BadRequestException(
+          disponibles.length
+            ? `La farmacia no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Elegí ${listaDeFormas(disponibles)}.`
+            : `La farmacia no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Consultale cómo pagar.`,
+        );
+    }
     if (
       formaDePago === "ACCOUNT" &&
       !(await this.prisma.customer.findFirst({
@@ -1753,7 +1812,7 @@ export class CatalogoPublicoService {
       }))
     )
       throw new BadRequestException(
-        "No tenés cuenta corriente habilitada en la farmacia: elegí efectivo o transferencia.",
+        "No tenés cuenta corriente habilitada en la farmacia: elegí otra forma de pago.",
       );
     // Con deuda vencida y sin permiso para seguir comprando así, el pedido a
     // cuenta no se acepta (SISTEMA-137): al entregarlo, la venta se frenaría.
@@ -2437,6 +2496,200 @@ export class CatalogoPublicoService {
     return {
       ...serializarPedido(pedido),
       venta: ventas.get(pedido.id) ?? null,
+      // A dónde transferir (SISTEMA-179): las cuentas de hoy de la farmacia,
+      // mientras el pedido sigue sin cobrar.
+      cuentasDeTransferencia:
+        pedido.paymentMethod === "TRANSFER" &&
+        !pedido.paymentConfirmedAt &&
+        (pedido.status === "RECEIVED" || pedido.status === "CONFIRMED")
+          ? await cuentasDeTransferencia(this.prisma, catalogo.organizationId)
+          : [],
+    };
+  }
+
+  /**
+   * El cliente adjunta el comprobante de su transferencia (SISTEMA-179): foto
+   * o PDF de hasta 10 MB, hasta 5 por pedido, mientras el pedido sigue vivo.
+   */
+  async adjuntarComprobante(
+    slug: string,
+    cookie: unknown,
+    orderId: string,
+    nombre: string,
+    contenido: Buffer,
+  ) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const archivo = comprobanteDeTransferencia(nombre, contenido);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
+      const pedido = await tx.catalogOrder.findFirst({
+        where: {
+          id: orderId,
+          organizationId: catalogo.organizationId,
+          portalUserId: sesion.portalUserId,
+        },
+        select: {
+          id: true,
+          branchId: true,
+          status: true,
+          paymentMethod: true,
+          transferAccount: true,
+          _count: { select: { receipts: true } },
+        },
+      });
+      if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
+      if (pedido.paymentMethod !== "TRANSFER")
+        throw new BadRequestException(
+          "Este pedido no se paga por transferencia.",
+        );
+      if (pedido.status === "REJECTED" || pedido.status === "CANCELLED")
+        throw new ConflictException(
+          "El pedido está rechazado o cancelado: no hace falta el comprobante.",
+        );
+      if (pedido._count.receipts >= MAXIMO_COMPROBANTES)
+        throw new BadRequestException(
+          `Ya adjuntaste ${MAXIMO_COMPROBANTES} comprobantes a este pedido.`,
+        );
+      const creado = await tx.catalogOrderReceipt.create({
+        data: {
+          organizationId: catalogo.organizationId,
+          orderId: pedido.id,
+          portalUserId: sesion.portalUserId,
+          fileName: archivo.nombre,
+          mimeType: archivo.tipo,
+          sizeBytes: archivo.tamano,
+          content: new Uint8Array(contenido),
+        },
+        select: { id: true },
+      });
+      // Con una sola cuenta, queda indicada a cuál transfirió.
+      if (!pedido.transferAccount) {
+        const unica = cuentaElegida(
+          await cuentasDeTransferencia(tx, catalogo.organizationId),
+          undefined,
+        );
+        if (unica)
+          await tx.catalogOrder.update({
+            where: { id: pedido.id },
+            data: { transferAccount: fotoDeCuenta(unica) },
+          });
+      }
+      await tx.auditLog.create({
+        data: {
+          organizationId: catalogo.organizationId,
+          branchId: pedido.branchId,
+          actorId: null,
+          entityType: "CatalogOrder",
+          entityId: pedido.id,
+          action: "CATALOG_ORDER_RECEIPT_ADDED",
+          after: {
+            receiptId: creado.id,
+            portalUserId: sesion.portalUserId,
+            fileName: archivo.nombre,
+            sizeBytes: archivo.tamano,
+          },
+        },
+      });
+      return serializarPedido(
+        await tx.catalogOrder.findUniqueOrThrow({
+          where: { id: pedido.id },
+          include: pedidoConRenglones,
+        }),
+      );
+    });
+  }
+
+  /**
+   * El cliente indica a cuál de las cuentas de la farmacia transfirió
+   * (SISTEMA-179), por su lugar en la lista. Se guarda una foto de la cuenta.
+   * Se puede cambiar mientras la farmacia no marcó «Pago recibido».
+   */
+  async indicarCuentaTransferida(
+    slug: string,
+    cookie: unknown,
+    orderId: string,
+    posicion: number,
+  ) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
+      const pedido = await tx.catalogOrder.findFirst({
+        where: {
+          id: orderId,
+          organizationId: catalogo.organizationId,
+          portalUserId: sesion.portalUserId,
+        },
+        select: {
+          id: true,
+          branchId: true,
+          status: true,
+          paymentMethod: true,
+          paymentConfirmedAt: true,
+        },
+      });
+      if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
+      if (pedido.paymentMethod !== "TRANSFER")
+        throw new BadRequestException(
+          "Este pedido no se paga por transferencia.",
+        );
+      if (pedido.status === "REJECTED" || pedido.status === "CANCELLED")
+        throw new ConflictException("El pedido está rechazado o cancelado.");
+      if (pedido.paymentConfirmedAt)
+        throw new ConflictException(
+          "La farmacia ya controló tu pago: si te equivocaste de cuenta, escribile.",
+        );
+      const cuenta = cuentaElegida(
+        await cuentasDeTransferencia(tx, catalogo.organizationId),
+        posicion,
+      )!;
+      const foto = fotoDeCuenta(cuenta);
+      await tx.catalogOrder.update({
+        where: { id: pedido.id },
+        data: { transferAccount: foto },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: catalogo.organizationId,
+          branchId: pedido.branchId,
+          actorId: null,
+          entityType: "CatalogOrder",
+          entityId: pedido.id,
+          action: "CATALOG_ORDER_TRANSFER_ACCOUNT_SET",
+          after: { portalUserId: sesion.portalUserId, cuenta: foto },
+        },
+      });
+      return serializarPedido(
+        await tx.catalogOrder.findUniqueOrThrow({
+          where: { id: pedido.id },
+          include: pedidoConRenglones,
+        }),
+      );
+    });
+  }
+
+  /** Un comprobante propio, para verlo desde Mis pedidos (SISTEMA-179). */
+  async comprobanteDelPortal(
+    slug: string,
+    cookie: unknown,
+    orderId: string,
+    receiptId: string,
+  ) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const comprobante = await this.prisma.catalogOrderReceipt.findFirst({
+      where: {
+        id: receiptId,
+        orderId,
+        organizationId: catalogo.organizationId,
+        order: { portalUserId: sesion.portalUserId },
+      },
+      select: { fileName: true, mimeType: true, content: true },
+    });
+    if (!comprobante)
+      throw new NotFoundException("No encontramos ese comprobante.");
+    return {
+      nombre: comprobante.fileName,
+      tipo: comprobante.mimeType,
+      contenido: Buffer.from(comprobante.content),
     };
   }
 
@@ -3378,6 +3631,16 @@ export function serializarPedido(pedido: PedidoConRenglones) {
     // Puntos apartados para usar al pagarlo y forma de pago (SISTEMA-129).
     pointsReserved: pedido.pointsReserved,
     paymentMethod: pedido.paymentMethod,
+    // «Pago recibido» de la transferencia y sus comprobantes (SISTEMA-179).
+    paymentConfirmedAt: pedido.paymentConfirmedAt?.toISOString() ?? null,
+    cuentaTransferida: leerCuentaTransferida(pedido.transferAccount),
+    comprobantes: pedido.receipts.map((comprobante) => ({
+      id: comprobante.id,
+      nombre: comprobante.fileName,
+      tipo: comprobante.mimeType,
+      tamano: comprobante.sizeBytes,
+      createdAt: comprobante.createdAt.toISOString(),
+    })),
     // Sucursal del pedido (SISTEMA-173).
     sucursal: {
       nombre: pedido.branch.name,

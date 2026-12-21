@@ -13,10 +13,20 @@ import {
 import { Boton } from "./boton";
 import { ProductFilterSelect } from "./product-filter-select";
 import { linkDelMapa } from "./lib/catalogo-sucursales";
+import {
+  PagoPorTransferenciaFarmacia,
+  SelectorDeCuenta,
+} from "./pago-transferencia-farmacia";
+import {
+  faltaElegirCuenta,
+  useCuentasDelPago,
+  type AccesoAlPago,
+} from "./lib/use-cuentas-del-pago";
 
 import {
   decidirPedido,
   getPedidosCatalogo,
+  marcarPagoRecibido,
   marcarPedidosVistos,
   type DecisionPedido,
   type EstadoPedido,
@@ -301,6 +311,12 @@ export function CatalogoPedidos({
               void cargar();
             }
           }}
+          acceso={{
+            token,
+            organizationId,
+            onActualizado: actualizar,
+            onError,
+          }}
         />
       ) : (
         <aside className="hidden items-center justify-center rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 xl:flex">
@@ -322,24 +338,61 @@ export function DetallePedidoCatalogo({
   descuentaStock,
   enDialogo = false,
   onDecidir,
+  acceso,
 }: {
   pedido: PedidoDeLaFarmacia;
   canManage: boolean;
   descuentaStock: boolean;
   enDialogo?: boolean;
   onDecidir: (accion: DecisionPedido, nota?: string) => Promise<void>;
+  /** Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179). */
+  acceso?: AccesoAlPago;
 }) {
   const [enviando, setEnviando] = useState(false);
   const [rechazando, setRechazando] = useState(false);
+  // Entregar una transferencia sin controlar pide confirmarlo (SISTEMA-179).
+  const [confirmandoCobro, setConfirmandoCobro] = useState(false);
   const [nota, setNota] = useState("");
   const decidir = async (accion: DecisionPedido, motivo?: string) => {
     setEnviando(true);
     try {
       await onDecidir(accion, motivo);
       setRechazando(false);
+      setConfirmandoCobro(false);
     } finally {
       setEnviando(false);
     }
+  };
+  const transferenciaSinControlar =
+    pedido.paymentMethod === "TRANSFER" && !pedido.paymentConfirmedAt;
+  // Al entregar una transferencia sin cuenta indicada y con varias cuentas,
+  // se elige en cuál llegó: primero «Pago recibido» y después la entrega.
+  const cuentas = useCuentasDelPago(
+    acceso,
+    canManage && transferenciaSinControlar && !pedido.cuentaTransferida,
+  );
+  const elegirCuenta =
+    transferenciaSinControlar && faltaElegirCuenta(pedido, cuentas);
+  const [posicion, setPosicion] = useState("");
+  const entregarCobrado = async () => {
+    if (elegirCuenta && acceso) {
+      setEnviando(true);
+      try {
+        acceso.onActualizado(
+          await marcarPagoRecibido(
+            acceso.token,
+            acceso.organizationId,
+            pedido,
+            Number(posicion),
+          ),
+        );
+      } catch (causa) {
+        acceso.onError(causa instanceof Error ? causa.message : String(causa));
+        setEnviando(false);
+        return;
+      }
+    }
+    await decidir("entregar");
   };
   return (
     <aside
@@ -437,6 +490,13 @@ export function DetallePedidoCatalogo({
           </span>
         </p>
       ) : null}
+      {pedido.paymentMethod === "TRANSFER" && acceso ? (
+        <PagoPorTransferenciaFarmacia
+          pedido={pedido}
+          canManage={canManage}
+          acceso={acceso}
+        />
+      ) : null}
       {pedido.pointsReserved ? (
         // Puntos apartados (SISTEMA-129): se descuentan en la venta.
         <p className="rounded-lg bg-teal-50 p-2.5 text-xs text-teal-900">
@@ -486,7 +546,37 @@ export function DetallePedidoCatalogo({
       ) : null}
       {canManage ? (
         <div className="mt-auto flex flex-col gap-2">
-          {rechazando ? (
+          {confirmandoCobro ? (
+            <div className="flex flex-col gap-2 rounded-lg bg-amber-50 p-3">
+              <p className="text-sm text-amber-900">
+                ¿Ya cobraste la transferencia de {pesos(pedido.totalMinor)}? Al
+                marcarlo entregado queda como pagado y se registra la venta.
+              </p>
+              {elegirCuenta ? (
+                <SelectorDeCuenta
+                  cuentas={cuentas}
+                  posicion={posicion}
+                  onPosicion={setPosicion}
+                />
+              ) : null}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Boton
+                  icono={<ArrowLeft size={15} />}
+                  onClick={() => setConfirmandoCobro(false)}
+                >
+                  Volver
+                </Boton>
+                <Boton
+                  variante="primario"
+                  icono={<PackageCheck size={15} />}
+                  disabled={enviando || (elegirCuenta && !posicion)}
+                  onClick={() => void entregarCobrado()}
+                >
+                  Sí, marcar entregado
+                </Boton>
+              </div>
+            </div>
+          ) : rechazando ? (
             <div className="flex flex-col gap-2">
               <label className="text-sm font-medium text-slate-700">
                 Motivo (lo ve el cliente)
@@ -542,7 +632,11 @@ export function DetallePedidoCatalogo({
                   variante="primario"
                   icono={<PackageCheck size={15} />}
                   disabled={enviando}
-                  onClick={() => void decidir("entregar")}
+                  onClick={() =>
+                    transferenciaSinControlar
+                      ? setConfirmandoCobro(true)
+                      : void decidir("entregar")
+                  }
                 >
                   Marcar entregado
                 </Boton>

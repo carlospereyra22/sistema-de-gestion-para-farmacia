@@ -26,6 +26,7 @@ import { EstadoPedidoEtiqueta } from "./estado-pedido";
 import { FotoConFicha } from "./foto-con-ficha";
 import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { useRefresco } from "./use-refresco";
+import { PagoPorTransferencia } from "./pago-transferencia-pedido";
 import { rutaDelDocumento } from "./lib/cuenta";
 import {
   cancelarMiPedido,
@@ -383,6 +384,14 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
           </p>
         ) : null}
       </section>
+
+      {pedido.paymentMethod === "TRANSFER" ? (
+        <PagoPorTransferencia
+          slug={slug}
+          pedido={pedido}
+          onPedido={setPedido}
+        />
+      ) : null}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <p className="border-b border-slate-100 px-4 py-3 font-semibold sm:px-5">

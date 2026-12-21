@@ -23,6 +23,7 @@ import { LimiteDeCorreos } from "./limite-correos";
 import { RegistroPortalService } from "./registro-portal.service";
 import { BuscadorDeDirecciones } from "./direcciones";
 import { CatalogoSucursalesService } from "./catalogo-sucursales.service";
+import { CatalogoFormasPagoService } from "./catalogo-formas-pago.service";
 import {
   middlewareSucursalActual,
   middlewareSucursalPedida,
@@ -68,6 +69,8 @@ import {
     // Catálogo con varias sucursales (SISTEMA-173): direcciones a puntos.
     BuscadorDeDirecciones,
     CatalogoSucursalesService,
+    // Formas de pago del catálogo (SISTEMA-179).
+    CatalogoFormasPagoService,
   ],
   // La pantalla Pedidos (SISTEMA-119) lee los pedidos con este servicio.
   exports: [CatalogoOnlineService],

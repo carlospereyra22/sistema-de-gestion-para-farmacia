@@ -568,12 +568,82 @@ Configuración, para quien configura (`ORGANIZATION_MANAGE`).
 
 ## Forma de pago y venta al entregar (SISTEMA-129)
 
-El cliente elige cómo paga al confirmar: efectivo, transferencia o cuenta corriente
-(si la tiene habilitada). Con forma de pago, marcar el pedido **Entregado** registra la
-venta (`SalesService.completeFromCatalog`): precios del pedido, ofertas, puntos
-apartados y stock. Efectivo o transferencia entran a la caja abierta de la sucursal o,
-sin caja, a Cobros pendientes; cuenta corriente suma a la deuda. Ya no hace falta
-cargarlo a mano en Ventas; los pedidos anteriores, sin forma de pago, siguen así.
+El cliente elige cómo paga al confirmar: las formas que acepta la farmacia (ver
+abajo) o cuenta corriente (si la tiene habilitada). Con forma de pago, marcar el pedido
+**Entregado** registra la venta (`SalesService.completeFromCatalog`): precios del
+pedido, ofertas, puntos apartados y stock. Efectivo o transferencia entran a la caja
+abierta de la sucursal o, sin caja, a Cobros pendientes; cuenta corriente suma a la
+deuda. Ya no hace falta cargarlo a mano en Ventas; los pedidos anteriores, sin forma de
+pago, siguen así.
+
+## Formas de pago configurables (SISTEMA-179, 20/12/2026)
+
+Pedido del usuario: que cada farmacia elija cómo le pagan en el catálogo. Antes se
+ofrecían siempre efectivo y transferencia, sin decir a dónde transferir.
+
+**Gestión.** Catálogo online → Configuración → **Formas de pago** (permiso
+`ORGANIZATION_MANAGE`; se guarda aparte con «Guardar formas de pago»,
+`GET/PUT organizations/:id/catalogo-online/formas-de-pago`). Un interruptor por forma,
+**todas apagadas de entrada** (también en los catálogos que ya existían):
+
+| Forma         | Cuándo se ofrece                                                          |
+| ------------- | ------------------------------------------------------------------------- |
+| Efectivo      | Prendida. Pensada para farmacias con reparto propio.                      |
+| Transferencia | Prendida y con al menos una cuenta (hasta 5: su banco, su Mercado Pago…). |
+| Tarjeta       | Prendida, módulo Mercado Pago habilitado y cuenta conectada (etapa 3).    |
+| Mercado Pago  | Prendida, módulo Mercado Pago habilitado y cuenta conectada (etapa 4).    |
+
+Con transferencia prendida se cargan las **cuentas para transferir**, una tarjeta por
+cuenta con «Agregar otra cuenta» y «Quitar»: banco o billetera (es el título que ve el
+cliente), CBU o CVU, alias, titular, CUIT y una aclaración. En cada una alcanza con el
+CBU, el CVU o el alias; CBU y CUIT se revisan con sus dígitos verificadores mientras se
+escriben. Las cuentas vacías no se guardan.
+
+Una forma prendida que no se puede ofrecer dice por qué. Si el catálogo está publicado
+y no tiene ninguna, la sección lo avisa. Para **publicar** hace falta al menos una (un
+catálogo ya publicado no se despublica solo). Reglas en `catalogo-formas-pago.ts`
+(puras) y `formas-pago-estado.ts` (las que leen la base).
+
+**Catálogo.** La portada trae `formasDePago.disponibles` y, con sesión,
+`formasDePago.cuentas`. El carrito muestra sólo esas (con una sola, ya elegida) y
+la cuenta corriente si corresponde; sin ninguna, avisa que la farmacia todavía no
+configuró cómo cobrar. Con transferencia el carrito dice una sola línea («Al confirmar te
+mostramos las cuentas para transferir (Banco Macro o Mercado Pago)…»): las cuentas
+alargaban tanto el carrito que había que bajar mucho para confirmar (pedido del usuario,
+20/12/2026). Al confirmar, la pantalla del pedido muestra «Transferí $X a esta cuenta»
+(o «a cualquiera de estas cuentas»), cada cuenta en **un solo bloque** con el banco de
+título y «Copiar» en CBU/CVU, alias y CUIT, y «Adjuntar comprobante» (opcional;
+`POST /catalogo/:slug/pedidos/:id/comprobantes?nombre=`, los bytes en el cuerpo, hasta
+10 MB; foto o PDF, hasta 5 por pedido). Mis pedidos sigue mostrando las cuentas mientras
+el pedido está sin cobrar, los comprobantes y «Pago recibido».
+
+**Pedidos.** El detalle del pedido (pestaña Pedidos y pantalla Pedidos) muestra los
+comprobantes (se abren en otra pestaña) y el botón **Pago recibido**
+(`POST .../pedidos/:id/pago-recibido`, `CATALOG_ORDER_PAYMENT_RECEIVED` en auditoría).
+«Marcar entregado» en una transferencia sin controlar pide confirmar el cobro y la deja
+como pagada.
+
+**A qué cuenta transfirió** (pedido del usuario, 20/12/2026: con varias cuentas la
+farmacia no sabía dónde controlar). El pedido guarda una foto de la cuenta
+(`CatalogOrder.transferAccount`: banco, CBU, alias, titular y CUIT), que no cambia si la
+farmacia después edita sus cuentas:
+
+- Con una sola cuenta queda indicada sola (al adjuntar el comprobante o al marcar el
+  pago).
+- Con varias, el cliente toca «Transferí a esta cuenta» en el bloque de la cuenta
+  (`POST /catalogo/:slug/pedidos/:id/cuenta` con `posicion`,
+  `CATALOG_ORDER_TRANSFER_ACCOUNT_SET`); la puede cambiar hasta que la farmacia controla
+  el pago. Ya controlado, Mis pedidos dice «Transferiste a Mercado Pago · CVU terminado
+  en 1239».
+- La gestión muestra «Transferido a …». Si nadie la indicó, «Pago recibido» y
+  «Marcar entregado» piden «¿En qué cuenta te llegó?» (las cuentas salen de
+  `GET .../pedidos/cuentas-de-transferencia`, con `SALE_READ`); la API no marca el pago
+  sin elegirla cuando hay varias.
+
+Tarjeta (formulario de Mercado Pago dentro del catálogo) y Mercado Pago (pagar con la
+cuenta) se cobran al enviar el pedido con la cuenta conectada de la farmacia; si la
+farmacia lo rechaza o lo cancela, la plata vuelve sola. Están en las etapas 2 a 4 de
+SISTEMA-179: hasta entonces se guardan pero no se ofrecen.
 
 ## Mi cuenta (SISTEMA-124)
 
@@ -740,7 +810,7 @@ Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
 - **Pedido a cuenta corriente con deuda vencida** (SISTEMA-137): si el cliente no
   tiene «Permitir seguir comprando con deuda vencida» y debe algo vencido, el
   pedido a cuenta corriente no se acepta y se le dice cuánto debe y que lo ve en
-  Mi cuenta; puede elegir efectivo o transferencia. Ver `BUSINESS_RULES.md`.
+  Mi cuenta; puede elegir otra forma de pago. Ver `BUSINESS_RULES.md`.
 - **Mensajes**: primera pestaña de Catálogo online (con los pedidos juntos, la del
   catálogo dentro de Pedidos), para quien ve los pedidos del catálogo (`SALE_READ`) o
   lo configura (`ORGANIZATION_MANAGE`). Una conversación por cliente; emojis,

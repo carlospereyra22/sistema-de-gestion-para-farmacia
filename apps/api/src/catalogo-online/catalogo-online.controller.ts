@@ -12,6 +12,7 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
   type PipeTransform,
 } from "@nestjs/common";
@@ -39,10 +40,13 @@ import {
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
+import type { Response } from "express";
 import { BASES_DISENO, type BaseDisenoCatalogo } from "@gestion/contracts";
 import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
 import { CatalogoDisenoService } from "./catalogo-diseno.service";
 import { CatalogoSucursalesService } from "./catalogo-sucursales.service";
+import { CatalogoFormasPagoService } from "./catalogo-formas-pago.service";
+import { enviarArchivo } from "./catalogo-chat.controller";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
@@ -373,6 +377,37 @@ class DecisionDto {
   @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
 
+/** Datos para transferir (SISTEMA-179); las reglas, en catalogo-formas-pago.ts. */
+class DatosDeTransferenciaDto {
+  @IsOptional() @IsString() @MaxLength(40) cbu?: string | null;
+  @IsOptional() @IsString() @MaxLength(40) alias?: string | null;
+  @IsOptional() @IsString() @MaxLength(160) titular?: string | null;
+  @IsOptional() @IsString() @MaxLength(20) cuit?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) banco?: string | null;
+  @IsOptional() @IsString() @MaxLength(300) nota?: string | null;
+}
+
+/** Formas de pago del catálogo (SISTEMA-179). */
+class FormasDePagoDto {
+  @IsBoolean() cashEnabled!: boolean;
+  @IsBoolean() transferEnabled!: boolean;
+  @IsBoolean() cardEnabled!: boolean;
+  @IsBoolean() mercadoPagoEnabled!: boolean;
+  // Una o varias cuentas (el tope y lo demás, en catalogo-formas-pago.ts).
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => DatosDeTransferenciaDto)
+  cuentas!: DatosDeTransferenciaDto[];
+}
+
+/** «Pago recibido» de una transferencia (SISTEMA-179). */
+class PagoRecibidoDto {
+  @IsIn(ESTADOS) expectedStatus!: EstadoPedido;
+  /** En qué cuenta llegó: su lugar en la lista de cuentas de la farmacia. */
+  @IsOptional() @IsInt() @Min(0) @Max(4) posicion?: number;
+}
+
 class ParseDecisionPipe implements PipeTransform<string, DecisionPedido> {
   transform(value: string): DecisionPedido {
     if (!(DECISIONES as string[]).includes(value))
@@ -391,6 +426,7 @@ export class CatalogoOnlineController {
     private readonly grupos: CatalogoGruposService,
     private readonly diseno: CatalogoDisenoService,
     private readonly sucursalesDelCatalogo: CatalogoSucursalesService,
+    private readonly formasDePago: CatalogoFormasPagoService,
   ) {}
 
   // Diseño propio del catálogo (SISTEMA-139, "Opciones avanzadas"). El
@@ -616,6 +652,24 @@ export class CatalogoOnlineController {
     );
   }
 
+  /** Formas de pago del catálogo (SISTEMA-179). */
+  @Get("formas-de-pago")
+  verFormasDePago(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.formasDePago.leer(request.auth!.sub, organizationId);
+  }
+
+  @Put("formas-de-pago")
+  guardarFormasDePago(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: FormasDePagoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.formasDePago.guardar(request.auth!.sub, organizationId, body);
+  }
+
   /** Productos del catálogo (SISTEMA-163): lo que la farmacia sacó. */
   @Get("sucursales")
   sucursales(
@@ -819,6 +873,53 @@ export class CatalogoOnlineController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.catalogo.pedidos(request.auth!.sub, organizationId, query);
+  }
+
+  /**
+   * «Pago recibido» de una transferencia (SISTEMA-179). Va antes de la ruta de
+   * las decisiones, que tomaría "pago-recibido" como acción.
+   */
+  @Post("pedidos/:orderId/pago-recibido")
+  pagoRecibido(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Body() body: PagoRecibidoDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.marcarPagoRecibido(
+      request.auth!.sub,
+      organizationId,
+      orderId,
+      body.expectedStatus,
+      body.posicion,
+    );
+  }
+
+  /** Las cuentas para transferir, para elegir en cuál llegó un pago (SISTEMA-179). */
+  @Get("pedidos/cuentas-de-transferencia")
+  cuentasParaPedidos(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.cuentasParaPedidos(request.auth!.sub, organizationId);
+  }
+
+  /** Comprobante de transferencia que adjuntó el cliente (SISTEMA-179). */
+  @Get("pedidos/:orderId/comprobantes/:receiptId")
+  async comprobante(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Param("receiptId", new ParseUUIDPipe()) receiptId: string,
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const archivo = await this.catalogo.comprobante(
+      request.auth!.sub,
+      organizationId,
+      orderId,
+      receiptId,
+    );
+    return enviarArchivo(archivo, response);
   }
 
   @Post("pedidos/:orderId/:accion")

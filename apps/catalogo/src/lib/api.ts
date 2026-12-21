@@ -28,6 +28,37 @@ export type Entrega = "PICKUP" | "DELIVERY";
 /** Cómo paga el pedido (SISTEMA-129). */
 export type FormaDePago = "CASH" | "TRANSFER" | "ACCOUNT";
 
+/** Formas de pago que la farmacia puede prender (SISTEMA-179). */
+export type FormaDelCatalogo = "CASH" | "TRANSFER" | "CARD" | "MERCADO_PAGO";
+
+/** A dónde transferir (SISTEMA-179). */
+export type DatosDeTransferencia = {
+  cbu: string | null;
+  alias: string | null;
+  titular: string | null;
+  cuit: string | null;
+  banco: string | null;
+  nota: string | null;
+};
+
+/** A qué cuenta transfirió: la foto guardada en el pedido (SISTEMA-179). */
+export type CuentaTransferida = {
+  banco: string | null;
+  cbu: string | null;
+  alias: string | null;
+  titular: string;
+  cuit: string;
+};
+
+/** Comprobante de transferencia adjunto a un pedido (SISTEMA-179). */
+export type ComprobanteDePedido = {
+  id: string;
+  nombre: string;
+  tipo: string;
+  tamano: number;
+  createdAt: string;
+};
+
 export type RenglonDePedido = {
   productId: string;
   productName: string;
@@ -59,6 +90,14 @@ export type Pedido = {
   sucursal?: { nombre: string; direccion: string };
   /** La venta del pedido ya vendido: su comprobante y su factura (SISTEMA-129). */
   venta?: { saleId: string; factura: boolean } | null;
+  /** «Pago recibido» de la transferencia (SISTEMA-179). */
+  paymentConfirmedAt?: string | null;
+  /** A qué cuenta transfirió, si ya se indicó (SISTEMA-179). */
+  cuentaTransferida?: CuentaTransferida | null;
+  /** Comprobantes de transferencia que adjuntó (SISTEMA-179). */
+  comprobantes?: ComprobanteDePedido[];
+  /** A qué cuentas transferir, mientras el pedido sigue sin cobrar (SISTEMA-179). */
+  cuentasDeTransferencia?: DatosDeTransferencia[];
   items: RenglonDePedido[];
 };
 
@@ -156,6 +195,14 @@ export type PortadaCatalogo = {
   minimumOrderMinor?: string | null;
   /** A qué pedidos aplica el mínimo (SISTEMA-125): todos o sólo envío a domicilio. */
   minimumOrderScope?: "ALL" | "DELIVERY";
+  /**
+   * Formas de pago que acepta la farmacia (SISTEMA-179) y, con la sesión
+   * iniciada, los datos para transferir.
+   */
+  formasDePago?: {
+    disponibles: FormaDelCatalogo[];
+    cuentas: DatosDeTransferencia[];
+  };
   /** Banners del carrusel, en orden (SISTEMA-124). */
   banners?: BannerCatalogo[];
   /**
@@ -971,6 +1018,50 @@ export const adjuntarEnChat = (
       body: contenido,
     },
   );
+
+/**
+ * Adjunta el comprobante de una transferencia (SISTEMA-179): los bytes en el
+ * cuerpo, el nombre en la dirección.
+ */
+export const adjuntarComprobante = (
+  slug: string,
+  pedidoId: string,
+  nombre: string,
+  contenido: Blob,
+) =>
+  pedirPublico<Pedido>(
+    publico(
+      slug,
+      `/pedidos/${pedidoId}/comprobantes?${new URLSearchParams({ nombre })}`,
+    ),
+    "No se pudo adjuntar el comprobante.",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": contenido.type || "application/octet-stream",
+      },
+      body: contenido,
+    },
+  );
+
+/** Indica a cuál de las cuentas de la farmacia transfirió (SISTEMA-179). */
+export const indicarCuentaTransferida = (
+  slug: string,
+  pedidoId: string,
+  posicion: number,
+) =>
+  pedirPublico<Pedido>(
+    publico(slug, `/pedidos/${pedidoId}/cuenta`),
+    "No se pudo guardar la cuenta.",
+    { method: "POST", body: JSON.stringify({ posicion }) },
+  );
+
+/** Dirección de un comprobante propio (con la cookie de la farmacia). */
+export const archivoDeComprobante = (
+  slug: string,
+  pedidoId: string,
+  comprobanteId: string,
+) => publico(slug, `/pedidos/${pedidoId}/comprobantes/${comprobanteId}`);
 
 /** Dirección de un archivo del chat (con la cookie de la farmacia). */
 export const archivoDelChat = (slug: string, messageId: string) =>

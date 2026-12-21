@@ -19,6 +19,7 @@ import {
   RUTA_CAMBIOS_DE_PRECIOS,
   RUTA_STICKERS,
   RUTA_FOTO_FACTURA,
+  RUTA_COMPROBANTES_PEDIDO,
 } from "./catalogo-online/rutas-con-cuerpo-grande";
 import { origenesPermitidos } from "./config/cors";
 import type { CorsOptions } from "@nestjs/common/interfaces/external/cors-options.interface";
@@ -99,7 +100,8 @@ async function bootstrap(): Promise<void> {
         request.method === "POST" &&
         (RUTA_ARCHIVOS_CHAT.test(request.path) ||
           RUTA_ARCHIVOS_ASISTENTE.test(request.path) ||
-          RUTA_FOTO_FACTURA.test(request.path))
+          RUTA_FOTO_FACTURA.test(request.path) ||
+          RUTA_COMPROBANTES_PEDIDO.test(request.path))
       )
         archivos(request, response, siguiente);
       else siguiente();

@@ -44,7 +44,16 @@ export type OcultosNuevos = {
   laboratoryIds: string[];
   hideOpenedBoxUnits: boolean;
 };
-import { serializarPedido } from "./catalogo-publico.service";
+import {
+  pedidoConRenglones,
+  serializarPedido,
+} from "./catalogo-publico.service";
+import {
+  COLUMNAS_DE_PAGO,
+  cuentasDeTransferencia,
+  formasDelCatalogo,
+} from "./formas-pago-estado";
+import { cuentaElegida, fotoDeCuenta } from "./catalogo-formas-pago";
 import {
   avisosDelCatalogo,
   alcanceDelMinimo,
@@ -156,11 +165,6 @@ export type DecisionPedido = Exclude<AccionPedido, "cancelar">;
 
 /** 00:00 de un día civil de Argentina (UTC-3), como en Preventa. */
 const inicioDelDia = (fecha: string) => new Date(`${fecha}T03:00:00.000Z`);
-
-const pedidoConRenglones = {
-  items: { orderBy: { productName: "asc" } },
-  branch: { select: { name: true, address: true, city: true } },
-} as const;
 
 /**
  * Catálogo online del lado de la farmacia (SISTEMA-107): configuración,
@@ -518,6 +522,22 @@ export class CatalogoOnlineService {
         ? await this.cortesNuevos(organizationId, datos)
         : {};
     const chat = chatNuevo(datos);
+    // Formas de pago (SISTEMA-179): no se publica un catálogo en el que no se
+    // puede pagar. Uno que ya estaba publicado sigue así (la gestión avisa).
+    if (datos.published) {
+      const pago = await this.prisma.catalogSettings.findUnique({
+        where: { organizationId },
+        select: { ...COLUMNAS_DE_PAGO, published: true },
+      });
+      if (
+        !pago?.published &&
+        (!pago ||
+          !(await formasDelCatalogo(this.prisma, organizationId, pago)).length)
+      )
+        throw new BadRequestException(
+          "Para publicar el catálogo prendé al menos una forma de pago en «Formas de pago» y guardala.",
+        );
+    }
     const valores = {
       slug,
       branchId: datos.branchId,
@@ -995,6 +1015,12 @@ export class CatalogoOnlineService {
           )?.deductStockOnDelivery,
         );
       if (descontar) await this.descontarStock(tx, pedido, actorId, ahora);
+      // Entregar una transferencia sin «Pago recibido» es decir que se cobró
+      // (la gestión lo pregunta antes, SISTEMA-179).
+      const cobraLaTransferencia =
+        accion === "entregar" &&
+        pedido.paymentMethod === PaymentMethod.TRANSFER &&
+        !pedido.paymentConfirmedAt;
       const actualizado = await tx.catalogOrder.update({
         where: { id: pedido.id },
         data: {
@@ -1003,6 +1029,9 @@ export class CatalogoOnlineService {
             ? {
                 deliveredAt: ahora,
                 ...(descontar ? { stockDeductedAt: ahora } : {}),
+                ...(cobraLaTransferencia
+                  ? { paymentConfirmedAt: ahora, paymentConfirmedById: actorId }
+                  : {}),
               }
             : { decidedAt: ahora, decidedById: actorId }),
           ...(accion === "rechazar" ? { decisionNote: nota } : {}),
@@ -1026,6 +1055,7 @@ export class CatalogoOnlineService {
             note: nota,
             stockDeducted: descontar,
             ...(saleId ? { saleId, paymentMethod: pedido.paymentMethod } : {}),
+            ...(cobraLaTransferencia ? { paymentConfirmed: true } : {}),
           },
         },
       });
@@ -1036,6 +1066,132 @@ export class CatalogoOnlineService {
         branchName: actualizado.branch.name,
       };
     });
+  }
+
+  /**
+   * «Pago recibido» de un pedido por transferencia (SISTEMA-179): la farmacia
+   * controló que la plata llegó. Marcarlo otra vez no cambia nada.
+   */
+  async marcarPagoRecibido(
+    actorId: string,
+    organizationId: string,
+    orderId: string,
+    expectedStatus: EstadoPedido,
+    /** En qué cuenta llegó (su lugar en la lista), si la farmacia la elige. */
+    posicion?: number,
+  ) {
+    await this.exigir(actorId, organizationId, ["SALE_MANAGE"]);
+    const sucursales = await this.sucursalesDelUsuario(actorId, organizationId);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
+      const pedido = await tx.catalogOrder.findFirst({
+        where: { id: orderId, organizationId, branchId: { in: sucursales } },
+      });
+      if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
+      if (pedido.status !== expectedStatus)
+        throw new ConflictException(
+          "El pedido cambió mientras lo mirabas. Actualizá y volvé a intentarlo.",
+        );
+      if (pedido.paymentMethod !== PaymentMethod.TRANSFER)
+        throw new BadRequestException(
+          "Sólo los pedidos por transferencia se marcan como pagados acá.",
+        );
+      if (pedido.status === "REJECTED" || pedido.status === "CANCELLED")
+        throw new ConflictException(
+          "El pedido está rechazado o cancelado: no se marca el pago.",
+        );
+      if (!pedido.paymentConfirmedAt) {
+        const ahora = new Date();
+        // En qué cuenta llegó (SISTEMA-179): la que elige la farmacia, la
+        // que indicó el cliente o, si hay una sola, ésa. Con varias y sin
+        // indicar, hay que elegirla.
+        const cuentas = await cuentasDeTransferencia(tx, organizationId);
+        const elegida =
+          posicion !== undefined || !pedido.transferAccount
+            ? cuentaElegida(cuentas, posicion)
+            : null;
+        if (!pedido.transferAccount && !elegida && cuentas.length > 1)
+          throw new BadRequestException(
+            "Elegí en qué cuenta te llegó la transferencia.",
+          );
+        await tx.catalogOrder.update({
+          where: { id: pedido.id },
+          data: {
+            paymentConfirmedAt: ahora,
+            paymentConfirmedById: actorId,
+            ...(elegida ? { transferAccount: fotoDeCuenta(elegida) } : {}),
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            organizationId,
+            branchId: pedido.branchId,
+            actorId,
+            entityType: "CatalogOrder",
+            entityId: pedido.id,
+            action: "CATALOG_ORDER_PAYMENT_RECEIVED",
+            before: { paymentConfirmedAt: null },
+            after: {
+              paymentMethod: pedido.paymentMethod,
+              paymentConfirmedAt: ahora.toISOString(),
+              ...(elegida ? { cuenta: fotoDeCuenta(elegida) } : {}),
+            },
+          },
+        });
+      }
+      const actualizado = await tx.catalogOrder.findUniqueOrThrow({
+        where: { id: pedido.id },
+        include: {
+          ...pedidoConRenglones,
+          customer: { select: { name: true } },
+        },
+      });
+      return {
+        ...serializarPedido(actualizado),
+        customerId: actualizado.customerId,
+        customerName: actualizado.customer.name,
+        branchName: actualizado.branch.name,
+      };
+    });
+  }
+
+  /**
+   * Las cuentas para transferir de la farmacia, para elegir en cuál llegó un
+   * pago (SISTEMA-179). Las ve quien ve los pedidos.
+   */
+  async cuentasParaPedidos(actorId: string, organizationId: string) {
+    await this.exigir(actorId, organizationId, ["SALE_READ"]);
+    return cuentasDeTransferencia(this.prisma, organizationId);
+  }
+
+  /** Un comprobante de transferencia del pedido, para verlo o bajarlo (SISTEMA-179). */
+  async comprobante(
+    actorId: string,
+    organizationId: string,
+    orderId: string,
+    receiptId: string,
+  ) {
+    await this.exigir(actorId, organizationId, ["SALE_READ"]);
+    const comprobante = await this.prisma.catalogOrderReceipt.findFirst({
+      where: {
+        id: receiptId,
+        orderId,
+        organizationId,
+        order: {
+          branchId: {
+            in: await this.sucursalesDelUsuario(actorId, organizationId),
+          },
+        },
+      },
+      select: { fileName: true, mimeType: true, content: true },
+    });
+    if (!comprobante)
+      throw new NotFoundException("No encontramos ese comprobante.");
+    return {
+      nombre: comprobante.fileName,
+      tipo: comprobante.mimeType,
+      contenido: Buffer.from(comprobante.content),
+    };
   }
 
   /**

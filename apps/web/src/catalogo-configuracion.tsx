@@ -41,6 +41,7 @@ import { EditorDisenoCatalogo } from "./catalogo-diseno-editor";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
 import { CatalogoProductosOcultos } from "./catalogo-productos-ocultos";
 import { CatalogoSucursales } from "./catalogo-sucursales";
+import { CatalogoFormasDePago } from "./catalogo-formas-pago";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
@@ -306,6 +307,16 @@ export function CatalogoConfiguracion({
         />
       ) : null}
 
+      {/* Formas de pago (SISTEMA-179): se guarda aparte. */}
+      {datos.exists ? (
+        <CatalogoFormasDePago
+          token={token}
+          organizationId={organizationId}
+          onError={onError}
+          onGuardado={setAviso}
+        />
+      ) : null}
+
       <CatalogoLogo
         token={token}
         organizationId={organizationId}
@@ -336,7 +347,7 @@ export function CatalogoConfiguracion({
         <div>
           <Interruptor
             label="Catálogo publicado"
-            hint="Apagado, la dirección muestra que el catálogo no está disponible."
+            hint="Apagado, la dirección muestra que el catálogo no está disponible. Para publicarlo hace falta al menos una forma de pago."
             checked={datos.published}
             onChange={(v) => cambiar("published", v)}
           />

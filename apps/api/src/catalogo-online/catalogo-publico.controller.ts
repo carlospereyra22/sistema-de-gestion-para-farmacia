@@ -201,6 +201,16 @@ class MiUbicacionDto {
 }
 
 /** Valida la dirección pública antes de ir a la base. */
+/** Nombre del comprobante de transferencia que se sube (SISTEMA-179). */
+class ComprobanteDto {
+  @IsString() @MinLength(1) @MaxLength(300) nombre!: string;
+}
+
+/** A cuál cuenta transfirió: su lugar en la lista de la farmacia (SISTEMA-179). */
+class CuentaTransferidaDto {
+  @IsInt() @Min(0) @Max(4) posicion!: number;
+}
+
 function slugDe(valor: string): string {
   return SLUG.test(valor) && valor.length <= 60 ? valor : "-";
 }
@@ -747,5 +757,60 @@ export class CatalogoPublicoController {
     @Req() request: Request,
   ) {
     return this.catalogo.cancelar(slugDe(slug), this.cookie(request), orderId);
+  }
+
+  /**
+   * Comprobante de la transferencia (SISTEMA-179): los bytes en el cuerpo
+   * (hasta 10 MB, lo lee main.ts) y el nombre en la dirección.
+   */
+  @Post("pedidos/:orderId/comprobantes")
+  @HttpCode(201)
+  adjuntarComprobante(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Query() query: ComprobanteDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.adjuntarComprobante(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      query.nombre,
+      bytesDelCuerpo(request.body),
+    );
+  }
+
+  /** A cuál de las cuentas de la farmacia transfirió (SISTEMA-179). */
+  @Post("pedidos/:orderId/cuenta")
+  @HttpCode(200)
+  indicarCuenta(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Body() body: CuentaTransferidaDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.indicarCuentaTransferida(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      body.posicion,
+    );
+  }
+
+  @Get("pedidos/:orderId/comprobantes/:receiptId")
+  async comprobante(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Param("receiptId", new ParseUUIDPipe()) receiptId: string,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const archivo = await this.catalogo.comprobanteDelPortal(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      receiptId,
+    );
+    return enviarArchivo(archivo, response);
   }
 }
