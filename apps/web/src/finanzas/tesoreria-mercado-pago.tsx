@@ -336,42 +336,44 @@ function Tarifario({ datos }: { datos?: LiquidacionesMp }) {
           Todavía no hay cobros con datos de Mercado Pago para calcularlo.
         </p>
       ) : (
-        <div className="mt-3 max-w-2xl overflow-x-auto">
-          <table className="w-full min-w-120 text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-slate-500">
-                <th className="py-2 pr-3 font-medium">Pago</th>
-                <th className="py-2 pr-3 text-right font-medium">Comisión</th>
-                <th className="py-2 pr-3 text-right font-medium">
-                  Cuotas sin interés
-                </th>
-                <th className="py-2 text-right font-medium">Cobros</th>
-              </tr>
-            </thead>
-            <tbody>
-              {planes.map((plan) => (
-                <tr
-                  key={plan.cuotas}
-                  className="border-b border-slate-100 last:border-0"
-                >
-                  <td className="py-2 pr-3 text-slate-800">
-                    {plan.cuotas > 1 ? `${plan.cuotas} cuotas` : "En un pago"}
-                  </td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-slate-800">
-                    {porcentaje(plan.comisionBps)}
-                  </td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-slate-800">
-                    {plan.costoCuotasBps
-                      ? porcentaje(plan.costoCuotasBps)
-                      : "—"}
-                  </td>
-                  <td className="py-2 text-right tabular-nums text-slate-600">
-                    {plan.cobros}
-                  </td>
+        <div className="mt-3 max-w-2xl">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-120 text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-slate-500">
+                  <th className="py-2 pr-3 font-medium">Pago</th>
+                  <th className="py-2 pr-3 text-right font-medium">Comisión</th>
+                  <th className="py-2 pr-3 text-right font-medium">
+                    Cuotas sin interés
+                  </th>
+                  <th className="py-2 text-right font-medium">Cobros</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {planes.map((plan) => (
+                  <tr
+                    key={plan.cuotas}
+                    className="border-b border-slate-100 last:border-0"
+                  >
+                    <td className="py-2 pr-3 text-slate-800">
+                      {plan.cuotas > 1 ? `${plan.cuotas} cuotas` : "En un pago"}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-slate-800">
+                      {porcentaje(plan.comisionBps)}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-slate-800">
+                      {plan.costoCuotasBps
+                        ? porcentaje(plan.costoCuotasBps)
+                        : "—"}
+                    </td>
+                    <td className="py-2 text-right tabular-nums text-slate-600">
+                      {plan.cobros}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </section>
