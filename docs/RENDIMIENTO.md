@@ -299,6 +299,67 @@ sin conexión todavía baja todos los lotes.
 **Vencimiento en Inventario**: Recibir usa el mismo selector MM/AAAA que Compras
 (pedido del usuario, 21/12/2026): los lotes vencen por mes y año.
 
+## Fluidez en el navegador con 60.000 productos (SISTEMA-180)
+
+Problema reportado (20/12/2026): con 60.000 productos cargados "todo el
+sistema se trabó y respondía cada 10 segundos los click". Pedido del usuario:
+tiene que funcionar igual con 10 productos que con 80.000, con y sin internet.
+
+### Prueba permanente
+
+`scripts/probar-fluidez.mjs` arma sola una base temporal en Docker (seed y
+`scripts/fluidez/sembrar.sql`: 60.000 productos, 20.000 lotes, 300
+laboratorios, 3.000 clientes), la API compilada y la web compilada. Después
+recorre en Edge cada pantalla del menú y escribe en los buscadores de Ventas y
+Productos; luego corta la red y repite todo sin internet. Por paso anota:
+
+- **responde**: del clic o la letra hasta que el navegador vuelve a dibujar
+  (tope 300 ms);
+- **congelamientos**: tareas largas del navegador (tope 200 ms);
+- **listo**: hasta que la pantalla termina sus pedidos (tope 3 s; la ficha
+  que se baja de fondo no cuenta), MB bajados y memoria.
+
+`--comparar` corre también con 10 productos y lista lo que empeora con el
+volumen. `--perfil "Pantalla"` (o `"*"`) compila sin minificar y muestra qué
+funciones ocupan el navegador. Es obligatoria al cerrar una tarea que toque
+pantallas (ver `cerrar-tarea`). Los cálculos sobre listas grandes también
+tienen su prueba de tiempo en `apps/web/src/lib/volumen.test.ts`.
+
+### Lo que se encontró y qué se cambió
+
+- **Ventas tardaba 58 s** en abrir (un congelamiento de 17 s): cada cliente se
+  comparaba contra todos los demás para avisar nombres repetidos, en cada
+  dibujo. Ahora se cuentan una vez (`nombresRepetidos`) y se memoriza.
+- **Listas de precios enteras en cada pantalla**: Ventas, Productos, Clientes,
+  Ofertas y la configuración del catálogo bajaban los precios de todas las
+  listas (4,4 MB, 0,7 s) sólo para mostrar sus nombres. Ahora
+  `getNombresDeListas` pide `?sinPrecios=1` y sin conexión usa la copia
+  completa que la PC guarda al entrar.
+- **Caja recargaba catálogo y stock enteros** al abrirse (la API calcula la
+  huella de todo el catálogo: ~1 s). Ahora recarga sólo la caja
+  (`refreshCash`).
+- **Avisos y métricas pedidos tres veces al entrar**: dependían del arreglo de
+  stock, que cambia tres veces mientras carga. Ahora dependen de
+  `revisionDeStock`, que sube sólo cuando el stock se recarga con cambios.
+- **Inventario y Transferencias recorrían el catálogo por fila**: `canSplit`
+  buscaba cada producto con `find`, Transferencias filtraba todo el catálogo
+  en cada dibujo y Ventas filtraba el stock por renglón. Ahora usan
+  `productoPorId` / `lotesDelProducto` y `useMemo`.
+- **Inventario sin internet se congelaba 350 ms**: ordenar 60.000 filas creaba
+  dos fechas por comparación y comparaba nombres siempre. Ahora la fecha se
+  calcula una vez y el nombre sólo desempata.
+- **Preflight CORS**: el navegador mandaba un OPTIONS antes de cada pedido;
+  `maxAge` de 2 h lo guarda.
+
+### Pendiente de SISTEMA-180
+
+- Al entrar todavía se bajan el catálogo, el stock y las listas completas
+  (~77 MB con 60.000 productos, ~8 s): cada pantalla tiene que pasar a pedir
+  sólo lo que muestra y sin internet usar la ficha y los lotes livianos
+  (decisión del usuario).
+- La huella de `products/versiones` recorre el catálogo entero en cada
+  pedido.
+
 ## Pendiente
 
 - Prueba con varias PCs reales por HTTP (la prueba de carga llama a los

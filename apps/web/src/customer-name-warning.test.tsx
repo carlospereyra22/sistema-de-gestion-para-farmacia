@@ -85,3 +85,22 @@ it("avisa el CUIT repetido aunque esté escrito con puntos o guiones", () => {
   expect(html).toContain("Ya existe un cliente con este CUIT/DNI");
   expect(html).toContain('role="alert"');
 });
+
+it("cuenta los nombres repetidos en una sola pasada (SISTEMA-180)", async () => {
+  const { nombresRepetidos } = await import("./lib/customer-identity");
+  const repetidos = nombresRepetidos([
+    { id: "1", name: "Carlos Pérez" },
+    { id: "2", name: "  carlos   perez " },
+    { id: "3", name: "Ana" },
+    { id: "4", name: "" },
+  ]);
+  expect([...repetidos]).toEqual(["carlos perez"]);
+  // 3.000 clientes: un recorrido, no 9 millones de comparaciones.
+  const muchos = Array.from({ length: 3000 }, (_, i) => ({
+    id: String(i),
+    name: `Cliente ${i % 2999}`,
+  }));
+  const inicio = performance.now();
+  expect(nombresRepetidos(muchos).size).toBe(1);
+  expect(performance.now() - inicio).toBeLessThan(200);
+});

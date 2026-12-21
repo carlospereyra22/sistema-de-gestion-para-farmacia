@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import {
   getCatalogOptions,
-  getPriceLists,
+  getNombresDeListas,
   type CatalogOptions,
   type CatalogProduct,
   type PriceList,
@@ -164,7 +164,7 @@ export function OfertaEditor({
     void getCatalogOptions(token, organizationId)
       .then(setOpciones)
       .catch(() => {});
-    void getPriceLists(token, organizationId)
+    void getNombresDeListas(token, organizationId)
       .then(setListas)
       .catch(() => {});
   }, [token, organizationId]);

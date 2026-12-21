@@ -16,7 +16,7 @@ import {
   Truck,
 } from "lucide-react";
 
-import { getPriceLists, type PriceList } from "./lib/api";
+import { getNombresDeListas, type PriceList } from "./lib/api";
 import {
   getConfiguracionCatalogo,
   getDisenoCatalogo,
@@ -136,7 +136,7 @@ export function CatalogoConfiguracion({
         setConMinimo(leidos.minimumOrderMinor !== null);
       })
       .catch(falla);
-    void getPriceLists(token, organizationId).then(setListas).catch(falla);
+    void getNombresDeListas(token, organizationId).then(setListas).catch(falla);
   }, [token, organizationId, onError]);
 
   if (!datos)

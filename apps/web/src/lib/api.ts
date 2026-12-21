@@ -1580,9 +1580,10 @@ async function changeCatalogNamedItemEnLinea(
 async function getPriceListsDelServidor(
   token: string,
   organizationId: string,
+  sinPrecios = false,
 ): Promise<PriceList[]> {
   const response = await fetch(
-    `${apiBaseUrl}/organizations/${organizationId}/catalog/price-lists`,
+    `${apiBaseUrl}/organizations/${organizationId}/catalog/price-lists${sinPrecios ? "?sinPrecios=1" : ""}`,
     {
       headers: { Authorization: `Bearer ${token}` },
     },
@@ -6332,6 +6333,28 @@ export async function getPriceLists(
 ): Promise<PriceList[]> {
   const [listas, bandeja] = await Promise.all([
     getPriceListsDelServidor(token, organizationId),
+    bandejaDeLaPc(),
+  ]);
+  return listasConPendientes(listas, bandeja, organizationId);
+}
+
+/**
+ * Sólo el nombre y el id de cada lista (SISTEMA-180), para elegir una en
+ * Ventas, Productos, Clientes u Ofertas: con 60.000 productos las listas con
+ * precios pesan varios MB y se bajaban en cada pantalla. Sin conexión, la
+ * copia completa que la PC guarda al entrar.
+ */
+export async function getNombresDeListas(
+  token: string,
+  organizationId: string,
+): Promise<PriceList[]> {
+  const [listas, bandeja] = await Promise.all([
+    getPriceListsDelServidor(token, organizationId, true).catch(
+      (causa: unknown) =>
+        causa instanceof SinConexionError
+          ? getPriceListsDelServidor(token, organizationId)
+          : Promise.reject(causa),
+    ),
     bandejaDeLaPc(),
   ]);
   return listasConPendientes(listas, bandeja, organizationId);

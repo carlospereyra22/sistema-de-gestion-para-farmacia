@@ -18,12 +18,24 @@ export function productLots<T extends Lot>(
     .sort(byExpiry);
 }
 
+// Milisegundos de cada fecha, calculados una vez (SISTEMA-180): ordenar
+// 60.000 filas son un millón de comparaciones y cada una creaba dos fechas.
+// Hay pocas fechas distintas (una por día), así que la caché queda chica.
+const tiempos = new Map<string, number>();
+function tiempoDe(fecha: string) {
+  let tiempo = tiempos.get(fecha);
+  if (tiempo === undefined) {
+    tiempo = new Date(fecha).getTime();
+    if (tiempos.size > 50_000) tiempos.clear();
+    tiempos.set(fecha, tiempo);
+  }
+  return tiempo;
+}
+
 function byExpiry(left: Pick<Lot, "expiresAt">, right: Pick<Lot, "expiresAt">) {
   if (!left.expiresAt || !right.expiresAt)
     return left.expiresAt ? -1 : right.expiresAt ? 1 : 0;
-  return (
-    new Date(left.expiresAt).getTime() - new Date(right.expiresAt).getTime()
-  );
+  return tiempoDe(left.expiresAt) - tiempoDe(right.expiresAt);
 }
 
 const detailGroup = { EXPIRING_SOON: 0, AVAILABLE: 1, EXPIRED: 2 } as const;

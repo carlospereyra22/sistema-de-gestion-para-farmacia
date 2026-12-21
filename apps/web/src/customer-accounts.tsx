@@ -58,7 +58,7 @@ import {
   getCustomerAccounts,
   type CustomerAccountMovement,
   getCash,
-  getPriceLists,
+  getNombresDeListas,
   getAccountSaleDetail,
   assignAccountItems,
   type ItemAllocation,
@@ -264,7 +264,7 @@ export function CustomerAccounts({
   };
   const openCustomerEditor = (name?: string) => {
     setCustomerDraft({ name });
-    void getPriceLists(token, organizationId)
+    void getNombresDeListas(token, organizationId)
       .catch(() => [])
       .then(setPriceLists);
   };
