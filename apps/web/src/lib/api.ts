@@ -3365,6 +3365,11 @@ export type OfertaDeVentaRegistrada = {
 
 export type Sale = {
   id: string;
+  /**
+   * Con qué se pagó por Mercado Pago y en qué cuenta (SISTEMA-179): «Tarjeta
+   * Visa crédito, 6 cuotas», «QR · dinero en Mercado Pago».
+   */
+  detallePago?: { forma: string; cuenta: string } | null;
   /** Cuántas notas de crédito tiene (historial, SISTEMA-110). */
   notasCredito?: number;
   documentType?: "INTERNAL" | "INVOICE";

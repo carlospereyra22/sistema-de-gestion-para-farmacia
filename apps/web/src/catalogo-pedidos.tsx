@@ -43,6 +43,11 @@ import {
   numeroDePedido,
   pesos,
 } from "./lib/catalogo-online";
+import {
+  ayudaDelCobro,
+  comoSePago,
+  etiquetaDelCobro,
+} from "./lib/cobro-online";
 
 const FILTROS: { id: EstadoPedido | ""; label: string }[] = [
   { id: "", label: "Todos" },
@@ -67,7 +72,16 @@ const FORMA_DE_PAGO = {
   CASH: "Efectivo",
   TRANSFER: "Transferencia",
   ACCOUNT: "Cuenta corriente",
+  CARD: "Tarjeta",
+  MERCADO_PAGO: "Mercado Pago",
 } as const;
+
+const TONO_COBRO = {
+  bien: "bg-emerald-50 text-emerald-800",
+  atencion: "bg-amber-50 text-amber-900",
+  mal: "bg-rose-50 text-rose-800",
+  neutro: "bg-slate-50 text-slate-600",
+};
 
 export function EstadoPedidoEtiqueta({
   estado,
@@ -490,6 +504,28 @@ export function DetallePedidoCatalogo({
           </span>
         </p>
       ) : null}
+      {etiquetaDelCobro(pedido.paymentStatus) ? (
+        // Cobro online (SISTEMA-179): aparte del estado del pedido.
+        <div
+          className={`rounded-lg p-2.5 text-xs ${TONO_COBRO[etiquetaDelCobro(pedido.paymentStatus)!.tono]}`}
+        >
+          <p className="text-sm font-semibold">
+            {etiquetaDelCobro(pedido.paymentStatus)!.texto}
+            {comoSePago(pedido.pagoOnline)
+              ? ` · ${comoSePago(pedido.pagoOnline)}`
+              : ""}
+          </p>
+          {pedido.pagoOnline?.pagadoMinor &&
+          pedido.pagoOnline.pagadoMinor !== pedido.pagoOnline.amountMinor ? (
+            <p>
+              El cliente pagó {pesos(pedido.pagoOnline.pagadoMinor)} con el
+              interés de las cuotas; a tu cuenta entran{" "}
+              {pesos(pedido.pagoOnline.amountMinor)}.
+            </p>
+          ) : null}
+          <p>{ayudaDelCobro(pedido.paymentStatus)}</p>
+        </div>
+      ) : null}
       {pedido.paymentMethod === "TRANSFER" && acceso ? (
         <PagoPorTransferenciaFarmacia
           pedido={pedido}
@@ -578,6 +614,17 @@ export function DetallePedidoCatalogo({
             </div>
           ) : rechazando ? (
             <div className="flex flex-col gap-2">
+              {pedido.paymentStatus === "PAGADO" && pedido.pagoOnline ? (
+                // Rechazar un pedido pagado devuelve la plata (SISTEMA-179).
+                <p className="rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900">
+                  Se le devuelven {pesos(pedido.pagoOnline.amountMinor)} al
+                  cliente por{" "}
+                  {pedido.pagoOnline.proveedor === "MERCADO_PAGO"
+                    ? "Mercado Pago"
+                    : "el mismo medio"}
+                  , desde la cuenta que cobró.
+                </p>
+              ) : null}
               <label className="text-sm font-medium text-slate-700">
                 Motivo (lo ve el cliente)
                 <textarea
@@ -621,7 +668,12 @@ export function DetallePedidoCatalogo({
                 <Boton
                   variante="primario"
                   icono={<Check size={15} />}
-                  disabled={enviando}
+                  // Se paga al enviarlo (SISTEMA-179): se confirma ya pagado.
+                  disabled={
+                    enviando ||
+                    pedido.paymentStatus === "ESPERANDO_PAGO" ||
+                    pedido.paymentStatus === "REVISAR"
+                  }
                   onClick={() => void decidir("confirmar")}
                 >
                   Confirmar pedido

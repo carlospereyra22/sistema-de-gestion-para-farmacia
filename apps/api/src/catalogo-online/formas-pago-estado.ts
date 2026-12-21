@@ -58,14 +58,14 @@ export async function estadoMercadoPago(
     }),
     db.mercadoPagoConexion.findUnique({
       where: { organizationId },
-      select: { estado: true },
+      select: { estado: true, publicKey: true, catalogEnabled: true },
     }),
   ]);
   return {
     habilitado: organizacion?.mercadoPagoEnabled ?? false,
     conectada: conexion?.estado === "ACTIVA",
-    // La clave pública para el formulario de tarjeta llega con la etapa 2.
-    conClavePublica: false,
+    conClavePublica: Boolean(conexion?.publicKey),
+    enCatalogo: Boolean(conexion?.catalogEnabled),
   };
 }
 

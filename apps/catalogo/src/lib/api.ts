@@ -25,8 +25,74 @@ const base = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 export type EstadoPedido =
   "RECEIVED" | "CONFIRMED" | "REJECTED" | "DELIVERED" | "CANCELLED";
 export type Entrega = "PICKUP" | "DELIVERY";
-/** Cómo paga el pedido (SISTEMA-129). */
-export type FormaDePago = "CASH" | "TRANSFER" | "ACCOUNT";
+/** Cómo paga el pedido (SISTEMA-129); tarjeta y Mercado Pago, online (SISTEMA-179). */
+export type FormaDePago =
+  "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO";
+
+/** Estado del cobro online del pedido (SISTEMA-179), aparte del estado del pedido. */
+export type EstadoDelPago =
+  | "ESPERANDO_CONFIRMACION"
+  | "ESPERANDO_PAGO"
+  | "PAGADO"
+  | "REVISAR"
+  | "DEVUELTO"
+  | "VENCIDO";
+
+/** Un intento de cobro online, sin datos de la tarjeta. */
+export type PagoOnline = {
+  id: string;
+  estado:
+    | "CREANDO"
+    | "PENDIENTE"
+    | "VALIDANDO"
+    | "PAGADO"
+    | "RECHAZADO"
+    | "CANCELADO"
+    | "VENCIDO"
+    | "DEVUELTO"
+    | "REVISAR";
+  tipo: "TARJETA" | "BILLETERA" | "MODO";
+  proveedor: string;
+  amountMinor: string;
+  pagadoMinor: string | null;
+  cuotas: number | null;
+  sinInteres: boolean | null;
+  marca: string | null;
+  tipoDeTarjeta: string | null;
+  detalle: string | null;
+  /** Validación del banco (3DS) que hay que mostrar. */
+  validarEn: string | null;
+  /** Página de pago de la billetera. */
+  pagarEn: string | null;
+  pagadoAt: string | null;
+};
+
+export type EstadoDelCobro = {
+  orderId: string;
+  paymentStatus: EstadoDelPago | null;
+  totalMinor: string;
+  venceAt: string | null;
+  intento: PagoOnline | null;
+  /** Lo que se va a cobrar (con puntos y descuentos que no dependen de la tarjeta). */
+  aCobrarMinor?: string | null;
+  /** Descuento de los puntos apartados. */
+  puntosMinor?: string | null;
+};
+
+/** Un convenio evaluado para la compra (SISTEMA-179). */
+export type BeneficioDePago = {
+  id: string;
+  entidad: string;
+  tipo: "DESCUENTO_INMEDIATO" | "REINTEGRO" | "CUOTAS_SIN_INTERES";
+  estado: "CONFIRMADO" | "POSIBLE" | "NO_APLICA";
+  motivo: string | null;
+  elegir: string | null;
+  porcentajeBps: number | null;
+  importeMinor: string;
+  topeMinor: string | null;
+  cuotas: number | null;
+  condiciones: string[];
+};
 
 /** Formas de pago que la farmacia puede prender (SISTEMA-179). */
 export type FormaDelCatalogo = "CASH" | "TRANSFER" | "CARD" | "MERCADO_PAGO";
@@ -86,6 +152,9 @@ export type Pedido = {
   pointsReserved?: number;
   /** Cómo lo paga; null en los pedidos anteriores (SISTEMA-129). */
   paymentMethod?: FormaDePago | null;
+  /** Cobro online (SISTEMA-179). */
+  paymentStatus?: EstadoDelPago | null;
+  pagoOnline?: PagoOnline | null;
   /** Sucursal del pedido (SISTEMA-173). */
   sucursal?: { nombre: string; direccion: string };
   /** La venta del pedido ya vendido: su comprobante y su factura (SISTEMA-129). */
@@ -204,6 +273,14 @@ export type PortadaCatalogo = {
   formasDePago?: {
     disponibles: FormaDelCatalogo[];
     cuentas: DatosDeTransferencia[];
+    /** Formulario de tarjeta (SISTEMA-179): clave pública, cuotas y tarjetas. */
+    tarjeta?: {
+      proveedor: string;
+      clavePublica: string;
+      maxCuotas: number | null;
+      credito: boolean;
+      debito: boolean;
+    } | null;
   };
   /** Banners del carrusel, en orden (SISTEMA-124). */
   banners?: BannerCatalogo[];
@@ -628,6 +705,68 @@ export const cancelarMiPedido = (slug: string, id: string) =>
     "No se pudo cancelar el pedido.",
     { method: "POST" },
   );
+
+/** Pagar con tarjeta (SISTEMA-179): sólo el token del formulario seguro. */
+export const pagarConTarjeta = (
+  slug: string,
+  id: string,
+  datos: {
+    token: string;
+    metodo: string;
+    tipo: string;
+    cuotas: number;
+    email?: string;
+    /** Lo que el cliente vio y aceptó pagar. */
+    importeEsperadoMinor?: string;
+  },
+) =>
+  pedirPublico<EstadoDelCobro>(
+    publico(slug, `/pedidos/${id}/pagar`),
+    "No se pudo hacer el pago.",
+    { method: "POST", body: JSON.stringify(datos) },
+  );
+
+/** Pagar con la billetera de Mercado Pago: devuelve a dónde ir. */
+export const pagarConBilletera = (
+  slug: string,
+  id: string,
+  importeEsperadoMinor?: string,
+) =>
+  pedirPublico<EstadoDelCobro>(
+    publico(slug, `/pedidos/${id}/pagar-billetera`),
+    "No se pudo abrir Mercado Pago.",
+    { method: "POST", body: JSON.stringify({ importeEsperadoMinor }) },
+  );
+
+export const estadoDelPago = (slug: string, id: string) =>
+  pedirPublico<EstadoDelCobro>(
+    publico(slug, `/pedidos/${id}/pago`),
+    "No se pudo ver el estado del pago.",
+  );
+
+/** Convenios que podrían aplicar con lo que se sabe de la tarjeta. */
+export const beneficiosDePago = (
+  slug: string,
+  datos: {
+    canal: "TARJETA" | "MODO" | "BILLETERA_MP";
+    orderId: string;
+    marca?: string;
+    tipo?: string;
+    emisor?: string;
+    cuotas?: number;
+  },
+) =>
+  pedirPublico<{
+    aplican: BeneficioDePago[];
+    otros: BeneficioDePago[];
+    aviso: string | null;
+    /** Lo que se cobraría con esta tarjeta. */
+    aCobrarMinor: string | null;
+    descuentoMinor: string | null;
+  }>(publico(slug, "/beneficios"), "No se pudieron ver los beneficios.", {
+    method: "POST",
+    body: JSON.stringify(datos),
+  });
 
 export const cotizarCarrito = (
   slug: string,

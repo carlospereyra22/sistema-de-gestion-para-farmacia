@@ -27,11 +27,13 @@ const sinMercadoPago: EstadoMercadoPago = {
   habilitado: false,
   conectada: false,
   conClavePublica: false,
+  enCatalogo: false,
 };
 const mercadoPagoListo: EstadoMercadoPago = {
   habilitado: true,
   conectada: true,
   conClavePublica: true,
+  enCatalogo: true,
 };
 const todoListo = { tarjeta: true, mercadoPago: true };
 
@@ -184,7 +186,12 @@ describe("formasDisponibles", () => {
       motivoNoDisponible(
         "MERCADO_PAGO",
         prendidas,
-        { habilitado: true, conectada: false, conClavePublica: false },
+        {
+          habilitado: true,
+          conectada: false,
+          conClavePublica: false,
+          enCatalogo: false,
+        },
         todoListo,
       ),
     ).toMatch(/Conectá la cuenta/);
@@ -192,10 +199,31 @@ describe("formasDisponibles", () => {
     expect(
       formasDisponibles(
         prendidas,
-        { habilitado: true, conectada: true, conClavePublica: false },
+        {
+          habilitado: true,
+          conectada: true,
+          conClavePublica: false,
+          enCatalogo: true,
+        },
         todoListo,
       ),
     ).toEqual(["MERCADO_PAGO"]);
+    // Conectada para el QR pero sin habilitarla en el catálogo: nada online.
+    expect(
+      formasDisponibles(
+        prendidas,
+        { ...mercadoPagoListo, enCatalogo: false },
+        todoListo,
+      ),
+    ).toEqual([]);
+    expect(
+      motivoNoDisponible(
+        "CARD",
+        prendidas,
+        { ...mercadoPagoListo, enCatalogo: false },
+        todoListo,
+      ),
+    ).toMatch(/Habilitá la cuenta para el catálogo/);
     expect(formasDisponibles(prendidas, mercadoPagoListo, todoListo)).toEqual([
       "CARD",
       "MERCADO_PAGO",

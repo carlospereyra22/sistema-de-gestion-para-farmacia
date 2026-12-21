@@ -640,10 +640,12 @@ farmacia después edita sus cuentas:
   `GET .../pedidos/cuentas-de-transferencia`, con `SALE_READ`); la API no marca el pago
   sin elegirla cuando hay varias.
 
-Tarjeta (formulario de Mercado Pago dentro del catálogo) y Mercado Pago (pagar con la
-cuenta) se cobran al enviar el pedido con la cuenta conectada de la farmacia; si la
-farmacia lo rechaza o lo cancela, la plata vuelve sola. Están en las etapas 2 a 4 de
-SISTEMA-179: hasta entonces se guardan pero no se ofrecen.
+Tarjeta (formulario seguro de Mercado Pago dentro del catálogo) y Mercado Pago (pagar
+con la cuenta) se cobran online con la cuenta conectada de la empresa, habilitada para el
+catálogo en Organización → Mercado Pago. Se pagan al enviar el pedido (o, con algo bajo
+receta o sin stock, cuando el local lo confirma); si el local lo rechaza o el cliente lo
+cancela, la plata vuelve sola. Cuotas, convenios y el detalle por proveedor: ver
+`PAGOS_ONLINE.md` (SISTEMA-179, etapa 2).
 
 ## Mi cuenta (SISTEMA-124)
 

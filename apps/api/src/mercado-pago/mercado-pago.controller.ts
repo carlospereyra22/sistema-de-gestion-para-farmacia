@@ -33,6 +33,7 @@ import type { AuthenticatedRequest } from "../auth/auth.types";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { assertNoEsSoporte } from "../auth/soporte";
+import { CobrosOnlineService } from "../cobros-online/cobros-online.service";
 import { AllowWhenReadOnly } from "../platform/subscription-gate";
 import { CompleteSaleDto } from "../sales/sales.controller";
 import { MercadoPagoCobrosService } from "./cobros.service";
@@ -54,6 +55,9 @@ class UbicacionDto {
 }
 class ActivaDto {
   @IsBoolean() activa!: boolean;
+}
+class CatalogoDto {
+  @IsBoolean() habilitar!: boolean;
 }
 class CrearCobroDto {
   @IsUUID() requestId!: string;
@@ -119,6 +123,28 @@ export class MercadoPagoConexionController {
   ) {
     sinSoporte(request);
     return this.conexion.desconectar(request.auth!.sub, org);
+  }
+
+  /** Probar la cuenta sin cargos (SISTEMA-179). */
+  @Post("probar") probar(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+  ) {
+    return this.conexion.probar(request.auth!.sub, org);
+  }
+
+  /** «Habilitar en el catálogo» (SISTEMA-179), aparte de las cajas QR. */
+  @Patch("catalogo") catalogo(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+    @Body() body: CatalogoDto,
+  ) {
+    sinSoporte(request);
+    return this.conexion.cambiarCatalogo(
+      request.auth!.sub,
+      org,
+      body.habilitar,
+    );
   }
 
   @Put("sucursales/:branchId") activar(
@@ -249,7 +275,12 @@ export class MercadoPagoCobrosController {
   }
 }
 
-type Aviso = { type?: unknown; data?: { id?: unknown } };
+type Aviso = {
+  type?: unknown;
+  topic?: unknown;
+  user_id?: unknown;
+  data?: { id?: unknown };
+};
 
 /**
  * Avisos de Mercado Pago. Es público: lo que vale es la firma, y aun firmado el
@@ -260,7 +291,10 @@ type Aviso = { type?: unknown; data?: { id?: unknown } };
 export class MercadoPagoAvisosController {
   private readonly logger = new Logger("MercadoPagoAvisos");
 
-  constructor(private readonly cobros: MercadoPagoCobrosService) {}
+  constructor(
+    private readonly cobros: MercadoPagoCobrosService,
+    private readonly online: CobrosOnlineService,
+  ) {}
 
   @Post("avisos")
   @HttpCode(200)
@@ -285,12 +319,34 @@ export class MercadoPagoAvisosController {
     )
       throw new UnauthorizedException("Aviso sin firma válida.");
     // Se contesta enseguida: si la consulta falla, la hacen la pantalla o el worker.
-    if (dataId && request.body?.type === "order")
-      void this.cobros.avisar(dataId.toUpperCase()).catch((causa: unknown) => {
+    const avisar = (que: string, hacer: () => Promise<unknown>) =>
+      void hacer().catch((causa: unknown) => {
         this.logger.warn(
-          `No se pudo consultar la orden avisada: ${causa instanceof Error ? causa.message : "error"}.`,
+          `No se pudo consultar ${que}: ${causa instanceof Error ? causa.message : "error"}.`,
         );
       });
+    const tipo = request.body?.type ?? request.body?.topic;
+    if (dataId && tipo === "order") {
+      const orderId = dataId.toUpperCase();
+      // QR de Ventas y orden online del catálogo (SISTEMA-179) van aparte.
+      avisar("la orden avisada", () => this.cobros.avisar(orderId));
+      avisar("la orden online avisada", () =>
+        this.online.avisar({ externalOrderId: orderId }),
+      );
+    }
+    // Pago de la billetera (Checkout Pro): se consultan los intentos abiertos
+    // de esa cuenta; el aviso no se cree.
+    if (dataId && tipo === "payment")
+      avisar("el pago avisado", () =>
+        this.online.avisarPago({
+          paymentId: dataId,
+          cuenta:
+            typeof request.body?.user_id === "string" ||
+            typeof request.body?.user_id === "number"
+              ? String(request.body.user_id)
+              : undefined,
+        }),
+      );
     return { recibido: true };
   }
 }

@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, Optional } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
+import { CobrosOnlineService } from "../cobros-online/cobros-online.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CatalogoOnlineService } from "./catalogo-online.service";
 import {
@@ -25,6 +26,13 @@ export type FormasDePagoNuevas = {
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;
+  /**
+   * Cuotas y financiación (SISTEMA-179): tope de cuotas (null = las que
+   * cotice el proveedor) y qué tarjetas se aceptan. Sin mandar, quedan igual.
+   */
+  cardMaxInstallments?: number | null;
+  cardCreditEnabled?: boolean;
+  cardDebitEnabled?: boolean;
   /** Las cuentas para transferir, en orden; reemplazan a las guardadas. */
   cuentas: {
     cbu?: string | null;
@@ -46,6 +54,8 @@ export class CatalogoFormasPagoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gestion: CatalogoOnlineService,
+    /** Cobros online (SISTEMA-179): estado del proveedor y cuotas. */
+    @Optional() private readonly cobros?: CobrosOnlineService,
   ) {}
 
   async leer(actorId: string, organizationId: string) {
@@ -68,11 +78,24 @@ export class CatalogoFormasPagoService {
       datos.transferEnabled,
     );
     if (problema) throw new BadRequestException(problema);
+    if (datos.cardCreditEnabled === false && datos.cardDebitEnabled === false)
+      throw new BadRequestException(
+        "Aceptá al menos tarjetas de crédito o de débito.",
+      );
     const interruptores = {
       cashEnabled: datos.cashEnabled,
       transferEnabled: datos.transferEnabled,
       cardEnabled: datos.cardEnabled,
       mercadoPagoEnabled: datos.mercadoPagoEnabled,
+      ...(datos.cardMaxInstallments !== undefined
+        ? { cardMaxInstallments: datos.cardMaxInstallments }
+        : {}),
+      ...(datos.cardCreditEnabled !== undefined
+        ? { cardCreditEnabled: datos.cardCreditEnabled }
+        : {}),
+      ...(datos.cardDebitEnabled !== undefined
+        ? { cardDebitEnabled: datos.cardDebitEnabled }
+        : {}),
     };
     return this.prisma.$transaction(async (tx) => {
       // Una sola edición a la vez: dos personas guardando no se pisan a medias.
@@ -86,7 +109,12 @@ export class CatalogoFormasPagoService {
       const antes = {
         ...(await tx.catalogSettings.findUniqueOrThrow({
           where: { organizationId },
-          select: COLUMNAS_DE_PAGO,
+          select: {
+            ...COLUMNAS_DE_PAGO,
+            cardMaxInstallments: true,
+            cardCreditEnabled: true,
+            cardDebitEnabled: true,
+          },
         })),
         cuentas: await cuentasDeTransferencia(tx, organizationId),
       };
@@ -125,15 +153,76 @@ export class CatalogoFormasPagoService {
     });
   }
 
+  /**
+   * «Verificar configuración» de cuotas (SISTEMA-179): pregunta al proveedor
+   * qué planes tiene activos hoy la cuenta y lo guarda con la fecha. No
+   * cambia nada en el proveedor ni cobra nada.
+   */
+  async verificarCuotas(actorId: string, organizationId: string) {
+    await this.gestion.exigir(actorId, organizationId, [
+      "CATALOGO_ONLINE_MANAGE",
+    ]);
+    const ajustes = await this.prisma.catalogSettings.findUnique({
+      where: { organizationId },
+      select: { cardProvider: true },
+    });
+    if (!ajustes || !this.cobros)
+      throw new BadRequestException(
+        "Guardá primero la configuración del catálogo.",
+      );
+    const marcas = await this.cobros.verificarCuotas(
+      organizationId,
+      ajustes.cardProvider,
+    );
+    const verificacion = {
+      at: new Date().toISOString(),
+      proveedor: ajustes.cardProvider,
+      marcas,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      await tx.catalogSettings.update({
+        where: { organizationId },
+        data: { installmentsCheck: verificacion },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorId,
+          entityType: "CatalogSettings",
+          entityId: organizationId,
+          action: "CATALOG_INSTALLMENTS_CHECKED",
+          after: {
+            proveedor: ajustes.cardProvider,
+            sinInteres: marcas.flatMap((m) =>
+              m.planes
+                .filter((p) => p.sinInteres && p.cuotas > 1)
+                .map((p) => `${m.marca} ${p.cuotas}`),
+            ),
+          },
+        },
+      });
+    });
+    return this.detalle(this.prisma, organizationId);
+  }
+
   /** Cada forma: si está prendida, si se ofrece y, si no, por qué. */
   private async detalle(db: Db, organizationId: string) {
-    const [ajustes, cuentas, mercadoPago] = await Promise.all([
+    const [ajustes, cuentas, mercadoPago, proveedores] = await Promise.all([
       db.catalogSettings.findUnique({
         where: { organizationId },
-        select: { ...COLUMNAS_DE_PAGO, published: true, cardProvider: true },
+        select: {
+          ...COLUMNAS_DE_PAGO,
+          published: true,
+          cardProvider: true,
+          cardMaxInstallments: true,
+          cardCreditEnabled: true,
+          cardDebitEnabled: true,
+          installmentsCheck: true,
+        },
       }),
       cuentasDeTransferencia(db, organizationId),
       estadoMercadoPago(db, organizationId),
+      this.cobros?.estados(organizationId) ?? Promise.resolve([]),
     ]);
     const vacio: DatosDeTransferencia[] = [];
     if (!ajustes)
@@ -150,6 +239,13 @@ export class CatalogoFormasPagoService {
         cuentas: vacio,
         proveedorTarjeta: "MERCADO_PAGO",
         mercadoPago,
+        proveedores,
+        cuotas: {
+          maximo: null,
+          credito: true,
+          debito: true,
+          verificacion: null,
+        },
       };
     const reglas = { ...ajustes, cuentasDeTransferencia: cuentas.length };
     const disponibles = formasDisponibles(reglas, mercadoPago);
@@ -174,6 +270,15 @@ export class CatalogoFormasPagoService {
       cuentas,
       proveedorTarjeta: ajustes.cardProvider,
       mercadoPago,
+      // Conexiones de cobro online con su estado y lo que falta (SISTEMA-179).
+      proveedores,
+      cuotas: {
+        maximo: ajustes.cardMaxInstallments,
+        credito: ajustes.cardCreditEnabled,
+        debito: ajustes.cardDebitEnabled,
+        // Lo que el proveedor tenía activo la última vez que se verificó.
+        verificacion: ajustes.installmentsCheck,
+      },
     };
   }
 }

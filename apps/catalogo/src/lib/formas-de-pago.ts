@@ -10,8 +10,13 @@ import type {
  * el servidor dice cuáles se pueden usar; acá sólo se arma lo que se muestra.
  */
 
-/** Las que el carrito ya sabe cobrar (tarjeta y Mercado Pago llegan después). */
-const EN_EL_CARRITO: readonly FormaDelCatalogo[] = ["CASH", "TRANSFER"];
+/** Las que puede ofrecer el carrito, en orden: primero las que se pagan online. */
+const EN_EL_CARRITO: readonly FormaDelCatalogo[] = [
+  "CARD",
+  "MERCADO_PAGO",
+  "CASH",
+  "TRANSFER",
+];
 
 /** En el orden en que se muestran; cuenta corriente al final, si la tiene. */
 export function opcionesDePago(
@@ -29,6 +34,8 @@ export const formaInicial = (opciones: readonly FormaDePago[]) =>
   opciones.length === 1 ? opciones[0]! : "";
 
 export const NOMBRE_FORMA: Record<FormaDePago, string> = {
+  CARD: "Tarjeta de crédito o débito",
+  MERCADO_PAGO: "Mercado Pago",
   CASH: "Efectivo",
   TRANSFER: "Transferencia",
   ACCOUNT: "Cuenta corriente",
@@ -36,6 +43,8 @@ export const NOMBRE_FORMA: Record<FormaDePago, string> = {
 
 /** La línea chica debajo de cada opción. */
 export const AYUDA_FORMA: Record<FormaDePago, string> = {
+  CARD: "Pagás online, en un pago o en cuotas",
+  MERCADO_PAGO: "Con tu cuenta de Mercado Pago",
   CASH: "Al retirarlo o recibirlo",
   TRANSFER: "A la cuenta del local",
   ACCOUNT: "Se suma a tu cuenta",
@@ -48,6 +57,10 @@ export function despuesDeConfirmar(forma: FormaDePago | "") {
     return `${revisa} Al entregártelo se suma a tu cuenta corriente.`;
   if (forma === "TRANSFER")
     return `${revisa} Transferís cuando veas las cuentas, después de confirmar.`;
+  if (forma === "CARD")
+    return "En el paso siguiente pagás con tarjeta, con el formulario seguro del procesador. Apenas se aprueba, el pedido le llega al local. Si tiene algo bajo receta o sin stock, primero lo revisa el local y pagás cuando lo confirme.";
+  if (forma === "MERCADO_PAGO")
+    return "En el paso siguiente pagás con tu cuenta de Mercado Pago. Apenas se aprueba, el pedido le llega al local. Si tiene algo bajo receta o sin stock, primero lo revisa el local y pagás cuando lo confirme.";
   return `${revisa} Pagás al retirarlo o al recibirlo.`;
 }
 

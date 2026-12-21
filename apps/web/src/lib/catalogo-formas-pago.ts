@@ -2,6 +2,7 @@ import type {
   DatosDeTransferencia,
   FormaDelCatalogo,
   FormasDePagoParaGuardar,
+  ProveedorDeCobro,
 } from "./catalogo-online-api";
 import { avisoCuit, digitosCuit } from "./cuit";
 
@@ -17,11 +18,76 @@ export const TITULO_FORMA: Record<FormaDelCatalogo, string> = {
   MERCADO_PAGO: "Mercado Pago",
 };
 
+/**
+ * Cómo se agrupan en la gestión (SISTEMA-179): tarjeta y billetera las cobra
+ * el procesador conectado; efectivo y transferencia, el local.
+ */
+export const GRUPOS_DE_FORMAS: {
+  titulo: string;
+  online: boolean;
+  formas: FormaDelCatalogo[];
+}[] = [
+  {
+    titulo: "Tarjetas y billeteras",
+    online: true,
+    formas: ["CARD", "MERCADO_PAGO"],
+  },
+  { titulo: "Otros medios", online: false, formas: ["CASH", "TRANSFER"] },
+];
+
+export const NOMBRE_PROVEEDOR: Record<ProveedorDeCobro["proveedor"], string> = {
+  MERCADO_PAGO: "Mercado Pago",
+  PAYWAY: "Payway",
+};
+
+/** Tope de cuotas del formulario de tarjeta. */
+export const OPCIONES_DE_TOPE = [
+  { value: "", label: "Las que ofrezca el procesador" },
+  { value: "1", label: "Sólo en un pago" },
+  ...[3, 6, 9, 12, 18, 24].map((n) => ({
+    value: String(n),
+    label: `Hasta ${n} cuotas`,
+  })),
+];
+
+/** Estado de la conexión que cobra tarjetas y billetera, en palabras. */
+export function estadoDeConexion(proveedor: ProveedorDeCobro | undefined): {
+  listo: boolean;
+  titulo: string;
+  detalle: string | null;
+} {
+  if (!proveedor)
+    return {
+      listo: false,
+      titulo: "Sin conectar",
+      detalle: "Conectá una cuenta para cobrar con tarjeta y billetera.",
+    };
+  if (!proveedor.conectada)
+    return { listo: false, titulo: "Pendiente", detalle: proveedor.motivo };
+  if (!proveedor.verificada)
+    return {
+      listo: false,
+      titulo: "Falta verificar",
+      detalle: proveedor.motivo,
+    };
+  if (!proveedor.habilitada)
+    return {
+      listo: false,
+      titulo: "Deshabilitada para el catálogo",
+      detalle: proveedor.motivo,
+    };
+  return {
+    listo: true,
+    titulo: "Verificada y habilitada",
+    detalle: proveedor.cuenta ? `Cuenta ${proveedor.cuenta}` : null,
+  };
+}
+
 export const AYUDA_FORMA: Record<FormaDelCatalogo, string> = {
-  CASH: "Para farmacias con reparto propio: el cliente paga al recibir el pedido o al retirarlo.",
+  CASH: "Para locales con reparto propio: el cliente paga al recibir el pedido o al retirarlo.",
   TRANSFER:
     "Al confirmar el pedido, el cliente ve tus cuentas (CBU, CVU o alias) para transferir y puede adjuntar el comprobante. Vos marcás «Pago recibido».",
-  CARD: "El cliente paga con tarjeta al enviar el pedido, con el formulario de Mercado Pago, en tu cuenta.",
+  CARD: "El cliente carga la tarjeta en el formulario seguro de tu procesador (hoy Mercado Pago) y paga al enviar el pedido. La plata entra a tu cuenta.",
   MERCADO_PAGO:
     "El cliente paga con su cuenta de Mercado Pago al enviar el pedido. La plata entra a tu cuenta.",
 };

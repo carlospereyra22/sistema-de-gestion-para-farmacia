@@ -1600,9 +1600,10 @@ describe("catálogo online", () => {
     expect(portada.formasDePago).toEqual({
       disponibles: ["CASH"],
       cuentas: [],
+      tarjeta: null,
     });
     await expect(pedir("TRANSFER")).rejects.toThrow(
-      "La farmacia no acepta transferencia en el catálogo. Elegí efectivo.",
+      "El local no acepta transferencia en el catálogo. Elegí efectivo.",
     );
 
     // Transferencia prendida: pide al menos una cuenta y revisa CBU y CUIT.
@@ -1626,7 +1627,8 @@ describe("catálogo online", () => {
       ["Banco Macro", "2850590940090418135201"],
       ["Mercado Pago", "0000003110000000001239"],
     ]);
-    // Tarjeta y Mercado Pago se guardan pero todavía no se ofrecen.
+    // Tarjeta y Mercado Pago se guardan, pero sin una cuenta de Mercado Pago
+    // habilitada para el catálogo no se ofrecen (SISTEMA-179, etapa 2).
     const conTarjeta = await guardarPagos({
       cashEnabled: true,
       cardEnabled: true,

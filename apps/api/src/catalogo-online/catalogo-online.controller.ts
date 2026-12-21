@@ -46,6 +46,7 @@ import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
 import { CatalogoDisenoService } from "./catalogo-diseno.service";
 import { CatalogoSucursalesService } from "./catalogo-sucursales.service";
 import { CatalogoFormasPagoService } from "./catalogo-formas-pago.service";
+import { CatalogoConveniosService } from "./catalogo-convenios.service";
 import { enviarArchivo } from "./catalogo-chat.controller";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -393,12 +394,114 @@ class FormasDePagoDto {
   @IsBoolean() transferEnabled!: boolean;
   @IsBoolean() cardEnabled!: boolean;
   @IsBoolean() mercadoPagoEnabled!: boolean;
+  /** Cuotas y financiación (SISTEMA-179); sin mandar, quedan como estaban. */
+  @IsOptional()
+  @ValidateIf((_, valor) => valor !== null)
+  @IsInt()
+  @Min(1)
+  @Max(36)
+  cardMaxInstallments?: number | null;
+  @IsOptional() @IsBoolean() cardCreditEnabled?: boolean;
+  @IsOptional() @IsBoolean() cardDebitEnabled?: boolean;
   // Una o varias cuentas (el tope y lo demás, en catalogo-formas-pago.ts).
   @IsArray()
   @ArrayMaxSize(10)
   @ValidateNested({ each: true })
   @Type(() => DatosDeTransferenciaDto)
   cuentas!: DatosDeTransferenciaDto[];
+}
+
+/** Convenio o beneficio de pago (SISTEMA-179); las reglas, en cobros-online/beneficios.ts. */
+class ConvenioDto {
+  @IsString() @MinLength(2) @MaxLength(80) entity!: string;
+  @IsIn(["DESCUENTO_INMEDIATO", "REINTEGRO", "CUOTAS_SIN_INTERES"])
+  type!: string;
+  @IsIn(["TARJETA", "MODO", "BILLETERA_MP"]) channel!: string;
+  @IsOptional() @IsIn(["MERCADO_PAGO", "PAYWAY", null]) provider?:
+    string | null;
+  @IsOptional() @IsString() @Matches(/^[a-z0-9_]{2,40}$/) cardBrand?:
+    string | null;
+  @IsOptional() @IsString() @MaxLength(80) issuerName?: string | null;
+  @IsOptional()
+  @IsIn(["credit_card", "debit_card", "prepaid_card", null])
+  cardType?: string | null;
+  @IsOptional() @IsString() @MaxLength(80) campaignId?: string | null;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  @Max(10000)
+  percentBps?: number | null;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Matches(/^\d{1,15}$/)
+  capMinor?: string | null;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Matches(/^\d{1,15}$/)
+  minPurchaseMinor?: string | null;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(2)
+  @Max(36)
+  installments?: number | null;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(7)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(6, { each: true })
+  weekdays?: number[];
+  @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) validFrom!: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  validTo?: string | null;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsUUID("all", { each: true })
+  branchIds?: string[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID("all", { each: true })
+  excludedCategoryIds?: string[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @IsUUID("all", { each: true })
+  excludedProductIds?: string[];
+  @IsOptional() @IsString() @MaxLength(200) activation?: string | null;
+  @IsOptional() @IsBoolean() stackable?: boolean;
+  @IsOptional() @IsInt() @Min(-100) @Max(100) priority?: number;
+  @IsOptional() @IsString() @MaxLength(1000) terms?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) reference?: string | null;
+}
+
+class EstadoConvenioDto {
+  @IsIn(["ACTIVO", "PAUSADO", "BORRADOR"]) estado!:
+    "ACTIVO" | "PAUSADO" | "BORRADOR";
+  /** Quien activa confirma que el convenio está vigente con la entidad. */
+  @IsOptional() @IsBoolean() confirmo?: boolean;
+}
+
+class VistaPreviaConvenioDto {
+  @IsIn(["TARJETA", "MODO", "BILLETERA_MP"]) canal!:
+    "TARJETA" | "MODO" | "BILLETERA_MP";
+  @IsOptional() @IsString() @Matches(/^[a-z0-9_]{2,40}$/) marca?: string;
+  @IsOptional()
+  @IsIn(["credit_card", "debit_card", "prepaid_card"])
+  tipo?: string;
+  @IsOptional() @IsString() @MaxLength(80) emisor?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(36) cuotas?: number;
+  @IsString() @Matches(/^\d{1,15}$/) totalMinor!: string;
+  @IsOptional() @IsUUID() branchId?: string;
+  @IsOptional() @IsUUID() incluirId?: string;
 }
 
 /** «Pago recibido» de una transferencia (SISTEMA-179). */
@@ -427,6 +530,7 @@ export class CatalogoOnlineController {
     private readonly diseno: CatalogoDisenoService,
     private readonly sucursalesDelCatalogo: CatalogoSucursalesService,
     private readonly formasDePago: CatalogoFormasPagoService,
+    private readonly convenios: CatalogoConveniosService,
   ) {}
 
   // Diseño propio del catálogo (SISTEMA-139, "Opciones avanzadas"). El
@@ -670,6 +774,76 @@ export class CatalogoOnlineController {
     return this.formasDePago.guardar(request.auth!.sub, organizationId, body);
   }
 
+  /** «Verificar configuración» de cuotas contra el proveedor (SISTEMA-179). */
+  @Post("formas-de-pago/verificar-cuotas")
+  @HttpCode(200)
+  verificarCuotas(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.formasDePago.verificarCuotas(request.auth!.sub, organizationId);
+  }
+
+  /** Convenios y beneficios de pago (SISTEMA-179). */
+  @Get("convenios")
+  listarConvenios(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.convenios.listar(request.auth!.sub, organizationId);
+  }
+
+  @Post("convenios")
+  crearConvenio(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: ConvenioDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.convenios.crear(request.auth!.sub, organizationId, body);
+  }
+
+  @Post("convenios/vista-previa")
+  @HttpCode(200)
+  vistaPreviaConvenios(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: VistaPreviaConvenioDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.convenios.vistaPrevia(request.auth!.sub, organizationId, body);
+  }
+
+  @Put("convenios/:convenioId")
+  editarConvenio(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("convenioId", new ParseUUIDPipe()) convenioId: string,
+    @Body() body: ConvenioDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.convenios.editar(
+      request.auth!.sub,
+      organizationId,
+      convenioId,
+      body,
+    );
+  }
+
+  @Post("convenios/:convenioId/estado")
+  @HttpCode(200)
+  estadoConvenio(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("convenioId", new ParseUUIDPipe()) convenioId: string,
+    @Body() body: EstadoConvenioDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.convenios.cambiarEstado(
+      request.auth!.sub,
+      organizationId,
+      convenioId,
+      body.estado,
+      body.confirmo ?? false,
+    );
+  }
+
   /** Productos del catálogo (SISTEMA-163): lo que la farmacia sacó. */
   @Get("sucursales")
   sucursales(
@@ -896,6 +1070,30 @@ export class CatalogoOnlineController {
   }
 
   /** Las cuentas para transferir, para elegir en cuál llegó un pago (SISTEMA-179). */
+  /**
+   * Unidades apartadas por pedidos del catálogo pagados online en una
+   * sucursal (SISTEMA-179): Ventas avisa antes de venderlas en el mostrador.
+   */
+  @Get("reservas")
+  reservasParaVentas(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Query("branchId", new ParseUUIDPipe()) branchId: string,
+    @Query("productIds") productIds: string | undefined,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const ids = (productIds ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+      .slice(0, 200);
+    return this.catalogo.reservasParaVentas(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      ids,
+    );
+  }
+
   @Get("pedidos/cuentas-de-transferencia")
   cuentasParaPedidos(
     @Param("organizationId", new ParseUUIDPipe()) organizationId: string,

@@ -1,22 +1,32 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
+  BadgeCheck,
+  CircleDashed,
   CreditCard,
   Landmark,
+  Layers,
   Plus,
+  RefreshCw,
   Save,
   Trash2,
+  Wallet,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import { Boton } from "./boton";
 import { Interruptor } from "./catalogo-configuracion";
+import { ProductFilterSelect } from "./product-filter-select";
 import {
   getFormasDePagoCatalogo,
   guardarFormasDePagoCatalogo,
+  verificarCuotasCatalogo,
   type DatosDeTransferencia,
   type FormaDelCatalogo,
   type FormasDePagoCatalogo,
   type FormasDePagoParaGuardar,
+  type ProveedorDeCobro,
 } from "./lib/catalogo-online-api";
 import {
   AYUDA_FORMA,
@@ -26,20 +36,27 @@ import {
   cuentasParaGuardar,
   cuentaVacia,
   digitosCbu,
+  estadoDeConexion,
   firmaDeFormas,
+  GRUPOS_DE_FORMAS,
   MAXIMO_CUENTAS,
+  NOMBRE_PROVEEDOR,
+  OPCIONES_DE_TOPE,
   problemaDeFormasDePago,
   TITULO_FORMA,
 } from "./lib/catalogo-formas-pago";
 import { avisoCuit, digitosCuit, formatearCuit } from "./lib/cuit";
+import { CatalogoConvenios } from "./catalogo-convenios";
 
 const campo =
   "mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50";
 
-const CLAVE: Record<
-  FormaDelCatalogo,
-  keyof Omit<FormasDePagoParaGuardar, "cuentas">
-> = {
+type Interruptores = Pick<
+  FormasDePagoParaGuardar,
+  "cashEnabled" | "transferEnabled" | "cardEnabled" | "mercadoPagoEnabled"
+>;
+
+const CLAVE: Record<FormaDelCatalogo, keyof Interruptores> = {
   CASH: "cashEnabled",
   TRANSFER: "transferEnabled",
   CARD: "cardEnabled",
@@ -63,6 +80,9 @@ const paraEditar = (leidas: FormasDePagoCatalogo): FormasDePagoParaGuardar => {
     transferEnabled: prendida("TRANSFER"),
     cardEnabled: prendida("CARD"),
     mercadoPagoEnabled: prendida("MERCADO_PAGO"),
+    cardMaxInstallments: leidas.cuotas.maximo,
+    cardCreditEnabled: leidas.cuotas.credito,
+    cardDebitEnabled: leidas.cuotas.debito,
     cuentas: leidas.cuentas.map(cuentaParaEditar),
   };
 };
@@ -72,25 +92,43 @@ const sinEnviar = (event: KeyboardEvent<HTMLInputElement>) => {
   if (event.key === "Enter") event.preventDefault();
 };
 
+const fechaYHora = (iso: string) =>
+  new Date(iso).toLocaleString("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
 /**
- * Configuración → Formas de pago del catálogo (SISTEMA-179): qué acepta la
- * farmacia (todas arrancan apagadas) y a qué cuentas le pueden transferir
- * (una o varias). Se guarda aparte de la configuración.
+ * Catálogo online → Formas de pago (SISTEMA-179): qué acepta la empresa
+ * (todas arrancan apagadas), agrupadas en tarjetas y billeteras, que cobra el
+ * procesador conectado, y otros medios (efectivo, transferencia con sus
+ * cuentas). Más las cuotas y los convenios con bancos y billeteras.
  */
 export function CatalogoFormasDePago({
   token,
   organizationId,
   onError,
   onGuardado,
+  parte = "medios",
 }: {
   token: string;
   organizationId: string;
   onError: (mensaje: string) => void;
   onGuardado: (mensaje: string) => void;
+  /**
+   * Qué pestaña de la configuración: los medios y las cuentas, o las cuotas y
+   * los convenios. Las dos leen y guardan lo mismo.
+   */
+  parte?: "medios" | "cuotas";
 }) {
   const [leidas, setLeidas] = useState<FormasDePagoCatalogo>();
   const [datos, setDatos] = useState<FormasDePagoParaGuardar>();
   const [guardando, setGuardando] = useState(false);
+  const [verificando, setVerificando] = useState(false);
+  const navegar = useNavigate();
 
   useEffect(() => {
     let activo = true;
@@ -126,6 +164,9 @@ export function CatalogoFormasDePago({
         i === indice ? { ...cuenta, ...cambio } : cuenta,
       ),
     });
+  const procesador = leidas.proveedores.find(
+    (p) => p.proveedor === leidas.proveedorTarjeta,
+  );
 
   const guardar = async () => {
     setGuardando(true);
@@ -145,6 +186,99 @@ export function CatalogoFormasDePago({
     }
   };
 
+  const verificar = async () => {
+    setVerificando(true);
+    try {
+      const respuesta = await verificarCuotasCatalogo(token, organizationId);
+      setLeidas(respuesta);
+      onGuardado("Listo: estas son las cuotas que tiene activas tu cuenta.");
+    } catch (causa) {
+      onError(causa instanceof Error ? causa.message : String(causa));
+    } finally {
+      setVerificando(false);
+    }
+  };
+
+  const interruptor = (forma: FormaDelCatalogo) => {
+    const prendida = datos[CLAVE[forma]];
+    const motivo = leidas.formas.find((f) => f.forma === forma)?.motivo;
+    return (
+      <div key={forma}>
+        <Interruptor
+          label={TITULO_FORMA[forma]}
+          hint={AYUDA_FORMA[forma]}
+          checked={prendida}
+          onChange={(valor) => setDatos({ ...datos, [CLAVE[forma]]: valor })}
+        />
+        {/* Prendida y guardada pero sin ofrecer: por qué. */}
+        {prendida && motivo && !cambiada ? (
+          <p className="-mt-2 pb-3 text-xs text-amber-700">{motivo}</p>
+        ) : null}
+      </div>
+    );
+  };
+
+  const botonGuardar = (
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      {cambiada && problema ? (
+        <p className="mr-auto text-sm text-amber-800">{problema}</p>
+      ) : null}
+      <Boton
+        variante="primario"
+        icono={<Save size={15} aria-hidden />}
+        disabled={!cambiada || Boolean(problema) || guardando}
+        onClick={() => void guardar()}
+      >
+        {guardando
+          ? "Guardando…"
+          : parte === "cuotas"
+            ? "Guardar cuotas"
+            : "Guardar formas de pago"}
+      </Boton>
+    </div>
+  );
+
+  // Pestaña «Cuotas y beneficios»: lo que se ofrece con tarjeta y billetera.
+  if (parte === "cuotas")
+    return (
+      <section className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex items-start gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535">
+            <Layers size={18} aria-hidden />
+          </span>
+          <div>
+            <h3 className="text-base font-semibold text-slate-800">
+              Cuotas y beneficios
+            </h3>
+            <p className="text-sm text-slate-500">
+              Cuántas cuotas ofrece el formulario de tarjeta, cuáles salen sin
+              interés y los convenios con bancos y billeteras.
+            </p>
+          </div>
+        </div>
+        {datos.cardEnabled || datos.mercadoPagoEnabled ? null : (
+          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            Prendé «Tarjeta de crédito o débito» o «Mercado Pago» en la pestaña
+            Cobros para que el catálogo los use.
+          </p>
+        )}
+        <CuotasYFinanciacion
+          datos={datos}
+          leidas={leidas}
+          verificando={verificando}
+          onCambiar={(cambio) => setDatos({ ...datos, ...cambio })}
+          onVerificar={() => void verificar()}
+        />
+        {botonGuardar}
+        <CatalogoConvenios
+          token={token}
+          organizationId={organizationId}
+          onError={onError}
+          onGuardado={onGuardado}
+        />
+      </section>
+    );
+
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex items-start gap-3">
@@ -158,6 +292,7 @@ export function CatalogoFormasDePago({
           <p className="text-sm text-slate-500">
             Cómo te pueden pagar los clientes en el catálogo. La cuenta
             corriente se ofrece sola a los clientes que la tienen habilitada.
+            Las cuotas y los convenios están en «Cuotas y beneficios».
           </p>
         </div>
       </div>
@@ -174,27 +309,32 @@ export function CatalogoFormasDePago({
         </p>
       ) : null}
 
-      <div className="grid gap-x-8 md:grid-cols-2">
-        {leidas.formas.map(({ forma, motivo }) => {
-          const prendida = datos[CLAVE[forma]];
-          return (
-            <div key={forma}>
-              <Interruptor
-                label={TITULO_FORMA[forma]}
-                hint={AYUDA_FORMA[forma]}
-                checked={prendida}
-                onChange={(valor) =>
-                  setDatos({ ...datos, [CLAVE[forma]]: valor })
-                }
-              />
-              {/* Prendida y guardada pero sin ofrecer: por qué. */}
-              {prendida && motivo && !cambiada ? (
-                <p className="-mt-2 pb-3 text-xs text-amber-700">{motivo}</p>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+      {GRUPOS_DE_FORMAS.map((grupo) => (
+        <div
+          key={grupo.titulo}
+          className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3"
+        >
+          <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+            {grupo.online ? (
+              <Wallet size={16} className="text-teal-700" aria-hidden />
+            ) : (
+              <Landmark size={16} className="text-teal-700" aria-hidden />
+            )}
+            {grupo.titulo}
+          </p>
+          {grupo.online ? (
+            <ConexionDeCobro
+              proveedor={procesador}
+              onIr={() =>
+                void navegar("/?pagina=organizacion&seccion=mercadopago")
+              }
+            />
+          ) : null}
+          <div className="grid gap-x-8 md:grid-cols-2">
+            {grupo.formas.map(interruptor)}
+          </div>
+        </div>
+      ))}
 
       {datos.transferEnabled ? (
         <div className="flex flex-col gap-3">
@@ -243,20 +383,217 @@ export function CatalogoFormasDePago({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        {cambiada && problema ? (
-          <p className="mr-auto text-sm text-amber-800">{problema}</p>
-        ) : null}
-        <Boton
-          variante="primario"
-          icono={<Save size={15} aria-hidden />}
-          disabled={!cambiada || Boolean(problema) || guardando}
-          onClick={() => void guardar()}
-        >
-          {guardando ? "Guardando…" : "Guardar formas de pago"}
-        </Boton>
-      </div>
+      {botonGuardar}
     </section>
+  );
+}
+
+/** Estado de la cuenta que cobra tarjetas y billetera, y qué falta. */
+function ConexionDeCobro({
+  proveedor,
+  onIr,
+}: {
+  proveedor: ProveedorDeCobro | undefined;
+  onIr: () => void;
+}) {
+  const estado = estadoDeConexion(proveedor);
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 px-3 py-2">
+      <span
+        className={`grid size-8 shrink-0 place-items-center rounded-lg ${estado.listo ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
+      >
+        {estado.listo ? (
+          <BadgeCheck size={16} aria-hidden />
+        ) : (
+          <CircleDashed size={16} aria-hidden />
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] text-slate-500">
+          Procesador:{" "}
+          {proveedor ? NOMBRE_PROVEEDOR[proveedor.proveedor] : "sin conectar"}
+        </p>
+        <p
+          className={`text-sm font-semibold ${estado.listo ? "text-emerald-700" : "text-amber-800"}`}
+        >
+          {estado.titulo}
+        </p>
+        {estado.detalle ? (
+          <p className="text-xs text-slate-500">{estado.detalle}</p>
+        ) : null}
+      </div>
+      {!estado.listo ? (
+        <Boton
+          variante="suave"
+          icono={<ArrowRight size={15} aria-hidden />}
+          onClick={onIr}
+        >
+          Ir a Mercado Pago
+        </Boton>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Cuotas y financiación (SISTEMA-179). Farmatec controla qué tarjetas se
+ * aceptan y hasta cuántas cuotas ofrece el formulario; las cuotas sin interés
+ * que paga el local y sus costos se definen en la cuenta del procesador.
+ */
+function CuotasYFinanciacion({
+  datos,
+  leidas,
+  verificando,
+  onCambiar,
+  onVerificar,
+}: {
+  datos: FormasDePagoParaGuardar;
+  leidas: FormasDePagoCatalogo;
+  verificando: boolean;
+  onCambiar: (cambio: Partial<FormasDePagoParaGuardar>) => void;
+  onVerificar: () => void;
+}) {
+  const verificacion = leidas.cuotas.verificacion;
+  const conectada = leidas.proveedores.some(
+    (p) => p.proveedor === leidas.proveedorTarjeta && p.conectada,
+  );
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3">
+      <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <Layers size={16} className="text-teal-700" aria-hidden />
+        Cuotas y financiación
+      </p>
+      <div className="grid gap-x-8 md:grid-cols-2">
+        <Interruptor
+          label="Tarjetas de crédito"
+          hint="En un pago o en cuotas, según lo que ofrezca el procesador para esa tarjeta."
+          checked={datos.cardCreditEnabled}
+          onChange={(valor) => onCambiar({ cardCreditEnabled: valor })}
+        />
+        <Interruptor
+          label="Tarjetas de débito"
+          hint="Siempre en un pago, al precio de contado."
+          checked={datos.cardDebitEnabled}
+          onChange={(valor) => onCambiar({ cardDebitEnabled: valor })}
+        />
+      </div>
+      <div className="max-w-sm text-sm">
+        <p className="font-medium text-slate-700">Hasta cuántas cuotas</p>
+        <div className="mt-1">
+          <ProductFilterSelect
+            compact
+            label="Tope de cuotas"
+            icon={<Layers size={15} aria-hidden />}
+            value={String(datos.cardMaxInstallments ?? "")}
+            options={OPCIONES_DE_TOPE}
+            onChange={(valor) =>
+              onCambiar({ cardMaxInstallments: valor ? Number(valor) : null })
+            }
+          />
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          Sólo limita la cantidad: no vuelve gratis un plan con interés.
+        </p>
+      </div>
+      <div className="grid gap-3 text-sm lg:grid-cols-2">
+        <div className="rounded-lg bg-slate-50 p-3">
+          <p className="font-medium text-slate-800">
+            Qué se controla desde acá
+          </p>
+          <ul className="mt-1 list-disc pl-5 text-slate-600">
+            <li>Crédito, débito y el tope de cuotas del formulario.</li>
+            <li>
+              El cliente ve cada plan con el valor de la cuota, el total, CFT y
+              TEA antes de pagar. Un pago siempre al precio de contado.
+            </li>
+            <li>
+              Las cuotas con interés las cotiza y las cobra el emisor: el local
+              recibe el precio de contado.
+            </li>
+          </ul>
+        </div>
+        <div className="rounded-lg bg-slate-50 p-3">
+          <p className="font-medium text-slate-800">
+            Cuotas sin interés que paga el local
+          </p>
+          <ol className="mt-1 list-decimal pl-5 text-slate-600">
+            <li>
+              Entrá a tu cuenta de Mercado Pago → Tu negocio → Costos y cuotas.
+            </li>
+            <li>
+              Elegí qué cuotas sin interés ofrecés y revisá cuánto te cuestan:
+              ese costo lo pagás vos y se descuenta en la liquidación.
+            </li>
+            <li>Volvé acá y tocá «Verificar configuración».</li>
+          </ol>
+          <p className="mt-1 text-xs text-slate-500">
+            Ese ajuste vale para todos los cobros online de esa cuenta, no sólo
+            para el catálogo. Guardar acá no lo activa.
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Boton
+          icono={<RefreshCw size={15} aria-hidden />}
+          disabled={!conectada || verificando}
+          ayuda="Consulta a Mercado Pago qué cuotas tiene activas tu cuenta. No cambia nada ni cobra nada."
+          onClick={onVerificar}
+        >
+          {verificando ? "Verificando…" : "Verificar configuración"}
+        </Boton>
+        <p className="text-xs text-slate-500">
+          {verificacion
+            ? `Última verificación: ${fechaYHora(verificacion.at)} · Costo para el local: pendiente de confirmar en la liquidación.`
+            : "Todavía no se verificó. Sin verificar no se muestra nada como activo."}
+        </p>
+      </div>
+      {verificacion?.marcas.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="text-xs text-slate-500">
+              <tr>
+                <th className="py-1 pr-3 font-medium">Tarjeta</th>
+                <th className="py-1 pr-3 font-medium">Sin interés</th>
+                <th className="py-1 font-medium">
+                  Con interés para el cliente
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {verificacion.marcas.map((marca) => {
+                const sin = marca.planes.filter(
+                  (p) => p.sinInteres && p.cuotas > 1,
+                );
+                const con = marca.planes.filter((p) => !p.sinInteres);
+                return (
+                  <tr key={marca.marca}>
+                    <td className="py-2 pr-3 font-medium capitalize text-slate-800">
+                      {marca.marca}
+                    </td>
+                    <td className="py-2 pr-3 text-emerald-700 tabular-nums">
+                      {sin.length
+                        ? sin.map((p) => `${p.cuotas}`).join(", ") + " cuotas"
+                        : "—"}
+                    </td>
+                    <td className="py-2 text-slate-600 tabular-nums">
+                      {con.length
+                        ? con
+                            .map((p) => `${p.cuotas} (CFT ${p.cft ?? "s/d"})`)
+                            .join(" · ")
+                        : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="mt-1 text-xs text-slate-500">
+            «Sin interés» puede depender del banco emisor: es lo que Mercado
+            Pago tenía activo para tu cuenta en la última verificación.
+          </p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -331,7 +668,7 @@ function EditorDeCuenta({
             className={campo}
             value={cuenta.alias ?? ""}
             maxLength={20}
-            placeholder="farmacia.ejemplo"
+            placeholder="local.ejemplo"
             aria-invalid={Boolean(avisoDelAlias)}
             onKeyDown={sinEnviar}
             onChange={(event) => onCambiar({ alias: event.target.value })}

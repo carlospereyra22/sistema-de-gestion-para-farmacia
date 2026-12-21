@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   BadgePercent,
   Banknote,
+  CreditCard,
   PartyPopper,
   LogIn,
   Minus,
@@ -15,6 +16,7 @@ import {
   Trash2,
   Truck,
   Wallet,
+  WalletCards,
 } from "lucide-react";
 
 import { conAviso } from "./lib/aviso";
@@ -55,6 +57,8 @@ import { faltaEnLaEntrega } from "./lib/sucursal";
 const nuevoId = () => crypto.randomUUID();
 
 const ICONO_FORMA: Record<FormaDePago, typeof Banknote> = {
+  CARD: CreditCard,
+  MERCADO_PAGO: WalletCards,
   CASH: Banknote,
   TRANSFER: ArrowLeftRight,
   ACCOUNT: Wallet,
@@ -396,6 +400,8 @@ export function CatalogoPublicoCarrito({
       conUsuario={Boolean(portada.user)}
       habilitado={puedeConfirmar && !faltaMinimo && !enviando}
       enviando={enviando}
+      // Tarjeta y Mercado Pago (SISTEMA-179): el pedido se manda al pagar.
+      alPago={formaDePago === "CARD" || formaDePago === "MERCADO_PAGO"}
       onConfirmar={() => void confirmar()}
     />
   );
@@ -660,6 +666,62 @@ export function CatalogoPublicoCarrito({
               ))}
             </ul>
           ) : null}
+          {/* Forma de pago y notas, a la izquierda: a la derecha quedan entrega y
+              resumen, así «Confirmar pedido» se ve sin bajar (SISTEMA-179). */}
+          <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <div className="flex flex-col gap-2">
+              <h2 className="text-base font-bold">Forma de pago</h2>
+              {opciones.length ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {opciones.map((valor) => {
+                    const Icono = ICONO_FORMA[valor];
+                    return (
+                      <button
+                        key={valor}
+                        type="button"
+                        aria-pressed={formaDePago === valor}
+                        onClick={() => setFormaDePago(valor)}
+                        className={opcion(formaDePago === valor)}
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 ring-1 ring-slate-200">
+                          <Icono size={19} aria-hidden />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">
+                            {NOMBRE_FORMA[valor]}
+                          </span>
+                          <span className="block text-xs text-slate-500">
+                            {AYUDA_FORMA[valor]}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  {SIN_FORMAS_DE_PAGO}
+                </p>
+              )}
+              {formaDePago === "TRANSFER" ? (
+                <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
+                  {avisoDeTransferencia(cuentas)}
+                </p>
+              ) : null}
+            </div>
+            <label className="text-sm font-semibold">
+              Notas{" "}
+              <span className="font-normal text-slate-500">(opcional)</span>
+              <textarea
+                value={notas}
+                maxLength={500}
+                rows={2}
+                onChange={(event) => setNotas(event.target.value)}
+                placeholder="Horario, referencias…"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[15px] font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+              />
+            </label>
+          </section>
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
@@ -755,58 +817,6 @@ export function CatalogoPublicoCarrito({
                 />
               </label>
             ) : null}
-            <div className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold">Forma de pago</h3>
-              {opciones.length ? (
-                <div className="flex flex-col gap-2">
-                  {opciones.map((valor) => {
-                    const Icono = ICONO_FORMA[valor];
-                    return (
-                      <button
-                        key={valor}
-                        type="button"
-                        aria-pressed={formaDePago === valor}
-                        onClick={() => setFormaDePago(valor)}
-                        className={opcion(formaDePago === valor)}
-                      >
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-teal-700 ring-1 ring-slate-200">
-                          <Icono size={19} aria-hidden />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-sm font-semibold">
-                            {NOMBRE_FORMA[valor]}
-                          </span>
-                          <span className="block text-xs text-slate-500">
-                            {AYUDA_FORMA[valor]}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-                  {SIN_FORMAS_DE_PAGO}
-                </p>
-              )}
-              {formaDePago === "TRANSFER" ? (
-                <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
-                  {avisoDeTransferencia(cuentas)}
-                </p>
-              ) : null}
-            </div>
-            <label className="text-sm font-semibold">
-              Notas{" "}
-              <span className="font-normal text-slate-500">(opcional)</span>
-              <textarea
-                value={notas}
-                maxLength={500}
-                rows={2}
-                onChange={(event) => setNotas(event.target.value)}
-                placeholder="Horario, referencias…"
-                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[15px] font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
-              />
-            </label>
           </section>
 
           <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -903,12 +913,15 @@ function BotonConfirmar({
   conUsuario,
   habilitado,
   enviando,
+  alPago = false,
   onConfirmar,
 }: {
   slug: string;
   conUsuario: boolean;
   habilitado: boolean;
   enviando: boolean;
+  /** Se paga online: el botón lleva al pago, que es lo que manda el pedido. */
+  alPago?: boolean;
   onConfirmar: () => void;
 }) {
   if (!conUsuario)
@@ -927,7 +940,11 @@ function BotonConfirmar({
       onClick={onConfirmar}
       className="h-12 w-full rounded-xl bg-teal-700 px-4 text-[15px] font-semibold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.99] disabled:opacity-60"
     >
-      {enviando ? "Enviando…" : "Confirmar pedido"}
+      {enviando
+        ? "Enviando…"
+        : alPago
+          ? "Continuar al pago"
+          : "Confirmar pedido"}
     </button>
   );
 }

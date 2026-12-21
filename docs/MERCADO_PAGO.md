@@ -75,6 +75,14 @@ guardar la respuesta. Usa `fetch`, sin SDK.
 - **Tokens** cifrados con `CredentialVault` (la clave de las credenciales fiscales). Nunca
   van a la web, a los logs ni a la auditoría.
 
+## Catálogo online (SISTEMA-179)
+
+La misma cuenta cobra también las compras del catálogo online, con su propio interruptor
+«Habilitar en el catálogo» (no hace falta ninguna caja QR) y «Probar conexión» (sin
+cargos). La clave pública del vendedor llega con el permiso y con cada renovación. Los
+cobros online van en `CatalogPayment`, aparte de los QR (`MercadoPagoCobro`): no se
+mezclan ni se confunden con cobros sin venta. Detalle en `PAGOS_ONLINE.md`.
+
 ## Variables del servidor
 
 | Variable            | Qué es                                                        |

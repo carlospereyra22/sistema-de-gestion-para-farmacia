@@ -26,10 +26,17 @@ describe("opcionesDePago", () => {
     expect(opcionesDePago(undefined, true)).toEqual(["ACCOUNT"]);
   });
 
-  it("tarjeta y Mercado Pago todavía no aparecen en el carrito", () => {
-    expect(opcionesDePago(["CARD", "MERCADO_PAGO", "CASH"], false)).toEqual([
+  it("tarjeta y Mercado Pago primero, cuando el local los acepta (SISTEMA-179)", () => {
+    expect(opcionesDePago(["CASH", "MERCADO_PAGO", "CARD"], false)).toEqual([
+      "CARD",
+      "MERCADO_PAGO",
       "CASH",
     ]);
+  });
+
+  it("después de confirmar, con tarjeta o Mercado Pago se paga en el paso siguiente", () => {
+    expect(despuesDeConfirmar("CARD")).toMatch(/pagás con tarjeta/);
+    expect(despuesDeConfirmar("MERCADO_PAGO")).toMatch(/Mercado Pago/);
   });
 
   it("elige sola la forma sólo si hay una", () => {

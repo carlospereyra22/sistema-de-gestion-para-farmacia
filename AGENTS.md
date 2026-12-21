@@ -73,6 +73,7 @@ la web (`localhost:5173`). Los datos de la PC son los de esa base, no los de
 - Reportes: `REPORTS_PLAN.md`, `REPORTS_INTERACTIVE_SPEC.md`.
 - Ofertas y promociones: `OFFERS.md`.
 - Mercado Pago (cobro con QR en Ventas, cuenta de cada farmacia, devoluciones): `MERCADO_PAGO.md`.
+- Pagos online del catálogo (tarjeta, billetera, cuotas, convenios, matriz por proveedor): `PAGOS_ONLINE.md`.
 - Finanzas (Tesorería: cuentas, movimientos, cierres de caja; Contabilidad: diario, sumas y saldos, estados, plan, ejercicios): `FINANZAS.md`.
 - Catálogo online (página pública, pedidos de clientes y diseño propio de cada farmacia): `CATALOGO_ONLINE.md`.
 - Preventa (preventistas, reparto, cobros y comisiones): `PREVENTA.md`.

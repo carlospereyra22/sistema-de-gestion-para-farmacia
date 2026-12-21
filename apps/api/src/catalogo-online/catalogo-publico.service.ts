@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { hash, verify } from "@node-rs/argon2";
@@ -85,6 +86,7 @@ import {
 } from "./catalogo-diseno";
 import {
   COMPRAS_DE_LA_ACTIVIDAD,
+  formaDelPagoOnline,
   DEVOLUCIONES_DE_LA_ACTIVIDAD,
   actividadDelPortal,
   type ActividadDelPortal,
@@ -116,6 +118,22 @@ import {
   formasDelCatalogo,
 } from "./formas-pago-estado";
 import { readFiscalProfile } from "../organizations/fiscal-profile";
+import {
+  CobrosOnlineService,
+  presentarIntento,
+  type ImporteACobrar,
+} from "../cobros-online/cobros-online.service";
+import {
+  beneficiosDeLaCompra,
+  descuentoInmediatoAplicable,
+  type Canal,
+} from "../cobros-online/beneficios";
+import { puntosDelPedido } from "./cobro-del-pedido";
+import { faltanteDeStock, unidadesReservadas } from "./reservas-stock";
+import {
+  cobraDespuesDeConfirmar,
+  esFormaOnline,
+} from "../cobros-online/reglas";
 import { acentoDeDocumentos, leerPaleta } from "../organizations/paleta";
 import {
   etiquetaCatalogo,
@@ -260,8 +278,11 @@ export type PedidoNuevo = {
   expectedTotalMinor?: string;
   /** Puntos que el cliente aparta para este pedido (SISTEMA-129). */
   pointsToRedeem?: number;
-  /** Cómo paga: efectivo, transferencia o cuenta corriente (SISTEMA-129). */
-  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT";
+  /**
+   * Cómo paga: efectivo, transferencia o cuenta corriente (SISTEMA-129), o
+   * tarjeta y Mercado Pago, que se cobran online (SISTEMA-179).
+   */
+  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO";
   /** Punto de la dirección de entrega (SISTEMA-173). */
   deliveryLatitude?: number;
   deliveryLongitude?: number;
@@ -271,6 +292,8 @@ export const pedidoConRenglones = {
   items: { orderBy: { productName: "asc" } },
   // La sucursal del pedido (SISTEMA-173): Mis pedidos dice dónde se retira.
   branch: { select: { name: true, address: true, city: true } },
+  // Último cobro online (SISTEMA-179), para mostrar cómo se pagó.
+  payments: { orderBy: { createdAt: "desc" as const }, take: 1 },
   // Comprobantes de transferencia (SISTEMA-179), sin los bytes.
   receipts: {
     select: {
@@ -316,6 +339,8 @@ export class CatalogoPublicoService {
     @Optional() private readonly correo?: CorreoService,
     /** Direcciones a puntos del mapa (SISTEMA-173). */
     @Optional() private readonly direccionesExternas?: BuscadorDeDirecciones,
+    /** Cobros online: tarjeta y Mercado Pago (SISTEMA-179). */
+    @Optional() private readonly cobros?: CobrosOnlineService,
   ) {}
 
   /**
@@ -740,12 +765,30 @@ export class CatalogoPublicoService {
       catalogo.organizationId,
       catalogo,
     );
+    // Lo que necesita el formulario de tarjeta (SISTEMA-179): la clave
+    // pública del proveedor (no es secreta) y las cuotas y tarjetas que acepta.
+    const formulario =
+      conSesion && disponibles.includes("CARD")
+        ? await this.cobros?.formularioDeTarjeta(
+            catalogo.organizationId,
+            catalogo.cardProvider,
+          )
+        : null;
     return {
       disponibles,
       cuentas:
         conSesion && disponibles.includes("TRANSFER")
           ? await cuentasDeTransferencia(this.prisma, catalogo.organizationId)
           : [],
+      tarjeta: formulario
+        ? {
+            proveedor: formulario.proveedor,
+            clavePublica: formulario.clavePublica,
+            maxCuotas: catalogo.cardMaxInstallments,
+            credito: catalogo.cardCreditEnabled,
+            debito: catalogo.cardDebitEnabled,
+          }
+        : null,
     };
   }
 
@@ -1189,25 +1232,89 @@ export class CatalogoPublicoService {
       .allowOutOfStock;
   }
 
-  /** Unidades en la sucursal del catálogo de cada producto (SISTEMA-127). */
+  /**
+   * Unidades libres en la sucursal del catálogo de cada producto
+   * (SISTEMA-127): el stock menos lo que apartaron los pedidos pagados online
+   * y todavía sin entregar (SISTEMA-179).
+   */
   private async unidadesEnStock(
     catalogo: Catalogo,
     productIds: string[],
     cliente: Prisma.TransactionClient | PrismaService = this.prisma,
   ) {
-    const grupos = await cliente.productLot.groupBy({
-      by: ["productId"],
-      where: {
+    const [grupos, reservadas] = await Promise.all([
+      cliente.productLot.groupBy({
+        by: ["productId"],
+        where: {
+          organizationId: catalogo.organizationId,
+          branchId: { in: catalogo.sucursales },
+          quantity: { gt: 0 },
+          productId: { in: productIds },
+        },
+        _sum: { quantity: true },
+      }),
+      unidadesReservadas(cliente, {
         organizationId: catalogo.organizationId,
-        branchId: { in: catalogo.sucursales },
-        quantity: { gt: 0 },
-        productId: { in: productIds },
-      },
-      _sum: { quantity: true },
-    });
+        branchIds: catalogo.sucursales,
+        productIds,
+      }),
+    ]);
     return new Map(
-      grupos.map(({ productId, _sum }) => [productId, _sum.quantity ?? 0]),
+      grupos.map(({ productId, _sum }) => [
+        productId,
+        Math.max(0, (_sum.quantity ?? 0) - (reservadas.get(productId) ?? 0)),
+      ]),
     );
+  }
+
+  /**
+   * Antes de cobrar online (SISTEMA-179): si el local no deja pedir sin
+   * stock, tiene que haber unidades libres para todo el pedido en su
+   * sucursal. Corre en la transacción que abre el cobro, con la sucursal
+   * bloqueada: dos clientes no pagan la última unidad a la vez.
+   */
+  private async controlDeStockParaCobrar(
+    tx: Prisma.TransactionClient,
+    catalogo: Catalogo,
+    pedido: { id: string; branchId: string },
+  ) {
+    if (await this.sePuedePedirSinStock(catalogo, tx)) return;
+    await tx.$queryRaw`SELECT id FROM "Branch" WHERE id = ${pedido.branchId}::uuid FOR UPDATE`;
+    const items = await tx.catalogOrderItem.findMany({
+      where: { orderId: pedido.id },
+      select: { productId: true, productName: true, quantity: true },
+    });
+    const productIds = items.map((i) => i.productId);
+    const [grupos, reservadas] = await Promise.all([
+      tx.productLot.groupBy({
+        by: ["productId"],
+        where: {
+          organizationId: catalogo.organizationId,
+          branchId: pedido.branchId,
+          quantity: { gt: 0 },
+          productId: { in: productIds },
+        },
+        _sum: { quantity: true },
+      }),
+      unidadesReservadas(tx, {
+        organizationId: catalogo.organizationId,
+        branchIds: [pedido.branchId],
+        productIds,
+        salvoPedido: pedido.id,
+      }),
+    ]);
+    const falta = faltanteDeStock(
+      items,
+      new Map(grupos.map((g) => [g.productId, g._sum.quantity ?? 0])),
+      reservadas,
+    );
+    if (falta)
+      throw new ConflictException({
+        error: "SIN_STOCK_PARA_COBRAR",
+        message: falta.libres
+          ? `De ${falta.productName} quedan ${falta.libres}. No se hizo ningún cobro: cancelá este pedido y armá otro con lo que hay, o consultá al local.`
+          : `${falta.productName} ya no tiene stock. No se hizo ningún cobro: cancelá este pedido y armá otro, o consultá al local.`,
+      });
   }
 
   /** Ids de los productos del filtro que tienen alguna oferta vigente. */
@@ -1788,7 +1895,12 @@ export class CatalogoPublicoService {
     // venta. Cuenta corriente sólo para quien la tiene habilitada. Efectivo y
     // transferencia, sólo si la farmacia los acepta (SISTEMA-179).
     const formaDePago = pedido.paymentMethod;
-    if (!formaDePago || !["CASH", "TRANSFER", "ACCOUNT"].includes(formaDePago))
+    if (
+      !formaDePago ||
+      !["CASH", "TRANSFER", "ACCOUNT", "CARD", "MERCADO_PAGO"].includes(
+        formaDePago,
+      )
+    )
       throw new BadRequestException("Elegí cómo vas a pagar.");
     if (formaDePago !== "ACCOUNT") {
       const disponibles = await formasDelCatalogo(
@@ -1799,8 +1911,8 @@ export class CatalogoPublicoService {
       if (!disponibles.includes(formaDePago))
         throw new BadRequestException(
           disponibles.length
-            ? `La farmacia no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Elegí ${listaDeFormas(disponibles)}.`
-            : `La farmacia no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Consultale cómo pagar.`,
+            ? `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Elegí ${listaDeFormas(disponibles)}.`
+            : `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Consultale cómo pagar.`,
         );
     }
     if (
@@ -1875,6 +1987,17 @@ export class CatalogoPublicoService {
           renglones,
           { estricto: true, bloquear: true },
         );
+        // Tarjeta o Mercado Pago (SISTEMA-179): se paga al enviarlo, salvo
+        // que tenga algo bajo receta o sin stock confirmado: entonces la
+        // farmacia lo confirma primero y el cliente paga desde Mis pedidos.
+        const paymentStatus = esFormaOnline(formaDePago)
+          ? cobraDespuesDeConfirmar({
+              conReceta: carrito.items.some((item) => item.receta),
+              sinStock: carrito.items.some((item) => item.sinStockConfirmado),
+            })
+            ? "ESPERANDO_CONFIRMACION"
+            : "ESPERANDO_PAGO"
+          : null;
         const items = carrito.items.map((item) => ({
           productId: item.productId,
           productName: item.productName,
@@ -1952,6 +2075,7 @@ export class CatalogoPublicoService {
             requestHash,
             pointsReserved: puntosReservados,
             paymentMethod: formaDePago,
+            paymentStatus,
             items: { create: items },
           },
           include: pedidoConRenglones,
@@ -1980,6 +2104,7 @@ export class CatalogoPublicoService {
               items: items.length,
               ...(puntosReservados ? { pointsReserved: puntosReservados } : {}),
               paymentMethod: formaDePago,
+              ...(paymentStatus ? { paymentStatus } : {}),
             },
           },
         });
@@ -2068,6 +2193,8 @@ export class CatalogoPublicoService {
       laboratoryId: string | null;
       isMedication: boolean;
       receta: boolean;
+      /** Se pidió sin stock en la sucursal (SISTEMA-179: se cobra al confirmar). */
+      sinStockConfirmado: boolean;
     }[] = [];
     for (const { productId, quantity } of renglones) {
       const producto = porId.get(productId);
@@ -2115,6 +2242,9 @@ export class CatalogoPublicoService {
         laboratoryId: producto.laboratoryId,
         isMedication: producto.isMedication,
         receta: producto.prescriptionRequired,
+        sinStockConfirmado:
+          !stock.has(productId) ||
+          (disponible !== null && quantity > disponible),
       });
     }
     const ofertas = await this.ofertas(cliente, catalogo, opciones.bloquear);
@@ -2701,7 +2831,7 @@ export class CatalogoPublicoService {
   /** El cliente cancela su pedido mientras la farmacia no lo confirmó. */
   async cancelar(slug: string, cookie: unknown, orderId: string) {
     const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
-    return this.prisma.$transaction(async (tx) => {
+    const resultado = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
       const pedido = await tx.catalogOrder.findFirst({
         where: {
@@ -2712,16 +2842,26 @@ export class CatalogoPublicoService {
       });
       if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
       if (pedido.status === "CANCELLED")
-        return serializarPedido(
-          await tx.catalogOrder.findUniqueOrThrow({
-            where: { id: pedido.id },
-            include: pedidoConRenglones,
-          }),
-        );
+        return {
+          pedido: serializarPedido(
+            await tx.catalogOrder.findUniqueOrThrow({
+              where: { id: pedido.id },
+              include: pedidoConRenglones,
+            }),
+          ),
+          devolucion: null,
+        };
       if (!siguienteEstado(pedido.status, "cancelar"))
         throw new ConflictException(
           "El local ya revisó este pedido. Comunicate para cambiarlo.",
         );
+      // Pagado online (SISTEMA-179): la plata vuelve sola, por el mismo medio.
+      const devolucion = await this.cobros?.alCerrarPedido(
+        tx,
+        pedido,
+        null,
+        "lo canceló el cliente.",
+      );
       const actualizado = await tx.catalogOrder.update({
         where: { id: pedido.id },
         data: { status: "CANCELLED" },
@@ -2736,11 +2876,380 @@ export class CatalogoPublicoService {
           entityId: pedido.id,
           action: "CATALOG_ORDER_CANCELLED",
           before: { status: pedido.status },
-          after: { status: "CANCELLED", portalUserId: sesion.portalUserId },
+          after: {
+            status: "CANCELLED",
+            portalUserId: sesion.portalUserId,
+            ...(devolucion ? { devolucionOnline: devolucion } : {}),
+          },
         },
       });
-      return serializarPedido(actualizado);
+      return { pedido: serializarPedido(actualizado), devolucion };
     });
+    if (resultado.devolucion)
+      await this.cobros?.procesarDevolucionSinFallar(resultado.devolucion);
+    return resultado.pedido;
+  }
+
+  /**
+   * Lo que se cobra online de un pedido (SISTEMA-179), calculado acá: el total
+   * menos los puntos apartados (con la misma cuenta que la venta al
+   * entregarlo) y el descuento inmediato de un convenio sólo si está
+   * confirmado con datos que garantiza el proveedor (marca y tipo, nunca el
+   * emisor que dice el navegador). Un reintegro se informa y no descuenta.
+   */
+  private async importeACobrar(
+    catalogo: Catalogo,
+    orderId: string,
+    portalUserId: string,
+    medio: {
+      canal: Canal;
+      marca: string | null;
+      tipo: string | null;
+      cuotas: number | null;
+    },
+  ): Promise<ImporteACobrar> {
+    const pedido = await this.prisma.catalogOrder.findFirst({
+      where: {
+        id: orderId,
+        organizationId: catalogo.organizationId,
+        portalUserId,
+      },
+      select: {
+        id: true,
+        branchId: true,
+        organizationId: true,
+        customerId: true,
+        pointsReserved: true,
+        totalMinor: true,
+        items: { select: { productId: true, totalMinor: true } },
+      },
+    });
+    if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
+    const puntos = await puntosDelPedido(
+      this.prisma,
+      this.puntos,
+      pedido,
+      pedido.totalMinor,
+    );
+    const convenios =
+      (await this.cobros?.conveniosActivos(catalogo.organizationId)) ?? [];
+    let descuento = 0n;
+    let foto: Prisma.InputJsonValue | null = null;
+    if (convenios.length) {
+      const categorias = new Map(
+        (
+          await this.prisma.product.findMany({
+            where: {
+              organizationId: catalogo.organizationId,
+              id: { in: pedido.items.map((i) => i.productId) },
+            },
+            select: { id: true, categoryId: true },
+          })
+        ).map((p) => [p.id, p.categoryId]),
+      );
+      const items = pedido.items.map((i) => ({
+        productId: i.productId,
+        categoryId: categorias.get(i.productId) ?? null,
+        totalMinor: i.totalMinor,
+      }));
+      const { aplican } = beneficiosDeLaCompra(convenios, {
+        ahora: new Date(),
+        branchId: pedido.branchId,
+        canal: medio.canal,
+        proveedor: medio.canal === "MODO" ? null : catalogo.cardProvider,
+        marca: medio.marca,
+        tipo: medio.tipo,
+        emisor: null,
+        cuotas: medio.cuotas,
+        items,
+      });
+      const porId = new Map(convenios.map((c) => [c.id, c]));
+      const descuentos = aplican.filter((b) =>
+        descuentoInmediatoAplicable(porId.get(b.id)!, b),
+      );
+      descuento = descuentos.reduce((s, b) => s + b.importeMinor, 0n);
+      // Nunca más que lo que queda después de los puntos.
+      const tope = pedido.totalMinor - puntos.descuentoMinor - 1n;
+      if (descuento > tope) descuento = tope > 0n ? tope : 0n;
+      if (aplican.length) {
+        const participan = new Set<string>();
+        for (const b of descuentos) {
+          const c = porId.get(b.id)!;
+          for (const i of items)
+            if (
+              !c.excludedProductIds.includes(i.productId) &&
+              !(i.categoryId && c.excludedCategoryIds.includes(i.categoryId))
+            )
+              participan.add(i.productId);
+        }
+        foto = {
+          participan: [...participan],
+          convenios: aplican.map((b) => ({
+            id: b.id,
+            entidad: b.entidad,
+            tipo: b.tipo,
+            estado: b.estado,
+            porcentajeBps: b.porcentajeBps,
+            importeMinor: b.importeMinor.toString(),
+            aplicado: descuentos.some((d) => d.id === b.id),
+            origen: b.origen,
+          })),
+        };
+      }
+    }
+    return {
+      amountMinor: pedido.totalMinor - puntos.descuentoMinor - descuento,
+      pointsDiscountMinor: puntos.descuentoMinor,
+      benefitDiscountMinor: descuento,
+      benefit: foto,
+    };
+  }
+
+  private cobrosOnline(): CobrosOnlineService {
+    if (!this.cobros)
+      throw new ServiceUnavailableException("Ahora no se puede pagar online.");
+    return this.cobros;
+  }
+
+  /**
+   * Pagar con tarjeta un pedido (SISTEMA-179). El navegador manda sólo el
+   * token del formulario seguro del proveedor; acá se controla que la farmacia
+   * acepte ese tipo de tarjeta y esas cuotas.
+   */
+  async pagarConTarjeta(
+    slug: string,
+    cookie: unknown,
+    orderId: string,
+    datos: {
+      token: string;
+      metodo: string;
+      tipo: string;
+      cuotas: number;
+      email?: string;
+      importeEsperadoMinor?: string;
+    },
+  ) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const debito = datos.tipo === "debit_card";
+    if (debito ? !catalogo.cardDebitEnabled : !catalogo.cardCreditEnabled)
+      throw new BadRequestException(
+        debito
+          ? "El local no acepta tarjetas de débito. Usá una de crédito."
+          : "El local sólo acepta tarjetas de débito.",
+      );
+    if (debito && datos.cuotas !== 1)
+      throw new BadRequestException("Con débito se paga en un solo pago.");
+    if (
+      catalogo.cardMaxInstallments &&
+      datos.cuotas > catalogo.cardMaxInstallments
+    )
+      throw new BadRequestException(
+        `El local ofrece hasta ${catalogo.cardMaxInstallments} cuotas.`,
+      );
+    const usuario = await this.prisma.catalogPortalUser.findUniqueOrThrow({
+      where: { id: sesion.portalUserId },
+      select: { email: true },
+    });
+    const importe = await this.importeACobrar(
+      catalogo,
+      orderId,
+      sesion.portalUserId,
+      {
+        canal: "TARJETA",
+        marca: datos.metodo,
+        tipo: datos.tipo,
+        cuotas: datos.cuotas,
+      },
+    );
+    exigirImporteVisto(importe.amountMinor, datos.importeEsperadoMinor);
+    return this.cobrosOnline().pagarConTarjeta(
+      catalogo.organizationId,
+      orderId,
+      sesion.portalUserId,
+      {
+        importe,
+        alAbrir: (tx, pedido) =>
+          this.controlDeStockParaCobrar(tx, catalogo, pedido),
+        proveedor: catalogo.cardProvider,
+        tarjeta: {
+          token: datos.token,
+          metodo: datos.metodo,
+          tipo: datos.tipo,
+          cuotas: datos.cuotas,
+        },
+        email: datos.email ?? usuario.email,
+        descripcion: `Compra en ${catalogo.displayName}`,
+      },
+    );
+  }
+
+  /** Pagar con la billetera de Mercado Pago (SISTEMA-179): la página de pago. */
+  async pagarConBilletera(
+    slug: string,
+    cookie: unknown,
+    orderId: string,
+    importeEsperadoMinor?: string,
+  ) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const origen = (
+      process.env.CATALOGO_ORIGIN ?? "http://localhost:5175"
+    ).replace(/\/+$/, "");
+    const importe = await this.importeACobrar(
+      catalogo,
+      orderId,
+      sesion.portalUserId,
+      {
+        canal: "BILLETERA_MP",
+        marca: null,
+        tipo: null,
+        cuotas: null,
+      },
+    );
+    exigirImporteVisto(importe.amountMinor, importeEsperadoMinor);
+    return this.cobrosOnline().pagarConBilletera(
+      catalogo.organizationId,
+      orderId,
+      sesion.portalUserId,
+      {
+        importe,
+        alAbrir: (tx, pedido) =>
+          this.controlDeStockParaCobrar(tx, catalogo, pedido),
+        proveedor: "MERCADO_PAGO",
+        titulo: `Compra en ${catalogo.displayName}`,
+        // La vuelta es al pedido y no lo da por pagado: se consulta.
+        vuelta: `${origen}/${catalogo.slug}/pedidos/${orderId}`,
+      },
+    );
+  }
+
+  async estadoDelPago(slug: string, cookie: unknown, orderId: string) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const estado = await this.cobrosOnline().estadoDelPago(
+      catalogo.organizationId,
+      orderId,
+      sesion.portalUserId,
+    );
+    // Lo que va a pagar (con los puntos y los descuentos que no dependen de
+    // la tarjeta), para mostrarlo antes del cobro.
+    const forma = (
+      await this.prisma.catalogOrder.findUniqueOrThrow({
+        where: { id: orderId },
+        select: { paymentMethod: true },
+      })
+    ).paymentMethod;
+    const aCobrar =
+      estado.paymentStatus === "ESPERANDO_PAGO"
+        ? await this.importeACobrar(catalogo, orderId, sesion.portalUserId, {
+            canal: forma === "MERCADO_PAGO" ? "BILLETERA_MP" : "TARJETA",
+            marca: null,
+            tipo: null,
+            cuotas: null,
+          })
+        : null;
+    return {
+      ...estado,
+      aCobrarMinor: aCobrar?.amountMinor.toString() ?? null,
+      puntosMinor: aCobrar?.pointsDiscountMinor.toString() ?? null,
+    };
+  }
+
+  /**
+   * Convenios de pago que podrían aplicar a la compra (SISTEMA-179), con lo
+   * que se sabe del medio de pago en ese momento. El total y los productos
+   * salen del servidor; la respuesta nunca cambia lo que se cobra.
+   */
+  async beneficios(
+    slug: string,
+    cookie: unknown,
+    datos: {
+      canal: "TARJETA" | "MODO" | "BILLETERA_MP";
+      marca?: string;
+      tipo?: string;
+      emisor?: string;
+      cuotas?: number;
+      orderId?: string;
+      items?: RenglonPedido[];
+    },
+  ) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    let renglones: { productId: string; totalMinor: bigint }[];
+    let branchId = catalogo.sucursalElegida ?? catalogo.branchId;
+    if (datos.orderId) {
+      const pedido = await this.prisma.catalogOrder.findFirst({
+        where: {
+          id: datos.orderId,
+          organizationId: catalogo.organizationId,
+          portalUserId: sesion.portalUserId,
+        },
+        select: {
+          branchId: true,
+          items: { select: { productId: true, totalMinor: true } },
+        },
+      });
+      if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
+      branchId = pedido.branchId;
+      renglones = pedido.items;
+    } else {
+      const cotizado = await this.cotizar(slug, cookie, datos.items ?? []);
+      renglones = cotizado.items.map((item) => ({
+        productId: item.productId,
+        totalMinor: BigInt(item.totalMinor),
+      }));
+    }
+    const categorias = new Map(
+      (
+        await this.prisma.product.findMany({
+          where: {
+            organizationId: catalogo.organizationId,
+            id: { in: renglones.map((r) => r.productId) },
+          },
+          select: { id: true, categoryId: true },
+        })
+      ).map((p) => [p.id, p.categoryId]),
+    );
+    const evaluados = await this.cobrosOnline().beneficios(
+      catalogo.organizationId,
+      {
+        ahora: new Date(),
+        branchId,
+        canal: datos.canal,
+        proveedor:
+          datos.canal === "TARJETA"
+            ? catalogo.cardProvider
+            : datos.canal === "BILLETERA_MP"
+              ? "MERCADO_PAGO"
+              : null,
+        marca: datos.marca ?? null,
+        tipo: datos.tipo ?? null,
+        emisor: datos.emisor?.trim() || null,
+        cuotas: datos.cuotas ?? null,
+        items: renglones.map((r) => ({
+          productId: r.productId,
+          categoryId: categorias.get(r.productId) ?? null,
+          totalMinor: r.totalMinor,
+        })),
+      },
+    );
+    // Con el pedido: cuánto se cobraría con esta tarjeta (el mismo cálculo
+    // que al pagar), para mostrarlo junto al botón.
+    const aCobrar = datos.orderId
+      ? await this.importeACobrar(
+          catalogo,
+          datos.orderId,
+          sesion.portalUserId,
+          {
+            canal: datos.canal,
+            marca: datos.marca ?? null,
+            tipo: datos.tipo ?? null,
+            cuotas: datos.cuotas ?? null,
+          },
+        )
+      : null;
+    return {
+      ...evaluados,
+      aCobrarMinor: aCobrar?.amountMinor.toString() ?? null,
+      descuentoMinor: aCobrar?.benefitDiscountMinor.toString() ?? null,
+    };
   }
 
   /**
@@ -2942,6 +3451,50 @@ export class CatalogoPublicoService {
         devueltoCon: n.refundMethod,
       })),
       pagos,
+      // Pedidos pagados online que todavía no son una venta (SISTEMA-179).
+      pagosOnline: (
+        await this.prisma.catalogPayment.findMany({
+          where: {
+            organizationId,
+            saleId: null,
+            status: { in: ["PAGADO", "REVISAR", "DEVUELTO"] },
+            paidAt: { not: null },
+            order: { customerId },
+          },
+          orderBy: { paidAt: "desc" },
+          take: COMPRAS_DE_LA_ACTIVIDAD,
+          select: {
+            id: true,
+            status: true,
+            kind: true,
+            amountMinor: true,
+            paidTotalMinor: true,
+            installments: true,
+            interestFree: true,
+            cardBrand: true,
+            cardType: true,
+            paidAt: true,
+            orderId: true,
+            order: { select: { number: true } },
+            refunds: {
+              where: { status: { not: "RECHAZADA" } },
+              select: { id: true, amountMinor: true, createdAt: true },
+            },
+          },
+        })
+      ).map((p) => ({
+        id: p.id,
+        fecha: p.paidAt!,
+        pedidoId: p.orderId,
+        pedidoNumero: p.order.number,
+        totalMinor: p.amountMinor,
+        forma: formaDelPagoOnline(p),
+        devoluciones: p.refunds.map((d) => ({
+          id: d.id,
+          fecha: d.createdAt,
+          importeMinor: d.amountMinor,
+        })),
+      })),
     });
   }
 
@@ -3614,6 +4167,19 @@ export class CatalogoPublicoService {
   }
 }
 
+/**
+ * El cliente aceptó un importe: si lo que se cobraría cambió (puntos, un
+ * descuento que dejó de aplicar), se le pide que lo vuelva a ver.
+ */
+function exigirImporteVisto(aCobrar: bigint, visto: string | undefined) {
+  if (visto !== undefined && BigInt(visto) !== aCobrar)
+    throw new ConflictException({
+      error: "IMPORTE_CAMBIO",
+      message: `El importe a pagar cambió: ahora es ${pesos(aCobrar)}. Revisalo y volvé a confirmar.`,
+      aCobrarMinor: aCobrar.toString(),
+    });
+}
+
 /** Pedido para el cliente: importes como string de centavos. */
 export function serializarPedido(pedido: PedidoConRenglones) {
   return {
@@ -3638,6 +4204,11 @@ export function serializarPedido(pedido: PedidoConRenglones) {
     paymentMethod: pedido.paymentMethod,
     // «Pago recibido» de la transferencia y sus comprobantes (SISTEMA-179).
     paymentConfirmedAt: pedido.paymentConfirmedAt?.toISOString() ?? null,
+    // Cobro online (SISTEMA-179): estado aparte del estado del pedido.
+    paymentStatus: pedido.paymentStatus,
+    pagoOnline: pedido.payments[0]
+      ? presentarIntento(pedido.payments[0])
+      : null,
     cuentaTransferida: leerCuentaTransferida(pedido.transferAccount),
     comprobantes: pedido.receipts.map((comprobante) => ({
       id: comprobante.id,

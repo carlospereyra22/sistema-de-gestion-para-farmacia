@@ -29,10 +29,10 @@ export const PROVEEDORES_DE_TARJETA = ["MERCADO_PAGO"] as const;
 export type ProveedorDeTarjeta = (typeof PROVEEDORES_DE_TARJETA)[number];
 
 /**
- * Hasta que estén el cobro con tarjeta y el de Mercado Pago (etapas 3 y 4 de
- * SISTEMA-179), esas formas se guardan pero no se ofrecen.
+ * Cobro con tarjeta y con la billetera de Mercado Pago (SISTEMA-179, etapa
+ * 2). Se deja como llave para apagarlos de golpe si hiciera falta.
  */
-export const COBRO_ONLINE_LISTO = { tarjeta: false, mercadoPago: false };
+export const COBRO_ONLINE_LISTO = { tarjeta: true, mercadoPago: true };
 
 export type DatosDeTransferencia = {
   cbu: string | null;
@@ -60,6 +60,8 @@ export type EstadoMercadoPago = {
   conectada: boolean;
   /** Tiene la clave pública que pide el formulario de tarjeta. */
   conClavePublica: boolean;
+  /** La cuenta está habilitada para el catálogo (aparte del QR). */
+  enCatalogo: boolean;
 };
 
 const PESOS_CBU_BLOQUE_1 = [7, 1, 3, 9, 7, 1, 3];
@@ -213,11 +215,13 @@ export function motivoNoDisponible(
       if (forma === "CARD" ? !listo.tarjeta : !listo.mercadoPago)
         return "Todavía no está disponible en el catálogo.";
       if (!mercadoPago.habilitado)
-        return "Mercado Pago no está habilitado para la farmacia.";
+        return "Mercado Pago no está habilitado para la empresa.";
       if (!mercadoPago.conectada)
         return "Conectá la cuenta de Mercado Pago en Organización → Mercado Pago.";
       if (forma === "CARD" && !mercadoPago.conClavePublica)
         return "Volvé a conectar la cuenta de Mercado Pago para cobrar con tarjeta.";
+      if (!mercadoPago.enCatalogo)
+        return "Habilitá la cuenta para el catálogo en Organización → Mercado Pago.";
       return null;
     }
   }

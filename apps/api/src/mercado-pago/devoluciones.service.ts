@@ -5,6 +5,7 @@ import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { MercadoPagoConexionService } from "./conexion.service";
 import { MercadoPagoCliente, MercadoPagoError } from "./mercado-pago-cliente";
+import { MercadoPagoLiquidacionesService } from "./liquidaciones.service";
 import { esperaDeDevolucionMs, importeDeMp, type OrdenMp } from "./reglas";
 
 type Resultado =
@@ -25,6 +26,7 @@ export class MercadoPagoDevolucionesService {
     private readonly audit: AuditService,
     private readonly conexion: MercadoPagoConexionService,
     private readonly cliente: MercadoPagoCliente,
+    private readonly liquidaciones: MercadoPagoLiquidacionesService,
   ) {}
 
   /**
@@ -68,6 +70,10 @@ export class MercadoPagoDevolucionesService {
     });
     if (!count) return actual;
     const resultado = await this.pedir(actual);
+    // Mercado Pago devuelve también su comisión: la liquidación se vuelve a
+    // mirar (SISTEMA-179).
+    if (resultado.estado === "HECHA")
+      await this.liquidaciones.mirarDeNuevo("QR", actual.cobroId);
     return this.prisma.$transaction(async (tx) => {
       const devolucion = await tx.mercadoPagoDevolucion.update({
         where: { id },

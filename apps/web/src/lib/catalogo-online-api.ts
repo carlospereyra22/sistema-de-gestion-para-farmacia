@@ -1,5 +1,12 @@
 import { apiFetch } from "./api-fetch";
+import type {
+  Convenio,
+  ConvenioParaGuardar,
+  TipoDeConvenio,
+} from "./catalogo-convenios";
 import type { PedidoQueLlego } from "./pedidos-catalogo-sin-ver";
+import type { EstadoPagoPedido, PagoOnline } from "./cobro-online";
+import type { ReservaDelCatalogo } from "./reservas-catalogo";
 import type {
   BaseDisenoCatalogo,
   DisenoCatalogo,
@@ -279,9 +286,13 @@ export type Pedido = {
    * Cómo paga el cliente (SISTEMA-129). Con forma de pago, entregarlo
    * registra la venta; null en los pedidos anteriores.
    */
-  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT" | null;
+  paymentMethod?:
+    "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO" | null;
   /** «Pago recibido» de la transferencia (SISTEMA-179). */
   paymentConfirmedAt?: string | null;
+  /** Cobro online (SISTEMA-179): estado aparte del estado del pedido. */
+  paymentStatus?: EstadoPagoPedido | null;
+  pagoOnline?: PagoOnline | null;
   /** A qué cuenta transfirió: la indicó el cliente o la farmacia (SISTEMA-179). */
   cuentaTransferida?: CuentaTransferida | null;
   /** Comprobantes de transferencia que adjuntó el cliente (SISTEMA-179). */
@@ -866,7 +877,50 @@ export type FormasDePagoCatalogo = {
     habilitado: boolean;
     conectada: boolean;
     conClavePublica: boolean;
+    enCatalogo: boolean;
   };
+  /** Conexiones de cobro online con su estado y lo que falta (SISTEMA-179). */
+  proveedores: ProveedorDeCobro[];
+  cuotas: {
+    /** Tope de cuotas; null = las que cotice el proveedor. */
+    maximo: number | null;
+    credito: boolean;
+    debito: boolean;
+    /** Lo que tenía activo el proveedor la última vez que se verificó. */
+    verificacion: VerificacionDeCuotas | null;
+  };
+};
+
+export type ProveedorDeCobro = {
+  proveedor: "MERCADO_PAGO" | "PAYWAY";
+  conectada: boolean;
+  verificada: boolean;
+  habilitada: boolean;
+  cuenta: string | null;
+  motivo: string | null;
+  capacidades: {
+    tarjeta: boolean;
+    billetera: boolean;
+    validacionDelBanco: boolean;
+    consultaDeCuotas: boolean;
+    devolucionParcial: boolean;
+  };
+};
+
+export type VerificacionDeCuotas = {
+  at: string;
+  proveedor: string;
+  marcas: {
+    marca: string;
+    tipo: string | null;
+    planes: {
+      cuotas: number;
+      sinInteres: boolean;
+      emisores: number;
+      cft: string | null;
+      tea: string | null;
+    }[];
+  }[];
 };
 
 export type FormasDePagoParaGuardar = {
@@ -874,6 +928,10 @@ export type FormasDePagoParaGuardar = {
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;
+  /** Cuotas y financiación (SISTEMA-179). */
+  cardMaxInstallments: number | null;
+  cardCreditEnabled: boolean;
+  cardDebitEnabled: boolean;
   cuentas: DatosDeTransferencia[];
 };
 
@@ -902,6 +960,137 @@ export async function guardarFormasDePagoCatalogo(
   if (!response.ok)
     throw await error(response, "No se pudieron guardar las formas de pago.");
   return (await response.json()) as FormasDePagoCatalogo;
+}
+
+/** «Verificar configuración» de cuotas contra el proveedor (SISTEMA-179). */
+export async function verificarCuotasCatalogo(
+  token: string,
+  organizationId: string,
+): Promise<FormasDePagoCatalogo> {
+  const response = await apiFetch(
+    gestion(organizationId, "formas-de-pago/verificar-cuotas"),
+    { method: "POST", headers: conToken(token) },
+  );
+  if (!response.ok)
+    throw await error(
+      response,
+      "No se pudo verificar la configuración de cuotas.",
+    );
+  return (await response.json()) as FormasDePagoCatalogo;
+}
+
+/** Convenios y beneficios de pago (SISTEMA-179). */
+export async function getConveniosCatalogo(
+  token: string,
+  organizationId: string,
+): Promise<{ convenios: Convenio[] }> {
+  const response = await apiFetch(gestion(organizationId, "convenios"), {
+    headers: conToken(token),
+  });
+  if (!response.ok)
+    throw await error(response, "No se pudieron ver los convenios.");
+  return (await response.json()) as { convenios: Convenio[] };
+}
+
+export async function guardarConvenioCatalogo(
+  token: string,
+  organizationId: string,
+  datos: ConvenioParaGuardar,
+  id?: string,
+): Promise<Convenio> {
+  const response = await apiFetch(
+    gestion(organizationId, id ? `convenios/${id}` : "convenios"),
+    {
+      method: id ? "PUT" : "POST",
+      headers: conToken(token),
+      body: JSON.stringify(datos),
+    },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo guardar el convenio.");
+  return (await response.json()) as Convenio;
+}
+
+export async function cambiarEstadoConvenio(
+  token: string,
+  organizationId: string,
+  id: string,
+  estado: Convenio["status"],
+  confirmo = false,
+): Promise<Convenio> {
+  const response = await apiFetch(
+    gestion(organizationId, `convenios/${id}/estado`),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify({ estado, confirmo }),
+    },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo cambiar el estado del convenio.");
+  return (await response.json()) as Convenio;
+}
+
+export type BeneficioEvaluado = {
+  id: string;
+  entidad: string;
+  tipo: TipoDeConvenio;
+  estado: "CONFIRMADO" | "POSIBLE" | "NO_APLICA";
+  motivo: string | null;
+  elegir: string | null;
+  importeMinor: string;
+  condiciones: string[];
+};
+
+export async function vistaPreviaConvenios(
+  token: string,
+  organizationId: string,
+  datos: {
+    canal: Convenio["channel"];
+    marca?: string;
+    tipo?: string;
+    emisor?: string;
+    totalMinor: string;
+    incluirId?: string;
+  },
+): Promise<{ aplican: BeneficioEvaluado[]; otros: BeneficioEvaluado[] }> {
+  const response = await apiFetch(
+    gestion(organizationId, "convenios/vista-previa"),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify(datos),
+    },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo armar la vista previa.");
+  return (await response.json()) as {
+    aplican: BeneficioEvaluado[];
+    otros: BeneficioEvaluado[];
+  };
+}
+
+/**
+ * Unidades apartadas por pedidos del catálogo pagados online en una sucursal
+ * (SISTEMA-179), para avisar en Ventas antes de venderlas.
+ */
+export async function reservasDelCatalogo(
+  token: string,
+  organizationId: string,
+  branchId: string,
+  productIds: readonly string[],
+): Promise<ReservaDelCatalogo[]> {
+  const parametros = new URLSearchParams({
+    branchId,
+    productIds: productIds.join(","),
+  });
+  const response = await apiFetch(
+    gestion(organizationId, `reservas?${parametros}`),
+    { headers: conToken(token) },
+  );
+  if (!response.ok) return [];
+  return ((await response.json()) as { reservas: ReservaDelCatalogo[] })
+    .reservas;
 }
 
 /** Grupo de clientes (SISTEMA-127). */

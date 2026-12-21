@@ -246,6 +246,89 @@ export const obtenerCierres = (
     })}`,
   );
 
+// --- Mercado Pago (SISTEMA-179) ---
+
+export type EstadoLiquidacionMp =
+  "SIN_DATOS" | "A_LIBERAR" | "ACREDITADO" | "DEVUELTO";
+
+export type CobroMp = {
+  origen: "QR" | "CATALOGO";
+  cobroId: string;
+  fecha: string;
+  sucursal: string;
+  /** Número del pedido del catálogo. */
+  pedido: number | null;
+  /** Sin venta: el pedido del catálogo todavía no se entregó. */
+  saleId: string | null;
+  importeMinor: string;
+  estado: EstadoLiquidacionMp;
+  paymentId: string | null;
+  medio: string | null;
+  tipoMedio: string | null;
+  cuotas: number | null;
+  cobradoMinor: string | null;
+  pagadoMinor: string | null;
+  comisionMinor: string | null;
+  costoCuotasMinor: string | null;
+  retencionesMinor: string | null;
+  netoMinor: string | null;
+  devueltoMinor: string | null;
+  liberaAt: string | null;
+  consultadaAt: string | null;
+  detalle: string | null;
+};
+
+export type PlanDelTarifario = {
+  cuotas: number;
+  cobros: number;
+  /** Puntos básicos sobre lo cobrado: 410 = 4,10 %. */
+  comisionBps: number;
+  costoCuotasBps: number;
+};
+
+export type LiquidacionesMp = {
+  totales: {
+    cobros: number;
+    cobradoMinor: string;
+    comisionMinor: string;
+    costoCuotasMinor: string;
+    retencionesMinor: string;
+    netoMinor: string;
+    devueltoMinor: string;
+    aLiberarMinor: string;
+    sinDatos: number;
+  };
+  cobros: CobroMp[];
+  pagina: number;
+  porPagina: number;
+  total: number;
+  tarifario: { dias: number; planes: PlanDelTarifario[] };
+};
+
+export type FiltrosLiquidacionesMp = {
+  desde: string;
+  hasta: string;
+  pagina: number;
+};
+
+export const obtenerLiquidacionesMp = (
+  alcance: AlcanceFinanzas,
+  filtros: FiltrosLiquidacionesMp,
+) =>
+  pedir<LiquidacionesMp>(
+    alcance,
+    `tesoreria/mercado-pago${consulta({
+      desde: filtros.desde,
+      hasta: filtros.hasta,
+      pagina: filtros.pagina > 1 ? String(filtros.pagina) : undefined,
+    })}`,
+  );
+
+export const actualizarLiquidacionesMp = (alcance: AlcanceFinanzas) =>
+  pedir<{ consultados: number }>(alcance, "tesoreria/mercado-pago/actualizar", {
+    metodo: "POST",
+  });
+
 export const registrarRetiro = (
   alcance: AlcanceFinanzas,
   sessionId: string,

@@ -398,6 +398,8 @@ import {
   prepararTextos,
 } from "./lib/inventory-search";
 import { ProductFormSection } from "./product-form-section";
+import { reservasDelCatalogo } from "./lib/catalogo-online-api";
+import { choquesConReservas, textoDelChoque } from "./lib/reservas-catalogo";
 import { StatusToast } from "./status-toast";
 import type { CompraDelAsistente } from "./lib/asistente-gestion";
 import { OperationHistory } from "./operation-history";
@@ -8782,6 +8784,33 @@ function Sales({
       { method, amountMinor: existingAmount + amountMinor },
     ];
   };
+  // Unidades reservadas por pedidos del catálogo pagados online
+  // (SISTEMA-179): se avisa al cobrar; el cajero puede venderlas igual.
+  const [avisoReservas, setAvisoReservas] = useState<{
+    textos: string[];
+    confirmado: boolean;
+  }>({ textos: [], confirmado: false });
+  const revisarReservas = () => {
+    setAvisoReservas({ textos: [], confirmado: false });
+    const ids = [
+      ...new Set(
+        lines.flatMap((line) => (line.description ? [] : [line.productId])),
+      ),
+    ];
+    if (!ids.length || !navigator.onLine) return;
+    void reservasDelCatalogo(token, organizationId, branchId, ids).then(
+      (reservas) =>
+        setAvisoReservas({
+          textos: choquesConReservas(
+            lines,
+            (id) => stockByProduct.get(id)?.available ?? 0,
+            reservas,
+          ).map(textoDelChoque),
+          confirmado: false,
+        }),
+      () => undefined,
+    );
+  };
   const openCheckout = () => {
     if (!lines.length || !pricingReady || submitting) return;
     // Si sacaron productos después de aplicarlo, puede cubrir todo.
@@ -8794,6 +8823,7 @@ function Sales({
       );
     setCheckoutError("");
     if (!payments.length) precargarMonto(total);
+    revisarReservas();
     setCheckoutOpen(true);
   };
   const closeCheckout = () => {
@@ -10701,7 +10731,16 @@ function Sales({
           }
           errorMessage={checkoutError || undefined}
           submitting={submitting}
-          confirmDisabled={submitting || !pricingReady}
+          confirmDisabled={
+            submitting ||
+            !pricingReady ||
+            (avisoReservas.textos.length > 0 && !avisoReservas.confirmado)
+          }
+          avisoReservas={{
+            ...avisoReservas,
+            onConfirmar: (confirmado) =>
+              setAvisoReservas((antes) => ({ ...antes, confirmado })),
+          }}
           onMethod={selectPaymentMethod}
           onAmount={(value) => {
             setPaymentAmount(value);
@@ -11062,7 +11101,9 @@ function SalesHistory({
           const ahorro = descuento.ofertasMinor + descuento.descuentoMinor;
           return ahorro ? `−${money(ahorro)} (${origenAhorro(descuento)})` : "";
         })(),
-        paymentName(sale),
+        sale.detallePago
+          ? `${paymentName(sale)} (${sale.detallePago.forma} · ${sale.detallePago.cuenta})`
+          : paymentName(sale),
         sale.porEnviar
           ? "Por enviar"
           : sale.status === "COMPLETED"
@@ -11419,7 +11460,20 @@ function SalesHistory({
                             );
                           })()}
                         </td>
-                        <td className="px-4 py-3">{paymentName(sale)}</td>
+                        <td className="px-4 py-3">
+                          {paymentName(sale)}
+                          {/* Con qué y en qué cuenta (SISTEMA-179). */}
+                          {sale.detallePago ? (
+                            <>
+                              <span className="block text-xs text-slate-600">
+                                {sale.detallePago.forma}
+                              </span>
+                              <span className="block text-[11px] text-slate-400">
+                                {sale.detallePago.cuenta}
+                              </span>
+                            </>
+                          ) : null}
+                        </td>
                         <td className="px-4 py-3">
                           <span
                             className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${sale.porEnviar ? "bg-amber-100 text-amber-800" : sale.status === "COMPLETED" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}

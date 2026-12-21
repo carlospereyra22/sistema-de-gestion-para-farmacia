@@ -69,6 +69,10 @@ export type ConfiguracionMp = {
     esPrueba: boolean;
     conectadaAt: string;
     venceAt: string | null;
+    /** Tiene la clave pública que pide el formulario de tarjeta (SISTEMA-179). */
+    conClavePublica: boolean;
+    /** Habilitada para cobrar en el catálogo online, aparte del QR. */
+    catalogo: boolean;
   } | null;
   /** Ya hizo al menos una venta con QR. */
   primerCobro: boolean;
@@ -183,6 +187,22 @@ export const mercadoPagoApi = {
       token,
       `${deFarmacia(org)}/ciudades?provincia=${encodeURIComponent(provincia)}`,
     ),
+  /** «Habilitar en el catálogo» (SISTEMA-179). */
+  cambiarCatalogo: (token: string, org: string, habilitar: boolean) =>
+    pedir<ConfiguracionMp>(
+      token,
+      `${deFarmacia(org)}/catalogo`,
+      enviar({ habilitar }, "PATCH"),
+    ).then(avisar),
+  /** Consulta la cuenta sin hacer ningún cargo (SISTEMA-179). */
+  probar: (token: string, org: string) =>
+    pedir<{
+      cuenta: string;
+      nombre: string | null;
+      esPrueba: boolean;
+      conClavePublica: boolean;
+      probadaAt: string;
+    }>(token, `${deFarmacia(org)}/probar`, enviar()),
   conectar: (token: string, org: string) =>
     pedir<{ url: string }>(token, `${deFarmacia(org)}/conectar`, enviar()),
   vincular: (

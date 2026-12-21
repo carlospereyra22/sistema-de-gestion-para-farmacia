@@ -10,7 +10,15 @@ import { hash } from "@node-rs/argon2";
 import { PaymentMethod, Prisma } from "@prisma/client";
 
 import { PuntosService } from "../accounts/puntos.service";
-import { descuentoDePuntos, maximoCanjeable } from "../accounts/puntos-reglas";
+import { pesos as pesosDeCentavos } from "../offers/ofertas-motor";
+import { esFormaOnline } from "../cobros-online/reglas";
+import { leerParticipantes } from "../cobros-online/beneficios";
+import { CobrosOnlineService } from "../cobros-online/cobros-online.service";
+import { PEDIDO_CON_RESERVA, VISIBLE_PARA_EL_LOCAL } from "./reservas-stock";
+import {
+  puntosDelPedido,
+  repartirDescuentoDelConvenio,
+} from "./cobro-del-pedido";
 import { listasDelCliente, precioEnListas } from "../preventa/preventa-comun";
 import {
   descuentoParaLaVenta,
@@ -178,6 +186,8 @@ export class CatalogoOnlineService {
     /** Pedidos con forma de pago: al entregarlos se registra la venta (SISTEMA-129). */
     @Optional() private readonly sales?: SalesService,
     @Optional() private readonly puntos?: PuntosService,
+    /** Cobros online: tarjeta y Mercado Pago (SISTEMA-179). */
+    @Optional() private readonly cobros?: CobrosOnlineService,
   ) {}
 
   /**
@@ -810,11 +820,20 @@ export class CatalogoOnlineService {
     const visto = await this.prisma.catalogPedidosVistos.findUniqueOrThrow({
       where: { organizationId_userId: { organizationId, userId: actorId } },
     });
-    const nuevos = {
+    const nuevos: Prisma.CatalogOrderWhereInput = {
       organizationId,
       branchId: { in: sucursales },
-      createdAt: { gt: visto.seenUntil },
       status: { not: "CANCELLED" as const },
+      AND: [
+        VISIBLE_PARA_EL_LOCAL,
+        {
+          OR: [
+            { createdAt: { gt: visto.seenUntil } },
+            // Pagado online después (SISTEMA-179): para el local llega ahora.
+            { payments: { some: { paidAt: { gt: visto.seenUntil } } } },
+          ],
+        },
+      ],
     };
     const [cantidad, ultimos] = await this.prisma.$transaction([
       this.prisma.catalogOrder.count({ where: nuevos }),
@@ -892,6 +911,8 @@ export class CatalogoOnlineService {
         where: {
           organizationId,
           branchId: { in: sucursales },
+          // Con pago online, sólo los pagados (SISTEMA-179).
+          ...VISIBLE_PARA_EL_LOCAL,
           ...(filtro.estado ? { status: filtro.estado } : {}),
           ...(filtro.estados ? { status: { in: [...filtro.estados] } } : {}),
           ...(filtro.desde || filtro.hasta
@@ -921,6 +942,7 @@ export class CatalogoOnlineService {
           organizationId,
           branchId: { in: sucursales },
           status: "RECEIVED",
+          ...VISIBLE_PARA_EL_LOCAL,
         },
       }),
     ]);
@@ -983,7 +1005,7 @@ export class CatalogoOnlineService {
             datos.expectedStatus,
           )
         : null;
-    return this.prisma.$transaction(async (tx) => {
+    const resultado = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
       const pedido = await tx.catalogOrder.findFirst({
         where: { id: orderId, organizationId },
@@ -998,6 +1020,39 @@ export class CatalogoOnlineService {
       const estado = siguienteEstado(pedido.status, accion);
       if (!estado)
         throw new ConflictException("Este pedido ya no admite ese cambio.");
+      // Cobro online (SISTEMA-179): un pedido que se paga al enviarlo no se
+      // confirma hasta que se acredita; uno que esperaba la confirmación
+      // (receta o sin stock) pasa a esperar el pago del cliente.
+      const online = esFormaOnline(pedido.paymentMethod);
+      if (
+        online &&
+        accion === "confirmar" &&
+        pedido.paymentStatus === "ESPERANDO_PAGO"
+      )
+        throw new ConflictException(
+          "El cliente todavía no pagó este pedido. Se confirma cuando se acredite el pago.",
+        );
+      if (
+        online &&
+        accion === "confirmar" &&
+        pedido.paymentStatus === "REVISAR"
+      )
+        throw new ConflictException(
+          "El cobro online de este pedido está para revisar: resolvelo antes de confirmarlo.",
+        );
+      const pagoTrasConfirmar =
+        online &&
+        accion === "confirmar" &&
+        pedido.paymentStatus === "ESPERANDO_CONFIRMACION";
+      const devolucion =
+        accion === "rechazar"
+          ? ((await this.cobros?.alCerrarPedido(
+              tx,
+              pedido,
+              actorId,
+              `lo rechazó el local${datos.note?.trim() ? `: ${datos.note.trim()}` : "."}`,
+            )) ?? null)
+          : null;
       const nota = datos.note?.trim() || null;
       const ahora = new Date();
       // La venta ya descontó el stock: no se descuenta otra vez.
@@ -1033,6 +1088,7 @@ export class CatalogoOnlineService {
               }
             : { decidedAt: ahora, decidedById: actorId }),
           ...(accion === "rechazar" ? { decisionNote: nota } : {}),
+          ...(pagoTrasConfirmar ? { paymentStatus: "ESPERANDO_PAGO" } : {}),
         },
         include: {
           ...pedidoConRenglones,
@@ -1054,16 +1110,26 @@ export class CatalogoOnlineService {
             stockDeducted: descontar,
             ...(saleId ? { saleId, paymentMethod: pedido.paymentMethod } : {}),
             ...(cobraLaTransferencia ? { paymentConfirmed: true } : {}),
+            ...(pagoTrasConfirmar ? { paymentStatus: "ESPERANDO_PAGO" } : {}),
+            ...(devolucion ? { devolucionOnline: devolucion } : {}),
           },
         },
       });
       return {
-        ...serializarPedido(actualizado),
-        customerId: actualizado.customerId,
-        customerName: actualizado.customer.name,
-        branchName: actualizado.branch.name,
+        pedido: {
+          ...serializarPedido(actualizado),
+          customerId: actualizado.customerId,
+          customerName: actualizado.customer.name,
+          branchName: actualizado.branch.name,
+        },
+        devolucion,
       };
     });
+    // La devolución se pide con la transacción cerrada; si no contesta, la
+    // reintenta el worker.
+    if (resultado.devolucion)
+      await this.cobros?.procesarDevolucionSinFallar(resultado.devolucion);
+    return resultado.pedido;
   }
 
   /**
@@ -1157,6 +1223,51 @@ export class CatalogoOnlineService {
    * Las cuentas para transferir de la farmacia, para elegir en cuál llegó un
    * pago (SISTEMA-179). Las ve quien ve los pedidos.
    */
+  async reservasParaVentas(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    productIds: readonly string[],
+  ) {
+    await this.exigir(actorId, organizationId, ["SALE_READ"]);
+    const sucursales = await this.sucursalesDelUsuario(actorId, organizationId);
+    if (!sucursales.includes(branchId) || !productIds.length)
+      return { reservas: [] };
+    const items = await this.prisma.catalogOrderItem.findMany({
+      where: {
+        productId: { in: [...productIds] },
+        order: { organizationId, branchId, ...PEDIDO_CON_RESERVA },
+      },
+      select: {
+        productId: true,
+        productName: true,
+        quantity: true,
+        order: { select: { number: true } },
+      },
+    });
+    const porProducto = new Map<
+      string,
+      { productId: string; nombre: string; unidades: number; pedidos: number[] }
+    >();
+    for (const item of items) {
+      const actual = porProducto.get(item.productId) ?? {
+        productId: item.productId,
+        nombre: item.productName,
+        unidades: 0,
+        pedidos: [],
+      };
+      actual.unidades += item.quantity;
+      if (!actual.pedidos.includes(item.order.number))
+        actual.pedidos.push(item.order.number);
+      porProducto.set(item.productId, actual);
+    }
+    return { reservas: [...porProducto.values()] };
+  }
+
+  /**
+   * Las cuentas para transferir de la farmacia, para elegir en cuál llegó un
+   * pago (SISTEMA-179). Las ve quien ve los pedidos.
+   */
   async cuentasParaPedidos(actorId: string, organizationId: string) {
     await this.exigir(actorId, organizationId, ["SALE_READ"]);
     return cuentasDeTransferencia(this.prisma, organizationId);
@@ -1192,6 +1303,27 @@ export class CatalogoOnlineService {
     };
   }
 
+  /** El cobro online acreditado y sin usar del pedido, o el motivo para no entregarlo. */
+  private async cobroAcreditado(pedido: {
+    id: string;
+    paymentStatus: string | null;
+  }) {
+    if (pedido.paymentStatus !== "PAGADO")
+      throw new ConflictException(
+        pedido.paymentStatus === "REVISAR"
+          ? "El cobro online de este pedido está para revisar: resolvelo antes de entregarlo."
+          : "El cliente todavía no pagó este pedido online. Esperá la acreditación o rechazalo.",
+      );
+    const cobro = await this.prisma.catalogPayment.findFirst({
+      where: { orderId: pedido.id, status: "PAGADO", saleId: null },
+    });
+    if (!cobro)
+      throw new ConflictException(
+        "No encontramos el cobro acreditado de este pedido. Actualizá y volvé a intentarlo.",
+      );
+    return cobro;
+  }
+
   /**
    * Venta de un pedido con forma de pago (SISTEMA-129), con los precios del
    * pedido (si la lista bajó, el de hoy) y sus ofertas, los puntos apartados
@@ -1220,6 +1352,10 @@ export class CatalogoOnlineService {
     // Sin Ventas (comandos de servidor) se entrega como antes.
     if (!this.sales) return null;
     const metodo = pedido.paymentMethod;
+    // Pagado online (SISTEMA-179): se vende al precio pagado y con ese cobro.
+    const cobroOnline = esFormaOnline(metodo)
+      ? await this.cobroAcreditado(pedido)
+      : null;
     if (metodo === PaymentMethod.ACCOUNT && !pedido.customer.creditEnabled)
       throw new BadRequestException(
         `${pedido.customer.name} no tiene cuenta corriente habilitada: habilitásela en Cuentas corrientes para entregar este pedido.`,
@@ -1241,22 +1377,41 @@ export class CatalogoOnlineService {
       select: { productId: true, priceListId: true, amountMinor: true },
     });
     let subtotal = 0n;
-    const items = pedido.items.map((item) => {
-      const hoy = precioEnListas(
+    // Descuento inmediato de un convenio ya cobrado: se reparte entre los
+    // renglones que participaron, así la venta suma lo mismo que el cobro.
+    const participan = new Set(
+      leerParticipantes(cobroOnline?.benefit) ??
+        pedido.items.map((i) => i.productId),
+    );
+    const delConvenio = cobroOnline
+      ? repartirDescuentoDelConvenio(
+          pedido.items.map((item) => ({
+            netoMinor: item.totalMinor,
+            participa: participan.has(item.productId),
+          })),
+          cobroOnline.benefitDiscountMinor,
+        )
+      : [];
+    const items = pedido.items.map((item, indice) => {
+      const listado = precioEnListas(
         precios.filter((p) => p.productId === item.productId),
         listas,
       );
-      if (hoy === null)
+      if (listado === null && !cobroOnline)
         throw new BadRequestException(
           `${item.productName} ya no tiene precio. Cargalo para entregar el pedido.`,
         );
-      const especial = precioParaLaVenta(item.unitPriceMinor, hoy);
+      const hoy = listado ?? item.unitPriceMinor;
+      // Ya pagado: el precio del pedido, sin el ajuste de «si bajó, el de hoy».
+      const especial = cobroOnline
+        ? item.unitPriceMinor === hoy
+          ? undefined
+          : item.unitPriceMinor
+        : precioParaLaVenta(item.unitPriceMinor, hoy);
       const unit = especial ?? hoy;
-      const discount = descuentoParaLaVenta(
-        item.discountMinor,
-        unit,
-        item.quantity,
-      );
+      const discount = cobroOnline
+        ? item.discountMinor + (delConvenio[indice] ?? 0n)
+        : descuentoParaLaVenta(item.discountMinor, unit, item.quantity);
       subtotal += unit * BigInt(item.quantity) - discount;
       return {
         productId: item.productId,
@@ -1272,34 +1427,19 @@ export class CatalogoOnlineService {
     });
     // Puntos apartados: se usan los que todavía se pueden (si el programa
     // se pausó o el saldo bajó, los que alcancen).
-    let puntos = 0;
-    let descuento = 0n;
-    if (pedido.pointsReserved > 0 && this.puntos) {
-      const reglas = await this.puntos.reglasDelCanal(
-        this.prisma,
-        organizationId,
-        "CATALOG",
+    const { puntos, descuentoMinor: descuento } = await puntosDelPedido(
+      this.prisma,
+      this.puntos,
+      pedido,
+      // Los puntos se calculan sobre lo mismo que al cobrar: sin el convenio.
+      subtotal + (cobroOnline?.benefitDiscountMinor ?? 0n),
+    );
+    // Lo cobrado online tiene que ser exactamente la venta: si cambió algo
+    // (por ejemplo, el saldo de puntos), no se vende distinto en silencio.
+    if (cobroOnline && subtotal - descuento !== cobroOnline.amountMinor)
+      throw new ConflictException(
+        `El total del pedido (${pesosDeCentavos(subtotal - descuento)}) ya no coincide con lo que pagó el cliente (${pesosDeCentavos(cobroOnline.amountMinor)}), probablemente por los puntos. Rechazá el pedido para devolverle el pago o revisalo con el cliente.`,
       );
-      if (reglas) {
-        const saldo = await this.puntos.saldoDe(
-          this.prisma,
-          organizationId,
-          pedido.customerId,
-        );
-        const usar = Math.min(
-          pedido.pointsReserved,
-          maximoCanjeable(
-            reglas,
-            Math.min(saldo.saldo, saldo.disponible + pedido.pointsReserved),
-            subtotal,
-          ),
-        );
-        if (usar > 0) {
-          puntos = usar;
-          descuento = descuentoDePuntos(reglas, usar);
-        }
-      }
-    }
     const caja =
       metodo === PaymentMethod.ACCOUNT
         ? undefined
@@ -1314,7 +1454,18 @@ export class CatalogoOnlineService {
         priceListId: pedido.priceListId,
         items,
         payments: [
-          { method: metodo, amountMinor: Number(subtotal - descuento) },
+          cobroOnline
+            ? {
+                // En caja entra por donde está la plata: Mercado Pago (o
+                // tarjeta, con otro procesador).
+                method:
+                  cobroOnline.provider === "MERCADO_PAGO"
+                    ? PaymentMethod.MERCADO_PAGO
+                    : PaymentMethod.CARD,
+                amountMinor: Number(cobroOnline.amountMinor),
+                catalogPaymentId: cobroOnline.id,
+              }
+            : { method: metodo, amountMinor: Number(subtotal - descuento) },
         ],
         catalogOrderId: pedido.id,
         ...(puntos ? { pointsToRedeem: puntos } : {}),

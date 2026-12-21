@@ -181,6 +181,7 @@ export const TIPOS_MOVIMIENTO = [
   { value: "AJUSTE", label: "Ajuste" },
   { value: "SALDO_INICIAL", label: "Saldo inicial" },
   { value: "LIQUIDACION", label: "Liquidación de tarjetas" },
+  { value: "COSTOS_MP", label: "Comisiones de Mercado Pago" },
   { value: "RETIRO", label: "Retiro de caja" },
 ] as const;
 
@@ -214,6 +215,7 @@ export const ORIGENES_ASIENTO = [
   { value: "LIQUIDACION_IVA", label: "Liquidación de IVA" },
   { value: "IIBB", label: "Ingresos brutos" },
   { value: "MONOTRIBUTO", label: "Monotributo" },
+  { value: "LIQUIDACION_MP", label: "Liquidación de Mercado Pago" },
 ] as const;
 
 /** "5.3" de "5.3.08"; null en una cuenta de primer nivel. */

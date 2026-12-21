@@ -358,7 +358,16 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
 - El cliente puede adjuntar el comprobante de la transferencia (opcional): foto o PDF, hasta 10 MB y 5 por pedido. La farmacia marca **Pago recibido**; entregar una transferencia sin marcarlo pide confirmar el cobro y la deja como pagada.
 - **A qué cuenta transfirió** queda en el pedido (foto de la cuenta del momento; no cambia si la farmacia después edita sus cuentas). Con una sola cuenta queda indicada sola; con varias, el cliente la indica en su pedido («Transferí a esta cuenta») y la puede cambiar hasta que la farmacia controla el pago. Si nadie la indicó, la farmacia la elige al marcar «Pago recibido» o al entregar: con varias cuentas no se marca sin elegirla.
 - La API rechaza un pedido con una forma que la farmacia no acepta. Un catálogo sin ninguna forma de pago **no se puede publicar**; si uno ya publicado se queda sin formas, sigue publicado, la gestión avisa y el carrito dice que la farmacia todavía no configuró cómo cobrar.
-- Tarjeta y Mercado Pago se cobran con la cuenta de Mercado Pago que conecta la farmacia y se pagan al enviar el pedido (etapas siguientes de SISTEMA-179); hasta entonces se guardan pero no se ofrecen.
+- Tarjeta y Mercado Pago se cobran online con la cuenta de Mercado Pago de la empresa, habilitada aparte para el catálogo (no hace falta caja QR). Ver la sección siguiente y `PAGOS_ONLINE.md`.
+
+## Catálogo online: cobro con tarjeta y Mercado Pago (21/12/2026, SISTEMA-179 etapa 2)
+
+- Se paga al enviar el pedido (30 minutos). Con algo bajo receta o sin stock confirmado, el local lo confirma primero y el cliente tiene 48 horas para pagar. Vencido sin pagar, se cancela solo.
+- El pedido queda pagado sólo cuando Mercado Pago lo confirma al servidor (consulta o aviso), con la referencia, el importe, la moneda y la cuenta receptora correctos. La vuelta del navegador o el fin de la validación del banco no cuentan.
+- Se cobra el total menos los puntos y menos un descuento inmediato confirmado con datos del procesador. El cliente acepta el importe antes; si cambió, no se cobra. Un reintegro del banco nunca baja lo que se cobra.
+- Cuotas: se manda el precio de contado y el plan; el interés lo cobra el emisor. Las cuotas sin interés que paga el local se activan en la cuenta del procesador; Farmatec sólo las verifica y limita la cantidad.
+- Un pedido que espera el pago no se confirma ni se entrega. Al entregarlo se vende al precio pagado, con ese cobro y una sola vez. Rechazado o cancelado ya pagado, la devolución sale sola de la cuenta que cobró.
+- Convenios y beneficios: los carga cada empresa como «Declarado por el comercio», arrancan en borrador y se activan con la confirmación de quien lo hace.
 
 ## Catálogo online: módulo Productos y semáforo de stock (05/12/2026, SISTEMA-133)
 

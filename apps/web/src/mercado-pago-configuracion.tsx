@@ -11,9 +11,11 @@ import {
   LocateFixed,
   Lock,
   MapPin,
+  PlugZap,
   Save,
   ShieldCheck,
   ShoppingCart,
+  Store,
   X,
 } from "lucide-react";
 
@@ -264,8 +266,9 @@ export function MercadoPagoConfiguracion({
         Mercado Pago
       </h2>
       <p className="mt-1 text-sm text-slate-500">
-        Cobrá en Ventas con un QR por el importe exacto. La plata entra en la
-        cuenta de la empresa y la venta se registra sola.
+        Cobrá en Ventas con un QR por el importe exacto y en el catálogo online
+        con tarjeta o con la cuenta de Mercado Pago. La plata entra en la cuenta
+        de la empresa y la venta se registra sola.
       </p>
     </>
   );
@@ -325,6 +328,39 @@ export function MercadoPagoConfiguracion({
               Desconectar
             </Boton>
           </div>
+          <CatalogoConMercadoPago
+            conexion={conexion}
+            ocupado={ocupado}
+            onCambiar={(habilitar) =>
+              void hacer(
+                () =>
+                  mercadoPagoApi.cambiarCatalogo(
+                    token,
+                    organizationId,
+                    habilitar,
+                  ),
+                habilitar
+                  ? "La cuenta ya puede cobrar en el catálogo online."
+                  : "El catálogo online ya no cobra con esta cuenta. Los pagos en curso terminan igual.",
+              )
+            }
+            onProbar={async () => {
+              setError("");
+              try {
+                const prueba = await mercadoPagoApi.probar(
+                  token,
+                  organizationId,
+                );
+                setAviso(
+                  prueba.conClavePublica
+                    ? `Conexión correcta con ${prueba.nombre ?? prueba.cuenta}. No se hizo ningún cargo.`
+                    : "La cuenta responde, pero falta la clave pública: tocá «Volver a conectar».",
+                );
+              } catch (causa) {
+                setError(mensajeDe(causa));
+              }
+            }}
+          />
           <h3 className="mt-5 font-semibold">Sucursales</h3>
           <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
             {datos.sucursales.map((item) => (
@@ -460,6 +496,75 @@ export function MercadoPagoConfiguracion({
         </VentanaPopup>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * Cobro en el catálogo online con la misma cuenta (SISTEMA-179). Es aparte de
+ * las cajas QR: no hace falta ninguna sucursal activada para cobrar online.
+ */
+function CatalogoConMercadoPago({
+  conexion,
+  ocupado,
+  onCambiar,
+  onProbar,
+}: {
+  conexion: NonNullable<ConfiguracionMp["conexion"]>;
+  ocupado: boolean;
+  onCambiar: (habilitar: boolean) => void;
+  onProbar: () => Promise<void>;
+}) {
+  const [probando, setProbando] = useState(false);
+  const estado = !conexion.conClavePublica
+    ? "Falta la clave pública: tocá «Volver a conectar» y Mercado Pago la envía."
+    : conexion.estado === "REVINCULAR"
+      ? "Mercado Pago pide volver a conectar la cuenta."
+      : conexion.catalogo
+        ? "Cobra con tarjeta y con Mercado Pago en el catálogo. Elegí qué ofrecer en Catálogo online → Formas de pago."
+        : "Apagado: el catálogo no cobra con esta cuenta.";
+  return (
+    <>
+      <h3 className="mt-5 font-semibold">Catálogo online</h3>
+      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-4 py-3">
+        <Store size={17} aria-hidden className="shrink-0 text-teal-700" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-slate-800">
+            Habilitar en el catálogo
+          </p>
+          <p
+            className={`text-xs ${conexion.catalogo && conexion.conClavePublica ? "text-emerald-700" : "text-slate-500"}`}
+          >
+            {estado}
+          </p>
+        </div>
+        <Boton
+          icono={<PlugZap size={15} aria-hidden />}
+          disabled={ocupado || probando}
+          ayuda="Consulta la cuenta en Mercado Pago sin hacer ningún cargo."
+          onClick={() => {
+            setProbando(true);
+            void onProbar().finally(() => setProbando(false));
+          }}
+        >
+          {probando ? "Probando…" : "Probar conexión"}
+        </Boton>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={conexion.catalogo}
+          aria-label="Habilitar Mercado Pago en el catálogo online"
+          disabled={
+            ocupado || (!conexion.catalogo && !conexion.conClavePublica)
+          }
+          onClick={() => onCambiar(!conexion.catalogo)}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-60 ${conexion.catalogo ? "bg-teal-600" : "bg-slate-300"}`}
+        >
+          <span
+            className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${conexion.catalogo ? "left-[22px]" : "left-0.5"}`}
+          />
+        </button>
+      </div>
+    </>
   );
 }
 

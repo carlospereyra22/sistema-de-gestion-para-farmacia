@@ -19,6 +19,9 @@ const apagadas: FormasDePagoParaGuardar = {
   transferEnabled: false,
   cardEnabled: false,
   mercadoPagoEnabled: false,
+  cardMaxInstallments: null,
+  cardCreditEnabled: true,
+  cardDebitEnabled: true,
   cuentas: [],
 };
 const macro = {

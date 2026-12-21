@@ -35,6 +35,7 @@ import {
   IvaComprasQueryDto,
   EjercicioDto,
   ConfigContableDto,
+  LiquidacionesMpQueryDto,
   RetiroDto,
   SumasQueryDto,
 } from "./finanzas.dto";
@@ -120,6 +121,21 @@ export class FinanzasController {
       movimientoId,
       body.conciliado,
     );
+  }
+
+  @Get("tesoreria/mercado-pago") liquidacionesMp(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+    @Query() query: LiquidacionesMpQueryDto,
+  ) {
+    return this.tesoreria.liquidacionesMp(req.auth!.sub, org, query);
+  }
+
+  @Post("tesoreria/mercado-pago/actualizar") actualizarLiquidacionesMp(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+  ) {
+    return this.tesoreria.actualizarLiquidacionesMp(req.auth!.sub, org);
   }
 
   @Get("tesoreria/cierres") cierres(
