@@ -116,6 +116,7 @@ const ultimoListadoDeOfertas = new Map<string, Oferta[]>();
 
 /** Apartado Ofertas (SISTEMA-103): listado, alta, edición, acciones y detalle. */
 export function OfertasWorkspace({
+  revisionDeDatos,
   token,
   organizationId,
   branchId,
@@ -131,6 +132,8 @@ export function OfertasWorkspace({
   catalogoHabilitado = false,
   onError,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   token: string;
   organizationId: string;
   /** Sucursal en uso: precios, estado y costos de sus productos. */
@@ -163,7 +166,7 @@ export function OfertasWorkspace({
     token,
     organizationId,
     branchId,
-    recarga: stockCompleto,
+    recarga: revisionDeDatos ?? stockCompleto,
     activo: !sinConexion,
   });
   const products = sinConexion ? productosCompletos : trabajo.productos;

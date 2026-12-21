@@ -63,6 +63,11 @@ const TOPE_PANTALLA_MS = 3000;
 const PUERTO_BASE = 5440;
 const PUERTO_API = 3010;
 const PUERTO_WEB = 4180;
+// Pedidos de segundo plano: la ficha y las copias de catálogo y stock.
+const DE_FONDO =
+  /\/catalog\/ficha\/|\/catalog\/products\/(partes|versiones)|\/inventory\/stock\/(partes|versiones)/;
+/** Mientras mide "Después de entrar" cuenta también lo de fondo. */
+let paraFondo = false;
 const PUERTO_EDGE = 9240;
 const CONTENEDOR = `fluidez-${process.pid}`;
 const USUARIO = "duenio@fluidez.local";
@@ -337,6 +342,9 @@ async function abrirNavegador(perfil) {
     ultimo: Date.now(),
     pedidos: 0,
     lentos: [],
+    // Los GET de las pantallas y el permiso, para medirlos de a uno al final.
+    vistos: new Set(),
+    autorizacion: "",
   };
   const inicios = new Map();
   ws.onmessage = (m) => {
@@ -350,10 +358,17 @@ async function abrirNavegador(perfil) {
     if (
       d.method === "Network.requestWillBeSent" &&
       p.request.url.includes("/api/v1/") &&
-      !p.request.url.includes("/catalog/ficha/")
+      // La ficha y las copias de la PC bajan en segundo plano (SISTEMA-180):
+      // no son de la pantalla y se miden aparte en "Después de entrar".
+      (paraFondo || !DE_FONDO.test(p.request.url))
     ) {
       red.enCurso.add(p.requestId);
       inicios.set(p.requestId, { t: Date.now(), url: p.request.url });
+      if (p.request.method === "GET" && !paraFondo)
+        red.vistos.add(p.request.url);
+      const permiso = p.request.headers?.Authorization;
+      if (permiso && !permiso.includes("sin-conexion"))
+        red.autorizacion = permiso;
       red.pedidos++;
       red.ultimo = Date.now();
     }
@@ -373,7 +388,8 @@ async function abrirNavegador(perfil) {
             .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id"),
         });
     }
-    if (d.method === "Network.loadingFinished")
+    // Sólo los pedidos de la pantalla (o los de fondo, en su paso).
+    if (d.method === "Network.loadingFinished" && inicios.has(p.requestId))
       red.bytes += p.encodedDataLength ?? 0;
   };
   const enviar = (method, params = {}) => {
@@ -451,7 +467,7 @@ async function medirPaso(nav, nombre, accion) {
     ),
     congelamientos: largas.length,
     mayorMs: Math.max(0, ...largas),
-    pedidosLentos: red.lentos.sort((a, b) => b.ms - a.ms).slice(0, 3),
+    pedidosLentos: red.lentos.sort((a, b) => b.ms - a.ms).slice(0, 8),
   };
 }
 
@@ -551,14 +567,20 @@ async function recorrer(etiqueta) {
           await dormir(250);
       }),
     );
-    // Lo que se baja de fondo después de entrar también cuenta, pero aparte.
+    // Lo que se baja de fondo después de entrar también cuenta, pero aparte:
+    // las copias de la PC empiezan a los 3 y 10 s (SISTEMA-180).
+    paraFondo = true;
     resultados.push(
-      await medirPaso(nav, "Después de entrar (de fondo)", () => dormir(8000)),
+      await medirPaso(nav, "Después de entrar (de fondo)", () => dormir(20000)),
     );
+    paraFondo = false;
     const pantallas = await nav.evaluar(
       `[...document.querySelectorAll('nav[aria-label="Operación"] button, nav[aria-label="Administración"] button')].map((b) => b.getAttribute('aria-label')).filter(Boolean)`,
     );
     await recorrerPantallas(nav, pantallas, "", resultados);
+    // Cada pedido de las pantallas, solo y de a uno (SISTEMA-180): separa un
+    // pedido lento del servidor de uno que esperó detrás de otro.
+    pedidosSolos.set(etiqueta, await medirDeAUno(nav.red));
     // Sin internet (pedido del usuario): se corta la red y se repite todo con
     // la copia de la PC, que es donde el navegador trabaja solo.
     await nav.enviar("Network.emulateNetworkConditions", {
@@ -576,6 +598,30 @@ async function recorrer(etiqueta) {
   }
   return resultados.map((r) => ({ ...r, corrida: etiqueta }));
 }
+
+/** Los pedidos de las pantallas de a uno, del más lento al más rápido. */
+async function medirDeAUno(red) {
+  const tiempos = [];
+  for (const url of red.vistos) {
+    const inicio = Date.now();
+    const respuesta = await fetch(url, {
+      headers: { Authorization: red.autorizacion },
+    }).catch(() => undefined);
+    const cuerpo = respuesta
+      ? await respuesta.arrayBuffer()
+      : new ArrayBuffer(0);
+    tiempos.push({
+      ms: Date.now() - inicio,
+      kb: Math.round(cuerpo.byteLength / 1024),
+      estado: respuesta?.status ?? 0,
+      url: new URL(url).pathname
+        .replace(/^.*\/api\/v1/, "")
+        .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id"),
+    });
+  }
+  return tiempos.sort((a, b) => b.ms - a.ms);
+}
+const pedidosSolos = new Map();
 
 async function recorrerPantallas(nav, pantallas, prefijo, resultados) {
   for (const pantalla of pantallas) {
@@ -651,6 +697,11 @@ try {
     api = await levantarApi();
     const resultados = await recorrer(etiqueta);
     imprimir(resultados);
+    console.log("\nPedidos del servidor solos (los 12 más lentos):");
+    for (const p of (pedidosSolos.get(etiqueta) ?? []).slice(0, 12))
+      console.log(
+        `  ${String(p.ms).padStart(6)} ms ${String(p.kb).padStart(6)} KB  ${p.estado}  ${p.url}`,
+      );
     todo.push(...resultados);
     cortar(api);
     procesos.splice(procesos.indexOf(api), 1);

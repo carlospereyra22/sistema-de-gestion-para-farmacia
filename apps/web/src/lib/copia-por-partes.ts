@@ -46,6 +46,8 @@ type Indice<X> = {
 
 type EnMemoria<T, X, R> = {
   indice: Indice<X>;
+  /** El índice ya estaba en la PC: es una copia, aunque no tenga partes. */
+  guardada: boolean;
   partes: Map<string, T[]>;
   /** Lista armada: se reutiliza mientras no cambie nada. */
   armado?: { vigencia: string; valor: R };
@@ -65,10 +67,8 @@ async function cargar<T, X, R>(base: string): Promise<EnMemoria<T, X, R>> {
   const guardado = enMemoria.get(base);
   if (guardado) return guardado as EnMemoria<T, X, R>;
   const almacen = almacenLocal();
-  const indice = (await almacen.leer<Indice<X>>(`${base}indice`)) ?? {
-    version: 1,
-    partes: {},
-  };
+  const leido = await almacen.leer<Indice<X>>(`${base}indice`);
+  const indice = leido ?? { version: 1, partes: {} };
   const partes = new Map<string, T[]>();
   for (const parte of Object.keys(indice.partes)) {
     const elementos = await almacen.leer<T[]>(`${base}p|${parte}`);
@@ -76,7 +76,11 @@ async function cargar<T, X, R>(base: string): Promise<EnMemoria<T, X, R>> {
     if (elementos) partes.set(parte, elementos);
     else delete indice.partes[parte];
   }
-  const entrada: EnMemoria<T, X, R> = { indice, partes };
+  const entrada: EnMemoria<T, X, R> = {
+    indice,
+    partes,
+    guardada: Boolean(leido),
+  };
   enMemoria.set(base, entrada as EnMemoria<unknown, unknown, unknown>);
   return entrada;
 }
@@ -104,8 +108,12 @@ async function sincronizar<T, X, R>(
   try {
     versiones = await lista.versiones(entrada.indice.extra);
   } catch (error) {
-    // Sin conexión: lo guardado en la PC, si hay.
-    if (error instanceof SinConexionError && entrada.partes.size)
+    // Sin conexión: lo guardado en la PC, si hay (una copia vacía también:
+    // una sucursal sin stock o un catálogo sin productos).
+    if (
+      error instanceof SinConexionError &&
+      (entrada.partes.size || entrada.guardada)
+    )
       return armado(entrada, lista);
     throw error;
   }
@@ -162,6 +170,10 @@ async function sincronizar<T, X, R>(
     // Se guarda el índice después de cada tanda: un corte no pierde lo bajado.
     await guardarIndice();
   }
+  if (!entrada.guardada) {
+    await guardarIndice();
+    entrada.guardada = true;
+  }
   return armado(entrada, lista);
 }
 
@@ -186,4 +198,101 @@ export function copiaAlDia<T, X, R>(
 export function olvidarCopiasEnMemoria() {
   enMemoria.clear();
   enCurso.clear();
+}
+
+/**
+ * Deja al día la copia de la PC sin armar la lista ni tenerla en memoria
+ * (SISTEMA-180): con conexión las pantallas piden al servidor sólo lo que
+ * muestran, y la copia queda para cuando se corte. Lee el índice (unos KB),
+ * baja las partes que cambiaron y las guarda; lo que hubiera en memoria se
+ * olvida para armarlo de nuevo si hace falta. Devuelve si algo cambió.
+ */
+export async function guardarAlDia<T, X, R>(
+  lista: ListaPorPartes<T, X, R>,
+): Promise<boolean> {
+  const { base } = lista;
+  const previa = enCurso.get(base);
+  if (previa) {
+    await previa.catch(() => {});
+    return false;
+  }
+  const promesa = guardarSinArmar(lista).finally(() => {
+    enCurso.delete(base);
+  });
+  enCurso.set(base, promesa);
+  return promesa;
+}
+
+/** Entre una tanda y otra se le deja lugar a la pantalla. */
+const respiro = () => new Promise((listo) => setTimeout(listo, 30));
+
+/**
+ * Partes por pedido en segundo plano: tandas chicas, para que la API (que
+ * atiende de a uno) conteste entre una y otra lo que pide la pantalla. Con
+ * 32 partes un pedido de 60.000 productos la ocupaba casi 2 segundos.
+ */
+const PARTES_DE_FONDO = 8;
+
+async function guardarSinArmar<T, X, R>(
+  lista: ListaPorPartes<T, X, R>,
+): Promise<boolean> {
+  const { base } = lista;
+  const almacen = almacenLocal();
+  const leido = await almacen.leer<Indice<X>>(`${base}indice`);
+  const indice = leido ?? { version: 1 as const, partes: {} };
+  const versiones = await lista.versiones(indice.extra);
+  let cambio = false;
+  const guardarIndice = () =>
+    almacen.guardar(`${base}indice`, indice).catch(() => {});
+  if (versiones.extra !== undefined) {
+    indice.extra = versiones.extra;
+    cambio = true;
+    await guardarIndice();
+  }
+  const cambiadas = Object.keys(versiones.partes).filter(
+    (parte) => indice.partes[parte] !== versiones.partes[parte],
+  );
+  const quitadas = Object.keys(indice.partes).filter(
+    (parte) => !(parte in versiones.partes),
+  );
+  for (const parte of quitadas) {
+    delete indice.partes[parte];
+    await almacen.borrar(`${base}p|${parte}`).catch(() => {});
+  }
+  if (quitadas.length) {
+    cambio = true;
+    await guardarIndice();
+  }
+  try {
+    for (let i = 0; i < cambiadas.length; i += PARTES_DE_FONDO) {
+      if (i) await respiro();
+      const tanda = cambiadas.slice(i, i + PARTES_DE_FONDO);
+      const respuesta = await lista.partes(tanda);
+      const porParte = new Map<string, T[]>(tanda.map((parte) => [parte, []]));
+      for (const elemento of respuesta.elementos)
+        porParte.get(lista.parteDe(elemento))?.push(elemento);
+      for (const [parte, elementos] of porParte) {
+        const version = respuesta.versiones[parte];
+        if (!version) {
+          delete indice.partes[parte];
+          await almacen.borrar(`${base}p|${parte}`).catch(() => {});
+          continue;
+        }
+        indice.partes[parte] = version;
+        await almacen.guardar(`${base}p|${parte}`, elementos).catch(() => {});
+      }
+      cambio = true;
+      // Se guarda el índice después de cada tanda: un corte no pierde lo bajado.
+      await guardarIndice();
+    }
+  } finally {
+    // Lo armado antes quedó viejo: sin conexión se vuelve a leer de la PC.
+    if (cambio) enMemoria.delete(base);
+  }
+  // Una copia vacía también queda guardada (sin conexión vale igual).
+  if (!leido) {
+    await guardarIndice();
+    enMemoria.delete(base);
+  }
+  return cambio;
 }

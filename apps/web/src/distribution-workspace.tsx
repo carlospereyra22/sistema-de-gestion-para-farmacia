@@ -62,6 +62,7 @@ function readDraft(key: string): Draft {
 }
 
 export function DistributionWorkspace({
+  revisionDeDatos,
   token,
   organizationId,
   branchId,
@@ -70,6 +71,8 @@ export function DistributionWorkspace({
   stock: stockCompleto,
   done,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   token: string;
   organizationId: string;
   branchId: string;
@@ -86,7 +89,7 @@ export function DistributionWorkspace({
     token,
     organizationId,
     branchId,
-    recarga: stockCompleto,
+    recarga: revisionDeDatos ?? stockCompleto,
     activo: enLinea,
   });
   const products = enLinea ? trabajo.productos : productosCompletos;

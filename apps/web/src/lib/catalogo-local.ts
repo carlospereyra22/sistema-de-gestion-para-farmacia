@@ -1,5 +1,10 @@
 import type { CatalogProduct } from "./api";
-import { copiaAlDia, olvidarCopiasEnMemoria } from "./copia-por-partes";
+import {
+  copiaAlDia,
+  guardarAlDia,
+  olvidarCopiasEnMemoria,
+  type ListaPorPartes,
+} from "./copia-por-partes";
 
 // Catálogo por partes en la PC (SISTEMA-74). El servidor divide el catálogo en
 // 256 partes, cada una con una versión que resume su contenido. La PC guarda
@@ -85,7 +90,30 @@ export function catalogoAlDia(
   branchId: string | undefined,
   fuente: FuenteDelCatalogo,
 ): Promise<CatalogProduct[]> {
-  return copiaAlDia<ProductoDeParte, Diccionario, CatalogProduct[]>({
+  return copiaAlDia(
+    listaDelCatalogo(alcance, organizationId, branchId, fuente),
+  );
+}
+
+/** La copia de la PC al día, sin armarla (SISTEMA-180). Dice si cambió. */
+export function guardarCatalogoAlDia(
+  alcance: string,
+  organizationId: string,
+  branchId: string | undefined,
+  fuente: FuenteDelCatalogo,
+): Promise<boolean> {
+  return guardarAlDia(
+    listaDelCatalogo(alcance, organizationId, branchId, fuente),
+  );
+}
+
+function listaDelCatalogo(
+  alcance: string,
+  organizationId: string,
+  branchId: string | undefined,
+  fuente: FuenteDelCatalogo,
+): ListaPorPartes<ProductoDeParte, Diccionario, CatalogProduct[]> {
+  return {
     base: prefijo(alcance, organizationId, branchId),
     versiones: async (guardado) => {
       const versiones = await fuente.versiones(guardado?.version);
@@ -104,7 +132,7 @@ export function catalogoAlDia(
     },
     parteDe: (producto) => parteDe(producto.id),
     armar: (partes, diccionario) => armarCatalogo(partes, diccionario),
-  });
+  };
 }
 
 /** Olvida lo que está en memoria (al cerrar sesión y en los tests). */

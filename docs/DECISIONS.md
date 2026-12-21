@@ -901,3 +901,8 @@ congelamiento de más de 200 ms y ninguna respuesta a un clic o una letra de má
 se vende con la ficha y una copia liviana de lotes y vencimientos, bajada por partes (decisión del
 usuario). Las pantallas piden sólo lo que muestran: los nombres de las listas sin sus precios, la caja sin
 el catálogo. Detalle en `RENDIMIENTO.md`.
+
+Con conexión (21/12/2026) la gestión ya no baja ni arma el catálogo y el stock enteros al entrar: cada
+pantalla pide al servidor lo que muestra, y las copias de la PC (catálogo, stock y listas completas) se
+ponen al día en segundo plano, unos segundos después de entrar, bajando sólo las partes que cambiaron y
+sin armarlas en memoria. Al cortarse internet se arman una vez con lo guardado y todo sigue como antes.

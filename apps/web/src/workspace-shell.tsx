@@ -22,6 +22,8 @@ import {
 } from "./lib/productos-para-imprimir";
 import { useCatalogoDeVenta } from "./lib/use-catalogo-de-venta";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
+import { useProductosConocidos } from "./lib/use-productos-conocidos";
+import { splitBaseName } from "./lib/split-link";
 import {
   almacenDeFicha,
   baseDeFicha,
@@ -420,6 +422,7 @@ import {
   ofertasDeProducto,
 } from "./lib/descuentos-venta";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
+import { crearCola, type Cola } from "./lib/cola-de-copias";
 import { useConectividad } from "./lib/conectividad";
 import { shouldRouteSalesSearchKey } from "./lib/sales-search-key";
 import {
@@ -573,6 +576,8 @@ import {
   getSalesHistory,
   type FiltroHistorialVentas,
   getStock,
+  guardarCatalogoEnLaPc,
+  guardarStockEnLaPc,
   getTransfers,
   getUserCreateOptions,
   getUsers,
@@ -1092,6 +1097,15 @@ export function WorkspaceShell({
   // segunda), y cada pedido se repetía.
   const [revisionDeStock, setRevisionDeStock] = useState(0);
   const ultimoStock = useRef<StockLot[] | null>(null);
+  // Lo mismo con el catálogo (SISTEMA-180): las pantallas vuelven a pedir lo
+  // que muestran cuando la copia de la PC trae algo distinto.
+  const [revisionDelCatalogo, setRevisionDelCatalogo] = useState(0);
+  const revisionDeDatos = `${revisionDelCatalogo}:${revisionDeStock}`;
+  // Copias de catálogo y stock en la PC, en segundo plano y una a la vez.
+  const colaDeCopias = useRef<Cola | null>(null);
+  colaDeCopias.current ??= crearCola();
+  const copiasIniciadas = useRef(new Set<string>());
+  const sucursalActual = useRef("");
   // Ventas y operaciones de caja hechas sin conexión en esta PC (SISTEMA-64/67).
   const alcance = alcanceDe({ email });
   const bandeja = useBandejaVentas(alcance);
@@ -1149,13 +1163,31 @@ export function WorkspaceShell({
     // Se piden juntos: un rechazo por falta de permiso se llevaría también el catálogo.
     // Sin CATALOG_READ la API lo rechaza (el contador sólo ve Finanzas).
     const veCatalogo = permissionCodes.includes("CATALOG_READ");
+    const veStock = permissionCodes.includes("INVENTORY_READ");
+    // Con conexión (SISTEMA-180) ninguna pantalla usa el catálogo ni el stock
+    // enteros: cada una pide al servidor lo que muestra. Bajarlos y armarlos
+    // al entrar trababa la gestión con decenas de miles de productos. Sólo se
+    // dejan al día en la PC, en segundo plano, para cuando se corte.
+    if (accessToken !== TOKEN_SIN_CONEXION && conectividad().enLinea) {
+      setProducts((actual) => (actual.length ? [] : actual));
+      setStock((actual) => (actual.length ? [] : actual));
+      ultimoStock.current = null;
+      copiarEnLaPc(veCatalogo, veStock);
+      const cash = permissionCodes.includes("CASH_READ")
+        ? await getCash(accessToken, organizationId, branchId)
+        : { registers: [], sessions: [], settings: undefined };
+      if (revision !== refreshRevision.current) return;
+      setRegisters(cash.registers);
+      setOpenSessions(cash.sessions.filter((item) => !item.closedAt));
+      setDefaultRegisterId(cash.settings?.defaultRegisterId ?? null);
+      setAllowWithoutSession(cash.settings?.allowWithoutSession ?? true);
+      return;
+    }
     const [catalog, lots, cash] = await Promise.all([
       veCatalogo
         ? getCatalogProducts(accessToken, organizationId, branchId)
         : [],
-      permissionCodes.includes("INVENTORY_READ")
-        ? getStock(accessToken, organizationId, branchId)
-        : [],
+      veStock ? getStock(accessToken, organizationId, branchId) : [],
       permissionCodes.includes("CASH_READ")
         ? getCash(accessToken, organizationId, branchId)
         : { registers: [], sessions: [], settings: undefined },
@@ -1170,6 +1202,36 @@ export function WorkspaceShell({
     setOpenSessions(cash.sessions.filter((item) => !item.closedAt));
     setDefaultRegisterId(cash.settings?.defaultRegisterId ?? null);
     setAllowWithoutSession(cash.settings?.allowWithoutSession ?? true);
+  };
+  // Las copias de la PC (SISTEMA-180). La primera de cada sucursal espera unos
+  // segundos: entrar y moverse por la gestión va primero. El stock (chico)
+  // y el catálogo van en colas separadas: una venta no espera al catálogo.
+  const copiarEnLaPc = (veCatalogo: boolean, veStock: boolean) => {
+    if (!accessToken || !organizationId || !branchId) return;
+    const token = accessToken;
+    const org = organizationId;
+    const sucursal = branchId;
+    const clave = `${org}:${sucursal}`;
+    sucursalActual.current = clave;
+    const primera = !copiasIniciadas.current.has(clave);
+    copiasIniciadas.current.add(clave);
+    const despues = (ms: number) =>
+      new Promise((listo) => window.setTimeout(listo, primera ? ms : 0));
+    const correr = colaDeCopias.current!;
+    if (veStock)
+      correr(`stock|${clave}`, async () => {
+        await despues(3_000);
+        if (await guardarStockEnLaPc(token, org, sucursal))
+          if (sucursalActual.current === clave)
+            setRevisionDeStock((actual) => actual + 1);
+      });
+    if (veCatalogo)
+      correr(`catalogo|${clave}`, async () => {
+        await despues(10_000);
+        if (await guardarCatalogoEnLaPc(token, org, sucursal))
+          if (sucursalActual.current === clave)
+            setRevisionDelCatalogo((actual) => actual + 1);
+      });
   };
   // Sólo la caja (SISTEMA-180): abrir Caja o moverla no cambia el catálogo ni
   // el stock, y volver a pedirlos enteros tardaba un segundo con 60.000
@@ -1220,6 +1282,11 @@ export function WorkspaceShell({
   const sesionReal = Boolean(accessToken && accessToken !== TOKEN_SIN_CONEXION);
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
+  // Sin conexión (SISTEMA-180) las pantallas trabajan con la copia de la PC:
+  // al cortarse se arma una vez catálogo y stock con lo guardado.
+  useEffect(() => {
+    if (!enLinea) void latestRefresh.current().catch(() => {});
+  }, [enLinea]);
   useEffect(() => {
     if (!enLinea || !sesionReal) return;
     void latestRefresh.current().catch(() => {});
@@ -1273,9 +1340,14 @@ export function WorkspaceShell({
       void precargarCompras(accessToken, organizationId, branchId).catch(
         () => {},
       );
-    precargar();
+    // Los lotes de la sucursal pesan varios MB con mucho stock (SISTEMA-180):
+    // la primera vez, después de entrar.
+    const inicio = window.setTimeout(precargar, 15_000);
     const timer = window.setInterval(precargar, 10 * 60_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(inicio);
+      window.clearInterval(timer);
+    };
   }, [enLinea, sesionReal, veCompras, accessToken, organizationId, branchId]);
   // Productos e inventario (SISTEMA-79): categorías, laboratorios y
   // proveedores guardados en la PC, para dar de alta o editar un producto y
@@ -1307,9 +1379,14 @@ export function WorkspaceShell({
         // Listas de precios (SISTEMA-80).
         ...(veListas ? [getPriceLists(accessToken, organizationId)] : []),
       ]).catch(() => {});
-    precargar();
+    // Las listas con todos sus precios pesan varios MB con decenas de miles
+    // de productos (SISTEMA-180): la primera vez, después de entrar.
+    const inicio = window.setTimeout(precargar, 15_000);
     const timer = window.setInterval(precargar, 10 * 60_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(inicio);
+      window.clearInterval(timer);
+    };
   }, [enLinea, sesionReal, veProductos, veListas, accessToken, organizationId]);
   // Reportes (SISTEMA-80, decisión del usuario): sin conexión se ve la copia
   // del servidor de los períodos habituales. Se guarda cada 15 minutos.
@@ -1701,6 +1778,7 @@ export function WorkspaceShell({
                   branchId={branchId}
                   userKey={email}
                   products={products}
+                  revisionDeDatos={revisionDeDatos}
                   stock={stock}
                   done={() => void refresh()}
                 />
@@ -1711,6 +1789,7 @@ export function WorkspaceShell({
                   organizationId={organizationId!}
                   branchId={branchId}
                   products={products}
+                  recarga={revisionDeDatos}
                   branches={branches}
                 />
               </>
@@ -1723,6 +1802,7 @@ export function WorkspaceShell({
                 organizationId={organizationId!}
                 branchId={branchId}
                 products={products}
+                recarga={revisionDeDatos}
                 branches={branches}
               />
             )}
@@ -2181,6 +2261,7 @@ export function WorkspaceShell({
                 token={accessToken!}
                 organizationId={organizationId!}
                 products={products}
+                revisionDeDatos={revisionDeDatos}
                 stock={stock}
                 canManage={permissionCodes.includes("CATALOG_MANAGE")}
                 canSeeCosts={permissionCodes.includes("COST_READ")}
@@ -2292,6 +2373,7 @@ export function WorkspaceShell({
                 branchId={branchId}
                 branches={branches}
                 products={organizationProducts}
+                revisionDeDatos={revisionDeDatos}
                 stock={stock}
                 canManage={permissionCodes.includes("OFFER_MANAGE")}
                 canSeeCosts={permissionCodes.includes("COST_READ")}
@@ -2319,6 +2401,7 @@ export function WorkspaceShell({
                 token={accessToken!}
                 organizationId={organizationId!}
                 products={organizationProducts}
+                revisionDeDatos={revisionDeDatos}
                 branchId={branchId}
                 onError={setMessage}
                 onEditProduct={setListEditingProduct}
@@ -2341,6 +2424,7 @@ export function WorkspaceShell({
                 token={accessToken!}
                 organizationId={organizationId!}
                 products={products}
+                revisionDeDatos={revisionDeDatos}
                 stock={stock}
                 initialProduct={listEditingProduct}
                 onEditorClose={() => setListEditingProduct(undefined)}
@@ -2359,6 +2443,7 @@ export function WorkspaceShell({
                 organizationId={organizationId!}
                 branchId={branchId}
                 products={products}
+                revisionDeDatos={revisionDeDatos}
                 stock={stock}
                 done={() => void refresh()}
                 error={setMessage}
@@ -2386,6 +2471,7 @@ export function WorkspaceShell({
                 organizationId={organizationId!}
                 branchId={branchId}
                 products={operationalProducts}
+                revisionDeDatos={revisionDeDatos}
                 stock={stock}
                 session={saleSession}
                 cashChoiceRequired={openSessions.length > 1 && !saleSession}
@@ -2639,6 +2725,7 @@ export function WorkspaceShell({
                 organizationId={organizationId!}
                 branchId={branchId}
                 products={products}
+                revisionDeDatos={revisionDeDatos}
                 toolbarTarget={purchaseToolbarTarget}
                 branchName={
                   branches.find((b) => b.id === branchId)?.name ??
@@ -2675,6 +2762,7 @@ export function WorkspaceShell({
                 token={accessToken!}
                 organizationId={organizationId!}
                 products={products}
+                revisionDeDatos={revisionDeDatos}
                 stock={stock}
                 initialNewProduct={purchaseNewProduct.draft}
                 onSaved={(id) => purchaseNewProduct.resolve(id)}
@@ -2693,6 +2781,7 @@ export function WorkspaceShell({
                 branchId={branchId}
                 branches={branches}
                 products={operationalProducts}
+                revisionDeDatos={revisionDeDatos}
                 sharedProducts={organizationProducts}
                 stock={stock}
                 alcance={alcance}
@@ -2860,12 +2949,18 @@ function Home({
   );
   // Memorizado (SISTEMA-180): Inicio queda montado aunque no se vea y esto
   // creaba dos fechas por lote en cada dibujo de cualquier pantalla.
-  const expiring = useMemo(() => {
+  // Con conexión (SISTEMA-180) la pantalla no tiene el stock entero: los
+  // cuenta el servidor en el resumen (también en su copia sin conexión).
+  const expiringLocal = useMemo(() => {
     const limite = Date.now() + 90 * 86400000;
     return stock.filter(
-      (lot) => lot.expiresAt && new Date(lot.expiresAt).getTime() < limite,
+      (lot) =>
+        lot.quantity > 0 &&
+        lot.expiresAt &&
+        new Date(lot.expiresAt).getTime() < limite,
     ).length;
   }, [stock]);
+  const expiring = summary?.expiringLots ?? expiringLocal;
   const metrics = [
     {
       label: "Ventas de hoy",
@@ -3076,6 +3171,7 @@ function Home({
 }
 
 function Products({
+  revisionDeDatos,
   token,
   organizationId,
   branchId,
@@ -3094,6 +3190,8 @@ function Products({
   puedeCambiarMinimos = false,
   onCreateOffer,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   /** Desde Imprimir se pueden cambiar los mínimos de stock (SISTEMA-178). */
   puedeCambiarMinimos?: boolean;
   /** "Crear oferta para este producto": abre el alta con el producto elegido. */
@@ -3165,8 +3263,8 @@ function Products({
   // Estable entre dibujos: un arreglo nuevo en cada uno volvía a pedir la
   // página y los indicadores sin parar (miles de pedidos por minuto).
   const recargaDeProductos = useMemo(
-    () => [products, minimosGuardados],
-    [products, minimosGuardados],
+    () => [products, minimosGuardados, revisionDeDatos],
+    [products, minimosGuardados, revisionDeDatos],
   );
   useEffect(() => {
     let current = true;
@@ -3624,11 +3722,56 @@ function Products({
   };
   // Los dos catálogos juntos, armados una vez (SISTEMA-177): antes se copiaban
   // en cada dibujo, también en cada letra del buscador de la lista.
-  const catalogoConocido = useMemo(
+  const catalogoDeLaPc = useMemo(
     () =>
       products === knownProducts ? products : [...products, ...knownProducts],
     [products, knownProducts],
   );
+  // Con conexión (SISTEMA-180) la pantalla no tiene el catálogo entero: el
+  // dueño de un código, lo que se busca y el producto en que se abre la caja
+  // se traen del servidor y se suman a lo conocido.
+  const conocidos = useProductosConocidos({
+    token,
+    organizationId,
+    branchId,
+    locales: catalogoDeLaPc,
+  });
+  const catalogoConocido = conocidos.productos;
+  const { porCodigo: codigoEnElServidor, buscar: buscarConocidos } = conocidos;
+  useEffect(() => {
+    for (const codigo of [
+      searchCode,
+      importedBarcode ? barcode : "",
+      importedBarcode && /^\d{8,14}$/.test(referenceQuery.trim())
+        ? referenceQuery.trim()
+        : "",
+    ])
+      if (codigo.trim()) void codigoEnElServidor(codigo);
+  }, [
+    searchCode,
+    barcode,
+    importedBarcode,
+    referenceQuery,
+    codigoEnElServidor,
+  ]);
+  useEffect(() => {
+    const texto = referenceQuery.trim();
+    if (texto && !/^\d+$/.test(texto)) buscarConocidos(texto);
+  }, [referenceQuery, buscarConocidos]);
+  // Abrir cajas: el producto vinculado y las otras presentaciones.
+  const { asegurar: asegurarConocidos } = conocidos;
+  const baseDeLaCaja = splitEnabled ? splitBaseName(name) : "";
+  useEffect(() => {
+    if (!splitEnabled) return;
+    asegurarConocidos([splitTargetId]);
+    if (baseDeLaCaja) buscarConocidos(baseDeLaCaja);
+  }, [
+    splitEnabled,
+    splitTargetId,
+    baseDeLaCaja,
+    asegurarConocidos,
+    buscarConocidos,
+  ]);
   // El medicamento nacional elegido para un envase importado ya está en el
   // catálogo: se le agrega el código en vez de crear un duplicado.
   const existingNationalProduct =
@@ -3758,8 +3901,14 @@ function Products({
   const startCodeSearch = (value: string) => {
     const code = value.trim();
     if (code === searchCode) return;
-    if (!externalGtin(code) && !productoPorCodigoEn(catalogoConocido, code))
+    if (!externalGtin(code) && !productoPorCodigoEn(catalogoConocido, code)) {
+      // Con conexión puede ser de un producto que la pantalla no tiene.
+      if (conocidos.enLinea)
+        void codigoEnElServidor(code).then((dueño) => {
+          if (dueño) startCodeSearch(code);
+        });
       return;
+    }
     clearForm(true);
     setReferenceQuery(code);
     setSearchCode(code);
@@ -4515,7 +4664,10 @@ function Products({
             branchName={branchName}
             product={lifecycle.product}
             status={lifecycle.status}
-            stock={stockForProduct(lifecycle.product.id)}
+            stock={
+              totalesDeLasFilas.physical.get(lifecycle.product.id) ??
+              stockForProduct(lifecycle.product.id)
+            }
             onClose={() => setLifecycle(undefined)}
             onSaved={() => {
               if (editingProduct?.id === lifecycle.product.id) clearForm();
@@ -5937,7 +6089,10 @@ function Products({
                           : null,
                         active: true,
                       },
-                      products: knownProducts,
+                      products: catalogoConocido,
+                      ...(conocidos.enLinea
+                        ? { onBuscar: buscarConocidos }
+                        : {}),
                       targetId: splitTargetId,
                       factor: splitFactor,
                       disabled: !!initialProduct,
@@ -6234,7 +6389,10 @@ function Products({
           branchName={branchName}
           product={lifecycle.product}
           status={lifecycle.status}
-          stock={stockForProduct(lifecycle.product.id)}
+          stock={
+            totalesDeLasFilas.physical.get(lifecycle.product.id) ??
+            stockForProduct(lifecycle.product.id)
+          }
           onClose={() => setLifecycle(undefined)}
           onSaved={done}
         />
@@ -6362,6 +6520,7 @@ function Products({
 }
 
 function Inventory({
+  revisionDeDatos,
   token,
   organizationId,
   branchId,
@@ -6375,6 +6534,8 @@ function Inventory({
   onPosicionCola,
   puedeAjustar = true,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   /** Ajustar stock con su propio permiso (SISTEMA-152). */
   puedeAjustar?: boolean;
   token: string;
@@ -6407,7 +6568,7 @@ function Inventory({
     token,
     organizationId,
     branchId,
-    recarga: stockCompleto,
+    recarga: revisionDeDatos ?? stockCompleto,
     activo: inventarioEnLinea,
   });
   const products = inventarioEnLinea ? trabajo.productos : productosCompletos;
@@ -7519,6 +7680,7 @@ const TODOS_LOS_PERMISOS_DE_VENTA: PermisosDeVenta = {
 };
 
 function Sales({
+  revisionDeDatos,
   allowWithoutSession,
   userKey,
   active,
@@ -7547,6 +7709,8 @@ function Sales({
   mercadoPago,
   permisosVenta = TODOS_LOS_PERMISOS_DE_VENTA,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   /**
    * Lo que el usuario puede hacer en la venta (SISTEMA-152): sin el permiso,
    * el control no aparece. La API lo vuelve a controlar.
@@ -7798,7 +7962,7 @@ function Sales({
     priceListId: salePriceListId,
     pricingKey,
     idsNecesarios: idsDelCarrito,
-    recarga: stockCompleto,
+    recarga: revisionDeDatos ?? stockCompleto,
     activo: active && conCatalogoDeTrabajo,
   });
   const catalogProducts = conCatalogoDeTrabajo
@@ -8497,6 +8661,40 @@ function Sales({
     )
       ? productoPorId(products, ultimoEnCuadroId)
       : undefined);
+  // Categorías del filtro (SISTEMA-180): con conexión el catálogo de trabajo
+  // tiene sólo lo que se ve; las categorías salen de la lista de la farmacia.
+  const [categoriasDeVenta, setCategoriasDeVenta] =
+    useState<{ id: string; name: string; _count?: { products: number } }[]>();
+  useEffect(() => {
+    if (!active || !conCatalogoDeTrabajo) return;
+    let vigente = true;
+    void getCatalogOptions(token, organizationId)
+      .then((opciones) => {
+        if (vigente) setCategoriasDeVenta(opciones.categories);
+      })
+      .catch(() => {});
+    return () => {
+      vigente = false;
+    };
+  }, [active, conCatalogoDeTrabajo, token, organizationId]);
+  const opcionesDeCategoria = useMemo(
+    () =>
+      conCatalogoDeTrabajo && categoriasDeVenta
+        ? saleCategoryOptions(
+            categoriasDeVenta
+              .filter((c) => c._count?.products !== 0)
+              .map((category) => ({ category })),
+          )
+        : saleCategoryOptions(products),
+    [conCatalogoDeTrabajo, categoriasDeVenta, products],
+  );
+  // La presentación en que se abre la caja (SISTEMA-180): con conexión puede
+  // no estar en el catálogo de trabajo y sin ella no se ofrecía «Blíster».
+  const vinculoEnCuadro = productoEnCuadro?.splitTargetProductId;
+  useEffect(() => {
+    if (conCatalogoDeTrabajo && vinculoEnCuadro)
+      void asegurarProductos([vinculoEnCuadro]).catch(() => {});
+  }, [conCatalogoDeTrabajo, vinculoEnCuadro, asegurarProductos]);
   const focusProductSearch = () =>
     window.requestAnimationFrame(() => productSearchRef.current?.focus());
   const selectCatalogProduct = (id: string | undefined) => {
@@ -9864,7 +10062,7 @@ function Sales({
               <SearchableSaleSelect
                 label="Categoría"
                 floatingOptions
-                options={saleCategoryOptions(products)}
+                options={opcionesDeCategoria}
                 value={catalogCategoryId}
                 onChange={(value) => {
                   setCatalogCategoryId(value);
@@ -11557,6 +11755,7 @@ function SalesHistory({
                       const ahorro =
                         descuento.ofertasMinor + descuento.descuentoMinor;
                       const barcode =
+                        item.productCode ??
                         product?.barcodes.find((code) => code.primary)?.code ??
                         product?.barcodes[0]?.code;
                       // El nombre viene del servidor: el catálogo de la PC
@@ -11878,6 +12077,7 @@ function SalesHistory({
 }
 
 function Transfers({
+  revisionDeDatos,
   token,
   organizationId,
   branchId,
@@ -11889,6 +12089,8 @@ function Transfers({
   done,
   onError,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   token: string;
   organizationId: string;
   branchId: string;
@@ -11910,7 +12112,7 @@ function Transfers({
     token,
     organizationId,
     branchId,
-    recarga: stockCompleto,
+    recarga: revisionDeDatos ?? stockCompleto,
     activo: enLinea,
   });
   const products = enLinea ? trabajo.productos : productosCompletos;

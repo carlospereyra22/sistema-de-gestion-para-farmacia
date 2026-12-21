@@ -56,6 +56,8 @@ export function OperationHistory(props: {
   organizationId: string;
   branchId: string;
   products: CatalogProduct[];
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  recarga?: string;
   branches: { id: string; name: string }[];
   onPurchase?: (id: string) => void;
 }) {
@@ -93,6 +95,7 @@ function HistoryDialog({
   organizationId,
   branchId,
   products,
+  recarga,
   branches,
   onClose,
   onPurchase,
@@ -239,6 +242,7 @@ function HistoryDialog({
     organizationId,
     branchId,
     products,
+    recarga,
     branches,
     retry,
     from,

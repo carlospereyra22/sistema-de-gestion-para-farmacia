@@ -373,19 +373,67 @@ la PC, como antes):
   (60.000 opciones por renglón); las sugerencias se calculan una vez. El
   borrador guarda el producto de cada lote para pedir sus lotes al volver.
 
+### Con conexión, nada entero al entrar (SISTEMA-180)
+
+Antes, al entrar y cada 10 minutos, el shell bajaba y armaba en memoria el
+catálogo y el stock enteros (~77 MB con 60.000 productos, ~8 s, con tareas
+largas de 700 a 1.100 ms al leerlos y guardarlos). Ahora:
+
+- **Con conexión** `refresh` pide sólo la caja. Ninguna pantalla usa el
+  catálogo ni el stock enteros: cada una pide al servidor lo que muestra.
+- **Copias de la PC en segundo plano** (`guardarStockEnLaPc`,
+  `guardarCatalogoEnLaPc`, `guardarAlDia` en `copia-por-partes.ts`): leen
+  el índice, bajan sólo las partes que cambiaron y las guardan, **sin armar
+  la lista ni tenerla en memoria**. La primera de cada sucursal espera 3 s
+  (stock) y 10 s (catálogo); las listas completas, 15 s. Van en colas
+  separadas (`cola-de-copias.ts`): una venta no espera al catálogo. La
+  precarga de Compras (lotes de la sucursal, ~4 MB) también espera 15 s. En
+  segundo plano se piden de a 8 partes con un respiro entre tandas: con 32
+  partes un pedido ocupaba la API casi 2 s y demoraba lo de la pantalla.
+- **Al cortarse internet** el shell arma una vez catálogo y stock con lo
+  guardado y las pantallas trabajan como antes. Una copia vacía (sucursal sin
+  stock, catálogo sin productos) también vale: antes fallaba con "sin datos
+  guardados".
+- `probar-sin-conexion.mjs` pasa entera (todas las pantallas, vender y
+  cerrar la caja en la PC). Se actualizó al ingreso actual (campo
+  `autocomplete=username`) y ya no necesita `apps/api/.env` si viene
+  `DATABASE_URL` (la API local corre en Docker).
+- Cuando una copia trae algo distinto sube `revisionDelCatalogo` o
+  `revisionDeStock`, y cada pantalla vuelve a pedir lo que muestra
+  (`revisionDeDatos`).
+- Pantallas que todavía usaban el catálogo entero con conexión:
+  - **Abrir cajas**: sugerencias, búsqueda y lotes del producto
+    (`useProductosConocidos`, `useLotesDelProducto`).
+  - **Editor de Productos**: dueño de un código, envase importado y producto
+    en que se abre la caja.
+  - **Ventas**: la presentación vinculada (pastilla «Blíster») y el filtro de
+    categorías, que con conexión mostraba sólo las de lo que estaba en
+    pantalla.
+  - **Historial de ventas**: el código principal viene del servidor
+    (`productCode`).
+  - **Inicio**: los lotes por vencer salen del resumen (`expiringLots`).
+
+Medido con `probar-fluidez.mjs --comparar` (60.000 productos, 3.000
+clientes): entrar pasó de 7,2 s y 87 MB a 1,4 s y 10 MB; ninguna pantalla se
+congela y todas responden en menos de 70 ms con y sin internet. La primera vez
+en una PC las copias bajan unos 60 MB de fondo; después, sólo lo que cambió.
+
+La prueba mide además **cada pedido de las pantallas solo y de a uno** al
+final del recorrido: así se separa un pedido lento del servidor de uno que
+esperó detrás de otros (la API de la prueba es un solo proceso). Con 60.000
+productos ninguno pasa de 175 ms. Lo que encontró: `customer-accounts`
+buscaba quién creó cada cliente recorriendo **toda la auditoría de la
+farmacia** (crece con cada venta); ahora la busca por los clientes, con el
+índice por entidad, y corre sus consultas en paralelo.
+
 ### Pendiente de SISTEMA-180
 
-- Al entrar todavía se bajan el catálogo, el stock y las listas completas
-  (~77 MB con 60.000 productos, ~8 s): cada pantalla tiene que pasar a pedir
-  sólo lo que muestra y sin internet usar la ficha y los lotes livianos
-  (decisión del usuario).
 - La huella de `products/versiones` recorre el catálogo entero en cada
   pedido.
-- Productos ocultos del catálogo online: baja el catálogo entero al abrir
-  el diálogo (conteos por categoría y laboratorio en la web).
-- Falta pasar Abrir cajas, el historial de ventas, abrir en presentación
-  nueva, el selector de lotes de Inventario y las búsquedas por código del
-  editor de Productos; recién ahí el shell deja de bajar todo.
+- Productos ocultos y banners del catálogo online bajan el catálogo entero
+  al abrir el diálogo (configuración que se abre a mano).
+- Las pantallas que quedan montadas y ocultas se redibujan con cada dibujo
+  del shell.
 
 ## Pendiente
 
