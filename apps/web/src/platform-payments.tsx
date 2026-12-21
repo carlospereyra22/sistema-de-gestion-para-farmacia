@@ -61,10 +61,10 @@ export function PlatformDebtorsTable({
   const { current, totalPages, setPage, visible } = usePage(rows, PAGE_SIZE);
   return (
     <DataTable
-      label="Farmacias con deuda"
+      label="Empresas con deuda"
       minWidthClass="min-w-220"
       columns={[
-        { label: "Farmacia" },
+        { label: "Empresa" },
         { label: "Estado" },
         { label: "Cubierta hasta" },
         { label: "Próximo corte" },
@@ -78,15 +78,15 @@ export function PlatformDebtorsTable({
             total={rows.length}
             currentPage={current}
             totalPages={totalPages}
-            noun="farmacias"
-            label="Páginas de farmacias con deuda"
+            noun="empresas"
+            label="Páginas de empresas con deuda"
             onChange={setPage}
           />
         ) : undefined
       }
     >
       {visible.length === 0 ? (
-        <DataTableEmpty colSpan={6}>Ninguna farmacia debe.</DataTableEmpty>
+        <DataTableEmpty colSpan={6}>Ninguna empresa debe.</DataTableEmpty>
       ) : (
         visible.map((row) => (
           <DataTableRow key={row.id} onToggle={() => onOpen(row.id)}>
@@ -133,7 +133,7 @@ export function PlatformRecentPaymentsTable({
       minWidthClass="min-w-190"
       columns={[
         { label: "Fecha" },
-        { label: "Farmacia" },
+        { label: "Empresa" },
         { label: "Medio" },
         { label: "Estado" },
         { label: "Importe", align: "right" },
@@ -235,12 +235,12 @@ export function PlatformPayments({
           tone={owing.length > 0 ? "amber" : "slate"}
           label="Deuda total"
           value={ars(totalDebtMinor(owing))}
-          hint="Saldo vencido de todas las farmacias"
+          hint="Saldo vencido de todas las empresas"
         />
         <PlatformKpi
           icon={<Building2 size={18} />}
           tone={owing.length > 0 ? "rose" : "slate"}
-          label="Farmacias con deuda"
+          label="Empresas con deuda"
           value={String(owing.length)}
           hint="Para llamar o avisar"
         />

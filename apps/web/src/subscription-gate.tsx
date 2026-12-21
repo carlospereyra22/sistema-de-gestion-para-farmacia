@@ -18,6 +18,8 @@ import {
   subscriptionNotice,
   type SubscriptionStatus,
 } from "./lib/subscription-status";
+import { AccountCompanySelector } from "./account-branch-selector";
+import { useEmpresas } from "./lib/empresas";
 import { SessionStartup } from "./session-startup";
 import { SubscriptionDocuments } from "./subscription-documents";
 import { ars } from "./supplier-payables/api";
@@ -132,6 +134,7 @@ export function SubscriptionBlockedScreen({
   const [verifying, setVerifying] = useState(false);
   const [stillBlocked, setStillBlocked] = useState(false);
   const [documents, setDocuments] = useState(false);
+  const { empresas, cambiar } = useEmpresas();
   const copy = blockedCopy(status);
   const balance =
     status.isOwner && status.balanceMinor && BigInt(status.balanceMinor) > 0n
@@ -204,6 +207,22 @@ export function SubscriptionBlockedScreen({
             Cerrar sesión
           </button>
         </div>
+        {empresas.length > 1 && (
+          // Cada empresa tiene su abono: las otras pueden seguir andando.
+          <div className="mt-6 max-w-sm border-t border-slate-100 pt-4">
+            <p className="mb-2 text-xs font-semibold text-slate-700">
+              Pasar a otra empresa
+            </p>
+            <AccountCompanySelector
+              empresas={empresas.map(({ id, nombre }) => ({
+                id,
+                name: nombre,
+              }))}
+              value={organizationId}
+              onChange={cambiar}
+            />
+          </div>
+        )}
         {documents && (
           <SubscriptionDocuments
             token={token}

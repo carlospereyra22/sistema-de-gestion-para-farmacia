@@ -1,3 +1,4 @@
+import { useTextosDelRubro } from "./lib/empresas";
 import {
   useEffect,
   useLayoutEffect,
@@ -574,6 +575,7 @@ export function ProductImageDialog({
   onCommit: (value: string | null | undefined) => Promise<void>;
   laboratory?: boolean;
 }) {
+  const t = useTextosDelRubro();
   const [draft, setDraft] = useState(initialValue);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -617,7 +619,9 @@ export function ProductImageDialog({
       name={name}
       onClose={onClose}
       busy={busy}
-      emptyMessage={laboratory ? "Este laboratorio no tiene logo" : undefined}
+      emptyMessage={
+        laboratory ? t("Este laboratorio no tiene logo") : undefined
+      }
       lado={ficha?.length ? <FichaAlLado datos={ficha} /> : undefined}
     >
       {/* Un solo pie (SISTEMA-132): lo de la foto a la izquierda; Cancelar y
@@ -696,7 +700,7 @@ export function ProductImageDialog({
           className="hidden"
           aria-label={
             laboratory
-              ? "Seleccionar logo del laboratorio"
+              ? t("Seleccionar logo del laboratorio")
               : "Seleccionar foto del producto"
           }
           disabled={busy}

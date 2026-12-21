@@ -86,8 +86,9 @@ describe("report components", () => {
         onReset={noop}
       />,
     );
-    expect(html).toContain('aria-label="Desde"');
-    expect(html).toContain('value="2026-10-02"');
+    // Desde y Hasta con el selector de fechas del sistema (SISTEMA-178).
+    expect(html).toContain('aria-label="Desde: ');
+    expect(html).toContain('aria-label="Hasta: ');
     expect(html).not.toContain("disabled");
   });
 

@@ -62,7 +62,7 @@ const ICONO_FORMA: Record<FormaDePago, typeof Banknote> = {
 
 /** La farmacia no prendió ninguna forma de pago (SISTEMA-179). */
 const SIN_FORMAS_DE_PAGO =
-  "La farmacia todavía no configuró cómo cobrar en el catálogo. Consultale cómo pagar.";
+  "El local todavía no configuró cómo cobrar en el catálogo. Consultale cómo pagar.";
 
 /** Carrito y confirmación del pedido (SISTEMA-107). */
 export function CatalogoPublicoCarrito({
@@ -251,7 +251,7 @@ export function CatalogoPublicoCarrito({
   const confirmar = async () => {
     setFalla("");
     if (!entrega) {
-      setFalla("Elegí si retirás en la farmacia o preferís envío.");
+      setFalla("Elegí si retirás en el local o preferís envío.");
       return;
     }
     if (!opciones.length) {
@@ -264,7 +264,7 @@ export function CatalogoPublicoCarrito({
     }
     if (entrega === "DELIVERY" && recetaSinEnvio) {
       setFalla(
-        "Los medicamentos bajo receta se retiran en la farmacia. Elegí retiro o sacalos del pedido.",
+        "Los medicamentos bajo receta se retiran en el local. Elegí retiro o sacalos del pedido.",
       );
       return;
     }
@@ -378,7 +378,7 @@ export function CatalogoPublicoCarrito({
       </p>
     ) : sinStock.has(r.productId) ? (
       <p className="text-xs font-medium text-amber-700">
-        Sin stock: la farmacia te confirma si lo consigue.
+        Sin stock: el local te confirma si lo consigue.
       </p>
     ) : r.quantity === maximo(r.productId) ? (
       <p className="text-xs font-medium text-amber-700">
@@ -678,7 +678,7 @@ export function CatalogoPublicoCarrito({
                   </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold">
-                      Retiro en la farmacia
+                      Retiro en el local
                     </span>
                     <span className="block truncate text-xs text-slate-500">
                       {variasSucursales
@@ -707,7 +707,7 @@ export function CatalogoPublicoCarrito({
                     </span>
                     <span className="block text-xs text-slate-500">
                       {recetaSinEnvio
-                        ? "Los medicamentos bajo receta se retiran en la farmacia"
+                        ? "Los medicamentos bajo receta se retiran en el local"
                         : variasSucursales &&
                             entrega === "DELIVERY" &&
                             contexto.entrega.sucursal
@@ -864,7 +864,7 @@ export function CatalogoPublicoCarrito({
             <p className="text-xs text-slate-500">
               {faltaMinimo
                 ? soloEnvio
-                  ? "Sumá productos hasta el mínimo para envío a domicilio, o elegí retirarlo en la farmacia."
+                  ? "Sumá productos hasta el mínimo para envío a domicilio, o elegí retirarlo en el local."
                   : "Sumá productos hasta llegar al pedido mínimo para confirmarlo."
                 : despuesDeConfirmar(formaDePago)}
             </p>

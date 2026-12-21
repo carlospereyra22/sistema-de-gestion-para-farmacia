@@ -1,3 +1,4 @@
+import { palabra } from "./lib/palabras";
 import {
   useCallback,
   useEffect,
@@ -345,7 +346,7 @@ export function CatalogoPublicoLista({
               enterKeyHint="search"
               value={busqueda}
               onChange={(event) => setBusqueda(event.target.value)}
-              placeholder="Producto, droga, laboratorio o código"
+              placeholder={palabra("Producto, droga, laboratorio o código")}
               aria-label="Buscar productos"
               className="w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden"
             />
@@ -479,7 +480,7 @@ export function CatalogoPublicoLista({
           </span>
           <span>Producto</span>
           {/* Todas centradas menos el producto (pedido del usuario). */}
-          <span className="text-center">Laboratorio</span>
+          <span className="text-center">{palabra("Laboratorio")}</span>
           <span className="text-center">Precio</span>
           <span className="text-center">Oferta</span>
           <span className="text-center">Stock</span>
@@ -555,7 +556,7 @@ export function CatalogoPublicoLista({
               ? [
                   {
                     texto: "Sólo con stock",
-                    detalle: "Lo que hay hoy en la farmacia",
+                    detalle: "Lo que hay hoy en el local",
                     icono: <PackageCheck size={17} aria-hidden />,
                     activo: conStock,
                     onCambiar: setConStock,

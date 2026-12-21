@@ -267,7 +267,7 @@ export function ConfiguracionDeWhatsapp({
         <>
           {!puede ? (
             <p className="mb-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-              Lo cambia quien administra la farmacia (permiso de organización).
+              Lo cambia quien administra la empresa (permiso de organización).
             </p>
           ) : null}
           <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -332,7 +332,7 @@ export function ConfiguracionDeWhatsapp({
                   En <strong className="font-medium">Para avisar</strong> tocás{" "}
                   <strong className="font-medium">Abrir WhatsApp</strong>: se
                   abre con el mensaje escrito y lo mandás desde el número de la
-                  farmacia. Gratis.
+                  empresa. Gratis.
                 </Forma>
 
                 <Forma

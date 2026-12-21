@@ -42,6 +42,7 @@ import { formatMoneyMinor } from "./lib/report-format";
 import { whatsappLink } from "./lib/whatsapp-link";
 import { Pagination } from "./pagination";
 import { ProductThumbnail } from "./product-image";
+import { useModulo } from "./lib/empresas";
 import { EditorDeSeguimiento, type Edicion } from "./seguimientos-cliente";
 import { PayableDialog } from "./supplier-payables/dialog";
 import { Tarjeta, TarjetaConMas } from "./tarjeta-con-mas";
@@ -481,6 +482,7 @@ export function FichaClienteVista({
   const [error, setError] = useState("");
   const [historial, setHistorial] = useState(false);
   const [edicion, setEdicion] = useState<Edicion>();
+  const conSeguimientos = useModulo("SEGUIMIENTOS");
   // Sube después de guardar un seguimiento: vuelve a leer la ficha.
   const [recarga, setRecarga] = useState(0);
   const alCambiarSeguimientos = (mensaje: string) => {
@@ -796,7 +798,7 @@ export function FichaClienteVista({
 
           {/* La última tarjeta se estira: las dos columnas terminan parejas. */}
           <div className="flex flex-col gap-4 [&>*:last-child]:flex-1">
-            {ficha.seguimientos?.activos ? (
+            {conSeguimientos && ficha.seguimientos?.activos ? (
               <button
                 type="button"
                 onClick={onVerSeguimientos}
@@ -955,7 +957,8 @@ export function FichaClienteVista({
                         </p>
                       ) : null}
                     </div>
-                    {ficha.puedeCambiarSeguimientos &&
+                    {conSeguimientos &&
+                    ficha.puedeCambiarSeguimientos &&
                     !ficha.seguimientos?.productos.includes(p.productId) ? (
                       <button
                         type="button"

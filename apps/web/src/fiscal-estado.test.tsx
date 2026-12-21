@@ -33,7 +33,7 @@ describe("entrada de Facturación (SISTEMA-95)", () => {
       "Te faltan 2 pasos para hacer tu primera factura de prueba",
     );
     for (const paso of [
-      "1. Datos de la farmacia: completo",
+      "1. Datos de la empresa: completo",
       "2. Conexión con ARCA: completo",
       "3. Punto de venta: pendiente",
       "4. Factura de prueba: pendiente",

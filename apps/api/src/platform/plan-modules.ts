@@ -42,6 +42,6 @@ export function moduleOutsidePlan(
   if (exempt) return null;
   for (const module of Object.keys(MODULE_NAMES) as PlanModule[])
     if (input[module] === true && !includedInPlan(plan, module))
-      return `El plan ${plan.name} no incluye ${MODULE_NAMES[module]}. Pasá la farmacia a un plan que lo tenga.`;
+      return `El plan ${plan.name} no incluye ${MODULE_NAMES[module]}. Pasá la empresa a un plan que lo tenga.`;
   return null;
 }

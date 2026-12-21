@@ -1,3 +1,4 @@
+import { useModulo } from "./lib/empresas";
 import {
   useEffect,
   useId,
@@ -117,6 +118,7 @@ export function CatalogoConfiguracion({
   branches: { id: string; name: string }[];
   onError: (message: string) => void;
 }) {
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   const [datos, setDatos] = useState<ConfiguracionCatalogo>();
   const [listas, setListas] = useState<PriceList[]>([]);
   const [guardando, setGuardando] = useState(false);
@@ -365,16 +367,18 @@ export function CatalogoConfiguracion({
           />
           {/* Receta en el catálogo (SISTEMA-127): publicarlos y, si se
               publican, si se envían o sólo se retiran. */}
-          <Interruptor
-            label="Publicar medicamentos bajo receta"
-            hint="Apagado, no aparecen en el catálogo. Prendido, se ven con la marca «Bajo receta» y se piden; la receta se presenta al entregar."
-            checked={datos.showPrescription}
-            onChange={(v) => cambiar("showPrescription", v)}
-          />
-          {datos.showPrescription ? (
+          {conMedicamentos ? (
+            <Interruptor
+              label="Publicar medicamentos bajo receta"
+              hint="Apagado, no aparecen en el catálogo. Prendido, se ven con la marca «Bajo receta» y se piden; la receta se presenta al entregar."
+              checked={datos.showPrescription}
+              onChange={(v) => cambiar("showPrescription", v)}
+            />
+          ) : null}
+          {conMedicamentos && datos.showPrescription ? (
             <Interruptor
               label="Envío a domicilio de medicamentos bajo receta"
-              hint="Apagado, un pedido con algún medicamento bajo receta se retira en la farmacia."
+              hint="Apagado, un pedido con algún medicamento bajo receta se retira en el local."
               checked={datos.prescriptionDelivery}
               onChange={(v) => cambiar("prescriptionDelivery", v)}
             />
@@ -417,14 +421,14 @@ export function CatalogoConfiguracion({
             onChange={(v) => cambiar("selfSignupEnabled", v)}
           />
           <Interruptor
-            label="Retiro en la farmacia"
+            label="Retiro en el local"
             hint="El cliente pasa a buscar el pedido."
             checked={datos.pickupEnabled}
             onChange={(v) => cambiar("pickupEnabled", v)}
           />
           <Interruptor
             label="Envío a domicilio"
-            hint="La farmacia le lleva el pedido al cliente. Apagado, en el catálogo sólo se ofrece el retiro."
+            hint="La empresa le lleva el pedido al cliente. Apagado, en el catálogo sólo se ofrece el retiro."
             checked={datos.deliveryEnabled}
             onChange={(v) => cambiar("deliveryEnabled", v)}
           />

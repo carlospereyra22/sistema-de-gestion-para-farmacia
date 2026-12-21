@@ -203,7 +203,7 @@ export class PadronService {
             `fiscal-credential:v1:${environment}:${organizationId}`,
           ),
           environment,
-          "de la farmacia",
+          "de la empresa",
         );
         await tx.fiscalCredential.update({
           where: { id: value.id },
@@ -307,7 +307,7 @@ export class PadronService {
       )
     )
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 }

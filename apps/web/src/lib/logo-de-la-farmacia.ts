@@ -7,7 +7,7 @@ import { prepareProductImage } from "./prepare-product-image";
 export function archivoDeDataUrl(dataUrl: string, nombre: string): File {
   const partes = /^data:(image\/(?:png|webp|jpeg));base64,(.+)$/.exec(dataUrl);
   if (!partes)
-    throw new Error("El logo de la farmacia no es una imagen válida.");
+    throw new Error("El logo de la empresa no es una imagen válida.");
   const binario = atob(partes[2]!);
   const bytes = new Uint8Array(binario.length);
   for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);

@@ -56,7 +56,7 @@ export function AsistenteGestionConfig({
       vacio:
         "Todavía no le enseñaste nada. Igual conoce todas las pantallas de la gestión y arma pedidos, cobros, pagos, clientes y ofertas.",
       ayuda:
-        "Lo propio de tu farmacia que no está en el sistema (horarios, cómo trabajan, a quién llamar). Una pregunta de ejemplo y la respuesta; entiende también la pregunta dicha de otra forma.",
+        "Lo propio de tu empresa que no está en el sistema (horarios, cómo trabajan, a quién llamar). Una pregunta de ejemplo y la respuesta; entiende también la pregunta dicha de otra forma.",
     }),
     [token, organizationId],
   );

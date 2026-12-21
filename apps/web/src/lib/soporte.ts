@@ -1,20 +1,24 @@
 import { leerPaleta } from "@gestion/tema";
 import type { CurrentUserProfile } from "./api";
+import {
+  membresiaElegida,
+  nombreDeEmpresa,
+  permisosEnEmpresa,
+} from "./empresas";
 
 /** Lo que la app necesita del perfil para mostrarse como ese usuario. */
-export function datosDelPerfil(profile: CurrentUserProfile) {
-  const membership = profile.organizations[0];
+export function datosDelPerfil(
+  profile: CurrentUserProfile,
+  empresaId?: string,
+) {
+  const membership = membresiaElegida(profile, empresaId);
   return {
     email: profile.email,
     organizationId: membership?.organizationId,
     displayName: membership?.displayName || undefined,
-    organizationName:
-      membership?.organization?.ticketHeader?.name ||
-      membership?.organization?.name,
-    permissionCodes:
-      membership?.roles?.flatMap(({ role }) =>
-        role.permissions.map(({ permission }) => permission.code),
-      ) ?? [],
+    organizationName: nombreDeEmpresa(membership),
+    permissionCodes: permisosEnEmpresa(membership),
+    modulosApagados: membership?.organization?.modulosApagados ?? [],
     // Los colores de la farmacia (SISTEMA-125): el soporte la ve como ella.
     paleta: leerPaleta(membership?.organization?.paleta),
   };

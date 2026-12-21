@@ -1292,8 +1292,8 @@ function Cupon({
         {copiado ? "Copiado" : "Copiar código"}
       </button>
       <p className="mt-2 text-xs text-slate-600">
-        Mostralo en la farmacia antes del {fecha(venceEn)}. Queda guardado en
-        "Mis premios".
+        Mostralo en el local antes del {fecha(venceEn)}. Queda guardado en "Mis
+        premios".
       </p>
     </div>
   );

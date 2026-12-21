@@ -7,7 +7,7 @@ import type { Seguimiento, Sugerido } from "./fichas-api";
 export const VARIABLES_DEL_MENSAJE = [
   { clave: "cliente", texto: "Nombre del cliente" },
   { clave: "producto", texto: "Producto" },
-  { clave: "farmacia", texto: "Farmacia" },
+  { clave: "farmacia", texto: "Empresa" },
   { clave: "fecha", texto: "Fecha que le toca" },
 ] as const;
 

@@ -23,8 +23,11 @@ export type Recuadro = {
 
 export type Columna = {
   titulo: string;
-  /** "num": a la derecha; "codigo": chica y gris. */
-  tipo?: "num" | "codigo" | "fecha" | "texto";
+  /**
+   * "num": a la derecha; "codigo": chica y gris; "completar": en blanco para
+   * escribir a mano (pedido de cotización, SISTEMA-178), con guías punteadas.
+   */
+  tipo?: "num" | "codigo" | "fecha" | "texto" | "completar";
   /** Ancho en % (opcional). */
   ancho?: number;
 };
@@ -41,10 +44,12 @@ export type DatosDeHoja = {
   /** Marca de agua: "Anulado", "Prueba". */
   marca?: string | null;
   emisor: { nombre: string; lineas: readonly (string | null | undefined)[] };
-  letra: string;
+  /** Sin letra (pedido de cotización, SISTEMA-178) no se dibuja el recuadro. */
+  letra?: string | null;
   /** Debajo de la letra: "Documento no válido como factura", "Cód. 001". */
-  leyendaLetra: string;
-  tipo: string;
+  leyendaLetra?: string | null;
+  /** Título grande ("Factura", "Remito"); sin él, sólo el número (SISTEMA-178). */
+  tipo?: string | null;
   numero: string;
   /** Datos del comprobante debajo del número (fecha, CUIT, IIBB...). */
   datos: readonly ParDeDatos[];
@@ -69,7 +74,8 @@ export type DatosDeHoja = {
     advertencia?: string | null;
   } | null;
   firmas?: readonly string[];
-  leyenda: string;
+  /** Sin leyenda ni leyenda derecha no hay pie. */
+  leyenda?: string | null;
   leyendaDerecha?: string | null;
 };
 
@@ -86,7 +92,9 @@ function celda(c: Celda, columna: Columna | undefined) {
         ? "codigo"
         : columna?.tipo === "fecha"
           ? "sinCorte"
-          : "";
+          : columna?.tipo === "completar"
+            ? "completar"
+            : "";
   if (typeof c === "string")
     return `<td${clase ? ` class="${clase}"` : ""}>${escapar(c)}</td>`;
   return `<td${clase ? ` class="${clase}"` : ""}><div class="${c.fuerte ? "fuerte" : "prod"}">${escapar(c.texto)}</div>${c.detalle ? `<div class="sub">${escapar(c.detalle)}</div>` : ""}</td>`;
@@ -110,7 +118,7 @@ export function hojaHtml(d: DatosDeHoja, plantilla: Plantilla = {}): string {
   const encabezados = columnas
     .map(
       (c) =>
-        `<th${c.tipo === "num" ? ' class="num"' : ""}>${escapar(c.titulo)}</th>`,
+        `<th${c.tipo === "num" ? ' class="num"' : c.tipo === "completar" ? ' class="completar"' : ""}>${escapar(c.titulo)}</th>`,
     )
     .join("");
   return `<main class="hoja">${d.marca ? `<div class="marca" aria-hidden="true">${escapar(d.marca)}</div>` : ""}
@@ -119,8 +127,8 @@ export function hojaHtml(d: DatosDeHoja, plantilla: Plantilla = {}): string {
     .filter(Boolean)
     .map((l) => `<p>${escapar(l)}</p>`)
     .join("")}</div>
-<div class="letra"><strong>${escapar(d.letra)}</strong><small>${escapar(d.leyendaLetra)}</small></div>
-<div class="comprobante"><div class="tipo">${escapar(d.tipo)}</div><div class="numero">N° ${escapar(d.numero)}</div>${d.datos.map(par).join("")}${d.copia ? `<div class="copia">${escapar(d.copia)}</div>` : ""}</div>
+${d.letra ? `<div class="letra"><strong>${escapar(d.letra)}</strong><small>${escapar(d.leyendaLetra ?? "")}</small></div>` : "<div></div>"}
+<div class="comprobante">${d.tipo ? `<div class="tipo">${escapar(d.tipo)}</div>` : ""}<div class="numero">N° ${escapar(d.numero)}</div>${d.datos.map(par).join("")}${d.copia ? `<div class="copia">${escapar(d.copia)}</div>` : ""}</div>
 </header>
 ${d.aviso ? `<p class="aviso ${d.aviso.tono}">${escapar(d.aviso.texto)}</p>` : ""}
 ${
@@ -144,7 +152,7 @@ ${d.resumen ? `<p class="resumen">${escapar(d.resumen)}</p>` : ""}
 ${d.fiscal ? `<section class="fiscal">${d.fiscal.qrSvg ? `<div class="qr">${d.fiscal.qrSvg}</div>` : ""}<div><p class="fiscal-titulo">${escapar(d.fiscal.titulo)}</p>${d.fiscal.filas.map(par).join("")}${d.fiscal.advertencia ? `<p class="advertencia">${escapar(d.fiscal.advertencia)}</p>` : ""}</div></section>` : ""}
 ${d.firmas?.length ? `<section class="firmas">${d.firmas.map((f) => `<div class="firma"><b>${escapar(f)}</b> firma / aclaración</div>`).join("")}</section>` : ""}
 ${pie ? `<div class="pie">${conSaltos(pie)}</div>` : ""}
-<footer class="leyenda"><span>${escapar(d.leyenda)}</span>${d.leyendaDerecha ? `<strong>${escapar(d.leyendaDerecha)}</strong>` : ""}</footer>
+${d.leyenda || d.leyendaDerecha ? `<footer class="leyenda"><span>${escapar(d.leyenda ?? "")}</span>${d.leyendaDerecha ? `<strong>${escapar(d.leyendaDerecha)}</strong>` : ""}</footer>` : ""}
 </main>`;
 }
 
@@ -198,6 +206,7 @@ p{margin:0}
 .num{text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums}.codigo{font-size:10px;color:#64748b;white-space:nowrap}.sinCorte{white-space:nowrap}
 .prod{font-weight:600}.fuerte{font-weight:800}.sub{margin-top:2px;font-size:10px;color:#64748b}
 td.num:last-child{font-weight:700}
+.detalle th.completar{text-align:center}.detalle td.completar{border-left:1px dashed #cbd5e1;background:${muySuave}}
 .cierre{display:grid;grid-template-columns:1fr 260px;gap:24px;margin-top:14px;break-inside:avoid;page-break-inside:avoid}
 .notas{font-size:11px;color:#475569}.notas p{margin-bottom:4px}.notas strong{color:#0f172a}
 .totales p{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.subtotal{color:#475569}.subtotal b{font-weight:600;color:#1e293b}

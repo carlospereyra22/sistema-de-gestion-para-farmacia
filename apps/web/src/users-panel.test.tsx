@@ -61,7 +61,7 @@ describe("panel de usuarios", () => {
         onError={() => undefined}
       />,
     );
-    expect(html).toContain("Usuarios de la farmacia");
+    expect(html).toContain("Usuarios de la empresa");
     expect(html).not.toContain("lucide-plus");
     expect(html).toContain('aria-label="Contraseña del usuario"');
     expect(html).toContain("Administrador");

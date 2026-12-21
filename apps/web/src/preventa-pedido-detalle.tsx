@@ -654,7 +654,7 @@ export function DialogoEntrega({
         {sinCuenta ? (
           <Aviso tipo="error">
             {pedido.customerName} no tiene cuenta corriente: tiene que pagar el
-            total. La farmacia la habilita desde Clientes.
+            total. La empresa la habilita desde Clientes.
           </Aviso>
         ) : null}
         <p className="text-xs text-slate-500">{EFECTOS[efecto].detalle}</p>

@@ -20,14 +20,14 @@ export const ROLES_CONTADOR: Record<
     code: "CONTADOR_LECTURA",
     name: "Contador (sólo ver)",
     description:
-      "El contador de la farmacia: ve Tesorería y Contabilidad, sin registrar nada.",
+      "El contador de la empresa: ve Tesorería y Contabilidad, sin registrar nada.",
     permisos: ["TREASURY_READ", "ACCOUNTING_READ"],
   },
   MODIFICAR: {
     code: "CONTADOR",
     name: "Contador (puede modificar)",
     description:
-      "El contador de la farmacia: ve y registra en Tesorería y Contabilidad.",
+      "El contador de la empresa: ve y registra en Tesorería y Contabilidad.",
     permisos: [
       "TREASURY_READ",
       "TREASURY_MANAGE",
@@ -50,14 +50,14 @@ export const ROLES_CONTADOR_SIN_TESORERIA: Record<
     code: "CONTADOR_LECTURA_CONTABLE",
     name: "Contador (sólo ver Contabilidad)",
     description:
-      "El contador de la farmacia: ve Contabilidad, sin Tesorería ni registrar nada.",
+      "El contador de la empresa: ve Contabilidad, sin Tesorería ni registrar nada.",
     permisos: ["ACCOUNTING_READ"],
   },
   MODIFICAR: {
     code: "CONTADOR_CONTABLE",
     name: "Contador (Contabilidad)",
     description:
-      "El contador de la farmacia: ve y registra en Contabilidad, sin Tesorería.",
+      "El contador de la empresa: ve y registra en Contabilidad, sin Tesorería.",
     permisos: ["ACCOUNTING_READ", "ACCOUNTING_MANAGE"],
   },
 };
@@ -124,8 +124,8 @@ export const MENSAJE_DE_ESTADO: Record<
 > = {
   USADA:
     "Este link ya se usó. Si sos el contador, entrá con tu email y contraseña.",
-  ANULADA: "Este link fue anulado. Pedile uno nuevo a la farmacia.",
-  VENCIDA: "Este link venció. Pedile uno nuevo a la farmacia.",
+  ANULADA: "Este link fue anulado. Pedile uno nuevo a la empresa.",
+  VENCIDA: "Este link venció. Pedile uno nuevo a la empresa.",
 };
 
 export const vencimientoDesde = (ahora: Date) =>

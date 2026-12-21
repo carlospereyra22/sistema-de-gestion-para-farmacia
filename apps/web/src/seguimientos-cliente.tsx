@@ -379,7 +379,7 @@ export function EditorDeSeguimiento({
       ? armarMensaje(propio ? mensaje : (base?.mensaje ?? ""), {
           cliente: cliente.name,
           producto: producto.name,
-          farmacia: base?.farmacia ?? "la farmacia",
+          farmacia: base?.farmacia ?? "la empresa",
           fecha: actual?.proxima ?? null,
         })
       : "";
@@ -652,7 +652,7 @@ export function EditorDeSeguimiento({
             >
               {(
                 [
-                  [false, "El de la farmacia"],
+                  [false, "El de la empresa"],
                   [true, "Uno para este cliente"],
                 ] as const
               ).map(([valor, texto]) => (
@@ -699,7 +699,7 @@ export function EditorDeSeguimiento({
           {solo && base && !base.automatico ? (
             <p className="flex gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
               <AlertTriangle size={15} aria-hidden className="shrink-0" />
-              El envío automático de la farmacia está apagado: queda anotado y
+              El envío automático de la empresa está apagado: queda anotado y
               empieza a mandarse cuando lo prendas en "WhatsApp y mensaje".
             </p>
           ) : null}

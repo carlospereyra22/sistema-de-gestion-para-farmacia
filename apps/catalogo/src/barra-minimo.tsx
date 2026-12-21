@@ -32,7 +32,7 @@ export function BarraMinimo({
     ) : (
       <>
         Te faltan <b>{pesos(avance.faltaMinor)}</b> para el envío a domicilio
-        (mínimo {pesos(minimoMinor)}). Retirando en la farmacia no hay mínimo.
+        (mínimo {pesos(minimoMinor)}). Retirando en el local no hay mínimo.
       </>
     )
   ) : avance.alcanzado ? (

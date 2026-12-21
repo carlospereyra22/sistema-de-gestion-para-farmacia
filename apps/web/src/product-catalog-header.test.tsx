@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { EmpresasContext } from "./lib/empresas";
 import {
   ProductCatalogMetrics,
   ProductCatalogTitle,
@@ -17,6 +18,8 @@ describe("product catalog header", () => {
       />,
     );
     expect(conteos).toContain("1.234");
+    // Una API anterior no manda el total: raya en vez de un número inventado.
+    expect(conteos).toMatch(/>—<\/span>.*?Productos/);
     const cargando = renderToStaticMarkup(
       <ProductCatalogMetrics
         products={[]}
@@ -70,11 +73,33 @@ describe("product catalog header", () => {
     );
     expect(html).not.toContain("Total de productos");
     expect(html).not.toContain("Activos");
+    // Productos cuenta los activos (SISTEMA-178), sin los archivados.
+    expect(html).toMatch(/>4<\/span>.*?Productos/);
     for (const label of ["Sin stock", "Stock bajo", "Por vencer", "Vencidos"])
       expect(html).toMatch(new RegExp(`>1</span>.*?${label}`));
-    expect(html.match(/<button/g)).toHaveLength(4);
+    expect(html.match(/<button/g)).toHaveLength(5);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Stock bajo/);
+  });
+  it("filtrando Archivados el total cuenta los archivados (SISTEMA-178)", () => {
+    const html = renderToStaticMarkup(
+      <ProductCatalogMetrics
+        products={[]}
+        stock={[]}
+        archivados
+        counts={{
+          total: 120,
+          archivados: 7,
+          out: 0,
+          low: 0,
+          expiring: 0,
+          expired: 0,
+        }}
+        onSelect={() => {}}
+      />,
+    );
+    expect(html).toMatch(/>7<\/span>.*?Archivados/);
+    expect(html).not.toContain(">120<");
   });
   const emptyFilters = {
     query: "",
@@ -86,8 +111,10 @@ describe("product catalog header", () => {
     reference: "",
     lot: "",
     priceList: "",
+    offer: "",
   };
   it("muestra los seis filtros principales y esconde el resto detrás de Más filtros", () => {
+    // Ofertas ocupa el lugar de Estado, que pasa a Más filtros (SISTEMA-178).
     expect(renderToStaticMarkup(<ProductCatalogTitle />)).toContain("<h1");
     const html = renderToStaticMarkup(
       <ProductCatalogToolbar
@@ -101,13 +128,18 @@ describe("product catalog header", () => {
       "Buscar por lote",
       "Categoría",
       "Laboratorio",
-      "Estado",
+      "Ofertas",
       "Stock",
       "Vencimiento",
       "Tipo",
     ])
       expect(html).toContain(`aria-label="${label}"`);
-    for (const label of ["Lista de precios", "Precio automático", "Foto"])
+    for (const label of [
+      "Estado",
+      "Lista de precios",
+      "Precio automático",
+      "Foto",
+    ])
       expect(html).not.toContain(`aria-label="${label}"`);
     expect(html.match(/role="combobox"/g)).toHaveLength(6);
     expect(html).toMatch(/aria-expanded="false"[^>]*>.*?Más filtros/);
@@ -115,6 +147,50 @@ describe("product catalog header", () => {
     expect(html).not.toContain('aria-haspopup="dialog"');
     expect(html).not.toContain("Nuevo producto");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*?Limpiar filtros/);
+  });
+  it("sin Medicamentos no hay Tipo y Estado ocupa su lugar en la fila principal", () => {
+    const html = renderToStaticMarkup(
+      <EmpresasContext.Provider
+        value={{
+          empresas: [],
+          modulosApagados: ["MEDICAMENTOS"],
+          cambiar: () => {},
+        }}
+      >
+        <ProductCatalogToolbar
+          filters={{ ...emptyFilters, status: "inactive" }}
+          onChange={() => {}}
+          onAdditionalChange={() => {}}
+        />
+      </EmpresasContext.Provider>,
+    );
+    expect(html).not.toContain('aria-label="Tipo"');
+    expect(html).toContain('aria-label="Estado"');
+    expect(html.match(/role="combobox"/g)).toHaveLength(6);
+    // Archivados está arriba: no cuenta en Más filtros, que sigue cerrado.
+    expect(html).toMatch(/aria-expanded="false"[^>]*>.*?Más filtros/);
+  });
+  it("con onPrint muestra Imprimir junto a Más filtros y Limpiar (SISTEMA-178)", () => {
+    const sin = renderToStaticMarkup(
+      <ProductCatalogToolbar
+        filters={emptyFilters}
+        onChange={() => {}}
+        onAdditionalChange={() => {}}
+      />,
+    );
+    expect(sin).not.toContain("Imprimir");
+    const con = renderToStaticMarkup(
+      <ProductCatalogToolbar
+        filters={emptyFilters}
+        onChange={() => {}}
+        onAdditionalChange={() => {}}
+        onPrint={() => {}}
+      />,
+    );
+    // Los tres botones comparten dos columnas; el lote no cede lugar.
+    expect(con).toMatch(
+      /product-catalog-actions[^>]*>.*?Imprimir.*?Más filtros.*?Limpiar filtros/,
+    );
   });
   it("con un filtro escondido activo arranca abierto y lo cuenta en Más filtros", () => {
     const html = renderToStaticMarkup(
@@ -125,7 +201,7 @@ describe("product catalog header", () => {
         onAdditionalChange={() => {}}
       />,
     );
-    expect(html.match(/role="combobox"/g)).toHaveLength(10);
+    expect(html.match(/role="combobox"/g)).toHaveLength(11);
     expect(html).toMatch(
       /aria-expanded="true"[^>]*>.*?Menos filtros.*?>1<\/span>/,
     );

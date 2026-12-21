@@ -1,3 +1,4 @@
+import { useTextosDelRubro } from "./lib/empresas";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ChevronDown } from "lucide-react";
 import {
@@ -12,7 +13,7 @@ export function InventorySearchSelect({
   options,
   onChange,
   inputRef,
-  placeholder = "Nombre, laboratorio o código…",
+  placeholder: propio,
   disabled = false,
   labelClassName = "block text-sm",
   onQueryChange,
@@ -29,6 +30,8 @@ export function InventorySearchSelect({
   /** Lo que se escribe, para buscar en el servidor (SISTEMA-177). */
   onQueryChange?: (query: string) => void;
 }) {
+  const t = useTextosDelRubro();
+  const placeholder = propio ?? t("Nombre, laboratorio o código…");
   const id = useId();
   const ownInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? ownInput;

@@ -67,6 +67,8 @@ describe("permisos por módulo", () => {
         "CATALOG_PRICE",
         "SUPPLIER_MANAGE",
         "CATALOGO_ONLINE_MANAGE",
+        // Varias sucursales del catálogo (SISTEMA-173).
+        "CATALOGO_TODAS_SUCURSALES",
         "POINTS_MANAGE",
         "MERCADO_PAGO_MANAGE",
         "FISCAL_MANAGE",

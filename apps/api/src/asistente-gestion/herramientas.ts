@@ -13,6 +13,9 @@ export type ModulosDeLaFarmacia = {
   catalogo: boolean;
   preventa: boolean;
   puntos: boolean;
+  /** Módulos de la gestión (SISTEMA-178): sólo `false` los apaga. */
+  ofertas?: boolean;
+  compras?: boolean;
 };
 
 export type NombreDeHerramienta =
@@ -58,6 +61,8 @@ const NOMBRE_DEL_MODULO: Record<keyof ModulosDeLaFarmacia, string> = {
   catalogo: "Catálogo online",
   preventa: "Preventa",
   puntos: "Puntos de clientes",
+  ofertas: "Ofertas",
+  compras: "Compras",
 };
 
 /** Todas las herramientas, en el orden en que se le muestran a la IA. */
@@ -79,6 +84,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   },
   {
     nombre: "crear_compra",
+    modulo: "compras",
     descripcion:
       '"crear_compra": cargar una compra o un pedido a un PROVEEDOR o droguería (mercadería que la farmacia compra), escrito en el chat: «cargá una compra a Droguería del Sur: 100 amoxidal 500 a 1500», «pedile a Monroe 50 ibuprofeno 400 y 30 actron». proveedor si lo nombra; renglones: {"busqueda", "cantidad", "costo": el costo por unidad en pesos si lo dice, "lote" y "vence" si los dice}. Las preguntas sobre compras ya hechas («¿qué le compramos a Monroe?») NO son crear_compra: son compras.',
     permisos: ["PURCHASE_MANAGE"],
@@ -114,6 +120,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   },
   {
     nombre: "cambiar_oferta",
+    modulo: "ofertas",
     descripcion:
       '"cambiar_oferta": publicar, pausar, reanudar o finalizar una oferta existente: «pausá la oferta de Bagó», «terminá la promo 2x1 de actron». oferta: cómo la nombró. accion: "publicar", "pausar", "reanudar" o "finalizar".',
     permisos: ["OFFER_MANAGE"],
@@ -121,6 +128,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   },
   {
     nombre: "crear_oferta",
+    modulo: "ofertas",
     descripcion:
       '"crear_oferta": armar una oferta nueva: «hacé una oferta de 10% en ibupirac y actron». nombre si lo dice, productos (lista de nombres) y descuento (el porcentaje, número).',
     permisos: ["OFFER_MANAGE"],
@@ -216,12 +224,14 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   },
   {
     nombre: "ofertas",
+    modulo: "ofertas",
     descripcion:
       '"ofertas": qué ofertas o promociones hay. busqueda: el producto, laboratorio u oferta si nombra uno; si no, null.',
     permisos: ["OFFER_READ", "OFFER_MANAGE"],
   },
   {
     nombre: "compras",
+    modulo: "compras",
     descripcion:
       '"compras": lo que la farmacia le compró o le pidió a sus proveedores (pantalla Compras): «¿cuál fue la última compra?», «¿qué le compramos a Monroe?», «compras pendientes de recibir». proveedor si nombra uno; si no, null. No son las ventas ni los pedidos de los clientes.',
     permisos: ["PURCHASE_READ", "PURCHASE_RECEIVE", "PURCHASE_MANAGE"],
@@ -248,10 +258,10 @@ export function herramientasDe(
   const disponibles: Herramienta[] = [];
   const noDisponibles: NoDisponible[] = [];
   for (const h of HERRAMIENTAS) {
-    if (h.modulo && !modulos[h.modulo])
+    if (h.modulo && modulos[h.modulo] === false)
       noDisponibles.push({
         nombre: h.nombre,
-        motivo: `el módulo ${NOMBRE_DEL_MODULO[h.modulo]} no está habilitado en esta farmacia`,
+        motivo: `el módulo ${NOMBRE_DEL_MODULO[h.modulo]} no está habilitado en esta empresa`,
       });
     else if (!h.permisos.some((p) => codigos.has(p)))
       noDisponibles.push({

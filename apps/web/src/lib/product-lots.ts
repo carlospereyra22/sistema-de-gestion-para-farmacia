@@ -90,6 +90,8 @@ export function productStockStatus(
   lots: Pick<Lot, "quantity" | "expiresAt" | "expiryStatus">[],
   sellable: number,
   stockFilter = "",
+  /** El mínimo del producto en la sucursal (SISTEMA-178). */
+  minimo?: number,
 ): ProductStockStatus {
   const first = [...lots].sort(byLotOrder)[0];
   const expired = lots.filter((lot) => lot.expiryStatus === "EXPIRED").length;
@@ -100,12 +102,13 @@ export function productStockStatus(
   ) => ({ label, tone, expiredLots });
   if (!active) return status("Archivado", "muted", 0);
   if (!first) return status("Sin stock", "danger", 0);
-  if (stockFilter === "low" && stockLevel(sellable) === "low")
+  if (stockFilter === "low" && stockLevel(sellable, minimo) === "low")
     return status("Stock bajo", "warning");
   if (first.expiryStatus === "EXPIRED") return status("Vencido", "danger", 0);
   if (first.expiryStatus === "EXPIRING_SOON")
     return status("Por vencer", "warning");
-  if (stockLevel(sellable) === "low") return status("Stock bajo", "warning");
+  if (stockLevel(sellable, minimo) === "low")
+    return status("Stock bajo", "warning");
   return status("Activo", "ok");
 }
 

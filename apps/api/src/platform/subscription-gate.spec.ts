@@ -94,7 +94,7 @@ describe("subscriptionDenied", () => {
       "falta de pago",
     );
     expect(body(subscriptionDenied("BLOCKED", "SUSPENDED")).message).toBe(
-      "La farmacia está suspendida.",
+      "La empresa está suspendida.",
     );
     expect(body(subscriptionDenied("BLOCKED", "CANCELLED")).error).toBe(
       "SUBSCRIPTION_BLOCKED",

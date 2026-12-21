@@ -99,8 +99,8 @@ export function CarritoPuntos({
             </p>
           ) : usar ? (
             <p className="text-xs text-slate-500">
-              Quedan apartados en el pedido y se descuentan cuando la farmacia
-              te lo cobra.
+              Quedan apartados en el pedido y se descuentan cuando el local te
+              lo cobra.
             </p>
           ) : null}
         </>

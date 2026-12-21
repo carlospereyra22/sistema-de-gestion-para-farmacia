@@ -16,7 +16,7 @@ describe("colores de la farmacia en el panel de plataforma (SISTEMA-124)", () =>
     const html = renderToStaticMarkup(
       <PlatformColores {...props} paleta={null} />,
     );
-    expect(html).toContain("Colores de la farmacia");
+    expect(html).toContain("Colores de la empresa");
     expect(html).toContain("Elegí el color principal");
     // Los 10 colores, cada uno con su uso.
     expect(html.match(/aria-label="Cambiar /g)).toHaveLength(10);

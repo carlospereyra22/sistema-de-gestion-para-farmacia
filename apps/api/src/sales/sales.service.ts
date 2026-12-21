@@ -989,7 +989,7 @@ export class SalesService {
         where: { userId: senderId, organizationId, active: true },
       }))
     )
-      throw new ForbiddenException("No pertenecés a esta farmacia.");
+      throw new ForbiddenException("No pertenecés a esta empresa.");
     const clave = await this.prisma.offlineDeviceKey.findUnique({
       where: {
         userId_deviceId: { userId: firma.sellerId, deviceId: firma.deviceId },
@@ -1007,7 +1007,7 @@ export class SalesService {
       await this.assert(firma.sellerId, organizationId, "SALE_MANAGE");
     } catch {
       throw new BadRequestException(
-        "Quien hizo la venta ya no puede vender en esta farmacia. Revisala a mano.",
+        "Quien hizo la venta ya no puede vender en esta empresa. Revisala a mano.",
       );
     }
     if (
@@ -3069,7 +3069,7 @@ export class SalesService {
       )
     )
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 }

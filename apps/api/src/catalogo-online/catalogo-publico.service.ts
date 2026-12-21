@@ -202,6 +202,8 @@ type Catalogo = Prisma.CatalogSettingsGetPayload<{
         catalogEnabled: true;
         juegosEnabled: true;
         iaCatalogoEnabled: true;
+        rubro: true;
+        modulosApagados: true;
         paleta: true;
       };
     };
@@ -336,6 +338,8 @@ export class CatalogoPublicoService {
             catalogEnabled: true,
             juegosEnabled: true,
             iaCatalogoEnabled: true,
+            rubro: true,
+            modulosApagados: true,
             paleta: true,
           },
         },
@@ -716,6 +720,9 @@ export class CatalogoPublicoService {
           : null,
       // Colores de la farmacia (SISTEMA-124): también en la pantalla de ingreso.
       paleta: leerPaleta(catalogo.organization.paleta),
+      // Sin medicamentos (SISTEMA-178) la página no habla de droga ni laboratorio.
+      conMedicamentos:
+        !catalogo.organization.modulosApagados.includes("MEDICAMENTOS"),
       // Registro de clientes y Google (SISTEMA-172): qué ofrece la pantalla
       // de ingreso.
       registro: this.opcionesDeRegistro(catalogo),
@@ -1141,7 +1148,7 @@ export class CatalogoPublicoService {
       : null;
     const id = elegida?.id ?? general?.id;
     if (!id)
-      throw new NotFoundException("La farmacia todavía no cargó sus precios.");
+      throw new NotFoundException("El local todavía no cargó sus precios.");
     const respaldo = elegida?.fallbackPriceListId
       ? await this.prisma.priceList.findFirst({
           where: {
@@ -1561,7 +1568,7 @@ export class CatalogoPublicoService {
       select: { documentLogo: true },
     });
     if (!organizacion?.documentLogo)
-      throw new NotFoundException("La farmacia no tiene logo.");
+      throw new NotFoundException("El local no tiene logo.");
     return Buffer.from(organizacion.documentLogo);
   }
 
@@ -1732,11 +1739,9 @@ export class CatalogoPublicoService {
     if (!renglones.length)
       throw new BadRequestException("El carrito está vacío.");
     if (pedido.delivery === "PICKUP" && !catalogo.pickupEnabled)
-      throw new BadRequestException(
-        "La farmacia no ofrece retiro en el local.",
-      );
+      throw new BadRequestException("No se ofrece retiro en el local.");
     if (pedido.delivery === "DELIVERY" && !catalogo.deliveryEnabled)
-      throw new BadRequestException("La farmacia no ofrece envío a domicilio.");
+      throw new BadRequestException("El local no ofrece envío a domicilio.");
     const direccion =
       pedido.delivery === "DELIVERY"
         ? pedido.deliveryAddress?.trim()
@@ -1776,7 +1781,7 @@ export class CatalogoPublicoService {
       });
       if (conReceta)
         throw new BadRequestException(
-          "Los medicamentos bajo receta se retiran en la farmacia. Elegí retiro o sacalos del pedido.",
+          "Los medicamentos bajo receta se retiran en el local. Elegí retiro o sacalos del pedido.",
         );
     }
     // Forma de pago (SISTEMA-129): con ella, al entregarlo se registra la
@@ -1812,7 +1817,7 @@ export class CatalogoPublicoService {
       }))
     )
       throw new BadRequestException(
-        "No tenés cuenta corriente habilitada en la farmacia: elegí otra forma de pago.",
+        "No tenés cuenta corriente habilitada en el local: elegí otra forma de pago.",
       );
     // Con deuda vencida y sin permiso para seguir comprando así, el pedido a
     // cuenta no se acepta (SISTEMA-137): al entregarlo, la venta se frenaría.
@@ -1898,7 +1903,7 @@ export class CatalogoPublicoService {
         if (falta > 0n)
           throw new BadRequestException(
             catalogo.minimumOrderScope === "DELIVERY"
-              ? `El mínimo para envío a domicilio es de ${pesos(minimo ?? 0n)}: te faltan ${pesos(falta)}. Podés retirarlo en la farmacia.`
+              ? `El mínimo para envío a domicilio es de ${pesos(minimo ?? 0n)}: te faltan ${pesos(falta)}. Podés retirarlo en el local.`
               : `El pedido mínimo es de ${pesos(minimo ?? 0n)}: te faltan ${pesos(falta)}.`,
           );
         // Puntos (SISTEMA-129): quedan apartados en el pedido y se aplican
@@ -2350,7 +2355,7 @@ export class CatalogoPublicoService {
       "CATALOG",
     );
     if (!reglas || !this.puntos)
-      throw new NotFoundException("La farmacia no tiene puntos activos.");
+      throw new NotFoundException("El local no tiene puntos activos.");
     const saldo = await this.puntos.saldoDe(
       this.prisma,
       catalogo.organizationId,
@@ -2715,7 +2720,7 @@ export class CatalogoPublicoService {
         );
       if (!siguienteEstado(pedido.status, "cancelar"))
         throw new ConflictException(
-          "La farmacia ya revisó este pedido. Comunicate con ella para cambiarlo.",
+          "El local ya revisó este pedido. Comunicate para cambiarlo.",
         );
       const actualizado = await tx.catalogOrder.update({
         where: { id: pedido.id },
@@ -2952,7 +2957,7 @@ export class CatalogoPublicoService {
     const organizationId = catalogo.organizationId;
     const customerId = sesion.customerId;
     if (!(await this.tieneCuentaCorriente(organizationId, customerId)))
-      throw new NotFoundException("No tenés cuenta corriente en la farmacia.");
+      throw new NotFoundException("No tenés cuenta corriente en el local.");
     return this.prisma.$transaction(
       async (tx) => {
         const [cliente, sucursales] = await Promise.all([

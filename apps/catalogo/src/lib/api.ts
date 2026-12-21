@@ -129,6 +129,8 @@ export type OpcionesDeRegistro = {
 export type PortadaCatalogo = {
   /** Registro de clientes y Google (SISTEMA-172); sin el dato, nada. */
   registro?: OpcionesDeRegistro;
+  /** El negocio vende medicamentos (SISTEMA-178); sin el dato, sí. */
+  conMedicamentos?: boolean;
   /** Colores de la farmacia (SISTEMA-124); null = los de siempre. */
   paleta?: unknown;
   slug: string;

@@ -61,6 +61,7 @@ import { PreciosOferta } from "./oferta-precios";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import { primary, secondary } from "./supplier-payables/dialog";
+import { useModulo, useTextosDelRubro } from "./lib/empresas";
 
 const PASOS = [
   {
@@ -139,6 +140,8 @@ export function OfertaEditor({
   onClose: () => void;
   onSaved: (oferta: DetalleOferta) => void;
 }) {
+  const t = useTextosDelRubro();
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [formulario, setFormulario] = useState<FormularioOferta>(() =>
@@ -505,9 +508,9 @@ export function OfertaEditor({
                           <span className="block font-semibold text-slate-900">
                             Todos los productos
                           </span>
-                          La oferta vale para todo lo que vendés. Abajo podés
-                          elegir productos, categorías o laboratorios para
-                          dejarlos afuera.
+                          {t(
+                            "La oferta vale para todo lo que vendés. Abajo podés elegir productos, categorías o laboratorios para dejarlos afuera.",
+                          )}
                         </span>
                       </label>
                     </Tarjeta>
@@ -576,9 +579,11 @@ export function OfertaEditor({
                           />
                         </div>
                         <div>
-                          <p className={etiquetaCampo}>Laboratorio completo</p>
+                          <p className={etiquetaCampo}>
+                            {t("Laboratorio completo")}
+                          </p>
                           <SearchableSaleSelect
-                            label="Agregar laboratorio"
+                            label={t("Agregar laboratorio")}
                             compact
                             floatingOptions
                             value=""
@@ -639,7 +644,7 @@ export function OfertaEditor({
                                     ? "Producto"
                                     : destino.kind === "CATEGORY"
                                       ? "Categoría"
-                                      : "Laboratorio"}
+                                      : t("Laboratorio")}
                               </span>
                               <span
                                 className={`min-w-0 flex-1 truncate ${destino.exclude ? "text-slate-400 line-through" : "font-medium"}`}
@@ -703,31 +708,32 @@ export function OfertaEditor({
                       </div>
                     )}
                   </Tarjeta>
-                  {!combo && (
-                    <Tarjeta>
-                      <p className={etiquetaCampo}>Tipo de producto</p>
-                      <ProductFilterSelect
-                        compact
-                        label="Tipo de producto"
-                        icon={null}
-                        value={formulario.productKind}
-                        options={[
-                          { value: "ALL", label: "Todos" },
-                          { value: "MEDICATION", label: "Sólo medicamentos" },
-                          {
-                            value: "NON_MEDICATION",
-                            label: "Sólo no medicamentos",
-                          },
-                        ]}
-                        onChange={(value) =>
-                          cambiar({
-                            productKind:
-                              value as FormularioOferta["productKind"],
-                          })
-                        }
-                      />
-                    </Tarjeta>
-                  )}
+                  {!combo &&
+                    (conMedicamentos || formulario.productKind !== "ALL") && (
+                      <Tarjeta>
+                        <p className={etiquetaCampo}>Tipo de producto</p>
+                        <ProductFilterSelect
+                          compact
+                          label="Tipo de producto"
+                          icon={null}
+                          value={formulario.productKind}
+                          options={[
+                            { value: "ALL", label: "Todos" },
+                            { value: "MEDICATION", label: "Sólo medicamentos" },
+                            {
+                              value: "NON_MEDICATION",
+                              label: "Sólo no medicamentos",
+                            },
+                          ]}
+                          onChange={(value) =>
+                            cambiar({
+                              productKind:
+                                value as FormularioOferta["productKind"],
+                            })
+                          }
+                        />
+                      </Tarjeta>
+                    )}
                 </>
               )}
               {paso === "parametros" && (
@@ -787,7 +793,7 @@ export function OfertaEditor({
                               {destino.kind === "CATEGORY"
                                 ? " (categoría)"
                                 : destino.kind === "LABORATORY"
-                                  ? " (laboratorio)"
+                                  ? t(" (laboratorio)")
                                   : ""}
                             </li>
                           ))}

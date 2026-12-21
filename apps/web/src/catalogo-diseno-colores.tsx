@@ -64,8 +64,8 @@ export function ColoresDelCatalogo({
   return (
     <>
       <Llave
-        etiqueta="Usar los colores de la farmacia"
-        explica="Prendido, el catálogo usa los colores de tu farmacia (los mismos de la gestión). Apagado, elegís colores propios sólo para el catálogo."
+        etiqueta="Usar los colores de la empresa"
+        explica="Prendido, el catálogo usa los colores de tu empresa (los mismos de la gestión). Apagado, elegís colores propios sólo para el catálogo."
         ayuda={
           colores
             ? "Apagado: el catálogo usa los colores de abajo."

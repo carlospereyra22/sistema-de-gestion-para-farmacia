@@ -447,7 +447,7 @@ html {
 }
 .catalog-summary-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   flex: 1;
   min-width: 0;
 }
@@ -480,6 +480,11 @@ html {
   bottom: 13px;
   width: 1px;
   background: var(--color-niebla-935);
+}
+.catalog-metric-total {
+  --metric-accent: var(--color-petroleo-637);
+  --metric-ink: var(--color-petroleo-562);
+  --metric-wash: var(--color-niebla-973);
 }
 .catalog-metric-empty {
   --metric-accent: var(--color-rosa-719);
@@ -587,7 +592,8 @@ html {
     padding: 10px;
     gap: 8px;
   }
-  .catalog-summary-metric:nth-child(3)::after {
+  /* Dos por fila: sin raya a la izquierda del primero de cada fila. */
+  .catalog-summary-metric:nth-child(odd)::after {
     display: none;
   }
   .catalog-summary-icon {

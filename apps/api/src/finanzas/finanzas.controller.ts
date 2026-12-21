@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import { ContabilidadService } from "./contabilidad.service";
 import { ImpuestosService } from "./impuestos.service";
 import {
@@ -42,6 +43,7 @@ import { TesoreriaService } from "./tesoreria.service";
 /** Finanzas (SISTEMA-151): Tesorería y Contabilidad de toda la farmacia. */
 @Controller("organizations/:organizationId/finanzas")
 @UseGuards(JwtAccessGuard)
+@RequiereModulo("FINANZAS")
 export class FinanzasController {
   constructor(
     private readonly tesoreria: TesoreriaService,

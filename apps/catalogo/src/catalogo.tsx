@@ -46,6 +46,7 @@ import {
   unidadesEnCarrito,
   type RenglonCarrito,
 } from "./lib/carrito";
+import { fijarRubro } from "./lib/palabras";
 import { aplicarPaleta, type Paleta } from "@gestion/tema";
 import type {
   DisenoPublicoCatalogo,
@@ -155,7 +156,9 @@ function CatalogoDeFarmacia() {
 
   const recargar = useCallback(async () => {
     try {
-      setPortada(await getPortada(slug));
+      const leida = await getPortada(slug);
+      fijarRubro(leida.conMedicamentos !== false);
+      setPortada(leida);
       setFalla("");
     } catch (cause) {
       setFalla(cause instanceof Error ? cause.message : String(cause));
@@ -1215,7 +1218,7 @@ function Cargando() {
 }
 
 function NoDisponible({
-  mensaje = "Abrí el catálogo con el link que te pasó la farmacia.",
+  mensaje = "Abrí el catálogo con el link que te pasó el local.",
 }: {
   mensaje?: string;
 }) {
@@ -1226,7 +1229,7 @@ function NoDisponible({
       </span>
       <p className="text-lg font-semibold text-slate-800">{mensaje}</p>
       <p className="text-sm text-slate-500">
-        Si el link no funciona, consultá a la farmacia.
+        Si el link no funciona, consultá al local.
       </p>
     </div>
   );

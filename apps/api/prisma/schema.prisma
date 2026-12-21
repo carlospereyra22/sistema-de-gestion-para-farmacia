@@ -82,6 +82,12 @@ model PrintJob {
   @@index([organizationId, branchId, documentType, documentId])
 }
 
+enum Rubro {
+  FARMACIA
+  PANALERA
+  COMERCIO
+}
+
 model Organization {
   preciosParaRevisar PrecioParaRevisar[]
   preventaSettings PreventaSettings?
@@ -115,6 +121,11 @@ model Organization {
   id              String             @id @default(uuid()) @db.Uuid
   name            String
   active          Boolean            @default(true)
+  /// Rubro de la empresa (SISTEMA-178): farmacia, pañalera o comercio general.
+  rubro                      Rubro                           @default(FARMACIA)
+  /// Módulos de la gestión apagados (SISTEMA-178, MODULOS_DE_GESTION en
+  /// @gestion/contracts). Vacío = tiene todos. Los cambia el panel de plataforma.
+  modulosApagados            String[]                        @default([])
   /// Módulo Catálogo online (SISTEMA-107): lo habilita el panel de plataforma.
   catalogEnabled  Boolean            @default(false)
   /// Módulo Preventa (SISTEMA-108): lo habilita el panel de plataforma.
@@ -261,6 +272,8 @@ model Category {
   children       Category[]   @relation("CategoryTree")
   offerTargets   OfferTarget[]
 
+  stockMinimos StockMinimo[]
+
   @@unique([id, organizationId])
   @@index([organizationId, parentId])
 }
@@ -277,6 +290,7 @@ model Laboratory {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   products       Product[]
   offerTargets   OfferTarget[]
+  stockMinimos   StockMinimo[]
 
   @@unique([organizationId, name])
   @@unique([id, organizationId])
@@ -347,6 +361,8 @@ model Product {
   splitSources   Product[]       @relation("ProductSplit")
   offerTargets   OfferTarget[]
   followUps      CustomerFollowUp[]
+
+  stockMinimos StockMinimo[]
 
   @@unique([id, organizationId])
   @@index([organizationId, name])
@@ -835,6 +851,11 @@ model Branch {
   catalogChats    CatalogChat[]
   // Formato de impresión de la sucursal (TICKET/A4); null = el de la organización.
   printFormat     String?      @db.VarChar(10)
+  /// Mínimo general para volver a pedir (SISTEMA-178): stock bajo es tener
+  /// hasta estas unidades vendibles. null = 5, el de siempre. Lo pisan las
+  /// reglas de StockMinimo (producto, laboratorio, categoría).
+  stockMinimo             Int?
+  stockMinimos            StockMinimo[]
   deletedAt       DateTime?    @db.Timestamptz(6)
   id              String       @id @default(uuid()) @db.Uuid
   organizationId  String       @db.Uuid
@@ -3807,4 +3828,31 @@ model CatalogoCambio {
   creadoEn       DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([organizationId, ambito, parte, id(sort: Desc)])
+}
+
+/// Mínimo para volver a pedir (SISTEMA-178), por sucursal: cada fila es de un
+/// producto, un laboratorio o una categoría (exactamente uno; CHECK en la
+/// migración). Gana el más específico: producto, laboratorio, categoría (las
+/// subcategorías heredan la más cercana) y, sin ninguno, Branch.stockMinimo.
+/// Es configuración, no historial: se borra con su producto, laboratorio o
+/// categoría.
+model StockMinimo {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  branchId       String      @db.Uuid
+  productId      String?     @db.Uuid
+  laboratoryId   String?     @db.Uuid
+  categoryId     String?     @db.Uuid
+  minimo         Int
+  createdAt      DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(6)
+  branch         Branch      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  product        Product?    @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+  laboratory     Laboratory? @relation(fields: [laboratoryId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+  category       Category?   @relation(fields: [categoryId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([branchId, productId])
+  @@unique([branchId, laboratoryId])
+  @@unique([branchId, categoryId])
+  @@index([organizationId, branchId])
 }

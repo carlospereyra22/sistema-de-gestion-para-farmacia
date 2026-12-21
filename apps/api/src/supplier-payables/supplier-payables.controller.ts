@@ -22,6 +22,7 @@ import {
   validate,
 } from "class-validator";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import { DecidedWhenOccurred } from "../platform/subscription-gate";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -247,7 +248,9 @@ export class SupplierPayablesController {
   ) {
     return this.service.detail(req.auth!.sub, org, branch, id);
   }
-  @Post() create(
+  @RequiereModulo("COMPRAS")
+  @Post()
+  create(
     @Req() req: AuthenticatedRequest,
     @Param("organizationId") org: string,
     @Param("branchId") branch: string,

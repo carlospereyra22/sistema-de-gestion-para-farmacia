@@ -18,3 +18,18 @@ it("identifica el destino y deja claro que la venta se descartará", () => {
   expect(html).toContain("Descartar y cambiar");
   expect(html).toContain("Seguir con la venta");
 });
+
+it("también avisa al pasar a otra empresa (SISTEMA-178)", () => {
+  const html = renderToStaticMarkup(
+    <PendingSaleConfirmDialog
+      action="empresa"
+      currentBranch="Casa Central"
+      nextBranch="Pañalera Sol"
+      onCancel={() => undefined}
+      onConfirm={() => undefined}
+    />,
+  );
+  expect(html).toContain("¿Cambiar de empresa?");
+  expect(html).toContain("Pañalera Sol");
+  expect(html).toContain("Descartar y cambiar");
+});

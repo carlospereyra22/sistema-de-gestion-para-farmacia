@@ -584,7 +584,7 @@ describe("asistente de la gestión (esquema aislado)", () => {
       (await preguntar(dueno, "pedido de preventa para Central: 1 ibuprofeno"))
         .texto,
     ).toBe(
-      "No puedo cargar un pedido de preventa: el módulo Preventa no está habilitado en esta farmacia.",
+      "No puedo cargar un pedido de preventa: el módulo Preventa no está habilitado en esta empresa.",
     );
     await plataforma.updateModules(dueno, org, { preventaEnabled: true });
   });

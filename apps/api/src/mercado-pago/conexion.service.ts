@@ -101,7 +101,7 @@ export class MercadoPagoConexionService {
     });
     if (!organizacion?.mercadoPagoEnabled)
       throw new ForbiddenException(
-        "El cobro con Mercado Pago no está habilitado para esta farmacia.",
+        "El cobro con Mercado Pago no está habilitado para esta empresa.",
       );
   }
 
@@ -479,7 +479,7 @@ export class MercadoPagoConexionService {
       visible,
       motivo:
         visible && conexion?.estado === "REVINCULAR"
-          ? "Mercado Pago pide volver a conectar la cuenta. Avisale al dueño de la farmacia."
+          ? "Mercado Pago pide volver a conectar la cuenta. Avisale al dueño de la empresa."
           : null,
     };
   }
@@ -497,7 +497,7 @@ export class MercadoPagoConexionService {
     });
     if (!conexion?.encryptedAccessToken)
       throw new ConflictException(
-        "La farmacia no tiene una cuenta de Mercado Pago conectada.",
+        "La empresa no tiene una cuenta de Mercado Pago conectada.",
       );
     const token = await this.vault.open(
       conexion.encryptedAccessToken,
@@ -514,7 +514,7 @@ export class MercadoPagoConexionService {
         throw new ConflictException({
           error: "MERCADO_PAGO_REVINCULAR",
           message:
-            "Mercado Pago pide volver a conectar la cuenta de la farmacia.",
+            "Mercado Pago pide volver a conectar la cuenta de la empresa.",
         });
       }
       throw causa;
@@ -591,7 +591,7 @@ export class MercadoPagoConexionService {
         // El permiso actual sigue sirviendo hasta que venza: se vuelve a probar
         // en la próxima vuelta (una por hora) y sólo se avisa si ya venció.
         this.logger.warn(
-          `No se pudo renovar el permiso de la farmacia ${org}: ${causa instanceof MercadoPagoError ? causa.codigo : "error interno"}.`,
+          `No se pudo renovar el permiso de la empresa ${org}: ${causa instanceof MercadoPagoError ? causa.codigo : "error interno"}.`,
         );
         if (conexion.tokenExpiresAt && conexion.tokenExpiresAt <= ahora)
           await this.marcar(org, conexion.encryptedAccessToken!, "REVINCULAR");

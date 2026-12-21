@@ -157,12 +157,12 @@ describe("sección Seguimientos", () => {
     );
     for (const texto of [
       "Cambiar seguimiento",
-      "El de la farmacia",
+      "El de la empresa",
       "Uno para este cliente",
       "Así le llega",
       "Hola Rosa! Te toca LOSARTAN 50.",
       "Avisarle solo por WhatsApp",
-      "El envío automático de la farmacia está apagado",
+      "El envío automático de la empresa está apagado",
     ])
       expect(html).toContain(texto);
   });

@@ -28,6 +28,7 @@ import {
 const PROPIO = "PROPIO";
 import { EditorContexto } from "./lib/editor-diseno-contexto";
 import { ProductFilterSelect } from "./product-filter-select";
+import { useTextosDelRubro } from "./lib/empresas";
 
 /**
  * Lo que se edita de cada sección del diseño propio (SISTEMA-139): lo común
@@ -164,6 +165,7 @@ function Cuerpo({
   seccion: SeccionDiseno;
   onCambiar: (seccion: SeccionDiseno) => void;
 }) {
+  const t = useTextosDelRubro();
   switch (seccion.tipo) {
     case "CARRUSEL":
       return (
@@ -598,8 +600,12 @@ function Cuerpo({
           </p>
           <Llave
             etiqueta="Columna de filtros"
-            explica="La columna de la izquierda con ofertas, categorías y laboratorios para filtrar (sólo en la compu; en el celular hay un botón de filtros)."
-            ayuda="Categorías, laboratorios y ofertas a la izquierda (en la compu)."
+            explica={t(
+              "La columna de la izquierda con ofertas, categorías y laboratorios para filtrar (sólo en la compu; en el celular hay un botón de filtros).",
+            )}
+            ayuda={t(
+              "Categorías, laboratorios y ofertas a la izquierda (en la compu).",
+            )}
             valor={seccion.filtros}
             onCambiar={(filtros) => onCambiar({ ...seccion, filtros })}
           />
@@ -675,6 +681,7 @@ function EditorOrigen({
   origen: OrigenProductosDiseno;
   onCambiar: (origen: OrigenProductosDiseno) => void;
 }) {
+  const t = useTextosDelRubro();
   return (
     <div className="flex flex-col gap-2">
       <Campo etiqueta="Qué productos muestra">
@@ -684,7 +691,10 @@ function EditorOrigen({
           label="Qué productos muestra"
           value={origen.tipo}
           icon={<Layers size={16} aria-hidden />}
-          options={ORIGENES}
+          options={ORIGENES.map((opcion) => ({
+            ...opcion,
+            label: t(opcion.label),
+          }))}
           onChange={(valor) => {
             const tipo = valor as TipoOrigen;
             onCambiar(

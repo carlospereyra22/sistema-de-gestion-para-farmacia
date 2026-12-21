@@ -118,7 +118,7 @@ export function nuevaSeccion(
           { icono: "envio", titulo: "Envíos", texto: "", destino: null },
           {
             icono: "tienda",
-            titulo: "Retiro en la farmacia",
+            titulo: "Retiro en el local",
             texto: "",
             destino: null,
           },
@@ -577,7 +577,7 @@ export const TIPOGRAFIAS: {
 
 export const NOMBRE_ICONO: Record<IconoDiseno, string> = {
   envio: "Envío",
-  tienda: "Farmacia",
+  tienda: "Local",
   tarjeta: "Tarjeta",
   billetera: "Billetera",
   pregunta: "Pregunta",

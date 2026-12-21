@@ -528,7 +528,7 @@ export class ReportFarmaciaData {
       expiringSoon: porVencer[0]?.points ?? 0,
       byChannel: (
         [
-          { id: "POS", name: "Farmacia" },
+          { id: "POS", name: "Mostrador" },
           { id: "CATALOG", name: "Catálogo online" },
         ] as const
       ).map((canal) => ({

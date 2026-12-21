@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import type { ModuloDeGestion, Rubro } from "@gestion/contracts";
 import { hash } from "@node-rs/argon2";
 import { sinContador } from "../finanzas/sin-contador";
 import { Prisma } from "@prisma/client";
@@ -15,6 +16,7 @@ import {
 } from "../organizations/organization-provisioning";
 import { PrismaService } from "../prisma/prisma.service";
 import { generateBranchCode } from "../organizations/branch-code";
+import { ordenarModulos } from "../organizations/modulos";
 import { leerPaleta } from "../organizations/paleta";
 import { recordPlatformAudit } from "./platform-audit";
 import { PlatformBillingService } from "./platform-billing.service";
@@ -65,6 +67,10 @@ export type NewOrganizationInput = {
   discountedCharges?: number;
   /** Usuarios contratados de más, que el dueño crea después (SISTEMA-152). */
   extraUsers?: number;
+  /** Rubro (SISTEMA-178): define los módulos con los que arranca. */
+  rubro?: Rubro;
+  /** El correo del dueño ya tiene cuenta: entra también a esta empresa. */
+  usarCuentaExistente?: boolean;
 };
 
 export type SubscriptionChange = {
@@ -175,6 +181,7 @@ export class PlatformOrganizationsService {
       select: {
         id: true,
         name: true,
+        rubro: true,
         createdAt: true,
         catalogEnabled: true,
         preventaEnabled: true,
@@ -225,6 +232,8 @@ export class PlatformOrganizationsService {
       select: {
         id: true,
         name: true,
+        rubro: true,
+        modulosApagados: true,
         createdAt: true,
         // Módulos aparte (SISTEMA-107): el switch del detalle lo muestra.
         catalogEnabled: true,
@@ -274,7 +283,7 @@ export class PlatformOrganizationsService {
         },
       },
     });
-    if (!organization) throw new NotFoundException("Farmacia no encontrada.");
+    if (!organization) throw new NotFoundException("Empresa no encontrada.");
     const { subscription, userMemberships, ...rest } = organization;
     return {
       ...rest,
@@ -341,7 +350,14 @@ export class PlatformOrganizationsService {
     );
     return this.prisma.$transaction(
       async (tx) => {
-        for (const address of emails)
+        // El dueño puede tener ya una cuenta en otra empresa (SISTEMA-178); los
+        // demás usuarios del alta son siempre nuevos.
+        const cuenta = await this.cuentaParaVincular(
+          tx,
+          email,
+          input.usarCuentaExistente,
+        );
+        for (const { email: address } of users)
           await this.assertEmailAvailable(tx, address);
         const plan = input.planId
           ? await tx.subscriptionPlan.findUnique({
@@ -362,6 +378,8 @@ export class PlatformOrganizationsService {
             ownerEmail: email,
             ownerPasswordHash: ownerCredential.passwordHash,
             ownerMustChangePassword: true,
+            ownerUserId: cuenta?.id,
+            rubro: input.rubro,
           });
         if (input.ownerName?.trim())
           await tx.userOrganization.update({
@@ -450,7 +468,9 @@ export class PlatformOrganizationsService {
         });
         const after = {
           name: organization.name,
+          rubro: organization.rubro,
           ownerEmail: email,
+          ...(cuenta ? { cuentaExistente: true } : {}),
           plan: plan.code,
           branches: branchNames,
           users: users.map(({ email: address, roleCode }) => ({
@@ -484,13 +504,14 @@ export class PlatformOrganizationsService {
           id: organization.id,
           name: organization.name,
           email: owner.email,
-          temporaryPassword: ownerCredential.password,
+          // Con cuenta existente no hay clave nueva: entra con la de siempre.
+          temporaryPassword: cuenta ? null : ownerCredential.password,
           // Las claves de todos, para entregarlas juntas (se ven una sola vez).
           users: [
             {
               email: owner.email,
               role: "Dueño",
-              temporaryPassword: ownerCredential.password,
+              temporaryPassword: cuenta ? null : ownerCredential.password,
             },
             ...users.map((user, index) => ({
               email: user.email,
@@ -515,13 +536,29 @@ export class PlatformOrganizationsService {
       expandQuota?: boolean;
       /** Cada usuario ve sólo sus sucursales; sin indicar, todas. */
       branchIds?: string[];
+      /** El correo ya tiene cuenta: suma esta empresa (SISTEMA-178). */
+      usarCuentaExistente?: boolean;
     },
   ) {
     const email = input.email.trim().toLowerCase();
     const password = temporaryPassword();
     const passwordHash = await hash(password);
     return this.prisma.$transaction(async (tx) => {
-      await this.assertEmailAvailable(tx, email);
+      const cuenta = await this.cuentaParaVincular(
+        tx,
+        email,
+        input.usarCuentaExistente,
+      );
+      if (
+        cuenta &&
+        (await tx.userOrganization.findUnique({
+          where: {
+            userId_organizationId: { userId: cuenta.id, organizationId },
+          },
+          select: { id: true },
+        }))
+      )
+        throw new ConflictException("Esa persona ya está en esta empresa.");
       const expanded = await assertQuotaAvailable(
         tx,
         organizationId,
@@ -549,39 +586,45 @@ export class PlatformOrganizationsService {
           branches.length !== new Set(input.branchIds).size)
       )
         throw new BadRequestException(
-          "Elegí al menos una sucursal activa de esta farmacia.",
+          "Elegí al menos una sucursal activa de esta empresa.",
         );
-      const user = await tx.user.create({
-        data: {
-          email,
-          passwordHash,
-          mustChangePassword: true,
-          organizations: {
-            create: {
-              organizationId,
-              displayName: input.displayName?.trim() || null,
-              roles: { create: { roleId: role.id } },
-            },
-          },
-          branches: {
-            create: branches.map(({ id }) => ({ branchId: id })),
+      const acceso = {
+        organizations: {
+          create: {
+            organizationId,
+            displayName: input.displayName?.trim() || null,
+            roles: { create: { roleId: role.id } },
           },
         },
-        select: { id: true, email: true },
-      });
+        branches: {
+          create: branches.map(({ id }) => ({ branchId: id })),
+        },
+      };
+      const user = cuenta
+        ? await tx.user.update({
+            where: { id: cuenta.id },
+            data: acceso,
+            select: { id: true, email: true },
+          })
+        : await tx.user.create({
+            data: { email, passwordHash, mustChangePassword: true, ...acceso },
+            select: { id: true, email: true },
+          });
       await tx.auditLog.create({
         data: {
           organizationId,
           actorId,
           entityType: "USER",
           entityId: user.id,
-          action: "USER_CREATED_BY_PLATFORM",
+          action: cuenta
+            ? "USER_LINKED_BY_PLATFORM"
+            : "USER_CREATED_BY_PLATFORM",
           after: { email, roleCode: input.roleCode },
         },
       });
       await recordPlatformAudit(tx, {
         actorId,
-        action: "PLATFORM_USER_CREATED",
+        action: cuenta ? "PLATFORM_USER_LINKED" : "PLATFORM_USER_CREATED",
         entityType: "User",
         entityId: user.id,
         organizationId,
@@ -592,7 +635,10 @@ export class PlatformOrganizationsService {
           branchIds: branches.map(({ id }) => id),
         },
       });
-      return { email: user.email, temporaryPassword: password };
+      return {
+        email: user.email,
+        temporaryPassword: cuenta ? null : password,
+      };
     });
   }
 
@@ -612,7 +658,7 @@ export class PlatformOrganizationsService {
           select: { id: true },
         });
         if (!organization)
-          throw new NotFoundException("Farmacia no encontrada.");
+          throw new NotFoundException("Empresa no encontrada.");
         const expanded = await assertQuotaAvailable(
           tx,
           organizationId,
@@ -721,7 +767,7 @@ export class PlatformOrganizationsService {
         where: { organizationId },
         include: subscriptionInclude,
       });
-      if (!before) throw new NotFoundException("Farmacia no encontrada.");
+      if (!before) throw new NotFoundException("Empresa no encontrada.");
       const plan =
         input.planId && input.planId !== before.planId
           ? await tx.subscriptionPlan.findUnique({
@@ -808,7 +854,7 @@ export class PlatformOrganizationsService {
         where: { id: organizationId },
         select: modulos,
       });
-      if (!before) throw new NotFoundException("Farmacia no encontrada.");
+      if (!before) throw new NotFoundException("Empresa no encontrada.");
       // Catálogo e IA dependen del plan (SISTEMA-152).
       const subscription = await tx.organizationSubscription.findUnique({
         where: { organizationId },
@@ -923,6 +969,95 @@ export class PlatformOrganizationsService {
   }
 
   /**
+   * Rubro y módulos de la gestión (SISTEMA-178). Cambiar el rubro no toca los
+   * módulos: se prenden o apagan de a uno. Apagar no borra nada.
+   */
+  async updateGestion(
+    actorId: string,
+    organizationId: string,
+    input: { rubro?: Rubro; modulo?: ModuloDeGestion; prendido?: boolean },
+  ) {
+    const { modulo, prendido } = input;
+    if (
+      (modulo === undefined) !== (prendido === undefined) ||
+      (!modulo && !input.rubro)
+    )
+      throw new BadRequestException("Indicá qué cambiar de la empresa.");
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${organizationId}::uuid FOR UPDATE`;
+      const select = { rubro: true, modulosApagados: true } as const;
+      const before = await tx.organization.findUnique({
+        where: { id: organizationId },
+        select,
+      });
+      if (!before) throw new NotFoundException("Empresa no encontrada.");
+      const after = await tx.organization.update({
+        where: { id: organizationId },
+        data: {
+          ...(input.rubro ? { rubro: input.rubro } : {}),
+          ...(modulo
+            ? {
+                modulosApagados: ordenarModulos(
+                  prendido
+                    ? before.modulosApagados.filter((otro) => otro !== modulo)
+                    : [...before.modulosApagados, modulo],
+                ),
+              }
+            : {}),
+        },
+        select,
+      });
+      if (
+        before.rubro !== after.rubro ||
+        before.modulosApagados.join() !== after.modulosApagados.join()
+      )
+        await recordPlatformAudit(tx, {
+          actorId,
+          action: "PLATFORM_GESTION_UPDATED",
+          entityType: "Organization",
+          entityId: organizationId,
+          organizationId,
+          before,
+          after,
+        });
+      return after;
+    });
+  }
+
+  /**
+   * De quién es un correo (SISTEMA-178), para ofrecer sumarle una empresa en
+   * vez de crear otra cuenta. Sólo lo consulta el superadmin.
+   */
+  async cuenta(correo: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { email: correo.trim().toLowerCase() },
+      select: {
+        email: true,
+        active: true,
+        platformAdmin: { select: { userId: true } },
+        organizations: {
+          where: { active: true },
+          orderBy: { createdAt: "asc" },
+          select: {
+            displayName: true,
+            organization: { select: { id: true, name: true, rubro: true } },
+          },
+        },
+      },
+    });
+    if (!user) return { existe: false as const };
+    return {
+      existe: true as const,
+      email: user.email,
+      sePuedeUsar: user.active && !user.platformAdmin,
+      nombre:
+        user.organizations.find(({ displayName }) => displayName)
+          ?.displayName ?? null,
+      empresas: user.organizations.map(({ organization }) => organization),
+    };
+  }
+
+  /**
    * Paleta de la farmacia (SISTEMA-124). Se guarda completa (los 10 colores) o
    * null para volver a los de siempre. Queda en la auditoría de plataforma.
    */
@@ -937,7 +1072,7 @@ export class PlatformOrganizationsService {
         where: { id: organizationId },
         select: { paleta: true },
       });
-      if (!antes) throw new NotFoundException("Farmacia no encontrada.");
+      if (!antes) throw new NotFoundException("Empresa no encontrada.");
       await tx.organization.update({
         where: { id: organizationId },
         data: { paleta: paleta ?? Prisma.DbNull },
@@ -1034,6 +1169,35 @@ export class PlatformOrganizationsService {
       });
       return value;
     });
+  }
+
+  /**
+   * La cuenta a la que se le suma la empresa, o nada si el correo es nuevo.
+   * Nunca se vincula sin que el superadmin lo confirme.
+   */
+  private async cuentaParaVincular(
+    tx: Prisma.TransactionClient,
+    email: string,
+    confirmado = false,
+  ) {
+    if (!confirmado) {
+      await this.assertEmailAvailable(tx, email);
+      return null;
+    }
+    const cuenta = await tx.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        active: true,
+        platformAdmin: { select: { userId: true } },
+      },
+    });
+    if (!cuenta) return null;
+    if (!cuenta.active || cuenta.platformAdmin)
+      throw new ConflictException(
+        "Esa cuenta no se puede usar en una empresa. Usá otro correo.",
+      );
+    return cuenta;
   }
 
   private async assertEmailAvailable(

@@ -4,6 +4,7 @@ import { useAvisoFlotante } from "./aviso-flotante";
 import { ContenidoAviso } from "./contenido-aviso";
 import { saleCatalogRowId, saleProductDetail } from "./lib/sale-catalog";
 import { stockLevel } from "./lib/stock-level";
+import { useMinimoDe } from "./lib/stock-minimos";
 import { ProductThumbnail } from "./product-image";
 import { fichaDeProducto } from "./lib/ficha-producto";
 
@@ -48,6 +49,8 @@ export function SaleCatalogTable({
   onSelect: (productId: string) => void;
   onAdd: (productId: string) => void;
 }) {
+  // Mínimo para volver a pedir de cada producto en la sucursal (SISTEMA-178).
+  const minimoDe = useMinimoDe();
   useEffect(() => {
     if (!selectedId) return;
     document
@@ -78,7 +81,7 @@ export function SaleCatalogTable({
         </thead>
         <tbody className="divide-y divide-slate-100">
           {rows.map(({ product, available, expired, offer, offerInfo }) => {
-            const level = stockLevel(available);
+            const level = stockLevel(available, minimoDe(product));
             const price = product.prices[0]?.amountMinor;
             const selected = product.id === selectedId;
             const detail = saleProductDetail(product);

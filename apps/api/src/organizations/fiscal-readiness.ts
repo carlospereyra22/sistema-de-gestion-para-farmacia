@@ -60,7 +60,7 @@ export function fiscalReadiness(
       {
         code: "PROFILE",
         ready: missing.length === 0,
-        label: "Datos de la farmacia",
+        label: "Datos de la empresa",
         detail: missing.length
           ? `Falta completar: ${missing.join(", ")}.`
           : "Datos completos. Confirmalos con tu contador antes de facturar en real.",

@@ -800,7 +800,7 @@ export class OffersService {
     });
     if (!organizacion?.catalogEnabled)
       throw new BadRequestException(
-        "Esta farmacia no tiene el catálogo online: la oferta sólo puede ser de mostrador.",
+        "Esta empresa no tiene el catálogo online: la oferta sólo puede ser de mostrador.",
       );
   }
 
@@ -830,7 +830,7 @@ export class OffersService {
       )
     )
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 }

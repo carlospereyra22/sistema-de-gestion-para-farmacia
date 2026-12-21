@@ -866,3 +866,27 @@ y puede pedir enseguida, sin aprobación; y **Google en la misma tarea**, con Go
 registro en Configuración: viene prendido, también en los catálogos que ya existían (pedido del usuario), y se puede apagar. El correo no se dice en pantalla si ya tiene usuario (llega
 un aviso por correo), y un ingreso con Google vincula al usuario que ya tenía ese correo porque Google
 ya probó que es suyo. Detalle en `CATALOGO_ONLINE.md`.
+
+## Empresas de cualquier rubro y varias por persona (20/12/2026, SISTEMA-178)
+
+El usuario pidió poder crear desde el superadmin otros negocios además de farmacias (el caso: alguien con
+una farmacia y una pañalera), con módulos predeterminados por rubro y la posibilidad de agregar más, pasar
+de una empresa a otra desde el menú (arriba de Sucursal) y ver los reportes de todas juntas, por separado
+o por sucursal. Aprobó que cada empresa quede **separada** (productos, stock, clientes, caja, CUIT y abono
+propios) y que se comparta sólo el usuario. Se descartó meter la pañalera como una sucursal de la
+farmacia: mezclaría catálogos, CUIT y cuentas. En la base se guardan los módulos **apagados** y no los
+prendidos, para que las empresas existentes no cambien y lo nuevo del sistema les llegue solo. Con
+Medicamentos apagado, Laboratorio se muestra como **Marca** en lugar de ocultarlo: el dato sirve igual. Los
+reportes conjuntos suman sólo lo comparable (ventas, ganancia, cobros y caja). Detalle en `EMPRESAS.md`.
+
+## Mínimo para volver a pedir por sucursal (20/12/2026, SISTEMA-178)
+
+El usuario pidió definir cuánto stock es "poco" y distinguirlo por rubro: los medicamentos rotan rápido y
+se compran de a mucho; la perfumería rota lento y se compra de a 2 o 3. Eligió configurarlo por producto,
+categoría o laboratorio, **cada sucursal el suyo**, en Configuración y desde Imprimir productos. Orden
+decidido: producto → laboratorio → categoría (la más cercana hacia arriba) → general de la sucursal → 5.
+El laboratorio va antes que la categoría porque es la regla más específica de compra (se le pide a una
+droguería por laboratorio). El servidor resuelve el mínimo en SQL (`stock-minimo.ts`) para búsquedas,
+indicadores y avisos de 500.000 productos; la web recibe las categorías ya resueltas y aplica la misma
+regla para los colores y sin conexión. Se quitó el mínimo "para la sesión" de la campanita: había dos
+números distintos para lo mismo. Reportes conserva su umbral propio, editable en cada consulta.

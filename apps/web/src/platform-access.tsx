@@ -109,7 +109,7 @@ export function PlatformAccess({
         {!enrolled && !enrollment && (
           <>
             <p className="mt-3 text-sm text-slate-600">
-              Esta cuenta controla todas las farmacias, así que además de la
+              Esta cuenta controla todas las empresas, así que además de la
               contraseña necesita un código que cambia cada 30 segundos. Vas a
               necesitar una aplicación de autenticación en el celular, como
               Google Authenticator.

@@ -100,7 +100,7 @@ export function LoginScreen({
         </div>
         <div className="relative mt-6 hidden lg:block">
           <h1 className="max-w-md text-4xl font-bold leading-tight tracking-tight">
-            Tu farmacia, ordenada desde el mostrador hasta el depósito.
+            Tu negocio, ordenado desde el mostrador hasta el depósito.
           </h1>
           <p className="mt-4 max-w-md text-base leading-relaxed text-white/80">
             Ventas, stock por lote y vencimiento, caja, cuentas corrientes y
@@ -160,10 +160,9 @@ export function LoginScreen({
                   ¿Olvidaste tu contraseña?
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                  Pedile al dueño o al administrador de tu farmacia que te
-                  asigne una nueva desde{" "}
-                  <strong>Administración → Usuarios</strong>. Por seguridad, al
-                  cambiarla se cierran tus sesiones abiertas.
+                  Pedile al dueño o al administrador de tu empresa que te asigne
+                  una nueva desde <strong>Administración → Usuarios</strong>.
+                  Por seguridad, al cambiarla se cierran tus sesiones abiertas.
                 </p>
                 <p className="mt-3 text-sm leading-relaxed text-slate-600">
                   Si sos el dueño y no podés ingresar, escribinos
@@ -201,7 +200,7 @@ export function LoginScreen({
                   Ingresar
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Accedé con tu usuario de la farmacia.
+                  Accedé con tu usuario de la empresa.
                 </p>
                 <label className="mt-6 block text-sm font-medium text-slate-700">
                   Correo o usuario
@@ -212,7 +211,7 @@ export function LoginScreen({
                     autoCapitalize="none"
                     spellCheck={false}
                     autoComplete="username"
-                    placeholder="nombre@farmacia.com o tu usuario"
+                    placeholder="nombre@empresa.com o tu usuario"
                     value={email}
                     onChange={(event) => onEmailChange(event.target.value)}
                     className={field}
@@ -289,7 +288,7 @@ export function LoginScreen({
                 </button>
                 {landingUrl ? (
                   <p className="mt-5 text-center text-xs text-slate-500">
-                    ¿Nueva farmacia?{" "}
+                    ¿Todavía no lo tenés?{" "}
                     <a
                       href={`${landingUrl}#contacto`}
                       className="font-semibold text-petroleo-517 underline underline-offset-2"
@@ -304,7 +303,7 @@ export function LoginScreen({
         </div>
         <p className="text-center text-xs text-slate-500">
           © {new Date().getFullYear()} {BRAND} · Sistema de gestión para
-          farmacias
+          empresas y comercios
         </p>
       </section>
     </main>

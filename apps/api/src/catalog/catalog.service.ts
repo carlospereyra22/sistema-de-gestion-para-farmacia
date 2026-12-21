@@ -73,7 +73,7 @@ import {
   type FichaDeVenta,
   type ListaDeFicha,
 } from "./ficha-de-venta";
-import { LOW_STOCK_UNITS } from "../inventory/stock-level";
+import { minimoDelProducto, unionesDeMinimo } from "../inventory/stock-minimo";
 import {
   CATEGORY_ICONS,
   CATEGORY_COLORS,
@@ -318,7 +318,9 @@ export class CatalogService {
   /**
    * Indicadores de arriba de Productos (SISTEMA-177): de los productos activos
    * de la sucursal, cuántos están sin stock, con stock bajo, por vencer y
-   * vencidos (`catalogMetricCounts` de la web), en una sola consulta. Se
+   * vencidos (`catalogMetricCounts` de la web), en una sola consulta. También
+   * cuántos hay activos y archivados (SISTEMA-178), con el mismo criterio que
+   * el filtro Estado de la búsqueda; lo borrado de la sucursal no cuenta. Se
    * guardan por versión del catálogo y del stock de la sucursal y por día: con
    * 500.000 productos no se recalculan en cada pedido de cada PC.
    */
@@ -335,12 +337,26 @@ export class CatalogService {
       SELECT max(id) AS version FROM "CatalogoCambio"
       WHERE "organizationId" = ${organizationId}::uuid
         AND ambito IN (${AMBITO_PRODUCTO}, ${ambitoDeSucursal(branchId)})`;
-    const clave = `${organizationId}|${branchId}|${version ?? 0}|${ahora.toISOString().slice(0, 13)}`;
+    // Cambiar un mínimo (SISTEMA-178) también cambia "stock bajo".
+    const [minimos] = await this.prisma.$queryRaw<[{ huella: string }]>`
+      SELECT concat_ws('|', (SELECT "stockMinimo" FROM "Branch" WHERE id = ${branchId}::uuid),
+        count(*), max("updatedAt")) AS huella
+      FROM "StockMinimo" WHERE "branchId" = ${branchId}::uuid`;
+    const clave = `${organizationId}|${branchId}|${version ?? 0}|${minimos.huella}|${ahora.toISOString().slice(0, 13)}`;
     const guardadas = this.metricasGuardadas.get(clave);
     if (guardadas) return guardadas;
     const hasta = new Date(ahora.getTime() + DIAS_POR_VENCER * 86_400_000);
     const [fila] = await this.prisma.$queryRaw<
-      [{ out: number; low: number; expiring: number; expired: number }]
+      [
+        {
+          total: number;
+          archivados: number;
+          out: number;
+          low: number;
+          expiring: number;
+          expired: number;
+        },
+      ]
     >`
       WITH s AS (
         SELECT "productId",
@@ -351,17 +367,27 @@ export class CatalogService {
         FROM "ProductLot" WHERE "branchId" = ${branchId}::uuid
         GROUP BY "productId"
       )
+      , x AS (
+        SELECT p.id, (p.active AND (e.status IS NULL OR e.status = 'ACTIVE')) AS activo,
+          ${minimoDelProducto(branchId)} AS minimo
+        FROM "Product" p
+        LEFT JOIN "ProductBranchState" e ON e."branchId" = ${branchId}::uuid AND e."productId" = p.id
+        ${unionesDeMinimo(branchId)}
+        WHERE p."organizationId" = ${organizationId}::uuid
+          AND (e.status IS NULL OR e.status <> 'DELETED')
+      )
       SELECT
-        count(*) FILTER (WHERE coalesce(s.fisico, 0) <= 0)::int AS out,
-        count(*) FILTER (WHERE s.fisico > 0 AND s.vendible <= ${LOW_STOCK_UNITS})::int AS low,
-        count(*) FILTER (WHERE s.por_vencer)::int AS expiring,
-        count(*) FILTER (WHERE s.vencido)::int AS expired
-      FROM "Product" p
-      LEFT JOIN "ProductBranchState" e ON e."branchId" = ${branchId}::uuid AND e."productId" = p.id
-      LEFT JOIN s ON s."productId" = p.id
-      WHERE p."organizationId" = ${organizationId}::uuid
-        AND p.active AND (e.status IS NULL OR e.status = 'ACTIVE')`;
+        count(*) FILTER (WHERE x.activo)::int AS total,
+        count(*) FILTER (WHERE NOT x.activo)::int AS archivados,
+        count(*) FILTER (WHERE x.activo AND coalesce(s.fisico, 0) <= 0)::int AS out,
+        count(*) FILTER (WHERE x.activo AND s.fisico > 0 AND s.vendible <= x.minimo)::int AS low,
+        count(*) FILTER (WHERE x.activo AND s.por_vencer)::int AS expiring,
+        count(*) FILTER (WHERE x.activo AND s.vencido)::int AS expired
+      FROM x
+      LEFT JOIN s ON s."productId" = x.id`;
     const metricas = {
+      total: fila.total,
+      archivados: fila.archivados,
       out: fila.out,
       low: fila.low,
       expiring: fila.expiring,
@@ -374,7 +400,8 @@ export class CatalogService {
   /**
    * Avisos de stock de la campanita (SISTEMA-177), con las reglas de
    * `stockAlerts` de la web: de los productos activos en la sucursal, sin
-   * unidades vendibles, con hasta `minimo` vendibles, y lotes con unidades
+   * unidades vendibles, con hasta su mínimo vendibles (SISTEMA-178: el de cada
+   * producto en la sucursal; `minimo` lo fija para todos), y lotes con unidades
    * vencidos o que vencen dentro de 90 días. Cada tipo trae el total y hasta
    * 21 renglones (con más de 20 la campanita muestra un resumen).
    */
@@ -382,18 +409,19 @@ export class CatalogService {
     actorId: string,
     organizationId: string,
     branchId: string,
-    minimo: number,
+    minimo?: number,
   ) {
     await this.puedeVerCatalogo(actorId, organizationId, branchId);
     const ahora = new Date();
     const hasta = new Date(ahora.getTime() + DIAS_POR_VENCER * 86_400_000);
     const activos = Prisma.sql`
-      SELECT p.id, p.name FROM "Product" p
+      SELECT p.id, p.name, ${minimoDelProducto(branchId)} AS minimo FROM "Product" p
       LEFT JOIN "ProductBranchState" e ON e."branchId" = ${branchId}::uuid AND e."productId" = p.id
+      ${unionesDeMinimo(branchId)}
       WHERE p."organizationId" = ${organizationId}::uuid AND p.active
         AND (e.status IS NULL OR e.status = 'ACTIVE')`;
     const vendibles = Prisma.sql`
-      SELECT a.id, a.name, coalesce(v.vendible, 0)::int AS disponible
+      SELECT a.id, a.name, a.minimo, coalesce(v.vendible, 0)::int AS disponible
       FROM (${activos}) a
       LEFT JOIN (
         SELECT "productId", sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${ahora}) AS vendible
@@ -401,9 +429,15 @@ export class CatalogService {
       ) v ON v."productId" = a.id`;
     const productos = (condicion: Prisma.Sql) =>
       this.prisma.$queryRaw<
-        { id: string; name: string; disponible: number; total: number }[]
+        {
+          id: string;
+          name: string;
+          disponible: number;
+          minimo: number;
+          total: number;
+        }[]
       >(Prisma.sql`
-        SELECT x.id, x.name, x.disponible, count(*) OVER ()::int AS total
+        SELECT x.id, x.name, x.disponible, x.minimo, count(*) OVER ()::int AS total
         FROM (${vendibles}) x WHERE ${condicion}
         ORDER BY x.name, x.id LIMIT 21`);
     const lotes = (condicion: Prisma.Sql) =>
@@ -423,7 +457,9 @@ export class CatalogService {
     const [sinStock, bajo, vencidos, porVencer] = await Promise.all([
       productos(Prisma.sql`x.disponible = 0`),
       productos(
-        Prisma.sql`x.disponible > 0 AND x.disponible <= ${minimo}::int`,
+        minimo === undefined
+          ? Prisma.sql`x.disponible > 0 AND x.disponible <= x.minimo`
+          : Prisma.sql`x.disponible > 0 AND x.disponible <= ${minimo}::int`,
       ),
       lotes(Prisma.sql`l."expiresAt" < ${ahora}`),
       lotes(
@@ -440,7 +476,8 @@ export class CatalogService {
       }),
     });
     return {
-      minimo,
+      // null: cada producto con su mínimo (SISTEMA-178).
+      minimo: minimo ?? null,
       sinStock: grupo(sinStock),
       bajo: grupo(bajo),
       vencidos: grupo(vencidos),
@@ -451,7 +488,14 @@ export class CatalogService {
   /** Indicadores por farmacia, sucursal, versión y hora (en memoria de cada copia). */
   private readonly metricasGuardadas = new Map<
     string,
-    { out: number; low: number; expiring: number; expired: number }
+    {
+      total: number;
+      archivados: number;
+      out: number;
+      low: number;
+      expiring: number;
+      expired: number;
+    }
   >();
 
   /**
@@ -3038,7 +3082,7 @@ export class CatalogService {
       )
     )
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { aplicarPaleta } from "@gestion/tema";
-import { getCurrentUser } from "./lib/api";
+import { getCurrentUser, type CurrentUserProfile } from "./lib/api";
+import { empresasDelPerfil, EmpresasContext } from "./lib/empresas";
 import { fijarPaletaActiva } from "./lib/paleta-activa";
 import type { SesionSoporte } from "./lib/platform-api";
 import { datosDelPerfil, msHastaVencer } from "./lib/soporte";
@@ -17,21 +18,38 @@ import { WorkspaceShell } from "./workspace-shell";
  */
 export function SoporteSesion({
   sesion,
+  empresaId: empresaInicial,
   etiqueta,
   onVolver,
 }: {
   sesion: SesionSoporte;
+  /** La empresa desde la que se entró: el usuario puede tener varias. */
+  empresaId?: string;
   /** "Ana · Farmacia Centro", para el botón de volver. */
   etiqueta: string;
   onVolver: () => void;
 }) {
-  const [datos, setDatos] = useState<ReturnType<typeof datosDelPerfil>>();
+  const [perfil, setPerfil] = useState<CurrentUserProfile>();
+  const [empresaId, setEmpresaId] = useState(empresaInicial);
+  const datos = useMemo(
+    () => (perfil ? datosDelPerfil(perfil, empresaId) : undefined),
+    [perfil, empresaId],
+  );
+  const empresas = useMemo(
+    () => ({
+      empresas: perfil ? empresasDelPerfil(perfil) : [],
+      actualId: datos?.organizationId,
+      modulosApagados: datos?.modulosApagados ?? [],
+      cambiar: setEmpresaId,
+    }),
+    [perfil, datos],
+  );
   const [error, setError] = useState(false);
 
   useEffect(() => {
     let activo = true;
     getCurrentUser(sesion.accessToken)
-      .then((perfil) => activo && setDatos(datosDelPerfil(perfil)))
+      .then((leido) => activo && setPerfil(leido))
       .catch(() => activo && setError(true));
     return () => {
       activo = false;
@@ -94,8 +112,10 @@ export function SoporteSesion({
       </>
     );
   return (
-    <>
-      <ProductImageSession key={`soporte|${datos.email}`}>
+    <EmpresasContext.Provider value={empresas}>
+      <ProductImageSession
+        key={`soporte|${datos.email}|${datos.organizationId}`}
+      >
         <SubscriptionGate
           token={sesion.accessToken}
           organizationId={datos.organizationId}
@@ -114,6 +134,6 @@ export function SoporteSesion({
         </SubscriptionGate>
       </ProductImageSession>
       {volver}
-    </>
+    </EmpresasContext.Provider>
   );
 }

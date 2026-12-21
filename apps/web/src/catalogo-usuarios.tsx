@@ -242,7 +242,7 @@ export function CatalogoUsuarios({
                       {pesos(usuario.minimumOrderMinor)}
                     </span>
                   ) : (
-                    <span className="text-slate-500">El de la farmacia</span>
+                    <span className="text-slate-500">El de la empresa</span>
                   )}
                 </td>
                 <td className="px-4 py-3 text-slate-600">
@@ -330,7 +330,7 @@ export function CatalogoUsuarios({
               setGuardado(
                 minimumOrderMinor
                   ? `Pedido mínimo de ${minimoDe.name}: ${pesos(minimumOrderMinor)}.`
-                  : `${minimoDe.name} usa el pedido mínimo de la farmacia.`,
+                  : `${minimoDe.name} usa el pedido mínimo de la empresa.`,
               );
             } catch (cause) {
               falla(cause);
@@ -408,7 +408,7 @@ function MinimoDelUsuario({
               disabled={guardando}
               onClick={() => void guardar(null)}
             >
-              Usar el de la farmacia
+              Usar el de la empresa
             </Boton>
           ) : null}
           <Boton
@@ -448,8 +448,8 @@ function MinimoDelUsuario({
           onChange={setMonto}
         />
         <p className="text-xs text-slate-500">
-          Reemplaza al pedido mínimo de la farmacia para este usuario. Vacío,
-          usa el de la farmacia. Vale para los pedidos que indica "Aplica a" en
+          Reemplaza al pedido mínimo de la empresa para este usuario. Vacío, usa
+          el de la empresa. Vale para los pedidos que indica "Aplica a" en
           Configuración.
         </p>
       </div>

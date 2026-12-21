@@ -72,17 +72,21 @@ describe("workspace navigation", () => {
     );
     expect(Object.fromEntries(next)).toEqual({ pagina: "caja", other: "1" });
   });
-  it.each(["general", "fiscal", "mercadopago", "branches", "tickets"] as const)(
-    "restores the independent organization section %s",
-    (tab) => {
-      const location = readWorkspaceLocation(
-        workspaceLocation(new URLSearchParams(), "Organización", tab),
-      );
-      expect(location.view).toBe("Organización");
-      expect(location.organizationTab).toBe(tab);
-      expect(location.administrationTab).toBe("users");
-    },
-  );
+  it.each([
+    "general",
+    "fiscal",
+    "mercadopago",
+    "branches",
+    "tickets",
+    "stock",
+  ] as const)("restores the independent organization section %s", (tab) => {
+    const location = readWorkspaceLocation(
+      workspaceLocation(new URLSearchParams(), "Organización", tab),
+    );
+    expect(location.view).toBe("Organización");
+    expect(location.organizationTab).toBe(tab);
+    expect(location.administrationTab).toBe("users");
+  });
   it("keeps old organization bookmarks working outside user administration", () => {
     const location = readWorkspaceLocation(
       new URLSearchParams("pagina=administracion&seccion=branches"),

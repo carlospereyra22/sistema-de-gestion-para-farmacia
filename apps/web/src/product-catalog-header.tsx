@@ -1,14 +1,18 @@
 import { useMemo } from "react";
 import {
+  Archive,
   Box,
+  Boxes,
   CalendarClock,
   CalendarX2,
   PackageX,
   PackageMinus,
 } from "lucide-react";
 import type { CatalogProduct, StockLot } from "./lib/api";
+import { useMinimoDe } from "./lib/stock-minimos";
 import {
   catalogMetricCounts,
+  type CatalogMetricCounts,
   type CatalogMetricKey,
 } from "./lib/product-catalog-metrics";
 
@@ -59,6 +63,8 @@ export function ProductCatalogMetrics({
   stock,
   selected,
   onSelect,
+  onShowAll,
+  archivados = false,
   counts: delServidor,
 }: {
   products: Pick<CatalogProduct, "id" | "active">[];
@@ -68,22 +74,49 @@ export function ProductCatalogMetrics({
   >[];
   selected?: CatalogMetricKey;
   onSelect: (key: CatalogMetricKey) => void;
+  /** Tocar el total quita los filtros de stock y vencimiento. */
+  onShowAll?: () => void;
+  /** Con el filtro Estado en Archivados el total cuenta los archivados. */
+  archivados?: boolean;
   /**
    * Conteos del servidor (SISTEMA-177); null mientras llegan. Sin este dato
    * (sin conexión) se cuentan en la PC.
    */
-  counts?: Record<CatalogMetricKey, number> | null;
+  counts?: CatalogMetricCounts | null;
 }) {
+  const minimoDe = useMinimoDe();
   // Una vez por cambio de productos o stock (SISTEMA-175), no en cada letra.
   const counts = useMemo(
     () =>
       delServidor === undefined
-        ? catalogMetricCounts(products, stock)
+        ? catalogMetricCounts(products, stock, minimoDe)
         : delServidor,
-    [products, stock, delServidor],
+    [products, stock, delServidor, minimoDe],
   );
+  // Cuántos productos hay, sin los archivados; filtrando Archivados, cuántos
+  // archivados (SISTEMA-178, pedido del usuario).
+  const total = archivados ? counts?.archivados : counts?.total;
+  const TotalIcon = archivados ? Archive : Boxes;
   return (
     <div aria-label="Resumen del catálogo" className="catalog-summary-metrics">
+      <button
+        type="button"
+        title="Ver todos, sin filtros de stock ni vencimiento"
+        onClick={() => onShowAll?.()}
+        className="catalog-summary-metric catalog-metric-total"
+      >
+        <span aria-hidden="true" className="catalog-summary-icon">
+          <TotalIcon size={25} strokeWidth={1.65} />
+        </span>
+        <span className="min-w-0 text-left">
+          <span className="block text-[26px] font-semibold leading-8 tracking-tight tabular-nums text-slate-800">
+            {total === undefined ? "—" : total.toLocaleString("es-AR")}
+          </span>
+          <span className="block text-[13px] text-slate-500">
+            {archivados ? "Archivados" : "Productos"}
+          </span>
+        </span>
+      </button>
       {metrics.map(({ key, label, icon: Icon, tone }) => (
         <button
           key={key}

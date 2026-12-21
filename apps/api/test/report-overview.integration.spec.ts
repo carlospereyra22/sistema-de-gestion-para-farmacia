@@ -7,6 +7,7 @@ import { PrismaService } from "../src/prisma/prisma.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { ReportAccessService } from "../src/reports/report-access.service";
 import { ReportOverviewService } from "../src/reports/report-overview.service";
+import { ReportEmpresasService } from "../src/reports/report-empresas.service";
 import { ReportDetalleData } from "../src/reports/report-detalle-data";
 import { ReportSalesData } from "../src/reports/report-sales-data";
 import { ReportSalesService } from "../src/reports/report-sales.service";
@@ -440,6 +441,142 @@ describe("report overview isolated schema", () => {
         now,
       ),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  describe("todas las empresas juntas (SISTEMA-178)", () => {
+    /** Otra empresa de la misma persona, con una venta de 2000 el 15/10. */
+    async function segunda(userId: string, codes: string[]) {
+      const org = await db.organization.create({
+        data: { name: "Pañalera", rubro: "PANALERA" },
+      });
+      const branch = await db.branch.create({
+        data: { organizationId: org.id, name: "Única", code: "U" },
+      });
+      const permissions = await db.permission.findMany({
+        where: { code: { in: codes } },
+      });
+      const role = await db.role.create({
+        data: {
+          organizationId: org.id,
+          code: "R",
+          name: "Test",
+          permissions: {
+            create: permissions.map((p) => ({ permissionId: p.id })),
+          },
+        },
+      });
+      await db.userOrganization.create({
+        data: {
+          userId,
+          organizationId: org.id,
+          roles: { create: { roleId: role.id } },
+        },
+      });
+      await db.userBranch.create({ data: { userId, branchId: branch.id } });
+      await db.sale.create({
+        data: {
+          organizationId: org.id,
+          branchId: branch.id,
+          status: "COMPLETED",
+          totalMinor: 2000n,
+          completedAt: new Date("2026-10-15T13:00:00Z"),
+          items: {
+            create: [
+              { description: "Pañales", quantity: 1, unitPriceMinor: 2000n },
+            ],
+          },
+          payments: { create: [{ method: "CASH", amountMinor: 2000n }] },
+        },
+      });
+      return org;
+    }
+    const servicio = () =>
+      new ReportEmpresasService(
+        db,
+        new ReportAccessService(db),
+        new ReportSalesData(db),
+      );
+    const persona = () =>
+      user(
+        fixture.org.id,
+        ["REPORT_READ", "REPORT_PROFIT_READ"],
+        [fixture.centro.id, fixture.norte.id],
+      );
+
+    it("suma las dos y cada una coincide con su Resumen", async () => {
+      const duenio = await persona();
+      const otra = await segunda(duenio, ["REPORT_READ", "REPORT_PROFIT_READ"]);
+      const [juntas, una, dos] = await Promise.all([
+        servicio().empresas(duenio, october, now),
+        reports.overview(duenio, fixture.org.id, october, now),
+        reports.overview(duenio, otra.id, october, now),
+      ]);
+      expect(juntas.kpis.netSales.value).toBe("6000");
+      expect(juntas.kpis.tickets.value).toBe("4");
+      expect(
+        juntas.empresas.map((e) => [
+          e.name,
+          e.netSalesMinor,
+          e.grossProfitMinor,
+        ]),
+      ).toEqual([
+        ["Resumen", una.kpis.netSales.value, una.kpis.grossProfit.value],
+        ["Pañalera", dos.kpis.netSales.value, "0"],
+      ]);
+      expect(juntas.empresas[0]!.cash).toMatchObject({
+        count: 1,
+        differenceMinor: "-100",
+      });
+      expect(juntas.empresas[0]!.branches).toHaveLength(2);
+      const medios = Object.fromEntries(
+        juntas.paymentMethods.map(({ id, value }) => [id, value]),
+      );
+      expect(medios.CASH).toBe("3500");
+      for (const serie of juntas.trend.empresas)
+        expect(serie.values).toHaveLength(juntas.trend.buckets.length);
+    });
+
+    it("deja afuera la empresa donde no ve reportes o ya no está", async () => {
+      const duenio = await persona();
+      const otra = await segunda(duenio, []);
+      const sinPermiso = await servicio().empresas(duenio, october, now);
+      expect(sinPermiso.empresas.map(({ name }) => name)).toEqual(["Resumen"]);
+      await db.userOrganization.updateMany({
+        where: { userId: duenio, organizationId: { not: otra.id } },
+        data: { active: false },
+      });
+      await expect(servicio().empresas(duenio, october, now)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it("sin permiso de ganancia en una, la suma la excluye y avisa", async () => {
+      const duenio = await persona();
+      await segunda(duenio, ["REPORT_READ"]);
+      const r = await servicio().empresas(duenio, october, now);
+      expect(r.kpis.grossProfit.value).toBe("1800");
+      expect(
+        r.empresas.find(({ name }) => name === "Pañalera")?.grossProfitMinor,
+      ).toBeNull();
+      expect(r.meta.warnings.join(" ")).toContain("no incluye Pañalera");
+    });
+
+    it("una empresa bloqueada por el abono no se suma y se avisa", async () => {
+      const duenio = await persona();
+      const otra = await segunda(duenio, ["REPORT_READ"]);
+      const plan = await db.subscriptionPlan.findFirstOrThrow();
+      await db.organizationSubscription.create({
+        data: {
+          organizationId: otra.id,
+          planId: plan.id,
+          trialEndsAt: new Date("2026-01-01"),
+          suspendedAt: new Date("2026-02-01"),
+        },
+      });
+      const r = await servicio().empresas(duenio, october, now);
+      expect(r.empresas.map(({ name }) => name)).toEqual(["Resumen"]);
+      expect(r.meta.warnings.join(" ")).toContain("No se suma Pañalera");
+    });
   });
 
   // Pestaña Ventas (SISTEMA-115) sobre el mismo caso. 10/10 y 31/10 son sábado

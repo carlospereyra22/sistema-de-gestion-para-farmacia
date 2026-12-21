@@ -235,7 +235,11 @@ Desde el 14/12/2026 se venden tres planes acumulativos. Los importes se cargan e
 
 ## Módulos
 
-Hoy no corta nada. Se prepara así:
+Desde SISTEMA-178 cada empresa tiene un **rubro** y módulos de la gestión (Medicamentos,
+Seguimientos, Ofertas, Compras, Transferencias y Finanzas) que el superadmin prende o apaga en su
+detalle. Cómo cortan y qué incluye cada uno: `EMPRESAS.md`.
+
+Cobrar por módulo sigue sin hacerse. La idea original era:
 
 - Catálogo de módulos en `packages/contracts` y tabla `PlatformModule` con precio cero.
 - Marca `@RequiresModule` en los controllers, con el mismo chequeo central del corte.
@@ -361,14 +365,17 @@ generarse los meses que pasó cortada: se condonan a mano.
 
 Falta: avisos por mail.
 
-## Alta de una farmacia
+## Alta de una empresa
 
-El panel crea la farmacia y su dueño en una transacción, con una clave temporal que se muestra
+El alta empieza por el rubro (SISTEMA-178): Farmacia, Pañalera o Comercio general, que define con qué
+módulos arranca. El panel crea la empresa y su dueño en una transacción, con una clave temporal que se muestra
 una sola vez y obliga a cambiarla al entrar. Lo mismo al agregar un usuario o resetear una clave.
 Una sucursal creada desde el panel se asigna a los dueños de la farmacia: quien la crea no
 pertenece a ella, y sin eso nadie podría operarla. Su código se genera solo: es un identificador
 interno que no sale en tickets, reportes ni facturas.
-Una cuenta pertenece a una sola farmacia: un correo que ya existe se rechaza.
+Una cuenta puede ser de varias empresas (SISTEMA-178): si el correo del dueño ya existe, el panel muestra
+de quién es y pide confirmar para sumarle la empresa nueva, sin cambiarle la clave. Sin confirmar, un
+correo que ya existe se rechaza. Ver `EMPRESAS.md`.
 
 `apps/api/src/organizations/organization-provisioning.ts` crea la farmacia con su sucursal
 principal, roles, permisos y dueño. Lo usa `bootstrap-production.ts` y lo va a usar el panel.

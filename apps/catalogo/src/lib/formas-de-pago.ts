@@ -37,13 +37,13 @@ export const NOMBRE_FORMA: Record<FormaDePago, string> = {
 /** La línea chica debajo de cada opción. */
 export const AYUDA_FORMA: Record<FormaDePago, string> = {
   CASH: "Al retirarlo o recibirlo",
-  TRANSFER: "A la cuenta de la farmacia",
+  TRANSFER: "A la cuenta del local",
   ACCOUNT: "Se suma a tu cuenta",
 };
 
 /** Lo que pasa después de confirmar, según cómo paga. */
 export function despuesDeConfirmar(forma: FormaDePago | "") {
-  const revisa = "La farmacia revisa el pedido y te avisa si lo confirma.";
+  const revisa = "El local revisa el pedido y te avisa si lo confirma.";
   if (forma === "ACCOUNT")
     return `${revisa} Al entregártelo se suma a tu cuenta corriente.`;
   if (forma === "TRANSFER")

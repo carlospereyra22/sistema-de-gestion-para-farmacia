@@ -37,7 +37,7 @@ import {
 } from "./registro-portal";
 
 const REGISTRO_CERRADO =
-  "Esta farmacia no tiene el registro abierto. Pedile tu usuario a la farmacia.";
+  "Esta empresa no tiene el registro abierto. Pedile tu usuario al local.";
 const SIN_CORREO = "Por ahora no podemos mandar correos. Probá más tarde.";
 const LINK_VENCIDO =
   "El link venció o ya se usó. Pedí uno nuevo y abrilo desde el último correo.";
@@ -249,7 +249,7 @@ export class RegistroPortalService {
         const usuario = decision.tipo === "INGRESAR" ? porCuenta! : porCorreo!;
         if (!usuario.active || !usuario.customer.active)
           throw new UnauthorizedException(
-            "Tu usuario está desactivado. Consultá con la farmacia.",
+            "Tu usuario está desactivado. Consultá con el local.",
           );
         if (decision.tipo === "VINCULAR") {
           await tx.catalogPortalUser.update({

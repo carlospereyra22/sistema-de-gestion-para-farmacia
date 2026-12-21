@@ -228,7 +228,7 @@ export class MercadoPagoCobrosService {
     const venta = this.venta(cobro);
     if (opciones.esSoporte && venta.fiscalEnvironment === "PRODUCTION")
       throw new ConflictException(
-        "Como soporte no se emiten comprobantes en ARCA producción. Pedíselo a la farmacia.",
+        "Como soporte no se emiten comprobantes en ARCA producción. Pedíselo a la empresa.",
       );
     const registrada = await this.sales.complete(actor, org, branch, {
       ...venta,

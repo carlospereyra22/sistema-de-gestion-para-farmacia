@@ -1,3 +1,4 @@
+import { conMedicamentos, palabra } from "./lib/palabras";
 import { useEffect } from "react";
 import { Minus, Plus, Sparkles, X } from "lucide-react";
 
@@ -13,9 +14,10 @@ function datosDeLaFicha(producto: ProductoCatalogo) {
   const f = producto.ficha;
   return (
     [
-      ["Marca", f?.marca],
+      // Sin medicamentos, el laboratorio es la marca: no se repite.
+      ["Marca", conMedicamentos() || !f?.laboratorio ? f?.marca : null],
       ["Presentación", producto.presentation],
-      ["Laboratorio", f?.laboratorio],
+      [palabra("Laboratorio"), f?.laboratorio],
       ["Categoría", f?.categoria],
       ["Concentración", f?.concentracion],
       ["Forma farmacéutica", f?.forma],
@@ -176,7 +178,7 @@ export function DetalleProducto({
             {!producto.inStock ? (
               <p className="-mt-1 text-sm text-amber-700">
                 {pedible
-                  ? "Sin stock por ahora: si lo pedís, la farmacia te confirma si lo consigue."
+                  ? "Sin stock por ahora: si lo pedís, el local te confirma si lo consigue."
                   : "Sin stock por ahora: todavía no se puede pedir."}
               </p>
             ) : null}

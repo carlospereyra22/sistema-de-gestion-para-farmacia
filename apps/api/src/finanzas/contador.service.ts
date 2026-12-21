@@ -250,7 +250,7 @@ export class ContadorService {
       );
       if (!miembro || !anterior)
         throw new NotFoundException(
-          "Ese usuario no es contador de la farmacia.",
+          "Ese usuario no es contador de la empresa.",
         );
       const deContador = miembro.roles.filter(({ role }) =>
         CODIGOS_ROL_CONTADOR.includes(role.code),
@@ -344,7 +344,7 @@ export class ContadorService {
       );
       if (!miembro || !anterior)
         throw new NotFoundException(
-          "Ese usuario no es contador de la farmacia.",
+          "Ese usuario no es contador de la empresa.",
         );
       const deContador = miembro.roles.filter(({ role }) =>
         CODIGOS_ROL_CONTADOR.includes(role.code),
@@ -383,7 +383,7 @@ export class ContadorService {
     });
     if (!invitacion)
       throw new NotFoundException(
-        "Este link no existe. Revisá que esté completo o pedile uno nuevo a la farmacia.",
+        "Este link no existe. Revisá que esté completo o pedile uno nuevo a la empresa.",
       );
     const estado = estadoDeInvitacion(invitacion);
     if (estado !== "VIGENTE")
@@ -398,7 +398,7 @@ export class ContadorService {
       select: { name: true, active: true },
     });
     if (!farmacia?.active)
-      throw new GoneException("La farmacia de este link ya no está activa.");
+      throw new GoneException("La empresa de este link ya no está activa.");
     // La ruta es pública: el corte del servicio no la alcanza, se aplica acá
     // (sumar un usuario a una farmacia cortada o en sólo lectura no se puede).
     const suscripcion = await this.prisma.organizationSubscription.findUnique({
@@ -417,7 +417,7 @@ export class ContadorService {
       resolveSubscriptionAccess(suscripcion, new Date()).access !== "FULL"
     )
       throw new GoneException(
-        "La farmacia no puede sumar usuarios en este momento. Avisale a la farmacia.",
+        "La empresa no puede sumar usuarios en este momento. Avisale a la empresa.",
       );
     return {
       farmacia: farmacia.name,
@@ -466,7 +466,7 @@ export class ContadorService {
         WHERE "tokenHash" = ${huellaDeCodigo(codigo)} FOR UPDATE`;
       if (!bloqueo)
         throw new NotFoundException(
-          "Este link no existe. Pedile uno nuevo a la farmacia.",
+          "Este link no existe. Pedile uno nuevo a la empresa.",
         );
       const invitacion = await this.invitacionVigente(tx, codigo);
       const organizationId = invitacion.organizationId;
@@ -494,7 +494,7 @@ export class ContadorService {
         );
         if (otros)
           throw new ConflictException(
-            "Ese usuario ya trabaja en la farmacia con otro rol. Pedile al dueño que le sume el rol de contador desde Usuarios.",
+            "Ese usuario ya trabaja en el local con otro rol. Pedile al dueño que le sume el rol de contador desde Usuarios.",
           );
       } else await assertQuotaAvailable(tx, organizationId, "users");
       const membresia = miembro

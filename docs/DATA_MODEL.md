@@ -18,6 +18,8 @@ Fase 2 incorpora `Category`, `Laboratory`, `Product`, `ProductBarcode`, `PriceLi
 
 `20261106030000_supplier_return_optional_supplier` (SISTEMA-36): `SupplierReturn.supplierId` admite nulo para devolver stock sin proveedor. `20261106040000_inventory_movement_supplier`: `InventoryMovement.supplierId` guarda el proveedor de cada carga (nulo: sin proveedor), completado desde las recepciones de Compras. Las unidades por proveedor de un lote se calculan desde esas cargas y `SupplierReturn`; no se guardan aparte.
 
+`20261220140000_stock_minimo` (SISTEMA-178): mínimo para volver a pedir de cada sucursal. `Branch.stockMinimo` (entero, nulo = 5) es el general de la sucursal y `StockMinimo` guarda las reglas propias: `organizationId`, `branchId` y exactamente uno de `productId`, `laboratoryId` o `categoryId` (CHECK `num_nonnulls(...) = 1`), con `minimo` de 0 a 100.000 (CHECK, igual que `Branch.stockMinimo`). Una regla por destino y sucursal (únicos `(branchId, productId)`, `(branchId, laboratoryId)`, `(branchId, categoryId)`); FKs compuestas con `organizationId` y borrado en cascada (son configuración, no registros comerciales). El mínimo de un producto lo resuelve `apps/api/src/inventory/stock-minimo.ts`: producto → laboratorio → categoría (propia o la más cercana hacia arriba) → general → 5.
+
 `20261219120000_medicamentos_fuente_listas` (SISTEMA-166): el CHECK de `MedicineCatalogItem.priceSource` admite `listas`: las listas completas de IOMA, SIAFAR y FEB.
 
 `20261119120000_dosis_por_marca` (SISTEMA-108): `MedicineCatalogItem.doseText` y `doseSource`, dosis de la marca cuando el padrón no la escribe, con su fuente.
@@ -141,6 +143,8 @@ Transferencias, devoluciones, ajustes explícitos, balances materializados, audi
 `20261128120000_catalogo_vitrina` (SISTEMA-124): vitrina del catálogo online. `CatalogSettings.announcements` (lista de textos, vacía por defecto, CHECK hasta 5) y `announcementSpacing` (`NORMAL` por defecto, CHECK `COMPACT`/`NORMAL`/`WIDE`/`EXTRA`): franjas de aviso en cinta corrida. `CatalogBanner` (por organización: `position` ≥ 0, imagen JPEG en `content`, `title`, destino `linkType`/`linkValue` con CHECK: los dos nulos, `ALL_OFFERS` sin valor, u `OFFER`/`LABORATORY`/`CATEGORY`/`SEARCH`/`PRODUCT` con valor; índice `(organizationId, position)`). El destino no tiene FK porque es de varios tipos: se valida al guardar y al mostrar. Aditiva. Ver CATALOGO_ONLINE.md.
 
 `20261115150000_catalogo_modulo` (SISTEMA-107): `Organization.catalogEnabled` (falso por defecto). El catálogo online es un módulo que habilita el panel de plataforma. Aditiva.
+
+`20261220120000_rubro_y_modulos` (SISTEMA-178): enum `Rubro` (`FARMACIA`, `PANALERA`, `COMERCIO`) y en `Organization` `rubro` (`FARMACIA` por defecto) y `modulosApagados` (lista de textos, vacía por defecto: tiene todos los módulos). Aditiva: las empresas existentes no cambian. Ver `EMPRESAS.md`.
 
 `20261128130000_paleta_organizacion` (SISTEMA-124, viene de DRO-23): `Organization.paleta` (JSONB, nullable), la paleta de 10 colores de la farmacia que elige el superadmin (`principal`, `degrade1..3`, `acento`, `grafico1..5`, cada uno `#rrggbb`). Null = los colores de siempre. Ver `COLORES.md`. Aditiva.
 

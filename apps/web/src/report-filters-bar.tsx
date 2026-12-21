@@ -1,17 +1,25 @@
 import { useState, type ReactElement } from "react";
-import { ArrowLeftRight, CalendarDays, RotateCcw, Store } from "lucide-react";
-import type { ReportOption } from "@gestion/contracts";
+import {
+  ArrowLeftRight,
+  Building2,
+  CalendarDays,
+  RotateCcw,
+  Store,
+} from "lucide-react";
+import { ALL_BRANCHES, type ReportOption } from "@gestion/contracts";
 import {
   branchChoices,
   comparisonOptions,
   customRangeError,
   datePresets,
   presetRange,
+  TODAS_LAS_EMPRESAS,
   type DatePreset,
   type ReportView,
 } from "./lib/report-view";
 import { ProductFilterSelect } from "./product-filter-select";
 import { reportCardClass } from "./report-states";
+import { SelectorFecha } from "./selector-fecha";
 
 const fieldClass =
   "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm transition-colors hover:border-teal-300 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/10";
@@ -26,11 +34,14 @@ const labelClass =
 export function ReportFiltersBar({
   view,
   branches,
+  empresas = [],
   today,
   onChange,
   onReset,
 }: {
   view: ReportView;
+  /** Empresas con reportes de la persona; con una sola no se elige (SISTEMA-178). */
+  empresas?: readonly { id: string; nombre: string }[];
   branches: readonly ReportOption[];
   today: string;
   onChange: (next: ReportView) => void;
@@ -45,7 +56,11 @@ export function ReportFiltersBar({
   }
   const editing = draft.from !== view.from || draft.to !== view.to;
   const error = editing ? customRangeError(draft.from, draft.to, today) : null;
-  const choices = branchChoices(branches);
+  const todas = view.empresaId === TODAS_LAS_EMPRESAS;
+  const choices = todas
+    ? [{ id: view.branchId, name: "Todas las sucursales" }]
+    : branchChoices(branches);
+  const variasEmpresas = empresas.length > 1;
 
   const changeDate = (next: { from: string; to: string }) => {
     setDraft(next);
@@ -55,8 +70,34 @@ export function ReportFiltersBar({
 
   return (
     <div
-      className={`${reportCardClass} grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(170px,1fr)_minmax(260px,auto)_minmax(180px,1fr)_minmax(200px,1fr)_auto] lg:items-start`}
+      className={`${reportCardClass} grid gap-3 p-3 sm:grid-cols-2 ${
+        variasEmpresas
+          ? "lg:grid-cols-3 2xl:grid-cols-[minmax(170px,1fr)_minmax(150px,1fr)_minmax(290px,auto)_minmax(170px,1fr)_minmax(190px,1fr)_auto]"
+          : "lg:grid-cols-[minmax(170px,1fr)_minmax(290px,auto)_minmax(180px,1fr)_minmax(200px,1fr)_auto]"
+      } lg:items-start`}
     >
+      {variasEmpresas ? (
+        <div className={labelClass}>
+          Empresa
+          <ProductFilterSelect
+            compact
+            label="Empresa"
+            icon={<Building2 size={15} aria-hidden />}
+            value={view.empresaId}
+            options={[
+              { value: TODAS_LAS_EMPRESAS, label: "Todas las empresas" },
+              ...empresas.map(({ id, nombre }) => ({
+                value: id,
+                label: nombre,
+              })),
+            ]}
+            // Cada empresa tiene sus sucursales: se vuelve a todas.
+            onChange={(empresaId) =>
+              onChange({ ...view, empresaId, branchId: ALL_BRANCHES })
+            }
+          />
+        </div>
+      ) : null}
       <div className={labelClass}>
         Período
         <ProductFilterSelect
@@ -77,32 +118,28 @@ export function ReportFiltersBar({
       </div>
       <div className="flex min-w-0 flex-col gap-1">
         <div className="grid grid-cols-2 gap-2">
-          <label className={labelClass}>
+          <div className={labelClass}>
             Desde
-            <input
-              type="date"
-              aria-label="Desde"
-              className={fieldClass}
+            <SelectorFecha
+              compact
+              label="Desde"
+              permitirVacio={false}
               max={today}
               value={draft.from}
-              onChange={(event) =>
-                changeDate({ ...draft, from: event.target.value })
-              }
+              onChange={(from) => changeDate({ ...draft, from })}
             />
-          </label>
-          <label className={labelClass}>
+          </div>
+          <div className={labelClass}>
             Hasta
-            <input
-              type="date"
-              aria-label="Hasta"
-              className={fieldClass}
+            <SelectorFecha
+              compact
+              label="Hasta"
+              permitirVacio={false}
               max={today}
               value={draft.to}
-              onChange={(event) =>
-                changeDate({ ...draft, to: event.target.value })
-              }
+              onChange={(to) => changeDate({ ...draft, to })}
             />
-          </label>
+          </div>
         </div>
         {error ? (
           <p role="alert" className="text-[11px] text-rose-600">

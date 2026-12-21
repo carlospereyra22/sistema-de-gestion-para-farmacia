@@ -567,7 +567,7 @@ export class MedicineCatalogService {
     // Antes de leer la base: con el código ya puede encontrarlo el padrón.
     await this.tomarCodigosDeFarmacias().catch((cause: unknown) =>
       this.logger.warn(
-        `No se pudieron tomar los códigos cargados por las farmacias: ${cause instanceof Error ? cause.message : "error desconocido"}`,
+        `No se pudieron tomar los códigos cargados por las empresas: ${cause instanceof Error ? cause.message : "error desconocido"}`,
       ),
     );
     await this.cargarCodigosConfirmados().catch((cause: unknown) =>

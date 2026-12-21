@@ -544,3 +544,9 @@ campos son opcionales en el contrato.
   - crédito disponible.
 
   La venta a cuenta decide el freno real con el saldo pendiente de cada venta.
+
+## Varias empresas (SISTEMA-178, 20/12/2026)
+
+Filtro **Empresa** (Todas o una) para quien ve reportes en más de una, en la URL como `empresa`. Con
+"Todas" el Resumen es `report-empresas.tsx` sobre `GET reports/empresas`; con una, las pestañas de siempre
+con su `organizationId`. Desde y Hasta pasan a `SelectorFecha`. Ver `EMPRESAS.md`.

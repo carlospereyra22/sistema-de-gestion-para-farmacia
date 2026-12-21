@@ -38,6 +38,7 @@ export function AccountMenu({
   organizationName,
   branchName,
   branchSelector,
+  companySelector,
   accessToken,
   placeIcon,
   extraItems,
@@ -48,6 +49,8 @@ export function AccountMenu({
   organizationName?: string;
   branchName: string;
   branchSelector?: ReactNode;
+  /** Sólo para quien entra a más de una empresa (SISTEMA-178). */
+  companySelector?: ReactNode;
   accessToken?: string;
   /** Ícono de la línea de ubicación; por defecto, el de la sucursal. */
   placeIcon?: ReactNode;
@@ -76,6 +79,11 @@ export function AccountMenu({
     organizationName?.trim() ||
     email.split("@")[0] ||
     "Mi cuenta";
+  // Con varias empresas se ve en cuál se está trabajando sin abrir el menú.
+  const lugar =
+    companySelector && organizationName?.trim()
+      ? `${organizationName.trim()} · ${branchName}`
+      : branchName;
   const words = label.split(/[\s._-]+/).filter(Boolean);
   const initials = (
     words.length > 1
@@ -119,11 +127,11 @@ export function AccountMenu({
         ref={trigger}
         type="button"
         aria-label={`Cuenta de ${label}`}
-        title={`Cuenta de ${label} · ${branchName}`}
+        title={`Cuenta de ${label} · ${lugar}`}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className={`workspace-account-trigger flex items-center gap-3 rounded-xl border px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 sm:px-3 ${open ? "border-teal-100 bg-teal-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}
+        className={`workspace-account-trigger flex items-center gap-3 rounded-xl border px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 sm:w-60 sm:px-3 ${open ? "border-teal-100 bg-teal-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}
       >
         <span
           aria-hidden="true"
@@ -131,24 +139,28 @@ export function AccountMenu({
         >
           {initials}
         </span>
-        <span className="workspace-account-label hidden min-w-0 sm:block">
+        {/* Ancho fijo, el del menú (pedido de Carlos): al cambiar de empresa el
+            botón no cambia de tamaño. El círculo y el nombre arrancan en el
+            borde, alineados con el menú, y la flecha queda fija a la derecha.
+            Un nombre largo se corta con «…». */}
+        <span className="workspace-account-label hidden min-w-0 flex-1 sm:block">
           <span
-            className="block max-w-52 truncate text-[13px] font-semibold leading-5 text-slate-800"
+            className="block truncate text-[13px] font-semibold leading-5 text-slate-800"
             title={label}
           >
             {label}
           </span>
           <span
-            className="block max-w-52 truncate text-[11px] leading-4 text-slate-500"
-            title={branchName}
+            className="block truncate text-[11px] leading-4 text-slate-500"
+            title={lugar}
           >
-            {branchName}
+            {lugar}
           </span>
         </span>
         <ChevronDown
           aria-hidden="true"
           size={15}
-          className={`text-slate-500 transition-transform ${open ? "rotate-180" : ""}`}
+          className={`shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`}
         />
       </button>
       {open && (
@@ -164,6 +176,14 @@ export function AccountMenu({
               </span>
             </p>
             <p className="mt-1.5 break-all text-xs text-slate-500">{email}</p>
+            {companySelector && (
+              <>
+                <p className="mb-2 mt-3 text-xs font-semibold text-slate-700">
+                  Empresa
+                </p>
+                {companySelector}
+              </>
+            )}
             {branchSelector ? (
               <p className="mt-3 text-xs font-semibold text-slate-700">
                 Sucursal

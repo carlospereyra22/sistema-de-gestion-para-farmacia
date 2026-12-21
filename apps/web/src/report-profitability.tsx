@@ -1,3 +1,4 @@
+import { useModulo } from "./lib/empresas";
 import {
   useMemo,
   useState,
@@ -143,6 +144,7 @@ export function ReportProfitabilityContent({
   animar?: boolean;
   onGranularity: (unit: ReportProfitability["charts"]["trendUnit"]) => void;
 }): ReactElement {
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   const { kpis, charts, tables, meta } = data;
   const [ranking, setRanking] = useState<"profit" | "margin">("profit");
   const severalBranches = tables.branches.length > 1;
@@ -581,7 +583,7 @@ export function ReportProfitabilityContent({
       {tables.belowCost ? (
         <PanelDebajoDelCosto data={tables.belowCost} animar={animar} />
       ) : null}
-      {charts.prescription?.length ? (
+      {conMedicamentos && charts.prescription?.length ? (
         <PanelMargenPorReceta
           rows={charts.prescription}
           target={tables.marginTargetPct}

@@ -46,7 +46,7 @@ export async function getSubscriptionStatus(
     },
   );
   if (!response.ok)
-    throw new Error("No se pudo consultar el estado de la farmacia.");
+    throw new Error("No se pudo consultar el estado de la empresa.");
   return (await response.json()) as SubscriptionStatus;
 }
 
@@ -78,8 +78,8 @@ export function subscriptionNotice(
       dismissible: false,
       label: "Solo lectura por falta de pago",
       text: status.isOwner
-        ? `La farmacia está en solo lectura por falta de pago: podés consultar y terminar lo pendiente, pero no vender ni registrar operaciones nuevas.${status.nextCut ? ` Si no se registra el pago, se bloquea el ${dayLabel(status.nextCut.on)}.` : ""}`
-        : "La farmacia está en solo lectura: podés consultar y terminar lo pendiente, pero no vender. Avisale al dueño.",
+        ? `La empresa está en solo lectura por falta de pago: podés consultar y terminar lo pendiente, pero no vender ni registrar operaciones nuevas.${status.nextCut ? ` Si no se registra el pago, se bloquea el ${dayLabel(status.nextCut.on)}.` : ""}`
+        : "La empresa está en solo lectura: podés consultar y terminar lo pendiente, pero no vender. Avisale al dueño.",
     };
   if (!status.isOwner || status.access !== "FULL") return null;
   if (status.stage === "GRACE")
@@ -88,7 +88,7 @@ export function subscriptionNotice(
       dismissible: true,
       label: "Abono vencido",
       text: status.nextCut
-        ? `El abono está vencido. Si no se registra el pago, el ${dayLabel(status.nextCut.on)} la farmacia pasa a solo lectura.`
+        ? `El abono está vencido. Si no se registra el pago, el ${dayLabel(status.nextCut.on)} la empresa pasa a solo lectura.`
         : "El abono está vencido.",
     };
   if (
@@ -119,14 +119,14 @@ export function subscriptionNotice(
 export function blockedCopy(status: SubscriptionStatus) {
   const title =
     status.stage === "SUSPENDED"
-      ? "Farmacia suspendida"
+      ? "Empresa suspendida"
       : status.stage === "CANCELLED"
-        ? "Farmacia dada de baja"
-        : "Farmacia bloqueada por falta de pago";
+        ? "Empresa dada de baja"
+        : "Empresa bloqueada por falta de pago";
   const body = !status.isOwner
-    ? "Por ahora no se puede usar el sistema. Avisale al dueño de la farmacia."
+    ? "Por ahora no se puede usar el sistema. Avisale al dueño de la empresa."
     : status.stage === "BLOCKED"
-      ? "Para volver a usar el sistema hay que regularizar el abono. Apenas registremos el pago, la farmacia vuelve a funcionar. Tus datos están guardados."
+      ? "Para volver a usar el sistema hay que regularizar el abono. Apenas registremos el pago, la empresa vuelve a funcionar. Tus datos están guardados."
       : "Comunicate con nosotros para reactivarla. Tus datos están guardados.";
   return { title, body };
 }

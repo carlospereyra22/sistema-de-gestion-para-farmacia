@@ -59,7 +59,7 @@ export function CatalogoPublicoOlvide({
       <TarjetaCuenta
         icono={<KeyRound size={24} aria-hidden />}
         titulo="¿Olvidaste tu contraseña?"
-        bajada="Pedile a la farmacia que te arme una nueva."
+        bajada="Pedile al local que te arme una nueva."
       >
         {volverAIngresar}
       </TarjetaCuenta>

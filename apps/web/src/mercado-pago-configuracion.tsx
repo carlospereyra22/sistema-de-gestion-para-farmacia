@@ -265,7 +265,7 @@ export function MercadoPagoConfiguracion({
       </h2>
       <p className="mt-1 text-sm text-slate-500">
         Cobrá en Ventas con un QR por el importe exacto. La plata entra en la
-        cuenta de la farmacia y la venta se registra sola.
+        cuenta de la empresa y la venta se registra sola.
       </p>
     </>
   );
@@ -275,7 +275,7 @@ export function MercadoPagoConfiguracion({
         {encabezado}
         <p role="status" className="mt-5 text-sm text-slate-600">
           {datos
-            ? "Tu farmacia todavía no tiene habilitado el cobro con Mercado Pago. Pedíselo a Farmatec y vas a poder conectarlo desde acá."
+            ? "Tu empresa todavía no tiene habilitado el cobro con Mercado Pago. Pedíselo a Farmatec y vas a poder conectarlo desde acá."
             : sinAcceso || "Revisando la conexión con Mercado Pago…"}
         </p>
       </section>
@@ -550,7 +550,7 @@ function AltaDeSucursal({
       },
       () =>
         setErrorUbicacion(
-          "El navegador no dio la ubicación. Marcá la farmacia en el mapa.",
+          "El navegador no dio la ubicación. Marcá el local en el mapa.",
         ),
       { enableHighAccuracy: true, timeout: 10_000 },
     );
@@ -559,7 +559,7 @@ function AltaDeSucursal({
   return (
     <VentanaPopup
       titulo={`Cobrar con QR en ${sucursal.name}`}
-      subtitulo="Mercado Pago pide la ubicación exacta de la farmacia: la usa para los impuestos."
+      subtitulo="Mercado Pago pide la ubicación exacta de la empresa: la usa para los impuestos."
       icono={<MapPin size={20} aria-hidden />}
       ocupado={ocupado}
       onCerrar={onCerrar}
@@ -658,7 +658,7 @@ function AltaDeSucursal({
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm">
-            Tocá el mapa donde está la farmacia
+            Tocá el mapa donde está el local
             {errorUbicacion ? (
               <span className="block text-xs text-amber-800">
                 {errorUbicacion}
@@ -670,7 +670,7 @@ function AltaDeSucursal({
             disabled={ocupado}
             onClick={usarMiUbicacion}
           >
-            Estoy en la farmacia
+            Estoy en el local
           </Boton>
         </div>
         <Suspense

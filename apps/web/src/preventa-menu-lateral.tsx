@@ -12,6 +12,8 @@ import {
   Truck,
 } from "lucide-react";
 
+import { AccountCompanySelector } from "./account-branch-selector";
+import { useEmpresas } from "./lib/empresas";
 import { cambiarTema } from "./lib/tema";
 import { SECCIONES, type SeccionPreventa } from "./lib/preventa";
 import type { ContextoPreventa } from "./lib/preventa-api";
@@ -77,6 +79,7 @@ export function PreventaMenuLateral({
   onLogout?: () => void;
 }) {
   const tema = useTema();
+  const { empresas, actualId, cambiar } = useEmpresas();
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!abierto) return;
@@ -124,6 +127,24 @@ export function PreventaMenuLateral({
           <p className="text-xs text-white/70">{rol(contexto.permisos)}</p>
         </div>
         <div className="flex-1 px-3 py-3">
+          {empresas.length > 1 && abierto ? (
+            <AccountCompanySelector
+              empresas={empresas.map(({ id, nombre }) => ({
+                id,
+                name: nombre,
+              }))}
+              value={actualId ?? ""}
+              onChange={cambiar}
+            />
+          ) : null}
+          {empresas.length > 1 && pendientes ? (
+            <p className="px-3 pt-1 text-xs text-amber-700">
+              {pendientes === 1
+                ? "Hay un pedido sin enviar"
+                : `Hay ${pendientes} pedidos sin enviar`}{" "}
+              de esta empresa: si cambiás, quedan guardados y salen al volver.
+            </p>
+          ) : null}
           {GRUPOS.map((grupo) => {
             const propias = grupo.secciones.filter((s) => visibles.includes(s));
             if (!propias.length) return null;

@@ -47,10 +47,10 @@ describe("alta paso a paso", () => {
 
   it("pide el nombre antes de seguir", () => {
     const borrador = borradorInicial(planes, promocion);
-    expect(faltantes(borrador, "farmacia")).toEqual([
-      "Escribí el nombre de la farmacia.",
+    expect(faltantes(borrador, "empresa")).toEqual([
+      "Escribí el nombre de la empresa.",
     ]);
-    expect(primerPasoIncompleto(borrador)).toBe("farmacia");
+    expect(primerPasoIncompleto(borrador)).toBe("empresa");
   });
 
   it("no deja sucursales con el mismo nombre", () => {

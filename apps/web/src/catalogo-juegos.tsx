@@ -574,7 +574,7 @@ function ComoSeGananTickets({
         labelClassName="mt-2 block text-sm text-slate-700"
       />
       <Interruptor
-        label="Compras en la farmacia"
+        label="Compras en el local"
         ayuda="Las ventas del mostrador (Ventas) con un cliente cargado suman tickets."
         hint="Ventas del mostrador con cliente."
         checked={farmacia}
@@ -1162,8 +1162,8 @@ function EditorDeJuego({
                 Días para canjear un premio
                 <Ayuda titulo="Días para canjear un premio">
                   Los premios con código (descuentos, envío gratis y premios
-                  propios) se retiran en la farmacia. Estos son los días que
-                  tiene el cliente para hacerlo; después el código vence.
+                  propios) se retiran en el local. Estos son los días que tiene
+                  el cliente para hacerlo; después el código vence.
                 </Ayuda>
               </span>
               <input
@@ -1227,8 +1227,8 @@ function EditorDeJuego({
                     <Ayuda titulo="Tipo">
                       Qué gana el cliente. «% de descuento», «$ de descuento»,
                       «Envío gratis» y «Premio propio» le dan un código que
-                      muestra en la farmacia. «Puntos» y «Tickets» se suman
-                      solos a su saldo. «Seguí participando» no gana nada.
+                      muestra en el local. «Puntos» y «Tickets» se suman solos a
+                      su saldo. «Seguí participando» no gana nada.
                     </Ayuda>
                   </span>
                 </th>

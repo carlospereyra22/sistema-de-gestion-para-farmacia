@@ -103,16 +103,16 @@ export function TarjetaDeLaFarmacia({
       : `${usado} de ${total} ${total === 1 ? uno : varios}`;
   return (
     <section
-      aria-label="Lo que tiene tu farmacia"
+      aria-label="Lo que tiene tu empresa"
       className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-slate-900">
-            Lo que tiene tu farmacia
+            Lo que tiene tu empresa
           </h2>
           <p className="mt-0.5 text-sm text-slate-500">
-            Los roles sólo pueden usar lo que la farmacia tiene. Hay{" "}
+            Los roles sólo pueden usar lo que la empresa tiene. Hay{" "}
             {permisosDisponibles} permisos para repartir entre los roles.
           </p>
         </div>
@@ -252,7 +252,7 @@ export function RoleCard({
         <span className="mt-1 block text-sm leading-5 text-slate-600">
           {role.description ||
             (role.code === "OWNER"
-              ? "Dueño de la farmacia: conserva siempre todos los permisos."
+              ? "Dueño de la empresa: conserva siempre todos los permisos."
               : "Sin descripción.")}
         </span>
         <span className="mt-3 flex flex-wrap gap-1.5">
@@ -345,7 +345,7 @@ export function RolesPanel({
       setNotice(
         creados.length
           ? "Agregaste los roles Cajero y Encargado. Revisalos y ajustalos si hace falta."
-          : "La farmacia ya tenía esos roles.",
+          : "La empresa ya tenía esos roles.",
       );
       onDone();
     } catch (cause) {
