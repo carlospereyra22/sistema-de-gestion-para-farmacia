@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
+import { anotarDevolucionOnline } from "../cobros-online/cobro-en-pedido";
 import { disponibleParaDevolver } from "./reglas";
 
 type Tx = Prisma.TransactionClient;
@@ -9,6 +10,8 @@ type PagoDeVenta = {
   method: string;
   amountMinor: number | bigint;
   mercadoPagoCobroId?: string;
+  /** Cobro online del pedido del catálogo (SISTEMA-179): va por su propia puerta. */
+  catalogPaymentId?: string;
 };
 
 /**
@@ -19,7 +22,11 @@ export function pagoMercadoPago<T extends PagoDeVenta>(
   pagos: readonly T[],
   opciones: { ensayo?: boolean; sinConexion?: boolean } = {},
 ): T | undefined {
-  const propios = pagos.filter(({ method }) => method === "MERCADO_PAGO");
+  // El cobro online de un pedido del catálogo no es un QR: lo valida usarPagoOnline.
+  const propios = pagos.filter(
+    ({ method, catalogPaymentId }) =>
+      method === "MERCADO_PAGO" && !catalogPaymentId,
+  );
   if (!propios.length) {
     if (pagos.some(({ mercadoPagoCobroId }) => mercadoPagoCobroId))
       throw new BadRequestException(
@@ -111,10 +118,25 @@ export async function anotarDevolucion(
     },
     select: { id: true },
   });
-  if (!cobro)
+  if (!cobro) {
+    // Venta de un pedido del catálogo pagado online (SISTEMA-179): vuelve por
+    // el mismo proveedor y la misma cuenta. La procesa el worker.
+    const online =
+      "saleId" in datos
+        ? await anotarDevolucionOnline(tx, {
+            organizationId: datos.organizationId,
+            actorId: datos.actorId,
+            motivo: datos.motivo,
+            amountMinor: datos.amountMinor,
+            customerReturnId: datos.customerReturnId,
+            saleId: datos.saleId,
+          })
+        : null;
+    if (online) return online;
     throw new BadRequestException(
       "Esta venta no se cobró con Mercado Pago: elegí otra forma de devolver la plata.",
     );
+  }
   await tx.$queryRaw`SELECT id FROM "MercadoPagoCobro" WHERE id=${cobro.id}::uuid FOR UPDATE`;
   const actual = await tx.mercadoPagoCobro.findUniqueOrThrow({
     where: { id: cobro.id },

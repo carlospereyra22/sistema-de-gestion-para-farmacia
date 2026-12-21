@@ -70,6 +70,55 @@ function formasDeLaVenta(pagos: VentaParaActividad["pagos"]): FormaDePago[] {
   }));
 }
 
+/** Un pedido pagado online que todavía no es una venta (SISTEMA-179). */
+export type PagoOnlineParaActividad = {
+  id: string;
+  fecha: Date;
+  pedidoId: string;
+  pedidoNumero: number;
+  /** Lo que entró a la cuenta del local (el precio pagado, sin el interés). */
+  totalMinor: bigint;
+  /** «Visa crédito, 6 cuotas» o «Mercado Pago». */
+  forma: string;
+  devoluciones: readonly { id: string; fecha: Date; importeMinor: bigint }[];
+};
+
+const MARCAS: Record<string, string> = {
+  visa: "Visa",
+  master: "Mastercard",
+  amex: "American Express",
+  naranja: "Naranja X",
+  cabal: "Cabal",
+  debvisa: "Visa Débito",
+  debmaster: "Mastercard Débito",
+  maestro: "Maestro",
+  debcabal: "Cabal Débito",
+};
+
+/** Cómo se pagó online, sin datos de la tarjeta: marca, tipo y cuotas. */
+export function formaDelPagoOnline(p: {
+  kind: string;
+  cardBrand: string | null;
+  cardType: string | null;
+  installments: number | null;
+  interestFree: boolean | null;
+}): string {
+  if (p.kind === "BILLETERA" && !p.cardBrand) return "Mercado Pago";
+  const marca = p.cardBrand ? (MARCAS[p.cardBrand] ?? p.cardBrand) : "Tarjeta";
+  const tipo = marca.includes("Débito")
+    ? ""
+    : p.cardType === "debit_card"
+      ? " débito"
+      : p.cardType === "credit_card"
+        ? " crédito"
+        : "";
+  const cuotas =
+    p.installments && p.installments > 1
+      ? `, ${p.installments} cuotas${p.interestFree ? " sin interés" : ""}`
+      : "";
+  return `${marca}${tipo}${cuotas}`;
+}
+
 export function actividadDelPortal(entrada: {
   ventas: readonly VentaParaActividad[];
   /** Total de compras del cliente (puede haber más que las que vienen). */
@@ -79,6 +128,8 @@ export function actividadDelPortal(entrada: {
   ventasDeLasNotas?: readonly VentaParaActividad[];
   /** Los pagos de la cuenta corriente, como los arma Mi cuenta (sin cuenta, ninguno). */
   pagos: CuentaDelPortal["pagos"];
+  /** Pedidos pagados online que todavía no se entregaron (SISTEMA-179). */
+  pagosOnline?: readonly PagoOnlineParaActividad[];
 }) {
   const ventaDe = new Map(
     [...(entrada.ventasDeLasNotas ?? []), ...entrada.ventas].map((v) => [
@@ -165,7 +216,52 @@ export function actividadDelPortal(entrada: {
       contado: false,
     };
   });
-  const movimientos = [...compras, ...pagos, ...devoluciones].sort(
+  // Pagado online y sin entregar: es una compra pagada en el momento. Al
+  // entregarlo pasa a ser la venta de arriba (con su comprobante).
+  const online = (entrada.pagosOnline ?? []).flatMap((p) => {
+    const numero = String(p.pedidoNumero).padStart(6, "0");
+    const compra = {
+      id: `online-${p.id}`,
+      fecha: p.fecha.toISOString(),
+      tipo: "COMPRA" as TipoDeActividad,
+      comprobante: `Pedido ${numero} · pagado online`,
+      referencia: "La venta se registra cuando te lo entregan." as
+        string | null,
+      pedido: { numero: p.pedidoNumero, id: p.pedidoId },
+      documentos: null,
+      reciboId: null as string | null,
+      formas: [
+        {
+          forma: p.forma,
+          importeMinor: p.totalMinor.toString(),
+          cuentaCorriente: false,
+        },
+      ],
+      importeMinor: p.totalMinor.toString(),
+      contado: true,
+    };
+    const vueltas = p.devoluciones.map((d) => ({
+      id: `online-devolucion-${d.id}`,
+      fecha: d.fecha.toISOString(),
+      tipo: "DEVOLUCION" as TipoDeActividad,
+      comprobante: "Devolución del pago online",
+      referencia: `Del pedido ${numero}` as string | null,
+      pedido: { numero: p.pedidoNumero, id: p.pedidoId },
+      documentos: null,
+      reciboId: null as string | null,
+      formas: [
+        {
+          forma: `Devuelto a ${p.forma === "Mercado Pago" ? "tu Mercado Pago" : "tu tarjeta"}`,
+          importeMinor: d.importeMinor.toString(),
+          cuentaCorriente: false,
+        },
+      ],
+      importeMinor: d.importeMinor.toString(),
+      contado: false,
+    }));
+    return [compra, ...vueltas];
+  });
+  const movimientos = [...compras, ...pagos, ...devoluciones, ...online].sort(
     (a, b) => b.fecha.localeCompare(a.fecha) || a.id.localeCompare(b.id),
   );
   return {

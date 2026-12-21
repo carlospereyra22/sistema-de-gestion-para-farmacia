@@ -175,6 +175,7 @@ export function SaleCheckoutDialog({
   receivedMinor,
   documentChoice,
   sessionNotice,
+  avisoReservas,
   errorMessage,
   submitting,
   confirmDisabled,
@@ -210,6 +211,15 @@ export function SaleCheckoutDialog({
   receivedMinor?: number;
   documentChoice: ReactNode;
   sessionNotice?: string;
+  /**
+   * Unidades reservadas por pedidos del catálogo ya pagados (SISTEMA-179):
+   * se puede vender igual, marcando que se entiende.
+   */
+  avisoReservas?: {
+    textos: string[];
+    confirmado: boolean;
+    onConfirmar: (confirmado: boolean) => void;
+  };
   errorMessage?: string;
   submitting: boolean;
   confirmDisabled: boolean;
@@ -330,6 +340,35 @@ export function SaleCheckoutDialog({
             />
             {sessionNotice}
           </p>
+        ) : null}
+
+        {avisoReservas?.textos.length ? (
+          <div
+            role="alert"
+            className="mx-7 mt-4 flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          >
+            {avisoReservas.textos.map((texto) => (
+              <p key={texto} className="flex items-start gap-2">
+                <TriangleAlert
+                  size={16}
+                  aria-hidden="true"
+                  className="mt-0.5 shrink-0 text-amber-600"
+                />
+                {texto}
+              </p>
+            ))}
+            <label className="flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={avisoReservas.confirmado}
+                onChange={(event) =>
+                  avisoReservas.onConfirmar(event.target.checked)
+                }
+                className="size-4 accent-amber-600"
+              />
+              Igual las vendo
+            </label>
+          </div>
         ) : null}
 
         {/* Total siempre visible; los pagos ya cargados se ven acá mismo para

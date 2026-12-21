@@ -53,6 +53,10 @@ describe("historial de ventas con nombre y código del producto", () => {
       catalogOrder: { findMany: jest.fn().mockResolvedValue([]) },
       preventaOrder: { findMany: jest.fn().mockResolvedValue([]) },
       offlineOperation: { findMany: jest.fn().mockResolvedValue([]) },
+      // Detalle del pago por Mercado Pago (SISTEMA-179): sin cobros.
+      catalogPayment: { findMany: jest.fn().mockResolvedValue([]) },
+      mercadoPagoCobro: { findMany: jest.fn().mockResolvedValue([]) },
+      mercadoPagoConexion: { findUnique: jest.fn().mockResolvedValue(null) },
     };
     const service = new SalesService(
       prisma as unknown as PrismaService,

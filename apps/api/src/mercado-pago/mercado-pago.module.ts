@@ -6,6 +6,7 @@ import { FiscalModule } from "../fiscal/fiscal.module";
 import { MercadoPagoConexionService } from "./conexion.service";
 import { MercadoPagoDevolucionesService } from "./devoluciones.service";
 import { MercadoPagoCliente } from "./mercado-pago-cliente";
+import { MercadoPagoLiquidacionesService } from "./liquidaciones.service";
 
 /**
  * Cuenta de cada farmacia y devoluciones (SISTEMA-136). Es la parte que usa
@@ -18,11 +19,14 @@ import { MercadoPagoCliente } from "./mercado-pago-cliente";
     MercadoPagoCliente,
     MercadoPagoConexionService,
     MercadoPagoDevolucionesService,
+    // Liquidaciones: comisión, retenciones y neto de cada cobro (SISTEMA-179).
+    MercadoPagoLiquidacionesService,
   ],
   exports: [
     MercadoPagoCliente,
     MercadoPagoConexionService,
     MercadoPagoDevolucionesService,
+    MercadoPagoLiquidacionesService,
   ],
 })
 export class MercadoPagoModule {}

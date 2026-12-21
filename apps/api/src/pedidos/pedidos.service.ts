@@ -6,6 +6,7 @@ import {
 
 import { CatalogoOnlineService } from "../catalogo-online/catalogo-online.service";
 import { PreventaPedidosService } from "../preventa/preventa-pedidos.service";
+import { VISIBLE_PARA_EL_LOCAL } from "../catalogo-online/reservas-stock";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   ESTADOS_POR_GRUPO,
@@ -141,7 +142,11 @@ export class PedidosService {
     const porAtenderCatalogo = verCatalogo
       ? (catalogo?.recibidos ??
         (await this.prisma.catalogOrder.count({
-          where: { organizationId, status: "RECEIVED" },
+          where: {
+            organizationId,
+            status: "RECEIVED",
+            ...VISIBLE_PARA_EL_LOCAL,
+          },
         })))
       : 0;
     const items = mezclarPedidos(

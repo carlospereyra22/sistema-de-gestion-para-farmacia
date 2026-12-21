@@ -147,6 +147,7 @@ model Organization {
   /// Cobro con Mercado Pago en Ventas (SISTEMA-136): lo habilita el panel de plataforma.
   mercadoPagoEnabled Boolean @default(false)
   mercadoPagoConexion MercadoPagoConexion?
+  paymentBenefits PaymentBenefit[]
   mercadoPagoAutorizaciones MercadoPagoAutorizacion[]
   pointsSettings  PointsSettings?
   // Juegos del catálogo online (SISTEMA-132).
@@ -1955,6 +1956,13 @@ model MercadoPagoConexion {
   esPrueba Boolean @default(false)
   /// Reserva de la renovación: los tokens rotan y no se puede renovar dos veces a la vez.
   renovandoHasta DateTime? @db.Timestamptz(6)
+  /// Clave pública del vendedor (SISTEMA-179): la pide el formulario de
+  /// tarjeta del catálogo. Llega con el permiso y con cada renovación; no es
+  /// secreta. Null en las conexiones de antes hasta que se renueven.
+  publicKey String? @db.VarChar(120)
+  /// La farmacia habilitó esta cuenta para cobrar en el catálogo online
+  /// (SISTEMA-179). Es aparte del QR: no hace falta ninguna caja.
+  catalogEnabled Boolean @default(false)
   conectadaPorId String @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -2028,6 +2036,63 @@ model MercadoPagoCobro {
   @@unique([organizationId, requestId])
   @@index([organizationId, branchId, estado, createdAt])
   @@index([estado, createdAt])
+}
+
+/// Liquidación de un cobro de Mercado Pago (SISTEMA-179): lo que Mercado Pago
+/// informa en el pago. Lo cobrado, su comisión, el costo de las cuotas sin
+/// interés que paga el local, las retenciones, el neto y cuándo se libera. Sale
+/// sola del pago (`/v1/payments`): no se carga a mano. Vale para el QR de
+/// Ventas y para el catálogo online.
+model MercadoPagoLiquidacion {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  /// QR (MercadoPagoCobro) o CATALOGO (CatalogPayment).
+  origen String @db.VarChar(10)
+  /// Id del cobro en su tabla (también la referencia externa en Mercado Pago).
+  cobroId String @db.Uuid
+  /// Id del pago en Mercado Pago.
+  paymentId String @db.VarChar(40)
+  /// Cuenta que cobró.
+  mpUserId String @db.VarChar(40)
+  /// La venta del cobro, si ya la hay (un pedido sin entregar todavía no).
+  saleId String? @db.Uuid
+  /// Medio con el que pagó el cliente (visa, account_money...), y cuotas.
+  medio String? @db.VarChar(40)
+  tipoMedio String? @db.VarChar(30)
+  cuotas Int?
+  /// Lo cobrado por la venta (sin el interés que paga el cliente).
+  cobradoMinor BigInt
+  /// Lo que pagó el cliente (con el interés de sus cuotas, que es de Mercado Pago).
+  pagadoMinor BigInt
+  /// Comisión de Mercado Pago a cargo del local.
+  comisionMinor BigInt @default(0)
+  /// Costo de las cuotas sin interés que paga el local.
+  costoCuotasMinor BigInt @default(0)
+  /// Retenciones e impuestos que descontó Mercado Pago.
+  retencionesMinor BigInt @default(0)
+  /// Lo que le queda al local (según Mercado Pago).
+  netoMinor BigInt
+  /// Devuelto al cliente (total o parcial).
+  devueltoMinor BigInt @default(0)
+  /// Cuándo queda disponible la plata y si ya se liberó.
+  liberaAt DateTime? @db.Timestamptz(6)
+  liberada Boolean @default(false)
+  /// Estado del pago en Mercado Pago (approved, refunded, charged_back...).
+  estadoMp String @db.VarChar(30)
+  pagadoAt DateTime @db.Timestamptz(6)
+  /// Próxima consulta (hasta que se libera o cambia por una devolución).
+  proximaConsultaAt DateTime @default(now()) @db.Timestamptz(6)
+  consultadaAt DateTime @default(now()) @db.Timestamptz(6)
+  /// Por qué no se pudo consultar (por ejemplo, la cuenta cambió).
+  detalle String? @db.VarChar(300)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([organizationId, paymentId])
+  @@unique([origen, cobroId])
+  @@index([organizationId, pagadoAt])
+  @@index([liberada, proximaConsultaAt])
+  @@index([saleId])
 }
 
 /// Plata que vuelve al cliente por Mercado Pago, total o parcial.
@@ -2397,13 +2462,58 @@ model CatalogSettings {
   chatRetentionDays Int? @default(7)
   /// WhatsApp de la farmacia con código de país: link secundario en la ventanita. Null = sin link.
   whatsappPhone String? @db.VarChar(40)
+  /// Formas de pago del catálogo (SISTEMA-179). Todas arrancan apagadas,
+  /// también en los catálogos que ya existían (decisión del usuario: el
+  /// efectivo es para farmacias con reparto propio y se prende a mano). La
+  /// cuenta corriente no se configura acá: depende de cada cliente.
+  cashEnabled Boolean @default(false)
+  transferEnabled Boolean @default(false)
+  cardEnabled Boolean @default(false)
+  mercadoPagoEnabled Boolean @default(false)
+  /// Quién cobra con tarjeta: hoy sólo MERCADO_PAGO (la cuenta conectada de
+  /// la farmacia). Payway, MODO o Nave se suman después.
+  cardProvider String @default("MERCADO_PAGO") @db.VarChar(20)
+  /// Cuotas y financiación (SISTEMA-179). Tope de cuotas que ofrece el
+  /// formulario de tarjeta (null = las que cotice el proveedor). Sólo limita
+  /// cantidades: no vuelve gratis un plan con interés.
+  cardMaxInstallments Int?
+  /// Tarjetas que se aceptan: crédito y débito (las dos de entrada).
+  cardCreditEnabled Boolean @default(true)
+  cardDebitEnabled Boolean @default(true)
+  /// Última «Verificar configuración» de cuotas contra el proveedor:
+  /// { at, proveedor, marcas: [{ marca, cuotas: [{ n, sinInteres }] }] }.
+  /// Es lo que el proveedor tenía activo ese día, no una preferencia.
+  installmentsCheck Json?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branch Branch @relation("CatalogSettingsBranch", fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
   priceList PriceList? @relation("CatalogSettingsPriceList", fields: [priceListId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// Cuentas para transferir (SISTEMA-179): una o varias.
+  transferAccounts CatalogTransferAccount[]
 
   @@index([branchId])
+}
+
+/// Cuenta a la que el cliente puede transferir (SISTEMA-179): la farmacia
+/// carga una o varias (por ejemplo su banco y su Mercado Pago), hasta 5, en
+/// orden. CBU o CVU (22 números) o alias, titular, CUIT (11 números), banco o
+/// billetera y una aclaración opcional. Es configuración: guardar las
+/// reemplaza (queda en auditoría).
+model CatalogTransferAccount {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  position Int
+  cbu String? @db.VarChar(22)
+  alias String? @db.VarChar(20)
+  holder String @db.VarChar(120)
+  cuit String @db.VarChar(11)
+  bank String? @db.VarChar(80)
+  note String? @db.VarChar(200)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  settings CatalogSettings @relation(fields: [organizationId], references: [organizationId], onDelete: Restrict)
+
+  @@unique([organizationId, position])
 }
 
 /// Sucursal que participa del catálogo con varias sucursales (SISTEMA-173):
@@ -2663,6 +2773,23 @@ model CatalogOrder {
   /// forma de pago, al entregarlo se registra la venta (SISTEMA-129). Null en
   /// los pedidos anteriores, que se vendían a mano en Ventas.
   paymentMethod PaymentMethod?
+  /// «Pago recibido» de una transferencia (SISTEMA-179): quién de la farmacia
+  /// lo marcó y cuándo. Null mientras no se controló.
+  paymentConfirmedAt DateTime? @db.Timestamptz(6)
+  paymentConfirmedById String? @db.Uuid
+  /// A qué cuenta transfirió (SISTEMA-179): foto de la cuenta del momento
+  /// ({ banco, cbu, alias, titular, cuit }), así no cambia si la farmacia
+  /// después edita sus cuentas. La indica el cliente o, al marcar «Pago
+  /// recibido», la farmacia. Null mientras nadie la indicó.
+  transferAccount Json?
+  /// Cobro online del pedido (SISTEMA-179), aparte del estado logístico.
+  /// Null en efectivo, transferencia y cuenta corriente.
+  /// ESPERANDO_CONFIRMACION (paga cuando la farmacia lo confirma),
+  /// ESPERANDO_PAGO, PAGADO, REVISAR, DEVUELTO o VENCIDO.
+  paymentStatus String? @db.VarChar(30)
+  /// Beneficio de un convenio que se le mostró o aplicó (foto, sin datos de
+  /// la tarjeta). Editar el convenio después no lo cambia.
+  paymentBenefit Json?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   branch Branch @relation("CatalogOrderBranch", fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
@@ -2670,12 +2797,171 @@ model CatalogOrder {
   portalUser CatalogPortalUser @relation(fields: [portalUserId, organizationId], references: [id, organizationId], onDelete: Restrict)
   items CatalogOrderItem[]
   offers CatalogOrderOffer[]
+  receipts CatalogOrderReceipt[]
+  payments CatalogPayment[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, number])
   @@unique([organizationId, requestId])
   @@index([organizationId, status, createdAt])
   @@index([portalUserId, createdAt])
+}
+
+/// Comprobante de una transferencia que el cliente adjuntó a su pedido
+/// (SISTEMA-179): foto o PDF, hasta 10 MB. No se borra.
+model CatalogOrderReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  orderId String @db.Uuid
+  portalUserId String @db.Uuid
+  fileName String @db.VarChar(160)
+  mimeType String @db.VarChar(80)
+  sizeBytes Int
+  content Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  order CatalogOrder @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([organizationId])
+}
+
+/// Intento de cobro online de un pedido del catálogo (SISTEMA-179): tarjeta o
+/// billetera, con el proveedor que eligió la farmacia. Se guarda antes de
+/// llamar al proveedor; su id es la clave de idempotencia y la referencia
+/// externa. Nunca guarda número de tarjeta, código, BIN ni token.
+model CatalogPayment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  orderId String @db.Uuid
+  /// MERCADO_PAGO (después PAYWAY).
+  provider String @db.VarChar(20)
+  /// Cuenta que cobra: las devoluciones salen sólo de ésa.
+  providerAccount String @db.VarChar(60)
+  /// TARJETA, BILLETERA o MODO.
+  kind String @db.VarChar(20)
+  /// Lo que se le pide al proveedor (precio de contado): el total del pedido
+  /// menos los puntos y el descuento inmediato de un convenio.
+  amountMinor BigInt
+  /// Descuento de los puntos apartados, calculado al cobrar (SISTEMA-129).
+  pointsDiscountMinor BigInt @default(0)
+  /// Descuento inmediato de un convenio, confirmado antes del cobro.
+  benefitDiscountMinor BigInt @default(0)
+  /// Foto del convenio aplicado (sin datos de la tarjeta).
+  benefit Json?
+  /// Lo que pagó el cliente, con el interés de las cuotas si lo hubo.
+  paidTotalMinor BigInt?
+  installments Int?
+  /// El plan no le cobró interés al cliente.
+  interestFree Boolean?
+  cardBrand String? @db.VarChar(40)
+  cardType String? @db.VarChar(30)
+  issuerName String? @db.VarChar(80)
+  /// CREANDO, PENDIENTE, VALIDANDO (el banco pide validar), PAGADO,
+  /// RECHAZADO, CANCELADO, VENCIDO, DEVUELTO o REVISAR.
+  status String @default("CREANDO") @db.VarChar(20)
+  externalOrderId String? @unique @db.VarChar(64)
+  externalPaymentId String? @db.VarChar(64)
+  /// Validación del banco (3DS), mientras está VALIDANDO.
+  challengeUrl String? @db.VarChar(1000)
+  /// Página de pago de la billetera, mientras está PENDIENTE.
+  checkoutUrl String? @db.VarChar(1000)
+  detail String? @db.VarChar(300)
+  expiresAt DateTime @db.Timestamptz(6)
+  paidAt DateTime? @db.Timestamptz(6)
+  saleId String? @unique @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  order CatalogOrder @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  refunds CatalogPaymentRefund[]
+
+  @@unique([id, organizationId])
+  @@index([orderId])
+  @@index([status, updatedAt])
+}
+
+/// Plata de un cobro online que vuelve al cliente por el mismo proveedor y la
+/// misma cuenta (SISTEMA-179): pedido rechazado o cancelado, venta anulada o
+/// nota de crédito. Se reintenta sola.
+model CatalogPaymentRefund {
+  /// También es la clave de idempotencia en el proveedor.
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  paymentId String @db.Uuid
+  saleId String? @db.Uuid
+  customerReturnId String? @unique @db.Uuid
+  /// Null si la pidió el sistema o el cliente desde el catálogo.
+  actorId String? @db.Uuid
+  amountMinor BigInt
+  motivo String @db.VarChar(300)
+  /// PENDIENTE (se reintenta sola), HECHA o RECHAZADA.
+  status String @default("PENDIENTE") @db.VarChar(20)
+  refundId String? @db.VarChar(64)
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @db.Timestamptz(6)
+  detail String? @db.VarChar(300)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  payment CatalogPayment @relation(fields: [paymentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@index([status, nextAttemptAt])
+}
+
+/// Convenio o beneficio de pago de la farmacia (SISTEMA-179): lo contrata la
+/// farmacia con el banco, la billetera o el procesador y lo carga acá para
+/// que el catálogo lo reconozca. «Declarado por el comercio» mientras ningún
+/// proveedor permita comprobarlo. No hay convenios de antemano.
+model PaymentBenefit {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  /// Banco, billetera o entidad (lo ve el cliente).
+  entity String @db.VarChar(80)
+  /// DESCUENTO_INMEDIATO, REINTEGRO o CUOTAS_SIN_INTERES.
+  type String @db.VarChar(30)
+  /// TARJETA (pago directo), MODO o BILLETERA_MP.
+  channel String @default("TARJETA") @db.VarChar(20)
+  /// Procesador exigido (null = cualquiera).
+  provider String? @db.VarChar(20)
+  /// Marca (visa, master, naranja...) y emisor; null = cualquiera.
+  cardBrand String? @db.VarChar(40)
+  issuerName String? @db.VarChar(80)
+  /// credit_card, debit_card o null (cualquiera).
+  cardType String? @db.VarChar(30)
+  campaignId String? @db.VarChar(80)
+  percentBps Int?
+  /// Tope del reintegro o descuento por operación.
+  capMinor BigInt?
+  minPurchaseMinor BigInt?
+  /// Cuotas sin interés que da el convenio.
+  installments Int?
+  /// Días de la semana (0 = domingo); vacío = todos.
+  weekdays Int[] @default([])
+  validFrom DateTime @db.Date
+  validTo DateTime? @db.Date
+  /// Sucursales (vacío = todas), categorías y productos excluidos.
+  branchIds String[] @default([]) @db.Uuid
+  excludedCategoryIds String[] @default([]) @db.Uuid
+  excludedProductIds String[] @default([]) @db.Uuid
+  /// Lo que tiene que hacer el cliente antes (activar en la app del banco...).
+  activation String? @db.VarChar(200)
+  stackable Boolean @default(false)
+  priority Int @default(0)
+  terms String? @db.VarChar(1000)
+  /// Referencia a la adhesión (número, mail o link del banco).
+  reference String? @db.VarChar(200)
+  /// DECLARADO_COMERCIO o VERIFICADO_PROVEEDOR.
+  source String @default("DECLARADO_COMERCIO") @db.VarChar(30)
+  /// BORRADOR, ACTIVO o PAUSADO (vencido sale de la fecha).
+  status String @default("BORRADOR") @db.VarChar(20)
+  confirmedById String? @db.Uuid
+  confirmedAt DateTime? @db.Timestamptz(6)
+  createdById String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, status])
 }
 
 /// Hasta cuándo vio cada usuario los pedidos del catálogo (SISTEMA-132): lo que

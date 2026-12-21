@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   MercadoPagoCliente,
   MercadoPagoError,
+  type PagoMp,
 } from "../../src/mercado-pago/mercado-pago-cliente";
 import { importeParaMp, type OrdenMp } from "../../src/mercado-pago/reglas";
 
@@ -104,6 +105,172 @@ export class MercadoPagoSimulado extends MercadoPagoCliente {
       });
       return orden;
     });
+  };
+
+  // ─── Catálogo online (SISTEMA-179), como lo devolvió el real el 20/12/2026 ───
+
+  /** Cómo termina la próxima orden online. */
+  resultadoOnline: "APROBADA" | "RECHAZADA" | "VALIDAR" = "APROBADA";
+  /** Interés que suma el emisor por cuota (fracción del total), para las cuotas con interés. */
+  interesPorCuotas: Record<number, number> = {};
+  /** Lo que recibió la API en cada orden online (sin el token). */
+  readonly pedidosOnline: {
+    id: string;
+    amount: string;
+    cuotas: number;
+    metodo: string;
+  }[] = [];
+  /** Pagos que encuentra la búsqueda por referencia (billetera o respuesta perdida). */
+  readonly pagos = new Map<string, PagoMp[]>();
+  preferencias = 0;
+
+  override crearOrdenOnline: MercadoPagoCliente["crearOrdenOnline"] = async (
+    _token,
+    datos,
+  ) =>
+    this.llamar(datos.id, () => {
+      this.creadas += 1;
+      const amount = importeParaMp(datos.amountMinor);
+      this.pedidosOnline.push({
+        id: datos.id,
+        amount,
+        cuotas: datos.tarjeta.cuotas,
+        metodo: datos.tarjeta.metodo,
+      });
+      const interes = this.interesPorCuotas[datos.tarjeta.cuotas] ?? 0;
+      const pagado =
+        datos.amountMinor +
+        (datos.amountMinor * BigInt(Math.round(interes * 10_000))) / 10_000n;
+      const resultado = this.resultadoOnline;
+      const orden: OrdenMp = {
+        id: `ORDTST${randomUUID().replaceAll("-", "").toUpperCase()}`,
+        status:
+          resultado === "APROBADA"
+            ? "processed"
+            : resultado === "VALIDAR"
+              ? "action_required"
+              : "failed",
+        status_detail:
+          resultado === "APROBADA"
+            ? "accredited"
+            : resultado === "VALIDAR"
+              ? "pending_challenge"
+              : "failed",
+        external_reference: datos.id,
+        total_amount: amount,
+        total_paid_amount:
+          resultado === "APROBADA" ? importeParaMp(pagado) : "0.00",
+        currency: "ARS",
+        transactions: {
+          payments: [
+            {
+              id: `PAY${randomUUID().slice(0, 8)}`,
+              amount,
+              ...(resultado === "APROBADA"
+                ? { paid_amount: importeParaMp(pagado) }
+                : {}),
+              status_detail:
+                resultado === "RECHAZADA"
+                  ? "cc_rejected_insufficient_amount"
+                  : undefined,
+              payment_method: {
+                id: datos.tarjeta.metodo,
+                type: datos.tarjeta.tipo,
+                installments: datos.tarjeta.cuotas,
+                ...(resultado === "VALIDAR"
+                  ? {
+                      transaction_security: {
+                        url: "https://www.mercadopago.com.ar/auth/card/validation/x",
+                      },
+                    }
+                  : {}),
+              },
+            },
+          ],
+          refunds: [],
+        },
+      };
+      this.ordenes.set(orden.id, orden);
+      return orden;
+    });
+
+  /** El cliente terminó la validación del banco y el pago se aprobó. */
+  validar(orderId: string) {
+    const orden = this.ordenes.get(orderId)!;
+    orden.status = "processed";
+    orden.status_detail = "accredited";
+    orden.total_paid_amount = orden.total_amount;
+    orden.transactions!.payments![0]!.paid_amount = orden.total_amount;
+  }
+
+  override cuotas: MercadoPagoCliente["cuotas"] = async (_token, consulta) =>
+    consulta.metodo === "cabal"
+      ? Promise.reject(new MercadoPagoError(400, "invalid", "No.", false))
+      : [
+          {
+            payment_method_id: consulta.metodo,
+            payment_type_id: "credit_card",
+            payer_costs: [
+              {
+                installments: 1,
+                installment_rate: 0,
+                labels: ["CFT_0,00%|TEA_0,00%"],
+              },
+              {
+                installments: 3,
+                installment_rate: 0,
+                labels: ["CFT_0,00%|TEA_0,00%"],
+              },
+              {
+                installments: 6,
+                installment_rate: 15,
+                labels: ["CFT_169,00%|TEA_130,00%"],
+              },
+            ],
+          },
+        ];
+
+  override crearPreferencia: MercadoPagoCliente["crearPreferencia"] = async (
+    _token,
+    datos,
+  ) => {
+    this.preferencias += 1;
+    return {
+      id: `PREF-${datos.id}`,
+      init_point: `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=${datos.id}`,
+    };
+  };
+
+  override pagosDe: MercadoPagoCliente["pagosDe"] = async (
+    _token,
+    referencia,
+  ) => {
+    const deOrdenes = [...this.ordenes.values()]
+      .filter(
+        (o) => o.external_reference === referencia && o.status === "processed",
+      )
+      .map((o): PagoMp => ({
+        id: o.transactions!.payments![0]!.id,
+        status: "approved",
+        external_reference: referencia,
+        currency_id: "ARS",
+        transaction_amount: Number(o.total_amount),
+        collector_id: this.cuentaActual,
+        payment_method_id: o.transactions!.payments![0]!.payment_method?.id,
+        payment_type_id: o.transactions!.payments![0]!.payment_method?.type,
+        installments:
+          o.transactions!.payments![0]!.payment_method?.installments,
+        transaction_details: { total_paid_amount: Number(o.total_paid_amount) },
+      }));
+    return [...(this.pagos.get(referencia) ?? []), ...deOrdenes];
+  };
+
+  override devolverPago: MercadoPagoCliente["devolverPago"] = async (
+    _token,
+    datos,
+  ) => {
+    this.devueltas += 1;
+    return { id: `REF-PAGO-${datos.id.slice(0, 6)}`, status: "approved" };
   };
 
   pagar(orderId: string) {

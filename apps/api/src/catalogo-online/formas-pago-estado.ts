@@ -1,0 +1,88 @@
+import type { Prisma } from "@prisma/client";
+
+import type { PrismaService } from "../prisma/prisma.service";
+import {
+  formasDisponibles,
+  type DatosDeTransferencia,
+  type EstadoMercadoPago,
+} from "./catalogo-formas-pago";
+
+type Db = Prisma.TransactionClient | PrismaService;
+
+/** Los interruptores de CatalogSettings que usan las reglas de pago (SISTEMA-179). */
+export const COLUMNAS_DE_PAGO = {
+  cashEnabled: true,
+  transferEnabled: true,
+  cardEnabled: true,
+  mercadoPagoEnabled: true,
+} as const;
+
+export type InterruptoresDePago = {
+  cashEnabled: boolean;
+  transferEnabled: boolean;
+  cardEnabled: boolean;
+  mercadoPagoEnabled: boolean;
+};
+
+/** Las cuentas para transferir de la farmacia, en el orden que eligió. */
+export async function cuentasDeTransferencia(
+  db: Db,
+  organizationId: string,
+): Promise<DatosDeTransferencia[]> {
+  const cuentas = await db.catalogTransferAccount.findMany({
+    where: { organizationId },
+    orderBy: { position: "asc" },
+  });
+  return cuentas.map((cuenta) => ({
+    cbu: cuenta.cbu,
+    alias: cuenta.alias,
+    titular: cuenta.holder,
+    cuit: cuenta.cuit,
+    banco: cuenta.bank,
+    nota: cuenta.note,
+  }));
+}
+
+/**
+ * Cómo está la cuenta de Mercado Pago de la farmacia, para ofrecer tarjeta y
+ * billetera en el catálogo.
+ */
+export async function estadoMercadoPago(
+  db: Db,
+  organizationId: string,
+): Promise<EstadoMercadoPago> {
+  const [organizacion, conexion] = await Promise.all([
+    db.organization.findUnique({
+      where: { id: organizationId },
+      select: { mercadoPagoEnabled: true },
+    }),
+    db.mercadoPagoConexion.findUnique({
+      where: { organizationId },
+      select: { estado: true, publicKey: true, catalogEnabled: true },
+    }),
+  ]);
+  return {
+    habilitado: organizacion?.mercadoPagoEnabled ?? false,
+    conectada: conexion?.estado === "ACTIVA",
+    conClavePublica: Boolean(conexion?.publicKey),
+    enCatalogo: Boolean(conexion?.catalogEnabled),
+  };
+}
+
+/** Las formas de pago que hoy se pueden usar en el catálogo de la farmacia. */
+export async function formasDelCatalogo(
+  db: Db,
+  organizationId: string,
+  interruptores: InterruptoresDePago,
+) {
+  const [cuentas, mercadoPago] = await Promise.all([
+    interruptores.transferEnabled
+      ? db.catalogTransferAccount.count({ where: { organizationId } })
+      : Promise.resolve(0),
+    estadoMercadoPago(db, organizationId),
+  ]);
+  return formasDisponibles(
+    { ...interruptores, cuentasDeTransferencia: cuentas },
+    mercadoPago,
+  );
+}

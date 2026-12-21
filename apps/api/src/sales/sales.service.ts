@@ -38,6 +38,24 @@ import {
   pagoMercadoPago,
   usarCobro,
 } from "../mercado-pago/cobro-en-venta";
+import { usarPagoOnline } from "../cobros-online/cobro-en-pedido";
+import { formaDelPagoOnline } from "../catalogo-online/actividad-portal";
+
+/** El medio de un cobro con QR, como lo informa Mercado Pago. */
+function medioDelQr(medio: string | null): string {
+  switch (medio) {
+    case "account_money":
+      return "QR · dinero en Mercado Pago";
+    case "credit_card":
+      return "QR · tarjeta de crédito";
+    case "debit_card":
+      return "QR · tarjeta de débito";
+    case "prepaid_card":
+      return "QR · tarjeta prepaga";
+    default:
+      return "QR";
+  }
+}
 import { MercadoPagoDevolucionesService } from "../mercado-pago/devoluciones.service";
 import { JuegosTicketsService } from "../accounts/juegos-tickets.service";
 import {
@@ -115,6 +133,11 @@ export type SaleInput = {
     cashSessionId?: string;
     /** Cobro acreditado que respalda un pago MERCADO_PAGO (SISTEMA-136). */
     mercadoPagoCobroId?: string;
+    /**
+     * Cobro online de un pedido del catálogo (SISTEMA-179). Sólo lo pone el
+     * catálogo al entregar (el DTO de Ventas no lo acepta).
+     */
+    catalogPaymentId?: string;
   }[];
   /** Sin conexión: ofertas que aplicó la PC, para la instantánea. */
   appliedOffers?: OfertaAplicadaEnPc[];
@@ -403,6 +426,70 @@ export class SalesService {
         select: { entityId: true },
       }),
     ]);
+    // Con qué se pagó por Mercado Pago y en qué cuenta (SISTEMA-179): la
+    // tarjeta de un pedido pagado online o el medio de un QR. En la caja
+    // sigue contando como Mercado Pago, que es donde está la plata.
+    const [cobrosOnline, cobrosQr, conexion] = await Promise.all([
+      this.prisma.catalogPayment.findMany({
+        where: { organizationId, saleId: { in: ids } },
+        select: {
+          saleId: true,
+          provider: true,
+          providerAccount: true,
+          kind: true,
+          cardBrand: true,
+          cardType: true,
+          installments: true,
+          interestFree: true,
+        },
+      }),
+      this.prisma.mercadoPagoCobro.findMany({
+        where: { organizationId, saleId: { in: ids } },
+        select: { saleId: true, mpUserId: true, medio: true },
+      }),
+      this.prisma.mercadoPagoConexion.findUnique({
+        where: { organizationId },
+        select: { mpUserId: true, nombre: true },
+      }),
+    ]);
+    const cuentaMp = (mpUserId: string) =>
+      conexion?.mpUserId === mpUserId && conexion.nombre
+        ? `${conexion.nombre} (${mpUserId})`
+        : mpUserId;
+    const detallePago = new Map<string, { forma: string; cuenta: string }>([
+      ...cobrosQr.flatMap((c) =>
+        c.saleId
+          ? [
+              [
+                c.saleId,
+                {
+                  forma: medioDelQr(c.medio),
+                  cuenta: `Mercado Pago · cuenta ${cuentaMp(c.mpUserId)}`,
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+      ...cobrosOnline.flatMap((c) =>
+        c.saleId
+          ? [
+              [
+                c.saleId,
+                {
+                  forma:
+                    c.kind === "BILLETERA" && !c.cardBrand
+                      ? "Billetera de Mercado Pago"
+                      : `Tarjeta ${formaDelPagoOnline(c)}`,
+                  cuenta:
+                    c.provider === "MERCADO_PAGO"
+                      ? `Mercado Pago · cuenta ${cuentaMp(c.providerAccount)}`
+                      : `${c.provider} · ${c.providerAccount}`,
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+    ]);
     const numeroCatalogo = new Map(
       pedidosCatalogo.map((p) => [p.id, p.number]),
     );
@@ -438,6 +525,7 @@ export class SalesService {
             : null,
         })),
         notasCredito: customerReturns.length,
+        detallePago: detallePago.get(sale.id) ?? null,
         offers: sale.offers.map((offer) => ({
           ...offer,
           discountMinor: offer.discountMinor.toString(),
@@ -1299,13 +1387,17 @@ export class SalesService {
       branchId,
       {
         ...input,
-        payments: input.payments.map(({ method, amountMinor }) => ({
-          method,
-          amountMinor,
-          ...(method !== PaymentMethod.ACCOUNT && cashSessionId
-            ? { cashSessionId }
-            : {}),
-        })),
+        payments: input.payments.map(
+          ({ method, amountMinor, catalogPaymentId }) => ({
+            method,
+            amountMinor,
+            ...(method !== PaymentMethod.ACCOUNT && cashSessionId
+              ? { cashSessionId }
+              : {}),
+            // Pedido pagado online (SISTEMA-179).
+            ...(catalogPaymentId ? { catalogPaymentId } : {}),
+          }),
+        ),
       },
       undefined,
       cashSessionId ? {} : { cobroSinCaja: true },
@@ -2325,6 +2417,15 @@ export class SalesService {
               ...occurred,
             })),
           });
+          const pagoOnline = input.payments.find((p) => p.catalogPaymentId);
+          if (pagoOnline && !opciones?.ensayo)
+            await usarPagoOnline(tx, {
+              organizationId,
+              branchId,
+              saleId: sale.id,
+              catalogOrderId: input.catalogOrderId,
+              pago: pagoOnline,
+            });
           if (pagoMp && !opciones?.ensayo)
             await usarCobro(tx, {
               organizationId,

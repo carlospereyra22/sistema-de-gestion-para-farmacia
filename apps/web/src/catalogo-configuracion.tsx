@@ -42,6 +42,7 @@ import { EditorDisenoCatalogo } from "./catalogo-diseno-editor";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
 import { CatalogoProductosOcultos } from "./catalogo-productos-ocultos";
 import { CatalogoSucursales } from "./catalogo-sucursales";
+import { CatalogoFormasDePago } from "./catalogo-formas-pago";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
@@ -106,6 +107,19 @@ export function Interruptor({
 }
 
 /** Configuración de la página pública del catálogo (SISTEMA-107). */
+/** Secciones de la configuración del catálogo (SISTEMA-179). */
+type PestanaConfiguracion =
+  "general" | "entrega" | "cobros" | "cuotas" | "chat" | "apariencia";
+
+const PESTANAS: { id: PestanaConfiguracion; label: string }[] = [
+  { id: "general", label: "General" },
+  { id: "entrega", label: "Sucursales y entrega" },
+  { id: "cobros", label: "Cobros" },
+  { id: "cuotas", label: "Cuotas y beneficios" },
+  { id: "chat", label: "Chat" },
+  { id: "apariencia", label: "Apariencia y productos" },
+];
+
 export function CatalogoConfiguracion({
   token,
   organizationId,
@@ -125,6 +139,8 @@ export function CatalogoConfiguracion({
   // Pedido mínimo (SISTEMA-124) como se escribe: "50.000" o "50.000,50".
   const [minimo, setMinimo] = useState("");
   const [conMinimo, setConMinimo] = useState(false);
+  // Secciones de la configuración, como pestañas (SISTEMA-179).
+  const [pestana, setPestana] = useState<PestanaConfiguracion>("general");
 
   useEffect(() => {
     const falla = (cause: unknown) =>
@@ -249,58 +265,355 @@ export function CatalogoConfiguracion({
     }
   };
 
+  // Qué pestaña se ve. Lo que se guarda con «Guardar» vive en General,
+  // Sucursales y entrega y Chat; las demás guardan con su propio botón.
+  const conGuardar =
+    pestana === "general" || pestana === "entrega" || pestana === "chat";
+
   return (
     <form
       onSubmit={(event) => void guardar(event)}
       className="mx-auto flex w-full max-w-4xl flex-col gap-4 overflow-auto"
     >
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-800">
-            Link para tus clientes
-          </p>
-          {sitio ? (
-            <p className="truncate font-mono text-sm text-slate-600">
-              {direccion}
-            </p>
-          ) : (
-            <p className="text-sm text-slate-600">
-              El sitio público del catálogo todavía no está publicado. Avisá a
-              soporte para habilitarlo.
-            </p>
-          )}
-          {!datos.exists ? (
-            <p className="text-xs text-amber-700">
-              Guardá la configuración para crear el catálogo.
-            </p>
-          ) : null}
-        </div>
-        <div className="flex gap-2">
+      <div
+        role="tablist"
+        aria-label="Secciones de la configuración del catálogo"
+        className="sin-barra flex gap-5 overflow-x-auto border-b border-slate-200"
+      >
+        {PESTANAS.filter((p) => datos.exists || p.id === "general").map((p) => (
           <button
+            key={p.id}
             type="button"
-            disabled={!linkListo}
-            onClick={() => void navigator.clipboard?.writeText(direccion)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Copy size={15} aria-hidden /> Copiar
-          </button>
-          <a
-            href={linkListo ? direccion : undefined}
-            target="_blank"
-            rel="noreferrer"
-            aria-disabled={!linkListo}
-            className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 ${
-              linkListo ? "" : "pointer-events-none opacity-50"
+            role="tab"
+            aria-selected={pestana === p.id}
+            onClick={() => setPestana(p.id)}
+            className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-1 pb-3 ${
+              pestana === p.id
+                ? "border-teal-600 text-teal-700"
+                : "border-transparent text-slate-500 hover:text-slate-700"
             }`}
           >
-            <ExternalLink size={15} aria-hidden /> Abrir
-          </a>
-        </div>
-      </section>
+            <span
+              className={`text-sm ${pestana === p.id ? "font-semibold" : ""}`}
+            >
+              {p.label}
+            </span>
+          </button>
+        ))}
+      </div>
 
-      {/* Varias sucursales (SISTEMA-173): se guarda aparte. */}
-      {datos.exists ? (
-        <CatalogoSucursales
+      {pestana === "general" ? (
+        <>
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-slate-800">
+                Link para tus clientes
+              </p>
+              {sitio ? (
+                <p className="truncate font-mono text-sm text-slate-600">
+                  {direccion}
+                </p>
+              ) : (
+                <p className="text-sm text-slate-600">
+                  El sitio público del catálogo todavía no está publicado. Avisá
+                  a soporte para habilitarlo.
+                </p>
+              )}
+              {!datos.exists ? (
+                <p className="text-xs text-amber-700">
+                  Guardá la configuración para crear el catálogo.
+                </p>
+              ) : null}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={!linkListo}
+                onClick={() => void navigator.clipboard?.writeText(direccion)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Copy size={15} aria-hidden /> Copiar
+              </button>
+              <a
+                href={linkListo ? direccion : undefined}
+                target="_blank"
+                rel="noreferrer"
+                aria-disabled={!linkListo}
+                className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 ${
+                  linkListo ? "" : "pointer-events-none opacity-50"
+                }`}
+              >
+                <ExternalLink size={15} aria-hidden /> Abrir
+              </a>
+            </div>
+          </section>
+
+          <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
+            <label className="text-sm font-medium text-slate-700">
+              Nombre que ve el cliente
+              <input
+                className={campo}
+                value={datos.displayName}
+                maxLength={80}
+                required
+                onChange={(event) => cambiar("displayName", event.target.value)}
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700">
+              Final del link
+              <input
+                className={`${campo} font-mono`}
+                value={datos.slug}
+                maxLength={60}
+                required
+                pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                title="Minúsculas, números y guiones"
+                onChange={(event) =>
+                  cambiar("slug", event.target.value.toLowerCase())
+                }
+              />
+            </label>
+            <div className="text-sm font-medium text-slate-700">
+              Sucursal
+              <span className="block text-xs font-normal text-slate-500">
+                De ella sale el stock y a ella llegan los pedidos. Con varias
+                sucursales, es la principal.
+              </span>
+              <div className="mt-1">
+                <ProductFilterSelect
+                  flotante
+                  label="Sucursal"
+                  value={datos.branchId}
+                  icon={<Building2 size={16} aria-hidden />}
+                  options={branches.map((b) => ({
+                    value: b.id,
+                    label: b.name,
+                  }))}
+                  onChange={(v) => cambiar("branchId", v)}
+                />
+              </div>
+            </div>
+            <div className="text-sm font-medium text-slate-700">
+              Lista de precios
+              <span className="block text-xs font-normal text-slate-500">
+                La de quien no ingresó. Un cliente con lista propia ve la suya.
+              </span>
+              <div className="mt-1">
+                <ProductFilterSelect
+                  flotante
+                  label="Lista de precios"
+                  value={datos.priceListId ?? ""}
+                  icon={<Tags size={16} aria-hidden />}
+                  options={[
+                    { value: "", label: "Precio general" },
+                    ...listas
+                      .filter((l) => l.name !== "Precio general")
+                      .map((l) => ({ value: l.id, label: l.name })),
+                  ]}
+                  onChange={(v) => cambiar("priceListId", v || null)}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="grid gap-x-8 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
+            <div>
+              <p className="pb-2 text-sm font-semibold text-slate-800">
+                Qué ven los clientes
+              </p>
+              <Interruptor
+                label="Catálogo publicado"
+                hint="Apagado, la dirección muestra que el catálogo no está disponible. Para publicarlo hace falta al menos una forma de pago."
+                checked={datos.published}
+                onChange={(v) => cambiar("published", v)}
+              />
+              <Interruptor
+                label="Mostrar productos sin stock"
+                hint="Apagado, sólo se ven los que tienen stock en la sucursal elegida."
+                checked={datos.showOutOfStock}
+                onChange={(v) => cambiar("showOutOfStock", v)}
+              />
+              <Interruptor
+                label="Mostrar precios sin iniciar sesión"
+                hint="Apagado, los precios se ven sólo al ingresar con usuario."
+                checked={datos.showPricesPublic}
+                onChange={(v) => cambiar("showPricesPublic", v)}
+              />
+              {/* Receta en el catálogo (SISTEMA-127). */}
+              {conMedicamentos ? (
+                <Interruptor
+                  label="Publicar medicamentos bajo receta"
+                  hint="Apagado, no aparecen en el catálogo. Prendido, se ven con la marca «Bajo receta» y se piden; la receta se presenta al entregar."
+                  checked={datos.showPrescription}
+                  onChange={(v) => cambiar("showPrescription", v)}
+                />
+              ) : null}
+              {/* SISTEMA-133: la lista y el semáforo, cada uno con su interruptor. */}
+              <Interruptor
+                label="Lista de Productos"
+                hint="Agrega al catálogo una lista con precios, ofertas, stock y favoritos."
+                checked={datos.productListEnabled}
+                onChange={(v) => cambiar("productListEnabled", v)}
+              />
+              <Interruptor
+                label="Semáforo de stock"
+                hint="El cliente ve el nivel de stock (Sin stock, Bajo, Medio, Alto), no las unidades. En las tarjetas, la ficha y la lista."
+                checked={datos.stockLevelsEnabled}
+                onChange={(v) => cambiar("stockLevelsEnabled", v)}
+              />
+              {datos.stockLevelsEnabled ? (
+                <CatalogoSemaforoStock
+                  bajoHasta={datos.stockLowMax}
+                  medioHasta={datos.stockMediumMax}
+                  onBajoHasta={(v) => cambiar("stockLowMax", v)}
+                  onMedioHasta={(v) => cambiar("stockMediumMax", v)}
+                />
+              ) : null}
+            </div>
+            <div>
+              <p className="pb-2 text-sm font-semibold text-slate-800">
+                Acceso
+              </p>
+              <Interruptor
+                label="Ingreso sólo con usuario y contraseña"
+                hint="Nadie ve el catálogo sin ingresar."
+                checked={datos.requireLogin}
+                onChange={(v) => cambiar("requireLogin", v)}
+              />
+              {/* SISTEMA-172: registro desde el catálogo, con correo o Google. */}
+              <Interruptor
+                label="Los clientes pueden crearse un usuario"
+                hint={ayudaDelRegistro(datos)}
+                checked={datos.selfSignupEnabled}
+                onChange={(v) => cambiar("selfSignupEnabled", v)}
+              />
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      {pestana === "entrega" ? (
+        <>
+          {/* Varias sucursales (SISTEMA-173): se guarda aparte. */}
+          <CatalogoSucursales
+            token={token}
+            organizationId={organizationId}
+            onError={onError}
+            onGuardado={setAviso}
+          />
+          <section className="grid gap-x-8 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
+            <div>
+              <p className="pb-2 text-sm font-semibold text-slate-800">
+                Entrega
+              </p>
+              <Interruptor
+                label="Retiro en el local"
+                hint="El cliente pasa a buscar el pedido."
+                checked={datos.pickupEnabled}
+                onChange={(v) => cambiar("pickupEnabled", v)}
+              />
+              <Interruptor
+                label="Envío a domicilio"
+                hint="La empresa le lleva el pedido al cliente. Apagado, en el catálogo sólo se ofrece el retiro."
+                checked={datos.deliveryEnabled}
+                onChange={(v) => cambiar("deliveryEnabled", v)}
+              />
+              {conMedicamentos && datos.showPrescription ? (
+                <Interruptor
+                  label="Envío a domicilio de medicamentos bajo receta"
+                  hint="Apagado, un pedido con algún medicamento bajo receta se retira en el local."
+                  checked={datos.prescriptionDelivery}
+                  onChange={(v) => cambiar("prescriptionDelivery", v)}
+                />
+              ) : null}
+              <Interruptor
+                label="Descontar stock al entregar"
+                hint="Al marcar un pedido entregado se descuenta su stock de la sucursal."
+                checked={datos.deductStockOnDelivery}
+                onChange={(v) => cambiar("deductStockOnDelivery", v)}
+              />
+            </div>
+            <div>
+              <p className="pb-2 text-sm font-semibold text-slate-800">
+                Pedidos
+              </p>
+              {/* SISTEMA-127: la misma regla que la preventa. */}
+              <Interruptor
+                label="Se puede pedir sin stock"
+                hint="Vale para el catálogo y la preventa. Apagado, el cliente no puede pedir más de lo que hay en la sucursal."
+                checked={datos.allowOutOfStock}
+                onChange={(v) => cambiar("allowOutOfStock", v)}
+              />
+              {/* Pedido mínimo (SISTEMA-124). */}
+              <Interruptor
+                label="Pedido mínimo"
+                hint="El cliente no puede confirmar un pedido por debajo de este total (con las ofertas descontadas). Puede valer para todos los pedidos o sólo para el envío a domicilio. Mientras carga el carrito ve cuánto le falta."
+                checked={conMinimo}
+                onChange={(v) => {
+                  setAviso("");
+                  setConMinimo(v);
+                }}
+              />
+              {conMinimo ? (
+                <div className="grid gap-3 pb-3 sm:grid-cols-2">
+                  <MoneyInput
+                    label="Monto mínimo"
+                    ariaLabel="Monto del pedido mínimo"
+                    labelClassName="block text-sm font-medium text-slate-700"
+                    value={minimo}
+                    onChange={(valor) => {
+                      setAviso("");
+                      setMinimo(valor);
+                    }}
+                  />
+                  {/* SISTEMA-125: el mínimo puede valer sólo para el envío. */}
+                  <div className="text-sm">
+                    <p className="font-medium text-slate-700">Aplica a</p>
+                    <div className="mt-1">
+                      <ProductFilterSelect
+                        compact
+                        label="A qué pedidos aplica el mínimo"
+                        value={datos.minimumOrderScope}
+                        icon={<Truck size={16} aria-hidden />}
+                        options={[
+                          { value: "ALL", label: "Todos los pedidos" },
+                          {
+                            value: "DELIVERY",
+                            label: "Sólo envío a domicilio",
+                          },
+                        ]}
+                        onChange={(valor) =>
+                          cambiar("minimumOrderScope", valor as AlcanceMinimo)
+                        }
+                      />
+                    </div>
+                    {datos.minimumOrderScope === "DELIVERY" &&
+                    !datos.deliveryEnabled ? (
+                      <p className="mt-1 text-xs text-amber-700">
+                        El envío a domicilio está apagado: el mínimo no se va a
+                        pedir.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      {/* Formas de pago (SISTEMA-179): se guardan aparte. */}
+      {pestana === "cobros" ? (
+        <CatalogoFormasDePago
+          token={token}
+          organizationId={organizationId}
+          onError={onError}
+          onGuardado={setAviso}
+        />
+      ) : null}
+      {pestana === "cuotas" ? (
+        <CatalogoFormasDePago
+          parte="cuotas"
           token={token}
           organizationId={organizationId}
           onError={onError}
@@ -308,268 +621,55 @@ export function CatalogoConfiguracion({
         />
       ) : null}
 
-      <CatalogoLogo
-        token={token}
-        organizationId={organizationId}
-        onError={onError}
-        onGuardado={setAviso}
-      />
-
-      {datos.exists ? (
-        <OpcionesAvanzadas
-          token={token}
-          organizationId={organizationId}
-          slug={datos.slug}
-          sitio={sitio}
-          onPublicado={setAviso}
+      {/* Chat con los clientes y su asistente (SISTEMA-135). */}
+      {pestana === "chat" ? (
+        <CatalogoChatConfig
+          stickers={
+            <StickersDelChat token={token} organizationId={organizationId} />
+          }
+          aprendizaje={
+            <AprendizajeDelAsistente
+              token={token}
+              organizationId={organizationId}
+            />
+          }
+          fijo
+          datos={datos}
+          onCambiar={(cambios) => {
+            setAviso("");
+            setDatos({ ...datos, ...cambios });
+          }}
         />
       ) : null}
 
-      {/* Qué productos se muestran (SISTEMA-163): se guarda aparte. */}
-      <CatalogoProductosOcultos
-        token={token}
-        organizationId={organizationId}
-        onError={onError}
-        onGuardado={setAviso}
-      />
-
-      <section className="grid gap-x-8 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
-        <div>
-          <Interruptor
-            label="Catálogo publicado"
-            hint="Apagado, la dirección muestra que el catálogo no está disponible."
-            checked={datos.published}
-            onChange={(v) => cambiar("published", v)}
-          />
-          <Interruptor
-            label="Mostrar productos sin stock"
-            hint="Apagado, sólo se ven los que tienen stock en la sucursal elegida."
-            checked={datos.showOutOfStock}
-            onChange={(v) => cambiar("showOutOfStock", v)}
-          />
-          <Interruptor
-            label="Mostrar precios sin iniciar sesión"
-            hint="Apagado, los precios se ven sólo al ingresar con usuario."
-            checked={datos.showPricesPublic}
-            onChange={(v) => cambiar("showPricesPublic", v)}
-          />
-          {/* Receta en el catálogo (SISTEMA-127): publicarlos y, si se
-              publican, si se envían o sólo se retiran. */}
-          {conMedicamentos ? (
-            <Interruptor
-              label="Publicar medicamentos bajo receta"
-              hint="Apagado, no aparecen en el catálogo. Prendido, se ven con la marca «Bajo receta» y se piden; la receta se presenta al entregar."
-              checked={datos.showPrescription}
-              onChange={(v) => cambiar("showPrescription", v)}
-            />
-          ) : null}
-          {conMedicamentos && datos.showPrescription ? (
-            <Interruptor
-              label="Envío a domicilio de medicamentos bajo receta"
-              hint="Apagado, un pedido con algún medicamento bajo receta se retira en el local."
-              checked={datos.prescriptionDelivery}
-              onChange={(v) => cambiar("prescriptionDelivery", v)}
-            />
-          ) : null}
-          {/* SISTEMA-133: la lista y el semáforo, cada uno con su interruptor. */}
-          <Interruptor
-            label="Lista de Productos"
-            hint="Agrega al catálogo una lista con precios, ofertas, stock y favoritos."
-            checked={datos.productListEnabled}
-            onChange={(v) => cambiar("productListEnabled", v)}
-          />
-          <Interruptor
-            label="Semáforo de stock"
-            hint="El cliente ve el nivel de stock (Sin stock, Bajo, Medio, Alto), no las unidades. En las tarjetas, la ficha y la lista."
-            checked={datos.stockLevelsEnabled}
-            onChange={(v) => cambiar("stockLevelsEnabled", v)}
-          />
-          {/* Los cortes se despliegan acá mismo, con el semáforo prendido. */}
-          {datos.stockLevelsEnabled ? (
-            <CatalogoSemaforoStock
-              bajoHasta={datos.stockLowMax}
-              medioHasta={datos.stockMediumMax}
-              onBajoHasta={(v) => cambiar("stockLowMax", v)}
-              onMedioHasta={(v) => cambiar("stockMediumMax", v)}
-            />
-          ) : null}
-        </div>
-        <div>
-          <Interruptor
-            label="Ingreso sólo con usuario y contraseña"
-            hint="Nadie ve el catálogo sin ingresar."
-            checked={datos.requireLogin}
-            onChange={(v) => cambiar("requireLogin", v)}
-          />
-          {/* SISTEMA-172: registro desde el catálogo, con correo o Google. */}
-          <Interruptor
-            label="Los clientes pueden crearse un usuario"
-            hint={ayudaDelRegistro(datos)}
-            checked={datos.selfSignupEnabled}
-            onChange={(v) => cambiar("selfSignupEnabled", v)}
-          />
-          <Interruptor
-            label="Retiro en el local"
-            hint="El cliente pasa a buscar el pedido."
-            checked={datos.pickupEnabled}
-            onChange={(v) => cambiar("pickupEnabled", v)}
-          />
-          <Interruptor
-            label="Envío a domicilio"
-            hint="La empresa le lleva el pedido al cliente. Apagado, en el catálogo sólo se ofrece el retiro."
-            checked={datos.deliveryEnabled}
-            onChange={(v) => cambiar("deliveryEnabled", v)}
-          />
-          <Interruptor
-            label="Descontar stock al entregar"
-            hint="Al marcar un pedido entregado se descuenta su stock de la sucursal."
-            checked={datos.deductStockOnDelivery}
-            onChange={(v) => cambiar("deductStockOnDelivery", v)}
-          />
-          {/* SISTEMA-127 (de DRO-9 de la droguería): la misma regla que la
-              preventa, guardada en un solo lugar. */}
-          <Interruptor
-            label="Se puede pedir sin stock"
-            hint="Vale para el catálogo y la preventa. Apagado, el cliente no puede pedir más de lo que hay en la sucursal."
-            checked={datos.allowOutOfStock}
-            onChange={(v) => cambiar("allowOutOfStock", v)}
-          />
-          {/* Pedido mínimo (SISTEMA-124): interruptor y, prendido, el monto.
-              El cliente ve una barra que se llena hasta el mínimo. */}
-          <Interruptor
-            label="Pedido mínimo"
-            hint="El cliente no puede confirmar un pedido por debajo de este total (con las ofertas descontadas). Puede valer para todos los pedidos o sólo para el envío a domicilio. Mientras carga el carrito ve cuánto le falta."
-            checked={conMinimo}
-            onChange={(v) => {
-              setAviso("");
-              setConMinimo(v);
-            }}
-          />
-          {conMinimo ? (
-            <div className="grid gap-3 pb-3 sm:grid-cols-2">
-              <MoneyInput
-                label="Monto mínimo"
-                ariaLabel="Monto del pedido mínimo"
-                labelClassName="block text-sm font-medium text-slate-700"
-                value={minimo}
-                onChange={(valor) => {
-                  setAviso("");
-                  setMinimo(valor);
-                }}
-              />
-              {/* SISTEMA-125: el mínimo puede valer sólo para el envío. */}
-              <div className="text-sm">
-                <p className="font-medium text-slate-700">Aplica a</p>
-                <div className="mt-1">
-                  <ProductFilterSelect
-                    compact
-                    label="A qué pedidos aplica el mínimo"
-                    value={datos.minimumOrderScope}
-                    icon={<Truck size={16} aria-hidden />}
-                    options={[
-                      { value: "ALL", label: "Todos los pedidos" },
-                      { value: "DELIVERY", label: "Sólo envío a domicilio" },
-                    ]}
-                    onChange={(valor) =>
-                      cambiar("minimumOrderScope", valor as AlcanceMinimo)
-                    }
-                  />
-                </div>
-                {datos.minimumOrderScope === "DELIVERY" &&
-                !datos.deliveryEnabled ? (
-                  <p className="mt-1 text-xs text-amber-700">
-                    El envío a domicilio está apagado: el mínimo no se va a
-                    pedir.
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      {/* Chat con los clientes y su asistente (SISTEMA-135). */}
-      <CatalogoChatConfig
-        stickers={
-          <StickersDelChat token={token} organizationId={organizationId} />
-        }
-        aprendizaje={
-          <AprendizajeDelAsistente
+      {pestana === "apariencia" ? (
+        <>
+          <p className="text-sm font-semibold text-slate-800">Cómo se ve</p>
+          <CatalogoLogo
             token={token}
             organizationId={organizationId}
+            onError={onError}
+            onGuardado={setAviso}
           />
-        }
-        datos={datos}
-        onCambiar={(cambios) => {
-          setAviso("");
-          setDatos({ ...datos, ...cambios });
-        }}
-      />
-
-      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
-        <label className="text-sm font-medium text-slate-700">
-          Nombre que ve el cliente
-          <input
-            className={campo}
-            value={datos.displayName}
-            maxLength={80}
-            required
-            onChange={(event) => cambiar("displayName", event.target.value)}
+          <OpcionesAvanzadas
+            token={token}
+            organizationId={organizationId}
+            slug={datos.slug}
+            sitio={sitio}
+            onPublicado={setAviso}
           />
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Final del link
-          <input
-            className={`${campo} font-mono`}
-            value={datos.slug}
-            maxLength={60}
-            required
-            pattern="[a-z0-9]+(-[a-z0-9]+)*"
-            title="Minúsculas, números y guiones"
-            onChange={(event) =>
-              cambiar("slug", event.target.value.toLowerCase())
-            }
+          {/* Qué productos se muestran (SISTEMA-163): se guarda aparte. */}
+          <p className="pt-2 text-sm font-semibold text-slate-800">
+            Qué productos se muestran
+          </p>
+          <CatalogoProductosOcultos
+            token={token}
+            organizationId={organizationId}
+            onError={onError}
+            onGuardado={setAviso}
           />
-        </label>
-        <div className="text-sm font-medium text-slate-700">
-          Sucursal
-          <span className="block text-xs font-normal text-slate-500">
-            De ella sale el stock y a ella llegan los pedidos. Con varias
-            sucursales, es la principal.
-          </span>
-          <div className="mt-1">
-            <ProductFilterSelect
-              flotante
-              label="Sucursal"
-              value={datos.branchId}
-              icon={<Building2 size={16} aria-hidden />}
-              options={branches.map((b) => ({ value: b.id, label: b.name }))}
-              onChange={(v) => cambiar("branchId", v)}
-            />
-          </div>
-        </div>
-        <div className="text-sm font-medium text-slate-700">
-          Lista de precios
-          <span className="block text-xs font-normal text-slate-500">
-            La de quien no ingresó. Un cliente con lista propia ve la suya.
-          </span>
-          <div className="mt-1">
-            <ProductFilterSelect
-              flotante
-              label="Lista de precios"
-              value={datos.priceListId ?? ""}
-              icon={<Tags size={16} aria-hidden />}
-              options={[
-                { value: "", label: "Precio general" },
-                ...listas
-                  .filter((l) => l.name !== "Precio general")
-                  .map((l) => ({ value: l.id, label: l.name })),
-              ]}
-              onChange={(v) => cambiar("priceListId", v || null)}
-            />
-          </div>
-        </div>
-      </section>
+        </>
+      ) : null}
 
       <div className="flex items-center justify-end gap-3">
         {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
@@ -580,13 +680,15 @@ export function CatalogoConfiguracion({
             onClose={() => setAviso("")}
           />
         ) : null}
-        <button
-          type="submit"
-          disabled={guardando}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-        >
-          <Save size={16} aria-hidden /> Guardar
-        </button>
+        {conGuardar ? (
+          <button
+            type="submit"
+            disabled={guardando}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+          >
+            <Save size={16} aria-hidden /> Guardar
+          </button>
+        ) : null}
       </div>
     </form>
   );

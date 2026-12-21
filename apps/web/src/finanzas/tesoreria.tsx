@@ -82,10 +82,11 @@ import {
   DialogoOperacion,
   DialogoRetiro,
 } from "./tesoreria-dialogos";
+import { PestanaMercadoPago } from "./tesoreria-mercado-pago";
 
 /** Tesorería (SISTEMA-151): cuentas, movimientos y cierres de caja. */
 
-type Pestana = "cuentas" | "movimientos" | "cierres";
+type Pestana = "cuentas" | "movimientos" | "cierres" | "mercado-pago";
 
 type Ventana =
   | { tipo: "cuenta"; cuenta?: CuentaTesoreria }
@@ -212,6 +213,13 @@ export function TesoreriaWorkspace({
               ayuda:
                 "Cada vez que se cerró una caja: cuánto tenía que haber, cuánto se contó, la diferencia y si se retiró plata.",
             },
+            {
+              id: "mercado-pago",
+              label: "Mercado Pago",
+              icono: <QrCode size={16} />,
+              ayuda:
+                "Cada cobro por Mercado Pago (QR de Ventas y catálogo online): la comisión, el costo de las cuotas sin interés, las retenciones, el neto y cuándo se libera la plata.",
+            },
           ]}
         />
         <div className="flex flex-wrap gap-2">
@@ -294,6 +302,13 @@ export function TesoreriaWorkspace({
           revision={revision}
           onIrACaja={onIrACaja}
           onRetiro={(cierre) => setVentana({ tipo: "retiro", cierre })}
+        />
+      )}
+      {pestana === "mercado-pago" && (
+        <PestanaMercadoPago
+          alcance={alcance}
+          revision={revision}
+          onAviso={setAviso}
         />
       )}
       {ventana?.tipo === "cuenta" && (

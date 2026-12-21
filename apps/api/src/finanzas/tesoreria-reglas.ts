@@ -117,6 +117,8 @@ export const TIPOS_MOVIMIENTO = [
   "SALDO_INICIAL",
   "LIQUIDACION",
   "RETIRO",
+  // Comisión, costo de cuotas y retenciones de Mercado Pago (SISTEMA-179).
+  "COSTOS_MP",
 ] as const;
 export type TipoMovimiento = (typeof TIPOS_MOVIMIENTO)[number];
 
@@ -135,6 +137,7 @@ export const NOMBRE_TIPO_MOVIMIENTO: Record<TipoMovimiento, string> = {
   SALDO_INICIAL: "Saldo inicial",
   LIQUIDACION: "Liquidación de tarjetas",
   RETIRO: "Retiro de caja",
+  COSTOS_MP: "Comisiones de Mercado Pago",
 };
 
 /** Movimiento de una caja de Caja, según su concepto (cash-movement-category). */

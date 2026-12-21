@@ -165,13 +165,58 @@ class PedidoDto {
   @Min(0)
   @Max(100_000_000)
   pointsToRedeem?: number;
-  /** Cómo paga (SISTEMA-129); el servicio exige elegir una. */
+  /** Cómo paga (SISTEMA-129 y 179); el servicio exige elegir una. */
   @IsOptional()
-  @IsIn(["CASH", "TRANSFER", "ACCOUNT"])
-  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT";
+  @IsIn(["CASH", "TRANSFER", "ACCOUNT", "CARD", "MERCADO_PAGO"])
+  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO";
   /** Punto de la dirección de entrega (SISTEMA-173). */
   @IsOptional() @Type(() => Number) @IsLatitude() deliveryLatitude?: number;
   @IsOptional() @Type(() => Number) @IsLongitude() deliveryLongitude?: number;
+}
+
+/**
+ * Pago con tarjeta (SISTEMA-179): sólo el token del formulario seguro del
+ * proveedor, la marca, el tipo y las cuotas. Nunca el número ni el código.
+ */
+class PagoConTarjetaDto {
+  @IsString() @Matches(/^[A-Za-z0-9_-]{8,200}$/) token!: string;
+  @IsString() @Matches(/^[a-z0-9_]{2,40}$/) metodo!: string;
+  @IsIn(["credit_card", "debit_card", "prepaid_card"]) tipo!: string;
+  @Type(() => Number) @IsInt() @Min(1) @Max(36) cuotas!: number;
+  /** Correo del pagador si el formulario lo pide; si no, el del usuario. */
+  @IsOptional() @IsEmail() @MaxLength(160) email?: string;
+  /** Lo que el cliente vio y aceptó pagar: si cambió, no se cobra. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,15}$/)
+  importeEsperadoMinor?: string;
+}
+
+class PagoConBilleteraDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,15}$/)
+  importeEsperadoMinor?: string;
+}
+
+/** Lo que se sabe del medio de pago para buscar convenios (SISTEMA-179). */
+class BeneficiosDto {
+  @IsIn(["TARJETA", "MODO", "BILLETERA_MP"]) canal!:
+    "TARJETA" | "MODO" | "BILLETERA_MP";
+  @IsOptional() @IsString() @Matches(/^[a-z0-9_]{2,40}$/) marca?: string;
+  @IsOptional()
+  @IsIn(["credit_card", "debit_card", "prepaid_card"])
+  tipo?: string;
+  @IsOptional() @IsString() @MaxLength(80) emisor?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(36) cuotas?: number;
+  /** El pedido (en Mis pedidos) o, en el carrito, sus renglones. */
+  @IsOptional() @IsUUID() orderId?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => RenglonDto)
+  items?: RenglonDto[];
 }
 
 /** Ubicación del cliente para ordenar las sucursales (SISTEMA-173). */
@@ -201,6 +246,16 @@ class MiUbicacionDto {
 }
 
 /** Valida la dirección pública antes de ir a la base. */
+/** Nombre del comprobante de transferencia que se sube (SISTEMA-179). */
+class ComprobanteDto {
+  @IsString() @MinLength(1) @MaxLength(300) nombre!: string;
+}
+
+/** A cuál cuenta transfirió: su lugar en la lista de la farmacia (SISTEMA-179). */
+class CuentaTransferidaDto {
+  @IsInt() @Min(0) @Max(4) posicion!: number;
+}
+
 function slugDe(valor: string): string {
   return SLUG.test(valor) && valor.length <= 60 ? valor : "-";
 }
@@ -739,6 +794,65 @@ export class CatalogoPublicoController {
     return this.catalogo.miPedido(slugDe(slug), this.cookie(request), orderId);
   }
 
+  /** Pagar con tarjeta (SISTEMA-179). */
+  @Post("pedidos/:orderId/pagar")
+  @HttpCode(200)
+  pagarConTarjeta(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Body() body: PagoConTarjetaDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.pagarConTarjeta(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      body,
+    );
+  }
+
+  /** Pagar con la billetera de Mercado Pago: devuelve a dónde ir (SISTEMA-179). */
+  @Post("pedidos/:orderId/pagar-billetera")
+  @HttpCode(200)
+  pagarConBilletera(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Body() body: PagoConBilleteraDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.pagarConBilletera(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      body.importeEsperadoMinor,
+    );
+  }
+
+  /** Estado del cobro online del pedido (SISTEMA-179). */
+  @Get("pedidos/:orderId/pago")
+  estadoDelPago(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.estadoDelPago(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+    );
+  }
+
+  /** Convenios de pago que podrían aplicar (SISTEMA-179). Nunca cambia el total. */
+  @Post("beneficios")
+  @HttpCode(200)
+  beneficios(
+    @Param("slug") slug: string,
+    @Body() body: BeneficiosDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.beneficios(slugDe(slug), this.cookie(request), body);
+  }
+
   @Post("pedidos/:orderId/cancelar")
   @HttpCode(200)
   cancelar(
@@ -747,5 +861,60 @@ export class CatalogoPublicoController {
     @Req() request: Request,
   ) {
     return this.catalogo.cancelar(slugDe(slug), this.cookie(request), orderId);
+  }
+
+  /**
+   * Comprobante de la transferencia (SISTEMA-179): los bytes en el cuerpo
+   * (hasta 10 MB, lo lee main.ts) y el nombre en la dirección.
+   */
+  @Post("pedidos/:orderId/comprobantes")
+  @HttpCode(201)
+  adjuntarComprobante(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Query() query: ComprobanteDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.adjuntarComprobante(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      query.nombre,
+      bytesDelCuerpo(request.body),
+    );
+  }
+
+  /** A cuál de las cuentas de la farmacia transfirió (SISTEMA-179). */
+  @Post("pedidos/:orderId/cuenta")
+  @HttpCode(200)
+  indicarCuenta(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Body() body: CuentaTransferidaDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.indicarCuentaTransferida(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      body.posicion,
+    );
+  }
+
+  @Get("pedidos/:orderId/comprobantes/:receiptId")
+  async comprobante(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Param("receiptId", new ParseUUIDPipe()) receiptId: string,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const archivo = await this.catalogo.comprobanteDelPortal(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      receiptId,
+    );
+    return enviarArchivo(archivo, response);
   }
 }

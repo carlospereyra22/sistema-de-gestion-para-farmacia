@@ -67,6 +67,9 @@ async function main(): Promise<void> {
       .guardarCuenta(userId, organizationId, {
         access_token: token,
         user_id: cuenta.id,
+        // Clave pública de la cuenta de prueba, para el formulario de tarjeta
+        // del catálogo (SISTEMA-179): con el permiso llega sola.
+        public_key: process.env.MP_PRUEBA_PUBLIC_KEY?.trim() || undefined,
       });
     console.log(
       `${organization.name}: conectada con la cuenta de prueba ${cuenta.id}.`,

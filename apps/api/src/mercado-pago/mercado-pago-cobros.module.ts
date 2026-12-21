@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 
 import { AuditModule } from "../audit/audit.module";
 import { AuthModule } from "../auth/auth.module";
+import { CobrosOnlineModule } from "../cobros-online/cobros-online.module";
 import { SalesModule } from "../sales/sales.module";
 import { MercadoPagoCobrosService } from "./cobros.service";
 import {
@@ -13,7 +14,14 @@ import { MercadoPagoModule } from "./mercado-pago.module";
 import { MercadoPagoTareasService } from "./tareas.service";
 
 @Module({
-  imports: [AuthModule, AuditModule, SalesModule, MercadoPagoModule],
+  // Cobros online del catálogo (SISTEMA-179): los mismos avisos los despiertan.
+  imports: [
+    AuthModule,
+    AuditModule,
+    SalesModule,
+    MercadoPagoModule,
+    CobrosOnlineModule,
+  ],
   controllers: [
     MercadoPagoConexionController,
     MercadoPagoCobrosController,

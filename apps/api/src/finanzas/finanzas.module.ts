@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { AuditModule } from "../audit/audit.module";
 import { AuthModule } from "../auth/auth.module";
 import { LimiteDeLogin } from "../auth/limite-login";
+import { MercadoPagoModule } from "../mercado-pago/mercado-pago.module";
 import { ContabilidadService } from "./contabilidad.service";
 import {
   ContadorController,
@@ -14,7 +15,7 @@ import { TesoreriaService } from "./tesoreria.service";
 
 /** Finanzas (SISTEMA-151): Tesorería y Contabilidad. Ver docs/FINANZAS.md. */
 @Module({
-  imports: [AuthModule, AuditModule],
+  imports: [AuthModule, AuditModule, MercadoPagoModule],
   controllers: [
     FinanzasController,
     ContadorController,

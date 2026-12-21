@@ -60,6 +60,7 @@ abre Tesorería y antes de generar asientos.
 | `CUSTOMER_RETURN`  | Devoluciones de notas de crédito que no fueron en efectivo                                                                         |
 | `SUPPLIER_PAYMENT` | Pagos a proveedor (y su anulación) que no salieron de una caja                                                                     |
 | `PREVENTA_PAYMENT` | Cobros de preventa entregados sin venta                                                                                            |
+| `MP_LIQUIDACION`   | Lo que descontó Mercado Pago de cada cobro ya vendido (comisión, cuotas sin interés, retenciones), de la cuenta Mercado Pago       |
 
 Sólo se copia lo ocurrido desde que la farmacia activó Tesorería
 (`FinanzasConfig.tesoreriaDesde`, el primer ingreso). Lo que ya había en cada
@@ -106,6 +107,43 @@ ya controlado contra el extracto. Se exporta a CSV para Excel.
 Los cierres con esperado, contado, diferencia y retiro. «Registrar retiro»
 aparece en los cierres posteriores a la activación que tienen efectivo contado.
 
+### Mercado Pago (SISTEMA-179)
+
+Pestaña con cada cobro por Mercado Pago (QR de Ventas y catálogo online) de los
+últimos 30 días o del período elegido: medio y cuotas, lo cobrado, lo que
+descontó Mercado Pago (comisión, costo de cuotas sin interés y retenciones), el
+neto y si está **a liberar** (con la fecha), **acreditado** o **devuelto**.
+Arriba, los totales; abajo, **lo que te cobra Mercado Pago**: el porcentaje de
+comisión y de cuotas sin interés por cantidad de cuotas, calculado con los
+cobros reales de los últimos 90 días (Mercado Pago no tiene una API de tarifas).
+
+- **De dónde salen los datos.** El worker consulta cada cobro acreditado en
+  Mercado Pago (`/v1/payments/search` por la referencia) cada 5 vueltas y lo
+  guarda en `MercadoPagoLiquidacion`. Lo vuelve a mirar cada 6 horas hasta que
+  se libera la plata, una vez al mes después y enseguida después de una
+  devolución. «Consultar en Mercado Pago» hace lo mismo en el momento, sólo
+  para esa farmacia. Nada se carga a mano. Un cobro que Mercado Pago todavía no
+  informó queda **sin datos** y no suma a los totales: nunca se muestra $0.
+- **Qué está documentado y qué no.** La referencia oficial «Obtener pago»
+  documenta `net_received_amount` (neto), `total_paid_amount`,
+  `transaction_amount_refunded` y `money_release_date`. El detalle de cargos
+  (`charges_details`: `mercadopago_fee` y `financing_fee`, con quién lo paga y
+  cuánto se devolvió) no está en esa referencia, pero llega en los pagos reales
+  (comprobado con la cuenta de prueba el 21/12/2026) y coincide con el reporte
+  de dinero en cuenta (`FEE_AMOUNT`, `FINANCING_FEE_AMOUNT` = costo por ofrecer
+  cuotas sin interés). Sólo cuentan los cargos que paga el vendedor
+  (`collector`): el interés que paga el comprador no es un costo del local.
+- **Neto después de una devolución.** Mercado Pago sigue informando el neto
+  original (comprobado el 21/12/2026 con un pago de prueba devuelto entero):
+  la pantalla muestra el neto menos lo devuelto, nunca negativo.
+- **Retenciones.** No se adivinan por nombre: son lo cobrado menos el neto, la
+  comisión y el costo de cuotas originales. Con los pagos reales de prueba dan 0.
+- **En la cuenta Mercado Pago.** Cuando el cobro ya es una venta (su plata
+  entró por `SALE_PAYMENT`), lo descontado sale de la cuenta Mercado Pago como
+  «Comisiones de Mercado Pago» (`COSTOS_MP`). Si después cambia (una devolución
+  le devuelve la comisión), se agrega un ajuste por la diferencia
+  (`AJUSTE-1`, `AJUSTE-2`…): el movimiento anterior no se reescribe.
+
 ### Pagos a proveedores
 
 Al registrar un pago en Cuentas por pagar se puede elegir **Sale de** (si el
@@ -135,7 +173,8 @@ equipos de computación) con su **amortización acumulada** (1.2.01.90, resta
 del activo) y el gasto de amortizaciones (5.3.09); préstamos bancarios y
 tarjetas de crédito a pagar (2.1.04) y préstamos a largo plazo (2.2.01);
 **retiros del titular** (3.1.02, resta del patrimonio); plazos fijos (1.1.05);
-intereses ganados (4.2.02) y pagados (5.5.01); publicidad, seguros y
+intereses ganados (4.2.02) y pagados (5.5.01); costo de cuotas sin interés
+(5.5.02, Sistema, lo usa la liquidación de Mercado Pago); publicidad, seguros y
 mantenimiento. Un plan ya creado recibe las cuentas que se agregan al plan
 inicial la próxima vez que se abre (si el código está libre y su madre
 agrupa); los códigos no se editan y las cuentas no se borran, así que nada se
@@ -161,6 +200,7 @@ meses y el botón **Generar**. Generar arma, para cada documento sin asiento:
 | Diferencia de caja           | Caja contra Diferencias de caja                                                                                        |
 | Operación de Tesorería       | Las cuentas de las cuentas de Tesorería y la contrapartida elegida                                                     |
 | Cobro de preventa            | Medio a Ventas                                                                                                         |
+| Liquidación de Mercado Pago  | Comisiones de tarjetas, Costo de cuotas sin interés y Retenciones a la cuenta de Mercado Pago; un ajuste, a Comisiones |
 
 - Una venta cuyos lotes no tienen costo **no inventa** el costo: el asiento
   sale sin esa parte y el resultado lo informa («N ventas sin costo de lote»).

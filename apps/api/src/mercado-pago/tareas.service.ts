@@ -8,6 +8,10 @@ import {
 import { MercadoPagoCobrosService } from "./cobros.service";
 import { MercadoPagoConexionService } from "./conexion.service";
 import { MercadoPagoDevolucionesService } from "./devoluciones.service";
+import { MercadoPagoLiquidacionesService } from "./liquidaciones.service";
+
+/** Las liquidaciones se miran cada 5 vueltas (5 minutos). */
+const LIQUIDACIONES_CADA_VUELTAS = 5;
 
 const CADA_MS = 60_000;
 const PRIMERA_VUELTA_MS = 25_000;
@@ -29,6 +33,7 @@ export class MercadoPagoTareasService implements OnModuleInit, OnModuleDestroy {
     private readonly cobros: MercadoPagoCobrosService,
     private readonly devoluciones: MercadoPagoDevolucionesService,
     private readonly conexion: MercadoPagoConexionService,
+    private readonly liquidaciones: MercadoPagoLiquidacionesService,
   ) {}
 
   onModuleInit() {
@@ -46,6 +51,11 @@ export class MercadoPagoTareasService implements OnModuleInit, OnModuleDestroy {
       ["conciliar cobros", () => this.cobros.conciliar()],
       ["procesar devoluciones", () => this.devoluciones.procesarPendientes()],
     ];
+    if (this.vueltas % LIQUIDACIONES_CADA_VUELTAS === 0)
+      pasos.push([
+        "consultar liquidaciones",
+        () => this.liquidaciones.procesarPendientes(),
+      ]);
     if (this.vueltas++ % RENOVAR_CADA_VUELTAS === 0)
       pasos.push([
         "renovar permisos",

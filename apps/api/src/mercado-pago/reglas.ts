@@ -36,13 +36,24 @@ export type OrdenMp = {
   external_reference?: string;
   total_amount?: string;
   total_paid_amount?: string;
+  currency?: string;
   type_response?: { qr_data?: string };
   transactions?: {
     payments?: {
       id: string;
+      amount?: string;
+      /** Lo que pagó el cliente, con el interés de las cuotas (orden online). */
+      paid_amount?: string;
       status?: string;
       status_detail?: string;
-      payment_method?: { id?: string; type?: string };
+      payment_method?: {
+        id?: string;
+        type?: string;
+        installments?: number;
+        installment_amount?: string;
+        /** Validación del banco (3DS) de una orden online. */
+        transaction_security?: { url?: string };
+      };
     }[];
     refunds?: { id: string; amount?: string; status?: string }[];
   };
