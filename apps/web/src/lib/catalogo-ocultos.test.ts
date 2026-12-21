@@ -10,6 +10,7 @@ import {
   productosPorCategoria,
   resumenDeOcultos,
   subarbol,
+  sumarPorArbol,
   textoDelProducto,
   type ElegidosOcultos,
 } from "./catalogo-ocultos";
@@ -111,6 +112,36 @@ describe("productos ocultos del catálogo (SISTEMA-163)", () => {
     expect(cuenta.get("anal")).toBe(2);
     expect(cuenta.get("infantil")).toBe(1);
     expect(cuenta.get("belleza")).toBe(1);
+  });
+
+  it("suma a cada categoría lo de sus subcategorías con los conteos del servidor (SISTEMA-180)", () => {
+    const cuenta = sumarPorArbol(
+      arbol,
+      new Map([
+        ["infantil", 3],
+        ["anal", 2],
+        ["belleza", 5],
+      ]),
+    );
+    expect(cuenta.get("med")).toBe(5);
+    expect(cuenta.get("anal")).toBe(5);
+    expect(cuenta.get("infantil")).toBe(3);
+    expect(cuenta.get("belleza")).toBe(5);
+    // Lo mismo que contar los productos uno por uno.
+    expect(
+      productosPorCategoria(arbol, [
+        producto("1", "infantil"),
+        producto("2", "anal"),
+      ]),
+    ).toEqual(
+      sumarPorArbol(
+        arbol,
+        new Map([
+          ["infantil", 1],
+          ["anal", 1],
+        ]),
+      ),
+    );
   });
 
   it("explica por qué cada producto no se ve", () => {

@@ -329,7 +329,6 @@ export function CatalogoConfiguracion({
       <CatalogoProductosOcultos
         token={token}
         organizationId={organizationId}
-        branchId={datos.branchId}
         onError={onError}
         onGuardado={setAviso}
       />

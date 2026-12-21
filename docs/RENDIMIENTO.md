@@ -426,14 +426,37 @@ buscaba quién creó cada cliente recorriendo **toda la auditoría de la
 farmacia** (crece con cada venta); ahora la busca por los clientes, con el
 índice por entidad, y corre sus consultas en paralelo.
 
-### Pendiente de SISTEMA-180
+### Lo que se cerró después (SISTEMA-180)
 
-- La huella de `products/versiones` recorre el catálogo entero en cada
-  pedido.
-- Productos ocultos y banners del catálogo online bajan el catálogo entero
-  al abrir el diálogo (configuración que se abre a mano).
-- Las pantallas que quedan montadas y ocultas se redibujan con cada dibujo
-  del shell.
+- **`catalog/products/versiones` sin recorrer el catálogo**: la versión de
+  cada parte sale de `CatalogoCambio` (ámbitos `producto` y la lista
+  general, `versionesDelCatalogo` en `catalogo-por-partes.ts`) más la
+  huella del estado por sucursal. Antes calculaba un hash de los 60.000
+  productos en cada pedido (cada PC lo pide seguido). No usa el ámbito
+  `sucursal:`: ese cambia con cada lote vendido y haría bajar partes del
+  catálogo sin que cambie nada de él. Como cambió el formato de la versión,
+  **cada PC vuelve a bajar la copia del catálogo una vez** después de
+  publicar (de fondo, en tandas de 8 partes).
+- **Productos ocultos del catálogo online**: el diálogo bajaba el catálogo
+  entero al abrirse y buscaba, filtraba y contaba en el navegador. Ahora
+  `POST catalogo-online/productos-ocultos/buscar`
+  (`productos-para-ocultar.ts`) devuelve la página (60, o 12 al desplegar
+  una categoría o un laboratorio), el total y los conteos por categoría y
+  laboratorio. Lo elegido sin guardar viaja en el pedido, así «Sólo ocultos»
+  muestra lo que se está por guardar; el test de integración lo compara con
+  lo que de verdad oculta el catálogo público. Los blísteres de cajas
+  abiertas se buscan como conjunto sin correlación: no hay índice por
+  `splitTargetProductId` y correlacionado recorría todos los productos por
+  cada fila.
+- **Banners y diseño propio**: el destino «Productos» bajaba el catálogo
+  entero. Ahora se busca en el servidor lo escrito y se trae sólo el nombre
+  de los ya elegidos (`useProductosDeDestino` en `opciones-destino.ts`).
+- **Pantallas de fondo quietas**: Inicio, Ventas, Caja, Cuentas corrientes,
+  Proveedores y Reportes quedan montadas al salir, y cada dibujo del shell
+  (un clic en otra pantalla, un aviso, una copia de fondo) las redibujaba a
+  todas. `PantallaDeFondo` las deja quietas mientras siguen ocultas; se
+  dibujan al ocultarse, al mostrarse (con lo último) y al cambiar de empresa
+  o sucursal.
 
 ## Pendiente
 

@@ -2,8 +2,14 @@ import {
   parteDe,
   partesPedidas,
   rangoDeParte,
-  versionesDePartes,
+  versionesDelCatalogo,
 } from "./catalogo-por-partes";
+import {
+  AMBITO_PRODUCTO,
+  TODAS_LAS_PARTES,
+  ambitoDeLista,
+  type VersionesPorAmbito,
+} from "./catalogo-cambios";
 
 describe("catálogo por partes", () => {
   it("la parte son los dos primeros caracteres del id", () => {
@@ -24,27 +30,54 @@ describe("catálogo por partes", () => {
     expect(() => partesPedidas("")).toThrow();
   });
 
-  it("la versión cambia sólo en la parte que cambió", () => {
-    const base = {
-      productos: [
-        { parte: "0a", huella: "p1" },
-        { parte: "1f", huella: "p2" },
-      ],
-      codigos: [{ parte: "0a", huella: "c1" }],
-      precios: [],
-      estados: [],
-      fotos: [],
-    };
-    const antes = versionesDePartes(base, "general");
-    const despues = versionesDePartes(
-      { ...base, codigos: [{ parte: "0a", huella: "c2" }] },
+  it("la versión sale de los cambios y cambia sólo en la parte que cambió (SISTEMA-180)", () => {
+    const cambios = (
+      producto: Record<string, string>,
+      general: Record<string, string> = {},
+    ): VersionesPorAmbito =>
+      new Map([
+        [AMBITO_PRODUCTO, producto],
+        [ambitoDeLista("general"), general],
+      ]);
+    const antes = versionesDelCatalogo(
+      cambios({ "0a": "10", "1f": "11" }),
       "general",
+      [],
+      "general|suc",
     );
-    expect(Object.keys(antes)).toEqual(["0a", "1f"]);
-    expect(despues["0a"]).not.toBe(antes["0a"]);
-    expect(despues["1f"]).toBe(antes["1f"]);
-    // Cambiar la lista de precio general cambia todas.
-    const otraLista = versionesDePartes(base, "otra");
-    expect(otraLista["1f"]).not.toBe(antes["1f"]);
+    // Las 256 partes, como la ficha.
+    expect(Object.keys(antes).sort()).toEqual([...TODAS_LAS_PARTES].sort());
+    // Cambia un producto, un precio general o un estado de la sucursal.
+    const producto = versionesDelCatalogo(
+      cambios({ "0a": "12", "1f": "11" }),
+      "general",
+      [],
+      "general|suc",
+    );
+    expect(producto["0a"]).not.toBe(antes["0a"]);
+    expect(producto["1f"]).toBe(antes["1f"]);
+    const precio = versionesDelCatalogo(
+      cambios({ "0a": "10", "1f": "11" }, { "1f": "13" }),
+      "general",
+      [],
+      "general|suc",
+    );
+    expect(precio["1f"]).not.toBe(antes["1f"]);
+    expect(precio["0a"]).toBe(antes["0a"]);
+    const estado = versionesDelCatalogo(
+      cambios({ "0a": "10", "1f": "11" }),
+      "general",
+      [{ parte: "0a", huella: "e1" }],
+      "general|suc",
+    );
+    expect(estado["0a"]).not.toBe(antes["0a"]);
+    // Otra lista de precio general u otra sucursal cambia todas.
+    const otra = versionesDelCatalogo(
+      cambios({ "0a": "10", "1f": "11" }),
+      "general",
+      [],
+      "otra|suc",
+    );
+    expect(otra["1f"]).not.toBe(antes["1f"]);
   });
 });

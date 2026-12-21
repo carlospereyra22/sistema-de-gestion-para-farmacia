@@ -287,6 +287,7 @@ import {
   DashboardOverview,
 } from "./dashboard-overview";
 import { DashboardWelcome, DashboardDate } from "./dashboard-welcome";
+import { PantallaDeFondo } from "./pantalla-de-fondo";
 import { ReportsWorkspace } from "./reports-workspace";
 import { DashboardRecentSales } from "./dashboard-recent-sales";
 import { ProductSyncStatus } from "./product-sync-status";
@@ -2226,27 +2227,32 @@ export function WorkspaceShell({
             ) : null}
             {ready && (view === "Inicio" || homeVisited) ? (
               <div hidden={view !== "Inicio"}>
-                <Home
-                  canReadReports={permissionCodes.includes("REPORT_READ")}
-                  key={`home:${organizationId}:${branchId}`}
-                  active={view === "Inicio"}
-                  branchName={
-                    branches.find((item) => item.id === branchId)?.name ??
-                    "Sucursal seleccionada"
-                  }
-                  onOpenSalesHistory={() => {
-                    setSalesScreen("history");
-                    setMessage(undefined);
-                  }}
-                  token={accessToken!}
-                  organizationId={organizationId!}
-                  branchId={branchId}
-                  products={operationalProducts}
-                  stock={stock}
-                  revisionDeStock={revisionDeStock}
-                  session={openSessions[0]}
-                  onNavigate={setPage}
-                />
+                <PantallaDeFondo
+                  activa={view === "Inicio"}
+                  clave={`home:${organizationId}:${branchId}`}
+                >
+                  <Home
+                    canReadReports={permissionCodes.includes("REPORT_READ")}
+                    key={`home:${organizationId}:${branchId}`}
+                    active={view === "Inicio"}
+                    branchName={
+                      branches.find((item) => item.id === branchId)?.name ??
+                      "Sucursal seleccionada"
+                    }
+                    onOpenSalesHistory={() => {
+                      setSalesScreen("history");
+                      setMessage(undefined);
+                    }}
+                    token={accessToken!}
+                    organizationId={organizationId!}
+                    branchId={branchId}
+                    products={operationalProducts}
+                    stock={stock}
+                    revisionDeStock={revisionDeStock}
+                    session={openSessions[0]}
+                    onNavigate={setPage}
+                  />
+                </PantallaDeFondo>
               </div>
             ) : null}
             {ready && view === "Productos" ? (
@@ -2454,93 +2460,103 @@ export function WorkspaceShell({
               />
             ) : null}
             {ready && (view === "Ventas" || salesVisited) ? (
-              <Sales
-                key={`sales:${organizationId}:${branchId}`}
-                permisosVenta={{
-                  descuento: permissionCodes.includes("SALE_DISCOUNT"),
-                  concepto: permissionCodes.includes("SALE_MANUAL_ITEM"),
-                  fiado: permissionCodes.includes("SALE_ACCOUNT"),
-                  anular: permissionCodes.includes("SALE_CANCEL"),
-                  devolver: permissionCodes.includes("SALE_RETURN"),
-                }}
-                userKey={email}
-                allowWithoutSession={allowWithoutSession}
-                active={view === "Ventas"}
-                onPendingChange={setPendingSale}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                products={operationalProducts}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                session={saleSession}
-                cashChoiceRequired={openSessions.length > 1 && !saleSession}
-                salesScreen={salesScreen}
-                onSalesScreenChange={setSalesScreen}
-                canSeeCosts={permissionCodes.includes("COST_READ")}
-                canOpenBoxes={permissionCodes.includes("INVENTORY_MANAGE")}
-                canCreateProducts={permissionCodes.includes("CATALOG_MANAGE")}
-                done={() => void refresh()}
-                error={setMessage}
-                cajero={displayName}
-                storeName={organizationName}
-                branchName={
-                  branches.find((item) => item.id === branchId)?.name ?? ""
-                }
-                puntosHabilitados={puntosHabilitados}
-                premiosHabilitados={Boolean(
-                  catalogoHabilitado && juegosHabilitados,
-                )}
-                ventaDelAsistente={ventaDelAsistente}
-                onVentaDelAsistenteUsada={olvidarVentaDelAsistente}
-                mercadoPago={mercadoPago}
-              />
+              <PantallaDeFondo
+                activa={view === "Ventas"}
+                clave={`sales:${organizationId}:${branchId}`}
+              >
+                <Sales
+                  key={`sales:${organizationId}:${branchId}`}
+                  permisosVenta={{
+                    descuento: permissionCodes.includes("SALE_DISCOUNT"),
+                    concepto: permissionCodes.includes("SALE_MANUAL_ITEM"),
+                    fiado: permissionCodes.includes("SALE_ACCOUNT"),
+                    anular: permissionCodes.includes("SALE_CANCEL"),
+                    devolver: permissionCodes.includes("SALE_RETURN"),
+                  }}
+                  userKey={email}
+                  allowWithoutSession={allowWithoutSession}
+                  active={view === "Ventas"}
+                  onPendingChange={setPendingSale}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={operationalProducts}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  session={saleSession}
+                  cashChoiceRequired={openSessions.length > 1 && !saleSession}
+                  salesScreen={salesScreen}
+                  onSalesScreenChange={setSalesScreen}
+                  canSeeCosts={permissionCodes.includes("COST_READ")}
+                  canOpenBoxes={permissionCodes.includes("INVENTORY_MANAGE")}
+                  canCreateProducts={permissionCodes.includes("CATALOG_MANAGE")}
+                  done={() => void refresh()}
+                  error={setMessage}
+                  cajero={displayName}
+                  storeName={organizationName}
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name ?? ""
+                  }
+                  puntosHabilitados={puntosHabilitados}
+                  premiosHabilitados={Boolean(
+                    catalogoHabilitado && juegosHabilitados,
+                  )}
+                  ventaDelAsistente={ventaDelAsistente}
+                  onVentaDelAsistenteUsada={olvidarVentaDelAsistente}
+                  mercadoPago={mercadoPago}
+                />
+              </PantallaDeFondo>
             ) : null}
             {ready &&
             (view === "Caja" || visitedCashScope === accountsScope) ? (
-              <CashWorkspace
-                key={`cash:${organizationId}:${branchId}`}
-                active={view === "Caja"}
-                branchName={
-                  branches.find((branch) => branch.id === branchId)?.name
-                }
-                toolbarTarget={cashToolbarTarget}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                registers={registers}
-                openSessions={openSessions}
-                registerId={activeRegisterId}
-                onRegisterChange={chooseRegister}
-                session={cashSession}
-                cierreLocal={
-                  organizationId
-                    ? ultimoCierreLocal(
-                        bandeja.deLaPc,
-                        organizationId,
-                        branchId,
-                        activeRegisterId,
-                      )
-                    : undefined
-                }
-                ventasSinEnviar={
-                  // De todos los usuarios de la PC: la plata ya está en el cajón.
-                  // Proveedores, cuentas por pagar (SISTEMA-73), productos e
-                  // inventario (SISTEMA-79) no mueven Caja.
-                  bandeja.deLaPc.filter(
-                    (venta) =>
-                      venta.estado === "PENDIENTE" &&
-                      venta.operacion !== "PROVEEDOR" &&
-                      venta.operacion !== "PAGAR" &&
-                      venta.operacion !== "CATALOGO" &&
-                      venta.operacion !== "INVENTARIO" &&
-                      venta.organizationId === organizationId &&
-                      venta.branchId === branchId,
-                  ).length
-                }
-                done={() => void refreshCash().catch(() => {})}
-                error={setMessage}
-              />
+              <PantallaDeFondo
+                activa={view === "Caja"}
+                clave={`cash:${organizationId}:${branchId}`}
+              >
+                <CashWorkspace
+                  key={`cash:${organizationId}:${branchId}`}
+                  active={view === "Caja"}
+                  branchName={
+                    branches.find((branch) => branch.id === branchId)?.name
+                  }
+                  toolbarTarget={cashToolbarTarget}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  registers={registers}
+                  openSessions={openSessions}
+                  registerId={activeRegisterId}
+                  onRegisterChange={chooseRegister}
+                  session={cashSession}
+                  cierreLocal={
+                    organizationId
+                      ? ultimoCierreLocal(
+                          bandeja.deLaPc,
+                          organizationId,
+                          branchId,
+                          activeRegisterId,
+                        )
+                      : undefined
+                  }
+                  ventasSinEnviar={
+                    // De todos los usuarios de la PC: la plata ya está en el cajón.
+                    // Proveedores, cuentas por pagar (SISTEMA-73), productos e
+                    // inventario (SISTEMA-79) no mueven Caja.
+                    bandeja.deLaPc.filter(
+                      (venta) =>
+                        venta.estado === "PENDIENTE" &&
+                        venta.operacion !== "PROVEEDOR" &&
+                        venta.operacion !== "PAGAR" &&
+                        venta.operacion !== "CATALOGO" &&
+                        venta.operacion !== "INVENTARIO" &&
+                        venta.organizationId === organizationId &&
+                        venta.branchId === branchId,
+                    ).length
+                  }
+                  done={() => void refreshCash().catch(() => {})}
+                  error={setMessage}
+                />
+              </PantallaDeFondo>
             ) : null}
             {ready && view === "Clientes" ? (
               <CustomersWorkspace
@@ -2563,54 +2579,66 @@ export function WorkspaceShell({
             {ready &&
             (view === "Cuentas corrientes" ||
               visitedAccountsScope === accountsScope) ? (
-              <CustomerAccounts
-                key={accountsScope}
-                active={view === "Cuentas corrientes"}
-                toolbarTarget={accountToolbarTarget}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                organizationName={
-                  savedOrganizationName &&
-                  savedOrganizationName.organizationId === organizationId
-                    ? savedOrganizationName.name
-                    : organizationName
-                }
-                branchName={branches.find((item) => item.id === branchId)?.name}
-                error={setMessage}
-                puedeCobrar={permissionCodes.includes("ACCOUNT_COLLECT")}
-                puedeConfigurar={permissionCodes.includes("ACCOUNT_MANAGE")}
-              />
+              <PantallaDeFondo
+                activa={view === "Cuentas corrientes"}
+                clave={accountsScope}
+              >
+                <CustomerAccounts
+                  key={accountsScope}
+                  active={view === "Cuentas corrientes"}
+                  toolbarTarget={accountToolbarTarget}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  organizationName={
+                    savedOrganizationName &&
+                    savedOrganizationName.organizationId === organizationId
+                      ? savedOrganizationName.name
+                      : organizationName
+                  }
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name
+                  }
+                  error={setMessage}
+                  puedeCobrar={permissionCodes.includes("ACCOUNT_COLLECT")}
+                  puedeConfigurar={permissionCodes.includes("ACCOUNT_MANAGE")}
+                />
+              </PantallaDeFondo>
             ) : null}
             {ready &&
             (view === "Proveedores" ||
               visitedSuppliersScope === organizationId) ? (
-              <SuppliersWorkspace
-                visible={view === "Proveedores"}
-                key={`suppliers:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                altaDelAsistente={proveedorDelAsistente}
-                onAltaDelAsistenteUsada={limpiarProveedorDelAsistente}
-                puedeEditar={permissionCodes.includes("SUPPLIER_MANAGE")}
-                onCompra={
-                  canOpenView("Compras", permissionCodes)
-                    ? (id) => {
-                        setInitialPurchaseId(id);
-                        setPage("Compras");
-                      }
-                    : undefined
-                }
-                onDeuda={
-                  canOpenView("Cuentas por pagar", permissionCodes)
-                    ? (id) => {
-                        setPayableInvoice({ id, conNota: false });
-                        setPage("Cuentas por pagar");
-                      }
-                    : undefined
-                }
-              />
+              <PantallaDeFondo
+                activa={view === "Proveedores"}
+                clave={`suppliers:${organizationId}`}
+              >
+                <SuppliersWorkspace
+                  visible={view === "Proveedores"}
+                  key={`suppliers:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  altaDelAsistente={proveedorDelAsistente}
+                  onAltaDelAsistenteUsada={limpiarProveedorDelAsistente}
+                  puedeEditar={permissionCodes.includes("SUPPLIER_MANAGE")}
+                  onCompra={
+                    canOpenView("Compras", permissionCodes)
+                      ? (id) => {
+                          setInitialPurchaseId(id);
+                          setPage("Compras");
+                        }
+                      : undefined
+                  }
+                  onDeuda={
+                    canOpenView("Cuentas por pagar", permissionCodes)
+                      ? (id) => {
+                          setPayableInvoice({ id, conNota: false });
+                          setPage("Cuentas por pagar");
+                        }
+                      : undefined
+                  }
+                />
+              </PantallaDeFondo>
             ) : null}
             {accessToken && organizationId && view === "Organización" ? (
               <OrganizationWorkspace
@@ -2792,14 +2820,19 @@ export function WorkspaceShell({
             {ready &&
             (view === "Reportes" || visitedReportsScope === organizationId) ? (
               <div hidden={view !== "Reportes"}>
-                <ReportsWorkspace
-                  key={`reports:${organizationId}`}
-                  active={view === "Reportes"}
-                  token={accessToken!}
-                  organizationId={organizationId!}
-                  search={searchParams}
-                  onSearchChange={setSearchParams}
-                />
+                <PantallaDeFondo
+                  activa={view === "Reportes"}
+                  clave={`reports:${organizationId}`}
+                >
+                  <ReportsWorkspace
+                    key={`reports:${organizationId}`}
+                    active={view === "Reportes"}
+                    token={accessToken!}
+                    organizationId={organizationId!}
+                    search={searchParams}
+                    onSearchChange={setSearchParams}
+                  />
+                </PantallaDeFondo>
               </div>
             ) : null}
           </section>

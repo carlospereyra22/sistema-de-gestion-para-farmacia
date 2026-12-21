@@ -96,6 +96,12 @@ ids de la farmacia. La regla está en la API (`catalogo-ocultos.ts`), dentro de
 ofertas, la vitrina y los banners, los favoritos, el carrito, el pedido y el chat. Los
 pedidos y compras viejos siguen mostrando lo que se compró aunque hoy esté oculto.
 
+Para elegir, el diálogo no baja el catálogo entero (SISTEMA-180): `POST
+.../productos-ocultos/buscar` (`productos-para-ocultar.ts`) busca, filtra y cuenta en
+el servidor y recibe lo elegido sin guardar, así «Sólo ocultos» muestra lo que se va a
+guardar. En banners y en el diseño propio, el destino «Productos» también se busca en el
+servidor (`useProductosDeDestino`).
+
 El cliente nunca ve cantidades de stock, costos ni datos de la gestión: sólo
 "hay / sin stock".
 
