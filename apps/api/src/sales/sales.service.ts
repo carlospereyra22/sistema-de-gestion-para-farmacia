@@ -386,9 +386,22 @@ export class SalesService {
           ],
         },
       },
-      select: { id: true, name: true },
+      // El código principal también (SISTEMA-180): con conexión la web ya no
+      // tiene el catálogo entero para buscarlo.
+      select: {
+        id: true,
+        name: true,
+        barcodes: {
+          select: { code: true },
+          orderBy: [{ primary: "desc" }, { code: "asc" }],
+          take: 1,
+        },
+      },
     });
     const nombre = new Map(productos.map((p) => [p.id, p.name]));
+    const codigo = new Map(
+      productos.map((p) => [p.id, p.barcodes[0]?.code ?? null]),
+    );
     // De dónde vino cada venta (SISTEMA-129): pedido del catálogo, pedido de
     // preventa, cobrada sin conexión o en el mostrador.
     const ids = sales.map((sale) => sale.id);
@@ -506,6 +519,9 @@ export class SalesService {
           ...item,
           productName: item.productId
             ? (nombre.get(item.productId) ?? null)
+            : null,
+          productCode: item.productId
+            ? (codigo.get(item.productId) ?? null)
             : null,
         })),
         notasCredito: customerReturns.length,

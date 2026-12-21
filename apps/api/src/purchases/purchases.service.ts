@@ -118,15 +118,21 @@ export class PurchasesService {
     const idsDeProductos = [
       ...new Set(purchases.flatMap((p) => p.items.map((i) => i.productId))),
     ];
-    const nombres = new Map(
-      idsDeProductos.length
-        ? (
-            await this.prisma.$queryRaw<{ id: string; name: string }[]>`
-              SELECT id, name FROM "Product"
-              WHERE "organizationId" = ${organizationId}::uuid
-                AND id = ANY(${idsDeProductos}::uuid[])`
-          ).map((fila) => [fila.id, fila.name])
-        : [],
+    // Con sus códigos (SISTEMA-180): el historial busca una compra por código.
+    const productos = idsDeProductos.length
+      ? await this.prisma.$queryRaw<
+          { id: string; name: string; codigos: string | null }[]
+        >`
+          SELECT p.id, p.name, string_agg(b.code, ' ' ORDER BY b.code) AS codigos
+          FROM "Product" p
+          LEFT JOIN "ProductBarcode" b ON b."productId" = p.id
+          WHERE p."organizationId" = ${organizationId}::uuid
+            AND p.id = ANY(${idsDeProductos}::uuid[])
+          GROUP BY p.id, p.name`
+      : [];
+    const nombres = new Map(productos.map((fila) => [fila.id, fila.name]));
+    const codigos = new Map(
+      productos.map((fila) => [fila.id, fila.codigos ?? ""]),
     );
     const rows = serializable(
       purchases.map((p) => ({
@@ -134,6 +140,7 @@ export class PurchasesService {
         items: p.items.map((item) => ({
           ...item,
           productName: nombres.get(item.productId) ?? null,
+          productCodes: codigos.get(item.productId) ?? "",
         })),
         canRegisterDebt,
         hasRegisteredDebt: p._count.payableInvoices > 0,

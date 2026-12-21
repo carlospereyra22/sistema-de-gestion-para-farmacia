@@ -47,7 +47,7 @@ import {
 import {
   rangoDeParte,
   versionDe,
-  versionesDePartes,
+  versionesDelCatalogo,
 } from "./catalogo-por-partes";
 import {
   condicionDeOfertas,
@@ -63,6 +63,7 @@ import { cargarOfertasMotor } from "../offers/ofertas-carga";
 import { estadoOferta } from "../offers/ofertas-motor";
 import {
   AMBITO_PRODUCTO,
+  ambitoDeLista,
   ambitoDeSucursal,
   versionesDeCambios,
 } from "./catalogo-cambios";
@@ -963,7 +964,9 @@ export class CatalogService {
       this.prisma.productBarcode.findMany({
         where: { organizationId, ...deLasPartes },
         select: { productId: true, code: true, primary: true, kind: true },
-        orderBy: { createdAt: "asc" },
+        // Cargados juntos tienen la misma fecha: primero el principal, así
+        // el orden no depende de la base.
+        orderBy: [{ createdAt: "asc" }, { primary: "desc" }, { code: "asc" }],
       }),
       branchId
         ? this.prisma.productBranchState.findMany({
@@ -1045,47 +1048,30 @@ export class CatalogService {
       where: { organizationId, name: "Precio general", active: true },
       select: { id: true },
     });
-    type Fila = { parte: string; huella: string };
-    const huella = (consulta: Prisma.Sql) =>
-      this.prisma.$queryRaw<Fila[]>(consulta);
-    const [productos, codigos, precios, estados, fotos, diccionario] =
-      await Promise.all([
-        huella(Prisma.sql`
-          SELECT left(id::text, 2) AS parte,
-            md5(string_agg(id::text || ':' || "active"::text || ':' || "updatedAt"::text, ',' ORDER BY id)) AS huella
-          FROM "Product" WHERE "organizationId" = ${organizationId}::uuid
-          GROUP BY 1`),
-        huella(Prisma.sql`
-          SELECT left("productId"::text, 2) AS parte,
-            md5(string_agg("productId"::text || ':' || code || ':' || "primary"::text || ':' || kind::text, ',' ORDER BY "productId", code)) AS huella
-          FROM "ProductBarcode" WHERE "organizationId" = ${organizationId}::uuid
-          GROUP BY 1`),
-        general
-          ? huella(Prisma.sql`
-              SELECT left("productId"::text, 2) AS parte,
-                md5(string_agg("productId"::text || ':' || "amountMinor"::text || ':' || "updatedAt"::text, ',' ORDER BY "productId")) AS huella
-              FROM "ProductPrice" WHERE "priceListId" = ${general.id}::uuid
-              GROUP BY 1`)
-          : Promise.resolve([]),
-        branchId
-          ? huella(Prisma.sql`
-              SELECT left("productId"::text, 2) AS parte,
-                md5(string_agg("productId"::text || ':' || status || ':' || "updatedAt"::text, ',' ORDER BY "productId")) AS huella
-              FROM "ProductBranchState"
-              WHERE "organizationId" = ${organizationId}::uuid AND "branchId" = ${branchId}::uuid
-              GROUP BY 1`)
-          : Promise.resolve([]),
-        huella(Prisma.sql`
-          SELECT left("productId"::text, 2) AS parte,
-            md5(string_agg("productId"::text || ':' || "updatedAt"::text, ',' ORDER BY "productId")) AS huella
-          FROM "ProductImage" WHERE "organizationId" = ${organizationId}::uuid
-          GROUP BY 1`),
-        this.diccionarioDelCatalogo(organizationId),
-      ]);
+    // Sin recorrer el catálogo (SISTEMA-180): los cambios de productos y del
+    // precio general salen de CatalogoCambio; el estado en la sucursal son
+    // pocas filas.
+    const [cambios, estados, diccionario] = await Promise.all([
+      versionesDeCambios(this.prisma, organizationId, [
+        AMBITO_PRODUCTO,
+        ...(general ? [ambitoDeLista(general.id)] : []),
+      ]),
+      branchId
+        ? this.prisma.$queryRaw<{ parte: string; huella: string }[]>`
+            SELECT left("productId"::text, 2) AS parte,
+              md5(string_agg("productId"::text || ':' || status || ':' || "updatedAt"::text, ',' ORDER BY "productId")) AS huella
+            FROM "ProductBranchState"
+            WHERE "organizationId" = ${organizationId}::uuid AND "branchId" = ${branchId}::uuid
+            GROUP BY 1`
+        : Promise.resolve([]),
+      this.diccionarioDelCatalogo(organizationId),
+    ]);
     const versionDiccionario = versionDe(diccionario);
     return {
-      partes: versionesDePartes(
-        { productos, codigos, precios, estados, fotos },
+      partes: versionesDelCatalogo(
+        cambios,
+        general?.id ?? null,
+        estados,
         `${general?.id ?? "sin-general"}|${branchId ?? "organizacion"}`,
       ),
       diccionario:

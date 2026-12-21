@@ -299,6 +299,176 @@ sin conexión todavía baja todos los lotes.
 **Vencimiento en Inventario**: Recibir usa el mismo selector MM/AAAA que Compras
 (pedido del usuario, 21/12/2026): los lotes vencen por mes y año.
 
+## Fluidez en el navegador con 60.000 productos (SISTEMA-180)
+
+Problema reportado (20/12/2026): con 60.000 productos cargados "todo el
+sistema se trabó y respondía cada 10 segundos los click". Pedido del usuario:
+tiene que funcionar igual con 10 productos que con 80.000, con y sin internet.
+
+### Prueba permanente
+
+`scripts/probar-fluidez.mjs` arma sola una base temporal en Docker (seed y
+`scripts/fluidez/sembrar.sql`: 60.000 productos, 20.000 lotes, 300
+laboratorios, 3.000 clientes), la API compilada y la web compilada. Después
+recorre en Edge cada pantalla del menú y escribe en los buscadores de Ventas y
+Productos; luego corta la red y repite todo sin internet. Por paso anota:
+
+- **responde**: del clic o la letra hasta que el navegador vuelve a dibujar
+  (tope 300 ms);
+- **congelamientos**: tareas largas del navegador (tope 200 ms);
+- **listo**: hasta que la pantalla termina sus pedidos (tope 3 s; la ficha
+  que se baja de fondo no cuenta), MB bajados y memoria.
+
+`--comparar` corre también con 10 productos y lista lo que empeora con el
+volumen. `--perfil "Pantalla"` (o `"*"`) compila sin minificar y muestra qué
+funciones ocupan el navegador. Es obligatoria al cerrar una tarea que toque
+pantallas (ver `cerrar-tarea`). Los cálculos sobre listas grandes también
+tienen su prueba de tiempo en `apps/web/src/lib/volumen.test.ts`.
+
+### Lo que se encontró y qué se cambió
+
+- **Ventas tardaba 58 s** en abrir (un congelamiento de 17 s): cada cliente se
+  comparaba contra todos los demás para avisar nombres repetidos, en cada
+  dibujo. Ahora se cuentan una vez (`nombresRepetidos`) y se memoriza.
+- **Listas de precios enteras en cada pantalla**: Ventas, Productos, Clientes,
+  Ofertas y la configuración del catálogo bajaban los precios de todas las
+  listas (4,4 MB, 0,7 s) sólo para mostrar sus nombres. Ahora
+  `getNombresDeListas` pide `?sinPrecios=1` y sin conexión usa la copia
+  completa que la PC guarda al entrar.
+- **Caja recargaba catálogo y stock enteros** al abrirse (la API calcula la
+  huella de todo el catálogo: ~1 s). Ahora recarga sólo la caja
+  (`refreshCash`).
+- **Avisos y métricas pedidos tres veces al entrar**: dependían del arreglo de
+  stock, que cambia tres veces mientras carga. Ahora dependen de
+  `revisionDeStock`, que sube sólo cuando el stock se recarga con cambios.
+- **Inventario y Transferencias recorrían el catálogo por fila**: `canSplit`
+  buscaba cada producto con `find`, Transferencias filtraba todo el catálogo
+  en cada dibujo y Ventas filtraba el stock por renglón. Ahora usan
+  `productoPorId` / `lotesDelProducto` y `useMemo`.
+- **Inventario sin internet se congelaba 350 ms**: ordenar 60.000 filas creaba
+  dos fechas por comparación y comparaba nombres siempre. Ahora la fecha se
+  calcula una vez y el nombre sólo desempata.
+- **Preflight CORS**: el navegador mandaba un OPTIONS antes de cada pedido;
+  `maxAge` de 2 h lo guarda.
+
+### Más pantallas con el catálogo de trabajo (SISTEMA-180)
+
+Con conexión ya no usan el catálogo ni el stock enteros (sin conexión, lo de
+la PC, como antes):
+
+- **Transferencias**: el selector busca en el servidor productos con stock
+  (y arranca con una primera tanda); un código que no está se busca con
+  `por-codigo` y se elige solo cuando llegan sus lotes. El listado de
+  transferencias trae el nombre de cada producto (`productName`).
+- **Ofertas**: el editor busca y escanea en el servidor y pide los productos
+  de la oferta para su precio y su costo. `SearchableSaleSelect` suma
+  `onQueryChange`.
+- **Seguimientos de clientes**: el buscador de productos recorría y
+  normalizaba el catálogo entero en cada letra; ahora busca en el servidor.
+- **Historial de operaciones**: nombres de transferencias y compras, y los
+  códigos de cada producto de una compra (`productCodes`), del listado.
+- **Distribución**: buscar y escanear en el servidor; la importación de
+  pedidos reconoce los nombres en el servidor (`reconocer`) y cada renglón
+  usa un selector buscable en lugar de un `<select>` con todo el catálogo
+  (60.000 opciones por renglón); las sugerencias se calculan una vez. El
+  borrador guarda el producto de cada lote para pedir sus lotes al volver.
+
+### Con conexión, nada entero al entrar (SISTEMA-180)
+
+Antes, al entrar y cada 10 minutos, el shell bajaba y armaba en memoria el
+catálogo y el stock enteros (~77 MB con 60.000 productos, ~8 s, con tareas
+largas de 700 a 1.100 ms al leerlos y guardarlos). Ahora:
+
+- **Con conexión** `refresh` pide sólo la caja. Ninguna pantalla usa el
+  catálogo ni el stock enteros: cada una pide al servidor lo que muestra.
+- **Copias de la PC en segundo plano** (`guardarStockEnLaPc`,
+  `guardarCatalogoEnLaPc`, `guardarAlDia` en `copia-por-partes.ts`): leen
+  el índice, bajan sólo las partes que cambiaron y las guardan, **sin armar
+  la lista ni tenerla en memoria**. La primera de cada sucursal espera 3 s
+  (stock) y 10 s (catálogo); las listas completas, 15 s. Van en colas
+  separadas (`cola-de-copias.ts`): una venta no espera al catálogo. La
+  precarga de Compras (lotes de la sucursal, ~4 MB) también espera 15 s. En
+  segundo plano se piden de a 8 partes con un respiro entre tandas: con 32
+  partes un pedido ocupaba la API casi 2 s y demoraba lo de la pantalla.
+- **Al cortarse internet** el shell arma una vez catálogo y stock con lo
+  guardado y las pantallas trabajan como antes. Una copia vacía (sucursal sin
+  stock, catálogo sin productos) también vale: antes fallaba con "sin datos
+  guardados".
+- `probar-sin-conexion.mjs` pasa entera (todas las pantallas, vender y
+  cerrar la caja en la PC). Se actualizó al ingreso actual (campo
+  `autocomplete=username`) y ya no necesita `apps/api/.env` si viene
+  `DATABASE_URL` (la API local corre en Docker).
+- Cuando una copia trae algo distinto sube `revisionDelCatalogo` o
+  `revisionDeStock`, y cada pantalla vuelve a pedir lo que muestra
+  (`revisionDeDatos`).
+- Pantallas que todavía usaban el catálogo entero con conexión:
+  - **Abrir cajas**: sugerencias, búsqueda y lotes del producto
+    (`useProductosConocidos`, `useLotesDelProducto`).
+  - **Editor de Productos**: dueño de un código, envase importado y producto
+    en que se abre la caja.
+  - **Ventas**: la presentación vinculada (pastilla «Blíster») y el filtro de
+    categorías, que con conexión mostraba sólo las de lo que estaba en
+    pantalla.
+  - **Historial de ventas**: el código principal viene del servidor
+    (`productCode`).
+  - **Inicio**: los lotes por vencer salen del resumen (`expiringLots`).
+
+Medido con `probar-fluidez.mjs --comparar` (60.000 productos, 3.000
+clientes): entrar pasó de 7,2 s y 87 MB a 1,4 s y 10 MB; ninguna pantalla se
+congela y todas responden en menos de 70 ms con y sin internet. La primera vez
+en una PC las copias bajan unos 60 MB de fondo; después, sólo lo que cambió.
+
+La prueba mide además **cada pedido de las pantallas solo y de a uno** al
+final del recorrido: así se separa un pedido lento del servidor de uno que
+esperó detrás de otros (la API de la prueba es un solo proceso). Con 60.000
+productos ninguno pasa de 175 ms. Lo que encontró: `customer-accounts`
+buscaba quién creó cada cliente recorriendo **toda la auditoría de la
+farmacia** (crece con cada venta); ahora la busca por los clientes, con el
+índice por entidad, y corre sus consultas en paralelo.
+
+### Lo que se cerró después (SISTEMA-180)
+
+- **`catalog/products/versiones` sin recorrer el catálogo**: la versión de
+  cada parte sale de `CatalogoCambio` (ámbitos `producto` y la lista
+  general, `versionesDelCatalogo` en `catalogo-por-partes.ts`) más la
+  huella del estado por sucursal. Antes calculaba un hash de los 60.000
+  productos en cada pedido (cada PC lo pide seguido). No usa el ámbito
+  `sucursal:`: ese cambia con cada lote vendido y haría bajar partes del
+  catálogo sin que cambie nada de él. Como cambió el formato de la versión,
+  **cada PC vuelve a bajar la copia del catálogo una vez** después de
+  publicar (de fondo, en tandas de 8 partes).
+- **Productos ocultos del catálogo online**: el diálogo bajaba el catálogo
+  entero al abrirse y buscaba, filtraba y contaba en el navegador. Ahora
+  `POST catalogo-online/productos-ocultos/buscar`
+  (`productos-para-ocultar.ts`) devuelve la página (60, o 12 al desplegar
+  una categoría o un laboratorio), el total y los conteos por categoría y
+  laboratorio. Lo elegido sin guardar viaja en el pedido, así «Sólo ocultos»
+  muestra lo que se está por guardar; el test de integración lo compara con
+  lo que de verdad oculta el catálogo público. Los blísteres de cajas
+  abiertas se buscan como conjunto sin correlación: no hay índice por
+  `splitTargetProductId` y correlacionado recorría todos los productos por
+  cada fila.
+- **Banners y diseño propio**: el destino «Productos» bajaba el catálogo
+  entero. Ahora se busca en el servidor lo escrito y se trae sólo el nombre
+  de los ya elegidos (`useProductosDeDestino` en `opciones-destino.ts`).
+- **La pantalla primero** (`pedidos-de-pantalla.ts`): `apiFetch` anota cada
+  pedido de la pantalla mientras está en curso. Todo lo de fondo (precargas
+  de Ventas, Caja, Cuentas, Compras, listas y Reportes, y cada tanda de las
+  copias de catálogo, stock y ficha) va en una sola fila (`enFondo`): sale
+  de a un pedido y sólo después de 1 s sin pedidos de la pantalla (tope
+  30 s); las precargas pasan antes que las tandas de las copias, y las
+  tandas son de 4 partes. Antes las tres copias y las precargas salían a la
+  vez y una pantalla abierta en ese momento tardaba hasta 2,8 s en mostrar
+  datos (Inventario, Organización, Productos). `probar-fluidez.mjs` anota
+  en el detalle lo de fondo que corrió durante cada paso
+  (`otrosAlMismoTiempo`).
+- **Pantallas de fondo quietas**: Inicio, Ventas, Caja, Cuentas corrientes,
+  Proveedores y Reportes quedan montadas al salir, y cada dibujo del shell
+  (un clic en otra pantalla, un aviso, una copia de fondo) las redibujaba a
+  todas. `PantallaDeFondo` las deja quietas mientras siguen ocultas; se
+  dibujan al ocultarse, al mostrarse (con lo último) y al cambiar de empresa
+  o sucursal.
+
 ## Pendiente
 
 - Prueba con varias PCs reales por HTTP (la prueba de carga llama a los

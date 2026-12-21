@@ -182,48 +182,57 @@ export class AccountsService {
       where: { organizationId },
       orderBy: { name: "asc" },
     });
-    const resumen = new Map(
-      (
-        await this.prisma.$queryRaw<
-          { customerId: string; saldo: bigint; cantidad: bigint }[]
-        >`SELECT "customerId",
+    // En paralelo (SISTEMA-180). La auditoría se busca por los clientes (índice
+    // por entidad): por organización recorría todo lo auditado, que crece con
+    // cada venta.
+    const ids = customers.map((customer) => customer.id);
+    const [saldos, pagos, auditoria] = await Promise.all([
+      this.prisma.$queryRaw<
+        { customerId: string; saldo: bigint; cantidad: bigint }[]
+      >`SELECT "customerId",
             COALESCE(SUM(CASE WHEN type = 'DEBIT' THEN "amountMinor" ELSE -"amountMinor" END), 0)::bigint AS saldo,
             COUNT(*)::bigint AS cantidad
           FROM "CustomerAccountMovement"
           WHERE "organizationId" = ${organizationId}::uuid
-          GROUP BY "customerId"`
-      ).map((r) => [r.customerId, r]),
-    );
-    const ultimosPagos = new Map(
-      (
-        await this.prisma.$queryRaw<
-          { customerId: string; amountMinor: bigint; createdAt: Date }[]
-        >`SELECT DISTINCT ON ("customerId") "customerId", "amountMinor", "createdAt"
+          GROUP BY "customerId"`,
+      this.prisma.$queryRaw<
+        { customerId: string; amountMinor: bigint; createdAt: Date }[]
+      >`SELECT DISTINCT ON ("customerId") "customerId", "amountMinor", "createdAt"
           FROM "CustomerAccountMovement"
           WHERE "organizationId" = ${organizationId}::uuid
             AND type = 'CREDIT' AND "saleId" IS NULL
-          ORDER BY "customerId", "createdAt" DESC, id DESC`
-      ).map((r) => [r.customerId, r]),
-    );
-    const actors = customerAccountActors(
-      await this.prisma.auditLog.findMany({
-        where: {
-          organizationId,
-          OR: [
-            { entityType: "CUSTOMER", action: "CUSTOMER_CREATED" },
-            { entityType: "CUSTOMER_ACCOUNT", action: "CREDIT_CONFIGURED" },
-          ],
-        },
-        select: {
-          entityId: true,
-          actorId: true,
-          action: true,
-          before: true,
-          after: true,
-        },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      }),
-    );
+          ORDER BY "customerId", "createdAt" DESC, id DESC`,
+      ids.length
+        ? this.prisma.auditLog.findMany({
+            where: {
+              organizationId,
+              OR: [
+                {
+                  entityType: "CUSTOMER",
+                  entityId: { in: ids },
+                  action: "CUSTOMER_CREATED",
+                },
+                {
+                  entityType: "CUSTOMER_ACCOUNT",
+                  entityId: { in: ids },
+                  action: "CREDIT_CONFIGURED",
+                },
+              ],
+            },
+            select: {
+              entityId: true,
+              actorId: true,
+              action: true,
+              before: true,
+              after: true,
+            },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          })
+        : Promise.resolve([]),
+    ]);
+    const resumen = new Map(saldos.map((r) => [r.customerId, r]));
+    const ultimosPagos = new Map(pagos.map((r) => [r.customerId, r]));
+    const actors = customerAccountActors(auditoria);
     const actorIds = [...actors.values()].flatMap((actor) =>
       [actor.createdById, actor.creditEnabledById].filter(
         (id): id is string => id !== null,

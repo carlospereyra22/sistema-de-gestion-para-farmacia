@@ -14,7 +14,13 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 
 const raiz = resolve(import.meta.dirname, "..");
@@ -31,7 +37,10 @@ const usuario = await usuarioDePrueba();
  */
 async function usuarioDePrueba() {
   const api = join(raiz, "apps/api");
-  for (const linea of readFileSync(join(api, ".env"), "utf8").split("\n")) {
+  // Sin .env (la API local corre en Docker): alcanza con DATABASE_URL.
+  const env = join(api, ".env");
+  const lineas = existsSync(env) ? readFileSync(env, "utf8").split("\n") : [];
+  for (const linea of lineas) {
     const m = /^([A-Z_]+)=(.*)$/.exec(linea.trim());
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, "");
   }
@@ -267,7 +276,7 @@ await enviar("Emulation.setDeviceMetricsOverride", {
 try {
   // 1. Primera visita con conexión: entrar.
   await ir(`${base}/`);
-  await esperar("!!document.querySelector('input[type=email]')");
+  await esperar("!!document.querySelector('input[autocomplete=username]')");
   await dormir(2000);
   console.log(
     "inputs:",
@@ -280,12 +289,12 @@ try {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
       set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true }));
     };
-    poner(document.querySelector('input[type=email]'), ${JSON.stringify(usuario.email)});
+    poner(document.querySelector('input[autocomplete=username]'), ${JSON.stringify(usuario.email)});
     poner(document.querySelector('input[autocomplete=current-password]'), ${JSON.stringify(usuario.clave)});
-    document.querySelector('input[type=email]').form.requestSubmit();
+    document.querySelector('input[autocomplete=username]').form.requestSubmit();
   })()`);
   const entro = await esperar(
-    "!document.querySelector('input[type=email]') && document.body.innerText.includes('Ventas')",
+    "!document.querySelector('input[autocomplete=username]') && document.body.innerText.includes('Ventas')",
     30000,
   );
   anotar(entro, "Entrar con conexión (primera visita, perfil nuevo)");

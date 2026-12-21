@@ -44,6 +44,15 @@ import {
 } from "./catalogo-sucursales";
 import { sucursalActual } from "./sucursal-pedida";
 import { conSubcategorias } from "./catalogo-ocultos";
+import {
+  consultaDeConteos,
+  consultaDePagina,
+  consultaDeTotal,
+  condicionParaOcultar,
+  productoParaOcultar,
+  type ConsultaParaOcultar,
+  type FilaParaOcultar,
+} from "./productos-para-ocultar";
 
 /** Lo que la farmacia saca del catálogo online (SISTEMA-163). */
 export type OcultosNuevos = {
@@ -370,6 +379,55 @@ export class CatalogoOnlineService {
       },
       Boolean(ajustes),
     );
+  }
+
+  /**
+   * Una página de productos para elegir qué ocultar, buscada en el servidor
+   * (SISTEMA-180): el diálogo ya no baja el catálogo entero. Con `conConteos`
+   * suma cuántos productos tiene cada categoría y cada laboratorio.
+   */
+  async productosParaOcultar(
+    actorId: string,
+    organizationId: string,
+    consulta: ConsultaParaOcultar & { conConteos?: boolean },
+  ) {
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
+    const condicion = condicionParaOcultar(organizationId, consulta);
+    const [filas, [cuenta], conteos] = await Promise.all([
+      this.prisma.$queryRaw<FilaParaOcultar[]>(
+        consultaDePagina(organizationId, condicion, consulta.limite),
+      ),
+      this.prisma.$queryRaw<{ total: number }[]>(consultaDeTotal(condicion)),
+      consulta.conConteos
+        ? this.prisma.$queryRaw<
+            {
+              tipo: "categoria" | "laboratorio";
+              id: string;
+              cantidad: number;
+            }[]
+          >(consultaDeConteos(organizationId, consulta.ocultos.productIds))
+        : Promise.resolve(undefined),
+    ]);
+    return {
+      productos: filas.map(productoParaOcultar),
+      total: cuenta?.total ?? 0,
+      ...(conteos
+        ? {
+            conteos: {
+              categorias: Object.fromEntries(
+                conteos
+                  .filter(({ tipo }) => tipo === "categoria")
+                  .map(({ id, cantidad }) => [id, cantidad]),
+              ),
+              laboratorios: Object.fromEntries(
+                conteos
+                  .filter(({ tipo }) => tipo === "laboratorio")
+                  .map(({ id, cantidad }) => [id, cantidad]),
+              ),
+            },
+          }
+        : {}),
+    };
   }
 
   async guardarProductosOcultos(

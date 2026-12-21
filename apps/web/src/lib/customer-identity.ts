@@ -37,6 +37,22 @@ export const matchingCustomerDocuments = (
       )
     : [];
 };
+/**
+ * Nombres (normalizados) que comparten dos o más clientes, en una sola pasada
+ * (SISTEMA-180). Para marcar "Ficha …" en una lista no hay que comparar cada
+ * cliente contra todos: con 3.000 clientes eso trababa Ventas 30 segundos.
+ */
+export const nombresRepetidos = (customers: readonly CustomerIdentity[]) => {
+  const vistos = new Set<string>();
+  const repetidos = new Set<string>();
+  for (const customer of customers) {
+    const nombre = normalizedCustomerName(customer.name);
+    if (!nombre) continue;
+    if (vistos.has(nombre)) repetidos.add(nombre);
+    else vistos.add(nombre);
+  }
+  return repetidos;
+};
 export const matchingCustomerNames = (
   customers: CustomerIdentity[],
   name: string,

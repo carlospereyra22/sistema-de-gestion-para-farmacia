@@ -1,6 +1,9 @@
-import { getCatalogOptions, getCatalogProducts } from "./api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { getCatalogOptions, type CatalogProduct } from "./api";
 import { ofertasParaBanner } from "./catalogo-banners";
 import { getOfertas } from "./ofertas-api";
+import { buscarProductos, productosPorIds } from "./productos-api";
 
 export type Opcion = { value: string; label: string };
 export type Opciones = Record<
@@ -8,21 +11,31 @@ export type Opciones = Record<
   Opcion[]
 >;
 
+const orden = (a: Opcion, b: Opcion) => a.label.localeCompare(b.label, "es");
+
+/** Cómo se lee un producto al elegirlo de destino. */
+export const opcionDeProducto = (
+  producto: Pick<CatalogProduct, "id" | "name" | "presentation" | "barcodes">,
+): Opcion => ({
+  value: producto.id,
+  label: [producto.name, producto.presentation, producto.barcodes[0]?.code]
+    .filter(Boolean)
+    .join(" · "),
+});
+
 /**
- * Ofertas, laboratorios, categorías y productos a los que puede llevar un
- * banner o un elemento del diseño propio (SISTEMA-139).
+ * Ofertas, laboratorios y categorías a los que puede llevar un banner o un
+ * elemento del diseño propio (SISTEMA-139). Los productos no vienen acá: con
+ * 60.000 se buscan en el servidor (`useProductosDeDestino`, SISTEMA-180).
  */
 export async function opcionesDeDestino(
   token: string,
   organizationId: string,
 ): Promise<Opciones> {
-  const [catalogo, ofertas, productos] = await Promise.all([
+  const [catalogo, ofertas] = await Promise.all([
     getCatalogOptions(token, organizationId),
     getOfertas(token, organizationId),
-    // Para el banner de un producto solo.
-    getCatalogProducts(token, organizationId),
   ]);
-  const orden = (a: Opcion, b: Opcion) => a.label.localeCompare(b.label, "es");
   return {
     OFFER: ofertasParaBanner(ofertas),
     LABORATORY: catalogo.laboratories
@@ -31,15 +44,83 @@ export async function opcionesDeDestino(
     CATEGORY: catalogo.categories
       .map((c) => ({ value: c.id, label: c.path ?? c.name }))
       .sort(orden),
-    // Desde SISTEMA-127 también los de venta bajo receta.
-    PRODUCT: productos
-      .filter((p) => p.active)
-      .map((p) => ({
-        value: p.id,
-        label: [p.name, p.presentation, p.barcodes[0]?.code]
-          .filter(Boolean)
-          .join(" · "),
-      }))
-      .sort(orden),
+    PRODUCT: [],
   };
+}
+
+/** Los productos para elegir de destino: los ya usados y lo que se busca. */
+export type ProductosDeDestino = {
+  opciones: Opcion[];
+  /** Busca en el servidor lo escrito (con una pausa entre letras). */
+  buscar: (texto: string) => void;
+  /** Trae el nombre de los ya elegidos que todavía no se conocen. */
+  asegurar: (ids: readonly string[]) => void;
+};
+
+export function useProductosDeDestino(
+  token: string,
+  organizationId: string,
+): ProductosDeDestino {
+  const [conocidos, setConocidos] = useState<ReadonlyMap<string, Opcion>>(
+    () => new Map(),
+  );
+  // Los ya pedidos, para no repetir el pedido mientras llega.
+  const pedidos = useRef(new Set<string>());
+  const pausa = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(pausa.current), []);
+  const sumar = useCallback(
+    (productos: readonly CatalogProduct[], soloActivos: boolean) => {
+      const nuevos = productos.filter((p) => !soloActivos || p.active);
+      if (!nuevos.length) return;
+      setConocidos((actual) => {
+        const siguiente = new Map(actual);
+        for (const producto of nuevos)
+          siguiente.set(producto.id, opcionDeProducto(producto));
+        return siguiente;
+      });
+    },
+    [],
+  );
+  const buscar = useCallback(
+    (texto: string) => {
+      window.clearTimeout(pausa.current);
+      if (!texto.trim()) return;
+      pausa.current = window.setTimeout(() => {
+        void buscarProductos(
+          token,
+          organizationId,
+          undefined,
+          { texto, estado: "active" },
+          1,
+          50,
+        )
+          .then((pagina) => sumar(pagina.items, true))
+          .catch(() => {});
+      }, 200);
+    },
+    [token, organizationId, sumar],
+  );
+  const asegurar = useCallback(
+    (ids: readonly string[]) => {
+      const faltan = [...new Set(ids)].filter(
+        (id) => id && !pedidos.current.has(id),
+      );
+      if (!faltan.length) return;
+      for (const id of faltan) pedidos.current.add(id);
+      void productosPorIds(token, organizationId, undefined, faltan)
+        .then((productos) => sumar(productos, false))
+        .catch(() => {
+          for (const id of faltan) pedidos.current.delete(id);
+        });
+    },
+    [token, organizationId, sumar],
+  );
+  const opciones = useMemo(
+    () => [...conocidos.values()].sort(orden),
+    [conocidos],
+  );
+  return useMemo(
+    () => ({ opciones, buscar, asegurar }),
+    [opciones, buscar, asegurar],
+  );
 }

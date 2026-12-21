@@ -67,9 +67,33 @@ export class TransfersService {
         take: TERMINADAS_EN_LISTA,
       }),
     ]);
-    return [...enCurso, ...terminadas].sort(
+    const transferencias = [...enCurso, ...terminadas].sort(
       (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
     );
+    // El nombre de cada producto (SISTEMA-180), como en Compras: la pantalla
+    // ya no tiene el catálogo entero para buscarlo. Una consulta para todos.
+    const ids = [
+      ...new Set(
+        transferencias.flatMap((t) => t.items.map((i) => i.productId)),
+      ),
+    ];
+    const nombres = new Map(
+      ids.length
+        ? (
+            await this.prisma.$queryRaw<{ id: string; name: string }[]>`
+              SELECT id, name FROM "Product"
+              WHERE "organizationId" = ${organizationId}::uuid
+                AND id = ANY(${ids}::uuid[])`
+          ).map((fila) => [fila.id, fila.name])
+        : [],
+    );
+    return transferencias.map((t) => ({
+      ...t,
+      items: t.items.map((item) => ({
+        ...item,
+        productName: nombres.get(item.productId) ?? null,
+      })),
+    }));
   }
   async create(
     actorId: string,

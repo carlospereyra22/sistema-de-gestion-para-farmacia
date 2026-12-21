@@ -22,6 +22,7 @@ export function SearchableSaleSelect({
   placeholder,
   maxResults,
   initialOptions,
+  onQueryChange,
 }: {
   label: string;
   value: string;
@@ -37,6 +38,8 @@ export function SearchableSaleSelect({
   maxResults?: number;
   /** Lo que se ofrece antes de escribir (ej. sólo las sugerencias). */
   initialOptions?: SearchOption[];
+  /** Lo que se escribe, para buscar en el servidor (SISTEMA-180). */
+  onQueryChange?: (query: string) => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -141,6 +144,7 @@ export function SearchableSaleSelect({
         }}
         onChange={(event) => {
           setQuery(event.target.value);
+          onQueryChange?.(event.target.value);
           setOpen(true);
           setActive(0);
         }}

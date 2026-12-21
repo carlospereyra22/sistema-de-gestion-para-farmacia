@@ -62,8 +62,10 @@ import {
 import { ElegirGrupos } from "./elegir-grupos";
 import {
   opcionesDeDestino,
+  useProductosDeDestino,
   type Opcion,
   type Opciones,
+  type ProductosDeDestino,
 } from "./lib/opciones-destino";
 import { prepareBannerImage } from "./lib/prepare-banner-image";
 import { ProductFilterSelect } from "./product-filter-select";
@@ -413,17 +415,33 @@ export function BannersCatalogo({
       .catch(fallar);
   }, [token, organizationId, onError]);
 
+  // Los productos se buscan en el servidor (SISTEMA-180); de los banners
+  // guardados sólo hace falta el nombre.
+  const productosDeDestino = useProductosDeDestino(token, organizationId);
+  const { asegurar: asegurarProductos } = productosDeDestino;
+  useEffect(() => {
+    if (!banners) return;
+    asegurarProductos(
+      banners
+        .filter(({ linkType }) => linkType === "PRODUCT")
+        .flatMap((banner) => destinoEnEditor(banner).elegidos),
+    );
+  }, [banners, asegurarProductos]);
+  const conProductos = useMemo<Opciones>(
+    () => ({ ...opciones, PRODUCT: productosDeDestino.opciones }),
+    [opciones, productosDeDestino.opciones],
+  );
   const nombres = useMemo(
     () =>
       new Map(
         [
-          ...opciones.OFFER,
-          ...opciones.LABORATORY,
-          ...opciones.CATEGORY,
-          ...opciones.PRODUCT,
+          ...conProductos.OFFER,
+          ...conProductos.LABORATORY,
+          ...conProductos.CATEGORY,
+          ...conProductos.PRODUCT,
         ].map((o) => [o.value, o.label] as const),
       ),
-    [opciones],
+    [conProductos],
   );
 
   if (!banners)
@@ -652,7 +670,8 @@ export function BannersCatalogo({
       {editando ? (
         <EditorBanner
           banner={editando === "nuevo" ? undefined : editando}
-          opciones={opciones}
+          opciones={conProductos}
+          productos={productosDeDestino}
           grupos={grupos}
           onCerrar={() => setEditando(undefined)}
           onGuardar={async (datos) => {
@@ -686,12 +705,15 @@ export function BannersCatalogo({
 function EditorBanner({
   banner,
   opciones,
+  productos,
   grupos,
   onCerrar,
   onGuardar,
 }: {
   banner?: BannerCatalogo;
   opciones: Opciones;
+  /** Para buscar en el servidor los productos de destino. */
+  productos: ProductosDeDestino;
   grupos: GrupoDeClientes[];
   onCerrar: () => void;
   onGuardar: (datos: DatosBanner) => Promise<void>;
@@ -1039,8 +1061,9 @@ function EditorBanner({
                   ? "Buscá y sumá uno o varios. Con uno solo se abre su ficha; con varios, la lista."
                   : "Buscá y sumá uno o varios: el cliente ve todos sus productos juntos."}
               </span>
-              {opciones[destino.tipo].length ? (
+              {destino.tipo === "PRODUCT" || opciones[destino.tipo].length ? (
                 <ElegirVarios
+                  buscador={destino.tipo === "PRODUCT" ? productos : undefined}
                   etiqueta={`${NOMBRE_DESTINO[destino.tipo]} del banner`}
                   placeholder={
                     destino.tipo === "PRODUCT"
@@ -1191,6 +1214,7 @@ export function ElegirVarios({
   opciones,
   elegidos,
   onCambiar,
+  buscador,
 }: {
   etiqueta: string;
   placeholder: string;
@@ -1198,7 +1222,16 @@ export function ElegirVarios({
   opciones: Opcion[];
   elegidos: string[];
   onCambiar: (elegidos: string[]) => void;
+  /**
+   * Con listas enormes (los productos) se busca en el servidor lo escrito y
+   * se trae el nombre de los ya elegidos (SISTEMA-180).
+   */
+  buscador?: Pick<ProductosDeDestino, "buscar" | "asegurar">;
 }) {
+  const asegurar = buscador?.asegurar;
+  useEffect(() => {
+    asegurar?.(elegidos);
+  }, [asegurar, elegidos]);
   const nombres = new Map(opciones.map((o) => [o.value, o.label] as const));
   const libres = opciones.filter((o) => !elegidos.includes(o.value));
   const lleno = elegidos.length >= MAX_DESTINOS;
@@ -1213,6 +1246,7 @@ export function ElegirVarios({
         disabled={lleno}
         value=""
         options={libres}
+        onQueryChange={buscador?.buscar}
         onChange={(id) => {
           if (id) onCambiar([...elegidos, id]);
         }}

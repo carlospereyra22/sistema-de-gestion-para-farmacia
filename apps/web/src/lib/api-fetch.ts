@@ -29,6 +29,7 @@ function conTiempoMaximo(senal?: AbortSignal | null) {
     ? AbortSignal.any([senal, limite])
     : senal;
 }
+import { empiezaPedido } from "./pedidos-de-pantalla";
 import { conTokenVigente } from "./token-vigente";
 import { registrarHoraServidor } from "./venta-sin-conexion";
 import { frenaPedido, PestanaPausadaError } from "./sesion-entre-pestanas";
@@ -156,6 +157,8 @@ export async function apiFetch(
     (!opciones.probarRed && !conectividad().enLinea);
   let response: Response | undefined;
   if (!sinConexion) {
+    // Mientras la pantalla espera algo, las copias de fondo no piden.
+    const termina = empiezaPedido(url);
     try {
       response = await globalThis.fetch(input, {
         ...init,
@@ -165,6 +168,8 @@ export async function apiFetch(
       // Si canceló quien llamó (cambió de pantalla), no es falta de conexión.
       if (init?.signal?.aborted) throw error;
       if (!esErrorDeRed(error)) throw error;
+    } finally {
+      termina();
     }
   }
   if (response && !esFallaDeConexion(response)) {

@@ -42,6 +42,20 @@ pnpm build
   ```
   Toda línea `FALLA` se arregla antes de publicar (Reportes es sólo
   con conexión y no se recorre). Probar en una PC donde ya se entró a cada pantalla no alcanza.
+- **Fluidez con mucho volumen** (SISTEMA-180, pedido del usuario: "tiene que funcionar
+  igual con 10 productos que con 80.000"): cualquier cambio en pantallas, `lib/`, la carga
+  al entrar o consultas de la API que use una pantalla. Arma sola una base temporal con
+  60.000 productos y 3.000 clientes, recorre cada pantalla del menú con y sin internet y
+  escribe en los buscadores (ver `docs/RENDIMIENTO.md`):
+  ```powershell
+  pnpm --filter @gestion/api build
+  node scripts/probar-fluidez.mjs            # --comparar: también con 10 productos
+  ```
+  Toda línea `MAL` se arregla antes de publicar: ninguna pantalla puede congelarse más de
+  200 ms ni tardar más de 300 ms en responder a un clic o a una letra. Para ver qué la
+  traba: `--perfil "Nombre de la pantalla"` (o `--perfil "*"`).
+  Los cálculos sobre listas grandes también llevan su prueba de tiempo en
+  `apps/web/src/lib/volumen.test.ts`.
 - Lint usa `--max-warnings=0`: un warning es un error.
 - TypeScript estricto, sin `any`. No silenciar errores con `// @ts-ignore` ni
   `eslint-disable` salvo justificacion.

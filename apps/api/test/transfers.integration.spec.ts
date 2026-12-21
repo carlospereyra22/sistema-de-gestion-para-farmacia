@@ -160,5 +160,10 @@ describe("transfers between branches (isolated schema)", () => {
         where: { referenceId: transfer.id, type: "TRANSFER_IN" },
       }),
     ).toBe(1);
+    // El listado trae el nombre de cada producto (SISTEMA-180).
+    const listadas = await firstService.list(user.id, org.id, source.id);
+    expect(
+      listadas.find((t) => t.id === transfer.id)?.items[0]?.productName,
+    ).toBe("Producto compartido");
   });
 });

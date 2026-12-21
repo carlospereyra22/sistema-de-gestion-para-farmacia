@@ -9,6 +9,14 @@ import {
   CatalogoPublicoService,
   productosVisibles,
 } from "../src/catalogo-online/catalogo-publico.service";
+import {
+  consultaDeConteos,
+  consultaDePagina,
+  consultaDeTotal,
+  condicionParaOcultar,
+  type ConsultaParaOcultar,
+  type FilaParaOcultar,
+} from "../src/catalogo-online/productos-para-ocultar";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { PrismaService } from "../src/prisma/prisma.service";
 
@@ -199,6 +207,128 @@ describe("productos ocultos del catálogo online", () => {
       { desde: 0, cantidad: 100 },
     );
     expect(nombres(ids)).toEqual(["Actron blíster x10", "Actron caja x100"]);
+  });
+
+  it("el diálogo busca en el servidor y su 'sólo ocultos' coincide con el catálogo (SISTEMA-180)", async () => {
+    const pagina = async (consulta: Omit<ConsultaParaOcultar, "limite">) => {
+      const condicion = condicionParaOcultar(org, { ...consulta, limite: 60 });
+      const [filas, [cuenta]] = await Promise.all([
+        db.$queryRaw<FilaParaOcultar[]>(consultaDePagina(org, condicion, 60)),
+        db.$queryRaw<{ total: number }[]>(consultaDeTotal(condicion)),
+      ]);
+      expect(cuenta?.total).toBe(filas.length);
+      return filas;
+    };
+    const sinOcultar = {
+      productIds: [],
+      categoryIds: [],
+      laboratoryIds: [],
+      hideOpenedBoxUnits: false,
+    };
+    // Sin nada oculto: todos los activos, en orden, con su blíster marcado.
+    const todos = await pagina({ ocultos: sinOcultar });
+    expect(todos.map(({ name }) => name)).toEqual(
+      Object.keys(p).sort((a, b) => (a < b ? -1 : 1)),
+    );
+    expect(
+      todos.filter(({ esBlister }) => esBlister).map(({ name }) => name),
+    ).toEqual(["Actron blíster x10"]);
+    expect(await pagina({ ocultos: sinOcultar, soloOcultos: true })).toEqual(
+      [],
+    );
+    // Filtros: la categoría llega con sus subcategorías, el laboratorio solo.
+    expect(
+      nombres(
+        (await pagina({ ocultos: sinOcultar, categoryIds: [hija, nieta] })).map(
+          ({ id }) => id,
+        ),
+      ),
+    ).toEqual(["Actron", "Ibupirac"]);
+    expect(
+      nombres(
+        (await pagina({ ocultos: sinOcultar, laboratoryId: bago })).map(
+          ({ id }) => id,
+        ),
+      ),
+    ).toEqual(["Aspirina", "Perfume"]);
+    expect(
+      (await pagina({ ocultos: sinOcultar, texto: "ÁSPIR" })).map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["Aspirina"]);
+
+    const casos = [
+      { hideOpenedBoxUnits: true },
+      { hiddenProductIds: [id("Aspirina"), id("Suelto")] },
+      { hiddenCategoryIds: [raiz, hija, nieta] },
+      {
+        hiddenCategoryIds: [otra],
+        hiddenLaboratoryIds: [roemmers],
+        hiddenProductIds: [id("Ibupirac")],
+        hideOpenedBoxUnits: true,
+      },
+    ];
+    for (const caso of casos) {
+      const visibles = await db.product.findMany({
+        where: {
+          ...productosVisibles({
+            organizationId: org,
+            branchId: sucursal,
+            showPrescription: false,
+            ...caso,
+          }),
+          id: { in: Object.values(p) },
+        },
+        select: { id: true },
+      });
+      const vistos = new Set(visibles.map(({ id }) => id));
+      const ocultos = await pagina({
+        soloOcultos: true,
+        ocultos: {
+          productIds: caso.hiddenProductIds ?? [],
+          categoryIds: caso.hiddenCategoryIds ?? [],
+          laboratoryIds: caso.hiddenLaboratoryIds ?? [],
+          hideOpenedBoxUnits: caso.hideOpenedBoxUnits ?? false,
+        },
+      });
+      expect(nombres(ocultos.map(({ id }) => id))).toEqual(
+        nombres(Object.values(p).filter((id) => !vistos.has(id))),
+      );
+    }
+
+    // Un inactivo se ve sólo si quedó oculto a mano; los conteos también.
+    await db.product.update({
+      where: { id: id("Perfume") },
+      data: { active: false },
+    });
+    expect(
+      (await pagina({ ocultos: sinOcultar })).map(({ name }) => name),
+    ).not.toContain("Perfume");
+    const conPerfume = { ...sinOcultar, productIds: [id("Perfume")] };
+    expect(
+      (await pagina({ ocultos: conPerfume })).map(({ name }) => name),
+    ).toContain("Perfume");
+    const conteos = async (productIds: string[]) =>
+      Object.fromEntries(
+        (
+          await db.$queryRaw<{ tipo: string; id: string; cantidad: number }[]>(
+            consultaDeConteos(org, productIds),
+          )
+        ).map(({ tipo, id, cantidad }) => [`${tipo}:${id}`, cantidad]),
+      );
+    expect(await conteos([])).toEqual({
+      [`categoria:${raiz}`]: 1,
+      [`categoria:${hija}`]: 1,
+      [`categoria:${nieta}`]: 1,
+      [`categoria:${otra}`]: 2,
+      [`laboratorio:${bago}`]: 1,
+      [`laboratorio:${roemmers}`]: 1,
+    });
+    expect((await conteos([id("Perfume")]))[`laboratorio:${bago}`]).toBe(2);
+    await db.product.update({
+      where: { id: id("Perfume") },
+      data: { active: true },
+    });
   });
 
   it("el listado en SQL oculta lo mismo que productosVisibles", async () => {

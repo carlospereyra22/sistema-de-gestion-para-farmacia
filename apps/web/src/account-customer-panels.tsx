@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   CalendarClock,
@@ -26,7 +26,8 @@ import type { CustomerAccount } from "./lib/api";
 import { accountInitials } from "./lib/account-initials";
 import {
   customerIdentityDetail,
-  matchingCustomerNames,
+  nombresRepetidos,
+  normalizedCustomerName,
 } from "./lib/customer-identity";
 import { focoVisible } from "./lib/foco-visible";
 
@@ -111,6 +112,8 @@ export function AccountCustomerList({
     totalPages,
   );
   const pageItems = visible.slice((page - 1) * pageSize, page * pageSize);
+  // Una pasada por cambio de clientes (SISTEMA-180), no una por renglón.
+  const repetidos = useMemo(() => nombresRepetidos(accounts), [accounts]);
   const changePage = (next: number) => setPagination({ scope, page: next });
   return (
     <>
@@ -215,8 +218,7 @@ export function AccountCustomerList({
           {pageItems.map((account) => {
             const detail =
               customerIdentityDetail(account) ||
-              (matchingCustomerNames(accounts, account.name, account.id)
-                .length > 0
+              (repetidos.has(normalizedCustomerName(account.name))
                 ? `Ficha ${account.id.slice(0, 8)}`
                 : "");
             const credit = account.creditEnabled
