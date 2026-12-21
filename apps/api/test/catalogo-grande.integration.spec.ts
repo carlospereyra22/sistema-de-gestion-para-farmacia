@@ -99,8 +99,10 @@ describe("catálogo grande (esquema aislado)", () => {
     await sql(`INSERT INTO "Product" (id, "organizationId", name, "updatedAt")
       SELECT gen_random_uuid(), '${org}', 'Producto ' || lpad(g::text, 6, '0'), now()
       FROM generate_series(1, ${PRODUCTOS}) g`);
-    await sql(`INSERT INTO "ProductBarcode" (id, "organizationId", "productId", code, "primary")
-      SELECT gen_random_uuid(), '${org}', id, '779' || lpad((row_number() over (order by name))::text, 10, '0'), true FROM "Product"`);
+    // Con fecha de ayer: la hora de la base (WSL) y la de Prisma (Windows)
+    // pueden diferir unos segundos y el orden de los códigos va por fecha.
+    await sql(`INSERT INTO "ProductBarcode" (id, "organizationId", "productId", code, "primary", "createdAt")
+      SELECT gen_random_uuid(), '${org}', id, '779' || lpad((row_number() over (order by name))::text, 10, '0'), true, now() - interval '1 day' FROM "Product"`);
     await sql(`INSERT INTO "ProductPrice" ("productId", "priceListId", "amountMinor", "updatedAt")
       SELECT id, '${general}', 150000, now() FROM "Product"`);
     await sql(`INSERT INTO "ProductLot" (id, "organizationId", "branchId", "productId", number, quantity, "unitCostMinor")
