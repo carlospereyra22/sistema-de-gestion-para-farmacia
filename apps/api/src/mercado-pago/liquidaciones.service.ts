@@ -332,7 +332,8 @@ export class MercadoPagoLiquidacionesService {
         f.neto === null ? null : netoQueQueda(f.neto, f.devuelto ?? 0n);
       if (estado === "SIN_DATOS") totales.sinDatos += 1;
       else {
-        totales.cobradoMinor += f.cobrado ?? 0n;
+        // Sin lo devuelto: así cobrado menos descuentos da el neto.
+        totales.cobradoMinor += netoQueQueda(f.cobrado ?? 0n, f.devuelto ?? 0n);
         totales.comisionMinor += f.comision ?? 0n;
         totales.costoCuotasMinor += f.costoCuotas ?? 0n;
         totales.retencionesMinor += f.retenciones ?? 0n;

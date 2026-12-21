@@ -148,7 +148,7 @@ export function PestanaMercadoPago({
           etiqueta="Cobrado"
           valor={pesos(totales?.cobradoMinor)}
           icono={<CircleDollarSign size={15} />}
-          ayuda="Lo que pagaron los clientes por Mercado Pago, al precio de contado (el interés de las cuotas lo paga el cliente y no es de la farmacia)."
+          ayuda="Lo que pagaron los clientes por Mercado Pago, sin lo devuelto y al precio de contado (el interés de las cuotas lo paga el cliente y no es de la farmacia). Cobrado menos comisión, cuotas y retenciones da el neto."
         />
         <TarjetaDato
           etiqueta="Comisión"
