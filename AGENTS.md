@@ -81,6 +81,7 @@ la web (`localhost:5173`). Los datos de la PC son los de esa base, no los de
 - Chat del catálogo con asistente e IA de la gestión (herramientas por módulo y permiso, venta ≠ preventa): `ASISTENTE_GESTION.md` y `CATALOGO_ONLINE.md`.
 - Pedidos del catálogo y de preventa en una sola pantalla (opcional): `PEDIDOS.md`.
 - Landing comercial: `LANDING.md`.
+- Empresas de cualquier rubro (módulos por empresa, varias por persona y sus reportes): `EMPRESAS.md`.
 - Plataforma y cobro a farmacias: `PLATFORM.md`.
 - Interfaz: `COLORES.md` (paleta de cada farmacia), `WORKSPACE.md`, `DASHBOARD_OVERVIEW.md`, `NOTIFICATIONS.md`,
   `MODO_OSCURO.md` (colores por tokens; nada de hex sueltos).

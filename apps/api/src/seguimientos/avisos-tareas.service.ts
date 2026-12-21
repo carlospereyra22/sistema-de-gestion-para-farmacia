@@ -99,7 +99,7 @@ export class AvisosTareasService implements OnModuleInit, OnModuleDestroy {
         intentos += await this.nuevos(farmacia, ahora);
       } catch (causa) {
         this.logger.error(
-          `No se pudieron mandar los avisos de la farmacia ${farmacia.organizationId}.`,
+          `No se pudieron mandar los avisos de la empresa ${farmacia.organizationId}.`,
           causa instanceof Error ? causa.stack : undefined,
         );
       }

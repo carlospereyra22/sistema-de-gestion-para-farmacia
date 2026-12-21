@@ -30,6 +30,7 @@ class AlfaBetaQueryDto {
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import { CatalogService } from "./catalog.service";
 import { ListasPreciosService } from "./listas-precios.service";
 import { MedicineCatalogService } from "./medicine-catalog.service";
@@ -86,6 +87,7 @@ class MedicineReferenceQueryDto {
 
 @Controller("organizations/:organizationId/catalog/medicine-references")
 @UseGuards(JwtAccessGuard)
+@RequiereModulo("MEDICAMENTOS")
 export class MedicineReferenceController {
   constructor(
     private readonly catalog: CatalogService,

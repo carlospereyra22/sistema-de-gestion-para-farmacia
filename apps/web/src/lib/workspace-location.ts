@@ -27,7 +27,7 @@ const pages = {
 export type WorkspaceView = (typeof pages)[keyof typeof pages];
 export type AdministrationTab = "users" | "roles";
 export type OrganizationTab =
-  "general" | "branches" | "tickets" | "fiscal" | "mercadopago";
+  "general" | "branches" | "tickets" | "fiscal" | "mercadopago" | "stock";
 
 export function readWorkspaceLocation(params: URLSearchParams) {
   const page = params.get("pagina");
@@ -44,7 +44,8 @@ export function readWorkspaceLocation(params: URLSearchParams) {
     (tab === "branches" ||
       tab === "tickets" ||
       tab === "fiscal" ||
-      tab === "mercadopago")
+      tab === "mercadopago" ||
+      tab === "stock")
       ? tab
       : "general") as OrganizationTab,
     salesScreen: (view === "Ventas" && tab === "history"
@@ -72,7 +73,8 @@ export function workspaceLocation(
       (tab === "branches" ||
         tab === "tickets" ||
         tab === "fiscal" ||
-        tab === "mercadopago")) ||
+        tab === "mercadopago" ||
+        tab === "stock")) ||
     (view === "Ventas" && tab === "history")
   )
     next.set("seccion", tab);

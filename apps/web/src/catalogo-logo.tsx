@@ -74,10 +74,10 @@ export function CatalogoLogo({
       );
       if (!logo)
         throw new Error(
-          "La farmacia no tiene logo. Cargalo en Organización → Datos generales.",
+          "La empresa no tiene logo. Cargalo en Organización → Datos generales.",
         );
       setLogos(await guardarLogoCatalogo(token, organizationId, logo));
-      onGuardado("El catálogo usa el logo de la farmacia.");
+      onGuardado("El catálogo usa el logo de la empresa.");
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -91,8 +91,8 @@ export function CatalogoLogo({
     : logos.propio
       ? "Logo propio del catálogo."
       : logos.deLaFarmacia
-        ? "Es el logo de la farmacia (el del Comprobante A4)."
-        : "La farmacia no tiene logo: se ve un ícono con sus colores.";
+        ? "Es el logo de la empresa (el del Comprobante A4)."
+        : "La empresa no tiene logo: se ve un ícono con sus colores.";
 
   return (
     <section className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4">
@@ -127,7 +127,7 @@ export function CatalogoLogo({
           disabled={ocupado || !logos}
           onClick={() => void usarElDeLaFarmacia()}
         >
-          Usar el de la farmacia
+          Usar el de la empresa
         </Boton>
         <Boton
           variante="suave"

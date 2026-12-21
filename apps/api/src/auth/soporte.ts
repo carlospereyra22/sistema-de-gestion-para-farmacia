@@ -16,7 +16,7 @@ export function assertNoEsSoporte(request: AuthenticatedRequest) {
   if (request.auth?.soporte)
     throw new ForbiddenException({
       message:
-        "Como soporte no se emiten ni reprocesan comprobantes en ARCA producción. Usá homologación o pedíselo a la farmacia.",
+        "Como soporte no se emiten ni reprocesan comprobantes en ARCA producción. Usá homologación o pedíselo a la empresa.",
       error: "SOPORTE_SIN_ARCA_PRODUCCION",
     });
 }

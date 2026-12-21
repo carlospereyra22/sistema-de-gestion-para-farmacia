@@ -3,7 +3,7 @@ import type { FiscalSetup } from "./api";
 export type FiscalStep = 0 | 1 | 2 | 3 | 4;
 /** Los 5 pasos, de punta a punta (SISTEMA-95). */
 export const fiscalSteps = [
-  "Datos de la farmacia",
+  "Datos de la empresa",
   "Conexión con ARCA",
   "Punto de venta",
   "Factura de prueba",

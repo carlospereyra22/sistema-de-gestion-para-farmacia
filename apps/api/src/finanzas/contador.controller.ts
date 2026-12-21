@@ -25,6 +25,7 @@ import {
 } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import {
   ACCESOS_CONTADOR,
   CODIGO_VALIDO,
@@ -61,7 +62,7 @@ export class AceptarInvitacionDto {
 const codigoValido = (codigo: string) => {
   if (!CODIGO_VALIDO.test(codigo))
     throw new BadRequestException(
-      "El link está incompleto. Copialo entero o pedile uno nuevo a la farmacia.",
+      "El link está incompleto. Copialo entero o pedile uno nuevo a la empresa.",
     );
   return codigo;
 };
@@ -79,7 +80,9 @@ export class ContadorController {
     return this.contador.listar(req.auth!.sub, org);
   }
 
-  @Post("invitaciones") invitar(
+  @RequiereModulo("FINANZAS")
+  @Post("invitaciones")
+  invitar(
     @Req() req: AuthenticatedRequest,
     @Param("organizationId", ParseUUIDPipe) org: string,
     @Body() body: InvitarContadorDto,

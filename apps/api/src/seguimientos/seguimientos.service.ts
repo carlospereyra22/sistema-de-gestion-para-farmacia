@@ -49,7 +49,7 @@ export class SeguimientosService {
     );
     if (!puede)
       throw new ForbiddenException(
-        "No tenés permiso para cambiar los seguimientos de clientes. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para cambiar los seguimientos de clientes. Pedíselo al dueño de la empresa.",
       );
     return miembro.displayName ?? "Usuario";
   }

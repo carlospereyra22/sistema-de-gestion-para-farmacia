@@ -4,6 +4,7 @@ import {
   type InventoryFilters,
 } from "./lib/inventory-products";
 import { ProductFilterSelect } from "./product-filter-select";
+import { useTextosDelRubro } from "./lib/empresas";
 
 const plural = (count: number, one: string, many: string) =>
   `${count.toLocaleString("es-AR")} ${count === 1 ? one : many}`;
@@ -21,6 +22,7 @@ export function InventoryToolbar({
   lots?: number;
   onChange: (filters: InventoryFilters) => void;
 }) {
+  const t = useTextosDelRubro();
   const active = Object.values(filters).filter(Boolean).length;
   const update = (key: keyof InventoryFilters, value: string) =>
     onChange({ ...filters, [key]: value });
@@ -34,7 +36,9 @@ export function InventoryToolbar({
             aria-label="Buscar en inventario"
             value={filters.query}
             onChange={(event) => update("query", event.target.value)}
-            placeholder="Buscar por nombre, código de barras, laboratorio..."
+            placeholder={t(
+              "Buscar por nombre, código de barras, laboratorio...",
+            )}
             className="h-12 w-full min-w-0 border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
           />
         </label>

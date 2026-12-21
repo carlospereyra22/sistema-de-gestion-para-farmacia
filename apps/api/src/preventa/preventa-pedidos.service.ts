@@ -1032,7 +1032,7 @@ export class PreventaPedidosService {
       },
     });
     if (!cliente)
-      throw new BadRequestException("Elegí un cliente activo de la farmacia.");
+      throw new BadRequestException("Elegí un cliente activo de la empresa.");
     if (!acceso.administrar) {
       const ajustes = await ajustesPreventa(this.prisma, organizationId);
       if (

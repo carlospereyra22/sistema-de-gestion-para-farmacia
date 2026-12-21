@@ -154,7 +154,7 @@ describe("admin password reset isolated schema", () => {
     });
     await expect(
       users.resetPassword(admin, org.id, shared, newPassword),
-    ).rejects.toThrow("otra farmacia");
+    ).rejects.toThrow("otra empresa");
     const user = await db.user.findUniqueOrThrow({ where: { id: shared } });
     expect(user.passwordHash).toBe("vieja");
   });

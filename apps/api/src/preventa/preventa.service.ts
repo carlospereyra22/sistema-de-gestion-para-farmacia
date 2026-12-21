@@ -164,9 +164,7 @@ export class PreventaService {
       select: { id: true },
     });
     if (!sucursal)
-      throw new BadRequestException(
-        "Elegí una sucursal activa de la farmacia.",
-      );
+      throw new BadRequestException("Elegí una sucursal activa de la empresa.");
     const valores = {
       branchId: datos.branchId,
       deliveryEffect: datos.deliveryEffect,
@@ -283,7 +281,7 @@ export class PreventaService {
       select: { active: true },
     });
     if (!miembro)
-      throw new NotFoundException("Ese usuario no es de la farmacia.");
+      throw new NotFoundException("Ese usuario no es de la empresa.");
     return this.prisma.$transaction(async (tx) => {
       const antes = await tx.preventaSeller.findUnique({
         where: { organizationId_userId: { organizationId, userId } },
@@ -529,7 +527,7 @@ export class PreventaService {
           select: { active: true },
         });
         if (!miembro?.active)
-          throw new BadRequestException("Elegí un preventista de la farmacia.");
+          throw new BadRequestException("Elegí un preventista de la empresa.");
       }
     }
   }

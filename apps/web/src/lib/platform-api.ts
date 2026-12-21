@@ -1,3 +1,4 @@
+import type { ModuloDeGestion, Rubro } from "@gestion/contracts";
 import { apiBaseUrl, type SesionAbierta } from "./api";
 import { tokenVigente } from "./token-vigente";
 
@@ -95,6 +96,8 @@ export type PlatformFeeLine = {
 export type PlatformOrganization = {
   id: string;
   name: string;
+  /** Rubro de la empresa (SISTEMA-178). */
+  rubro?: Rubro;
   createdAt: string;
   balanceMinor: string;
   activeBranches: number;
@@ -152,6 +155,9 @@ export type PlatformOrganizationDetail = {
   id: string;
   name: string;
   createdAt: string;
+  /** Rubro y módulos de la gestión apagados (SISTEMA-178). */
+  rubro?: Rubro;
+  modulosApagados?: ModuloDeGestion[];
   /** Módulo Catálogo online habilitado (SISTEMA-107). */
   catalogEnabled?: boolean;
   /** Módulo Preventa habilitado (SISTEMA-108). */
@@ -192,8 +198,20 @@ export type PlatformOrganizationDetail = {
 };
 export type PlatformTemporaryAccess = {
   email: string;
-  temporaryPassword: string;
+  /** null: ya tenía cuenta y entra con su clave de siempre (SISTEMA-178). */
+  temporaryPassword: string | null;
 };
+/** De quién es un correo, para sumarle una empresa (SISTEMA-178). */
+export type PlatformCuenta =
+  | { existe: false }
+  | {
+      existe: true;
+      email: string;
+      sePuedeUsar: boolean;
+      nombre: string | null;
+      /** El rubro, para mostrarla con su ícono (SISTEMA-178). */
+      empresas: { id: string; name: string; rubro?: Rubro }[];
+    };
 export type PlatformOrganizationCreated = PlatformTemporaryAccess & {
   id: string;
   name: string;
@@ -226,6 +244,9 @@ export type PlatformPromocion = {
 };
 export type PlatformNewOrganization = {
   organizationName: string;
+  rubro?: Rubro;
+  /** El dueño ya tiene cuenta: se le suma esta empresa (SISTEMA-178). */
+  usarCuentaExistente?: boolean;
   branchName: string;
   ownerEmail: string;
   trialDays: number;
@@ -358,6 +379,25 @@ export const createPlatformOrganization = (
 ) =>
   platformRequest<PlatformOrganizationCreated>(token, "/organizations", input);
 
+export const getPlatformCuenta = (token: string, correo: string) =>
+  platformRequest<PlatformCuenta>(
+    token,
+    `/cuentas?correo=${encodeURIComponent(correo)}`,
+  );
+
+/** Cambia el rubro o un módulo de la gestión (SISTEMA-178). */
+export const updatePlatformGestion = (
+  token: string,
+  organizationId: string,
+  input: { rubro: Rubro } | { modulo: ModuloDeGestion; prendido: boolean },
+) =>
+  platformRequest<{ rubro: Rubro; modulosApagados: ModuloDeGestion[] }>(
+    token,
+    `/organizations/${organizationId}/gestion`,
+    input,
+    "PATCH",
+  );
+
 export const addPlatformUser = (
   token: string,
   organizationId: string,
@@ -369,6 +409,8 @@ export const addPlatformUser = (
     expandQuota?: boolean;
     /** Sucursales a las que entra (SISTEMA-152); sin indicar, todas. */
     branchIds?: string[];
+    /** Ya tiene cuenta: se le suma esta empresa (SISTEMA-178). */
+    usarCuentaExistente?: boolean;
   },
 ) =>
   platformRequest<PlatformTemporaryAccess>(

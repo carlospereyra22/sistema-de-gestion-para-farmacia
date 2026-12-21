@@ -287,7 +287,7 @@ describe("catálogo online", () => {
         delivery: "DELIVERY",
         deliveryAddress: "San Martín 123",
       }),
-    ).rejects.toThrow("se retiran en la farmacia");
+    ).rejects.toThrow("se retiran en el local");
     const retiro = await publico.crearPedido(config.slug, f.cookie, {
       requestId: randomUUID(),
       items: [{ productId: f.receta.id, quantity: 1 }],
@@ -612,7 +612,7 @@ describe("catálogo online", () => {
         priceListId: null,
         slug: config.slug,
       }),
-    ).rejects.toThrow("ya la usa otra farmacia");
+    ).rejects.toThrow("ya la usa otra empresa");
     // Una contraseña mal escrita no entra.
     await db.catalogPortalUser.update({
       where: { id: usuario!.id },

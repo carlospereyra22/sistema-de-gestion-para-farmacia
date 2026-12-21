@@ -402,7 +402,8 @@ export class CatalogController {
       request.auth!.sub,
       id,
       query.branchId,
-      query.minimo ?? 5,
+      // Sin mínimo, el de cada producto en la sucursal (SISTEMA-178).
+      query.minimo,
     );
   }
   /** Indicadores de Productos de la sucursal (SISTEMA-177). */

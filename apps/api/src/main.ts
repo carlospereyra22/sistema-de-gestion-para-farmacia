@@ -119,7 +119,7 @@ async function bootstrap(): Promise<void> {
   );
 
   const openApi = new DocumentBuilder()
-    .setTitle("Sistema de Gestión para Farmacias")
+    .setTitle("Sistema de Gestión para Empresas")
     .setDescription("API REST versionada del sistema de gestión.")
     .setVersion("1.0")
     .addBearerAuth()

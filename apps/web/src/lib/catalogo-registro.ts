@@ -9,7 +9,7 @@ export function ayudaDelRegistro(servidor: {
   googleConfigurado?: boolean;
 }): string {
   const base =
-    "Cualquiera se crea un usuario desde el catálogo y queda como cliente de la farmacia, sin cuenta corriente.";
+    "Cualquiera se crea un usuario desde el catálogo y queda como cliente de la empresa, sin cuenta corriente.";
   const correo = servidor.correoConfigurado ?? false;
   const google = servidor.googleConfigurado ?? false;
   if (correo && google)
@@ -33,6 +33,6 @@ export function origenDelUsuario(
       ? "Se registró solo"
       : origen === "GOOGLE"
         ? "Se registró con Google"
-        : "Lo creó la farmacia";
+        : "Lo creó la empresa";
   return google && origen !== "GOOGLE" ? `${base} · entra con Google` : base;
 }

@@ -1869,7 +1869,7 @@ export class CashService {
         where: { userId: senderId, organizationId, active: true },
       }))
     )
-      throw new ForbiddenException("No pertenecés a esta farmacia.");
+      throw new ForbiddenException("No pertenecés a esta empresa.");
     const clave = await this.prisma.offlineDeviceKey.findUnique({
       where: {
         userId_deviceId: { userId: firma.actorId, deviceId: firma.deviceId },

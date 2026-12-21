@@ -46,7 +46,9 @@ import {
 import { CatalogItemDialog } from "./catalog-item-dialog";
 import { ProductFilterSelect } from "./product-filter-select";
 import { ProductImageDialog } from "./product-image";
+import { useTextosDelRubro } from "./lib/empresas";
 export function CatalogOptionsTitle() {
+  const t = useTextosDelRubro();
   return (
     <div className="flex min-w-0 items-center gap-3.5">
       <span
@@ -56,7 +58,7 @@ export function CatalogOptionsTitle() {
         <FolderTree size={27} strokeWidth={1.6} />
       </span>
       <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-        Categorías y laboratorios
+        {t("Categorías y laboratorios")}
       </h1>
     </div>
   );
@@ -441,6 +443,7 @@ export function CatalogOptionsManager({
   branchId?: string;
   onError: (message: string) => void;
 }) {
+  const t = useTextosDelRubro();
   const [options, setOptions] = useState<CatalogOptions>();
   const [tab, setTab] = useState<Kind>("categories");
   const [parentId, setParentId] = useState("");
@@ -536,7 +539,7 @@ export function CatalogOptionsManager({
             ) : (
               <FlaskConical size={17} />
             )}
-            {key === "categories" ? "Categorías" : "Laboratorios"}
+            {key === "categories" ? "Categorías" : t("Laboratorios")}
             {options && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
                 {key === "categories"
@@ -570,7 +573,7 @@ export function CatalogOptionsManager({
           editTitle={
             action.type === "categories"
               ? "Editar categoría"
-              : "Editar laboratorio"
+              : t("Editar laboratorio")
           }
           name={action.name}
           mode={action.mode}
@@ -625,8 +628,8 @@ export function CatalogOptionsManager({
       )}
       {[tab].map((type) => {
         const category = type === "categories";
-        const title = category ? "Categorías" : "Laboratorios";
-        const noun = category ? "categoría" : "laboratorio";
+        const title = category ? "Categorías" : t("Laboratorios");
+        const noun = category ? "categoría" : t("laboratorio");
         const items = options?.[type];
         const primaryCount = category
           ? items?.filter((item) => !item.parentId).length
@@ -690,14 +693,14 @@ export function CatalogOptionsManager({
                     ? "Nueva subcategoría"
                     : category
                       ? "Nueva categoría"
-                      : "Nuevo laboratorio"
+                      : t("Nuevo laboratorio")
                 }
                 placeholder={
                   parent
                     ? "Nueva subcategoría…"
                     : category
                       ? "Nueva categoría…"
-                      : "Nuevo laboratorio…"
+                      : t("Nuevo laboratorio…")
                 }
                 required
                 minLength={2}

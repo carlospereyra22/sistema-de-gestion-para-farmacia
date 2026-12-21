@@ -117,7 +117,7 @@ export function faltaEnUbicacion(
   if (!ubicacion.calle?.trim()) return "Escribí la calle.";
   if (!ubicacion.numero?.trim()) return "Escribí el número.";
   if (ubicacion.latitud === undefined || ubicacion.longitud === undefined)
-    return "Marcá la farmacia en el mapa.";
+    return "Marcá el local en el mapa.";
   return undefined;
 }
 
@@ -160,10 +160,10 @@ export function pasosMp(datos: ConfiguracionMp): {
           ? "problema"
           : "pendiente",
       detalle: conectada
-        ? "La cuenta de la farmacia está conectada."
+        ? "La cuenta de la empresa está conectada."
         : datos.conexion
           ? "Mercado Pago pide volver a dar el permiso."
-          : "Entrá con la cuenta de Mercado Pago de la farmacia y autorizá.",
+          : "Entrá con la cuenta de Mercado Pago de la empresa y autorizá.",
     },
     {
       nombre: "Activar las sucursales",
@@ -188,7 +188,7 @@ export function pasosMp(datos: ConfiguracionMp): {
   const faltan = pasos.filter(({ estado }) => estado !== "completo").length;
   return {
     titulo: !faltan
-      ? "Tu farmacia ya cobra con Mercado Pago"
+      ? "Tu empresa ya cobra con Mercado Pago"
       : `Te ${faltan === 1 ? "falta 1 paso" : `faltan ${faltan} pasos`} para cobrar con Mercado Pago`,
     pasos,
     siguiente: siguiente < 0 ? undefined : siguiente,

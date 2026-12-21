@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import {
   CambioDeSeguimientoDto,
   NuevoSeguimientoDto,
@@ -19,6 +20,7 @@ import { SeguimientosService } from "./seguimientos.service";
 /** Seguimientos de clientes (SISTEMA-163): se ven en la ficha del cliente. */
 @Controller("organizations/:organizationId/customers/:customerId/seguimientos")
 @UseGuards(JwtAccessGuard)
+@RequiereModulo("SEGUIMIENTOS")
 export class SeguimientosController {
   constructor(private readonly seguimientos: SeguimientosService) {}
   @Post() crear(

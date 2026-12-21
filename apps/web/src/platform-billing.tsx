@@ -163,7 +163,7 @@ function PaymentDialog({
           <PlatformMoneyConfirm
             question="¿Registrás este pago?"
             rows={[
-              ["Farmacia", organization.name],
+              ["Empresa", organization.name],
               ["Importe", ars(reviewed)],
               ["Fecha", dateLabel(paidOn)],
               ["Medio", paymentMethods[method] ?? method],
@@ -343,7 +343,7 @@ function ExtensionDialog({
           <PlatformMoneyConfirm
             question="¿Das esta prórroga?"
             rows={[
-              ["Farmacia", organization.name],
+              ["Empresa", organization.name],
               ["Hasta", dateLabel(until)],
               ["Motivo", reason.trim()],
             ]}
@@ -356,7 +356,7 @@ function ExtensionDialog({
     >
       <form onSubmit={review}>
         <p className="mb-4 text-sm text-slate-600">
-          Mientras dure, la farmacia no se corta. La deuda no se perdona: los
+          Mientras dure, la empresa no se corta. La deuda no se perdona: los
           cargos se siguen generando.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -419,7 +419,7 @@ function ChargesTable({
   const { current, totalPages, setPage, visible } = usePage(charges, PAGE_SIZE);
   return (
     <DataTable
-      label="Cargos de la farmacia"
+      label="Cargos de la empresa"
       minWidthClass="min-w-140"
       columns={[
         { label: "Período" },
@@ -503,7 +503,7 @@ function PaymentsTable({
   );
   return (
     <DataTable
-      label="Pagos de la farmacia"
+      label="Pagos de la empresa"
       minWidthClass="min-w-140"
       columns={[
         { label: "Fecha" },
@@ -593,7 +593,7 @@ export function PlatformBillingSection({
   return (
     <PlatformPanel
       icon={<ReceiptText size={16} />}
-      title="Cuenta de la farmacia"
+      title="Cuenta de la empresa"
       description={balanceLabel(billing)}
       bodyClassName="space-y-3 p-3"
       actions={
@@ -662,7 +662,7 @@ export function PlatformBillingSection({
         <OperationConfirmDialog
           requireReason
           title="Quitar prórroga"
-          description="La farmacia vuelve a contar los días de atraso desde hoy, según lo que tenga pago."
+          description="La empresa vuelve a contar los días de atraso desde hoy, según lo que tenga pago."
           reasonPlaceholder="Por ejemplo: ya regularizó el pago"
           onClose={() => setRemoving(false)}
           onConfirm={async (reason) => {

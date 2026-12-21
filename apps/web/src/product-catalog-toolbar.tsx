@@ -1,4 +1,5 @@
 import {
+  BadgePercent,
   Box,
   CalendarDays,
   FilterX,
@@ -9,6 +10,7 @@ import {
   Link,
   Package,
   Pill,
+  Printer,
   ScanBarcode,
   Search,
   SlidersHorizontal,
@@ -21,6 +23,7 @@ import {
 } from "./lib/catalog-additional-filters";
 import type { CatalogOptions } from "./lib/api";
 import { ProductFilterSelect } from "./product-filter-select";
+import { useModulo, useTextosDelRubro } from "./lib/empresas";
 
 export type ProductCatalogFilters = {
   query: string;
@@ -32,6 +35,8 @@ export type ProductCatalogFilters = {
   reference: string;
   lot: string;
   priceList: string;
+  // "active": sólo los que tienen una oferta vigente.
+  offer: string;
 };
 export function ProductCatalogToolbar({
   filters,
@@ -40,6 +45,7 @@ export function ProductCatalogToolbar({
   additional = emptyCatalogAdditionalFilters,
   onAdditionalChange,
   priceLists = [],
+  onPrint,
 }: {
   filters: ProductCatalogFilters;
   onChange: (filters: ProductCatalogFilters) => void;
@@ -47,15 +53,23 @@ export function ProductCatalogToolbar({
   additional?: CatalogAdditionalFilters;
   onAdditionalChange: (filters: CatalogAdditionalFilters) => void;
   priceLists?: { id: string; name: string }[];
+  /** Imprimir un pedido de cotización para las droguerías (SISTEMA-178). */
+  onPrint?: () => void;
 }) {
+  const t = useTextosDelRubro();
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   // Cuenta todo lo que se aparta de la vista inicial, incluida la búsqueda.
   const count =
     Object.values(filters).filter(Boolean).length +
     Object.values(additional).filter(Boolean).length;
-  // Lista de precios, Precio automático, Foto y Código de barras se usan
-  // menos: quedan detrás de "Más filtros"; Tipo va arriba (SISTEMA-132,
-  // pedido del usuario). Arranca abierto si alguno ya está activo.
+  // Estado, Lista de precios, Precio automático, Foto y Código de barras se
+  // usan menos: quedan detrás de "Más filtros"; Tipo va arriba (SISTEMA-132)
+  // y Ofertas ocupa el lugar de Estado (SISTEMA-178, pedidos del usuario).
+  // Sin Medicamentos no hay Tipo y Estado vuelve a la fila principal, para
+  // no dejar un hueco. Arranca abierto si alguno ya está activo.
+  const estadoArriba = !conMedicamentos;
   const moreCount =
+    (filters.status && !estadoArriba ? 1 : 0) +
     (filters.priceList ? 1 : 0) +
     [additional.reference, additional.image, additional.barcode].filter(Boolean)
       .length;
@@ -66,6 +80,18 @@ export function ProductCatalogToolbar({
     key: "kind" | "reference" | "image" | "barcode",
     value: string,
   ) => onAdditionalChange({ ...additional, [key]: value });
+  const estado = (
+    <ProductFilterSelect
+      label="Estado"
+      icon={<Tag size={18} />}
+      value={filters.status}
+      onChange={(v) => update("status", v)}
+      options={[
+        { value: "", label: "Activos" },
+        { value: "inactive", label: "Archivados" },
+      ]}
+    />
+  );
   return (
     <div className="product-catalog-toolbar rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 px-4 pb-4 pt-4 shadow-[0_8px_20px_-18px_color-mix(in_oklab,var(--color-marca-386)_30%,transparent)]">
       <div className="product-catalog-controls grid grid-cols-2 gap-3">
@@ -75,7 +101,9 @@ export function ProductCatalogToolbar({
             aria-label="Buscar productos"
             value={filters.query}
             onChange={(e) => update("query", e.target.value)}
-            placeholder="Buscar por nombre, droga, código de barras, laboratorio..."
+            placeholder={t(
+              "Buscar por nombre, droga, código de barras, laboratorio...",
+            )}
             className="h-12 w-full min-w-0 border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
           />
         </label>
@@ -89,38 +117,53 @@ export function ProductCatalogToolbar({
             className="h-12 w-full min-w-0 border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
           />
         </label>
-        <button
-          type="button"
-          aria-expanded={moreOpen}
-          aria-controls="product-catalog-more-filters"
-          onClick={() => setMoreOpen((open) => !open)}
-          className={`inline-flex h-12 min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-medium shadow-sm transition-colors ${moreOpen ? "border-teal-300 bg-teal-50 text-teal-800" : "border-slate-200 bg-white text-slate-600 hover:border-teal-300 hover:bg-teal-50"}`}
-        >
-          <SlidersHorizontal size={16} />
-          {moreOpen ? "Menos filtros" : "Más filtros"}
-          {moreCount > 0 && (
-            <span className="rounded bg-teal-100 px-1.5 py-0.5 text-teal-800">
-              {moreCount}
-            </span>
+        {/* Imprimir, Más filtros y Limpiar juntos en dos columnas, más
+            angostos (SISTEMA-178, pedido del usuario). */}
+        <div className="product-catalog-actions col-span-2 flex min-w-0 gap-2">
+          {onPrint && (
+            <button
+              type="button"
+              onClick={onPrint}
+              title="Pedido de cotización para las droguerías"
+              className="inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-600 shadow-sm transition-colors hover:border-teal-300 hover:bg-teal-50"
+            >
+              <Printer size={16} />
+              Imprimir
+            </button>
           )}
-        </button>
-        <button
-          type="button"
-          disabled={!count}
-          onClick={() => {
-            onChange(emptyCatalogFilters);
-            onAdditionalChange(emptyCatalogAdditionalFilters);
-          }}
-          className="inline-flex h-12 min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:cursor-default disabled:opacity-50 disabled:hover:border-slate-200 disabled:hover:bg-white"
-        >
-          <FilterX size={16} />
-          Limpiar filtros
-          {count > 0 && (
-            <span className="rounded bg-teal-50 px-1.5 py-0.5 text-teal-700">
-              {count}
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-controls="product-catalog-more-filters"
+            onClick={() => setMoreOpen((open) => !open)}
+            className={`inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-sm font-medium shadow-sm transition-colors ${moreOpen ? "border-teal-300 bg-teal-50 text-teal-800" : "border-slate-200 bg-white text-slate-600 hover:border-teal-300 hover:bg-teal-50"}`}
+          >
+            <SlidersHorizontal size={16} />
+            {moreOpen ? "Menos filtros" : "Más filtros"}
+            {moreCount > 0 && (
+              <span className="rounded bg-teal-100 px-1.5 py-0.5 text-teal-800">
+                {moreCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={!count}
+            onClick={() => {
+              onChange(emptyCatalogFilters);
+              onAdditionalChange(emptyCatalogAdditionalFilters);
+            }}
+            className="inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-600 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:cursor-default disabled:opacity-50 disabled:hover:border-slate-200 disabled:hover:bg-white"
+          >
+            <FilterX size={16} />
+            Limpiar filtros
+            {count > 0 && (
+              <span className="rounded bg-teal-50 px-1.5 py-0.5 text-teal-700">
+                {count}
+              </span>
+            )}
+          </button>
+        </div>
         <ProductFilterSelect
           label="Categoría"
           icon={<Box size={18} />}
@@ -135,7 +178,7 @@ export function ProductCatalogToolbar({
           ]}
         />
         <ProductFilterSelect
-          label="Laboratorio"
+          label={t("Laboratorio")}
           icon={<FlaskConical size={18} />}
           value={filters.laboratory}
           onChange={(v) => update("laboratory", v)}
@@ -148,13 +191,13 @@ export function ProductCatalogToolbar({
           ]}
         />
         <ProductFilterSelect
-          label="Estado"
-          icon={<Tag size={18} />}
-          value={filters.status}
-          onChange={(v) => update("status", v)}
+          label="Ofertas"
+          icon={<BadgePercent size={18} />}
+          value={filters.offer}
+          onChange={(v) => update("offer", v)}
           options={[
-            { value: "", label: "Activos" },
-            { value: "inactive", label: "Archivados" },
+            { value: "", label: "Todos" },
+            { value: "active", label: "Con oferta vigente" },
           ]}
         />
         <ProductFilterSelect
@@ -183,23 +226,27 @@ export function ProductCatalogToolbar({
             { value: "undated", label: "Sin fecha" },
           ]}
         />
-        <ProductFilterSelect
-          label="Tipo"
-          icon={<Pill size={18} />}
-          value={additional.kind ?? ""}
-          onChange={(v) => updateAdditional("kind", v)}
-          options={[
-            { value: "", label: "Todos" },
-            { value: "medicine", label: "Medicamentos" },
-            { value: "other", label: "Otros productos" },
-          ]}
-        />
+        {estadoArriba && estado}
+        {conMedicamentos && (
+          <ProductFilterSelect
+            label="Tipo"
+            icon={<Pill size={18} />}
+            value={additional.kind ?? ""}
+            onChange={(v) => updateAdditional("kind", v)}
+            options={[
+              { value: "", label: "Todos" },
+              { value: "medicine", label: "Medicamentos" },
+              { value: "other", label: "Otros productos" },
+            ]}
+          />
+        )}
       </div>
       {moreOpen ? (
         <div
           id="product-catalog-more-filters"
           className="product-catalog-more mt-3 grid grid-cols-2 gap-3"
         >
+          {!estadoArriba && estado}
           <ProductFilterSelect
             label="Lista de precios"
             icon={<ListOrdered size={18} />}
@@ -262,4 +309,5 @@ const emptyCatalogFilters: ProductCatalogFilters = {
   reference: "",
   lot: "",
   priceList: "",
+  offer: "",
 };

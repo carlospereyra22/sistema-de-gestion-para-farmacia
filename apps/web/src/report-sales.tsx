@@ -1,3 +1,4 @@
+import { useModulo } from "./lib/empresas";
 import {
   useMemo,
   useState,
@@ -134,6 +135,7 @@ export function ReportSalesContent({
   animar?: boolean;
   onGranularity: (unit: ReportSalesTrendUnit) => void;
 }): ReactElement {
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   const { kpis, charts, tables, meta } = data;
   const comparisonLabel =
     comparison === "none"
@@ -503,7 +505,7 @@ export function ReportSalesContent({
               animar={animar}
             />
           ) : null}
-          {charts.prescription?.length ? (
+          {conMedicamentos && charts.prescription?.length ? (
             <PanelReceta
               rows={charts.prescription}
               comparisonLabel={comparisonLabel}

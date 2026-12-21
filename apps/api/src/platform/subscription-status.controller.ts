@@ -42,7 +42,7 @@ export class SubscriptionStatusService {
       },
     });
     if (!membership?.active)
-      throw new ForbiddenException("No pertenecés a esta farmacia.");
+      throw new ForbiddenException("No pertenecés a esta empresa.");
     const isOwner = membership.roles.some(({ role }) => role.code === "OWNER");
     const subscription = await this.prisma.organizationSubscription.findUnique({
       where: { organizationId },

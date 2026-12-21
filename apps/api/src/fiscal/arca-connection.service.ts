@@ -86,7 +86,7 @@ export class ArcaConnectionService {
           );
         if (value.representedCuit !== profile.cuit)
           throw new BadRequestException(
-            "Cambió el CUIT de la farmacia. Revisá su configuración antes de conectar.",
+            "Cambió el CUIT de la empresa. Revisá su configuración antes de conectar.",
           );
         const context = `fiscal-access:${environment}:${org}:${value.version}`;
         if (

@@ -1,3 +1,4 @@
+import { useTextosDelRubro } from "./lib/empresas";
 import { useContext, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
@@ -664,20 +665,24 @@ export function EditorDestino({
   /** Sin elegir el tipo (ya elegido afuera): sólo qué ofertas, cuáles, qué texto. */
   soloValores?: boolean;
 }) {
+  const t = useTextosDelRubro();
   const { opciones } = useContext(EditorContexto);
   const tipo = tipoDeDestino(destino);
   const falta = faltaEnDestino(destino);
   return (
     <div className="flex flex-col gap-2">
       {!soloValores ? (
-        <Campo etiqueta={etiqueta} explica={explica}>
+        <Campo etiqueta={etiqueta} explica={t(explica)}>
           <ProductFilterSelect
             compact
             flotante
             label={etiqueta}
             value={tipo}
             icon={<Link2 size={16} aria-hidden />}
-            options={TIPOS_DE_DESTINO}
+            options={TIPOS_DE_DESTINO.map((opcion) => ({
+              ...opcion,
+              label: t(opcion.label),
+            }))}
             onChange={(valor) =>
               onCambiar(destinoNuevo(valor as TipoDestinoEditor))
             }
@@ -730,7 +735,7 @@ export function EditorDestino({
       destino?.tipo === "PRODUCT" ? (
         opciones[destino.tipo].length ? (
           <ElegirVarios
-            etiqueta={NOMBRE_DESTINO[destino.tipo]}
+            etiqueta={t(NOMBRE_DESTINO[destino.tipo])}
             placeholder={
               destino.tipo === "PRODUCT"
                 ? "Buscá por nombre o código y sumalo"

@@ -37,7 +37,7 @@ describe("pantalla de bloqueo", () => {
   it("al dueño le muestra el saldo, cómo verificar y sus facturas", () => {
     const html = screen(blocked);
 
-    expect(html).toContain("Farmacia bloqueada por falta de pago");
+    expect(html).toContain("Empresa bloqueada por falta de pago");
     expect(html).toContain("$ 55.000,00");
     expect(html).toContain("Ya pagué, verificar");
     expect(html).toContain("Ver facturas");

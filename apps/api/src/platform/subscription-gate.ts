@@ -54,8 +54,8 @@ export function subscriptionRestriction(
 }
 
 const blockedMessages: Partial<Record<SubscriptionStage, string>> = {
-  SUSPENDED: "La farmacia está suspendida.",
-  CANCELLED: "La farmacia está dada de baja.",
+  SUSPENDED: "La empresa está suspendida.",
+  CANCELLED: "La empresa está dada de baja.",
 };
 
 /** 402 con código: la web lo distingue de un error y muestra cómo regularizar. */
@@ -68,13 +68,13 @@ export function subscriptionDenied(
       ? {
           error: "SUBSCRIPTION_READ_ONLY",
           message:
-            "La farmacia está en solo lectura por falta de pago: podés consultar y terminar lo pendiente, pero no registrar operaciones nuevas.",
+            "La empresa está en solo lectura por falta de pago: podés consultar y terminar lo pendiente, pero no registrar operaciones nuevas.",
         }
       : {
           error: "SUBSCRIPTION_BLOCKED",
           message:
             blockedMessages[stage] ??
-            "La farmacia está bloqueada por falta de pago.",
+            "La empresa está bloqueada por falta de pago.",
         },
     HttpStatus.PAYMENT_REQUIRED,
   );

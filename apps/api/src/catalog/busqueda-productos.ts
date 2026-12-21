@@ -1,7 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
-import { LOW_STOCK_UNITS } from "../inventory/stock-level";
+import { minimoDelProducto, unionesDeMinimo } from "../inventory/stock-minimo";
 
 // Búsqueda de productos en la base (SISTEMA-177). Con 500.000 productos por
 // farmacia, Productos, Listas y Ventas ya no bajan el catálogo entero: piden
@@ -99,12 +99,17 @@ export function condicionDeVencimiento(
 /**
  * Condición del filtro de stock sobre los totales de la sucursal (`fisico`,
  * `vendible`): sin stock mira lo físico (los vencidos siguen siendo stock);
- * stock bajo mira lo vendible, igual que Ventas y la campanita.
+ * stock bajo mira lo vendible, igual que Ventas y la campanita, contra el
+ * mínimo de cada producto en la sucursal (SISTEMA-178; necesita
+ * `unionesDeMinimo` en el FROM).
  */
-export function condicionDeStock(filtro: FiltroStock): Prisma.Sql {
+export function condicionDeStock(
+  filtro: FiltroStock,
+  branchId: string,
+): Prisma.Sql {
   if (filtro === "available") return Prisma.sql`s.fisico > 0`;
   if (filtro === "out") return Prisma.sql`s.fisico <= 0`;
-  return Prisma.sql`s.fisico > 0 AND s.vendible <= ${LOW_STOCK_UNITS}`;
+  return Prisma.sql`s.fisico > 0 AND s.vendible <= ${minimoDelProducto(branchId)}`;
 }
 
 /**
@@ -298,7 +303,8 @@ export function consultasDeBusqueda({
     ...condicionesDeTexto(palabras),
     ...condicionesDeProducto(filtros, conSucursal, enInventario),
   ];
-  if (stock && filtros.stock) condiciones.push(condicionDeStock(filtros.stock));
+  if (stock && filtros.stock)
+    condiciones.push(condicionDeStock(filtros.stock, branchId!));
   const lotes: Prisma.Sql[] = [];
   if (stock && filtros.vencimiento)
     lotes.push(condicionDeVencimiento(filtros.vencimiento, ahora));
@@ -343,7 +349,12 @@ export function consultasDeBusqueda({
       ) li ON li."productId" = p.id`
     : Prisma.empty;
   const donde = Prisma.join(condiciones, " AND ");
-  const desde = Prisma.sql`FROM "Product" p ${estado} ${totales} ${lider} WHERE ${donde}`;
+  // Mínimos de la sucursal: sólo hacen falta para "stock bajo" (SISTEMA-178).
+  const minimos =
+    stock && filtros.stock === "low"
+      ? unionesDeMinimo(branchId!)
+      : Prisma.empty;
+  const desde = Prisma.sql`FROM "Product" p ${estado} ${totales} ${minimos} ${lider} WHERE ${donde}`;
   if (palabras.length) {
     const candidatos = enInventario
       ? Prisma.sql`WITH c AS MATERIALIZED (SELECT p.id, p.name, li.grupo, li.venc ${desde})`

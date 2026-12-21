@@ -266,7 +266,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
       where: { id: org },
       select: { pointsEnabled: true, pointsSettings: true },
     });
-    if (!organizacion) throw new NotFoundException("Farmacia no encontrada.");
+    if (!organizacion) throw new NotFoundException("Empresa no encontrada.");
     return {
       habilitado: organizacion.pointsEnabled,
       guardada: Boolean(organizacion.pointsSettings),
@@ -337,10 +337,10 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
         where: { id: org },
         select: { pointsEnabled: true, pointsSettings: true },
       });
-      if (!organizacion) throw new NotFoundException("Farmacia no encontrada.");
+      if (!organizacion) throw new NotFoundException("Empresa no encontrada.");
       if (!organizacion.pointsEnabled)
         throw new ForbiddenException(
-          "El módulo de puntos no está habilitado para esta farmacia.",
+          "El módulo de puntos no está habilitado para esta empresa.",
         );
       const antes = organizacion.pointsSettings;
       const guardada = await tx.pointsSettings.upsert({
@@ -566,7 +566,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
         const { habilitado, configuracion } = await this.leer(tx, org);
         if (!habilitado)
           throw new ForbiddenException(
-            "El módulo de puntos no está habilitado para esta farmacia.",
+            "El módulo de puntos no está habilitado para esta empresa.",
           );
         const cliente = await tx.customer.findFirst({
           where: { id: customerId, organizationId: org },
@@ -1156,14 +1156,14 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
 
   private async miembro(actor: string, org: string) {
     if (!(await this.codigos(actor, org)))
-      throw new ForbiddenException("No pertenecés a esta farmacia.");
+      throw new ForbiddenException("No pertenecés a esta empresa.");
   }
 
   private async permiso(actor: string, org: string, alguno: string[]) {
     const codigos = await this.codigos(actor, org);
     if (!codigos || !alguno.some((codigo) => codigos.has(codigo)))
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 

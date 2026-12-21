@@ -29,7 +29,7 @@ export const DETALLE_GRUPO: Record<GrupoPedidos | "", string> = {
   "en-curso":
     "Del catálogo, confirmados; de preventa, en reparto. Se ven todos, sin importar la fecha.",
   entregados: "Entregados en las fechas elegidas.",
-  cerrados: "Rechazados por la farmacia o cancelados.",
+  cerrados: "Rechazados por la empresa o cancelados.",
 };
 
 export const ORIGENES: Record<OrigenPedido, string> = {

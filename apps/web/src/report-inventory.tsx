@@ -52,7 +52,7 @@ export function ReportInventoryTab(props: {
   organizationId: string;
   view: ReportView;
   active?: boolean;
-  onOpenInventory: () => void;
+  onOpenInventory?: () => void;
 }): ReactElement {
   return (
     <ReportTabLoader

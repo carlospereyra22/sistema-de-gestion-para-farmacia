@@ -31,6 +31,7 @@ describe("sesión de soporte", () => {
       displayName: "Ana",
       organizationName: "Farmacia Centro",
       permissionCodes: ["SALE_READ", "SALE_MANAGE"],
+      modulosApagados: [],
       paleta: null,
     });
   });

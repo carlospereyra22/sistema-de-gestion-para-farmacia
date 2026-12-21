@@ -1061,7 +1061,7 @@ function Resumen({
       {cotizacion.sinSenal ? (
         <Aviso tipo="info">
           <CloudOff size={14} className="mr-1 inline" aria-hidden />
-          Sin señal: el total es estimado. Al enviarlo, la farmacia confirma
+          Sin señal: el total es estimado. Al enviarlo, la empresa confirma
           precios y ofertas.
         </Aviso>
       ) : null}

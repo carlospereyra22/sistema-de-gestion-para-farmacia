@@ -100,7 +100,7 @@ export function CatalogoPublicoJuegos({
             </h1>
             <p className="mt-2 max-w-xl text-sm text-white/85 sm:text-base">
               {datos.ticketsActivos && datos.ticketCadaMinor
-                ? `Ganás un ticket cada ${pesos(datos.ticketCadaMinor)} de compra, en la farmacia o en el catálogo. Usalos para jugar y llevarte premios.`
+                ? `Ganás un ticket cada ${pesos(datos.ticketCadaMinor)} de compra, en el local o en el catálogo. Usalos para jugar y llevarte premios.`
                 : "Jugá con tus tickets o tus puntos y llevate premios."}
             </p>
           </div>

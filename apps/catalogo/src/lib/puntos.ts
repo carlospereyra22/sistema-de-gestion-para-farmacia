@@ -24,7 +24,7 @@ const TITULO: Record<MovimientoDePuntos["type"], string> = {
   REDEEM: "Usaste",
   REVERSAL: "Devolución",
   EXPIRE: "Vencieron",
-  ADJUSTMENT: "Ajuste de la farmacia",
+  ADJUSTMENT: "Ajuste del local",
 };
 
 export function tituloMovimiento(movimiento: MovimientoDePuntos): string {
@@ -32,6 +32,6 @@ export function tituloMovimiento(movimiento: MovimientoDePuntos): string {
   if (movimiento.pedidoNumero)
     return `${base} · Pedido #${movimiento.pedidoNumero}`;
   if (movimiento.type === "EARN" || movimiento.type === "REDEEM")
-    return `${base} · ${movimiento.channel === "CATALOG" ? "Catálogo" : "En la farmacia"}`;
+    return `${base} · ${movimiento.channel === "CATALOG" ? "Catálogo" : "En el local"}`;
   return base;
 }

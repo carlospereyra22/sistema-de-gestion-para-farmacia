@@ -28,6 +28,7 @@ import {
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import { TransfersService } from "./transfers.service";
 import {
   AllowWhenReadOnly,
@@ -126,7 +127,9 @@ export class TransfersController {
   ) {
     return this.transfers.list(req.auth!.sub, organizationId, branchId);
   }
-  @Post() create(
+  @RequiereModulo("TRANSFERENCIAS")
+  @Post()
+  create(
     @Req() req: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,

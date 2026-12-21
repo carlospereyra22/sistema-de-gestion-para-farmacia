@@ -51,5 +51,5 @@ export function avisoDeDeudaVencida(cliente: string, deuda: DeudaVencida) {
 
 /** El aviso para el cliente que pide desde el catálogo online. */
 export function avisoDeDeudaVencidaAlPortal(deuda: DeudaVencida) {
-  return `Tenés ${pesos(deuda.vencidoMinor)} de deuda vencida (${cuantas(deuda.ventas)}). Para comprar a cuenta corriente primero tenés que pagarla: la ves en Mi cuenta. Podés elegir efectivo o transferencia, o comunicarte con la farmacia.`;
+  return `Tenés ${pesos(deuda.vencidoMinor)} de deuda vencida (${cuantas(deuda.ventas)}). Para comprar a cuenta corriente primero tenés que pagarla: la ves en Mi cuenta. Podés elegir efectivo o transferencia, o comunicarte con el local.`;
 }

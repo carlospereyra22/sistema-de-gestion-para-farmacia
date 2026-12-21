@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { CatalogService } from "../src/catalog/catalog.service";
 import { PriceListUpdates } from "../src/catalog/price-list-updates";
+import { StockMinimosService } from "../src/inventory/stock-minimos.service";
 
 // SISTEMA-177: Productos busca, filtra, cuenta y pagina en el servidor con las
 // mismas reglas que tenía el navegador.
@@ -264,6 +265,9 @@ describe("buscar productos en el servidor (esquema aislado)", () => {
 
   it("cuenta los indicadores de la sucursal y los actualiza al cambiar el stock", async () => {
     expect(await catalogo.metricasProductos(usuario, org, sucursal)).toEqual({
+      // a, b, c y d activos; e archivado; f borrado de la sucursal no cuenta.
+      total: 4,
+      archivados: 1,
       out: 1,
       low: 2,
       expiring: 1,
@@ -453,7 +457,9 @@ describe("buscar productos en el servidor (esquema aislado)", () => {
     const alertas = await catalogo.alertasDeStock(usuario, org, sucursal, 5);
     expect(alertas.sinStock).toEqual({
       total: 1,
-      items: [{ id: expect.any(String), name: "Tafirol", disponible: 0 }],
+      items: [
+        { id: expect.any(String), name: "Tafirol", disponible: 0, minimo: 5 },
+      ],
     });
     expect(alertas.bajo.items.map((p) => [p.name, p.disponible])).toEqual([
       ["Amoxicilina 500", 4],
@@ -526,5 +532,110 @@ describe("buscar productos en el servidor (esquema aislado)", () => {
       ["ibuprofeno 400"],
     );
     expect(deLaOtra.map((p) => p.id)).toEqual([ids.a]);
+  });
+
+  it("stock bajo con los mínimos de la sucursal: producto, laboratorio, categoría heredada y general (SISTEMA-178)", async () => {
+    const minimos = app.get(StockMinimosService);
+    const manejar = await db.permission.upsert({
+      where: { code: "INVENTORY_MANAGE" },
+      update: {},
+      create: { code: "INVENTORY_MANAGE", description: "INVENTORY_MANAGE" },
+    });
+    const rol = await db.role.findFirstOrThrow({
+      where: { organizationId: org, code: "MOSTRADOR" },
+    });
+    // Sin permiso para cambiar mínimos, no se puede.
+    await expect(
+      minimos.guardar(usuario, org, sucursal, { general: 2, reglas: [] }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await db.rolePermission.create({
+      data: { roleId: rol.id, permissionId: manejar.id },
+    });
+    // Un laboratorio de otra empresa no se acepta.
+    const ajeno = await db.laboratory.create({
+      data: { organizationId: ajena, name: "Ajeno" },
+    });
+    await expect(
+      minimos.guardar(usuario, org, sucursal, {
+        general: 2,
+        reglas: [{ tipo: "LABORATORIO", destinoId: ajeno.id, minimo: 1 }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    // General 2; Medicamentos 20 (Analgésicos lo hereda: Ibuprofeno 400, 10
+    // vendibles, queda bajo); Amoxicilina 0 (nunca bajo, tiene 4).
+    const guardada = await minimos.guardar(usuario, org, sucursal, {
+      general: 2,
+      reglas: [
+        { tipo: "CATEGORIA", destinoId: padre, minimo: 20 },
+        { tipo: "PRODUCTO", destinoId: ids.d!, minimo: 0 },
+      ],
+    });
+    expect(guardada.general).toBe(2);
+    expect(guardada.reglas.map((r) => [r.tipo, r.nombre, r.minimo])).toEqual([
+      ["PRODUCTO", "Amoxicilina 500", 0],
+      ["CATEGORIA", "Medicamentos", 20],
+    ]);
+    // Analgésicos hereda el de Medicamentos.
+    const analgesicos = await db.category.findFirstOrThrow({
+      where: { organizationId: org, name: "Analgésicos" },
+    });
+    expect(guardada.categorias).toEqual({
+      [padre]: 20,
+      [analgesicos.id]: 20,
+    });
+    expect(await nombres({ stock: "low" })).toEqual(["Ibuprofeno 400"]);
+    expect((await catalogo.metricasProductos(usuario, org, sucursal)).low).toBe(
+      1,
+    );
+    const alertas = await catalogo.alertasDeStock(usuario, org, sucursal);
+    expect(alertas.minimo).toBeNull();
+    expect(alertas.bajo.items.map((p) => [p.name, p.minimo])).toEqual([
+      ["Ibuprofeno 400", 20],
+    ]);
+
+    // El laboratorio gana sobre la categoría: Bagó 5 y el Ibuprofeno 400 (10)
+    // deja de estar bajo.
+    const bago = await db.laboratory.findFirstOrThrow({
+      where: { organizationId: org, name: "Bagó" },
+    });
+    await minimos.guardar(usuario, org, sucursal, {
+      general: 2,
+      reglas: [
+        { tipo: "CATEGORIA", destinoId: padre, minimo: 20 },
+        { tipo: "LABORATORIO", destinoId: bago.id, minimo: 5 },
+        { tipo: "PRODUCTO", destinoId: ids.d!, minimo: 0 },
+      ],
+    });
+    expect(await nombres({ stock: "low" })).toEqual([]);
+    expect((await catalogo.metricasProductos(usuario, org, sucursal)).low).toBe(
+      0,
+    );
+    // El producto gana sobre el laboratorio.
+    await minimos.guardar(usuario, org, sucursal, {
+      general: 2,
+      reglas: [
+        { tipo: "LABORATORIO", destinoId: bago.id, minimo: 5 },
+        { tipo: "PRODUCTO", destinoId: ids.a!, minimo: 10 },
+      ],
+    });
+    expect(await nombres({ stock: "low" })).toEqual(["Ibuprofeno 400"]);
+
+    // Sin nada configurado vuelve a 5, el de siempre.
+    await minimos.guardar(usuario, org, sucursal, {
+      general: null,
+      reglas: [],
+    });
+    expect((await minimos.leer(usuario, org, sucursal)).reglas).toEqual([]);
+    expect(await nombres({ stock: "low" })).toEqual([
+      "Amoxicilina 500",
+      "Paracetamol 500",
+    ]);
+    // Queda registrado quién lo cambió.
+    expect(
+      await db.auditLog.count({
+        where: { organizationId: org, action: "STOCK_MINIMOS_UPDATED" },
+      }),
+    ).toBe(4);
   });
 });

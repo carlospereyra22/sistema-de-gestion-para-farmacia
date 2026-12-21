@@ -75,6 +75,16 @@ import {
 } from "./lib/soporte";
 import type { SesionSoporte } from "./lib/platform-api";
 import type { EntrarComo } from "./lib/soporte-panel";
+import {
+  empresaRecordada,
+  empresasDelPerfil,
+  EmpresasContext,
+  membresiaElegida,
+  nombreDeEmpresa,
+  permisosEnEmpresa,
+  recordarEmpresa,
+  type EmpresaDelUsuario,
+} from "./lib/empresas";
 import { useNavigate } from "react-router-dom";
 import {
   TOKEN_SIN_CONEXION,
@@ -241,8 +251,13 @@ export function App(): ReactElement {
   const [soporte, setSoporte] = useState<{
     sesion: SesionSoporte;
     etiqueta: string;
+    organizationId: string;
   }>();
   const [permissionCodes, setPermissionCodes] = useState<string[]>([]);
+  // Empresas de la persona y lo que tiene apagado la actual (SISTEMA-178).
+  const perfil = useRef<CurrentUserProfile | undefined>(undefined);
+  const [empresas, setEmpresas] = useState<EmpresaDelUsuario[]>([]);
+  const [modulosApagados, setModulosApagados] = useState<string[]>([]);
   // Sesión de otro usuario en otra pestaña (SISTEMA-92): con quién empezó esta
   // pestaña y, si se pausó, con quién quedó la cookie del navegador.
   const usuarioDeLaPestana = useRef<{ id: string; email: string } | undefined>(
@@ -334,25 +349,39 @@ export function App(): ReactElement {
     setMustChangePassword(profile.mustChangePassword ?? false);
     setIsPlatformAdmin(profile.isPlatformAdmin ?? false);
     setUser(profile.email);
-    const membership = profile.organizations[0];
-    setPermissionCodes(
-      membership?.roles?.flatMap(({ role }) =>
-        role.permissions.map(({ permission }) => permission.code),
-      ) ?? [],
-    );
+    perfil.current = profile;
+    aplicarEmpresa(profile, empresaRecordada(profile.email));
+    setAccessToken(token);
+  };
+  /** Deja la app en una de las empresas de la persona (SISTEMA-178). */
+  const aplicarEmpresa = (
+    profile: CurrentUserProfile,
+    empresaId: string | null,
+  ) => {
+    const membership = membresiaElegida(profile, empresaId);
+    setEmpresas(empresasDelPerfil(profile));
+    setModulosApagados(membership?.organization?.modulosApagados ?? []);
+    setPermissionCodes(permisosEnEmpresa(membership));
     setAccountName(membership?.displayName || undefined);
-    setOrganizationName(
-      membership?.organization?.ticketHeader?.name ||
-        membership?.organization?.name,
-    );
+    setOrganizationName(nombreDeEmpresa(membership));
     setCatalogoHabilitado(Boolean(membership?.organization?.catalogEnabled));
     setPaleta(leerPaleta(membership?.organization?.paleta));
     setPreventaHabilitada(Boolean(membership?.organization?.preventaEnabled));
     setPedidosUnificados(Boolean(membership?.organization?.unifiedOrders));
     setPuntosHabilitados(Boolean(membership?.organization?.pointsEnabled));
     setJuegosHabilitados(Boolean(membership?.organization?.juegosEnabled));
-    setAccessToken(token);
-    setOrganizationId(profile.organizations[0]?.organizationId);
+    setOrganizationId(membership?.organizationId);
+  };
+  /**
+   * Pasa a otra empresa sin volver a ingresar: las pantallas se arman de nuevo
+   * (la `key` de más abajo) para que nada de la anterior quede a la vista.
+   */
+  const cambiarEmpresa = (empresaId: string) => {
+    if (!perfil.current || empresaId === organizationId) return;
+    recordarEmpresa(perfil.current.email, empresaId);
+    // La dirección conserva filtros y pantalla de la otra: se empieza por Inicio.
+    navigate("/", { replace: true });
+    aplicarEmpresa(perfil.current, empresaId);
   };
   const loadCatalog = async (): Promise<void> => {
     if (accessToken && organizationId)
@@ -759,6 +788,7 @@ export function App(): ReactElement {
     recordarSesionDeSoporte(sesion.sessionId);
     setSoporte({
       sesion,
+      organizationId,
       etiqueta: `${usuario.displayName || usuario.email} · ${organizationName}`,
     });
   };
@@ -860,6 +890,7 @@ export function App(): ReactElement {
       <SoporteSesion
         key={soporte.sesion.sessionId}
         sesion={soporte.sesion}
+        empresaId={soporte.organizationId}
         etiqueta={soporte.etiqueta}
         onVolver={volverDeSoporte}
       />,
@@ -881,52 +912,61 @@ export function App(): ReactElement {
     );
   if (user)
     return conPausa(
-      <ProductImageSession key={user}>
-        <SubscriptionGate
-          token={tokenDePantallas}
-          organizationId={organizationId}
-          email={user}
-          onLogout={endSession}
-        >
-          {tokenDePantallas &&
-          organizationId &&
-          abrePreventaMovil({
-            habilitada: preventaHabilitada,
-            permisos: permissionCodes,
-            preferencia: modoPreventa,
-          }) ? (
-            <PreventaApp
-              token={tokenDePantallas}
-              organizationId={organizationId}
-              organizationName={organizationName}
-              onIrAGestion={() => elegirModoPreventa("gestion")}
-              onLogout={endSession}
-            />
-          ) : (
-            <WorkspaceShell
-              email={user}
-              displayName={accountName}
-              organizationName={organizationName}
-              accessToken={tokenDePantallas}
-              organizationId={organizationId}
-              permissionCodes={permissionCodes}
-              catalogoHabilitado={catalogoHabilitado}
-              preventaHabilitada={preventaHabilitada}
-              pedidosUnificados={pedidosUnificados}
-              onPedidosUnificadosChange={setPedidosUnificados}
-              puntosHabilitados={puntosHabilitados}
-              juegosHabilitados={juegosHabilitados}
-              onAbrirPreventaMovil={() => elegirModoPreventa("movil")}
-              volverAPreventaSiempre={abrePreventaMovil({
-                habilitada: preventaHabilitada,
-                permisos: permissionCodes,
-                preferencia: null,
-              })}
-              onLogout={endSession}
-            />
-          )}
-        </SubscriptionGate>
-      </ProductImageSession>,
+      <EmpresasContext.Provider
+        value={{
+          empresas,
+          actualId: organizationId,
+          modulosApagados,
+          cambiar: cambiarEmpresa,
+        }}
+      >
+        <ProductImageSession key={`${user}|${organizationId ?? ""}`}>
+          <SubscriptionGate
+            token={tokenDePantallas}
+            organizationId={organizationId}
+            email={user}
+            onLogout={endSession}
+          >
+            {tokenDePantallas &&
+            organizationId &&
+            abrePreventaMovil({
+              habilitada: preventaHabilitada,
+              permisos: permissionCodes,
+              preferencia: modoPreventa,
+            }) ? (
+              <PreventaApp
+                token={tokenDePantallas}
+                organizationId={organizationId}
+                organizationName={organizationName}
+                onIrAGestion={() => elegirModoPreventa("gestion")}
+                onLogout={endSession}
+              />
+            ) : (
+              <WorkspaceShell
+                email={user}
+                displayName={accountName}
+                organizationName={organizationName}
+                accessToken={tokenDePantallas}
+                organizationId={organizationId}
+                permissionCodes={permissionCodes}
+                catalogoHabilitado={catalogoHabilitado}
+                preventaHabilitada={preventaHabilitada}
+                pedidosUnificados={pedidosUnificados}
+                onPedidosUnificadosChange={setPedidosUnificados}
+                puntosHabilitados={puntosHabilitados}
+                juegosHabilitados={juegosHabilitados}
+                onAbrirPreventaMovil={() => elegirModoPreventa("movil")}
+                volverAPreventaSiempre={abrePreventaMovil({
+                  habilitada: preventaHabilitada,
+                  permisos: permissionCodes,
+                  preferencia: null,
+                })}
+                onLogout={endSession}
+              />
+            )}
+          </SubscriptionGate>
+        </ProductImageSession>
+      </EmpresasContext.Provider>,
     );
   if (showLegacyWorkspace && user)
     return (

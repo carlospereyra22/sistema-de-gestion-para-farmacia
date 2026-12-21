@@ -174,3 +174,28 @@ it("los avisos del servidor salen iguales a los calculados en la PC (SISTEMA-177
   expect(muchos).toHaveLength(1);
   expect(muchos[0]!.title).toContain("520");
 });
+
+it("con los mínimos de la sucursal cada aviso dice el de su producto (SISTEMA-178)", () => {
+  const vacio = { total: 0, items: [] };
+  const avisos = alertasDeStockDelServidor({
+    minimo: null,
+    sinStock: vacio,
+    bajo: {
+      total: 1,
+      items: [{ id: "one", name: "Uno", disponible: 12, minimo: 20 }],
+    },
+    vencidos: vacio,
+    porVencer: vacio,
+  });
+  expect(avisos[0]!.detail).toBe(
+    "Stock bajo: 12 unidades disponibles · mínimo para volver a pedir 20.",
+  );
+  const resumen = alertasDeStockDelServidor({
+    minimo: null,
+    sinStock: vacio,
+    bajo: { total: AVISOS_SUELTOS + 1, items: [] },
+    vencidos: vacio,
+    porVencer: vacio,
+  });
+  expect(resumen[0]!.detail).toContain("Con su mínimo para volver a pedir");
+});

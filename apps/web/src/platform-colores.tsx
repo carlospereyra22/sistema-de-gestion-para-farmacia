@@ -61,7 +61,7 @@ export function PlatformColores({
       if (!nueva) setBorrador(sugerirPaleta(DE_SIEMPRE));
       onChanged(
         nueva
-          ? "Colores guardados. La farmacia los ve al volver a entrar o recargar la página."
+          ? "Colores guardados. La empresa los ve al volver a entrar o recargar la página."
           : "Vuelve a los colores de siempre.",
       );
     } catch (causa) {
@@ -74,7 +74,7 @@ export function PlatformColores({
   return (
     <PlatformPanel
       icon={<Palette size={16} />}
-      title="Colores de la farmacia"
+      title="Colores de la empresa"
       description="Se usan en la gestión, el catálogo online, el celular y los documentos impresos."
       actions={
         <>

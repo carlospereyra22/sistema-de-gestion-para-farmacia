@@ -64,13 +64,13 @@ export const DISENO_DE_EJEMPLO: Omit<DisenoCatalogo, "secciones"> & {
         },
         {
           icono: "ubicacion",
-          texto: "En la farmacia",
+          texto: "En el local",
           titulo: "Retiro",
           destino: {
             tipo: "TEXTO",
             texto:
               "Hacé tu pedido y retiralo cuando te avisemos que está listo.",
-            titulo: "Retiro en la farmacia",
+            titulo: "Retiro en el local",
           },
         },
         {
@@ -95,12 +95,12 @@ export const DISENO_DE_EJEMPLO: Omit<DisenoCatalogo, "secciones"> & {
         },
         {
           icono: "tienda",
-          texto: "Farmacia",
+          texto: "Empresa",
           titulo: "Nuestra",
           destino: {
             tipo: "TEXTO",
             texto: "Contá acá la dirección, los teléfonos y el horario.",
-            titulo: "Nuestra farmacia",
+            titulo: "Nuestro local",
           },
         },
       ],

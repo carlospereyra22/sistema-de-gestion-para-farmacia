@@ -163,7 +163,7 @@ export function OrganizacionPuntos({
                     }
                   />
                   <Interruptor
-                    label="En la farmacia"
+                    label="En el local"
                     hint="Ventas del mostrador y cobros de cuenta corriente, en todas las sucursales."
                     checked={formulario.posActive}
                     onChange={(valor) =>
@@ -380,7 +380,7 @@ export function OrganizacionPuntos({
                   </Boton>
                 ) : (
                   <p className="text-xs text-slate-500">
-                    Lo cambia quien administra la farmacia.
+                    Lo cambia quien administra la empresa.
                   </p>
                 )}
               </div>

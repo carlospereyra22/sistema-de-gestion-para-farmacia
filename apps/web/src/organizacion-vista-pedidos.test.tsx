@@ -37,7 +37,7 @@ describe("ver los pedidos juntos (SISTEMA-119)", () => {
       />,
     );
     expect(html).toMatch(/role="switch"[^>]*disabled=""/);
-    expect(html).toContain("Lo cambia quien administra la farmacia.");
+    expect(html).toContain("Lo cambia quien administra la empresa.");
   });
 
   it("la pantalla Pedidos tiene dirección y la abre quien ve algún origen", () => {

@@ -90,7 +90,7 @@ export function PlatformPadron({
       <PlatformPageHeader
         icon={<Landmark size={22} />}
         title="Certificado del padrón de ARCA"
-        description="Con este certificado de Farmatec, el botón “Buscar en ARCA” de Clientes trae nombre, condición frente al IVA y domicilio de un CUIT en todas las farmacias, sin que cada una configure nada. Las facturas siguen saliendo con el certificado de cada farmacia."
+        description="Con este certificado de Farmatec, el botón “Buscar en ARCA” de Clientes trae nombre, condición frente al IVA y domicilio de un CUIT en todas las empresas, sin que cada una configure nada. Las facturas siguen saliendo con el certificado de cada empresa."
         actions={
           <div
             role="tablist"

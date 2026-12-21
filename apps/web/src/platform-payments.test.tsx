@@ -99,7 +99,7 @@ describe("PlatformDebtorsTable", () => {
   });
 
   it("sin deudas lo dice", () => {
-    expect(debtorsHtml([])).toContain("Ninguna farmacia debe.");
+    expect(debtorsHtml([])).toContain("Ninguna empresa debe.");
   });
 
   it("pagina de a diez", () => {
@@ -107,7 +107,7 @@ describe("PlatformDebtorsTable", () => {
       Array.from({ length: 11 }, (_, index) => organization(index + 1)),
     );
 
-    expect(html).toContain("11 farmacias");
+    expect(html).toContain("11 empresas");
     expect(html).not.toContain("Farmacia 11");
   });
 });

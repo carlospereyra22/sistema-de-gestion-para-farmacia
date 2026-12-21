@@ -66,7 +66,7 @@ describe("aviso del abono", () => {
       tone: "warning",
       dismissible: true,
       label: "Abono vencido",
-      text: "El abono está vencido. Si no se registra el pago, el 12/11/2026 la farmacia pasa a solo lectura.",
+      text: "El abono está vencido. Si no se registra el pago, el 12/11/2026 la empresa pasa a solo lectura.",
     });
   });
 
@@ -116,7 +116,7 @@ describe("pantalla de bloqueo", () => {
   it("explica al dueño cómo volver y que no perdió nada", () => {
     const copy = blockedCopy(blocked());
 
-    expect(copy.title).toBe("Farmacia bloqueada por falta de pago");
+    expect(copy.title).toBe("Empresa bloqueada por falta de pago");
     expect(copy.body).toContain("regularizar el abono");
     expect(copy.body).toContain("Tus datos están guardados");
   });
@@ -129,10 +129,10 @@ describe("pantalla de bloqueo", () => {
 
   it("distingue suspendida y dada de baja", () => {
     expect(blockedCopy(blocked({ stage: "SUSPENDED" })).title).toBe(
-      "Farmacia suspendida",
+      "Empresa suspendida",
     );
     expect(blockedCopy(blocked({ stage: "CANCELLED" })).title).toBe(
-      "Farmacia dada de baja",
+      "Empresa dada de baja",
     );
   });
 });

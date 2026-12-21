@@ -52,7 +52,7 @@ export function CatalogoPublicoRegistrarme({
       <TarjetaCuenta
         icono={<UserPlus size={24} aria-hidden />}
         titulo="Creá tu cuenta"
-        bajada={`${portada.name} no tiene el registro abierto. Pedile tu usuario a la farmacia.`}
+        bajada={`${portada.name} no tiene el registro abierto. Pedile tu usuario al local.`}
       >
         <Link
           to={conVolver(`/${slug}/ingresar`, volver)}

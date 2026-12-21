@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { moduloApagado } from "../organizations/modulos";
 import type { OfertaMotor } from "./ofertas-motor";
 
 type Cliente = Prisma.TransactionClient;
@@ -184,6 +185,8 @@ export async function cargarOfertasMotor(
     orderBy: { createdAt: "asc" },
   });
   if (!ofertas.length) return [];
+  // Con el módulo apagado (SISTEMA-178) las ofertas quedan guardadas pero no aplican.
+  if (await moduloApagado(cliente, organizationId, "OFERTAS")) return [];
   const conTope = ofertas
     .filter((oferta) => oferta.maxUnitsTotal !== null)
     .map((oferta) => oferta.id);

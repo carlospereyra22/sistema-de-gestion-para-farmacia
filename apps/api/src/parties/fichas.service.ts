@@ -99,7 +99,7 @@ export class FichasService {
     const { codigos, sucursales } = await this.alcance(actorId, organizationId);
     if (!codigos.has("PARTY_READ"))
       throw new ForbiddenException(
-        "No tenés permiso para ver clientes. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para ver clientes. Pedíselo al dueño de la empresa.",
       );
     const cliente = await this.prisma.customer.findFirst({
       where: { id: customerId, organizationId },
@@ -313,7 +313,7 @@ export class FichasService {
     const { codigos, sucursales } = await this.alcance(actorId, organizationId);
     if (!codigos.has("PARTY_READ"))
       throw new ForbiddenException(
-        "No tenés permiso para ver proveedores. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para ver proveedores. Pedíselo al dueño de la empresa.",
       );
     const proveedor = await this.prisma.supplier.findFirst({
       where: { id: supplierId, organizationId },

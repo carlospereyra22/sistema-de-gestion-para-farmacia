@@ -1,4 +1,7 @@
+import type { Rubro } from "@gestion/contracts";
 import type { Prisma } from "@prisma/client";
+
+import { apagadosDelRubro } from "./modulos";
 
 /** Catálogo único de permisos: lo usan el bootstrap, el seed y el alta de farmacias. */
 export const organizationPermissions = [
@@ -74,7 +77,7 @@ export const organizationPermissions = [
 ] as const;
 
 const initialRoles = [
-  ["OWNER", "Dueño", "Dueño de la farmacia: tiene siempre todos los permisos."],
+  ["OWNER", "Dueño", "Dueño de la empresa: tiene siempre todos los permisos."],
   ["ADMIN", "Administrador", "Administra todo el sistema, igual que el dueño."],
   ["EMPLEADO", "Empleado", "Mostrador: vende y opera la caja."],
   ["USER", "Usuario", "Sin permisos: para armar un rol a mano."],
@@ -100,6 +103,12 @@ export type OrganizationGraphInput = {
   ownerPasswordHash: string;
   /** El alta desde el panel usa una clave temporal que el dueño debe cambiar. */
   ownerMustChangePassword?: boolean;
+  /**
+   * Dueño que ya tiene cuenta (SISTEMA-178): entra a esta empresa además de las
+   * suyas, con su misma clave. Quien llama ya verificó que se puede usar.
+   */
+  ownerUserId?: string;
+  rubro?: Rubro;
   /** El arranque de producción crea sólo lo mínimo, sin Cajero ni Encargado. */
   sinRolesSugeridos?: boolean;
 };
@@ -113,7 +122,11 @@ export async function provisionOrganizationGraph(
   input: OrganizationGraphInput,
 ) {
   const organization = await tx.organization.create({
-    data: { name: input.organizationName },
+    data: {
+      name: input.organizationName,
+      rubro: input.rubro ?? "FARMACIA",
+      modulosApagados: apagadosDelRubro(input.rubro ?? "FARMACIA"),
+    },
   });
   const branch = await tx.branch.create({
     data: {
@@ -149,13 +162,15 @@ export async function provisionOrganizationGraph(
   }
   const ownerRole = roles.find((role) => role.code === "OWNER");
   if (!ownerRole) throw new Error("Owner role missing");
-  const owner = await tx.user.create({
-    data: {
-      email: input.ownerEmail,
-      passwordHash: input.ownerPasswordHash,
-      mustChangePassword: input.ownerMustChangePassword ?? false,
-    },
-  });
+  const owner = input.ownerUserId
+    ? await tx.user.findUniqueOrThrow({ where: { id: input.ownerUserId } })
+    : await tx.user.create({
+        data: {
+          email: input.ownerEmail,
+          passwordHash: input.ownerPasswordHash,
+          mustChangePassword: input.ownerMustChangePassword ?? false,
+        },
+      });
   const membership = await tx.userOrganization.create({
     data: { userId: owner.id, organizationId: organization.id },
   });

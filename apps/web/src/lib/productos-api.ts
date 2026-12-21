@@ -49,6 +49,10 @@ export type PaginaDeProductos = {
 };
 
 export type MetricasDeProductos = {
+  // Activos y archivados de la sucursal (SISTEMA-178); una API anterior no
+  // los manda.
+  total?: number;
+  archivados?: number;
   out: number;
   low: number;
   expiring: number;
@@ -289,11 +293,14 @@ export function alertasDeStock(
   token: string,
   organizationId: string,
   branchId: string,
-  minimo: number,
+  /** Sin él, cada producto con su mínimo para volver a pedir (SISTEMA-178). */
+  minimo?: number,
 ) {
+  const parametros = new URLSearchParams({ branchId });
+  if (minimo !== undefined) parametros.set("minimo", String(minimo));
   return pedir<import("./workspace-alerts").AlertasDeStock>(
     token,
-    `${deLaOrganizacion(organizationId)}/catalog/products/alertas?${new URLSearchParams({ branchId, minimo: String(minimo) })}`,
+    `${deLaOrganizacion(organizationId)}/catalog/products/alertas?${parametros}`,
     "No se pudieron cargar los avisos de stock.",
   );
 }

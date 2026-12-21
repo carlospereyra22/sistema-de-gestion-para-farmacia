@@ -38,7 +38,7 @@ export async function createPlatformAdmin(
     });
     if (existing?._count.organizations)
       throw new PlatformCommandError(
-        "Ese correo pertenece a una farmacia. Usá uno exclusivo para la plataforma.",
+        "Ese correo pertenece a una empresa. Usá uno exclusivo para la plataforma.",
       );
     const user = await tx.user.upsert({
       where: { email: address },

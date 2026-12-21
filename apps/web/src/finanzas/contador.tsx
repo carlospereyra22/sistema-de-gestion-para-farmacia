@@ -145,7 +145,7 @@ export function DialogoContador({
     }
   };
   const textoWhatsApp = link
-    ? `Hola, te paso el acceso a la contabilidad de la farmacia en Farmatec (${nombreCompleto(link.acceso, link.conTesoreria).toLowerCase()}). Abrí este link y creá tu usuario: ${link.url} — vale 7 días.`
+    ? `Hola, te paso el acceso a la contabilidad de la empresa en Farmatec (${nombreCompleto(link.acceso, link.conTesoreria).toLowerCase()}). Abrí este link y creá tu usuario: ${link.url} — vale 7 días.`
     : "";
   return (
     <Dialogo
@@ -161,7 +161,7 @@ export function DialogoContador({
     >
       <p className="mb-4 text-sm text-slate-600">
         Generá un link y pasáselo a tu contador. Con él crea su usuario (o usa
-        el que ya tiene, si atiende otras farmacias) y entra{" "}
+        el que ya tiene, si atiende otras empresas) y entra{" "}
         <strong className="font-semibold text-slate-800">
           sólo a Contabilidad y, si querés, a Tesorería
         </strong>
@@ -290,7 +290,7 @@ export function DialogoContador({
           <Ayuda titulo="Contadores">
             Quiénes entraron con un link. Podés cambiar en cualquier momento si
             sólo ven o también modifican. «Sin acceso» lo suspende y sigue en la
-            lista; «Quitar» lo saca de la farmacia (sus asientos quedan). Todo
+            lista; «Quitar» lo saca de la empresa (sus asientos quedan). Todo
             queda en Auditoría.
           </Ayuda>
         </h3>
@@ -325,7 +325,7 @@ export function DialogoContador({
                 {aQuitar === contador.userId ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm text-slate-700">
-                      ¿Quitarlo de la farmacia?
+                      ¿Quitarlo de la empresa?
                     </span>
                     <Boton
                       variante="peligro"
@@ -415,7 +415,7 @@ export function DialogoContador({
                       disabled={ocupado}
                       onClick={() => setAQuitar(contador.userId)}
                       aria-label={`Quitar a ${contador.nombre || contador.email}`}
-                      title="Quitar de la farmacia: deja de figurar acá; su usuario y sus asientos quedan."
+                      title="Quitar de la empresa: deja de figurar acá; su usuario y sus asientos quedan."
                       className="grid size-10 place-items-center rounded-xl border border-slate-200 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                     >
                       <Trash2 size={16} aria-hidden />

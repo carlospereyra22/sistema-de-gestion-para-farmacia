@@ -8,9 +8,16 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
+import {
+  MODULOS_DE_GESTION,
+  RUBROS,
+  type ModuloDeGestion,
+  type Rubro,
+} from "@gestion/contracts";
 import { Type } from "class-transformer";
 import {
   ArrayMaxSize,
@@ -41,6 +48,7 @@ import {
 } from "./platform-billing.service";
 import { PlatformOrganizationsService } from "./platform-organizations.service";
 
+const CODIGOS_DE_RUBRO = RUBROS.map(({ codigo }) => codigo);
 const MINOR = /^\d{1,14}$/;
 const CIVIL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -93,6 +101,21 @@ class NewOrganizationDto {
   @Min(0)
   @Max(12)
   discountedCharges?: number;
+  /** Rubro (SISTEMA-178); sin indicar, farmacia como siempre. */
+  @IsOptional() @IsIn(CODIGOS_DE_RUBRO) rubro?: Rubro;
+  /** El dueño ya tiene cuenta y suma esta empresa (SISTEMA-178). */
+  @IsOptional() @IsBoolean() usarCuentaExistente?: boolean;
+}
+
+class CuentaQuery {
+  @IsEmail() @MaxLength(200) correo!: string;
+}
+
+/** Rubro y módulos de la gestión (SISTEMA-178); un módulo por vez. */
+class GestionDto {
+  @IsOptional() @IsIn(CODIGOS_DE_RUBRO) rubro?: Rubro;
+  @IsOptional() @IsIn(MODULOS_DE_GESTION) modulo?: ModuloDeGestion;
+  @IsOptional() @IsBoolean() prendido?: boolean;
 }
 
 class NewUserDto {
@@ -107,6 +130,8 @@ class NewUserDto {
   @ArrayMaxSize(50)
   @IsUUID("all", { each: true })
   branchIds?: string[];
+  /** El correo ya tiene cuenta: suma esta empresa (SISTEMA-178). */
+  @IsOptional() @IsBoolean() usarCuentaExistente?: boolean;
 }
 
 class NewBranchDto {
@@ -274,6 +299,21 @@ export class PlatformOrganizationsController {
     @Body() body: ModulesDto,
   ) {
     return this.organizations.updateModules(request.auth!.sub, id, body);
+  }
+
+  /** De quién es un correo, para sumarle una empresa (SISTEMA-178). */
+  @Get("cuentas")
+  cuenta(@Query() query: CuentaQuery) {
+    return this.organizations.cuenta(query.correo);
+  }
+
+  @Patch("organizations/:id/gestion")
+  updateGestion(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: GestionDto,
+  ) {
+    return this.organizations.updateGestion(request.auth!.sub, id, body);
   }
 
   /** Colores de la farmacia (SISTEMA-124): gestión, catálogo, celular y documentos. */

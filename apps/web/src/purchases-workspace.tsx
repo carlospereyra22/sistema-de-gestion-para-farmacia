@@ -1,3 +1,4 @@
+import { useModulo } from "./lib/empresas";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import {
   productoPorCodigo,
@@ -259,15 +260,20 @@ export function PurchasesWorkspace({
   stockLots?: ReceiptLot[];
 }) {
   const modoInicial = canReceiveGoods ? "direct" : "order";
+  // Sin medicamentos no hay padrón donde buscar presentaciones (SISTEMA-178).
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   const packActions = useMemo(
     () => ({
-      load: (codes: string[]) => getMedicinePacks(token, organizationId, codes),
+      load: async (codes: string[]) =>
+        conMedicamentos ? getMedicinePacks(token, organizationId, codes) : [],
       save: (pack: PurchasePack) =>
         saveMedicinePack(token, organizationId, pack),
-      search: (query: string) =>
-        searchMedicineReferences(token, organizationId, query, "official"),
+      search: async (query: string) =>
+        conMedicamentos
+          ? searchMedicineReferences(token, organizationId, query, "official")
+          : [],
     }),
-    [token, organizationId],
+    [token, organizationId, conMedicamentos],
   );
   const storageKey = `purchase-draft-v2:${userKey}:${organizationId}:${branchId}`;
   const [cancelPurchase, setCancelPurchase] = useState<Purchase>();
@@ -520,16 +526,17 @@ export function PurchasesWorkspace({
     // Cambiar las fechas vuelve a pedir la lista con ese rango (SISTEMA-74).
   }, [token, organizationId, branchId, from, to]);
   const proveedorElegido = draft?.supplierId ?? "";
-  const reconocimiento = useMemo(
-    () =>
-      reconocimientoDeCompras(
-        token,
-        organizationId,
-        branchId,
-        proveedorElegido,
-      ),
-    [token, organizationId, branchId, proveedorElegido],
-  );
+  const reconocimiento = useMemo(() => {
+    const todo = reconocimientoDeCompras(
+      token,
+      organizationId,
+      branchId,
+      proveedorElegido,
+    );
+    // Sin medicamentos (SISTEMA-178) no se busca en su base lo que falta.
+    if (conMedicamentos) return todo;
+    return { ...todo, enLaBase: undefined };
+  }, [token, organizationId, branchId, proveedorElegido, conMedicamentos]);
   const patch = (value: Partial<Draft>) => {
     setDraft((d) => (d && !d.locked ? { ...d, ...value } : d));
     setReviewed(false);

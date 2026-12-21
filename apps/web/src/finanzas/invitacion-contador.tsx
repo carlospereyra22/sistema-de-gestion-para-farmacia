@@ -139,7 +139,7 @@ export function InvitacionContador({ codigo }: { codigo: string }) {
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
               {quePuede(invitacion.acceso, invitacion.conTesoreria !== false)}{" "}
-              No vas a ver ventas, stock ni la configuración de la farmacia.
+              No vas a ver ventas, stock ni la configuración de la empresa.
             </p>
             <p className="mt-1 text-xs text-slate-500">
               El link vence el {fechaYHora(invitacion.expiraAt)} y sirve una
@@ -172,8 +172,8 @@ export function InvitacionContador({ codigo }: { codigo: string }) {
             </div>
             {yaTengo && (
               <p className="mt-3 text-xs text-slate-500">
-                Si ya entrás a Farmatec por otra farmacia, usá ese email y esa
-                contraseña: vas a poder elegir la farmacia arriba a la derecha.
+                Si ya entrás a Farmatec por otra empresa, usá ese email y esa
+                contraseña: vas a poder elegir la empresa arriba a la derecha.
               </p>
             )}
 
@@ -266,7 +266,7 @@ export function InvitacionContador({ codigo }: { codigo: string }) {
               {ocupado
                 ? "Guardando…"
                 : yaTengo
-                  ? "Sumar esta farmacia"
+                  ? "Sumar esta empresa"
                   : "Crear mi usuario"}
             </button>
           </form>

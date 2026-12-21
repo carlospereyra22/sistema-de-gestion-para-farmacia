@@ -13,6 +13,7 @@ import {
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import { SeguimientosPanelService } from "./panel.service";
 import {
   AvisoDto,
@@ -27,6 +28,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 /** Sección Seguimientos y su WhatsApp (SISTEMA-163). */
 @Controller("organizations/:organizationId")
 @UseGuards(JwtAccessGuard)
+@RequiereModulo("SEGUIMIENTOS")
 export class SeguimientosPanelController {
   constructor(
     private readonly panel: SeguimientosPanelService,

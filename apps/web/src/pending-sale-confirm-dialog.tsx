@@ -8,8 +8,9 @@ export function PendingSaleConfirmDialog({
   onCancel,
   onConfirm,
 }: {
-  action: "branch" | "logout";
+  action: "branch" | "empresa" | "logout";
   currentBranch: string;
+  /** Sucursal o empresa a la que se pasa. */
   nextBranch?: string;
   onCancel: () => void;
   onConfirm: () => void;
@@ -24,7 +25,7 @@ export function PendingSaleConfirmDialog({
     return () => element?.close();
   }, []);
 
-  const changingBranch = action === "branch";
+  const cambiando = action !== "logout";
   return (
     <dialog
       ref={dialog}
@@ -42,7 +43,11 @@ export function PendingSaleConfirmDialog({
         </span>
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="text-base font-semibold text-slate-900">
-            {changingBranch ? "¿Cambiar de sucursal?" : "¿Cerrar sesión?"}
+            {action === "branch"
+              ? "¿Cambiar de sucursal?"
+              : action === "empresa"
+                ? "¿Cambiar de empresa?"
+                : "¿Cerrar sesión?"}
           </h2>
           <p className="mt-1 text-sm leading-6 text-slate-600">
             Hay una venta pendiente en <strong>{currentBranch}</strong>.
@@ -61,7 +66,7 @@ export function PendingSaleConfirmDialog({
         id={descriptionId}
         className="mx-6 mt-5 rounded-lg border border-amber-100 bg-amber-50/60 px-4 py-3 text-sm leading-6 text-slate-700"
       >
-        {changingBranch ? (
+        {cambiando ? (
           <>
             Si vas a <strong>{nextBranch}</strong>, se descartarán los productos
             que agregaste a esa venta.
@@ -84,7 +89,7 @@ export function PendingSaleConfirmDialog({
           onClick={onConfirm}
           className="h-10 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-rose-700"
         >
-          {changingBranch ? "Descartar y cambiar" : "Descartar y salir"}
+          {cambiando ? "Descartar y cambiar" : "Descartar y salir"}
         </button>
       </footer>
     </dialog>

@@ -37,6 +37,7 @@ import type { AuthenticatedRequest } from "../auth/auth.types";
 import { HistorialQueryDto } from "../common/db/historial-query.dto";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import { PurchasesService } from "./purchases.service";
 import { ReconocerProductosService } from "./reconocer-productos.service";
 import { FotoFacturaService } from "./foto-factura.service";
@@ -444,7 +445,9 @@ export class PurchasesController {
       op,
     );
   }
-  @Post("direct") direct(
+  @RequiereModulo("COMPRAS")
+  @Post("direct")
+  direct(
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
@@ -508,7 +511,9 @@ export class PurchasesController {
       filtro,
     );
   }
-  @Post() create(
+  @RequiereModulo("COMPRAS")
+  @Post()
+  create(
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,

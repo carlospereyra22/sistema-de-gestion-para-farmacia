@@ -32,6 +32,7 @@ import {
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import { OffersService, type AccionOferta } from "./offers.service";
 import type { EstadoOferta, MedioPago, TipoOferta } from "./ofertas-motor";
 
@@ -248,6 +249,7 @@ export class OffersController {
     return this.offers.detalle(request.auth!.sub, organizationId, offerId);
   }
 
+  @RequiereModulo("OFERTAS")
   @Post()
   crear(
     @Req() request: AuthenticatedRequest,
@@ -257,6 +259,7 @@ export class OffersController {
     return this.offers.crear(request.auth!.sub, organizationId, body);
   }
 
+  @RequiereModulo("OFERTAS")
   @Put(":offerId")
   editar(
     @Req() request: AuthenticatedRequest,
@@ -267,6 +270,7 @@ export class OffersController {
     return this.offers.editar(request.auth!.sub, organizationId, offerId, body);
   }
 
+  @RequiereModulo("OFERTAS")
   @Post(":offerId/duplicar")
   duplicar(
     @Req() request: AuthenticatedRequest,

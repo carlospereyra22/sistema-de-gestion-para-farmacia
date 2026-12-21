@@ -36,9 +36,10 @@ import { fichaGuardada, guardarFicha } from "./lib/platform-navegacion";
 import { usePage } from "./lib/use-page";
 import { usePlatformData } from "./lib/use-platform-data";
 import { Pagination } from "./pagination";
-import { PlatformAltaFarmacia } from "./platform-alta-farmacia";
+import { PlatformAltaEmpresa } from "./platform-alta-empresa";
 import { PlatformCredentialsDialog } from "./platform-credentials-dialog";
 import { PlatformOrganizationDetail } from "./platform-organization-detail";
+import { nombreDelRubro } from "./lib/platform-rubro";
 import {
   PlatformError,
   PlatformKpi,
@@ -66,10 +67,10 @@ export function PlatformOrganizationsTable({
   const { current, totalPages, setPage, visible } = usePage(rows, PAGE_SIZE);
   return (
     <DataTable
-      label="Farmacias"
+      label="Empresas"
       minWidthClass="min-w-260"
       columns={[
-        { label: "Farmacia" },
+        { label: "Empresa" },
         { label: "Situación" },
         { label: "Sucursales", align: "right" },
         { label: "Usuarios", align: "right" },
@@ -84,8 +85,8 @@ export function PlatformOrganizationsTable({
             total={rows.length}
             currentPage={current}
             totalPages={totalPages}
-            noun="farmacias"
-            label="Páginas de farmacias"
+            noun="empresas"
+            label="Páginas de empresas"
             onChange={setPage}
           />
         ) : undefined
@@ -93,7 +94,7 @@ export function PlatformOrganizationsTable({
     >
       {visible.length === 0 ? (
         <DataTableEmpty colSpan={7}>
-          No hay farmacias en esta pestaña.
+          No hay empresas en esta pestaña.
         </DataTableEmpty>
       ) : (
         visible.map((row) => {
@@ -122,6 +123,7 @@ export function PlatformOrganizationsTable({
                       )}
                     </span>
                     <span className="block text-xs text-slate-500">
+                      {nombreDelRubro(row.rubro)} ·{" "}
                       {row.subscription?.plan
                         ? `Plan ${row.subscription.plan.name} · `
                         : ""}
@@ -207,7 +209,7 @@ function PestanasDeFarmacias({
   return (
     <div
       role="tablist"
-      aria-label="Farmacias por situación"
+      aria-label="Empresas por situación"
       className="flex flex-wrap gap-x-6 gap-y-1 border-b border-slate-200"
     >
       {pestanas.map(({ clave, etiqueta, ayuda }) => {
@@ -262,7 +264,8 @@ export function PlatformOrganizations({
     setOpenedState(id);
     guardarFicha(id);
   };
-  const [creating, setCreating] = useState(false);
+  // false, o el alta (con el correo del dueño si es otra empresa suya).
+  const [creating, setCreating] = useState<false | { dueno?: string }>(false);
   const [created, setCreated] = useState<PlatformOrganizationCreated>();
   const hoy = hoyEnArgentina();
   const farmacias = useMemo(() => data ?? [], [data]);
@@ -302,12 +305,18 @@ export function PlatformOrganizations({
           setOpened(undefined);
           reload();
         }}
+        onOtraEmpresa={(dueno) => {
+          setOpened(undefined);
+          setCreating({ dueno });
+        }}
+        onAbrirEmpresa={setOpened}
       />
     );
   if (creating)
     return (
-      <PlatformAltaFarmacia
+      <PlatformAltaEmpresa
         token={token}
+        {...(creating.dueno ? { duenoConocido: creating.dueno } : {})}
         onVerificationExpired={onVerificationExpired}
         onCancel={() => setCreating(false)}
         onCreated={(result) => {
@@ -322,22 +331,22 @@ export function PlatformOrganizations({
     <div className="space-y-5">
       <PlatformPageHeader
         icon={<Building2 size={22} />}
-        title="Farmacias"
-        description="Cada farmacia con su plan, sus sucursales y usuarios, lo que paga y lo que debe. Tocá una para ver su ficha."
+        title="Empresas"
+        description="Cada empresa con su plan, sus sucursales y usuarios, lo que paga y lo que debe. Tocá una para ver su ficha."
         actions={
           <Boton
             variante="primario"
             icono={<Plus size={15} />}
-            onClick={() => setCreating(true)}
+            onClick={() => setCreating({})}
           >
-            Nueva farmacia
+            Nueva empresa
           </Boton>
         }
       />
       <PlatformKpis>
         <PlatformKpi
           icon={<Building2 size={18} />}
-          label="Farmacias"
+          label="Empresas"
           value={String(summary.total)}
           hint={`${plural(cantidades.nuevas, "nueva", "nuevas")} en los últimos 30 días`}
         />
@@ -353,7 +362,7 @@ export function PlatformOrganizations({
           tone={BigInt(deudaTotal) > 0n ? "rose" : "slate"}
           label="Deuda total"
           value={ars(deudaTotal)}
-          hint={`${plural(cantidades.deben, "farmacia debe", "farmacias deben")}`}
+          hint={`${plural(cantidades.deben, "empresa debe", "empresas deben")}`}
         />
         <PlatformKpi
           icon={<Wallet size={18} />}
@@ -380,8 +389,8 @@ export function PlatformOrganizations({
             />
             <input
               type="search"
-              aria-label="Buscar farmacia"
-              placeholder="Buscar farmacia"
+              aria-label="Buscar empresa"
+              placeholder="Buscar empresa"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               className="h-11 w-full rounded-xl border border-niebla-913 bg-white pl-9 pr-3 text-sm shadow-[0_3px_12px_rgb(25_56_74_/_3%)] outline-none placeholder:text-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-50"
@@ -398,7 +407,7 @@ export function PlatformOrganizations({
             hoy={hoy}
           />
         ) : (
-          <PlatformLoading>Cargando farmacias…</PlatformLoading>
+          <PlatformLoading>Cargando empresas…</PlatformLoading>
         )}
       </div>
       {created && (

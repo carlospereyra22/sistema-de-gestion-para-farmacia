@@ -336,7 +336,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
             )}
             {pedido.delivery === "DELIVERY"
               ? "Envío a domicilio"
-              : "Retiro en la farmacia"}
+              : "Retiro en el local"}
           </p>
           {/* La sucursal del pedido (SISTEMA-173): dónde se retira o de dónde sale. */}
           {pedido.sucursal && pedido.delivery === "PICKUP" ? (
@@ -473,7 +473,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
           // Puntos apartados (SISTEMA-129): se descuentan al cobrarlo.
           <p className="border-t border-slate-200 px-4 py-3 text-sm text-teal-800 sm:px-5">
             Apartaste {pedido.pointsReserved.toLocaleString("es-AR")}{" "}
-            {pedido.pointsReserved === 1 ? "punto" : "puntos"}: la farmacia los
+            {pedido.pointsReserved === 1 ? "punto" : "puntos"}: el local los
             descuenta cuando te cobra el pedido.
           </p>
         ) : null}

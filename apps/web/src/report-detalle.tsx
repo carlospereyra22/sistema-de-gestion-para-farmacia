@@ -46,6 +46,7 @@ import {
   type ReportColumn,
 } from "./report-panel";
 import { ReportSection, ReportStackedBar, ReportStat } from "./report-visuals";
+import { useTextosDelRubro } from "./lib/empresas";
 
 /**
  * Detalle de cada pestaña de Reportes (SISTEMA-137, de DRO-48 de la
@@ -220,6 +221,7 @@ export function PanelVentasPorLaboratorio({
   comparisonLabel: string | null;
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const option = useMemo(
     () =>
       rankingOption(
@@ -235,15 +237,17 @@ export function PanelVentasPorLaboratorio({
   return (
     <ReportPanel
       animar={animar}
-      title="Ventas por laboratorio"
+      title={t("Ventas por laboratorio")}
       icon={<FlaskConical size={16} aria-hidden />}
-      hint="Ventas netas de devoluciones de los productos de cada laboratorio."
+      hint={t(
+        "Ventas netas de devoluciones de los productos de cada laboratorio.",
+      )}
     >
       <div className="grid gap-5 xl:grid-cols-[1fr_1.4fr]">
         <ReportPanelChart
           tipo="barras"
           option={option}
-          label="Laboratorios más vendidos"
+          label={t("Laboratorios más vendidos")}
           height={Math.max(180, Math.min(10, rows.length) * 34)}
         />
         <ReportTable
@@ -252,7 +256,7 @@ export function PanelVentasPorLaboratorio({
           empty="Sin ventas de productos"
           minWidth={620}
           columns={[
-            { label: "Laboratorio", render: (row) => row.name },
+            { label: t("Laboratorio"), render: (row) => row.name },
             {
               label: "Ventas",
               numeric: true,
@@ -402,10 +406,11 @@ export function PanelMargenPorLaboratorio({
   target: number;
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   return (
     <ReportPanel
       animar={animar}
-      title="Margen por laboratorio"
+      title={t("Margen por laboratorio")}
       icon={<FlaskConical size={16} aria-hidden />}
       hint={`Ganancia estimada con el costo del lote. En rojo, debajo del objetivo de ${target} %.`}
     >
@@ -414,7 +419,7 @@ export function PanelMargenPorLaboratorio({
         rowKey={(row) => row.id ?? "sin-laboratorio"}
         empty="Sin ventas con costo"
         minWidth={720}
-        columns={columnasDeMargen<ReportProfitRow>("Laboratorio", target)}
+        columns={columnasDeMargen<ReportProfitRow>(t("Laboratorio"), target)}
       />
     </ReportPanel>
   );
@@ -559,6 +564,7 @@ export function PanelLaboratoriosConProductos({
   comparisonLabel: string | null;
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const [abierto, setAbierto] = useState<ReportLaboratoryProducts | null>(null);
   const enAlza = comparisonLabel
     ? rows
@@ -569,20 +575,20 @@ export function PanelLaboratoriosConProductos({
   return (
     <ReportPanel
       animar={animar}
-      title="Laboratorios y sus productos"
+      title={t("Laboratorios y sus productos")}
       icon={<FlaskConical size={16} aria-hidden />}
-      hint="Tocá un laboratorio para ver sus productos más vendidos."
+      hint={t("Tocá un laboratorio para ver sus productos más vendidos.")}
     >
       {comparisonLabel && enAlza.length ? (
         <div className="mb-3 grid gap-3 sm:grid-cols-2">
           <ReportStat
-            label="Laboratorio que más creció"
+            label={t("Laboratorio que más creció")}
             value={enAlza[0]!.name}
             tone="good"
             detail={`${variacion(enAlza[0]!.changePct)} contra ${comparisonLabel.toLowerCase()}`}
           />
           <ReportStat
-            label="Laboratorio que más cayó"
+            label={t("Laboratorio que más cayó")}
             value={enAlza[enAlza.length - 1]!.name}
             tone={
               (enAlza[enAlza.length - 1]!.changePct ?? 0) < 0
@@ -600,7 +606,7 @@ export function PanelLaboratoriosConProductos({
         minWidth={680}
         columns={[
           {
-            label: "Laboratorio",
+            label: t("Laboratorio"),
             render: (row) => (
               <button
                 type="button"
@@ -687,6 +693,7 @@ export function PanelRankingDeProductos({
   comparisonLabel: string | null;
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const [clase, setClase] = useState<"todos" | "A" | "B" | "C">("todos");
   const filas =
     clase === "todos" ? rows : rows.filter((row) => row.abc === clase);
@@ -718,7 +725,7 @@ export function PanelRankingDeProductos({
         minWidth={1040}
         columns={[
           { label: "Producto", render: (row) => row.name },
-          { label: "Laboratorio", render: (row) => row.laboratory ?? "—" },
+          { label: t("Laboratorio"), render: (row) => row.laboratory ?? "—" },
           { label: "Clase", render: (row) => row.abc },
           {
             label: "Unidades",
@@ -775,10 +782,11 @@ export function PanelStockPorLaboratorio({
   expiryWindowDays: number;
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   return (
     <ReportPanel
       animar={animar}
-      title="Stock por laboratorio"
+      title={t("Stock por laboratorio")}
       icon={<FlaskConical size={16} aria-hidden />}
       hint={`Stock vendible, cuántos días dura con la venta de los últimos 30 días y lo que vence en ${expiryWindowDays} días (o ya venció).`}
     >
@@ -788,7 +796,7 @@ export function PanelStockPorLaboratorio({
         empty="Sin stock"
         minWidth={820}
         columns={[
-          { label: "Laboratorio", render: (row) => row.name },
+          { label: t("Laboratorio"), render: (row) => row.name },
           {
             label: "Productos",
             numeric: true,
@@ -893,6 +901,7 @@ export function PanelSobrestock({
   data: ReportOverstock;
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   return (
     <ReportPanel
       animar={animar}
@@ -918,7 +927,7 @@ export function PanelSobrestock({
         minWidth={880}
         columns={[
           { label: "Producto", render: (row) => row.name },
-          { label: "Laboratorio", render: (row) => row.laboratory ?? "—" },
+          { label: t("Laboratorio"), render: (row) => row.laboratory ?? "—" },
           { label: "Stock", numeric: true, render: (row) => numero(row.stock) },
           {
             label: "Venta diaria",
@@ -972,6 +981,7 @@ export function PanelFaltantes({
   }[];
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   return (
     <ReportPanel
       animar={animar}
@@ -986,7 +996,7 @@ export function PanelFaltantes({
         minWidth={680}
         columns={[
           { label: "Producto", render: (row) => row.name },
-          { label: "Laboratorio", render: (row) => row.laboratory ?? "—" },
+          { label: t("Laboratorio"), render: (row) => row.laboratory ?? "—" },
           {
             label: "Vendido en 90 días",
             numeric: true,
@@ -1082,6 +1092,7 @@ export function PanelComprasPorLaboratorio({
   rows: readonly ReportBreakdownItem[];
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const option = useMemo(
     () =>
       rankingOption(
@@ -1097,14 +1108,16 @@ export function PanelComprasPorLaboratorio({
   return (
     <ReportPanel
       animar={animar}
-      title="Compras por laboratorio"
+      title={t("Compras por laboratorio")}
       icon={<FlaskConical size={16} aria-hidden />}
-      hint="Lo recibido (cantidad × costo) de los productos de cada laboratorio."
+      hint={t(
+        "Lo recibido (cantidad × costo) de los productos de cada laboratorio.",
+      )}
     >
       <ReportPanelChart
         tipo="barras"
         option={option}
-        label="Compras por laboratorio"
+        label={t("Compras por laboratorio")}
         height={Math.max(180, Math.min(12, rows.length) * 32)}
       />
     </ReportPanel>
@@ -1361,6 +1374,7 @@ export function PanelPerfilesDeClientes({
   rows: readonly ReportCustomerProfile[];
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const lista = (
     items: readonly { name: string; sharePct: number | null }[],
   ) =>
@@ -1378,7 +1392,9 @@ export function PanelPerfilesDeClientes({
       animar={animar}
       title="Qué compra cada cliente"
       icon={<Users size={16} aria-hidden />}
-      hint="Las 20 que más compraron: sus laboratorios, categorías y productos principales. Sirve para ofrecerles lo que les falta."
+      hint={t(
+        "Las 20 que más compraron: sus laboratorios, categorías y productos principales. Sirve para ofrecerles lo que les falta.",
+      )}
     >
       <ReportTable
         rows={rows}
@@ -1408,7 +1424,10 @@ export function PanelPerfilesDeClientes({
             render: (row) => numero(row.units),
           },
           { label: "Última", render: (row) => fecha(row.lastPurchaseAt) },
-          { label: "Laboratorios", render: (row) => lista(row.laboratories) },
+          {
+            label: t("Laboratorios"),
+            render: (row) => lista(row.laboratories),
+          },
           { label: "Categorías", render: (row) => lista(row.categories) },
           {
             label: "Productos",

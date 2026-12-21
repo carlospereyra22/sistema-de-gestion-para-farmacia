@@ -84,7 +84,7 @@ export function FranjaAvisos({
   return (
     <div
       role="region"
-      aria-label="Avisos de la farmacia"
+      aria-label="Avisos del local"
       data-etiqueta={marcada ? "Franja de avisos" : undefined}
       style={fondoPropio}
       className={`franja-avisos overflow-hidden font-semibold tracking-wide ${TAMANO_FRANJA[tamano].letra} ${pintura.clase} ${

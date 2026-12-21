@@ -31,6 +31,7 @@ import { reportCategorical } from "./lib/report-chart-theme";
 import { formatMoneyMinor } from "./lib/report-format";
 import { ReportPanel, ReportPanelChart, ReportTable } from "./report-panel";
 import { ReportStackedBar, ReportStat } from "./report-visuals";
+import { useTextosDelRubro } from "./lib/empresas";
 
 /**
  * Análisis propios de farmacia en Reportes (SISTEMA-137): canales de venta,
@@ -529,6 +530,7 @@ export function PanelPerdidas({
   comparisonLabel: string | null;
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const { expired, adjustments } = data;
   const contra = (actual: string | null, antes: string | null) =>
     comparisonLabel && actual !== null && antes !== null
@@ -588,7 +590,7 @@ export function PanelPerdidas({
             empty=""
             minWidth={420}
             columns={[
-              { label: "Laboratorio", render: (row) => row.name },
+              { label: t("Laboratorio"), render: (row) => row.name },
               {
                 label: "Unidades vencidas",
                 numeric: true,
@@ -610,7 +612,7 @@ export function PanelPerdidas({
         minWidth={820}
         columns={[
           { label: "Producto", render: (row) => row.product },
-          { label: "Laboratorio", render: (row) => row.laboratory ?? "—" },
+          { label: t("Laboratorio"), render: (row) => row.laboratory ?? "—" },
           { label: "Lote", render: (row) => row.lot },
           { label: "Sucursal", render: (row) => row.branch },
           { label: "Venció", render: (row) => fecha(row.expiredOn) },
@@ -667,6 +669,7 @@ export function PanelRiesgoDeVencimiento({
   data: ReportExpiryRisk;
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   return (
     <ReportPanel
       animar={animar}
@@ -694,7 +697,7 @@ export function PanelRiesgoDeVencimiento({
         minWidth={860}
         columns={[
           { label: "Producto", render: (row) => row.name },
-          { label: "Laboratorio", render: (row) => row.laboratory ?? "—" },
+          { label: t("Laboratorio"), render: (row) => row.laboratory ?? "—" },
           { label: "Vence", render: (row) => fecha(row.firstExpiresAt) },
           {
             label: "Por vencer",
@@ -738,10 +741,11 @@ export function PanelCostosPorLaboratorio({
   rows: readonly ReportCostByLaboratory[];
   animar: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   return (
     <ReportPanel
       animar={animar}
-      title="Aumento de costos por laboratorio"
+      title={t("Aumento de costos por laboratorio")}
       icon={<TrendingUp size={16} aria-hidden />}
       hint="Último costo de cada producto comprado en el período contra el último costo anterior, ponderado por lo comprado. «De más» es lo que se pagó por la diferencia."
     >
@@ -751,7 +755,7 @@ export function PanelCostosPorLaboratorio({
         empty="No hay productos comprados en el período que se hayan comprado antes."
         minWidth={600}
         columns={[
-          { label: "Laboratorio", render: (row) => row.name },
+          { label: t("Laboratorio"), render: (row) => row.name },
           {
             label: "Productos",
             numeric: true,
@@ -794,7 +798,7 @@ export function PanelPuntos({
       animar={animar}
       title="Programa de puntos"
       icon={<Gift size={16} aria-hidden />}
-      hint="Lo sumado, canjeado y vencido en el período, y el saldo que tienen hoy los clientes (de toda la farmacia: el saldo de cada cliente es uno solo)."
+      hint="Lo sumado, canjeado y vencido en el período, y el saldo que tienen hoy los clientes (de toda la empresa: el saldo de cada cliente es uno solo)."
     >
       <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ReportStat
@@ -889,7 +893,7 @@ export function PanelUsoDelCredito({
       animar={animar}
       title="Uso del crédito"
       icon={<CreditCard size={16} aria-hidden />}
-      hint="Clientes con cuenta corriente de toda la farmacia. Frenado: tiene deuda vencida y no tiene «Permitir seguir comprando con deuda vencida»; no puede comprar a cuenta hasta pagar."
+      hint="Clientes con cuenta corriente de toda la empresa. Frenado: tiene deuda vencida y no tiene «Permitir seguir comprando con deuda vencida»; no puede comprar a cuenta hasta pagar."
     >
       <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ReportStat

@@ -17,10 +17,10 @@ describe("registro de clientes del catálogo (SISTEMA-172)", () => {
   });
 
   it("muestra cómo se creó cada usuario", () => {
-    expect(origenDelUsuario("PHARMACY", false)).toBe("Lo creó la farmacia");
-    expect(origenDelUsuario(undefined, undefined)).toBe("Lo creó la farmacia");
+    expect(origenDelUsuario("PHARMACY", false)).toBe("Lo creó la empresa");
+    expect(origenDelUsuario(undefined, undefined)).toBe("Lo creó la empresa");
     expect(origenDelUsuario("PHARMACY", true)).toBe(
-      "Lo creó la farmacia · entra con Google",
+      "Lo creó la empresa · entra con Google",
     );
     expect(origenDelUsuario("EMAIL", false)).toBe("Se registró solo");
     expect(origenDelUsuario("GOOGLE", true)).toBe("Se registró con Google");

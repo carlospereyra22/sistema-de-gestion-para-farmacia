@@ -453,7 +453,7 @@ export function UsersPanel({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              Usuarios de la farmacia
+              Usuarios de la empresa
             </h2>
             <p className="mt-0.5 text-sm text-slate-500">
               Elegí un usuario para cambiar su nombre, roles, sucursales o
@@ -654,7 +654,7 @@ export function UsersPanel({
         )}
         {!ownAccess && accesoBloqueado && (
           <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Es un dueño de la farmacia: podés cambiarle el nombre, pero sus
+            Es un dueño de la empresa: podés cambiarle el nombre, pero sus
             roles, sucursales, estado y contraseña los cambia otro dueño.
           </p>
         )}

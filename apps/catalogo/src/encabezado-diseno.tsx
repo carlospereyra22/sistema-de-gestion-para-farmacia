@@ -117,7 +117,7 @@ export function BarraMenu({
   const marca = pintura.oscuro;
   return (
     <nav
-      aria-label="Menú de la farmacia"
+      aria-label="Menú del local"
       data-menu={marca ? "marca" : "blanco"}
       data-etiqueta={marcada ? "Menú" : undefined}
       style={pintura.estilo}

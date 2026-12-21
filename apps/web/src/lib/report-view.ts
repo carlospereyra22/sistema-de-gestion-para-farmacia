@@ -75,7 +75,12 @@ export type ReportView = {
   to: string;
   branchId: string;
   comparison: ReportComparison;
+  /** "" = la empresa en la que se trabaja; `TODAS_LAS_EMPRESAS` u otra (SISTEMA-178). */
+  empresaId: string;
 };
+
+/** Reporte de todas las empresas de la persona juntas (SISTEMA-178). */
+export const TODAS_LAS_EMPRESAS = "todas";
 
 /** Parametros de URL propios de Reportes (ademas de `seccion`). */
 export const reportSearchKeys = [
@@ -84,6 +89,7 @@ export const reportSearchKeys = [
   "hasta",
   "sucursal",
   "comparar",
+  "empresa",
 ] as const;
 
 const DAY = 86400000;
@@ -166,7 +172,24 @@ export function defaultReportView(today: string): ReportView {
     ...presetRange("last30", today),
     branchId: ALL_BRANCHES,
     comparison: REPORT_DEFAULTS.comparison,
+    empresaId: "",
   };
+}
+
+/**
+ * La empresa de los reportes: sólo una a la que la persona entra; si no, la
+ * actual. Con una sola no hay nada que elegir.
+ */
+export function resolverEmpresa(
+  empresaId: string,
+  empresas: readonly { id: string }[],
+  actualId: string,
+) {
+  if (empresas.length < 2) return actualId;
+  return empresaId === TODAS_LAS_EMPRESAS ||
+    empresas.some(({ id }) => id === empresaId)
+    ? empresaId
+    : actualId;
 }
 
 /** Lee la vista desde la URL; cualquier valor invalido vuelve al predeterminado. */
@@ -183,6 +206,7 @@ export function readReportView(
   if (comparison) view.comparison = comparison.id;
   const branchId = params.get("sucursal");
   if (branchId) view.branchId = branchId;
+  view.empresaId = params.get("empresa") ?? "";
   const preset = datePresets.find((item) => item.id === params.get("periodo"));
   if (preset?.id === "custom") {
     const from = params.get("desde") ?? "";
@@ -208,6 +232,7 @@ export function writeReportView(params: URLSearchParams, view: ReportView) {
     next.set("hasta", view.to);
   }
   if (view.branchId !== ALL_BRANCHES) next.set("sucursal", view.branchId);
+  if (view.empresaId) next.set("empresa", view.empresaId);
   if (view.comparison !== REPORT_DEFAULTS.comparison)
     next.set("comparar", view.comparison);
   return next;

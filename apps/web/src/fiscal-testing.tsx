@@ -190,7 +190,7 @@ export function FiscalTesting({
           {confirmando && (
             <OperationConfirmDialog
               title="Hacer factura de prueba"
-              description={`Emisor: ${emisor?.nombre || "la farmacia"}${emisor?.cuit ? ` (CUIT ${formatearCuit(emisor.cuit)})` : ""}. Punto de venta ${formatearPunto(Number(puntoDePrueba))}. Factura C de $100 a consumidor final, en modo prueba: no tiene validez fiscal y no toca ventas, stock ni caja.`}
+              description={`Emisor: ${emisor?.nombre || "la empresa"}${emisor?.cuit ? ` (CUIT ${formatearCuit(emisor.cuit)})` : ""}. Punto de venta ${formatearPunto(Number(puntoDePrueba))}. Factura C de $100 a consumidor final, en modo prueba: no tiene validez fiscal y no toca ventas, stock ni caja.`}
               onConfirm={async () => {
                 const trial = await emitirPrueba(Number(puntoDePrueba));
                 if (trial.status === "AUTHORIZED") {

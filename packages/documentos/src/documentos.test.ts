@@ -4,6 +4,7 @@ import {
   aclarar,
   acentoSeguro,
   comprobanteHtml,
+  hojaHtml,
   pesos,
   remitosHtml,
   vencimientoCorto,
@@ -77,6 +78,39 @@ const foto = (cambios: Partial<FotoRemito> = {}): FotoRemito => ({
 });
 
 describe("documentos (SISTEMA-124)", () => {
+  it("las columnas para completar a mano salen en blanco y marcadas (SISTEMA-178)", () => {
+    const html = hojaHtml({
+      emisor: { nombre: "Farmacia", lineas: [] },
+      letra: "X",
+      leyendaLetra: "Documento no válido como factura",
+      tipo: "Pedido de cotización",
+      numero: "1",
+      datos: [],
+      recuadros: [],
+      columnas: [
+        { titulo: "Producto" },
+        { titulo: "Precio unit.", tipo: "completar" },
+      ],
+      filas: [{ celdas: ["Zinc", ""] }],
+      totales: [],
+      leyenda: "Pedido",
+    });
+    expect(html).toContain('<th class="completar">Precio unit.</th>');
+    expect(html).toContain('<td>Zinc</td><td class="completar"></td>');
+    // Sin letra ni leyenda no se dibujan su recuadro ni el pie.
+    const sinLetra = hojaHtml({
+      emisor: { nombre: "Farmacia", lineas: [] },
+      tipo: "Pedido de cotización",
+      numero: "1",
+      datos: [],
+      recuadros: [],
+      columnas: [{ titulo: "Producto" }],
+      filas: [],
+      totales: [],
+    });
+    expect(sinLetra).not.toContain('class="letra"');
+    expect(sinLetra).not.toContain("<footer");
+  });
   it("formatea plata sin float, vencimientos y colores", () => {
     expect(pesos("123456789")).toBe("$ 1.234.567,89");
     expect(pesos("-5")).toBe("- $ 0,05");

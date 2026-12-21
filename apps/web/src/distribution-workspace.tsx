@@ -686,7 +686,7 @@ export function DistributionWorkspace({
                         onChange={(e) => setReverseConfirmed(e.target.checked)}
                       />
                       Confirmo que fue un error de registro y la mercadería
-                      sigue en la farmacia.
+                      sigue en el local.
                     </label>
                     <button
                       type="button"

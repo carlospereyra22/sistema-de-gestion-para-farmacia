@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,6 +26,7 @@ import {
 import { Boton } from "./boton";
 import {
   borradorInicial,
+  faltaConLaCuenta,
   faltantes,
   pasosDelAlta,
   pedidoDeAlta,
@@ -29,8 +37,10 @@ import {
 } from "./lib/platform-alta";
 import {
   createPlatformOrganization,
+  getPlatformCuenta,
   getPlatformPlans,
   getPlatformPromocion,
+  type PlatformCuenta,
   type PlatformOrganizationCreated,
   type PlatformPlan,
 } from "./lib/platform-api";
@@ -42,8 +52,11 @@ import {
 } from "./lib/platform-cotizacion";
 import { hoyEnArgentina } from "./lib/platform-farmacias";
 import { usePlatformData } from "./lib/use-platform-data";
+import { CuentaConocida } from "./platform-cuenta-conocida";
 import { CampoNumero } from "./platform-campo-numero";
 import { PlatformMoneyConfirm } from "./platform-money-confirm";
+import { nombreDelRubro } from "./lib/platform-rubro";
+import { ElegirRubro } from "./platform-rubro";
 import {
   PlatformError,
   PlatformLoading,
@@ -247,9 +260,10 @@ function Resumen({
           Resumen
         </p>
         <p className="mt-1 truncate text-lg font-semibold text-slate-900">
-          {borrador.organizationName.trim() || "Farmacia nueva"}
+          {borrador.organizationName.trim() || "Empresa nueva"}
         </p>
         <p className="text-sm text-slate-500">
+          {nombreDelRubro(borrador.rubro)} ·{" "}
           {plan ? `Plan ${plan.name}` : "Sin plan"} ·{" "}
           {plural(borrador.sucursales.length, "sucursal", "sucursales")} · hasta{" "}
           {plural(cotizacion?.usuarios ?? 1, "usuario", "usuarios")}
@@ -316,13 +330,19 @@ function Resumen({
   );
 }
 
-export function PlatformAltaFarmacia({
+export function PlatformAltaEmpresa({
   token,
+  duenoConocido,
   onVerificationExpired,
   onCancel,
   onCreated,
 }: {
   token: string;
+  /**
+   * Otra empresa para el dueño de una que ya existe (SISTEMA-178): su correo
+   * viene cargado y se le suma con la misma cuenta.
+   */
+  duenoConocido?: string;
   onVerificationExpired: () => void;
   onCancel: () => void;
   onCreated: (created: PlatformOrganizationCreated) => void;
@@ -336,11 +356,15 @@ export function PlatformAltaFarmacia({
     <div className="space-y-5">
       <PlatformPageHeader
         icon={<Building2 size={22} />}
-        title="Nueva farmacia"
-        description="Cargá la farmacia, elegí el plan, sus sucursales y usuarios. Al final ves el total por mes y se crea todo junto."
+        title="Nueva empresa"
+        description={
+          duenoConocido
+            ? `Otra empresa para ${duenoConocido}: entra con la misma cuenta y la elige desde su menú. Cargá el rubro, el plan, las sucursales y los usuarios.`
+            : "Cargá la empresa y su rubro, elegí el plan, sus sucursales y usuarios. Al final ves el total por mes y se crea todo junto."
+        }
         actions={
           <Boton icono={<ArrowLeft size={15} />} onClick={onCancel}>
-            Volver a Farmacias
+            Volver a Empresas
           </Boton>
         }
       />
@@ -350,7 +374,12 @@ export function PlatformAltaFarmacia({
         <Asistente
           token={token}
           planes={data[0]}
-          borradorBase={borradorInicial(data[0], data[1])}
+          borradorBase={{
+            ...borradorInicial(data[0], data[1]),
+            ...(duenoConocido
+              ? { ownerEmail: duenoConocido, usarCuentaExistente: true }
+              : {}),
+          }}
           onCancel={onCancel}
           onCreated={onCreated}
         />
@@ -375,12 +404,18 @@ function Asistente({
   onCreated: (created: PlatformOrganizationCreated) => void;
 }) {
   const [borrador, setBorrador] = useState(borradorBase);
-  const [paso, setPaso] = useState<PasoDelAlta>("farmacia");
+  const [paso, setPaso] = useState<PasoDelAlta>("empresa");
   const [avisos, setAvisos] = useState<string[]>([]);
   const [confirmando, setConfirmando] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pendiente = useRef(false);
+  // De quién es el correo del dueño (SISTEMA-178): si ya tiene cuenta se le
+  // suma esta empresa, siempre con la confirmación del superadmin.
+  const [cuenta, setCuenta] = useState<{
+    correo: string;
+    datos: PlatformCuenta;
+  }>();
   const hoy = hoyEnArgentina();
   const ofrecidos = planesOfrecidos(planes);
   const plan = planes.find(({ id }) => id === borrador.planId);
@@ -401,8 +436,57 @@ function Asistente({
     setAvisos([]);
     setPaso(destino);
   };
-  const continuar = () => {
+  const correoDelDueno = borrador.ownerEmail.trim().toLowerCase();
+  const cuentaDelDueno =
+    cuenta?.correo === correoDelDueno ? cuenta.datos : undefined;
+  const buscarCuenta = async () => {
+    if (cuentaDelDueno) return cuentaDelDueno;
+    const datos = await getPlatformCuenta(token, correoDelDueno);
+    setCuenta({ correo: correoDelDueno, datos });
+    return datos;
+  };
+  // Con el dueño ya elegido, su cuenta se muestra desde el principio.
+  const duenoInicial = borradorBase.usarCuentaExistente
+    ? borradorBase.ownerEmail.trim().toLowerCase()
+    : "";
+  useEffect(() => {
+    if (!duenoInicial) return;
+    let vigente = true;
+    getPlatformCuenta(token, duenoInicial)
+      .then((datos) => {
+        if (vigente) setCuenta({ correo: duenoInicial, datos });
+      })
+      .catch(() => {
+        /* Se vuelve a revisar al pasar el paso de usuarios. */
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [token, duenoInicial]);
+  const continuar = async () => {
     const faltan = faltantes(borrador, paso);
+    if (!faltan.length && paso === "usuarios") {
+      if (pendiente.current) return;
+      pendiente.current = true;
+      setBusy(true);
+      try {
+        faltan.push(
+          ...faltaConLaCuenta(
+            await buscarCuenta(),
+            borrador.usarCuentaExistente,
+          ),
+        );
+      } catch (cause) {
+        faltan.push(
+          cause instanceof Error
+            ? cause.message
+            : "No se pudo revisar el correo del dueño.",
+        );
+      } finally {
+        pendiente.current = false;
+        setBusy(false);
+      }
+    }
     if (faltan.length) {
       setAvisos(faltan);
       return;
@@ -423,9 +507,7 @@ function Asistente({
     } catch (cause) {
       setConfirmando(false);
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "No se pudo crear la farmacia.",
+        cause instanceof Error ? cause.message : "No se pudo crear la empresa.",
       );
     } finally {
       pendiente.current = false;
@@ -439,15 +521,22 @@ function Asistente({
       <Pasos actual={paso} borrador={borrador} onIr={ir} />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-4">
-          {paso === "farmacia" && (
+          {paso === "empresa" && (
             <PlatformPanel
               icon={<Building2 size={16} />}
-              title="Datos de la farmacia"
+              title="Datos de la empresa"
               description="El nombre es el que ven sus usuarios y sus clientes."
               bodyClassName="grid gap-4 p-5 sm:grid-cols-2"
             >
+              <div className="text-sm sm:col-span-2">
+                <p className="mb-2 font-medium text-slate-700">Rubro</p>
+                <ElegirRubro
+                  valor={borrador.rubro}
+                  onElegir={(rubro) => cambiar({ rubro })}
+                />
+              </div>
               <div className="sm:col-span-2">
-                <Campo etiqueta="Nombre de la farmacia">
+                <Campo etiqueta="Nombre de la empresa">
                   <input
                     autoFocus
                     maxLength={200}
@@ -456,7 +545,7 @@ function Asistente({
                       cambiar({ organizationName: event.target.value })
                     }
                     className={field}
-                    aria-label="Nombre de la farmacia"
+                    aria-label="Nombre de la empresa"
                   />
                 </Campo>
               </div>
@@ -587,8 +676,16 @@ function Asistente({
                       maxLength={200}
                       value={borrador.ownerEmail}
                       onChange={(event) =>
-                        cambiar({ ownerEmail: event.target.value })
+                        cambiar({
+                          ownerEmail: event.target.value,
+                          usarCuentaExistente: false,
+                        })
                       }
+                      onBlur={() => {
+                        // Sin respuesta se vuelve a revisar al continuar.
+                        if (!faltantes(borrador, "usuarios").length)
+                          void buscarCuenta().catch(() => undefined);
+                      }}
                       className={field}
                       aria-label="Correo del dueño"
                     />
@@ -605,6 +702,16 @@ function Asistente({
                     />
                   </Campo>
                 </div>
+                {cuentaDelDueno && (
+                  <CuentaConocida
+                    cuenta={cuentaDelDueno}
+                    usar={borrador.usarCuentaExistente}
+                    onUsar={(usarCuentaExistente) => {
+                      setAvisos([]);
+                      cambiar({ usarCuentaExistente });
+                    }}
+                  />
+                )}
               </div>
               <div className="grid items-center gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="min-w-0">
@@ -660,7 +767,7 @@ function Asistente({
             <PlatformPanel
               icon={<Gift size={16} />}
               title="Promoción de alta"
-              description="Viene de la promoción vigente (se cambia en Planes). Acá la podés ajustar sólo para esta farmacia."
+              description="Viene de la promoción vigente (se cambia en Planes). Acá la podés ajustar sólo para esta empresa."
               bodyClassName="space-y-4 p-5"
             >
               <div className="grid gap-4 sm:grid-cols-3">
@@ -719,6 +826,8 @@ function Asistente({
                     className="text-teal-600"
                   />
                   Dueño: {borrador.ownerEmail.trim()}
+                  {borrador.usarCuentaExistente &&
+                    " (con su cuenta de siempre)"}
                   {cotizacion &&
                     ` · crea hasta ${plural(cotizacion.usuarios - 1, "usuario más", "usuarios más")}`}
                 </li>
@@ -764,11 +873,11 @@ function Asistente({
                   <ArrowRight size={15} />
                 )
               }
-              onClick={continuar}
+              onClick={() => void continuar()}
               disabled={busy}
             >
               {indice === pasosDelAlta.length - 1
-                ? "Crear farmacia"
+                ? "Crear empresa"
                 : "Continuar"}
             </Boton>
           </div>
@@ -782,7 +891,7 @@ function Asistente({
       </div>
       {confirmando && plan && cotizacion && (
         <PayableDialog
-          title="Crear farmacia"
+          title="Crear empresa"
           confirmationLabel="Confirmar alta"
           onClose={() => {
             if (!busy) setConfirmando(false);
@@ -791,6 +900,7 @@ function Asistente({
             <PlatformMoneyConfirm
               question={`¿Creás ${borrador.organizationName.trim()}?`}
               rows={[
+                ["Rubro", nombreDelRubro(borrador.rubro)],
                 ["Plan", plan.name],
                 [
                   "Sucursales y usuarios",

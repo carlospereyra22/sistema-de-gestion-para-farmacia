@@ -239,7 +239,7 @@ export function juegoNuevo(tipo: TipoDeJuego): JuegoBorrador {
         "",
         5,
         4,
-        "Un producto de regalo que elige la farmacia.",
+        "Un producto de regalo que elige la empresa.",
       ),
       premio("Seguí participando", "NADA", "", 30, 5),
     ],

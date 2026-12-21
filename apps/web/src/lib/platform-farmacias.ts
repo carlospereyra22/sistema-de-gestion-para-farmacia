@@ -35,7 +35,7 @@ export const pestanas: { clave: Pestana; etiqueta: string; ayuda: string }[] = [
     etiqueta: "No pagan",
     ayuda: "Exentas o dadas de baja.",
   },
-  { clave: "todas", etiqueta: "Todas", ayuda: "Todas las farmacias." },
+  { clave: "todas", etiqueta: "Todas", ayuda: "Todas las empresas." },
 ];
 
 const DIAS_POR_VENCER = 7;

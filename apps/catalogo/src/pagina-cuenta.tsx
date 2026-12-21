@@ -595,7 +595,7 @@ function Pagos({ cuenta, slug }: { cuenta: MiCuenta; slug: string }) {
       <Vacio
         icono={<HandCoins size={26} aria-hidden />}
         titulo="Todavía no hay pagos"
-        texto="Cada pago que registre la farmacia aparece acá con su recibo y los comprobantes que canceló."
+        texto="Cada pago que registre el local aparece acá con su recibo y los comprobantes que canceló."
       />
     );
   return (
