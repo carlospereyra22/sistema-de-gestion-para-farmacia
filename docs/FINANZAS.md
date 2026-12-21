@@ -133,6 +133,9 @@ cobros reales de los últimos 90 días (Mercado Pago no tiene una API de tarifas
   de dinero en cuenta (`FEE_AMOUNT`, `FINANCING_FEE_AMOUNT` = costo por ofrecer
   cuotas sin interés). Sólo cuentan los cargos que paga el vendedor
   (`collector`): el interés que paga el comprador no es un costo del local.
+- **Neto después de una devolución.** Mercado Pago sigue informando el neto
+  original (comprobado el 21/12/2026 con un pago de prueba devuelto entero):
+  la pantalla muestra el neto menos lo devuelto, nunca negativo.
 - **Retenciones.** No se adivinan por nombre: son lo cobrado menos el neto, la
   comisión y el costo de cuotas originales. Con los pagos reales de prueba dan 0.
 - **En la cuenta Mercado Pago.** Cuando el cobro ya es una venta (su plata

@@ -6,6 +6,7 @@ import { MercadoPagoCliente, MercadoPagoError } from "./mercado-pago-cliente";
 import {
   estadoDeLiquidacion,
   liquidacionDePago,
+  netoQueQueda,
   proximaConsulta,
   tarifarioDeCobros,
 } from "./liquidacion";
@@ -327,15 +328,17 @@ export class MercadoPagoLiquidacionesService {
             }
           : null;
       const estado = estadoDeLiquidacion(liquidacion);
+      const neto =
+        f.neto === null ? null : netoQueQueda(f.neto, f.devuelto ?? 0n);
       if (estado === "SIN_DATOS") totales.sinDatos += 1;
       else {
         totales.cobradoMinor += f.cobrado ?? 0n;
         totales.comisionMinor += f.comision ?? 0n;
         totales.costoCuotasMinor += f.costoCuotas ?? 0n;
         totales.retencionesMinor += f.retenciones ?? 0n;
-        totales.netoMinor += f.neto ?? 0n;
+        totales.netoMinor += neto ?? 0n;
         totales.devueltoMinor += f.devuelto ?? 0n;
-        if (estado === "A_LIBERAR") totales.aLiberarMinor += f.neto ?? 0n;
+        if (estado === "A_LIBERAR") totales.aLiberarMinor += neto ?? 0n;
       }
       return {
         origen: f.origen,
@@ -355,7 +358,7 @@ export class MercadoPagoLiquidacionesService {
         comisionMinor: f.comision?.toString() ?? null,
         costoCuotasMinor: f.costoCuotas?.toString() ?? null,
         retencionesMinor: f.retenciones?.toString() ?? null,
-        netoMinor: f.neto?.toString() ?? null,
+        netoMinor: neto?.toString() ?? null,
         devueltoMinor: f.devuelto?.toString() ?? null,
         liberaAt: f.liberaAt?.toISOString() ?? null,
         consultadaAt: f.consultadaAt?.toISOString() ?? null,

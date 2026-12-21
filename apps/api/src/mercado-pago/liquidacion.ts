@@ -197,3 +197,14 @@ export function estadoDeLiquidacion(
     return "DEVUELTO";
   return l.liberada ? "ACREDITADO" : "A_LIBERAR";
 }
+
+/**
+ * Neto que le queda al local. Mercado Pago sigue informando el neto original
+ * después de una devolución (comprobado con la cuenta de prueba el
+ * 21/12/2026: un pago devuelto entero conserva su `net_received_amount`), así
+ * que se le resta lo devuelto.
+ */
+export function netoQueQueda(netoMinor: bigint, devueltoMinor: bigint): bigint {
+  const queda = netoMinor - devueltoMinor;
+  return queda > 0n ? queda : 0n;
+}

@@ -1,6 +1,7 @@
 import type { PagoMp } from "./mercado-pago-cliente";
 import {
   estadoDeLiquidacion,
+  netoQueQueda,
   costoDelCobro,
   liquidacionDePago,
   proximaConsulta,
@@ -188,5 +189,12 @@ describe("liquidación de un cobro de Mercado Pago", () => {
     expect(estadoDeLiquidacion({ ...base, devueltoMinor: 300n })).toBe(
       "A_LIBERAR",
     );
+  });
+
+  it("neto después de una devolución: se resta lo devuelto, nunca negativo", () => {
+    // Pago real de prueba devuelto entero: Mercado Pago conserva el neto.
+    expect(netoQueQueda(22_709_120n, 23_680_000n)).toBe(0n);
+    expect(netoQueQueda(15_881_040n, 0n)).toBe(15_881_040n);
+    expect(netoQueQueda(10_000_000n, 3_000_000n)).toBe(7_000_000n);
   });
 });
