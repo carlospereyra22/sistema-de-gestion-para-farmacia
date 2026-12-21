@@ -347,6 +347,10 @@ async function abrirNavegador(perfil) {
     autorizacion: "",
   };
   const inicios = new Map();
+  // Todos los pedidos a la API (de la pantalla y de fondo), para ver qué
+  // corría de fondo mientras una pantalla esperaba.
+  const todos = new Map();
+  red.historial = [];
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
     if (d.id && pendientes.has(d.id)) {
@@ -355,6 +359,24 @@ async function abrirNavegador(perfil) {
       return;
     }
     const p = d.params;
+    if (
+      d.method === "Network.requestWillBeSent" &&
+      p.request.url.includes("/api/v1/")
+    )
+      todos.set(p.requestId, { inicio: Date.now(), url: p.request.url });
+    if (
+      (d.method === "Network.loadingFinished" ||
+        d.method === "Network.loadingFailed") &&
+      todos.has(p.requestId)
+    ) {
+      const pedido = todos.get(p.requestId);
+      todos.delete(p.requestId);
+      red.historial.push({
+        ...pedido,
+        fin: Date.now(),
+        pantalla: red.enCurso.has(p.requestId),
+      });
+    }
     if (
       d.method === "Network.requestWillBeSent" &&
       p.request.url.includes("/api/v1/") &&
@@ -443,8 +465,10 @@ async function medirPaso(nav, nombre, accion) {
     await enviar("Profiler.start");
   }
   const t0 = Date.now();
+  const desdeHistorial = red.historial.length;
   await accion();
   await hastaQuieto(red);
+  const tFin = Date.now();
   const perfil = perfilar ? (await enviar("Profiler.stop")).profile : undefined;
   const ms = Math.max(0, Date.now() - t0 - 1500);
   const largas = await evaluar(`window.__largas.slice(${antes})`).catch(
@@ -468,6 +492,24 @@ async function medirPaso(nav, nombre, accion) {
     congelamientos: largas.length,
     mayorMs: Math.max(0, ...largas),
     pedidosLentos: red.lentos.sort((a, b) => b.ms - a.ms).slice(0, 8),
+    // Lo que no era de la pantalla y corrió durante el paso.
+    otrosAlMismoTiempo: red.historial
+      .filter(
+        (h, i) =>
+          (i >= desdeHistorial || h.fin >= t0) &&
+          h.inicio <= tFin &&
+          h.fin >= t0 &&
+          !h.pantalla,
+      )
+      .map((h) => ({
+        ms: h.fin - h.inicio,
+        desde: h.inicio - t0,
+        url: new URL(h.url).pathname
+          .replace(/^.*\/api\/v1/, "")
+          .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id"),
+      }))
+      .sort((a, b) => b.ms - a.ms)
+      .slice(0, 6),
   };
 }
 
@@ -594,7 +636,13 @@ async function recorrer(etiqueta) {
     nav.ws.close();
     cortar(procesos.pop());
     await dormir(500);
-    rmSync(perfil, { recursive: true, force: true });
+    // Edge a veces tarda en soltar la carpeta: se reintenta un rato.
+    rmSync(perfil, {
+      recursive: true,
+      force: true,
+      maxRetries: 20,
+      retryDelay: 250,
+    });
   }
   return resultados.map((r) => ({ ...r, corrida: etiqueta }));
 }

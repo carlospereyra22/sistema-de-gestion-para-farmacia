@@ -1,5 +1,6 @@
 import { almacenLocal } from "./almacen-local";
 import { SinConexionError } from "./api-fetch";
+import { enFondo } from "./pedidos-de-pantalla";
 
 // Copia por partes en la PC (SISTEMA-74, generalizada en SISTEMA-77 para el
 // stock). El servidor divide una lista grande en 256 partes (por los dos
@@ -223,15 +224,13 @@ export async function guardarAlDia<T, X, R>(
   return promesa;
 }
 
-/** Entre una tanda y otra se le deja lugar a la pantalla. */
-const respiro = () => new Promise((listo) => setTimeout(listo, 30));
-
 /**
  * Partes por pedido en segundo plano: tandas chicas, para que la API (que
  * atiende de a uno) conteste entre una y otra lo que pide la pantalla. Con
- * 32 partes un pedido de 60.000 productos la ocupaba casi 2 segundos.
+ * 32 partes un pedido de 60.000 productos la ocupaba casi 2 segundos; con 4,
+ * lo que pide la pantalla en medio de una tanda espera poco.
  */
-const PARTES_DE_FONDO = 8;
+const PARTES_DE_FONDO = 4;
 
 async function guardarSinArmar<T, X, R>(
   lista: ListaPorPartes<T, X, R>,
@@ -265,9 +264,10 @@ async function guardarSinArmar<T, X, R>(
   }
   try {
     for (let i = 0; i < cambiadas.length; i += PARTES_DE_FONDO) {
-      if (i) await respiro();
       const tanda = cambiadas.slice(i, i + PARTES_DE_FONDO);
-      const respuesta = await lista.partes(tanda);
+      // Primero la pantalla, y de fondo de a un pedido (catálogo, stock y
+      // ficha juntos ocupaban la API casi 3 s).
+      const respuesta = await enFondo(() => lista.partes(tanda), "baja");
       const porParte = new Map<string, T[]>(tanda.map((parte) => [parte, []]));
       for (const elemento of respuesta.elementos)
         porParte.get(lista.parteDe(elemento))?.push(elemento);

@@ -451,6 +451,17 @@ farmacia** (crece con cada venta); ahora la busca por los clientes, con el
 - **Banners y diseño propio**: el destino «Productos» bajaba el catálogo
   entero. Ahora se busca en el servidor lo escrito y se trae sólo el nombre
   de los ya elegidos (`useProductosDeDestino` en `opciones-destino.ts`).
+- **La pantalla primero** (`pedidos-de-pantalla.ts`): `apiFetch` anota cada
+  pedido de la pantalla mientras está en curso. Todo lo de fondo (precargas
+  de Ventas, Caja, Cuentas, Compras, listas y Reportes, y cada tanda de las
+  copias de catálogo, stock y ficha) va en una sola fila (`enFondo`): sale
+  de a un pedido y sólo después de 1 s sin pedidos de la pantalla (tope
+  30 s); las precargas pasan antes que las tandas de las copias, y las
+  tandas son de 4 partes. Antes las tres copias y las precargas salían a la
+  vez y una pantalla abierta en ese momento tardaba hasta 2,8 s en mostrar
+  datos (Inventario, Organización, Productos). `probar-fluidez.mjs` anota
+  en el detalle lo de fondo que corrió durante cada paso
+  (`otrosAlMismoTiempo`).
 - **Pantallas de fondo quietas**: Inicio, Ventas, Caja, Cuentas corrientes,
   Proveedores y Reportes quedan montadas al salir, y cada dibujo del shell
   (un clic en otra pantalla, un aviso, una copia de fondo) las redibujaba a

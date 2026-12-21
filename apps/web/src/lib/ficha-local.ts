@@ -1,4 +1,5 @@
 import { apiFetch } from "./api-fetch";
+import { enFondo } from "./pedidos-de-pantalla";
 
 // Ficha de venta en la PC (SISTEMA-177, decisión del usuario del 20/12/2026):
 // todo el catálogo de la sucursal, sólo con lo necesario para vender, guardado
@@ -416,11 +417,14 @@ export const baseDeFicha = (alcance: string, org: string, branchId: string) =>
 const enCurso = new Map<string, Promise<number>>();
 
 /**
- * Baja las partes que cambiaron, de a 8 por pedido, una tanda por vez (en
- * segundo plano: no traba la pantalla ni carga la red de golpe). Devuelve
+ * Baja las partes que cambiaron, de a 4 por pedido, una tanda por vez y sólo
+ * cuando la pantalla no espera nada (SISTEMA-180: de a 8 y seguidas, cada
+ * tanda ocupaba la API y demoraba hasta 2,8 s lo que pedía la pantalla). Devuelve
  * cuántas partes actualizó. Si ya hay una sincronización de esa base, espera
  * esa.
  */
+const PARTES_POR_TANDA = 4;
+
 export function sincronizarFicha(
   almacen: AlmacenDeFicha,
   base: string,
@@ -462,9 +466,9 @@ export function sincronizarFicha(
         (cambioDiccionario && diccionarioLocal !== undefined) ||
         locales[parte] !== remotas.partes[parte],
     );
-    for (let i = 0; i < cambiadas.length; i += 8) {
-      const tanda = cambiadas.slice(i, i + 8);
-      const respuesta = await fuente.partes(tanda);
+    for (let i = 0; i < cambiadas.length; i += PARTES_POR_TANDA) {
+      const tanda = cambiadas.slice(i, i + PARTES_POR_TANDA);
+      const respuesta = await enFondo(() => fuente.partes(tanda), "baja");
       const porParte = new Map<string, FichaGuardada[]>(
         tanda.map((parte) => [parte, []]),
       );

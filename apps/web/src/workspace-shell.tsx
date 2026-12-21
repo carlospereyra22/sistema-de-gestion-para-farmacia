@@ -288,6 +288,7 @@ import {
 } from "./dashboard-overview";
 import { DashboardWelcome, DashboardDate } from "./dashboard-welcome";
 import { PantallaDeFondo } from "./pantalla-de-fondo";
+import { enFondo } from "./lib/pedidos-de-pantalla";
 import { ReportsWorkspace } from "./reports-workspace";
 import { DashboardRecentSales } from "./dashboard-recent-sales";
 import { ProductSyncStatus } from "./product-sync-status";
@@ -1305,6 +1306,7 @@ export function WorkspaceShell({
     if (!enLinea || !sesionReal || !accessToken || !organizationId || !veFicha)
       return;
     const sincronizar = () =>
+      // Cada tanda espera su turno de fondo (`enFondo` en ficha-local).
       void sincronizarFicha(
         almacenDeFicha(),
         baseDeFicha(alcance, organizationId, branchId),
@@ -1338,9 +1340,9 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void precargarCompras(accessToken, organizationId, branchId).catch(
-        () => {},
-      );
+      void enFondo(() =>
+        precargarCompras(accessToken, organizationId, branchId),
+      ).catch(() => {});
     // Los lotes de la sucursal pesan varios MB con mucho stock (SISTEMA-180):
     // la primera vez, después de entrar.
     const inicio = window.setTimeout(precargar, 15_000);
@@ -1370,16 +1372,18 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void Promise.all([
-        ...(veProductos
-          ? [
-              getCatalogOptions(accessToken, organizationId),
-              getParties(accessToken, organizationId, "suppliers"),
-            ]
-          : []),
-        // Listas de precios (SISTEMA-80).
-        ...(veListas ? [getPriceLists(accessToken, organizationId)] : []),
-      ]).catch(() => {});
+      void enFondo(() =>
+        Promise.all([
+          ...(veProductos
+            ? [
+                getCatalogOptions(accessToken, organizationId),
+                getParties(accessToken, organizationId, "suppliers"),
+              ]
+            : []),
+          // Listas de precios (SISTEMA-80).
+          ...(veListas ? [getPriceLists(accessToken, organizationId)] : []),
+        ]),
+      ).catch(() => {});
     // Las listas con todos sus precios pesan varios MB con decenas de miles
     // de productos (SISTEMA-180): la primera vez, después de entrar.
     const inicio = window.setTimeout(precargar, 15_000);
@@ -1403,9 +1407,9 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void precargarReportes(accessToken, organizationId, branchId).catch(
-        () => {},
-      );
+      void enFondo(() =>
+        precargarReportes(accessToken, organizationId, branchId),
+      ).catch(() => {});
     // A los 5 s (antes 20 s): quien entra un momento con conexión antes de un
     // cambio de turno también se lleva la copia (prueba de corte, SISTEMA-88).
     const inicio = window.setTimeout(precargar, 5_000);
@@ -1431,9 +1435,9 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void precargarCuentas(accessToken, organizationId, branchId).catch(
-        () => {},
-      );
+      void enFondo(() =>
+        precargarCuentas(accessToken, organizationId, branchId),
+      ).catch(() => {});
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
     return () => window.clearInterval(timer);
@@ -1453,7 +1457,9 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void precargarCaja(accessToken, organizationId, branchId).catch(() => {});
+      void enFondo(() =>
+        precargarCaja(accessToken, organizationId, branchId),
+      ).catch(() => {});
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
     return () => window.clearInterval(timer);
@@ -1472,9 +1478,9 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void precargarVentas(accessToken, organizationId, branchId).catch(
-        () => {},
-      );
+      void enFondo(() =>
+        precargarVentas(accessToken, organizationId, branchId),
+      ).catch(() => {});
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
     return () => window.clearInterval(timer);
@@ -1496,15 +1502,17 @@ export function WorkspaceShell({
       return;
     const precargar = () => {
       if (veProveedores)
-        void getParties(accessToken, organizationId, "suppliers").catch(
-          () => {},
-        );
+        void enFondo(() =>
+          getParties(accessToken, organizationId, "suppliers"),
+        ).catch(() => {});
       if (vePagar)
-        void precargarCuentasPorPagar({
-          token: accessToken,
-          organizationId,
-          branchId,
-        }).catch(() => {});
+        void enFondo(() =>
+          precargarCuentasPorPagar({
+            token: accessToken,
+            organizationId,
+            branchId,
+          }),
+        ).catch(() => {});
     };
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
