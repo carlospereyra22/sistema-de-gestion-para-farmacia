@@ -52,6 +52,7 @@ export function TransferList({
   transfers: Transfer[];
   branchId: string;
   branches: BranchListItem[];
+  /** Sólo para lo hecho sin conexión: el servidor ya manda el nombre. */
   products: CatalogProduct[];
   busyId: string | null;
   onAdvance: (transfer: Transfer) => void;
@@ -119,7 +120,8 @@ export function TransferList({
             );
             const abierta = abiertas.includes(transfer.id);
             const primerProducto = transfer.items[0]
-              ? (productNames.get(transfer.items[0].productId) ??
+              ? (transfer.items[0].productName ??
+                productNames.get(transfer.items[0].productId) ??
                 "Producto del catálogo")
               : "Sin productos";
             return (
@@ -222,7 +224,8 @@ export function TransferList({
                         className="flex items-center justify-between gap-3 px-3.5 py-2 text-sm"
                       >
                         <span className="min-w-0 break-words text-slate-700">
-                          {productNames.get(item.productId) ??
+                          {item.productName ??
+                            productNames.get(item.productId) ??
                             "Producto del catálogo"}
                         </span>
                         <span className="shrink-0 font-semibold tabular-nums text-slate-800">

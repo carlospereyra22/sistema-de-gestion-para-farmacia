@@ -130,6 +130,17 @@ export function productosPorCategoria(
   const propios = new Map<string, number>();
   for (const { category } of productos)
     if (category) propios.set(category.id, (propios.get(category.id) ?? 0) + 1);
+  return sumarPorArbol(categorias, propios);
+}
+
+/**
+ * Lo propio de cada categoría sumado a sus antecesoras: los conteos llegan del
+ * servidor sin las subcategorías (SISTEMA-180).
+ */
+export function sumarPorArbol(
+  categorias: readonly CategoriaDelArbol[],
+  propios: ReadonlyMap<string, number>,
+): Map<string, number> {
   const padre = new Map(categorias.map((c) => [c.id, c.parentId ?? null]));
   const total = new Map<string, number>();
   for (const [id, cantidad] of propios) {

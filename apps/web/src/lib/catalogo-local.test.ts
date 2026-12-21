@@ -3,6 +3,7 @@ import { almacenEnMemoria, usarAlmacen } from "./almacen-local";
 import { SinConexionError } from "./api-fetch";
 import {
   catalogoAlDia,
+  guardarCatalogoAlDia,
   olvidarCatalogoEnMemoria,
   type FuenteDelCatalogo,
   type ProductoDeParte,
@@ -203,5 +204,91 @@ describe("catálogo por partes en la PC (SISTEMA-74)", () => {
       }),
     );
     expect(otra.map((p) => p.name)).toEqual(["De la sucursal 2"]);
+  });
+});
+
+describe("copia de la PC sin armarla (SISTEMA-180)", () => {
+  beforeEach(() => {
+    usarAlmacen(almacenEnMemoria());
+    olvidarCatalogoEnMemoria();
+  });
+  const sinConexion: FuenteDelCatalogo = {
+    versiones: () => Promise.reject(new SinConexionError()),
+    partes: () => Promise.reject(new SinConexionError()),
+  };
+
+  it("guarda sólo lo que cambió y sin conexión se arma con lo guardado", async () => {
+    const partes = {
+      "0a": { version: "v1", productos: [producto("0a01", "Ibuprofeno")] },
+      "1f": { version: "v1", productos: [producto("1f01", "Aspirina")] },
+    };
+    const fuente = servidor(partes);
+    expect(await guardarCatalogoAlDia("ana", "o1", "b1", fuente)).toBe(true);
+    expect(fuente.partes).toHaveBeenCalledWith(["0a", "1f"]);
+    // Nada cambió: no se baja nada ni se avisa.
+    fuente.partes.mockClear();
+    expect(await guardarCatalogoAlDia("ana", "o1", "b1", fuente)).toBe(false);
+    expect(fuente.partes).not.toHaveBeenCalled();
+    expect(
+      (await catalogoAlDia("ana", "o1", "b1", sinConexion)).map((p) => p.name),
+    ).toEqual(["Aspirina", "Ibuprofeno"]);
+    // Cambia una parte: se baja esa sola y lo armado en memoria se olvida.
+    const cambiada = servidor({
+      ...partes,
+      "1f": { version: "v2", productos: [producto("1f01", "Aspirina 500")] },
+    });
+    expect(await guardarCatalogoAlDia("ana", "o1", "b1", cambiada)).toBe(true);
+    expect(cambiada.partes).toHaveBeenCalledWith(["1f"]);
+    expect(
+      (await catalogoAlDia("ana", "o1", "b1", sinConexion)).map((p) => p.name),
+    ).toEqual(["Aspirina 500", "Ibuprofeno"]);
+  });
+
+  it("una parte que el servidor ya no tiene se borra de la PC", async () => {
+    await guardarCatalogoAlDia(
+      "ana",
+      "o1",
+      "b1",
+      servidor({
+        "0a": { version: "v1", productos: [producto("0a01", "Ibuprofeno")] },
+        "1f": { version: "v1", productos: [producto("1f01", "Aspirina")] },
+      }),
+    );
+    expect(
+      await guardarCatalogoAlDia(
+        "ana",
+        "o1",
+        "b1",
+        servidor({
+          "0a": { version: "v1", productos: [producto("0a01", "Ibuprofeno")] },
+        }),
+      ),
+    ).toBe(true);
+    olvidarCatalogoEnMemoria();
+    expect(
+      (await catalogoAlDia("ana", "o1", "b1", sinConexion)).map((p) => p.name),
+    ).toEqual(["Ibuprofeno"]);
+  });
+});
+
+describe("copia vacía (SISTEMA-180)", () => {
+  beforeEach(() => {
+    usarAlmacen(almacenEnMemoria());
+    olvidarCatalogoEnMemoria();
+  });
+  const sinConexion: FuenteDelCatalogo = {
+    versiones: () => Promise.reject(new SinConexionError()),
+    partes: () => Promise.reject(new SinConexionError()),
+  };
+
+  it("un catálogo sin productos guardado sirve sin conexión", async () => {
+    expect(await catalogoAlDia("ana", "o1", "b1", servidor({}))).toEqual([]);
+    olvidarCatalogoEnMemoria();
+    expect(await catalogoAlDia("ana", "o1", "b1", sinConexion)).toEqual([]);
+  });
+
+  it("también si se guardó en segundo plano", async () => {
+    await guardarCatalogoAlDia("ana", "o1", "b1", servidor({}));
+    expect(await catalogoAlDia("ana", "o1", "b1", sinConexion)).toEqual([]);
   });
 });

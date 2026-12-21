@@ -1,4 +1,10 @@
 import { createHash } from "node:crypto";
+import {
+  AMBITO_PRODUCTO,
+  TODAS_LAS_PARTES,
+  ambitoDeLista,
+  type VersionesPorAmbito,
+} from "./catalogo-cambios";
 
 // Catálogo por partes (SISTEMA-74). Con decenas de miles de productos, bajar el
 // catálogo entero en cada actualización pesa decenas de MB. Se lo divide en 256
@@ -39,43 +45,39 @@ export function partesPedidas(texto: string) {
 export type HuellaDeTabla = { parte: string; huella: string };
 
 /**
- * Versión de cada parte con productos: combina la huella de productos,
- * códigos, precio general, estado en la sucursal y foto. Cualquier cambio en
- * esas tablas cambia la versión. `contexto` lleva lo que afecta a todas (la
- * lista de precio general vigente).
+ * Versión de cada parte (SISTEMA-180): sale de `CatalogoCambio` (último cambio
+ * de productos, códigos y fotos, y de la lista de precio general) más la huella
+ * del estado en la sucursal, que guarda sólo los productos con un estado
+ * propio (pocas filas). Antes se calculaba un md5 de todo el catálogo en cada
+ * pedido: ~1 s con 60.000 productos. Son las 256 partes, como la ficha; una
+ * parte sin productos llega vacía. `contexto` lleva lo que afecta a todas (la
+ * lista de precio general vigente y la sucursal).
  */
-export function versionesDePartes(
-  tablas: {
-    productos: HuellaDeTabla[];
-    codigos: HuellaDeTabla[];
-    precios: HuellaDeTabla[];
-    estados: HuellaDeTabla[];
-    fotos: HuellaDeTabla[];
-  },
+export function versionesDelCatalogo(
+  cambios: VersionesPorAmbito,
+  generalId: string | null,
+  estados: HuellaDeTabla[],
   contexto: string,
 ): Record<string, string> {
-  const mapa = (filas: HuellaDeTabla[]) =>
-    new Map(filas.map((f) => [f.parte, f.huella]));
-  const codigos = mapa(tablas.codigos),
-    precios = mapa(tablas.precios),
-    estados = mapa(tablas.estados),
-    fotos = mapa(tablas.fotos);
-  const versiones: Record<string, string> = {};
-  for (const { parte, huella } of tablas.productos)
-    versiones[parte] = createHash("sha1")
-      .update(
-        [
-          contexto,
-          huella,
-          codigos.get(parte) ?? "-",
-          precios.get(parte) ?? "-",
-          estados.get(parte) ?? "-",
-          fotos.get(parte) ?? "-",
-        ].join("|"),
-      )
-      .digest("hex")
-      .slice(0, 20);
-  return versiones;
+  const producto = cambios.get(AMBITO_PRODUCTO);
+  const general = generalId ? cambios.get(ambitoDeLista(generalId)) : undefined;
+  const estado = new Map(estados.map((e) => [e.parte, e.huella]));
+  return Object.fromEntries(
+    TODAS_LAS_PARTES.map((parte) => [
+      parte,
+      createHash("sha1")
+        .update(
+          [
+            contexto,
+            producto?.[parte] ?? "0",
+            general?.[parte] ?? "0",
+            estado.get(parte) ?? "-",
+          ].join("|"),
+        )
+        .digest("hex")
+        .slice(0, 20),
+    ]),
+  );
 }
 
 /** Versión de un diccionario (categorías o laboratorios). */

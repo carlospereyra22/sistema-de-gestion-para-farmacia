@@ -20,6 +20,26 @@ const transfer = {
 } as Transfer;
 
 describe("TransferList", () => {
+  it("usa el nombre que manda el servidor aunque la PC no tenga el catálogo (SISTEMA-180)", () => {
+    const html = renderToStaticMarkup(
+      <TransferList
+        transfers={[
+          {
+            ...transfer,
+            items: [{ ...transfer.items[0]!, productName: "Ibuprofeno 400" }],
+          },
+        ]}
+        branchId="destination"
+        branches={branches}
+        products={[]}
+        busyId={null}
+        onAdvance={() => undefined}
+      />,
+    );
+    expect(html).toContain("Ibuprofeno 400");
+    expect(html).not.toContain("Producto del catálogo");
+  });
+
   it("muestra el producto compartido y permite recibir sólo en destino", () => {
     const destination = renderToStaticMarkup(
       <TransferList

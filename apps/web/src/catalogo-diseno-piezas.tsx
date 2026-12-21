@@ -666,7 +666,7 @@ export function EditorDestino({
   soloValores?: boolean;
 }) {
   const t = useTextosDelRubro();
-  const { opciones } = useContext(EditorContexto);
+  const { opciones, productos } = useContext(EditorContexto);
   const tipo = tipoDeDestino(destino);
   const falta = faltaEnDestino(destino);
   return (
@@ -733,8 +733,9 @@ export function EditorDestino({
       {destino?.tipo === "LABORATORY" ||
       destino?.tipo === "CATEGORY" ||
       destino?.tipo === "PRODUCT" ? (
-        opciones[destino.tipo].length ? (
+        destino.tipo === "PRODUCT" || opciones[destino.tipo].length ? (
           <ElegirVarios
+            buscador={destino.tipo === "PRODUCT" ? productos : undefined}
             etiqueta={t(NOMBRE_DESTINO[destino.tipo])}
             placeholder={
               destino.tipo === "PRODUCT"

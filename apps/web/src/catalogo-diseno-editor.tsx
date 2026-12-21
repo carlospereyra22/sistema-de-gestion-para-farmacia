@@ -64,7 +64,11 @@ import {
 import { EditorSeccion } from "./catalogo-diseno-secciones";
 import { MisDisenos } from "./catalogo-diseno-guardados";
 import { AvisosCatalogo, BannersCatalogo } from "./catalogo-vitrina";
-import { opcionesDeDestino, type Opciones } from "./lib/opciones-destino";
+import {
+  opcionesDeDestino,
+  useProductosDeDestino,
+  type Opciones,
+} from "./lib/opciones-destino";
 import {
   avisosDelDiseno,
   COLORES_MENU,
@@ -159,6 +163,8 @@ export function EditorDisenoCatalogo({
     CATEGORY: [],
     PRODUCT: [],
   });
+  // Los productos de destino se buscan en el servidor (SISTEMA-180).
+  const productosDeDestino = useProductosDeDestino(token, organizationId);
   const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
   const [publicando, setPublicando] = useState(false);
   const [eligiendoBase, setEligiendoBase] = useState(false);
@@ -328,7 +334,8 @@ export function EditorDisenoCatalogo({
 
   const contexto = useMemo<ContextoEditor>(
     () => ({
-      opciones,
+      opciones: { ...opciones, PRODUCT: productosDeDestino.opciones },
+      productos: productosDeDestino,
       grupos,
       urlImagen: (id) => imagenDelDiseno(slug, id),
       subirImagen: async (archivo) => {
@@ -337,7 +344,7 @@ export function EditorDisenoCatalogo({
         return id;
       },
     }),
-    [opciones, grupos, slug, token, organizationId],
+    [opciones, productosDeDestino, grupos, slug, token, organizationId],
   );
 
   const cerrar = async () => {

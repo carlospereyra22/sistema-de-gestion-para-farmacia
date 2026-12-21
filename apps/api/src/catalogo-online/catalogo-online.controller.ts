@@ -42,6 +42,7 @@ import { Type } from "class-transformer";
 import { BASES_DISENO, type BaseDisenoCatalogo } from "@gestion/contracts";
 import { DIAS_DE_MENSAJES } from "./catalogo-chat-vencimiento";
 import { CatalogoDisenoService } from "./catalogo-diseno.service";
+import { LIMITE_PARA_OCULTAR } from "./productos-para-ocultar";
 import { CatalogoSucursalesService } from "./catalogo-sucursales.service";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -93,6 +94,42 @@ class DiaEspecialDto {
   @ValidateNested({ each: true })
   @Type(() => HorasDto)
   hours!: HorasDto[];
+}
+
+/** Lo elegido en el diálogo, sin guardar todavía (SISTEMA-180). */
+class OcultosElegidosDto {
+  @IsArray()
+  @ArrayMaxSize(5000)
+  @IsUUID("all", { each: true })
+  productIds!: string[];
+  /** Con sus subcategorías. */
+  @IsArray()
+  @ArrayMaxSize(5000)
+  @IsUUID("all", { each: true })
+  categoryIds!: string[];
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsUUID("all", { each: true })
+  laboratoryIds!: string[];
+  @IsBoolean() hideOpenedBoxUnits!: boolean;
+}
+
+/** Una página para elegir qué ocultar, buscada en el servidor. */
+class BuscarParaOcultarDto {
+  @IsOptional() @IsString() @MaxLength(120) texto?: string;
+  /** La categoría elegida con sus subcategorías. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5000)
+  @IsUUID("all", { each: true })
+  categoryIds?: string[];
+  @IsOptional() @IsUUID() laboratoryId?: string;
+  @IsOptional() @IsBoolean() soloOcultos?: boolean;
+  @IsOptional() @IsBoolean() conConteos?: boolean;
+  @IsOptional() @IsInt() @Min(1) @Max(LIMITE_PARA_OCULTAR) limite?: number;
+  @ValidateNested()
+  @Type(() => OcultosElegidosDto)
+  ocultos!: OcultosElegidosDto;
 }
 
 /** Productos del catálogo (SISTEMA-163): lo que la farmacia saca. */
@@ -670,6 +707,33 @@ export class CatalogoOnlineController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.catalogo.productosOcultos(request.auth!.sub, organizationId);
+  }
+
+  @Post("productos-ocultos/buscar")
+  @HttpCode(200)
+  productosParaOcultar(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Body() body: BuscarParaOcultarDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.productosParaOcultar(
+      request.auth!.sub,
+      organizationId,
+      {
+        texto: body.texto,
+        categoryIds: body.categoryIds,
+        laboratoryId: body.laboratoryId,
+        soloOcultos: body.soloOcultos,
+        conConteos: body.conConteos,
+        limite: body.limite ?? LIMITE_PARA_OCULTAR,
+        ocultos: {
+          productIds: body.ocultos.productIds,
+          categoryIds: body.ocultos.categoryIds,
+          laboratoryIds: body.ocultos.laboratoryIds,
+          hideOpenedBoxUnits: body.ocultos.hideOpenedBoxUnits,
+        },
+      },
+    );
   }
 
   @Put("productos-ocultos")

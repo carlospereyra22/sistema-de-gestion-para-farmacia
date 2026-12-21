@@ -20,6 +20,8 @@ type SplitLinkProps = {
   onEnabled: (value: boolean) => void;
   onTarget: (id: string) => void;
   onFactor: (value: string) => void;
+  /** Con conexión (SISTEMA-180): lo escrito se busca en el servidor. */
+  onBuscar?: (texto: string) => void;
 };
 
 export const SPLIT_LINK_OPTIONS_ID = "opciones-abrir-cajas";
@@ -54,6 +56,7 @@ export function SplitLinkOptions({
   disabled,
   onTarget,
   onFactor,
+  onBuscar,
 }: SplitLinkProps) {
   if (!enabled) return null;
   const suggestions = suggestSplitTargets(product, products);
@@ -111,6 +114,7 @@ export function SplitLinkOptions({
             initialOptions={initial}
             maxResults={50}
             floatingOptions
+            {...(onBuscar ? { onQueryChange: onBuscar } : {})}
           />
         </div>
         <label className="block text-xs font-medium text-slate-600">

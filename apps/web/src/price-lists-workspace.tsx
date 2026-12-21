@@ -124,6 +124,7 @@ function textoDeBusqueda(product: CatalogProduct): string {
 const RENGLONES_A_LA_VISTA = 200;
 
 export function PriceListsWorkspace({
+  revisionDeDatos,
   active,
   token,
   organizationId,
@@ -134,6 +135,8 @@ export function PriceListsWorkspace({
   puedeRevisarPrecios = false,
   onPreciosCambiados,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   active: boolean;
   token: string;
   organizationId: string;
@@ -277,7 +280,11 @@ export function PriceListsWorkspace({
   // Con 500.000 productos (SISTEMA-177) la página de la lista sale del
   // servidor; sin conexión se calcula con lo que tiene la PC, como antes.
   const [recargaLista, setRecargaLista] = useState(0);
-  const recarga = useMemo(() => ({}), [recargaLista, products]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recarga = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recargaLista, products, revisionDeDatos],
+  );
   const servidor = useProductosDeLista({
     token,
     organizationId,
@@ -414,7 +421,7 @@ export function PriceListsWorkspace({
     return () => {
       current = false;
     };
-  }, [active, token, organizationId, products, enServidor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, token, organizationId, products, enServidor, revisionDeDatos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pestaña "Para revisar" (SISTEMA-161): compras más caras de productos que
   // no toman el PVP. Sin conexión no se cuenta; queda el último número.
   const [pestana, setPestana] = useState<"listas" | "revisar">("listas");
@@ -1374,7 +1381,7 @@ export function PriceListsWorkspace({
                     </span>
                     <p className="mt-2 text-sm leading-relaxed text-slate-500">
                       {all
-                        ? `Copia los precios generales de los ${products.length} productos activos. Después podés ajustarlos.`
+                        ? `Copia los precios generales de ${enServidor ? "todos los" : `los ${products.length}`} productos activos. Después podés ajustarlos.`
                         : "Elegís los productos que querés incluir. Los demás mantienen su precio general al vender."}
                     </p>
                   </label>

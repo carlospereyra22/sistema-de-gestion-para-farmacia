@@ -28,6 +28,7 @@ import type { CatalogProduct, StockLot } from "./lib/api";
 import { SinConexionError } from "./lib/api-fetch";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import { useConectividad } from "./lib/conectividad";
+import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import {
   accionOferta,
   getOferta,
@@ -115,11 +116,13 @@ const ultimoListadoDeOfertas = new Map<string, Oferta[]>();
 
 /** Apartado Ofertas (SISTEMA-103): listado, alta, edición, acciones y detalle. */
 export function OfertasWorkspace({
+  revisionDeDatos,
   token,
   organizationId,
+  branchId,
   branches,
-  products,
-  stock,
+  products: productosCompletos,
+  stock: stockCompleto,
   canManage: puedeGestionar,
   canSeeCosts,
   crearPara,
@@ -129,9 +132,14 @@ export function OfertasWorkspace({
   catalogoHabilitado = false,
   onError,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   token: string;
   organizationId: string;
+  /** Sucursal en uso: precios, estado y costos de sus productos. */
+  branchId: string;
   branches: { id: string; name: string }[];
+  /** Sin conexión: el catálogo y el stock de la PC. Con conexión no se usan. */
   products: CatalogProduct[];
   stock: StockLot[];
   canManage: boolean;
@@ -151,6 +159,26 @@ export function OfertasWorkspace({
   const { enLinea } = useConectividad();
   const sinConexion = !enLinea || token === TOKEN_SIN_CONEXION;
   const canManage = puedeGestionar && !sinConexion;
+  // Catálogo de trabajo (SISTEMA-180): con conexión sólo los productos que
+  // aparecen (el de "Crear oferta", los de la oferta y lo que se busca), con
+  // sus lotes para el costo. Sin conexión, lo de la PC.
+  const trabajo = useCatalogoDeTrabajo({
+    token,
+    organizationId,
+    branchId,
+    recarga: revisionDeDatos ?? stockCompleto,
+    activo: !sinConexion,
+  });
+  const products = sinConexion ? productosCompletos : trabajo.productos;
+  const stock = sinConexion ? stockCompleto : trabajo.lotes;
+  const { asegurar, buscar, porCodigo } = trabajo;
+  const servidor = useMemo(
+    () => (sinConexion ? undefined : { asegurar, buscar, porCodigo }),
+    [sinConexion, asegurar, buscar, porCodigo],
+  );
+  useEffect(() => {
+    if (crearPara && !sinConexion) void asegurar([crearPara]).catch(() => {});
+  }, [crearPara, sinConexion, asegurar]);
   const [filtros, setFiltros] = useState<{
     q: string;
     estado: EstadoOferta | "";
@@ -535,6 +563,7 @@ export function OfertasWorkspace({
           branches={branches}
           costos={costos}
           catalogoHabilitado={catalogoHabilitado}
+          servidor={servidor}
           onClose={() => setEditor(undefined)}
           onSaved={(guardada) => {
             setEditor(undefined);

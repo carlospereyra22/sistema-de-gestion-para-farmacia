@@ -65,6 +65,10 @@ async function bootstrap(): Promise<void> {
       }),
       credentials: true,
       exposedHeaders: ["Date"],
+      // El navegador guarda el permiso 2 horas (el máximo de Chrome) en vez de
+      // preguntar con OPTIONS antes de cada pedido (SISTEMA-180): eran la
+      // mitad de los pedidos y un viaje más en cada consulta.
+      maxAge: 7200,
     }),
   );
   // Banners del catálogo (SISTEMA-124): la imagen llega en el JSON (hasta

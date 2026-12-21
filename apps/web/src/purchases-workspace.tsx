@@ -204,6 +204,7 @@ const lotRow = (itemId: string): ReceiptDraft => ({
 });
 
 export function PurchasesWorkspace({
+  revisionDeDatos,
   token,
   organizationId,
   branchId,
@@ -225,6 +226,8 @@ export function PurchasesWorkspace({
   facturaDelAsistente,
   onFacturaDelAsistenteUsada,
 }: {
+  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  revisionDeDatos?: string;
   /**
    * Factura que se subió al asistente (DRO-46): abre una compra nueva con el
    * proveedor (si se reconoció) y el archivo en el importador.
@@ -443,7 +446,7 @@ export function PurchasesWorkspace({
     token,
     organizationId,
     branchId,
-    recarga: productosCompletos,
+    recarga: revisionDeDatos ?? productosCompletos,
     activo: comprasEnLinea,
   });
   const products = comprasEnLinea ? trabajo.productos : productosCompletos;

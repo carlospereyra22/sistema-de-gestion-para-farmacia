@@ -86,7 +86,7 @@ const textoDeVenta = (product: SaleCatalogProduct) =>
   );
 
 export function saleCategoryOptions(
-  products: readonly SaleCatalogProduct[],
+  products: readonly Pick<SaleCatalogProduct, "category">[],
 ): { value: string; label: string }[] {
   const categories = new Map<string, string>();
   for (const product of products)

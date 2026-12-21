@@ -18,28 +18,28 @@ import { CategorySymbol } from "./catalog-options-manager";
 import { Interruptor } from "./catalogo-configuracion";
 import {
   getCatalogOptions,
-  getCatalogProducts,
   laboratoryLogo,
   type CatalogNamedOption,
   type CatalogOptions,
-  type CatalogProduct,
 } from "./lib/api";
 import {
+  buscarParaOcultarCatalogo,
   getProductosOcultosCatalogo,
   guardarProductosOcultosCatalogo,
+  type PaginaParaOcultar,
+  type ProductoParaOcultar,
   type ProductosOcultosCatalogo,
+  type ProductosOcultosParaGuardar,
 } from "./lib/catalogo-online-api";
 import {
-  blisteresDe,
   categoriasOcultas,
   coincide,
   enOrdenDeArbol,
   firmaDeOcultos,
   motivoOculto,
-  productosPorCategoria,
   resumenDeOcultos,
   subarbol,
-  textoDelProducto,
+  sumarPorArbol,
   type ElegidosOcultos,
   type ReglasDeOcultos,
 } from "./lib/catalogo-ocultos";
@@ -47,8 +47,13 @@ import { ProductThumbnail } from "./product-image";
 import { useTextosDelRubro } from "./lib/empresas";
 
 type Lista = "productos" | "categorias" | "laboratorios";
-/** Filas a la vista: con todo el catálogo, buscar acota el resto. */
+/**
+ * Filas a la vista. Busca, filtra y cuenta el servidor (SISTEMA-180): con
+ * 60.000 productos el diálogo no baja el catálogo entero.
+ */
 const LIMITE = 60;
+/** Espera al escribir antes de buscar, para no pedir por cada letra. */
+const ESPERA_AL_ESCRIBIR = 250;
 /** Productos que se ven al desplegar una categoría o un laboratorio. */
 const LIMITE_DENTRO = 12;
 
@@ -177,13 +182,11 @@ function LogoLaboratorio({
 export function CatalogoProductosOcultos({
   token,
   organizationId,
-  branchId,
   onError,
   onGuardado,
 }: {
   token: string;
   organizationId: string;
-  branchId: string;
   onError: (message: string) => void;
   onGuardado: (mensaje: string) => void;
 }) {
@@ -193,7 +196,16 @@ export function CatalogoProductosOcultos({
   const [abierto, setAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [opciones, setOpciones] = useState<CatalogOptions>();
-  const [productos, setProductos] = useState<CatalogProduct[]>();
+  /** Productos por categoría (sin las subcategorías) y por laboratorio. */
+  const [conteos, setConteos] =
+    useState<NonNullable<PaginaParaOcultar["conteos"]>>();
+  /** La lista de la pestaña Productos. */
+  const [pagina, setPagina] = useState<PaginaParaOcultar>();
+  /** Los productos de la categoría o el laboratorio desplegado. */
+  const [dentro, setDentro] = useState<{
+    clave: string;
+    pagina: PaginaParaOcultar;
+  }>();
   const [pestana, setPestana] = useState<Lista>("productos");
   const [busqueda, setBusqueda] = useState("");
   const [soloOcultos, setSoloOcultos] = useState(false);
@@ -216,54 +228,195 @@ export function CatalogoProductosOcultos({
       );
   }, [token, organizationId, onError]);
 
-  // Las listas para elegir, sólo cuando se abre (el catálogo puede ser grande).
+  // Las listas para elegir, sólo cuando se abre.
   useEffect(() => {
     if (!abierto || opciones) return;
-    const falla = (cause: unknown) =>
-      onError(cause instanceof Error ? cause.message : String(cause));
     void getCatalogOptions(token, organizationId)
       .then(setOpciones)
-      .catch(falla);
-    void getCatalogProducts(token, organizationId, branchId)
-      .then(setProductos)
-      .catch(falla);
-  }, [abierto, opciones, token, organizationId, branchId, onError]);
+      .catch((cause: unknown) =>
+        onError(cause instanceof Error ? cause.message : String(cause)),
+      );
+  }, [abierto, opciones, token, organizationId, onError]);
+
+  // Los conteos, cada vez que se abre (así quedan al día).
+  useEffect(() => {
+    if (!abierto) {
+      setConteos(undefined);
+      return;
+    }
+    if (!guardados) return;
+    const control = new AbortController();
+    void buscarParaOcultarCatalogo(
+      token,
+      organizationId,
+      {
+        conConteos: true,
+        limite: 1,
+        ocultos: {
+          productIds: guardados.productos.map(({ id }) => id),
+          categoryIds: [],
+          laboratoryIds: [],
+          hideOpenedBoxUnits: false,
+        },
+      },
+      control.signal,
+    )
+      .then(({ conteos: leidos }) => {
+        if (!control.signal.aborted)
+          setConteos(leidos ?? { categorias: {}, laboratorios: {} });
+      })
+      .catch((cause: unknown) => {
+        if (!control.signal.aborted)
+          onError(cause instanceof Error ? cause.message : String(cause));
+      });
+    return () => control.abort();
+  }, [abierto, guardados, token, organizationId, onError]);
 
   const categorias = useMemo(() => opciones?.categories ?? [], [opciones]);
   const ocultosDirectos = useMemo(
     () => new Set(elegidos?.productos.map(({ id }) => id)),
     [elegidos],
   );
-  // Los activos, y los inactivos que igual quedaron ocultos a mano.
-  const delCatalogo = useMemo(
+  const categoriasElegidas = useMemo(
+    () => categoriasOcultas(categorias, elegidos?.categorias ?? []),
+    [categorias, elegidos],
+  );
+  /** Lo elegido sin guardar, para que el servidor sepa qué está oculto. */
+  const paraBuscar = useMemo<ProductosOcultosParaGuardar>(
+    () => ({
+      productIds: elegidos?.productos.map(({ id }) => id) ?? [],
+      categoryIds: [...categoriasElegidas.keys()],
+      laboratoryIds: elegidos?.laboratorios.map(({ id }) => id) ?? [],
+      hideOpenedBoxUnits: elegidos?.blisteres ?? false,
+    }),
+    [elegidos, categoriasElegidas],
+  );
+  const ramasDelFiltro = useMemo(
     () =>
-      (productos ?? []).filter(
-        (producto) => producto.active || ocultosDirectos.has(producto.id),
+      filtro?.tipo === "categoria"
+        ? [...subarbol(categorias, filtro.id)]
+        : undefined,
+    [filtro, categorias],
+  );
+
+  // La lista de Productos: el servidor busca, filtra y cuenta.
+  useEffect(() => {
+    if (!abierto || pestana !== "productos") return;
+    const control = new AbortController();
+    const espera = setTimeout(
+      () => {
+        void buscarParaOcultarCatalogo(
+          token,
+          organizationId,
+          {
+            texto: busqueda.trim() || undefined,
+            categoryIds: ramasDelFiltro,
+            laboratoryId:
+              filtro?.tipo === "laboratorio" ? filtro.id : undefined,
+            soloOcultos: soloOcultos || undefined,
+            limite: LIMITE,
+            ocultos: paraBuscar,
+          },
+          control.signal,
+        )
+          .then((leida) => {
+            if (!control.signal.aborted) setPagina(leida);
+          })
+          .catch((cause: unknown) => {
+            if (!control.signal.aborted)
+              onError(cause instanceof Error ? cause.message : String(cause));
+          });
+      },
+      busqueda.trim() ? ESPERA_AL_ESCRIBIR : 0,
+    );
+    return () => {
+      clearTimeout(espera);
+      control.abort();
+    };
+  }, [
+    abierto,
+    pestana,
+    busqueda,
+    ramasDelFiltro,
+    filtro,
+    soloOcultos,
+    paraBuscar,
+    token,
+    organizationId,
+    onError,
+  ]);
+
+  // Los productos de la categoría o el laboratorio desplegado.
+  useEffect(() => {
+    if (!abierto || !desplegada || pestana === "productos") return;
+    const control = new AbortController();
+    const laboratorio = pestana === "laboratorios";
+    void buscarParaOcultarCatalogo(
+      token,
+      organizationId,
+      {
+        categoryIds: laboratorio
+          ? undefined
+          : [...subarbol(categorias, desplegada)],
+        laboratoryId: laboratorio ? desplegada : undefined,
+        limite: LIMITE_DENTRO,
+        ocultos: paraBuscar,
+      },
+      control.signal,
+    )
+      .then((leida) => {
+        if (!control.signal.aborted)
+          setDentro({ clave: desplegada, pagina: leida });
+      })
+      .catch((cause: unknown) => {
+        if (!control.signal.aborted)
+          onError(cause instanceof Error ? cause.message : String(cause));
+      });
+    return () => control.abort();
+  }, [
+    abierto,
+    desplegada,
+    pestana,
+    categorias,
+    paraBuscar,
+    token,
+    organizationId,
+    onError,
+  ]);
+
+  /** Los blísteres de cajas abiertas entre los productos a la vista. */
+  const blisteresVistos = useMemo(
+    () =>
+      new Set(
+        [...(pagina?.productos ?? []), ...(dentro?.pagina.productos ?? [])]
+          .filter(({ esBlister }) => esBlister)
+          .map(({ id }) => id),
       ),
-    [productos, ocultosDirectos],
+    [pagina, dentro],
   );
   const reglas = useMemo<ReglasDeOcultos>(
     () => ({
       productos: ocultosDirectos,
-      categorias: categoriasOcultas(categorias, elegidos?.categorias ?? []),
+      categorias: categoriasElegidas,
       laboratorios: new Map(
         elegidos?.laboratorios.map(({ id, nombre }) => [id, nombre]),
       ),
-      blisteres: elegidos?.blisteres ? blisteresDe(productos ?? []) : new Set(),
+      blisteres: elegidos?.blisteres ? blisteresVistos : new Set(),
     }),
-    [ocultosDirectos, categorias, elegidos, productos],
+    [ocultosDirectos, categoriasElegidas, elegidos, blisteresVistos],
   );
   const porCategoria = useMemo(
-    () => productosPorCategoria(categorias, delCatalogo),
-    [categorias, delCatalogo],
+    () =>
+      sumarPorArbol(
+        categorias,
+        new Map(Object.entries(conteos?.categorias ?? {})),
+      ),
+    [categorias, conteos],
   );
-  const porLaboratorio = useMemo(() => {
-    const cuenta = new Map<string, number>();
-    for (const { laboratory } of delCatalogo)
-      if (laboratory)
-        cuenta.set(laboratory.id, (cuenta.get(laboratory.id) ?? 0) + 1);
-    return cuenta;
-  }, [delCatalogo]);
+  const porLaboratorio = useMemo(
+    () => new Map(Object.entries(conteos?.laboratorios ?? {})),
+    [conteos],
+  );
   const nombreCategoria = useMemo(
     () => new Map(categorias.map(({ id, name }) => [id, name])),
     [categorias],
@@ -284,7 +437,7 @@ export function CatalogoProductosOcultos({
           : [...actual[lista], { id, nombre }],
       };
     });
-  const alternarProducto = (producto: CatalogProduct) =>
+  const alternarProducto = (producto: ProductoParaOcultar) =>
     alternar(
       "productos",
       producto.id,
@@ -334,7 +487,7 @@ export function CatalogoProductosOcultos({
     setFiltro({ tipo, id, nombre });
   };
 
-  const descripcion = (producto: CatalogProduct) =>
+  const descripcion = (producto: ProductoParaOcultar) =>
     [producto.presentation, producto.laboratory?.name, producto.category?.name]
       .filter(Boolean)
       .join(" · ");
@@ -345,13 +498,10 @@ export function CatalogoProductosOcultos({
     id: string,
     nombre: string,
   ) => {
-    const ramas = tipo === "categoria" ? subarbol(categorias, id) : undefined;
-    const dentro = delCatalogo.filter((producto) =>
-      ramas
-        ? Boolean(producto.category && ramas.has(producto.category.id))
-        : producto.laboratory?.id === id,
-    );
-    if (!dentro.length)
+    if (dentro?.clave !== id)
+      return <p className="px-4 pb-3 text-xs text-slate-500">Buscando…</p>;
+    const { productos: deAdentro, total } = dentro.pagina;
+    if (!total)
       return (
         <p className="px-4 pb-3 text-xs text-slate-500">
           No tiene productos en el catálogo.
@@ -360,7 +510,7 @@ export function CatalogoProductosOcultos({
     return (
       <div className="px-3 pb-3">
         <ul className="grid gap-2 rounded-xl bg-slate-50 p-2 sm:grid-cols-2 xl:grid-cols-3">
-          {dentro.slice(0, LIMITE_DENTRO).map((producto) => {
+          {deAdentro.map((producto) => {
             const motivo = motivoOculto(producto, reglas);
             const directo = ocultosDirectos.has(producto.id);
             return (
@@ -405,17 +555,16 @@ export function CatalogoProductosOcultos({
         </ul>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>
-            {dentro.length > LIMITE_DENTRO
-              ? `Se ven ${LIMITE_DENTRO} de ${numero(dentro.length)}.`
-              : cantidadProductos(dentro.length)}
+            {total > deAdentro.length
+              ? `Se ven ${numero(deAdentro.length)} de ${numero(total)}.`
+              : cantidadProductos(total)}
           </span>
           <Boton
             variante="suave"
             icono={<Package size={15} />}
             onClick={() => verEnProductos(tipo, id, nombre)}
           >
-            Ver {dentro.length > 1 ? `los ${numero(dentro.length)}` : "el"} en
-            Productos
+            Ver {total > 1 ? `los ${numero(total)}` : "el"} en Productos
           </Boton>
         </div>
       </div>
@@ -452,21 +601,8 @@ export function CatalogoProductosOcultos({
   );
 
   const listaProductos = () => {
-    const ramas =
-      filtro?.tipo === "categoria"
-        ? subarbol(categorias, filtro.id)
-        : undefined;
-    const encontrados = delCatalogo.filter((producto) => {
-      if (
-        filtro?.tipo === "laboratorio" &&
-        producto.laboratory?.id !== filtro.id
-      )
-        return false;
-      if (ramas && !(producto.category && ramas.has(producto.category.id)))
-        return false;
-      if (soloOcultos && !motivoOculto(producto, reglas)) return false;
-      return coincide(busqueda, textoDelProducto(producto));
-    });
+    if (!pagina) return vacio("Buscando…");
+    const { productos: encontrados, total } = pagina;
     if (!encontrados.length)
       return vacio(
         soloOcultos
@@ -476,7 +612,7 @@ export function CatalogoProductosOcultos({
     return (
       <>
         <ul className="divide-y divide-slate-100">
-          {encontrados.slice(0, LIMITE).map((producto) => {
+          {encontrados.map((producto) => {
             const motivo = motivoOculto(producto, reglas);
             const directo = ocultosDirectos.has(producto.id);
             return (
@@ -517,7 +653,7 @@ export function CatalogoProductosOcultos({
             );
           })}
         </ul>
-        {pie(Math.min(LIMITE, encontrados.length), encontrados.length)}
+        {pie(encontrados.length, total)}
       </>
     );
   };
@@ -763,7 +899,7 @@ export function CatalogoProductosOcultos({
               )
             }
           />
-          {!opciones || !productos ? (
+          {!opciones || !conteos ? (
             <p className="py-4 text-sm text-slate-500">Cargando el catálogo…</p>
           ) : (
             <div className="mt-3">

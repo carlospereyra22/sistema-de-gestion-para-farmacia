@@ -890,3 +890,19 @@ droguería por laboratorio). El servidor resuelve el mínimo en SQL (`stock-mini
 indicadores y avisos de 500.000 productos; la web recibe las categorías ya resueltas y aplica la misma
 regla para los colores y sin conexión. Se quitó el mínimo "para la sesión" de la campanita: había dos
 números distintos para lo mismo. Reportes conserva su umbral propio, editable en cada consulta.
+
+## Fluidez igual con 10 que con 80.000 productos (20/12/2026, SISTEMA-180)
+
+Con 60.000 productos la gestión respondía cada 10 segundos. El usuario pidió que todo funcione igual de
+fluido con 10 productos que con 80.000, con y sin internet, sin perder funciones, y que "no pueda pasar
+otra vez". Se decidió una prueba obligatoria en navegador real (`scripts/probar-fluidez.mjs`) que recorre
+cada pantalla con 60.000 productos y 3.000 clientes, con y sin internet, con topes fijos: ningún
+congelamiento de más de 200 ms y ninguna respuesta a un clic o una letra de más de 300 ms. Sin internet
+se vende con la ficha y una copia liviana de lotes y vencimientos, bajada por partes (decisión del
+usuario). Las pantallas piden sólo lo que muestran: los nombres de las listas sin sus precios, la caja sin
+el catálogo. Detalle en `RENDIMIENTO.md`.
+
+Con conexión (21/12/2026) la gestión ya no baja ni arma el catálogo y el stock enteros al entrar: cada
+pantalla pide al servidor lo que muestra, y las copias de la PC (catálogo, stock y listas completas) se
+ponen al día en segundo plano, unos segundos después de entrar, bajando sólo las partes que cambiaron y
+sin armarlas en memoria. Al cortarse internet se arman una vez con lo guardado y todo sigue como antes.

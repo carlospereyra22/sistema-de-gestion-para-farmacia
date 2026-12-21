@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import {
   getCatalogOptions,
-  getPriceLists,
+  getNombresDeListas,
   type CatalogOptions,
   type CatalogProduct,
   type PriceList,
@@ -121,6 +121,7 @@ export function OfertaEditor({
   branches,
   costos,
   catalogoHabilitado = false,
+  servidor,
   onClose,
   onSaved,
 }: {
@@ -137,6 +138,15 @@ export function OfertaEditor({
   costos?: Map<string, number>;
   /** Módulo Catálogo online: habilita elegir dónde aplica la oferta. */
   catalogoHabilitado?: boolean;
+  /**
+   * Catálogo de trabajo (SISTEMA-180): `products` trae sólo lo que apareció;
+   * se busca en el servidor y se piden los productos de la oferta.
+   */
+  servidor?: {
+    asegurar: (ids: readonly string[]) => Promise<void>;
+    buscar: (texto: string) => Promise<void>;
+    porCodigo: (codigo: string) => Promise<CatalogProduct | null>;
+  };
   onClose: () => void;
   onSaved: (oferta: DetalleOferta) => void;
 }) {
@@ -164,13 +174,34 @@ export function OfertaEditor({
     void getCatalogOptions(token, organizationId)
       .then(setOpciones)
       .catch(() => {});
-    void getPriceLists(token, organizationId)
+    void getNombresDeListas(token, organizationId)
       .then(setListas)
       .catch(() => {});
   }, [token, organizationId]);
   const cambiar = (parcial: Partial<FormularioOferta>) => {
     setFormulario((actual) => ({ ...actual, ...parcial }));
     setError("");
+  };
+  // Precio y costo de los productos de la oferta (al editar no están).
+  const asegurar = servidor?.asegurar;
+  const idsDeProductos = formulario.destinos
+    .filter((destino) => destino.kind === "PRODUCT")
+    .map((destino) => destino.id)
+    .join(",");
+  useEffect(() => {
+    if (asegurar && idsDeProductos)
+      void asegurar(idsDeProductos.split(",")).catch(() => {});
+  }, [asegurar, idsDeProductos]);
+  const busquedaDeProducto = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(busquedaDeProducto.current), []);
+  const buscarProducto = (texto: string) => {
+    const buscar = servidor?.buscar;
+    window.clearTimeout(busquedaDeProducto.current);
+    if (!buscar || !texto.trim()) return;
+    busquedaDeProducto.current = window.setTimeout(
+      () => void buscar(texto).catch(() => {}),
+      200,
+    );
   };
   const productosPorId = useMemo(
     () => new Map(products.map((producto) => [producto.id, producto])),
@@ -228,12 +259,29 @@ export function OfertaEditor({
   const escanear = () => {
     const leido = codigo.trim();
     if (!leido) return;
+    setCodigo("");
     const producto = products.find((item) =>
       item.barcodes.some((barcode) => barcode.code === leido),
     );
-    if (!producto) setError("No se encontró un producto con ese código.");
-    else agregarProducto(producto.id);
-    setCodigo("");
+    if (producto) return agregarProducto(producto.id);
+    if (!servidor)
+      return setError("No se encontró un producto con ese código.");
+    // Con conexión se busca en el servidor (SISTEMA-180).
+    void servidor
+      .porCodigo(leido)
+      .then((encontrado) => {
+        if (!encontrado)
+          return setError("No se encontró un producto con ese código.");
+        agregarDestino({
+          kind: "PRODUCT",
+          id: encontrado.id,
+          name: [encontrado.name, encontrado.presentation]
+            .filter(Boolean)
+            .join(" · "),
+          exclude: false,
+        });
+      })
+      .catch(() => setError("No se pudo buscar el código. Reintentá."));
   };
   const indice = PASOS.findIndex((item) => item.id === paso);
   const pasoActual = PASOS[indice]!;
@@ -527,6 +575,7 @@ export function OfertaEditor({
                           placeholder="Buscá por nombre o código"
                           value=""
                           options={opcionesProductos}
+                          onQueryChange={buscarProducto}
                           onChange={(id) => agregarProducto(id)}
                         />
                       </div>

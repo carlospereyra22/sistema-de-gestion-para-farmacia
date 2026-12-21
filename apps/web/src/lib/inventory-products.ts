@@ -81,9 +81,25 @@ function inventoryEntries(
   return [...catalog, ...missing];
 }
 
+// Una opción por producto mientras el producto no cambie (SISTEMA-180): con
+// 60.000 productos armarlas era la parte más cara de abrir Inventario, y al
+// recargar el stock se rehacían todas. La copia del catálogo conserva el mismo
+// objeto de los productos que no cambiaron.
+const opcionesPorProducto = new WeakMap<CatalogProduct, InventoryOption>();
+
+/** La opción del producto para los selectores de Inventario, armada una vez. */
+export function opcionDeProducto(product: CatalogProduct): InventoryOption {
+  let opcion = opcionesPorProducto.get(product);
+  if (!opcion) {
+    opcion = inventoryProductOption(product);
+    opcionesPorProducto.set(product, opcion);
+  }
+  return opcion;
+}
+
 function entryOption({ id, name, product }: InventoryEntry): InventoryOption {
   return product
-    ? inventoryProductOption(product)
+    ? opcionDeProducto(product)
     : { value: id, label: name, detail: "", searchText: name };
 }
 
@@ -113,12 +129,58 @@ function matchesStock(
 // ordenar decenas de miles de filas (SISTEMA-177).
 const porNombre = new Intl.Collator("es");
 
-function byInventoryOrder(left: InventoryRow, right: InventoryRow) {
-  const byName = porNombre.compare(left.name, right.name);
-  // Sin lotes no hay nada que atender: los productos sin stock van al final.
-  if (!left.leading || !right.leading)
-    return left.leading ? -1 : right.leading ? 1 : byName;
-  return byLotOrder(left.leading, right.leading) || byName;
+/**
+ * Posición de cada producto ordenado por nombre (SISTEMA-180). Ordenar 60.000
+ * filas comparando nombres son un millón de comparaciones de texto; así se
+ * comparan una vez. El catálogo ya llega ordenado por nombre: basta revisarlo
+ * en una pasada. Los nombres iguales quedan en el orden en que llegaron, como
+ * con el orden estable de antes.
+ */
+function rangoPorNombre(filas: readonly { id: string; name: string }[]) {
+  let ordenadas = true;
+  for (let i = 1; i < filas.length && ordenadas; i++)
+    if (porNombre.compare(filas[i - 1]!.name, filas[i]!.name) > 0)
+      ordenadas = false;
+  const enOrden = ordenadas
+    ? filas
+    : [...filas].sort((a, b) => porNombre.compare(a.name, b.name));
+  return new Map(enOrden.map((fila, i) => [fila.id, i]));
+}
+
+/**
+ * Filas en el orden de la tabla (SISTEMA-180): sólo se ordenan las que tienen
+ * lotes; las demás van al final por nombre y casi siempre ya llegan así.
+ */
+function enOrden(
+  filas: InventoryRow[],
+  rango: ReadonlyMap<string, number>,
+  orden: (left: InventoryRow, right: InventoryRow) => number,
+) {
+  const conLotes: InventoryRow[] = [];
+  const sinLotes: InventoryRow[] = [];
+  for (const fila of filas) (fila.leading ? conLotes : sinLotes).push(fila);
+  const posicion = (fila: InventoryRow) => rango.get(fila.productId) ?? 0;
+  for (let i = 1; i < sinLotes.length; i++)
+    if (posicion(sinLotes[i - 1]!) > posicion(sinLotes[i]!)) {
+      sinLotes.sort(orden);
+      break;
+    }
+  return [...conLotes.sort(orden), ...sinLotes];
+}
+
+/** Orden de la tabla, con el nombre ya resuelto en `rango`. */
+function porOrdenDeInventario(rango: ReadonlyMap<string, number>) {
+  const porNombreYa = (left: InventoryRow, right: InventoryRow) =>
+    (rango.get(left.productId) ?? 0) - (rango.get(right.productId) ?? 0);
+  return (left: InventoryRow, right: InventoryRow) => {
+    // Sin lotes no hay nada que atender: los productos sin stock van al final.
+    if (!left.leading || !right.leading) {
+      if (left.leading) return -1;
+      if (right.leading) return 1;
+      return porNombreYa(left, right);
+    }
+    return byLotOrder(left.leading, right.leading) || porNombreYa(left, right);
+  };
 }
 
 /**
@@ -136,6 +198,8 @@ export type InventarioPreparado = {
   /** Filas sin filtros, en el orden de la tabla. */
   base: InventoryRow[];
   now: Date;
+  /** Orden de la tabla (nombre resuelto una vez, SISTEMA-180). */
+  orden: (left: InventoryRow, right: InventoryRow) => number;
   /** Mínimo de cada producto en la sucursal (SISTEMA-178). */
   minimoDe: MinimoDe;
 };
@@ -152,22 +216,12 @@ export function prepararInventario(
   }));
   const groups = lotsByProduct(stock);
   const totals = catalogStockTotals(stock);
-  const base = entries
-    .map(({ id, name, product }) =>
-      fila(
-        id,
-        name,
-        product,
-        groups,
-        totals,
-        "",
-        "",
-        "",
-        now,
-        minimoDe(product),
-      ),
-    )
-    .sort(byInventoryOrder);
+  const rango = rangoPorNombre(entries);
+  const orden = porOrdenDeInventario(rango);
+  const filas = entries.map(({ id, name, product }) =>
+    fila(id, name, product, groups, totals, "", "", "", now, minimoDe(product)),
+  );
+  const base = enOrden(filas, rango, orden);
   return {
     entries,
     options: entries.map((entry) => entry.option),
@@ -175,9 +229,12 @@ export function prepararInventario(
     totals,
     base,
     now,
+    orden,
     minimoDe,
   };
 }
+
+const SIN_LOTES: StockLot[] = [];
 
 function fila(
   id: string,
@@ -193,8 +250,11 @@ function fila(
 ): InventoryRow {
   const physical = totals.physical.get(id) ?? 0;
   const sellable = totals.sellable.get(id) ?? 0;
-  const allLots = groups.get(id) ?? [];
-  const lots = visibleProductLots(allLots, id, expiry, lot, now);
+  const allLots = groups.get(id) ?? SIN_LOTES;
+  // Dos de cada tres productos no tienen lotes: nada que filtrar ni ordenar.
+  const lots = allLots.length
+    ? visibleProductLots(allLots, id, expiry, lot, now)
+    : SIN_LOTES;
   return {
     productId: id,
     name,
@@ -203,7 +263,7 @@ function fila(
     hiddenLots: allLots.length - lots.length,
     physical,
     sellable,
-    leading: leadingLot(lots),
+    leading: lots.length ? leadingLot(lots) : undefined,
     status: productStockStatus(
       product?.active ?? true,
       lots,
@@ -221,7 +281,7 @@ export function filasDeInventario(
   preparado: InventarioPreparado,
   filters: InventoryFilters,
 ): InventoryRow[] {
-  const { base, groups, totals, now, minimoDe } = preparado;
+  const { base, groups, totals, now, orden, minimoDe } = preparado;
   const filteringLots = Boolean(filters.expiry || filters.lot.trim());
   if (!filters.query.trim() && !filters.stock && !filteringLots) return base;
   const matches = filters.query.trim()
@@ -259,7 +319,7 @@ export function filasDeInventario(
       );
       return filteringLots && !nueva.lots.length ? [] : [nueva];
     })
-    .sort(byInventoryOrder);
+    .sort(orden);
 }
 
 export function inventoryRows(

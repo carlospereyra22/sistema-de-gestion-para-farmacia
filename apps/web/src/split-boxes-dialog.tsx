@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useLotesDelProducto,
+  useProductosConocidos,
+} from "./lib/use-productos-conocidos";
+import { splitBaseName } from "./lib/split-link";
 import { chipAccion, chipTexto } from "./lib/chip-venta";
 import {
   ArrowRight,
@@ -64,6 +69,7 @@ export function SplitBoxesDialog({
   onSubmit,
   onClose,
   onCrearOtra,
+  onQueryChange,
 }: {
   boxName: string;
   /** Sugeridos: el primero es el del vínculo del producto, si lo tiene. */
@@ -78,6 +84,8 @@ export function SplitBoxesDialog({
   onClose: () => void;
   /** Ventas (SISTEMA-137): abrir en una presentación que todavía no existe. */
   onCrearOtra?: () => void;
+  /** Lo que se escribe en "Abrir en", para buscar en el servidor. */
+  onQueryChange?: (texto: string) => void;
 }) {
   const [lotId, setLotId] = useState(initialLotId ?? lots[0]?.id ?? "");
   const [boxes, setBoxes] = useState(1);
@@ -87,6 +95,19 @@ export function SplitBoxesDialog({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Con conexión los lotes llegan del servidor después de abrir.
+  const primerLote = lots[0]?.id;
+  useEffect(() => {
+    if (!lotId && primerLote) setLotId(primerLote);
+  }, [primerLote]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Con conexión el sugerido llega del servidor después de abrir: se elige
+  // solo mientras no se haya elegido otro.
+  const sugerido = targets[0];
+  useEffect(() => {
+    if (targetId || !sugerido) return;
+    setTargetId(sugerido.id);
+    setFactorText(sugerido.factor ? String(sugerido.factor) : "");
+  }, [sugerido]); // eslint-disable-line react-hooks/exhaustive-deps
   const pending = useRef(false);
   // Un mismo intento (lote, cantidad y destino) reusa su clave: reintentar tras
   // perder la respuesta no abre las cajas dos veces.
@@ -138,6 +159,7 @@ export function SplitBoxesDialog({
                   label: item.label,
                 }))}
                 maxResults={50}
+                {...(onQueryChange ? { onQueryChange } : {})}
                 onChange={(value) => {
                   setTargetId(value);
                   const known = [...targets, ...catalog].find(
@@ -420,16 +442,47 @@ export function ProductSplitDialog({
   onDone: (message: string, targetProductId: string) => void;
   onClose: () => void;
 }) {
-  const targets = splitTargetOptions(product, products);
-  const catalog = products
-    .filter((p) => p.id !== product.id && p.active)
-    .map((p) => ({ id: p.id, label: productLabel(p), factor: null }));
+  // Con conexión (SISTEMA-180) la pantalla no tiene el catálogo entero: el
+  // producto vinculado, los de nombre parecido y lo que se busca vienen del
+  // servidor. Sin conexión, lo de la PC.
+  const conocidos = useProductosConocidos({
+    token,
+    organizationId,
+    branchId,
+    locales: products,
+  });
+  const { asegurar, buscar } = conocidos;
+  const base = splitBaseName(product.name);
+  useEffect(() => {
+    asegurar([product.splitTargetProductId]);
+    if (base) buscar(base);
+  }, [asegurar, buscar, product.splitTargetProductId, base]);
+  const universo = conocidos.productos;
+  const lotes = useLotesDelProducto({
+    token,
+    organizationId,
+    branchId,
+    productId: product.id,
+    locales: stock,
+  });
+  const targets = useMemo(
+    () => splitTargetOptions(product, universo),
+    [product, universo],
+  );
+  const catalog = useMemo(
+    () =>
+      universo
+        .filter((p) => p.id !== product.id && p.active)
+        .map((p) => ({ id: p.id, label: productLabel(p), factor: null })),
+    [universo, product.id],
+  );
   return (
     <SplitBoxesDialog
+      {...(conocidos.enLinea ? { onQueryChange: buscar } : {})}
       boxName={productLabel(product)}
       targets={targets}
       catalog={catalog}
-      lots={splittableLots(stock, product.id)}
+      lots={splittableLots(lotes, product.id)}
       initialLotId={initialLotId}
       online={typeof navigator === "undefined" || navigator.onLine}
       onClose={onClose}
@@ -489,7 +542,14 @@ export function AbrirEnNuevaDialog({
   onDone: (message: string, targetProductId: string) => void;
   onClose: () => void;
 }) {
-  const lots = splittableLots(stock, product.id);
+  const lotes = useLotesDelProducto({
+    token,
+    organizationId,
+    branchId,
+    productId: product.id,
+    locales: stock,
+  });
+  const lots = splittableLots(lotes, product.id);
   const inicial = presentacionNueva(product, tipoInicial);
   const [tipo, setTipo] = useState<"BLISTER" | "UNIT">(tipoInicial);
   const [name, setName] = useState(product.name);
@@ -501,6 +561,11 @@ export function AbrirEnNuevaDialog({
   const [modoRecargo, setModoRecargo] = useState<"%" | "$">("%");
   const [recargoText, setRecargoText] = useState("");
   const [lotId, setLotId] = useState(lots[0]?.id ?? "");
+  // Con conexión los lotes llegan del servidor después de abrir.
+  const primerLote = lots[0]?.id;
+  useEffect(() => {
+    if (!lotId && primerLote) setLotId(primerLote);
+  }, [primerLote]); // eslint-disable-line react-hooks/exhaustive-deps
   const [boxes, setBoxes] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

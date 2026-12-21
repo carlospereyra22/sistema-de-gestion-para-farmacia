@@ -21,7 +21,11 @@ import {
   alcanceActual,
   horaUltimaSincronizacion,
 } from "./cache-local";
-import { copiaAlDia } from "./copia-por-partes";
+import {
+  copiaAlDia,
+  guardarAlDia,
+  type ListaPorPartes,
+} from "./copia-por-partes";
 import { cobrosConPendientes } from "./caja-sin-conexion";
 import { productoPorId } from "./indice-productos";
 import {
@@ -43,6 +47,7 @@ import {
 } from "./inventario-sin-conexion";
 import {
   catalogoAlDia,
+  guardarCatalogoAlDia,
   type PartesDelCatalogo,
   type VersionesDelCatalogo,
 } from "./catalogo-local";
@@ -975,6 +980,27 @@ async function getCatalogProductsDelServidor(
   const alcance = alcanceActual();
   if (!alcance)
     return getCatalogProductsCompleto(token, organizationId, branchId);
+  const alDia = catalogoAlDia(
+    alcance,
+    organizationId,
+    branchId,
+    fuenteDelCatalogoDelServidor(token, organizationId, branchId),
+  );
+  try {
+    return await alDia;
+  } catch {
+    // Una API que todavía no tiene el catálogo por partes, o la primera vez
+    // sin conexión después de actualizar: el pedido completo de siempre (o su
+    // copia guardada).
+    return getCatalogProductsCompleto(token, organizationId, branchId);
+  }
+}
+
+function fuenteDelCatalogoDelServidor(
+  token: string,
+  organizationId: string,
+  branchId?: string,
+) {
   const base = `${apiBaseUrl}/organizations/${organizationId}/catalog/products`;
   const sucursal = branchId ? `branchId=${encodeURIComponent(branchId)}` : "";
   const pedir = async <T>(ruta: string, consulta: string[]) => {
@@ -986,23 +1012,15 @@ async function getCatalogProductsDelServidor(
       throw await responseError(response, "No se pudo cargar el catálogo.");
     return (await response.json()) as T;
   };
-  const alDia = catalogoAlDia(alcance, organizationId, branchId, {
-    versiones: (diccionario) =>
+  return {
+    versiones: (diccionario: string | undefined) =>
       pedir<VersionesDelCatalogo>(
         "versiones",
         diccionario ? [`diccionario=${encodeURIComponent(diccionario)}`] : [],
       ),
-    partes: (partes) =>
+    partes: (partes: string[]) =>
       pedir<PartesDelCatalogo>("partes", [`partes=${partes.join(",")}`]),
-  });
-  try {
-    return await alDia;
-  } catch {
-    // Una API que todavía no tiene el catálogo por partes, o la primera vez
-    // sin conexión después de actualizar: el pedido completo de siempre (o su
-    // copia guardada).
-    return getCatalogProductsCompleto(token, organizationId, branchId);
-  }
+  };
 }
 
 /** El catálogo entero en un solo pedido (sin copia en la PC). */
@@ -1580,9 +1598,10 @@ async function changeCatalogNamedItemEnLinea(
 async function getPriceListsDelServidor(
   token: string,
   organizationId: string,
+  sinPrecios = false,
 ): Promise<PriceList[]> {
   const response = await fetch(
-    `${apiBaseUrl}/organizations/${organizationId}/catalog/price-lists`,
+    `${apiBaseUrl}/organizations/${organizationId}/catalog/price-lists${sinPrecios ? "?sinPrecios=1" : ""}`,
     {
       headers: { Authorization: `Bearer ${token}` },
     },
@@ -2279,6 +2298,23 @@ async function getStockDelServidor(
 ): Promise<StockLot[]> {
   const alcance = alcanceActual();
   if (!alcance) return getStockCompleto(token, organizationId, branchId);
+  try {
+    return await copiaAlDia(
+      listaDelStock(alcance, token, organizationId, branchId),
+    );
+  } catch {
+    // Una API que todavía no tiene el stock por partes, o la primera vez sin
+    // conexión después de actualizar: el pedido completo (o su copia).
+    return getStockCompleto(token, organizationId, branchId);
+  }
+}
+
+function listaDelStock(
+  alcance: string,
+  token: string,
+  organizationId: string,
+  branchId: string,
+): ListaPorPartes<LoteGuardado, never, StockLot[]> {
   const base = `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/inventory/stock`;
   const pedir = async <T>(ruta: string) => {
     const response = await fetch(`${base}/${ruta}`, {
@@ -2287,30 +2323,55 @@ async function getStockDelServidor(
     if (!response.ok) throw new Error("No se pudo cargar el stock.");
     return (await response.json()) as T;
   };
-  try {
-    return await copiaAlDia<LoteGuardado, never, StockLot[]>({
-      base: `${alcance}|stock|${organizationId}|${branchId}|`,
-      versiones: () => pedir<{ partes: Record<string, string> }>("versiones"),
-      partes: async (partes) => {
-        const respuesta = await pedir<{
-          versiones: Record<string, string | null>;
-          lotes: StockLot[];
-        }>(`partes?partes=${partes.join(",")}`);
-        return {
-          versiones: respuesta.versiones,
-          elementos: respuesta.lotes.map(sinDisponibilidad),
-        };
-      },
-      parteDe: (lote) => lote.productId.slice(0, 2).toLowerCase(),
-      armar: (partes) => armarStock(partes),
-      // Vencido o por vencer depende del día: se vuelve a calcular cada día.
-      vigencia: () => new Date().toDateString(),
-    });
-  } catch {
-    // Una API que todavía no tiene el stock por partes, o la primera vez sin
-    // conexión después de actualizar: el pedido completo (o su copia).
-    return getStockCompleto(token, organizationId, branchId);
-  }
+  return {
+    base: `${alcance}|stock|${organizationId}|${branchId}|`,
+    versiones: () => pedir<{ partes: Record<string, string> }>("versiones"),
+    partes: async (partes) => {
+      const respuesta = await pedir<{
+        versiones: Record<string, string | null>;
+        lotes: StockLot[];
+      }>(`partes?partes=${partes.join(",")}`);
+      return {
+        versiones: respuesta.versiones,
+        elementos: respuesta.lotes.map(sinDisponibilidad),
+      };
+    },
+    parteDe: (lote) => lote.productId.slice(0, 2).toLowerCase(),
+    armar: (partes) => armarStock(partes),
+    // Vencido o por vencer depende del día: se vuelve a calcular cada día.
+    vigencia: () => new Date().toDateString(),
+  };
+}
+
+/**
+ * Copia del stock de la sucursal al día en la PC, sin armarla (SISTEMA-180):
+ * con conexión ninguna pantalla la usa; queda para cuando se corte. Dice si
+ * cambió algo.
+ */
+export async function guardarStockEnLaPc(
+  token: string,
+  organizationId: string,
+  branchId: string,
+): Promise<boolean> {
+  const alcance = alcanceActual();
+  if (!alcance) return false;
+  return guardarAlDia(listaDelStock(alcance, token, organizationId, branchId));
+}
+
+/** Lo mismo con el catálogo de la sucursal (SISTEMA-180). */
+export async function guardarCatalogoEnLaPc(
+  token: string,
+  organizationId: string,
+  branchId: string,
+): Promise<boolean> {
+  const alcance = alcanceActual();
+  if (!alcance) return false;
+  return guardarCatalogoAlDia(
+    alcance,
+    organizationId,
+    branchId,
+    fuenteDelCatalogoDelServidor(token, organizationId, branchId),
+  );
 }
 
 /** Lote guardado en la PC: sin lo que depende del día, que se calcula al armar. */
@@ -3397,6 +3458,8 @@ export type Sale = {
     description?: string | null;
     /** Nombre del producto, del servidor (historial, SISTEMA-110). */
     productName?: string | null;
+    /** Código principal, del servidor (historial, SISTEMA-180). */
+    productCode?: string | null;
     /** Null en un renglón de producto: faltante de una venta sin conexión. */
     lotId?: string | null;
     quantity: number;
@@ -4164,6 +4227,8 @@ export type Purchase = {
     unitCostMinor?: string;
     /** Nombre del producto, del listado (SISTEMA-177). */
     productName?: string | null;
+    /** Sus códigos de barras separados por espacio (SISTEMA-180). */
+    productCodes?: string;
   }[];
 };
 export type InventoryHistoryEntry = {
@@ -4293,6 +4358,8 @@ export type Transfer = {
     lotId: string;
     /** Sólo en las preparadas sin conexión, que la PC conoce por número. */
     lotNumber?: string;
+    /** Lo manda el servidor (SISTEMA-180); sin conexión, del catálogo de la PC. */
+    productName?: string | null;
     quantity: number;
     receivedQuantity: number;
   }[];
@@ -6332,6 +6399,28 @@ export async function getPriceLists(
 ): Promise<PriceList[]> {
   const [listas, bandeja] = await Promise.all([
     getPriceListsDelServidor(token, organizationId),
+    bandejaDeLaPc(),
+  ]);
+  return listasConPendientes(listas, bandeja, organizationId);
+}
+
+/**
+ * Sólo el nombre y el id de cada lista (SISTEMA-180), para elegir una en
+ * Ventas, Productos, Clientes u Ofertas: con 60.000 productos las listas con
+ * precios pesan varios MB y se bajaban en cada pantalla. Sin conexión, la
+ * copia completa que la PC guarda al entrar.
+ */
+export async function getNombresDeListas(
+  token: string,
+  organizationId: string,
+): Promise<PriceList[]> {
+  const [listas, bandeja] = await Promise.all([
+    getPriceListsDelServidor(token, organizationId, true).catch(
+      (causa: unknown) =>
+        causa instanceof SinConexionError
+          ? getPriceListsDelServidor(token, organizationId)
+          : Promise.reject(causa),
+    ),
     bandejaDeLaPc(),
   ]);
   return listasConPendientes(listas, bandeja, organizationId);

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, Plus, Pencil, Trash2, RotateCcw, Users } from "lucide-react";
 import {
   getParties,
-  getPriceLists,
+  getNombresDeListas,
   setCustomerActive,
   type CatalogProduct,
   type CustomerBilling,
@@ -120,7 +120,7 @@ export function CustomersWorkspace({
     try {
       const [customers, priceLists] = await Promise.all([
         getParties(token, organizationId, "customers"),
-        getPriceLists(token, organizationId).catch(() => []),
+        getNombresDeListas(token, organizationId).catch(() => []),
       ]);
       ultimosClientes.set(`${token}:${organizationId}`, {
         customers,
@@ -157,12 +157,10 @@ export function CustomersWorkspace({
     onAltaDelAsistenteUsada?.();
   }, [altaDelAsistente, onAltaDelAsistenteUsada, items]);
   const general = lists.find((p) => p.name === "Precio general");
-  const filtered = filterCustomers(
-    items,
-    query,
-    listFilter,
-    archived,
-    general?.id,
+  const generalId = general?.id;
+  const filtered = useMemo(
+    () => filterCustomers(items, query, listFilter, archived, generalId),
+    [items, query, listFilter, archived, generalId],
   );
   const pages = Math.max(1, Math.ceil(filtered.length / 10)),
     current = Math.min(page, pages);

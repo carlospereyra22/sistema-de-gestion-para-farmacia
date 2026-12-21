@@ -1,6 +1,6 @@
 import { createContext } from "react";
 
-import type { Opciones } from "./opciones-destino";
+import type { Opciones, ProductosDeDestino } from "./opciones-destino";
 
 /**
  * Lo que comparten las piezas del editor del diseño propio del catálogo
@@ -8,6 +8,8 @@ import type { Opciones } from "./opciones-destino";
  */
 export type ContextoEditor = {
   opciones: Opciones;
+  /** Para buscar en el servidor los productos de destino (SISTEMA-180). */
+  productos: Pick<ProductosDeDestino, "buscar" | "asegurar">;
   grupos: { id: string; name: string }[];
   /** Prepara y sube una imagen; devuelve su id. */
   subirImagen: (archivo: File) => Promise<string>;
@@ -16,6 +18,7 @@ export type ContextoEditor = {
 
 export const EditorContexto = createContext<ContextoEditor>({
   opciones: { OFFER: [], LABORATORY: [], CATEGORY: [], PRODUCT: [] },
+  productos: { buscar: () => undefined, asegurar: () => undefined },
   grupos: [],
   subirImagen: () => Promise.reject(new Error("Sin editor")),
   urlImagen: () => "",

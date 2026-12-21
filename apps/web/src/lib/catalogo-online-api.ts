@@ -384,6 +384,65 @@ export async function getProductosOcultosCatalogo(
   return (await response.json()) as ProductosOcultosCatalogo;
 }
 
+/** Un producto para elegir si se oculta (buscado en el servidor). */
+export type ProductoParaOcultar = {
+  id: string;
+  name: string;
+  presentation: string | null;
+  brand: string | null;
+  barcodes: { code: string }[];
+  category: { id: string; name: string } | null;
+  laboratory: { id: string; name: string } | null;
+  image: { updatedAt: string } | null;
+  /** Sale de abrir una caja (el blíster de una caja x100). */
+  esBlister: boolean;
+};
+
+export type BusquedaParaOcultar = {
+  texto?: string;
+  /** La categoría elegida con sus subcategorías. */
+  categoryIds?: string[];
+  laboratoryId?: string;
+  soloOcultos?: boolean;
+  conConteos?: boolean;
+  limite?: number;
+  /** Lo elegido sin guardar (categorías con sus subcategorías). */
+  ocultos: ProductosOcultosParaGuardar;
+};
+
+export type PaginaParaOcultar = {
+  productos: ProductoParaOcultar[];
+  total: number;
+  conteos?: {
+    categorias: Record<string, number>;
+    laboratorios: Record<string, number>;
+  };
+};
+
+/**
+ * Una página para elegir qué ocultar (SISTEMA-180): busca, filtra y cuenta el
+ * servidor, así el diálogo no baja el catálogo entero.
+ */
+export async function buscarParaOcultarCatalogo(
+  token: string,
+  organizationId: string,
+  busqueda: BusquedaParaOcultar,
+  signal?: AbortSignal,
+): Promise<PaginaParaOcultar> {
+  const response = await apiFetch(
+    gestion(organizationId, "productos-ocultos/buscar"),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify(busqueda),
+      signal,
+    },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudieron buscar los productos.");
+  return (await response.json()) as PaginaParaOcultar;
+}
+
 export async function guardarProductosOcultosCatalogo(
   token: string,
   organizationId: string,
