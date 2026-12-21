@@ -351,6 +351,28 @@ tienen su prueba de tiempo en `apps/web/src/lib/volumen.test.ts`.
 - **Preflight CORS**: el navegador mandaba un OPTIONS antes de cada pedido;
   `maxAge` de 2 h lo guarda.
 
+### Más pantallas con el catálogo de trabajo (SISTEMA-180)
+
+Con conexión ya no usan el catálogo ni el stock enteros (sin conexión, lo de
+la PC, como antes):
+
+- **Transferencias**: el selector busca en el servidor productos con stock
+  (y arranca con una primera tanda); un código que no está se busca con
+  `por-codigo` y se elige solo cuando llegan sus lotes. El listado de
+  transferencias trae el nombre de cada producto (`productName`).
+- **Ofertas**: el editor busca y escanea en el servidor y pide los productos
+  de la oferta para su precio y su costo. `SearchableSaleSelect` suma
+  `onQueryChange`.
+- **Seguimientos de clientes**: el buscador de productos recorría y
+  normalizaba el catálogo entero en cada letra; ahora busca en el servidor.
+- **Historial de operaciones**: nombres de transferencias y compras, y los
+  códigos de cada producto de una compra (`productCodes`), del listado.
+- **Distribución**: buscar y escanear en el servidor; la importación de
+  pedidos reconoce los nombres en el servidor (`reconocer`) y cada renglón
+  usa un selector buscable en lugar de un `<select>` con todo el catálogo
+  (60.000 opciones por renglón); las sugerencias se calculan una vez. El
+  borrador guarda el producto de cada lote para pedir sus lotes al volver.
+
 ### Pendiente de SISTEMA-180
 
 - Al entrar todavía se bajan el catálogo, el stock y las listas completas
@@ -359,6 +381,11 @@ tienen su prueba de tiempo en `apps/web/src/lib/volumen.test.ts`.
   (decisión del usuario).
 - La huella de `products/versiones` recorre el catálogo entero en cada
   pedido.
+- Productos ocultos del catálogo online: baja el catálogo entero al abrir
+  el diálogo (conteos por categoría y laboratorio en la web).
+- Falta pasar Abrir cajas, el historial de ventas, abrir en presentación
+  nueva, el selector de lotes de Inventario y las búsquedas por código del
+  editor de Productos; recién ahí el shell deja de bajar todo.
 
 ## Pendiente
 

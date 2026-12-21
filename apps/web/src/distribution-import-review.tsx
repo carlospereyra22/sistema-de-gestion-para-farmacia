@@ -1,5 +1,6 @@
 import { productoPorId } from "./lib/indice-productos";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { SearchableSaleSelect } from "./searchable-sale-select";
 import { Upload, ArrowLeft } from "lucide-react";
 import {
   medicineCandidates,
@@ -34,6 +35,8 @@ export function DistributionImportReview({
   onBack,
   memoryKey,
   onPrepared,
+  reconocer,
+  onBuscar,
 }: {
   products: CatalogProduct[];
   stock: StockLot[];
@@ -41,6 +44,16 @@ export function DistributionImportReview({
   onBack: () => void;
   memoryKey: string;
   onPrepared: (items: { lotId: string; quantity: number }[]) => boolean;
+  /**
+   * Con conexión (SISTEMA-180): los candidatos de los nombres del PDF y los
+   * productos recordados, del servidor (la pantalla no tiene el catálogo).
+   */
+  reconocer?: (
+    nombres: string[],
+    recordados: string[],
+  ) => Promise<CatalogProduct[]>;
+  /** Lo que se escribe al elegir una coincidencia, para buscar en el servidor. */
+  onBuscar?: (texto: string) => void;
 }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [raw, setRaw] = useState("");
@@ -103,11 +116,23 @@ export function DistributionImportReview({
       const { readOrderPdf } = await import("./lib/read-order-pdf");
       const result = await readOrderPdf(file, controller.signal, setStatus);
       if (controller.signal.aborted) return;
+      const nombres = result.rows.map((row) => row.name);
+      const recordados = nombres.flatMap((nombre) => {
+        const guardado = memory[normalizeMedicine(nombre)];
+        return guardado ? [guardado.productId] : [];
+      });
+      const delServidor = reconocer
+        ? await reconocer(nombres, recordados).catch(() => [])
+        : [];
+      if (controller.signal.aborted) return;
+      const universo = delServidor.length
+        ? [...products, ...delServidor]
+        : products;
       setConfirmed(false);
       setRows(
         result.rows.map((row) => {
-          const candidates = medicineCandidates(row.name, products);
-          const saved = rememberedMatch(row.name, memory, products);
+          const candidates = medicineCandidates(row.name, universo);
+          const saved = rememberedMatch(row.name, memory, universo);
           return {
             ...row,
             productId:
@@ -169,6 +194,31 @@ export function DistributionImportReview({
         : shortage(row.quantity, available, row.unit, row.stockUnit, true);
     return { ...row, index, available, missing, duplicate };
   });
+  // Opciones y sugerencias armadas una vez (SISTEMA-180): antes cada renglón
+  // tenía un <select> con todo el catálogo y recorría los nombres de todos
+  // los productos en cada dibujo.
+  const opciones = useMemo(
+    () =>
+      products
+        .filter((p) => p.active)
+        .map((product) => ({ value: product.id, label: product.name })),
+    [products],
+  );
+  const nombresDeRenglones = rows.map((row) => row.name).join("\n");
+  const sugerencias = useMemo(
+    () =>
+      new Map(
+        (nombresDeRenglones ? nombresDeRenglones.split("\n") : []).map(
+          (nombre) => [
+            nombre,
+            medicineCandidates(nombre, products)
+              .products.map((p) => p.name)
+              .join(" / "),
+          ],
+        ),
+      ),
+    [nombresDeRenglones, products],
+  );
   const expected = orderTotal(raw);
   const total = rows.reduce((sum, row) => sum + row.quantity, 0);
   const reconciled = expected !== null && expected === total;
@@ -416,32 +466,26 @@ export function DistributionImportReview({
                         />
                       </td>
                       <td className="p-3">
-                        <select
-                          aria-label={`Coincidencia de ${row.name}`}
-                          value={row.productId}
-                          onChange={(e) =>
-                            update(row.index, {
-                              productId: e.target.value,
-                              stockUnit: "",
-                            })
-                          }
-                          className="h-10 max-w-52 border px-2"
-                        >
-                          <option value="">Elegir coincidencia…</option>
-                          {products
-                            .filter((p) => p.active)
-                            .map((product) => (
-                              <option key={product.id} value={product.id}>
-                                {product.name}
-                              </option>
-                            ))}
-                        </select>
+                        <div className="max-w-52">
+                          <SearchableSaleSelect
+                            label={`Coincidencia de ${row.name}`}
+                            value={row.productId}
+                            compact
+                            floatingOptions
+                            maxResults={50}
+                            placeholder="Elegir coincidencia…"
+                            options={opciones}
+                            {...(onBuscar ? { onQueryChange: onBuscar } : {})}
+                            onChange={(productId) =>
+                              update(row.index, { productId, stockUnit: "" })
+                            }
+                          />
+                        </div>
                         <small className="mt-1 block max-w-52 text-slate-500">
                           {row.productId
                             ? "Asociación lista: verificá presentación"
-                            : medicineCandidates(row.name, products)
-                                .products.map((p) => p.name)
-                                .join(" / ") || "Sin coincidencia sugerida"}
+                            : sugerencias.get(row.name) ||
+                              "Sin coincidencia sugerida"}
                         </small>
                       </td>
                       <td className="p-3">

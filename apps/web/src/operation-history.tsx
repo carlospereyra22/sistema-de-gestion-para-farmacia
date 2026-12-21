@@ -189,10 +189,12 @@ function HistoryDialog({
               ),
           detail: item.items.map(
             (line) =>
-              `${productName(line.productId)} · ${
+              `${line.productName ?? productName(line.productId)} · ${
+                line.productCodes ??
                 productoPorId(products, line.productId)
                   ?.barcodes.map((b) => b.code)
-                  .join(" ") ?? ""
+                  .join(" ") ??
+                ""
               } · ${line.receivedQuantity}/${line.orderedQuantity} recibidas · ${line.cancelledQuantity ?? 0} no entregadas · Costo unitario ${purchaseCostLabel(line.unitCostMinor, money)} · ${item.reference ?? ""}`,
           ),
         }));
@@ -205,7 +207,7 @@ function HistoryDialog({
           status: item.status,
           detail: item.items.map(
             (line) =>
-              `${productName(line.productId)} · ${line.quantity} unidades · ${line.receivedQuantity} recibidas`,
+              `${line.productName ?? productName(line.productId)} · ${line.quantity} unidades · ${line.receivedQuantity} recibidas`,
           ),
         }),
       );

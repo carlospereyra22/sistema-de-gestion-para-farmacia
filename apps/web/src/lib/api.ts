@@ -4165,6 +4165,8 @@ export type Purchase = {
     unitCostMinor?: string;
     /** Nombre del producto, del listado (SISTEMA-177). */
     productName?: string | null;
+    /** Sus códigos de barras separados por espacio (SISTEMA-180). */
+    productCodes?: string;
   }[];
 };
 export type InventoryHistoryEntry = {
@@ -4294,6 +4296,8 @@ export type Transfer = {
     lotId: string;
     /** Sólo en las preparadas sin conexión, que la PC conoce por número. */
     lotNumber?: string;
+    /** Lo manda el servidor (SISTEMA-180); sin conexión, del catálogo de la PC. */
+    productName?: string | null;
     quantity: number;
     receivedQuantity: number;
   }[];

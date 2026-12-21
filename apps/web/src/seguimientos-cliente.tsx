@@ -28,6 +28,9 @@ import {
   variablesDesconocidas,
 } from "./lib/seguimientos";
 import { whatsappLink } from "./lib/whatsapp-link";
+import { useConectividad } from "./lib/conectividad";
+import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
+import { buscarProductos } from "./lib/productos-api";
 import { ProductThumbnail } from "./product-image";
 import { SelectorFecha } from "./selector-fecha";
 import { PayableDialog, field } from "./supplier-payables/dialog";
@@ -203,6 +206,7 @@ function Buscador<T extends { id: string }>({
   vacio,
   renglon,
   onElegir,
+  buscarEnServidor,
 }: {
   etiqueta: string;
   placeholder: string;
@@ -211,15 +215,39 @@ function Buscador<T extends { id: string }>({
   vacio: string;
   renglon: (item: T) => ReactNode;
   onElegir: (item: T) => void;
+  /**
+   * Con conexión, los productos se buscan en el servidor (SISTEMA-180):
+   * recorrer el catálogo entero con cada letra trababa la pantalla.
+   */
+  buscarEnServidor?: (texto: string) => Promise<T[]>;
 }) {
   const [busqueda, setBusqueda] = useState("");
-  const encontrados = useMemo(
+  const [delServidor, setDelServidor] = useState<T[]>([]);
+  useEffect(() => {
+    if (!buscarEnServidor || !busqueda.trim()) return setDelServidor([]);
+    let vigente = true;
+    const espera = window.setTimeout(() => {
+      void buscarEnServidor(busqueda.trim())
+        .then((encontrados) => {
+          if (vigente) setDelServidor(encontrados.slice(0, 8));
+        })
+        .catch(() => {
+          if (vigente) setDelServidor([]);
+        });
+    }, 200);
+    return () => {
+      vigente = false;
+      window.clearTimeout(espera);
+    };
+  }, [buscarEnServidor, busqueda]);
+  const encontradosEnLaPc = useMemo(
     () =>
-      busqueda.trim()
+      !buscarEnServidor && busqueda.trim()
         ? lista.filter((item) => coincide(busqueda, texto(item))).slice(0, 8)
         : [],
-    [busqueda, lista, texto],
+    [buscarEnServidor, busqueda, lista, texto],
   );
+  const encontrados = buscarEnServidor ? delServidor : encontradosEnLaPc;
   return (
     <>
       <label className="relative block">
@@ -352,6 +380,22 @@ export function EditorDeSeguimiento({
   const productosActivos = useMemo(
     () => productos.filter((p) => p.active),
     [productos],
+  );
+  const { enLinea } = useConectividad();
+  const buscarProductosEnServidor = useMemo(
+    () =>
+      enLinea && token !== TOKEN_SIN_CONEXION
+        ? (texto: string) =>
+            buscarProductos(
+              token,
+              organizationId,
+              undefined,
+              { texto },
+              1,
+              20,
+            ).then((pagina) => pagina.items.filter((p) => p.active))
+        : undefined,
+    [enLinea, token, organizationId],
   );
   const clientesActivos = useMemo(
     () => clientes.filter((c) => c.active),
@@ -525,6 +569,9 @@ export function EditorDeSeguimiento({
                 etiqueta="Buscar el producto"
                 placeholder="Buscá por nombre o código de barras…"
                 lista={productosActivos}
+                {...(buscarProductosEnServidor
+                  ? { buscarEnServidor: buscarProductosEnServidor }
+                  : {})}
                 texto={textoDeProducto}
                 vacio="No hay productos con ese nombre o código."
                 renglon={(p) => (

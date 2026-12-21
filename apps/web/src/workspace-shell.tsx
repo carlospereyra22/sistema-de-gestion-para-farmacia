@@ -2289,6 +2289,7 @@ export function WorkspaceShell({
                 key={`ofertas:${organizationId}`}
                 token={accessToken!}
                 organizationId={organizationId!}
+                branchId={branchId}
                 branches={branches}
                 products={organizationProducts}
                 stock={stock}
@@ -11881,9 +11882,9 @@ function Transfers({
   organizationId,
   branchId,
   branches,
-  products,
+  products: productosCompletos,
   sharedProducts,
-  stock,
+  stock: stockCompleto,
   alcance,
   done,
   onError,
@@ -11892,6 +11893,7 @@ function Transfers({
   organizationId: string;
   branchId: string;
   branches: BranchListItem[];
+  /** Sin conexión: el catálogo de la PC. Con conexión no se usa. */
   products: CatalogProduct[];
   sharedProducts: CatalogProduct[];
   stock: StockLot[];
@@ -11900,6 +11902,36 @@ function Transfers({
   onError: (value: string) => void;
 }): ReactElement {
   const t = useTextosDelRubro();
+  // Catálogo de trabajo (SISTEMA-180): con conexión, Transferencias no usa el
+  // catálogo ni el stock enteros; el selector y el código buscan en el
+  // servidor sólo productos con stock. Sin conexión, lo de la PC, como antes.
+  const { enLinea } = useConectividad();
+  const trabajo = useCatalogoDeTrabajo({
+    token,
+    organizationId,
+    branchId,
+    recarga: stockCompleto,
+    activo: enLinea,
+  });
+  const products = enLinea ? trabajo.productos : productosCompletos;
+  const stock = enLinea ? trabajo.lotes : stockCompleto;
+  const buscarEnTrabajo = trabajo.buscar;
+  // Para que el selector no arranque vacío: la primera tanda con stock.
+  useEffect(() => {
+    if (enLinea)
+      void buscarEnTrabajo("", { stock: "available" }).catch(() => {});
+  }, [enLinea, buscarEnTrabajo]);
+  const busquedaDelSelector = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(busquedaDelSelector.current), []);
+  const buscarParaSelector = (texto: string) => {
+    if (!enLinea) return;
+    window.clearTimeout(busquedaDelSelector.current);
+    if (!texto.trim()) return;
+    busquedaDelSelector.current = window.setTimeout(
+      () => void buscarEnTrabajo(texto, { stock: "available" }).catch(() => {}),
+      200,
+    );
+  };
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [advancingId, setAdvancingId] = useState<string | null>(null);
   const [guardadaEnPc, setGuardadaEnPc] = useState("");
@@ -11941,6 +11973,46 @@ function Transfers({
   const selectedLot = availableLots.find(
     (lot) => lot.id === lotId && lot.productId === productId,
   );
+  // Un código escaneado que no está en el catálogo de trabajo se busca en el
+  // servidor; se elige solo cuando llegan el producto y sus lotes.
+  const buscarPorCodigo = trabajo.porCodigo;
+  // Último código que el servidor ya contestó (para avisar que no está).
+  const [codigoConsultado, setCodigoConsultado] = useState("");
+  const sinCoincidencias = barcodeMatches.length === 0;
+  useEffect(() => {
+    const codigo = barcode.trim();
+    if (!enLinea || codigo.length < 8 || !sinCoincidencias) return;
+    const timer = window.setTimeout(() => {
+      void buscarPorCodigo(codigo)
+        .catch(() => null)
+        .then((encontrado) =>
+          encontrado
+            ? setCodigoEncontrado({ codigo, id: encontrado.id })
+            : setCodigoConsultado(codigo),
+        );
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [enLinea, barcode, sinCoincidencias, buscarPorCodigo]);
+  // Encontrado: se da por consultado cuando también llegaron sus lotes.
+  const [codigoEncontrado, setCodigoEncontrado] = useState<{
+    codigo: string;
+    id: string;
+  }>();
+  const encontradoListo = codigoEncontrado
+    ? trabajo.listo(codigoEncontrado.id)
+    : false;
+  useEffect(() => {
+    if (!codigoEncontrado || !encontradoListo) return;
+    setCodigoConsultado(codigoEncontrado.codigo);
+    setCodigoEncontrado(undefined);
+  }, [codigoEncontrado, encontradoListo]);
+  const unicaCoincidencia =
+    barcodeMatches.length === 1 ? barcodeMatches[0]!.id : "";
+  useEffect(() => {
+    if (!unicaCoincidencia || productId) return;
+    setProductId(unicaCoincidencia);
+    setLotId(singleAvailableTransferLotId(availableLots, unicaCoincidencia));
+  }, [unicaCoincidencia]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = async () => {
     try {
       setTransfers(await getTransfers(token, organizationId, branchId));
@@ -12127,7 +12199,8 @@ function Transfers({
         </label>
         {barcode.trim() &&
         barcodeMatches.length === 0 &&
-        barcode.trim().length >= 8 ? (
+        barcode.trim().length >= 8 &&
+        (!enLinea || codigoConsultado === barcode.trim()) ? (
           <p className="mt-1.5 text-xs text-amber-700">
             No hay un producto con stock para ese código.
           </p>
@@ -12150,6 +12223,7 @@ function Transfers({
             setLotId(singleAvailableTransferLotId(availableLots, value));
           }}
           placeholder={t("Nombre, laboratorio o código…")}
+          onQueryChange={buscarParaSelector}
           options={(barcodeMatches.length > 1
             ? barcodeMatches
             : availableProducts

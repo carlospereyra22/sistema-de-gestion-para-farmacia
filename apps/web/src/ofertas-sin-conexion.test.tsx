@@ -5,6 +5,7 @@ import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 
 const props = {
   organizationId: "org",
+  branchId: "suc",
   branches: [],
   products: [],
   stock: [],

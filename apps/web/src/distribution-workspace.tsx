@@ -1,5 +1,8 @@
 import { productoPorId } from "./lib/indice-productos";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useConectividad } from "./lib/conectividad";
+import { candidatosParaReconocer, productosPorIds } from "./lib/productos-api";
+import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import { distributionPrint } from "./lib/distribution-print";
 import { DistributionProductSearch } from "./distribution-product-search";
 import { DistributionImportReview } from "./distribution-import-review";
@@ -18,6 +21,11 @@ type Draft = {
   destination: string;
   reason: string;
   items: { lotId: string; quantity: number }[];
+  /**
+   * Producto de cada lote del borrador (SISTEMA-180): con conexión la pantalla
+   * no tiene el stock entero y pide los lotes de estos productos.
+   */
+  productos?: Record<string, string>;
   pending?: DistributionRequest;
 };
 const emptyDraft = (): Draft => ({
@@ -58,18 +66,74 @@ export function DistributionWorkspace({
   organizationId,
   branchId,
   userKey,
-  products,
-  stock,
+  products: productosCompletos,
+  stock: stockCompleto,
   done,
 }: {
   token: string;
   organizationId: string;
   branchId: string;
   userKey: string;
+  /** Sin conexión: el catálogo y el stock de la PC. Con conexión no se usan. */
   products: CatalogProduct[];
   stock: StockLot[];
   done: () => void;
 }) {
+  // Catálogo de trabajo (SISTEMA-180): con conexión sólo lo que se busca,
+  // escanea o reconoce, con sus lotes. Sin conexión, lo de la PC.
+  const { enLinea } = useConectividad();
+  const trabajo = useCatalogoDeTrabajo({
+    token,
+    organizationId,
+    branchId,
+    recarga: stockCompleto,
+    activo: enLinea,
+  });
+  const products = enLinea ? trabajo.productos : productosCompletos;
+  const stock = enLinea ? trabajo.lotes : stockCompleto;
+  const { asegurar, buscar, porCodigo, agregar } = trabajo;
+  const busqueda = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(busqueda.current), []);
+  // Lo que se escribe en el buscador: nombre o código, en el servidor.
+  const buscarEnServidor = (texto: string) => {
+    window.clearTimeout(busqueda.current);
+    const limpio = texto.trim();
+    if (!enLinea || !limpio) return;
+    busqueda.current = window.setTimeout(() => {
+      const pedido = /^\d{8,}$/.test(limpio)
+        ? porCodigo(limpio)
+        : buscar(limpio, { stock: "available" });
+      void pedido.catch(() => {});
+    }, 200);
+  };
+  // Los nombres del PDF y lo recordado, buscados en el servidor.
+  const reconocer = useCallback(
+    async (nombres: string[], recordados: string[]) => {
+      const encontrados: CatalogProduct[] = [];
+      for (let i = 0; i < nombres.length; i += 300)
+        encontrados.push(
+          ...(await candidatosParaReconocer(
+            token,
+            organizationId,
+            branchId,
+            [],
+            nombres.slice(i, i + 300),
+          )),
+        );
+      for (let i = 0; i < recordados.length; i += 200)
+        encontrados.push(
+          ...(await productosPorIds(
+            token,
+            organizationId,
+            branchId,
+            recordados.slice(i, i + 200),
+          )),
+        );
+      agregar(encontrados);
+      return encontrados;
+    },
+    [token, organizationId, branchId, agregar],
+  );
   const storageKey = `distribution-draft:${userKey}:${organizationId}:${branchId}`;
   const [draft, setDraft] = useState<Draft>(() => readDraft(storageKey));
   const [open, setOpen] = useState(false);
@@ -92,6 +156,12 @@ export function DistributionWorkspace({
   const frame = useRef<HTMLIFrameElement>(null);
   const locked = useRef(false);
   const frozen = busy || Boolean(draft.pending);
+  // Los lotes del borrador (también uno guardado al volver a la pantalla).
+  const productosDelBorrador = Object.values(draft.productos ?? {}).join(",");
+  useEffect(() => {
+    if (enLinea && productosDelBorrador)
+      void asegurar(productosDelBorrador.split(",")).catch(() => {});
+  }, [enLinea, productosDelBorrador, asegurar]);
   useEffect(() => {
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(draft));
@@ -161,6 +231,7 @@ export function DistributionWorkspace({
             i.lotId === lotId ? { ...i, quantity: i.quantity + count } : i,
           )
         : [...draft.items, { lotId, quantity: count }],
+      productos: { ...draft.productos, [lotId]: lot.productId },
     });
     setMessage("");
     setQuery("");
@@ -344,6 +415,7 @@ export function DistributionWorkspace({
             products={products}
             stock={stock}
             reserved={draft.items}
+            {...(enLinea ? { reconocer, onBuscar: buscarEnServidor } : {})}
             memoryKey={`distribution-matches:${userKey}:${organizationId}:${branchId}`}
             onPrepared={(items) => {
               if (frozen) return false;
@@ -361,12 +433,20 @@ export function DistributionWorkspace({
                 );
                 return false;
               }
+              const productos = { ...draft.productos };
+              for (const item of items) {
+                const productoDelLote = stock.find(
+                  (lote) => lote.id === item.lotId,
+                )?.productId;
+                if (productoDelLote) productos[item.lotId] = productoDelLote;
+              }
               setDraft({
                 ...draft,
                 items: [...merged].map(([lotId, quantity]) => ({
                   lotId,
                   quantity,
                 })),
+                productos,
               });
               setConfirmed(false);
               setShowImport(false);
@@ -424,6 +504,7 @@ export function DistributionWorkspace({
                 inputRef={scanner}
                 onChange={(value) => {
                   setQuery(value);
+                  buscarEnServidor(value);
                   setProductId("");
                   setLotId("");
                 }}
