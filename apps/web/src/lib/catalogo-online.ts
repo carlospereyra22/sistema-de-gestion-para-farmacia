@@ -13,13 +13,13 @@ export const ESTADOS_PEDIDO: Record<
   RECEIVED: {
     farmacia: "Por confirmar",
     cliente: "Recibido",
-    detalle: "La farmacia lo está revisando.",
+    detalle: "La empresa lo está revisando.",
     tono: "aviso",
   },
   CONFIRMED: {
     farmacia: "Confirmado",
     cliente: "Confirmado",
-    detalle: "La farmacia lo confirmó y lo está preparando.",
+    detalle: "La empresa lo confirmó y lo está preparando.",
     tono: "info",
   },
   DELIVERED: {
@@ -31,7 +31,7 @@ export const ESTADOS_PEDIDO: Record<
   REJECTED: {
     farmacia: "Rechazado",
     cliente: "Rechazado",
-    detalle: "La farmacia no puede prepararlo.",
+    detalle: "La empresa no puede prepararlo.",
     tono: "mal",
   },
   CANCELLED: {

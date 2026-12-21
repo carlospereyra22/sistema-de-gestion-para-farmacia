@@ -248,7 +248,7 @@ export class AsistenteGestionService {
       organizationId,
     );
     if (!codigos.size)
-      throw new ForbiddenException("No tenés acceso a esta farmacia.");
+      throw new ForbiddenException("No tenés acceso a esta empresa.");
     // El contador no usa la IA: para él, el asistente no existe.
     if (soloContador)
       return {
@@ -279,7 +279,7 @@ export class AsistenteGestionService {
     const codigos = await this.codigos(actorId, organizationId);
     if (!codigos.has("ORGANIZATION_MANAGE"))
       throw new ForbiddenException(
-        "No tenés permiso para cambiar la configuración de la farmacia.",
+        "No tenés permiso para cambiar la configuración de la empresa.",
       );
     await this.prisma.$transaction(async (tx) => {
       const antes = await tx.organization.findUniqueOrThrow({
@@ -288,7 +288,7 @@ export class AsistenteGestionService {
       });
       if (!antes.iaGestionEnabled)
         throw new BadRequestException(
-          "El asistente con IA no está habilitado para esta farmacia.",
+          "El asistente con IA no está habilitado para esta empresa.",
         );
       if (antes.asistenteGestionActivo === activo) return;
       await tx.organization.update({
@@ -340,7 +340,7 @@ export class AsistenteGestionService {
       !organizacion.asistenteGestionActivo
     )
       throw new ForbiddenException(
-        "El asistente no está habilitado para esta farmacia.",
+        "El asistente no está habilitado para esta empresa.",
       );
     this.contarMensaje(actorId);
     if (datos.branchId)
@@ -1091,7 +1091,7 @@ export class AsistenteGestionService {
       !organizacion.asistenteGestionActivo
     )
       throw new ForbiddenException(
-        "El asistente no está habilitado para esta farmacia.",
+        "El asistente no está habilitado para esta empresa.",
       );
     this.contarMensaje(actorId);
     if (pedido.branchId)
@@ -1446,7 +1446,7 @@ export class AsistenteGestionService {
     if (interpretacion.intencion === "fuera_de_tema")
       return {
         texto:
-          "Sólo te puedo ayudar con el sistema de gestión de la farmacia: ventas, caja, clientes, cuentas corrientes, proveedores, compras, pagos, precios, ofertas, stock y reportes.",
+          "Sólo te puedo ayudar con el sistema de gestión de la empresa: ventas, caja, clientes, cuentas corrientes, proveedores, compras, pagos, precios, ofertas, stock y reportes.",
         conIa: true,
       };
     // Una herramienta que esta farmacia o este usuario no tiene (un módulo
@@ -1518,6 +1518,7 @@ export class AsistenteGestionService {
         conPlazo,
         {
           drogueria: organizacion.name,
+          rubro: organizacion.rubro,
           usuario,
           intencion: interpretacion.intencion,
           datos: hechos.datos,
@@ -1953,7 +1954,7 @@ export class AsistenteGestionService {
       return {
         texto:
           !c.modulos.catalogo && !c.modulos.preventa
-            ? "Esta farmacia no tiene Catálogo online ni Preventa: no hay pedidos de clientes. Las ventas de mostrador están en Ventas."
+            ? "Esta empresa no tiene Catálogo online ni Preventa: no hay pedidos de clientes. Las ventas de mostrador están en Ventas."
             : "No tenés permiso para ver los pedidos.",
       };
     let clienteId: string | undefined;
@@ -2182,7 +2183,7 @@ export class AsistenteGestionService {
       // ACTRON») aunque los cargados no dicen 600.
       const texto = [
         textoDelPadron(busqueda, delPadron),
-        `Cargados en la farmacia con «${usada}»:`,
+        `Cargados en el local con «${usada}»:`,
         ...cargados,
       ].join("\n");
       return { texto, datos: texto, irA: "Productos", sinRedactar: true };
@@ -2685,7 +2686,7 @@ export class AsistenteGestionService {
     if (!c.modulos.preventa)
       return {
         texto:
-          "La Preventa no está habilitada en esta farmacia. Si es una venta de mostrador, pedime «armame una venta con…».",
+          "La Preventa no está habilitada en esta empresa. Si es una venta de mostrador, pedime «armame una venta con…».",
       };
     if (!puedeVender(c))
       throw new ForbiddenException(
@@ -3738,7 +3739,7 @@ export class AsistenteGestionService {
       await this.anotarSinRespuesta(c.organizationId, c.actorId, tema);
       return {
         texto: [
-          `No tengo una guía sobre «${tema}». Le pasé la pregunta a quien administra la farmacia para que me la enseñe.`,
+          `No tengo una guía sobre «${tema}». Le pasé la pregunta a quien administra la empresa para que me la enseñe.`,
           `Las pantallas de la gestión son: ${GUIA_DEL_SISTEMA.filter(
             (s) => !s.modulo || c.modulos[s.modulo],
           )
@@ -3781,7 +3782,7 @@ export class AsistenteGestionService {
     const codigos = await this.codigos(actorId, organizationId);
     if (!codigos.has("ORGANIZATION_MANAGE"))
       throw new ForbiddenException(
-        "Sólo quien administra la farmacia le enseña al asistente.",
+        "Sólo quien administra la empresa le enseña al asistente.",
       );
     const [respuestas, sinResponder] = await Promise.all([
       this.prisma.asistenteGestionRespuesta.findMany({
@@ -4096,16 +4097,21 @@ const SELECCION_DE_LA_FARMACIA = {
   catalogEnabled: true,
   preventaEnabled: true,
   pointsEnabled: true,
+  modulosApagados: true,
+  rubro: true,
 } as const;
 
 const modulosDe = (o: {
   catalogEnabled: boolean;
   preventaEnabled: boolean;
   pointsEnabled: boolean;
+  modulosApagados: string[];
 }): ModulosDeLaFarmacia => ({
   catalogo: o.catalogEnabled,
   preventa: o.preventaEnabled,
   puntos: o.pointsEnabled,
+  ofertas: !o.modulosApagados.includes("OFERTAS"),
+  compras: !o.modulosApagados.includes("COMPRAS"),
 });
 
 /**

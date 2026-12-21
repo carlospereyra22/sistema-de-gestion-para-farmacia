@@ -37,6 +37,36 @@ describe("organization workspace", () => {
       expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
     },
   );
+  it("Stock mínimo aparece con permiso de inventario y abre su panel (SISTEMA-178)", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <OrganizationWorkspace
+          token="test"
+          organizationId="org"
+          tab="stock"
+          onTabChange={vi.fn()}
+          onBranchesChange={vi.fn()}
+          onNameChange={vi.fn()}
+          onUsers={vi.fn()}
+          stockMinimo={{
+            sucursales: [
+              { id: "b1", name: "Centro" },
+              { id: "b2", name: "Norte" },
+            ],
+            sucursalActual: "b2",
+            puedeEditar: true,
+          }}
+        />
+      </MemoryRouter>,
+    );
+    const nav = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
+    expect(nav).toContain("Stock mínimo");
+    expect(html).toContain("Mínimo para volver a pedir");
+    expect(html).toContain("Norte");
+    expect(html).toContain("Mínimo general");
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain("Guardar mínimos");
+  });
   it("no pide el código de la sucursal: se genera solo", () => {
     const html = render("branches");
 

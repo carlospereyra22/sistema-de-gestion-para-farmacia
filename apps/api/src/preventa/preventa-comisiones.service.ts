@@ -199,7 +199,7 @@ export class PreventaComisionesService {
         where: { id: { in: ids }, organizationId },
       });
       if (pedidos.length !== ids.length)
-        throw new NotFoundException("Algún pedido no es de la farmacia.");
+        throw new NotFoundException("Algún pedido no es de la empresa.");
       if (
         pedidos.some(
           (p) =>

@@ -71,7 +71,7 @@ class MotivoDto {
 function sinSoporte(request: AuthenticatedRequest) {
   if (request.auth?.soporte)
     throw new ForbiddenException(
-      "Como soporte no se puede cambiar la cuenta de Mercado Pago ni devolver plata. Pedíselo a la farmacia.",
+      "Como soporte no se puede cambiar la cuenta de Mercado Pago ni devolver plata. Pedíselo a la empresa.",
     );
 }
 

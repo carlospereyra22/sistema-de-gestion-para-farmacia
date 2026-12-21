@@ -57,7 +57,7 @@ export function lastMonths(today: string, count: number): string[] {
     return `${y}-${String(m).padStart(2, "0")}`;
   });
 }
-const BLOCKED_PERIOD_REASON = "Sin servicio: la farmacia estaba bloqueada.";
+const BLOCKED_PERIOD_REASON = "Sin servicio: la empresa estaba bloqueada.";
 
 export type PaymentInput = {
   operationId: string;
@@ -395,7 +395,7 @@ export class PlatformBillingService implements OnModuleInit, OnModuleDestroy {
         where: { organizationId },
       });
       if (exempt)
-        throw new ConflictException("Esta farmacia está exenta de pago.");
+        throw new ConflictException("Esta empresa está exenta de pago.");
       const previous = await tx.subscriptionPayment.findUnique({
         where: {
           organizationId_operationId: {
@@ -583,23 +583,23 @@ export class PlatformBillingService implements OnModuleInit, OnModuleDestroy {
       });
       if (before.exempt)
         throw new ConflictException(
-          "Una farmacia exenta no se suspende ni se da de baja.",
+          "Una empresa exenta no se suspende ni se da de baja.",
         );
       const now = new Date();
       let data: { suspendedAt?: Date | null; cancelledAt?: Date | null };
       if (input.action === "SUSPEND") {
         if (before.cancelledAt)
-          throw new ConflictException("La farmacia ya está dada de baja.");
+          throw new ConflictException("La empresa ya está dada de baja.");
         if (before.suspendedAt)
-          throw new ConflictException("La farmacia ya está suspendida.");
+          throw new ConflictException("La empresa ya está suspendida.");
         data = { suspendedAt: now };
       } else if (input.action === "CANCEL") {
         if (before.cancelledAt)
-          throw new ConflictException("La farmacia ya está dada de baja.");
+          throw new ConflictException("La empresa ya está dada de baja.");
         data = { cancelledAt: now };
       } else {
         if (!before.suspendedAt && !before.cancelledAt)
-          throw new ConflictException("La farmacia no está suspendida.");
+          throw new ConflictException("La empresa no está suspendida.");
         data = { suspendedAt: null, cancelledAt: null };
       }
       await tx.organizationSubscription.update({
@@ -626,6 +626,6 @@ export class PlatformBillingService implements OnModuleInit, OnModuleDestroy {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM "OrganizationSubscription"
       WHERE "organizationId"=${organizationId}::uuid FOR UPDATE`;
-    if (!rows.length) throw new NotFoundException("Farmacia no encontrada.");
+    if (!rows.length) throw new NotFoundException("Empresa no encontrada.");
   }
 }

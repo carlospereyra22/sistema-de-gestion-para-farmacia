@@ -744,7 +744,7 @@ export class OrganizationsService {
     );
     if (!codes.some((code) => permissions.has(code)))
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 
@@ -766,7 +766,7 @@ export class OrganizationsService {
     });
     if (!membership?.active)
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
     return new Set(
       membership.roles.flatMap(({ role }) =>

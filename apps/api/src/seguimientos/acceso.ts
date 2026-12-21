@@ -42,11 +42,11 @@ export async function alcanceDe(
 
 const MENSAJES: Record<string, string> = {
   PARTY_READ:
-    "No tenés permiso para ver los seguimientos de clientes. Pedíselo al dueño de la farmacia.",
+    "No tenés permiso para ver los seguimientos de clientes. Pedíselo al dueño de la empresa.",
   PARTY_MANAGE:
-    "No tenés permiso para cambiar los seguimientos de clientes. Pedíselo al dueño de la farmacia.",
+    "No tenés permiso para cambiar los seguimientos de clientes. Pedíselo al dueño de la empresa.",
   ORGANIZATION_MANAGE:
-    "No tenés permiso para configurar WhatsApp. Pedíselo al dueño de la farmacia.",
+    "No tenés permiso para configurar WhatsApp. Pedíselo al dueño de la empresa.",
 };
 
 export function exigir(alcance: Alcance, permiso: keyof typeof MENSAJES) {
@@ -63,7 +63,5 @@ export async function nombreDeLaFarmacia(
     where: { id: organizationId },
     select: { name: true, catalogSettings: { select: { displayName: true } } },
   });
-  return (
-    org?.catalogSettings?.displayName?.trim() || org?.name || "la farmacia"
-  );
+  return org?.catalogSettings?.displayName?.trim() || org?.name || "la empresa";
 }

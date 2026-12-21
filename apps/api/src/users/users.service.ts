@@ -77,7 +77,7 @@ export class UsersService {
       select: { id: true },
     });
     if (!membership)
-      throw new NotFoundException("Ese usuario no es de esta farmacia.");
+      throw new NotFoundException("Ese usuario no es de esta empresa.");
     return sesionesAbiertasDe(
       this.prisma,
       userId,
@@ -111,7 +111,7 @@ export class UsersService {
         include: { roles: { include: { role: true } } },
       });
       if (!target)
-        throw new NotFoundException("Ese usuario no es de esta farmacia.");
+        throw new NotFoundException("Ese usuario no es de esta empresa.");
       if (
         target.roles.some(({ role }) => role.code === "OWNER") &&
         !(await esDueno(tx, actorId, organizationId))
@@ -121,7 +121,7 @@ export class UsersService {
         );
       if ((await tx.userOrganization.count({ where: { userId } })) > 1)
         throw new ForbiddenException(
-          "Este usuario también ingresa a otra farmacia. Pedí el cambio a soporte.",
+          "Este usuario también ingresa a otra empresa. Pedí el cambio a soporte.",
         );
       const abiertas = await tx.authSession.findMany({
         where: {
@@ -173,7 +173,7 @@ export class UsersService {
       );
     if (!allowed)
       throw new ForbiddenException(
-        "No tenés permiso para ver los usuarios. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para ver los usuarios. Pedíselo al dueño de la empresa.",
       );
     const memberships = await this.prisma.userOrganization.findMany({
       where: { organizationId },
@@ -255,7 +255,7 @@ export class UsersService {
         where: { userId_organizationId: { userId, organizationId } },
       });
       if (!membership)
-        throw new ForbiddenException("El usuario no es de esta farmacia.");
+        throw new ForbiddenException("El usuario no es de esta empresa.");
       const name = displayName.trim() || null;
       await tx.userOrganization.update({
         where: { id: membership.id },
@@ -312,7 +312,7 @@ export class UsersService {
         },
       });
       if (!membership)
-        throw new NotFoundException("El usuario no pertenece a la farmacia.");
+        throw new NotFoundException("El usuario no pertenece a la empresa.");
       await tx.$queryRaw`SELECT id FROM "UserOrganization" WHERE id=${membership.id}::uuid FOR UPDATE`;
       // Con permisos ajustados (SISTEMA-152), elegir de nuevo su rol base deja
       // los ajustes; elegir otro rol los descarta.
@@ -382,7 +382,7 @@ export class UsersService {
         });
         if (owners <= 1)
           throw new ForbiddenException(
-            "La farmacia tiene que conservar al menos un dueño activo.",
+            "La empresa tiene que conservar al menos un dueño activo.",
           );
       }
       if (input.active && !membership.active)
@@ -477,7 +477,7 @@ export class UsersService {
     });
     if (branches.length !== branchIds.length || roles.length !== roleIds.length)
       throw new ForbiddenException(
-        "Revisá las sucursales y los roles: alguno no es de esta farmacia.",
+        "Revisá las sucursales y los roles: alguno no es de esta empresa.",
       );
     if (
       roles.some((role) => role.code === "OWNER") &&
@@ -545,7 +545,7 @@ export class UsersService {
         },
       });
       if (!membership)
-        throw new NotFoundException("El usuario no pertenece a la farmacia.");
+        throw new NotFoundException("El usuario no pertenece a la empresa.");
       await tx.$queryRaw`SELECT id FROM "UserOrganization" WHERE id=${membership.id}::uuid FOR UPDATE`;
       if (membership.roles.some(({ role }) => role.code === "OWNER"))
         throw new ForbiddenException(
@@ -694,7 +694,7 @@ export class UsersService {
         ),
       );
       if (!target)
-        throw new ForbiddenException("El usuario no pertenece a la farmacia.");
+        throw new ForbiddenException("El usuario no pertenece a la empresa.");
       const isOwner = (
         membership: { roles: { role: { code: string } }[] } | null | undefined,
       ) => membership?.roles.some(({ role }) => role.code === "OWNER") ?? false;
@@ -704,7 +704,7 @@ export class UsersService {
         );
       if ((await tx.userOrganization.count({ where: { userId } })) > 1)
         throw new ForbiddenException(
-          "Este usuario también ingresa a otra farmacia. Pedí el cambio a soporte.",
+          "Este usuario también ingresa a otra empresa. Pedí el cambio a soporte.",
         );
       const now = new Date();
       await tx.user.update({
@@ -772,7 +772,7 @@ export class UsersService {
       );
     if (!allowed)
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 }

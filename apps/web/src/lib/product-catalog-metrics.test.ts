@@ -33,7 +33,14 @@ describe("indicadores del catálogo", () => {
         lot("normal", 0, 0, "EXPIRED"),
       ],
     );
-    expect(counts).toEqual({ out: 1, low: 1, expiring: 1, expired: 1 });
+    expect(counts).toEqual({
+      total: 5,
+      archivados: 1,
+      out: 1,
+      low: 1,
+      expiring: 1,
+      expired: 1,
+    });
   });
 
   it("sin stock usa existencias físicas y stock bajo las vendibles", () => {

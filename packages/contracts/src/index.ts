@@ -10,6 +10,8 @@ export type {
   ReportBreakdownItem,
   ReportComparison,
   ReportDataQuality,
+  ReportEmpresaRow,
+  ReportEmpresas,
   ReportExpiryWindowDays,
   ReportFilterOptions,
   ReportFilters,
@@ -385,3 +387,48 @@ export const LIMITES_DISENO = {
   /** Largo del nombre de un diseño guardado. */
   nombreGuardado: 60,
 } as const;
+
+/**
+ * Rubro de cada empresa (SISTEMA-178). Define los módulos con los que arranca;
+ * después la plataforma prende o apaga los que quiera en cada una.
+ */
+export const RUBROS = [
+  {
+    codigo: "FARMACIA",
+    nombre: "Farmacia",
+    detalle: "Con todo lo de medicamentos: base, recetas, droga y laboratorio.",
+    apagados: [],
+  },
+  {
+    codigo: "PANALERA",
+    nombre: "Pañalera",
+    detalle: "Ventas, caja, stock y compras, sin lo propio de medicamentos.",
+    apagados: ["MEDICAMENTOS", "SEGUIMIENTOS"],
+  },
+  {
+    codigo: "COMERCIO",
+    nombre: "Comercio general",
+    detalle: "Para cualquier otro negocio, sin lo propio de medicamentos.",
+    apagados: ["MEDICAMENTOS", "SEGUIMIENTOS"],
+  },
+] as const satisfies readonly {
+  codigo: string;
+  nombre: string;
+  detalle: string;
+  apagados: readonly ModuloDeGestion[];
+}[];
+export type Rubro = (typeof RUBROS)[number]["codigo"];
+
+/**
+ * Módulos de la gestión que se prenden o apagan por empresa (SISTEMA-178).
+ * En la base se guardan sólo los apagados: sin ninguno, la empresa tiene todo.
+ */
+export const MODULOS_DE_GESTION = [
+  "MEDICAMENTOS",
+  "SEGUIMIENTOS",
+  "OFERTAS",
+  "COMPRAS",
+  "TRANSFERENCIAS",
+  "FINANZAS",
+] as const;
+export type ModuloDeGestion = (typeof MODULOS_DE_GESTION)[number];

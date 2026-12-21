@@ -64,6 +64,15 @@ es donde el navegador pone lo suyo. El encabezado de la tabla se repite en cada
 hoja y la vista previa avisa cuántas hojas A4 ocupa. Cliente y Operación van uno
 al lado del otro salvo en pantallas de menos de 560 px.
 
+## Pedido de cotización (SISTEMA-178)
+
+Productos → Imprimir arma un **pedido de cotización** para las droguerías con la
+misma hoja (`apps/web/src/lib/pedido-cotizacion.ts`), reducida: sin título (`tipo` también es opcional), sin letra
+(`letra` y `leyenda` son opcionales en `hojaHtml`: sin ellas no se dibujan su
+recuadro ni el pie), sin recuadros ni importes; productos y cantidades. La
+hoja también admite columnas de tipo `completar` (en blanco, con guías
+punteadas, para escribir a mano), hoy sin uso. Ver `docs/PRODUCTS.md`.
+
 ## Plantilla
 
 Color de acento, logo y pie de **Configuración → Comprobante A4**

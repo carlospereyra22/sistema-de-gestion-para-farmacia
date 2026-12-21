@@ -1,5 +1,6 @@
 import type { CatalogProduct, StockLot } from "./api";
 import type { AccountDueRow } from "./account-due-dates";
+import { LOW_STOCK_UNITS } from "./stock-level";
 export type WorkspaceAlert = {
   id: string;
   title: string;
@@ -36,7 +37,7 @@ export const AVISOS_SUELTOS = 20;
 
 const RESUMENES: Record<
   "sin-stock" | "stock-bajo" | "vencidos" | "por-vencer",
-  (n: number, minimo: number) => Pick<WorkspaceAlert, "title" | "detail">
+  (n: number, minimo: number | null) => Pick<WorkspaceAlert, "title" | "detail">
 > = {
   "sin-stock": (n) => ({
     title: `${n.toLocaleString("es-AR")} productos sin stock`,
@@ -45,7 +46,10 @@ const RESUMENES: Record<
   }),
   "stock-bajo": (n, minimo) => ({
     title: `${n.toLocaleString("es-AR")} productos con stock bajo`,
-    detail: `Con ${minimo} unidades o menos. Abrí Inventario para verlos.`,
+    detail:
+      minimo === null
+        ? "Con su mínimo para volver a pedir o menos. Abrí Inventario para verlos."
+        : `Con ${minimo} unidades o menos. Abrí Inventario para verlos.`,
   }),
   vencidos: (n) => ({
     title: `${n.toLocaleString("es-AR")} lotes vencidos`,
@@ -60,7 +64,7 @@ const RESUMENES: Record<
 function agrupados(
   avisos: WorkspaceAlert[],
   tipo: keyof typeof RESUMENES,
-  minimo: number,
+  minimo: number | null,
 ): WorkspaceAlert[] {
   if (avisos.length <= AVISOS_SUELTOS) return avisos;
   return [
@@ -100,7 +104,7 @@ export function stockAlerts(
         detail:
           quantity === 0
             ? "Sin stock disponible para vender."
-            : `Stock bajo: ${quantity} unidades disponibles · mínimo de aviso ${minimum}.`,
+            : `Stock bajo: ${quantity} unidades disponibles · mínimo para volver a pedir ${minimum}.`,
         category: "stock",
         urgent: quantity === 0,
       });
@@ -134,13 +138,21 @@ export function stockAlerts(
 
 /** Avisos de stock que arma el servidor (`products/alertas`, SISTEMA-177). */
 export type AlertasDeStock = {
-  minimo: number;
-  sinStock: GrupoDeAlertas<{ id: string; name: string; disponible: number }>;
-  bajo: GrupoDeAlertas<{ id: string; name: string; disponible: number }>;
+  /** null: cada producto con su mínimo para volver a pedir (SISTEMA-178). */
+  minimo: number | null;
+  sinStock: GrupoDeAlertas<ProductoConAlerta>;
+  bajo: GrupoDeAlertas<ProductoConAlerta>;
   vencidos: GrupoDeAlertas<LoteConAlerta>;
   porVencer: GrupoDeAlertas<LoteConAlerta>;
 };
 type GrupoDeAlertas<T> = { total: number; items: T[] };
+type ProductoConAlerta = {
+  id: string;
+  name: string;
+  disponible: number;
+  /** El mínimo de ese producto (SISTEMA-178); una API anterior no lo manda. */
+  minimo?: number;
+};
 type LoteConAlerta = {
   id: string;
   name: string;
@@ -191,7 +203,7 @@ export function alertasDeStockDelServidor(
     ...grupo(datos.bajo, "stock-bajo", (item) => ({
       id: `stock:${item.id}`,
       title: item.name,
-      detail: `Stock bajo: ${item.disponible} unidades disponibles · mínimo de aviso ${minimum}.`,
+      detail: `Stock bajo: ${item.disponible} unidades disponibles · mínimo para volver a pedir ${item.minimo ?? minimum ?? LOW_STOCK_UNITS}.`,
       category: "stock",
       urgent: false,
     })),

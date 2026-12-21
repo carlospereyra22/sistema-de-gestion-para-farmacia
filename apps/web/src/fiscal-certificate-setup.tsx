@@ -119,10 +119,10 @@ export function FiscalCertificateSetup({
         )}
       </label>
       <p className="mt-1 text-xs leading-5 text-slate-500">
-        Puede ser el tuyo o el de la farmacia (
+        Puede ser el tuyo o el de la empresa (
         {formatearCuit(status?.representedCuit ?? "") ||
-          "completalo en Datos de la farmacia"}
-        ). Si es otro, en ARCA lo autorizás a facturar por la farmacia.
+          "completalo en Datos de la empresa"}
+        ). Si es otro, en ARCA lo autorizás a facturar por la empresa.
       </p>
     </>
   );
@@ -350,8 +350,8 @@ export function FiscalCertificateSetup({
           )}
           {!status.profileMatches && (
             <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm">
-              Cambió el CUIT de la farmacia. Revisá los datos antes de
-              reemplazar la configuración.
+              Cambió el CUIT de la empresa. Revisá los datos antes de reemplazar
+              la configuración.
             </p>
           )}
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -407,7 +407,7 @@ export function FiscalCertificateSetup({
                       El pedido (CSR) sale de una clave del sistema que se
                       genera y queda protegida en el servidor: nunca vuelve al
                       navegador. Usa la razón social guardada en Datos de la
-                      farmacia.
+                      empresa.
                     </p>
                   ),
                 },
@@ -471,10 +471,10 @@ export function FiscalCertificateSetup({
                   verMas: (
                     <p>
                       En WSASS entrá a «Crear autorización a servicio», elegí el
-                      nombre del certificado, el CUIT de la farmacia (
+                      nombre del certificado, el CUIT de la empresa (
                       <strong>
                         {formatearCuit(status.representedCuit) ||
-                          "completalo en Datos de la farmacia"}
+                          "completalo en Datos de la empresa"}
                       </strong>
                       ) y el servicio de factura electrónica (
                       <strong>wsfe</strong>).

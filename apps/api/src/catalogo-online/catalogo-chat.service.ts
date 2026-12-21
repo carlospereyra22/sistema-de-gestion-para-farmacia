@@ -582,7 +582,7 @@ export class CatalogoChatService {
         authorName: (
           miembro?.displayName?.trim() ||
           miembro?.user.email ||
-          "Farmacia"
+          "Empresa"
         ).slice(0, 120),
       },
       requestId,

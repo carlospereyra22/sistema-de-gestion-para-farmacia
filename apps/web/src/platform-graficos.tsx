@@ -136,8 +136,8 @@ export function EstadoDeFarmacias({
   return (
     <PlatformPanel
       icon={<PieChart size={16} />}
-      title="Estado de las farmacias"
-      description={`${total} ${total === 1 ? "farmacia con plan" : "farmacias con plan"}`}
+      title="Estado de las empresas"
+      description={`${total} ${total === 1 ? "empresa con plan" : "empresas con plan"}`}
     >
       <div
         role="img"

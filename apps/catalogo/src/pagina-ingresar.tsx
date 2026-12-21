@@ -119,7 +119,7 @@ export function CatalogoPublicoIngresar({
         </p>
       ) : (
         <p className="text-center text-xs text-slate-500">
-          ¿No tenés usuario? Pedíselo a la farmacia.
+          ¿No tenés usuario? Pedíselo al local.
         </p>
       )}
       {!portada.requireLogin ? (

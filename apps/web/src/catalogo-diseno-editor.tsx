@@ -103,6 +103,7 @@ import {
   type ContextoEditor,
 } from "./lib/editor-diseno-contexto";
 import { ProductFilterSelect } from "./product-filter-select";
+import { useTextosDelRubro } from "./lib/empresas";
 
 type Pestana = "secciones" | "catalogo" | "estilo" | "encabezado";
 /** La parte de la pestaña Encabezado que se toca (se remarca en la vista). */
@@ -1092,7 +1093,7 @@ function PanelEstilo({
       </p>
       <Grupo
         titulo="Colores"
-        explica="Los colores de todo el catálogo. Por defecto, los de tu farmacia; podés elegir otros sólo para el catálogo."
+        explica="Los colores de todo el catálogo. Por defecto, los de tu empresa; podés elegir otros sólo para el catálogo."
       >
         <ColoresDelCatalogo
           colores={estilo.colores}
@@ -1125,7 +1126,7 @@ function PanelEstilo({
         <div className="text-sm font-medium text-slate-700">
           <Rotulo
             etiqueta="Títulos"
-            explica="La letra de los títulos de las secciones y del nombre de la farmacia. Puede ser distinta de la de los textos para darle personalidad."
+            explica="La letra de los títulos de las secciones y del nombre de la empresa. Puede ser distinta de la de los textos para darle personalidad."
           />
           <div className="mt-1">
             <ProductFilterSelect
@@ -1338,7 +1339,7 @@ function PanelEncabezado({
           })}
         </div>
         <Llave
-          etiqueta="Mostrar el nombre de la farmacia"
+          etiqueta="Mostrar el nombre de la empresa"
           explica="Muestra el nombre al lado del logo. Apagalo si tu logo ya tiene el nombre escrito."
           ayuda="Apagado, sólo el logo (si el logo ya tiene el nombre)."
           valor={encabezado.mostrarNombre}
@@ -1346,7 +1347,7 @@ function PanelEncabezado({
         />
       </Grupo>
       <Grupo
-        titulo="Menú de la farmacia"
+        titulo="Menú de la empresa"
         onActivar={() => onParte("menu")}
         explica="Una barra debajo del encabezado con tus propios enlaces. Se ve en todas las páginas del catálogo."
       >
@@ -1493,7 +1494,7 @@ function GrupoFranjaAvisos({
         <>
           <ElegirColorMenu
             etiqueta="Color de la franja"
-            explica="El color de la franja. Son los colores de tu farmacia; con los oscuros, el texto va en blanco."
+            explica="El color de la franja. Son los colores de tu empresa; con los oscuros, el texto va en blanco."
             valor={diseno.avisos.color}
             onCambiar={(color) => cambiarAvisos({ color })}
           />
@@ -1559,6 +1560,7 @@ function PanelCatalogo({
   /** Se guardó un aviso o un banner: la vista previa lo vuelve a pedir. */
   onGuardadoAlMomento: () => void;
 }) {
+  const t = useTextosDelRubro();
   const pagina = diseno.paginaCatalogo;
   const cambiar = (cambio: Partial<DisenoCatalogo["paginaCatalogo"]>) =>
     onCambiar({ ...diseno, paginaCatalogo: { ...pagina, ...cambio } });
@@ -1642,7 +1644,7 @@ function PanelCatalogo({
           explica="Lo que se lee en el buscador antes de escribir. Vacío, el de siempre."
           valor={pagina.textoBuscador}
           max={LIMITES_DISENO.textoCorto}
-          placeholder="Producto, droga, laboratorio o código"
+          placeholder={t("Producto, droga, laboratorio o código")}
           onCambiar={(textoBuscador) => cambiar({ textoBuscador })}
         />
       </Grupo>
@@ -1664,7 +1666,9 @@ function PanelCatalogo({
         />
         <Llave
           etiqueta="Columna de filtros"
-          explica="La columna de la izquierda con ofertas, categorías y laboratorios para filtrar (en la compu). En el celular siempre está el botón de filtros."
+          explica={t(
+            "La columna de la izquierda con ofertas, categorías y laboratorios para filtrar (en la compu). En el celular siempre está el botón de filtros.",
+          )}
           valor={pagina.filtros}
           onCambiar={(filtros) => cambiar({ filtros })}
         />
@@ -1698,7 +1702,7 @@ function ElegirColorMenu({
   valor,
   onCambiar,
   etiqueta = "Color de la barra",
-  explica = "El color de la barra del menú. Son los colores de tu farmacia; con los oscuros, los enlaces van en blanco.",
+  explica = "El color de la barra del menú. Son los colores de tu empresa; con los oscuros, los enlaces van en blanco.",
 }: {
   valor: FondoMenuDiseno | ColorPropioDiseno;
   onCambiar: (valor: FondoMenuDiseno | ColorPropioDiseno) => void;

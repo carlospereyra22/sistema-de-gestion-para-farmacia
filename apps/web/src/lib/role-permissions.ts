@@ -171,7 +171,7 @@ const permissionModules: readonly PermissionModule[] = [
     icon: Dices,
     modulo: "juegos",
     permissions: [
-      { code: "SALE_MANAGE", label: "Canjear premios en la farmacia" },
+      { code: "SALE_MANAGE", label: "Canjear premios en el local" },
       { code: "CATALOGO_ONLINE_MANAGE", label: "Configurar los juegos" },
     ],
   },
@@ -183,7 +183,7 @@ const permissionModules: readonly PermissionModule[] = [
       { code: "SALE_MANAGE", label: "Cobrar con QR" },
       {
         code: "MERCADO_PAGO_MANAGE",
-        label: "Conectar la cuenta de la farmacia",
+        label: "Conectar la cuenta de la empresa",
       },
     ],
   },

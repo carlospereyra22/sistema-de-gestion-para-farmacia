@@ -7,6 +7,7 @@ import {
   presetRange,
   readReportView,
   resolveBranchId,
+  resolverEmpresa,
   writeReportView,
 } from "./report-view";
 
@@ -77,6 +78,7 @@ describe("report view", () => {
       to: "2026-09-15",
       branchId: "b2",
       comparison: "yearAgo" as const,
+      empresaId: "o2",
     };
     const params = writeReportView(
       new URLSearchParams("pagina=reportes"),
@@ -85,6 +87,15 @@ describe("report view", () => {
     expect(params.get("pagina")).toBe("reportes");
     expect(params.get("seccion")).toBe("ventas");
     expect(readReportView(params, today)).toEqual(view);
+  });
+
+  it("elige la empresa sólo si la persona entra a varias (SISTEMA-178)", () => {
+    const dos = [{ id: "o1" }, { id: "o2" }];
+    expect(resolverEmpresa("", dos, "o1")).toBe("o1");
+    expect(resolverEmpresa("o2", dos, "o1")).toBe("o2");
+    expect(resolverEmpresa("todas", dos, "o1")).toBe("todas");
+    expect(resolverEmpresa("ajena", dos, "o1")).toBe("o1");
+    expect(resolverEmpresa("todas", [{ id: "o1" }], "o1")).toBe("o1");
   });
 
   it("ignora valores invalidos de la URL", () => {

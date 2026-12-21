@@ -144,7 +144,7 @@ export class FiscalCredentialsService {
         validateFiscalDraft(profile);
         if (!profile.cuit || !profile.legalName)
           throw new BadRequestException(
-            "Guardá primero el CUIT y la razón social de la farmacia.",
+            "Guardá primero el CUIT y la razón social de la empresa.",
           );
         const current = await tx.fiscalCredential.findUnique({
           where: {

@@ -180,3 +180,9 @@ Verificación en Edge headless con una página temporal usando los componentes r
 Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pagar: tabla en texto base, encabezados y datos secundarios en texto chico. Los selectores de lista, Categoría y Laboratorio usan `ProductFilterSelect` completo, con buscador y botones de la misma altura; los de Editar lista y Ajuste de precios usan la versión `compact`. No cambian reglas ni precios.
 
 La paginación común muestra su resumen en texto chico (14 px) en todas las pantallas y agranda las flechas. Dentro de una tarjeta de listado va con `integrated`.
+
+## Selector de empresa (20/12/2026, SISTEMA-178)
+
+En el menú de la cuenta, arriba de Sucursal, **Empresa** aparece sólo si la persona entra a más de una.
+Cambiar vuelve a armar la pantalla completa con los colores, permisos, módulos y sucursales de la otra, y
+avisa si hay una venta a medio cargar. Ver `EMPRESAS.md`.

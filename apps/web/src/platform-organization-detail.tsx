@@ -20,12 +20,14 @@ import {
   CircleAlert,
   Crown,
 } from "lucide-react";
+import { EmpresasDelDueno } from "./platform-empresas-del-dueno";
 import { StatusLabel } from "./data-table";
 import { formatAmountTyping } from "./lib/amount-typing";
 import { lotCostInput, typedCostMinor } from "./lib/lot-cost";
 import {
   addPlatformBranch,
   addPlatformUser,
+  getPlatformCuenta,
   getPlatformOrganization,
   getPlatformPlans,
   resetPlatformUserPassword,
@@ -33,6 +35,7 @@ import {
   type PlatformStatusAction,
   updatePlatformSubscription,
   type PlatformOrganizationDetail as Detail,
+  type PlatformCuenta,
   type PlatformTemporaryAccess,
   type PlatformPlan,
 } from "./lib/platform-api";
@@ -54,6 +57,10 @@ import { PlatformBillingSection } from "./platform-billing";
 import { PlatformCredentialsDialog } from "./platform-credentials-dialog";
 import { PlatformColores } from "./platform-colores";
 import { PlatformModulos } from "./platform-modulos";
+import { CuentaConocida } from "./platform-cuenta-conocida";
+import { faltaConLaCuenta } from "./lib/platform-alta";
+import { PlatformGestion } from "./platform-gestion";
+
 import { CampoNumero } from "./platform-campo-numero";
 import { PlatformMoneyConfirm } from "./platform-money-confirm";
 import {
@@ -129,6 +136,9 @@ function AddUserDialog({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Puede tener ya una cuenta en otra empresa (SISTEMA-178).
+  const [cuenta, setCuenta] = useState<PlatformCuenta>();
+  const [usarCuentaExistente, setUsarCuentaExistente] = useState(false);
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (pending.current) return;
@@ -140,8 +150,16 @@ function AddUserDialog({
     setBusy(true);
     setError("");
     try {
+      const conocida = cuenta ?? (await getPlatformCuenta(token, email.trim()));
+      setCuenta(conocida);
+      const [falta] = faltaConLaCuenta(conocida, usarCuentaExistente);
+      if (falta) {
+        setError(falta);
+        return;
+      }
       onAdded(
         await addPlatformUser(token, organization.id, {
+          ...(usarCuentaExistente ? { usarCuentaExistente } : {}),
           branchIds: sucursales,
           email,
           displayName,
@@ -175,10 +193,26 @@ function AddUserDialog({
               maxLength={200}
               value={email}
               disabled={busy}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setCuenta(undefined);
+                setUsarCuentaExistente(false);
+              }}
               className={`${field} mt-1`}
             />
           </label>
+          {cuenta?.existe && (
+            <div className="sm:col-span-2">
+              <CuentaConocida
+                cuenta={cuenta}
+                usar={usarCuentaExistente}
+                onUsar={(usar) => {
+                  setError("");
+                  setUsarCuentaExistente(usar);
+                }}
+              />
+            </div>
+          )}
           <label className="block text-sm sm:col-span-2">
             Nombre
             <input
@@ -259,7 +293,7 @@ function AddUserDialog({
         </div>
         {ampliar !== undefined && (
           <AvisoDeCupo
-            texto={`La farmacia usa todo su cupo de usuarios. Este se suma como usuario adicional: ${ampliar} más por mes, desde el próximo cobro.`}
+            texto={`La empresa usa todo su cupo de usuarios. Este se suma como usuario adicional: ${ampliar} más por mes, desde el próximo cobro.`}
           />
         )}
         {error && (
@@ -351,12 +385,12 @@ function AddBranchDialog({
           />
         </label>
         <p className="mt-3 text-sm text-slate-500">
-          Se asigna a los dueños de la farmacia. Los demás usuarios se suman
+          Se asigna a los dueños de la empresa. Los demás usuarios se suman
           desde Administración.
         </p>
         {ampliar !== undefined && (
           <AvisoDeCupo
-            texto={`La farmacia usa todas sus sucursales. Esta se contrata aparte: ${ampliar} más por mes desde el próximo cobro, y trae sus usuarios.`}
+            texto={`La empresa usa todas sus sucursales. Esta se contrata aparte: ${ampliar} más por mes desde el próximo cobro, y trae sus usuarios.`}
           />
         )}
         {error && (
@@ -624,7 +658,7 @@ function SubscriptionForm({
             <PlatformMoneyConfirm
               question="¿Guardás este plan?"
               rows={[
-                ["Farmacia", organization.name],
+                ["Empresa", organization.name],
                 ...(cambiaDePlan
                   ? ([
                       [
@@ -722,18 +756,26 @@ function FilaDeUsuario({
  * arriba y cada sucursal con sus usuarios. Cada uno ve sólo sus sucursales.
  */
 function EquipoDeLaFarmacia({
+  token,
   detalle,
   usersFull,
   branchesFull,
   onNuevoUsuario,
   onNuevaSucursal,
   onResetear,
+  onOtraEmpresa,
+  onAbrirEmpresa,
 }: {
+  token: string;
   detalle: Detail;
   usersFull: boolean;
   branchesFull: boolean;
   onNuevoUsuario: () => void;
   onNuevaSucursal: () => void;
+  /** Otra empresa para el mismo dueño, con su cuenta (SISTEMA-178). */
+  onOtraEmpresa?: (correo: string) => void;
+  /** Abre la ficha de otra empresa del mismo dueño. */
+  onAbrirEmpresa?: (organizationId: string) => void;
   onResetear: (usuario: Detail["users"][number]) => void;
 }) {
   const equipo = equipoDeLaFarmacia(detalle);
@@ -778,6 +820,27 @@ function EquipoDeLaFarmacia({
             />
           ))}
         </ul>
+        {onOtraEmpresa
+          ? equipo.duenos.map((usuario) => (
+              <EmpresasDelDueno
+                key={usuario.id}
+                token={token}
+                correo={usuario.email}
+                titulo={
+                  equipo.duenos.length === 1
+                    ? "Empresas de este dueño"
+                    : `Empresas de ${usuario.email}`
+                }
+                actual={{
+                  id: detalle.id,
+                  name: detalle.name,
+                  ...(detalle.rubro ? { rubro: detalle.rubro } : {}),
+                }}
+                {...(onAbrirEmpresa ? { onAbrir: onAbrirEmpresa } : {})}
+                onSumar={onOtraEmpresa}
+              />
+            ))
+          : null}
       </section>
       {equipo.sucursales.map(({ sucursal, usuarios }) => (
         <section
@@ -819,7 +882,7 @@ function EquipoDeLaFarmacia({
       {equipo.contadores.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-slate-50/60">
           <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">
-            Contador · acceso externo por link, no es un usuario de la farmacia
+            Contador · acceso externo por link, no es un usuario de la empresa
           </h3>
           <ul className="divide-y divide-slate-100">
             {equipo.contadores.map((usuario) => (
@@ -861,38 +924,42 @@ const textoDeEstado: Record<
   SUSPEND: {
     titulo: "Suspender",
     descripcion:
-      "La farmacia queda bloqueada al instante: nadie puede usar el sistema hasta que la reactives. No se borra nada.",
+      "La empresa queda bloqueada al instante: nadie puede usar el sistema hasta que la reactives. No se borra nada.",
     ejemplo: "Por ejemplo: lo pidió el dueño por vacaciones",
-    aviso: "Farmacia suspendida.",
+    aviso: "Empresa suspendida.",
   },
   CANCEL: {
     titulo: "Dar de baja",
     descripcion:
-      "La farmacia queda bloqueada. Sus datos se conservan y se puede reactivar más adelante.",
+      "La empresa queda bloqueada. Sus datos se conservan y se puede reactivar más adelante.",
     ejemplo: "Por ejemplo: dejó de usar el sistema",
-    aviso: "Farmacia dada de baja.",
+    aviso: "Empresa dada de baja.",
   },
   REACTIVATE: {
     titulo: "Reactivar",
     descripcion:
-      "La farmacia vuelve a usar el sistema según lo que tenga pago. Pueden generarse los meses que pasó cortada: condonalos desde la cuenta si corresponde.",
+      "La empresa vuelve a usar el sistema según lo que tenga pago. Pueden generarse los meses que pasó cortada: condonalos desde la cuenta si corresponde.",
     ejemplo: "Por ejemplo: volvió a pagar",
-    aviso: "Farmacia reactivada.",
+    aviso: "Empresa reactivada.",
   },
 };
 
 export function PlatformOrganizationDetail({
   token,
   organizationId,
-  backLabel = "Volver a Farmacias",
+  backLabel = "Volver a Empresas",
   onVerificationExpired,
   onBack,
+  onOtraEmpresa,
+  onAbrirEmpresa,
 }: {
   token: string;
   organizationId: string;
   backLabel?: string;
   onVerificationExpired: () => void;
   onBack: () => void;
+  onOtraEmpresa?: (correo: string) => void;
+  onAbrirEmpresa?: (organizationId: string) => void;
 }) {
   const load = useCallback(
     (): Promise<DetalleConPlanes> =>
@@ -934,7 +1001,7 @@ export function PlatformOrganizationDetail({
       <>
         {back}
         <div className="mt-4">
-          <PlatformLoading>Cargando farmacia…</PlatformLoading>
+          <PlatformLoading>Cargando empresa…</PlatformLoading>
         </div>
       </>
     );
@@ -1095,6 +1162,17 @@ export function PlatformOrganizationDetail({
           }}
         />
       )}
+      <PlatformGestion
+        token={token}
+        organizationId={organizationId}
+        rubro={data.rubro ?? "FARMACIA"}
+        apagados={data.modulosApagados ?? []}
+        onChanged={(message) => {
+          setNotice(message);
+          reload();
+        }}
+        onError={setNotice}
+      />
       <PlatformModulos
         token={token}
         organizationId={organizationId}
@@ -1128,12 +1206,15 @@ export function PlatformOrganizationDetail({
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-5">
           <EquipoDeLaFarmacia
+            token={token}
             detalle={data}
             usersFull={usersFull}
             branchesFull={branchesFull}
             onNuevoUsuario={() => setAdding(true)}
             onNuevaSucursal={() => setAddingBranch(true)}
             onResetear={setResetting}
+            {...(onOtraEmpresa ? { onOtraEmpresa } : {})}
+            {...(onAbrirEmpresa ? { onAbrirEmpresa } : {})}
           />
         </div>
         {subscription && (
@@ -1194,7 +1275,7 @@ export function PlatformOrganizationDetail({
       )}
       {access && (
         <PlatformCredentialsDialog
-          title="Clave temporal"
+          title={access.temporaryPassword ? "Clave temporal" : "Usuario sumado"}
           email={access.email}
           password={access.temporaryPassword}
           onClose={() => setAccess(undefined)}

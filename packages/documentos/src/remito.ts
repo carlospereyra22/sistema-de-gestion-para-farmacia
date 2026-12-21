@@ -161,7 +161,7 @@ export function hojaRemito(
           destacado: f.farmacia.razonSocial || f.farmacia.nombre,
           filas: [
             [
-              "Farmacia",
+              "Empresa",
               f.farmacia.razonSocial &&
               f.farmacia.razonSocial !== f.farmacia.nombre
                 ? f.farmacia.nombre
@@ -235,7 +235,7 @@ export function hojaRemito(
         : "Remito de la mercadería entregada. La factura se emite aparte.",
       leyendaDerecha: copia
         ? copia === "ORIGINAL"
-          ? "Copia para la farmacia"
+          ? "Copia para la empresa"
           : "Copia para la droguería"
         : null,
     },

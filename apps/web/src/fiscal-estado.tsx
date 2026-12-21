@@ -184,8 +184,8 @@ export function FacturacionLista({
       <h3 className="mt-3 text-xl font-semibold text-teal-900">¡Listo!</h3>
       <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-700">
         {real
-          ? "Tu farmacia ya factura en real. En Ventas elegí «Factura» al cobrar: el comprobante sale con su código de autorización (CAE) y el QR de ARCA."
-          : "Tu farmacia ya puede facturar en modo prueba. En Ventas elegí «Factura · prueba» al cobrar: mueve stock y caja de este sistema, pero la factura no tiene validez fiscal."}
+          ? "Tu empresa ya factura en real. En Ventas elegí «Factura» al cobrar: el comprobante sale con su código de autorización (CAE) y el QR de ARCA."
+          : "Tu empresa ya puede facturar en modo prueba. En Ventas elegí «Factura · prueba» al cobrar: mueve stock y caja de este sistema, pero la factura no tiene validez fiscal."}
       </p>
       <div className="mt-4 flex flex-wrap justify-center gap-3">
         <Link

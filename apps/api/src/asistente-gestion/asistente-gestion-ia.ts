@@ -1,3 +1,5 @@
+import type { Rubro } from "@gestion/contracts";
+import { instruccionesDelRubro } from "../organizations/modulos";
 import { z } from "zod";
 
 import type {
@@ -1013,6 +1015,8 @@ export async function entenderDocumentoConIa(
 
 export type ParaRedactar = {
   drogueria: string;
+  /** Sin indicar, farmacia (SISTEMA-178). */
+  rubro?: Rubro;
   usuario: string;
   /** Qué entendió el paso 1. */
   intencion: string;
@@ -1067,7 +1071,13 @@ export async function redactarConIa(
 ): Promise<string | null> {
   if (!configuracion.redactar) return null;
   const mensajes: MensajeIa[] = [
-    { role: "system", content: instruccionesParaRedactar(entrada) },
+    {
+      role: "system",
+      content: instruccionesDelRubro(
+        instruccionesParaRedactar(entrada),
+        entrada.rubro,
+      ),
+    },
     ...entrada.historial.map((t): MensajeIa => ({
       role: t.quien === "usuario" ? "user" : "assistant",
       content: t.texto.slice(0, LARGO_DEL_MENSAJE),

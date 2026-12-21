@@ -1,0 +1,98 @@
+# Empresas de cualquier rubro
+
+SISTEMA-178 (20/12/2026). El sistema deja de ser sólo para farmacias: desde el panel de plataforma
+se crea una **empresa** de un rubro, con los módulos que le corresponden, y una misma persona puede
+manejar varias. Las farmacias que ya existían quedan como rubro Farmacia, con todo prendido y sin
+ningún cambio.
+
+## Qué es una empresa
+
+Cada empresa es una `Organization` aparte: sus productos, stock, clientes, caja, CUIT, colores, plan y
+abono. Entre empresas no se mezcla nada. Lo único que se comparte es la **cuenta de la persona**: entra
+con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus sucursales.
+
+## Rubros y módulos
+
+`RUBROS` y `MODULOS_DE_GESTION` están en `packages/contracts/src/index.ts`.
+
+| Rubro            | Arranca sin                |
+| ---------------- | -------------------------- |
+| Farmacia         | (tiene todo)               |
+| Pañalera         | Medicamentos, Seguimientos |
+| Comercio general | Medicamentos, Seguimientos |
+
+| Módulo         | Qué incluye                                                                        |
+| -------------- | ---------------------------------------------------------------------------------- |
+| Medicamentos   | Base de medicamentos, receta, droga, laboratorio, precio automático y para revisar |
+| Seguimientos   | Seguimientos de clientes                                                           |
+| Ofertas        | Ofertas y promociones                                                              |
+| Compras        | Compras, proveedores y lo que se les debe                                          |
+| Transferencias | Mercadería entre sucursales                                                        |
+| Finanzas       | Tesorería y Contabilidad                                                           |
+
+- El rubro sólo decide con qué **arranca** la empresa. Después el superadmin prende o apaga cada módulo
+  en el detalle de la empresa; cambiar el rubro no toca los módulos.
+- La base guarda **sólo los apagados** (`Organization.modulosApagados`): un módulo nuevo del sistema
+  queda prendido para todos sin migrar nada.
+- Los módulos que se contratan aparte (Catálogo online, Preventa, Puntos, Juegos, IA, Mercado Pago)
+  siguen igual, ver `PLATFORM.md`.
+
+### Cómo corta un módulo apagado
+
+- En la API, `@RequiereModulo("OFERTAS")` marca las rutas que **empiezan** algo nuevo y
+  `ModuloInterceptor` responde 403 con `error: "MODULO_APAGADO"`. Lo que **termina** algo ya empezado
+  (recibir una compra, pagarle a un proveedor, anular) no lleva la marca: apagar un módulo no deja nada
+  trabado.
+- En la web, `useModulo()` y `permisosEnEmpresa()` (`apps/web/src/lib/empresas.ts`) esconden el menú, los
+  campos y los filtros. Es sólo lo que se muestra: la que decide es la API.
+- Apagar un módulo no borra datos. Al prenderlo vuelve todo como estaba.
+
+### Palabras
+
+- Sin Medicamentos, el laboratorio de un producto se llama **Marca** en la gestión
+  (`useTextosDelRubro()`) y en el catálogo online (`palabra()`). Es el mismo dato.
+- Los textos comunes a todos dicen "empresa" o "local", no "farmacia".
+- La IA (asistente de la gestión y chat del catálogo) se presenta según el rubro con
+  `instruccionesDelRubro()`. Una farmacia recibe las instrucciones de siempre, sin cambiar una coma.
+
+### Agregar un rubro
+
+1. Sumarlo a `RUBROS` con los módulos que arrancan apagados.
+2. Migración aditiva que agregue el valor al enum `Rubro`.
+3. Su frase en `QUE_ES` (`apps/api/src/organizations/modulos.ts`); TypeScript avisa si falta.
+
+## Varias empresas con la misma cuenta
+
+- Para sumarle un negocio al dueño de una empresa, en su ficha del panel: **Crear otra empresa para este
+  dueño**. Abre el alta con su correo ya cargado y su cuenta confirmada. En la ficha, el tipo de negocio
+  se muestra fijo y se cambia aparte con «Cambiar»: no es una lista de empresas.
+- En el alta, si el correo del dueño ya tiene cuenta, el panel muestra en qué empresas está y pide
+  confirmar para sumarle la nueva. Entra con la clave de siempre: no se genera otra ni se le cambia.
+  Sin confirmar, el correo repetido se rechaza. Una cuenta de plataforma o desactivada no se puede usar.
+- El menú de la cuenta muestra **Empresa** arriba de Sucursal sólo a quien entra a más de una. Al
+  elegir otra cambia todo: menú, colores, logo, permisos, módulos y sucursales.
+- Con una venta a medio cargar, avisa antes de cambiar. Las ventas hechas sin conexión se siguen
+  enviando aunque se cambie de empresa. Los pedidos de preventa sin enviar quedan guardados en su
+  empresa y salen al volver a ella; el menú de Preventa lo avisa.
+- La última elegida se recuerda en ese navegador. Dos pestañas pueden estar en empresas distintas.
+- Si una empresa está bloqueada por el abono, desde esa misma pantalla se puede pasar a otra.
+
+## Reportes de varias empresas
+
+Quien ve reportes en dos o más empresas tiene el filtro **Empresa** antes de Sucursal:
+
+- **Una empresa**: todas las pestañas con los datos de esa, por sucursal o todas, sin salir de la
+  empresa en la que está trabajando.
+- **Todas las empresas**: el Resumen suma ventas, ganancia, ticket promedio y medios de pago; compara las
+  empresas entre sí, con sus sucursales, y muestra los cierres de caja de cada una. Las demás pestañas
+  son de cada empresa (productos, stock y clientes distintos) y piden elegir una.
+
+`GET /api/v1/reports/empresas?from&to&comparison` (`ReportEmpresasService`) usa las mismas consultas que
+el Resumen, así que cada renglón coincide con el Resumen de esa empresa. La API decide cuáles entran:
+
+- sólo aquellas donde la persona sigue activa, tiene `REPORT_READ` y alguna sucursal asignada;
+- la ganancia suma sólo donde tiene `REPORT_PROFIT_READ`, y avisa cuál falta;
+- una empresa bloqueada por falta de pago no se suma y se avisa.
+
+El reporte conjunto necesita conexión. El Resumen de cada empresa sigue saliendo sin internet con lo
+guardado en la PC.

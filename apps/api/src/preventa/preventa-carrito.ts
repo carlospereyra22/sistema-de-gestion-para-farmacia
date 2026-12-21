@@ -124,7 +124,7 @@ export async function armarCarrito(
       if (pedido !== lista) {
         if (!datos.puedeBajarPrecio)
           throw new BadRequestException(
-            "No tenés habilitado cambiar precios. Pedíselo a la farmacia.",
+            "No tenés habilitado cambiar precios. Pedíselo a la empresa.",
           );
         if (pedido > lista)
           throw new BadRequestException(

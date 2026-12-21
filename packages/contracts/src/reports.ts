@@ -1197,3 +1197,54 @@ export type ReportCreditUse = {
     status: ReportCreditStatus;
   }[];
 };
+
+/** Una empresa dentro del reporte conjunto (SISTEMA-178). */
+export type ReportEmpresaRow = {
+  id: string;
+  name: string;
+  netSalesMinor: MoneyMinor;
+  /** Ventas netas del período comparado; null sin comparación. */
+  previousNetSalesMinor: MoneyMinor | null;
+  changePct: number | null;
+  /** null sin permiso de ganancias en esa empresa. */
+  grossProfitMinor: MoneyMinor | null;
+  tickets: number;
+  averageTicketMinor: MoneyMinor | null;
+  unitsSold: number;
+  sharePct: number | null;
+  cash: {
+    count: number;
+    expectedMinor: MoneyMinor;
+    countedMinor: MoneyMinor;
+    differenceMinor: MoneyMinor;
+  };
+  branches: ReportBranchRow[];
+};
+
+/**
+ * Todas las empresas de una persona juntas (SISTEMA-178): sólo lo que se puede
+ * sumar entre empresas. Productos, stock y clientes se ven en cada una.
+ */
+export type ReportEmpresas = {
+  meta: {
+    from: string;
+    to: string;
+    comparison: ReportComparison;
+    previousFrom: string | null;
+    previousTo: string | null;
+    generatedAt: string;
+    warnings: string[];
+  };
+  kpis: Record<
+    "netSales" | "grossProfit" | "averageTicket" | "tickets",
+    ReportKpi
+  >;
+  trend: {
+    unit: "day" | "month";
+    buckets: string[];
+    /** Ventas netas de cada empresa, alineadas con `buckets`. */
+    empresas: { id: string; name: string; values: MoneyMinor[] }[];
+  };
+  paymentMethods: ReportBreakdownItem[];
+  empresas: ReportEmpresaRow[];
+};

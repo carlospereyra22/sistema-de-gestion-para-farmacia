@@ -601,6 +601,7 @@ export class CatalogoChatAsistenteService
         ia,
         {
           drogueria: catalogo.displayName,
+          rubro: catalogo.organization.rubro,
           farmacia: mensaje.farmacia,
           usuario: sesion.name,
           // Con lo que buscó: así no toma por un producto una palabra mal
@@ -1886,7 +1887,7 @@ ${deLaBase.datos}`,
     });
     if (!ajustes?.organization.iaCatalogoEnabled)
       throw new BadRequestException(
-        "La IA del catálogo no está habilitada para esta farmacia.",
+        "La IA del catálogo no está habilitada para esta empresa.",
       );
     if (!ajustes.chatEnabled || !ajustes.chatBotEnabled)
       throw new BadRequestException(

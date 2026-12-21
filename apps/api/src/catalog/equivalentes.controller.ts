@@ -17,6 +17,7 @@ import {
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import { EquivalentesService } from "./equivalentes.service";
 
 class EquivalentesQueryDto {
@@ -38,6 +39,7 @@ class EquivalentesQueryDto {
   "organizations/:organizationId/branches/:branchId/catalog/equivalentes",
 )
 @UseGuards(JwtAccessGuard, BranchAccessGuard)
+@RequiereModulo("MEDICAMENTOS")
 export class EquivalentesController {
   constructor(private readonly equivalentes: EquivalentesService) {}
 

@@ -30,7 +30,7 @@ export type FiltroPedidosUnificados = {
 const LIMITE = 300;
 
 const SIN_PERMISO =
-  "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.";
+  "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.";
 
 const PERMISOS_PREVENTA = [
   "PREVENTA_SELL",
@@ -69,7 +69,7 @@ export class PedidosService {
       if (!antes) throw new ForbiddenException(SIN_PERMISO);
       if (unir && !vistaUnificadaDisponible(antes))
         throw new BadRequestException(
-          "Para ver los pedidos juntos la farmacia necesita Catálogo online y Preventa.",
+          "Para ver los pedidos juntos la empresa necesita Catálogo online y Preventa.",
         );
       if (antes.unifiedOrders === unir) return { unifiedOrders: unir };
       await tx.organization.update({
@@ -106,7 +106,7 @@ export class PedidosService {
     });
     if (!organizacion?.unifiedOrders || !vistaUnificadaDisponible(organizacion))
       throw new ForbiddenException(
-        "Esta farmacia ve los pedidos en Catálogo online y en Preventa.",
+        "Esta empresa ve los pedidos en Catálogo online y en Preventa.",
       );
     const codigos = await this.permisos(actorId, organizationId);
     const verCatalogo = codigos.has("SALE_READ");

@@ -105,7 +105,7 @@ export function OrganizacionVistaPedidos({
           </div>
           {!puedeCambiar ? (
             <p className="mt-2 text-xs text-slate-500">
-              Lo cambia quien administra la farmacia.
+              Lo cambia quien administra la empresa.
             </p>
           ) : null}
           {mensaje ? (

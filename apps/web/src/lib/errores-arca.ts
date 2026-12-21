@@ -51,14 +51,14 @@ const reglas: {
     patron: /notauthorized|not\.authorized|no autorizad|autoriz[áa] el alias/i,
     titulo: "Falta autorizar la factura electrónica",
     queHacer:
-      "En ARCA, entrá a «Crear autorización a servicio», elegí tu certificado, el CUIT de la farmacia y el servicio de factura electrónica (wsfe). Después volvé a probar.",
+      "En ARCA, entrá a «Crear autorización a servicio», elegí tu certificado, el CUIT de la empresa y el servicio de factura electrónica (wsfe). Después volvé a probar.",
   },
   {
     tipo: "cuit",
     patron: /cambió el cuit|no coincide/i,
     titulo: "El CUIT no coincide",
     queHacer:
-      "El certificado es de otro CUIT que el de la farmacia. Revisá el CUIT en Datos de la farmacia o, en ARCA, autorizá el certificado para el CUIT de la farmacia.",
+      "El certificado es de otro CUIT que el de la empresa. Revisá el CUIT en Datos de la empresa o, en ARCA, autorizá el certificado para el CUIT de la empresa.",
   },
   {
     tipo: "no-aceptado",

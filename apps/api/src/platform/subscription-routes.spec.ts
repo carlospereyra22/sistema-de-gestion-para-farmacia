@@ -68,6 +68,9 @@ const GLOBAL_PREFIXES = [
   "mercado-pago/",
   // Link del contador (SISTEMA-151): sin sesión; aplica el corte él mismo.
   "invitaciones-contador/",
+  // Reporte de todas las empresas de la persona (SISTEMA-178): es de lectura y
+  // deja afuera él mismo las bloqueadas por falta de pago.
+  "reports/empresas",
 ];
 
 const sales = "organizations/:organizationId/branches/:branchId/sales";
@@ -146,6 +149,10 @@ const EXCEPTIONS = [
   `READ_ONLY POST organizations/:organizationId/branches/:branchId/transfers/:id/receive`,
   `READ_ONLY POST organizations/:organizationId/catalog/default-categories`,
   `READ_ONLY POST organizations/:organizationId/catalog/price-lists/:priceListId/preview`,
+  // Reconocer renglones de una factura (SISTEMA-177): sólo busca, no guarda.
+  `READ_ONLY POST organizations/:organizationId/catalog/products/reconocer`,
+  // Vista previa del ajuste masivo (SISTEMA-175): sólo calcula, no guarda.
+  `READ_ONLY POST organizations/:organizationId/catalog/price-lists/:priceListId/ajuste/vista-previa`,
   `READ_ONLY POST organizations/:organizationId/fiscal-testing/trials/:id/reconcile`,
 ];
 

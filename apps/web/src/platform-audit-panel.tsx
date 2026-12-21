@@ -64,7 +64,7 @@ export function PlatformAuditTable({
       columns={[
         { label: "Fecha" },
         { label: "Acción" },
-        { label: "Farmacia" },
+        { label: "Empresa" },
         { label: "Quién" },
       ]}
       minWidthClass="min-w-180"
@@ -186,7 +186,7 @@ export function PlatformAuditPanel({
       <PlatformPageHeader
         icon={<ScrollText size={22} />}
         title="Auditoría"
-        description="Las últimas 100 acciones hechas en la plataforma, incluidas las entradas de soporte. Las farmacias no ven estos registros."
+        description="Las últimas 100 acciones hechas en la plataforma, incluidas las entradas de soporte. Las empresas no ven estos registros."
         actions={
           <div className="w-64">
             <ProductFilterSelect

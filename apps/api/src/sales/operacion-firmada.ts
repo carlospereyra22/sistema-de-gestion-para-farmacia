@@ -45,7 +45,7 @@ export async function verificarOperacionDeOtro(
       where: { userId: datos.senderId, organizationId, active: true },
     }))
   )
-    throw new ForbiddenException("No pertenecés a esta farmacia.");
+    throw new ForbiddenException("No pertenecés a esta empresa.");
   const clave = await prisma.offlineDeviceKey.findUnique({
     where: {
       userId_deviceId: { userId: datos.actorId, deviceId: datos.deviceId },

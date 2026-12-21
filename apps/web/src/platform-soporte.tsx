@@ -99,7 +99,7 @@ const reglas = [
   },
   {
     icono: EyeOff,
-    titulo: "La farmacia no lo ve",
+    titulo: "La empresa no lo ve",
     texto: "Queda solo en la auditoría de la plataforma.",
   },
   {
@@ -146,7 +146,7 @@ export function PlatformSoporte({
       <PlatformPageHeader
         icon={<LifeBuoy size={22} />}
         title="Soporte"
-        description="Entrá como un usuario de una farmacia para ver lo que ve y reproducir un problema."
+        description="Entrá como un usuario de una empresa para ver lo que ve y reproducir un problema."
       />
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {reglas.map(({ icono: Icono, titulo, texto }) => (
@@ -173,15 +173,15 @@ export function PlatformSoporte({
       {error && <PlatformError>{error}</PlatformError>}
       <PlatformPanel
         icon={<Search size={16} />}
-        title="Farmacia y sucursal"
-        description="Buscá la farmacia por su nombre. Si querés, después elegí una sucursal para ver solo a quienes trabajan ahí."
+        title="Empresa y sucursal"
+        description="Buscá la empresa por su nombre. Si querés, después elegí una sucursal para ver solo a quienes trabajan ahí."
         bodyClassName="grid gap-3 p-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
       >
         <div className="min-w-0">
-          <p className="mb-1 text-xs font-semibold text-slate-600">Farmacia</p>
+          <p className="mb-1 text-xs font-semibold text-slate-600">Empresa</p>
           <SearchableSaleSelect
-            label="Farmacia"
-            placeholder="Escribí el nombre de la farmacia…"
+            label="Empresa"
+            placeholder="Escribí el nombre de la empresa…"
             value={organizationId}
             options={farmacias}
             onChange={(valor) => elegir(valor)}
@@ -217,7 +217,7 @@ export function PlatformSoporte({
           title="Usuarios"
           bodyClassName=""
         >
-          <PlatformEmpty icon={<Store size={22} />} title="Elegí una farmacia">
+          <PlatformEmpty icon={<Store size={22} />} title="Elegí una empresa">
             Vas a ver sus usuarios activos y podés entrar como cualquiera de
             ellos.
           </PlatformEmpty>

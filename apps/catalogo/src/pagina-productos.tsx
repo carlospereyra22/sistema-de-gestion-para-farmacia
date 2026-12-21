@@ -1,3 +1,4 @@
+import { palabra } from "./lib/palabras";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -355,7 +356,9 @@ export function CatalogoPublicoProductos({
       ? {
           clave: "laboratorio" as const,
           icono: <FlaskConical size={14} aria-hidden />,
-          texto: nombresDe(laboratorios, filtros.laboratorio) ?? "Laboratorios",
+          texto:
+            nombresDe(laboratorios, filtros.laboratorio) ??
+            palabra("Laboratorios"),
         }
       : null,
     filtros.productos
@@ -461,7 +464,7 @@ export function CatalogoPublicoProductos({
                   onChange={(event) => setBusqueda(event.target.value)}
                   placeholder={
                     opciones?.textoBuscador ||
-                    "Producto, droga, laboratorio o código"
+                    palabra("Producto, droga, laboratorio o código")
                   }
                   aria-label="Buscar productos"
                   className="w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden"
@@ -651,7 +654,7 @@ export function CatalogoPublicoProductos({
               ? [
                   {
                     texto: "Sólo con stock",
-                    detalle: "Lo que hay hoy en la farmacia",
+                    detalle: "Lo que hay hoy en el local",
                     icono: <PackageCheck size={17} aria-hidden />,
                     activo: conStock,
                     onCambiar: setConStock,

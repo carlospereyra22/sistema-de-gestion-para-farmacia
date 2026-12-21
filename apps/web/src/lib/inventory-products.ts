@@ -1,4 +1,5 @@
 import type { CatalogProduct, StockLot } from "./api";
+import { minimoFijo, type MinimoDe } from "./stock-minimos";
 import {
   filterInventoryOptions,
   inventoryProductOption,
@@ -97,10 +98,15 @@ export function inventoryStockProductOptions(
     .map(entryOption);
 }
 
-function matchesStock(filter: string, physical: number, sellable: number) {
+function matchesStock(
+  filter: string,
+  physical: number,
+  sellable: number,
+  minimo: number,
+) {
   if (!filter) return true;
   if (filter === "available") return physical > 0;
-  return catalogStockTone(physical, sellable) === filter;
+  return catalogStockTone(physical, sellable, minimo) === filter;
 }
 
 // Mismo orden que localeCompare("es"), pero varias veces más rápido para
@@ -130,12 +136,15 @@ export type InventarioPreparado = {
   /** Filas sin filtros, en el orden de la tabla. */
   base: InventoryRow[];
   now: Date;
+  /** Mínimo de cada producto en la sucursal (SISTEMA-178). */
+  minimoDe: MinimoDe;
 };
 
 export function prepararInventario(
   products: CatalogProduct[],
   stock: StockLot[],
   now = new Date(),
+  minimoDe: MinimoDe = minimoFijo,
 ): InventarioPreparado {
   const entries = inventoryEntries(products, stock).map((entry) => ({
     ...entry,
@@ -145,7 +154,18 @@ export function prepararInventario(
   const totals = catalogStockTotals(stock);
   const base = entries
     .map(({ id, name, product }) =>
-      fila(id, name, product, groups, totals, "", "", "", now),
+      fila(
+        id,
+        name,
+        product,
+        groups,
+        totals,
+        "",
+        "",
+        "",
+        now,
+        minimoDe(product),
+      ),
     )
     .sort(byInventoryOrder);
   return {
@@ -155,6 +175,7 @@ export function prepararInventario(
     totals,
     base,
     now,
+    minimoDe,
   };
 }
 
@@ -168,6 +189,7 @@ function fila(
   expiry: string,
   lot: string,
   now: Date,
+  minimo: number,
 ): InventoryRow {
   const physical = totals.physical.get(id) ?? 0;
   const sellable = totals.sellable.get(id) ?? 0;
@@ -187,6 +209,7 @@ function fila(
       lots,
       sellable,
       stockFilter,
+      minimo,
     ),
   };
 }
@@ -198,7 +221,7 @@ export function filasDeInventario(
   preparado: InventarioPreparado,
   filters: InventoryFilters,
 ): InventoryRow[] {
-  const { base, groups, totals, now } = preparado;
+  const { base, groups, totals, now, minimoDe } = preparado;
   const filteringLots = Boolean(filters.expiry || filters.lot.trim());
   if (!filters.query.trim() && !filters.stock && !filteringLots) return base;
   const matches = filters.query.trim()
@@ -211,7 +234,12 @@ export function filasDeInventario(
   const candidatas = base.filter(
     (row) =>
       (!matches || matches.has(row.productId)) &&
-      matchesStock(filters.stock, row.physical, row.sellable),
+      matchesStock(
+        filters.stock,
+        row.physical,
+        row.sellable,
+        minimoDe(row.product),
+      ),
   );
   // Sólo texto: el orden ya es el de la tabla.
   if (!filters.stock && !filteringLots) return candidatas;
@@ -227,6 +255,7 @@ export function filasDeInventario(
         filters.expiry,
         filters.lot,
         now,
+        minimoDe(row.product),
       );
       return filteringLots && !nueva.lots.length ? [] : [nueva];
     })
@@ -238,8 +267,12 @@ export function inventoryRows(
   stock: StockLot[],
   filters: InventoryFilters,
   now = new Date(),
+  minimoDe: MinimoDe = minimoFijo,
 ): InventoryRow[] {
-  return filasDeInventario(prepararInventario(products, stock, now), filters);
+  return filasDeInventario(
+    prepararInventario(products, stock, now, minimoDe),
+    filters,
+  );
 }
 
 // Filtra primero y pagina después; si una actualización deja menos resultados,

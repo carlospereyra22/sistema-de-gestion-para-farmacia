@@ -23,7 +23,7 @@ export type AccesoPreventa = {
 export type PermisoPreventa = "vender" | "repartir" | "administrar";
 
 const SIN_PERMISO =
-  "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.";
+  "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.";
 
 /**
  * Módulo aparte (SISTEMA-108): sin `preventaEnabled` la API responde 403. Con
@@ -40,7 +40,7 @@ export async function accesoPreventa(
   });
   if (!organizacion?.preventaEnabled)
     throw new ForbiddenException(
-      "La preventa no está habilitada para esta farmacia.",
+      "La preventa no está habilitada para esta empresa.",
     );
   const membership = await cliente.userOrganization.findUnique({
     where: { userId_organizationId: { userId: actorId, organizationId } },
@@ -121,7 +121,7 @@ export async function ajustesPreventa(
     select: { id: true },
   });
   if (!sucursal)
-    throw new NotFoundException("La farmacia no tiene una sucursal activa.");
+    throw new NotFoundException("La empresa no tiene una sucursal activa.");
   return {
     exists: false,
     branchId: sucursal.id,
@@ -158,7 +158,7 @@ export async function listasDelCliente(
     : null;
   const id = elegida?.id ?? general?.id;
   if (!id)
-    throw new NotFoundException("La farmacia todavía no cargó sus precios.");
+    throw new NotFoundException("La empresa todavía no cargó sus precios.");
   const respaldo = elegida?.fallbackPriceListId
     ? await cliente.priceList.findFirst({
         where: {

@@ -46,35 +46,35 @@ const MODULOS: {
     clave: "pointsEnabled",
     nombre: "Puntos de clientes",
     detalle:
-      "Los clientes suman puntos con sus compras y los usan como descuento, en la farmacia y en el catálogo. Al apagarlo los saldos quedan guardados.",
+      "Los clientes suman puntos con sus compras y los usan como descuento, en el local y en el catálogo. Al apagarlo los saldos quedan guardados.",
     icono: Gift,
   },
   {
     clave: "juegosEnabled",
     nombre: "Juegos",
     detalle:
-      "Ruleta, raspadita y cajas en el catálogo online: tickets por compra y premios que se canjean en la farmacia. Al apagarlo no se borra nada.",
+      "Ruleta, raspadita y cajas en el catálogo online: tickets por compra y premios que se canjean en el local. Al apagarlo no se borra nada.",
     icono: Dices,
   },
   {
     clave: "iaCatalogoEnabled",
     nombre: "IA del catálogo",
     detalle:
-      "El asistente del chat del catálogo contesta a los clientes. Además la farmacia lo prende en la configuración del catálogo.",
+      "El asistente del chat del catálogo contesta a los clientes. Además la empresa lo prende en la configuración del catálogo.",
     icono: MessagesSquare,
   },
   {
     clave: "iaGestionEnabled",
     nombre: "IA de la gestión",
     detalle:
-      "Asistente para consultar y armar ventas, cobros, pagos, precios y ofertas desde un chat, siempre con confirmación. Además la farmacia lo prende en Organización.",
+      "Asistente para consultar y armar ventas, cobros, pagos, precios y ofertas desde un chat, siempre con confirmación. Además la empresa lo prende en Organización.",
     icono: Bot,
   },
   {
     clave: "mercadoPagoEnabled",
     nombre: "Mercado Pago",
     detalle:
-      "Cobrar en Ventas con un QR que entra en la cuenta de la farmacia. La conecta el dueño en Organización. Al apagarlo no se borra nada.",
+      "Cobrar en Ventas con un QR que entra en la cuenta de la empresa. La conecta el dueño en Organización. Al apagarlo no se borra nada.",
     icono: IconoMercadoPago,
   },
 ];

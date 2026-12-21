@@ -221,7 +221,7 @@ export function CatalogoPublicoCarrito({
   const confirmar = async () => {
     setFalla("");
     if (!entrega) {
-      setFalla("Elegí si retirás en la farmacia o preferís envío.");
+      setFalla("Elegí si retirás en el local o preferís envío.");
       return;
     }
     if (!formaDePago) {
@@ -230,7 +230,7 @@ export function CatalogoPublicoCarrito({
     }
     if (entrega === "DELIVERY" && recetaSinEnvio) {
       setFalla(
-        "Los medicamentos bajo receta se retiran en la farmacia. Elegí retiro o sacalos del pedido.",
+        "Los medicamentos bajo receta se retiran en el local. Elegí retiro o sacalos del pedido.",
       );
       return;
     }
@@ -344,7 +344,7 @@ export function CatalogoPublicoCarrito({
       </p>
     ) : sinStock.has(r.productId) ? (
       <p className="text-xs font-medium text-amber-700">
-        Sin stock: la farmacia te confirma si lo consigue.
+        Sin stock: el local te confirma si lo consigue.
       </p>
     ) : r.quantity === maximo(r.productId) ? (
       <p className="text-xs font-medium text-amber-700">
@@ -644,7 +644,7 @@ export function CatalogoPublicoCarrito({
                   </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold">
-                      Retiro en la farmacia
+                      Retiro en el local
                     </span>
                     <span className="block truncate text-xs text-slate-500">
                       {variasSucursales
@@ -673,7 +673,7 @@ export function CatalogoPublicoCarrito({
                     </span>
                     <span className="block text-xs text-slate-500">
                       {recetaSinEnvio
-                        ? "Los medicamentos bajo receta se retiran en la farmacia"
+                        ? "Los medicamentos bajo receta se retiran en el local"
                         : variasSucursales &&
                             entrega === "DELIVERY" &&
                             contexto.entrega.sucursal
@@ -730,7 +730,7 @@ export function CatalogoPublicoCarrito({
                     [
                       "TRANSFER",
                       "Transferencia",
-                      "A la cuenta de la farmacia",
+                      "A la cuenta del local",
                       ArrowLeftRight,
                     ],
                     ...(conCuentaCorriente
@@ -836,13 +836,13 @@ export function CatalogoPublicoCarrito({
             <p className="text-xs text-slate-500">
               {faltaMinimo
                 ? soloEnvio
-                  ? "Sumá productos hasta el mínimo para envío a domicilio, o elegí retirarlo en la farmacia."
+                  ? "Sumá productos hasta el mínimo para envío a domicilio, o elegí retirarlo en el local."
                   : "Sumá productos hasta llegar al pedido mínimo para confirmarlo."
                 : formaDePago === "ACCOUNT"
-                  ? "La farmacia revisa el pedido y te avisa si lo confirma. Al entregártelo se suma a tu cuenta corriente."
+                  ? "El local revisa el pedido y te avisa si lo confirma. Al entregártelo se suma a tu cuenta corriente."
                   : formaDePago === "TRANSFER"
-                    ? "La farmacia revisa el pedido y te avisa si lo confirma. Pagás por transferencia al retirarlo o al recibirlo."
-                    : "La farmacia revisa el pedido y te avisa si lo confirma. Pagás al retirarlo o al recibirlo."}
+                    ? "El local revisa el pedido y te avisa si lo confirma. Pagás por transferencia al retirarlo o al recibirlo."
+                    : "El local revisa el pedido y te avisa si lo confirma. Pagás al retirarlo o al recibirlo."}
             </p>
           </section>
         </aside>

@@ -352,10 +352,14 @@ export type CurrentUserProfile = {
   isPlatformAdmin?: boolean;
   organizations: {
     organizationId: string;
+    /** Dado de baja en esa empresa, pero activo en otra (SISTEMA-178). */
+    active?: boolean;
     displayName?: string | null;
     roles?: { role: { permissions: { permission: { code: string } }[] } }[];
     organization?: {
       name: string;
+      /** Módulos de la gestión apagados (SISTEMA-178). */
+      modulosApagados?: string[];
       ticketHeader?: { name?: string } | null;
       /** Módulo Catálogo online (SISTEMA-107), lo habilita la plataforma. */
       catalogEnabled?: boolean;
@@ -4716,7 +4720,7 @@ export async function puedeOperarSinConexion(
     estado?.access === "BLOCKED"
   )
     throw new SinConexionError(
-      "La farmacia está en solo lectura o bloqueada: sin conexión no se pueden registrar operaciones.",
+      "La empresa está en solo lectura o bloqueada: sin conexión no se pueden registrar operaciones.",
     );
 }
 

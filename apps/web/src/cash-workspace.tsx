@@ -469,7 +469,7 @@ export function CashWorkspace({
             </button>
           ) : (
             <p className="mt-6 text-sm text-slate-600">
-              Pedile a quien administra la farmacia que cree una.
+              Pedile a quien administra la empresa que cree una.
             </p>
           )}
         </section>

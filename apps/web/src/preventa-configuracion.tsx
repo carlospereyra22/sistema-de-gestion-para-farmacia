@@ -182,7 +182,7 @@ export function PreventaConfiguracion({
             />
             <Interruptor
               label="Puede pedir sin stock"
-              hint="La farmacia consigue lo que falta antes de entregar."
+              hint="La empresa consigue lo que falta antes de entregar."
               checked={datos.allowOutOfStock}
               onChange={(v) => cambiar("allowOutOfStock", v)}
             />

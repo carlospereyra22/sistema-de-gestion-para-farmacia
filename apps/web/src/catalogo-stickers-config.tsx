@@ -104,7 +104,7 @@ export function StickersDelChat({
     <div className="flex flex-col gap-4">
       <div>
         <p className="text-xs font-medium text-slate-600">
-          El set de la farmacia ({base.length}), con tu color principal
+          El set de la empresa ({base.length}), con tu color principal
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {base.map((sticker) => (

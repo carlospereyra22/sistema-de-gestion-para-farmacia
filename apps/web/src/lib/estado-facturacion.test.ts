@@ -49,7 +49,7 @@ describe("estado de la facturación de punta a punta (SISTEMA-95)", () => {
       "bloqueado",
     ]);
     expect(estado.pasos[4]!.detalle).toBe(
-      "Se habilita cuando termines: Datos de la farmacia, Conexión con ARCA, Punto de venta, Factura de prueba.",
+      "Se habilita cuando termines: Datos de la empresa, Conexión con ARCA, Punto de venta, Factura de prueba.",
     );
   });
 

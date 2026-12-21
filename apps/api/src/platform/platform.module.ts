@@ -3,6 +3,7 @@ import { APP_INTERCEPTOR } from "@nestjs/core";
 
 import { AuthModule } from "../auth/auth.module";
 import { CredentialVault } from "../fiscal/credential-vault";
+import { ModuloInterceptor } from "../organizations/modulos";
 import { PlatformAdminGuard } from "./platform-admin.guard";
 import { PlatformBillingService } from "./platform-billing.service";
 import { PlatformController } from "./platform.controller";
@@ -41,6 +42,8 @@ import {
     CredentialVault,
     // Global: aplica el estado comercial a toda ruta con :organizationId.
     { provide: APP_INTERCEPTOR, useClass: SubscriptionAccessInterceptor },
+    // Global: corta las rutas de un módulo apagado en la empresa (SISTEMA-178).
+    { provide: APP_INTERCEPTOR, useClass: ModuloInterceptor },
   ],
 })
 export class PlatformModule {}

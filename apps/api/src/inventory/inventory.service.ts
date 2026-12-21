@@ -784,7 +784,7 @@ export class InventoryService {
     });
     if (!product)
       throw new NotFoundException(
-        "El producto no está disponible en esta farmacia.",
+        "El producto no está disponible en esta empresa.",
       );
     return this.prisma.$transaction((tx) =>
       this.recibirEnTx(tx, actorId, input),
@@ -1800,7 +1800,7 @@ export class InventoryService {
   private async assert(actorId: string, organizationId: string, code: string) {
     if (!(await this.permissionCodes(actorId, organizationId)).has(code))
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 }

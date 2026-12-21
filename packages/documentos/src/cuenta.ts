@@ -38,7 +38,7 @@ const recuadroCliente = (c: ClienteDeCuenta): Recuadro => ({
   titulo: "Cliente",
   destacado: c.razonSocial || c.nombre,
   filas: [
-    ["Farmacia", c.razonSocial && c.razonSocial !== c.nombre ? c.nombre : null],
+    ["Empresa", c.razonSocial && c.razonSocial !== c.nombre ? c.nombre : null],
     ["CUIT", c.cuit],
     ["IVA", c.condicionIva],
     ["Domicilio", c.domicilio],

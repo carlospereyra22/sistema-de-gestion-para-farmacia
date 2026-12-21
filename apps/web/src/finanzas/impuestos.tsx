@@ -206,7 +206,7 @@ function CondicionFiscalCard({
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <h3 className="mb-3 flex items-center gap-2 font-semibold text-slate-800">
         <Landmark size={17} className="text-teal-700" /> Condición fiscal de la
-        farmacia
+        empresa
       </h3>
       <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_200px_200px_auto]">
         <div className="text-sm text-slate-500">

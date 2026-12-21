@@ -37,6 +37,7 @@ import {
   alertasDeStockDelServidor,
 } from "./lib/workspace-alerts";
 import { alertasDeStock } from "./lib/productos-api";
+import { useMinimosGuardados } from "./use-minimos-de-stock";
 import type { WorkspaceView } from "./lib/workspace-location";
 import { alertVersion, readSeenAlerts } from "./lib/seen-alerts";
 
@@ -44,7 +45,6 @@ import { alertVersion, readSeenAlerts } from "./lib/seen-alerts";
 const AVISOS_EN_PANEL = 50;
 /** Avisos vistos que se recuerdan en el navegador. */
 const VISTAS_GUARDADAS = 500;
-import { LOW_STOCK_UNITS } from "./lib/stock-level";
 import {
   addAlertHistory,
   readAlertHistory,
@@ -112,7 +112,6 @@ export function NotificationBell({
     }
   }, [historyKey, history]);
   const [openedVersions, setOpenedVersions] = useState<string[]>([]);
-  const [minimum, setMinimum] = useState(LOW_STOCK_UNITS);
   const [rows, setRows] = useState<AccountDueRow[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -227,10 +226,12 @@ export function NotificationBell({
   // dibujo, cada aviso se comparaba contra la lista entera de vistos y su
   // huella se recalculaba letra por letra; con miles de avisos trababa todo.
   const [avisosDeStock, setAvisosDeStock] = useState<WorkspaceAlert[]>([]);
+  // Al guardar mínimos de stock, los avisos se vuelven a pedir.
+  const minimosGuardados = useMinimosGuardados();
   useEffect(() => {
     let current = true;
     const cargar = () =>
-      void alertasDeStock(token, organizationId, branchId, minimum)
+      void alertasDeStock(token, organizationId, branchId)
         .then((datos) => {
           if (current) setAvisosDeStock(alertasDeStockDelServidor(datos));
         })
@@ -241,7 +242,7 @@ export function NotificationBell({
       current = false;
       window.clearInterval(timer);
     };
-  }, [token, organizationId, branchId, minimum, recarga]);
+  }, [token, organizationId, branchId, recarga, minimosGuardados]);
   const alerts = useMemo(
     () => [...accountAlerts(rows), ...avisosDeStock],
     [rows, avisosDeStock],
@@ -610,29 +611,12 @@ export function NotificationBell({
                 7 días. Guardadas en este navegador.
               </p>
             )}
-            <label className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-              Avisar stock con hasta
-              <input
-                aria-label="Mínimo de aviso de stock"
-                type="number"
-                min="0"
-                max="100000"
-                step="1"
-                value={minimum}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (Number.isInteger(value) && value >= 0 && value <= 100000)
-                    setMinimum(value);
-                }}
-                className="h-7 w-16 rounded-md border border-slate-200 bg-white px-2 text-right"
-              />
-              unidades
-            </label>
             <p className="text-[10px] text-slate-400">
               {updated
                 ? `Consultado ${updated.toLocaleTimeString("es-AR", { hourCycle: "h23", hour: "2-digit", minute: "2-digit" })} · `
                 : ""}
-              Actualización cada minuto. Mínimo para esta sesión.
+              Actualización cada minuto. Stock bajo según el mínimo de cada
+              producto (Organización › Stock mínimo).
             </p>
           </footer>
         </section>

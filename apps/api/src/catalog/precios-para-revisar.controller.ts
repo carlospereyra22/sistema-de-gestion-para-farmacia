@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { RequiereModulo } from "../organizations/modulos";
 import {
   PreciosParaRevisarService,
   ResolverRevisionesDto,
@@ -19,6 +20,7 @@ import {
 // precio no sigue al PVP. Ver docs/BUSINESS_RULES.md.
 @Controller("organizations/:organizationId/catalog/precios-para-revisar")
 @UseGuards(JwtAccessGuard)
+@RequiereModulo("MEDICAMENTOS")
 export class PreciosParaRevisarController {
   constructor(private readonly revisar: PreciosParaRevisarService) {}
 

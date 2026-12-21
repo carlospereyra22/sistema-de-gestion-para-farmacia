@@ -43,7 +43,7 @@ export class JuegosTicketsService {
   async exigirHabilitado(db: Db, org: string) {
     if (!(await this.habilitado(db, org)))
       throw new ForbiddenException(
-        "Juegos no está habilitado para esta farmacia.",
+        "Juegos no está habilitado para esta empresa.",
       );
   }
 

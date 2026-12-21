@@ -1,3 +1,5 @@
+import type { Rubro } from "@gestion/contracts";
+import { instruccionesDelRubro } from "../organizations/modulos";
 import { z } from "zod";
 
 import {
@@ -368,6 +370,8 @@ export async function interpretarConIa(
 export type ParaRedactar = {
   /** El nombre de la farmacia (el del catálogo). */
   drogueria: string;
+  /** Sin indicar, farmacia (SISTEMA-178). */
+  rubro?: Rubro;
   /** El cliente (su ficha) y quien escribe (su usuario del portal). */
   farmacia: string;
   usuario: string;
@@ -540,7 +544,13 @@ export async function redactarConIa(
       servicio,
       modelo,
       [
-        { role: "system", content: instruccionesParaRedactar(entrada) },
+        {
+          role: "system",
+          content: instruccionesDelRubro(
+            instruccionesParaRedactar(entrada),
+            entrada.rubro,
+          ),
+        },
         ...entrada.historial.map((t): MensajeIa =>
           t.quien === "farmacia"
             ? { role: "user", content: t.texto.slice(0, LARGO_DEL_MENSAJE) }

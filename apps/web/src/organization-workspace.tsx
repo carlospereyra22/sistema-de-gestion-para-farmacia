@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Building2,
   MoreHorizontal,
+  PackageMinus,
   Pencil,
   ReceiptText,
   Users,
@@ -21,6 +22,7 @@ import { OrganizacionVistaPedidos } from "./organizacion-vista-pedidos";
 import { MercadoPagoConfiguracion } from "./mercado-pago-configuracion";
 import { OrganizacionPuntos } from "./organizacion-puntos";
 import { StatusToast } from "./status-toast";
+import { StockMinimosConfig } from "./stock-minimos-config";
 import {
   changeBranchStatus,
   createBranch,
@@ -68,6 +70,7 @@ export function OrganizationWorkspace({
   puntos,
   puedeFacturacion = true,
   puedeMercadoPago = true,
+  stockMinimo,
 }: {
   token: string;
   organizationId: string;
@@ -88,6 +91,12 @@ export function OrganizationWorkspace({
   /** Permisos propios (SISTEMA-152): sin ellos, la pestaña no aparece. */
   puedeFacturacion?: boolean;
   puedeMercadoPago?: boolean;
+  /** Mínimo para volver a pedir de cada sucursal (SISTEMA-178). */
+  stockMinimo?: {
+    sucursales: readonly { id: string; name: string }[];
+    sucursalActual?: string;
+    puedeEditar: boolean;
+  };
 }) {
   return (
     // El título va en la barra de arriba, como en los demás módulos
@@ -104,12 +113,14 @@ export function OrganizationWorkspace({
             ["mercadopago", "Mercado Pago"],
             ["branches", "Sucursales"],
             ["tickets", "Tickets y comprobantes"],
+            ["stock", "Stock mínimo"],
           ] as const
         )
           .filter(
             ([id]) =>
               (id !== "fiscal" || puedeFacturacion) &&
-              (id !== "mercadopago" || puedeMercadoPago),
+              (id !== "mercadopago" || puedeMercadoPago) &&
+              (id !== "stock" || stockMinimo),
           )
           .map(([id, label]) => (
             <button
@@ -123,6 +134,11 @@ export function OrganizationWorkspace({
                 así la pestaña no crece. */}
               {id === "mercadopago" ? (
                 <IconoMercadoPago className="-my-0.5 h-5 w-auto" />
+              ) : id === "stock" ? (
+                <PackageMinus
+                  size={20}
+                  className="-my-0.5 shrink-0 text-teal-600"
+                />
               ) : (
                 <IconoImagen
                   url={ICONOS_ORGANIZACION[id]}
@@ -135,7 +151,12 @@ export function OrganizationWorkspace({
       </nav>
       {/* Keep the shared editor mounted: switching tabs cannot discard a logo or unsaved data. */}
       <div
-        hidden={tab === "branches" || tab === "fiscal" || tab === "mercadopago"}
+        hidden={
+          tab === "branches" ||
+          tab === "fiscal" ||
+          tab === "mercadopago" ||
+          tab === "stock"
+        }
       >
         {tab === "tickets" && (
           <OrganizationPrintFormat
@@ -180,6 +201,15 @@ export function OrganizationWorkspace({
           />
         </div>
       ) : null}
+      {tab === "stock" && stockMinimo && (
+        <StockMinimosConfig
+          token={token}
+          organizationId={organizationId}
+          sucursales={stockMinimo.sucursales}
+          sucursalInicial={stockMinimo.sucursalActual}
+          puedeEditar={stockMinimo.puedeEditar}
+        />
+      )}
       {/* Cobro con QR (SISTEMA-136): cada farmacia lo conecta sola. */}
       {tab === "mercadopago" && (
         <MercadoPagoConfiguracion

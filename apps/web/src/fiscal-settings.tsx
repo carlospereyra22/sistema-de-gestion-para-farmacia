@@ -107,7 +107,7 @@ function FiscalSettingsContent({
         Facturación electrónica
       </h2>
       <p className="mt-1 text-sm text-slate-500">
-        Dejá lista tu farmacia para facturar en ARCA, paso a paso.
+        Dejá lista tu empresa para facturar en ARCA, paso a paso.
       </p>
       {!started ||
       !estado?.pasos[4] ||
@@ -136,7 +136,7 @@ function FiscalSettingsContent({
         <FiscalWizardSteps step={step} onChange={navigate} disabled={busy} />
       )}
       <div hidden={!started || step !== 0}>
-        <h3 className="mt-5 font-semibold">Datos de la farmacia</h3>
+        <h3 className="mt-5 font-semibold">Datos de la empresa</h3>
         <p className="mt-1 text-xs text-slate-500">
           Copialos de la constancia de inscripción de ARCA: razón social,
           domicilio fiscal y condición frente al IVA.
@@ -164,7 +164,7 @@ function FiscalSettingsContent({
                     setProfile(result.profile);
                     dirty.current = false;
                     setRevision((value) => value + 1);
-                    setAviso("Guardaste los datos de la farmacia.");
+                    setAviso("Guardaste los datos de la empresa.");
                     if (continuar) setStep(1);
                   })
                   .catch((error: unknown) =>

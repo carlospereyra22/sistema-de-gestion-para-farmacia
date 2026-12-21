@@ -3,6 +3,8 @@ import { AuthModule } from "../auth/auth.module";
 import { CashModule } from "../cash/cash.module";
 import { ReportAccessService } from "./report-access.service";
 import { ReportFiltersController } from "./report-filters.controller";
+import { ReportEmpresasController } from "./report-empresas.controller";
+import { ReportEmpresasService } from "./report-empresas.service";
 import { ReportOverviewService } from "./report-overview.service";
 import { ReportSalesData } from "./report-sales-data";
 import { ReportDetalleData } from "./report-detalle-data";
@@ -16,10 +18,15 @@ import { ReportsController } from "./reports.controller";
 import { ReportsService } from "./reports.service";
 @Module({
   imports: [AuthModule, CashModule],
-  controllers: [ReportsController, ReportFiltersController],
+  controllers: [
+    ReportsController,
+    ReportFiltersController,
+    ReportEmpresasController,
+  ],
   providers: [
     ReportsService,
     ReportAccessService,
+    ReportEmpresasService,
     ReportOverviewService,
     ReportSalesData,
     ReportDetalleData,

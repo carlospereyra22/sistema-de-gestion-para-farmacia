@@ -37,10 +37,10 @@ export class PlatformSoporteService {
       select: { active: true, user: { select: { email: true, active: true } } },
     });
     if (!membresia)
-      throw new NotFoundException("Ese usuario no es de esta farmacia.");
+      throw new NotFoundException("Ese usuario no es de esta empresa.");
     if (!membresia.active || !membresia.user.active)
       throw new BadRequestException(
-        "El usuario está desactivado: activalo desde la farmacia para entrar como él.",
+        "El usuario está desactivado: activalo desde la empresa para entrar como él.",
       );
     if (
       await this.prisma.platformAdmin.findFirst({

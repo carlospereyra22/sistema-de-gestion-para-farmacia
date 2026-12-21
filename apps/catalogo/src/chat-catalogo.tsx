@@ -981,9 +981,7 @@ function PuntitosDelAsistente({ persona = false }: { persona?: boolean }) {
     <div
       role="status"
       aria-label={
-        persona
-          ? "La farmacia está escribiendo"
-          : "El asistente está escribiendo"
+        persona ? "El local está escribiendo" : "El asistente está escribiendo"
       }
       className="flex items-center gap-1 self-start rounded-2xl rounded-tl-md border border-slate-200 bg-white px-3.5 py-3 shadow-sm"
     >

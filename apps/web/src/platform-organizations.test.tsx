@@ -106,13 +106,13 @@ describe("PlatformOrganizationsTable", () => {
   });
 
   it("avisa cuando la búsqueda no da resultados", () => {
-    expect(render([])).toContain("No hay farmacias en esta pestaña.");
+    expect(render([])).toContain("No hay empresas en esta pestaña.");
   });
 
   it("pagina con el componente común a partir de 11 farmacias", () => {
     const rows = Array.from({ length: 11 }, (_, index) => row(index));
 
-    expect(render(rows)).toContain("Páginas de farmacias");
+    expect(render(rows)).toContain("Páginas de empresas");
   });
 });
 

@@ -66,7 +66,8 @@ export function ReportOverviewTab({
   token: string;
   organizationId: string;
   view: ReportView;
-  onOpenInventory: () => void;
+  /** Sin él (reportes de otra empresa) las alertas sólo informan. */
+  onOpenInventory?: () => void;
   active?: boolean;
 }): ReactElement {
   const { from, to, branchId, comparison } = view;
@@ -138,7 +139,8 @@ export function ReportOverviewContent({
 }: {
   data: ReportOverview;
   comparison: ReportView["comparison"];
-  onOpenInventory: () => void;
+  /** Sin él (reportes de otra empresa) las alertas sólo informan. */
+  onOpenInventory?: () => void;
   /** Entrada animada: números que suben y gráficos que se dibujan (SISTEMA-87). */
   animar?: boolean;
 }): ReactElement {
@@ -447,6 +449,7 @@ export function ReportOverviewContent({
                     <button
                       type="button"
                       onClick={onOpenInventory}
+                      disabled={!onOpenInventory}
                       className="group flex w-full items-center gap-3 rounded-lg border border-slate-100 px-3 py-2.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-px hover:border-marca-908 hover:bg-teal-50 hover:shadow-[0_3px_10px_rgb(25_56_74_/_6%)] focus-visible:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/30 motion-reduce:transform-none"
                     >
                       <span

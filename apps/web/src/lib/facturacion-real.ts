@@ -4,7 +4,7 @@
 export const REQUISITOS_REAL = [
   "Tengo el certificado de facturación real (no el de prueba) y lo subí acá.",
   "Tengo un punto de venta real, exclusivo para este sistema y esta sucursal.",
-  "Mi contador confirmó los datos de la farmacia.",
+  "Mi contador confirmó los datos de la empresa.",
 ] as const;
 
 /** Lo que exige el servidor y no depende de la farmacia. */

@@ -52,7 +52,7 @@ export async function assertQuotaAvailable(
   if (used < quota) return false;
   if (!expand)
     throw new ConflictException(
-      `La farmacia llegó al límite de ${quota} ${nouns[resource][quota === 1 ? 0 : 1]} de su plan. Para sumar más hay que ampliar el plan.`,
+      `La empresa llegó al límite de ${quota} ${nouns[resource][quota === 1 ? 0 : 1]} de su plan. Para sumar más hay que ampliar el plan.`,
     );
   // El abono nuevo rige desde el próximo cargo, como cualquier cambio del plan.
   await tx.organizationSubscription.update({

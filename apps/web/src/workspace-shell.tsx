@@ -9,7 +9,17 @@ import {
   costosDeProductos,
   metricasDeProductos,
   productoPorCodigo,
+  type FiltrosDeProductos,
 } from "./lib/productos-api";
+import { ImprimirProductosDialog } from "./imprimir-productos-dialog";
+import { MinimosDeStockContext, useMinimoDe } from "./lib/stock-minimos";
+import { useMinimosDeStock, useMinimosGuardados } from "./use-minimos-de-stock";
+import { StockMinimosDialog } from "./stock-minimos-config";
+import {
+  cargarDeLaPc,
+  cargarDelServidor,
+  renglonDeProducto,
+} from "./lib/productos-para-imprimir";
 import { useCatalogoDeVenta } from "./lib/use-catalogo-de-venta";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import {
@@ -184,7 +194,17 @@ import {
   ICONOS_MENU_LATERAL,
 } from "./lib/iconos-menu-lateral";
 import { CashRegisterIcon } from "./cash-register-icon";
-import { AccountBranchSelector } from "./account-branch-selector";
+import {
+  AccountBranchSelector,
+  AccountCompanySelector,
+} from "./account-branch-selector";
+import {
+  textoDelRubro,
+  useEmpresas,
+  useModulo,
+  useTextosDelRubro,
+  vistaHabilitada,
+} from "./lib/empresas";
 import { OrganizationWorkspace } from "./organization-workspace";
 import { OrganizationLogo } from "./organization-logo";
 import { SaleDocumentChoice } from "./sale-document-choice";
@@ -722,8 +742,14 @@ export function WorkspaceShell({
   // tiene los dos módulos; entonces Catálogo online queda para configurarlo.
   const pedidosJuntos =
     pedidosUnificados && catalogoHabilitado && preventaHabilitada;
+  const empresas = useEmpresas();
+  // Sin medicamentos (una pañalera) no hay padrón, recetas ni laboratorios.
+  const conMedicamentos = useModulo("MEDICAMENTOS");
+  const nombreDeVista = (nombre: View) =>
+    textoDelRubro(nombre, conMedicamentos);
   const puedeVer = (nombre: View) =>
     canOpenView(nombre, permissionCodes) &&
+    vistaHabilitada(nombre, empresas.modulosApagados) &&
     (nombre !== "Catálogo online" || catalogoHabilitado) &&
     (nombre !== "Preventa" || preventaHabilitada) &&
     (nombre !== "Pedidos" || pedidosJuntos);
@@ -917,7 +943,10 @@ export function WorkspaceShell({
   }, [view, organizationId, branchId, accountsScope]);
   const [pendingSale, setPendingSale] = useState(false);
   const [pendingSaleConfirmation, setPendingSaleConfirmation] = useState<
-    { action: "branch"; branchId: string } | { action: "logout" } | null
+    | { action: "branch"; branchId: string }
+    | { action: "empresa"; empresaId: string }
+    | { action: "logout" }
+    | null
   >(null);
   // "Crear oferta para este producto" desde Productos (SISTEMA-103).
   const [ofertaParaProducto, setOfertaParaProducto] = useState<string>();
@@ -1103,6 +1132,9 @@ export function WorkspaceShell({
   }, [organizationId, branchId]);
   const [message, setMessage] = useState<string>();
   const ready = Boolean(accessToken && organizationId && branchId);
+  // Mínimo para volver a pedir de cada producto en esta sucursal (SISTEMA-178).
+  // Sin conexión responde la copia guardada.
+  const minimoDe = useMinimosDeStock(accessToken, organizationId, branchId);
   const refreshRevision = useRef(0);
   const refresh = async () => {
     if (!accessToken || !organizationId || !branchId) return;
@@ -1426,7 +1458,8 @@ export function WorkspaceShell({
       !sesionReal ||
       !accessToken ||
       !organizationId ||
-      esSoloFinanzas
+      esSoloFinanzas ||
+      !conMedicamentos
     )
       return;
     const actualizar = () =>
@@ -1441,7 +1474,14 @@ export function WorkspaceShell({
     actualizar();
     const timer = window.setInterval(actualizar, 10 * 60_000);
     return () => window.clearInterval(timer);
-  }, [enLinea, sesionReal, accessToken, organizationId, esSoloFinanzas]);
+  }, [
+    enLinea,
+    sesionReal,
+    accessToken,
+    organizationId,
+    esSoloFinanzas,
+    conMedicamentos,
+  ]);
   // Ventas cobradas sin conexión: se mandan solas y, al llegar, se actualiza
   // el stock (SISTEMA-64).
   useSincronizarVentas(accessToken, alcance);
@@ -1470,6 +1510,22 @@ export function WorkspaceShell({
     setSearchParams(workspaceLocation(searchParams, "Administración", tab));
     setMessage(undefined);
   };
+  // Quien entra a más de una empresa pasa de una a otra acá (SISTEMA-178).
+  const companySelector =
+    empresas.empresas.length > 1 ? (
+      <AccountCompanySelector
+        empresas={empresas.empresas.map(({ id, nombre }) => ({
+          id,
+          name: nombre,
+        }))}
+        value={organizationId ?? ""}
+        onChange={(id) => {
+          if (pendingSale)
+            setPendingSaleConfirmation({ action: "empresa", empresaId: id });
+          else empresas.cambiar(id);
+        }}
+      />
+    ) : undefined;
   const branchSelector = (
     <AccountBranchSelector
       branches={branches.filter(
@@ -1497,130 +1553,143 @@ export function WorkspaceShell({
         ]
       : iconoPropio(view);
   return (
-    <main
-      ref={sidebar.shell}
-      className="workspace-shell min-h-screen bg-fondo text-slate-900"
-    >
-      <header
-        ref={sidebar.header}
-        data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
-        className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
+    <MinimosDeStockContext.Provider value={minimoDe}>
+      <main
+        ref={sidebar.shell}
+        className="workspace-shell min-h-screen bg-fondo text-slate-900"
       >
-        <div className="flex h-full items-center gap-3">
-          {/* La marca es la parte de arriba del menú lateral: mismo ancho y
+        <header
+          ref={sidebar.header}
+          data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
+          className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
+        >
+          <div className="flex h-full items-center gap-3">
+            {/* La marca es la parte de arriba del menú lateral: mismo ancho y
               fondo; contraído queda sólo el logo (SISTEMA-110). */}
-          <div className="workspace-header-brand">
-            <OrganizationLogo
-              token={accessToken}
-              organizationId={organizationId}
-              revision={logoRevision}
-            />
-            <div className="workspace-brand-text">
-              <p className="font-semibold">Sistema de Gestión</p>
-              <p className="text-xs text-slate-500">
-                {branches.find((item) => item.id === branchId)?.name ??
-                  "Cargando…"}
-              </p>
-            </div>
-            <SidebarToggle
-              enLaMarca
-              expanded={sidebar.expanded}
-              onToggle={sidebar.alternar}
-            />
-          </div>
-          {(view === "Compras" ||
-            view === "Listas de precios" ||
-            view === "Ofertas" ||
-            view === "Catálogo online" ||
-            view === "Preventa" ||
-            view === "Pedidos" ||
-            view === "Clientes" ||
-            view === "Proveedores" ||
-            view === "Inventario" ||
-            view === "Productos" ||
-            view === "Inicio" ||
-            view === "Ventas" ||
-            view === "Caja" ||
-            view === "Cuentas corrientes" ||
-            view === "Cuentas por pagar" ||
-            view === "Tesorería" ||
-            view === "Contabilidad" ||
-            view === "Categorías y laboratorios" ||
-            view === "Transferencias" ||
-            view === "Reportes" ||
-            view === "Administración" ||
-            view === "Organización") && (
-            <h1 className="workspace-sales-title">
-              {/* El título lleva el mismo ícono propio que la sección en el
-                  menú lateral; lucide sólo donde no hay imagen (Preventa). */}
-              {imagenTitulo ? (
-                <IconoImagen url={imagenTitulo} className="size-7" />
-              ) : view === "Compras" ? (
-                <ShoppingCart size={22} aria-hidden />
-              ) : view === "Proveedores" ? (
-                <Truck size={22} aria-hidden />
-              ) : view === "Listas de precios" ? (
-                <Tags size={22} aria-hidden />
-              ) : view === "Ofertas" ? (
-                <BadgePercent size={22} aria-hidden />
-              ) : view === "Catálogo online" ? (
-                <Store size={22} aria-hidden />
-              ) : view === "Preventa" ? (
-                <Route size={22} aria-hidden />
-              ) : view === "Pedidos" ? (
-                <Inbox size={22} aria-hidden />
-              ) : view === "Clientes" ? (
-                <ContactRound size={22} aria-hidden />
-              ) : view === "Inventario" ? (
-                <Boxes size={22} aria-hidden />
-              ) : view === "Productos" ? (
-                <Package size={22} aria-hidden />
-              ) : view === "Inicio" ? (
-                <LayoutDashboard size={22} aria-hidden />
-              ) : view === "Ventas" ? (
-                <ShoppingCart size={22} aria-hidden="true" />
-              ) : view === "Categorías y laboratorios" ? (
-                <Shapes size={22} aria-hidden />
-              ) : view === "Cuentas corrientes" ? (
-                <NotebookTabs size={22} aria-hidden />
-              ) : view === "Cuentas por pagar" ? (
-                <ReceiptText size={22} aria-hidden />
-              ) : view === "Reportes" ? (
-                <ChartNoAxesCombined size={22} aria-hidden />
-              ) : view === "Transferencias" ? (
-                <ArrowLeftRight size={22} aria-hidden />
-              ) : view === "Administración" ? (
-                <Users size={22} aria-hidden />
-              ) : view === "Organización" ? (
-                <Building2 size={22} aria-hidden />
-              ) : (
-                <CashRegisterIcon size={22} />
-              )}
-              {view === "Ventas" && salesScreen === "history"
-                ? "Historial de ventas"
-                : view}
-            </h1>
-          )}
-        </div>
-        <div className="workspace-header-actions flex items-center gap-3">
-          {view === "Compras" && (
-            <div
-              className="flex items-center gap-2"
-              ref={setPurchaseToolbarTarget}
-            />
-          )}
-          {ready && view === "Inventario" && (
-            <>
-              <DistributionWorkspace
-                key={`${email}:${organizationId}:${branchId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                userKey={email}
-                products={products}
-                stock={stock}
-                done={() => void refresh()}
+            <div className="workspace-header-brand">
+              <OrganizationLogo
+                token={accessToken}
+                organizationId={organizationId}
+                revision={logoRevision}
               />
+              <div className="workspace-brand-text">
+                <p className="font-semibold">Sistema de Gestión</p>
+                <p className="text-xs text-slate-500">
+                  {branches.find((item) => item.id === branchId)?.name ??
+                    "Cargando…"}
+                </p>
+              </div>
+              <SidebarToggle
+                enLaMarca
+                expanded={sidebar.expanded}
+                onToggle={sidebar.alternar}
+              />
+            </div>
+            {(view === "Compras" ||
+              view === "Listas de precios" ||
+              view === "Ofertas" ||
+              view === "Catálogo online" ||
+              view === "Preventa" ||
+              view === "Pedidos" ||
+              view === "Clientes" ||
+              view === "Proveedores" ||
+              view === "Inventario" ||
+              view === "Productos" ||
+              view === "Inicio" ||
+              view === "Ventas" ||
+              view === "Caja" ||
+              view === "Cuentas corrientes" ||
+              view === "Cuentas por pagar" ||
+              view === "Tesorería" ||
+              view === "Contabilidad" ||
+              view === "Categorías y laboratorios" ||
+              view === "Transferencias" ||
+              view === "Reportes" ||
+              view === "Administración" ||
+              view === "Organización") && (
+              <h1 className="workspace-sales-title">
+                {/* El título lleva el mismo ícono propio que la sección en el
+                  menú lateral; lucide sólo donde no hay imagen (Preventa). */}
+                {imagenTitulo ? (
+                  <IconoImagen url={imagenTitulo} className="size-7" />
+                ) : view === "Compras" ? (
+                  <ShoppingCart size={22} aria-hidden />
+                ) : view === "Proveedores" ? (
+                  <Truck size={22} aria-hidden />
+                ) : view === "Listas de precios" ? (
+                  <Tags size={22} aria-hidden />
+                ) : view === "Ofertas" ? (
+                  <BadgePercent size={22} aria-hidden />
+                ) : view === "Catálogo online" ? (
+                  <Store size={22} aria-hidden />
+                ) : view === "Preventa" ? (
+                  <Route size={22} aria-hidden />
+                ) : view === "Pedidos" ? (
+                  <Inbox size={22} aria-hidden />
+                ) : view === "Clientes" ? (
+                  <ContactRound size={22} aria-hidden />
+                ) : view === "Inventario" ? (
+                  <Boxes size={22} aria-hidden />
+                ) : view === "Productos" ? (
+                  <Package size={22} aria-hidden />
+                ) : view === "Inicio" ? (
+                  <LayoutDashboard size={22} aria-hidden />
+                ) : view === "Ventas" ? (
+                  <ShoppingCart size={22} aria-hidden="true" />
+                ) : view === "Categorías y laboratorios" ? (
+                  <Shapes size={22} aria-hidden />
+                ) : view === "Cuentas corrientes" ? (
+                  <NotebookTabs size={22} aria-hidden />
+                ) : view === "Cuentas por pagar" ? (
+                  <ReceiptText size={22} aria-hidden />
+                ) : view === "Reportes" ? (
+                  <ChartNoAxesCombined size={22} aria-hidden />
+                ) : view === "Transferencias" ? (
+                  <ArrowLeftRight size={22} aria-hidden />
+                ) : view === "Administración" ? (
+                  <Users size={22} aria-hidden />
+                ) : view === "Organización" ? (
+                  <Building2 size={22} aria-hidden />
+                ) : (
+                  <CashRegisterIcon size={22} />
+                )}
+                {view === "Ventas" && salesScreen === "history"
+                  ? "Historial de ventas"
+                  : nombreDeVista(view)}
+              </h1>
+            )}
+          </div>
+          <div className="workspace-header-actions flex items-center gap-3">
+            {view === "Compras" && (
+              <div
+                className="flex items-center gap-2"
+                ref={setPurchaseToolbarTarget}
+              />
+            )}
+            {ready && view === "Inventario" && (
+              <>
+                <DistributionWorkspace
+                  key={`${email}:${organizationId}:${branchId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  userKey={email}
+                  products={products}
+                  stock={stock}
+                  done={() => void refresh()}
+                />
+                <OperationHistory
+                  key={`${view}-${organizationId}-${branchId}`}
+                  kind={view}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={products}
+                  branches={branches}
+                />
+              </>
+            )}
+            {ready && view === "Transferencias" && (
               <OperationHistory
                 key={`${view}-${organizationId}-${branchId}`}
                 kind={view}
@@ -1630,1000 +1699,1026 @@ export function WorkspaceShell({
                 products={products}
                 branches={branches}
               />
-            </>
-          )}
-          {ready && view === "Transferencias" && (
-            <OperationHistory
-              key={`${view}-${organizationId}-${branchId}`}
-              kind={view}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              products={products}
-              branches={branches}
-            />
-          )}
-          {ready && view === "Productos" && (
-            <CatalogUpdateStatus
-              token={accessToken!}
-              organizationId={organizationId!}
-            />
-          )}
-          {view === "Cuentas corrientes" && (
-            <div
-              ref={setAccountToolbarTarget}
-              className="flex flex-wrap items-center gap-2"
-            />
-          )}
-          {view === "Caja" && (
-            <div
-              ref={setCashToolbarTarget}
-              className="flex items-center gap-2"
-            />
-          )}
-          {view === "Ventas" && (
-            <div className="workspace-sales-actions">
-              <SaleCashStatus
-                registers={registers}
-                openSessions={openSessions}
-                session={saleSession}
-                allowWithoutSession={allowWithoutSession}
-                onChange={chooseRegister}
-              />
-              {salesScreen === "pos" ? (
-                <BotonEncabezado
-                  onClick={() => setSalesScreen("history")}
-                  icono={<History size={17} aria-hidden />}
-                  sobre="Ventas"
-                  titulo="Historial"
-                />
-              ) : null}
-            </div>
-          )}
-          <ConexionChip token={accessToken} />
-          <SubscriptionNoticeChip />
-          {/* Asistente con IA (SISTEMA-135): sólo si la farmacia lo tiene prendido.
-              Flota abajo a la derecha (portal); en Ventas es un botón de esta
-              barra, para no tapar el pie de cobro (SISTEMA-137). */}
-          {/* El contador (sólo Finanzas) no usa la IA (SISTEMA-151). */}
-          {accessToken && organizationId && branchId && !esSoloFinanzas && (
-            <AsistenteGestion
-              key={`asistente:${email}:${organizationId}`}
-              token={accessToken}
-              organizationId={organizationId}
-              branchId={branchId}
-              enEncabezado={view === "Ventas" && salesScreen === "pos"}
-              onIr={setPage}
-              onOfertaNueva={(oferta) => {
-                setOfertaDelAsistente(oferta);
-                setPage("Ofertas");
-              }}
-              onNuevoPedido={(pedido) => {
-                setPedidoDelAsistente(pedido);
-                if (pedidosJuntos) {
-                  setPestanaPedidos("preventa");
-                  setPage("Pedidos");
-                } else setPage("Preventa");
-              }}
-              onNuevaVenta={(venta) => {
-                setVentaDelAsistente(venta);
-                setSalesScreen("pos");
-                setPage("Ventas");
-              }}
-              onNuevaCompra={(factura) => {
-                setFacturaDelAsistente(factura);
-                setPage("Compras");
-              }}
-              onRevisarCliente={(alta) => {
-                setClienteDelAsistente(alta);
-                setPage("Clientes");
-              }}
-              onRevisarProveedor={(alta) => {
-                setProveedorDelAsistente(alta);
-                setPage("Proveedores");
-              }}
-              onAjustarStock={(cola) => {
-                setColaDelAsistente({
-                  id: crypto.randomUUID(),
-                  cola,
-                  posicion: 0,
-                });
-                setPage("Inventario");
-              }}
-              pasoDeLaCola={pasoDeLaCola}
-              onDatoDeLaCola={completarColaDelAsistente}
-            />
-          )}
-          {accessToken && organizationId && branchId && (
-            <NotificationBell
-              userKey={email}
-              key={`${email}:${organizationId}:${branchId}`}
-              token={accessToken}
-              organizationId={organizationId}
-              branchId={branchId}
-              branchName={
-                branches.find((item) => item.id === branchId)?.name ??
-                "Sucursal"
-              }
-              recarga={stock}
-              mensajesSinLeer={mensajesSinLeer.chats}
-              onVerMensajes={() => verMensajes()}
-              onNavigate={setPage}
-              pendientesMp={mercadoPago.pendientes}
-              puedeRevisarPrecios={permissionCodes.includes("CATALOG_PRICE")}
-            />
-          )}
-          {pedidosCatalogo.llegada ? (
-            <AvisoPedidoNuevo
-              titulo={pedidosCatalogo.llegada.titulo}
-              mensaje={pedidosCatalogo.llegada.mensaje}
-              onClose={pedidosCatalogo.cerrarLlegada}
-              onVer={verPedidosCatalogo}
-            />
-          ) : null}
-          <AccountMenu
-            accessToken={accessToken}
-            branchSelector={branchSelector}
-            email={email}
-            displayName={displayName}
-            organizationName={
-              savedOrganizationName &&
-              savedOrganizationName.organizationId === organizationId
-                ? savedOrganizationName.name
-                : organizationName
-            }
-            branchName={
-              branches.find((item) => item.id === branchId)?.name ?? "Cargando…"
-            }
-            onLogout={() => {
-              // Las ventas sin enviar quedan guardadas y firmadas en la PC: las
-              // manda quien entre cuando vuelva internet (SISTEMA-66).
-              if (pendingSale) setPendingSaleConfirmation({ action: "logout" });
-              else onLogout();
-            }}
-            extraItems={
-              abrirPreventa
-                ? (cerrar) => (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        cerrar();
-                        abrirPreventa();
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-teal-700 outline-none hover:bg-teal-50 focus-visible:ring-2 focus-visible:ring-teal-600"
-                    >
-                      <Smartphone size={17} aria-hidden />
-                      Preventa (versión celular)
-                    </button>
-                  )
-                : undefined
-            }
-          />
-        </div>
-      </header>
-      {abrirPreventa ? (
-        // En el celular, volver a la preventa a un toque (SISTEMA-108).
-        <button
-          type="button"
-          onClick={abrirPreventa}
-          className={`fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-teal-800 ${volverAPreventaSiempre ? "" : "md:hidden"}`}
-        >
-          <Smartphone size={18} aria-hidden /> Volver a Preventa
-        </button>
-      ) : null}
-      <div
-        data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
-        className="workspace-layout grid min-h-[calc(100vh-5.125rem)] grid-cols-[252px_minmax(0,1fr)]"
-      >
-        <button
-          className="workspace-navigation-backdrop"
-          type="button"
-          aria-label="Contraer barra lateral"
-          onClick={() => sidebar.setExpanded(false)}
-        />
-        <NavigationRail
-          collapsed={!sidebar.expanded}
-          className="workspace-navigation border-r border-slate-200 bg-niebla-996 px-3 py-5"
-        >
-          <p className="px-3 pb-3 text-xs font-semibold tracking-wide text-slate-600">
-            OPERACIÓN
-          </p>
-          <nav aria-label="Operación de farmacia" className="space-y-1">
-            {views
-              .filter(({ name }) => enElMenu(name))
-              .map(({ name, icon: Icon }) => {
-                const imagen = iconoPropio(name);
-                // Prueba local de íconos a color (sólo en desarrollo).
-                const color = ICONOS_COLOR_PRUEBA[name];
-                const active = view === name;
-                const contador =
-                  name === menuDePedidosCatalogo
-                    ? textoDelContador(
-                        pedidosCatalogo.cantidad + mensajesSinLeer.chats,
-                      )
-                    : null;
-                return (
-                  <button
-                    key={name}
-                    aria-label={
-                      contador
-                        ? `${name}, ${pedidosCatalogo.cantidad === 1 ? "1 pedido nuevo" : `${pedidosCatalogo.cantidad} pedidos nuevos`}${mensajesSinLeer.chats ? `, ${mensajesSinLeer.chats === 1 ? "1 conversación sin leer" : `${mensajesSinLeer.chats} conversaciones sin leer`}` : ""}`
-                        : name
-                    }
-                    onClick={() => setPage(name)}
-                    aria-current={active ? "page" : undefined}
-                    // Con ícono propio (28 px, 4 px más ancho) el espacio al texto baja
-                    // de 12 a 8 px: el nombre queda donde estaba.
-                    className={`relative flex min-h-11 w-full items-center ${color || imagen ? "gap-2" : "gap-3"} rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${active ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`}
-                  >
-                    <span
-                      // Íconos propios en 25 px con margen negativo arriba y
-                      // abajo, así el renglón no crece.
-                      className={`grid ${color || imagen ? "-my-0.5 size-[25px]" : "size-6"} shrink-0 place-items-center rounded-md ${active ? "bg-white text-marca-535 shadow-sm" : "text-slate-500"}`}
-                    >
-                      {/* Los propios tienen más detalle: un poco más grandes. */}
-                      {color ? (
-                        <img
-                          src={color}
-                          alt=""
-                          aria-hidden="true"
-                          className="size-[25px] object-contain"
-                        />
-                      ) : imagen ? (
-                        <IconoImagen url={imagen} className="size-[25px]" />
-                      ) : (
-                        <Icon className="size-4" />
-                      )}
-                    </span>
-                    <span>{name}</span>
-                    {contador ? (
-                      <span
-                        aria-hidden="true"
-                        // Como en la droguería: ámbar suave, a la derecha.
-                        className="menu-contador ml-auto rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-amber-800"
-                      >
-                        {contador}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            {/* Finanzas (SISTEMA-151): un renglón que abre Tesorería y Contabilidad. */}
-            <MenuFinanzas
-              icono={ICONOS_MENU_LATERAL.Finanzas}
-              secciones={(["Tesorería", "Contabilidad"] as const).filter(
-                (nombre) => enElMenu(nombre),
-              )}
-              activa={
-                view === "Tesorería" || view === "Contabilidad" ? view : null
-              }
-              claseBoton={(activo) =>
-                `relative flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${activo ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`
-              }
-              onElegir={setPage}
-            />
-          </nav>
-          {(canOpenView("Administración", permissionCodes) ||
-            canOpenView("Organización", permissionCodes)) && (
-            <p className="mt-8 px-3 pb-3 text-xs font-semibold tracking-wide text-slate-600">
-              ADMINISTRACIÓN
-            </p>
-          )}
-          <nav aria-label="Administración" className="space-y-1">
-            {canOpenAdministrationTab("users", permissionCodes) && (
-              <button
-                type="button"
-                onClick={() => openAdministration("users")}
-                aria-label="Usuarios"
-                aria-current={
-                  administrationActive("users") ? "page" : undefined
-                }
-                className={administrationButtonClass("users")}
-              >
-                <span className="-my-0.5 grid size-[25px] shrink-0 place-items-center text-current">
-                  <IconoImagen
-                    url={ICONOS_MENU_LATERAL["Usuarios"]}
-                    className="size-[25px]"
-                  />
-                </span>
-                <span>Usuarios</span>
-              </button>
             )}
-            {canOpenAdministrationTab("roles", permissionCodes) && (
-              <button
-                type="button"
-                onClick={() => openAdministration("roles")}
-                aria-label="Roles y permisos"
-                aria-current={
-                  administrationActive("roles") ? "page" : undefined
-                }
-                className={administrationButtonClass("roles")}
-              >
-                <span className="-my-0.5 grid size-[25px] shrink-0 place-items-center text-current">
-                  <IconoImagen
-                    url={ICONOS_MENU_LATERAL["Roles y permisos"]}
-                    className="size-[25px]"
-                  />
-                </span>
-                <span>Roles y permisos</span>
-              </button>
-            )}
-            {canOpenView("Organización", permissionCodes) && (
-              <button
-                type="button"
-                onClick={() => setPage("Organización")}
-                aria-label="Organización"
-                aria-current={
-                  administrationActive("branches") ? "page" : undefined
-                }
-                className={administrationButtonClass("branches")}
-              >
-                <span className="-my-0.5 grid size-[25px] shrink-0 place-items-center text-current">
-                  <IconoImagen
-                    url={ICONOS_MENU_LATERAL["Organización"]}
-                    className="size-[25px]"
-                  />
-                </span>
-                <span>Organización</span>
-              </button>
-            )}
-          </nav>
-        </NavigationRail>
-        <section
-          className={`workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-3 ${view === "Transferencias" ? "flex flex-col" : ""}`}
-        >
-          {accessToken && organizationId && branches.length > 0 && !branchId ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700 shadow-sm">
-              No tenés una sucursal asignada. Pedile a un administrador que te
-              dé acceso desde Usuarios.
-            </div>
-          ) : null}
-          {view !== "Ventas" &&
-            view !== "Listas de precios" &&
-            view !== "Ofertas" &&
-            view !== "Catálogo online" &&
-            view !== "Preventa" &&
-            view !== "Caja" &&
-            view !== "Cuentas corrientes" &&
-            view !== "Cuentas por pagar" &&
-            view !== "Tesorería" &&
-            view !== "Contabilidad" &&
-            view !== "Categorías y laboratorios" &&
-            view !== "Inicio" &&
-            view !== "Productos" &&
-            view !== "Inventario" &&
-            view !== "Proveedores" &&
-            view !== "Clientes" &&
-            view !== "Compras" &&
-            view !== "Transferencias" &&
-            view !== "Reportes" &&
-            view !== "Administración" &&
-            view !== "Pedidos" &&
-            view !== "Organización" && (
-              <div className="workspace-page-heading flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <h1 className="text-[28px] font-semibold tracking-tight text-slate-900">
-                    {view}
-                  </h1>
-                </div>
-              </div>
-            )}
-          {message ? (
-            <StatusToast
-              key={message}
-              variant="error"
-              title={
-                message === "El efectivo requiere una caja abierta."
-                  ? "Abrí una caja para cobrar"
-                  : "Revisá esta operación"
-              }
-              message={
-                message === "El efectivo requiere una caja abierta."
-                  ? "Para registrar un pago en efectivo, primero abrí una sesión en Caja."
-                  : message
-              }
-              onClose={() => setMessage(undefined)}
-              action={
-                message === "El efectivo requiere una caja abierta."
-                  ? { label: "Ir a Caja", onClick: () => setPage("Caja") }
-                  : undefined
-              }
-            />
-          ) : null}
-          {ready &&
-          accessToken &&
-          organizationId &&
-          (view === "Inicio" ||
-            view === "Ventas" ||
-            view === "Contabilidad") ? (
-            <AvisoFiscal
-              token={accessToken}
-              organizationId={organizationId}
-              permissionCodes={permissionCodes}
-              enLinea={enLinea}
-              onVer={
-                view === "Contabilidad"
-                  ? undefined
-                  : () => setPage("Contabilidad")
-              }
-            />
-          ) : null}
-          {!ready ? (
-            <p className="mt-8 bg-white p-5">Cargando permisos de operación…</p>
-          ) : null}
-          {ready && (view === "Inicio" || homeVisited) ? (
-            <div hidden={view !== "Inicio"}>
-              <Home
-                canReadReports={permissionCodes.includes("REPORT_READ")}
-                key={`home:${organizationId}:${branchId}`}
-                active={view === "Inicio"}
-                branchName={
-                  branches.find((item) => item.id === branchId)?.name ??
-                  "Sucursal seleccionada"
-                }
-                onOpenSalesHistory={() => {
-                  setSalesScreen("history");
-                  setMessage(undefined);
-                }}
+            {ready && view === "Productos" && conMedicamentos && (
+              <CatalogUpdateStatus
                 token={accessToken!}
                 organizationId={organizationId!}
-                branchId={branchId}
-                products={operationalProducts}
-                stock={stock}
-                session={openSessions[0]}
-                onNavigate={setPage}
               />
-            </div>
-          ) : null}
-          {ready && view === "Productos" ? (
-            <Products
-              key={`products:${organizationId}:${branchId}`}
-              knownProducts={organizationProducts}
-              branchId={branchId}
-              branchName={
-                branches.find((item) => item.id === branchId)?.name ??
-                "la sucursal seleccionada"
-              }
-              token={accessToken!}
-              organizationId={organizationId!}
-              products={products}
-              stock={stock}
-              canManage={permissionCodes.includes("CATALOG_MANAGE")}
-              canSeeCosts={permissionCodes.includes("COST_READ")}
-              onCreateOffer={
-                permissionCodes.includes("OFFER_MANAGE")
-                  ? (productId) => {
-                      setOfertaParaProducto(productId);
-                      setPage("Ofertas");
-                    }
-                  : undefined
-              }
-              done={() => void refresh()}
-              error={setMessage}
-            />
-          ) : null}
-          {ready && view === "Catálogo online" ? (
-            <CatalogoOnlineWorkspace
-              key={`catalogo:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branches={branches}
-              canSeeOrders={permissionCodes.includes("SALE_READ")}
-              canManageOrders={permissionCodes.includes("SALE_MANAGE")}
-              canConfigure={permissionCodes.includes("CATALOGO_ONLINE_MANAGE")}
-              verTodasLasSucursales={permissionCodes.includes(
-                "CATALOGO_TODAS_SUCURSALES",
-              )}
-              juegosHabilitados={juegosHabilitados}
-              canSeeMessages={puedeVerMensajes}
-              mensajesSinLeer={mensajesSinLeer.chats}
-              irAMensajes={irAMensajes}
-              onIrAMensajesUsado={usarIrAMensajes}
-              onError={setMessage}
-            />
-          ) : null}
-          {/* Mensaje nuevo de una farmacia (DRO-39). */}
-          {mensajesSinLeer.aviso ? (
-            <AvisoPedidoNuevo
-              titulo={mensajesSinLeer.aviso.titulo}
-              mensaje={mensajesSinLeer.aviso.mensaje}
-              icono={
-                <MessagesSquare
-                  size={16}
-                  aria-hidden="true"
-                  className="shrink-0 text-teal-700"
+            )}
+            {view === "Cuentas corrientes" && (
+              <div
+                ref={setAccountToolbarTarget}
+                className="flex flex-wrap items-center gap-2"
+              />
+            )}
+            {view === "Caja" && (
+              <div
+                ref={setCashToolbarTarget}
+                className="flex items-center gap-2"
+              />
+            )}
+            {view === "Ventas" && (
+              <div className="workspace-sales-actions">
+                <SaleCashStatus
+                  registers={registers}
+                  openSessions={openSessions}
+                  session={saleSession}
+                  allowWithoutSession={allowWithoutSession}
+                  onChange={chooseRegister}
                 />
-              }
-              onClose={mensajesSinLeer.cerrarAviso}
-              onVer={() => {
-                verMensajes(mensajesSinLeer.aviso?.chatId);
-                mensajesSinLeer.cerrarAviso();
-              }}
-            />
-          ) : null}
-          {ready && view === "Preventa" ? (
-            <PreventaWorkspace
-              key={`preventa:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branches={branches}
-              movil={false}
-              onAbrirMovil={onAbrirPreventaMovil}
-              nuevoPedidoPara={pedidoDelAsistente}
-              onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
-            />
-          ) : null}
-          {ready && view === "Pedidos" ? (
-            <PedidosModulo
-              key={`pedidos:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branches={branches}
-              verTodasLasSucursales={permissionCodes.includes(
-                "CATALOGO_TODAS_SUCURSALES",
-              )}
-              pestana={pestanaPedidos}
-              onPestana={(pestana) => {
-                setPestanaPedidos(pestana);
-                // La dirección queda en Pedidos aunque viniera de un módulo.
-                if (location.view !== "Pedidos") setPage("Pedidos");
-              }}
-              acceso={accesoPedidos}
-              canManageCatalog={permissionCodes.includes("SALE_MANAGE")}
-              preventaParaEditar={preventaParaEditar}
-              onEditarPreventa={setPreventaParaEditar}
-              onAbrirPreventaMovil={onAbrirPreventaMovil}
-              juegosHabilitados={juegosHabilitados}
-              nuevoPedidoPara={pedidoDelAsistente}
-              onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
-              mensajes={{
-                puedeVer: puedeVerMensajes,
-                sinLeer: mensajesSinLeer.chats,
-                ir: irAMensajes,
-                onIrUsado: usarIrAMensajes,
-              }}
-              onError={setMessage}
-            />
-          ) : null}
-          {ready && view === "Ofertas" ? (
-            <OfertasWorkspace
-              key={`ofertas:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branches={branches}
-              products={organizationProducts}
-              stock={stock}
-              canManage={permissionCodes.includes("OFFER_MANAGE")}
-              canSeeCosts={permissionCodes.includes("COST_READ")}
-              crearPara={ofertaParaProducto}
-              onCrearParaUsado={limpiarOfertaParaProducto}
-              ofertaNueva={ofertaDelAsistente}
-              onOfertaNuevaUsada={limpiarOfertaDelAsistente}
-              catalogoHabilitado={catalogoHabilitado}
-              onError={setMessage}
-            />
-          ) : null}
-          {ready && view === "Categorías y laboratorios" ? (
-            <CatalogOptionsManager
-              key={`catalog-options:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              onError={setMessage}
-            />
-          ) : null}
-          {ready ? (
-            <PriceListsWorkspace
-              key={`price-lists:${organizationId}`}
-              active={view === "Listas de precios"}
-              token={accessToken!}
-              organizationId={organizationId!}
-              products={organizationProducts}
-              branchId={branchId}
-              onError={setMessage}
-              onEditProduct={setListEditingProduct}
-              puedeRevisarPrecios={permissionCodes.includes("CATALOG_PRICE")}
-              onPreciosCambiados={() =>
-                void latestRefresh.current().catch(() => {})
-              }
-            />
-          ) : null}
-          {ready && view === "Listas de precios" && listEditingProduct ? (
-            <Products
-              key={`${branchId}:${listEditingProduct.id}`}
-              branchId={branchId}
-              branchName={
-                branches.find((item) => item.id === branchId)?.name ??
-                "la sucursal seleccionada"
-              }
-              token={accessToken!}
-              organizationId={organizationId!}
-              products={products}
-              stock={stock}
-              initialProduct={listEditingProduct}
-              onEditorClose={() => setListEditingProduct(undefined)}
-              done={() => void refresh()}
-              error={setMessage}
-            />
-          ) : null}
-          {ready && view === "Inventario" ? (
-            <Inventory
-              key={`inventory:${organizationId}:${branchId}`}
-              colaDelAsistente={colaDelAsistente}
-              datoDeLaCola={datoDeLaCola}
-              onPosicionCola={moverColaDelAsistente}
-              puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              products={products}
-              stock={stock}
-              done={() => void refresh()}
-              error={setMessage}
-              onPurchase={(id) => {
-                setInitialPurchaseId(id);
-                setPage("Compras");
-              }}
-            />
-          ) : null}
-          {ready && (view === "Ventas" || salesVisited) ? (
-            <Sales
-              key={`sales:${organizationId}:${branchId}`}
-              permisosVenta={{
-                descuento: permissionCodes.includes("SALE_DISCOUNT"),
-                concepto: permissionCodes.includes("SALE_MANUAL_ITEM"),
-                fiado: permissionCodes.includes("SALE_ACCOUNT"),
-                anular: permissionCodes.includes("SALE_CANCEL"),
-                devolver: permissionCodes.includes("SALE_RETURN"),
-              }}
-              userKey={email}
-              allowWithoutSession={allowWithoutSession}
-              active={view === "Ventas"}
-              onPendingChange={setPendingSale}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              products={operationalProducts}
-              stock={stock}
-              session={saleSession}
-              cashChoiceRequired={openSessions.length > 1 && !saleSession}
-              salesScreen={salesScreen}
-              onSalesScreenChange={setSalesScreen}
-              canSeeCosts={permissionCodes.includes("COST_READ")}
-              canOpenBoxes={permissionCodes.includes("INVENTORY_MANAGE")}
-              canCreateProducts={permissionCodes.includes("CATALOG_MANAGE")}
-              done={() => void refresh()}
-              error={setMessage}
-              cajero={displayName}
-              storeName={organizationName}
-              branchName={
-                branches.find((item) => item.id === branchId)?.name ?? ""
-              }
-              puntosHabilitados={puntosHabilitados}
-              premiosHabilitados={Boolean(
-                catalogoHabilitado && juegosHabilitados,
-              )}
-              ventaDelAsistente={ventaDelAsistente}
-              onVentaDelAsistenteUsada={olvidarVentaDelAsistente}
-              mercadoPago={mercadoPago}
-            />
-          ) : null}
-          {ready && (view === "Caja" || visitedCashScope === accountsScope) ? (
-            <CashWorkspace
-              key={`cash:${organizationId}:${branchId}`}
-              active={view === "Caja"}
-              branchName={
-                branches.find((branch) => branch.id === branchId)?.name
-              }
-              toolbarTarget={cashToolbarTarget}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              registers={registers}
-              openSessions={openSessions}
-              registerId={activeRegisterId}
-              onRegisterChange={chooseRegister}
-              session={cashSession}
-              cierreLocal={
-                organizationId
-                  ? ultimoCierreLocal(
-                      bandeja.deLaPc,
-                      organizationId,
-                      branchId,
-                      activeRegisterId,
-                    )
-                  : undefined
-              }
-              ventasSinEnviar={
-                // De todos los usuarios de la PC: la plata ya está en el cajón.
-                // Proveedores, cuentas por pagar (SISTEMA-73), productos e
-                // inventario (SISTEMA-79) no mueven Caja.
-                bandeja.deLaPc.filter(
-                  (venta) =>
-                    venta.estado === "PENDIENTE" &&
-                    venta.operacion !== "PROVEEDOR" &&
-                    venta.operacion !== "PAGAR" &&
-                    venta.operacion !== "CATALOGO" &&
-                    venta.operacion !== "INVENTARIO" &&
-                    venta.organizationId === organizationId &&
-                    venta.branchId === branchId,
-                ).length
-              }
-              done={() => void refresh()}
-              error={setMessage}
-            />
-          ) : null}
-          {ready && view === "Clientes" ? (
-            <CustomersWorkspace
-              key={`customers:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              puntos={
-                puntosHabilitados
-                  ? {
-                      puedeAjustar: permissionCodes.includes("POINTS_MANAGE"),
-                    }
-                  : undefined
-              }
-              altaDelAsistente={clienteDelAsistente}
-              onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
-              products={products}
-            />
-          ) : null}
-          {ready &&
-          (view === "Cuentas corrientes" ||
-            visitedAccountsScope === accountsScope) ? (
-            <CustomerAccounts
-              key={accountsScope}
-              active={view === "Cuentas corrientes"}
-              toolbarTarget={accountToolbarTarget}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
+                {salesScreen === "pos" ? (
+                  <BotonEncabezado
+                    onClick={() => setSalesScreen("history")}
+                    icono={<History size={17} aria-hidden />}
+                    sobre="Ventas"
+                    titulo="Historial"
+                  />
+                ) : null}
+              </div>
+            )}
+            <ConexionChip token={accessToken} />
+            <SubscriptionNoticeChip />
+            {/* Asistente con IA (SISTEMA-135): sólo si la farmacia lo tiene prendido.
+              Flota abajo a la derecha (portal); en Ventas es un botón de esta
+              barra, para no tapar el pie de cobro (SISTEMA-137). */}
+            {/* El contador (sólo Finanzas) no usa la IA (SISTEMA-151). */}
+            {accessToken && organizationId && branchId && !esSoloFinanzas && (
+              <AsistenteGestion
+                key={`asistente:${email}:${organizationId}`}
+                token={accessToken}
+                organizationId={organizationId}
+                branchId={branchId}
+                enEncabezado={view === "Ventas" && salesScreen === "pos"}
+                onIr={setPage}
+                onOfertaNueva={(oferta) => {
+                  setOfertaDelAsistente(oferta);
+                  setPage("Ofertas");
+                }}
+                onNuevoPedido={(pedido) => {
+                  setPedidoDelAsistente(pedido);
+                  if (pedidosJuntos) {
+                    setPestanaPedidos("preventa");
+                    setPage("Pedidos");
+                  } else setPage("Preventa");
+                }}
+                onNuevaVenta={(venta) => {
+                  setVentaDelAsistente(venta);
+                  setSalesScreen("pos");
+                  setPage("Ventas");
+                }}
+                onNuevaCompra={(factura) => {
+                  setFacturaDelAsistente(factura);
+                  setPage("Compras");
+                }}
+                onRevisarCliente={(alta) => {
+                  setClienteDelAsistente(alta);
+                  setPage("Clientes");
+                }}
+                onRevisarProveedor={(alta) => {
+                  setProveedorDelAsistente(alta);
+                  setPage("Proveedores");
+                }}
+                onAjustarStock={(cola) => {
+                  setColaDelAsistente({
+                    id: crypto.randomUUID(),
+                    cola,
+                    posicion: 0,
+                  });
+                  setPage("Inventario");
+                }}
+                pasoDeLaCola={pasoDeLaCola}
+                onDatoDeLaCola={completarColaDelAsistente}
+              />
+            )}
+            {accessToken && organizationId && branchId && (
+              <NotificationBell
+                userKey={email}
+                key={`${email}:${organizationId}:${branchId}`}
+                token={accessToken}
+                organizationId={organizationId}
+                branchId={branchId}
+                branchName={
+                  branches.find((item) => item.id === branchId)?.name ??
+                  "Sucursal"
+                }
+                recarga={stock}
+                mensajesSinLeer={mensajesSinLeer.chats}
+                onVerMensajes={() => verMensajes()}
+                onNavigate={setPage}
+                pendientesMp={mercadoPago.pendientes}
+                puedeRevisarPrecios={
+                  conMedicamentos && permissionCodes.includes("CATALOG_PRICE")
+                }
+              />
+            )}
+            {pedidosCatalogo.llegada ? (
+              <AvisoPedidoNuevo
+                titulo={pedidosCatalogo.llegada.titulo}
+                mensaje={pedidosCatalogo.llegada.mensaje}
+                onClose={pedidosCatalogo.cerrarLlegada}
+                onVer={verPedidosCatalogo}
+              />
+            ) : null}
+            <AccountMenu
+              accessToken={accessToken}
+              branchSelector={branchSelector}
+              companySelector={companySelector}
+              email={email}
+              displayName={displayName}
               organizationName={
                 savedOrganizationName &&
                 savedOrganizationName.organizationId === organizationId
                   ? savedOrganizationName.name
                   : organizationName
               }
-              branchName={branches.find((item) => item.id === branchId)?.name}
-              error={setMessage}
-              puedeCobrar={permissionCodes.includes("ACCOUNT_COLLECT")}
-              puedeConfigurar={permissionCodes.includes("ACCOUNT_MANAGE")}
-            />
-          ) : null}
-          {ready &&
-          (view === "Proveedores" ||
-            visitedSuppliersScope === organizationId) ? (
-            <SuppliersWorkspace
-              visible={view === "Proveedores"}
-              key={`suppliers:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              altaDelAsistente={proveedorDelAsistente}
-              onAltaDelAsistenteUsada={limpiarProveedorDelAsistente}
-              puedeEditar={permissionCodes.includes("SUPPLIER_MANAGE")}
-              onCompra={
-                canOpenView("Compras", permissionCodes)
-                  ? (id) => {
-                      setInitialPurchaseId(id);
-                      setPage("Compras");
-                    }
-                  : undefined
-              }
-              onDeuda={
-                canOpenView("Cuentas por pagar", permissionCodes)
-                  ? (id) => {
-                      setPayableInvoice({ id, conNota: false });
-                      setPage("Cuentas por pagar");
-                    }
-                  : undefined
-              }
-            />
-          ) : null}
-          {accessToken && organizationId && view === "Organización" ? (
-            <OrganizationWorkspace
-              key={`organization:${organizationId}`}
-              token={accessToken}
-              organizationId={organizationId}
-              tab={organizationTab}
-              onTabChange={(tab) =>
-                setSearchParams(
-                  workspaceLocation(searchParams, "Organización", tab),
-                )
-              }
-              onBranchesChange={applyBranches}
-              onLogoSaved={() => setLogoRevision((value) => value + 1)}
-              onNameChange={(name) =>
-                setSavedOrganizationName({ organizationId, name })
-              }
-              onUsers={() => openAdministration("users")}
-              puedeFacturacion={permissionCodes.includes("FISCAL_MANAGE")}
-              puedeMercadoPago={permissionCodes.includes("MERCADO_PAGO_MANAGE")}
-              vistaPedidos={
-                catalogoHabilitado && preventaHabilitada
-                  ? {
-                      unificados: pedidosUnificados,
-                      puedeCambiar: permissionCodes.includes(
-                        "ORGANIZATION_MANAGE",
-                      ),
-                      onCambio: (unificados) =>
-                        onPedidosUnificadosChange?.(unificados),
-                    }
-                  : undefined
-              }
-              puntos={
-                puntosHabilitados
-                  ? {
-                      puedeCambiar: permissionCodes.includes("POINTS_MANAGE"),
-                      conCatalogo: catalogoHabilitado,
-                    }
-                  : undefined
-              }
-            />
-          ) : null}
-          {ready && view === "Administración" ? (
-            <Administration
-              token={accessToken!}
-              organizationId={organizationId!}
-              initialTab={administrationTab}
-              onError={setMessage}
-            />
-          ) : null}
-          {ready && view === "Tesorería" ? (
-            <TesoreriaWorkspace
-              key={`tesoreria:${email}:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              permissionCodes={permissionCodes}
-              onIrACaja={
-                canOpenView("Caja", permissionCodes)
-                  ? () => setPage("Caja")
-                  : undefined
-              }
-            />
-          ) : null}
-          {ready && view === "Contabilidad" ? (
-            <ContabilidadWorkspace
-              key={`contabilidad:${email}:${organizationId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              permissionCodes={permissionCodes}
-            />
-          ) : null}
-          {ready && view === "Cuentas por pagar" ? (
-            <SupplierPayablesWorkspace
-              key={`payables:${email}:${organizationId}:${branchId}`}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              branchName={
-                branches.find((b) => b.id === branchId)?.name ??
-                "Sucursal actual"
-              }
-              userKey={email}
-              initialPurchaseId={payablePurchaseId}
-              onInitialConsumed={consumePayablePurchase}
-              initialInvoice={payableInvoice}
-              onInitialInvoiceConsumed={consumePayableInvoice}
-              onPurchase={(id) => {
-                setInitialPurchaseId(id);
-                setPage("Compras");
-              }}
-            />
-          ) : null}
-          {ready && view === "Compras" ? (
-            <PurchasesWorkspace
-              key={`purchases:${email}:${organizationId}:${branchId}`}
-              facturaDelAsistente={facturaDelAsistente}
-              onFacturaDelAsistenteUsada={limpiarFacturaDelAsistente}
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              products={products}
-              toolbarTarget={purchaseToolbarTarget}
-              branchName={
-                branches.find((b) => b.id === branchId)?.name ??
-                "Sucursal actual"
-              }
-              branches={branches}
-              userKey={email}
-              canBuy={permissionCodes.includes("PURCHASE_MANAGE")}
-              canReceiveGoods={permissionCodes.includes("PURCHASE_RECEIVE")}
-              canRegisterDebt={permissionCodes.includes("PAYABLE_MANAGE")}
-              stockLots={stock}
-              onChanged={() => void refresh()}
-              initialPurchaseId={initialPurchaseId}
-              onInitialConsumed={consumeInitialPurchase}
-              onCreateProduct={createProductForPurchase}
-              onRegisterDebt={(id) => {
-                setPayablePurchaseId(id);
-                setPage("Cuentas por pagar");
-              }}
-              onCreditNote={(invoiceId) => {
-                setPayableInvoice({ id: invoiceId, conNota: true });
-                setPage("Cuentas por pagar");
-              }}
-            />
-          ) : null}
-          {ready && view === "Compras" && purchaseNewProduct ? (
-            <Products
-              key={`purchase-product:${purchaseNewProduct.key}`}
-              branchId={branchId}
               branchName={
                 branches.find((item) => item.id === branchId)?.name ??
-                "la sucursal seleccionada"
+                "Cargando…"
               }
-              token={accessToken!}
-              organizationId={organizationId!}
-              products={products}
-              stock={stock}
-              initialNewProduct={purchaseNewProduct.draft}
-              onSaved={(id) => purchaseNewProduct.resolve(id)}
-              onEditorClose={() => {
-                purchaseNewProduct.resolve();
-                setPurchaseNewProduct(undefined);
+              onLogout={() => {
+                // Las ventas sin enviar quedan guardadas y firmadas en la PC: las
+                // manda quien entre cuando vuelva internet (SISTEMA-66).
+                if (pendingSale)
+                  setPendingSaleConfirmation({ action: "logout" });
+                else onLogout();
               }}
-              done={() => void refresh()}
-              error={setMessage}
+              extraItems={
+                abrirPreventa
+                  ? (cerrar) => (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          cerrar();
+                          abrirPreventa();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-teal-700 outline-none hover:bg-teal-50 focus-visible:ring-2 focus-visible:ring-teal-600"
+                      >
+                        <Smartphone size={17} aria-hidden />
+                        Preventa (versión celular)
+                      </button>
+                    )
+                  : undefined
+              }
             />
-          ) : null}
-          {ready && view === "Transferencias" ? (
-            <Transfers
-              token={accessToken!}
-              organizationId={organizationId!}
-              branchId={branchId}
-              branches={branches}
-              products={operationalProducts}
-              sharedProducts={organizationProducts}
-              stock={stock}
-              alcance={alcance}
-              done={() => void refresh()}
-              onError={setMessage}
-            />
-          ) : null}
-          {ready &&
-          (view === "Reportes" || visitedReportsScope === organizationId) ? (
-            <div hidden={view !== "Reportes"}>
-              <ReportsWorkspace
-                key={`reports:${organizationId}`}
-                active={view === "Reportes"}
+          </div>
+        </header>
+        {abrirPreventa ? (
+          // En el celular, volver a la preventa a un toque (SISTEMA-108).
+          <button
+            type="button"
+            onClick={abrirPreventa}
+            className={`fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-teal-800 ${volverAPreventaSiempre ? "" : "md:hidden"}`}
+          >
+            <Smartphone size={18} aria-hidden /> Volver a Preventa
+          </button>
+        ) : null}
+        <div
+          data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
+          className="workspace-layout grid min-h-[calc(100vh-5.125rem)] grid-cols-[252px_minmax(0,1fr)]"
+        >
+          <button
+            className="workspace-navigation-backdrop"
+            type="button"
+            aria-label="Contraer barra lateral"
+            onClick={() => sidebar.setExpanded(false)}
+          />
+          <NavigationRail
+            collapsed={!sidebar.expanded}
+            className="workspace-navigation border-r border-slate-200 bg-niebla-996 px-3 py-5"
+          >
+            <p className="px-3 pb-3 text-xs font-semibold tracking-wide text-slate-600">
+              OPERACIÓN
+            </p>
+            <nav aria-label="Operación" className="space-y-1">
+              {views
+                .filter(({ name }) => enElMenu(name))
+                .map(({ name, icon: Icon }) => {
+                  const imagen = iconoPropio(name);
+                  // Prueba local de íconos a color (sólo en desarrollo).
+                  const color = ICONOS_COLOR_PRUEBA[name];
+                  const active = view === name;
+                  const contador =
+                    name === menuDePedidosCatalogo
+                      ? textoDelContador(
+                          pedidosCatalogo.cantidad + mensajesSinLeer.chats,
+                        )
+                      : null;
+                  return (
+                    <button
+                      key={name}
+                      aria-label={
+                        contador
+                          ? `${name}, ${pedidosCatalogo.cantidad === 1 ? "1 pedido nuevo" : `${pedidosCatalogo.cantidad} pedidos nuevos`}${mensajesSinLeer.chats ? `, ${mensajesSinLeer.chats === 1 ? "1 conversación sin leer" : `${mensajesSinLeer.chats} conversaciones sin leer`}` : ""}`
+                          : nombreDeVista(name)
+                      }
+                      onClick={() => setPage(name)}
+                      aria-current={active ? "page" : undefined}
+                      // Con ícono propio (28 px, 4 px más ancho) el espacio al texto baja
+                      // de 12 a 8 px: el nombre queda donde estaba.
+                      className={`relative flex min-h-11 w-full items-center ${color || imagen ? "gap-2" : "gap-3"} rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${active ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`}
+                    >
+                      <span
+                        // Íconos propios en 25 px con margen negativo arriba y
+                        // abajo, así el renglón no crece.
+                        className={`grid ${color || imagen ? "-my-0.5 size-[25px]" : "size-6"} shrink-0 place-items-center rounded-md ${active ? "bg-white text-marca-535 shadow-sm" : "text-slate-500"}`}
+                      >
+                        {/* Los propios tienen más detalle: un poco más grandes. */}
+                        {color ? (
+                          <img
+                            src={color}
+                            alt=""
+                            aria-hidden="true"
+                            className="size-[25px] object-contain"
+                          />
+                        ) : imagen ? (
+                          <IconoImagen url={imagen} className="size-[25px]" />
+                        ) : (
+                          <Icon className="size-4" />
+                        )}
+                      </span>
+                      <span>{nombreDeVista(name)}</span>
+                      {contador ? (
+                        <span
+                          aria-hidden="true"
+                          // Como en la droguería: ámbar suave, a la derecha.
+                          className="menu-contador ml-auto rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-amber-800"
+                        >
+                          {contador}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              {/* Finanzas (SISTEMA-151): un renglón que abre Tesorería y Contabilidad. */}
+              <MenuFinanzas
+                icono={ICONOS_MENU_LATERAL.Finanzas}
+                secciones={(["Tesorería", "Contabilidad"] as const).filter(
+                  (nombre) => enElMenu(nombre),
+                )}
+                activa={
+                  view === "Tesorería" || view === "Contabilidad" ? view : null
+                }
+                claseBoton={(activo) =>
+                  `relative flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${activo ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`
+                }
+                onElegir={setPage}
+              />
+            </nav>
+            {(canOpenView("Administración", permissionCodes) ||
+              canOpenView("Organización", permissionCodes)) && (
+              <p className="mt-8 px-3 pb-3 text-xs font-semibold tracking-wide text-slate-600">
+                ADMINISTRACIÓN
+              </p>
+            )}
+            <nav aria-label="Administración" className="space-y-1">
+              {canOpenAdministrationTab("users", permissionCodes) && (
+                <button
+                  type="button"
+                  onClick={() => openAdministration("users")}
+                  aria-label="Usuarios"
+                  aria-current={
+                    administrationActive("users") ? "page" : undefined
+                  }
+                  className={administrationButtonClass("users")}
+                >
+                  <span className="-my-0.5 grid size-[25px] shrink-0 place-items-center text-current">
+                    <IconoImagen
+                      url={ICONOS_MENU_LATERAL["Usuarios"]}
+                      className="size-[25px]"
+                    />
+                  </span>
+                  <span>Usuarios</span>
+                </button>
+              )}
+              {canOpenAdministrationTab("roles", permissionCodes) && (
+                <button
+                  type="button"
+                  onClick={() => openAdministration("roles")}
+                  aria-label="Roles y permisos"
+                  aria-current={
+                    administrationActive("roles") ? "page" : undefined
+                  }
+                  className={administrationButtonClass("roles")}
+                >
+                  <span className="-my-0.5 grid size-[25px] shrink-0 place-items-center text-current">
+                    <IconoImagen
+                      url={ICONOS_MENU_LATERAL["Roles y permisos"]}
+                      className="size-[25px]"
+                    />
+                  </span>
+                  <span>Roles y permisos</span>
+                </button>
+              )}
+              {canOpenView("Organización", permissionCodes) && (
+                <button
+                  type="button"
+                  onClick={() => setPage("Organización")}
+                  aria-label="Organización"
+                  aria-current={
+                    administrationActive("branches") ? "page" : undefined
+                  }
+                  className={administrationButtonClass("branches")}
+                >
+                  <span className="-my-0.5 grid size-[25px] shrink-0 place-items-center text-current">
+                    <IconoImagen
+                      url={ICONOS_MENU_LATERAL["Organización"]}
+                      className="size-[25px]"
+                    />
+                  </span>
+                  <span>Organización</span>
+                </button>
+              )}
+            </nav>
+          </NavigationRail>
+          <section
+            className={`workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-3 ${view === "Transferencias" ? "flex flex-col" : ""}`}
+          >
+            {accessToken &&
+            organizationId &&
+            branches.length > 0 &&
+            !branchId ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700 shadow-sm">
+                No tenés una sucursal asignada. Pedile a un administrador que te
+                dé acceso desde Usuarios.
+              </div>
+            ) : null}
+            {view !== "Ventas" &&
+              view !== "Listas de precios" &&
+              view !== "Ofertas" &&
+              view !== "Catálogo online" &&
+              view !== "Preventa" &&
+              view !== "Caja" &&
+              view !== "Cuentas corrientes" &&
+              view !== "Cuentas por pagar" &&
+              view !== "Tesorería" &&
+              view !== "Contabilidad" &&
+              view !== "Categorías y laboratorios" &&
+              view !== "Inicio" &&
+              view !== "Productos" &&
+              view !== "Inventario" &&
+              view !== "Proveedores" &&
+              view !== "Clientes" &&
+              view !== "Compras" &&
+              view !== "Transferencias" &&
+              view !== "Reportes" &&
+              view !== "Administración" &&
+              view !== "Pedidos" &&
+              view !== "Organización" && (
+                <div className="workspace-page-heading flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h1 className="text-[28px] font-semibold tracking-tight text-slate-900">
+                      {nombreDeVista(view)}
+                    </h1>
+                  </div>
+                </div>
+              )}
+            {message ? (
+              <StatusToast
+                key={message}
+                variant="error"
+                title={
+                  message === "El efectivo requiere una caja abierta."
+                    ? "Abrí una caja para cobrar"
+                    : "Revisá esta operación"
+                }
+                message={
+                  message === "El efectivo requiere una caja abierta."
+                    ? "Para registrar un pago en efectivo, primero abrí una sesión en Caja."
+                    : message
+                }
+                onClose={() => setMessage(undefined)}
+                action={
+                  message === "El efectivo requiere una caja abierta."
+                    ? { label: "Ir a Caja", onClick: () => setPage("Caja") }
+                    : undefined
+                }
+              />
+            ) : null}
+            {ready &&
+            accessToken &&
+            organizationId &&
+            (view === "Inicio" ||
+              view === "Ventas" ||
+              view === "Contabilidad") ? (
+              <AvisoFiscal
+                token={accessToken}
+                organizationId={organizationId}
+                permissionCodes={permissionCodes}
+                enLinea={enLinea}
+                onVer={
+                  view === "Contabilidad"
+                    ? undefined
+                    : () => setPage("Contabilidad")
+                }
+              />
+            ) : null}
+            {!ready ? (
+              <p className="mt-8 bg-white p-5">
+                Cargando permisos de operación…
+              </p>
+            ) : null}
+            {ready && (view === "Inicio" || homeVisited) ? (
+              <div hidden={view !== "Inicio"}>
+                <Home
+                  canReadReports={permissionCodes.includes("REPORT_READ")}
+                  key={`home:${organizationId}:${branchId}`}
+                  active={view === "Inicio"}
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name ??
+                    "Sucursal seleccionada"
+                  }
+                  onOpenSalesHistory={() => {
+                    setSalesScreen("history");
+                    setMessage(undefined);
+                  }}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={operationalProducts}
+                  stock={stock}
+                  session={openSessions[0]}
+                  onNavigate={setPage}
+                />
+              </div>
+            ) : null}
+            {ready && view === "Productos" ? (
+              <Products
+                key={`products:${organizationId}:${branchId}`}
+                knownProducts={organizationProducts}
+                branchId={branchId}
+                branchName={
+                  branches.find((item) => item.id === branchId)?.name ??
+                  "la sucursal seleccionada"
+                }
                 token={accessToken!}
                 organizationId={organizationId!}
-                search={searchParams}
-                onSearchChange={setSearchParams}
+                products={products}
+                stock={stock}
+                canManage={permissionCodes.includes("CATALOG_MANAGE")}
+                canSeeCosts={permissionCodes.includes("COST_READ")}
+                puedeCambiarMinimos={permissionCodes.includes(
+                  "INVENTORY_MANAGE",
+                )}
+                onCreateOffer={
+                  permissionCodes.includes("OFFER_MANAGE")
+                    ? (productId) => {
+                        setOfertaParaProducto(productId);
+                        setPage("Ofertas");
+                      }
+                    : undefined
+                }
+                done={() => void refresh()}
+                error={setMessage}
               />
-            </div>
-          ) : null}
-        </section>
-      </div>
-      {pendingSaleConfirmation ? (
-        <PendingSaleConfirmDialog
-          action={pendingSaleConfirmation.action}
-          currentBranch={
-            branches.find((branch) => branch.id === branchId)?.name ??
-            "esta sucursal"
-          }
-          nextBranch={
-            pendingSaleConfirmation.action === "branch"
-              ? branches.find(
-                  (branch) => branch.id === pendingSaleConfirmation.branchId,
-                )?.name
-              : undefined
-          }
-          onCancel={() => setPendingSaleConfirmation(null)}
-          onConfirm={() => {
-            const confirmation = pendingSaleConfirmation;
-            setPendingSaleConfirmation(null);
-            if (confirmation.action === "branch")
-              setBranchId(confirmation.branchId);
-            else onLogout();
-          }}
-        />
-      ) : null}
-    </main>
+            ) : null}
+            {ready && view === "Catálogo online" ? (
+              <CatalogoOnlineWorkspace
+                key={`catalogo:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branches={branches}
+                canSeeOrders={permissionCodes.includes("SALE_READ")}
+                canManageOrders={permissionCodes.includes("SALE_MANAGE")}
+                canConfigure={permissionCodes.includes(
+                  "CATALOGO_ONLINE_MANAGE",
+                )}
+                verTodasLasSucursales={permissionCodes.includes(
+                  "CATALOGO_TODAS_SUCURSALES",
+                )}
+                juegosHabilitados={juegosHabilitados}
+                canSeeMessages={puedeVerMensajes}
+                mensajesSinLeer={mensajesSinLeer.chats}
+                irAMensajes={irAMensajes}
+                onIrAMensajesUsado={usarIrAMensajes}
+                onError={setMessage}
+              />
+            ) : null}
+            {/* Mensaje nuevo de una farmacia (DRO-39). */}
+            {mensajesSinLeer.aviso ? (
+              <AvisoPedidoNuevo
+                titulo={mensajesSinLeer.aviso.titulo}
+                mensaje={mensajesSinLeer.aviso.mensaje}
+                icono={
+                  <MessagesSquare
+                    size={16}
+                    aria-hidden="true"
+                    className="shrink-0 text-teal-700"
+                  />
+                }
+                onClose={mensajesSinLeer.cerrarAviso}
+                onVer={() => {
+                  verMensajes(mensajesSinLeer.aviso?.chatId);
+                  mensajesSinLeer.cerrarAviso();
+                }}
+              />
+            ) : null}
+            {ready && view === "Preventa" ? (
+              <PreventaWorkspace
+                key={`preventa:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branches={branches}
+                movil={false}
+                onAbrirMovil={onAbrirPreventaMovil}
+                nuevoPedidoPara={pedidoDelAsistente}
+                onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
+              />
+            ) : null}
+            {ready && view === "Pedidos" ? (
+              <PedidosModulo
+                key={`pedidos:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branches={branches}
+                verTodasLasSucursales={permissionCodes.includes(
+                  "CATALOGO_TODAS_SUCURSALES",
+                )}
+                pestana={pestanaPedidos}
+                onPestana={(pestana) => {
+                  setPestanaPedidos(pestana);
+                  // La dirección queda en Pedidos aunque viniera de un módulo.
+                  if (location.view !== "Pedidos") setPage("Pedidos");
+                }}
+                acceso={accesoPedidos}
+                canManageCatalog={permissionCodes.includes("SALE_MANAGE")}
+                preventaParaEditar={preventaParaEditar}
+                onEditarPreventa={setPreventaParaEditar}
+                onAbrirPreventaMovil={onAbrirPreventaMovil}
+                juegosHabilitados={juegosHabilitados}
+                nuevoPedidoPara={pedidoDelAsistente}
+                onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
+                mensajes={{
+                  puedeVer: puedeVerMensajes,
+                  sinLeer: mensajesSinLeer.chats,
+                  ir: irAMensajes,
+                  onIrUsado: usarIrAMensajes,
+                }}
+                onError={setMessage}
+              />
+            ) : null}
+            {ready && view === "Ofertas" ? (
+              <OfertasWorkspace
+                key={`ofertas:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branches={branches}
+                products={organizationProducts}
+                stock={stock}
+                canManage={permissionCodes.includes("OFFER_MANAGE")}
+                canSeeCosts={permissionCodes.includes("COST_READ")}
+                crearPara={ofertaParaProducto}
+                onCrearParaUsado={limpiarOfertaParaProducto}
+                ofertaNueva={ofertaDelAsistente}
+                onOfertaNuevaUsada={limpiarOfertaDelAsistente}
+                catalogoHabilitado={catalogoHabilitado}
+                onError={setMessage}
+              />
+            ) : null}
+            {ready && view === "Categorías y laboratorios" ? (
+              <CatalogOptionsManager
+                key={`catalog-options:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                onError={setMessage}
+              />
+            ) : null}
+            {ready ? (
+              <PriceListsWorkspace
+                key={`price-lists:${organizationId}`}
+                active={view === "Listas de precios"}
+                token={accessToken!}
+                organizationId={organizationId!}
+                products={organizationProducts}
+                branchId={branchId}
+                onError={setMessage}
+                onEditProduct={setListEditingProduct}
+                puedeRevisarPrecios={
+                  conMedicamentos && permissionCodes.includes("CATALOG_PRICE")
+                }
+                onPreciosCambiados={() =>
+                  void latestRefresh.current().catch(() => {})
+                }
+              />
+            ) : null}
+            {ready && view === "Listas de precios" && listEditingProduct ? (
+              <Products
+                key={`${branchId}:${listEditingProduct.id}`}
+                branchId={branchId}
+                branchName={
+                  branches.find((item) => item.id === branchId)?.name ??
+                  "la sucursal seleccionada"
+                }
+                token={accessToken!}
+                organizationId={organizationId!}
+                products={products}
+                stock={stock}
+                initialProduct={listEditingProduct}
+                onEditorClose={() => setListEditingProduct(undefined)}
+                done={() => void refresh()}
+                error={setMessage}
+              />
+            ) : null}
+            {ready && view === "Inventario" ? (
+              <Inventory
+                key={`inventory:${organizationId}:${branchId}`}
+                colaDelAsistente={colaDelAsistente}
+                datoDeLaCola={datoDeLaCola}
+                onPosicionCola={moverColaDelAsistente}
+                puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                products={products}
+                stock={stock}
+                done={() => void refresh()}
+                error={setMessage}
+                onPurchase={(id) => {
+                  setInitialPurchaseId(id);
+                  setPage("Compras");
+                }}
+              />
+            ) : null}
+            {ready && (view === "Ventas" || salesVisited) ? (
+              <Sales
+                key={`sales:${organizationId}:${branchId}`}
+                permisosVenta={{
+                  descuento: permissionCodes.includes("SALE_DISCOUNT"),
+                  concepto: permissionCodes.includes("SALE_MANUAL_ITEM"),
+                  fiado: permissionCodes.includes("SALE_ACCOUNT"),
+                  anular: permissionCodes.includes("SALE_CANCEL"),
+                  devolver: permissionCodes.includes("SALE_RETURN"),
+                }}
+                userKey={email}
+                allowWithoutSession={allowWithoutSession}
+                active={view === "Ventas"}
+                onPendingChange={setPendingSale}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                products={operationalProducts}
+                stock={stock}
+                session={saleSession}
+                cashChoiceRequired={openSessions.length > 1 && !saleSession}
+                salesScreen={salesScreen}
+                onSalesScreenChange={setSalesScreen}
+                canSeeCosts={permissionCodes.includes("COST_READ")}
+                canOpenBoxes={permissionCodes.includes("INVENTORY_MANAGE")}
+                canCreateProducts={permissionCodes.includes("CATALOG_MANAGE")}
+                done={() => void refresh()}
+                error={setMessage}
+                cajero={displayName}
+                storeName={organizationName}
+                branchName={
+                  branches.find((item) => item.id === branchId)?.name ?? ""
+                }
+                puntosHabilitados={puntosHabilitados}
+                premiosHabilitados={Boolean(
+                  catalogoHabilitado && juegosHabilitados,
+                )}
+                ventaDelAsistente={ventaDelAsistente}
+                onVentaDelAsistenteUsada={olvidarVentaDelAsistente}
+                mercadoPago={mercadoPago}
+              />
+            ) : null}
+            {ready &&
+            (view === "Caja" || visitedCashScope === accountsScope) ? (
+              <CashWorkspace
+                key={`cash:${organizationId}:${branchId}`}
+                active={view === "Caja"}
+                branchName={
+                  branches.find((branch) => branch.id === branchId)?.name
+                }
+                toolbarTarget={cashToolbarTarget}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                registers={registers}
+                openSessions={openSessions}
+                registerId={activeRegisterId}
+                onRegisterChange={chooseRegister}
+                session={cashSession}
+                cierreLocal={
+                  organizationId
+                    ? ultimoCierreLocal(
+                        bandeja.deLaPc,
+                        organizationId,
+                        branchId,
+                        activeRegisterId,
+                      )
+                    : undefined
+                }
+                ventasSinEnviar={
+                  // De todos los usuarios de la PC: la plata ya está en el cajón.
+                  // Proveedores, cuentas por pagar (SISTEMA-73), productos e
+                  // inventario (SISTEMA-79) no mueven Caja.
+                  bandeja.deLaPc.filter(
+                    (venta) =>
+                      venta.estado === "PENDIENTE" &&
+                      venta.operacion !== "PROVEEDOR" &&
+                      venta.operacion !== "PAGAR" &&
+                      venta.operacion !== "CATALOGO" &&
+                      venta.operacion !== "INVENTARIO" &&
+                      venta.organizationId === organizationId &&
+                      venta.branchId === branchId,
+                  ).length
+                }
+                done={() => void refresh()}
+                error={setMessage}
+              />
+            ) : null}
+            {ready && view === "Clientes" ? (
+              <CustomersWorkspace
+                key={`customers:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                puntos={
+                  puntosHabilitados
+                    ? {
+                        puedeAjustar: permissionCodes.includes("POINTS_MANAGE"),
+                      }
+                    : undefined
+                }
+                altaDelAsistente={clienteDelAsistente}
+                onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
+                products={products}
+              />
+            ) : null}
+            {ready &&
+            (view === "Cuentas corrientes" ||
+              visitedAccountsScope === accountsScope) ? (
+              <CustomerAccounts
+                key={accountsScope}
+                active={view === "Cuentas corrientes"}
+                toolbarTarget={accountToolbarTarget}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                organizationName={
+                  savedOrganizationName &&
+                  savedOrganizationName.organizationId === organizationId
+                    ? savedOrganizationName.name
+                    : organizationName
+                }
+                branchName={branches.find((item) => item.id === branchId)?.name}
+                error={setMessage}
+                puedeCobrar={permissionCodes.includes("ACCOUNT_COLLECT")}
+                puedeConfigurar={permissionCodes.includes("ACCOUNT_MANAGE")}
+              />
+            ) : null}
+            {ready &&
+            (view === "Proveedores" ||
+              visitedSuppliersScope === organizationId) ? (
+              <SuppliersWorkspace
+                visible={view === "Proveedores"}
+                key={`suppliers:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                altaDelAsistente={proveedorDelAsistente}
+                onAltaDelAsistenteUsada={limpiarProveedorDelAsistente}
+                puedeEditar={permissionCodes.includes("SUPPLIER_MANAGE")}
+                onCompra={
+                  canOpenView("Compras", permissionCodes)
+                    ? (id) => {
+                        setInitialPurchaseId(id);
+                        setPage("Compras");
+                      }
+                    : undefined
+                }
+                onDeuda={
+                  canOpenView("Cuentas por pagar", permissionCodes)
+                    ? (id) => {
+                        setPayableInvoice({ id, conNota: false });
+                        setPage("Cuentas por pagar");
+                      }
+                    : undefined
+                }
+              />
+            ) : null}
+            {accessToken && organizationId && view === "Organización" ? (
+              <OrganizationWorkspace
+                key={`organization:${organizationId}`}
+                token={accessToken}
+                organizationId={organizationId}
+                tab={organizationTab}
+                onTabChange={(tab) =>
+                  setSearchParams(
+                    workspaceLocation(searchParams, "Organización", tab),
+                  )
+                }
+                onBranchesChange={applyBranches}
+                onLogoSaved={() => setLogoRevision((value) => value + 1)}
+                onNameChange={(name) =>
+                  setSavedOrganizationName({ organizationId, name })
+                }
+                onUsers={() => openAdministration("users")}
+                puedeFacturacion={permissionCodes.includes("FISCAL_MANAGE")}
+                puedeMercadoPago={permissionCodes.includes(
+                  "MERCADO_PAGO_MANAGE",
+                )}
+                stockMinimo={
+                  permissionCodes.includes("INVENTORY_READ") ||
+                  permissionCodes.includes("CATALOG_READ")
+                    ? {
+                        sucursales: branches,
+                        sucursalActual: branchId,
+                        puedeEditar:
+                          permissionCodes.includes("INVENTORY_MANAGE"),
+                      }
+                    : undefined
+                }
+                vistaPedidos={
+                  catalogoHabilitado && preventaHabilitada
+                    ? {
+                        unificados: pedidosUnificados,
+                        puedeCambiar: permissionCodes.includes(
+                          "ORGANIZATION_MANAGE",
+                        ),
+                        onCambio: (unificados) =>
+                          onPedidosUnificadosChange?.(unificados),
+                      }
+                    : undefined
+                }
+                puntos={
+                  puntosHabilitados
+                    ? {
+                        puedeCambiar: permissionCodes.includes("POINTS_MANAGE"),
+                        conCatalogo: catalogoHabilitado,
+                      }
+                    : undefined
+                }
+              />
+            ) : null}
+            {ready && view === "Administración" ? (
+              <Administration
+                token={accessToken!}
+                organizationId={organizationId!}
+                initialTab={administrationTab}
+                onError={setMessage}
+              />
+            ) : null}
+            {ready && view === "Tesorería" ? (
+              <TesoreriaWorkspace
+                key={`tesoreria:${email}:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                permissionCodes={permissionCodes}
+                onIrACaja={
+                  canOpenView("Caja", permissionCodes)
+                    ? () => setPage("Caja")
+                    : undefined
+                }
+              />
+            ) : null}
+            {ready && view === "Contabilidad" ? (
+              <ContabilidadWorkspace
+                key={`contabilidad:${email}:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                permissionCodes={permissionCodes}
+              />
+            ) : null}
+            {ready && view === "Cuentas por pagar" ? (
+              <SupplierPayablesWorkspace
+                key={`payables:${email}:${organizationId}:${branchId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                branchName={
+                  branches.find((b) => b.id === branchId)?.name ??
+                  "Sucursal actual"
+                }
+                userKey={email}
+                initialPurchaseId={payablePurchaseId}
+                onInitialConsumed={consumePayablePurchase}
+                initialInvoice={payableInvoice}
+                onInitialInvoiceConsumed={consumePayableInvoice}
+                onPurchase={(id) => {
+                  setInitialPurchaseId(id);
+                  setPage("Compras");
+                }}
+              />
+            ) : null}
+            {ready && view === "Compras" ? (
+              <PurchasesWorkspace
+                key={`purchases:${email}:${organizationId}:${branchId}`}
+                facturaDelAsistente={facturaDelAsistente}
+                onFacturaDelAsistenteUsada={limpiarFacturaDelAsistente}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                products={products}
+                toolbarTarget={purchaseToolbarTarget}
+                branchName={
+                  branches.find((b) => b.id === branchId)?.name ??
+                  "Sucursal actual"
+                }
+                branches={branches}
+                userKey={email}
+                canBuy={permissionCodes.includes("PURCHASE_MANAGE")}
+                canReceiveGoods={permissionCodes.includes("PURCHASE_RECEIVE")}
+                canRegisterDebt={permissionCodes.includes("PAYABLE_MANAGE")}
+                stockLots={stock}
+                onChanged={() => void refresh()}
+                initialPurchaseId={initialPurchaseId}
+                onInitialConsumed={consumeInitialPurchase}
+                onCreateProduct={createProductForPurchase}
+                onRegisterDebt={(id) => {
+                  setPayablePurchaseId(id);
+                  setPage("Cuentas por pagar");
+                }}
+                onCreditNote={(invoiceId) => {
+                  setPayableInvoice({ id: invoiceId, conNota: true });
+                  setPage("Cuentas por pagar");
+                }}
+              />
+            ) : null}
+            {ready && view === "Compras" && purchaseNewProduct ? (
+              <Products
+                key={`purchase-product:${purchaseNewProduct.key}`}
+                branchId={branchId}
+                branchName={
+                  branches.find((item) => item.id === branchId)?.name ??
+                  "la sucursal seleccionada"
+                }
+                token={accessToken!}
+                organizationId={organizationId!}
+                products={products}
+                stock={stock}
+                initialNewProduct={purchaseNewProduct.draft}
+                onSaved={(id) => purchaseNewProduct.resolve(id)}
+                onEditorClose={() => {
+                  purchaseNewProduct.resolve();
+                  setPurchaseNewProduct(undefined);
+                }}
+                done={() => void refresh()}
+                error={setMessage}
+              />
+            ) : null}
+            {ready && view === "Transferencias" ? (
+              <Transfers
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                branches={branches}
+                products={operationalProducts}
+                sharedProducts={organizationProducts}
+                stock={stock}
+                alcance={alcance}
+                done={() => void refresh()}
+                onError={setMessage}
+              />
+            ) : null}
+            {ready &&
+            (view === "Reportes" || visitedReportsScope === organizationId) ? (
+              <div hidden={view !== "Reportes"}>
+                <ReportsWorkspace
+                  key={`reports:${organizationId}`}
+                  active={view === "Reportes"}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  search={searchParams}
+                  onSearchChange={setSearchParams}
+                />
+              </div>
+            ) : null}
+          </section>
+        </div>
+        {pendingSaleConfirmation ? (
+          <PendingSaleConfirmDialog
+            action={pendingSaleConfirmation.action}
+            currentBranch={
+              branches.find((branch) => branch.id === branchId)?.name ??
+              "esta sucursal"
+            }
+            nextBranch={
+              pendingSaleConfirmation.action === "branch"
+                ? branches.find(
+                    (branch) => branch.id === pendingSaleConfirmation.branchId,
+                  )?.name
+                : pendingSaleConfirmation.action === "empresa"
+                  ? empresas.empresas.find(
+                      ({ id }) => id === pendingSaleConfirmation.empresaId,
+                    )?.nombre
+                  : undefined
+            }
+            onCancel={() => setPendingSaleConfirmation(null)}
+            onConfirm={() => {
+              const confirmation = pendingSaleConfirmation;
+              setPendingSaleConfirmation(null);
+              if (confirmation.action === "branch")
+                setBranchId(confirmation.branchId);
+              else if (confirmation.action === "empresa")
+                empresas.cambiar(confirmation.empresaId);
+              else onLogout();
+            }}
+          />
+        ) : null}
+      </main>
+    </MinimosDeStockContext.Provider>
   );
 }
 
@@ -2661,6 +2756,7 @@ function Home({
   session?: CashSession;
   onNavigate: (view: View) => void;
 }): ReactElement {
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   // Sólo quien puede verlo (otro usuario puede entrar en la misma pestaña).
   const [summary, setSummary] = useState<ResumenDeInicio | undefined>(() =>
     canReadReports
@@ -2726,9 +2822,10 @@ function Home({
       current = false;
     };
   }, [active, token, organizationId, branchId, stock]);
+  const minimoDe = useMinimoDe();
   const alertasDeInventario = useMemo(
-    () => metricasDelServidor ?? catalogMetricCounts(products, stock),
-    [metricasDelServidor, products, stock],
+    () => metricasDelServidor ?? catalogMetricCounts(products, stock, minimoDe),
+    [metricasDelServidor, products, stock, minimoDe],
   );
   const expiring = stock.filter(
     (lot) =>
@@ -2801,17 +2898,19 @@ function Home({
         </div>
         {/* Por encima de las tarjetas de abajo: el menú de "Fuente" se abre
             sobre ellas (la entrada animada arma capas separadas). */}
-        <div
-          className="dashboard-entrada relative z-30"
-          style={{ "--orden": 1 } as CSSProperties}
-        >
-          <DashboardMedicineSearch
-            key={organizationId}
-            token={token}
-            organizationId={organizationId}
-            branchId={branchId}
-          />
-        </div>
+        {conMedicamentos && (
+          <div
+            className="dashboard-entrada relative z-30"
+            style={{ "--orden": 1 } as CSSProperties}
+          >
+            <DashboardMedicineSearch
+              key={organizationId}
+              token={token}
+              organizationId={organizationId}
+              branchId={branchId}
+            />
+          </div>
+        )}
         <DashboardOverview
           metrics={dashboardMetrics(summary, session)}
           salesTrend={summary?.salesTrend}
@@ -2958,8 +3057,11 @@ function Products({
   onEditorClose,
   canManage = true,
   canSeeCosts = true,
+  puedeCambiarMinimos = false,
   onCreateOffer,
 }: {
+  /** Desde Imprimir se pueden cambiar los mínimos de stock (SISTEMA-178). */
+  puedeCambiarMinimos?: boolean;
   /** "Crear oferta para este producto": abre el alta con el producto elegido. */
   onCreateOffer?: (productId: string) => void;
   token: string;
@@ -2981,6 +3083,7 @@ function Products({
   branchId: string;
   branchName: string;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const [lifecycle, setLifecycle] = useState<{
     product: CatalogProduct;
     status: "ACTIVE" | "ARCHIVED" | "DELETED" | "PURGE";
@@ -3004,16 +3107,33 @@ function Products({
   const [prescriptionRequired, setPrescriptionRequired] = useState(false);
   const [brand, setBrand] = useState("");
   const externalBrand = useRef<string | null>(null);
-  const [isMedication, setIsMedication] = useState(false);
+  const conMedicamentos = useModulo("MEDICAMENTOS");
+  const [marcadoMedicamento, setIsMedication] = useState(false);
   const [isGeneric, setIsGeneric] = useState(false);
   const [medicationMode, setMedicationMode] = useState<
     "auto" | "medicine" | "other"
   >("auto");
   const [description, setDescription] = useState("");
   const [editingProduct, setEditingProduct] = useState<CatalogProduct>();
+  // Sin el módulo nada nuevo es medicamento; lo que ya lo era sigue igual, así
+  // guardar un producto no le borra su vinculación (SISTEMA-178).
+  const isMedication =
+    marcadoMedicamento &&
+    (conMedicamentos || Boolean(editingProduct?.isMedication));
   // Ofertas activas y programadas (SISTEMA-103): etiqueta, filtro y detalle.
   const [ofertasCatalogo, setOfertasCatalogo] = useState<OfertaMotor[]>([]);
   const [soloConOferta, setSoloConOferta] = useState(false);
+  // Imprimir un pedido de cotización para las droguerías (SISTEMA-178).
+  const [imprimiendo, setImprimiendo] = useState(false);
+  const [cambiandoMinimos, setCambiandoMinimos] = useState(false);
+  // Al guardar mínimos se vuelven a pedir los indicadores y la página.
+  const minimosGuardados = useMinimosGuardados();
+  // Estable entre dibujos: un arreglo nuevo en cada uno volvía a pedir la
+  // página y los indicadores sin parar (miles de pedidos por minuto).
+  const recargaDeProductos = useMemo(
+    () => [products, minimosGuardados],
+    [products, minimosGuardados],
+  );
   useEffect(() => {
     let current = true;
     void getOfertasVigentes(token, organizationId)
@@ -3231,7 +3351,7 @@ function Products({
   const scheduleReferenceSearch = (source: FuenteDeBusqueda, query: string) => {
     window.clearTimeout(referenceTypingTimer.current);
     referenceTypingTimer.current = undefined;
-    if (query.trim().length < 3) return;
+    if (!conMedicamentos || query.trim().length < 3) return;
     referenceTypingTimer.current = window.setTimeout(() => {
       referenceTypingTimer.current = undefined;
       void searchReferences(source, undefined, query);
@@ -3685,6 +3805,9 @@ function Products({
   ) => {
     cancelReferenceSearch();
     referenceRequest.current?.abort();
+    // Sin el módulo no hay base de medicamentos: se busca en el catálogo
+    // propio y por código de barras (SISTEMA-178).
+    if (!conMedicamentos) return;
     const controller = new AbortController();
     referenceRequest.current = controller;
     setAlfaReferenceResults([]);
@@ -4023,7 +4146,7 @@ function Products({
     } else {
       clearForm(true);
       setName(datos.name);
-      if (datos.esMedicamento) {
+      if (conMedicamentos && datos.esMedicamento) {
         setMedicationMode("medicine");
         setIsMedication(true);
         setSaleUnit("BOX");
@@ -4127,12 +4250,15 @@ function Products({
   // una vez por cambio de stock y la búsqueda se filtra "diferida", así la
   // letra aparece al instante y el filtrado no traba el teclado.
   const stockTotals = useMemo(() => catalogStockTotals(stock), [stock]);
+  // Mínimo para volver a pedir de cada producto en la sucursal (SISTEMA-178).
+  const minimoDe = useMinimoDe();
   const stockForProduct = (productId: string) =>
     stockTotals.physical.get(productId) ?? 0;
   const stockToneForProduct = (productId: string) =>
     catalogStockTone(
       stockForProduct(productId),
       stockTotals.sellable.get(productId) ?? 0,
+      minimoDe(productoPorId(products, productId)),
     );
   const busqueda = useDeferredValue(query);
   const busquedaLote = useDeferredValue(lotQuery);
@@ -4153,48 +4279,50 @@ function Products({
   // Con 500.000 productos (SISTEMA-177) la página sale del servidor: busca,
   // filtra, cuenta y ordena la base. Sin conexión se filtra lo que tiene la PC.
   const listado = !initialProduct && !initialNewProduct;
+  // Los filtros de la pantalla: la tabla y "Lo que estoy viendo" al imprimir.
+  const filtrosDeLaVista: FiltrosDeProductos = {
+    texto: query,
+    categoryId: categoryFilter,
+    laboratoryId: laboratoryFilter,
+    estado: statusFilter === "inactive" ? "inactive" : undefined,
+    stock: stockFilter || undefined,
+    vencimiento: expiryFilter,
+    lote: lotQuery,
+    conOferta: soloConOferta,
+    marca: additionalFilters.brand,
+    tipo:
+      additionalFilters.kind === "medicine"
+        ? "medicine"
+        : additionalFilters.kind
+          ? "other"
+          : undefined,
+    referencia:
+      additionalFilters.reference === "linked" ||
+      additionalFilters.reference === "unlinked"
+        ? additionalFilters.reference
+        : undefined,
+    imagen:
+      additionalFilters.image === "with" ||
+      additionalFilters.image === "without"
+        ? additionalFilters.image
+        : undefined,
+    codigo:
+      additionalFilters.barcode === "with" ||
+      additionalFilters.barcode === "without"
+        ? additionalFilters.barcode
+        : undefined,
+  };
   const servidor = useProductosPaginados({
     token,
     organizationId,
     branchId,
-    filtros: {
-      texto: query,
-      categoryId: categoryFilter,
-      laboratoryId: laboratoryFilter,
-      estado: statusFilter === "inactive" ? "inactive" : undefined,
-      stock: stockFilter || undefined,
-      vencimiento: expiryFilter,
-      lote: lotQuery,
-      conOferta: soloConOferta,
-      marca: additionalFilters.brand,
-      tipo:
-        additionalFilters.kind === "medicine"
-          ? "medicine"
-          : additionalFilters.kind
-            ? "other"
-            : undefined,
-      referencia:
-        additionalFilters.reference === "linked" ||
-        additionalFilters.reference === "unlinked"
-          ? additionalFilters.reference
-          : undefined,
-      imagen:
-        additionalFilters.image === "with" ||
-        additionalFilters.image === "without"
-          ? additionalFilters.image
-          : undefined,
-      codigo:
-        additionalFilters.barcode === "with" ||
-        additionalFilters.barcode === "without"
-          ? additionalFilters.barcode
-          : undefined,
-    },
+    filtros: filtrosDeLaVista,
     pagina: requestedProductPage,
     porPagina: 10,
     verCostos: canSeeCosts,
     priceListId: priceListFilter,
     // Después de guardar, el shell actualiza el catálogo: se vuelve a pedir.
-    recarga: products,
+    recarga: recargaDeProductos,
     activo: listado,
   });
   const enServidor = listado && !servidor.sinConexion;
@@ -4361,6 +4489,86 @@ function Products({
             }}
           />
         )}
+        {imprimiendo && (
+          <ImprimirProductosDialog
+            token={token}
+            organizationId={organizationId}
+            branchId={branchId}
+            branchName={branchName}
+            conteos={(() => {
+              const metricas = enServidor
+                ? servidor.metricas
+                : catalogMetricCounts(products, stock, minimoDe);
+              return {
+                out: metricas?.out,
+                low: metricas?.low,
+                vista:
+                  enServidor && servidor.cargando ? undefined : totalProducts,
+              };
+            })()}
+            cargar={(fuente) =>
+              enServidor
+                ? cargarDelServidor({
+                    token,
+                    organizationId,
+                    branchId,
+                    fuente,
+                    vista: filtrosDeLaVista,
+                  })
+                : Promise.resolve(
+                    cargarDeLaPc({
+                      fuente,
+                      productos: products,
+                      vista: filteredProducts,
+                      stockDe: stockForProduct,
+                      tonoDe: stockToneForProduct,
+                    }),
+                  )
+            }
+            buscar={async (texto) => {
+              if (enServidor) {
+                const pagina = await buscarProductos(
+                  token,
+                  organizationId,
+                  branchId,
+                  { texto },
+                  1,
+                  8,
+                );
+                const fisico = new Map(
+                  pagina.stock.map((s) => [s.productId, s.fisico]),
+                );
+                return pagina.items.map((p) =>
+                  renglonDeProducto(p, fisico.get(p.id) ?? 0),
+                );
+              }
+              const buscado = texto.toLocaleLowerCase("es");
+              return products
+                .filter(
+                  (p) =>
+                    p.active &&
+                    (p.name.toLocaleLowerCase("es").includes(buscado) ||
+                      p.barcodes.some((b) => b.code.includes(texto))),
+                )
+                .slice(0, 8)
+                .map((p) => renglonDeProducto(p, stockForProduct(p.id)));
+            }}
+            onCambiarMinimos={
+              puedeCambiarMinimos ? () => setCambiandoMinimos(true) : undefined
+            }
+            onClose={() => setImprimiendo(false)}
+          />
+        )}
+        {cambiandoMinimos && (
+          <StockMinimosDialog
+            token={token}
+            organizationId={organizationId}
+            sucursales={[{ id: branchId, name: branchName }]}
+            sucursalInicial={branchId}
+            puedeEditar
+            onClose={() => setCambiandoMinimos(false)}
+          />
+        )}
         {!initialProduct && !initialNewProduct && (
           <>
             <div className="catalog-summary-row">
@@ -4368,6 +4576,11 @@ function Products({
                 products={products}
                 stock={stock}
                 counts={enServidor ? servidor.metricas : undefined}
+                archivados={statusFilter === "inactive"}
+                onShowAll={() => {
+                  setStockFilter("");
+                  setExpiryFilter("");
+                }}
                 selected={activeCatalogMetric({
                   stock: stockFilter,
                   expiry: expiryFilter,
@@ -4382,15 +4595,6 @@ function Products({
                   setExpiryFilter(next.expiry);
                 }}
               />
-              <button
-                type="button"
-                aria-pressed={soloConOferta}
-                onClick={() => setSoloConOferta((value) => !value)}
-                className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold shadow-sm ${soloConOferta ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50"}`}
-              >
-                <BadgePercent size={16} />
-                Con oferta vigente
-              </button>
               {canManage && (
                 <button
                   type="button"
@@ -4406,6 +4610,7 @@ function Products({
               )}
             </div>
             <ProductCatalogToolbar
+              onPrint={() => setImprimiendo(true)}
               priceLists={selectablePriceLists}
               additional={additionalFilters}
               onAdditionalChange={setAdditionalFilters}
@@ -4419,6 +4624,7 @@ function Products({
                 reference: "",
                 lot: lotQuery,
                 priceList: priceListFilter,
+                offer: soloConOferta ? "active" : "",
               }}
               options={options}
               onChange={(filters) => {
@@ -4437,6 +4643,7 @@ function Products({
                 );
                 setExpiryFilter(filters.expiry);
                 setPriceListFilter(filters.priceList);
+                setSoloConOferta(filters.offer === "active");
                 if (filters.lot !== lotQuery) {
                   setLotQuery(filters.lot);
                   setExpandedLots(new Set());
@@ -4456,7 +4663,10 @@ function Products({
                 // terminan de llegar los costos.
                 { label: "Producto" },
                 { label: "Código de barras" },
-                { label: "Laboratorio", className: ANCHO_GRANDE.laboratorio },
+                {
+                  label: t("Laboratorio"),
+                  className: ANCHO_GRANDE.laboratorio,
+                },
                 ...(canSeeCosts
                   ? [
                       {
@@ -4517,7 +4727,7 @@ function Products({
                 const expiredUnits = lots
                   .filter((lot) => lot.expiryStatus === "EXPIRED")
                   .reduce((total, lot) => total + lot.quantity, 0);
-                const stockTone = stockLevel(sellableStock);
+                const stockTone = stockLevel(sellableStock, minimoDe(product));
                 const wholePacks = intactPacks(lots);
                 const shownLots = visibleProductLots(
                   lots,
@@ -4536,6 +4746,7 @@ function Products({
                   statusLots,
                   totalesDeLasFilas.sellable.get(product.id) ?? 0,
                   stockFilter,
+                  minimoDe(product),
                 );
                 // Lotes con unidades que Vencimiento o la búsqueda por lote dejan afuera.
                 const hiddenLots = lots.length - shownLots.length;
@@ -4928,57 +5139,61 @@ function Products({
                   <p className="mt-1 hidden text-sm text-slate-500 sm:block">
                     {initialProduct
                       ? "Los datos del producto se comparten entre todas las listas. El precio de venta de acá es el Precio general; el de otras listas se cambia en la columna Nuevo precio."
-                      : "Completá los datos comerciales y farmacéuticos del catálogo."}
+                      : conMedicamentos
+                        ? "Completá los datos comerciales y farmacéuticos del catálogo."
+                        : "Completá los datos del producto."}
                   </p>
                 </div>
-                <label className="flex shrink-0 cursor-pointer flex-col items-end gap-1 pt-0.5 sm:flex-row sm:items-center sm:gap-2 sm:pt-1.5">
-                  <span className="text-[11px] font-medium text-slate-600 sm:text-xs">
-                    Es medicamento
-                  </span>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-label="Es medicamento"
-                    checked={isMedication}
-                    disabled={productSaving || optionCreating}
-                    className="peer sr-only"
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setMedicationMode(checked ? "medicine" : "other");
-                      setIsMedication(checked);
-                      if (!editingProduct && !saleUnitEdited.current)
-                        setSaleUnit(checked ? "BOX" : "UNIT");
-                      referenceRequest.current?.abort();
-                      setReferenceLoading(false);
-                      if (!checked) {
-                        if (
-                          fractionEnabled &&
-                          fractionLinked &&
-                          fractionReferenceMinor != null
-                        )
-                          setFractionBase(
-                            String(Number(fractionReferenceMinor) / 100),
-                          );
-                        setSelectedReference(undefined);
-                        scannedMedicine.current = null;
-                        setPrescriptionRequired(false);
-                        setReferenceResults([]);
-                        setAlfaReferenceResults([]);
-                        setReferenceSearchDone(false);
-                        setSuggestedLaboratoryName("");
-                      }
-                    }}
-                  />
-                  <span
-                    aria-hidden
-                    style={{
-                      backgroundColor: isMedication
-                        ? "var(--color-marca-535)"
-                        : "var(--color-slate-300)",
-                    }}
-                    className="relative h-6 w-11 shrink-0 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-535 peer-checked:before:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
-                  />
-                </label>
+                {(conMedicamentos || isMedication) && (
+                  <label className="flex shrink-0 cursor-pointer flex-col items-end gap-1 pt-0.5 sm:flex-row sm:items-center sm:gap-2 sm:pt-1.5">
+                    <span className="text-[11px] font-medium text-slate-600 sm:text-xs">
+                      Es medicamento
+                    </span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label="Es medicamento"
+                      checked={isMedication}
+                      disabled={productSaving || optionCreating}
+                      className="peer sr-only"
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setMedicationMode(checked ? "medicine" : "other");
+                        setIsMedication(checked);
+                        if (!editingProduct && !saleUnitEdited.current)
+                          setSaleUnit(checked ? "BOX" : "UNIT");
+                        referenceRequest.current?.abort();
+                        setReferenceLoading(false);
+                        if (!checked) {
+                          if (
+                            fractionEnabled &&
+                            fractionLinked &&
+                            fractionReferenceMinor != null
+                          )
+                            setFractionBase(
+                              String(Number(fractionReferenceMinor) / 100),
+                            );
+                          setSelectedReference(undefined);
+                          scannedMedicine.current = null;
+                          setPrescriptionRequired(false);
+                          setReferenceResults([]);
+                          setAlfaReferenceResults([]);
+                          setReferenceSearchDone(false);
+                          setSuggestedLaboratoryName("");
+                        }
+                      }}
+                    />
+                    <span
+                      aria-hidden
+                      style={{
+                        backgroundColor: isMedication
+                          ? "var(--color-marca-535)"
+                          : "var(--color-slate-300)",
+                      }}
+                      className="relative h-6 w-11 shrink-0 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-535 peer-checked:before:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
+                    />
+                  </label>
+                )}
                 <button
                   type="button"
                   onClick={() => clearForm()}
@@ -5162,7 +5377,9 @@ function Products({
                             ? "Buscá el medicamento nacional por nombre…"
                             : referenceSource === "alfabeta"
                               ? "Ej. Actron 400…"
-                              : "Nombre, laboratorio, droga o código de barras…"
+                              : conMedicamentos
+                                ? "Nombre, laboratorio, droga o código de barras…"
+                                : "Nombre o código de barras…"
                         }
                         className="col-span-2 h-10 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 !text-sm placeholder:text-slate-400"
                       />
@@ -5182,20 +5399,22 @@ function Products({
                       >
                         {referenceLoading ? "Buscando..." : "Buscar"}
                       </button>
-                      <ProductReferenceSource
-                        value={referenceSource}
-                        onChange={(source) => {
-                          referenceRequest.current?.abort();
-                          setReferenceSource(source);
-                          setReferenceResults([]);
-                          setAlfaReferenceResults([]);
-                          setReferenceSearchDone(false);
-                          setReferenceLoading(false);
-                          setReferenceError("");
-                          setRetailLinkHint("");
-                          scheduleReferenceSearch(source, referenceQuery);
-                        }}
-                      />
+                      {conMedicamentos && (
+                        <ProductReferenceSource
+                          value={referenceSource}
+                          onChange={(source) => {
+                            referenceRequest.current?.abort();
+                            setReferenceSource(source);
+                            setReferenceResults([]);
+                            setAlfaReferenceResults([]);
+                            setReferenceSearchDone(false);
+                            setReferenceLoading(false);
+                            setReferenceError("");
+                            setRetailLinkHint("");
+                            scheduleReferenceSearch(source, referenceQuery);
+                          }}
+                        />
+                      )}
                     </div>
                     {openedFromScan && (
                       <p
@@ -5212,7 +5431,9 @@ function Products({
                     )}
                     <ExternalProductLookup
                       searchInput={productSearchInput}
-                      medicationMode={medicationMode}
+                      medicationMode={
+                        conMedicamentos ? medicationMode : "other"
+                      }
                       onKindConfirmed={(value) => {
                         setMedicationMode(value ? "medicine" : "other");
                         setIsMedication(value);
@@ -5283,6 +5504,14 @@ function Products({
                             );
                           if (!brand && candidate.brand)
                             externalBrand.current = candidate.brand;
+                          // Sin medicamentos, la marca ocupa el lugar del laboratorio.
+                          if (
+                            !conMedicamentos &&
+                            !editingProduct &&
+                            !laboratoryId &&
+                            candidate.brand
+                          )
+                            setSuggestedLaboratoryName(candidate.brand);
                           setBrand(
                             (current) => current || candidate.brand || "",
                           );
@@ -5577,7 +5806,7 @@ function Products({
                     )}
                   </div>
                   <div
-                    className={`mt-1 grid gap-x-6 gap-y-2 ${isMedication ? "sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]" : "sm:grid-cols-1"}`}
+                    className={`mt-1 grid gap-x-6 gap-y-2 ${isMedication ? "sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]" : conMedicamentos ? "sm:grid-cols-1" : "sm:grid-cols-2"}`}
                   >
                     <CatalogOptionSelect
                       label="Categoría"
@@ -5604,11 +5833,11 @@ function Products({
                         onChange={setIsGeneric}
                       />
                     )}
-                    {isMedication && (
+                    {(isMedication || !conMedicamentos) && (
                       <CatalogOptionSelect
-                        label="Laboratorio"
+                        label={t("Laboratorio")}
                         emptyLabel={
-                          suggestedLaboratoryName || "Sin laboratorio"
+                          suggestedLaboratoryName || t("Sin laboratorio")
                         }
                         value={laboratoryId}
                         options={options?.laboratories ?? []}
@@ -5886,7 +6115,11 @@ function Products({
                         label="Presentación"
                         value={presentation}
                         onChange={setPresentation}
-                        placeholder="Ej. Caja x 20 comprimidos · Frasco 250 ml"
+                        placeholder={
+                          conMedicamentos
+                            ? "Ej. Caja x 20 comprimidos · Frasco 250 ml"
+                            : "Ej. Paquete x 30 · Frasco 250 ml"
+                        }
                         required={false}
                         labelClassName="mt-3 text-xs font-semibold text-slate-600"
                         className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
@@ -6034,8 +6267,8 @@ function Products({
           }
         />
         <CatalogOptionSelect
-          label="Laboratorio"
-          emptyLabel={suggestedLaboratoryName || "Sin laboratorio"}
+          label={t("Laboratorio")}
+          emptyLabel={suggestedLaboratoryName || t("Sin laboratorio")}
           value={laboratoryId}
           options={options?.laboratories ?? []}
           disabled={!options || productSaving || optionCreating}
@@ -6228,12 +6461,14 @@ function Inventory({
   );
   // Lo pesado una vez por cambio de catálogo o stock; con cada letra sólo se
   // filtra lo ya armado, y diferido (SISTEMA-177).
+  // Mínimo para volver a pedir de cada producto en la sucursal (SISTEMA-178).
+  const minimoDe = useMinimoDe();
   const inventarioPreparado = useMemo(
     () =>
       inventarioEnLinea
         ? prepararInventario([], [])
-        : prepararInventario(products, stock),
-    [inventarioEnLinea, products, stock],
+        : prepararInventario(products, stock, undefined, minimoDe),
+    [inventarioEnLinea, products, stock, minimoDe],
   );
   const filtrosDiferidos = useDeferredValue(inventoryFilters);
   // Los textos de búsqueda, normalizados en un momento libre y no en la
@@ -6291,6 +6526,8 @@ function Inventory({
       prepararInventario(
         products.filter((p) => ids.has(p.id)),
         stock.filter((lote) => ids.has(lote.productId)),
+        undefined,
+        minimoDe,
       ),
       filtrosDiferidos,
     ).sort(
@@ -6298,7 +6535,7 @@ function Inventory({
     );
     filasAnteriores.current = filas;
     return filas;
-  }, [paginaDelServidor, trabajo, products, stock, filtrosDiferidos]);
+  }, [paginaDelServidor, trabajo, products, stock, filtrosDiferidos, minimoDe]);
   const stockPage = inventarioEnLinea
     ? {
         total: paginaDelServidor?.total ?? 0,
@@ -7325,6 +7562,7 @@ function Sales({
    */
   canCreateProducts?: boolean;
 }): ReactElement {
+  const t = useTextosDelRubro();
   type ReceiptLine = {
     name: string;
     quantity: number;
@@ -7350,6 +7588,7 @@ function Sales({
   // Ventas arranca mostrando sólo lo que se puede vender (SISTEMA-127).
   const [catalogInStockOnly, setCatalogInStockOnly] = useState(true);
   const [catalogGenericOnly, setCatalogGenericOnly] = useState(false);
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [salePacks, setSalePacks] = useState<PurchasePack[]>([]);
   useEffect(() => {
@@ -8796,7 +9035,7 @@ function Sales({
       organizationId,
       branchId,
     ).catch(() => undefined)) ?? {
-      store: { name: storeName || "Farmacia" },
+      store: { name: storeName || "Empresa" },
       branch: branchName,
     };
     const ticket = ticketProvisorio({
@@ -9520,7 +9759,9 @@ function Sales({
                 }
                 className="h-11 w-full rounded-lg border border-teal-400 bg-white pl-10 pr-20 text-sm @max-[38rem]/filtros:pr-3 @max-[28rem]/filtros:pr-10"
                 value={productQuery}
-                placeholder="Escaneá o buscá por nombre, droga, laboratorio o código"
+                placeholder={t(
+                  "Escaneá o buscá por nombre, droga, laboratorio o código",
+                )}
                 autoComplete="off"
                 onChange={(event) => {
                   setProductQuery(event.target.value);
@@ -9585,16 +9826,18 @@ function Sales({
                 focusProductSearch();
               }}
             />
-            <SaleStockSwitch
-              label="Genéricos"
-              shortLabel="Gen."
-              checked={catalogGenericOnly}
-              onChange={(checked) => {
-                setCatalogGenericOnly(checked);
-                setProductId("");
-                focusProductSearch();
-              }}
-            />
+            {conMedicamentos ? (
+              <SaleStockSwitch
+                label="Genéricos"
+                shortLabel="Gen."
+                checked={catalogGenericOnly}
+                onChange={(checked) => {
+                  setCatalogGenericOnly(checked);
+                  setProductId("");
+                  focusProductSearch();
+                }}
+              />
+            ) : null}
           </div>
           <SaleCatalogTable
             token={token}
@@ -11624,6 +11867,7 @@ function Transfers({
   done: () => void;
   onError: (value: string) => void;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [advancingId, setAdvancingId] = useState<string | null>(null);
   const [guardadaEnPc, setGuardadaEnPc] = useState("");
@@ -11873,7 +12117,7 @@ function Transfers({
               setBarcode("");
             setLotId(singleAvailableTransferLotId(availableLots, value));
           }}
-          placeholder="Nombre, laboratorio o código…"
+          placeholder={t("Nombre, laboratorio o código…")}
           options={(barcodeMatches.length > 1
             ? barcodeMatches
             : availableProducts

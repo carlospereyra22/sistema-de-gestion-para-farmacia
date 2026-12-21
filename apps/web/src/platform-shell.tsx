@@ -56,7 +56,7 @@ const grupos: {
   {
     titulo: "CLIENTES",
     secciones: [
-      { valor: "farmacias", nombre: "Farmacias", icono: Building2 },
+      { valor: "farmacias", nombre: "Empresas", icono: Building2 },
       { valor: "pagos", nombre: "Pagos", icono: Wallet },
       { valor: "planes", nombre: "Planes", icono: Layers },
     ],

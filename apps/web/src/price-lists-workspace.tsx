@@ -58,6 +58,7 @@ import {
   EVENTO_ABRIR_PARA_REVISAR,
   getCantidadParaRevisar,
 } from "./lib/precios-revisar-api";
+import { useModulo, useTextosDelRubro } from "./lib/empresas";
 
 const money = (value: string | null | undefined) =>
   value == null
@@ -146,6 +147,8 @@ export function PriceListsWorkspace({
   /** Después de revisar precios, el catálogo de la pantalla se recarga. */
   onPreciosCambiados?: () => void;
 }) {
+  const t = useTextosDelRubro();
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   const [lists, setLists] = useState<PriceList[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [query, setQuery] = useState("");
@@ -891,7 +894,7 @@ export function PriceListsWorkspace({
         </div>
         <div className="w-full sm:w-44">
           <ProductFilterSelect
-            label="Laboratorio"
+            label={t("Laboratorio")}
             icon={<FlaskConical size={18} />}
             value={laboratory}
             options={[
@@ -904,22 +907,24 @@ export function PriceListsWorkspace({
             }}
           />
         </div>
-        <div className="w-full sm:w-44">
-          <ProductFilterSelect
-            label="Precio"
-            icon={<Tags size={18} />}
-            value={tipoPrecio}
-            options={[
-              { value: "", label: "Todos" },
-              { value: "SIN_PVP", label: "Sin PVP (con margen)" },
-              { value: "CON_PVP", label: "Con PVP" },
-            ]}
-            onChange={(value) => {
-              setTipoPrecio(value as "" | "CON_PVP" | "SIN_PVP");
-              setPage(1);
-            }}
-          />
-        </div>
+        {conMedicamentos && (
+          <div className="w-full sm:w-44">
+            <ProductFilterSelect
+              label="Precio"
+              icon={<Tags size={18} />}
+              value={tipoPrecio}
+              options={[
+                { value: "", label: "Todos" },
+                { value: "SIN_PVP", label: "Sin PVP (con margen)" },
+                { value: "CON_PVP", label: "Con PVP" },
+              ]}
+              onChange={(value) => {
+                setTipoPrecio(value as "" | "CON_PVP" | "SIN_PVP");
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
         <button
           disabled={readOnly || esGeneral || busy}
           className={`${secondary} h-12`}
@@ -1034,7 +1039,7 @@ export function PriceListsWorkspace({
                       product.category?.name ??
                       "Sin categoría"}
                     <br />
-                    {product.laboratory?.name ?? "Sin laboratorio"}
+                    {product.laboratory?.name ?? t("Sin laboratorio")}
                   </td>
                   <td className="whitespace-nowrap p-3 text-right font-medium tabular-nums">
                     {money(preciosDeLaLista.get(product.id))}

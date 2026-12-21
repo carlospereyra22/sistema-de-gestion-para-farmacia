@@ -158,11 +158,11 @@ export function DatosDeLaFarmacia(props: {
         icono={<Building2 size={16} className="text-teal-700" />}
       >
         <div className="text-xs font-medium text-slate-600 sm:col-span-2">
-          <label htmlFor="cuit-emisor">CUIT de la farmacia</label>
+          <label htmlFor="cuit-emisor">CUIT de la empresa</label>
           <div className="mt-1.5 flex flex-wrap gap-2">
             <input
               id="cuit-emisor"
-              aria-label="CUIT de la farmacia"
+              aria-label="CUIT de la empresa"
               disabled={busy}
               inputMode="numeric"
               maxLength={13}

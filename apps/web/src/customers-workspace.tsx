@@ -15,6 +15,7 @@ import { alGuardarParte, avisarParteGuardada } from "./lib/asistente-gestion";
 import { CatalogItemDialog } from "./catalog-item-dialog";
 import { CustomerEditor } from "./customer-editor";
 import { FichaClienteVista } from "./ficha-cliente";
+import { useModulo } from "./lib/empresas";
 import { SeguimientosWorkspace } from "./seguimientos-workspace";
 import { ProductFilterSelect } from "./product-filter-select";
 import { primary } from "./supplier-payables/dialog";
@@ -89,6 +90,7 @@ export function CustomersWorkspace({
     [page, setPage] = useState(1),
     [selectedId, setSelectedId] = useState<string>();
   // Pestaña Seguimientos (SISTEMA-163); desde la ficha, filtrada por el cliente.
+  const conSeguimientos = useModulo("SEGUIMIENTOS");
   const [pestana, setPestana] = useState<"clientes" | "seguimientos">(
       "clientes",
     ),
@@ -234,16 +236,21 @@ export function CustomersWorkspace({
           onEditar={() => setEditor({ customer: selected })}
           onAviso={notify}
           {...(products ? { productos: products } : {})}
-          onVerSeguimientos={() => {
-            setSeguimientosDe({ id: selected.id, name: selected.name });
-            setPestana("seguimientos");
-            setSelectedId(undefined);
-          }}
+          {...(conSeguimientos
+            ? {
+                onVerSeguimientos: () => {
+                  setSeguimientosDe({ id: selected.id, name: selected.name });
+                  setPestana("seguimientos");
+                  setSelectedId(undefined);
+                },
+              }
+            : {})}
         />
         {dialogos}
       </div>
     );
-  const pestanas = (
+  // Seguimientos es un módulo: apagado, Clientes no lleva pestañas (SISTEMA-178).
+  const pestanas = conSeguimientos && (
     <div
       role="tablist"
       aria-label="Clientes y seguimientos"
@@ -268,7 +275,7 @@ export function CustomersWorkspace({
       ))}
     </div>
   );
-  if (pestana === "seguimientos")
+  if (conSeguimientos && pestana === "seguimientos")
     return (
       <div className="flex min-h-[calc(100dvh-120px)] flex-col gap-4">
         {pestanas}

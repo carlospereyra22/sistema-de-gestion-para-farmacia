@@ -841,13 +841,13 @@ function PestanaSumas({
         <TarjetaDato
           etiqueta="Activo"
           valor={pesos(patrimonial.activo.total)}
-          ayuda="Lo que tiene la farmacia: plata en caja y bancos, mercaderías, lo que te deben los clientes."
+          ayuda="Lo que tiene la empresa: plata en caja y bancos, mercaderías, lo que te deben los clientes."
           icono={<Scale size={14} />}
         />
         <TarjetaDato
           etiqueta="Pasivo"
           valor={pesos(patrimonial.pasivo.total)}
-          ayuda="Lo que debe la farmacia: proveedores, impuestos y otras deudas."
+          ayuda="Lo que debe la empresa: proveedores, impuestos y otras deudas."
           icono={<Scale size={14} />}
         />
         <TarjetaDato
@@ -902,8 +902,8 @@ function PestanaSumas({
             {vista === "sumas"
               ? "Cada cuenta con lo que traía, lo que se movió en el período (debe y haber) y cómo quedó. Si el debe total no da igual al haber total, hay un error."
               : vista === "resultados"
-                ? "Si la farmacia ganó o perdió entre las dos fechas: ingresos menos gastos."
-                : "Una foto al día elegido: lo que la farmacia tiene (activo), lo que debe (pasivo) y lo que es de los dueños (patrimonio neto). Activo = pasivo + patrimonio neto."}
+                ? "Si la empresa ganó o perdió entre las dos fechas: ingresos menos gastos."
+                : "Una foto al día elegido: lo que la empresa tiene (activo), lo que debe (pasivo) y lo que es de los dueños (patrimonio neto). Activo = pasivo + patrimonio neto."}
           </Ayuda>
           <div className="w-full sm:w-44">
             <SelectorFecha
@@ -1188,9 +1188,9 @@ const AYUDA_DE_SECCION: Record<string, string> = {
   Gastos:
     "Costo de lo vendido, sueldos, alquiler, servicios, comisiones e impuestos del período.",
   Activo:
-    "Lo que tiene la farmacia: caja, bancos, tarjetas a acreditar, mercaderías y lo que le deben.",
+    "Lo que tiene la empresa: caja, bancos, tarjetas a acreditar, mercaderías y lo que le deben.",
   Pasivo:
-    "Lo que debe la farmacia: proveedores, impuestos a pagar y otras deudas.",
+    "Lo que debe la empresa: proveedores, impuestos a pagar y otras deudas.",
   "Patrimonio neto":
     "Lo que es de los dueños: el capital puesto más las ganancias acumuladas.",
 };

@@ -12,6 +12,7 @@ import {
   type ReportInventory,
   type ReportPurchases,
   type ReportCustomers,
+  type ReportEmpresas,
 } from "@gestion/contracts";
 import {
   argentineToday,
@@ -128,6 +129,39 @@ export async function getReportSales(
   if (!response.ok)
     throw await reportError(response, "No se pudo cargar Ventas.");
   return (await response.json()) as ReportSales;
+}
+
+/**
+ * Todas las empresas de la persona juntas (SISTEMA-178). La API decide cuáles
+ * entran según sus permisos. Sólo con conexión.
+ */
+export async function getReportEmpresas(
+  token: string,
+  view: { from: string; to: string; comparison: string },
+): Promise<ReportEmpresas> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${apiBaseUrl}/reports/empresas?${new URLSearchParams({
+        from: view.from,
+        to: view.to,
+        comparison: view.comparison,
+      }).toString()}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+  } catch (cause) {
+    if (cause instanceof SinConexionError)
+      throw new SinConexionError(
+        "Sin conexión: el reporte de todas las empresas necesita internet. El Resumen de cada una sí se puede ver con lo guardado en la PC.",
+      );
+    throw cause;
+  }
+  if (!response.ok)
+    throw await reportError(
+      response,
+      "No se pudo cargar el reporte de tus empresas.",
+    );
+  return (await response.json()) as ReportEmpresas;
 }
 
 /** Ruta de cada pestaña con su tipo de respuesta (SISTEMA-116). */

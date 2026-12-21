@@ -42,7 +42,7 @@ describe("puntos en el catálogo (SISTEMA-129)", () => {
         channel: "POS",
         pedidoNumero: null,
       }),
-    ).toBe("Sumaste · En la farmacia");
+    ).toBe("Sumaste · En el local");
     expect(
       tituloMovimiento({
         ...base,

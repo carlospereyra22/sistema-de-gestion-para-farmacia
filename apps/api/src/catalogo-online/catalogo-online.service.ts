@@ -500,9 +500,7 @@ export class CatalogoOnlineService {
       select: { id: true },
     });
     if (!sucursal)
-      throw new BadRequestException(
-        "Elegí una sucursal activa de la farmacia.",
-      );
+      throw new BadRequestException("Elegí una sucursal activa de la empresa.");
     if (datos.priceListId) {
       const lista = await this.prisma.priceList.findFirst({
         where: { id: datos.priceListId, organizationId, active: true },
@@ -620,7 +618,7 @@ export class CatalogoOnlineService {
         error.code === "P2002"
       )
         throw new ConflictException(
-          "Esa dirección ya la usa otra farmacia. Elegí otra.",
+          "Esa dirección ya la usa otra empresa. Elegí otra.",
         );
       throw error;
     }
@@ -655,7 +653,7 @@ export class CatalogoOnlineService {
       select: { id: true },
     });
     if (!cliente)
-      throw new BadRequestException("Elegí un cliente activo de la farmacia.");
+      throw new BadRequestException("Elegí un cliente activo de la empresa.");
     const email = correoNormalizado(datos.email);
     const name = datos.name.trim();
     if (!name) throw new BadRequestException("Escribí el nombre del usuario.");
@@ -1361,7 +1359,7 @@ export class CatalogoOnlineService {
     });
     if (!organizacion?.catalogEnabled)
       throw new ForbiddenException(
-        "El catálogo online no está habilitado para esta farmacia.",
+        "El catálogo online no está habilitado para esta empresa.",
       );
     const membership = await this.prisma.userOrganization.findUnique({
       where: { userId_organizationId: { userId: actorId, organizationId } },
@@ -1384,7 +1382,7 @@ export class CatalogoOnlineService {
       )
     )
       throw new ForbiddenException(
-        "No tenés permiso para esta operación. Pedíselo al dueño de la farmacia.",
+        "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.",
       );
   }
 

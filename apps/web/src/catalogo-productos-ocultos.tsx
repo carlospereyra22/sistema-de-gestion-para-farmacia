@@ -44,6 +44,7 @@ import {
   type ReglasDeOcultos,
 } from "./lib/catalogo-ocultos";
 import { ProductThumbnail } from "./product-image";
+import { useTextosDelRubro } from "./lib/empresas";
 
 type Lista = "productos" | "categorias" | "laboratorios";
 /** Filas a la vista: con todo el catálogo, buscar acota el resto. */
@@ -186,6 +187,7 @@ export function CatalogoProductosOcultos({
   onError: (message: string) => void;
   onGuardado: (mensaje: string) => void;
 }) {
+  const t = useTextosDelRubro();
   const [guardados, setGuardados] = useState<ProductosOcultosCatalogo>();
   const [elegidos, setElegidos] = useState<ElegidosOcultos>();
   const [abierto, setAbierto] = useState(false);
@@ -620,8 +622,8 @@ export function CatalogoProductosOcultos({
     if (!encontrados.length)
       return vacio(
         soloOcultos
-          ? "No hay laboratorios ocultos."
-          : "No hay laboratorios con esa búsqueda.",
+          ? t("No hay laboratorios ocultos.")
+          : t("No hay laboratorios con esa búsqueda."),
       );
     return (
       <>
@@ -681,14 +683,14 @@ export function CatalogoProductosOcultos({
     { clave: "categorias", titulo: "Categorías", icono: <Tags size={16} /> },
     {
       clave: "laboratorios",
-      titulo: "Laboratorios",
+      titulo: t("Laboratorios"),
       icono: <FlaskConical size={16} />,
     },
   ];
   const textoBuscador: Record<Lista, string> = {
     productos: "Buscá por nombre, marca o código",
     categorias: "Buscá una categoría",
-    laboratorios: "Buscá un laboratorio",
+    laboratorios: t("Buscá un laboratorio"),
   };
 
   return (
@@ -715,9 +717,9 @@ export function CatalogoProductosOcultos({
             Productos del catálogo
           </p>
           <p className="text-xs text-slate-500">
-            {resumenDeOcultos(elegidosDe(guardados), guardados.blisteres)} De
-            entrada se muestra todo; sacá productos, categorías enteras o
-            laboratorios enteros.
+            {t(
+              `${resumenDeOcultos(elegidosDe(guardados), guardados.blisteres)} De entrada se muestra todo; sacá productos, categorías enteras o laboratorios enteros.`,
+            )}
           </p>
           {!abierto && cambios ? (
             <p className="mt-1 text-xs font-medium text-amber-700">
@@ -840,8 +842,8 @@ export function CatalogoProductosOcultos({
 
               {filtro && pestana === "productos" ? (
                 <p className="mt-2 inline-flex items-center gap-1 rounded-lg border border-marca-908 bg-marca-970 py-1 pr-1 pl-2.5 text-xs text-marca-535">
-                  {filtro.tipo === "categoria" ? "Categoría" : "Laboratorio"}:{" "}
-                  {filtro.nombre}
+                  {filtro.tipo === "categoria" ? "Categoría" : t("Laboratorio")}
+                  : {filtro.nombre}
                   <button
                     type="button"
                     aria-label="Ver todos los productos"

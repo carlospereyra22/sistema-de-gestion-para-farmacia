@@ -128,7 +128,7 @@ export function FiscalArcaGuide({
             className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm text-white"
           >
             <ArrowLeft size={16} />
-            Completar datos de mi farmacia
+            Completar datos de mi empresa
           </button>
         )}
         <button

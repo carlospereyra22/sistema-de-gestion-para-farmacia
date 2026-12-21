@@ -193,7 +193,7 @@ function TarjetaDelPlan({
           ))}
         </dl>
         <p className="mt-5 border-t border-white/15 pt-4 text-xs leading-5 text-white/75">
-          {plural(uso.lista, "farmacia paga", "farmacias pagan")} este plan a
+          {plural(uso.lista, "empresa paga", "empresas pagan")} este plan a
           precio de lista
           {uso.acordado > 0 &&
             ` y ${plural(uso.acordado, "tiene", "tienen")} un precio acordado, que no cambia`}
@@ -388,7 +388,7 @@ function PlanForm({
         <PlatformPanel
           icon={<Layers size={16} />}
           title="Precios de lista"
-          description="Lo que paga una farmacia sin precio acordado. Rigen desde el próximo cobro de cada farmacia."
+          description="Lo que paga una empresa sin precio acordado. Rigen desde el próximo cobro de cada empresa."
           bodyClassName="divide-y divide-niebla-958 px-5"
         >
           <FilaDePrecio
@@ -517,7 +517,7 @@ function PlanForm({
                 Hay cambios sin guardar
               </span>
             ) : (
-              "Los precios nuevos se aplican desde el próximo cobro de cada farmacia."
+              "Los precios nuevos se aplican desde el próximo cobro de cada empresa."
             )}
           </p>
           <div className="flex gap-2">
@@ -634,7 +634,7 @@ function PromocionForm({
     <PlatformPanel
       icon={<Gift size={16} />}
       title="Promoción de alta"
-      description="Cada farmacia nueva copia esta promoción al darse de alta. Si la cambiás, vale para las altas que vengan; las farmacias ya creadas conservan la suya."
+      description="Cada empresa nueva copia esta promoción al darse de alta. Si la cambiás, vale para las altas que vengan; las empresas ya creadas conservan la suya."
       bodyClassName="space-y-4 p-5"
     >
       <div className="grid gap-4 sm:grid-cols-3">
@@ -701,7 +701,7 @@ function PromocionForm({
                 ["Prueba gratis", plural(valores.trialDays, "día", "días")],
                 ["Descuento", `${valores.discountPercent}%`],
                 ["Cobros con descuento", String(valores.discountedCharges)],
-                ["Vale para", "Las farmacias que se den de alta desde hoy"],
+                ["Vale para", "Las empresas que se den de alta desde hoy"],
               ]}
               busy={busy}
               onBack={() => setConfirmar(false)}
@@ -744,7 +744,7 @@ export function PlatformPlans({
       <PlatformPageHeader
         icon={<Layers size={22} />}
         title="Planes"
-        description="Planes Farmatec y promoción de alta. Los precios se aplican desde el próximo cobro de cada farmacia."
+        description="Planes Farmatec y promoción de alta. Los precios se aplican desde el próximo cobro de cada empresa."
       />
       {error ? (
         <PlatformError>{error}</PlatformError>

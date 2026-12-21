@@ -1,3 +1,4 @@
+import { palabra } from "./lib/palabras";
 import { useState, type ReactNode } from "react";
 import {
   BadgePercent,
@@ -125,7 +126,7 @@ export function ColumnaFiltros({
 
       {laboratorios.length ? (
         <Grupo
-          titulo="Laboratorios"
+          titulo={palabra("Laboratorios")}
           icono={<FlaskConical size={17} aria-hidden />}
           abiertoAlEmpezar={!enHoja}
           llenar={!enHoja}
@@ -346,7 +347,7 @@ export function SelectorLaboratorio({
 }) {
   return (
     <SelectorFiltro
-      etiqueta="Laboratorio"
+      etiqueta={palabra("Laboratorio")}
       icono={<FlaskConical size={17} aria-hidden />}
       value={value}
       buscable
@@ -488,7 +489,7 @@ function ListaLaboratorios({
         <BuscadorDeLista
           valor={busqueda}
           onCambio={setBusqueda}
-          etiqueta="Buscar laboratorio"
+          etiqueta={palabra("Buscar laboratorio")}
         />
       ) : null}
       {visibles.map((laboratorio) => (
