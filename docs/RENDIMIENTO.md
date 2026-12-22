@@ -473,3 +473,154 @@ farmacia** (crece con cada venta); ahora la busca por los clientes, con el
 
 - Prueba con varias PCs reales por HTTP (la prueba de carga llama a los
   servicios dentro del proceso: no mide red, nginx ni compresión).
+
+## Apertura de pantallas y copias durante un corte (SISTEMA-181)
+
+Inventario conserva la última página confirmada con filtros, número, total
+y lotes en memoria por sesión, empresa, sucursal y permisos. Si la pantalla
+todavía no se visitó, se intenta preparar la primera página sin filtros. Los 200 ms quedan para la escritura del
+producto o lote. Listas prepara el resumen y la página inicial cuando queda
+libre la cola. Las dos pantallas revalidan al abrir. La primera visita sin
+precarga todavía depende de dos consultas sucesivas.
+
+Productos prepara únicamente la primera página sin filtros de la sucursal,
+con diez filas como máximo, sus lotes y los costos permitidos. Reutiliza
+los contadores de Inicio y las ofertas vigentes de la precarga de Ventas
+cuando están disponibles. Las fotos de esa página se preparan de a una,
+con prioridad baja, en la caché de imágenes de la sesión. Cada foto se
+identifica por producto, empresa y versión. Su descarga no bloquea la tabla.
+
+Al cambiar de pantalla durante una consulta de la primera página, Productos
+puede reutilizar el pedido en curso si corresponde a la misma revisión. Las
+búsquedas filtradas y otras páginas se cancelan al salir y no reemplazan
+la página inicial. La tabla mantiene la opacidad y conserva `aria-busy`
+durante la actualización. Antes de recibir datos por primera vez se reserva
+el espacio de las filas sin mostrar un total de cero.
+
+Cuentas por pagar prepara la primera página al descargar la copia de deudas
+y las opciones. La copia incluye las deudas con saldo y las últimas 100
+saldadas. Si alcanza ese límite, la paginación completa se consulta en el
+servidor cuando corresponde trabajar en línea. Se respeta la bandeja local.
+El listado y su saldo se actualizan juntos. Las búsquedas filtradas no
+reemplazan la página de entrada. La demora de 150 ms queda para el texto
+del buscador. El botón de pago espera la confirmación de saldo y permisos.
+
+Ofertas prepara el listado de gestión sin filtros cuando hay sesión en línea,
+acceso al módulo y un turno de fondo libre. Ventas usa otra consulta que
+sólo trae ofertas para vender. Si se abre Ofertas antes de ese turno, empieza
+la lectura de inmediato. Una lectura en curso se comparte incluso si la
+persona sale y vuelve. Sólo se conserva el listado del contexto activo y se
+aplican las reglas de canal y archivo al mostrarlo. La pantalla revalida sin
+vaciar las filas. Si aún no hay datos, reserva espacio con filas estáticas.
+La búsqueda espera 250 ms y mantiene las filas anteriores con acciones
+bloqueadas hasta recibir el resultado. Guardar una oferta actualiza la copia
+en memoria y descarta lecturas previas a ese cambio.
+
+La copia por partes publica el índice después de confirmar las escrituras
+de IndexedDB. Durante una actualización se puede leer la última versión
+completa. Una primera sincronización interrumpida no equivale a un catálogo
+vacío. Catálogo y stock se publican por separado.
+
+La prueba de fluidez comprueba el campo visible y el resultado de buscar
+«ibu». Para el recorrido sin internet exige que se hayan confirmado la ficha,
+el catálogo y el stock, y comprueba los dos índices en disco. Registra la
+espera adicional aparte. Los tiempos de «listo» incluyen ahora el trabajo
+de cada acción aunque la red ya estuviera quieta. No comparar directamente
+esas cifras con las de la prueba anterior.
+
+Para comprobar el reingreso se puede ejecutar
+`node scripts/probar-fluidez.mjs --productos 553 --clientes 30 --reingreso`.
+La base temporal incluye dos deudas, tres imágenes JPEG de prueba y tres borradores de
+ofertas. Después de 20 s de trabajo de fondo, el recorrido adicional comprueba
+con 900 ms de latencia que Productos muestre las filas, las imágenes decodificadas
+y los cinco contadores desde el primer dibujo. En Cuentas por pagar se
+comprueban las dos deudas y el saldo exacto al entrar, volver y limpiar una
+búsqueda. Se verifica que la consulta se comparta y que el pago espere
+la confirmación de la página y las opciones. Al volver a Productos comprueba la opacidad
+y las filas en cada cuadro hasta terminar la consulta. Verifica que las dos
+aperturas rápidas compartan la búsqueda. En Ofertas exige que aparezcan los nombres
+en el primer dibujo y al volver con 900 ms de latencia. También verifica que
+la actualización compartida y la búsqueda mantengan la tabla visible.
+Luego filtra Inventario, pasa a la segunda página y exige
+las mismas filas y el mismo filtro antes de la respuesta con 900 ms de
+latencia. También verifica que Listas, Productos y Ventas presenten filas.
+En Ventas son de consulta mientras se validan precios y existencias.
+
+### Arranque y primera sincronización
+
+El inicio de sesión y la sucursal siguen requiriendo validación. Con permiso
+de reportes se puede dibujar el último resumen de Inicio de esa persona,
+empresa y sucursal al reabrir la aplicación. Debe ser del día en Argentina,
+con hasta cinco minutos de antigüedad y sin fecha futura. Se rotula mientras
+se consulta al servidor. Sólo se lee el almacenamiento que ya existía.
+
+La cola prioriza Caja, Ventas, Inventario y Listas. Si el puntero o el foco
+permanecen 120 ms en una opción se adelanta su trabajo pendiente. La cola
+espera a que terminen los pedidos visibles, con pausas de 150 o 400 ms según
+la prioridad y 550 ms después de una interacción. Las consultas de intención
+pueden avanzar con 50 ms de calma. El máximo de espera sigue en 30 s.
+Los detalles de cuentas con deuda se intercalan de a uno. El stock arranca
+a partir de 1,2 s, las fichas a los 2 s y el catálogo a los 2,5 s. El stock
+tiene el primer turno y alterna con las otras descargas. Si empieza una
+interacción durante la descarga, antes de procesar la tanda recibida se
+puede esperar hasta 1,5 s sin mantener una transacción abierta. Se incluyen
+los clics y los eventos de entrada sin pulsación de tecla. La ficha puede
+anticipar una sola tanda mientras guarda la anterior. Las tandas se adaptan
+entre 2 y 8 partes según el tiempo, el volumen y el uso de la pantalla.
+Para catálogo y stock se puede subir a 16 y 32 si las respuestas llegan
+en 200 ms o menos con hasta 32 elementos por parte en promedio. El tope
+para las fichas sigue en 8 según el contrato del servidor. Los nombres de
+categorías y laboratorios se preparan una vez por sincronización en dos mapas.
+
+Al cortar la conexión el catálogo se transforma parte por parte para evitar
+retener a la vez todas las filas originales y su segunda representación.
+Se conserva el resultado ordenado de la última sucursal de cada tipo de copia.
+Ventas guarda un id por código único y sólo crea arreglos para duplicados.
+Al cambiar de lista con el mismo catálogo grande se reutilizan los códigos
+y se calculan otra vez los precios efectivos.
+
+El ensayo lee `data-avance-copia` en un elemento oculto fuera del menú.
+Se mantiene el mismo diseño con el menú abierto o contraído mientras se
+sincronizan stock, catálogo y fichas según los permisos. Cada grupo pesa
+igual y se confirma después de guardar. El porcentaje mide las partes
+procesadas. La caja, las cuentas, las otras
+pantallas y los recursos descargables tienen su propio ciclo de actualización.
+
+La prueba registra en el JSON los tiempos desde enviar las credenciales hasta
+que se ve Ventas habilitada en el menú, hasta el resumen confirmado y hasta
+completar las tres copias. El paso Entrar también incluye navegación y espera
+de red. Los GET repetidos cuentan URL idénticas por paso, incluidas las
+revalidaciones intencionales. `libreMinimoMiB` muestrea la memoria física
+libre cada 500 ms en cada paso. `intervaloMaximoNodeMs` es el mayor intervalo
+del bucle de Node con resolución de 50 ms. Ninguno modifica los umbrales.
+Se pueden combinar estas opciones de `scripts/probar-fluidez.mjs`.
+
+- `--solo-ficha` comprueba almacenamiento, consultas, aislamiento por
+  operador y sucursal, reemplazo fallido y borrado en IndexedDB de un
+  navegador descartable. También mide 24.992 productos sin API ni Docker.
+- `--memoria-base 768` limita a 768 MiB el contenedor de PostgreSQL de la
+  prueba, sin cambiar la configuración de WSL. Sin la opción rige el
+  comportamiento habitual.
+- `--comparar --productos 80000 --reingreso` recorre 10 y 80.000 productos.
+- `--productos 200000` aumenta el catálogo y conserva el máximo de 20.000 lotes.
+  Con `--diagnosticar-copia`, si se agota la espera adicional de 180 s se
+  mantiene el fallo y se permite recoger las mediciones posteriores.
+- `--latencia-inicial 250` agrega latencia hasta el primer resumen confirmado.
+- `--inventario-inicial` abre Inventario en cuanto aparece ese resumen,
+  antes de los 20 s de actividad de fondo. Conserva la latencia inicial
+  hasta volver a Inicio. Registra la respuesta al clic y cuánto tarda en
+  mostrar la primera página completa. El segundo tiempo se comprueba cada
+  100 ms. Este recorrido extra se incluye en el tiempo de «Entrar».
+  Al comparar tamaños se cuentan los fallos de ambos recorridos.
+- `--reinicio` vuelve a abrir Inicio y demora el resumen 900 ms para exigir
+  que aparezca la copia reciente y después se confirme la actualización.
+- `--vueltas 25` hace 100 aperturas adicionales de Ventas, Inventario,
+  Listas y Productos. Mide filas visibles, GET y memoria JavaScript tras
+  recolección forzada en la primera vuelta, cada cinco y en la última.
+
+- `--visual` recorre dos veces las pantallas de escritorio con registros de prueba, incluidos Finanzas y los diálogos de Distribución. Agrega 450 ms de red tras la preparación de las copias. Comprueba presencia de datos y estabilidad de filas durante la actualización. Con `--visual --unificados` se comprueba la variante de Pedidos con catálogo y preventa juntos. Para reproducir usá `--productos 553 --clientes 30`. Con datos contables y de Tesorería ya registrados se exige el saldo y el asiento desde el primer dibujo de ambas vueltas. Se verifica también que las vistas previas no inicialicen Finanzas en una empresa nueva. La variante unificada deja la empresa sin configurar para comprobarlo.
+- Estos recorridos complementan las mediciones de rendimiento y el arranque sin conexión. Usar `--sin-compilar` únicamente si ya se compiló esa misma versión para la prueba.
+
+Con `--inventario-inicial --latencia-inicial 250` se registran también los viajes de red para la primera página al hacer clic después de aparecer el resumen de Inicio. En el ensayo local con 60.000 productos pasó de 646 a 363 ms al reunir productos y lotes en una respuesta. Con `--visual --finanzas-inicial` se abre el menú Finanzas tras el resumen y se registra la llegada de ambas vistas desde el envío de la clave y desde la apertura del menú. El tiempo hasta poder operar depende además de la validación de cada pantalla.
+
+Ver [cambios, pruebas y puntos para revisar con Claude](SISTEMA-181.md).

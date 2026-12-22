@@ -55,6 +55,6 @@ import { CatalogoCambiosService } from "./catalogo-cambios";
     CatalogoCambiosService,
   ],
   // El asistente del chat del catálogo contesta el prospecto (DRO-42).
-  exports: [MonografiasService, MedicineCatalogService],
+  exports: [MonografiasService, MedicineCatalogService, CatalogService],
 })
 export class CatalogModule {}

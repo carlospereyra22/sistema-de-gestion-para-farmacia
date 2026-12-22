@@ -17,7 +17,8 @@ export function productoPorId<T extends ConId>(
   if (!id) return undefined;
   let indice = porId.get(lista);
   if (!indice) {
-    indice = new Map(lista.map((fila) => [fila.id, fila]));
+    indice = new Map();
+    for (const fila of lista) indice.set(fila.id, fila);
     porId.set(lista, indice);
   }
   return indice.get(id) as T | undefined;

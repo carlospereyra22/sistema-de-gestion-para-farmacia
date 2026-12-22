@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { getTicketHeader } from "./lib/api";
 import { logoPreview } from "./lib/ticket-logo";
 import { applyOrganizationFavicon } from "./lib/organization-favicon";
@@ -18,6 +19,7 @@ export function OrganizationLogo({
   organizationId?: string;
   revision: number;
 }) {
+  const memoria = useMemoriaDePantallas();
   // El de la API o, mientras llega, el último que se vio en este navegador
   // (SISTEMA-144: antes se veía unos segundos el logo por defecto).
   const [logo, setLogo] = useState<
@@ -40,6 +42,7 @@ export function OrganizationLogo({
     void getTicketHeader(token, organizationId)
       .then((data) => {
         if (!active) return;
+        if (memoria) memoria.encabezado ??= data;
         const nuevo = { imagen: data.logoImage, raster: data.logoRaster };
         recordarLogo(organizationId, nuevo);
         setLogo({ ...nuevo, organizationId });
@@ -59,7 +62,7 @@ export function OrganizationLogo({
     return () => {
       active = false;
     };
-  }, [token, organizationId, revision]);
+  }, [token, organizationId, revision, memoria]);
   const actual = logo?.organizationId === organizationId ? logo : undefined;
   // Con sus colores si se cargó así (SISTEMA-110); si no, el del ticket; sin
   // ninguno, el de siempre. Mientras no se sabe cuál es, ninguno.

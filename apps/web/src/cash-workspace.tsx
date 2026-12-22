@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import {
   useCallback,
   useEffect,
@@ -110,7 +111,11 @@ export function CashWorkspace({
   const [archived, setArchived] = useState(false);
   const [range, setRange] = useState(() => defaultClosureRange(new Date()));
   const [historyRegisterId, setHistoryRegisterId] = useState("");
+  const memoria = useMemoriaDePantallas();
   const [pendingRows, setPendingRows] = useState<CashPendingCollection[]>();
+  const cobrosVisibles = pendingRows ?? memoria?.cobros;
+  const gestionVisible = management ?? memoria?.caja?.gestion;
+  const reglasVisibles = rules ?? memoria?.caja?.reglas;
   const [pendingOpen, setPendingOpen] = useState(false);
   const [recent, setRecent] = useState<{
     registerId: string;
@@ -138,9 +143,12 @@ export function CashWorkspace({
   };
   const loadPending = useCallback(() => {
     void getCashPendingCollections(token, organizationId, branchId)
-      .then(setPendingRows)
+      .then((filas) => {
+        if (memoria) memoria.cobros = filas;
+        setPendingRows(filas);
+      })
       .catch(() => setPendingRows(undefined));
-  }, [token, organizationId, branchId]);
+  }, [token, organizationId, branchId, memoria]);
   useEffect(() => {
     if (active) loadPending();
   }, [active, loadPending, openSessions]);
@@ -179,6 +187,7 @@ export function CashWorkspace({
     ])
       .then(([value, settings]) => {
         if (!cancelled) {
+          if (memoria) memoria.caja = { gestion: value, reglas: settings };
           setManagement(value);
           setRules(settings);
         }
@@ -268,7 +277,14 @@ export function CashWorkspace({
   const register = registers.find((item) => item.id === registerId);
   const movement = async (event: FormEvent) => {
     event.preventDefault();
-    if (!session || cashPending.current) return;
+    if (
+      !session ||
+      cashPending.current ||
+      !management?.canManage ||
+      management.canMove === false ||
+      !rules?.allowManualMovements
+    )
+      return;
     const amountMinor = typedCashMinor(movementAmount);
     if (!amountMinor) {
       error("Ingresá un importe mayor a cero.");
@@ -363,7 +379,7 @@ export function CashWorkspace({
         session={session}
         registerName={register?.name}
         responsibleName={register?.responsibleName}
-        pending={pendingRows && pendingCollectionsSummary(pendingRows)}
+        pending={cobrosVisibles && pendingCollectionsSummary(cobrosVisibles)}
         onPending={() => setPendingOpen(true)}
         registerPicker={
           registers.length > 1 ? (
@@ -504,9 +520,9 @@ export function CashWorkspace({
             }
           />
           {session &&
-          management?.canManage &&
-          management.canMove !== false &&
-          rules?.allowManualMovements !== false ? (
+          gestionVisible?.canManage &&
+          gestionVisible.canMove !== false &&
+          reglasVisibles?.allowManualMovements !== false ? (
             <form
               onSubmit={(event) => void movement(event)}
               className="cash-card cash-manual"
@@ -553,7 +569,7 @@ export function CashWorkspace({
                 />
               </label>
               <button
-                disabled={cashBusy}
+                disabled={cashBusy || !management || !rules}
                 className="mt-5 w-full bg-teal-700 py-2 text-sm text-white disabled:opacity-50"
               >
                 {cashBusy
@@ -572,9 +588,11 @@ export function CashWorkspace({
                 <h2>Movimiento manual</h2>
               </div>
               <p className="py-8 text-sm text-slate-500">
-                {rules?.allowManualMovements === false
-                  ? "Los movimientos manuales están deshabilitados en esta sucursal."
-                  : "No tenés permiso para registrar movimientos de caja."}
+                {!gestionVisible
+                  ? "Consultando permisos de caja…"
+                  : reglasVisibles?.allowManualMovements === false
+                    ? "Los movimientos manuales están deshabilitados en esta sucursal."
+                    : "No tenés permiso para registrar movimientos de caja."}
               </p>
             </section>
           ) : null}
@@ -592,7 +610,8 @@ export function CashWorkspace({
                 token={token}
                 organizationId={organizationId}
                 branchId={branchId}
-                disabled={!management?.canManage || cashBusy}
+                disabled={!gestionVisible?.canManage || cashBusy}
+                consultando={!management}
                 ventasSinEnviar={ventasSinEnviar}
                 sinConexion={sinConexion}
                 pendingCollections={
@@ -613,7 +632,7 @@ export function CashWorkspace({
               />
             ) : (
               <form onSubmit={(event) => void open(event)}>
-                {rules?.askOpeningAmount !== false && (
+                {reglasVisibles?.askOpeningAmount !== false && (
                   <>
                     <MoneyInput
                       label="Fondo inicial"

@@ -19,7 +19,7 @@ import {
 import { useAvisoFlotante } from "./aviso-flotante";
 import { Boton } from "./boton";
 import { ContenidoAviso } from "./contenido-aviso";
-import { getProductImage } from "./lib/api";
+import { cargarFotoDeProducto } from "./lib/fotos-de-productos";
 import { botonTexto } from "./lib/botones";
 import { prepareProductImage } from "./lib/prepare-product-image";
 import { isOutsideDialog } from "./lib/dialog-bounds";
@@ -54,13 +54,7 @@ function useProductImage(
     if (!enabled || !productId || !version) return;
     let active = true;
     void cache
-      .load(key, async () => {
-        const url = await getProductImage(token, organizationId, productId);
-        const decoded = new Image();
-        decoded.src = url;
-        await decoded.decode();
-        return url;
-      })
+      .load(key, () => cargarFotoDeProducto(token, organizationId, productId))
       .then((url) => {
         if (active) setLoaded({ key, url });
       })

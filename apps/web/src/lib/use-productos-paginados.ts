@@ -1,14 +1,15 @@
+import { consultarInicio } from "./lectura-de-inicio";
+import { pedirPaginaProductos } from "./pagina-productos";
+import { useMemoriaDePantallas } from "./memoria-de-pantallas";
 import { useEffect, useRef, useState } from "react";
 
 import type { CatalogProduct, InventoryCosts, StockLot } from "./api";
+import { enFondo } from "./pedidos-de-pantalla";
 import { SinConexionError } from "./api-fetch";
 import {
   buscarProductos,
-  costosDeProductos,
   metricasDeProductos,
-  preciosDeProductos,
   productosDeLista,
-  stockDeProductos,
   type FiltrosDeProductos,
   type MetricasDeProductos,
   type PaginaDeLista,
@@ -60,7 +61,11 @@ export function useProductosPaginados({
   priceListId,
   recarga,
   activo = true,
+  recordar = false,
+  revision = "",
 }: {
+  recordar?: boolean;
+  revision?: string;
   token: string;
   organizationId: string;
   branchId: string;
@@ -73,17 +78,37 @@ export function useProductosPaginados({
   recarga: unknown;
   activo?: boolean;
 }): ProductosPaginados {
-  const [estado, setEstado] = useState<ProductosPaginados>({
+  const memoria = useMemoriaDePantallas();
+  const clave = JSON.stringify([
+    filtros,
+    pagina,
+    porPagina,
+    branchId,
+    verCostos,
+    priceListId,
+  ]);
+  const inicio = memoria?.productos;
+  const base =
+    recordar && pagina === 1 && porPagina === 10 && !priceListId
+      ? inicio?.pagina
+      : undefined;
+  const inicial = (): ProductosPaginados => ({
     pagina: null,
     lotes: [],
     costos: undefined,
     precios: null,
-    metricas: null,
+    ...base?.datos,
+    metricas: inicio?.metricas.datos ?? null,
     cargando: true,
     sinConexion: false,
     error: "",
   });
-  const clave = JSON.stringify([filtros, pagina, porPagina, branchId]);
+  const [estado, setEstado] = useState<ProductosPaginados>(inicial);
+  const [alcance, setAlcance] = useState(inicio);
+  if (alcance !== inicio) {
+    setAlcance(inicio);
+    setEstado(inicial());
+  }
   const ultimosFiltros = useRef<FiltrosDeProductos | undefined>(undefined);
 
   useEffect(() => {
@@ -94,90 +119,93 @@ export function useProductosPaginados({
       ? ESPERA_AL_ESCRIBIR_MS
       : 0;
     ultimosFiltros.current = filtros;
-    setEstado((actual) => ({ ...actual, cargando: true, error: "" }));
-    const temporizador = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const resultado = await buscarProductos(
-            token,
-            organizationId,
-            branchId,
-            filtros,
-            pagina,
-            porPagina,
-            signal,
-          );
-          const ids = resultado.items.map((producto) => producto.id);
-          const [lotes, costos, precios] = await Promise.all([
-            stockDeProductos(token, organizationId, branchId, ids, signal),
-            verCostos && ids.length
-              ? costosDeProductos(token, organizationId, branchId, ids, signal)
-              : Promise.resolve(undefined),
-            priceListId
-              ? preciosDeProductos(
-                  token,
-                  organizationId,
-                  priceListId,
-                  ids,
-                  signal,
-                ).then((porProducto) => ({ listaId: priceListId, porProducto }))
-              : Promise.resolve(null),
-          ]);
-          if (signal.aborted) return;
-          setEstado((actual) => ({
-            ...actual,
-            pagina: resultado,
-            lotes,
-            costos,
-            precios,
-            cargando: false,
-            sinConexion: false,
-            error: "",
-          }));
-        } catch (causa) {
-          if (signal.aborted) return;
-          setEstado((actual) => ({
-            ...actual,
-            cargando: false,
-            sinConexion: causa instanceof SinConexionError,
-            error:
-              causa instanceof SinConexionError
-                ? ""
-                : causa instanceof Error
-                  ? causa.message
-                  : "No se pudieron buscar los productos.",
-          }));
-        }
-      })();
-    }, espera);
+    setEstado((actual) => ({
+      ...actual,
+      ...base?.datos,
+      cargando: true,
+      error: "",
+    }));
+    const cargar = async () => {
+      try {
+        const datos = await (base
+          ? consultarInicio(base, revision, () =>
+              pedirPaginaProductos(token, organizationId, branchId, verCostos),
+            )
+          : pedirPaginaProductos(
+              token,
+              organizationId,
+              branchId,
+              verCostos,
+              filtros,
+              pagina,
+              porPagina,
+              priceListId,
+              signal,
+            ));
+        if (signal.aborted) return;
+        setEstado((actual) => ({
+          ...actual,
+          ...datos,
+          cargando: false,
+          sinConexion: false,
+          error: "",
+        }));
+      } catch (causa) {
+        if (signal.aborted) return;
+        setEstado((actual) => ({
+          ...actual,
+          cargando: false,
+          sinConexion: causa instanceof SinConexionError,
+          error:
+            causa instanceof SinConexionError
+              ? ""
+              : causa instanceof Error
+                ? causa.message
+                : "No se pudieron buscar los productos.",
+        }));
+      }
+    };
+    const temporizador = espera
+      ? window.setTimeout(() => void cargar(), espera)
+      : undefined;
+    if (!espera) void cargar();
     return () => {
       window.clearTimeout(temporizador);
       controlador.abort();
     };
     // La clave resume filtros, página y sucursal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clave, token, organizationId, verCostos, priceListId, recarga, activo]);
+  }, [
+    clave,
+    token,
+    organizationId,
+    verCostos,
+    priceListId,
+    recarga,
+    activo,
+    base,
+    revision,
+  ]);
 
   // Los indicadores de arriba no dependen de los filtros: por sucursal.
   useEffect(() => {
     if (!activo) return;
     const controlador = new AbortController();
-    void metricasDeProductos(
-      token,
-      organizationId,
-      branchId,
-      controlador.signal,
-    )
+    const leer = (signal?: AbortSignal) =>
+      metricasDeProductos(token, organizationId, branchId, signal);
+    const pedido = inicio
+      ? consultarInicio(inicio.metricas, revision, leer)
+      : leer(controlador.signal);
+    void pedido
       .then((metricas) => {
         if (!controlador.signal.aborted)
           setEstado((actual) => ({ ...actual, metricas }));
       })
       .catch(() => {
-        if (!controlador.signal.aborted)
-          setEstado((actual) => ({ ...actual, metricas: null }));
+        // Una lectura fallida conserva el último resumen de esta sucursal.
       });
     return () => controlador.abort();
-  }, [token, organizationId, branchId, recarga, activo]);
+  }, [token, organizationId, branchId, recarga, activo, inicio, revision]);
 
   return estado;
 }
@@ -203,7 +231,9 @@ export function useProductosDeLista({
   porPagina,
   recarga,
   activo = true,
+  precargar = false,
 }: {
+  precargar?: boolean;
   token: string;
   organizationId: string;
   priceListId: string;
@@ -222,8 +252,9 @@ export function useProductosDeLista({
   const clave = JSON.stringify([filtros, pagina, porPagina, priceListId]);
   const ultimosFiltros = useRef<FiltrosDeProductos | undefined>(undefined);
   const ultimaLista = useRef("");
+  const preparada = useRef(false);
   useEffect(() => {
-    if (!activo || !priceListId) return;
+    if (!priceListId || (!activo && (!precargar || preparada.current))) return;
     const controlador = new AbortController();
     const otraLista = ultimaLista.current !== priceListId;
     ultimaLista.current = priceListId;
@@ -240,24 +271,38 @@ export function useProductosDeLista({
       error: "",
     }));
     const temporizador = window.setTimeout(() => {
-      productosDeLista(
-        token,
-        organizationId,
-        priceListId,
-        filtros,
-        pagina,
-        porPagina,
-        false,
-        controlador.signal,
+      const pedir = () =>
+        productosDeLista(
+          token,
+          organizationId,
+          priceListId,
+          filtros,
+          pagina,
+          porPagina,
+          false,
+          controlador.signal,
+        );
+      void (
+        activo
+          ? pedir()
+          : enFondo(
+              () => {
+                controlador.signal.throwIfAborted();
+                return pedir();
+              },
+              "inicial",
+              "Listas de precios",
+            )
       )
         .then((resultado) => {
-          if (!controlador.signal.aborted)
-            setEstado({
-              pagina: resultado,
-              cargando: false,
-              sinConexion: false,
-              error: "",
-            });
+          if (controlador.signal.aborted) return;
+          preparada.current = true;
+          setEstado({
+            pagina: resultado,
+            cargando: false,
+            sinConexion: false,
+            error: "",
+          });
         })
         .catch((causa: unknown) => {
           if (controlador.signal.aborted) return;
@@ -280,11 +325,13 @@ export function useProductosDeLista({
     };
     // La clave resume filtros, página y lista.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clave, token, organizationId, recarga, activo]);
+  }, [clave, token, organizationId, recarga, activo, precargar]);
   return estado;
 }
 
 export type BusquedaDeVenta = {
+  /** Los resultados corresponden al texto y a los filtros actuales. */
+  vigente: boolean;
   /** Ids encontrados, en el orden del servidor; null hasta la primera respuesta. */
   ids: string[] | null;
   /** Los productos encontrados, completos (SISTEMA-177). */
@@ -321,7 +368,17 @@ export function useBusquedaDeVenta({
   soloGenericos: boolean;
   activo: boolean;
 }): BusquedaDeVenta {
-  const [estado, setEstado] = useState<BusquedaDeVenta>({
+  const clave = JSON.stringify([
+    organizationId,
+    branchId,
+    texto,
+    categoryId,
+    soloConStock,
+    soloGenericos,
+  ]);
+  const [estado, setEstado] = useState<
+    Omit<BusquedaDeVenta, "vigente"> & { clave?: string }
+  >({
     ids: null,
     productos: [],
     total: 0,
@@ -355,6 +412,7 @@ export function useBusquedaDeVenta({
         .then((resultado) => {
           if (!controlador.signal.aborted)
             setEstado({
+              clave,
               ids: resultado.items.map((producto) => producto.id),
               productos: resultado.items,
               total: resultado.total,
@@ -362,8 +420,14 @@ export function useBusquedaDeVenta({
             });
         })
         .catch((causa: unknown) => {
-          if (!controlador.signal.aborted && causa instanceof SinConexionError)
-            setEstado((actual) => ({ ...actual, sinConexion: true }));
+          if (!controlador.signal.aborted)
+            setEstado({
+              clave,
+              ids: [],
+              productos: [],
+              total: 0,
+              sinConexion: causa instanceof SinConexionError,
+            });
         });
     }, espera);
     return () => {
@@ -379,6 +443,7 @@ export function useBusquedaDeVenta({
     soloConStock,
     soloGenericos,
     activo,
+    clave,
   ]);
-  return estado;
+  return { ...estado, vigente: estado.clave === clave };
 }

@@ -10,6 +10,7 @@ import {
   saveTicketHeader,
   type TicketHeaderSettings,
 } from "./lib/api";
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { StatusToast } from "./status-toast";
 
 const fields: {
@@ -35,10 +36,6 @@ const fields: {
   { key: "taxId", label: "CUIT", max: 32 },
   { key: "phone", label: "Teléfono", max: 40 },
 ];
-// Lo último que confirmó el servidor, por organización (SISTEMA-127): al volver
-// a la pantalla se muestra al instante en vez de "Cargando configuración…",
-// que hacía saltar todo lo de abajo. Nunca guarda cambios sin confirmar.
-const ultimoGuardado = new Map<string, TicketHeaderSettings>();
 
 export function OrganizationTicketSettings({
   token,
@@ -51,9 +48,11 @@ export function OrganizationTicketSettings({
   variant?: "general" | "tickets";
   onSaved?: (data: TicketHeaderSettings) => void;
 }) {
-  const [data, setData] = useState<TicketHeaderSettings | undefined>(() =>
-    ultimoGuardado.get(organizationId),
+  const memoria = useMemoriaDePantallas();
+  const [data, setData] = useState<TicketHeaderSettings | undefined>(
+    memoria?.encabezado,
   );
+  const [confirmado, setConfirmado] = useState(false);
   const formId = useId();
   const [message, setMessage] = useState("");
   const [guardado, setGuardado] = useState("");
@@ -64,8 +63,10 @@ export function OrganizationTicketSettings({
     let active = true;
     void getTicketHeader(token, organizationId)
       .then((value) => {
-        ultimoGuardado.set(organizationId, value);
-        if (active && !dirty.current) setData(value);
+        if (!active) return;
+        if (memoria) memoria.encabezado = value;
+        if (!dirty.current) setData(value);
+        setConfirmado(true);
       })
       .catch((cause) => {
         if (active)
@@ -76,15 +77,15 @@ export function OrganizationTicketSettings({
     return () => {
       active = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, memoria]);
   const save = async () => {
-    if (!data || pending.current) return;
+    if (!data || !confirmado || pending.current) return;
     pending.current = true;
     setBusy(true);
     setMessage("");
     try {
       const saved = await saveTicketHeader(token, organizationId, data);
-      ultimoGuardado.set(organizationId, saved);
+      if (memoria) memoria.encabezado = saved;
       setData(saved);
       onSaved?.(saved);
       dirty.current = false;
@@ -165,7 +166,7 @@ export function OrganizationTicketSettings({
                 }
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
-                disabled={busy}
+                disabled={busy || !confirmado}
                 className="sr-only"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -232,7 +233,7 @@ export function OrganizationTicketSettings({
                           required={field.key === "name"}
                           minLength={field.key === "name" ? 2 : undefined}
                           maxLength={field.max}
-                          disabled={busy}
+                          disabled={busy || !confirmado}
                           value={data[field.key]}
                           onChange={(event) => {
                             dirty.current = true;
@@ -258,7 +259,7 @@ export function OrganizationTicketSettings({
                 Densidad de impresión
                 <select
                   value={data.printDensity ?? 4}
-                  disabled={busy}
+                  disabled={busy || !confirmado}
                   onChange={(event) => {
                     dirty.current = true;
                     setData({
@@ -332,7 +333,7 @@ export function OrganizationTicketSettings({
             <button
               type="submit"
               form={formId}
-              disabled={busy}
+              disabled={busy || !confirmado}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             >
               <Save size={16} />

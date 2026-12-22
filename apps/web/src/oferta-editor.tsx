@@ -228,23 +228,27 @@ export function OfertaEditor({
   );
   const agregarDestino = (destino: Omit<DestinoFormulario, "quantity">) => {
     if (!destino.id) return;
-    if (
-      formulario.destinos.some(
-        (item) => item.kind === destino.kind && item.id === destino.id,
+    setFormulario((actual) => {
+      if (
+        actual.destinos.some(
+          (item) => item.kind === destino.kind && item.id === destino.id,
+        )
       )
-    )
-      return;
-    cambiar({
-      destinos: [
-        ...formulario.destinos,
-        {
-          ...destino,
-          // Con «Todos los productos», lo que se elige queda excluido.
-          exclude: destino.exclude || (formulario.todos && !combo),
-          quantity: formulario.type === "BUNDLE" ? "1" : "",
-        },
-      ],
+        return actual;
+      return {
+        ...actual,
+        destinos: [
+          ...actual.destinos,
+          {
+            ...destino,
+            exclude:
+              destino.exclude || (actual.todos && actual.type !== "BUNDLE"),
+            quantity: actual.type === "BUNDLE" ? "1" : "",
+          },
+        ],
+      };
     });
+    setError("");
   };
   const agregarProducto = (id: string) => {
     const producto = productosPorId.get(id);

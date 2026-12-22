@@ -1,3 +1,4 @@
+import type { Avance } from "./avance-copia";
 import type { CatalogProduct } from "./api";
 import {
   copiaAlDia,
@@ -56,27 +57,72 @@ const prefijo = (alcance: string, org: string, branchId?: string) =>
 const parteDe = (id: string) => id.slice(0, 2).toLowerCase();
 
 /** Arma el catálogo como lo devuelve el listado completo, ordenado por nombre. */
-export function armarCatalogo(
-  partes: Iterable<ProductoDeParte[]>,
+export async function armarCatalogo(
+  partes: Iterable<ProductoDeParte[]> | AsyncIterable<ProductoDeParte[]>,
   diccionario?: Pick<Diccionario, "categorias" | "laboratorios">,
-): CatalogProduct[] {
+): Promise<CatalogProduct[]> {
   const categorias = new Map(
     (diccionario?.categorias ?? []).map((c) => [c.id, c]),
   );
   const laboratorios = new Map(
     (diccionario?.laboratorios ?? []).map((l) => [l.id, l]),
   );
-  const productos: CatalogProduct[] = [];
-  for (const parte of partes)
-    for (const { categoryId, laboratoryId, ...producto } of parte)
-      productos.push({
+  // El orden completo puede bloquear cientos de ms al perder internet.
+  // Ordenar bloques chicos e intercalarlos por pares permite seguir usando
+  // el menú. Sólo se entrega el arreglo cuando está completamente ordenado.
+  const porNombre = new Intl.Collator("es");
+  const comparar = (a: CatalogProduct, b: CatalogProduct) =>
+    porNombre.compare(a.name, b.name) || a.id.localeCompare(b.id);
+  const pausa = () => new Promise<void>((resolver) => setTimeout(resolver, 0));
+  let inicio = performance.now();
+  let bloques: CatalogProduct[][] = [];
+  let bloque: CatalogProduct[] = [];
+  for await (const parte of partes) {
+    for (const { categoryId, laboratoryId, ...producto } of parte) {
+      bloque.push({
         ...producto,
         category: (categoryId && categorias.get(categoryId)) || null,
         laboratory: (laboratoryId && laboratorios.get(laboratoryId)) || null,
       });
-  return productos.sort(
-    (a, b) => a.name.localeCompare(b.name, "es") || a.id.localeCompare(b.id),
-  );
+      if (bloque.length === 2048) {
+        bloques.push(bloque.sort(comparar));
+        bloque = [];
+        if (performance.now() - inicio >= 10) {
+          await pausa();
+          inicio = performance.now();
+        }
+      }
+    }
+  }
+  if (bloque.length) bloques.push(bloque.sort(comparar));
+  while (bloques.length > 1) {
+    const siguientes: CatalogProduct[][] = [];
+    for (let i = 0; i < bloques.length; i += 2) {
+      const a = bloques[i]!,
+        b = bloques[i + 1];
+      if (!b) {
+        siguientes.push(a);
+        continue;
+      }
+      const salida: CatalogProduct[] = new Array(a.length + b.length);
+      let izq = 0,
+        der = 0;
+      for (let n = 0; n < salida.length; n++) {
+        salida[n] =
+          der === b.length ||
+          (izq < a.length && comparar(a[izq]!, b[der]!) <= 0)
+            ? a[izq++]!
+            : b[der++]!;
+        if (n % 4096 === 0 && performance.now() - inicio >= 10) {
+          await pausa();
+          inicio = performance.now();
+        }
+      }
+      siguientes.push(salida);
+    }
+    bloques = siguientes;
+  }
+  return bloques[0] ?? [];
 }
 
 /**
@@ -101,9 +147,11 @@ export function guardarCatalogoAlDia(
   organizationId: string,
   branchId: string | undefined,
   fuente: FuenteDelCatalogo,
+  avance?: Avance,
 ): Promise<boolean> {
   return guardarAlDia(
     listaDelCatalogo(alcance, organizationId, branchId, fuente),
+    { avance },
   );
 }
 
@@ -131,7 +179,9 @@ function listaDelCatalogo(
       return { versiones: respuesta.versiones, elementos: respuesta.productos };
     },
     parteDe: (producto) => parteDe(producto.id),
-    armar: (partes, diccionario) => armarCatalogo(partes, diccionario),
+    tipo: "catalogo",
+    armar: armarCatalogo,
+    armarEnSerie: armarCatalogo,
   };
 }
 

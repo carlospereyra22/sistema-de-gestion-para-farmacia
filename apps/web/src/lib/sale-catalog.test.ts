@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   filterSaleCatalog,
+  filtrarVentaPorTandas,
   nextSaleCatalogSelection,
   saleCategoryOptions,
   saleProductDetail,
@@ -135,4 +136,38 @@ describe("sale catalog", () => {
     expect(nextSaleCatalogSelection(rows, "a", -1)).toBe("a");
     expect(nextSaleCatalogSelection([], "a", 1)).toBeUndefined();
   });
+});
+
+it("la búsqueda local por tandas conserva el orden, los filtros y el total", async () => {
+  const muchos = Array.from({ length: 1500 }, () => products).flat();
+  for (const filtros of [
+    none,
+    { ...none, query: "OMEPRA" },
+    { ...none, inStockOnly: true, query: "ibu" },
+    { ...none, categoryId: "c1" },
+  ]) {
+    const filas = await filtrarVentaPorTandas(
+      muchos,
+      stock,
+      filtros,
+      new AbortController().signal,
+    );
+    expect(filas).toEqual(filterSaleCatalog(muchos, stock, filtros));
+  }
+});
+it("una búsqueda local reemplazada no entrega resultados parciales", async () => {
+  const ctrl = new AbortController();
+  const muchos = Array.from({ length: 1500 }, () => products).flat();
+  const cancelar = (id: string) => {
+    ctrl.abort();
+    return stock(id);
+  };
+  await expect(
+    filtrarVentaPorTandas(
+      muchos,
+      cancelar,
+      { ...none, inStockOnly: true },
+      ctrl.signal,
+    ),
+  ).rejects.toMatchObject({ name: "AbortError" });
 });

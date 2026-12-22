@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BookOpen, ChevronRight, Wallet } from "lucide-react";
+import { anticiparPantalla } from "../lib/pedidos-de-pantalla";
 import { IconoImagen } from "../icono-imagen";
 
 /**
@@ -28,9 +29,14 @@ export function MenuFinanzas({
   claseBoton: (activo: boolean) => string;
   onElegir: (seccion: SeccionFinanzas) => void;
 }) {
+  const [sobreBoton, setSobreBoton] = useState(false);
   const boton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [posicion, setPosicion] = useState<{ left: number; top: number }>();
+  const anticipar = (sobreBoton || !!posicion) && secciones.length > 0;
+  useEffect(() => {
+    if (anticipar) return anticiparPantalla("Finanzas");
+  }, [anticipar]);
   useEffect(() => {
     if (!posicion) return;
     const cerrar = () => setPosicion(undefined);
@@ -81,6 +87,10 @@ export function MenuFinanzas({
         aria-haspopup="menu"
         aria-expanded={Boolean(posicion)}
         aria-current={activa ? "page" : undefined}
+        onPointerEnter={() => setSobreBoton(true)}
+        onPointerLeave={() => setSobreBoton(false)}
+        onFocus={() => setSobreBoton(true)}
+        onBlur={() => setSobreBoton(false)}
         onClick={abrir}
         className={claseBoton(Boolean(activa))}
       >

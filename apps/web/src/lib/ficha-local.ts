@@ -1,11 +1,17 @@
 import { apiFetch } from "./api-fetch";
-import { enFondo } from "./pedidos-de-pantalla";
+import { sesionDeCopias, verificarSesionDeCopias } from "./sesion-de-copias";
+import type { Avance } from "./avance-copia";
+import {
+  ritmoDeCopia,
+  enFondo,
+  cederAntesDeGuardar,
+} from "./pedidos-de-pantalla";
 
 // Ficha de venta en la PC (SISTEMA-177, decisión del usuario del 20/12/2026):
 // todo el catálogo de la sucursal, sólo con lo necesario para vender, guardado
-// en IndexedDB un registro por producto con índices por código y por el
-// comienzo de cada palabra. Buscar lee el índice de una palabra y unos cientos
-// de registros, nunca los 500.000; nada de esto vive en el estado de React.
+// en IndexedDB en bloques chicos con índices por código y comienzo de palabra.
+// Buscar verifica los productos de los bloques candidatos. No se carga el
+// índice entero en React. Las copias anteriores conservan una fila por ficha.
 // Se baja en segundo plano por partes y sólo las que cambiaron (versiones del
 // servidor sacadas de `CatalogoCambio`).
 
@@ -43,6 +49,10 @@ export type ListaDeFicha = {
   fallbackPriceListId: string | null;
 };
 export type ListasDeFicha = {
+  /** Ausente en las copias anteriores a SISTEMA-181. */
+  completa?: boolean;
+  idCopia?: string;
+  diccionarioEnCurso?: string;
   generalId: string | null;
   listas: ListaDeFicha[];
 };
@@ -97,22 +107,34 @@ export function prefijosDe(texto: string): string[] {
   ];
 }
 
+type Nombres = Pick<DiccionarioDeFicha, "categorias" | "laboratorios">;
+
+function prepararNombres(diccionario?: Nombres) {
+  return {
+    laboratorios: new Map(diccionario?.laboratorios.map((l) => [l.id, l.name])),
+    categorias: new Map(
+      diccionario?.categorias.map((c) => [c.id, c.path ?? c.name]),
+    ),
+  };
+}
+
 export function fichaParaGuardar(
   ficha: FichaDeVenta,
-  diccionario?: Pick<DiccionarioDeFicha, "categorias" | "laboratorios">,
+  diccionario?: Nombres,
+): FichaGuardada {
+  return completarFicha(ficha, prepararNombres(diccionario));
+}
+
+function completarFicha(
+  ficha: FichaDeVenta,
+  nombres: ReturnType<typeof prepararNombres>,
 ): FichaGuardada {
   const laboratorio =
-    diccionario?.laboratorios.find((l) => l.id === ficha.laboratorioId)?.name ??
-    null;
-  const categoriaDato = diccionario?.categorias.find(
-    (c) => c.id === ficha.categoriaId,
-  );
+    nombres.laboratorios.get(ficha.laboratorioId ?? "") ?? null;
   return {
     ...ficha,
     laboratorio,
-    categoria: categoriaDato
-      ? (categoriaDato.path ?? categoriaDato.name)
-      : null,
+    categoria: nombres.categorias.get(ficha.categoriaId ?? "") ?? null,
     texto: normalizarFicha(
       [
         ficha.nombre,
@@ -227,7 +249,7 @@ const BASE_DE_DATOS = "gestion-ficha";
 const PRODUCTOS = "productos";
 const META = "meta";
 
-type Registro = FichaGuardada & {
+type ClavesDeFicha = {
   /** base|id */
   k: string;
   /** base|parte */
@@ -237,6 +259,39 @@ type Registro = FichaGuardada & {
   /** base|comienzo de palabra */
   ws: string[];
 };
+
+type Registro = ClavesDeFicha & (FichaGuardada | { fichas: FichaGuardada[] });
+
+// Cada entrada de índice cuesta una escritura. Dentro de un bloque un
+// prefijo común se indexa una sola vez. Se verifica la coincidencia exacta
+// en cada ficha al leer. Los bloques nunca cruzan el límite de una parte.
+const POR_BLOQUE = 128;
+export function* bloquesDeFicha(
+  prefijo: string,
+  parte: string,
+  fichas: readonly FichaGuardada[],
+) {
+  const ordenadas = [...fichas].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  for (let i = 0; i < ordenadas.length; i += POR_BLOQUE) {
+    const grupo = ordenadas.slice(i, i + POR_BLOQUE);
+    const palabras = new Set<string>();
+    const codigos = new Set<string>();
+    for (const ficha of grupo) {
+      for (const clave of prefijosDe(ficha.texto))
+        palabras.add(prefijo + "|" + clave);
+      for (const codigo of ficha.codigos) codigos.add(prefijo + "|" + codigo);
+    }
+    yield {
+      k: prefijo + "|" + grupo[0]!.id,
+      pa: prefijo + "|" + parte,
+      cs: [...codigos],
+      ws: [...palabras],
+      fichas: grupo,
+    } satisfies Registro;
+  }
+}
 
 function pedido<T>(request: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
@@ -274,101 +329,184 @@ function almacenDeFichaIndexedDb(): AlmacenDeFicha {
     });
     return abierta;
   };
-  const leerMeta = async <T>(clave: string) => {
-    const tx = (await db()).transaction(META, "readonly");
-    return (await pedido(tx.objectStore(META).get(clave))) as T | undefined;
+  // La aplicación anterior sólo conoce las claves de producto individual.
+  // Usar otro espacio de metadatos evita que tome bloques por productos.
+  // Sólo se asigna al iniciar una copia nueva, nunca al consultar o renovar.
+  const espacio = async (tx: IDBTransaction, base: string, crear = false) => {
+    const meta = tx.objectStore(META);
+    const nueva = base + "|bloques";
+    if (await pedido(meta.getKey(nueva + "|direccion"))) return nueva;
+    if (
+      !crear ||
+      (await pedido(meta.getKey(base + "|versiones"))) ||
+      (await pedido(meta.getKey(base + "|direccion")))
+    )
+      return base;
+    const numero = Number((await pedido(meta.get("siguienteDireccion"))) ?? 1);
+    if (!Number.isSafeInteger(numero) || numero < 1)
+      throw new Error("Dirección local inválida.");
+    meta.put(numero + 1, "siguienteDireccion");
+    meta.put("|" + numero, nueva + "|direccion");
+    return nueva;
   };
-  // Sin las claves de los índices: lo mismo que se guardó.
-  const sinRegistro = (registro: Registro): FichaGuardada => {
-    const ficha: Partial<Registro> = { ...registro };
+  const leerMeta = async <T>(base: string, campo: string) => {
+    const tx = (await db()).transaction(META, "readonly");
+    const clave = await espacio(tx, base);
+    return (await pedido(tx.objectStore(META).get(clave + "|" + campo))) as
+      T | undefined;
+  };
+  const direccion = async (tx: IDBTransaction, base: string) => {
+    const clave = await espacio(tx, base);
+    const prefijo =
+      ((await pedido(tx.objectStore(META).get(clave + "|direccion"))) as
+        string | undefined) ?? clave;
+    return {
+      clave,
+      prefijo,
+      bloques: clave !== base,
+      tabla: tx.objectStore(PRODUCTOS),
+    };
+  };
+  const lectura = async (base: string) =>
+    direccion((await db()).transaction([PRODUCTOS, META], "readonly"), base);
+  const contenido = (registro: Registro): FichaGuardada[] => {
+    if ("fichas" in registro) return registro.fichas;
+    const ficha: FichaGuardada & Partial<ClavesDeFicha> = { ...registro };
     delete ficha.k;
     delete ficha.pa;
     delete ficha.cs;
     delete ficha.ws;
-    return ficha as FichaGuardada;
+    return [ficha];
   };
   return {
     versiones: async (base) =>
-      (await leerMeta<Record<string, string>>(`${base}|versiones`)) ?? {},
-    diccionario: (base) => leerMeta<DiccionarioDeFicha>(`${base}|diccionario`),
+      (await leerMeta<Record<string, string>>(base, "versiones")) ?? {},
+    diccionario: (base) => leerMeta<DiccionarioDeFicha>(base, "diccionario"),
     guardarDiccionario: async (base, valor) => {
       const tx = (await db()).transaction(META, "readwrite");
-      tx.objectStore(META).put(valor, `${base}|diccionario`);
+      tx.objectStore(META).put(
+        valor,
+        (await espacio(tx, base)) + "|diccionario",
+      );
       await terminada(tx);
     },
-    listas: (base) => leerMeta<ListasDeFicha>(`${base}|listas`),
+    listas: (base) => leerMeta<ListasDeFicha>(base, "listas"),
     guardarListas: async (base, valor) => {
       const tx = (await db()).transaction(META, "readwrite");
-      tx.objectStore(META).put(valor, `${base}|listas`);
+      const meta = tx.objectStore(META);
+      const clave = await espacio(tx, base, valor.completa === false);
+      meta.put(valor, clave + "|listas");
       await terminada(tx);
     },
     recorrer: async (base, visitar) => {
-      const tx = (await db()).transaction(PRODUCTOS, "readonly");
-      const cursor = tx
-        .objectStore(PRODUCTOS)
-        .openCursor(IDBKeyRange.bound(`${base}|`, `${base}|\uffff`));
-      await new Promise<void>((resolve, reject) => {
-        cursor.onerror = () => reject(cursor.error);
-        cursor.onsuccess = () => {
-          const actual = cursor.result;
-          if (!actual) return resolve();
-          visitar(sinRegistro(actual.value as Registro));
-          actual.continue();
-        };
-      });
+      const { tabla, prefijo, bloques } = await lectura(base);
+      const cantidad = bloques ? 4 : 500;
+      // Mantener la misma lectura transaccional. Un evento por cada
+      // producto tardaba segundos en los catálogos grandes.
+      let desde = prefijo + "|";
+      const hasta = desde + "\uffff";
+      for (;;) {
+        const tanda: Registro[] = await pedido(
+          tabla.getAll(IDBKeyRange.bound(desde, hasta, true), cantidad),
+        );
+        for (const registro of tanda)
+          for (const ficha of contenido(registro)) visitar(ficha);
+        if (tanda.length < cantidad) break;
+        desde = tanda[tanda.length - 1]!.k;
+      }
     },
     reemplazarParte: async (base, parte, version, fichas) => {
       const tx = (await db()).transaction([PRODUCTOS, META], "readwrite");
       const productos = tx.objectStore(PRODUCTOS);
+      const {
+        prefijo,
+        bloques,
+        clave: espacioActual,
+      } = await direccion(tx, base);
       const viejas = await pedido(
         productos
           .index("parte")
-          .getAllKeys(IDBKeyRange.only(`${base}|${parte}`)),
+          .getAllKeys(IDBKeyRange.only(`${prefijo}|${parte}`)),
       );
-      for (const clave of viejas) productos.delete(clave);
-      for (const ficha of fichas)
-        productos.put({
-          ...ficha,
-          k: `${base}|${ficha.id}`,
-          pa: `${base}|${parte}`,
-          cs: ficha.codigos.map((codigo) => `${base}|${codigo}`),
-          ws: prefijosDe(ficha.texto).map((clave) => `${base}|${clave}`),
-        } satisfies Registro);
-      const meta = tx.objectStore(META);
-      const clave = `${base}|versiones`;
-      const actuales =
-        ((await pedido(meta.get(clave))) as
-          Record<string, string> | undefined) ?? {};
-      meta.put({ ...actuales, [parte]: version }, clave);
+      try {
+        for (const clave of viejas) productos.delete(clave);
+        if (bloques) {
+          for (const bloque of bloquesDeFicha(prefijo, parte, fichas))
+            productos.put(bloque);
+        } else
+          for (const ficha of fichas)
+            productos.put({
+              ...ficha,
+              k: `${prefijo}|${ficha.id}`,
+              pa: `${prefijo}|${parte}`,
+              cs: ficha.codigos.map((codigo) => `${prefijo}|${codigo}`),
+              ws: prefijosDe(ficha.texto).map((clave) => `${prefijo}|${clave}`),
+            } satisfies Registro);
+        const meta = tx.objectStore(META);
+        const clave = espacioActual + "|versiones";
+        const actuales =
+          ((await pedido(meta.get(clave))) as
+            Record<string, string> | undefined) ?? {};
+        meta.put({ ...actuales, [parte]: version }, clave);
+      } catch (error) {
+        // Un error sincrónico al clonar un bloque no aborta por sí solo
+        // los borrados que ya se enviaron a IndexedDB.
+        try {
+          tx.abort();
+        } catch {
+          /* La transacción ya terminó. */
+        }
+        throw error;
+      }
       await terminada(tx);
     },
     porCodigo: async (base, codigo) => {
-      const tx = (await db()).transaction(PRODUCTOS, "readonly");
+      const { tabla, prefijo } = await lectura(base);
       const registro = (await pedido(
-        tx.objectStore(PRODUCTOS).index("codigo").get(`${base}|${codigo}`),
+        tabla.index("codigo").get(`${prefijo}|${codigo}`),
       )) as Registro | undefined;
-      return registro ? sinRegistro(registro) : undefined;
+      return (
+        registro && contenido(registro).find((f) => f.codigos.includes(codigo))
+      );
     },
     porIds: async (base, ids) => {
-      const tx = (await db()).transaction(PRODUCTOS, "readonly");
-      const tabla = tx.objectStore(PRODUCTOS);
+      const { tabla, prefijo, bloques } = await lectura(base);
+      if (bloques) {
+        // El primer id ordenado da la clave del bloque. Localizar la clave
+        // inmediatamente anterior o igual y leer una sola vez cada bloque.
+        const pedidos = new Set(ids);
+        const resultado = new Map<string, FichaGuardada>();
+        const claves = await Promise.all(
+          [...pedidos].map(async (id) => {
+            const rango = IDBKeyRange.bound(prefijo + "|", prefijo + "|" + id);
+            return (await pedido(tabla.openKeyCursor(rango, "prev")))
+              ?.primaryKey;
+          }),
+        );
+        for (const clave of new Set(claves)) {
+          if (clave === undefined) continue;
+          const registro: Registro = await pedido(tabla.get(clave));
+          for (const ficha of contenido(registro))
+            if (pedidos.has(ficha.id)) resultado.set(ficha.id, ficha);
+        }
+        return ids.flatMap((id) => resultado.get(id) ?? []);
+      }
       const registros = await Promise.all(
         ids.map(
           (id) =>
-            pedido(tabla.get(`${base}|${id}`)) as Promise<Registro | undefined>,
+            pedido(tabla.get(`${prefijo}|${id}`)) as Promise<
+              Registro | undefined
+            >,
         ),
       );
-      return registros.flatMap((r) => (r ? [sinRegistro(r)] : []));
+      return registros.flatMap((r) => (r ? contenido(r) : []));
     },
     recorrerPrefijo: async (base, prefijo, exacto, visitar) => {
-      const tx = (await db()).transaction(PRODUCTOS, "readonly");
+      const { tabla, prefijo: raiz } = await lectura(base);
       const rango = exacto
-        ? IDBKeyRange.only(`${base}|${prefijo}`)
-        : IDBKeyRange.bound(`${base}|${prefijo}`, `${base}|${prefijo}\uffff`);
-      const cursor = tx
-        .objectStore(PRODUCTOS)
-        .index("palabra")
-        .openCursor(rango);
+        ? IDBKeyRange.only(`${raiz}|${prefijo}`)
+        : IDBKeyRange.bound(`${raiz}|${prefijo}`, `${raiz}|${prefijo}\uffff`);
+      const cursor = tabla.index("palabra").openCursor(rango);
       const vistos = new Set<string>();
       await new Promise<void>((resolve, reject) => {
         cursor.onerror = () => reject(cursor.error);
@@ -377,9 +515,16 @@ function almacenDeFichaIndexedDb(): AlmacenDeFicha {
           if (!actual) return resolve();
           const registro = actual.value as Registro;
           // Con rango, un producto aparece una vez por cada palabra que coincide.
-          if (!vistos.has(registro.k)) {
-            vistos.add(registro.k);
-            if (!visitar(sinRegistro(registro))) return resolve();
+          const palabra = String(actual.key).slice(raiz.length + 1);
+          for (const ficha of contenido(registro)) {
+            if (vistos.has(ficha.id)) continue;
+            if (
+              "fichas" in registro &&
+              !prefijosDe(ficha.texto).includes(palabra)
+            )
+              continue;
+            vistos.add(ficha.id);
+            if (!visitar(ficha)) return resolve();
           }
           actual.continue();
         };
@@ -388,8 +533,18 @@ function almacenDeFichaIndexedDb(): AlmacenDeFicha {
     borrar: async (prefijo) => {
       const tx = (await db()).transaction([PRODUCTOS, META], "readwrite");
       const rango = IDBKeyRange.bound(prefijo, `${prefijo}\uffff`);
-      tx.objectStore(PRODUCTOS).delete(rango);
-      tx.objectStore(META).delete(rango);
+      const tabla = tx.objectStore(PRODUCTOS);
+      const meta = tx.objectStore(META);
+      const claves = await pedido(meta.getAllKeys(rango));
+      for (const clave of claves) {
+        if (typeof clave !== "string" || !clave.endsWith("|direccion"))
+          continue;
+        const corta = (await pedido(meta.get(clave))) as string;
+        if (!/^\|[1-9]\d*$/.test(corta)) continue;
+        tabla.delete(IDBKeyRange.bound(corta + "|", corta + "|\uffff"));
+      }
+      tabla.delete(rango);
+      meta.delete(rango);
       await terminada(tx);
     },
   };
@@ -416,33 +571,35 @@ export const baseDeFicha = (alcance: string, org: string, branchId: string) =>
 
 const enCurso = new Map<string, Promise<number>>();
 
-/**
- * Baja las partes que cambiaron, de a 4 por pedido, una tanda por vez y sólo
- * cuando la pantalla no espera nada (SISTEMA-180: de a 8 y seguidas, cada
- * tanda ocupaba la API y demoraba hasta 2,8 s lo que pedía la pantalla). Devuelve
- * cuántas partes actualizó. Si ya hay una sincronización de esa base, espera
- * esa.
- */
-const PARTES_POR_TANDA = 4;
+/** Un escritor por base. La ficha sólo habilita precios una vez confirmadas
+ * todas sus partes, las listas y el diccionario de esa sincronización. */
 
 export function sincronizarFicha(
   almacen: AlmacenDeFicha,
   base: string,
   fuente: FuenteDeFicha,
+  avance?: Avance,
 ): Promise<number> {
-  const actual = enCurso.get(base);
+  const sesion = sesionDeCopias();
+  const actual = enCurso.get(sesion + "|" + base);
   if (actual) return actual;
-  const tarea = (async () => {
-    const [locales, diccionarioLocal] = await Promise.all([
+  const clave = sesion + "|" + base;
+  const ejecutar = async () => {
+    const [locales, diccionarioLocal, listasLocales] = await Promise.all([
       almacen.versiones(base),
       almacen.diccionario(base),
+      almacen.listas(base),
     ]);
-    const remotas = await fuente.versiones(diccionarioLocal?.version);
-    if (remotas.listas)
-      await almacen.guardarListas(base, {
-        generalId: remotas.generalId ?? null,
-        listas: remotas.listas,
-      });
+    verificarSesionDeCopias(sesion);
+    const remotas = await enFondo(
+      () => fuente.versiones(diccionarioLocal?.version),
+      "baja",
+    );
+    verificarSesionDeCopias(sesion);
+    const listas = {
+      generalId: remotas.generalId ?? null,
+      listas: remotas.listas ?? [],
+    };
     let diccionario = diccionarioLocal;
     const cambioDiccionario =
       !diccionarioLocal ||
@@ -457,40 +614,102 @@ export function sincronizarFicha(
         categorias: remotas.diccionario.categorias,
         laboratorios: remotas.diccionario.laboratorios,
       };
-      await almacen.guardarDiccionario(base, diccionario);
-    }
+    } else if (cambioDiccionario)
+      throw new Error("Falta el diccionario de la ficha.");
     // Con otro diccionario (laboratorio o categoría renombrados) se rehacen
     // todas las partes: el texto de búsqueda lleva esos nombres.
     const cambiadas = Object.keys(remotas.partes).filter(
       (parte) =>
         (cambioDiccionario && diccionarioLocal !== undefined) ||
+        (listasLocales?.completa === false &&
+          listasLocales.diccionarioEnCurso !== remotas.diccionario.version) ||
         locales[parte] !== remotas.partes[parte],
     );
-    for (let i = 0; i < cambiadas.length; i += PARTES_POR_TANDA) {
-      const tanda = cambiadas.slice(i, i + PARTES_POR_TANDA);
-      const respuesta = await enFondo(() => fuente.partes(tanda), "baja");
-      const porParte = new Map<string, FichaGuardada[]>(
-        tanda.map((parte) => [parte, []]),
-      );
-      for (const producto of respuesta.productos)
-        porParte
-          .get(producto.id.slice(0, 2).toLowerCase())
-          ?.push(fichaParaGuardar(producto, diccionario));
-      for (const parte of tanda) {
-        const version = respuesta.versiones[parte];
-        // Sin versión (cambió en el medio): se pide en la próxima vuelta.
-        if (version)
+    if (
+      !cambiadas.length &&
+      !cambioDiccionario &&
+      listasLocales?.completa &&
+      listasLocales.generalId === listas.generalId &&
+      JSON.stringify(listasLocales.listas) === JSON.stringify(listas.listas)
+    )
+      return 0;
+    const idCopia = Date.now() + "-" + Math.random();
+    await almacen.guardarListas(base, {
+      ...listas,
+      idCopia,
+      completa: false,
+      diccionarioEnCurso: remotas.diccionario.version,
+    });
+    const nombres = prepararNombres(diccionario);
+    const ritmo = ritmoDeCopia();
+    const total = Object.keys(remotas.partes).length;
+    const hechas = total - cambiadas.length;
+    avance?.(hechas, total);
+    // Mientras se escribe en IndexedDB se puede bajar UNA tanda más.
+    // El pedido sigue en la cola compartida y siempre se consume en orden.
+    // Si falla el disco se descarta el resultado anticipado sin escribirlo.
+    const ctrl = new AbortController();
+    function preparar(i: number) {
+      const tanda = cambiadas.slice(i, i + ritmo.cantidad());
+      if (!tanda.length) return;
+      verificarSesionDeCopias(sesion);
+      const descargar = enFondo(async () => {
+        ctrl.signal.throwIfAborted();
+        const inicio = performance.now();
+        const resultado = await fuente.partes(tanda);
+        ritmo.medir(performance.now() - inicio, resultado.productos.length);
+        return resultado;
+      }, "baja");
+      // Podría rechazar antes de que termine el guardado anterior.
+      void descargar.catch(() => {});
+      return { tanda, descargar };
+    }
+    try {
+      let i = 0;
+      let siguiente = preparar(0);
+      while (siguiente) {
+        const { tanda, descargar } = siguiente;
+        const respuesta = await descargar;
+        await cederAntesDeGuardar();
+        siguiente = preparar(i + tanda.length);
+        const porParte = new Map<string, FichaGuardada[]>(
+          tanda.map((parte) => [parte, []]),
+        );
+        for (const producto of respuesta.productos)
+          porParte
+            .get(producto.id.slice(0, 2).toLowerCase())
+            ?.push(completarFicha(producto, nombres));
+        for (const parte of tanda) {
+          verificarSesionDeCopias(sesion);
+          const version = respuesta.versiones[parte];
+          if (!version)
+            throw new Error("Falta una parte de la ficha de venta.");
           await almacen.reemplazarParte(
             base,
             parte,
             version,
             porParte.get(parte)!,
           );
+        }
+        i += tanda.length;
+        avance?.(hechas + i, total);
       }
+    } finally {
+      ctrl.abort();
     }
+    verificarSesionDeCopias(sesion);
+    if (cambioDiccionario && diccionario)
+      await almacen.guardarDiccionario(base, diccionario);
+    verificarSesionDeCopias(sesion);
+    await almacen.guardarListas(base, { ...listas, idCopia, completa: true });
     return cambiadas.length;
-  })().finally(() => enCurso.delete(base));
-  enCurso.set(base, tarea);
+  };
+  const iniciar = async (): Promise<number> =>
+    typeof navigator !== "undefined" && navigator.locks
+      ? await navigator.locks.request("gestion-ficha:" + base, ejecutar)
+      : ejecutar();
+  const tarea = iniciar().finally(() => enCurso.delete(clave));
+  enCurso.set(clave, tarea);
   return tarea;
 }
 
@@ -596,7 +815,20 @@ export async function preciosDeListaEnFicha(
   listaId: string,
 ) {
   const datos = await almacen.listas(base);
-  const lista = datos?.listas.find((l) => l.id === listaId);
+  const incompleta = () =>
+    new Error(
+      "La copia de precios está incompleta. Volvé a conectarte para terminarla.",
+    );
+  // Las versiones anteriores descargaban siempre las 256 partes.
+  if (
+    !datos ||
+    datos.completa === false ||
+    (datos.completa === undefined &&
+      Object.keys(await almacen.versiones(base)).length !== 256)
+  )
+    throw incompleta();
+  const lista = datos.listas.find((l) => l.id === listaId);
+  if (listaId && listaId !== datos.generalId && !lista) throw incompleta();
   const respaldo = lista?.fallbackPriceListId
     ? datos?.listas.find((l) => l.id === lista.fallbackPriceListId)
     : undefined;
@@ -620,5 +852,12 @@ export async function preciosDeListaEnFicha(
             : "Precio general",
     });
   });
+  const finales = await almacen.listas(base);
+  if (
+    !finales ||
+    finales.completa === false ||
+    finales.idCopia !== datos.idCopia
+  )
+    throw incompleta();
   return { listName: lista?.name ?? "Precio general", prices };
 }

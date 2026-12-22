@@ -389,3 +389,9 @@ del contador se crean solos la primera vez y no se editan desde Roles.
   `contador.controller.ts` (rutas `finanzas/contadores` y públicas
   `/invitaciones-contador/:codigo`); web `finanzas/contador.tsx` y
   `finanzas/invitacion-contador.tsx` (se abre desde `main.tsx`).
+
+## Primera apertura desde el menú (SISTEMA-181)
+
+La web puede consultar en segundo plano `finanzas/tesoreria/vista-previa` y `finanzas/contabilidad/vista-previa` dentro de la empresa. Cada ruta exige acceso al módulo y los permisos propios de la pantalla. Permiten mostrar saldos ya registrados, el diario y el aviso de períodos pendientes. Se omiten las vistas sin datos. La memoria de la sesión se descarta al cambiar de contexto y estas respuestas se excluyen de la copia local persistente.
+
+Estas lecturas y el aviso de monotributo de Inicio no deben crear la configuración, la escala, cuentas ni movimientos. Si aún no hay escala guardada el aviso usa los valores iniciales en memoria. Se conserva la fecha de Tesorería que ya tenga la empresa. Al abrir cada sección se sigue consultando la API habitual para sincronizar, inicializar cuando corresponda y validar los datos antes de operar. Esa confirmación puede agregar cuentas automáticas o modificar un saldo previo.

@@ -65,20 +65,24 @@ function lotsByProduct(stock: StockLot[]) {
 // esas unidades existen en la sucursal y no se pueden perder de vista.
 function inventoryEntries(
   products: CatalogProduct[],
-  stock: StockLot[],
+  lots: Map<string, StockLot[]>,
 ): InventoryEntry[] {
-  const lots = lotsByProduct(stock);
-  const known = new Set(products.map((product) => product.id));
-  const catalog = products
-    .filter((product) => product.active || lots.has(product.id))
-    .map((product) => ({ id: product.id, name: product.name, product }));
-  const missing = [...lots.entries()]
-    .filter(([id]) => !known.has(id))
-    .map(([id, productLots]) => ({
-      id,
-      name: productLots[0]!.productName,
-    }));
-  return [...catalog, ...missing];
+  return [...recorrerEntradas(products, lots)];
+}
+
+function* recorrerEntradas(
+  products: CatalogProduct[],
+  lots: Map<string, StockLot[]>,
+): Generator<InventoryEntry> {
+  // Sólo hay que recordar los lotes que todavía no encontramos en el catálogo.
+  const pendientes = new Set(lots.keys());
+  for (const product of products) {
+    const conLotes = pendientes.delete(product.id);
+    if (product.active || conLotes)
+      yield { id: product.id, name: product.name, product };
+  }
+  for (const id of pendientes)
+    yield { id, name: lots.get(id)![0]!.productName };
 }
 
 // Una opción por producto mientras el producto no cambie (SISTEMA-180): con
@@ -109,7 +113,7 @@ export function inventoryStockProductOptions(
   stock: StockLot[],
 ) {
   const lots = lotsByProduct(stock);
-  return inventoryEntries(products, stock)
+  return inventoryEntries(products, lots)
     .filter(({ id }) => lots.has(id))
     .map(entryOption);
 }
@@ -136,15 +140,22 @@ const porNombre = new Intl.Collator("es");
  * en una pasada. Los nombres iguales quedan en el orden en que llegaron, como
  * con el orden estable de antes.
  */
-function rangoPorNombre(filas: readonly { id: string; name: string }[]) {
+function* rangoPorNombre(filas: readonly { id: string; name: string }[]) {
   let ordenadas = true;
-  for (let i = 1; i < filas.length && ordenadas; i++)
+  for (let i = 1; i < filas.length && ordenadas; i++) {
     if (porNombre.compare(filas[i - 1]!.name, filas[i]!.name) > 0)
       ordenadas = false;
+    if (i % 8000 === 0) yield;
+  }
   const enOrden = ordenadas
     ? filas
     : [...filas].sort((a, b) => porNombre.compare(a.name, b.name));
-  return new Map(enOrden.map((fila, i) => [fila.id, i]));
+  const resultado = new Map<string, number>();
+  for (let i = 0; i < enOrden.length; i++) {
+    resultado.set(enOrden[i]!.id, i);
+    if (i % 8000 === 0) yield;
+  }
+  return resultado;
 }
 
 /**
@@ -210,17 +221,52 @@ export function prepararInventario(
   now = new Date(),
   minimoDe: MinimoDe = minimoFijo,
 ): InventarioPreparado {
-  const entries = inventoryEntries(products, stock).map((entry) => ({
-    ...entry,
-    option: entryOption(entry),
-  }));
+  const pasos = etapasInventario(products, stock, now, minimoDe);
+  let paso = pasos.next();
+  while (!paso.done) paso = pasos.next();
+  return paso.value;
+}
+
+/** Misma preparación para una página del servidor y para la copia completa.
+ * Sin red se cede el hilo al navegador entre etapas costosas. */
+function* etapasInventario(
+  products: CatalogProduct[],
+  stock: StockLot[],
+  now: Date,
+  minimoDe: MinimoDe,
+): Generator<void, InventarioPreparado> {
   const groups = lotsByProduct(stock);
+  const catalogo = recorrerEntradas(products, groups);
+  yield;
+  const entries: InventarioPreparado["entries"] = [];
+  for (const entry of catalogo) {
+    entries.push({ ...entry, option: entryOption(entry) });
+    if (entries.length % 4000 === 0) yield;
+  }
+  yield;
   const totals = catalogStockTotals(stock);
-  const rango = rangoPorNombre(entries);
+  const rango = yield* rangoPorNombre(entries);
   const orden = porOrdenDeInventario(rango);
-  const filas = entries.map(({ id, name, product }) =>
-    fila(id, name, product, groups, totals, "", "", "", now, minimoDe(product)),
-  );
+  yield;
+  const filas: InventoryRow[] = [];
+  for (const { id, name, product } of entries) {
+    filas.push(
+      fila(
+        id,
+        name,
+        product,
+        groups,
+        totals,
+        "",
+        "",
+        "",
+        now,
+        minimoDe(product),
+      ),
+    );
+    if (filas.length % 8000 === 0) yield;
+  }
+  yield;
   const base = enOrden(filas, rango, orden);
   return {
     entries,
@@ -232,6 +278,26 @@ export function prepararInventario(
     orden,
     minimoDe,
   };
+}
+
+export async function prepararInventarioLocal(
+  products: CatalogProduct[],
+  stock: StockLot[],
+  minimoDe: MinimoDe,
+  signal: AbortSignal,
+  now = new Date(),
+) {
+  const pasos = etapasInventario(products, stock, now, minimoDe);
+  let inicio = performance.now();
+  while (true) {
+    signal.throwIfAborted();
+    const paso = pasos.next();
+    if (paso.done) return paso.value;
+    if (performance.now() - inicio >= 12) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      inicio = performance.now();
+    }
+  }
 }
 
 const SIN_LOTES: StockLot[] = [];

@@ -911,3 +911,21 @@ Con conexión (21/12/2026) la gestión ya no baja ni arma el catálogo y el stoc
 pantalla pide al servidor lo que muestra, y las copias de la PC (catálogo, stock y listas completas) se
 ponen al día en segundo plano, unos segundos después de entrar, bajando sólo las partes que cambiaron y
 sin armarlas en memoria. Al cortarse internet se arman una vez con lo guardado y todo sigue como antes.
+
+## Ingreso y regreso a las pantallas (21/12/2026, SISTEMA-181)
+
+La gestión puede mostrar la última página confirmada del contexto activo mientras vuelve a consultarla.
+El cambio de sesión, usuario, empresa, sucursal o permisos descarta esa memoria. Inicio puede reutilizar
+el resumen guardado del mismo día en Argentina durante cinco minutos, con permiso de reportes y una
+indicación de que se está actualizando. En Ventas se exige la validación de precios y stock para operar.
+
+Las consultas visibles tienen prioridad sobre la precarga. El avance de la copia local sólo representa
+stock, catálogo y fichas de venta según permisos. Cada índice de stock o catálogo se publica después
+de guardar sus partes. Una ficha a medio actualizar no sirve para calcular precios. Las demás copias,
+como Caja y listas completas, se comprueban aparte.
+
+Las nuevas copias de fichas de venta agrupan hasta 128 productos por registro de IndexedDB para
+reducir la repetición de índices. Cada bloque pertenece a una sola parte y se verifica la coincidencia
+individual al buscar. Las copias anteriores conservan su formato. Para operar sin red se arma el
+catálogo por partes y se limita la retención en memoria entre sucursales. Ver [Rendimiento](RENDIMIENTO.md),
+[Modo sin conexión](OFFLINE.md) y [pruebas de SISTEMA-181](SISTEMA-181.md).

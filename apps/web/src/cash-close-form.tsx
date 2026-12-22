@@ -20,6 +20,7 @@ export function CashCloseForm({
   organizationId,
   branchId,
   disabled: disabledProp = false,
+  consultando = false,
   pendingCollections = 0,
   ventasSinEnviar = 0,
   sinConexion = false,
@@ -31,6 +32,7 @@ export function CashCloseForm({
   organizationId: string;
   branchId: string;
   disabled?: boolean;
+  consultando?: boolean;
   /** Cobros asignados a esta caja que todavía no entraron a la sesión. */
   pendingCollections?: number;
   /** Ventas cobradas sin conexión que faltan enviar: mientras haya, no se cierra. */
@@ -46,7 +48,7 @@ export function CashCloseForm({
   // caja del servidor. Sin conexión no hace falta esperar: el cierre se manda
   // después de esas ventas, en orden.
   const bloqueadoPorVentas = !sinConexion && ventasSinEnviar > 0;
-  const disabled = disabledProp || bloqueadoPorVentas;
+  const disabled = disabledProp || bloqueadoPorVentas || consultando;
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [counted, setCounted] = useState("");
@@ -161,7 +163,8 @@ export function CashCloseForm({
           usa si el cajero lo toca, después de contar (SISTEMA-109). */}
       {counted === "" &&
         !busy &&
-        !disabled &&
+        !disabledProp &&
+        !bloqueadoPorVentas &&
         Number.isSafeInteger(expected) &&
         expected >= 0 && (
           <div className="cash-opening-suggestion">
@@ -170,6 +173,7 @@ export function CashCloseForm({
             </span>
             <button
               type="button"
+              disabled={consultando}
               aria-label={`Contaste lo mismo que el efectivo esperado: ${money(expected)}`}
               onClick={() =>
                 setCounted(formatAmountTyping(lotCostInput(String(expected))))

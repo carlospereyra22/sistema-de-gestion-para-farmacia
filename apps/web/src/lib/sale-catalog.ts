@@ -70,6 +70,29 @@ export function filterSaleCatalog<T extends SaleCatalogProduct>(
   );
 }
 
+/** En la primera búsqueda sin red todavía hay que normalizar miles de
+ * nombres. Se puede cancelar entre tandas sin publicar resultados parciales. */
+export async function filtrarVentaPorTandas<T extends SaleCatalogProduct>(
+  products: readonly T[],
+  stockOf: (productId: string) => SaleCatalogStock,
+  filters: SaleCatalogFilters,
+  signal: AbortSignal,
+) {
+  const filas: T[] = [];
+  let inicio = performance.now();
+  for (let i = 0; i < products.length; i += 2000) {
+    signal.throwIfAborted();
+    filas.push(
+      ...filterSaleCatalog(products.slice(i, i + 2000), stockOf, filters),
+    );
+    if (performance.now() - inicio >= 10 && i + 2000 < products.length) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      inicio = performance.now();
+    }
+  }
+  return filas;
+}
+
 /** Texto buscable de cada producto, armado una vez (SISTEMA-74). */
 const textosDeVenta = new WeakMap<SaleCatalogProduct, string>();
 const textoDeVenta = (product: SaleCatalogProduct) =>

@@ -473,3 +473,46 @@ modo sin internet con el servidor nuevo.
 
 Sin verificar: `scripts/probar-sin-conexion.mjs` contra la API en contenedores.
 Correrlo en el pase a test, antes de producción.
+
+## Estado de la primera copia (SISTEMA-181)
+
+Al entrar con conexión, la copia se actualiza en segundo plano sin mostrar
+texto, porcentaje ni iconos en el menú. La medición interna pondera por igual
+stock, catálogo y fichas de venta según los permisos del operador para esa
+sucursal. El 100 % sólo confirma esas copias. Caja, clientes, cuentas y recursos descargables se actualizan
+por separado. Si se interrumpe la conexión antes de terminar, puede faltar
+información para operar. La actualización se reintenta al reconectar y en
+el ciclo periódico.
+
+Catálogo y stock mantienen cada uno su último índice confirmado mientras
+se actualizan. Si una transacción de la tanda falla, no se publica el índice
+nuevo. Las fichas actualizan productos e índices de búsqueda por partes.
+Para usar la ficha como fuente de precios se exige que haya terminado la
+copia y que sea la misma generación durante toda la lectura. Si se corta en
+medio, puede hacer falta recuperar internet para volver a calcular precios.
+
+Las copias nuevas de la ficha de venta agrupan hasta 128 productos de una
+misma parte por registro. El primer id ordenado es la clave del bloque.
+Los índices de código y comienzo de palabra señalan bloques candidatos.
+Cada coincidencia se verifica sobre el producto, antes de devolverlo.
+El reemplazo de la parte y su versión comparten una transacción. Si falla la
+escritura, se revierte incluso el borrado de los registros anteriores.
+
+El usuario, empresa y sucursal se identifican con un número interno asignado
+en una transacción y sin reutilizar números de copias eliminadas. Los bloques
+tienen sus propios metadatos. Las copias anteriores de una fila por producto
+mantienen su formato y no necesitan una descarga al instalar esta versión.
+Al borrar los datos de un operador se limpian ambos formatos en todas sus
+sucursales. El catálogo armado en memoria se conserva para una sola sucursal
+a la vez. El cambio de sucursal conserva las demás copias en disco.
+
+Los selectores pueden usar la copia de nombres de listas sin leer los precios
+de todos los productos. Para editar sin conexión se usa la copia completa.
+El listado completo de precios de una empresa se guarda como un único
+`Blob` de hasta 64 MiB por operador y empresa. Las respuestas anteriores en
+texto siguen siendo legibles. La precarga no interpreta el JSON de todos
+los precios. Las otras respuestas mantienen el límite general de 8 × 1024 ×
+1024 caracteres. Si una respuesta excede el tope, la copia no se actualiza.
+La medición interna de las tres copias no certifica la disponibilidad de este listado.
+
+Ver las [mediciones y pruebas de reingreso](SISTEMA-181.md).

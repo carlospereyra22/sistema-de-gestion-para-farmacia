@@ -1,3 +1,4 @@
+import { Contexto } from "./lib/memoria-de-pantallas";
 import { expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CatalogProduct } from "./lib/api";
@@ -93,4 +94,66 @@ it("explains an empty search", () => {
     />,
   );
   expect(html).toContain("No hay productos para esta búsqueda.");
+});
+
+it("al revalidar muestra las filas anteriores sólo para la misma consulta y deshabilita su selección", () => {
+  const filas = [
+    { product: product("p1", "Vitamina de prueba"), available: 7, expired: 0 },
+  ];
+  const tabla = (clave: string) =>
+    renderToStaticMarkup(
+      <Contexto.Provider
+        value={{
+          inventario: {},
+          compras: {},
+          ofertas: {},
+          productos: { pagina: {}, metricas: {} },
+          pagar: { pagina: {}, opciones: {} },
+          ventas: { clave: "original", filas },
+        }}
+      >
+        <SaleCatalogTable
+          clave={clave}
+          esperando
+          token="t"
+          organizationId="o"
+          idPrefix="catalogo"
+          rows={[]}
+          onSelect={() => {}}
+          onAdd={() => {}}
+        />
+      </Contexto.Provider>,
+    );
+  const anterior = tabla("original");
+  expect(anterior).toContain("Vitamina de prueba");
+  expect(anterior).toContain('aria-disabled="true"');
+  expect(anterior).toContain("Actualizando");
+  expect(tabla("nueva")).not.toContain("Vitamina de prueba");
+  expect(tabla("nueva")).toContain("Buscando productos");
+});
+
+it("la primera página anticipada de Ventas sólo se muestra mientras espera y queda inhabilitada", () => {
+  const ver = (esperando: boolean) =>
+    renderToStaticMarkup(
+      <SaleCatalogTable
+        clave="consulta"
+        esperando={esperando}
+        token="t"
+        organizationId="o"
+        idPrefix="catalogo"
+        rows={[]}
+        iniciales={[
+          {
+            product: product("p1", "Vitamina de prueba"),
+            available: 7,
+            expired: 0,
+          },
+        ]}
+        onSelect={() => {}}
+        onAdd={() => {}}
+      />,
+    );
+  expect(ver(true)).toContain("Vitamina de prueba");
+  expect(ver(true)).toContain('aria-disabled="true"');
+  expect(ver(false)).not.toContain("Vitamina de prueba");
 });

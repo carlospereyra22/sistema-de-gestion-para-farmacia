@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bloquesDeFicha,
   almacenDeFichaEnMemoria,
   fichaParaGuardar,
   buscarEnFicha,
@@ -138,6 +139,65 @@ describe("ficha de venta en la PC (SISTEMA-177)", () => {
     ).toEqual(["Ibuprofeno 400"]);
   });
 
+  it("un corte no habilita precios parciales ni adelanta el diccionario", async () => {
+    const almacen = almacenDeFichaEnMemoria();
+    const versiones = { aa: "1", bb: "1", cc: "1", dd: "1", ee: "1" };
+    const cortar = (lab: string) => {
+      const f = fuente(versiones, lab);
+      const original = f.partes;
+      f.partes = async (partes) => {
+        if (partes.includes("ee")) throw new Error("corte");
+        return original(partes);
+      };
+      return sincronizarFicha(almacen, base, f);
+    };
+    await expect(cortar("Bagó")).rejects.toThrow("corte");
+    await expect(preciosDeListaEnFicha(almacen, base, "")).rejects.toThrow(
+      "incompleta",
+    );
+    await sincronizarFicha(almacen, base, fuente(versiones));
+    await expect(cortar("Nuevo")).rejects.toThrow("corte");
+    expect((await almacen.diccionario(base))?.version).toBe("Bagó");
+    await expect(preciosDeListaEnFicha(almacen, base, "")).rejects.toThrow(
+      "incompleta",
+    );
+    const reintento = fuente(versiones, "Nuevo");
+    await sincronizarFicha(almacen, base, reintento);
+    expect(reintento.pedidas.flat()).toEqual(Object.keys(versiones));
+    expect(
+      (await preciosDeListaEnFicha(almacen, base, "")).prices.length,
+    ).toBeGreaterThan(0);
+    await expect(
+      preciosDeListaEnFicha(almacen, base, "inexistente"),
+    ).rejects.toThrow("incompleta");
+  });
+
+  it("si falla el disco no escribe la tanda descargada por adelantado", async () => {
+    const almacen = almacenDeFichaEnMemoria();
+    const versiones = {
+      aa: "1",
+      bb: "1",
+      cc: "1",
+      dd: "1",
+      ee: "1",
+      ff: "1",
+      gg: "1",
+      hh: "1",
+      ii: "1",
+    };
+    let escritas = 0;
+    almacen.reemplazarParte = async () => {
+      escritas++;
+      throw new Error("sin espacio");
+    };
+    const datos = fuente(versiones);
+    await expect(sincronizarFicha(almacen, base, datos)).rejects.toThrow(
+      "sin espacio",
+    );
+    expect(escritas).toBe(1);
+    expect(datos.pedidas.length).toBeLessThanOrEqual(2);
+    expect((await almacen.listas(base))?.completa).toBe(false);
+  });
   it("al cerrar sesión borra lo de ese usuario", async () => {
     const almacen = almacenDeFichaEnMemoria();
     await sincronizarFicha(almacen, base, fuente({ aa: "1" }));
@@ -149,6 +209,7 @@ describe("ficha de venta en la PC (SISTEMA-177)", () => {
   it("sin conexión calcula los precios de una lista como el servidor: lista, respaldo y Precio general", async () => {
     const almacen = almacenDeFichaEnMemoria();
     await almacen.guardarListas(base, {
+      completa: true,
       generalId: "general",
       listas: [
         { id: "mayorista", name: "Mayorista", fallbackPriceListId: "respaldo" },
@@ -175,4 +236,26 @@ describe("ficha de venta en la PC (SISTEMA-177)", () => {
       [tres!.id]: ["1000", "Precio general"],
     });
   });
+});
+
+it("los bloques ordenan los ids, separan usuarios y compactan palabras y códigos repetidos sin perder fichas", () => {
+  const fichas = Array.from({ length: 259 }, (_, i) =>
+    fichaParaGuardar(
+      ficha("aa" + String(i).padStart(3, "0"), {
+        nombre: "Ácido repetido",
+        codigos: ["779" + i, "comun"],
+      }),
+    ),
+  ).reverse();
+  const grupos = [...bloquesDeFicha("|7", "aa", fichas)];
+  expect(grupos.map((b) => b.fichas.length)).toEqual([128, 128, 3]);
+  expect(grupos.map((b) => b.k)).toEqual(["|7|aa000", "|7|aa128", "|7|aa256"]);
+  expect(grupos.flatMap((b) => b.fichas)).toEqual([...fichas].reverse());
+  for (const b of grupos) {
+    expect(b.pa).toBe("|7|aa");
+    expect(b.ws.filter((k) => k === "|7|acid")).toHaveLength(1);
+    expect(b.cs).toHaveLength(b.fichas.length + 1);
+    expect(b.cs.every((c) => c.startsWith("|7|"))).toBe(true);
+  }
+  expect([...bloquesDeFicha("|8", "aa", [])]).toEqual([]);
 });

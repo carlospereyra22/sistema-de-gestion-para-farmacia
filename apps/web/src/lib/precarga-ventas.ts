@@ -1,4 +1,5 @@
 import { getSaleFiscalCapabilities } from "./api";
+import type { OfertaMotor } from "./ofertas-motor";
 import { getOfertasVigentes } from "./ofertas-api";
 
 /**
@@ -13,10 +14,13 @@ export async function precargarVentas(
   token: string,
   organizationId: string,
   branchId: string,
+  alRecibirOfertas?: (ofertas: OfertaMotor[]) => void,
 ) {
   await Promise.all([
     getSaleFiscalCapabilities(token, organizationId, branchId),
     // Una falla de ofertas no frena la precarga fiscal.
-    getOfertasVigentes(token, organizationId).catch(() => []),
+    getOfertasVigentes(token, organizationId)
+      .then(alRecibirOfertas)
+      .catch(() => {}),
   ]);
 }

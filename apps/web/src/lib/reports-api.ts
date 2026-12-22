@@ -232,22 +232,49 @@ export async function precargarReportes(
   organizationId: string,
   branchId: string,
   hoy = argentineToday(),
+  alRecibir?: (opciones: ReportFilterOptions) => void,
+  alResumir?: (
+    clave: string,
+    datos: Awaited<ReturnType<typeof getReportOverview>>,
+  ) => void,
 ) {
   // El resumen de Inicio, para verlo sin conexión (SISTEMA-86).
   await getReportSummary(token, organizationId, branchId).catch(
     () => undefined,
   );
   const opciones = await getReportFilterOptions(token, organizationId);
+  alRecibir?.(opciones);
   const sucursales = new Set(
     [resolveBranchId(ALL_BRANCHES, opciones.branches), branchId].filter((id) =>
       branchChoices(opciones.branches).some((c) => c.id === id),
     ),
   );
   for (const periodo of PERIODOS_GUARDADOS)
-    for (const sucursal of sucursales)
-      await getReportOverview(token, organizationId, {
+    for (const sucursal of sucursales) {
+      const consulta = {
         ...presetRange(periodo, hoy),
         branchId: sucursal,
         comparison: REPORT_DEFAULTS.comparison,
-      }).catch(() => undefined);
+      };
+      const datos = await getReportOverview(
+        token,
+        organizationId,
+        consulta,
+      ).catch(() => undefined);
+      if (
+        datos &&
+        periodo === "last30" &&
+        sucursal === resolveBranchId(ALL_BRANCHES, opciones.branches)
+      )
+        alResumir?.(
+          JSON.stringify([
+            organizationId,
+            consulta.from,
+            consulta.to,
+            sucursal,
+            consulta.comparison,
+          ]),
+          datos,
+        );
+    }
 }

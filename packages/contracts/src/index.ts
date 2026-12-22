@@ -438,3 +438,16 @@ export const MODULOS_DE_GESTION = [
   "FINANZAS",
 ] as const;
 export type ModuloDeGestion = (typeof MODULOS_DE_GESTION)[number];
+
+// Las vistas previas de Finanzas no crean cuentas ni inicializan el plan.
+// null indica que no hay una vista previa utilizable.
+export type VistaTesoreria<TResumen> = { resumen: TResumen | null };
+export type VistaContabilidad<TDiario> = {
+  diario: TDiario | null;
+  periodos: { periodo: string; cerrado: boolean; cantidad: number }[];
+};
+export type PaginaDeInventario<TProducto, TLote> = {
+  productos: TProducto[];
+  lotes: TLote[];
+  total: number;
+};

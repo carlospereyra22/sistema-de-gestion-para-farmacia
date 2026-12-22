@@ -45,6 +45,7 @@ import {
   productosDeLista,
   renglonesDelPdf,
 } from "./lib/productos-api";
+import { enFondo } from "./lib/pedidos-de-pantalla";
 import { useProductosDeLista } from "./lib/use-productos-paginados";
 import { PreciosRevisarPanel } from "./precios-revisar-panel";
 import {
@@ -123,9 +124,17 @@ function textoDeBusqueda(product: CatalogProduct): string {
 /** Renglones que se dibujan en las ventanas de la lista (SISTEMA-175). */
 const RENGLONES_A_LA_VISTA = 200;
 
+function indiceDePrecios(precios: PriceList["prices"]) {
+  const indice = new Map<string, string>();
+  for (const precio of precios)
+    indice.set(precio.productId, precio.amountMinor);
+  return indice;
+}
+
 export function PriceListsWorkspace({
   revisionDeDatos,
   active,
+  precargar = false,
   token,
   organizationId,
   products,
@@ -138,6 +147,7 @@ export function PriceListsWorkspace({
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
   revisionDeDatos?: string;
   active: boolean;
+  precargar?: boolean;
   token: string;
   organizationId: string;
   /** Sin conexión, los cambios quedan en la PC (SISTEMA-80). */
@@ -304,6 +314,7 @@ export function PriceListsWorkspace({
     porPagina: 10,
     recarga,
     activo: active,
+    precargar,
   });
   const enServidor = !servidor.sinConexion;
   // Productos y precios ya vistos (páginas, Agregar): para el guardado, los
@@ -373,9 +384,7 @@ export function PriceListsWorkspace({
         ? preciosVistos.lista === selectedId
           ? preciosVistos.precios
           : new Map<string, string>()
-        : new Map(
-            (selected?.prices ?? []).map((p) => [p.productId, p.amountMinor]),
-          ),
+        : indiceDePrecios(selected?.prices ?? []),
     [enServidor, preciosVistos, selectedId, selected],
   );
   // El Precio general también se ajusta acá (SISTEMA-161); lo que no se
@@ -405,6 +414,25 @@ export function PriceListsWorkspace({
     setLists(next);
     setSelectedId((id) => preservePriceListSelection(next, id));
   };
+  // Sólo la selección inicial. Al abrir se revalidan resumen y página en paralelo.
+  useEffect(() => {
+    if (active || !precargar || selectedId) return;
+    let vigente = true;
+    void enFondo(
+      async () => {
+        if (!vigente) return;
+        const listas = await listasResumidas(token, organizationId);
+        if (!vigente) return;
+        setLists(listas);
+        setSelectedId((id) => preservePriceListSelection(listas, id));
+      },
+      "inicial",
+      "Listas de precios",
+    ).catch(() => {});
+    return () => {
+      vigente = false;
+    };
+  }, [active, precargar, selectedId, token, organizationId]);
   useEffect(() => {
     if (!active) return;
     let current = true;
@@ -487,53 +515,40 @@ export function PriceListsWorkspace({
       current = false;
     };
   }, [active, enServidor, token, organizationId]);
-  const categories = useMemo(
-    () =>
-      enServidor
-        ? (opciones?.categories ?? []).map(
-            (c) => [c.id, c.path ?? c.name] as [string, string],
-          )
-        : [
-            ...new Map(
-              products
-                .filter((p) => p.category)
-                .map((p) => [
-                  p.category!.id,
-                  p.category!.path ?? p.category!.name,
-                ]),
-            ).entries(),
-          ],
-    [products, enServidor, opciones],
-  );
-  const laboratories = useMemo(
-    () =>
-      enServidor
-        ? (opciones?.laboratories ?? []).map(
-            (l) => [l.id, l.name] as [string, string],
-          )
-        : [
-            ...new Map(
-              products
-                .filter((p) => p.laboratory)
-                .map((p) => [p.laboratory!.id, p.laboratory!.name]),
-            ).entries(),
-          ],
-    [products, enServidor, opciones],
-  );
+  const { categories, laboratories } = useMemo(() => {
+    if (enServidor)
+      return {
+        categories: (opciones?.categories ?? []).map(
+          (c) => [c.id, c.path ?? c.name] as [string, string],
+        ),
+        laboratories: (opciones?.laboratories ?? []).map(
+          (l) => [l.id, l.name] as [string, string],
+        ),
+      };
+    const categorias = new Map<string, string>(),
+      laboratorios = new Map<string, string>();
+    for (const { category, laboratory } of products) {
+      if (category) categorias.set(category.id, category.path ?? category.name);
+      if (laboratory) laboratorios.set(laboratory.id, laboratory.name);
+    }
+    return { categories: [...categorias], laboratories: [...laboratorios] };
+  }, [products, enServidor, opciones]);
   const matches = (product: CatalogProduct, text: string) =>
-    textoDeBusqueda(product).includes(text.toLocaleLowerCase());
+    !text || textoDeBusqueda(product).includes(text.toLocaleLowerCase());
   const busqueda = useDeferredValue(query);
   const visible = useMemo(
     () =>
       enServidor
         ? []
-        : included.filter(
-            (p) =>
-              matches(p, busqueda) &&
-              (!category || p.category?.id === category) &&
-              (!laboratory || p.laboratory?.id === laboratory) &&
-              (!tipoPrecio || (tipoPrecio === "CON_PVP") === conPvp(p)),
-          ),
+        : !busqueda && !category && !laboratory && !tipoPrecio
+          ? included
+          : included.filter(
+              (p) =>
+                matches(p, busqueda) &&
+                (!category || p.category?.id === category) &&
+                (!laboratory || p.laboratory?.id === laboratory) &&
+                (!tipoPrecio || (tipoPrecio === "CON_PVP") === conPvp(p)),
+            ),
     [included, busqueda, category, laboratory, tipoPrecio, enServidor],
   );
   const aManoAlGuardar = changes.filter((c) => {
@@ -567,6 +582,15 @@ export function PriceListsWorkspace({
         ),
       ]
     : visible.slice((currentPage - 1) * 10, currentPage * 10);
+  const cantidadPublicada = useMemo(() => {
+    if (!selected) return 0;
+    if (selected.cantidad !== undefined) return selected.cantidad;
+    if (!enServidor && !changes.length) return included.length;
+    let cantidad = 0;
+    for (const precio of selected.prices)
+      if (productoPorId(products, precio.productId)) cantidad++;
+    return cantidad;
+  }, [selected, enServidor, products, included, changes.length]);
   const cantidadDeLaLista = enServidor
     ? (selected?.cantidad ?? 0)
     : included.length;
@@ -662,7 +686,7 @@ export function PriceListsWorkspace({
       setModal(null);
       setSelection([]);
       // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
-      if (esGeneral) onPreciosCambiados?.();
+      onPreciosCambiados?.();
       await load();
       setGuardado(
         resultado.cambiados === 1
@@ -695,7 +719,7 @@ export function PriceListsWorkspace({
           : undefined,
       ).finally(() => setAvance(undefined));
       // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
-      if (esGeneral) onPreciosCambiados?.();
+      onPreciosCambiados?.();
       setDraft({});
       requestId.current = crypto.randomUUID();
       setSelection([]);
@@ -824,12 +848,7 @@ export function PriceListsWorkspace({
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-slate-500">
                     <span>
                       <strong className="font-semibold tabular-nums text-slate-800">
-                        {(
-                          list.cantidad ??
-                          list.prices.filter((price) =>
-                            Boolean(productoPorId(products, price.productId)),
-                          ).length
-                        ).toLocaleString("es-AR")}
+                        {cantidadPublicada.toLocaleString("es-AR")}
                       </strong>{" "}
                       productos
                     </span>
@@ -1332,7 +1351,7 @@ export function PriceListsWorkspace({
                     includeAll,
                     branchId,
                   );
-                  const next = await getPriceLists(token, organizationId);
+                  const next = await cargarListas();
                   setLists(next);
                   setSelectedId(created.id);
                   setDraft({});

@@ -115,9 +115,36 @@ export class TesoreriaService {
 
   // --- Cuentas ---
 
+  /** Sólo para dibujar saldos ya registrados. No activa ni sincroniza Tesorería. */
+  async vistaPrevia(
+    actorId: string,
+    organizationId: string,
+  ): Promise<
+    import("@gestion/contracts").VistaTesoreria<
+      Awaited<ReturnType<TesoreriaService["cuentas"]>>
+    >
+  > {
+    const acceso = await accesoFinanzas(this.prisma, actorId, organizationId);
+    exigir(acceso, "TREASURY_READ", "TREASURY_MANAGE");
+    const config = await this.prisma.finanzasConfig.findUnique({
+      where: { organizationId },
+      select: { tesoreriaDesde: true },
+    });
+    if (!config) return { resumen: null };
+    const resumen = await this.resumenDeCuentas(
+      organizationId,
+      config.tesoreriaDesde,
+    );
+    return { resumen: resumen.cuentas.length ? resumen : null };
+  }
+
   async cuentas(actorId: string, organizationId: string) {
     await this.leer(actorId, organizationId);
     const config = await configFinanzas(this.prisma, organizationId);
+    return this.resumenDeCuentas(organizationId, config.tesoreriaDesde);
+  }
+
+  private async resumenDeCuentas(organizationId: string, desde: Date) {
     const cuentas = await this.prisma.cuentaTesoreria.findMany({
       where: { organizationId },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -201,7 +228,7 @@ export class TesoreriaService {
         .reduce((total, fila) => total + BigInt(fila[campo]), 0n)
         .toString();
     return {
-      desde: config.tesoreriaDesde.toISOString(),
+      desde: desde.toISOString(),
       saldoTotalMinor: suma("saldoMinor"),
       ingresosHoyMinor: suma("ingresosHoyMinor"),
       egresosHoyMinor: suma("egresosHoyMinor"),

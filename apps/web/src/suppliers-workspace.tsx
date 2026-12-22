@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Truck,
@@ -89,12 +90,13 @@ export function SuppliersWorkspace({
   };
   onAltaDelAsistenteUsada?: () => void;
 }) {
-  const [items, setItems] = useState<Party[]>([]),
-    [loading, setLoading] = useState(true),
+  const memoria = useMemoriaDePantallas();
+  const [items, setItems] = useState<Party[]>(memoria?.proveedores ?? []),
+    [loading, setLoading] = useState(!memoria?.proveedores),
     [error, setError] = useState(""),
     [notice, setNotice] = useState<{ message: string; id: number }>();
   const noticeSequence = useRef(0);
-  const loaded = useRef(false);
+  const loaded = useRef(!!memoria?.proveedores);
   const requestSequence = useRef(0);
   const [showArchived, setShowArchived] = useState(false);
   const [lifecycle, setLifecycle] = useState<Party>();
@@ -124,6 +126,7 @@ export function SuppliersWorkspace({
     try {
       const result = await getParties(token, organizationId, "suppliers");
       if (request !== requestSequence.current) return;
+      if (memoria) memoria.proveedores = result;
       setItems(result);
       loaded.current = true;
     } catch (e) {
@@ -301,7 +304,7 @@ export function SuppliersWorkspace({
               aria-label="Filtrar por cuenta corriente"
             >
               {[
-                ["all", `Todos (${active.length})`],
+                ["all", loading ? "Todos" : `Todos (${active.length})`],
                 ["account", "Con cuenta corriente"],
                 ["cash", "Sin cuenta corriente"],
               ].map(([value, label]) => (
@@ -357,7 +360,7 @@ export function SuppliersWorkspace({
                 >
                   <Archive size={16} /> Eliminados
                   <span className="tabular-nums text-slate-400">
-                    {items.filter((s) => !s.active).length}
+                    {loading ? "—" : items.filter((s) => !s.active).length}
                   </span>
                 </button>
               </div>
@@ -528,18 +531,20 @@ export function SuppliersWorkspace({
                   )
                 )}
               </div>
-              <Pagination
-                integrated
-                total={filtered.length}
-                currentPage={current}
-                totalPages={pages}
-                noun="proveedores"
-                label="Páginas de proveedores"
-                onChange={(value) => {
-                  setPage(value);
-                  setSelectedId(undefined);
-                }}
-              />
+              {!loading && (
+                <Pagination
+                  integrated
+                  total={filtered.length}
+                  currentPage={current}
+                  totalPages={pages}
+                  noun="proveedores"
+                  label="Páginas de proveedores"
+                  onChange={(value) => {
+                    setPage(value);
+                    setSelectedId(undefined);
+                  }}
+                />
+              )}
             </section>
           </div>
         </>

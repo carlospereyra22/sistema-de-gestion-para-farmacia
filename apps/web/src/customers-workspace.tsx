@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, Plus, Pencil, Trash2, RotateCcw, Users } from "lucide-react";
 import {
@@ -43,15 +44,6 @@ function Avatar({ name }: { name: string }) {
     </span>
   );
 }
-/**
- * Último listado de clientes y listas por sesión y farmacia (SISTEMA-133): al
- * volver a Clientes se ve enseguida y se actualiza por detrás, sin
- * "Cargando clientes…" en cada entrada.
- */
-const ultimosClientes = new Map<
-  string,
-  { customers: Party[]; priceLists: PriceList[] }
->();
 
 export function CustomersWorkspace({
   token,
@@ -79,10 +71,11 @@ export function CustomersWorkspace({
   };
   onAltaDelAsistenteUsada?: () => void;
 }) {
-  const recordado = ultimosClientes.get(`${token}:${organizationId}`);
-  const [items, setItems] = useState<Party[]>(recordado?.customers ?? []),
-    [lists, setLists] = useState<PriceList[]>(recordado?.priceLists ?? []),
-    [loading, setLoading] = useState(true),
+  const memoria = useMemoriaDePantallas();
+  const pedido = useRef(0);
+  const [items, setItems] = useState<Party[]>(memoria?.clientes ?? []),
+    [lists, setLists] = useState<PriceList[]>(memoria?.listasClientes ?? []),
+    [loading, setLoading] = useState(!memoria?.clientes),
     [error, setError] = useState("");
   const [query, setQuery] = useState(""),
     [listFilter, setListFilter] = useState("all"),
@@ -115,28 +108,35 @@ export function CustomersWorkspace({
     setNotice({ message, id: ++sequence.current });
   // Recargar sin vaciar ni mostrar «cargando» (nada titila).
   const load = async (silencioso = false) => {
-    if (!silencioso) setLoading(true);
+    const turno = ++pedido.current;
+    if (!silencioso && !memoria?.clientes) setLoading(true);
     setError("");
     try {
       const [customers, priceLists] = await Promise.all([
         getParties(token, organizationId, "customers"),
         getNombresDeListas(token, organizationId).catch(() => []),
       ]);
-      ultimosClientes.set(`${token}:${organizationId}`, {
-        customers,
-        priceLists,
-      });
+      if (pedido.current !== turno) return;
+      if (memoria) {
+        memoria.clientes = customers;
+        memoria.listasClientes = priceLists;
+      }
       setItems(customers);
       setLists(priceLists);
     } catch (e) {
+      if (pedido.current !== turno) return;
       setError(e instanceof Error ? e.message : "No se pudo cargar Clientes.");
     } finally {
-      setLoading(false);
+      if (pedido.current === turno) setLoading(false);
     }
   };
   useEffect(() => {
+    const secuencia = pedido;
     void load();
-  }, [token, organizationId]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      secuencia.current++;
+    };
+  }, [token, organizationId, memoria]); // eslint-disable-line react-hooks/exhaustive-deps
   // El asistente creó o cambió un cliente (SISTEMA-135): la lista se pone al día.
   useEffect(
     () =>
@@ -481,18 +481,20 @@ export function CustomersWorkspace({
               )
             )}
           </div>
-          <Pagination
-            integrated
-            total={filtered.length}
-            currentPage={current}
-            totalPages={pages}
-            noun="clientes"
-            label="Páginas de clientes"
-            onChange={(p) => {
-              setPage(p);
-              setSelectedId(undefined);
-            }}
-          />
+          {(!loading || items.length > 0) && (
+            <Pagination
+              integrated
+              total={filtered.length}
+              currentPage={current}
+              totalPages={pages}
+              noun="clientes"
+              label="Páginas de clientes"
+              onChange={(p) => {
+                setPage(p);
+                setSelectedId(undefined);
+              }}
+            />
+          )}
         </section>
       </div>
       {dialogos}

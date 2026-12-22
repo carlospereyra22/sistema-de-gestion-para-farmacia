@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useEffect, useRef, useState } from "react";
 import {
   CATEGORY_ICONS,
@@ -444,7 +445,13 @@ export function CatalogOptionsManager({
   onError: (message: string) => void;
 }) {
   const t = useTextosDelRubro();
-  const [options, setOptions] = useState<CatalogOptions>();
+  const memoria = useMemoriaDePantallas();
+  const [options, setOptions] = useState<CatalogOptions | undefined>(
+    () => memoria?.opciones,
+  );
+  useEffect(() => {
+    if (memoria && options) memoria.opciones = options;
+  }, [memoria, options]);
   const [tab, setTab] = useState<Kind>("categories");
   const [parentId, setParentId] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());

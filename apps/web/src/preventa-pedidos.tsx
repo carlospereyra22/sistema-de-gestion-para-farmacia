@@ -1,3 +1,6 @@
+import { fechasPedidos } from "./lib/precarga-menu";
+import { useRef } from "react";
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useCallback, useEffect, useState } from "react";
 import {
   ChevronRight,
@@ -62,12 +65,11 @@ type Filtro = {
   vendedor: string;
 };
 
-const FILTRO_INICIAL: Filtro = {
+const filtroInicial = (): Filtro => ({
   estado: "",
-  desde: diaLocal(30),
-  hasta: diaLocal(0),
+  ...fechasPedidos(30),
   vendedor: "",
-};
+});
 
 const ESTADOS_FILTRO: { id: Filtro["estado"]; label: string }[] = [
   { id: "", label: "Todos" },
@@ -171,44 +173,83 @@ export function PreventaPedidos({
   onEditar: (pedido: PedidoPreventa) => void;
   recarga: number;
 }) {
-  const [filtro, setFiltro] = useState<Filtro>(FILTRO_INICIAL);
-  const [datos, setDatos] = useState<ListaPedidos | null>(null);
-  const [cargando, setCargando] = useState(true);
+  const memoria = useMemoriaDePantallas();
+  const turno = useRef(0);
+  const [inicial] = useState(filtroInicial);
+  const [filtro, setFiltro] = useState<Filtro>(inicial);
+  const administra = contexto.permisos.administrar;
+  const clave = JSON.stringify({
+    desde: filtro.desde,
+    hasta: filtro.hasta,
+    mios: !administra && contexto.permisos.vender,
+  });
+  const [datos, setDatos] = useState<ListaPedidos | null>(() =>
+    memoria?.pedidosPreventa?.clave === clave
+      ? memoria.pedidosPreventa.datos
+      : null,
+  );
+  const [cargando, setCargando] = useState(!datos);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [abierto, setAbierto] = useState<PedidoPreventa | null>(null);
   const [verFiltros, setVerFiltros] = useState(false);
-  const [borrador, setBorrador] = useState<Filtro>(FILTRO_INICIAL);
+  const [borrador, setBorrador] = useState<Filtro>(inicial);
   const [buscar, setBuscar] = useState("");
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
-  const administra = contexto.permisos.administrar;
-
   const cargar = useCallback(
     async (silencioso = false) => {
-      if (!silencioso) setCargando(true);
+      const solicitud = ++turno.current;
+      if (
+        !silencioso &&
+        (filtro.vendedor ||
+          !!filtro.estado ||
+          memoria?.pedidosPreventa?.clave !== clave)
+      )
+        setCargando(true);
       try {
-        setDatos(
-          await preventaApi.pedidos(token, organizationId, {
-            estado: filtro.estado || undefined,
-            desde: filtro.desde || undefined,
-            hasta: filtro.hasta || undefined,
-            vendedor: filtro.vendedor || undefined,
-            mios: !administra && contexto.permisos.vender,
-          }),
-        );
+        const lista = await preventaApi.pedidos(token, organizationId, {
+          estado: filtro.estado || undefined,
+          desde: filtro.desde || undefined,
+          hasta: filtro.hasta || undefined,
+          vendedor: filtro.vendedor || undefined,
+          mios: !administra && contexto.permisos.vender,
+        });
+        if (turno.current !== solicitud) return;
+        if (
+          memoria &&
+          !filtro.estado &&
+          !filtro.vendedor &&
+          filtro.desde === diaLocal(30) &&
+          filtro.hasta === diaLocal(0)
+        )
+          memoria.pedidosPreventa = { clave, datos: lista };
+        setDatos(lista);
         setError("");
       } catch (causa) {
-        if (!silencioso) setError(mensajeDe(causa));
+        if (turno.current === solicitud && !silencioso)
+          setError(mensajeDe(causa));
       } finally {
-        setCargando(false);
+        if (turno.current === solicitud) setCargando(false);
       }
     },
-    [token, organizationId, filtro, administra, contexto.permisos.vender],
+    [
+      token,
+      organizationId,
+      memoria,
+      clave,
+      filtro,
+      administra,
+      contexto.permisos.vender,
+    ],
   );
 
   useEffect(() => {
+    const secuencia = turno;
     void cargar();
+    return () => {
+      secuencia.current++;
+    };
   }, [cargar, recarga]);
 
   // Lo que cambian otros (repartidor, farmacia) aparece solo.
@@ -225,10 +266,7 @@ export function PreventaPedidos({
   );
   const filtrosActivos =
     (filtro.vendedor ? 1 : 0) +
-    (filtro.desde !== FILTRO_INICIAL.desde ||
-    filtro.hasta !== FILTRO_INICIAL.hasta
-      ? 1
-      : 0);
+    (filtro.desde !== inicial.desde || filtro.hasta !== inicial.hasta ? 1 : 0);
 
   const reemplazar = (nuevo: PedidoPreventa, mensaje: string) => {
     setDatos((d) =>
@@ -464,7 +502,7 @@ export function PreventaPedidos({
               <button
                 type="button"
                 className="text-sm font-semibold text-slate-500 hover:text-slate-800"
-                onClick={() => setBorrador(FILTRO_INICIAL)}
+                onClick={() => setBorrador(inicial)}
               >
                 Restablecer
               </button>

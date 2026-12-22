@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
@@ -118,7 +119,11 @@ export function ContabilidadWorkspace({
   const puedeOperar = permissionCodes.includes("ACCOUNTING_MANAGE");
   const [pestana, setPestana] = useState<Pestana>("diario");
   const [plan, setPlan] = useState<CuentaContable[]>();
-  const [pendientes, setPendientes] = useState<PeriodoPendiente[]>([]);
+  const memoria = useMemoriaDePantallas();
+  const [pendientesConfirmados, setPendientesConfirmados] = useState(false);
+  const [pendientes, setPendientes] = useState<PeriodoPendiente[]>(
+    memoria?.pendientes ?? [],
+  );
   const [ventana, setVentana] = useState<Ventana>();
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
@@ -133,13 +138,20 @@ export function ContabilidadWorkspace({
         setError("");
       })
       .catch((causa: unknown) => vigente && setError(mensaje(causa)));
+    setPendientesConfirmados(false);
     obtenerPendientes({ token, organizationId })
-      .then((datos) => vigente && setPendientes(datos.periodos))
+      .then((datos) => {
+        if (vigente) {
+          if (memoria) memoria.pendientes = datos.periodos;
+          setPendientes(datos.periodos);
+          setPendientesConfirmados(true);
+        }
+      })
       .catch(() => vigente && setPendientes([]));
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, revision]);
+  }, [token, organizationId, revision, memoria]);
 
   const listo = useCallback((texto: string) => {
     setVentana(undefined);
@@ -262,6 +274,7 @@ export function ContabilidadWorkspace({
             puedeOperar && (
               <Boton
                 variante="suave"
+                disabled={!pendientesConfirmados}
                 icono={<Sparkles size={14} />}
                 ayuda="Arma los asientos que faltan del último mes con documentos pendientes."
                 onClick={() =>
@@ -397,30 +410,40 @@ function PestanaDiario({
   onAnular: (asiento: Asiento) => void;
 }) {
   const [filtros, setFiltros] = useState(FILTROS_DIARIO);
-  const [datos, setDatos] = useState<Pagina<Asiento, "asientos">>();
+  const memoria = useMemoriaDePantallas();
+  const [datos, setDatos] = useState<Pagina<Asiento, "asientos"> | undefined>(
+    () => memoria?.diario,
+  );
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(new Set());
   const [exportando, setExportando] = useState(false);
+  const [errorExportacion, setErrorExportacion] = useState("");
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
     setCargando(true);
-    const espera = window.setTimeout(() => {
-      obtenerDiario({ token, organizationId }, filtros)
-        .then((resultado) => {
-          if (!vigente) return;
-          setDatos(resultado);
-          setError("");
-        })
-        .catch((causa: unknown) => vigente && setError(mensaje(causa)))
-        .finally(() => vigente && setCargando(false));
-    }, 250);
+    setErrorExportacion("");
+    const espera = window.setTimeout(
+      () => {
+        obtenerDiario({ token, organizationId }, filtros)
+          .then((resultado) => {
+            if (!vigente) return;
+            if (memoria && filtros === FILTROS_DIARIO)
+              memoria.diario = resultado;
+            setDatos(resultado);
+            setError("");
+          })
+          .catch((causa: unknown) => vigente && setError(mensaje(causa)))
+          .finally(() => vigente && setCargando(false));
+      },
+      filtros.buscar.trim() ? 250 : 0,
+    );
     return () => {
       vigente = false;
       window.clearTimeout(espera);
     };
-  }, [token, organizationId, filtros, revision]);
+  }, [token, organizationId, filtros, revision, memoria]);
   const cambiar = (cambio: Partial<FiltrosDiario>) =>
     setFiltros({ ...filtros, pagina: 1, ...cambio });
   const alternar = (id: string) =>
@@ -432,6 +455,7 @@ function PestanaDiario({
     });
   const exportar = async () => {
     setExportando(true);
+    setErrorExportacion("");
     try {
       const asientos: Asiento[] = [];
       for (let pagina = 1; pagina <= 100; pagina++) {
@@ -476,7 +500,7 @@ function PestanaDiario({
         ]),
       );
     } catch (causa) {
-      setError(mensaje(causa));
+      setErrorExportacion(mensaje(causa));
     } finally {
       setExportando(false);
     }
@@ -521,15 +545,15 @@ function PestanaDiario({
         <Boton
           alto="h-12"
           icono={<Download size={15} />}
-          disabled={exportando || !datos?.total}
+          disabled={cargando || !!error || exportando || !datos?.total}
           onClick={() => void exportar()}
         >
           {exportando ? "Exportando…" : "Exportar"}
         </Boton>
       </div>
-      {error && (
+      {(error || errorExportacion) && (
         <div className="p-3">
-          <Aviso>{error}</Aviso>
+          <Aviso>{error || errorExportacion}</Aviso>
         </div>
       )}
       <DataTable
@@ -576,7 +600,7 @@ function PestanaDiario({
       >
         {!datos?.asientos.length ? (
           <DataTableEmpty colSpan={7}>
-            {cargando
+            {cargando && !datos
               ? "Consultando asientos…"
               : "No hay asientos con estos filtros. Los de ventas, cobros y pagos se arman con Generar asientos."}
           </DataTableEmpty>
@@ -631,6 +655,8 @@ function PestanaDiario({
                   </DataTableCell>
                   <DataTableCell align="right">
                     {puedeOperar &&
+                      !cargando &&
+                      !error &&
                       asiento.origenTipo === "MANUAL" &&
                       asiento.anuladoPorNumero === null && (
                         <MenuAcciones

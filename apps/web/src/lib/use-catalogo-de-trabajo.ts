@@ -26,6 +26,10 @@ export type CatalogoDeTrabajo = {
   productos: CatalogProduct[];
   lotes: StockLot[];
   agregar: (productos: readonly CatalogProduct[]) => void;
+  agregarConLotes: (
+    productos: readonly CatalogProduct[],
+    lotes: readonly StockLot[],
+  ) => void;
   asegurar: (ids: readonly string[]) => Promise<void>;
   /** El producto y sus lotes ya llegaron. */
   listo: (id: string) => boolean;
@@ -40,11 +44,22 @@ export type CatalogoDeTrabajo = {
   ) => Promise<void>;
 };
 
+function agruparLotes(
+  previos: Map<string, StockLot[]>,
+  ids: readonly string[],
+  recibidos: readonly StockLot[],
+) {
+  const siguientes = new Map(previos);
+  for (const id of ids) siguientes.set(id, []);
+  for (const lote of recibidos) siguientes.get(lote.productId)?.push(lote);
+  return siguientes;
+}
 export function useCatalogoDeTrabajo({
   token,
   organizationId,
   branchId,
   recarga,
+  inicial,
   activo,
 }: {
   token: string;
@@ -52,14 +67,21 @@ export function useCatalogoDeTrabajo({
   branchId: string;
   /** Cambia cuando el shell actualiza el stock: los lotes se piden de nuevo. */
   recarga: unknown;
+  inicial?: { productos: CatalogProduct[]; lotes: StockLot[] };
   activo: boolean;
 }): CatalogoDeTrabajo {
   const [productos, setProductos] = useState(
-    () => new Map<string, CatalogProduct>(),
+    () => new Map(inicial?.productos.map((p) => [p.id, p])),
   );
   const productosRef = useRef(productos);
   productosRef.current = productos;
-  const [lotes, setLotes] = useState(() => new Map<string, StockLot[]>());
+  const [lotes, setLotes] = useState(() =>
+    agruparLotes(
+      new Map(),
+      inicial?.productos.map((p) => p.id) ?? [],
+      inicial?.lotes ?? [],
+    ),
+  );
 
   const agregar = useCallback((nuevos: readonly CatalogProduct[]) => {
     if (!nuevos.length) return;
@@ -82,33 +104,46 @@ export function useCatalogoDeTrabajo({
     [token, organizationId, branchId, agregar],
   );
 
-  const conStock = useRef(new Set<string>());
+  // Cada lote pertenece al último pedido de su producto. Si se adelanta
+  // la página con sus lotes, una carga anterior del selector no los pisa.
+  const conStock = useRef(new Map(inicial?.productos.map((p) => [p.id, 0])));
+  const turno = useRef(0);
+  const agregarConLotes = useCallback(
+    (nuevos: readonly CatalogProduct[], recibidos: readonly StockLot[]) => {
+      const ids = nuevos.map((p) => p.id);
+      const revision = ++turno.current;
+      for (const id of ids) conStock.current.set(id, revision);
+      agregar(nuevos);
+      setLotes((actual) => agruparLotes(actual, ids, recibidos));
+    },
+    [agregar],
+  );
   const ultimaRecarga = useRef(recarga);
   useEffect(() => {
-    if (!activo) return;
-    if (ultimaRecarga.current !== recarga) {
+    if (!activo || ultimaRecarga.current !== recarga) {
+      conStock.current.clear();
       ultimaRecarga.current = recarga;
-      conStock.current = new Set();
     }
+    if (!activo) return;
+    const revision = ++turno.current;
+    const vigente = (id: string) => conStock.current.get(id) === revision;
     const faltan = [...productos.keys()].filter(
       (id) => !conStock.current.has(id),
     );
-    if (!faltan.length) return;
-    for (const id of faltan) conStock.current.add(id);
-    for (const tanda of enTandas(faltan))
+    for (const id of faltan) conStock.current.set(id, revision);
+    for (const tanda of enTandas(faltan)) {
       void stockDeProductos(token, organizationId, branchId, tanda)
-        .then((recibidos) =>
-          setLotes((actual) => {
-            const siguiente = new Map(actual);
-            for (const id of tanda) siguiente.set(id, []);
-            for (const lote of recibidos)
-              siguiente.get(lote.productId)?.push(lote);
-            return siguiente;
-          }),
-        )
+        .then((recibidos) => {
+          const ids = tanda.filter(vigente);
+          if (ids.length) {
+            const lotes = recibidos.filter((lote) => vigente(lote.productId));
+            setLotes((actual) => agruparLotes(actual, ids, lotes));
+          }
+        })
         .catch(() => {
-          for (const id of tanda) conStock.current.delete(id);
+          for (const id of tanda) if (vigente(id)) conStock.current.delete(id);
         });
+    }
   }, [productos, recarga, activo, token, organizationId, branchId]);
 
   const buscar = useCallback(
@@ -162,6 +197,7 @@ export function useCatalogoDeTrabajo({
     productos: listaDeProductos,
     lotes: listaDeLotes,
     agregar,
+    agregarConLotes,
     asegurar,
     listo: (id) => productos.has(id) && lotes.has(id),
     buscar,

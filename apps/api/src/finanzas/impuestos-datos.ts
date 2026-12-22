@@ -157,10 +157,17 @@ export async function datosFiscalesDelMes(
 export async function escalaMonotributo(
   tx: Tx,
   organizationId: string,
+  modo: "inicializar" | "soloLectura" = "inicializar",
 ): Promise<(CategoriaMonotributo & { vigenteDesde: string })[]> {
   let filas = await tx.categoriaMonotributo.findMany({
     where: { organizationId },
   });
+  // La pantalla de inicio y las vistas previas no inicializan el módulo.
+  if (!filas.length && modo === "soloLectura")
+    return ESCALA_MONOTRIBUTO_INICIAL.map((item) => ({
+      ...item,
+      vigenteDesde: ESCALA_MONOTRIBUTO_VIGENTE_DESDE,
+    }));
   if (!filas.length) {
     await tx.categoriaMonotributo.createMany({
       data: ESCALA_MONOTRIBUTO_INICIAL.map((item) => ({

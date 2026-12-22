@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useEffect } from "react";
 import type { CatalogProduct } from "./lib/api";
 import { useAvisoFlotante } from "./aviso-flotante";
@@ -35,6 +36,9 @@ export function SaleCatalogTable({
   organizationId,
   idPrefix,
   rows,
+  iniciales,
+  clave,
+  esperando = false,
   selectedId,
   hiddenCount = 0,
   onSelect,
@@ -44,6 +48,9 @@ export function SaleCatalogTable({
   organizationId: string;
   idPrefix: string;
   rows: SaleCatalogRow[];
+  iniciales?: SaleCatalogRow[];
+  clave?: string;
+  esperando?: boolean;
   selectedId?: string;
   hiddenCount?: number;
   onSelect: (productId: string) => void;
@@ -51,6 +58,21 @@ export function SaleCatalogTable({
 }) {
   // Mínimo para volver a pedir de cada producto en la sucursal (SISTEMA-178).
   const minimoDe = useMinimoDe();
+  const memoria = useMemoriaDePantallas();
+  // La instantánea sirve sólo para leer. Hasta recibir los precios y los lotes
+  // actuales no se puede seleccionar ni agregar desde estas filas.
+  useEffect(() => {
+    if (memoria && clave && !esperando) {
+      memoria.ventas = { clave, filas: rows };
+      memoria.mostrador = undefined;
+    }
+  }, [memoria, clave, esperando, rows]);
+  const visibles =
+    esperando && clave && memoria?.ventas?.clave === clave
+      ? memoria.ventas.filas
+      : esperando && !memoria?.ventas && iniciales?.length
+        ? iniciales
+        : rows;
   useEffect(() => {
     if (!selectedId) return;
     document
@@ -63,12 +85,20 @@ export function SaleCatalogTable({
       <table
         id={idPrefix}
         role="grid"
+        aria-busy={esperando}
         aria-label="Catálogo de productos"
         className="w-full table-fixed text-sm"
       >
         <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
           <tr>
-            <th className="px-3 py-2.5 text-left">Producto</th>
+            <th className="px-3 py-2.5 text-left">
+              Producto
+              {esperando && !!visibles.length && (
+                <span className="ml-2 font-normal normal-case" role="status">
+                  Actualizando…
+                </span>
+              )}
+            </th>
             <th className="sale-catalog-category hidden w-32 px-2 py-2.5 text-left @min-[34rem]:table-cell">
               Categoría
             </th>
@@ -80,7 +110,7 @@ export function SaleCatalogTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {rows.map(({ product, available, expired, offer, offerInfo }) => {
+          {visibles.map(({ product, available, expired, offer, offerInfo }) => {
             const level = stockLevel(available, minimoDe(product));
             const price = product.prices[0]?.amountMinor;
             const selected = product.id === selectedId;
@@ -93,8 +123,9 @@ export function SaleCatalogTable({
                 id={saleCatalogRowId(idPrefix, product.id)}
                 aria-selected={selected}
                 aria-label={`${product.name}, ${stockLabel}, ${price === undefined ? "sin precio" : money(price)}`}
-                onClick={() => onSelect(product.id)}
-                onDoubleClick={() => onAdd(product.id)}
+                aria-disabled={esperando || undefined}
+                onClick={esperando ? undefined : () => onSelect(product.id)}
+                onDoubleClick={esperando ? undefined : () => onAdd(product.id)}
                 className={`cursor-pointer transition-colors ${selected ? "bg-teal-50/60 shadow-[inset_3px_0_0_var(--color-marca-600)]" : "hover:bg-slate-50/70"} ${level === "out" ? "opacity-75" : ""}`}
               >
                 <td className="px-3 py-2.5">
@@ -182,12 +213,14 @@ export function SaleCatalogTable({
           })}
         </tbody>
       </table>
-      {!rows.length && (
+      {!visibles.length && (
         <p className="px-3 py-8 text-center text-sm text-slate-500">
-          No hay productos para esta búsqueda.
+          {esperando
+            ? "Buscando productos…"
+            : "No hay productos para esta búsqueda."}
         </p>
       )}
-      {hiddenCount > 0 && (
+      {!esperando && hiddenCount > 0 && (
         <p className="border-t border-slate-100 px-3 py-2 text-center text-xs text-slate-500">
           Hay {hiddenCount} productos más. Escribí para acotar la búsqueda.
         </p>

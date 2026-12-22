@@ -12,7 +12,18 @@ import {
   type FiltrosDeProductos,
 } from "./lib/productos-api";
 import { ImprimirProductosDialog } from "./imprimir-productos-dialog";
-import { MinimosDeStockContext, useMinimoDe } from "./lib/stock-minimos";
+import {
+  Contexto,
+  type MemoriaDePantallas,
+  useNuevaMemoria,
+  useMemoriaDePantallas,
+} from "./lib/memoria-de-pantallas";
+import type { ReactNode } from "react";
+import {
+  MinimosDeStockContext,
+  type MinimoDe,
+  useMinimoDe,
+} from "./lib/stock-minimos";
 import { useMinimosDeStock, useMinimosGuardados } from "./use-minimos-de-stock";
 import { StockMinimosDialog } from "./stock-minimos-config";
 import {
@@ -20,7 +31,28 @@ import {
   cargarDelServidor,
   renglonDeProducto,
 } from "./lib/productos-para-imprimir";
+import { prepararMostrador, stockDeVenta } from "./lib/primera-venta";
 import { useCatalogoDeVenta } from "./lib/use-catalogo-de-venta";
+import {
+  mismosPrecios,
+  productosDeVenta,
+  productosDeVentaLocal,
+  type PreciosDeVenta,
+} from "./lib/productos-de-venta";
+import { consultarInicio } from "./lib/lectura-de-inicio";
+import { pedirPaginaProductos } from "./lib/pagina-productos";
+import { ImageCacheContext } from "./lib/image-cache-context";
+import { prepararFotosDePagina } from "./lib/fotos-de-productos";
+import { AvanceCopia } from "./avance-copia";
+import { crearAvance } from "./lib/avance-copia";
+import { sesionDeCopias } from "./lib/sesion-de-copias";
+import {
+  demoraInventario,
+  recordarInventario,
+  pedirPaginaInventario,
+  type InicioInventario,
+} from "./lib/pagina-inventario";
+import { entradaDeVenta } from "./lib/entrada-de-venta";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import { useProductosConocidos } from "./lib/use-productos-conocidos";
 import { splitBaseName } from "./lib/split-link";
@@ -32,6 +64,7 @@ import {
 } from "./lib/ficha-local";
 import { resolveExternalCategory } from "./lib/api";
 import { PurchasesWorkspace } from "./purchases-workspace";
+import { consultarOfertas } from "./lib/listado-ofertas";
 import { precargarCompras } from "./lib/precarga-compras";
 import { precargarCuentas } from "./lib/precarga-cuentas";
 import { precargarModulos } from "./lib/precargar-modulos";
@@ -78,6 +111,7 @@ import { CustomersWorkspace } from "./customers-workspace";
 import { InventoryPendingPurchase } from "./inventory-pending-purchase";
 import {
   Fragment,
+  useContext,
   useCallback,
   useEffect,
   useId,
@@ -94,6 +128,7 @@ import { TransferStockSummary } from "./transfer-stock-summary";
 import { PendingSaleConfirmDialog } from "./pending-sale-confirm-dialog";
 import {
   findTransferProductsByBarcode,
+  prepararTransferenciaLocal,
   singleAvailableTransferLotId,
 } from "./lib/transfer-product-lookup";
 import { NavigationRail } from "./navigation-rail";
@@ -112,6 +147,7 @@ import { ProductGenericSwitch } from "./product-generic-switch";
 import { fichaDeProducto } from "./lib/ficha-producto";
 import {
   filterSaleCatalog,
+  filtrarVentaPorTandas,
   nextSaleCatalogSelection,
   saleCatalogRowId,
   saleProductDetail,
@@ -177,10 +213,7 @@ import { fractionalPricePreview } from "./lib/fractional-price-preview";
 import { toggleFractionalPrice } from "./lib/toggle-fractional-price";
 import { parsePrice } from "./lib/price-lists-api";
 import { dashboardMetrics } from "./lib/dashboard-metrics";
-import {
-  getEffectivePrices,
-  type EffectivePrices,
-} from "./lib/price-lists-api";
+import { getEffectivePrices } from "./lib/price-lists-api";
 import { AccountMenu } from "./account-menu";
 import { BotonEncabezado } from "./boton-encabezado";
 import {
@@ -238,6 +271,7 @@ import { useHistorialVentas, VENTAS_POR_PAGINA } from "./use-historial-ventas";
 import { getSubscriptionStatus } from "./lib/subscription-status";
 import { fijarSucursalActual, SinConexionError } from "./lib/api-fetch";
 import {
+  alcanceActual,
   alcanceDe,
   horaUltimaSincronizacion,
   leerSesion,
@@ -289,7 +323,11 @@ import {
 } from "./dashboard-overview";
 import { DashboardWelcome, DashboardDate } from "./dashboard-welcome";
 import { PantallaDeFondo } from "./pantalla-de-fondo";
-import { enFondo } from "./lib/pedidos-de-pantalla";
+import {
+  enFondo,
+  anotarActividad,
+  anticiparPantalla,
+} from "./lib/pedidos-de-pantalla";
 import { ReportsWorkspace } from "./reports-workspace";
 import { DashboardRecentSales } from "./dashboard-recent-sales";
 import { ProductSyncStatus } from "./product-sync-status";
@@ -364,10 +402,18 @@ import {
 import { ProductLotsDetail } from "./product-lots-detail";
 import { ProductLotCell } from "./product-lot-cell";
 import { PorEnviar } from "./por-enviar";
+import { precargarMenu, leerAdministracion } from "./lib/precarga-menu";
 import { precargarReportes } from "./lib/reports-api";
-import { getResumenDeInicio, type ResumenDeInicio } from "./lib/inicio-api";
+import {
+  getResumenDeInicio,
+  resumenReciente,
+  type ResumenDeInicio,
+} from "./lib/inicio-api";
 import { ProductCatalogToolbar } from "./product-catalog-toolbar";
-import { matchesCatalogExtras } from "./lib/product-catalog-filters";
+import {
+  buscarTextoPorTandas,
+  matchesCatalogExtras,
+} from "./lib/product-catalog-filters";
 import {
   emptyCatalogAdditionalFilters,
   matchesCatalogAdditionalFilters,
@@ -396,6 +442,7 @@ import {
   filasDeInventario,
   opcionDeProducto,
   prepararInventario,
+  prepararInventarioLocal,
   inventoryStockProductOptions,
   type InventoryFilters,
 } from "./lib/inventory-products";
@@ -584,8 +631,7 @@ import {
   type AlfaBetaMatch,
   getParties,
   getNombresDeListas,
-  getPriceLists,
-  getRoles,
+  precargarListasCompletas,
   getSales,
   getSalesHistory,
   type FiltroHistorialVentas,
@@ -593,8 +639,6 @@ import {
   guardarCatalogoEnLaPc,
   guardarStockEnLaPc,
   getTransfers,
-  getUserCreateOptions,
-  getUsers,
   receiveStock,
   receiveTransfer,
   updateCatalogProduct,
@@ -1314,10 +1358,35 @@ export function WorkspaceShell({
   // Mínimo para volver a pedir de cada producto en esta sucursal (SISTEMA-178).
   // Sin conexión responde la copia guardada.
   const minimoDe = useMinimosDeStock(accessToken, organizationId, branchId);
+  // El alcance cambia al cambiar la sesión, la empresa o la sucursal.
+  const memoria = useNuevaMemoria(
+    accessToken,
+    email,
+    organizationId,
+    branchId,
+    permissionCodes,
+  );
+  const { compras: inicioCompras, inventario: inicioInventario } = memoria;
+  const copiaPermitida = alcanceActual() === alcance;
+  const avance = useMemo(
+    () =>
+      crearAvance(
+        copiaPermitida && permissionCodes.includes("CATALOG_READ"),
+        copiaPermitida && permissionCodes.includes("INVENTORY_READ"),
+      ),
+    // Reiniciar al cambiar de operador, empresa, sucursal o permisos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [memoria, copiaPermitida],
+  );
+  const refreshCashRevision = useRef(0);
   const refreshRevision = useRef(0);
-  const refresh = async () => {
+  const refresh = async (trasCambio = true) => {
     if (!accessToken || !organizationId || !branchId) return;
     const revision = ++refreshRevision.current;
+    const revisionCaja = ++refreshCashRevision.current;
+    if (trasCambio) {
+      setRevisionDeStock((n) => n + 1);
+    }
     // Se piden juntos: un rechazo por falta de permiso se llevaría también el catálogo.
     // Sin CATALOG_READ la API lo rechaza (el contador sólo ve Finanzas).
     const veCatalogo = permissionCodes.includes("CATALOG_READ");
@@ -1334,14 +1403,18 @@ export function WorkspaceShell({
       const cash = permissionCodes.includes("CASH_READ")
         ? await getCash(accessToken, organizationId, branchId)
         : { registers: [], sessions: [], settings: undefined };
-      if (revision !== refreshRevision.current) return;
+      if (
+        revision !== refreshRevision.current ||
+        revisionCaja !== refreshCashRevision.current
+      )
+        return;
       setRegisters(cash.registers);
       setOpenSessions(cash.sessions.filter((item) => !item.closedAt));
       setDefaultRegisterId(cash.settings?.defaultRegisterId ?? null);
       setAllowWithoutSession(cash.settings?.allowWithoutSession ?? true);
       return;
     }
-    const [catalog, lots, cash] = await Promise.all([
+    const [catalog, lots, cash] = await Promise.allSettled([
       veCatalogo
         ? getCatalogProducts(accessToken, organizationId, branchId)
         : [],
@@ -1351,15 +1424,33 @@ export function WorkspaceShell({
         : { registers: [], sessions: [], settings: undefined },
     ]);
     if (revision !== refreshRevision.current) return;
-    setProducts(catalog);
-    if (ultimoStock.current && ultimoStock.current !== lots)
-      setRevisionDeStock((actual) => actual + 1);
-    ultimoStock.current = lots;
-    setStock(lots);
-    setRegisters(cash.registers);
-    setOpenSessions(cash.sessions.filter((item) => !item.closedAt));
-    setDefaultRegisterId(cash.settings?.defaultRegisterId ?? null);
-    setAllowWithoutSession(cash.settings?.allowWithoutSession ?? true);
+    if (catalog.status === "fulfilled") setProducts(catalog.value);
+    if (lots.status === "fulfilled") {
+      if (ultimoStock.current && ultimoStock.current !== lots.value)
+        setRevisionDeStock((n) => n + 1);
+      ultimoStock.current = lots.value;
+      setStock(lots.value);
+    }
+    const faltan = [
+      catalog.status === "rejected" ? "productos" : "",
+      lots.status === "rejected" ? "stock" : "",
+      cash.status === "rejected" ? "caja" : "",
+    ].filter(Boolean);
+    if (faltan.length)
+      setMessage(
+        "Copia sin conexión incompleta (" +
+          faltan.join(", ") +
+          "). Volvé a conectarte para terminarla.",
+      );
+    if (
+      cash.status === "rejected" ||
+      revisionCaja !== refreshCashRevision.current
+    )
+      return;
+    setRegisters(cash.value.registers);
+    setOpenSessions(cash.value.sessions.filter((item) => !item.closedAt));
+    setDefaultRegisterId(cash.value.settings?.defaultRegisterId ?? null);
+    setAllowWithoutSession(cash.value.settings?.allowWithoutSession ?? true);
   };
   // Las copias de la PC (SISTEMA-180). La primera de cada sucursal espera unos
   // segundos: entrar y moverse por la gestión va primero. El stock (chico)
@@ -1371,6 +1462,7 @@ export function WorkspaceShell({
     const sucursal = branchId;
     const clave = `${org}:${sucursal}`;
     sucursalActual.current = clave;
+    const sesion = sesionDeCopias();
     const primera = !copiasIniciadas.current.has(clave);
     copiasIniciadas.current.add(clave);
     const despues = (ms: number) =>
@@ -1378,15 +1470,27 @@ export function WorkspaceShell({
     const correr = colaDeCopias.current!;
     if (veStock)
       correr(`stock|${clave}`, async () => {
-        await despues(3_000);
-        if (await guardarStockEnLaPc(token, org, sucursal))
+        await despues(1200);
+        if (sesion !== sesionDeCopias() || sucursalActual.current !== clave)
+          return;
+        if (
+          await avance.seguir("stock", (informar) =>
+            guardarStockEnLaPc(token, org, sucursal, informar),
+          )
+        )
           if (sucursalActual.current === clave)
             setRevisionDeStock((actual) => actual + 1);
       });
     if (veCatalogo)
       correr(`catalogo|${clave}`, async () => {
-        await despues(10_000);
-        if (await guardarCatalogoEnLaPc(token, org, sucursal))
+        await despues(2500);
+        if (sesion !== sesionDeCopias() || sucursalActual.current !== clave)
+          return;
+        if (
+          await avance.seguir("catálogo", (informar) =>
+            guardarCatalogoEnLaPc(token, org, sucursal, informar),
+          )
+        )
           if (sucursalActual.current === clave)
             setRevisionDelCatalogo((actual) => actual + 1);
       });
@@ -1394,7 +1498,6 @@ export function WorkspaceShell({
   // Sólo la caja (SISTEMA-180): abrir Caja o moverla no cambia el catálogo ni
   // el stock, y volver a pedirlos enteros tardaba un segundo con 60.000
   // productos. Lleva su propia revisión para no descartar una carga completa.
-  const refreshCashRevision = useRef(0);
   const refreshCash = async () => {
     if (!accessToken || !organizationId || !branchId) return;
     if (!permissionCodes.includes("CASH_READ")) return;
@@ -1418,14 +1521,9 @@ export function WorkspaceShell({
     setProducts([]);
     setStock([]);
     ultimoStock.current = null;
-    void refresh().catch((error: unknown) =>
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudieron cargar los datos.",
-      ),
-    );
-  }, [branchId]); // eslint-disable-line react-hooks/exhaustive-deps
+    ++refreshRevision.current;
+    ++refreshCashRevision.current;
+  }, [accessToken, organizationId, branchId]);
   // Copia local al día (SISTEMA-62): al volver la conexión, al recuperar la
   // sesión real y cada 10 minutos (así entran los precios de las 9 y las 17).
   const { enLinea } = useConectividad();
@@ -1443,32 +1541,174 @@ export function WorkspaceShell({
   // Sin conexión (SISTEMA-180) las pantallas trabajan con la copia de la PC:
   // al cortarse se arma una vez catálogo y stock con lo guardado.
   useEffect(() => {
-    if (!enLinea) void latestRefresh.current().catch(() => {});
-  }, [enLinea]);
+    let vigente = true;
+    void latestRefresh.current(false).catch((error: unknown) => {
+      if (vigente)
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "No se pudieron cargar los datos.",
+        );
+    });
+    const timer =
+      enLinea && sesionReal
+        ? window.setInterval(
+            () => void latestRefresh.current(false).catch(() => {}),
+            10 * 60_000,
+          )
+        : undefined;
+    return () => {
+      vigente = false;
+      window.clearInterval(timer);
+    };
+  }, [accessToken, organizationId, branchId, enLinea, sesionReal, avance]);
+  const fotosDeSesion = useContext(ImageCacheContext);
+  const puedeVerProductos = puedeVer("Productos");
+  const veCostosDeProductos = permissionCodes.includes("COST_READ");
   useEffect(() => {
-    if (!enLinea || !sesionReal) return;
-    void latestRefresh.current().catch(() => {});
-    const timer = window.setInterval(
-      () => void latestRefresh.current().catch(() => {}),
-      10 * 60_000,
-    );
-    return () => window.clearInterval(timer);
-  }, [enLinea, sesionReal]);
+    if (
+      !accessToken ||
+      !organizationId ||
+      !branchId ||
+      !enLinea ||
+      !sesionReal ||
+      !puedeVerProductos
+    )
+      return;
+    let vigente = true;
+    const { pagina, metricas } = memoria.productos;
+    // El pedido compartido nace cuando llega su turno. Si el operador se
+    // adelanta, Productos lo inicia de inmediato y la cola no lo repite.
+    void enFondo(
+      async () => {
+        if (!vigente) return;
+        const datos =
+          pagina.datos ??
+          (await consultarInicio(pagina, revisionDeDatos, () =>
+            pedirPaginaProductos(
+              accessToken,
+              organizationId,
+              branchId,
+              veCostosDeProductos,
+            ),
+          ));
+        if (vigente && fotosDeSesion)
+          prepararFotosDePagina(
+            fotosDeSesion,
+            accessToken,
+            organizationId,
+            datos.pagina.items,
+            () => vigente,
+          );
+      },
+      "inicial",
+      "Productos",
+    ).catch(() => {});
+    void enFondo(
+      async () => {
+        if (!vigente || metricas.datos) return;
+        await consultarInicio(metricas, revisionDeDatos, () =>
+          metricasDeProductos(accessToken, organizationId, branchId),
+        );
+      },
+      "alta",
+      "Productos",
+    ).catch(() => {});
+    return () => {
+      vigente = false;
+    };
+  }, [
+    accessToken,
+    organizationId,
+    branchId,
+    enLinea,
+    sesionReal,
+    puedeVerProductos,
+    veCostosDeProductos,
+    fotosDeSesion,
+    memoria,
+    revisionDeDatos,
+  ]);
+  const puedeVerInventario = canOpenView("Inventario", permissionCodes);
+  const enInventario = view === "Inventario";
+  useEffect(() => {
+    if (
+      !accessToken ||
+      !organizationId ||
+      !branchId ||
+      !enLinea ||
+      !sesionReal ||
+      !puedeVerInventario ||
+      enInventario ||
+      inicioInventario.ultima?.revision === revisionDeDatos
+    )
+      return;
+    const ctrl = new AbortController();
+    const filtros = inicioInventario.ultima?.filtros ?? emptyInventoryFilters;
+    const numero = inicioInventario.ultima?.numero ?? 1;
+    void pedirPaginaInventario(
+      accessToken,
+      organizationId,
+      branchId,
+      filtros,
+      numero,
+      ctrl.signal,
+      true,
+    )
+      .then((pagina) => {
+        if (
+          !ctrl.signal.aborted &&
+          numero <= Math.max(1, Math.ceil(pagina.total / 10))
+        )
+          recordarInventario(
+            inicioInventario,
+            filtros,
+            numero,
+            pagina,
+            revisionDeDatos,
+          );
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [
+    accessToken,
+    organizationId,
+    branchId,
+    enLinea,
+    sesionReal,
+    puedeVerInventario,
+    enInventario,
+    revisionDeDatos,
+    inicioInventario,
+  ]);
   // Ficha de venta en la PC (SISTEMA-177): todo el catálogo de la sucursal,
   // liviano, para buscar y vender sin conexión. Se baja en segundo plano y
   // sólo las partes que cambiaron; no pasa por el estado de la pantalla.
   const veFicha = permissionCodes.includes("CATALOG_READ");
   useEffect(() => {
-    if (!enLinea || !sesionReal || !accessToken || !organizationId || !veFicha)
+    if (
+      !enLinea ||
+      !sesionReal ||
+      !accessToken ||
+      !organizationId ||
+      !branchId ||
+      !veFicha ||
+      !copiaPermitida
+    )
       return;
     const sincronizar = () =>
       // Cada tanda espera su turno de fondo (`enFondo` en ficha-local).
-      void sincronizarFicha(
-        almacenDeFicha(),
-        baseDeFicha(alcance, organizationId, branchId),
-        fuenteDeFicha(accessToken, organizationId, branchId),
-      ).catch(() => {});
-    const inicio = window.setTimeout(sincronizar, 5_000);
+      void avance
+        .seguir("fichas", (informar) =>
+          sincronizarFicha(
+            almacenDeFicha(),
+            baseDeFicha(alcance, organizationId, branchId),
+            fuenteDeFicha(accessToken, organizationId, branchId),
+            informar,
+          ),
+        )
+        .catch(() => {});
+    const inicio = window.setTimeout(sincronizar, 2000);
     const timer = window.setInterval(sincronizar, 10 * 60_000);
     return () => {
       window.clearTimeout(inicio);
@@ -1481,6 +1721,8 @@ export function WorkspaceShell({
     organizationId,
     branchId,
     alcance,
+    avance,
+    copiaPermitida,
     veFicha,
   ]);
   // Pedidos abiertos guardados en la PC para recibirlos sin conexión (SISTEMA-69).
@@ -1496,9 +1738,16 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void enFondo(() =>
-        precargarCompras(accessToken, organizationId, branchId),
-      ).catch(() => {});
+      void enFondo(
+        () => precargarCompras(accessToken, organizationId, branchId),
+        "alta",
+        "Compras",
+      )
+        .then(({ filas, proveedores }) => {
+          inicioCompras.filas ??= filas;
+          inicioCompras.proveedores ??= proveedores;
+        })
+        .catch(() => {});
     // Los lotes de la sucursal pesan varios MB con mucho stock (SISTEMA-180):
     // la primera vez, después de entrar.
     const inicio = window.setTimeout(precargar, 15_000);
@@ -1507,7 +1756,15 @@ export function WorkspaceShell({
       window.clearTimeout(inicio);
       window.clearInterval(timer);
     };
-  }, [enLinea, sesionReal, veCompras, accessToken, organizationId, branchId]);
+  }, [
+    enLinea,
+    sesionReal,
+    veCompras,
+    accessToken,
+    organizationId,
+    branchId,
+    inicioCompras,
+  ]);
   // Productos e inventario (SISTEMA-79): categorías, laboratorios y
   // proveedores guardados en la PC, para dar de alta o editar un producto y
   // cargar stock sin conexión aunque nadie haya entrado antes a esas pantallas.
@@ -1532,12 +1789,18 @@ export function WorkspaceShell({
         Promise.all([
           ...(veProductos
             ? [
-                getCatalogOptions(accessToken, organizationId),
+                getCatalogOptions(accessToken, organizationId).then(
+                  (opciones) => {
+                    memoria.opciones ??= opciones;
+                  },
+                ),
                 getParties(accessToken, organizationId, "suppliers"),
               ]
             : []),
           // Listas de precios (SISTEMA-80).
-          ...(veListas ? [getPriceLists(accessToken, organizationId)] : []),
+          ...(veListas
+            ? [precargarListasCompletas(accessToken, organizationId)]
+            : []),
         ]),
       ).catch(() => {});
     // Las listas con todos sus precios pesan varios MB con decenas de miles
@@ -1548,7 +1811,15 @@ export function WorkspaceShell({
       window.clearTimeout(inicio);
       window.clearInterval(timer);
     };
-  }, [enLinea, sesionReal, veProductos, veListas, accessToken, organizationId]);
+  }, [
+    enLinea,
+    sesionReal,
+    veProductos,
+    veListas,
+    accessToken,
+    organizationId,
+    memoria,
+  ]);
   // Reportes (SISTEMA-80, decisión del usuario): sin conexión se ve la copia
   // del servidor de los períodos habituales. Se guarda cada 15 minutos.
   const veReportes = canOpenView("Reportes", permissionCodes);
@@ -1563,8 +1834,22 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void enFondo(() =>
-        precargarReportes(accessToken, organizationId, branchId),
+      void enFondo(
+        () =>
+          precargarReportes(
+            accessToken,
+            organizationId,
+            branchId,
+            undefined,
+            (datos) => {
+              memoria.reportes ??= datos;
+            },
+            (clave, datos) => {
+              memoria.resumenReporte = { clave, datos };
+            },
+          ),
+        "alta",
+        "Reportes",
       ).catch(() => {});
     // A los 5 s (antes 20 s): quien entra un momento con conexión antes de un
     // cambio de turno también se lleva la copia (prueba de corte, SISTEMA-88).
@@ -1574,9 +1859,19 @@ export function WorkspaceShell({
       window.clearTimeout(inicio);
       window.clearInterval(timer);
     };
-  }, [enLinea, sesionReal, veReportes, accessToken, organizationId, branchId]);
+  }, [
+    enLinea,
+    sesionReal,
+    veReportes,
+    memoria,
+    accessToken,
+    organizationId,
+    branchId,
+  ]);
   // Lo mismo con la cuenta corriente (SISTEMA-70): clientes, saldos y
   // artículos pendientes para vender a cuenta y cobrar sin conexión.
+  const veClientes = puedeVer("Clientes");
+  const veSaldos = puedeVer("Cuentas corrientes");
   const veCuentas =
     canOpenView("Cuentas corrientes", permissionCodes) ||
     canOpenView("Ventas", permissionCodes);
@@ -1591,13 +1886,102 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void enFondo(() =>
-        precargarCuentas(accessToken, organizationId, branchId),
+      void precargarCuentas(
+        accessToken,
+        organizationId,
+        branchId,
+        300,
+        (tarea) => enFondo(tarea, "alta", "Cuentas corrientes"),
+        (tarea) => enFondo(tarea, "baja"),
+        (cuentas, clientes, vencimientos) => {
+          if (veSaldos && vencimientos) memoria.vencimientos ??= vencimientos;
+          if (veSaldos) memoria.cuentas ??= cuentas;
+          if (veClientes && clientes) memoria.clientes ??= clientes;
+        },
       ).catch(() => {});
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
     return () => window.clearInterval(timer);
-  }, [enLinea, sesionReal, veCuentas, accessToken, organizationId, branchId]);
+  }, [
+    enLinea,
+    sesionReal,
+    veCuentas,
+    veClientes,
+    veSaldos,
+    memoria,
+    accessToken,
+    organizationId,
+    branchId,
+  ]);
+  const tesoreria = puedeVer("Tesorería");
+  const contabilidad = puedeVer("Contabilidad");
+  const administracion = puedeVer("Administración");
+  const mensajes = enElMenu("Catálogo online") && puedeVerMensajes;
+  const pedidos = puedeVer("Pedidos") && accesoPedidos.verPedidos;
+  const preventa = enElMenu("Preventa");
+  useEffect(() => {
+    if (!enLinea || !sesionReal || !accessToken || !organizationId || !branchId)
+      return;
+    return precargarMenu(accessToken, organizationId, memoria, {
+      tesoreria,
+      contabilidad,
+      administracion,
+      clientes: veClientes,
+      conCuentas: veCuentas,
+      mensajes,
+      pedidos,
+      preventa,
+    });
+  }, [
+    enLinea,
+    sesionReal,
+    accessToken,
+    organizationId,
+    branchId,
+    memoria,
+    tesoreria,
+    contabilidad,
+    administracion,
+    veClientes,
+    veCuentas,
+    mensajes,
+    pedidos,
+    preventa,
+  ]);
+  // La primera entrada a Ofertas ya puede dibujar las filas. Si la pantalla
+  // se adelanta a la cola, usa el mismo pedido sin esperar su turno de fondo.
+  const veOfertas = puedeVer("Ofertas");
+  useEffect(() => {
+    if (
+      !veOfertas ||
+      !enLinea ||
+      !sesionReal ||
+      !accessToken ||
+      !organizationId ||
+      !branchId
+    )
+      return;
+    let vigente = true;
+    void enFondo(
+      async () => {
+        if (!vigente || memoria.ofertas.datos) return;
+        await consultarOfertas(memoria.ofertas, accessToken, organizationId);
+      },
+      "alta",
+      "Ofertas",
+    ).catch(() => {});
+    return () => {
+      vigente = false;
+    };
+  }, [
+    veOfertas,
+    enLinea,
+    sesionReal,
+    accessToken,
+    organizationId,
+    branchId,
+    memoria,
+  ]);
   // Caja (SISTEMA-72): permisos, reglas, cobros pendientes, historial y
   // últimos movimientos, para cerrar y asignar sin conexión aunque nadie haya
   // entrado antes a Caja.
@@ -1613,16 +1997,71 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void enFondo(() =>
-        precargarCaja(accessToken, organizationId, branchId),
+      void enFondo(
+        () =>
+          precargarCaja(
+            accessToken,
+            organizationId,
+            branchId,
+            undefined,
+            (datos, gestion, reglas) => {
+              if (datos) memoria.cobros ??= datos;
+              if (reglas) memoria.caja ??= { gestion, reglas };
+            },
+          ),
+        "inicial",
+        "Caja",
       ).catch(() => {});
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
     return () => window.clearInterval(timer);
-  }, [enLinea, sesionReal, veCaja, accessToken, organizationId, branchId]);
+  }, [
+    enLinea,
+    sesionReal,
+    veCaja,
+    memoria,
+    accessToken,
+    organizationId,
+    branchId,
+  ]);
   // Ventas: opciones fiscales, para poder facturar sin conexión aunque no se
   // haya abierto Ventas antes del corte (prueba de corte del 10/11/2026).
-  const veVentas = canOpenView("Ventas", permissionCodes);
+  const veVentas = puedeVer("Ventas");
+  useEffect(() => {
+    if (
+      !enLinea ||
+      !sesionReal ||
+      !accessToken ||
+      !veVentas ||
+      !organizationId ||
+      !branchId
+    )
+      return;
+    let vigente = true;
+    void enFondo(
+      () =>
+        prepararMostrador(
+          accessToken,
+          organizationId,
+          branchId,
+          memoria,
+          () => vigente,
+        ),
+      "alta",
+      "Ventas",
+    ).catch(() => {});
+    return () => {
+      vigente = false;
+    };
+  }, [
+    enLinea,
+    sesionReal,
+    accessToken,
+    veVentas,
+    organizationId,
+    branchId,
+    memoria,
+  ]);
   useEffect(() => {
     if (
       !enLinea ||
@@ -1634,18 +2073,31 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void enFondo(() =>
-        precargarVentas(accessToken, organizationId, branchId),
+      void enFondo(
+        () =>
+          precargarVentas(accessToken, organizationId, branchId, (ofertas) => {
+            memoria.productos.ofertas ??= ofertas;
+          }),
+        "inicial",
+        "Ventas",
       ).catch(() => {});
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
     return () => window.clearInterval(timer);
-  }, [enLinea, sesionReal, veVentas, accessToken, organizationId, branchId]);
+  }, [
+    enLinea,
+    sesionReal,
+    veVentas,
+    accessToken,
+    organizationId,
+    branchId,
+    memoria,
+  ]);
   // Proveedores y Cuentas por pagar (SISTEMA-73): la ficha de proveedores y la
   // copia de las deudas, para usarlos sin conexión aunque nadie haya entrado
   // antes a esas pantallas.
-  const veProveedores = canOpenView("Proveedores", permissionCodes);
-  const vePagar = canOpenView("Cuentas por pagar", permissionCodes);
+  const veProveedores = puedeVer("Proveedores");
+  const vePagar = puedeVer("Cuentas por pagar");
   useEffect(() => {
     if (
       !enLinea ||
@@ -1656,28 +2108,51 @@ export function WorkspaceShell({
       !branchId
     )
       return;
+    let vigente = true;
     const precargar = () => {
       if (veProveedores)
-        void enFondo(() =>
-          getParties(accessToken, organizationId, "suppliers"),
+        void enFondo(
+          async () => {
+            if (!vigente) return;
+            const datos = await getParties(
+              accessToken,
+              organizationId,
+              "suppliers",
+            );
+            if (vigente) memoria.proveedores ??= datos;
+          },
+          "alta",
+          "Proveedores",
         ).catch(() => {});
       if (vePagar)
-        void enFondo(() =>
-          precargarCuentasPorPagar({
-            token: accessToken,
-            organizationId,
-            branchId,
-          }),
+        void enFondo(
+          async () => {
+            if (vigente)
+              await precargarCuentasPorPagar(
+                {
+                  token: accessToken,
+                  organizationId,
+                  branchId,
+                },
+                memoria.pagar,
+              );
+          },
+          "alta",
+          "Cuentas por pagar",
         ).catch(() => {});
     };
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      vigente = false;
+      window.clearInterval(timer);
+    };
   }, [
     enLinea,
     sesionReal,
     veProveedores,
     vePagar,
+    memoria,
     accessToken,
     organizationId,
     branchId,
@@ -1704,7 +2179,15 @@ export function WorkspaceShell({
     )
       return;
     const precargar = () =>
-      void getTransfers(accessToken, organizationId, branchId).catch(() => {});
+      void enFondo(
+        () => getTransfers(accessToken, organizationId, branchId),
+        "alta",
+        "Transferencias",
+      )
+        .then((filas) => {
+          if (filas.length <= 500) memoria.transferencias ??= filas;
+        })
+        .catch(() => {});
     precargar();
     const timer = window.setInterval(precargar, 10 * 60_000);
     return () => window.clearInterval(timer);
@@ -1712,6 +2195,7 @@ export function WorkspaceShell({
     enLinea,
     sesionReal,
     veTransferencias,
+    memoria,
     accessToken,
     organizationId,
     branchId,
@@ -1764,7 +2248,28 @@ export function WorkspaceShell({
     window.addEventListener(VENTAS_SINCRONIZADAS, actualizar);
     return () => window.removeEventListener(VENTAS_SINCRONIZADAS, actualizar);
   }, [accessToken, organizationId, branchId, permissionCodes]);
+  const cancelarAnticipo = useRef<(() => void) | undefined>(undefined);
+  const anticipar = (nombre: string) => {
+    cancelarAnticipo.current?.();
+    cancelarAnticipo.current = anticiparPantalla(nombre);
+  };
+  useEffect(() => {
+    // El clic por accesibilidad y la escritura por IME o lector pueden
+    // llegar sin un pointerdown o keydown previo.
+    const eventos = ["pointerdown", "keydown", "wheel", "click", "input"];
+    for (const evento of eventos)
+      window.addEventListener(evento, anotarActividad, {
+        passive: true,
+        capture: true,
+      });
+    return () => {
+      cancelarAnticipo.current?.();
+      for (const evento of eventos)
+        window.removeEventListener(evento, anotarActividad, true);
+    };
+  }, [memoria]);
   const setPage = (next: View) => {
+    cancelarAnticipo.current?.();
     setSearchParams(
       workspaceLocation(
         searchParams,
@@ -1823,7 +2328,7 @@ export function WorkspaceShell({
         ]
       : iconoPropio(view);
   return (
-    <MinimosDeStockContext.Provider value={minimoDe}>
+    <ContextoDePantallas value={minimoDe} memoria={memoria}>
       <main
         ref={sidebar.shell}
         className="workspace-shell min-h-screen bg-fondo text-slate-900"
@@ -2146,6 +2651,7 @@ export function WorkspaceShell({
             <Smartphone size={18} aria-hidden /> Volver a Preventa
           </button>
         ) : null}
+        {enLinea && sesionReal && ready && <AvanceCopia avance={avance} />}
         <div
           data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
           className="workspace-layout grid min-h-[calc(100vh-5.125rem)] grid-cols-[252px_minmax(0,1fr)]"
@@ -2185,6 +2691,10 @@ export function WorkspaceShell({
                           ? `${name}, ${pedidosCatalogo.cantidad === 1 ? "1 pedido nuevo" : `${pedidosCatalogo.cantidad} pedidos nuevos`}${mensajesSinLeer.chats ? `, ${mensajesSinLeer.chats === 1 ? "1 conversación sin leer" : `${mensajesSinLeer.chats} conversaciones sin leer`}` : ""}`
                           : nombreDeVista(name)
                       }
+                      onPointerEnter={() => anticipar(name)}
+                      onPointerLeave={() => cancelarAnticipo.current?.()}
+                      onFocus={() => anticipar(name)}
+                      onBlur={() => cancelarAnticipo.current?.()}
                       onClick={() => setPage(name)}
                       aria-current={active ? "page" : undefined}
                       // Con ícono propio (28 px, 4 px más ancho) el espacio al texto baja
@@ -2540,7 +3050,7 @@ export function WorkspaceShell({
             ) : null}
             {ready && view === "Ofertas" ? (
               <OfertasWorkspace
-                key={`ofertas:${organizationId}`}
+                key={`ofertas:${organizationId}:${branchId}`}
                 token={accessToken!}
                 organizationId={organizationId!}
                 branchId={branchId}
@@ -2571,6 +3081,7 @@ export function WorkspaceShell({
               <PriceListsWorkspace
                 key={`price-lists:${organizationId}`}
                 active={view === "Listas de precios"}
+                precargar={veListas && sesionReal && enLinea}
                 token={accessToken!}
                 organizationId={organizationId!}
                 products={organizationProducts}
@@ -2608,6 +3119,7 @@ export function WorkspaceShell({
             {ready && view === "Inventario" ? (
               <Inventory
                 key={`inventory:${organizationId}:${branchId}`}
+                inicio={inicioInventario}
                 colaDelAsistente={colaDelAsistente}
                 datoDeLaCola={datoDeLaCola}
                 onPosicionCola={moverColaDelAsistente}
@@ -2863,6 +3375,7 @@ export function WorkspaceShell({
             ) : null}
             {ready && view === "Administración" ? (
               <Administration
+                key={administrationTab}
                 token={accessToken!}
                 organizationId={organizationId!}
                 initialTab={administrationTab}
@@ -2892,7 +3405,7 @@ export function WorkspaceShell({
             ) : null}
             {ready && view === "Cuentas por pagar" ? (
               <SupplierPayablesWorkspace
-                key={`payables:${email}:${organizationId}:${branchId}`}
+                key={`payables:${email}:${organizationId}:${branchId}:${JSON.stringify(permissionCodes)}`}
                 token={accessToken!}
                 organizationId={organizationId!}
                 branchId={branchId}
@@ -2914,6 +3427,7 @@ export function WorkspaceShell({
             {ready && view === "Compras" ? (
               <PurchasesWorkspace
                 key={`purchases:${email}:${organizationId}:${branchId}`}
+                inicio={inicioCompras}
                 facturaDelAsistente={facturaDelAsistente}
                 onFacturaDelAsistenteUsada={limpiarFacturaDelAsistente}
                 token={accessToken!}
@@ -2971,6 +3485,7 @@ export function WorkspaceShell({
             ) : null}
             {ready && view === "Transferencias" ? (
               <Transfers
+                key={`transferencias:${organizationId}:${branchId}`}
                 token={accessToken!}
                 organizationId={organizationId!}
                 branchId={branchId}
@@ -3035,7 +3550,7 @@ export function WorkspaceShell({
           />
         ) : null}
       </main>
-    </MinimosDeStockContext.Provider>
+    </ContextoDePantallas>
   );
 }
 
@@ -3046,7 +3561,6 @@ export function WorkspaceShell({
  * sucursal mientras se actualiza por detrás.
  */
 let inicioYaAnimado = false;
-const ultimoResumenDeInicio = new Map<string, ResumenDeInicio>();
 
 function Home({
   active,
@@ -3078,11 +3592,16 @@ function Home({
 }): ReactElement {
   const conMedicamentos = useModulo("MEDICAMENTOS");
   // Sólo quien puede verlo (otro usuario puede entrar en la misma pestaña).
-  const [summary, setSummary] = useState<ResumenDeInicio | undefined>(() =>
-    canReadReports
-      ? ultimoResumenDeInicio.get(`${organizationId}:${branchId}`)
-      : undefined,
-  );
+  const memoria = useMemoriaDePantallas();
+  const [ultimo, setUltimo] = useState<{
+    memoria: typeof memoria;
+    datos: ResumenDeInicio;
+  }>();
+  const summary = canReadReports
+    ? ultimo && ultimo.memoria === memoria
+      ? ultimo.datos
+      : memoria?.inicio
+    : undefined;
   const [summaryError, setSummaryError] = useState("");
   const { enLinea } = useConectividad();
   // La entrada animada, sólo la primera vez (SISTEMA-127): Inicio queda
@@ -3102,27 +3621,47 @@ function Home({
   useEffect(() => {
     if (!active || !canReadReports) return;
     let current = true;
+    let pendiente = true;
+    if (enLinea && token !== TOKEN_SIN_CONEXION && memoria && !memoria.inicio) {
+      void resumenReciente(organizationId, branchId)
+        .then((datos) => {
+          if (current && pendiente && datos) setUltimo({ memoria, datos });
+        })
+        .catch(() => {});
+    }
     // Sin conexión: la copia del servidor con lo de esta PC (SISTEMA-86).
     void getResumenDeInicio(token, organizationId, branchId)
       .then((result) => {
         if (current) {
-          ultimoResumenDeInicio.set(`${organizationId}:${branchId}`, result);
-          setSummary(result);
+          pendiente = false;
+          if (memoria) memoria.inicio = result;
+          setUltimo({ memoria, datos: result });
           setSummaryError("");
         }
       })
       .catch((cause: unknown) => {
-        if (current)
+        pendiente = false;
+        if (current) {
+          setUltimo(undefined);
           setSummaryError(
             cause instanceof SinConexionError
               ? cause.message
               : "No se pudo actualizar el resumen. Los datos visibles corresponden a la última consulta.",
           );
+        }
       });
     return () => {
       current = false;
     };
-  }, [active, branchId, canReadReports, organizationId, token]);
+  }, [
+    active,
+    branchId,
+    canReadReports,
+    organizationId,
+    token,
+    enLinea,
+    memoria,
+  ]);
   // Alertas de inventario contadas por el servidor (SISTEMA-177), con copia
   // en la PC para verlas sin conexión. Sólo si nunca se pudieron pedir, se
   // cuentan con lo que tiene la pantalla.
@@ -3135,13 +3674,15 @@ function Home({
     let current = true;
     void metricasDeProductos(token, organizationId, branchId)
       .then((valor) => {
-        if (current) setMetricasDelServidor(valor);
+        if (!current) return;
+        if (memoria) memoria.productos.metricas.datos = valor;
+        setMetricasDelServidor(valor);
       })
       .catch(() => {});
     return () => {
       current = false;
     };
-  }, [active, token, organizationId, branchId, revisionDeStock]);
+  }, [active, token, organizationId, branchId, revisionDeStock, memoria]);
   const minimoDe = useMinimoDe();
   const alertasDeInventario = useMemo(
     () => metricasDelServidor ?? catalogMetricCounts(products, stock, minimoDe),
@@ -3200,11 +3741,24 @@ function Home({
       enLinea && canReadReports && !summary && !summaryError;
     return (
       <div
+        data-resumen={
+          summary ? (summary.preliminar ? "previo" : "confirmado") : "pendiente"
+        }
         className={`dashboard-home space-y-3 pb-2 ${enLinea && !entradaHecha ? "dashboard-animado" : ""}`}
       >
         {summaryError && (
           <p role="status" className="text-xs text-amber-700">
             {summaryError}
+          </p>
+        )}
+        {summary?.preliminar && (
+          <p role="status" className="text-xs text-slate-600">
+            Actualizando el resumen guardado a las{" "}
+            {new Date(summary.preliminar).toLocaleTimeString("es-AR", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+            …
           </p>
         )}
         {summary?.guardadaEl ? (
@@ -3370,6 +3924,24 @@ function Home({
   );
 }
 
+function ContextoDePantallas({
+  value,
+  memoria,
+  children,
+}: {
+  value: MinimoDe;
+  memoria: MemoriaDePantallas;
+  children: ReactNode;
+}) {
+  return (
+    <Contexto.Provider value={memoria}>
+      <MinimosDeStockContext.Provider value={value}>
+        {children}
+      </MinimosDeStockContext.Provider>
+    </Contexto.Provider>
+  );
+}
+
 function Products({
   revisionDeDatos,
   token,
@@ -3470,7 +4042,10 @@ function Products({
     sinVencimiento: !isMedication && sinVencimiento,
   };
   // Ofertas activas y programadas (SISTEMA-103): etiqueta, filtro y detalle.
-  const [ofertasCatalogo, setOfertasCatalogo] = useState<OfertaMotor[]>([]);
+  const memoria = useMemoriaDePantallas();
+  const [ofertasCatalogo, setOfertasCatalogo] = useState<OfertaMotor[]>(
+    () => memoria?.productos.ofertas ?? [],
+  );
   const [soloConOferta, setSoloConOferta] = useState(false);
   // Imprimir un pedido de cotización para las droguerías (SISTEMA-178).
   const [imprimiendo, setImprimiendo] = useState(false);
@@ -3487,13 +4062,15 @@ function Products({
     let current = true;
     void getOfertasVigentes(token, organizationId)
       .then((items) => {
-        if (current) setOfertasCatalogo(items);
+        if (!current) return;
+        if (memoria) memoria.productos.ofertas = items;
+        setOfertasCatalogo(items);
       })
       .catch(() => {});
     return () => {
       current = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, memoria]);
   const ahoraCatalogo = new Date();
   const ofertasDe = (product: CatalogProduct) =>
     ofertasDelProducto(product, ofertasCatalogo, ahoraCatalogo, branchId);
@@ -3519,7 +4096,12 @@ function Products({
   const [productImage, setProductImage] = useState<string | null | undefined>();
   const externalImage = useRef<string | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
-  const [options, setOptions] = useState<CatalogOptions>();
+  const [options, setOptions] = useState<CatalogOptions | undefined>(
+    () => memoria?.opciones,
+  );
+  useEffect(() => {
+    if (memoria && options) memoria.opciones = options;
+  }, [memoria, options]);
   const [optionCreating, setOptionCreating] = useState(false);
   const optionCreateLock = useRef(false);
   const [query, setQuery] = useState("");
@@ -3540,30 +4122,7 @@ function Products({
     id: string;
     prices: Map<string, string | null>;
   }>();
-  const [costs, setCosts] = useState<InventoryCosts>();
-  // Una compra en $0 (stock de muestra o inicial) no es un costo
-  // (SISTEMA-161): el costo se sigue cargando a mano.
-  const lastCosts = useMemo(
-    () =>
-      new Map(
-        costs?.products
-          .filter((item) => BigInt(item.unitCostMinor) > 0n)
-          .map((item) => [item.productId, item.unitCostMinor]),
-      ),
-    [costs],
-  );
-  const lotCosts = useMemo(
-    () => new Map(costs?.lots.map((item) => [item.lotId, item.receipts])),
-    [costs],
-  );
-  const lotAdjustments = useMemo(
-    () => adjustmentsByLot(costs?.adjustments),
-    [costs],
-  );
-  const lotSupplierNames = useMemo(
-    () => supplierNamesById(costs?.suppliers),
-    [costs],
-  );
+  const [costosLocales, setCosts] = useState<InventoryCosts>();
   // "Precio general" es lo que la tabla ya muestra como Público.
   const selectablePriceLists = priceLists.filter(
     (list) => list.name !== "Precio general",
@@ -4702,6 +5261,8 @@ function Products({
   // Con 500.000 productos (SISTEMA-177) la página sale del servidor: busca,
   // filtra, cuenta y ordena la base. Sin conexión se filtra lo que tiene la PC.
   const listado = !initialProduct && !initialNewProduct;
+  const { enLinea } = useConectividad();
+  const consultarServidor = listado && enLinea && token !== TOKEN_SIN_CONEXION;
   // Los filtros de la pantalla: la tabla y "Lo que estoy viendo" al imprimir.
   const filtrosDeLaVista: FiltrosDeProductos = {
     texto: query,
@@ -4746,13 +5307,51 @@ function Products({
     priceListId: priceListFilter,
     // Después de guardar, el shell actualiza el catálogo: se vuelve a pedir.
     recarga: recargaDeProductos,
-    activo: listado,
+    revision: minimosGuardados
+      ? `${revisionDeDatos}:minimos:${minimosGuardados}`
+      : revisionDeDatos,
+    activo: consultarServidor,
+    recordar:
+      listado &&
+      requestedProductPage === 1 &&
+      !query &&
+      !lotQuery &&
+      !categoryFilter &&
+      !laboratoryFilter &&
+      !statusFilter &&
+      !stockFilter &&
+      !expiryFilter &&
+      !priceListFilter &&
+      !soloConOferta &&
+      additionalFilters === emptyCatalogAdditionalFilters,
   });
-  const enServidor = listado && !servidor.sinConexion;
-  // Costos y precio de lista: con conexión, sólo los de la página.
-  useEffect(() => {
-    if (enServidor && servidor.costos) setCosts(servidor.costos);
-  }, [enServidor, servidor.costos]);
+  const enServidor = consultarServidor && !servidor.sinConexion;
+  // El costo y sus lotes se dibujan en la misma pasada que la fila.
+  const costs = enServidor ? servidor.costos : costosLocales;
+  // Una compra en $0 (stock de muestra o inicial) no es un costo
+  // (SISTEMA-161): el costo se sigue cargando a mano.
+  const lastCosts = useMemo(
+    () =>
+      new Map(
+        costs?.products
+          .filter((item) => BigInt(item.unitCostMinor) > 0n)
+          .map((item) => [item.productId, item.unitCostMinor]),
+      ),
+    [costs],
+  );
+  const lotCosts = useMemo(
+    () => new Map(costs?.lots.map((item) => [item.lotId, item.receipts])),
+    [costs],
+  );
+  const lotAdjustments = useMemo(
+    () => adjustmentsByLot(costs?.adjustments),
+    [costs],
+  );
+  const lotSupplierNames = useMemo(
+    () => supplierNamesById(costs?.suppliers),
+    [costs],
+  );
+
   useEffect(() => {
     if (enServidor && servidor.precios)
       setListPrices({
@@ -4808,16 +5407,58 @@ function Products({
   // Memorizado (SISTEMA-175): sin esto el filtro de decenas de miles de
   // productos corría también en el dibujo urgente de cada letra. Con conexión
   // no corre (SISTEMA-177).
+  const consultaEnTandas = useMemo(
+    () =>
+      !enServidor && products.length > 4000 && busqueda.trim()
+        ? { products, busqueda }
+        : undefined,
+    [products, busqueda, enServidor],
+  );
+  const [busquedaLocal, setBusquedaLocal] = useState<{
+    consulta: typeof consultaEnTandas;
+    filas: CatalogProduct[];
+  }>();
+  useEffect(() => {
+    if (!consultaEnTandas) {
+      setBusquedaLocal(undefined);
+      return;
+    }
+    const ctrl = new AbortController();
+    void buscarTextoPorTandas(
+      consultaEnTandas.products,
+      consultaEnTandas.busqueda,
+      ctrl.signal,
+    )
+      .then((filas) => {
+        if (!ctrl.signal.aborted)
+          setBusquedaLocal({ consulta: consultaEnTandas, filas });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted)
+          error("No se pudo buscar en la copia de la PC.");
+      });
+    return () => ctrl.abort();
+  }, [consultaEnTandas, error]);
+  const candidatos = consultaEnTandas
+    ? busquedaLocal?.consulta === consultaEnTandas
+      ? busquedaLocal.filas
+      : undefined
+    : products;
+  const filtrandoLocal =
+    !enServidor &&
+    (!candidatos || query !== busqueda || lotQuery !== busquedaLote);
+  const fechaOferta = soloConOferta ? ahoraCatalogo : null;
   const filteredProducts = useMemo(() => {
     if (enServidor) return [];
     const categoryIds = categoryFilter
       ? categoryBranch(options?.categories ?? [], categoryFilter)
       : null;
-    return products.filter((product) => {
+    if (!candidatos) return [];
+    return candidatos.filter((product) => {
       const matchesQuery = matchesCatalogExtras(
         product,
         stock,
-        busqueda,
+        consultaEnTandas ? "" : busqueda,
         expiryFilter,
         "",
       );
@@ -4857,7 +5498,10 @@ function Products({
     stockFilter,
     soloConOferta,
     ofertasCatalogo,
-    ahoraCatalogo,
+    fechaOferta,
+    candidatos,
+    consultaEnTandas,
+    minimoDe,
     branchId,
     enServidor,
   ]);
@@ -4866,7 +5510,7 @@ function Products({
     : filteredProducts.length;
   const productTotalPages = Math.max(1, Math.ceil(totalProducts / 10));
   // Mientras llega la página del servidor no se corrige el número de página.
-  const paginaConfirmada = !enServidor || !servidor.cargando;
+  const paginaConfirmada = enServidor ? !servidor.cargando : !filtrandoLocal;
   const currentProductPage = paginaConfirmada
     ? Math.min(requestedProductPage, productTotalPages)
     : requestedProductPage;
@@ -5036,7 +5680,11 @@ function Products({
               )}
             </div>
             <ProductCatalogToolbar
-              onPrint={() => setImprimiendo(true)}
+              onPrint={() =>
+                filtrandoLocal
+                  ? error("Esperá a que termine la búsqueda.")
+                  : setImprimiendo(true)
+              }
               priceLists={selectablePriceLists}
               additional={additionalFilters}
               onAdditionalChange={setAdditionalFilters}
@@ -5083,7 +5731,8 @@ function Products({
               // costado dentro de la pantalla: la barra queda a la vista y no
               // al final de la página (SISTEMA-182).
               maxHeightClass="@max-[1099px]:max-h-[calc(100dvh-7rem)]"
-              busy={enServidor && servidor.cargando}
+              busy={!paginaConfirmada}
+              atenuar={false}
               columns={[
                 { label: "Foto", className: "w-20" },
                 // En pantallas grandes las columnas que cambian según los
@@ -5137,17 +5786,20 @@ function Products({
                   : []),
               ]}
               footer={
-                <Pagination
-                  integrated
-                  total={totalProducts}
-                  currentPage={currentProductPage}
-                  totalPages={productTotalPages}
-                  noun="productos"
-                  label="Páginas de productos"
-                  onChange={(page) =>
-                    setProductPage({ key: productFilterKey, page })
-                  }
-                />
+                (pageProducts.length > 0 ||
+                  (paginaConfirmada && !(enServidor && servidor.error))) && (
+                  <Pagination
+                    integrated
+                    total={totalProducts}
+                    currentPage={currentProductPage}
+                    totalPages={productTotalPages}
+                    noun="productos"
+                    label="Páginas de productos"
+                    onChange={(page) =>
+                      setProductPage({ key: productFilterKey, page })
+                    }
+                  />
+                )
               }
             >
               {pageProducts.map((product) => {
@@ -5439,9 +6091,27 @@ function Products({
                   </Fragment>
                 );
               })}
+              {!pageProducts.length &&
+                !paginaConfirmada &&
+                Array.from({ length: 10 }, (_, fila) => (
+                  <tr key={fila} className="h-[73px]" aria-hidden>
+                    {Array.from({ length: productColumns }, (_, columna) => (
+                      <td key={columna} className="px-4">
+                        <div
+                          className={
+                            columna === 0
+                              ? "size-12 rounded-xl bg-slate-100"
+                              : "h-3 rounded bg-slate-100"
+                          }
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
               {!pageProducts.length && paginaConfirmada ? (
                 <DataTableEmpty colSpan={productColumns}>
-                  No hay productos para los filtros seleccionados.
+                  {(enServidor && servidor.error) ||
+                    "No hay productos para los filtros seleccionados."}
                 </DataTableEmpty>
               ) : null}
             </DataTable>
@@ -6771,6 +7441,7 @@ function Products({
 }
 
 function Inventory({
+  inicio,
   revisionDeDatos,
   token,
   organizationId,
@@ -6787,6 +7458,7 @@ function Inventory({
 }: {
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
   revisionDeDatos?: string;
+  inicio: InicioInventario;
   /** Ajustar stock con su propio permiso (SISTEMA-152). */
   puedeAjustar?: boolean;
   token: string;
@@ -6808,19 +7480,24 @@ function Inventory({
   onPosicionCola?: (posicion: number | null) => void;
 }): ReactElement {
   const [inventoryFilters, setInventoryFilters] = useState(
-    emptyInventoryFilters,
+    () => inicio.ultima?.filtros ?? emptyInventoryFilters,
   );
-  const [stockPageNumber, setStockPageNumber] = useState(1);
+  const [stockPageNumber, setStockPageNumber] = useState(
+    () => inicio.ultima?.numero ?? 1,
+  );
   // Catálogo de trabajo (SISTEMA-177): con conexión, Inventario no usa el
   // catálogo ni el stock enteros; la tabla viene paginada del servidor y los
   // formularios buscan en él. Sin conexión, lo que tiene la PC, como antes.
-  const { enLinea: inventarioEnLinea } = useConectividad();
+  const inventarioEnLinea =
+    useConectividad().enLinea && token !== TOKEN_SIN_CONEXION;
+  const inicial = inventarioEnLinea ? inicio.ultima?.pagina : undefined;
   const trabajo = useCatalogoDeTrabajo({
     token,
     organizationId,
     branchId,
     recarga: revisionDeDatos ?? stockCompleto,
     activo: inventarioEnLinea,
+    inicial,
   });
   const products = inventarioEnLinea ? trabajo.productos : productosCompletos;
   const stock = inventarioEnLinea ? trabajo.lotes : stockCompleto;
@@ -6828,46 +7505,57 @@ function Inventory({
   const [paginaDelServidor, setPaginaDelServidor] = useState<{
     ids: string[];
     total: number;
-  } | null>(null);
-  const agregarAlTrabajo = trabajo.agregar;
+  } | null>(() =>
+    inicial
+      ? { ids: inicial.productos.map((p) => p.id), total: inicial.total }
+      : null,
+  );
+  const { agregarConLotes } = trabajo;
+  const filtrosAnteriores = useRef<InventoryFilters | undefined>(undefined);
+  const [errorPagina, setErrorPagina] = useState("");
   useEffect(() => {
     if (!inventarioEnLinea) return;
     const controlador = new AbortController();
     const filtros = filtrosDelServidor;
-    // Una espera corta mientras se escribe: no un pedido por letra.
-    const temporizador = window.setTimeout(
-      () =>
-        void buscarProductos(
-          token,
-          organizationId,
-          branchId,
-          {
-            texto: filtros.query,
-            lote: filtros.lot,
-            vencimiento: filtros.expiry,
-            stock:
-              filtros.stock === "available" ||
-              filtros.stock === "out" ||
-              filtros.stock === "low"
-                ? filtros.stock
-                : undefined,
-            inventario: true,
-          },
-          stockPageNumber,
-          10,
-          controlador.signal,
-        )
-          .then((resultado) => {
-            if (controlador.signal.aborted) return;
-            agregarAlTrabajo(resultado.items);
-            setPaginaDelServidor({
-              ids: resultado.items.map((producto) => producto.id),
-              total: resultado.total,
-            });
-          })
-          .catch(() => {}),
-      200,
-    );
+    const demora = demoraInventario(filtrosAnteriores.current, filtros);
+    filtrosAnteriores.current = filtros;
+    const cargar = () => {
+      setErrorPagina("");
+      void pedirPaginaInventario(
+        token,
+        organizationId,
+        branchId,
+        filtros,
+        stockPageNumber,
+        controlador.signal,
+      )
+        .then((pagina) => {
+          if (controlador.signal.aborted) return;
+          const ultima = Math.max(1, Math.ceil(pagina.total / 10));
+          if (stockPageNumber > ultima) {
+            setStockPageNumber(ultima);
+            return;
+          }
+          recordarInventario(
+            inicio,
+            filtros,
+            stockPageNumber,
+            pagina,
+            revisionDeDatos ?? "",
+          );
+          agregarConLotes(pagina.productos, pagina.lotes);
+          setPaginaDelServidor({
+            ids: pagina.productos.map((p) => p.id),
+            total: pagina.total,
+          });
+        })
+        .catch(() => {
+          if (!controlador.signal.aborted)
+            setErrorPagina("No se pudo actualizar el inventario. Reintentá.");
+        });
+    };
+    const temporizador = demora ? window.setTimeout(cargar, demora) : undefined;
+    if (!demora) cargar();
     return () => {
       window.clearTimeout(temporizador);
       controlador.abort();
@@ -6879,8 +7567,9 @@ function Inventory({
     token,
     organizationId,
     branchId,
-    stockCompleto,
-    agregarAlTrabajo,
+    revisionDeDatos,
+    agregarConLotes,
+    inicio,
   ]);
   // Mientras se escribe en un selector de producto, se busca en el servidor
   // y lo encontrado entra al catálogo de trabajo (y a las opciones).
@@ -6899,24 +7588,52 @@ function Inventory({
   };
   // Las mismas opciones que la tabla (SISTEMA-180): armarlas tres veces era
   // la mitad de lo que tardaba abrir Inventario sin internet.
+  const minimoDe = useMinimoDe();
+  const vacio = useMemo(() => prepararInventario([], []), []);
+  const [local, setLocal] = useState<{
+    products: CatalogProduct[];
+    stock: StockLot[];
+    minimoDe: typeof minimoDe;
+    datos: ReturnType<typeof prepararInventario>;
+  }>();
+  useEffect(() => {
+    if (inventarioEnLinea) {
+      setLocal(undefined);
+      return;
+    }
+    setErrorPagina("");
+    const controlador = new AbortController();
+    void prepararInventarioLocal(products, stock, minimoDe, controlador.signal)
+      .then((datos) => {
+        if (!controlador.signal.aborted)
+          setLocal({ products, stock, minimoDe, datos });
+      })
+      .catch(() => {
+        if (!controlador.signal.aborted)
+          setErrorPagina("No se pudo preparar el inventario de la PC.");
+      });
+    return () => controlador.abort();
+  }, [inventarioEnLinea, products, stock, minimoDe]);
+  const inventarioPreparado =
+    !inventarioEnLinea &&
+    local?.products === products &&
+    local.stock === stock &&
+    local.minimoDe === minimoDe
+      ? local.datos
+      : vacio;
+  const preparando = !inventarioEnLinea && inventarioPreparado === vacio;
   const productOptions = useMemo(
-    () => products.map(opcionDeProducto),
-    [products],
+    () => (preparando ? [] : products.map(opcionDeProducto)),
+    [preparando, products],
   );
   const stockProductOptions = useMemo(
-    () => inventoryStockProductOptions(products, stock),
-    [products, stock],
-  );
-  // Lo pesado una vez por cambio de catálogo o stock; con cada letra sólo se
-  // filtra lo ya armado, y diferido (SISTEMA-177).
-  // Mínimo para volver a pedir de cada producto en la sucursal (SISTEMA-178).
-  const minimoDe = useMinimoDe();
-  const inventarioPreparado = useMemo(
     () =>
       inventarioEnLinea
-        ? prepararInventario([], [])
-        : prepararInventario(products, stock, undefined, minimoDe),
-    [inventarioEnLinea, products, stock, minimoDe],
+        ? inventoryStockProductOptions(products, stock)
+        : inventarioPreparado.entries
+            .filter((e) => inventarioPreparado.groups.has(e.id))
+            .map((e) => e.option),
+    [inventarioEnLinea, inventarioPreparado, products, stock],
   );
   const filtrosDiferidos = useDeferredValue(inventoryFilters);
   // Los textos de búsqueda, normalizados en un momento libre y no en la
@@ -7534,6 +8251,11 @@ function Inventory({
           lots={inventarioEnLinea ? undefined : stockPage.lots}
           onChange={filterInventory}
         />
+        {errorPagina && (
+          <p role="alert" className="text-sm text-rose-700">
+            {errorPagina}
+          </p>
+        )}
         {stockPage.total > 0 ? (
           <InventoryStockTable
             rows={stockPage.rows}
@@ -7569,9 +8291,13 @@ function Inventory({
             role="status"
             className="rounded-xl border bg-white px-5 py-10 text-center text-sm text-slate-500"
           >
-            {Object.values(inventoryFilters).some(Boolean)
-              ? "No hay productos que coincidan con los filtros."
-              : "No hay productos en esta sucursal."}
+            {preparando || (inventarioEnLinea && !paginaDelServidor)
+              ? errorPagina
+                ? "Sin datos actualizados."
+                : "Cargando inventario…"
+              : Object.values(inventoryFilters).some(Boolean)
+                ? "No hay productos que coincidan con los filtros."
+                : "No hay productos en esta sucursal."}
           </p>
         )}
       </div>
@@ -8192,26 +8918,27 @@ function Sales({
       current = false;
     };
   }, [active, token, organizationId]);
+  const listaDelCliente = customers.find(
+    (customer) => customer.id === customerId,
+  )?.priceListId;
   const activeSaleListId = effectiveSalePriceListId(
     salePriceLists,
     salePriceListId,
-    customers.find((customer) => customer.id === customerId)?.priceListId,
+    listaDelCliente,
   );
-  const [pricing, setPricing] = useState<{
-    key: string;
-    data: EffectivePrices;
-  }>();
+  const [pricing, setPricing] = useState<PreciosDeVenta>();
   const [pricingLoading, setPricingLoading] = useState(true);
   const [pricingError, setPricingError] = useState("");
   const [pricingVersion, setPricingVersion] = useState(0);
-  const lastPricing = useRef("");
-  const pricingKey = `${organizationId}:${customerId}:${salePriceListId}`;
+  const lastPricing = useRef<PreciosDeVenta | undefined>(undefined);
+  // Recibir el nombre de la lista general no cambia la condición de venta.
+  const pricingKey = `${organizationId}:${customerId}:${salePriceListId}:${salePriceListId || listaDelCliente || ""}`;
   // Catálogo de trabajo (SISTEMA-177): con conexión, Ventas no usa el catálogo,
   // el stock ni los precios de todos los productos; sólo los de lo que aparece
   // en pantalla (búsqueda, carrito, códigos), pedidos al servidor. Sin conexión,
   // lo que tiene la PC, como antes.
   const { enLinea: ventaEnLinea } = useConectividad();
-  const conCatalogoDeTrabajo = ventaEnLinea;
+  const conCatalogoDeTrabajo = ventaEnLinea && token !== TOKEN_SIN_CONEXION;
   const idsDelCarrito = useMemo(
     () =>
       lines.flatMap((line) =>
@@ -8245,13 +8972,19 @@ function Sales({
   // de nuevo (como cuando llegan precios distintos sin conexión).
   const claveDePrecios = useRef(pricingKey);
   useEffect(() => {
-    if (!conCatalogoDeTrabajo || claveDePrecios.current === pricingKey) return;
+    if (
+      !conCatalogoDeTrabajo ||
+      claveDePrecios.current === pricingKey ||
+      submitting ||
+      cobroMp
+    )
+      return;
     claveDePrecios.current = pricingKey;
     setPayments([]);
     setLines((current) =>
       current.map((line) => ({ ...line, requestedUnitPriceMinor: undefined })),
     );
-  }, [conCatalogoDeTrabajo, pricingKey]);
+  }, [conCatalogoDeTrabajo, pricingKey, submitting, cobroMp]);
   useEffect(() => {
     // Con el catálogo de trabajo los precios los pide `useCatalogoDeVenta`.
     if (!active || conCatalogoDeTrabajo) return;
@@ -8267,8 +9000,11 @@ function Sales({
     )
       .then((data) => {
         if (!current) return;
-        const signature = JSON.stringify({ key: pricingKey, data });
-        if (lastPricing.current && lastPricing.current !== signature) {
+        const siguiente = { key: pricingKey, data };
+        if (
+          lastPricing.current &&
+          !mismosPrecios(lastPricing.current, siguiente)
+        ) {
           setPayments([]);
           setLines((current) =>
             current.map((line) => ({
@@ -8277,8 +9013,8 @@ function Sales({
             })),
           );
         }
-        lastPricing.current = signature;
-        setPricing({ key: pricingKey, data });
+        lastPricing.current = siguiente;
+        setPricing(siguiente);
         setPricingLoading(false);
       })
       .catch((cause) => {
@@ -8306,36 +9042,111 @@ function Sales({
     catalogProducts,
     conCatalogoDeTrabajo,
   ]);
-  const pricingReady = conCatalogoDeTrabajo
-    ? catalogoDeVenta.preciosListos && !catalogoDeVenta.error
-    : !pricingLoading && !pricingError && pricing?.key === pricingKey;
   const pricingEnUso = conCatalogoDeTrabajo ? catalogoDeVenta.pricing : pricing;
   const errorDePrecios = conCatalogoDeTrabajo
     ? catalogoDeVenta.error
     : pricingError;
-  // Precio de cada producto por id (SISTEMA-175): antes se buscaba recorriendo
-  // todos los precios por cada producto, en cada dibujo de la pantalla. Con
-  // 20.000 productos eran 400 millones de comparaciones y Ventas tardaba 11 s.
-  const preciosPorProducto = useMemo(
-    () =>
-      pricingEnUso?.key === pricingKey
-        ? new Map(
-            pricingEnUso.data.prices.map((p) => [p.productId, p.amountMinor]),
-          )
-        : null,
-    [pricingEnUso, pricingKey],
+  const preparacion = useMemo(
+    () => ({
+      catalogo: catalogProducts,
+      precios: pricingEnUso?.key === pricingKey ? pricingEnUso.data : undefined,
+      enTandas: !conCatalogoDeTrabajo && catalogProducts.length > 4000,
+    }),
+    [catalogProducts, pricingEnUso, pricingKey, conCatalogoDeTrabajo],
   );
-  const products = useMemo(
-    () =>
-      catalogProducts.map((product) => {
-        const price = preciosPorProducto?.get(product.id) ?? null;
-        return {
-          ...product,
-          prices: price == null ? [] : [{ amountMinor: price }],
-        };
-      }),
-    [catalogProducts, preciosPorProducto],
-  );
+  const [preparados, setPreparados] = useState<{
+    origen: typeof preparacion;
+    resultado: ReturnType<typeof productosDeVenta>;
+  }>();
+  useEffect(() => {
+    if (!preparacion.enTandas) {
+      setPreparados(undefined);
+      return;
+    }
+    const ctrl = new AbortController();
+    void productosDeVentaLocal(
+      preparacion.catalogo,
+      preparacion.precios,
+      ctrl.signal,
+    )
+      .then((resultado) => {
+        if (!ctrl.signal.aborted)
+          setPreparados({ origen: preparacion, resultado });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted)
+          setPricingError("No se pudieron preparar los precios de esta PC.");
+      });
+    return () => ctrl.abort();
+  }, [preparacion]);
+  const esperandoProductos =
+    preparacion.enTandas && preparados?.origen !== preparacion;
+  const pricingReady = conCatalogoDeTrabajo
+    ? catalogoDeVenta.preciosListos && !catalogoDeVenta.error
+    : !esperandoProductos &&
+      !pricingLoading &&
+      !pricingError &&
+      pricing?.key === pricingKey;
+  const {
+    productos: products,
+    importes: preciosPorProducto,
+    codigos: productosPorCodigo,
+  } = useMemo(() => {
+    if (!preparacion.enTandas)
+      return productosDeVenta(preparacion.catalogo, preparacion.precios);
+    if (
+      preparados?.origen === preparacion ||
+      (preparados &&
+        preparados.origen.catalogo === preparacion.catalogo &&
+        !preparados.origen.precios)
+    )
+      return preparados.resultado;
+    return productosDeVenta([]);
+  }, [preparacion, preparados]);
+  // Si cambió el precio efectivo de un renglón, revisar el cobro. No se
+  // altera una operación ya enviada o pendiente de resolución por QR.
+  const preciosDelCarrito = useRef(new Map<string, string | null>());
+  useEffect(() => {
+    if (
+      !active ||
+      !conCatalogoDeTrabajo ||
+      !pricingReady ||
+      !preciosPorProducto ||
+      submitting ||
+      cobroMp
+    )
+      return;
+    const anteriores = preciosDelCarrito.current;
+    const nuevos = new Map(
+      idsDelCarrito.map((id) => [id, preciosPorProducto.get(id) ?? null]),
+    );
+    preciosDelCarrito.current = nuevos;
+    const modificados = new Set(
+      idsDelCarrito.filter(
+        (id) => anteriores.has(id) && anteriores.get(id) !== nuevos.get(id),
+      ),
+    );
+    if (!modificados.size) return;
+    setPayments([]);
+    setCheckoutOpen(false);
+    setLines((actual) =>
+      actual.map((line) =>
+        modificados.has(line.productId)
+          ? { ...line, requestedUnitPriceMinor: undefined }
+          : line,
+      ),
+    );
+    error("Cambió el precio de la venta. Revisá los importes antes de cobrar.");
+  }, [
+    active,
+    conCatalogoDeTrabajo,
+    pricingReady,
+    preciosPorProducto,
+    idsDelCarrito,
+    submitting,
+    cobroMp,
+    error,
+  ]);
   // Ofertas (SISTEMA-103): se aplican solas en el carrito. La API las
   // recalcula al confirmar; si no coinciden responde 409 y se actualizan.
   const [ofertasVigentes, setOfertasVigentes] = useState<OfertaMotor[]>([]);
@@ -8482,10 +9293,11 @@ function Sales({
   );
   const ofertasConPagos = (pagos: readonly PagoCobro[]) => {
     if (!hayOfertaPorPago) return ofertasBase;
-    const enCatalogo = new Set(catalogProducts.map((producto) => producto.id));
     const brutoMotorMinor = renglonesOferta
       .filter(
-        (renglon) => !renglon.description && enCatalogo.has(renglon.productId),
+        (renglon) =>
+          !renglon.description &&
+          productoPorId(catalogProducts, renglon.productId),
       )
       .reduce(
         (suma, renglon) => suma + renglon.listPriceMinor * renglon.quantity,
@@ -8786,27 +9598,35 @@ function Sales({
   );
   const [ticketSinConexion, setTicketSinConexion] = useState<ThermalTicket>();
   const [ventaGuardada, setVentaGuardada] = useState("");
-  const stockByProduct = useMemo(() => {
-    const totals = new Map<string, { available: number; expired: number }>();
-    for (const lot of stock) {
-      const current = totals.get(lot.productId) ?? { available: 0, expired: 0 };
-      const lotStock = withStockAvailability(lot);
-      totals.set(lot.productId, {
-        available: current.available + lotStock.sellableQuantity,
-        expired: current.expired + lotStock.expiredQuantity,
-      });
-    }
-    for (const [productId, cantidad] of pendientesLocales) {
-      // Lo recibido sin enviar (compras o transferencias) suma aunque el
-      // producto todavía no tenga lotes en la sucursal.
-      const current = totals.get(productId) ?? { available: 0, expired: 0 };
-      totals.set(productId, {
-        ...current,
-        available: Math.max(0, current.available - cantidad),
-      });
-    }
-    return totals;
-  }, [stock, pendientesLocales]);
+  const stockByProduct = useMemo(
+    () => stockDeVenta(stock, pendientesLocales),
+    [stock, pendientesLocales],
+  );
+  const memoriaVenta = useMemoriaDePantallas();
+  const mostrador = memoriaVenta?.mostrador;
+  const primeraPagina = useMemo(() => {
+    if (!mostrador) return [];
+    const totales = stockDeVenta(mostrador.lotes, pendientesLocales);
+    return mostrador.productos.flatMap((product) => {
+      const cantidades = totales.get(product.id);
+      if (!cantidades?.available) return [];
+      const oferta = ofertasDelProducto(
+        product,
+        memoriaVenta?.productos.ofertas ?? [],
+        new Date(),
+        branchId,
+      ).find((item) => item.estado === "ACTIVA")?.oferta;
+      return [
+        {
+          product,
+          ...cantidades,
+          offer: oferta
+            ? detalleOfertaVenta(oferta, () => undefined).label
+            : undefined,
+        },
+      ];
+    });
+  }, [mostrador, pendientesLocales, memoriaVenta, branchId]);
   const productStock = (id: string) =>
     stockByProduct.get(id) ?? { available: 0, expired: 0 };
   const available = (id: string) => productStock(id).available;
@@ -8820,19 +9640,12 @@ function Sales({
   const searchTerm = productQuery.trim().toLocaleLowerCase();
   // Productos por código de barras (SISTEMA-175): antes se recorrían todos
   // en cada dibujo para ver si lo escrito era un código.
-  const productosPorCodigo = useMemo(() => {
-    const indice = new Map<string, (typeof products)[number][]>();
-    for (const producto of products)
-      for (const { code } of producto.barcodes) {
-        const clave = code.toLocaleLowerCase();
-        const lista = indice.get(clave);
-        if (lista) lista.push(producto);
-        else indice.set(clave, [producto]);
-      }
-    return indice;
-  }, [products]);
+  // El índice se prepara con los precios para cada versión del catálogo.
   const exactBarcodeProduct = searchTerm
-    ? productosPorCodigo.get(searchTerm)?.find((item) => available(item.id) > 0)
+    ? productoPorId(
+        products,
+        productosPorCodigo.get(searchTerm)?.find((id) => available(id) > 0),
+      )
     : undefined;
   // Un exhibidor se vende como N unidades del producto base.
   const packSale =
@@ -8852,14 +9665,82 @@ function Sales({
     categoryId: catalogCategoryId,
     soloConStock: catalogInStockOnly,
     soloGenericos: catalogGenericOnly,
-    activo: active,
+    activo: active && conCatalogoDeTrabajo,
   });
-  const ventaEnServidor =
-    !busquedaVenta.sinConexion && busquedaVenta.ids !== null;
+  const ventaEnServidor = conCatalogoDeTrabajo && !busquedaVenta.sinConexion;
+  // El catálogo de trabajo se renueva con cada render. Sin conexión
+  // separar el filtro local evita repetirlo al dibujar la letra.
+  const consultaLocal = useMemo(
+    () => ({
+      productos: products,
+      stock: (id: string) =>
+        stockByProduct.get(id) ?? { available: 0, expired: 0 },
+      filtros: {
+        query: busquedaDiferida,
+        categoryId: catalogCategoryId,
+        inStockOnly: catalogInStockOnly,
+        genericOnly: catalogGenericOnly,
+      },
+    }),
+    [
+      products,
+      stockByProduct,
+      busquedaDiferida,
+      catalogCategoryId,
+      catalogInStockOnly,
+      catalogGenericOnly,
+    ],
+  );
+  const porTandas =
+    !conCatalogoDeTrabajo &&
+    products.length > 4000 &&
+    !!busquedaDiferida.trim();
+  const [resultadoLocal, setResultadoLocal] = useState<{
+    consulta: typeof consultaLocal;
+    filas: typeof products;
+  }>();
+  useEffect(() => {
+    if (!porTandas || !posVisible) {
+      setResultadoLocal(undefined);
+      return;
+    }
+    const controlador = new AbortController();
+    void filtrarVentaPorTandas(
+      consultaLocal.productos,
+      consultaLocal.stock,
+      consultaLocal.filtros,
+      controlador.signal,
+    )
+      .then((filas) => {
+        if (!controlador.signal.aborted)
+          setResultadoLocal({ consulta: consultaLocal, filas });
+      })
+      .catch(() => {
+        if (!controlador.signal.aborted)
+          error("No se pudo buscar en la copia de la PC.");
+      });
+    return () => controlador.abort();
+  }, [porTandas, posVisible, consultaLocal, error]);
+  const filasLocales = useMemo(() => {
+    if (ventaEnServidor || !posVisible) return [];
+    if (porTandas)
+      return resultadoLocal?.consulta === consultaLocal
+        ? resultadoLocal.filas
+        : [];
+    return filterSaleCatalog(
+      consultaLocal.productos,
+      consultaLocal.stock,
+      consultaLocal.filtros,
+    );
+  }, [ventaEnServidor, posVisible, porTandas, consultaLocal, resultadoLocal]);
+  const resultadoVigente = conCatalogoDeTrabajo
+    ? busquedaVenta.vigente
+    : busquedaDiferida === productQuery &&
+      (!porTandas || resultadoLocal?.consulta === consultaLocal);
   const catalogMatches = useMemo(
     () =>
       ventaEnServidor
-        ? busquedaVenta.ids!.flatMap((id) => {
+        ? (busquedaVenta.ids ?? []).flatMap((id) => {
             // Se muestra cuando ya llegaron su stock y su precio.
             if (!catalogoDeVenta.listo(id)) return [];
             const producto = productoPorId(products, id);
@@ -8869,25 +9750,14 @@ function Sales({
               ? [producto]
               : [];
           })
-        : filterSaleCatalog(
-            products,
-            (id) => stockByProduct.get(id) ?? { available: 0, expired: 0 },
-            {
-              query: busquedaDiferida,
-              categoryId: catalogCategoryId,
-              inStockOnly: catalogInStockOnly,
-              genericOnly: catalogGenericOnly,
-            },
-          ),
+        : filasLocales,
     // available sale de stockByProduct.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       products,
       stockByProduct,
-      busquedaDiferida,
-      catalogCategoryId,
+      filasLocales,
       catalogInStockOnly,
-      catalogGenericOnly,
       ventaEnServidor,
       busquedaVenta.ids,
       catalogoDeVenta,
@@ -8899,9 +9769,12 @@ function Sales({
     if (conCatalogoDeTrabajo) agregarAlCatalogo(busquedaVenta.productos);
   }, [conCatalogoDeTrabajo, busquedaVenta.productos, agregarAlCatalogo]);
   // El código del exhibidor no es de ningún producto: se muestra su envase base.
-  const catalogRows = (
-    packSale && !catalogMatches.length ? [packSale.product] : catalogMatches
-  ).slice(0, SALE_CATALOG_ROW_LIMIT);
+  const catalogRows = !resultadoVigente
+    ? []
+    : (packSale && !catalogMatches.length
+        ? [packSale.product]
+        : catalogMatches
+      ).slice(0, SALE_CATALOG_ROW_LIMIT);
   // Mientras se escribe, el primer resultado vendible queda elegido para Enter.
   const selectedCatalogProduct =
     productoPorId(products, productId) ??
@@ -9005,8 +9878,7 @@ function Sales({
     ) {
       const disponible = available(selectedProductId);
       const nombre =
-        products.find((product) => product.id === selectedProductId)?.name ??
-        "El producto";
+        productoPorId(products, selectedProductId)?.name ?? "El producto";
       error(
         disponible > 0
           ? `Hay ${disponible} disponibles de ${nombre}. Revisá la cantidad.`
@@ -9073,49 +9945,110 @@ function Sales({
     // Lo que no encontró o no tiene stock ya lo dijo el chat.
     onVentaDelAsistenteUsada?.();
   }, [ventaDelAsistente, onVentaDelAsistenteUsada]);
+  // Un escaneo en vuelo pertenece a una sola venta y contexto de precios.
+  const [reinicioLector, setReinicioLector] = useState(0);
+  const contextoLectura = useMemo(
+    () => ({
+      active,
+      pricingKey,
+      conCatalogoDeTrabajo,
+      clientOperationId,
+      reinicioLector,
+      checkoutOpen,
+    }),
+    [
+      active,
+      pricingKey,
+      conCatalogoDeTrabajo,
+      clientOperationId,
+      reinicioLector,
+      checkoutOpen,
+    ],
+  );
+  const lecturaActual = useRef(contextoLectura);
+  lecturaActual.current = contextoLectura;
   const [porAgregar, setPorAgregar] = useState<
-    { id: string; quantity: number; pack: number }[]
+    {
+      id: string;
+      quantity: number;
+      pack: number;
+      lectura?: typeof contextoLectura;
+    }[]
   >([]);
-  const agregarCuandoEsteListo = (id: string, quantity: number, pack = 0) =>
-    setPorAgregar((actual) => [...actual, { id, quantity, pack }]);
+  const agregarCuandoEsteListo = (
+    id: string,
+    quantity: number,
+    pack = 0,
+    lectura?: typeof contextoLectura,
+  ) => setPorAgregar((actual) => [...actual, { id, quantity, pack, lectura }]);
   agregarCuandoEsteListoRef.current = agregarCuandoEsteListo;
   useEffect(() => {
     if (!porAgregar.length) return;
-    const listos = porAgregar.filter(({ id }) => catalogoDeVenta.listo(id));
-    if (!listos.length) return;
-    setPorAgregar((actual) => actual.filter((item) => !listos.includes(item)));
+    const descartados = porAgregar.filter(
+      (item) =>
+        item.lectura &&
+        (item.lectura !== contextoLectura || catalogoDeVenta.error),
+    );
+    const listos = porAgregar.filter(
+      (item) => !descartados.includes(item) && catalogoDeVenta.listo(item.id),
+    );
+    if (!listos.length && !descartados.length) return;
+    setPorAgregar((actual) =>
+      actual.filter(
+        (item) => !listos.includes(item) && !descartados.includes(item),
+      ),
+    );
     for (const { id, quantity, pack } of listos)
       agregarDelAsistente.current(id, quantity, pack);
-  }, [porAgregar, catalogoDeVenta]);
-  const scanIntoSale = (code: string) => {
-    const scanned = products.find((product) =>
-      product.barcodes.some((barcode) => barcode.code.trim() === code.trim()),
-    );
-    if (!scanned && conCatalogoDeTrabajo) {
-      // Con conexión el código se busca en el servidor (con exhibidores, lo que
-      // se vende es su envase base).
-      const pack = packSaleProduct(code, products, salePacks);
-      if (pack) {
-        addProductToSale(pack.product.id, pack.factor, pack.factor);
-        return;
-      }
-      void productoPorCodigo(token, organizationId, branchId, code)
-        .then((producto) => {
-          if (!producto)
-            return error("No se encontró un producto con ese código.");
-          catalogoDeVenta.agregar([producto]);
-          agregarCuandoEsteListo(producto.id, 1);
-        })
-        .catch(() => error("No se pudo buscar el código. Reintentá."));
+  }, [porAgregar, catalogoDeVenta, contextoLectura]);
+  const scanIntoSale = (code: string, cantidad = 1) => {
+    const codigo = code.trim();
+    const encontrado = productoPorCodigoEn(products, codigo);
+    const clave = externalGtin(codigo) ?? codigo;
+    const pack = encontrado
+      ? undefined
+      : salePacks.find((p) => (externalGtin(p.barcode) ?? p.barcode) === clave);
+    const base = pack?.baseBarcode ?? codigo;
+    const producto = encontrado ?? productoPorCodigoEn(products, base);
+    const factor = pack?.factor ?? 0;
+    const unidades = factor || cantidad;
+    if (
+      producto &&
+      (!conCatalogoDeTrabajo || catalogoDeVenta.listo(producto.id))
+    ) {
+      addProductToSale(producto.id, unidades, factor);
       return;
     }
-    const pack = scanned ? null : packSaleProduct(code, products, salePacks);
-    if (scanned) addProductToSale(scanned.id, 1);
-    else if (pack) addProductToSale(pack.product.id, pack.factor, pack.factor);
-    else error("No se encontró un producto con ese código.");
+    if (!conCatalogoDeTrabajo)
+      return error("No se encontró un producto con ese código.");
+    void productoPorCodigo(token, organizationId, branchId, base)
+      .then((p) => {
+        if (lecturaActual.current !== contextoLectura) return;
+        if (!p?.active)
+          return error("No se encontró un producto activo con ese código.");
+        catalogoDeVenta.agregar([p]);
+        agregarCuandoEsteListo(p.id, unidades, factor, contextoLectura);
+      })
+      .catch(() => {
+        if (lecturaActual.current === contextoLectura)
+          error("No se pudo buscar el código. Reintentá.");
+      });
   };
   const add = (event: Pick<FormEvent, "preventDefault">) => {
     event.preventDefault();
+    const accion = entradaDeVenta(
+      productQuery,
+      productId,
+      resultadoVigente,
+      !!exactBarcodeProduct || !!packSale,
+    );
+    if (accion === "codigo") {
+      scanIntoSale(productQuery, detailQuantity);
+      clearCatalogSelection();
+      return;
+    }
+    if (accion === "esperar")
+      return error("Esperá el resultado de la búsqueda para agregarlo.");
     if (!selectedCatalogProduct) return;
     addCatalogProduct(selectedCatalogProduct.id, saleDetailQuantity);
   };
@@ -10385,6 +11318,35 @@ function Sales({
             ) : null}
           </div>
           <SaleCatalogTable
+            iniciales={
+              ventaEnServidor &&
+              pricingKey === `${organizationId}:::` &&
+              !productQuery &&
+              !catalogCategoryId &&
+              catalogInStockOnly &&
+              !catalogGenericOnly
+                ? primeraPagina
+                : undefined
+            }
+            clave={
+              ventaEnServidor
+                ? JSON.stringify([
+                    pricingKey,
+                    productQuery,
+                    catalogCategoryId,
+                    catalogInStockOnly,
+                    catalogGenericOnly,
+                  ])
+                : undefined
+            }
+            esperando={
+              esperandoProductos ||
+              !resultadoVigente ||
+              (ventaEnServidor &&
+                !catalogoDeVenta.error &&
+                (!busquedaVenta.ids ||
+                  busquedaVenta.ids.some((id) => !catalogoDeVenta.listo(id))))
+            }
             token={token}
             organizationId={organizationId}
             idPrefix={catalogId}
@@ -10411,7 +11373,11 @@ function Sales({
             selectedId={selectedCatalogProduct?.id}
             hiddenCount={
               ventaEnServidor
-                ? Math.max(0, busquedaVenta.total - catalogRows.length)
+                ? Math.max(
+                    0,
+                    (resultadoVigente ? busquedaVenta.total : 0) -
+                      catalogRows.length,
+                  )
                 : catalogMatches.length - catalogRows.length
             }
             onSelect={(id) => {
@@ -10637,6 +11603,7 @@ function Sales({
         checkoutDisabled={!lines.length || submitting || !pricingReady}
         onCheckout={openCheckout}
         onClear={() => {
+          setReinicioLector((n) => n + 1);
           setPremioVenta(null);
           setLines([]);
           resetSaleParties();
@@ -11812,10 +12779,7 @@ function SalesHistory({
             </div>
           </section>
           <section className="overflow-hidden border bg-white">
-            <div
-              aria-busy={historial.cargando}
-              className={`overflow-x-auto transition-opacity ${historial.cargando && historial.listo ? "opacity-60" : ""}`}
-            >
+            <div aria-busy={historial.cargando} className="overflow-x-auto">
               <table className="w-full min-w-210 text-left text-sm">
                 <thead className="bg-niebla-958 text-[10px] uppercase tracking-wide text-slate-500">
                   <tr>
@@ -12450,7 +13414,11 @@ function Transfers({
       200,
     );
   };
-  const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const memoria = useMemoriaDePantallas();
+  const [transfers, setTransfers] = useState<Transfer[]>(
+    () => memoria?.transferencias ?? [],
+  );
+  const pedidoTransferencias = useRef(0);
   const [advancingId, setAdvancingId] = useState<string | null>(null);
   const [guardadaEnPc, setGuardadaEnPc] = useState("");
   // Sin conexión (SISTEMA-71): el stock que se ve resta lo despachado y lo
@@ -12477,16 +13445,59 @@ function Transfers({
       ),
     [stock, bandeja.deLaPc, organizationId, branchId],
   );
-  // Memorizado (SISTEMA-180): filtrar todo el catálogo en cada letra o clic
-  // trababa Transferencias con decenas de miles de productos.
+  const porTandas = !enLinea && products.length > 4000;
+  const [preparada, setPreparada] = useState<{
+    products: CatalogProduct[];
+    availableLots: StockLot[];
+    datos: Awaited<ReturnType<typeof prepararTransferenciaLocal>>;
+  }>();
+  useEffect(() => {
+    setPreparada(undefined);
+    if (!porTandas) return;
+    const ctrl = new AbortController();
+    void prepararTransferenciaLocal(products, availableLots, ctrl.signal)
+      .then((datos) => {
+        if (!ctrl.signal.aborted)
+          setPreparada({ products, availableLots, datos });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted)
+          onError("No se pudieron preparar los productos de la transferencia.");
+      });
+    return () => ctrl.abort();
+  }, [porTandas, products, availableLots, onError]);
+  const local =
+    preparada?.products === products &&
+    preparada.availableLots === availableLots
+      ? preparada.datos
+      : undefined;
+  const preparando = porTandas && !local;
   const availableProducts = useMemo(() => {
+    if (porTandas) return [];
     const conLotes = new Set(availableLots.map((lot) => lot.productId));
     return products.filter((product) => conLotes.has(product.id));
-  }, [products, availableLots]);
+  }, [products, availableLots, porTandas]);
+  const buscarCodigo = useCallback(
+    (codigo: string) =>
+      porTandas
+        ? (local?.porCodigo.get(codigo.trim().toUpperCase()) ?? [])
+        : findTransferProductsByBarcode(
+            availableProducts,
+            availableLots,
+            codigo,
+          ),
+    [porTandas, local, availableProducts, availableLots],
+  );
   const barcodeMatches = useMemo(
+    () => buscarCodigo(barcode),
+    [barcode, buscarCodigo],
+  );
+  const opcionesProducto = useMemo(
     () =>
-      findTransferProductsByBarcode(availableProducts, availableLots, barcode),
-    [availableProducts, availableLots, barcode],
+      barcodeMatches.length > 1
+        ? barcodeMatches.map(opcionDeProducto)
+        : (local?.opciones ?? availableProducts.map(opcionDeProducto)),
+    [barcodeMatches, local, availableProducts],
   );
   const selectedLot = availableLots.find(
     (lot) => lot.id === lotId && lot.productId === productId,
@@ -12532,9 +13543,15 @@ function Transfers({
     setLotId(singleAvailableTransferLotId(availableLots, unicaCoincidencia));
   }, [unicaCoincidencia]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = async () => {
+    const turno = ++pedidoTransferencias.current;
     try {
-      setTransfers(await getTransfers(token, organizationId, branchId));
+      const filas = await getTransfers(token, organizationId, branchId);
+      if (turno !== pedidoTransferencias.current) return;
+      setTransfers(filas);
+      if (memoria)
+        memoria.transferencias = filas.length <= 500 ? filas : undefined;
     } catch (cause) {
+      if (turno !== pedidoTransferencias.current) return;
       onError(
         cause instanceof Error
           ? cause.message
@@ -12544,6 +13561,9 @@ function Transfers({
   };
   useEffect(() => {
     void load();
+    return () => {
+      pedidoTransferencias.current += 1;
+    };
   }, [branchId, bandeja.deLaPc]); // eslint-disable-line react-hooks/exhaustive-deps
   // Otro lote (o lo que quedó después de despachar): la cantidad no supera el máximo.
   const maximoDelLote = selectedLot?.quantity;
@@ -12693,11 +13713,7 @@ function Transfers({
               value={barcode}
               onChange={(event) => {
                 const code = event.target.value;
-                const matches = findTransferProductsByBarcode(
-                  availableProducts,
-                  availableLots,
-                  code,
-                );
+                const matches = buscarCodigo(code);
                 const matchedProductId =
                   matches.length === 1 ? matches[0].id : "";
                 setBarcode(code);
@@ -12715,7 +13731,8 @@ function Transfers({
             />
           </span>
         </label>
-        {barcode.trim() &&
+        {!preparando &&
+        barcode.trim() &&
         barcodeMatches.length === 0 &&
         barcode.trim().length >= 8 &&
         (!enLinea || codigoConsultado === barcode.trim()) ? (
@@ -12740,12 +13757,14 @@ function Transfers({
               setBarcode("");
             setLotId(singleAvailableTransferLotId(availableLots, value));
           }}
-          placeholder={t("Nombre, laboratorio o código…")}
+          placeholder={
+            preparando
+              ? "Preparando productos…"
+              : t("Nombre, laboratorio o código…")
+          }
           onQueryChange={buscarParaSelector}
-          options={(barcodeMatches.length > 1
-            ? barcodeMatches
-            : availableProducts
-          ).map(opcionDeProducto)}
+          disabled={preparando}
+          options={opcionesProducto}
         />
         <div className="mt-4">
           <label className="text-xs font-semibold text-slate-600">
@@ -12839,31 +13858,46 @@ function Administration({
   onError: (value: string) => void;
 }): ReactElement {
   const [tab, setTab] = useState<"users" | "roles">(initialTab);
-  const [users, setUsers] = useState<UserListItem[]>([]);
-  const [roles, setRoles] = useState<RoleListItem[]>([]);
-  const [options, setOptions] = useState<UserCreateOptions>();
+  const memoria = useMemoriaDePantallas();
+  const [users, setUsers] = useState<UserListItem[]>(
+    () => memoria?.administracion?.usuarios ?? [],
+  );
+  const [roles, setRoles] = useState<RoleListItem[]>(
+    () => memoria?.administracion?.roles ?? [],
+  );
+  const [options, setOptions] = useState<UserCreateOptions | undefined>(
+    () => memoria?.administracion?.opciones,
+  );
+  const [actualizando, setActualizando] = useState(true);
+  const pedido = useRef(0);
   const load = async (): Promise<void> => {
+    const turno = ++pedido.current;
+    setActualizando(true);
     try {
-      const [listedUsers, listedRoles, userOptions] = await Promise.all([
-        getUsers(token, organizationId),
-        getRoles(token, organizationId),
-        getUserCreateOptions(token, organizationId),
-      ]);
-      setUsers(listedUsers);
-      setRoles(listedRoles);
-      setOptions(userOptions);
+      const datos = await leerAdministracion(token, organizationId);
+      if (turno !== pedido.current) return;
+      if (memoria) memoria.administracion = datos;
+      setUsers(datos.usuarios);
+      setRoles(datos.roles);
+      setOptions(datos.opciones);
     } catch (cause) {
+      if (turno !== pedido.current) return;
       onError(
         cause instanceof Error
           ? cause.message
           : "No se pudo cargar la administración.",
       );
+    } finally {
+      if (turno === pedido.current) setActualizando(false);
     }
   };
   useEffect(() => {
     void load();
-  }, [organizationId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setTab(initialTab), [initialTab]);
+    return () => {
+      pedido.current += 1;
+    };
+  }, [token, organizationId, memoria]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div>
       <div className="flex gap-1 rounded-xl border border-slate-200 bg-white px-2 shadow-sm">
@@ -12881,7 +13915,12 @@ function Administration({
           </button>
         ))}
       </div>
-      {tab === "users" ? (
+      {!options && actualizando ? (
+        <p role="status" className="p-4 text-sm">
+          Cargando administración…
+        </p>
+      ) : null}
+      {tab === "users" && (options || !actualizando) ? (
         <UsersPanel
           token={token}
           organizationId={organizationId}
@@ -12892,7 +13931,7 @@ function Administration({
           onError={onError}
         />
       ) : null}
-      {tab === "roles" ? (
+      {tab === "roles" && (options || !actualizando) ? (
         <RolesPanel
           token={token}
           organizationId={organizationId}

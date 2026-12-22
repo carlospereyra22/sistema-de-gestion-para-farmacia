@@ -196,12 +196,17 @@ export class ImpuestosService {
       )
     )
       return { nivel: "OK", mensaje: null };
-    const config = await configFinanzas(this.prisma, organizationId);
-    if (config.condicionFiscal !== "MONOTRIBUTO")
+    // El aviso de Inicio conserva los valores iniciales del esquema sin fijar
+    // la fecha desde la que Tesorería tiene que incorporar movimientos.
+    const config = await this.prisma.finanzasConfig.findUnique({
+      where: { organizationId },
+      select: { condicionFiscal: true, categoriaMonotributo: true },
+    });
+    if (config && config.condicionFiscal !== "MONOTRIBUTO")
       return { nivel: "OK", mensaje: null };
     const hoy = fechaCivilArgentina(new Date());
     return this.prisma.$transaction(async (tx) => {
-      const escala = await escalaMonotributo(tx, organizationId);
+      const escala = await escalaMonotributo(tx, organizationId, "soloLectura");
       const datos = await datosFiscalesDelMes(
         tx,
         organizationId,
@@ -215,7 +220,8 @@ export class ImpuestosService {
       const evaluacion = evaluarMonotributo({
         ingresos12MesesMinor: ingresos,
         promedioMensualMinor: ingresos / 12n,
-        categoriaActual: config.categoriaMonotributo as Categoria | null,
+        categoriaActual: (config?.categoriaMonotributo ??
+          null) as Categoria | null,
         escala,
       });
       return {

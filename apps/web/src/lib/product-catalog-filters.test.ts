@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { matchesCatalogExtras } from "./product-catalog-filters";
+import {
+  buscarTextoPorTandas,
+  matchesCatalogExtras,
+} from "./product-catalog-filters";
 const product = {
   id: "a",
   name: "Medicación",
@@ -107,4 +110,34 @@ it("acota próximos a vencer a 30 y 60 días sin incluir vencidos", () => {
   expect(
     matchesCatalogExtras(product, lots.slice(0, 1), "", "expiring-30", "", hoy),
   ).toBe(false);
+});
+
+it("sin búsqueda evita recorrer códigos y normalizar el catálogo", () => {
+  const sinTexto = {
+    ...product,
+    get barcodes(): typeof product.barcodes {
+      throw new Error("consultó el texto");
+    },
+  };
+  expect(matchesCatalogExtras(sinTexto, lots, "", "", "")).toBe(true);
+  expect(matchesCatalogExtras(sinTexto, lots, " ", "expired", "")).toBe(true);
+});
+
+it("la búsqueda local en tandas conserva orden y filtros, y permite cancelar", async () => {
+  const datos = [
+    product,
+    ...Array(2200).fill({ ...product, name: "otro" }),
+    { ...product, id: "z" },
+  ] as (typeof product)[];
+  const ctrl = new AbortController();
+  const filas = await buscarTextoPorTandas(
+    datos,
+    "sur medicacion",
+    ctrl.signal,
+  );
+  expect(filas.map((f) => f.id)).toEqual(["a", "z"]);
+  ctrl.abort();
+  await expect(
+    buscarTextoPorTandas(datos, "sur", ctrl.signal),
+  ).rejects.toMatchObject({ name: "AbortError" });
 });
