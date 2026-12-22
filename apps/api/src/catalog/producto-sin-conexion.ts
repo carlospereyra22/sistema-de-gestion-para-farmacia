@@ -22,6 +22,8 @@ export type CuerpoAltaProducto = {
   brand?: string;
   isMedication?: boolean;
   isGeneric?: boolean;
+  sinLote?: boolean;
+  sinVencimiento?: boolean;
   priceDivisor?: number | null;
   priceMarkupBps?: number;
   priceBaseMinor?: number | null;
@@ -59,6 +61,8 @@ export type CuerpoEdicionProducto = {
   brand?: string | null;
   isMedication?: boolean;
   isGeneric?: boolean;
+  sinLote?: boolean;
+  sinVencimiento?: boolean;
   priceDivisor?: number | null;
   priceMarkupBps?: number;
   priceBaseMinor?: number | null;
@@ -208,6 +212,8 @@ export const COLUMNAS_DEL_PRODUCTO = [
   "brand",
   "isMedication",
   "isGeneric",
+  "sinLote",
+  "sinVencimiento",
   "categoryId",
   "laboratoryId",
   "activeIngredient",

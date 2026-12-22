@@ -1,3 +1,4 @@
+import { esLoteInterno } from "../inventory/lote-interno";
 import {
   BadRequestException,
   ForbiddenException,
@@ -790,11 +791,26 @@ export class AsistenteGestionService {
     // Ajuste: sólo a un lote que ya existe. Un producto sin lotes en la
     // sucursal no se ajusta ni se pasa solo a recepción (pedido del
     // usuario: «si digo ajustar stock, tiene que ajustar stock»).
+    // Lo que un producto no lleva (lote o vencimiento) no se pregunta (SISTEMA-183).
+    const reglas = new Map(
+      (
+        await this.prisma.product.findMany({
+          where: {
+            organizationId: c.organizationId,
+            id: { in: renglones.flatMap((r) => r.productId ?? []) },
+            OR: [{ sinLote: true }, { sinVencimiento: true }],
+          },
+          select: { id: true, sinLote: true, sinVencimiento: true },
+        })
+      ).map((p) => [p.id, p]),
+    );
     const sinLotes: string[] = [];
     const cola: ColaDeInventarioAsistente["renglones"] = [];
     for (const r of renglones) {
       const nombreDelProducto =
         r.opciones.find((o) => o.id === r.productId)?.nombre ?? r.busqueda;
+      const { sinLote = false, sinVencimiento = false } =
+        (r.productId && reglas.get(r.productId)) || {};
       let lotId: string | null = null;
       let nuevo = false;
       let suyos: typeof lotes = [];
@@ -817,7 +833,24 @@ export class AsistenteGestionService {
         // El lote que dice el archivo. Si no dice, al sumar no se supone
         // ninguno (puede ser un lote nuevo): se pregunta en el chat (DRO-47,
         // pedido del usuario). Al restar, si hay uno solo con stock, ése.
+        // Sin lote, sumar va al interno que ya tiene. Si vence, al de esa
+        // fecha; sin la fecha, se pregunta como siempre.
+        const internos =
+          sinLote && direccion === "sumar"
+            ? suyos.filter((l) => esLoteInterno(l.numero))
+            : [];
+        const interno = sinVencimiento
+          ? internos.at(-1)
+          : internos.find((l) => r.vence && l.vence === r.vence);
+        if (
+          sinLote &&
+          direccion === "sumar" &&
+          !interno &&
+          (sinVencimiento || r.vence || !internos.length)
+        )
+          nuevo = true;
         lotId =
+          interno?.id ??
           suyos.find(
             (l) => r.lote && normalizado(l.numero) === normalizado(r.lote),
           )?.id ??
@@ -835,8 +868,10 @@ export class AsistenteGestionService {
           stock: l.stock,
         })),
         nuevo,
-        lote: r.lote,
-        vence: r.vence,
+        ...(sinLote ? { sinLote } : {}),
+        ...(sinVencimiento ? { sinVencimiento } : {}),
+        lote: sinLote ? null : r.lote,
+        vence: sinVencimiento ? null : r.vence,
         costoMinor: r.costoMinor,
       });
     }

@@ -81,7 +81,7 @@ export function faltaEnElPaso(
   const modo = modoDelRenglon(cola, renglon);
   if (modo === "ajuste" && !renglon.lotId)
     return "Elegí el lote acá o contestá en el chat a qué lote va.";
-  if (modo === "recepcion" && !renglon.lote)
+  if (modo === "recepcion" && !renglon.lote && !renglon.sinLote)
     return "Escribí el número de lote (o contestalo en el chat).";
   return "";
 }
@@ -305,7 +305,9 @@ export function campoQueFalta(
   const recepcion = paso.modo === "recepcion" || renglon.nuevo;
   if (!recepcion)
     return !renglon.lotId && renglon.lotes.length ? "lote_existente" : null;
-  if (!renglon.lote) return "lote";
+  // Lo que el producto no lleva no se pregunta (SISTEMA-183).
+  if (!renglon.lote && !renglon.sinLote) return "lote";
+  if (renglon.sinVencimiento) return null;
   if (!renglon.vence && !salteados.has(`${paso.posicion}:vence`))
     return "vence";
   return null;
@@ -323,7 +325,7 @@ export function preguntaDelCampo(paso: PasoDeLaCola, campo: CampoQueSePide) {
     return renglon.nuevo && paso.modo === "ajuste"
       ? `${producto} Va en un lote nuevo: ¿cuál es el número de lote?`
       : `${producto} ¿Cuál es el número de lote?`;
-  return `¿Y el vencimiento del lote «${renglon.lote}»? Escribilo como 31/05/2027 o 05/2027 (o «no tiene»).`;
+  return `${renglon.sinLote ? `${producto} ¿Cuál es el vencimiento?` : `¿Y el vencimiento del lote «${renglon.lote}»?`} Escribilo como 31/05/2027 o 05/2027 (o «no tiene»).`;
 }
 
 /**

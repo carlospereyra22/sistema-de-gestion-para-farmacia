@@ -36,6 +36,7 @@ import {
   type BranchProductChange,
 } from "./branch-product-lifecycle";
 import { decodeProductImage, saveProductImage } from "./product-image";
+import { recibirStockEnTx } from "../inventory/recibir-stock";
 import { abrirCajasEnTx } from "../inventory/stock-split";
 import {
   huellaAperturaNueva,
@@ -92,6 +93,8 @@ const CATALOG_PRODUCT_FIELDS = {
   brand: true,
   isMedication: true,
   isGeneric: true,
+  sinLote: true,
+  sinVencimiento: true,
   categoryId: true,
   laboratoryId: true,
   activeIngredient: true,
@@ -1535,6 +1538,8 @@ export class CatalogService {
       brand?: string | null;
       isMedication?: boolean;
       isGeneric?: boolean;
+      sinLote?: boolean;
+      sinVencimiento?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -1655,6 +1660,8 @@ export class CatalogService {
       brand?: string | null;
       isMedication?: boolean;
       isGeneric?: boolean;
+      sinLote?: boolean;
+      sinVencimiento?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -1726,6 +1733,8 @@ export class CatalogService {
       brand?: string | null;
       isMedication?: boolean;
       isGeneric?: boolean;
+      sinLote?: boolean;
+      sinVencimiento?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -1818,6 +1827,11 @@ export class CatalogService {
         isGeneric: isMedication
           ? (input.isGeneric ?? beforeProduct.isGeneric)
           : false,
+        // Al revés (SISTEMA-183): un medicamento siempre lleva lote.
+        sinLote: !isMedication && (input.sinLote ?? beforeProduct.sinLote),
+        sinVencimiento:
+          !isMedication &&
+          (input.sinVencimiento ?? beforeProduct.sinVencimiento),
         ...(input.brand !== undefined
           ? { brand: input.brand?.trim().replace(/\s+/g, " ") || null }
           : {}),
@@ -2577,6 +2591,8 @@ export class CatalogService {
       brand?: string;
       isMedication?: boolean;
       isGeneric?: boolean;
+      sinLote?: boolean;
+      sinVencimiento?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -2607,9 +2623,28 @@ export class CatalogService {
       splitFactor?: number | null;
       equivalentBarcodes?: string[];
     },
+    /** Unidades con las que nace (SISTEMA-183): se guarda todo o nada. */
+    stockInicial?: {
+      branchId: string;
+      supplierId: string | null;
+      lotNumber: string;
+      quantity: number;
+      unitCostMinor: number;
+      expiresAt?: Date;
+    },
   ) {
     await this.assert(actorId, organizationId, "CATALOG_MANAGE");
     await this.permisoDelCostoManual(actorId, organizationId, input);
+    if (stockInicial) {
+      await this.assert(actorId, organizationId, "INVENTORY_MANAGE");
+      if (
+        !(await this.prisma.branch.findFirst({
+          where: { id: stockInicial.branchId, organizationId, active: true },
+          select: { id: true },
+        }))
+      )
+        throw new NotFoundException("La sucursal no está disponible.");
+    }
     const id = input.generateInternalBarcode ? input.productId : undefined;
     if (
       id &&
@@ -2632,9 +2667,23 @@ export class CatalogService {
       undefined,
       input.barcode,
       () =>
-        this.prisma.$transaction((tx) =>
-          this.crearEnTx(tx, actorId, organizationId, input, preparado, id),
-        ),
+        this.prisma.$transaction(async (tx) => {
+          const creado = await this.crearEnTx(
+            tx,
+            actorId,
+            organizationId,
+            input,
+            preparado,
+            id,
+          );
+          if (stockInicial)
+            await recibirStockEnTx(tx, actorId, {
+              ...stockInicial,
+              organizationId,
+              productId: creado.id,
+            });
+          return creado;
+        }),
     );
   }
 
@@ -2793,6 +2842,8 @@ export class CatalogService {
       brand?: string;
       isMedication?: boolean;
       isGeneric?: boolean;
+      sinLote?: boolean;
+      sinVencimiento?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -2872,6 +2923,8 @@ export class CatalogService {
       brand?: string;
       isMedication?: boolean;
       isGeneric?: boolean;
+      sinLote?: boolean;
+      sinVencimiento?: boolean;
       priceDivisor?: number | null;
       priceMarkupBps?: number;
       priceBaseMinor?: number | null;
@@ -2940,6 +2993,8 @@ export class CatalogService {
         ...(id ? { id } : {}),
         isMedication,
         isGeneric: isMedication && input.isGeneric === true,
+        sinLote: !isMedication && input.sinLote === true,
+        sinVencimiento: !isMedication && input.sinVencimiento === true,
         brand: input.brand?.trim().replace(/\s+/g, " ") || null,
         priceDivisor: input.priceDivisor,
         priceMarkupBps: input.priceDivisor ? (input.priceMarkupBps ?? 0) : 0,

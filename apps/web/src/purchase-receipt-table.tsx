@@ -178,6 +178,11 @@ export function PurchaseReceiptTable({
             // Abrir cajas al recibir (SISTEMA-103); sin conexión también: la
             // PC lo muestra ya abierto y el servidor lo aplica al llegar.
             const split = product ? splitTarget(product, products) : null;
+            // Lo que el producto no lleva no se pide (SISTEMA-183).
+            const sinLote = product?.sinLote ?? false;
+            const sinVencimiento = product?.sinVencimiento ?? false;
+            // Sin lote pero con fecha, otra fila es otro vencimiento.
+            const otraFila = !sinLote || !sinVencimiento;
             const detail = productDetail(product);
             const itemLots = lots.filter((lot) => lot.itemId === item.id);
             const pending = purchasePending(item);
@@ -281,38 +286,50 @@ export function PurchaseReceiptTable({
                     >
                       {productCells(index > 0)}
                       <td className="px-2 py-2">
-                        <InventoryLotInput
-                          compact={{
-                            label: `Número de lote de ${name}, lote ${index + 1}`,
-                          }}
-                          value={lot.lotNumber}
-                          lots={productLots}
-                          productSelected
-                          onChange={changeLot}
-                          onPick={(entry) => changeLot(entry.number)}
-                        />
+                        {sinLote ? (
+                          <span className="text-sm text-slate-500">
+                            Sin lote
+                          </span>
+                        ) : (
+                          <InventoryLotInput
+                            compact={{
+                              label: `Número de lote de ${name}, lote ${index + 1}`,
+                            }}
+                            value={lot.lotNumber}
+                            lots={productLots}
+                            productSelected
+                            onChange={changeLot}
+                            onPick={(entry) => changeLot(entry.number)}
+                          />
+                        )}
                       </td>
                       <td className="px-2 py-2">
-                        <SelectorVencimiento
-                          label={`Vencimiento de ${name}, lote ${index + 1}`}
-                          className={inputClass}
-                          readOnly={Boolean(existing)}
-                          title={
-                            existing
-                              ? "Es el vencimiento del lote. Para cambiarlo, corregí el lote en Inventario."
-                              : undefined
-                          }
-                          value={lot.expiresAt}
-                          onChange={(expiresAt) =>
-                            onLotsChange(
-                              lots.map((row) =>
-                                row.key === lot.key
-                                  ? { ...row, expiresAt }
-                                  : row,
-                              ),
-                            )
-                          }
-                        />
+                        {sinVencimiento ? (
+                          <span className="text-sm text-slate-500">
+                            No lleva
+                          </span>
+                        ) : (
+                          <SelectorVencimiento
+                            label={`Vencimiento de ${name}, lote ${index + 1}`}
+                            className={inputClass}
+                            readOnly={Boolean(existing)}
+                            title={
+                              existing
+                                ? "Es el vencimiento del lote. Para cambiarlo, corregí el lote en Inventario."
+                                : undefined
+                            }
+                            value={lot.expiresAt}
+                            onChange={(expiresAt) =>
+                              onLotsChange(
+                                lots.map((row) =>
+                                  row.key === lot.key
+                                    ? { ...row, expiresAt }
+                                    : row,
+                                ),
+                              )
+                            }
+                          />
+                        )}
                       </td>
                       <td className="px-2 py-2">
                         <div className="relative w-[88px] max-w-full">
@@ -387,24 +404,32 @@ export function PurchaseReceiptTable({
                       className="px-2 py-2 text-xs text-slate-500"
                     >
                       {pending > 0
-                        ? "Agregá un lote para recibir."
+                        ? sinLote
+                          ? "Agregá la cantidad para recibir."
+                          : "Agregá un lote para recibir."
                         : "Sin unidades pendientes."}
                     </td>
                     <td className="px-2 py-2">{progress}</td>
                     <td />
                   </tr>
                 )}
-                {pending > 0 && (
+                {pending > 0 && (otraFila || itemLots.length === 0) && (
                   <tr className="border-t border-slate-100">
                     <td colSpan={9} className="px-3 py-1.5">
                       <button
                         type="button"
-                        aria-label={`Agregar lote a ${name}`}
+                        aria-label={`Agregar ${sinLote ? "cantidad" : "lote"} a ${name}`}
                         className="inline-flex items-center gap-1.5 px-1 py-1 text-xs font-medium text-slate-500 hover:text-slate-800"
                         onClick={() => onAddLot(item.id)}
                       >
                         <Plus size={14} strokeWidth={1.7} aria-hidden="true" />
-                        {itemLots.length ? "Otro lote" : "Agregar lote"}
+                        {sinLote
+                          ? itemLots.length
+                            ? "Otro vencimiento"
+                            : "Agregar cantidad"
+                          : itemLots.length
+                            ? "Otro lote"
+                            : "Agregar lote"}
                       </button>
                     </td>
                   </tr>

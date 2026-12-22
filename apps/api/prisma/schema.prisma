@@ -307,6 +307,9 @@ model Product {
   isMedication   Boolean         @default(false)
   /// Medicamento genérico (SISTEMA-127). Sólo puede valer true si isMedication.
   isGeneric      Boolean         @default(false)
+  /// No lleva número de lote / no vence (SISTEMA-183). Nunca en un medicamento.
+  sinLote        Boolean         @default(false)
+  sinVencimiento Boolean         @default(false)
   id             String          @id @default(uuid()) @db.Uuid
   organizationId String          @db.Uuid
   categoryId     String?         @db.Uuid

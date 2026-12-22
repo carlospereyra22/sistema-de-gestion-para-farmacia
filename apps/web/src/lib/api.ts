@@ -52,6 +52,7 @@ import {
   type VersionesDelCatalogo,
 } from "./catalogo-local";
 import { conectividad } from "./conectividad";
+import type { StockInicial } from "./stock-inicial";
 import { ventasDeLaPc, type VentaPendiente } from "./bandeja-ventas";
 import { lotesConPendientes, lotesSinEnviar } from "./compras-sin-conexion";
 import {
@@ -755,6 +756,9 @@ export type CatalogProduct = {
   brand?: string | null;
   isMedication?: boolean;
   isGeneric?: boolean;
+  /** No lleva número de lote / no vence (SISTEMA-183). */
+  sinLote?: boolean;
+  sinVencimiento?: boolean;
   branchStateUpdatedAt?: string | null;
   branchStatus?: "ACTIVE" | "ARCHIVED" | "DELETED";
   priceDivisor?: number | null;
@@ -1281,6 +1285,8 @@ async function createCatalogProductEnLinea(
     brand?: string;
     isMedication?: boolean;
     isGeneric?: boolean;
+    sinLote?: boolean;
+    sinVencimiento?: boolean;
     priceDivisor?: number | null;
     priceMarkupBps?: number;
     priceBaseMinor?: number | null;
@@ -1310,6 +1316,8 @@ async function createCatalogProductEnLinea(
     description?: string;
     prescriptionRequired?: boolean;
     equivalentBarcodes?: string[];
+    /** Unidades con las que nace (SISTEMA-183). */
+    stockInicial?: StockInicial;
   },
 ): Promise<{ id?: string }> {
   const response = await fetch(
@@ -1410,6 +1418,8 @@ async function updateCatalogProductEnLinea(
     brand?: string | null;
     isMedication?: boolean;
     isGeneric?: boolean;
+    sinLote?: boolean;
+    sinVencimiento?: boolean;
     priceDivisor?: number | null;
     priceMarkupBps?: number;
     priceBaseMinor?: number | null;
@@ -5799,7 +5809,7 @@ export async function createCatalogProduct(
     async () => {
       // El producto nuevo se usa enseguida: su id es el de la PC.
       // Con un código interno ya propuesto, el id es ese: el código sale de él.
-      const { productId, ...cuerpo } = input;
+      const { productId, stockInicial, ...cuerpo } = input;
       const id = productId ?? crypto.randomUUID();
       await guardarOperacionCatalogo(
         organizationId,
@@ -5807,6 +5817,14 @@ export async function createCatalogProduct(
         { tipo: "ALTA", cuerpo },
         id,
       );
+      // El stock inicial va detrás, como un ingreso: se manda en ese orden.
+      if (stockInicial) {
+        const { branchId: sucursal, ...ingreso } = stockInicial;
+        await guardarOperacionInventario(organizationId, sucursal, {
+          tipo: "INGRESO",
+          cuerpo: { ...ingreso, productId: id },
+        });
+      }
       return { id, donde: "PC" as const };
     },
   );

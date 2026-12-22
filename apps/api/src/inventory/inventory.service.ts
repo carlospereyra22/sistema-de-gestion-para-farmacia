@@ -3,7 +3,6 @@ import {
   contextoSinConexion,
   guardarOperacionSinConexion,
   operacionYaRegistrada,
-  type ContextoSinConexion,
 } from "../common/offline/registro-sin-conexion";
 import { verificarOperacionDeOtro } from "../sales/operacion-firmada";
 import { camposPisados } from "../parties/proveedor-sin-conexion";
@@ -14,6 +13,12 @@ import {
   type LoteDeLaOperacion,
   type OperacionInventarioSinConexion,
 } from "./inventario-sin-conexion";
+import {
+  esLoteInterno,
+  loteInternoParaIngreso,
+  reglasDeLote,
+} from "./lote-interno";
+import { recibirStockEnTx, type SinConexion } from "./recibir-stock";
 
 /** El cuerpo de la operación sin la referencia al lote (va por id). */
 function sinLote<T extends { lote: unknown }>(cuerpo: T): Omit<T, "lote"> {
@@ -22,11 +27,6 @@ function sinLote<T extends { lote: unknown }>(cuerpo: T): Omit<T, "lote"> {
   return copia as Omit<T, "lote">;
 }
 
-/** Operación hecha sin conexión: su contexto (avisos) y la marca para la auditoría. */
-type SinConexion = {
-  contexto: ContextoSinConexion;
-  marca: Record<string, string>;
-};
 import { enTandas } from "../common/db/en-tandas";
 import { rangoDeParte } from "../catalog/catalogo-por-partes";
 import { rangoDeHistorial } from "../common/db/rango-historial";
@@ -52,7 +52,6 @@ import {
 import { stockAvailability } from "./stock-availability";
 import { abrirCajasEnTx, splitPayload, type SplitInput } from "./stock-split";
 import { inventoryCosts, lotAdjustments, lotReturns } from "./lot-costs";
-import { anotarCosto } from "../catalog/precios-para-revisar";
 
 function lotSupplierStock(
   stock: ReturnType<typeof lotReturnableStock>,
@@ -132,6 +131,22 @@ export class InventoryService {
           throw new ConflictException(
             "El lote cambió en otro equipo. Actualizá el inventario antes de guardar.",
           );
+        const reglas = await reglasDeLote(tx, organizationId, before.productId);
+        if (
+          reglas.sinLote &&
+          esLoteInterno(before.number) &&
+          number !== before.number
+        )
+          throw new BadRequestException(
+            "Este producto no lleva lote: el número no se puede cambiar.",
+          );
+        // Quitar una fecha vieja sí se puede; poner una, no.
+        if (
+          reglas.sinVencimiento &&
+          expiresAt &&
+          expiresAt.getTime() !== before.expiresAt?.getTime()
+        )
+          throw new BadRequestException("Este producto no lleva vencimiento.");
         if (
           await tx.transferItem.findFirst({
             where: {
@@ -787,112 +802,8 @@ export class InventoryService {
         "El producto no está disponible en esta empresa.",
       );
     return this.prisma.$transaction((tx) =>
-      this.recibirEnTx(tx, actorId, input),
+      recibirStockEnTx(tx, actorId, input),
     );
-  }
-
-  /** El ingreso dentro de una transacción (también el hecho sin conexión). */
-  private async recibirEnTx(
-    tx: Prisma.TransactionClient,
-    actorId: string,
-    input: {
-      organizationId: string;
-      branchId: string;
-      productId: string;
-      supplierId: string | null;
-      lotNumber: string;
-      quantity: number;
-      unitCostMinor: number;
-      expiresAt?: Date;
-    },
-    sinConexion?: SinConexion,
-  ) {
-    if (input.supplierId) {
-      const proveedor = await tx.supplier.findFirst({
-        where: { id: input.supplierId, organizationId: input.organizationId },
-        select: { name: true, active: true },
-      });
-      if (!proveedor || (!proveedor.active && !sinConexion))
-        throw new NotFoundException("El proveedor no está disponible.");
-      // Sin conexión se registra igual (SISTEMA-79).
-      if (!proveedor.active)
-        sinConexion?.contexto.avisos.push({
-          kind: "PROVEEDOR_INACTIVO",
-          detail: {
-            proveedor: proveedor.name,
-            motivo:
-              "El proveedor estaba dado de baja cuando llegó el ingreso: se registró igual.",
-          },
-        });
-    }
-    // SISTEMA-161: un costo mayor al último no cambia el precio de venta de lo
-    // que no sigue al PVP; queda para revisar. Se lee antes de tocar el lote.
-    await anotarCosto(tx, {
-      organizationId: input.organizationId,
-      branchId: input.branchId,
-      productId: input.productId,
-      costoMinor: BigInt(input.unitCostMinor),
-    });
-    const existing = await tx.productLot.findUnique({
-      where: {
-        branchId_productId_number: {
-          branchId: input.branchId,
-          productId: input.productId,
-          number: input.lotNumber.trim(),
-        },
-      },
-    });
-    const lot = existing
-      ? await tx.productLot.update({
-          where: { id: existing.id },
-          data: {
-            quantity: { increment: input.quantity },
-            unitCostMinor: BigInt(input.unitCostMinor),
-            expiresAt: input.expiresAt,
-            metadataVersion: { increment: 1 },
-          },
-        })
-      : await tx.productLot.create({
-          data: {
-            organizationId: input.organizationId,
-            branchId: input.branchId,
-            productId: input.productId,
-            number: input.lotNumber.trim(),
-            quantity: input.quantity,
-            unitCostMinor: BigInt(input.unitCostMinor),
-            expiresAt: input.expiresAt,
-          },
-        });
-    await tx.inventoryMovement.create({
-      data: {
-        organizationId: input.organizationId,
-        branchId: input.branchId,
-        productId: input.productId,
-        lotId: lot.id,
-        type: "PURCHASE_RECEIPT",
-        quantity: input.quantity,
-        unitCostMinor: BigInt(input.unitCostMinor),
-        supplierId: input.supplierId,
-        actorId,
-        ...(sinConexion ? { occurredAt: sinConexion.contexto.occurredAt } : {}),
-      },
-    });
-    await this.audit.recordInTransaction(tx, {
-      organizationId: input.organizationId,
-      branchId: input.branchId,
-      actorId,
-      entityType: "PRODUCT_LOT",
-      entityId: lot.id,
-      action: "STOCK_RECEIVED",
-      after: {
-        productId: input.productId,
-        supplierId: input.supplierId,
-        lotNumber: input.lotNumber.trim(),
-        quantity: input.quantity,
-        ...(sinConexion?.marca ?? {}),
-      },
-    });
-    return { ...lot, unitCostMinor: lot.unitCostMinor.toString() };
   }
 
   async adjust(
@@ -969,6 +880,68 @@ export class InventoryService {
     });
   }
 
+  /**
+   * Sumar con otro costo a un lote interno (SISTEMA-183) no le cambia el costo:
+   * las unidades van al lote interno de ese costo. En los demás, el elegido.
+   */
+  private async loteDelAjuste(
+    tx: Prisma.TransactionClient,
+    input: {
+      organizationId: string;
+      branchId: string;
+      lotId: string;
+      quantity: number;
+      unitCostMinor?: number;
+    },
+  ) {
+    if (input.unitCostMinor === undefined || input.quantity <= 0)
+      return input.lotId;
+    const { organizationId, branchId } = input;
+    const costoMinor = BigInt(input.unitCostMinor);
+    const lote = await tx.productLot.findFirst({
+      where: { id: input.lotId, organizationId, branchId },
+      select: {
+        productId: true,
+        number: true,
+        unitCostMinor: true,
+        expiresAt: true,
+      },
+    });
+    if (
+      !lote ||
+      !esLoteInterno(lote.number) ||
+      lote.unitCostMinor === costoMinor
+    )
+      return input.lotId;
+    const { productId } = lote;
+    const interno = await loteInternoParaIngreso(tx, {
+      organizationId,
+      branchId,
+      productId,
+      costoMinor,
+      vence: lote.expiresAt,
+    });
+    if (!interno) return input.lotId;
+    const { number, expiresAt } = interno;
+    const destino = await tx.productLot.upsert({
+      where: {
+        branchId_productId_number: { branchId, productId, number },
+      },
+      create: {
+        organizationId,
+        branchId,
+        productId,
+        number,
+        expiresAt,
+        quantity: 0,
+        unitCostMinor: costoMinor,
+      },
+      update: {},
+      select: { id: true },
+    });
+    return destino.id;
+  }
+
   /** El ajuste dentro de una transacción (también el hecho sin conexión). */
   private async ajustarEnTx(
     tx: Prisma.TransactionClient,
@@ -984,6 +957,10 @@ export class InventoryService {
     },
     sinConexion?: SinConexion,
   ) {
+    input = {
+      ...input,
+      lotId: await this.loteDelAjuste(tx, input),
+    };
     // Dos ajustes a la vez no pueden pasarse de lo que tiene el proveedor.
     await tx.$queryRaw`SELECT id FROM "ProductLot" WHERE id=${input.lotId}::uuid FOR UPDATE`;
     const lot = await tx.productLot.findFirst({
@@ -1344,7 +1321,7 @@ export class InventoryService {
                 "El producto estaba desactivado cuando llegó el ingreso: se registró igual.",
             },
           });
-        const lote = await this.recibirEnTx(
+        const lote = await recibirStockEnTx(
           tx,
           actorId,
           {
@@ -1603,9 +1580,17 @@ export class InventoryService {
             "Otra PC corrigió esos datos del lote después: quedaron esos cambios.",
         },
       });
+    // Lo que el producto no lleva no se corrige (SISTEMA-183).
+    const reglas = await reglasDeLote(tx, organizationId, lote.productId);
+    const noLleva = (campo: string) =>
+      (campo === "number" && reglas.sinLote && esLoteInterno(lote.number)) ||
+      (campo === "expiresAt" &&
+        reglas.sinVencimiento &&
+        Boolean(cuerpo.expiresAt));
     const pide = (campo: string) =>
       cuerpo[campo as keyof typeof cuerpo] !== undefined &&
-      !pisados.includes(campo);
+      !pisados.includes(campo) &&
+      !noLleva(campo);
     let number = pide("number") ? cuerpo.number!.trim() : undefined;
     if (
       number &&

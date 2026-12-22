@@ -2,6 +2,11 @@
 
 ## DECIDED
 
+- 22/12/2026 (SISTEMA-183): los productos sin lote usan un `ProductLot` interno por
+  costo (y por vencimiento, si vencen), en vez de stock sin lote. Ventas, transferencias, catálogo y reportes
+  siguen igual, y la ganancia histórica no cambia: los reportes usan el costo actual del
+  lote, así que un único lote para todo la habría alterado con cada compra.
+
 - 14/12/2026 (SISTEMA-152): permisos detallados (pedido del usuario, después de un
   relevamiento de todo lo que cada permiso dejaba hacer). Son códigos nuevos en la
   tabla `Permission`, no un esquema nuevo: la API pide el detallado en cada acción y
