@@ -2467,6 +2467,10 @@ model CatalogSettings {
   /// efectivo es para farmacias con reparto propio y se prende a mano). La
   /// cuenta corriente no se configura acá: depende de cada cliente.
   cashEnabled Boolean @default(false)
+  /// Con el efectivo prendido, en qué entregas vale (SISTEMA-182): al recibir
+  /// el envío y al retirar en el local. Las dos de entrada, como antes.
+  cashDeliveryEnabled Boolean @default(true)
+  cashPickupEnabled Boolean @default(true)
   transferEnabled Boolean @default(false)
   cardEnabled Boolean @default(false)
   mercadoPagoEnabled Boolean @default(false)

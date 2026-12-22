@@ -99,7 +99,7 @@ export function ayudaDelCobro(
     case "PAGADO":
       return "Ya está cobrado: al entregarlo se registra la venta con ese cobro, sin cobrar de nuevo. Si lo rechazás, la plata vuelve sola al cliente.";
     case "REVISAR":
-      return "El pago que informó el procesador no coincide o tuvo un contracargo. Revisalo en la cuenta antes de seguir.";
+      return "El pago que informó el procesador no coincide, no terminó o tuvo un contracargo. Revisalo en tu cuenta de Mercado Pago y tocá «Resolver revisión».";
     case "DEVUELTO":
       return "La plata se le devolvió al cliente por el mismo medio.";
     default:

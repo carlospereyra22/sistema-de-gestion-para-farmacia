@@ -18,13 +18,27 @@ const EN_EL_CARRITO: readonly FormaDelCatalogo[] = [
   "TRANSFER",
 ];
 
-/** En el orden en que se muestran; cuenta corriente al final, si la tiene. */
+/** En qué entregas vale el efectivo (SISTEMA-182). */
+export type EfectivoPorEntrega = { envio: boolean; retiro: boolean };
+
+/**
+ * En el orden en que se muestran; cuenta corriente al final, si la tiene.
+ * Con la entrega elegida, el efectivo sólo si el local lo acepta con ella
+ * (SISTEMA-182).
+ */
 export function opcionesDePago(
   disponibles: readonly FormaDelCatalogo[] | undefined,
   conCuentaCorriente: boolean,
+  entrega: "PICKUP" | "DELIVERY" | "" = "",
+  efectivo?: EfectivoPorEntrega,
 ): FormaDePago[] {
-  const deLaFarmacia = EN_EL_CARRITO.filter((forma) =>
-    (disponibles ?? []).includes(forma),
+  const efectivoVale =
+    !entrega ||
+    !efectivo ||
+    (entrega === "DELIVERY" ? efectivo.envio : efectivo.retiro);
+  const deLaFarmacia = EN_EL_CARRITO.filter(
+    (forma) =>
+      (disponibles ?? []).includes(forma) && (forma !== "CASH" || efectivoVale),
   ) as FormaDePago[];
   return conCuentaCorriente ? [...deLaFarmacia, "ACCOUNT"] : deLaFarmacia;
 }

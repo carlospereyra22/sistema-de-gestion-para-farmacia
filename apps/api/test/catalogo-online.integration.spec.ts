@@ -1599,6 +1599,8 @@ describe("catálogo online", () => {
     let portada = await publico.portada(slug, f.cookie);
     expect(portada.formasDePago).toEqual({
       disponibles: ["CASH"],
+      // En qué entregas vale el efectivo (SISTEMA-182): las dos de entrada.
+      efectivo: { envio: true, retiro: true },
       cuentas: [],
       tarjeta: null,
     });

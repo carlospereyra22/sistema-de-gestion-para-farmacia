@@ -7,6 +7,7 @@ import {
   estadoDeOrdenOnline,
   estadoDePago,
   motivoDeRechazo,
+  motivoParaElCliente,
   ordenCoincide,
   pagoCoincide,
   pagoQueManda,
@@ -290,7 +291,42 @@ describe("motivos de rechazo", () => {
   it("habla en palabras del cliente y nunca repite datos de la tarjeta", () => {
     expect(motivoDeRechazo("cc_rejected_insufficient_amount")).toMatch(/saldo/);
     expect(motivoDeRechazo("rejected_by_issuer")).toMatch(/banco/);
-    expect(motivoDeRechazo("3ds_challenge_failed")).toMatch(/validar la tarjeta/);
+    expect(motivoDeRechazo("required_call_for_authorize")).toMatch(/autorices/);
+    expect(motivoDeRechazo("3ds_challenge_failed")).toMatch(
+      /validar la tarjeta/,
+    );
     expect(motivoDeRechazo(undefined)).toMatch(/otra tarjeta/);
+  });
+});
+
+describe("lo que ve el cliente cuando falla el cobro (SISTEMA-182)", () => {
+  const rechazo = (texto: string) =>
+    `Mercado Pago no aceptó el pedido: ${texto}`;
+
+  it("traduce el rechazo técnico de Mercado Pago a palabras del cliente", () => {
+    const visto = motivoParaElCliente(
+      rechazo(
+        "The following transactions failed: PAY01MADWEK9BPXKPST800GP89GPE: rejected_by_issuer",
+      ),
+    );
+    expect(visto).toBe(
+      "Tu banco rechazó el pago. Comunicate con el banco o probá con otra tarjeta.",
+    );
+    expect(visto).not.toMatch(/PAY|transactions|rejected/);
+  });
+
+  it("lo técnico que no conoce queda como aviso general", () => {
+    expect(motivoParaElCliente(rechazo("Properties not supported"))).toBe(
+      "No pudimos cobrar con esta tarjeta. Probá con otra tarjeta u otra forma de pago.",
+    );
+    expect(
+      motivoParaElCliente(rechazo("Properties not supported"), "Billetera."),
+    ).toBe("Billetera.");
+  });
+
+  it("los mensajes propios del sistema pasan igual", () => {
+    const propio =
+      "El local no puede cobrar online en este momento. Elegí otra forma de pago o consultale.";
+    expect(motivoParaElCliente(propio)).toBe(propio);
   });
 });

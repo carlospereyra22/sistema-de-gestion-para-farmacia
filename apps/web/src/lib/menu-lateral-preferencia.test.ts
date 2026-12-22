@@ -42,14 +42,16 @@ describe("preferencia del menú lateral", () => {
     expect(leerPreferenciaMenu("ana")).toBeUndefined();
   });
 
-  it("arranca como lo dejó; en el celular siempre cerrado", () => {
-    const grande = { grande: true, celular: false };
-    const notebook = { grande: false, celular: false };
-    const celular = { grande: false, celular: true };
+  it("arranca como lo dejó; en pantallas chicas siempre cerrado", () => {
+    const grande = { grande: true, chica: false };
+    const mediana = { grande: false, chica: false };
+    const chica = { grande: false, chica: true };
     expect(menuAbiertoAlEntrar(undefined, grande)).toBe(true);
-    expect(menuAbiertoAlEntrar(undefined, notebook)).toBe(false);
+    expect(menuAbiertoAlEntrar(undefined, mediana)).toBe(false);
     expect(menuAbiertoAlEntrar("cerrado", grande)).toBe(false);
-    expect(menuAbiertoAlEntrar("abierto", notebook)).toBe(true);
-    expect(menuAbiertoAlEntrar("abierto", celular)).toBe(false);
+    expect(menuAbiertoAlEntrar("abierto", mediana)).toBe(true);
+    // Aunque lo haya dejado abierto, en una pantalla chica arranca replegado
+    // (SISTEMA-182).
+    expect(menuAbiertoAlEntrar("abierto", chica)).toBe(false);
   });
 });

@@ -12,6 +12,7 @@ import {
 
 import { Boton } from "./boton";
 import { ProductFilterSelect } from "./product-filter-select";
+import { ResolverRevision } from "./resolver-revision";
 import { linkDelMapa } from "./lib/catalogo-sucursales";
 import {
   PagoPorTransferenciaFarmacia,
@@ -106,6 +107,7 @@ export function CatalogoPedidos({
   organizationId,
   branches = [],
   canManage,
+  pedidoInicial,
   onError,
 }: {
   token: string;
@@ -113,6 +115,8 @@ export function CatalogoPedidos({
   /** Sus sucursales (SISTEMA-173): con más de una, se puede filtrar. */
   branches?: { id: string; name: string }[];
   canManage: boolean;
+  /** Pedido para abrir al entrar (SISTEMA-182, «Ver pedido»). */
+  pedidoInicial?: string;
   onError: (message: string) => void;
 }) {
   const [filtro, setFiltro] = useState<EstadoPedido | "">("");
@@ -120,7 +124,7 @@ export function CatalogoPedidos({
   const variasSucursales = branches.length > 1;
   const [pedidos, setPedidos] = useState<PedidoDeLaFarmacia[]>([]);
   const [recibidos, setRecibidos] = useState(0);
-  const [elegido, setElegido] = useState<string>();
+  const [elegido, setElegido] = useState<string | undefined>(pedidoInicial);
   const [cargando, setCargando] = useState(true);
   const [descuentaStock, setDescuentaStock] = useState(false);
   // Pedidos sin ver (SISTEMA-132, como DRO-12 de la droguería): entrar los
@@ -524,6 +528,12 @@ export function DetallePedidoCatalogo({
             </p>
           ) : null}
           <p>{ayudaDelCobro(pedido.paymentStatus)}</p>
+          {/* Sin esto el cobro quedaba trabado para siempre (SISTEMA-182). */}
+          {pedido.paymentStatus === "REVISAR" && canManage && acceso ? (
+            <div className="pt-1">
+              <ResolverRevision pedido={pedido} acceso={acceso} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {pedido.paymentMethod === "TRANSFER" && acceso ? (

@@ -414,8 +414,11 @@ export function OfertasWorkspace({
           )}
         </div>
       </div>
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[960px] text-sm">
+      {/* @container: con poco lugar (notebook, menú abierto) Ventas y
+          Unidades pasan abajo del descuento y la tabla entra sin desplazar
+          (SISTEMA-182). */}
+      <div className="@container overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <table className="w-full min-w-[860px] text-sm">
           <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-3">Nombre</th>
@@ -424,8 +427,12 @@ export function OfertasWorkspace({
               <th className="px-3 py-3">Vigencia</th>
               <th className="px-3 py-3">Sucursales</th>
               <th className="px-3 py-3">Estado</th>
-              <th className="px-3 py-3 text-right">Ventas</th>
-              <th className="px-3 py-3 text-right">Unidades</th>
+              <th className="hidden px-3 py-3 text-right @min-[1240px]:table-cell">
+                Ventas
+              </th>
+              <th className="hidden px-3 py-3 text-right @min-[1240px]:table-cell">
+                Unidades
+              </th>
               <th className="px-3 py-3 text-right">Descuento</th>
               <th className="px-3 py-3 text-center">Acciones</th>
             </tr>
@@ -484,14 +491,19 @@ export function OfertasWorkspace({
                 <td className="px-3 py-2.5">
                   <EstadoOfertaBadge estado={oferta.estado} />
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
+                <td className="hidden px-3 py-2.5 text-right tabular-nums @min-[1240px]:table-cell">
                   {oferta.stats.ventas}
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
+                <td className="hidden px-3 py-2.5 text-right tabular-nums @min-[1240px]:table-cell">
                   {oferta.stats.unidades}
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
+                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
                   {pesos(BigInt(oferta.stats.descuentoMinor))}
+                  <span className="mt-0.5 block text-xs text-slate-500 @min-[1240px]:hidden">
+                    {oferta.stats.ventas}{" "}
+                    {oferta.stats.ventas === 1 ? "venta" : "ventas"} ·{" "}
+                    {oferta.stats.unidades} u.
+                  </span>
                 </td>
                 <td className="px-3 py-2.5">
                   <div className="flex justify-center gap-1">

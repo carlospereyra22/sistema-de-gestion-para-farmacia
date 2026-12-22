@@ -9,6 +9,7 @@ import {
   FORMAS_CONFIGURABLES,
   formasDisponibles,
   motivoNoDisponible,
+  problemaDelEfectivo,
   type DatosDeTransferencia,
   type FormaConfigurable,
 } from "./catalogo-formas-pago";
@@ -23,6 +24,12 @@ type Db = Prisma.TransactionClient | PrismaService;
 /** Lo que guarda Configuración → Formas de pago (SISTEMA-179). */
 export type FormasDePagoNuevas = {
   cashEnabled: boolean;
+  /**
+   * En qué entregas vale el efectivo (SISTEMA-182). Sin mandar, quedan como
+   * estaban.
+   */
+  cashDeliveryEnabled?: boolean;
+  cashPickupEnabled?: boolean;
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;
@@ -84,6 +91,12 @@ export class CatalogoFormasPagoService {
       );
     const interruptores = {
       cashEnabled: datos.cashEnabled,
+      ...(datos.cashDeliveryEnabled !== undefined
+        ? { cashDeliveryEnabled: datos.cashDeliveryEnabled }
+        : {}),
+      ...(datos.cashPickupEnabled !== undefined
+        ? { cashPickupEnabled: datos.cashPickupEnabled }
+        : {}),
       transferEnabled: datos.transferEnabled,
       cardEnabled: datos.cardEnabled,
       mercadoPagoEnabled: datos.mercadoPagoEnabled,
@@ -118,6 +131,14 @@ export class CatalogoFormasPagoService {
         })),
         cuentas: await cuentasDeTransferencia(tx, organizationId),
       };
+      // El efectivo tiene que valer en alguna entrega (SISTEMA-182), con lo
+      // que se manda o lo que ya estaba guardado.
+      const efectivo = problemaDelEfectivo(datos.cashEnabled, {
+        cashDeliveryEnabled:
+          datos.cashDeliveryEnabled ?? antes.cashDeliveryEnabled,
+        cashPickupEnabled: datos.cashPickupEnabled ?? antes.cashPickupEnabled,
+      });
+      if (efectivo) throw new BadRequestException(efectivo);
       await tx.catalogSettings.update({
         where: { organizationId },
         data: interruptores,
@@ -246,6 +267,7 @@ export class CatalogoFormasPagoService {
           debito: true,
           verificacion: null,
         },
+        efectivo: { envio: true, retiro: true },
       };
     const reglas = { ...ajustes, cuentasDeTransferencia: cuentas.length };
     const disponibles = formasDisponibles(reglas, mercadoPago);
@@ -278,6 +300,11 @@ export class CatalogoFormasPagoService {
         debito: ajustes.cardDebitEnabled,
         // Lo que el proveedor tenía activo la última vez que se verificó.
         verificacion: ajustes.installmentsCheck,
+      },
+      // En qué entregas vale el efectivo (SISTEMA-182).
+      efectivo: {
+        envio: ajustes.cashDeliveryEnabled,
+        retiro: ajustes.cashPickupEnabled,
       },
     };
   }

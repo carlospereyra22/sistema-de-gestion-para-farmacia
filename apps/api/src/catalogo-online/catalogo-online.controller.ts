@@ -425,9 +425,17 @@ class DatosDeTransferenciaDto {
   @IsOptional() @IsString() @MaxLength(300) nota?: string | null;
 }
 
+/** Cómo terminó un cobro que requería revisión (SISTEMA-182). */
+class ResolverRevisionDto {
+  @IsIn(["COBRADO", "NO_COBRADO"]) resultado!: "COBRADO" | "NO_COBRADO";
+}
+
 /** Formas de pago del catálogo (SISTEMA-179). */
 class FormasDePagoDto {
   @IsBoolean() cashEnabled!: boolean;
+  /** En qué entregas vale el efectivo (SISTEMA-182); sin mandar, quedan igual. */
+  @IsOptional() @IsBoolean() cashDeliveryEnabled?: boolean;
+  @IsOptional() @IsBoolean() cashPickupEnabled?: boolean;
   @IsBoolean() transferEnabled!: boolean;
   @IsBoolean() cardEnabled!: boolean;
   @IsBoolean() mercadoPagoEnabled!: boolean;
@@ -1111,6 +1119,38 @@ export class CatalogoOnlineController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.catalogo.pedidos(request.auth!.sub, organizationId, query);
+  }
+
+  /**
+   * Cobro online para revisar (SISTEMA-182): consultarlo y resolverlo. Van
+   * antes de la ruta de las decisiones, que tomaría "revision" como acción.
+   */
+  @Get("pedidos/:orderId/revision")
+  revisionDelCobro(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.revisionDelCobro(
+      request.auth!.sub,
+      organizationId,
+      orderId,
+    );
+  }
+
+  @Post("pedidos/:orderId/revision")
+  resolverRevision(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Body() body: ResolverRevisionDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.resolverRevision(
+      request.auth!.sub,
+      organizationId,
+      orderId,
+      body.resultado,
+    );
   }
 
   /**

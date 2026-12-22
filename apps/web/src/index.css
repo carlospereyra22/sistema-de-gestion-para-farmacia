@@ -1803,7 +1803,10 @@ textarea:focus {
 .workspace-navigation-backdrop {
   display: none;
 }
-@media (max-width: 767px) {
+/* Pantalla chica (menos de 1440 px, SISTEMA-182): abierto, el menú flota sobre
+   el contenido con un velo para cerrarlo y no le quita lugar a las tablas.
+   Mismo corte que SIDEBAR_CHICA_QUERY de use-workspace-sidebar.ts. */
+@media (max-width: 1439px) {
   .workspace-layout[data-sidebar="expanded"] {
     grid-template-columns: 72px minmax(0, 1fr);
   }

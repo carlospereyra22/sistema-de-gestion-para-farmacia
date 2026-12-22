@@ -33,8 +33,11 @@ export function ReportHelp({
 }): ReactElement {
   const id = useId();
   const [place, setPlace] = useState<CSSProperties>();
+  // Siempre fijo a la ventana (SISTEMA-182): oculto y cerca del borde derecho
+  // agrandaba la página y aparecía una barra de costado (Reportes,
+  // Organización). `floating` queda por compatibilidad.
+  void floating;
   const locate = (event: SyntheticEvent<HTMLElement>) => {
-    if (!floating) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     setPlace({
       position: "fixed",
@@ -63,9 +66,9 @@ export function ReportHelp({
       <span
         id={id}
         role="tooltip"
-        // Con `floating`, el globo oculto ya va fijo a la ventana: si no, en la
-        // última columna de una tabla sobresale y agranda el desplazamiento.
-        style={place ?? (floating ? { position: "fixed" } : undefined)}
+        // Oculto ya va fijo a la ventana: si no, cerca del borde sobresale y
+        // agranda el desplazamiento (de una tabla o de la página).
+        style={place ?? { position: "fixed" }}
         className="pointer-events-none invisible absolute left-1/2 top-full z-30 mt-2 w-64 max-w-[70vw] -translate-x-1/2 whitespace-normal break-words rounded-lg border border-marca-907 bg-white px-3 py-2 text-left text-[11px] font-normal leading-4 text-slate-600 opacity-0 shadow-[0_4px_12px_rgb(15_23_42_/_10%)] transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
       >
         <strong className="mb-0.5 block font-semibold text-marca-511">

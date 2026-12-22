@@ -9,6 +9,7 @@ import {
   cuentaVacia,
   digitosCbu,
   firmaDeFormas,
+  planesQueSeOfrecen,
   problemaDeFormasDePago,
   resumenDeCuenta,
 } from "./catalogo-formas-pago";
@@ -16,6 +17,8 @@ import type { FormasDePagoParaGuardar } from "./catalogo-online-api";
 
 const apagadas: FormasDePagoParaGuardar = {
   cashEnabled: false,
+  cashDeliveryEnabled: true,
+  cashPickupEnabled: true,
   transferEnabled: false,
   cardEnabled: false,
   mercadoPagoEnabled: false,
@@ -153,5 +156,57 @@ describe("resumenDeCuenta", () => {
     expect(
       resumenDeCuenta({ banco: null, cbu: null, alias: "sol.pagos" }),
     ).toBe("alias sol.pagos");
+  });
+});
+
+describe("planes que ofrece el catálogo según el tope (SISTEMA-182)", () => {
+  const planes = [
+    { cuotas: 1, sinInteres: true },
+    { cuotas: 3, sinInteres: true },
+    { cuotas: 6, sinInteres: false },
+    { cuotas: 12, sinInteres: false },
+  ];
+  const cuotas = (lista: { cuotas: number }[]) => lista.map((p) => p.cuotas);
+
+  it("sin tope muestra todo lo activo en cuotas", () => {
+    const r = planesQueSeOfrecen(planes, null, true);
+    expect(cuotas(r.sinInteres)).toEqual([3]);
+    expect(cuotas(r.conInteres)).toEqual([6, 12]);
+    expect(r.afuera).toBe(0);
+  });
+
+  it("con «Hasta 3 cuotas» quedan sólo las de hasta 3", () => {
+    const r = planesQueSeOfrecen(planes, 3, true);
+    expect(cuotas(r.sinInteres)).toEqual([3]);
+    expect(r.conInteres).toEqual([]);
+    expect(r.afuera).toBe(2);
+  });
+
+  it("en un pago o con crédito apagado no ofrece cuotas", () => {
+    expect(planesQueSeOfrecen(planes, 1, true).afuera).toBe(3);
+    const apagado = planesQueSeOfrecen(planes, null, false);
+    expect(apagado.sinInteres).toEqual([]);
+    expect(apagado.conInteres).toEqual([]);
+    expect(apagado.afuera).toBe(3);
+  });
+});
+
+describe("efectivo según la entrega (SISTEMA-182)", () => {
+  it("no deja guardar el efectivo sin envío ni retiro", () => {
+    expect(
+      problemaDeFormasDePago({
+        ...apagadas,
+        cashEnabled: true,
+        cashDeliveryEnabled: false,
+        cashPickupEnabled: false,
+      }),
+    ).toMatch(/envío, al retirar/);
+    expect(
+      problemaDeFormasDePago({
+        ...apagadas,
+        cashEnabled: true,
+        cashDeliveryEnabled: false,
+      }),
+    ).toBeNull();
   });
 });

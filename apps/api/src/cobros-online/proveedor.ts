@@ -1,4 +1,5 @@
 import type { TarjetaParaMp } from "../mercado-pago/mercado-pago-cliente";
+import type { ItemParaMp, PagadorParaMp } from "../mercado-pago/reglas";
 import type { DatosDelPago, EstadoIntento, MarcaVerificada } from "./reglas";
 
 /**
@@ -83,7 +84,14 @@ export interface ProveedorDeCobros {
   configPublica(organizationId: string): Promise<ConfigPublica | null>;
   cobrarTarjeta(
     intento: IntentoParaProveedor,
-    datos: { tarjeta: TarjetaParaMp; email: string; descripcion: string },
+    datos: {
+      tarjeta: TarjetaParaMp;
+      email: string;
+      descripcion: string;
+      /** Nombre y documento, y lo que se compra (SISTEMA-182): ayudan a aprobar. */
+      pagador?: PagadorParaMp;
+      items?: ItemParaMp[];
+    },
   ): Promise<Respuesta>;
   iniciarBilletera(
     intento: IntentoParaProveedor & { expiresAt: Date },

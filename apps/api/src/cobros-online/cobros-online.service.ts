@@ -10,6 +10,7 @@ import { Prisma, type CatalogPayment } from "@prisma/client";
 
 import { AuditService } from "../audit/audit.service";
 import type { TarjetaParaMp } from "../mercado-pago/mercado-pago-cliente";
+import type { ItemParaMp, PagadorParaMp } from "../mercado-pago/reglas";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   beneficiosDeLaCompra,
@@ -34,6 +35,7 @@ import {
   INTENTO_ABIERTO,
   INTENTO_VIVO,
   MINUTOS_DEL_INTENTO,
+  motivoParaElCliente,
   sinInteres,
   venceElPago,
   type EstadoIntento,
@@ -199,6 +201,14 @@ export class CobrosOnlineService {
       : null;
   }
 
+  /**
+   * Si el pedido tiene un pago abierto o ya cobrado (SISTEMA-182): antes de
+   * cambiar la forma de pago se le pregunta al proveedor cómo terminó.
+   */
+  async hayCobroEnCurso(orderId: string): Promise<boolean> {
+    return (await this.intentoVivo(orderId)) !== null;
+  }
+
   private async abrirIntento(
     organizationId: string,
     orderId: string,
@@ -316,6 +326,8 @@ export class CobrosOnlineService {
       tarjeta: TarjetaParaMp;
       email: string;
       descripcion: string;
+      pagador?: PagadorParaMp;
+      items?: ItemParaMp[];
       importe: ImporteACobrar;
       alAbrir?: AlAbrirCobro;
     },
@@ -338,6 +350,8 @@ export class CobrosOnlineService {
           tarjeta: datos.tarjeta,
           email: datos.email,
           descripcion: datos.descripcion,
+          pagador: datos.pagador,
+          items: datos.items,
         },
       );
     } catch (causa) {
@@ -347,9 +361,14 @@ export class CobrosOnlineService {
         this.logger.warn(`Sin respuesta al cobrar el intento ${intento.id}.`);
         return this.presentarPorPedido(organizationId, orderId);
       }
+      // El cliente lo lee: en sus palabras, nunca el texto técnico del
+      // proveedor (SISTEMA-182). El técnico queda en el registro.
+      this.logger.warn(
+        `Cobro con tarjeta rechazado (${intento.id}): ${error.message}`,
+      );
       await this.aplicar(intento, {
         estado: "RECHAZADO",
-        detalle: error.message,
+        detalle: motivoParaElCliente(error.message),
         coincide: false,
       });
       return this.presentarPorPedido(organizationId, orderId);
@@ -406,13 +425,19 @@ export class CobrosOnlineService {
         });
       } catch (causa) {
         const error = causa instanceof ProveedorError ? causa : null;
-        if (error && !error.incierto)
+        if (error && !error.incierto) {
+          this.logger.warn(
+            `Pago con billetera rechazado (${intento.id}): ${error.message}`,
+          );
           await this.aplicar(intento, {
             estado: "RECHAZADO",
-            detalle: error.message,
+            detalle: motivoParaElCliente(
+              error.message,
+              "No pudimos abrir el pago con Mercado Pago. Probá de nuevo o elegí otra forma de pago.",
+            ),
             coincide: false,
           });
-        else
+        } else
           throw new ServiceUnavailableException(
             "Mercado Pago no está respondiendo. Esperá un momento y volvé a intentarlo.",
           );
@@ -662,6 +687,128 @@ export class CobrosOnlineService {
       default:
         return null;
     }
+  }
+
+  // ───────────────────────── Cobro que requiere revisión ─────────────────────────
+
+  /**
+   * Lo que sabemos del cobro en revisión de un pedido (SISTEMA-182) y lo que
+   * dice hoy el proveedor, para que la persona lo compare con su cuenta antes
+   * de resolverlo. Si el proveedor no contesta, `ahora` es null.
+   */
+  async consultarRevision(organizationId: string, orderId: string) {
+    const intento = await this.prisma.catalogPayment.findFirst({
+      where: { organizationId, orderId, status: "REVISAR" },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!intento)
+      throw new ConflictException(
+        "Este pedido no tiene un cobro para revisar.",
+      );
+    let ahora: {
+      estado: EstadoIntento | null;
+      pagadoMinor: string | null;
+      coincide: boolean;
+    } | null = null;
+    try {
+      const respuesta = await this.proveedor(intento.provider).consultar(
+        this.paraProveedor(intento),
+      );
+      if (respuesta)
+        ahora = {
+          estado: respuesta.estado,
+          pagadoMinor: respuesta.paidTotalMinor?.toString() ?? null,
+          coincide: respuesta.coincide,
+        };
+    } catch {
+      // Sin respuesta se resuelve igual con lo que vio la persona en su cuenta.
+    }
+    return {
+      proveedor: intento.provider,
+      cuenta: intento.providerAccount,
+      amountMinor: intento.amountMinor.toString(),
+      pagadoMinor: intento.paidTotalMinor?.toString() ?? null,
+      detalle: intento.detail,
+      operacion: intento.externalPaymentId ?? intento.externalOrderId,
+      ahora,
+    };
+  }
+
+  /**
+   * Una persona revisó en la cuenta del proveedor un cobro que quedó «para
+   * revisar» y dice cómo terminó (SISTEMA-182). Sin esto el pedido quedaba
+   * trabado para siempre y la cuenta no se podía cambiar.
+   * - COBRADO: pasa a pagado por el mismo camino que un pago normal; si el
+   *   pedido ya no sigue (cancelado, rechazado, vencido), la plata vuelve sola.
+   * - NO_COBRADO: el cobro se cierra. Un pedido que sigue vuelve a esperar el
+   *   pago del cliente (si no paga a tiempo, el worker lo cancela).
+   * Devuelve el id de la devolución anotada, si hubo; la pide quien llama, con
+   * la transacción cerrada.
+   */
+  async resolverRevision(
+    tx: Tx,
+    datos: {
+      organizationId: string;
+      orderId: string;
+      actorId: string;
+      resultado: "COBRADO" | "NO_COBRADO";
+    },
+  ): Promise<string | null> {
+    const intento = await tx.catalogPayment.findFirst({
+      where: {
+        organizationId: datos.organizationId,
+        orderId: datos.orderId,
+        status: "REVISAR",
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!intento)
+      throw new ConflictException(
+        "Este pedido ya no tiene un cobro para revisar. Actualizá la pantalla.",
+      );
+    await tx.$queryRaw`SELECT id FROM "CatalogPayment" WHERE id = ${intento.id}::uuid FOR UPDATE`;
+    const cobrado = datos.resultado === "COBRADO";
+    const guardado = await tx.catalogPayment.update({
+      where: { id: intento.id },
+      data: cobrado
+        ? {
+            status: "PAGADO",
+            paidAt: intento.paidAt ?? new Date(),
+            paidTotalMinor: intento.paidTotalMinor ?? intento.amountMinor,
+            detail: "Revisado en la cuenta: se cobró.",
+          }
+        : {
+            status: "CANCELADO",
+            detail: "Revisado en la cuenta: no se cobró.",
+          },
+    });
+    await this.audit.recordInTransaction(tx, {
+      organizationId: intento.organizationId,
+      branchId: intento.branchId,
+      actorId: datos.actorId,
+      entityType: "CatalogPayment",
+      entityId: intento.id,
+      action: "COBRO_ONLINE_REVISADO",
+      before: { status: "REVISAR", detail: intento.detail },
+      after: {
+        orderId: intento.orderId,
+        resultado: datos.resultado,
+        status: guardado.status,
+        amountMinor: intento.amountMinor.toString(),
+        paidTotalMinor: guardado.paidTotalMinor?.toString() ?? null,
+      },
+    });
+    if (cobrado) return this.alCambiarElCobro(tx, guardado, "REVISAR");
+    await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${intento.orderId}::uuid FOR UPDATE`;
+    const pedido = await tx.catalogOrder.findUniqueOrThrow({
+      where: { id: intento.orderId },
+    });
+    const sigue = pedido.status === "RECEIVED" || pedido.status === "CONFIRMED";
+    await tx.catalogOrder.update({
+      where: { id: pedido.id },
+      data: { paymentStatus: sigue ? "ESPERANDO_PAGO" : "VENCIDO" },
+    });
+    return null;
   }
 
   // ───────────────────────── Pedido: confirmar, rechazar, vencer ─────────────────────────

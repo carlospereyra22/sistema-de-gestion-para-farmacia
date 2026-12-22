@@ -52,6 +52,37 @@ export type AjustesDePago = {
   cuentasDeTransferencia: number;
 };
 
+/** Con el efectivo prendido, en qué entregas vale (SISTEMA-182). */
+export type EfectivoPorEntrega = {
+  cashDeliveryEnabled: boolean;
+  cashPickupEnabled: boolean;
+};
+
+/** Si el cliente puede pagar en efectivo con esa entrega. */
+export const efectivoVale = (
+  ajustes: EfectivoPorEntrega,
+  entrega: "PICKUP" | "DELIVERY",
+) =>
+  entrega === "DELIVERY"
+    ? ajustes.cashDeliveryEnabled
+    : ajustes.cashPickupEnabled;
+
+/** Lo que falta para guardar el efectivo; null si está bien. */
+export function problemaDelEfectivo(
+  cashEnabled: boolean,
+  ajustes: EfectivoPorEntrega,
+): string | null {
+  if (cashEnabled && !ajustes.cashDeliveryEnabled && !ajustes.cashPickupEnabled)
+    return "Elegí si el efectivo vale con envío, al retirar o en los dos casos.";
+  return null;
+}
+
+/** El aviso al cliente que eligió efectivo con una entrega en la que no vale. */
+export const efectivoNoVale = (entrega: "PICKUP" | "DELIVERY") =>
+  entrega === "DELIVERY"
+    ? "El local acepta efectivo sólo al retirar en el local. Elegí retiro u otra forma de pago."
+    : "El local acepta efectivo sólo con envío a domicilio. Elegí envío u otra forma de pago.";
+
 /** Estado de la cuenta de Mercado Pago de la farmacia, para tarjeta y billetera. */
 export type EstadoMercadoPago = {
   /** La plataforma habilitó el módulo para la farmacia. */

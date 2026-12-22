@@ -181,6 +181,8 @@ export class ProveedorMercadoPago implements ProveedorDeCobros {
         email: datos.email,
         tarjeta: datos.tarjeta,
         validar: true,
+        pagador: datos.pagador,
+        items: datos.items,
       }),
     );
     return this.respuestaDeOrden(intento, orden);

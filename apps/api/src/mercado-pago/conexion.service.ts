@@ -21,6 +21,11 @@ import {
   type UbicacionMp,
 } from "./mercado-pago-cliente";
 import { ciudadesDe, PROVINCIAS } from "./ubicaciones";
+import {
+  ordenarPendientes,
+  textoDelPendiente,
+  type PendienteDeCuenta,
+} from "./reglas";
 
 const MINUTOS_AUTORIZACION = 15;
 const RESERVA_RENOVACION_MS = 2 * 60_000;
@@ -330,22 +335,28 @@ export class MercadoPagoConexionService {
   }
 
   /** Cambiar o soltar la cuenta con plata en el medio la dejaría sin dueño. */
-  private async exigirSinPendientes(tx: Prisma.TransactionClient, org: string) {
-    const [cobros, devoluciones, online, devolucionesOnline] =
-      await Promise.all([
-        tx.mercadoPagoCobro.count({
+  /**
+   * Qué impide cambiar o desconectar la cuenta (SISTEMA-182): cobros con QR
+   * sin venta o devoluciones de Ventas, y cada pedido del catálogo con un
+   * cobro de esta cuenta sin terminar (una devolución tiene que salir de ésta).
+   */
+  private async buscarPendientes(
+    db: Prisma.TransactionClient | PrismaService,
+    org: string,
+  ) {
+    const [cobros, devoluciones, pagos, devolucionesOnline] = await Promise.all(
+      [
+        db.mercadoPagoCobro.count({
           where: {
             organizationId: org,
             saleId: null,
             estado: { in: ["CREANDO", "PENDIENTE", "PAGADO"] },
           },
         }),
-        tx.mercadoPagoDevolucion.count({
+        db.mercadoPagoDevolucion.count({
           where: { organizationId: org, estado: "PENDIENTE" },
         }),
-        // Cobros del catálogo (SISTEMA-179) en curso, para revisar o pagados
-        // sin entregar (una devolución tiene que salir de esta cuenta).
-        tx.catalogPayment.count({
+        db.catalogPayment.findMany({
           where: {
             organizationId: org,
             provider: "MERCADO_PAGO",
@@ -358,22 +369,81 @@ export class MercadoPagoConexionService {
               { status: "PAGADO", saleId: null },
             ],
           },
+          select: {
+            status: true,
+            expiresAt: true,
+            order: { select: { id: true, number: true } },
+          },
+          take: 50,
         }),
-        tx.catalogPaymentRefund.count({
+        db.catalogPaymentRefund.findMany({
           where: {
             organizationId: org,
             status: "PENDIENTE",
             payment: { provider: "MERCADO_PAGO" },
           },
+          select: {
+            payment: {
+              select: { order: { select: { id: true, number: true } } },
+            },
+          },
+          take: 50,
         }),
-      ]);
-    if (cobros || devoluciones)
+      ],
+    );
+    const pedidos: PendienteDeCuenta[] = [
+      ...pagos.map((pago): PendienteDeCuenta => ({
+        tipo:
+          pago.status === "REVISAR"
+            ? "REVISAR"
+            : pago.status === "PAGADO"
+              ? "PAGADO_SIN_ENTREGAR"
+              : "COBRO_EN_CURSO",
+        orderId: pago.order.id,
+        numero: pago.order.number,
+        hasta:
+          pago.status === "REVISAR" || pago.status === "PAGADO"
+            ? null
+            : pago.expiresAt.toISOString(),
+      })),
+      ...devolucionesOnline.map((devolucion): PendienteDeCuenta => ({
+        tipo: "DEVOLUCION",
+        orderId: devolucion.payment.order.id,
+        numero: devolucion.payment.order.number,
+        hasta: null,
+      })),
+    ];
+    return {
+      enVentas: cobros + devoluciones,
+      pedidos: ordenarPendientes(pedidos),
+    };
+  }
+
+  /** Para el diálogo de desconectar: qué lo impide y qué hacer (SISTEMA-182). */
+  async pendientesDeCuenta(actor: string, org: string) {
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
+    const { enVentas, pedidos } = await this.buscarPendientes(this.prisma, org);
+    return {
+      enVentas,
+      pedidos: pedidos.map((item) => ({
+        ...item,
+        texto: textoDelPendiente(item),
+      })),
+    };
+  }
+
+  private async exigirSinPendientes(tx: Prisma.TransactionClient, org: string) {
+    const { enVentas, pedidos } = await this.buscarPendientes(tx, org);
+    if (enVentas)
       throw new ConflictException(
         "Hay cobros de Mercado Pago sin venta o devoluciones pendientes. Resolvelos en Ventas antes de cambiar la cuenta.",
       );
-    if (online || devolucionesOnline)
+    if (pedidos.length)
       throw new ConflictException(
-        "Hay cobros del catálogo online en curso o devoluciones pendientes. Esperá a que terminen o resolvelos en Pedidos antes de cambiar la cuenta.",
+        `Todavía no se puede cambiar la cuenta: ${pedidos
+          .slice(0, 5)
+          .map(textoDelPendiente)
+          .join(" ")}`,
       );
   }
 

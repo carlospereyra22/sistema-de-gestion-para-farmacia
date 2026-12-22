@@ -626,7 +626,8 @@ describe("cobros online del catálogo (esquema aislado)", () => {
         access_token: "otro",
         user_id: "200",
       }),
-    ).rejects.toThrow(/catálogo online/);
+      // El aviso nombra el pedido y qué hacer (SISTEMA-182).
+    ).rejects.toThrow(/000001: está pagado y sin entregar/);
   });
 
   it("el local ve el pedido recién cuando está pagado", async () => {

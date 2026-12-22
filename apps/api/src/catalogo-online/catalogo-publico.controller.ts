@@ -185,6 +185,12 @@ class PagoConTarjetaDto {
   @Type(() => Number) @IsInt() @Min(1) @Max(36) cuotas!: number;
   /** Correo del pagador si el formulario lo pide; si no, el del usuario. */
   @IsOptional() @IsEmail() @MaxLength(160) email?: string;
+  /** Documento del titular que pide el formulario (SISTEMA-182). */
+  @IsOptional() @IsString() @Matches(/^[A-Za-z]{2,10}$/) documentoTipo?: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9A-Za-z.\- ]{4,24}$/)
+  documentoNumero?: string;
   /** Lo que el cliente vio y aceptó pagar: si cambió, no se cobra. */
   @IsOptional()
   @IsString()
@@ -249,6 +255,12 @@ class MiUbicacionDto {
 /** Nombre del comprobante de transferencia que se sube (SISTEMA-179). */
 class ComprobanteDto {
   @IsString() @MinLength(1) @MaxLength(300) nombre!: string;
+}
+
+/** Nueva forma de pago de un pedido que espera el pago online (SISTEMA-182). */
+class CambioDeFormaDto {
+  @IsIn(["CASH", "TRANSFER", "ACCOUNT", "CARD", "MERCADO_PAGO"])
+  paymentMethod!: "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO";
 }
 
 /** A cuál cuenta transfirió: su lugar en la lista de la farmacia (SISTEMA-179). */
@@ -861,6 +873,22 @@ export class CatalogoPublicoController {
     @Req() request: Request,
   ) {
     return this.catalogo.cancelar(slugDe(slug), this.cookie(request), orderId);
+  }
+
+  @Post("pedidos/:orderId/forma-de-pago")
+  @HttpCode(200)
+  cambiarFormaDePago(
+    @Param("slug") slug: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Body() body: CambioDeFormaDto,
+    @Req() request: Request,
+  ) {
+    return this.catalogo.cambiarFormaDePago(
+      slugDe(slug),
+      this.cookie(request),
+      orderId,
+      body.paymentMethod,
+    );
   }
 
   /**

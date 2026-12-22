@@ -12,6 +12,9 @@ type Db = Prisma.TransactionClient | PrismaService;
 /** Los interruptores de CatalogSettings que usan las reglas de pago (SISTEMA-179). */
 export const COLUMNAS_DE_PAGO = {
   cashEnabled: true,
+  // En qué entregas vale el efectivo (SISTEMA-182).
+  cashDeliveryEnabled: true,
+  cashPickupEnabled: true,
   transferEnabled: true,
   cardEnabled: true,
   mercadoPagoEnabled: true,
@@ -19,6 +22,8 @@ export const COLUMNAS_DE_PAGO = {
 
 export type InterruptoresDePago = {
   cashEnabled: boolean;
+  cashDeliveryEnabled: boolean;
+  cashPickupEnabled: boolean;
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;

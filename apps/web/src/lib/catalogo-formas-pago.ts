@@ -50,6 +50,30 @@ export const OPCIONES_DE_TOPE = [
   })),
 ];
 
+type PlanVerificado = { cuotas: number; sinInteres: boolean };
+
+/**
+ * De los planes que Mercado Pago tiene activos para una tarjeta, los que el
+ * formulario del catálogo ofrece con lo elegido (aunque no esté guardado):
+ * con crédito prendido, más de una cuota y dentro del tope. `afuera` cuenta
+ * los activos que el tope o el crédito apagado dejan sin ofrecer (SISTEMA-182).
+ */
+export function planesQueSeOfrecen<P extends PlanVerificado>(
+  planes: P[],
+  tope: number | null,
+  credito: boolean,
+): { sinInteres: P[]; conInteres: P[]; afuera: number } {
+  const enCuotas = planes.filter((plan) => plan.cuotas > 1);
+  const dentro = enCuotas.filter(
+    (plan) => credito && (tope === null || plan.cuotas <= tope),
+  );
+  return {
+    sinInteres: dentro.filter((plan) => plan.sinInteres),
+    conInteres: dentro.filter((plan) => !plan.sinInteres),
+    afuera: enCuotas.length - dentro.length,
+  };
+}
+
 /** Estado de la conexión que cobra tarjetas y billetera, en palabras. */
 export function estadoDeConexion(proveedor: ProveedorDeCobro | undefined): {
   listo: boolean;
@@ -179,6 +203,13 @@ export function problemaDeFormasDePago(datos: FormasDePagoParaGuardar) {
   }
   if (datos.transferEnabled && !cargadas.length)
     return "Para cobrar por transferencia cargá al menos una cuenta.";
+  // El efectivo tiene que valer con envío, al retirar o con los dos (SISTEMA-182).
+  if (
+    datos.cashEnabled &&
+    !datos.cashDeliveryEnabled &&
+    !datos.cashPickupEnabled
+  )
+    return "Elegí si el efectivo vale con envío, al retirar o en los dos casos.";
   return null;
 }
 

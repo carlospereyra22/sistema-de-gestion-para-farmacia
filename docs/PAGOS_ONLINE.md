@@ -71,7 +71,15 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
 4. **Pagado.**
    - Sólo con lo que informa Mercado Pago por consulta o aviso firmado, verificando
      referencia, importe pedido, moneda y cuenta receptora.
-   - Un pago que no coincide queda `REVISAR` y el pedido no avanza.
+   - Un pago que no coincide, que el proveedor no termina en 24 h o con contracargo queda
+     `REVISAR` y el pedido no avanza.
+   - **Resolver revisión** (SISTEMA-182, 22/12/2026): `REVISAR` no sale solo. En el detalle
+     del pedido (Catálogo online → Pedidos, permiso `SALE_MANAGE`) la farmacia ve lo
+     guardado y lo que dice hoy Mercado Pago, lo compara con su cuenta y elige **Se cobró**
+     (pasa a pagado por el mismo camino que un pago normal: si el pedido ya no sigue, se
+     devuelve solo) o **No se cobró** (el cobro se cierra y un pedido que sigue vuelve a
+     esperar el pago; si no se paga a tiempo, el worker lo cancela). Auditoría
+     `COBRO_ONLINE_REVISADO`. Rutas `GET|POST …/catalogo-online/pedidos/:id/revision`.
    - Una billetera que se acredita tarde se acredita igual. Si el pedido ya tenía otro
      pago, se devuelve.
 5. **Importe.**
@@ -105,8 +113,11 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
    - El worker las reintenta: 1, 2, 4… hasta 60 minutos.
    - Siempre salen de la cuenta que cobró. Si la empresa cambió de cuenta, quedan
      rechazadas con el motivo.
-   - Mientras haya cobros online en curso, pagados sin entregar o devoluciones
-     pendientes, no se puede cambiar ni desconectar la cuenta.
+   - Mientras haya cobros online en curso, pagados sin entregar, para revisar o
+     devoluciones pendientes, no se puede cambiar ni desconectar la cuenta. El diálogo
+     de Desconectar lista cada pedido con qué hacer y hasta cuándo (un cobro en curso
+     se cierra solo al vencer, como mucho 45 minutos) y «Ver pedido» lo abre
+     (`GET …/mercado-pago/pendientes-de-cuenta`, `?pagina=catalogo&pedido=<id>`).
 9. **Aislamiento.** El pedido se resuelve por slug, sesión del portal y dueño. La gestión,
    por organización, sucursales del usuario y permiso. Un aviso de otra cuenta no acredita
    nada: el aviso sólo dice qué consultar.
@@ -129,6 +140,9 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
   Amex, Naranja y Cabal sobre $100.000 y guarda qué planes salen sin interés (tasa 0) y el
   CFT/TEA de los demás, con la fecha.
   - Nada se muestra como «Activo» por guardar una preferencia en Farmatec.
+  - La tabla muestra sólo lo que el formulario va a ofrecer con lo elegido en pantalla
+    (crédito prendido y dentro del tope), aunque no esté guardado, con un aviso de
+    cuántos planes activos deja afuera el tope (SISTEMA-182, `planesQueSeOfrecen`).
   - El costo para el local se muestra «pendiente de confirmar»: no hay consulta oficial
     previa al cobro.
 - **Ejemplos comprobados con el simulador** (`catalogo-cobros-online.integration.spec.ts`):
@@ -334,6 +348,11 @@ retenciones $0; se libera el 07/01/2027.
   y la cuenta de Mercado Pago que cobró; en caja sigue contando como Mercado Pago.
 
 ## Probar en la PC
+
+> Con una cuenta **real** conectada (22/12/2026): el dueño no puede pagarse a sí mismo
+> (`required_call_for_authorize`). Se prueba con la tarjeta, el DNI y el correo de otra
+> persona; después se cancela el pedido y la devolución sale sola. Ver
+> `MERCADO_PAGO.md`, «Comprobado con cuentas reales».
 
 Cuenta de prueba conectada con `mercado-pago-prueba.cli.js` y `MP_PRUEBA_PUBLIC_KEY` en
 `.cache/docker-local/mercado-pago.env` (la Public Key «de producción» de la aplicación del
