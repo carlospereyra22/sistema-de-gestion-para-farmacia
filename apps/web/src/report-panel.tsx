@@ -215,11 +215,7 @@ export function ReportUpdatingFrame({
           Actualizando…
         </p>
       ) : null}
-      <div
-        className={`transition-opacity duration-200 ${actualizando ? "opacity-70 delay-150" : ""}`}
-      >
-        {children}
-      </div>
+      <div>{children}</div>
     </div>
   );
 }

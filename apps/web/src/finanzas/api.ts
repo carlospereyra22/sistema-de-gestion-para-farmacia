@@ -1,3 +1,4 @@
+import type { VistaTesoreria, VistaContabilidad } from "@gestion/contracts";
 import { apiFetch as fetch } from "../lib/api-fetch";
 import { apiBaseUrl } from "../lib/api";
 
@@ -83,6 +84,14 @@ export type ResumenTesoreria = {
   egresosHoyMinor: string;
   cuentas: CuentaTesoreria[];
 };
+
+export const vistaTesoreria = (alcance: AlcanceFinanzas) =>
+  pedir<VistaTesoreria<ResumenTesoreria>>(alcance, "tesoreria/vista-previa");
+export const vistaContabilidad = (alcance: AlcanceFinanzas) =>
+  pedir<VistaContabilidad<Pagina<Asiento, "asientos">>>(
+    alcance,
+    "contabilidad/vista-previa",
+  );
 
 export const obtenerCuentas = (alcance: AlcanceFinanzas) =>
   pedir<ResumenTesoreria>(alcance, "tesoreria/cuentas");

@@ -57,6 +57,25 @@ export type ProductosDeDestino = {
   asegurar: (ids: readonly string[]) => void;
 };
 
+/** Los banners juntos pueden tener hasta 500 productos. Una consulta admite 200. */
+export async function pedirDestinosPorTandas(
+  ids: readonly string[],
+  pedidos: Set<string>,
+  pedir: (tanda: string[]) => Promise<CatalogProduct[]>,
+  sumar: (productos: CatalogProduct[]) => void,
+) {
+  const faltan = [...new Set(ids)].filter((id) => id && !pedidos.has(id));
+  for (const id of faltan) pedidos.add(id);
+  for (let i = 0; i < faltan.length; i += 150) {
+    const tanda = faltan.slice(i, i + 150);
+    try {
+      sumar(await pedir(tanda));
+    } catch {
+      for (const id of tanda) pedidos.delete(id);
+    }
+  }
+}
+
 export function useProductosDeDestino(
   token: string,
   organizationId: string,
@@ -102,16 +121,12 @@ export function useProductosDeDestino(
   );
   const asegurar = useCallback(
     (ids: readonly string[]) => {
-      const faltan = [...new Set(ids)].filter(
-        (id) => id && !pedidos.current.has(id),
+      void pedirDestinosPorTandas(
+        ids,
+        pedidos.current,
+        (tanda) => productosPorIds(token, organizationId, undefined, tanda),
+        (productos) => sumar(productos, false),
       );
-      if (!faltan.length) return;
-      for (const id of faltan) pedidos.current.add(id);
-      void productosPorIds(token, organizationId, undefined, faltan)
-        .then((productos) => sumar(productos, false))
-        .catch(() => {
-          for (const id of faltan) pedidos.current.delete(id);
-        });
     },
     [token, organizationId, sumar],
   );

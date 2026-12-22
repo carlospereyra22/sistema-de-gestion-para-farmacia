@@ -29,6 +29,7 @@ function conTiempoMaximo(senal?: AbortSignal | null) {
     ? AbortSignal.any([senal, limite])
     : senal;
 }
+import { sesionDeCopias, verificarSesionDeCopias } from "./sesion-de-copias";
 import { empiezaPedido } from "./pedidos-de-pantalla";
 import { conTokenVigente } from "./token-vigente";
 import { registrarHoraServidor } from "./venta-sin-conexion";
@@ -142,7 +143,9 @@ export async function apiFetch(
     probarRed?: boolean;
   } = {},
 ): Promise<Response> {
+  const sesion = sesionDeCopias();
   const url = urlDe(input);
+  const sucursal = RUTAS_POR_SUCURSAL.test(url) ? sucursalActual : "";
   const metodo = metodoDe(input, init);
   // Las pantallas tienen el token del inicio de la sesión: sale el último
   // renovado (SISTEMA-133, sin recargas ni titileos al renovarse).
@@ -172,6 +175,7 @@ export async function apiFetch(
       termina();
     }
   }
+  if (metodo === "GET") verificarSesionDeCopias(sesion);
   if (response && !esFallaDeConexion(response)) {
     marcarEnLinea();
     marcarSincronizado();
@@ -182,7 +186,7 @@ export async function apiFetch(
     if (response.status === 402 && typeof window !== "undefined")
       window.dispatchEvent(new Event(SUBSCRIPTION_RESTRICTED));
     if (metodo === "GET" && response.ok)
-      void guardarRespuesta(url, response).catch(() => {});
+      void guardarRespuesta(url, response, sucursal).catch(() => {});
     return response;
   }
   // Antes de declarar "Sin conexión" se confirma con /health: si la API
@@ -198,7 +202,10 @@ export async function apiFetch(
     // Con la sesión real pero sin conexión: la escritura no sale a la red.
     throw new SinConexionError();
   if (metodo === "GET") {
-    const guardada = await respuestaGuardada(url).catch(() => undefined);
+    verificarSesionDeCopias(sesion);
+    const guardada = await respuestaGuardada(url, sucursal).catch(
+      () => undefined,
+    );
     if (guardada) return guardada;
     throw new SinConexionError(
       "Sin conexión y sin datos guardados de esta pantalla. Se actualiza cuando vuelva internet.",

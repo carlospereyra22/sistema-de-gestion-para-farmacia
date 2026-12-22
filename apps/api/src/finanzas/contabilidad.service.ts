@@ -385,9 +385,36 @@ export class ContabilidadService {
     );
   }
 
+  /** No ejecutar preparar() en segundo plano. El plan y la fecha de inicio
+   * se siguen creando exclusivamente al acceder al módulo. */
+  async vistaPrevia(
+    actorId: string,
+    organizationId: string,
+  ): Promise<
+    import("@gestion/contracts").VistaContabilidad<
+      Awaited<ReturnType<ContabilidadService["diario"]>>
+    >
+  > {
+    const acceso = await accesoFinanzas(this.prisma, actorId, organizationId);
+    exigir(acceso, "ACCOUNTING_READ", "ACCOUNTING_MANAGE");
+    const config = await this.prisma.finanzasConfig.findUnique({
+      where: { organizationId },
+      select: { organizationId: true },
+    });
+    if (!config) return { diario: null, periodos: [] };
+    const diario = await this.leerDiario(organizationId, {});
+    if (!diario.total) return { diario: null, periodos: [] };
+    const { periodos } = await this.leerPendientes(organizationId);
+    return { diario, periodos };
+  }
+
   /** Meses recientes con documentos sin asiento, para el aviso del diario. */
   async pendientes(actorId: string, organizationId: string) {
     await this.acceso(actorId, organizationId, "leer");
+    return this.leerPendientes(organizationId);
+  }
+
+  private async leerPendientes(organizationId: string) {
     const hoy = fechaCivilArgentina(new Date());
     const periodos: string[] = [];
     const anio = Number(hoy.slice(0, 4));
@@ -718,6 +745,10 @@ export class ContabilidadService {
 
   async diario(actorId: string, organizationId: string, query: DiarioQueryDto) {
     await this.acceso(actorId, organizationId, "leer");
+    return this.leerDiario(organizationId, query);
+  }
+
+  private async leerDiario(organizationId: string, query: DiarioQueryDto) {
     const pagina = Number(query.pagina ?? 1);
     const origenes = (query.origenes ?? "")
       .split(",")

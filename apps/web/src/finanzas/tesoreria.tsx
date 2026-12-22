@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowDownLeft,
@@ -142,7 +143,11 @@ export function TesoreriaWorkspace({
   const alcance: AlcanceFinanzas = { token, organizationId };
   const puedeOperar = permissionCodes.includes("TREASURY_MANAGE");
   const [pestana, setPestana] = useState<Pestana>("cuentas");
-  const [resumen, setResumen] = useState<ResumenTesoreria>();
+  const memoria = useMemoriaDePantallas();
+  const [resumen, setResumen] = useState<ResumenTesoreria | undefined>(
+    () => memoria?.tesoreria,
+  );
+  const [confirmado, setConfirmado] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [revision, setRevision] = useState(0);
@@ -152,17 +157,20 @@ export function TesoreriaWorkspace({
 
   useEffect(() => {
     let vigente = true;
+    setConfirmado(false);
     obtenerCuentas({ token, organizationId })
       .then((datos) => {
         if (!vigente) return;
+        if (memoria) memoria.tesoreria = datos;
         setResumen(datos);
+        setConfirmado(true);
         setError("");
       })
       .catch((causa: unknown) => vigente && setError(mensaje(causa)));
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, revision]);
+  }, [token, organizationId, revision, memoria]);
 
   // Las cuentas contables sólo hacen falta al registrar: se piden una vez.
   useEffect(() => {
@@ -223,12 +231,13 @@ export function TesoreriaWorkspace({
             }
             onClick={() => setRevision((valor) => valor + 1)}
           >
-            Actualizar
+            {!confirmado && resumen && !error ? "Actualizando…" : "Actualizar"}
           </Boton>
           {puedeOperar && pestana === "cuentas" && (
             <Boton
               variante="primario"
               icono={<Plus size={15} />}
+              disabled={!confirmado}
               onClick={() => setVentana({ tipo: "cuenta" })}
               ayuda={
                 "Agrega un banco, una billetera virtual u otro lugar donde guardás plata. Las cajas se crean solas desde Caja."
@@ -241,7 +250,7 @@ export function TesoreriaWorkspace({
             <Boton
               variante="primario"
               icono={<Plus size={15} />}
-              disabled={!cuentas.length}
+              disabled={!confirmado || !cuentas.length}
               onClick={() => abrirOperacion("INGRESO", filtrosMov.cuentas[0])}
               ayuda={
                 "Registra plata que entra o sale sin venta ni compra: un gasto, un aporte, una comisión del banco."
@@ -254,27 +263,35 @@ export function TesoreriaWorkspace({
       </div>
       {error && <Aviso>{error}</Aviso>}
       {pestana === "cuentas" && (
-        <PestanaCuentas
-          resumen={resumen}
-          puedeOperar={puedeOperar}
-          onOperacion={abrirOperacion}
-          onEditar={(cuenta) => setVentana({ tipo: "cuenta", cuenta })}
-          onDesactivar={(cuenta) => setVentana({ tipo: "desactivar", cuenta })}
-          onActivar={(cuenta) =>
-            void editarCuenta(alcance, cuenta.id, { activa: true })
-              .then(() => listo(`Cuenta ${cuenta.nombre} activada.`))
-              .catch((causa: unknown) => setError(mensaje(causa)))
-          }
-          onMovimientos={(cuenta) => {
-            setFiltrosMov({ ...FILTROS_MOVIMIENTOS, cuentas: [cuenta.id] });
-            setPestana("movimientos");
-          }}
-          onSinPlata={(cuenta) =>
-            void saldoInicialCero(alcance, cuenta.id)
-              .then(() => listo(`Listo: ${cuenta.nombre} empezó sin plata.`))
-              .catch((causa: unknown) => setError(mensaje(causa)))
-          }
-        />
+        <fieldset
+          disabled={!confirmado}
+          aria-busy={!confirmado && !error}
+          className="min-w-0"
+        >
+          <PestanaCuentas
+            resumen={resumen}
+            puedeOperar={puedeOperar}
+            onOperacion={abrirOperacion}
+            onEditar={(cuenta) => setVentana({ tipo: "cuenta", cuenta })}
+            onDesactivar={(cuenta) =>
+              setVentana({ tipo: "desactivar", cuenta })
+            }
+            onActivar={(cuenta) =>
+              void editarCuenta(alcance, cuenta.id, { activa: true })
+                .then(() => listo(`Cuenta ${cuenta.nombre} activada.`))
+                .catch((causa: unknown) => setError(mensaje(causa)))
+            }
+            onMovimientos={(cuenta) => {
+              setFiltrosMov({ ...FILTROS_MOVIMIENTOS, cuentas: [cuenta.id] });
+              setPestana("movimientos");
+            }}
+            onSinPlata={(cuenta) =>
+              void saldoInicialCero(alcance, cuenta.id)
+                .then(() => listo(`Listo: ${cuenta.nombre} empezó sin plata.`))
+                .catch((causa: unknown) => setError(mensaje(causa)))
+            }
+          />
+        </fieldset>
       )}
       {pestana === "movimientos" && (
         <PestanaMovimientos
@@ -282,7 +299,7 @@ export function TesoreriaWorkspace({
           cuentas={cuentas}
           filtros={filtrosMov}
           onFiltros={setFiltrosMov}
-          puedeOperar={puedeOperar}
+          puedeOperar={puedeOperar && confirmado}
           revision={revision}
         />
       )}
@@ -290,7 +307,7 @@ export function TesoreriaWorkspace({
         <PestanaCierres
           alcance={alcance}
           cuentas={cuentas}
-          puedeOperar={puedeOperar}
+          puedeOperar={puedeOperar && confirmado}
           revision={revision}
           onIrACaja={onIrACaja}
           onRetiro={(cierre) => setVentana({ tipo: "retiro", cierre })}
@@ -731,16 +748,19 @@ function PestanaMovimientos({
   useEffect(() => {
     let vigente = true;
     setCargando(true);
-    const espera = window.setTimeout(() => {
-      obtenerMovimientos({ token, organizationId }, filtros)
-        .then((resultado) => {
-          if (!vigente) return;
-          setDatos(resultado);
-          setError("");
-        })
-        .catch((causa: unknown) => vigente && setError(mensaje(causa)))
-        .finally(() => vigente && setCargando(false));
-    }, 250);
+    const espera = window.setTimeout(
+      () => {
+        obtenerMovimientos({ token, organizationId }, filtros)
+          .then((resultado) => {
+            if (!vigente) return;
+            setDatos(resultado);
+            setError("");
+          })
+          .catch((causa: unknown) => vigente && setError(mensaje(causa)))
+          .finally(() => vigente && setCargando(false));
+      },
+      filtros.buscar.trim() ? 250 : 0,
+    );
     return () => {
       vigente = false;
       window.clearTimeout(espera);
@@ -1036,16 +1056,19 @@ function PestanaCierres({
   useEffect(() => {
     let vigente = true;
     setCargando(true);
-    const espera = window.setTimeout(() => {
-      obtenerCierres({ token, organizationId }, filtros)
-        .then((resultado) => {
-          if (!vigente) return;
-          setDatos(resultado);
-          setError("");
-        })
-        .catch((causa: unknown) => vigente && setError(mensaje(causa)))
-        .finally(() => vigente && setCargando(false));
-    }, 250);
+    const espera = window.setTimeout(
+      () => {
+        obtenerCierres({ token, organizationId }, filtros)
+          .then((resultado) => {
+            if (!vigente) return;
+            setDatos(resultado);
+            setError("");
+          })
+          .catch((causa: unknown) => vigente && setError(mensaje(causa)))
+          .finally(() => vigente && setCargando(false));
+      },
+      filtros.buscar.trim() ? 250 : 0,
+    );
     return () => {
       vigente = false;
       window.clearTimeout(espera);

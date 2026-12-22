@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogProduct, StockLot } from "./api";
 import {
+  filasDeInventario,
+  prepararInventario,
+  prepararInventarioLocal,
   emptyInventoryFilters,
   inventoryPage,
   inventoryRows,
@@ -202,4 +205,48 @@ describe("inventoryStockProductOptions", () => {
       "Nombre otro",
     ]);
   });
+});
+
+it("sin conexión conserva las mismas filas, filtros, lotes y orden al preparar por etapas", async () => {
+  const todos = [
+    ...products,
+    product("archivado", "Archivado", { active: false }),
+  ];
+  const lotes = [
+    ...stock,
+    lot("X", "archivado", "AVAILABLE"),
+    lot("Y", "sin-ficha", "EXPIRED"),
+  ];
+  const datos = await prepararInventarioLocal(
+    todos,
+    lotes,
+    () => 1,
+    new AbortController().signal,
+    now,
+  );
+  for (const filtro of [
+    {},
+    { query: "actron" },
+    { lot: "X" },
+    { stock: "available" },
+    { expiry: "expired" },
+  ]) {
+    const filtros = { ...emptyInventoryFilters, ...filtro };
+    expect(filasDeInventario(datos, filtros)).toEqual(
+      filasDeInventario(
+        prepararInventario(todos, lotes, now, () => 1),
+        filtros,
+      ),
+    );
+  }
+  expect(
+    datos.entries.filter((e) => datos.groups.has(e.id)).map((e) => e.option),
+  ).toEqual(inventoryStockProductOptions(todos, lotes));
+});
+it("deja de preparar el inventario de una pantalla cerrada", async () => {
+  const ctrl = new AbortController();
+  ctrl.abort();
+  await expect(
+    prepararInventarioLocal(products, stock, () => 1, ctrl.signal, now),
+  ).rejects.toMatchObject({ name: "AbortError" });
 });

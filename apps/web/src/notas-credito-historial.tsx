@@ -192,10 +192,7 @@ export function NotasCreditoHistorial({
       )}
 
       <section className="overflow-hidden border bg-white">
-        <div
-          aria-busy={cargando}
-          className={`overflow-x-auto transition-opacity ${cargando && datos ? "opacity-60" : ""}`}
-        >
+        <div aria-busy={cargando} className="overflow-x-auto">
           <table className="w-full min-w-210 text-left text-sm">
             <thead className="bg-niebla-958 text-[10px] uppercase tracking-wide text-slate-500">
               <tr>

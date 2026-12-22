@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 
 import { AuditModule } from "../audit/audit.module";
 import { AuthModule } from "../auth/auth.module";
+import { CatalogModule } from "../catalog/catalog.module";
+import { PaginaInventarioController } from "./pagina-inventario.controller";
 import { InventoryController } from "./inventory.controller";
 import { InventoryService } from "./inventory.service";
 import { DistributionService } from "./distribution.service";
@@ -10,9 +12,10 @@ import { StockMinimosController } from "./stock-minimos.controller";
 import { StockMinimosService } from "./stock-minimos.service";
 
 @Module({
-  imports: [AuthModule, AuditModule],
+  imports: [AuthModule, AuditModule, CatalogModule],
   controllers: [
     InventoryController,
+    PaginaInventarioController,
     DistributionController,
     StockMinimosController,
   ],

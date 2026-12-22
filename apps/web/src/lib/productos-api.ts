@@ -1,4 +1,4 @@
-import { apiFetch as fetch } from "./api-fetch";
+import { apiFetch as fetch, guardadaEl, SinConexionError } from "./api-fetch";
 import type {
   CatalogProduct,
   InventoryCosts,
@@ -69,6 +69,14 @@ async function pedir<T>(
     headers: { Authorization: `Bearer ${token}` },
     signal,
   });
+  // Al editar sin red se necesita la copia completa, no los nombres
+  // que se guardan para los selectores.
+  if (
+    url.endsWith("/catalog/price-lists?sinPrecios=1") &&
+    response.headers instanceof Headers &&
+    guardadaEl(response)
+  )
+    throw new SinConexionError();
   const cuerpo: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const texto =
@@ -102,6 +110,28 @@ export function parametrosDeBusqueda(
 }
 
 const deLaOrganizacion = (org: string) => `${base}/organizations/${org}`;
+
+/** Una ida a la API por página. Sólo la ausencia de la ruta permite
+ * recurrir al servidor anterior durante una actualización. */
+export async function buscarInventario(
+  token: string,
+  org: string,
+  sucursal: string,
+  filtros: Pick<FiltrosDeProductos, "texto" | "stock" | "lote" | "vencimiento">,
+  pagina: number,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams({ pagina: String(pagina) });
+  for (const [nombre, valor] of Object.entries(filtros))
+    if (valor?.trim()) params.set(nombre, valor.trim());
+  const respuesta = await fetch(
+    `${deLaOrganizacion(org)}/branches/${sucursal}/inventory/pagina?${params}`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+  );
+  if (respuesta.status === 404) return undefined;
+  if (!respuesta.ok) throw new Error("No se pudo consultar el inventario.");
+  return (await respuesta.json()) as import("./pagina-inventario").PaginaInventario;
+}
 
 export function buscarProductos(
   token: string,

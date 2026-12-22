@@ -7,6 +7,7 @@ import {
   getPurchases,
   type ReportSummary,
 } from "./api";
+import { respuestaGuardada } from "./cache-local";
 import { aplicarCajaLocal } from "./caja-sin-conexion";
 import { comprasConPendientes } from "./compras-sin-conexion";
 import { deudasDeLaPc } from "../supplier-payables/api";
@@ -21,7 +22,39 @@ import {
 } from "./inicio-sin-conexion";
 
 /** Resumen de Inicio; `guardadaEl` si es la copia de la PC (sin conexión). */
-export type ResumenDeInicio = ReportSummary & { guardadaEl?: number };
+export type ResumenDeInicio = ReportSummary & {
+  guardadaEl?: number;
+  preliminar?: number;
+};
+
+/** Sólo para dibujar Inicio con sesión y permiso ya confirmados. No se
+ * mezcla con el cálculo sin conexión ni se usa para operar la caja. */
+export async function resumenReciente(
+  org: string,
+  sucursal: string,
+  ahora = Date.now(),
+): Promise<ResumenDeInicio | undefined> {
+  const copia = await respuestaGuardada(
+    `${apiBaseUrl}/organizations/${org}/branches/${sucursal}/reports/summary`,
+  );
+  if (!copia) return;
+  const fecha = guardadaEl(copia);
+  if (
+    !fecha ||
+    fecha > ahora ||
+    ahora - fecha > 5 * 60_000 ||
+    hoyEnArgentina(new Date(fecha)) !== hoyEnArgentina(new Date(ahora))
+  )
+    return;
+  const datos = (await copia.json()) as ReportSummary;
+  if (
+    !Number.isInteger(datos.salesTodayCount) ||
+    typeof datos.salesTodayMinor !== "string" ||
+    !Number.isFinite(datos.stockUnits)
+  )
+    return;
+  return { ...datos, preliminar: fecha };
+}
 
 /**
  * Resumen de Inicio (SISTEMA-86). Con conexión, el del servidor. Sin conexión,

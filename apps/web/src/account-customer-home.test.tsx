@@ -45,3 +45,14 @@ it("invita a crear el primer cliente cuando la organización no tiene ninguno", 
   expect(html).toContain("Todavía no hay clientes.");
   expect(html).toContain("Crear el primer cliente");
 });
+
+it("no inventa un saldo cero y conserva el saldo al revalidar", () => {
+  const ver = (accounts: CustomerAccount[]) =>
+    renderToStaticMarkup(
+      <AccountCustomerHome {...props} loading accounts={accounts} />,
+    );
+  expect(ver([])).not.toContain("0,00");
+  expect(ver([])).not.toContain("Todavía no hay clientes");
+  expect(ver([account])).toContain("8.200,00");
+  expect(ver([account])).toContain(account.name);
+});

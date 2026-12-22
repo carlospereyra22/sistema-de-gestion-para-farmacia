@@ -1,3 +1,8 @@
+import {
+  sesionDeCopias,
+  verificarSesionDeCopias,
+} from "../lib/sesion-de-copias";
+import { consultarInicio, type Lectura } from "../lib/lectura-de-inicio";
 import { apiFetch as fetch, SinConexionError } from "../lib/api-fetch";
 import { formatAmountTyping } from "../lib/amount-typing";
 import {
@@ -372,6 +377,15 @@ async function deudasEnLaPc(scope: PayableScope, bandeja: VentaPendiente[]) {
     getPayableCopy(scope),
     getPayableOptions(scope).catch(() => undefined),
   ]);
+  return combinarDeudas(scope, bandeja, copia, opciones);
+}
+
+function combinarDeudas(
+  scope: PayableScope,
+  bandeja: VentaPendiente[],
+  copia: CopiaDeudas,
+  opciones?: PayableOptions,
+) {
   const hoy = hoyEnArgentina(ahoraSegunServidor());
   return {
     copia: { ...copia, today: hoy },
@@ -652,14 +666,72 @@ export function getFaltantesDeCompra(scope: PayableScope, purchaseId: string) {
   );
 }
 
-/**
- * Precarga (cada 10 minutos con conexión): la copia de las deudas y las
- * opciones, así Cuentas por pagar se usa sin conexión aunque nadie haya
- * entrado antes.
- */
-export async function precargarCuentasPorPagar(scope: PayableScope) {
-  await Promise.all([
-    payableRequest(scope, "/base-local"),
-    payableRequest(scope, "/options"),
-  ]);
+export type InicioPagar = {
+  pagina: Lectura<InvoicePage>;
+  opciones: Lectura<PayableOptions>;
+};
+
+export function opcionesDeInicio(scope: PayableScope, inicio: InicioPagar) {
+  return consultarInicio(
+    inicio.opciones,
+    scope.token === TOKEN_SIN_CONEXION || !conectividad().enLinea
+      ? "local"
+      : "servidor",
+    () => getPayableOptions(scope),
+  );
+}
+
+export function primeraPaginaPagar(scope: PayableScope, inicio: InicioPagar) {
+  return consultarInicio(
+    inicio.pagina,
+    scope.token === TOKEN_SIN_CONEXION || !conectividad().enLinea
+      ? "local"
+      : "servidor",
+    () => getPayablePage(scope, {}),
+  );
+}
+
+/** Separar los pedidos anteriores al pago, alta, anulación o cambio de la
+ * bandeja. Al salir antes de la respuesta tampoco debe volver el saldo viejo. */
+export function invalidarInicioPagar(inicio: InicioPagar) {
+  delete inicio.pagina.pendiente;
+  delete inicio.opciones.pendiente;
+  delete inicio.pagina.datos;
+  delete inicio.opciones.datos;
+}
+
+// Contrato de base-local (SALDADAS_EN_COPIA). Al llegar al límite puede
+// haber más facturas pagadas y el total sólo lo conoce el listado de la API.
+const SALDADAS_EN_COPIA = 100;
+
+/** Preparar sólo la primera página a partir de la copia que ya se descarga
+ * para trabajar sin conexión. La pantalla vuelve a validar al entrar. */
+export async function precargarCuentasPorPagar(
+  scope: PayableScope,
+  inicio: InicioPagar,
+) {
+  const sesion = sesionDeCopias();
+  const copia = getPayableCopy(scope);
+  const opciones = opcionesDeInicio(scope, inicio);
+  const pagina = consultarInicio(inicio.pagina, "servidor", async () => {
+    const base = await copia;
+    const bandeja = await bandejaDeLaPc();
+    verificarSesionDeCopias(sesion);
+    if (vistaEnLaPc(scope, bandeja)) {
+      const local = combinarDeudas(
+        scope,
+        bandeja,
+        base,
+        await opciones.catch(() => undefined),
+      );
+      return paginaDeDeudas(local.deudas, {}, local.copia);
+    }
+    if (
+      base.items.filter((item) => item.balanceMinor === "0").length >=
+      SALDADAS_EN_COPIA
+    )
+      return getPayablePage(scope, {});
+    return paginaDeDeudas(base.items, {}, base);
+  });
+  await Promise.all([copia, opciones, pagina]);
 }

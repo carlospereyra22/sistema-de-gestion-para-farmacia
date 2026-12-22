@@ -771,7 +771,7 @@ async function documentosFiscales(
       }),
     );
   } else if (config.categoriaMonotributo) {
-    const escala = await escalaMonotributo(tx, org);
+    const escala = await escalaMonotributo(tx, org, "soloLectura");
     const categoria = escala.find(
       (item) => item.categoria === config.categoriaMonotributo,
     );

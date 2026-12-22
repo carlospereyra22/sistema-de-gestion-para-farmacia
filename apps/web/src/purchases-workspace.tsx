@@ -83,6 +83,7 @@ import {
   CircleSlash,
   Truck,
 } from "lucide-react";
+import { comprasParaRecordar } from "./lib/precarga-compras";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SelectorFecha } from "./selector-fecha";
 import { botonTexto } from "./lib/botones";
@@ -203,7 +204,10 @@ const lotRow = (itemId: string): ReceiptDraft => ({
   expiresAt: "",
 });
 
+/** Se guarda sólo el último listado sin fechas de la sesión y sucursal. */
+export type InicioCompras = { filas?: Purchase[]; proveedores?: Party[] };
 export function PurchasesWorkspace({
+  inicio,
   revisionDeDatos,
   token,
   organizationId,
@@ -227,6 +231,7 @@ export function PurchasesWorkspace({
   onFacturaDelAsistenteUsada,
 }: {
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
+  inicio?: InicioCompras;
   revisionDeDatos?: string;
   /**
    * Factura que se subió al asistente (DRO-46): abre una compra nueva con el
@@ -314,11 +319,13 @@ export function PurchasesWorkspace({
       return;
     }
   });
-  const [rows, setRows] = useState<Purchase[]>([]),
-    [suppliers, setSuppliers] = useState<Party[]>([]);
+  const [rows, setRows] = useState<Purchase[]>(() => inicio?.filas ?? []),
+    [suppliers, setSuppliers] = useState<Party[]>(
+      () => inicio?.proveedores ?? [],
+    );
   const [detail, setDetail] = useState<PurchaseDetail>();
   const [open, setOpen] = useState(false),
-    [loading, setLoading] = useState(true),
+    [loading, setLoading] = useState(!inicio?.filas),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -399,13 +406,19 @@ export function PurchasesWorkspace({
   // con fechas, ese rango (SISTEMA-74).
   const rango = useRef({ desde: from, hasta: to });
   rango.current = { desde: from, hasta: to };
+  const pedido = useRef(0);
   const load = async () => {
+    const turno = ++pedido.current;
+    const { desde, hasta } = rango.current;
     const purchases = await getPurchases(
       token,
       organizationId,
       branchId,
       rango.current,
     );
+    if (turno !== pedido.current) return;
+    if (inicio && !desde && !hasta)
+      inicio.filas = comprasParaRecordar(purchases);
     setRows(purchases);
   };
   // Lo hecho sin conexión en esta PC se ve en la lista hasta que llega
@@ -504,16 +517,23 @@ export function PurchasesWorkspace({
   };
   useEffect(() => {
     let alive = true;
-    void Promise.all([
-      getPurchases(token, organizationId, branchId, rango.current),
-      getParties(token, organizationId, "suppliers").catch(() => []),
-    ])
-      .then(([p, s]) => {
-        if (alive) {
-          setRows(p);
-          setSuppliers(s);
-        }
+    void getParties(token, organizationId, "suppliers")
+      .then((s) => {
+        if (!alive) return;
+        setSuppliers(s);
+        if (inicio) inicio.proveedores = s.length <= 1000 ? s : undefined;
       })
+      .catch(() => {
+        if (alive) setError("No se pudieron actualizar los proveedores.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [token, organizationId, inicio]);
+  useEffect(() => {
+    let alive = true;
+    void latestLoad
+      .current()
       .catch((e: unknown) => {
         if (alive)
           setError(
@@ -525,6 +545,7 @@ export function PurchasesWorkspace({
       });
     return () => {
       alive = false;
+      pedido.current += 1;
     };
     // Cambiar las fechas vuelve a pedir la lista con ese rango (SISTEMA-74).
   }, [token, organizationId, branchId, from, to]);

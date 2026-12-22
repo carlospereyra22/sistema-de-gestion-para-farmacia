@@ -1,3 +1,6 @@
+import { fechasPedidos } from "./lib/precarga-menu";
+import { useRef } from "react";
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import {
   useCallback,
   useEffect,
@@ -85,8 +88,7 @@ type Filtro = {
 const filtroInicial = (): Filtro => ({
   grupo: "",
   origen: "",
-  desde: diaLocal(29),
-  hasta: diaLocal(0),
+  ...fechasPedidos(29),
   vendedor: "",
 });
 
@@ -103,17 +105,6 @@ const COLOR_ORIGEN: Record<OrigenPedido, string> = {
   catalogo: "bg-marca-970 text-marca-535",
   preventa: "bg-sky-50 text-sky-700",
 };
-
-/**
- * Último listado por sesión, farmacia y filtro (SISTEMA-133): al volver a
- * Pedidos se ve enseguida y se actualiza por detrás, sin "Cargando pedidos…".
- */
-const ultimosPedidos = new Map<string, ListaPedidosUnificados>();
-const claveDePedidos = (
-  token: string,
-  organizationId: string,
-  filtro: Filtro,
-) => `${token}:${organizationId}:${JSON.stringify(filtro)}`;
 
 /**
  * Pedidos del catálogo online y de preventa en una sola pantalla
@@ -133,15 +124,15 @@ export function PedidosWorkspace({
   /** Editar un pedido de preventa abre Preventa → Nuevo pedido. */
   onEditarPreventa: (pedido: PedidoPreventa) => void;
 }) {
+  const memoria = useMemoriaDePantallas();
+  const turno = useRef(0);
   const [filtro, setFiltro] = useState<Filtro>(filtroInicial);
   const [buscar, setBuscar] = useState("");
-  const [datos, setDatos] = useState<ListaPedidosUnificados | null>(
-    () =>
-      ultimosPedidos.get(
-        claveDePedidos(token, organizationId, filtroInicial()),
-      ) ?? null,
+  const clave = JSON.stringify({ desde: filtro.desde, hasta: filtro.hasta });
+  const [datos, setDatos] = useState<ListaPedidosUnificados | null>(() =>
+    memoria?.pedidos?.clave === clave ? memoria.pedidos.datos : null,
   );
-  const [cargando, setCargando] = useState(true);
+  const [cargando, setCargando] = useState(!datos);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [abierto, setAbierto] = useState<string | null>(null);
@@ -169,7 +160,15 @@ export function PedidosWorkspace({
   // En segundo plano no muestra "cargando" ni errores: sólo trae lo nuevo.
   const cargar = useCallback(
     async (silencioso = false) => {
-      if (!silencioso) setCargando(true);
+      const solicitud = ++turno.current;
+      if (
+        !silencioso &&
+        (filtro.vendedor ||
+          filtro.grupo ||
+          filtro.origen ||
+          memoria?.pedidos?.clave !== clave)
+      )
+        setCargando(true);
       try {
         const lista = await getPedidosUnificados(token, organizationId, {
           grupo: filtro.grupo || undefined,
@@ -178,23 +177,35 @@ export function PedidosWorkspace({
           hasta: filtro.hasta || undefined,
           vendedor: filtro.vendedor || undefined,
         });
-        ultimosPedidos.set(
-          claveDePedidos(token, organizationId, filtro),
-          lista,
-        );
+
+        if (turno.current !== solicitud) return;
+        if (
+          memoria &&
+          !filtro.grupo &&
+          !filtro.origen &&
+          !filtro.vendedor &&
+          filtro.desde === diaLocal(29) &&
+          filtro.hasta === diaLocal(0)
+        )
+          memoria.pedidos = { clave, datos: lista };
         setDatos(lista);
         setError("");
       } catch (causa) {
-        if (!silencioso) setError(mensajeDe(causa));
+        if (turno.current === solicitud && !silencioso)
+          setError(mensajeDe(causa));
       } finally {
-        setCargando(false);
+        if (turno.current === solicitud) setCargando(false);
       }
     },
-    [token, organizationId, filtro],
+    [token, organizationId, memoria, clave, filtro],
   );
 
   useEffect(() => {
+    const secuencia = turno;
     void cargar();
+    return () => {
+      secuencia.current++;
+    };
   }, [cargar]);
 
   // Los pedidos nuevos aparecen solos, como en cada módulo.
@@ -209,11 +220,24 @@ export function PedidosWorkspace({
   const veoPreventa = Boolean(datos?.origenes.preventa);
   useEffect(() => {
     if (!veoPreventa) return;
+    let vigente = true;
     preventaApi
       .contexto(token, organizationId)
-      .then(setContexto)
-      .catch(() => setContexto(null));
-  }, [token, organizationId, veoPreventa]);
+      .then((datos) => {
+        if (!vigente) return;
+        if (memoria) memoria.preventa = datos;
+        setContexto(datos);
+      })
+      .catch(() => {
+        if (vigente) setContexto(null);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [token, organizationId, veoPreventa, memoria]);
+  // Reservar el filtro del preventista sin habilitar acciones con permisos anteriores.
+  const mostrarFiltro =
+    veoPreventa && (contexto ?? memoria?.preventa)?.permisos.administrar;
   const administraPreventa = Boolean(contexto?.permisos.administrar);
   useEffect(() => {
     if (!administraPreventa) return;
@@ -407,7 +431,7 @@ export function PedidosWorkspace({
               />
             </div>
           ) : null}
-          {administraPreventa && filtro.origen !== "catalogo" ? (
+          {mostrarFiltro && filtro.origen !== "catalogo" ? (
             <div className="min-w-0">
               <ProductFilterSelect
                 label="Preventista"

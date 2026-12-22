@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useConectividad } from "../lib/conectividad";
 import {
   CalendarDays,
   Eye,
@@ -20,7 +22,10 @@ import {
   dueLabels,
   paymentLabels,
   getPayableDetail,
-  getPayableOptions,
+  opcionesDeInicio,
+  primeraPaginaPagar,
+  invalidarInicioPagar,
+  type InicioPagar,
   getPayablePage,
   type CreditNote,
   type Invoice,
@@ -69,11 +74,6 @@ function DueBadge({ status }: { status: string }) {
 // Lo último visto, por organización y sucursal (SISTEMA-127): la pantalla se
 // desmonta al salir y, al volver, arrancaba vacía ("Consultando facturas…")
 // y titilaba. Ahora muestra esto al instante y lo actualiza por detrás.
-const ultimoVisto = new Map<
-  string,
-  { options?: PayableOptions; data?: InvoicePage }
->();
-
 export function SupplierPayablesWorkspace({
   token,
   organizationId,
@@ -103,22 +103,17 @@ export function SupplierPayablesWorkspace({
 }) {
   const scope: PayableScope = { token, organizationId, branchId };
   const storageKey = `payable-invoice-draft:${userKey}:${organizationId}:${branchId}`;
-  const claveVisto = `${organizationId}:${branchId}`;
-  const visto = ultimoVisto.get(claveVisto);
+  const memoria = useMemoriaDePantallas();
+  const { enLinea } = useConectividad();
+  const inicio = useMemo<InicioPagar>(
+    () => memoria?.pagar ?? { pagina: {}, opciones: {} },
+    [memoria],
+  );
   const [options, setOptions] = useState<PayableOptions | undefined>(
-      visto?.options,
+      inicio.opciones.datos,
     ),
-    [data, setData] = useState<InvoicePage | undefined>(visto?.data),
+    [data, setData] = useState<InvoicePage | undefined>(inicio.pagina.datos),
     [detail, setDetail] = useState<Invoice>();
-  const sinFiltros = useRef(true);
-  useEffect(() => {
-    // La página sólo si es la de entrada (sin filtros, como se abre siempre).
-    const antes = ultimoVisto.get(claveVisto);
-    ultimoVisto.set(claveVisto, {
-      options,
-      data: sinFiltros.current ? data : antes?.data,
-    });
-  }, [claveVisto, options, data]);
   const [paying, setPaying] = useState<Invoice>(),
     [voiding, setVoiding] = useState<string>();
   // Notas de crédito (SISTEMA-163).
@@ -134,65 +129,96 @@ export function SupplierPayablesWorkspace({
     [supplier, setSupplier] = useState(""),
     [due, setDue] = useState("ALL"),
     [page, setPage] = useState(1);
+  const busquedaAnterior = useRef(search);
   const [revision, setRevision] = useState(0),
+    [cargandoOpciones, setCargandoOpciones] = useState(true),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
+    [errorOpciones, setErrorOpciones] = useState(""),
+    [errorPagina, setErrorPagina] = useState(""),
     [notice, setNotice] = useState("");
   const [editing, setEditing] = useState(false),
     [related, setRelated] = useState<string>();
   const [hasDraft, setHasDraft] = useState(() =>
     Boolean(sessionStorage.getItem(storageKey)),
   );
-  // Lo hecho sin conexión cambia la vista: al guardarse o al enviarse.
-  useEffect(() => suscribirBandeja(() => setRevision((r) => r + 1)), []);
+  const refrescar = useCallback(() => {
+    invalidarInicioPagar(inicio);
+    setRevision((r) => r + 1);
+  }, [inicio]);
+  // Lo hecho sin conexión cambia la vista al guardarse o al enviarse.
+  useEffect(() => suscribirBandeja(refrescar), [refrescar]);
   useEffect(() => {
-    const controller = new AbortController();
-    void getPayableOptions(
-      { token, organizationId, branchId },
-      controller.signal,
-    )
-      .then(setOptions)
+    let vigente = true;
+    setCargandoOpciones(true);
+    void opcionesDeInicio({ token, organizationId, branchId }, inicio)
+      .then((opciones) => {
+        if (!vigente) return;
+        setOptions(opciones);
+        setErrorOpciones("");
+      })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted)
-          setError(
+        if (vigente)
+          setErrorOpciones(
             e instanceof Error
               ? e.message
               : "No se pudieron cargar los proveedores.",
           );
+      })
+      .finally(() => {
+        if (vigente) setCargandoOpciones(false);
       });
-    return () => controller.abort();
-  }, [token, organizationId, branchId, revision]);
+    return () => {
+      vigente = false;
+    };
+  }, [token, organizationId, branchId, revision, inicio, enLinea]);
+  const sinFiltros =
+    !search &&
+    !supplier &&
+    due === "ALL" &&
+    paymentFilter === "ALL" &&
+    page === 1;
   useEffect(() => {
     const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
-    const timer = window.setTimeout(() => {
-      void getPayablePage(
-        { token, organizationId, branchId },
-        { search, supplierId: supplier, due, payment: paymentFilter, page },
-        controller.signal,
-      )
-        .then((result) => {
-          sinFiltros.current =
-            !search &&
-            !supplier &&
-            due === "ALL" &&
-            paymentFilter === "ALL" &&
-            page === 1;
-          setData(result);
-          setError("");
-        })
-        .catch((e: unknown) => {
-          if (!controller.signal.aborted)
-            setError(
-              e instanceof Error
-                ? e.message
-                : "No se pudieron consultar las facturas.",
-            );
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
-        });
-    }, 150);
+    setError("");
+    setErrorPagina("");
+    if (sinFiltros && inicio.pagina.datos) setData(inicio.pagina.datos);
+    const cargar = async () => {
+      const alcance = { token, organizationId, branchId };
+      try {
+        const result = await (sinFiltros
+          ? primeraPaginaPagar(alcance, inicio)
+          : getPayablePage(
+              alcance,
+              {
+                search,
+                supplierId: supplier,
+                due,
+                payment: paymentFilter,
+                page,
+              },
+              signal,
+            ));
+        if (!signal.aborted) setData(result);
+      } catch (e) {
+        if (!signal.aborted)
+          setErrorPagina(
+            e instanceof Error
+              ? e.message
+              : "No se pudieron consultar las facturas.",
+          );
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    };
+    const escribiendo = search !== "" && busquedaAnterior.current !== search;
+    busquedaAnterior.current = search;
+    const timer = escribiendo
+      ? window.setTimeout(() => void cargar(), 150)
+      : undefined;
+    if (!escribiendo) void cargar();
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -207,6 +233,9 @@ export function SupplierPayablesWorkspace({
     paymentFilter,
     page,
     revision,
+    inicio,
+    sinFiltros,
+    enLinea,
   ]);
   useEffect(() => {
     if (initialPurchaseId && options) {
@@ -254,6 +283,13 @@ export function SupplierPayablesWorkspace({
       );
     }
   };
+  const avisoError = error || errorPagina || errorOpciones;
+  const verificando = loading || cargandoOpciones;
+  const puedePagar =
+    !verificando &&
+    !errorPagina &&
+    !errorOpciones &&
+    Boolean(options?.canPay && data?.canPay);
   const toast = notice ? (
     <StatusToast message={notice} onClose={() => setNotice("")} />
   ) : null;
@@ -342,7 +378,7 @@ export function SupplierPayablesWorkspace({
             aria-label="Actualizar facturas"
             title="Actualizar"
             className={`${secondary} h-12! w-12`}
-            onClick={() => setRevision((r) => r + 1)}
+            onClick={refrescar}
           >
             <RefreshCw size={16} />
           </button>
@@ -364,15 +400,15 @@ export function SupplierPayablesWorkspace({
             </button>
           )}
         </div>
-        {error && (
+        {avisoError && (
           <p
             role="alert"
             className="m-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700"
           >
-            {error}
+            {avisoError}
           </p>
         )}
-        <div className="min-h-0 flex-1 overflow-auto" aria-busy={loading}>
+        <div className="min-h-0 flex-1 overflow-auto" aria-busy={verificando}>
           <table className="w-full min-w-[1000px] text-left text-base">
             <thead className="sticky top-0 z-10 bg-slate-50 text-sm text-slate-500">
               <tr>
@@ -394,6 +430,21 @@ export function SupplierPayablesWorkspace({
               </tr>
             </thead>
             <tbody>
+              {loading &&
+                !data &&
+                [0, 1].map((fila) => (
+                  <tr
+                    key={fila}
+                    aria-hidden
+                    className="h-[73px] border-t border-slate-100"
+                  >
+                    {Array.from({ length: 6 }, (_, columna) => (
+                      <td key={columna} className="px-5">
+                        <div className="h-3 rounded bg-slate-100" />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
               {data?.items.map((invoice) => (
                 <tr key={invoice.id} className="border-t border-slate-100">
                   <td className="px-5 py-2.5">
@@ -453,6 +504,7 @@ export function SupplierPayablesWorkspace({
                           <button
                             type="button"
                             className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-teal-50 hover:text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-500"
+                            disabled={!puedePagar}
                             onClick={() => void openPayment(invoice.id)}
                           >
                             <WalletCards size={16} aria-hidden="true" />
@@ -475,14 +527,10 @@ export function SupplierPayablesWorkspace({
               ))}
             </tbody>
           </table>
-          {loading && !data && (
-            <p className="p-10 text-center text-base text-slate-400">
-              Consultando facturas…
-            </p>
-          )}
+          {loading && !data && <p className="sr-only">Consultando facturas…</p>}
           {/* Sin facturas: el aviso queda mientras se vuelve a consultar,
               no desaparece y vuelve (SISTEMA-133). */}
-          {(!loading || data) && !data?.items.length && !error && (
+          {data && !data.items.length && !avisoError && (
             <div className="flex flex-col items-center px-4 py-12 text-center">
               <FileText size={28} className="mb-3 text-teal-300" />
               <p className="text-base font-medium text-slate-700">
@@ -499,15 +547,17 @@ export function SupplierPayablesWorkspace({
         <div className="shrink-0 border-t border-slate-100 px-3 py-2 text-center text-sm text-slate-400">
           Registro administrativo · Los pagos no envían dinero ni mueven Caja.
         </div>
-        <Pagination
-          integrated
-          total={data?.total ?? 0}
-          currentPage={data?.page ?? 1}
-          totalPages={data?.pages ?? 1}
-          noun="facturas"
-          label="Páginas de facturas de proveedores"
-          onChange={setPage}
-        />
+        {data && (
+          <Pagination
+            integrated
+            total={data.total}
+            currentPage={data.page}
+            totalPages={data.pages}
+            noun="facturas"
+            label="Páginas de facturas de proveedores"
+            onChange={setPage}
+          />
+        )}
       </section>
       {editing && options && (
         <InvoiceEditor
@@ -523,7 +573,7 @@ export function SupplierPayablesWorkspace({
                 ? EN_LA_PC
                 : "Factura registrada. No se modificó stock ni Caja.",
             );
-            setRevision((r) => r + 1);
+            refrescar();
             void openDetail(id);
           }}
         />
@@ -538,7 +588,7 @@ export function SupplierPayablesWorkspace({
           onClose={() => setPaying(undefined)}
           onSaved={(donde: DondeQuedo) => {
             setPaying(undefined);
-            setRevision((r) => r + 1);
+            refrescar();
             setNotice(
               donde === "PC"
                 ? EN_LA_PC
@@ -555,7 +605,7 @@ export function SupplierPayablesWorkspace({
           onClose={() => setVoiding(undefined)}
           onSaved={(donde: DondeQuedo) => {
             setVoiding(undefined);
-            setRevision((r) => r + 1);
+            refrescar();
             if (donde === "PC") setNotice(EN_LA_PC);
             void openDetail(detail.id);
           }}
@@ -572,7 +622,7 @@ export function SupplierPayablesWorkspace({
           onSaved={(mensaje) => {
             setNotaEditor(undefined);
             setNotice(mensaje);
-            setRevision((r) => r + 1);
+            refrescar();
             void openDetail(detail.id);
           }}
         />
@@ -586,7 +636,7 @@ export function SupplierPayablesWorkspace({
           onSaved={() => {
             setAnulandoNota(undefined);
             setNotice("Nota de crédito anulada.");
-            setRevision((r) => r + 1);
+            refrescar();
             void openDetail(detail.id);
           }}
         />
@@ -606,7 +656,7 @@ export function SupplierPayablesWorkspace({
             detail={detail}
             scope={scope}
             branchName={branchName}
-            canPay={Boolean(options?.canPay)}
+            canPay={puedePagar}
             canManage={Boolean(options?.canCreate) && !detail.porEnviar}
             pagoGuardado={Boolean(
               sessionStorage.getItem(paymentKey(detail.id)),

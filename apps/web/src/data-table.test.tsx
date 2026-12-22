@@ -11,6 +11,27 @@ import {
 } from "./data-table";
 
 describe("tabla compartida", () => {
+  it("Productos se actualiza sin atenuar las filas ni perder el estado accesible", () => {
+    const tabla = (atenuar?: boolean) =>
+      renderToStaticMarkup(
+        <DataTable
+          label="Productos"
+          columns={[{ label: "Nombre" }]}
+          busy
+          atenuar={atenuar}
+        >
+          <DataTableRow>
+            <DataTableCell>Higiene</DataTableCell>
+          </DataTableRow>
+        </DataTable>,
+      );
+    const estable = tabla(false);
+    expect(estable).toContain('aria-busy="true"');
+    expect(estable).toContain("Higiene");
+    expect(estable).not.toContain("opacity-50");
+    expect(estable).not.toContain("transition-opacity");
+    expect(tabla()).toContain("opacity-50");
+  });
   it("explica una columna con un ícono y su globo", () => {
     const html = renderToStaticMarkup(
       <DataTable

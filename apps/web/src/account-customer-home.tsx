@@ -29,6 +29,7 @@ export function AccountCustomerHome({
         onCreate={onCreate}
         summary={
           <AccountSummary
+            pendiente={loading && !accounts.length}
             debtMinor={accounts.reduce(
               (sum, account) => sum + Math.max(Number(account.balanceMinor), 0),
               0,
