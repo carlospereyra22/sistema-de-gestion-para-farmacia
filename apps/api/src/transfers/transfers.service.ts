@@ -9,6 +9,10 @@ import {
   loadLotHistories,
   lotSupplierBreakdown,
 } from "../inventory/lot-suppliers";
+import {
+  esLoteInterno,
+  loteInternoParaIngreso,
+} from "../inventory/lote-interno";
 import { AuditService } from "../audit/audit.service";
 import {
   contextoSinConexion,
@@ -550,26 +554,43 @@ export class TransfersService {
     contexto?: ContextoSinConexion,
   ) {
     const { actorId, organizationId, branchId: destinationBranchId } = alcance;
-    for (const item of transfer.items) {
+    // Por producto, como Compras: en el mismo orden, dos recepciones no se traban.
+    const items = [...transfer.items].sort((a, b) =>
+      a.productId.localeCompare(b.productId),
+    );
+    for (const item of items) {
       const sourceLot = await tx.productLot.findUniqueOrThrow({
         where: { id: item.lotId },
       });
+      // El stock interno (SISTEMA-183) entra al lote interno de su costo: el
+      // mismo número puede tener otro costo en esta sucursal. Uno con lote de
+      // antes lo conserva.
+      const { number, expiresAt } =
+        (esLoteInterno(sourceLot.number)
+          ? await loteInternoParaIngreso(tx, {
+              organizationId,
+              branchId: destinationBranchId,
+              productId: item.productId,
+              costoMinor: sourceLot.unitCostMinor,
+              vence: sourceLot.expiresAt,
+            })
+          : null) ?? sourceLot;
       const lot = await tx.productLot.upsert({
         where: {
           branchId_productId_number: {
             branchId: destinationBranchId,
             productId: item.productId,
-            number: sourceLot.number,
+            number,
           },
         },
         create: {
           organizationId,
           branchId: destinationBranchId,
           productId: item.productId,
-          number: sourceLot.number,
+          number,
           quantity: item.quantity,
           unitCostMinor: sourceLot.unitCostMinor,
-          expiresAt: sourceLot.expiresAt,
+          expiresAt,
         },
         update: { quantity: { increment: item.quantity } },
       });

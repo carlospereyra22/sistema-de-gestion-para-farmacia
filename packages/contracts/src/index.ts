@@ -420,6 +420,12 @@ export const RUBROS = [
 export type Rubro = (typeof RUBROS)[number]["codigo"];
 
 /**
+ * Lote de los productos sin lote (SISTEMA-183). Con otro costo o vencimiento,
+ * la API crea "Sin lote 2", "Sin lote 3"...
+ */
+export const LOTE_INTERNO = "Sin lote";
+
+/**
  * Módulos de la gestión que se prenden o apagan por empresa (SISTEMA-178).
  * En la base se guardan sólo los apagados: sin ninguno, la empresa tiene todo.
  */

@@ -1,3 +1,4 @@
+import { nombreDelLote, type ReglasDeLote } from "./lib/lote-interno";
 import { useModulo } from "./lib/empresas";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import {
@@ -599,6 +600,8 @@ export function PurchasesWorkspace({
   const lotesDelAsistente = useRef<
     ReturnType<typeof lotesDeLaCompra> | undefined
   >(undefined);
+  const reglasDe = (productId: string): ReglasDeLote =>
+    productoPorId(products, productId) ?? {};
   const filasConLotes = (
     itemId: string,
     productId: string,
@@ -606,6 +609,9 @@ export function PurchasesWorkspace({
   ): ReceiptDraft[] => {
     const lotes = lotesDelAsistente.current?.get(productId);
     if (!lotes?.length) return [lotRow(itemId)];
+    const { sinLote, sinVencimiento } = reglasDe(productId);
+    if (sinLote && sinVencimiento)
+      return [{ ...lotRow(itemId), quantity: String(pendiente) }];
     let queda = pendiente;
     return lotes.map((l) => {
       const cantidad = Math.max(0, Math.min(l.quantity, queda));
@@ -834,7 +840,7 @@ export function PurchasesWorkspace({
               operationId: draft.operationId,
               notes: draft.notes,
               debt: receiptDebtBody(draft.debt, receiptEstimate),
-              items: prepareReceiptLines(draft.lots, currentItems),
+              items: prepareReceiptLines(draft.lots, currentItems, reglasDe),
             },
           };
         else {
@@ -882,9 +888,14 @@ export function PurchasesWorkspace({
                   body: {
                     ...body,
                     debt: receiptDebtBody(draft.debt, receiptEstimate),
-                    receipts: prepareReceiptLines(draft.lots, currentItems).map(
-                      ({ itemId, ...line }) => ({ ...line, productId: itemId }),
-                    ),
+                    receipts: prepareReceiptLines(
+                      draft.lots,
+                      currentItems,
+                      reglasDe,
+                    ).map(({ itemId, ...line }) => ({
+                      ...line,
+                      productId: itemId,
+                    })),
                   },
                 }
               : { path: "", body };
@@ -1799,7 +1810,8 @@ export function PurchasesWorkspace({
                       className="mt-1 text-slate-600"
                       title={`Movimiento: ${i.movementId}`}
                     >
-                      {i.productName} · {i.quantity} un. · Lote {i.lotNumber} ·{" "}
+                      {i.productName} · {i.quantity} un. ·{" "}
+                      {nombreDelLote(i.lotNumber)} ·{" "}
                       {i.expiresAt
                         ? i.expiresAt.slice(0, 10)
                         : "Sin vencimiento"}
@@ -1819,7 +1831,7 @@ export function PurchasesWorkspace({
                       {new Date(m.occurredAt).toLocaleString("es-AR", {
                         hourCycle: "h23",
                       })}{" "}
-                      · {m.quantity} un. · Lote {m.lotNumber}
+                      · {m.quantity} un. · {nombreDelLote(m.lotNumber)}
                     </p>
                   ))}
                 </section>

@@ -8,6 +8,10 @@ El interruptor Es medicamento está en el encabezado, junto al cierre. Un alta c
 
 Genérico (29/11/2026, SISTEMA-127): con Es medicamento prendido, el switch "Genérico" aparece entre Categoría y Laboratorio, en una columna de ancho fijo (prenderlo no mueve los selectores). La API lo guarda al crear y editar, lo apaga si el producto deja de ser medicamento y lo audita en `PRODUCT_CLASSIFICATION_UPDATED`. En Ventas, el switch "Gen." (al lado de "Con stock", del mismo tamaño; dice "Genéricos" para lectores de pantalla) muestra sólo genéricos; apagado, se ven todos y la fila no marca nada (el genérico sirve sólo para filtrar). Funciona igual sin conexión.
 
+Sin lote y Sin vencimiento (22/12/2026, SISTEMA-183): si no es medicamento, a la derecha de Marca aparecen estos dos switches, uno abajo del otro. Son independientes y arrancan apagados. Cada uno evita que se pida ese dato al recibir mercadería. Ver `BUSINESS_RULES.md`.
+
+Stock inicial (22/12/2026, SISTEMA-183): sección plegable debajo de Precio y venta, cerrada por defecto y sólo en Nuevo producto. Pide cantidad, proveedor y lo que el producto lleve (lote, vencimiento); usa el Costo del formulario, y quien no ve costos lo carga ahí. El botón pasa a «Guardar con N unidades». No aparece al editar, ni al crear desde Compras (la compra ya carga esas unidades), ni sin permiso de Inventario. Código: `product-stock-inicial.tsx` y `lib/stock-inicial.ts`.
+
 Documento consolidado; conserva las decisiones de implementación de cada apartado. El catálogo externo y sus imágenes se documentan en [EXTERNAL_PRODUCT_CATALOG.md](EXTERNAL_PRODUCT_CATALOG.md).
 
 ## Encabezado de Productos

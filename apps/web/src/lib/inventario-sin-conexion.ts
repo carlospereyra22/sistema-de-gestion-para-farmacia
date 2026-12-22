@@ -1,3 +1,4 @@
+import { elegirLoteInterno, esLoteInterno } from "./lote-interno";
 import type { StockLot } from "./api";
 import type { VentaPendiente } from "./bandeja-ventas";
 import { guardarEnLaPc } from "./guardar-en-la-pc";
@@ -172,7 +173,15 @@ export function stockConPendientes(
   for (const op of pendientes) {
     if (op.tipo === "INGRESO") {
       const c = op.cuerpo;
-      const lote = buscar({ productId: c.productId, number: c.lotNumber });
+      // Sin lote (SISTEMA-183): como en el servidor, uno por costo y fecha.
+      const number = esLoteInterno(c.lotNumber.trim())
+        ? elegirLoteInterno(
+            lotes.filter((l) => l.productId === c.productId),
+            c.unitCostMinor,
+            c.expiresAt?.slice(0, 10) ?? null,
+          )
+        : c.lotNumber;
+      const lote = buscar({ productId: c.productId, number });
       if (lote) {
         lote.quantity += c.quantity;
         if (c.expiresAt)
@@ -180,10 +189,10 @@ export function stockConPendientes(
         lote.porEnviar = true;
       } else
         lotes.push({
-          id: idDeLoteDeLaPc(c.productId, c.lotNumber),
+          id: idDeLoteDeLaPc(c.productId, number),
           productId: c.productId,
           productName: nombreDe(c.productId) ?? "Producto",
-          number: c.lotNumber.trim(),
+          number: number.trim(),
           quantity: c.quantity,
           expiresAt: c.expiresAt
             ? `${c.expiresAt.slice(0, 10)}T00:00:00.000Z`

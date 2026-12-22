@@ -1,3 +1,4 @@
+import { esLoteInterno, nombreDelLote } from "./lote-interno";
 import type { CatalogProduct, StockLot } from "./api";
 
 export type InventoryOption = {
@@ -53,8 +54,18 @@ export function inventoryLotDetail(
 // Opción de un lote cuando el producto ya está elegido: lo que distingue es el
 // número, las unidades y el vencimiento.
 export function inventoryLotChoice(lot: StockLot): InventoryOption {
-  const label = `Lote ${lot.number}`;
-  const detail = inventoryLotDetail(lot);
+  const label = nombreDelLote(lot.number);
+  // Los "Sin lote" se distinguen por fecha y costo, si se puede ver (SISTEMA-183).
+  const detail = esLoteInterno(lot.number)
+    ? [
+        lot.expiresAt ? inventoryLotDetail(lot) : `${lot.quantity} un.`,
+        lot.unitCostMinor === undefined
+          ? ""
+          : `Costo $ ${(Number(lot.unitCostMinor) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2 })}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : inventoryLotDetail(lot);
   return { value: lot.id, label, detail, searchText: `${label} ${detail}` };
 }
 export function inventorySupplierOption(supplier: {

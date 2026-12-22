@@ -426,6 +426,15 @@ import { InventorySearchSelect } from "./inventory-search-select";
 import { InventoryStockTable } from "./inventory-stock-table";
 import { InventoryLotInput } from "./inventory-lot-input";
 import { InventoryLotPicker } from "./inventory-lot-picker";
+import { LOTE_INTERNO } from "@gestion/contracts";
+import { esLoteInterno, nombreDelLote } from "./lib/lote-interno";
+import { ProductSinLoteSwitches } from "./product-sin-lote-switch";
+import { ProductStockInicial } from "./product-stock-inicial";
+import {
+  armarStockInicial,
+  STOCK_INICIAL_VACIO,
+  textoDeGuardar,
+} from "./lib/stock-inicial";
 import { InventoryToolbar } from "./inventory-toolbar";
 import {
   emptyInventoryFilters,
@@ -2941,6 +2950,7 @@ export function WorkspaceShell({
                 puedeCambiarMinimos={permissionCodes.includes(
                   "INVENTORY_MANAGE",
                 )}
+                puedeCargarStock={permissionCodes.includes("INVENTORY_MANAGE")}
                 onCreateOffer={
                   permissionCodes.includes("OFFER_MANAGE")
                     ? (productId) => {
@@ -3950,12 +3960,15 @@ function Products({
   canManage = true,
   canSeeCosts = true,
   puedeCambiarMinimos = false,
+  puedeCargarStock = false,
   onCreateOffer,
 }: {
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
   revisionDeDatos?: string;
   /** Desde Imprimir se pueden cambiar los mínimos de stock (SISTEMA-178). */
   puedeCambiarMinimos?: boolean;
+  /** Ofrece Stock inicial en un producto nuevo (SISTEMA-183). */
+  puedeCargarStock?: boolean;
   /** "Crear oferta para este producto": abre el alta con el producto elegido. */
   onCreateOffer?: (productId: string) => void;
   token: string;
@@ -4004,6 +4017,9 @@ function Products({
   const conMedicamentos = useModulo("MEDICAMENTOS");
   const [marcadoMedicamento, setIsMedication] = useState(false);
   const [isGeneric, setIsGeneric] = useState(false);
+  const [sinLote, setSinLote] = useState(false);
+  const [sinVencimiento, setSinVencimiento] = useState(false);
+  const [stockInicial, setStockInicial] = useState(STOCK_INICIAL_VACIO);
   const [medicationMode, setMedicationMode] = useState<
     "auto" | "medicine" | "other"
   >("auto");
@@ -4014,6 +4030,17 @@ function Products({
   const isMedication =
     marcadoMedicamento &&
     (conMedicamentos || Boolean(editingProduct?.isMedication));
+  // Sólo al crear: el que ya existe se carga en Inventario, y desde Compras el
+  // stock entra con la compra.
+  const conStockInicial =
+    puedeCargarStock &&
+    !editingProduct &&
+    !initialProduct &&
+    !initialNewProduct;
+  const reglasDelNuevo = {
+    sinLote: !isMedication && sinLote,
+    sinVencimiento: !isMedication && sinVencimiento,
+  };
   // Ofertas activas y programadas (SISTEMA-103): etiqueta, filtro y detalle.
   const memoria = useMemoriaDePantallas();
   const [ofertasCatalogo, setOfertasCatalogo] = useState<OfertaMotor[]>(
@@ -4349,6 +4376,8 @@ function Products({
             brand,
             isMedication,
             isGeneric: isMedication && isGeneric,
+            sinLote: !isMedication && sinLote,
+            sinVencimiento: !isMedication && sinVencimiento,
             ...fractionInput,
             ...splitInput,
             ...(priceManual !== (editingProduct.priceManual ?? false)
@@ -4395,10 +4424,22 @@ function Products({
           branchId,
         );
       } else {
+        const inicial = conStockInicial
+          ? armarStockInicial(stockInicial, {
+              branchId,
+              costoMinor: canSeeCosts
+                ? manualCostMinor
+                : stockInicial.costo.trim()
+                  ? Number(typedCostMinor(stockInicial.costo))
+                  : null,
+              reglas: reglasDelNuevo,
+            })
+          : undefined;
         ({ id: savedId } = await createCatalogProduct(
           token,
           organizationId,
           {
+            ...(inicial ? { stockInicial: inicial } : {}),
             generateInternalBarcode,
             ...(generateInternalBarcode && codigoPropuesto
               ? { productId: codigoPropuesto.productId }
@@ -4406,6 +4447,10 @@ function Products({
             brand: brand || undefined,
             isMedication,
             ...(isMedication && isGeneric ? { isGeneric: true } : {}),
+            ...(!isMedication && sinLote ? { sinLote: true } : {}),
+            ...(!isMedication && sinVencimiento
+              ? { sinVencimiento: true }
+              : {}),
             ...fractionInput,
             ...splitInput,
             ...(priceManual ? { priceManual: true } : {}),
@@ -4710,6 +4755,9 @@ function Products({
     externalBrand.current = null;
     setIsMedication(false);
     setIsGeneric(false);
+    setSinLote(false);
+    setSinVencimiento(false);
+    setStockInicial(STOCK_INICIAL_VACIO);
     setMedicationMode("auto");
     setDescription("");
     cancelReferenceSearch();
@@ -4996,6 +5044,8 @@ function Products({
         ),
     );
     setIsGeneric(product.isGeneric ?? false);
+    setSinLote(product.sinLote ?? false);
+    setSinVencimiento(product.sinVencimiento ?? false);
     setFractionEnabled(product.priceDivisor != null);
     setFractionDivisor(String(product.priceDivisor ?? 2));
     setSplitEnabled(product.splitTargetProductId != null);
@@ -6832,7 +6882,7 @@ function Products({
                     )}
                   </div>
                   <div
-                    className={`mt-1 grid gap-x-6 gap-y-2 ${isMedication ? "sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]" : conMedicamentos ? "sm:grid-cols-1" : "sm:grid-cols-2"}`}
+                    className={`mt-1 grid gap-x-6 gap-y-2 ${isMedication ? "sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]" : conMedicamentos ? "sm:grid-cols-[minmax(0,1fr)_10rem]" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem]"}`}
                   >
                     <CatalogOptionSelect
                       label="Categoría"
@@ -6847,7 +6897,10 @@ function Products({
                       }
                     />
                     {!isMedication && externalFilled.current && !categoryId && (
-                      <p className="text-xs text-amber-700" role="status">
+                      <p
+                        className="order-last text-xs text-amber-700 sm:col-span-full"
+                        role="status"
+                      >
                         Elegí una categoría: la ficha encontrada no tiene una
                         coincidencia clara con tus categorías actuales.
                       </p>
@@ -6875,6 +6928,15 @@ function Products({
                         onCreate={(name) =>
                           createProductOption("laboratories", name)
                         }
+                      />
+                    )}
+                    {!isMedication && (
+                      <ProductSinLoteSwitches
+                        sinLote={sinLote}
+                        sinVencimiento={sinVencimiento}
+                        disabled={productSaving || optionCreating}
+                        onSinLote={setSinLote}
+                        onSinVencimiento={setSinVencimiento}
                       />
                     )}
                   </div>
@@ -7096,6 +7158,23 @@ function Products({
                     </div>
                   </div>
                 </section>
+                {conStockInicial && (
+                  <ProductStockInicial
+                    key={newFormRevision}
+                    token={token}
+                    organizationId={organizationId}
+                    sucursal={branchName}
+                    valor={stockInicial}
+                    onChange={setStockInicial}
+                    reglas={reglasDelNuevo}
+                    pideCosto={!canSeeCosts}
+                    costo={
+                      importeACentavos(manualCost) === null
+                        ? null
+                        : money(String(importeACentavos(manualCost)))
+                    }
+                  />
+                )}
                 <div className="space-y-4">
                   <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
                     <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
@@ -7210,7 +7289,9 @@ function Products({
                     ? "Guardar y asociar código"
                     : editingProduct
                       ? "Guardar cambios"
-                      : "Guardar producto"}
+                      : textoDeGuardar(
+                          conStockInicial ? stockInicial.cantidad : "",
+                        )}
                 </button>
               </div>
             </form>
@@ -7690,6 +7771,9 @@ function Inventory({
     };
   }, [productId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [expiresAt, setExpiresAt] = useState("");
+  // Lo que el producto no lleva no se pide (SISTEMA-183).
+  const { sinLote: recibeSinLote, sinVencimiento: recibeSinVencimiento } =
+    productoPorId(products, productId) ?? {};
   const [adjustmentProductId, setAdjustmentProductId] = useState("");
   const [adjustmentLotId, setAdjustmentLotId] = useState("");
   const [adjustmentQuantity, setAdjustmentQuantity] = useState("");
@@ -7710,6 +7794,9 @@ function Inventory({
   const scannerInputRef = useRef<HTMLInputElement>(null);
   const lotInputRef = useRef<HTMLInputElement>(null);
   const receiveQuantityInputRef = useRef<HTMLInputElement>(null);
+  // Sin lote (SISTEMA-183) el campo no está: sigue la cantidad.
+  const enfocarLoteOCantidad = () =>
+    (lotInputRef.current ?? receiveQuantityInputRef.current)?.focus();
   const adjustmentLotSelectRef = useRef<HTMLInputElement>(null);
   const adjustmentQuantityInputRef = useRef<HTMLInputElement>(null);
   const [adjustmentError, setAdjustmentError] = useState("");
@@ -7814,7 +7901,7 @@ function Inventory({
       setProductId(product.id);
       setScanStatus(`${product.name} seleccionado.`);
       if (!quantity) setQuantity("1");
-      window.requestAnimationFrame(() => lotInputRef.current?.focus());
+      window.requestAnimationFrame(enfocarLoteOCantidad);
       return;
     }
     const productLots = lotesDelProducto(stock, product.id);
@@ -7827,7 +7914,7 @@ function Inventory({
     }
     const selectedLot = productLots.length === 1 ? productLots[0] : undefined;
     const detail = selectedLot
-      ? `Lote ${selectedLot.number} seleccionado.`
+      ? `${nombreDelLote(selectedLot.number)} seleccionado.`
       : "Elegí el lote para continuar.";
     setScanStatus(`${product.name}. ${detail}`);
     if (inventoryMode === "adjust") {
@@ -7876,7 +7963,8 @@ function Inventory({
   // La API reemplaza costo y vencimiento del lote con lo que se envía: se
   // precargan los actuales para no cambiarlos sin querer.
   const pickReceiveLot = (lot: StockLot) => {
-    setLotNumber(lot.number);
+    // El de un producto sin lote lo pone la API: no queda para otro producto.
+    setLotNumber(esLoteInterno(lot.number) ? "" : lot.number);
     setCost(formatAmountTyping(lotCostInput(lot.unitCostMinor)));
     setExpiresAt(lot.expiresAt?.slice(0, 10) ?? "");
   };
@@ -7904,7 +7992,7 @@ function Inventory({
     setProductId(id);
     setScanStatus("");
     setScanError(false);
-    window.requestAnimationFrame(() => lotInputRef.current?.focus());
+    window.requestAnimationFrame(enfocarLoteOCantidad);
   };
   const adjustLot = (lot: StockLot, supplierId?: string) => {
     setInventoryMode("adjust");
@@ -8048,10 +8136,10 @@ function Inventory({
         productId,
         supplierId:
           receiveSupplierId === NO_SUPPLIER ? null : receiveSupplierId,
-        lotNumber,
+        lotNumber: recibeSinLote ? LOTE_INTERNO : lotNumber,
         quantity: Number(quantity),
         unitCostMinor: Number(typedCostMinor(cost)),
-        expiresAt: expiresAt || undefined,
+        expiresAt: recibeSinVencimiento ? undefined : expiresAt || undefined,
       });
       clearReceiveItem();
       setScanStatus("Recepción registrada. Escaneá el siguiente producto.");
@@ -8309,20 +8397,25 @@ function Inventory({
                 setProductId(id);
                 setScanStatus("");
                 setScanError(false);
-                if (id)
-                  window.requestAnimationFrame(() =>
-                    lotInputRef.current?.focus(),
-                  );
+                if (id) window.requestAnimationFrame(enfocarLoteOCantidad);
               }}
             />
-            <InventoryLotInput
-              value={lotNumber}
-              lots={receiveLots}
-              productSelected={Boolean(productId)}
-              onChange={setLotNumber}
-              onPick={pickReceiveLot}
-              inputRef={lotInputRef}
-            />
+            {recibeSinLote ? (
+              <p className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                {recibeSinVencimiento
+                  ? "Este producto no lleva lote ni vencimiento."
+                  : "Este producto no lleva lote."}
+              </p>
+            ) : (
+              <InventoryLotInput
+                value={lotNumber}
+                lots={receiveLots}
+                productSelected={Boolean(productId)}
+                onChange={setLotNumber}
+                onPick={pickReceiveLot}
+                inputRef={lotInputRef}
+              />
+            )}
             <Input
               label="Cantidad"
               type="number"
@@ -8349,17 +8442,19 @@ function Inventory({
               </p>
             )}
             {/* Por mes y año, como en Compras: los lotes vencen a fin de mes. */}
-            <div className="mt-4 block text-sm">
-              <span aria-hidden="true">Vencimiento</span>
-              <div className="mt-1">
-                <SelectorVencimiento
-                  label="Vencimiento"
-                  value={expiresAt}
-                  onChange={setExpiresAt}
-                  className="h-10 w-full border px-3"
-                />
+            {recibeSinVencimiento ? null : (
+              <div className="mt-4 block text-sm">
+                <span aria-hidden="true">Vencimiento</span>
+                <div className="mt-1">
+                  <SelectorVencimiento
+                    label="Vencimiento"
+                    value={expiresAt}
+                    onChange={setExpiresAt}
+                    className="h-10 w-full border px-3"
+                  />
+                </div>
               </div>
-            </div>
+            )}
             <InventoryFormActions
               submitLabel="Confirmar recepción"
               canClear={Boolean(
@@ -13689,7 +13784,7 @@ function Transfers({
               .filter((lot) => lot.productId === productId)
               .map((lot) => ({
                 value: lot.id,
-                label: `Lote ${lot.number}${lot.expiresAt ? ` · vence ${new Date(`${lot.expiresAt.slice(0, 10)}T12:00:00`).toLocaleDateString("es-AR", { month: "2-digit", year: "numeric" })}` : ""}`,
+                label: `${nombreDelLote(lot.number)}${lot.expiresAt ? ` · vence ${new Date(`${lot.expiresAt.slice(0, 10)}T12:00:00`).toLocaleDateString("es-AR", { month: "2-digit", year: "numeric" })}` : ""}`,
               }))}
           />
         </div>

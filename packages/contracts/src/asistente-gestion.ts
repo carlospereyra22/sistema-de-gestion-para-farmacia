@@ -113,6 +113,9 @@ export type ColaDeInventarioAsistente = {
      * tiene lotes o el usuario eligió «Lote nuevo» en el chat.
      */
     nuevo: boolean;
+    /** No lleva lote o no vence (SISTEMA-183): no se pregunta. */
+    sinLote?: boolean;
+    sinVencimiento?: boolean;
     /** Recepción: número de lote, vencimiento (AAAA-MM-DD) y costo. */
     lote: string | null;
     vence: string | null;

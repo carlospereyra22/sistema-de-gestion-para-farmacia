@@ -1,3 +1,5 @@
+import { LOTE_INTERNO } from "@gestion/contracts";
+import type { ReglasDeLote } from "./lote-interno";
 import { apiFetch as fetch } from "./api-fetch";
 import { apiBaseUrl, type Purchase } from "./api";
 export const purchaseStatus = (p: Pick<Purchase, "status" | "closedAt">) =>
@@ -154,6 +156,8 @@ export function receiptLotChange(
 export function prepareReceiptLines(
   rows: ReceiptDraft[],
   items: Purchase["items"],
+  /** Qué no lleva cada producto (SISTEMA-183): no se pide ni se manda. */
+  reglasDe: (productId: string) => ReglasDeLote = () => ({}),
 ) {
   const selected = rows.filter((r) => Number(r.quantity) !== 0);
   if (!selected.length)
@@ -161,12 +165,19 @@ export function prepareReceiptLines(
   const totals = new Map<string, number>();
   const result = selected.map((r) => {
     const quantity = Number(r.quantity);
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || !r.lotNumber.trim())
+    const item = items.find((i) => i.id === r.itemId);
+    const { sinLote, sinVencimiento } = item ? reglasDe(item.productId) : {};
+    if (sinLote && (!Number.isSafeInteger(quantity) || quantity < 1))
+      throw new Error("La cantidad recibida tiene que ser entera y positiva.");
+    if (
+      !Number.isSafeInteger(quantity) ||
+      quantity < 1 ||
+      (!sinLote && !r.lotNumber.trim())
+    )
       throw new Error(
         "Cada lote recibido necesita cantidad entera positiva y número de lote.",
       );
-    if (!items.some((i) => i.id === r.itemId))
-      throw new Error("El artículo no pertenece a esta compra.");
+    if (!item) throw new Error("El artículo no pertenece a esta compra.");
     totals.set(r.itemId, (totals.get(r.itemId) ?? 0) + quantity);
     const openBoxes = Number(r.openBoxes || 0);
     if (
@@ -180,8 +191,8 @@ export function prepareReceiptLines(
     return {
       itemId: r.itemId,
       quantity,
-      lotNumber: r.lotNumber.trim(),
-      expiresAt: r.expiresAt || undefined,
+      lotNumber: sinLote ? LOTE_INTERNO : r.lotNumber.trim(),
+      expiresAt: sinVencimiento ? undefined : r.expiresAt || undefined,
       ...(openBoxes ? { openBoxes } : {}),
     };
   });

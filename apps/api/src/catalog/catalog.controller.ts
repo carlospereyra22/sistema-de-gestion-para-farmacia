@@ -29,6 +29,8 @@ import {
   MaxLength,
   Matches,
   Max,
+  ValidateIf,
+  ValidateNested,
 } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { partesPedidas } from "./catalogo-por-partes";
@@ -85,6 +87,8 @@ export class CreateProductDto {
   @IsOptional() @IsString() @MaxLength(120) brand?: string;
   @IsOptional() @IsBoolean() isMedication?: boolean;
   @IsOptional() @IsBoolean() isGeneric?: boolean;
+  @IsOptional() @IsBoolean() sinLote?: boolean;
+  @IsOptional() @IsBoolean() sinVencimiento?: boolean;
   @IsOptional() @IsInt() @Min(1) @Max(1000000) priceDivisor?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(1000000) priceMarkupBps?: number;
   @IsOptional() @IsInt() @Min(0) @Max(999999999999) priceBaseMinor?:
@@ -125,6 +129,25 @@ export class CreateProductDto {
   @IsString({ each: true })
   @MaxLength(14, { each: true })
   equivalentBarcodes?: string[];
+}
+/** Unidades con las que nace un producto (SISTEMA-183): como Recibir. */
+class StockInicialDto {
+  @IsUUID() branchId!: string;
+  // null: Sin proveedor.
+  @ValidateIf((_object, value: unknown) => value !== null)
+  @IsUUID()
+  supplierId!: string | null;
+  @IsString() @MinLength(1) lotNumber!: string;
+  @IsInt() @Min(1) quantity!: number;
+  @IsInt() @Min(0) unitCostMinor!: number;
+  @IsOptional() @IsDateString() expiresAt?: string;
+}
+/** Sin conexión no lleva stock: el ingreso viaja como otra operación. */
+class AltaDeProductoDto extends CreateProductDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StockInicialDto)
+  stockInicial?: StockInicialDto;
 }
 class LaboratoryLogoDto {
   @IsString() @MaxLength(82000) dataUrl!: string;
@@ -263,6 +286,8 @@ export class UpdateProductDto {
   @IsOptional() @IsString() @MaxLength(120) brand?: string | null;
   @IsOptional() @IsBoolean() isMedication?: boolean;
   @IsOptional() @IsBoolean() isGeneric?: boolean;
+  @IsOptional() @IsBoolean() sinLote?: boolean;
+  @IsOptional() @IsBoolean() sinVencimiento?: boolean;
   @IsOptional() @IsInt() @Min(1) @Max(1000000) priceDivisor?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(1000000) priceMarkupBps?: number;
   @IsOptional() @IsInt() @Min(0) @Max(999999999999) priceBaseMinor?:
@@ -858,8 +883,19 @@ export class CatalogController {
   @Post("products") create(
     @Param("organizationId") id: string,
     @Req() request: AuthenticatedRequest,
-    @Body() body: CreateProductDto,
+    @Body() body: AltaDeProductoDto,
   ) {
-    return this.catalog.create(request.auth!.sub, id, body);
+    const { stockInicial, ...producto } = body;
+    return this.catalog.create(
+      request.auth!.sub,
+      id,
+      producto,
+      stockInicial && {
+        ...stockInicial,
+        expiresAt: stockInicial.expiresAt
+          ? new Date(stockInicial.expiresAt)
+          : undefined,
+      },
+    );
   }
 }

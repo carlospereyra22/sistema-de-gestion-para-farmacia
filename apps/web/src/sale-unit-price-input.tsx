@@ -1,3 +1,4 @@
+import { nombreDelLote } from "./lib/lote-interno";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { parseDiscountDraft } from "./lib/discount-editor";
@@ -13,7 +14,7 @@ export function SaleUnitCostDetails({ costs }: { costs: CostLot[] }) {
       {costs.length ? (
         costs.slice(0, 4).map((lot) => (
           <span className="sale-unit-price-cost" key={lot.id}>
-            <span>Lote {lot.number}</span>
+            <span>{nombreDelLote(lot.number)}</span>
             <b>
               {lot.unitCostMinor === undefined
                 ? "Sin dato"

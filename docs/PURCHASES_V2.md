@@ -184,3 +184,5 @@ Importación de formatos distintos de `.xlsx`, PDF y fotos (por ejemplo `.xls` o
 - No verificado: restauración integral del respaldo, despliegue productivo ni lector de códigos físico. No se cargaron compras sintéticas sobre existencias comerciales.
 
 - **Costo más alto (SISTEMA-161):** al recibir, si el costo de un producto que no toma el PVP es mayor al último de la sucursal, el precio no cambia: queda en **Para revisar** de Listas de precios y en la campanita, para mantener el margen, dejar el precio o cargarlo a mano. Ver BUSINESS_RULES.md. Lógica en `apps/api/src/catalog/precios-para-revisar.ts`.
+
+- **Productos sin lote o sin vencimiento (SISTEMA-183):** en Recibir mercadería, lo que el producto no lleva aparece como «Sin lote» o «No lleva» y no se carga. Sin lote pero con fecha, «Otro vencimiento» agrega una fila. Sin lote, entran al lote interno de su costo y vencimiento (`apps/api/src/inventory/lote-interno.ts`).

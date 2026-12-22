@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { loteInternoParaIngreso } from "./lote-interno";
 import { stockAvailability } from "./stock-availability";
 import {
   loadLotHistories,
@@ -138,20 +139,26 @@ export async function abrirCajasEnTx(
         : `El lote ${lot.number} no tiene cajas para abrir (sin stock o vencido).`,
     );
 
+  const unitCostMinor = fractionCostMinor(lot.unitCostMinor, factor);
+  // El destino puede no llevar lote ni vencimiento (SISTEMA-183).
+  const interno = await loteInternoParaIngreso(tx, {
+    organizationId,
+    branchId,
+    productId: target.id,
+    costoMinor: unitCostMinor,
+    vence: lot.expiresAt,
+  });
+  const { number, expiresAt } = interno ?? lot;
   const existing = await tx.productLot.findUnique({
     where: {
-      branchId_productId_number: {
-        branchId,
-        productId: target.id,
-        number: lot.number,
-      },
+      branchId_productId_number: { branchId, productId: target.id, number },
     },
   });
   if (existing) {
     await tx.$queryRaw`SELECT id FROM "ProductLot" WHERE id = ${existing.id}::uuid FOR UPDATE`;
     if (
       (existing.expiresAt?.toISOString().slice(0, 10) ?? null) !==
-      (lot.expiresAt?.toISOString().slice(0, 10) ?? null)
+      (expiresAt?.toISOString().slice(0, 10) ?? null)
     )
       throw new ConflictException(
         `El lote ${lot.number} de ${target.name} ya tiene otro vencimiento. Revisalo antes de abrir cajas.`,
@@ -173,7 +180,6 @@ export async function abrirCajasEnTx(
     throw new ConflictException("El stock cambió. Revisá las cantidades.");
 
   const units = input.boxes * factor;
-  const unitCostMinor = fractionCostMinor(lot.unitCostMinor, factor);
   const targetLot = existing
     ? await tx.productLot.update({
         where: { id: existing.id },
@@ -184,8 +190,8 @@ export async function abrirCajasEnTx(
           organizationId,
           branchId,
           productId: target.id,
-          number: lot.number,
-          expiresAt: lot.expiresAt,
+          number,
+          expiresAt,
           quantity: units,
           unitCostMinor,
         },

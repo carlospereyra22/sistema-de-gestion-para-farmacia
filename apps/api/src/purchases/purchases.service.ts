@@ -28,6 +28,7 @@ import type {
   OperacionCompraSinConexion,
 } from "./purchase-input";
 import { stockAvailability } from "../inventory/stock-availability";
+import { loteParaIngreso } from "../inventory/lote-interno";
 import { anotarCosto } from "../catalog/precios-para-revisar";
 import { abrirCajasEnTx } from "../inventory/stock-split";
 import {
@@ -573,7 +574,19 @@ export class PurchasesService {
         throw new BadRequestException(
           "Producto no disponible para recibir en esta sucursal.",
         );
-      const number = line.lotNumber.trim();
+      // Sin lote o sin vencimiento (SISTEMA-183): lo que no lleva, no cuenta.
+      const destino = await loteParaIngreso(tx, {
+        organizationId,
+        branchId,
+        productId: item.productId,
+        number: line.lotNumber.trim(),
+        vence: line.expiresAt ?? null,
+        costoMinor: item.unitCostMinor,
+      });
+      const number = destino?.number ?? line.lotNumber.trim();
+      const expiresAt = destino
+        ? (destino.expiresAt ?? undefined)
+        : line.expiresAt;
       const existing = await tx.productLot.findUnique({
         where: {
           branchId_productId_number: {
@@ -590,7 +603,7 @@ export class PurchasesService {
         });
         if (
           (current.expiresAt?.toISOString().slice(0, 10) ?? null) !==
-          (line.expiresAt?.toISOString().slice(0, 10) ?? null)
+          (expiresAt?.toISOString().slice(0, 10) ?? null)
         )
           throw new ConflictException(
             `El lote ${number} ya tiene otro vencimiento. Revisalo sin sobrescribirlo.`,
@@ -623,7 +636,7 @@ export class PurchasesService {
           number,
           quantity: line.quantity,
           unitCostMinor: item.unitCostMinor,
-          expiresAt: line.expiresAt,
+          expiresAt,
           ...(packCount ? { packFactor: item.packFactor, packCount } : {}),
         },
         update: {
@@ -638,7 +651,7 @@ export class PurchasesService {
       });
       if (
         (lot.expiresAt?.toISOString().slice(0, 10) ?? null) !==
-        (line.expiresAt?.toISOString().slice(0, 10) ?? null)
+        (expiresAt?.toISOString().slice(0, 10) ?? null)
       )
         throw new ConflictException(
           "El lote cambió durante la recepción. Revisá su vencimiento.",
@@ -667,7 +680,7 @@ export class PurchasesService {
           productName: product.name,
           lotId: lot.id,
           lotNumber: number,
-          expiresAt: line.expiresAt,
+          expiresAt,
           quantity: line.quantity,
           unitCostMinor: item.unitCostMinor,
           movementId: movement.id,

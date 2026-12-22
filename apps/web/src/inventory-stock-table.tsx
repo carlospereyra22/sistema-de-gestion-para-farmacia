@@ -185,6 +185,7 @@ export function InventoryStockTable({
                         organizationId={organizationId}
                         branchId={branchId}
                         lot={lot}
+                        reglas={row.product}
                         done={done}
                       />
                       {onSplit &&

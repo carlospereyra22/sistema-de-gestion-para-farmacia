@@ -18,6 +18,8 @@ export type AltaDeProducto = {
   brand?: string;
   isMedication?: boolean;
   isGeneric?: boolean;
+  sinLote?: boolean;
+  sinVencimiento?: boolean;
   priceDivisor?: number | null;
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
@@ -55,6 +57,8 @@ export type EdicionDeProducto = {
   brand?: string | null;
   isMedication?: boolean;
   isGeneric?: boolean;
+  sinLote?: boolean;
+  sinVencimiento?: boolean;
   priceDivisor?: number | null;
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
@@ -233,6 +237,8 @@ export function camposCambiadosDelProducto(
     brand: antes.brand ?? null,
     isMedication: antes.isMedication ?? false,
     isGeneric: antes.isGeneric ?? false,
+    sinLote: antes.sinLote ?? false,
+    sinVencimiento: antes.sinVencimiento ?? false,
     activeIngredient: antes.activeIngredient,
     pharmaceuticalForm: antes.pharmaceuticalForm,
     concentration: antes.concentration,
@@ -543,6 +549,8 @@ export function productosConPendientes(
           brand: texto(c.brand),
           isMedication: c.isMedication ?? false,
           isGeneric: (c.isMedication ?? false) && c.isGeneric === true,
+          sinLote: !c.isMedication && c.sinLote === true,
+          sinVencimiento: !c.isMedication && c.sinVencimiento === true,
           active: true,
           branchStatus: "ACTIVE",
           priceDivisor: c.priceDivisor ?? null,
@@ -616,6 +624,12 @@ export function productosConPendientes(
         if (c.isMedication !== undefined) p.isMedication = c.isMedication;
         if (c.isGeneric !== undefined) p.isGeneric = c.isGeneric;
         if (p.isMedication === false) p.isGeneric = false;
+        if (c.sinLote !== undefined) p.sinLote = c.sinLote;
+        if (c.sinVencimiento !== undefined) p.sinVencimiento = c.sinVencimiento;
+        if (p.isMedication) {
+          p.sinLote = false;
+          p.sinVencimiento = false;
+        }
         if (c.saleUnit !== undefined) p.saleUnit = c.saleUnit;
         if (c.prescriptionRequired !== undefined)
           p.prescriptionRequired = c.prescriptionRequired;

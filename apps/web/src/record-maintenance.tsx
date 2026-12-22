@@ -1,3 +1,4 @@
+import { esLoteInterno, type ReglasDeLote } from "./lib/lote-interno";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pencil, Trash2, RotateCcw, Settings2, X } from "lucide-react";
 import { CashRegisterIcon } from "./cash-register-icon";
@@ -133,8 +134,17 @@ function Reason({
 export function LotMetadataEditor({
   lot,
   compact = false,
+  reglas = {},
   ...scope
-}: Scope & { lot: StockLot; compact?: boolean }) {
+}: Scope & {
+  lot: StockLot;
+  compact?: boolean;
+  /** Lo que el producto no lleva no se corrige (SISTEMA-183). */
+  reglas?: ReglasDeLote;
+}) {
+  const sinNumero = Boolean(reglas.sinLote) && esLoteInterno(lot.number);
+  // Si tiene una fecha de antes, se puede quitar.
+  const sinFecha = Boolean(reglas.sinVencimiento) && !lot.expiresAt;
   const [open, setOpen] = useState(false);
   const [number, setNumber] = useState(lot.number);
   const [cost, setCost] = useState(lotCostInput(lot.unitCostMinor));
@@ -191,7 +201,7 @@ export function LotMetadataEditor({
             modifican cantidades, precios de venta, compras ni deudas
             registradas.
           </p>
-          <label className="block text-sm">
+          <label hidden={sinNumero} className="block text-sm">
             Número de lote
             <input
               required
@@ -201,7 +211,7 @@ export function LotMetadataEditor({
               className="mt-1 w-full border px-3 py-2"
             />
           </label>
-          <label className="block text-sm">
+          <label hidden={sinFecha} className="block text-sm">
             Vencimiento (vacío: sin fecha)
             <input
               type="date"
