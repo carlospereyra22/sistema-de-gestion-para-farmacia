@@ -1,3 +1,4 @@
+import { nombreDelLote } from "./lote-interno";
 import type { CatalogProduct, StockLot } from "./api";
 import type { AccountDueRow } from "./account-due-dates";
 import { LOW_STOCK_UNITS } from "./stock-level";
@@ -119,7 +120,7 @@ export function stockAlerts(
     (lot.expiryStatus === "EXPIRED" ? vencidos : porVencer).push({
       id: `expiry:${lot.id}`,
       title: lot.productName,
-      detail: `Lote ${lot.number} · ${lot.expiryStatus === "EXPIRED" ? "vencido" : "vence dentro de 90 días"}${lot.expiresAt ? ` · ${lot.expiresAt.slice(0, 10).split("-").reverse().join("/")}` : ""}.`,
+      detail: `${nombreDelLote(lot.number)} · ${lot.expiryStatus === "EXPIRED" ? "vencido" : "vence dentro de 90 días"}${lot.expiresAt ? ` · ${lot.expiresAt.slice(0, 10).split("-").reverse().join("/")}` : ""}.`,
       category: "stock",
       urgent: lot.expiryStatus === "EXPIRED",
     });
@@ -188,7 +189,7 @@ export function alertasDeStockDelServidor(
     (item: LoteConAlerta): WorkspaceAlert => ({
       id: `expiry:${item.id}`,
       title: item.name,
-      detail: `Lote ${item.number} · ${vencido ? "vencido" : "vence dentro de 90 días"}${item.expiresAt ? ` · ${item.expiresAt.slice(0, 10).split("-").reverse().join("/")}` : ""}.`,
+      detail: `${nombreDelLote(item.number)} · ${vencido ? "vencido" : "vence dentro de 90 días"}${item.expiresAt ? ` · ${item.expiresAt.slice(0, 10).split("-").reverse().join("/")}` : ""}.`,
       category: "stock",
       urgent: vencido,
     });

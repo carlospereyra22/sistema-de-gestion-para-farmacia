@@ -1,3 +1,4 @@
+import { nombreDelLote } from "./lote-interno";
 import type { ColaDeInventarioAsistente } from "@gestion/contracts";
 
 import { importeAMinor } from "./importes-asistente";
@@ -338,7 +339,7 @@ export function opcionesDeLote(
   return [
     ...paso.renglon.lotes.map((l) => ({
       dato: { posicion: paso.posicion, lotId: l.id, lote: l.numero },
-      texto: `Lote ${l.numero}${l.vence ? ` · vence ${fechaCorta(l.vence)}` : ""} · ${l.stock} u.`,
+      texto: `${nombreDelLote(l.numero)}${l.vence ? ` · vence ${fechaCorta(l.vence)}` : ""} · ${l.stock} u.`,
     })),
     ...(paso.direccion === "sumar"
       ? [

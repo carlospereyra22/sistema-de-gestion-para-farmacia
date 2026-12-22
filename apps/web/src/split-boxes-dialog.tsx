@@ -1,3 +1,4 @@
+import { nombreDelLote } from "./lib/lote-interno";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useLotesDelProducto,
@@ -368,7 +369,7 @@ function SplitPreview({
         </span>
       </div>
       <p aria-hidden className="mt-1 text-xs text-slate-500">
-        Lote {lot.number} · {vence} · se conserva
+        {nombreDelLote(lot.number)} · {vence} · se conserva
       </p>
     </div>
   );
