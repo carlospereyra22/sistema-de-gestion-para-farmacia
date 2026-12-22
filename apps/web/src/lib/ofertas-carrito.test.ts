@@ -47,6 +47,20 @@ const contexto = {
 };
 
 describe("ofertas en el carrito", () => {
+  it("con ofertas y sin renglones no recorre los productos de la PC", () => {
+    const catalogo = [
+      {
+        get id(): string {
+          throw new Error("leyó el catálogo");
+        },
+        category: null,
+        laboratory: null,
+      },
+    ];
+    expect(
+      ofertasDelCarrito([], catalogo, [oferta({})], contexto).totalMinor,
+    ).toBe(0);
+  });
   it("avisa cuando falta 1 para completar la oferta", () => {
     const resultado = ofertasDelCarrito(
       [{ productId: "p1", quantity: 2, listPriceMinor: 1000 }],

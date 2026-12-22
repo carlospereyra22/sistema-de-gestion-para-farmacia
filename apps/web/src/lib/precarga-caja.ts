@@ -20,9 +20,14 @@ export async function precargarCaja(
   organizationId: string,
   branchId: string,
   hoy = new Date(),
+  alRecibir?: (
+    datos: Awaited<ReturnType<typeof getCashPendingCollections>> | undefined,
+    gestion: Awaited<ReturnType<typeof getCashManagement>>,
+    reglas?: Awaited<ReturnType<typeof cashSettingsRequest>>,
+  ) => void,
 ) {
   const rango = defaultClosureRange(hoy);
-  const [gestion] = await Promise.all([
+  const [gestion, reglas, cobros] = await Promise.all([
     getCashManagement(token, organizationId, branchId),
     cashSettingsRequest(token, organizationId, branchId).catch(() => undefined),
     getCashPendingCollections(token, organizationId, branchId).catch(
@@ -37,6 +42,7 @@ export async function precargarCaja(
       false,
     ).catch(() => undefined),
   ]);
+  alRecibir?.(cobros, gestion, reglas);
   // De a uno: no compite con lo que se está usando en pantalla.
   for (const caja of gestion.registers) {
     await getCashRecentActivity(token, organizationId, branchId, caja.id).catch(

@@ -30,6 +30,7 @@ export function DataTable({
   maxHeightClass = "",
   footer,
   busy = false,
+  atenuar = true,
   children,
 }: {
   label: string;
@@ -45,6 +46,8 @@ export function DataTable({
   footer?: ReactNode;
   /** Llega otra página del servidor: las filas actuales se atenúan (SISTEMA-177). */
   busy?: boolean;
+  /** Mantener la opacidad al actualizar datos en segundo plano. */
+  atenuar?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -88,7 +91,7 @@ export function DataTable({
             </tr>
           </thead>
           <tbody
-            className={`divide-y divide-slate-100 transition-opacity ${busy ? "opacity-50" : ""}`}
+            className={`divide-y divide-slate-100 ${atenuar ? "transition-opacity" : ""} ${atenuar && busy ? "opacity-50" : ""}`}
           >
             {children}
           </tbody>

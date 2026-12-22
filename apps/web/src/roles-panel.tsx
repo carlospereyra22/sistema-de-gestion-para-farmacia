@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useEffect, useState, type FormEvent, type ReactElement } from "react";
 import {
   Check,
@@ -320,19 +321,25 @@ export function RolesPanel({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const editing = roles.find(({ id }) => id === editingId);
-  const [estado, setEstado] = useState<SubscriptionStatus>();
+  const memoria = useMemoriaDePantallas();
+  const [estado, setEstado] = useState<SubscriptionStatus | undefined>(
+    memoria?.suscripcion,
+  );
   const [agregando, setAgregando] = useState(false);
   useEffect(() => {
     let vigente = true;
     void getSubscriptionStatus(token, organizationId)
       .then((resultado) => {
-        if (vigente) setEstado(resultado);
+        if (vigente) {
+          if (memoria) memoria.suscripcion = resultado;
+          setEstado(resultado);
+        }
       })
       .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, memoria]);
   const modulos = estado?.modulos;
   const disponibles = codigosDisponibles(modulos);
   const faltanSugeridos = CODIGOS_SUGERIDOS.some(

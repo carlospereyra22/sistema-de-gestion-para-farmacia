@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import {
   Fragment,
   useCallback,
@@ -89,8 +90,10 @@ export function MensajesWorkspace({
   chatInicial?: string;
   onChatInicialUsado: () => void;
 }) {
-  const [chats, setChats] = useState<ChatEnBandeja[]>([]);
-  const [cargada, setCargada] = useState(false);
+  const memoria = useMemoriaDePantallas();
+  const turno = useRef(0);
+  const [chats, setChats] = useState<ChatEnBandeja[]>(memoria?.mensajes ?? []);
+  const [cargada, setCargada] = useState(!!memoria?.mensajes);
   const [falla, setFalla] = useState("");
   const [busqueda, setBusqueda] = useState("");
   // Una conversación por sucursal (SISTEMA-173): la API manda sólo las de
@@ -123,24 +126,35 @@ export function MensajesWorkspace({
   }, [chatInicial, onChatInicialUsado]);
 
   const cargarBandeja = useCallback(async () => {
+    const solicitud = ++turno.current;
     try {
-      setChats(
-        await mensajesApi.bandeja(token, organizationId, sucursal || undefined),
+      const lista = await mensajesApi.bandeja(
+        token,
+        organizationId,
+        sucursal || undefined,
       );
+      if (turno.current !== solicitud) return;
+      if (!sucursal && memoria) memoria.mensajes = lista;
+      setChats(lista);
       setFalla("");
     } catch (cause) {
+      if (turno.current !== solicitud) return;
       setFalla(textoDeError(cause, "No se pudieron ver los mensajes."));
     } finally {
-      setCargada(true);
+      if (turno.current === solicitud) setCargada(true);
     }
-  }, [token, organizationId, sucursal]);
+  }, [token, organizationId, sucursal, memoria]);
 
   useEffect(() => {
+    const secuencia = turno;
     void cargarBandeja();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void cargarBandeja();
     }, BANDEJA_MS);
-    return () => window.clearInterval(timer);
+    return () => {
+      secuencia.current++;
+      window.clearInterval(timer);
+    };
   }, [cargarBandeja]);
 
   const filtrados = useMemo(() => {

@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import {
   useCallback,
   useEffect,
@@ -260,18 +261,24 @@ export function UsersPanel({
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [ajustandoPermisos, setAjustandoPermisos] = useState(false);
-  const [modulos, setModulos] = useState<ModulosDeLaFarmacia>();
+  const memoria = useMemoriaDePantallas();
+  const [modulos, setModulos] = useState<ModulosDeLaFarmacia | undefined>(
+    memoria?.suscripcion?.modulos,
+  );
   useEffect(() => {
     let vigente = true;
     void getSubscriptionStatus(token, organizationId)
       .then((estado) => {
-        if (vigente) setModulos(estado.modulos);
+        if (vigente) {
+          if (memoria) memoria.suscripcion = estado;
+          setModulos(estado.modulos);
+        }
       })
       .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, memoria]);
   const [password, setPassword] = useState("");
   const [roleIds, setRoleIds] = useState<string[]>([]);
   const [branchIds, setBranchIds] = useState<string[]>([]);

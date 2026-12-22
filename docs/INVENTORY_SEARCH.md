@@ -6,7 +6,7 @@ Recibir, Ajustar y Devolver usan un selector compacto con búsqueda en lugar del
 
 Máximo 30 resultados visibles, aviso para precisar, altura limitada con desplazamiento interno y apertura hacia arriba cuando falta espacio abajo. Flechas/Enter seleccionan y Escape cierra. Enter sin navegar sólo selecciona una coincidencia única; nunca escoge silenciosamente el primer medicamento de varios laboratorios. Un texto libre sin selección no cumple la validación del formulario. Se mantiene el escáner existente y el foco al siguiente campo en recepción/ajuste.
 
-El buscador del listado y los selectores son independientes: filtrar existencias no altera formularios ni registros. Usa los datos ya autorizados/cargados por sucursal y organización, sin nuevos endpoints, migraciones o cambios en reglas de stock. No modifica la búsqueda en Ventas ni Distribución. Las pruebas cubren homónimos, acentos, códigos secundarios, lotes vencidos, resultados ambiguos y accesibilidad del selector.
+El buscador del listado y los selectores son independientes: filtrar existencias no altera formularios ni registros. Usa los datos ya autorizados/cargados por sucursal y organización, sin migraciones ni cambios en reglas de stock. No modifica la búsqueda en Ventas ni Distribución. Las pruebas cubren homónimos, acentos, códigos secundarios, lotes vencidos, resultados ambiguos y accesibilidad del selector.
 
 Verificado el 10/10/2026: 325 pruebas web, lint, tipos, formato y compilación; persiste el aviso no bloqueante de tamaño del bundle. Inspección visual del selector abierto con Edge headless, CSS real y 35 productos sintéticos de laboratorios diferentes (captura local en `.cache/inventory-search-preview.png`); la página temporal de prueba se retiró. Pendiente prueba integral en la pantalla de Inventario con usuario y escáner físico. No publicado en producción.
 
@@ -46,3 +46,9 @@ Reemplaza la lista plana de lotes descripta arriba: lo anterior sobre búsqueda 
 Es un cambio de presentación: no modifica API, base, stock, disponibilidad, permisos ni historial. La API sigue devolviendo sólo lotes con unidades; Sin stock se arma cruzando con el catálogo.
 
 La tabla usa `DataTable` con `large`: texto base y encabezados y datos secundarios en texto chico, como Clientes y Cuentas por pagar. El detalle de lotes conserva su tamaño porque es compartido con Productos.
+
+## Primera página y consultas del listado (SISTEMA-181)
+
+El listado pide `GET /organizations/:organizationId/branches/:branchId/inventory/pagina`. Acepta `pagina`, `texto`, `lote`, `stock` y `vencimiento`. La API aplica los filtros y el orden de Inventario, obtiene diez productos como máximo y busca los lotes de esos identificadores en la misma sucursal. Devuelve `productos`, `lotes` y `total`. Se conservan los permisos del catálogo, de existencias y de costos. Una página vacía también exige acceso al inventario.
+
+La consulta ahorra un viaje de red. Las dos lecturas internas siguen siendo sucesivas. Si la ruta devuelve 404, la web puede usar las dos consultas de la versión previa. Los errores de permisos, las cancelaciones y los demás errores se conservan. La última página confirmada se mantiene en memoria para esa sesión y sucursal, fuera de la copia persistente. Los movimientos siempre se validan en el servidor.

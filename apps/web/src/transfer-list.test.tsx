@@ -20,6 +20,21 @@ const transfer = {
 } as Transfer;
 
 describe("TransferList", () => {
+  it("muestra los borradores sin permitir despacharlos ni recibirlos", () => {
+    const html = renderToStaticMarkup(
+      <TransferList
+        transfers={[{ ...transfer, status: "DRAFT" }]}
+        branchId="source"
+        branches={branches}
+        products={products}
+        busyId={null}
+        onAdvance={() => undefined}
+      />,
+    );
+    expect(html).toContain("Borrador");
+    expect(html).not.toContain("Despachar");
+    expect(html).not.toContain("Recibir");
+  });
   it("usa el nombre que manda el servidor aunque la PC no tenga el catálogo (SISTEMA-180)", () => {
     const html = renderToStaticMarkup(
       <TransferList

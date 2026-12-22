@@ -52,6 +52,21 @@ export class FinanzasController {
     private readonly impuestos: ImpuestosService,
   ) {}
 
+  // Lecturas de presentación. Las rutas habituales mantienen la sincronización.
+  @Get("tesoreria/vista-previa") vistaTesoreria(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+  ) {
+    return this.tesoreria.vistaPrevia(req.auth!.sub, org);
+  }
+
+  @Get("contabilidad/vista-previa") vistaContabilidad(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+  ) {
+    return this.contabilidad.vistaPrevia(req.auth!.sub, org);
+  }
+
   // --- Tesorería ---
 
   @Get("tesoreria/cuentas") cuentas(

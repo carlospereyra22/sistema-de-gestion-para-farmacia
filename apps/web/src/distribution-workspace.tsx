@@ -1,9 +1,11 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { productoPorId } from "./lib/indice-productos";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConectividad } from "./lib/conectividad";
 import { candidatosParaReconocer, productosPorIds } from "./lib/productos-api";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import { distributionPrint } from "./lib/distribution-print";
+import { ProductFilterSelect } from "./product-filter-select";
 import { DistributionProductSearch } from "./distribution-product-search";
 import { DistributionImportReview } from "./distribution-import-review";
 import { Truck, X, Trash2, History, ArrowLeft } from "lucide-react";
@@ -149,7 +151,11 @@ export function DistributionWorkspace({
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [history, setHistory] = useState<DistributionDocument[]>([]);
+  const memoria = useMemoriaDePantallas();
+  const [history, setHistory] = useState<DistributionDocument[] | undefined>(
+    memoria?.distribucion,
+  );
+  const solicitud = useRef(0);
   const [selected, setSelected] = useState<DistributionDocument>();
   const [reversalReason, setReversalReason] = useState("");
   const [reverseConfirmed, setReverseConfirmed] = useState(false);
@@ -179,14 +185,21 @@ export function DistributionWorkspace({
     if (open) element?.showModal();
     return () => element?.close();
   }, [open]);
-  const load = async () =>
-    setHistory(
-      await distributionRequest<DistributionDocument[]>(
-        token,
-        organizationId,
-        branchId,
-      ),
+  const load = useCallback(async () => {
+    const turno = ++solicitud.current;
+    const datos = await distributionRequest<DistributionDocument[]>(
+      token,
+      organizationId,
+      branchId,
     );
+    if (turno !== solicitud.current) return;
+    if (memoria) memoria.distribucion = datos;
+    setHistory(datos);
+  }, [token, organizationId, branchId, memoria]);
+  useEffect(() => {
+    if (!open || memoria?.distribucion) return;
+    void load().catch(() => {});
+  }, [open, load, memoria]);
   const lots = stock
     .filter((l) => l.productId === productId && l.sellableQuantity > 0)
     .sort(
@@ -275,11 +288,9 @@ export function DistributionWorkspace({
           ? "Esta solicitud ya había sido registrada y revertida. No se descontó otra vez."
           : "Salida registrada. No se generaron ventas ni cobros.",
       );
-      await load().catch(() =>
-        setMessage(
-          "Salida registrada; no se pudo actualizar el historial. Usá Actualizar historial.",
-        ),
-      );
+      solicitud.current++;
+      if (memoria) memoria.distribucion = undefined;
+      setHistory(undefined);
     } catch (cause) {
       if (cause instanceof DistributionRejected)
         setDraft({ ...draft, pending: undefined });
@@ -327,11 +338,6 @@ export function DistributionWorkspace({
         onClick={() => {
           setOpen(true);
           setShowHistory(false);
-          void load().catch(() =>
-            setMessage(
-              "No se pudo cargar el historial. Reintentá Actualizar historial.",
-            ),
-          );
         }}
         className="inline-flex h-11 items-center gap-2 rounded-lg border border-teal-200 bg-white px-4 text-sm font-medium text-teal-700"
       >
@@ -339,6 +345,7 @@ export function DistributionWorkspace({
         Distribuir
       </button>
       <dialog
+        data-product-editor-body
         ref={dialog}
         onCancel={(e) => {
           if (e.target !== e.currentTarget) return;
@@ -379,6 +386,12 @@ export function DistributionWorkspace({
               type="button"
               disabled={busy}
               onClick={() => {
+                if (!showHistory)
+                  void load().catch(() =>
+                    setMessage(
+                      "No se pudo cargar el historial. Reintentá Actualizar historial.",
+                    ),
+                  );
                 setShowHistory(!showHistory);
                 setShowImport(false);
               }}
@@ -519,22 +532,27 @@ export function DistributionWorkspace({
                 </p>
               )}
               <div className="mt-3 grid items-end gap-3 sm:grid-cols-[1fr_110px_auto]">
-                <label className="text-sm">
-                  Lote · primero vence, primero sale
-                  <select
+                <div className="text-sm">
+                  <p>Lote · primero vence, primero sale</p>
+                  <ProductFilterSelect
+                    compact
+                    label="Lote"
                     value={lotId}
-                    onChange={(e) => setLotId(e.target.value)}
-                    className="mt-1 h-10 w-full border bg-white px-2"
-                  >
-                    <option value="">Elegí producto y lote</option>
-                    {lots.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.number} · {l.sellableQuantity} disponibles ·{" "}
-                        {l.expiresAt?.slice(0, 10) || "sin vencimiento"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    icon={null}
+                    onChange={setLotId}
+                    options={[
+                      { value: "", label: "Elegí producto y lote" },
+                      ...lots.map((l) => ({
+                        value: l.id,
+                        label: [
+                          l.number,
+                          l.sellableQuantity + " disponibles",
+                          l.expiresAt?.slice(0, 10) || "sin vencimiento",
+                        ].join(" · "),
+                      })),
+                    ]}
+                  />
+                </div>
                 <label className="text-sm">
                   Cantidad
                   <input
@@ -693,7 +711,17 @@ export function DistributionWorkspace({
               Últimas 100 salidas de esta sucursal.
             </p>
             <div className="mt-3 max-h-48 overflow-auto">
-              {history.map((doc) => (
+              {!history && !message && (
+                <p role="status" className="p-3 text-sm text-slate-500">
+                  Consultando salidas…
+                </p>
+              )}
+              {history?.length === 0 && (
+                <p className="p-3 text-sm text-slate-500">
+                  Sin salidas registradas.
+                </p>
+              )}
+              {history?.map((doc) => (
                 <button
                   type="button"
                   key={doc.id}

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { almacenEnMemoria, usarAlmacen } from "./almacen-local";
 import { SinConexionError } from "./api-fetch";
 import {
+  armarCatalogo,
   catalogoAlDia,
   guardarCatalogoAlDia,
   olvidarCatalogoEnMemoria,
@@ -291,4 +292,165 @@ describe("copia vacía (SISTEMA-180)", () => {
     await guardarCatalogoAlDia("ana", "o1", "b1", servidor({}));
     expect(await catalogoAlDia("ana", "o1", "b1", sinConexion)).toEqual([]);
   });
+});
+
+describe("lectura durante la copia de fondo (SISTEMA-181)", () => {
+  const sinRed: FuenteDelCatalogo = {
+    versiones: async () => {
+      throw new SinConexionError();
+    },
+    partes: async () => {
+      throw new SinConexionError();
+    },
+  };
+  const fuente = (version: string) =>
+    servidor(
+      Object.fromEntries(
+        ["01", "02", "03", "04", "05"].map((parte) => [
+          parte,
+          { version, productos: [producto(parte + "00", version)] },
+        ]),
+      ),
+    );
+  const leer = () => catalogoAlDia("ana", "o1", "b1", sinRed);
+  const guardar = (v: FuenteDelCatalogo) =>
+    guardarCatalogoAlDia("ana", "o1", "b1", v);
+  beforeEach(() => {
+    usarAlmacen(almacenEnMemoria());
+    olvidarCatalogoEnMemoria();
+  });
+
+  it("si falta una clave se vuelve a pedir esa parte aunque coincidan las versiones", async () => {
+    const disco = almacenEnMemoria();
+    usarAlmacen(disco);
+    await guardar(fuente("v1"));
+    const [perdida] = await disco.claves("ana|catalogo|o1|b1|p|03|");
+    expect(perdida).toBeDefined();
+    await disco.borrar(perdida!);
+    olvidarCatalogoEnMemoria();
+    await expect(leer()).rejects.toBeInstanceOf(SinConexionError);
+    const actual = fuente("v1");
+    await guardar(actual);
+    expect(actual.partes).toHaveBeenCalledExactlyOnceWith(["03"]);
+    expect(await leer()).toHaveLength(5);
+  });
+  it("se puede leer una copia v1 antes de conectarse y renovar el índice", async () => {
+    const disco = almacenEnMemoria();
+    usarAlmacen(disco);
+    const base = "ana|catalogo|o1|b1|";
+    await disco.guardar(base + "indice", {
+      version: 1,
+      partes: { "01": "v1" },
+      extra: diccionario,
+    });
+    await disco.guardar(base + "p|01", [producto("0100", "anterior")]);
+    expect((await leer())[0]?.name).toBe("anterior");
+    await guardar(fuente("v2"));
+    expect(await disco.leer(base + "p|01")).toBeUndefined();
+    expect(await leer()).toHaveLength(5);
+  });
+  it("la lectura nunca recibe el booleano de la escritura", async () => {
+    await guardar(fuente("original"));
+    const copia = guardar(fuente("original"));
+    expect(await leer()).toHaveLength(5);
+    expect(await copia).toBe(false);
+  });
+  it("una primera descarga interrumpida no publica un catálogo incompleto", async () => {
+    const f = fuente("nueva");
+    const original = f.partes.getMockImplementation()!;
+    f.partes
+      .mockImplementationOnce(original)
+      .mockRejectedValueOnce(new SinConexionError());
+    await expect(guardar(f)).rejects.toThrow();
+    olvidarCatalogoEnMemoria();
+    await expect(leer()).rejects.toBeInstanceOf(SinConexionError);
+    await guardar(f);
+    expect(await leer()).toHaveLength(5);
+  });
+  it("si se interrumpe la segunda tanda, se conserva la copia anterior completa", async () => {
+    await guardar(fuente("original"));
+    const f = fuente("nueva");
+    const original = f.partes.getMockImplementation()!;
+    f.partes
+      .mockImplementationOnce(original)
+      .mockRejectedValueOnce(new SinConexionError());
+    await expect(guardar(f)).rejects.toThrow();
+    olvidarCatalogoEnMemoria();
+    expect((await leer()).map((p) => p.name)).toEqual(
+      Array(5).fill("original"),
+    );
+  });
+  it("en disco agrupa las escrituras y no publica si falla una transacción", async () => {
+    const disco = almacenEnMemoria();
+    usarAlmacen(disco);
+    const tanda = vi.fn(async (entradas: readonly [string, unknown][]) => {
+      for (const [k, v] of entradas) await disco.guardar(k, v);
+    });
+    disco.guardarTanda = tanda;
+    await guardar(fuente("original"));
+    expect(tanda.mock.calls.map(([entradas]) => entradas.length)).toEqual([
+      4, 1,
+    ]);
+    tanda.mockRejectedValueOnce(new Error("disco lleno"));
+    await expect(guardar(fuente("cambio"))).rejects.toThrow("disco lleno");
+    expect((await leer())[0]?.name).toBe("original");
+  });
+  it("no adelanta la versión si no se pudo guardar y reintenta la parte", async () => {
+    const disco = almacenEnMemoria();
+    usarAlmacen(disco);
+    await guardar(fuente("anterior"));
+    vi.spyOn(disco, "guardar").mockRejectedValueOnce(new Error("sin espacio"));
+    const f = fuente("nueva");
+    await expect(guardar(f)).rejects.toThrow("sin espacio");
+    expect((await leer())[0]?.name).toBe("anterior");
+    await guardar(f);
+    expect((await leer())[0]?.name).toBe("nueva");
+  });
+});
+
+it("al intercalar bloques conserva el orden español y desempata por id incluso con un bloque impar", async () => {
+  const productos = Array.from({ length: 5011 }, (_, i) =>
+    producto(
+      String(5011 - i),
+      ["Ácido", "Año", "Ajo", "Ano", "Ibuprofeno"][i % 5]!,
+    ),
+  );
+  const esperado = [...productos].sort(
+    (a, b) => a.name.localeCompare(b.name, "es") || a.id.localeCompare(b.id),
+  );
+  const armado = await armarCatalogo([
+    productos.slice(0, 103),
+    productos.slice(103),
+  ]);
+  expect(armado.map((p) => p.id)).toEqual(esperado.map((p) => p.id));
+  expect(await armarCatalogo([])).toEqual([]);
+});
+
+it("al cambiar de sucursal libera el catálogo anterior y puede recuperarlo del disco sin red", async () => {
+  usarAlmacen(almacenEnMemoria());
+  olvidarCatalogoEnMemoria();
+  const fuente = servidor({
+    aa: { version: "1", productos: [producto("aa01", "Uno")] },
+  });
+  const primera = await catalogoAlDia("ana", "o", "a", fuente);
+  const segunda = await catalogoAlDia(
+    "ana",
+    "o",
+    "b",
+    servidor({ aa: { version: "1", productos: [producto("aa01", "Otro")] } }),
+  );
+  expect(segunda[0]?.name).toBe("Otro");
+  fuente.versiones.mockRejectedValueOnce(new SinConexionError());
+  const regreso = await catalogoAlDia("ana", "o", "a", fuente);
+  expect(regreso).toEqual(primera);
+  expect(regreso).not.toBe(primera);
+});
+it("el armado recibe las partes una a una y propaga un corte sin devolver filas parciales", async () => {
+  async function* partes() {
+    yield [producto("aa", "Dos")];
+    await Promise.resolve();
+    yield [producto("bb", "Uno")];
+    throw new Error("corte");
+  }
+  await expect(armarCatalogo(partes())).rejects.toThrow("corte");
 });

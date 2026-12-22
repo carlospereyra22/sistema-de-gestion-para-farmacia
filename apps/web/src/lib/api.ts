@@ -988,7 +988,9 @@ async function getCatalogProductsDelServidor(
   );
   try {
     return await alDia;
-  } catch {
+  } catch (causa) {
+    if (causa instanceof DOMException && causa.name === "AbortError")
+      throw causa;
     // Una API que todavía no tiene el catálogo por partes, o la primera vez
     // sin conexión después de actualizar: el pedido completo de siempre (o su
     // copia guardada).
@@ -1595,6 +1597,20 @@ async function changeCatalogNamedItemEnLinea(
       "No se pudo actualizar la categoría o laboratorio.",
     );
 }
+/** La precarga sólo necesita que apiFetch guarde la respuesta. Parsear
+ * todos los precios acá demora el teclado y el resultado se descarta. */
+export async function precargarListasCompletas(
+  token: string,
+  organizationId: string,
+) {
+  const respuesta = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/catalog/price-lists`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!respuesta.ok) throw new Error("No se pudieron preparar las listas.");
+  await respuesta.blob();
+}
+
 async function getPriceListsDelServidor(
   token: string,
   organizationId: string,
@@ -2302,7 +2318,9 @@ async function getStockDelServidor(
     return await copiaAlDia(
       listaDelStock(alcance, token, organizationId, branchId),
     );
-  } catch {
+  } catch (causa) {
+    if (causa instanceof DOMException && causa.name === "AbortError")
+      throw causa;
     // Una API que todavía no tiene el stock por partes, o la primera vez sin
     // conexión después de actualizar: el pedido completo (o su copia).
     return getStockCompleto(token, organizationId, branchId);
@@ -2337,6 +2355,7 @@ function listaDelStock(
       };
     },
     parteDe: (lote) => lote.productId.slice(0, 2).toLowerCase(),
+    tipo: "stock",
     armar: (partes) => armarStock(partes),
     // Vencido o por vencer depende del día: se vuelve a calcular cada día.
     vigencia: () => new Date().toDateString(),
@@ -2352,10 +2371,14 @@ export async function guardarStockEnLaPc(
   token: string,
   organizationId: string,
   branchId: string,
+  avance?: import("./avance-copia").Avance,
 ): Promise<boolean> {
   const alcance = alcanceActual();
   if (!alcance) return false;
-  return guardarAlDia(listaDelStock(alcance, token, organizationId, branchId));
+  return guardarAlDia(listaDelStock(alcance, token, organizationId, branchId), {
+    avance,
+    prioridad: "stock",
+  });
 }
 
 /** Lo mismo con el catálogo de la sucursal (SISTEMA-180). */
@@ -2363,6 +2386,7 @@ export async function guardarCatalogoEnLaPc(
   token: string,
   organizationId: string,
   branchId: string,
+  avance?: import("./avance-copia").Avance,
 ): Promise<boolean> {
   const alcance = alcanceActual();
   if (!alcance) return false;
@@ -2371,6 +2395,7 @@ export async function guardarCatalogoEnLaPc(
     organizationId,
     branchId,
     fuenteDelCatalogoDelServidor(token, organizationId, branchId),
+    avance,
   );
 }
 
@@ -2483,6 +2508,7 @@ export async function getInventoryCosts(
         };
       },
       parteDe: (elemento) => elemento.parte,
+      tipo: "costos",
       armar: (partes) => juntarCostos(partes),
     });
   } catch {
@@ -4353,7 +4379,7 @@ export type Transfer = {
   clientOperationId?: string | null;
   sourceBranchId: string;
   destinationBranchId: string;
-  status: "PREPARED" | "IN_TRANSIT" | "RECEIVED" | "CANCELLED";
+  status: "DRAFT" | "PREPARED" | "IN_TRANSIT" | "RECEIVED" | "CANCELLED";
   createdAt: string;
   /** Hecha o cambiada sin conexión y todavía no enviada (SISTEMA-71). */
   porEnviar?: boolean;

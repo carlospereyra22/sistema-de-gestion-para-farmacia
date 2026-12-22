@@ -122,7 +122,7 @@ export function AccountCustomerList({
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold text-slate-800">Clientes</h2>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm text-slate-500">
-              {accounts.length}
+              {loading && !accounts.length ? "—" : accounts.length}
             </span>
           </div>
           <label className="relative block min-w-44 grow basis-full sm:basis-44">
@@ -330,15 +330,17 @@ export function AccountCustomerList({
             </div>
           )}
         </div>
-        <Pagination
-          integrated
-          total={visible.length}
-          currentPage={page}
-          totalPages={totalPages}
-          noun="clientes"
-          label="Páginas de clientes"
-          onChange={changePage}
-        />
+        {(!loading || accounts.length > 0) && (
+          <Pagination
+            integrated
+            total={visible.length}
+            currentPage={page}
+            totalPages={totalPages}
+            noun="clientes"
+            label="Páginas de clientes"
+            onChange={changePage}
+          />
+        )}
       </section>
     </>
   );

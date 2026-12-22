@@ -4,6 +4,8 @@
 export interface AlmacenLocal {
   leer<T>(clave: string): Promise<T | undefined>;
   guardar(clave: string, valor: unknown): Promise<void>;
+  /** Una transacción por tanda, para no esperar al disco por cada parte. */
+  guardarTanda?(entradas: readonly [string, unknown][]): Promise<void>;
   borrar(clave: string): Promise<void>;
   /** Claves que empiezan con el prefijo. */
   claves(prefijo: string): Promise<string[]>;
@@ -61,12 +63,27 @@ function almacenIndexedDb(): AlmacenLocal {
   };
   const tabla = async (modo: IDBTransactionMode) =>
     (await base()).transaction(TABLA, modo).objectStore(TABLA);
+  const guardarTanda = async (entradas: readonly [string, unknown][]) => {
+    if (!entradas.length) return;
+    const tx = (await base()).transaction(TABLA, "readwrite");
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () =>
+        reject(tx.error ?? new Error("No se pudo guardar la copia."));
+      try {
+        const destino = tx.objectStore(TABLA);
+        for (const [clave, valor] of entradas) destino.put(valor, clave);
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+  };
   return {
     leer: async <T>(clave: string) =>
       (await pedido((await tabla("readonly")).get(clave))) as T | undefined,
-    guardar: async (clave, valor) => {
-      await pedido((await tabla("readwrite")).put(valor, clave));
-    },
+    guardar: (clave, valor) => guardarTanda([[clave, valor]]),
+    guardarTanda,
     borrar: async (clave) => {
       await pedido((await tabla("readwrite")).delete(clave));
     },

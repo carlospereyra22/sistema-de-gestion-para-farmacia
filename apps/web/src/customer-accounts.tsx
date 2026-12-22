@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AccountCustomerHome } from "./account-customer-home";
@@ -108,7 +109,11 @@ export function CustomerAccounts({
     setDueSelection(undefined);
     setSelectionValid(false);
   }, [organizationId, branchId]);
-  const [accounts, setAccounts] = useState<CustomerAccount[]>([]);
+  const memoria = useMemoriaDePantallas();
+  const turnoCuentas = useRef(0);
+  const [accounts, setAccounts] = useState<CustomerAccount[]>(
+    memoria?.cuentas ?? [],
+  );
   const [statementOpen, setStatementOpen] = useState(false);
   const [summaryTarget, setSummaryTarget] = useState<HTMLDivElement | null>(
     null,
@@ -258,7 +263,10 @@ export function CustomerAccounts({
     .reverse()
     .slice((historyPage - 1) * 10, historyPage * 10);
   const load = async () => {
+    const turno = ++turnoCuentas.current;
     const items = await getCustomerAccounts(token, organizationId, branchId);
+    if (turno !== turnoCuentas.current) return;
+    if (memoria) memoria.cuentas = items;
     setAccounts(items);
     setSelectedId((id) => keepAccountSelection(items, id));
   };

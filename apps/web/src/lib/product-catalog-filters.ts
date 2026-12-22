@@ -25,27 +25,29 @@ export function matchesCatalogExtras(
   query: string,
   expiry: string,
   reference: string,
-  now = new Date(),
+  now?: Date,
 ) {
   // El texto normalizado de cada producto se arma una vez (SISTEMA-74).
-  const text = textoEnCache(textos, product, (p) =>
-    normalize(
-      [
-        p.name,
-        p.brand,
-        p.laboratory?.name,
-        p.activeIngredient,
-        p.concentration,
-        p.presentation,
-        ...p.barcodes.map((b) => b.code),
-      ]
-        .filter(Boolean)
-        .join(" "),
-    ),
-  );
-  // Cada palabra en cualquier orden: "amoxicilina savant 500" (SISTEMA-160).
   const palabras = palabrasDe(query);
-  if (!palabras.every((palabra) => text.includes(palabra))) return false;
+  if (palabras.length) {
+    const text = textoEnCache(textos, product, (p) =>
+      normalize(
+        [
+          p.name,
+          p.brand,
+          p.laboratory?.name,
+          p.activeIngredient,
+          p.concentration,
+          p.presentation,
+          ...p.barcodes.map((b) => b.code),
+        ]
+          .filter(Boolean)
+          .join(" "),
+      ),
+    );
+    // Cada palabra en cualquier orden: "amoxicilina savant 500" (SISTEMA-160).
+    if (!palabras.every((palabra) => text.includes(palabra))) return false;
+  }
   const linked = Boolean(
     product.externalReferenceSource && product.externalReferenceName,
   );
@@ -55,9 +57,10 @@ export function matchesCatalogExtras(
   )
     return false;
   if (!expiry) return true;
+  const fecha = now ?? new Date();
   // Sólo los lotes del producto, no todo el stock (SISTEMA-74).
   return lotesDelProducto(stock, product.id).some((lot) =>
-    lotMatchesExpiry(lot, expiry, now),
+    lotMatchesExpiry(lot, expiry, fecha),
   );
 }
 
@@ -116,4 +119,25 @@ function expiresWithin(
 ) {
   if (lot.expiryStatus !== "EXPIRING_SOON" || !lot.expiresAt) return false;
   return new Date(lot.expiresAt).getTime() <= now.getTime() + days * 86_400_000;
+}
+
+/** Evita que la primera letra normalice todo el catálogo en un solo turno. */
+export async function buscarTextoPorTandas<T extends ProductoFiltrable>(
+  productos: readonly T[],
+  texto: string,
+  signal: AbortSignal,
+) {
+  const encontrados: T[] = [];
+  let inicio = performance.now();
+  for (let i = 0; i < productos.length; i += 1000) {
+    signal.throwIfAborted();
+    for (const producto of productos.slice(i, i + 1000))
+      if (matchesCatalogExtras(producto, [], texto, "", ""))
+        encontrados.push(producto);
+    if (performance.now() - inicio >= 8 && i + 1000 < productos.length) {
+      await new Promise<void>((listo) => setTimeout(listo, 0));
+      inicio = performance.now();
+    }
+  }
+  return encontrados;
 }

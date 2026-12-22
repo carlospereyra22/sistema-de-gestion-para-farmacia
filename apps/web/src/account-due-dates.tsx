@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CalendarClock, RefreshCw, Search } from "lucide-react";
 import { Pagination } from "./pagination";
@@ -77,7 +78,8 @@ export function AccountDueDates({
   const [period, setPeriod] = useState("all");
   const [status, setStatus] = useState("ALL");
   const [clientFilter, setClientFilter] = useState("");
-  const [data, setData] = useState<DueData>();
+  const memoria = useMemoriaDePantallas();
+  const [data, setData] = useState<DueData | undefined>(memoria?.vencimientos);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
@@ -95,7 +97,10 @@ export function AccountDueDates({
     setError("");
     void getAccountDueDates(requestToken.current, organizationId, branchId)
       .then((result) => {
-        if (active) setData(result);
+        if (active) {
+          if (memoria) memoria.vencimientos = result;
+          setData(result);
+        }
       })
       .catch((cause: unknown) => {
         if (active) {
@@ -112,7 +117,7 @@ export function AccountDueDates({
     return () => {
       active = false;
     };
-  }, [organizationId, branchId, version, revision]);
+  }, [organizationId, branchId, memoria, version, revision]);
   useEffect(() => {
     if (!active) return;
     const refresh = () => {

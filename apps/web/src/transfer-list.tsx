@@ -15,6 +15,12 @@ import { Pagination } from "./pagination";
 export const TRANSFERENCIAS_POR_PAGINA = 8;
 
 const statusStyle = {
+  DRAFT: {
+    label: "Borrador",
+    icon: Clock3,
+    badge: "bg-slate-100 text-slate-600 ring-slate-200",
+    iconColor: "bg-slate-50 text-slate-600",
+  },
   PREPARED: {
     label: "Preparada",
     icon: Package,

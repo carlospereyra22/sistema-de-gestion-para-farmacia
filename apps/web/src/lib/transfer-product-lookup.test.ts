@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogProduct, StockLot } from "./api";
 import {
+  prepararTransferenciaLocal,
   findTransferProductsByBarcode,
   singleAvailableTransferLotId,
 } from "./transfer-product-lookup";
@@ -54,4 +55,30 @@ describe("singleAvailableTransferLotId", () => {
     expect(singleAvailableTransferLotId(lots, "b")).toBe("");
     expect(singleAvailableTransferLotId(lots, "c")).toBe("");
   });
+});
+
+it("prepara las opciones locales en orden y no duplica coincidencias del mismo producto", async () => {
+  const filas = products.map((p) => ({
+    ...p,
+    name: p.id,
+    barcodes: [...p.barcodes, { code: "sg123" }, { code: " SG123 " }],
+  }));
+  const opciones = await prepararTransferenciaLocal(
+    filas,
+    stock,
+    new AbortController().signal,
+  );
+  expect(opciones.opciones.map((o) => o.value)).toEqual(["a", "b"]);
+  for (const codigo of ["7791234567895", "SG123", "7799876543210", "7791234"]) {
+    expect(opciones.porCodigo.get(codigo) ?? []).toEqual(
+      findTransferProductsByBarcode(filas, stock, codigo),
+    );
+  }
+});
+it("no entrega resultados si se cancela la preparación de otra sucursal", async () => {
+  const control = new AbortController();
+  control.abort();
+  await expect(
+    prepararTransferenciaLocal(products, stock, control.signal),
+  ).rejects.toMatchObject({ name: "AbortError" });
 });

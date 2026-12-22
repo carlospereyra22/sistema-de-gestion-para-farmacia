@@ -25,6 +25,12 @@ import {
   X,
 } from "lucide-react";
 import type { CatalogProduct, StockLot } from "./lib/api";
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
+import {
+  consultarOfertas,
+  registrarCambioOferta,
+  type InicioOfertas,
+} from "./lib/listado-ofertas";
 import { SinConexionError } from "./lib/api-fetch";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import { useConectividad } from "./lib/conectividad";
@@ -108,11 +114,7 @@ const ACCION: Record<
   },
 };
 
-/**
- * Último listado sin filtros por sesión y farmacia (SISTEMA-133): al volver a
- * Ofertas se ve enseguida y se actualiza por detrás, sin "Cargando ofertas…".
- */
-const ultimoListadoDeOfertas = new Map<string, Oferta[]>();
+const SIN_OFERTAS: Oferta[] = [];
 
 /** Apartado Ofertas (SISTEMA-103): listado, alta, edición, acciones y detalle. */
 export function OfertasWorkspace({
@@ -185,13 +187,41 @@ export function OfertasWorkspace({
     tipo: TipoOferta | "";
     branchId: string;
   }>({ q: "", estado: "", tipo: "", branchId: "" });
-  const claveListado = `${token}:${organizationId}:${catalogoHabilitado}`;
-  const [ofertas, setOfertas] = useState<Oferta[]>(
-    () => ultimoListadoDeOfertas.get(claveListado) ?? [],
+  const memoria = useMemoriaDePantallas();
+  const inicio = useMemo<InicioOfertas>(
+    () => memoria?.ofertas ?? {},
+    // Sin el proveedor también se descartan los datos al cambiar de alcance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [memoria, token, organizationId, branchId],
   );
-  const [cargando, setCargando] = useState(
-    () => !ultimoListadoDeOfertas.has(claveListado),
-  );
+  const cantidadFiltros = Object.values(filtros).filter(Boolean).length;
+  const [resultado, setResultado] = useState<{
+    inicio: InicioOfertas;
+    filtros: typeof filtros;
+    datos?: Oferta[];
+    error?: string;
+  }>();
+  const actual =
+    resultado?.inicio === inicio && resultado.filtros === filtros
+      ? resultado
+      : undefined;
+  const confirmado = cantidadFiltros ? actual?.datos : inicio.datos;
+  const esperando = !confirmado && !actual?.error;
+  // Mientras se escribe, mantener la tabla estable. Las acciones vuelven
+  // a habilitarse cuando la API confirma la búsqueda actual.
+  const previo = resultado?.inicio === inicio ? resultado : undefined;
+  const datos = esperando ? (previo?.datos ?? inicio.datos) : confirmado;
+  const estadoListado = esperando ? previo?.filtros.estado : filtros.estado;
+  const ofertas = useMemo(() => {
+    if (!datos) return SIN_OFERTAS;
+    // Al cambiar de módulo se vuelve a aplicar el canal antes de dibujar.
+    return ofertasVisibles(
+      estadoListado
+        ? datos
+        : datos.filter((oferta) => oferta.estado !== "ARCHIVADA"),
+      catalogoHabilitado,
+    );
+  }, [datos, estadoListado, catalogoHabilitado]);
   const [editor, setEditor] = useState<
     | {
         oferta?: Oferta;
@@ -201,40 +231,42 @@ export function OfertasWorkspace({
     | undefined
   >();
   const [detalle, setDetalle] = useState<DetalleOferta>();
+  const pedido = useRef(0);
   const cargar = useCallback(async () => {
-    const clave = `${token}:${organizationId}:${catalogoHabilitado}`;
-    const sinFiltros =
-      !filtros.q && !filtros.estado && !filtros.tipo && !filtros.branchId;
-    // Sin filtros y con el listado de la última vez, se actualiza en silencio.
-    if (!sinFiltros || !ultimoListadoDeOfertas.has(clave)) setCargando(true);
+    const turno = ++pedido.current;
     try {
-      const todas = await getOfertas(token, organizationId, filtros);
-      // Las archivadas salen del listado habitual: se ven filtrando por estado.
-      const visibles = ofertasVisibles(
-        filtros.estado
-          ? todas
-          : todas.filter((oferta) => oferta.estado !== "ARCHIVADA"),
-        catalogoHabilitado,
-      );
-      if (sinFiltros) ultimoListadoDeOfertas.set(clave, visibles);
-      setOfertas(visibles);
+      const datos = await (cantidadFiltros
+        ? getOfertas(token, organizationId, filtros)
+        : consultarOfertas(inicio, token, organizationId));
+      if (turno === pedido.current) setResultado({ inicio, filtros, datos });
     } catch (cause) {
-      // Sin conexión y sin copia de esta búsqueda: lo explica el aviso.
-      if (cause instanceof SinConexionError) setOfertas([]);
-      else
-        onError(
-          cause instanceof Error
-            ? cause.message
-            : "No se pudieron cargar las ofertas.",
-        );
-    } finally {
-      setCargando(false);
+      if (turno !== pedido.current) return;
+      const error =
+        cause instanceof Error
+          ? cause.message
+          : "No se pudieron cargar las ofertas.";
+      setResultado((anterior) => ({
+        inicio,
+        filtros,
+        error,
+        datos:
+          anterior?.inicio === inicio && anterior.filtros === filtros
+            ? anterior.datos
+            : undefined,
+      }));
+      if (!(cause instanceof SinConexionError)) onError(error);
     }
-  }, [token, organizationId, filtros, onError, catalogoHabilitado]);
+  }, [token, organizationId, filtros, cantidadFiltros, inicio, onError]);
   useEffect(() => {
-    const espera = window.setTimeout(() => void cargar(), filtros.q ? 250 : 0);
-    return () => window.clearTimeout(espera);
-    // Al volver la conexión se recarga para traer lo último.
+    // Sólo la escritura en el buscador necesita una pausa.
+    const espera = filtros.q
+      ? window.setTimeout(() => void cargar(), 250)
+      : undefined;
+    if (espera === undefined) void cargar();
+    return () => {
+      pedido.current += 1;
+      window.clearTimeout(espera);
+    };
   }, [cargar, filtros.q, sinConexion]);
   // Desde Productos: el alta abre con el producto ya elegido.
   useEffect(() => {
@@ -312,6 +344,7 @@ export function OfertasWorkspace({
       oferta.id,
       accion,
     );
+    registrarCambioOferta(inicio, resultado);
     if (detalle) setDetalle(resultado);
     await cargar();
   };
@@ -326,7 +359,6 @@ export function OfertasWorkspace({
       );
     }
   };
-  const cantidadFiltros = Object.values(filtros).filter(Boolean).length;
   return (
     <div className="space-y-4">
       {sinConexion && (
@@ -437,7 +469,11 @@ export function OfertasWorkspace({
               <th className="px-3 py-3 text-center">Acciones</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody
+            className="divide-y divide-slate-100"
+            aria-busy={esperando}
+            inert={esperando && ofertas.length > 0}
+          >
             {ofertas.map((oferta) => (
               <tr key={oferta.id} className="hover:bg-teal-50/30">
                 <td className="px-4 py-2.5">
@@ -547,17 +583,37 @@ export function OfertasWorkspace({
                 </td>
               </tr>
             ))}
-            {!ofertas.length && (
+            {esperando &&
+              !ofertas.length &&
+              [0, 1, 2].map((fila) => (
+                <tr
+                  key={fila}
+                  className={catalogoHabilitado ? "h-[82px]" : "h-[62px]"}
+                >
+                  {Array.from({ length: 10 }, (_, columna) => (
+                    <td key={columna} className="px-3">
+                      {!fila && !columna && (
+                        <span role="status" className="sr-only">
+                          Cargando ofertas…
+                        </span>
+                      )}
+                      <div aria-hidden className="h-3 rounded bg-slate-100" />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            {!ofertas.length && !esperando && (
               <tr>
                 <td
                   colSpan={10}
                   className="px-4 py-10 text-center text-slate-500"
                 >
-                  {cargando
-                    ? "Cargando ofertas…"
-                    : cantidadFiltros
+                  {actual?.error ??
+                    (cantidadFiltros
                       ? "No hay ofertas con esos filtros."
-                      : "Todavía no hay ofertas. Creá la primera con «Nueva oferta»."}
+                      : canManage
+                        ? "Todavía no hay ofertas. Creá la primera con «Nueva oferta»."
+                        : "Todavía no hay ofertas.")}
                 </td>
               </tr>
             )}
@@ -578,6 +634,7 @@ export function OfertasWorkspace({
           servidor={servidor}
           onClose={() => setEditor(undefined)}
           onSaved={(guardada) => {
+            registrarCambioOferta(inicio, guardada);
             setEditor(undefined);
             if (detalle) setDetalle(guardada);
             void cargar();

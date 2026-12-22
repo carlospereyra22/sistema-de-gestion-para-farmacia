@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import {
   useCallback,
   useEffect,
@@ -111,23 +112,31 @@ export function ReportsWorkspace({
     [contexto, organizationId],
   );
   // Con su empresa: al cambiar no se usan las sucursales de la anterior.
-  const [leidas, setOptions] = useState<{
-    organizationId: string;
-    options: ReportFilterOptions;
-  }>();
+  const memoria = useMemoriaDePantallas();
+  const [leidas, setOptions] = useState<
+    | {
+        organizationId: string;
+        options: ReportFilterOptions;
+      }
+    | undefined
+  >(() =>
+    memoria?.reportes
+      ? { organizationId: empresaActual, options: memoria.reportes }
+      : undefined,
+  );
   const options =
     leidas?.organizationId === organizationId ? leidas.options : undefined;
   const [error, setError] = useState<string>();
-  // Sólo al cambiar de pestaña el contenido entra con un fundido corto; la
-  // primera carga ya tiene su propia entrada (SISTEMA-90).
-  const [cambioPestana, setCambioPestana] = useState(false);
 
   const loadOptions = useCallback(() => {
     let current = true;
     setError(undefined);
     getReportFilterOptions(token, organizationId)
       .then((next) => {
-        if (current) setOptions({ organizationId, options: next });
+        if (!current) return;
+        if (memoria && organizationId === empresaActual)
+          memoria.reportes = next;
+        setOptions({ organizationId, options: next });
       })
       .catch((cause: unknown) => {
         if (current)
@@ -140,7 +149,7 @@ export function ReportsWorkspace({
     return () => {
       current = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, empresaActual, memoria]);
   useEffect(() => {
     if (active && !todas) return loadOptions();
   }, [active, todas, loadOptions]);
@@ -178,7 +187,6 @@ export function ReportsWorkspace({
               aria-selected={active}
               title={allowed ? undefined : restricted[tab.id]?.text}
               onClick={() => {
-                if (!active) setCambioPestana(true);
                 setView({ ...view, tab: tab.id });
               }}
               className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-[background-color,color,box-shadow] duration-200 ease-out ${
@@ -247,10 +255,7 @@ export function ReportsWorkspace({
               })
             }
           />
-          <div
-            key={`${organizationId}:${view.tab}`}
-            className={cambioPestana ? "reportes-pestana" : undefined}
-          >
+          <div key={`${organizationId}:${view.tab}`}>
             <EmpresasContext.Provider value={contextoDeLaElegida}>
               <ReportTabContent
                 active={active}

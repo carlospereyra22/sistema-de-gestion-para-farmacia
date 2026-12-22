@@ -61,6 +61,19 @@ describe("apiFetch", () => {
     );
   });
 
+  it("si el operador cambia con una consulta en vuelo descarta el resultado", async () => {
+    marcarEnLinea();
+    usarAlcance("ana");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ datos: "ana" })),
+    );
+    const pedido = apiFetch("/api/v1/organizations/o/pedidos");
+    usarAlcance("beto");
+    await expect(pedido).rejects.toMatchObject({ name: "AbortError" });
+    usarAlcance(undefined);
+  });
+
   it("respeta la cancelación de quien llama", async () => {
     const fetch = vi.fn().mockResolvedValue(new Response("{}"));
     vi.stubGlobal("fetch", fetch);

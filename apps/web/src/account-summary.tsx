@@ -1,10 +1,12 @@
 import { Wallet, ShieldCheck, Users } from "lucide-react";
 
 export function AccountSummary({
+  pendiente = false,
   debtMinor,
   enabled,
   owing,
 }: {
+  pendiente?: boolean;
   debtMinor: number;
   enabled: number;
   owing: number;
@@ -34,6 +36,7 @@ export function AccountSummary({
   ];
   return (
     <dl
+      aria-busy={pendiente}
       aria-label="Resumen de cuentas corrientes"
       className="grid h-full min-w-0 grid-cols-2 gap-2 md:grid-cols-3"
     >
@@ -56,7 +59,7 @@ export function AccountSummary({
             className="mt-0.5 break-words text-lg font-semibold tracking-tight tabular-nums sm:pr-8"
             style={{ color }}
           >
-            {value}
+            {pendiente ? "—" : value}
           </dd>
         </div>
       ))}

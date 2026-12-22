@@ -45,6 +45,17 @@ describe("precarga de cuentas corrientes (SISTEMA-75)", () => {
     api.getCustomerAccountMovements.mockResolvedValue([]);
   });
 
+  it("comparte los saldos sin confundir una falla de Clientes con una lista vacía", async () => {
+    const saldos = [cuenta({})];
+    api.getCustomerAccounts.mockResolvedValue(saldos);
+    const recibir = vi.fn();
+    api.getParties.mockRejectedValueOnce(new Error("Sin conexión"));
+    await precargarCuentas("t", "o1", "b1", 300, undefined, undefined, recibir);
+    expect(recibir).toHaveBeenCalledWith(saldos, undefined, undefined);
+    await precargarCuentas("t", "o1", "b1", 300, undefined, undefined, recibir);
+    expect(recibir).toHaveBeenLastCalledWith(saldos, [], undefined);
+  });
+
   it("guarda los movimientos de los que deben y los vuelve a pedir sólo si la cuenta cambió", async () => {
     api.getCustomerAccounts.mockResolvedValue([
       cuenta({ id: "c1" }),

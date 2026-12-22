@@ -1,6 +1,11 @@
+import { cambiarSesionDeCopias } from "./sesion-de-copias";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  anotarActividad,
+  cederAntesDeGuardar,
+  anticiparPantalla,
+  ritmoDeCopia,
   enFondo,
   empiezaPedido,
   pantallaLibre,
@@ -24,6 +29,20 @@ describe("la pantalla va antes que las copias de fondo (SISTEMA-180)", () => {
     termina();
     termina();
     expect(pedidosDePantallaEnCurso()).toBe(0);
+  });
+
+  it("no inicia una tarea que quedó pendiente del operador anterior", async () => {
+    vi.useFakeTimers();
+    const termina = empiezaPedido("/api/v1/organizations/o/customers");
+    const tarea = vi.fn(async () => true);
+    const descartar = expect(enFondo(tarea)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    cambiarSesionDeCopias();
+    termina();
+    await vi.advanceTimersByTimeAsync(1100);
+    await descartar;
+    expect(tarea).not.toHaveBeenCalled();
   });
 
   it("la tanda espera a que la pantalla termine y quede en calma", async () => {
@@ -98,4 +117,93 @@ describe("la pantalla va antes que las copias de fondo (SISTEMA-180)", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(libre).toBe(true);
   });
+});
+
+it("adelanta la intención sostenida y respeta el orden de las demás precargas", async () => {
+  vi.useFakeTimers();
+  const fin = empiezaPedido("/api/v1/inicio");
+  const nombres: string[] = [];
+  const anotar = (nombre: string) => async () => nombres.push(nombre);
+  void enFondo(anotar("catálogo"), "baja");
+  void enFondo(anotar("stock"), "stock");
+  void enFondo(anotar("cuentas"), "alta", "Cuentas corrientes");
+  void enFondo(anotar("caja"), "inicial");
+  const salir = anticiparPantalla("Cuentas corrientes");
+  await vi.advanceTimersByTimeAsync(125);
+  fin();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(nombres).toEqual(["cuentas"]);
+  salir();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(nombres).toEqual(["cuentas", "caja", "stock", "catálogo"]);
+});
+it("adapta la tanda a la respuesta, al volumen y a la actividad", async () => {
+  vi.useFakeTimers();
+  const ritmo = ritmoDeCopia();
+  expect(ritmo.cantidad()).toBe(4);
+  ritmo.medir(50, 500);
+  ritmo.medir(50, 500);
+  expect(ritmo.cantidad()).toBe(8);
+  anotarActividad();
+  expect(ritmo.cantidad()).toBe(2);
+  await vi.advanceTimersByTimeAsync(600);
+  ritmo.medir(480, 200);
+  expect(ritmo.cantidad()).toBe(4);
+  ritmo.medir(50, 4500);
+  expect(ritmo.cantidad()).toBe(2);
+});
+
+it("sólo catálogo y stock livianos llegan a 32 partes y ceden el turno ante actividad", () => {
+  const catalogo = ritmoDeCopia(32);
+  const ficha = ritmoDeCopia();
+  const grande = ritmoDeCopia(32);
+  for (let i = 0; i < 10; i++) {
+    catalogo.medir(60, 24);
+    ficha.medir(60, 24);
+    grande.medir(110, 700);
+  }
+  expect(catalogo.cantidad()).toBe(32);
+  expect(ficha.cantidad()).toBe(8);
+  expect(grande.cantidad()).toBe(8);
+  catalogo.medir(60, 1500);
+  expect(catalogo.cantidad()).toBe(8);
+  anotarActividad();
+  expect(catalogo.cantidad()).toBe(2);
+});
+
+it("si hay actividad durante la descarga espera antes de escribir y limita la espera continua", async () => {
+  vi.useFakeTimers();
+  anotarActividad();
+  const guardar = vi.fn();
+  const primera = cederAntesDeGuardar().then(guardar);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(guardar).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(100);
+  await primera;
+  const fin = empiezaPedido("/api/v1/inicio");
+  const segunda = cederAntesDeGuardar().then(guardar);
+  await vi.advanceTimersByTimeAsync(1450);
+  expect(guardar).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(50);
+  await segunda;
+  expect(guardar).toHaveBeenCalledTimes(2);
+  fin();
+});
+
+it("abrir Finanzas adelanta ambas lecturas en cola sin repetirlas ni arrancar otra tarea", async () => {
+  vi.useFakeTimers();
+  const fin = empiezaPedido("/api/v1/inicio");
+  const orden: string[] = [];
+  const anotar = (nombre: string) => async () => orden.push(nombre);
+  void enFondo(anotar("otras"), "alta");
+  void enFondo(anotar("cuentas"), "baja", "Finanzas");
+  void enFondo(anotar("diario"), "baja", "Finanzas");
+  const cerrar = anticiparPantalla("Finanzas");
+  await vi.advanceTimersByTimeAsync(130);
+  fin();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(orden).toEqual(["cuentas", "diario"]);
+  cerrar();
+  await vi.advanceTimersByTimeAsync(400);
+  expect(orden).toEqual(["cuentas", "diario", "otras"]);
 });

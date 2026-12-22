@@ -226,6 +226,7 @@ export class InventoryService {
       organizationId,
       branchId,
     );
+    if (productIds?.length === 0) return [];
     return this.armarStock(
       organizationId,
       branchId,

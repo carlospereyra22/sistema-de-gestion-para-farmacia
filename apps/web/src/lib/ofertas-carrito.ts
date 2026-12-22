@@ -1,3 +1,4 @@
+import { productoPorId } from "./indice-productos";
 import {
   calcularOfertas,
   estadoOferta,
@@ -56,15 +57,15 @@ export function ofertasDelCarrito(
   ofertas: readonly OfertaMotor[],
   contexto: ContextoOfertas,
 ): OfertasDelCarrito {
-  if (!ofertas.length) return VACIO;
-  const porId = new Map(productos.map((producto) => [producto.id, producto]));
+  if (!ofertas.length || !renglones.length) return VACIO;
   const deCatalogo = renglones.filter(
-    (renglon) => !renglon.description && porId.has(renglon.productId),
+    (renglon) =>
+      !renglon.description && productoPorId(productos, renglon.productId),
   );
   if (!deCatalogo.length) return VACIO;
   const resultado = calcularOfertas(
     deCatalogo.map((renglon) => {
-      const producto = porId.get(renglon.productId)!;
+      const producto = productoPorId(productos, renglon.productId)!;
       return {
         productId: renglon.productId,
         quantity: renglon.quantity,

@@ -50,6 +50,12 @@ describe("copia local", () => {
 
   it("guarda las consultas de la farmacia, nunca las de sesión", () => {
     expect(seGuarda(stock, "GET")).toBe(true);
+    for (const ruta of [
+      "branches/b1/inventory/pagina?pagina=1",
+      "finanzas/tesoreria/vista-previa",
+      "finanzas/contabilidad/vista-previa",
+    ])
+      expect(seGuarda(`${base}/organizations/o1/${ruta}`, "GET")).toBe(false);
     expect(
       seGuarda(`${base}/organizations/o1/catalog/effective-prices?x=1`, "GET"),
     ).toBe(true);
@@ -197,4 +203,71 @@ describe("copia local", () => {
     usarAlcance("ana@farmacia.com");
     expect(await respuestaGuardada(stock)).toBeDefined();
   });
+});
+
+it("si cambia el operador durante la lectura de la respuesta no la guarda bajo el nuevo usuario", async () => {
+  usarAlmacen(almacenEnMemoria());
+  usarAlcance("ana");
+  const ruta = "/api/v1/organizations/o/catalog/price-lists";
+  const pendiente = guardarRespuesta(
+    ruta,
+    Response.json([{ name: "solo Ana" }]),
+  );
+  usarAlcance("beto");
+  await pendiente;
+  expect(await respuestaGuardada(ruta)).toBeUndefined();
+  usarAlcance(undefined);
+});
+
+it("mantiene separada la misma ruta cuando la sucursal viaja en el encabezado", async () => {
+  usarAlmacen(almacenEnMemoria());
+  usarAlcance("ana");
+  const ruta = "/api/v1/organizations/o/pedidos";
+  await guardarRespuesta(ruta, json(["A"]), "uno");
+  await guardarRespuesta(ruta, json(["B"]), "dos");
+  expect(await (await respuestaGuardada(ruta, "uno"))?.json()).toEqual(["A"]);
+  expect(await (await respuestaGuardada(ruta, "dos"))?.json()).toEqual(["B"]);
+  expect(await respuestaGuardada(ruta)).toBeUndefined();
+  usarAlcance(undefined);
+});
+
+it("conserva listas mayores a 8 MiB sin ampliar el límite de otras consultas", async () => {
+  usarAlmacen(almacenEnMemoria());
+  usarAlcance("copia-listas");
+  const url = base + "/organizations/o/catalog/price-lists";
+  const datos = [
+    {
+      id: "L",
+      name: "Precio general",
+      prices: [],
+      relleno: "a".repeat(8 * 1024 * 1024),
+    },
+  ];
+  await guardarRespuesta(url, json(datos));
+  const recuperada = await respuestaGuardada(url);
+  if (!recuperada) throw new Error("Falta la lista completa");
+  const listas = (await recuperada.json()) as typeof datos;
+  expect(listas[0]?.relleno.length).toBe(8 * 1024 * 1024);
+  await guardarRespuesta(stock, json(datos));
+  expect(await respuestaGuardada(stock)).toBeUndefined();
+  usarAlcance("otro");
+  expect(await respuestaGuardada(url)).toBeUndefined();
+  usarAlcance(undefined);
+});
+
+it("el selector puede usar los nombres sin confundirlos con los precios al editar", async () => {
+  const { getNombresDeListas, apiBaseUrl } = await import("./api");
+  const { listasResumidas } = await import("./productos-api");
+  usarAlmacen(almacenEnMemoria());
+  usarAlcance("prueba-nombres");
+  const ruta = apiBaseUrl + "/organizations/o/catalog/price-lists?sinPrecios=1";
+  await guardarRespuesta(
+    ruta,
+    json([{ id: "lista", name: "General", prices: [] }]),
+  );
+  await expect(getNombresDeListas("sin-conexion", "o")).resolves.toMatchObject([
+    { id: "lista" },
+  ]);
+  await expect(listasResumidas("sin-conexion", "o")).rejects.toThrow();
+  usarAlcance(undefined);
 });

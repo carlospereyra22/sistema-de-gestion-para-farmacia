@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   BadgePercent,
@@ -56,9 +57,6 @@ const ICONOS: Record<SeccionPreventa, typeof Store> = {
   configuracion: Settings,
 };
 
-/** Último contexto de Preventa por sesión y farmacia (SISTEMA-133). */
-const ultimoContexto = new Map<string, ContextoPreventa>();
-
 /**
  * Preventa (SISTEMA-108). La misma pantalla sirve en la PC (pestañas arriba,
  * dentro de la gestión) y en el celular (menú lateral, a pantalla completa).
@@ -109,14 +107,14 @@ export function PreventaWorkspace({
   const ocultarPedidos = sinPedidos && !movil;
   // Al volver a Preventa se ve enseguida lo de la última vez y se actualiza
   // por detrás (SISTEMA-133: antes, "Cargando la preventa…" en cada entrada).
-  const claveContexto = `${token}:${organizationId}`;
+  const memoria = useMemoriaDePantallas();
   const [contexto, setContexto] = useState<ContextoPreventa | null>(
-    () => ultimoContexto.get(claveContexto) ?? null,
+    () => memoria?.preventa ?? null,
   );
   const [error, setError] = useState("");
   const [seccion, setSeccion] = useState<SeccionPreventa | null>(() => {
     if (editarAlAbrir) return "nuevo";
-    const guardado = ultimoContexto.get(claveContexto);
+    const guardado = memoria?.preventa;
     return guardado
       ? seccionInicial(guardado.permisos, { sinPedidos: ocultarPedidos })
       : null;
@@ -150,7 +148,7 @@ export function PreventaWorkspace({
     preventaApi
       .contexto(token, organizationId)
       .then((datos) => {
-        ultimoContexto.set(`${token}:${organizationId}`, datos);
+        if (memoria) memoria.preventa = datos;
         setContexto(datos);
         setSeccion(
           (actual) =>
@@ -160,7 +158,7 @@ export function PreventaWorkspace({
         setError("");
       })
       .catch((causa) => setError(mensajeDe(causa)));
-  }, [token, organizationId, ocultarPedidos]);
+  }, [token, organizationId, ocultarPedidos, memoria]);
 
   useEffect(cargarContexto, [cargarContexto]);
 

@@ -81,8 +81,7 @@ export function useCatalogoDeVenta({
     listName: "",
     porProducto: new Map<string, PrecioEfectivo>(),
   }));
-  const preciosRef = useRef(precios);
-  preciosRef.current = precios;
+
   const [error, setError] = useState("");
   const [vuelta, setVuelta] = useState(0);
 
@@ -107,88 +106,88 @@ export function useCatalogoDeVenta({
     [token, organizationId, branchId, agregar],
   );
 
-  // Stock: de los productos nuevos y, al recargar, de todos los conocidos.
-  const conStock = useRef(new Set<string>());
-  const ultimaRecarga = useRef(recarga);
+  // Una vuelta por contexto. Al volver de otra pantalla se revalidan incluso
+  // los ids conocidos. Una respuesta tardía no pertenece a una vuelta nueva.
+  const vueltaActual = useMemo(
+    () => ({
+      activo,
+      token,
+      organizationId,
+      branchId,
+      pricingKey,
+      recarga,
+      vuelta,
+    }),
+    [activo, token, organizationId, branchId, pricingKey, recarga, vuelta],
+  );
+  const [vigente, setVigente] = useState<typeof vueltaActual>();
+  const enCurso = useRef<{ pedidos: Set<string>; signal: AbortSignal } | null>(
+    null,
+  );
   useEffect(() => {
     if (!activo) return;
-    if (ultimaRecarga.current !== recarga) {
-      ultimaRecarga.current = recarga;
-      conStock.current = new Set();
-    }
-    const faltan = [...productos.keys()].filter(
-      (id) => !conStock.current.has(id),
-    );
-    if (!faltan.length) return;
-    for (const id of faltan) conStock.current.add(id);
-    for (const tanda of enTandas(faltan))
-      void stockDeProductos(token, organizationId, branchId, tanda)
-        .then((recibidos) =>
+    const controlador = new AbortController();
+    enCurso.current = { pedidos: new Set(), signal: controlador.signal };
+    setError("");
+    setPrecios({ key: pricingKey, listName: "", porProducto: new Map() });
+    setLotes(new Map());
+    setVigente(vueltaActual);
+    return () => controlador.abort();
+  }, [activo, vueltaActual, pricingKey]);
+  useEffect(() => {
+    if (!activo || !enCurso.current) return;
+    const { pedidos, signal } = enCurso.current;
+    const faltan = [...productos.keys()].filter((id) => !pedidos.has(id));
+    for (const id of faltan) pedidos.add(id);
+    for (const tanda of enTandas(faltan)) {
+      void Promise.all([
+        stockDeProductos(token, organizationId, branchId, tanda, signal),
+        preciosEfectivosDe(
+          token,
+          organizationId,
+          { customerId, priceListId, ids: tanda },
+          signal,
+        ),
+      ])
+        .then(([recibidos, respuesta]) => {
+          if (signal.aborted) return;
           setLotes((actual) => {
             const siguiente = new Map(actual);
             for (const id of tanda) siguiente.set(id, []);
             for (const lote of recibidos)
               siguiente.get(lote.productId)?.push(lote);
             return siguiente;
-          }),
-        )
-        .catch(() => {
-          for (const id of tanda) conStock.current.delete(id);
-        });
-  }, [productos, recarga, activo, token, organizationId, branchId]);
-
-  // Precios de los conocidos que faltan para la clave de cliente y lista.
-  const pedidos = useRef(new Set<string>());
-  useEffect(() => {
-    if (!activo) return;
-    if (preciosRef.current.key !== pricingKey) {
-      pedidos.current = new Set();
-      setPrecios({ key: pricingKey, listName: "", porProducto: new Map() });
-      preciosRef.current = {
-        key: pricingKey,
-        listName: "",
-        porProducto: new Map(),
-      };
-    }
-    const faltan = [...productos.keys()].filter(
-      (id) =>
-        !preciosRef.current.porProducto.has(id) && !pedidos.current.has(id),
-    );
-    if (!faltan.length) return;
-    for (const id of faltan) pedidos.current.add(id);
-    setError("");
-    for (const tanda of enTandas(faltan))
-      void preciosEfectivosDe(token, organizationId, {
-        customerId,
-        priceListId,
-        ids: tanda,
-      })
-        .then((respuesta) =>
+          });
           setPrecios((actual) => {
-            if (actual.key !== pricingKey) return actual;
             const porProducto = new Map(actual.porProducto);
             for (const precio of respuesta.prices)
               porProducto.set(precio.productId, precio);
-            return { ...actual, listName: respuesta.listName, porProducto };
-          }),
-        )
+            return {
+              key: pricingKey,
+              listName: respuesta.listName,
+              porProducto,
+            };
+          });
+        })
         .catch((causa: unknown) => {
-          for (const id of tanda) pedidos.current.delete(id);
+          if (signal.aborted) return;
           setError(
             causa instanceof Error
               ? causa.message
-              : "No se pudieron cargar precios.",
+              : "No se pudieron cargar el stock y los precios.",
           );
         });
+    }
   }, [
-    productos,
-    pricingKey,
-    customerId,
-    priceListId,
     activo,
-    vuelta,
+    productos,
+    vueltaActual,
     token,
     organizationId,
+    branchId,
+    customerId,
+    priceListId,
+    pricingKey,
   ]);
 
   const listaDeProductos = useMemo(() => [...productos.values()], [productos]);
@@ -204,6 +203,7 @@ export function useCatalogoDeVenta({
     [precios],
   );
   const preciosListos =
+    vigente === vueltaActual &&
     precios.key === pricingKey &&
     idsNecesarios.every((id) => precios.porProducto.has(id));
   return {
@@ -215,10 +215,10 @@ export function useCatalogoDeVenta({
     agregar,
     asegurar,
     reintentar: () => {
-      pedidos.current = new Set();
       setVuelta((n) => n + 1);
     },
     listo: (id) =>
+      vigente === vueltaActual &&
       productos.has(id) &&
       lotes.has(id) &&
       precios.key === pricingKey &&

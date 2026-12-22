@@ -1,3 +1,4 @@
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useMemo, type CSSProperties, type ReactElement } from "react";
 import {
   AlertTriangle,
@@ -71,10 +72,12 @@ export function ReportOverviewTab({
   active?: boolean;
 }): ReactElement {
   const { from, to, branchId, comparison } = view;
+  const memoria = useMemoriaDePantallas();
   const { data, error, actualizando, animar, load } = useReportResult({
     active,
     organizationId,
     filtros: [from, to, branchId, comparison],
+    inicial: memoria?.resumenReporte,
     cargar: () =>
       getReportOverview(token, organizationId, {
         from,

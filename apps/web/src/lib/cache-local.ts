@@ -1,3 +1,4 @@
+import { cambiarSesionDeCopias, sesionDeCopias } from "./sesion-de-copias";
 import { almacenLocal } from "./almacen-local";
 import { almacenDeFicha } from "./ficha-local";
 import type { CurrentUserProfile } from "./api";
@@ -37,6 +38,8 @@ const RUTAS_GUARDADAS = [/^\/organizations\/[^/]+(\/.*)?$/];
  * decenas de MB.
  */
 const RUTAS_NO_GUARDADAS = [
+  /\/inventory\/pagina$/,
+  /\/finanzas\/(tesoreria|contabilidad)\/vista-previa$/,
   /\/catalog\/products\/(partes|versiones)$/,
   /\/inventory\/(stock|costs)\/(partes|versiones)$/,
   // Un cobro de Mercado Pago sólo vale recién consultado (SISTEMA-136).
@@ -50,11 +53,9 @@ const RUTAS_NO_GUARDADAS = [
   /\/catalog\/ficha\//,
 ];
 
-/**
- * Consultas de una página de productos y listas sin precios (SISTEMA-177):
- * tampoco se guardan. Sin conexión, Listas usa la copia con precios.
- */
-const CONSULTAS_NO_GUARDADAS = /[?&](productIds|sinPrecios)=/;
+// Nombres y cantidades de listas se guardan para selectores. Una página
+// con los precios de algunos productos nunca equivale a una lista completa.
+const CONSULTAS_NO_GUARDADAS = /[?&]productIds=/;
 
 let alcance: string | undefined;
 let ultimaSincronizacion: number | undefined;
@@ -62,7 +63,9 @@ let ultimaAnotada = 0;
 
 /** Usuario dueño de la copia local en uso (vacío: no se guarda nada). */
 export function usarAlcance(valor: string | undefined) {
-  alcance = valor?.trim().toLowerCase() || undefined;
+  const siguiente = valor?.trim().toLowerCase() || undefined;
+  if (siguiente !== alcance) cambiarSesionDeCopias();
+  alcance = siguiente;
 }
 
 /** Usuario dueño de la copia local en uso, si hay sesión. */
@@ -89,31 +92,56 @@ export function seGuarda(url: string, metodo: string) {
   return (
     RUTAS_GUARDADAS.some((patron) => patron.test(ruta)) &&
     !RUTAS_NO_GUARDADAS.some((patron) => patron.test(ruta)) &&
-    !CONSULTAS_NO_GUARDADAS.test(consulta)
+    !CONSULTAS_NO_GUARDADAS.test(consulta) &&
+    (!/[?&]sinPrecios=/.test(consulta) ||
+      (ruta.endsWith("/catalog/price-lists") && consulta === "?sinPrecios=1"))
   );
 }
 
-function claveDe(url: string) {
+function claveDe(url: string, sucursal = "") {
   const { ruta, consulta } = rutaApi(url);
-  return `${alcance}|${ruta}${consulta}`;
+  return `${alcance}|${sucursal ? "sucursal:" + sucursal + "|" : ""}${ruta}${consulta}`;
 }
 
-type Guardado = { cuerpo: string; guardado: number };
+type Guardado = { cuerpo: string | Blob; guardado: number };
 
-export async function guardarRespuesta(url: string, respuesta: Response) {
+export async function guardarRespuesta(
+  url: string,
+  respuesta: Response,
+  sucursal = "",
+) {
   if (!alcance || !respuesta.ok || !seGuarda(url, "GET")) return;
   if (!(respuesta.headers.get("content-type") ?? "").includes("json")) return;
-  const cuerpo = await respuesta.clone().text();
-  if (cuerpo.length > TAMANO_MAXIMO) return;
+  const sesion = sesionDeCopias();
+  const clave = claveDe(url, sucursal);
+  // Una sola copia por empresa y operador. La lista completa supera el
+  // tope general con 200.000 precios. Guardarla como Blob evita convertir
+  // decenas de MB a texto en el hilo de la pantalla durante la precarga.
+  const { ruta, consulta } = rutaApi(url);
+  const listas =
+    !consulta && /^\/organizations\/[^/]+\/catalog\/price-lists$/.test(ruta);
+  const cuerpo = listas
+    ? await respuesta.clone().blob()
+    : await respuesta.clone().text();
+  if (sesion !== sesionDeCopias()) return;
+  if (
+    typeof cuerpo === "string"
+      ? cuerpo.length > TAMANO_MAXIMO
+      : cuerpo.size > 64 * 1024 * 1024
+  )
+    return;
   const guardado: Guardado = { cuerpo, guardado: Date.now() };
-  await almacenLocal().guardar(claveDe(url), guardado);
+  await almacenLocal().guardar(clave, guardado);
 }
 
 export async function respuestaGuardada(
   url: string,
+  sucursal = "",
 ): Promise<Response | undefined> {
   if (!alcance || !seGuarda(url, "GET")) return undefined;
-  const guardado = await almacenLocal().leer<Guardado>(claveDe(url));
+  const sesion = sesionDeCopias();
+  const guardado = await almacenLocal().leer<Guardado>(claveDe(url, sucursal));
+  if (sesion !== sesionDeCopias()) return undefined;
   if (!guardado) return undefined;
   return new Response(guardado.cuerpo, {
     status: 200,
@@ -228,16 +256,19 @@ export function marcarSincronizado(ahora = Date.now()) {
   if (ahora - ultimaAnotada < CADA_CUANTO_ANOTAR_MS) return;
   ultimaAnotada = ahora;
   const dueno = alcance;
+  const generacion = sesionDeCopias();
   void leerSesion()
     .then((sesion) =>
-      sesion && sesion.alcance === dueno
+      generacion === sesionDeCopias() && sesion && sesion.alcance === dueno
         ? almacenLocal().guardar(CLAVE_SESION, {
             ...sesion,
             ultimaSincronizacion: ahora,
           })
         : undefined,
     )
-    .then(() => anotarAcceso(dueno, ahora))
+    .then(() =>
+      generacion === sesionDeCopias() ? anotarAcceso(dueno, ahora) : undefined,
+    )
     .catch(() => {});
 }
 
@@ -256,9 +287,9 @@ export function usarSincronizacionGuardada(valor: number) {
  * acceso quedan para volver a entrar con la contraseña, aun sin conexión.
  */
 export async function cerrarSesionLocal() {
-  await almacenLocal().borrar(CLAVE_SESION);
   usarAlcance(undefined);
   ultimaSincronizacion = undefined;
+  await almacenLocal().borrar(CLAVE_SESION);
 }
 
 /**
@@ -267,8 +298,11 @@ export async function cerrarSesionLocal() {
  */
 export async function borrarCopiaLocal() {
   const almacen = almacenLocal();
+  const usuario = alcance;
+  usarAlcance(undefined);
+  ultimaSincronizacion = undefined;
   const sesion = await leerSesion();
-  const dueno = sesion?.alcance ?? alcance;
+  const dueno = sesion?.alcance ?? usuario;
   await almacen.borrar(CLAVE_SESION);
   if (dueno) {
     await almacen.borrar(`${PREFIJO_ACCESO}${dueno}`);
@@ -279,6 +313,4 @@ export async function borrarCopiaLocal() {
       .borrar(`${dueno}|`)
       .catch(() => {});
   }
-  usarAlcance(undefined);
-  ultimaSincronizacion = undefined;
 }
