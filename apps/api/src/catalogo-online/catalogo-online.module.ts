@@ -3,6 +3,7 @@ import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { AccountsModule } from "../accounts/accounts.module";
 import { AuthModule } from "../auth/auth.module";
 import { CatalogModule } from "../catalog/catalog.module";
+import { CobrosOnlineModule } from "../cobros-online/cobros-online.module";
 import { SalesModule } from "../sales/sales.module";
 import { LimiteDeLogin } from "../auth/limite-login";
 import { CorreoModule } from "../correo/correo.module";
@@ -23,6 +24,8 @@ import { LimiteDeCorreos } from "./limite-correos";
 import { RegistroPortalService } from "./registro-portal.service";
 import { BuscadorDeDirecciones } from "./direcciones";
 import { CatalogoSucursalesService } from "./catalogo-sucursales.service";
+import { CatalogoFormasPagoService } from "./catalogo-formas-pago.service";
+import { CatalogoConveniosService } from "./catalogo-convenios.service";
 import {
   middlewareSucursalActual,
   middlewareSucursalPedida,
@@ -40,6 +43,8 @@ import {
     CatalogModule,
     // Correos del registro y de "Olvidé mi contraseña" (SISTEMA-172).
     CorreoModule,
+    // Cobros online con tarjeta y Mercado Pago (SISTEMA-179).
+    CobrosOnlineModule,
   ],
   controllers: [
     CatalogoOnlineController,
@@ -68,6 +73,10 @@ import {
     // Catálogo con varias sucursales (SISTEMA-173): direcciones a puntos.
     BuscadorDeDirecciones,
     CatalogoSucursalesService,
+    // Formas de pago del catálogo (SISTEMA-179).
+    CatalogoFormasPagoService,
+    // Convenios y beneficios de pago (SISTEMA-179).
+    CatalogoConveniosService,
   ],
   // La pantalla Pedidos (SISTEMA-119) lee los pedidos con este servicio.
   exports: [CatalogoOnlineService],

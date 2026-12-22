@@ -21,6 +21,11 @@ import {
   type UbicacionMp,
 } from "./mercado-pago-cliente";
 import { ciudadesDe, PROVINCIAS } from "./ubicaciones";
+import {
+  ordenarPendientes,
+  textoDelPendiente,
+  type PendienteDeCuenta,
+} from "./reglas";
 
 const MINUTOS_AUTORIZACION = 15;
 const RESERVA_RENOVACION_MS = 2 * 60_000;
@@ -146,6 +151,9 @@ export class MercadoPagoConexionService {
             esPrueba: conexion.esPrueba,
             conectadaAt: conexion.createdAt.toISOString(),
             venceAt: conexion.tokenExpiresAt?.toISOString() ?? null,
+            // Catálogo online (SISTEMA-179): aparte del QR.
+            conClavePublica: Boolean(conexion.publicKey),
+            catalogo: conexion.catalogEnabled,
           }
         : null,
       /** Ya hizo al menos una venta con QR: último paso de la guía. */
@@ -269,6 +277,10 @@ export class MercadoPagoConexionService {
     const mpUserId = String(cuenta.id);
     const datos = {
       mpUserId,
+      // Si no viene (conexión de prueba por comando), queda la que había.
+      ...(tokens.public_key?.trim()
+        ? { publicKey: tokens.public_key.trim().slice(0, 120) }
+        : {}),
       nombre: cuenta.nickname?.slice(0, 160) ?? null,
       ...(await this.cifrar(org, tokens)),
       estado: "ACTIVA",
@@ -281,12 +293,16 @@ export class MercadoPagoConexionService {
       const antes = await tx.mercadoPagoConexion.findUnique({
         where: { organizationId: org },
       });
-      if (antes && antes.mpUserId !== mpUserId)
-        await this.exigirSinPendientes(tx, org);
+      const otraCuenta = Boolean(antes && antes.mpUserId !== mpUserId);
+      if (otraCuenta) await this.exigirSinPendientes(tx, org);
       await tx.mercadoPagoConexion.upsert({
         where: { organizationId: org },
         create: { organizationId: org, ...datos },
-        update: datos,
+        // Otra cuenta no hereda la clave pública ni la habilitación del
+        // catálogo: cobrar con ella se activa de nuevo, a propósito.
+        update: otraCuenta
+          ? { publicKey: null, catalogEnabled: false, ...datos }
+          : datos,
       });
       await this.audit.recordInTransaction(tx, {
         organizationId: org,
@@ -319,22 +335,115 @@ export class MercadoPagoConexionService {
   }
 
   /** Cambiar o soltar la cuenta con plata en el medio la dejaría sin dueño. */
+  /**
+   * Qué impide cambiar o desconectar la cuenta (SISTEMA-182): cobros con QR
+   * sin venta o devoluciones de Ventas, y cada pedido del catálogo con un
+   * cobro de esta cuenta sin terminar (una devolución tiene que salir de ésta).
+   */
+  private async buscarPendientes(
+    db: Prisma.TransactionClient | PrismaService,
+    org: string,
+  ) {
+    const [cobros, devoluciones, pagos, devolucionesOnline] = await Promise.all(
+      [
+        db.mercadoPagoCobro.count({
+          where: {
+            organizationId: org,
+            saleId: null,
+            estado: { in: ["CREANDO", "PENDIENTE", "PAGADO"] },
+          },
+        }),
+        db.mercadoPagoDevolucion.count({
+          where: { organizationId: org, estado: "PENDIENTE" },
+        }),
+        db.catalogPayment.findMany({
+          where: {
+            organizationId: org,
+            provider: "MERCADO_PAGO",
+            OR: [
+              {
+                status: {
+                  in: ["CREANDO", "PENDIENTE", "VALIDANDO", "REVISAR"],
+                },
+              },
+              { status: "PAGADO", saleId: null },
+            ],
+          },
+          select: {
+            status: true,
+            expiresAt: true,
+            order: { select: { id: true, number: true } },
+          },
+          take: 50,
+        }),
+        db.catalogPaymentRefund.findMany({
+          where: {
+            organizationId: org,
+            status: "PENDIENTE",
+            payment: { provider: "MERCADO_PAGO" },
+          },
+          select: {
+            payment: {
+              select: { order: { select: { id: true, number: true } } },
+            },
+          },
+          take: 50,
+        }),
+      ],
+    );
+    const pedidos: PendienteDeCuenta[] = [
+      ...pagos.map((pago): PendienteDeCuenta => ({
+        tipo:
+          pago.status === "REVISAR"
+            ? "REVISAR"
+            : pago.status === "PAGADO"
+              ? "PAGADO_SIN_ENTREGAR"
+              : "COBRO_EN_CURSO",
+        orderId: pago.order.id,
+        numero: pago.order.number,
+        hasta:
+          pago.status === "REVISAR" || pago.status === "PAGADO"
+            ? null
+            : pago.expiresAt.toISOString(),
+      })),
+      ...devolucionesOnline.map((devolucion): PendienteDeCuenta => ({
+        tipo: "DEVOLUCION",
+        orderId: devolucion.payment.order.id,
+        numero: devolucion.payment.order.number,
+        hasta: null,
+      })),
+    ];
+    return {
+      enVentas: cobros + devoluciones,
+      pedidos: ordenarPendientes(pedidos),
+    };
+  }
+
+  /** Para el diálogo de desconectar: qué lo impide y qué hacer (SISTEMA-182). */
+  async pendientesDeCuenta(actor: string, org: string) {
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
+    const { enVentas, pedidos } = await this.buscarPendientes(this.prisma, org);
+    return {
+      enVentas,
+      pedidos: pedidos.map((item) => ({
+        ...item,
+        texto: textoDelPendiente(item),
+      })),
+    };
+  }
+
   private async exigirSinPendientes(tx: Prisma.TransactionClient, org: string) {
-    const [cobros, devoluciones] = await Promise.all([
-      tx.mercadoPagoCobro.count({
-        where: {
-          organizationId: org,
-          saleId: null,
-          estado: { in: ["CREANDO", "PENDIENTE", "PAGADO"] },
-        },
-      }),
-      tx.mercadoPagoDevolucion.count({
-        where: { organizationId: org, estado: "PENDIENTE" },
-      }),
-    ]);
-    if (cobros || devoluciones)
+    const { enVentas, pedidos } = await this.buscarPendientes(tx, org);
+    if (enVentas)
       throw new ConflictException(
         "Hay cobros de Mercado Pago sin venta o devoluciones pendientes. Resolvelos en Ventas antes de cambiar la cuenta.",
+      );
+    if (pedidos.length)
+      throw new ConflictException(
+        `Todavía no se puede cambiar la cuenta: ${pedidos
+          .slice(0, 5)
+          .map(textoDelPendiente)
+          .join(" ")}`,
       );
   }
 
@@ -351,6 +460,7 @@ export class MercadoPagoConexionService {
         where: { organizationId: org },
         data: {
           estado: "DESCONECTADA",
+          catalogEnabled: false,
           encryptedAccessToken: null,
           encryptedRefreshToken: null,
           tokenExpiresAt: null,
@@ -423,6 +533,70 @@ export class MercadoPagoConexionService {
       after: { cuenta: mpUserId, ubicacion: { ...ubicacion } },
     });
     return this.detalle(actor, org);
+  }
+
+  /**
+   * «Habilitar en el catálogo» (SISTEMA-179): la cuenta conectada cobra
+   * también las compras del catálogo online. Es aparte del QR y no pide caja.
+   * Apagarlo sólo frena los cobros nuevos: los que están en curso terminan.
+   */
+  async cambiarCatalogo(actor: string, org: string, habilitar: boolean) {
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
+    if (habilitar) await this.exigirModulo(org);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${org}::uuid FOR UPDATE`;
+      const conexion = await tx.mercadoPagoConexion.findUnique({
+        where: { organizationId: org },
+      });
+      if (!conexion || conexion.estado === "DESCONECTADA")
+        throw new ConflictException(
+          "Primero conectá la cuenta de Mercado Pago.",
+        );
+      if (habilitar && !conexion.publicKey)
+        throw new ConflictException(
+          "Falta la clave pública de la cuenta: tocá «Volver a conectar» para que Mercado Pago la envíe.",
+        );
+      if (conexion.catalogEnabled === habilitar) return;
+      await tx.mercadoPagoConexion.update({
+        where: { organizationId: org },
+        data: { catalogEnabled: habilitar },
+      });
+      await this.audit.recordInTransaction(tx, {
+        organizationId: org,
+        actorId: actor,
+        entityType: "MERCADO_PAGO",
+        entityId: org,
+        action: habilitar ? "CATALOGO_HABILITADO" : "CATALOGO_DESHABILITADO",
+        after: { cuenta: conexion.mpUserId },
+      });
+    });
+    return this.detalle(actor, org);
+  }
+
+  /**
+   * «Probar conexión» (SISTEMA-179): consulta la cuenta sin hacer ningún cargo
+   * y dice qué le falta para cobrar en el catálogo.
+   */
+  async probar(actor: string, org: string) {
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
+    const conexion = await this.prisma.mercadoPagoConexion.findUnique({
+      where: { organizationId: org },
+      select: { publicKey: true, estado: true },
+    });
+    if (!conexion || conexion.estado === "DESCONECTADA")
+      throw new ConflictException("Primero conectá la cuenta de Mercado Pago.");
+    const cuenta = await this.conCuenta(org, (token) =>
+      this.cliente.cuenta(token),
+    ).catch((causa: unknown) => {
+      throw errorParaUsuario(causa);
+    });
+    return {
+      cuenta: String(cuenta.id),
+      nombre: cuenta.nickname ?? null,
+      esPrueba: cuenta.tags?.includes("test_user") ?? false,
+      conClavePublica: Boolean(conexion.publicKey),
+      probadaAt: new Date().toISOString(),
+    };
   }
 
   /** Prende o apaga el QR de una sucursal ya dada de alta. */
@@ -573,7 +747,13 @@ export class MercadoPagoConexionService {
           },
           app,
         );
-        const nuevos = await this.cifrar(org, tokens);
+        const nuevos = {
+          ...(await this.cifrar(org, tokens)),
+          // Las conexiones de antes completan acá su clave pública (SISTEMA-179).
+          ...(tokens.public_key?.trim()
+            ? { publicKey: tokens.public_key.trim().slice(0, 120) }
+            : {}),
+        };
         await this.prisma.mercadoPagoConexion.updateMany({
           where: {
             organizationId: org,

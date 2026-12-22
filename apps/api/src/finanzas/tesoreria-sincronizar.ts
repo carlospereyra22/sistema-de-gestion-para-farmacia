@@ -452,6 +452,56 @@ export async function sincronizarTesoreria(
     });
   }
 
+  // 8. Lo que descuenta Mercado Pago de cada cobro (SISTEMA-179): comisión,
+  // costo de cuotas sin interés y retenciones, de la cuenta de Mercado Pago,
+  // cuando el cobro ya es una venta (su plata ya entró por el punto 1). Si
+  // después cambia (una devolución le devuelve la comisión), se ajusta la
+  // diferencia con otro movimiento: nunca se reescribe el anterior.
+  const liquidaciones = await tx.$queryRaw<
+    {
+      id: string;
+      costo: bigint;
+      fecha: Date;
+      branchId: string;
+      saleId: string;
+      copiado: bigint;
+      copias: number;
+    }[]
+  >`
+    SELECT l.id,
+      (l."comisionMinor" + l."costoCuotasMinor" + l."retencionesMinor") AS costo,
+      l."pagadoAt" AS fecha, s."branchId", s.id AS "saleId",
+      COALESCE((SELECT -SUM(m."importeMinor") FROM "MovimientoTesoreria" m
+        WHERE m."organizationId" = ${org}::uuid AND m."origenTipo" = 'MP_LIQUIDACION'
+          AND m."origenId" = l.id), 0)::bigint AS copiado,
+      (SELECT COUNT(*) FROM "MovimientoTesoreria" m
+        WHERE m."organizationId" = ${org}::uuid AND m."origenTipo" = 'MP_LIQUIDACION'
+          AND m."origenId" = l.id)::int AS copias
+    FROM "MercadoPagoLiquidacion" l
+    LEFT JOIN "MercadoPagoCobro" c ON l.origen = 'QR' AND c.id = l."cobroId"
+    LEFT JOIN "CatalogPayment" p ON l.origen = 'CATALOGO' AND p.id = l."cobroId"
+    JOIN "Sale" s ON s.id = COALESCE(c."saleId", p."saleId")
+    WHERE l."organizationId" = ${org}::uuid AND l."pagadoAt" >= ${desde}`;
+  for (const l of liquidaciones) {
+    const diferencia = l.costo - l.copiado;
+    if (diferencia === 0n) continue;
+    nuevos.push({
+      organizationId: org,
+      branchId: l.branchId,
+      cuentaId: await cuentas.deRol("MERCADO_PAGO"),
+      fecha: l.copias ? new Date() : l.fecha,
+      importeMinor: -diferencia,
+      tipo: "COSTOS_MP" satisfies TipoMovimiento,
+      descripcion: l.copias
+        ? `Ajuste de comisiones de Mercado Pago · Venta ${corto(l.saleId)}`
+        : `Comisión y retenciones de Mercado Pago · Venta ${corto(l.saleId)}`,
+      contraparte: "Mercado Pago",
+      origenTipo: "MP_LIQUIDACION",
+      origenId: l.id,
+      clave: l.copias ? `AJUSTE-${l.copias}` : "",
+    });
+  }
+
   const validos = nuevos.filter((movimiento) => movimiento.importeMinor !== 0n);
   if (!validos.length) return 0;
   const { count } = await tx.movimientoTesoreria.createMany({

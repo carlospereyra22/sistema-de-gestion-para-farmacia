@@ -39,6 +39,8 @@ export const ORIGENES_ASIENTO = [
   "LIQUIDACION_IVA",
   "IIBB",
   "MONOTRIBUTO",
+  // Comisión, cuotas y retenciones de Mercado Pago (SISTEMA-179).
+  "LIQUIDACION_MP",
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -66,6 +68,7 @@ export const NOMBRE_ORIGEN: Record<OrigenAsiento, string> = {
   LIQUIDACION_IVA: "Liquidación de IVA",
   IIBB: "Ingresos brutos",
   MONOTRIBUTO: "Monotributo",
+  LIQUIDACION_MP: "Liquidación de Mercado Pago",
 };
 
 /** Asientos del cierre de ejercicio: no son operación del período. */
@@ -290,6 +293,49 @@ export function contrapartidaPorDefecto(
   if (tipo === "SALDO_INICIAL") return "RESULTADOS_NO_ASIGNADOS";
   if (tipo === "AJUSTE") return "DIFERENCIAS_CAJA";
   return importeNetoMinor > 0n ? "OTROS_INGRESOS" : "GASTOS_GENERALES";
+}
+
+/**
+ * Lo que descontó Mercado Pago de un cobro (SISTEMA-179). Sale de la cuenta
+ * de Mercado Pago y va a comisiones, costo de cuotas sin interés y
+ * retenciones. `desglose` es el de la liquidación cuando coincide con el
+ * movimiento; si no (un ajuste posterior), todo va a comisiones con su signo.
+ */
+export function asientoDeLiquidacionMp(input: {
+  cuenta: RefCuenta;
+  /** El movimiento de Tesorería: negativo, sale de la cuenta. */
+  importeMinor: bigint;
+  desglose: {
+    comisionMinor: bigint;
+    costoCuotasMinor: bigint;
+    retencionesMinor: bigint;
+  } | null;
+}): LineaAsiento[] {
+  const costo = -input.importeMinor;
+  if (costo === 0n) return [];
+  const d = input.desglose;
+  const coincide =
+    d !== null &&
+    d.comisionMinor >= 0n &&
+    d.costoCuotasMinor >= 0n &&
+    d.retencionesMinor >= 0n &&
+    d.comisionMinor + d.costoCuotasMinor + d.retencionesMinor === costo;
+  const partes: [CuentaSistema, bigint][] = coincide
+    ? [
+        ["COMISIONES_TARJETA", d.comisionMinor],
+        ["COSTO_CUOTAS", d.costoCuotasMinor],
+        ["RETENCIONES", d.retencionesMinor],
+      ]
+    : [["COMISIONES_TARJETA", costo]];
+  const lineas: LineaAsiento[] = [];
+  for (const [cuenta, importe] of partes) {
+    if (importe > 0n) lineas.push(debe(sis(cuenta), importe));
+    if (importe < 0n) lineas.push(haber(sis(cuenta), -importe));
+  }
+  lineas.push(
+    costo > 0n ? haber(input.cuenta, costo) : debe(input.cuenta, -costo),
+  );
+  return lineas;
 }
 
 /**

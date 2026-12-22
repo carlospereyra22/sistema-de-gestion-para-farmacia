@@ -56,6 +56,7 @@ import { PreventaPedidosService } from "../preventa/preventa-pedidos.service";
 import type { EstadoPreventa } from "../preventa/preventa-reglas";
 import { PreventaService } from "../preventa/preventa.service";
 import { CODIGOS_ROL_CONTADOR } from "../finanzas/contador-reglas";
+import { VISIBLE_PARA_EL_LOCAL } from "../catalogo-online/reservas-stock";
 import { PrismaService } from "../prisma/prisma.service";
 import { PurchasesService } from "../purchases/purchases.service";
 import { ReportCustomersService } from "../reports/report-customers.service";
@@ -1989,6 +1990,8 @@ export class AsistenteGestionService {
     if (delCatalogo && (!filtrado || delCatalogoEn.length)) {
       const donde: Prisma.CatalogOrderWhereInput = {
         organizationId: c.organizationId,
+        // Con pago online, sólo los pagados, como en Pedidos (SISTEMA-179).
+        ...VISIBLE_PARA_EL_LOCAL,
         ...(numero ? { number: numero } : {}),
         ...(clienteId ? { portalUser: { customerId: clienteId } } : {}),
         ...(filtrado ? { status: { in: delCatalogoEn } } : {}),

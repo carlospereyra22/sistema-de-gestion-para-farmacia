@@ -3,6 +3,7 @@ import {
   asientoDeCobro,
   asientoDeDevolucion,
   asientoDeDiferenciaDeCaja,
+  asientoDeLiquidacionMp,
   asientoDeMovimientoDeCaja,
   asientoDeOperacion,
   asientoDePagoProveedor,
@@ -161,6 +162,40 @@ describe("asientos automáticos", () => {
       "RETENCIONES D200",
       "TARJETAS H10000",
     ]);
+  });
+
+  it("liquidación de Mercado Pago: comisión, cuotas sin interés y retenciones", () => {
+    const mp = { sistema: "MERCADO_PAGO" as const };
+    const lineas = asientoDeLiquidacionMp({
+      cuenta: mp,
+      importeMinor: -1000n,
+      desglose: {
+        comisionMinor: 600n,
+        costoCuotasMinor: 300n,
+        retencionesMinor: 100n,
+      },
+    });
+    expect(balanceado(lineas)).toBe(true);
+    expect(resumen(lineas)).toEqual([
+      "COMISIONES_TARJETA D600",
+      "COSTO_CUOTAS D300",
+      "RETENCIONES D100",
+      "MERCADO_PAGO H1000",
+    ]);
+    // Un ajuste que no coincide con el desglose (devolvieron la comisión).
+    expect(
+      resumen(
+        asientoDeLiquidacionMp({
+          cuenta: mp,
+          importeMinor: 600n,
+          desglose: {
+            comisionMinor: 0n,
+            costoCuotasMinor: 300n,
+            retencionesMinor: 100n,
+          },
+        }),
+      ),
+    ).toEqual(["COMISIONES_TARJETA H600", "MERCADO_PAGO D600"]);
   });
 
   it("transferencia, egreso, saldo inicial y ajuste con su contrapartida", () => {

@@ -13,6 +13,9 @@ const CLAVE_PERMISO = "farmatec:mercado-pago:permiso";
 
 type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** La vuelta no sabe de qué farmacia es: la toma la que esté abierta. */
+const CUALQUIER_FARMACIA = "*";
+
 export type PermisoMp = {
   organizationId: string;
   code?: string;
@@ -41,11 +44,16 @@ export function recibirVuelta(
   const code = datos.get("code") ?? undefined;
   const state = datos.get("state") ?? undefined;
   almacen.removeItem(CLAVE_FARMACIA);
-  if (organizationId)
+  // Sin la farmacia anotada (SISTEMA-182: algunos navegadores, como Brave, la
+  // pierden al escribir la dirección a mano) un código igual sirve para la
+  // farmacia abierta: el servidor sólo lo acepta si el «state» lo pidió esa
+  // farmacia y esa persona, sin usar y sin vencer. Antes se descartaba sin
+  // avisar y la cuenta no quedaba conectada.
+  if (organizationId || (code && state))
     almacen.setItem(
       CLAVE_PERMISO,
       JSON.stringify({
-        organizationId,
+        organizationId: organizationId ?? CUALQUIER_FARMACIA,
         code,
         state,
         rechazado: !code || !state,
@@ -63,9 +71,13 @@ export function tomarPermiso(
   if (!texto) return undefined;
   try {
     const permiso = JSON.parse(texto) as PermisoMp;
-    if (permiso.organizationId !== organizationId) return undefined;
+    if (
+      permiso.organizationId !== organizationId &&
+      permiso.organizationId !== CUALQUIER_FARMACIA
+    )
+      return undefined;
     almacen.removeItem(CLAVE_PERMISO);
-    return permiso;
+    return { ...permiso, organizationId };
   } catch {
     almacen.removeItem(CLAVE_PERMISO);
     return undefined;

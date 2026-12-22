@@ -6,6 +6,7 @@ import {
   ESCALA_MONOTRIBUTO_VIGENTE_DESDE,
 } from "./impuestos-reglas";
 import type { AuditService } from "../audit/audit.service";
+import type { MercadoPagoLiquidacionesService } from "../mercado-pago/liquidaciones.service";
 import type { PrismaService } from "../prisma/prisma.service";
 import { ContabilidadService } from "./contabilidad.service";
 import { TesoreriaService } from "./tesoreria.service";
@@ -27,15 +28,21 @@ function servicios(codigo: string) {
     $transaction: tx,
   } as unknown as PrismaService;
   const audit = {} as AuditService;
+  const liquidaciones = { vista: jest.fn(), actualizar: jest.fn() };
   return {
-    tesoreria: new TesoreriaService(prisma, audit),
+    tesoreria: new TesoreriaService(
+      prisma,
+      audit,
+      liquidaciones as unknown as MercadoPagoLiquidacionesService,
+    ),
+    liquidaciones,
     contabilidad: new ContabilidadService(prisma, audit),
     configuracion,
     tx,
   };
 }
 it("la vista de Tesorería no activa ni sincroniza una empresa nueva", async () => {
-  const { tesoreria, contabilidad, configuracion, tx } =
+  const { tesoreria, contabilidad, configuracion, tx, liquidaciones } =
     servicios("TREASURY_READ");
   await expect(
     contabilidad.vistaPrevia("usuario", "org"),
@@ -47,6 +54,8 @@ it("la vista de Tesorería no activa ni sincroniza una empresa nueva", async () 
   expect(configuracion).toHaveBeenCalledWith(
     expect.objectContaining({ where: { organizationId: "org" } }),
   );
+  expect(liquidaciones.vista).not.toHaveBeenCalled();
+  expect(liquidaciones.actualizar).not.toHaveBeenCalled();
   expect(tx).not.toHaveBeenCalled();
 });
 it("la vista del diario no crea el plan y exige un permiso independiente de Tesorería", async () => {

@@ -43,7 +43,9 @@ export type CuentaSistema =
   | "IVA_A_PAGAR"
   | "IIBB_A_PAGAR"
   | "IIBB"
-  | "MONOTRIBUTO";
+  | "MONOTRIBUTO"
+  // Costo de las cuotas sin interés que paga el local (SISTEMA-179).
+  | "COSTO_CUOTAS";
 
 export type CuentaDelPlan = {
   codigo: string;
@@ -281,6 +283,12 @@ export const PLAN_INICIAL: readonly CuentaDelPlan[] = [
   },
   { codigo: "5.5", nombre: "Gastos financieros", tipo: G },
   { codigo: "5.5.01", nombre: "Intereses pagados", tipo: G },
+  {
+    codigo: "5.5.02",
+    nombre: "Costo de cuotas sin interés",
+    tipo: G,
+    sistema: "COSTO_CUOTAS",
+  },
 ];
 
 /** "1.1.01.02" -> "1.1.01"; las cuentas de primer nivel no tienen padre. */

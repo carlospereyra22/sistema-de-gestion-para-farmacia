@@ -770,6 +770,17 @@ export function PedidosWorkspace({
                 void cargar(true);
               }
             }}
+            // Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179).
+            acceso={{
+              token,
+              organizationId,
+              onActualizado: (nuevo) =>
+                reemplazar(
+                  { origen: "catalogo", pedido: nuevo },
+                  "Pago recibido.",
+                ),
+              onError: (mensaje) => setError(mensaje),
+            }}
           />
         </Hoja>
       ) : null}

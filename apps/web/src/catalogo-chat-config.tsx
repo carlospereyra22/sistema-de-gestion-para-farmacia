@@ -74,6 +74,7 @@ export function CatalogoChatConfig({
   stickers,
   aprendizaje,
   abiertoAlInicio = false,
+  fijo = false,
 }: {
   datos: CamposChat;
   onCambiar: (cambios: Partial<CamposChat>) => void;
@@ -82,16 +83,21 @@ export function CatalogoChatConfig({
   /** Lo que aprendió el asistente (también se guarda solo). */
   aprendizaje?: ReactNode;
   abiertoAlInicio?: boolean;
+  /**
+   * Solo en su pestaña (SISTEMA-179): prendido se ve siempre abierto, sin
+   * «Ocultar» ni «Configurar».
+   */
+  fijo?: boolean;
 }) {
   const [abierto, setAbierto] = useState(abiertoAlInicio);
-  const desplegado = datos.chatEnabled && abierto;
+  const desplegado = datos.chatEnabled && (fijo || abierto);
   return (
     <section className="rounded-xl border border-slate-200 bg-white">
       <div className="flex items-center gap-3 p-4">
         <button
           type="button"
           aria-expanded={desplegado}
-          disabled={!datos.chatEnabled}
+          disabled={!datos.chatEnabled || fijo}
           onClick={() => setAbierto((antes) => !antes)}
           className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
         >
@@ -108,7 +114,7 @@ export function CatalogoChatConfig({
               desde la pestaña Mensajes.
             </span>
           </span>
-          {datos.chatEnabled ? (
+          {datos.chatEnabled && !fijo ? (
             <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-teal-700 hover:bg-teal-50">
               <span className="text-xs font-semibold">
                 {desplegado ? "Ocultar" : "Configurar"}

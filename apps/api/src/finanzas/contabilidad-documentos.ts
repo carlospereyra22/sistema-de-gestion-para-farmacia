@@ -7,6 +7,7 @@ import {
   asientoDeDevolucion,
   asientoDeDiferenciaDeCaja,
   asientoDeFacturaProveedor,
+  asientoDeLiquidacionMp,
   asientoDeMovimientoDeCaja,
   asientoDeOperacion,
   asientoDePagoProveedor,
@@ -634,6 +635,52 @@ export async function documentosDelPeriodo(
         contrapartida: operacion.cuentaContableId
           ? { id: operacion.cuentaContableId }
           : null,
+      }),
+    });
+
+  // Lo que descontó Mercado Pago de cada cobro (SISTEMA-179): el primer
+  // movimiento se abre en comisión, cuotas y retenciones; los ajustes, a
+  // comisiones.
+  const liquidacionesMp = await tx.$queryRaw<
+    {
+      id: string;
+      cuentaId: string;
+      importe: bigint;
+      fecha: Date;
+      branchId: string | null;
+      descripcion: string;
+      clave: string;
+      comision: bigint | null;
+      cuotas: bigint | null;
+      retenciones: bigint | null;
+    }[]
+  >`
+    SELECT m.id, m."cuentaId", m."importeMinor" AS importe, m.fecha,
+      m."branchId", m.descripcion, m.clave,
+      l."comisionMinor" AS comision, l."costoCuotasMinor" AS cuotas,
+      l."retencionesMinor" AS retenciones
+    FROM "MovimientoTesoreria" m
+    LEFT JOIN "MercadoPagoLiquidacion" l ON l.id = m."origenId"
+    WHERE m."organizationId" = ${org}::uuid AND m."origenTipo" = 'MP_LIQUIDACION'
+      AND m.fecha >= ${desde} AND m.fecha < ${hasta}`;
+  for (const movimiento of liquidacionesMp)
+    documentos.push({
+      origenTipo: "LIQUIDACION_MP",
+      origenId: movimiento.id,
+      fecha: civil(movimiento.fecha),
+      descripcion: movimiento.descripcion,
+      branchId: movimiento.branchId,
+      lineas: asientoDeLiquidacionMp({
+        cuenta: dinero.deTesoreria(movimiento.cuentaId),
+        importeMinor: movimiento.importe,
+        desglose:
+          movimiento.clave === "" && movimiento.comision !== null
+            ? {
+                comisionMinor: movimiento.comision,
+                costoCuotasMinor: movimiento.cuotas ?? 0n,
+                retencionesMinor: movimiento.retenciones ?? 0n,
+              }
+            : null,
       }),
     });
 

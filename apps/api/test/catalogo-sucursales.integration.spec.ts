@@ -8,6 +8,7 @@ import { AppModule } from "../src/app.module";
 import { AuditService } from "../src/audit/audit.service";
 import { CatalogoChatService } from "../src/catalogo-online/catalogo-chat.service";
 import { CatalogoOnlineService } from "../src/catalogo-online/catalogo-online.service";
+import { CatalogoFormasPagoService } from "../src/catalogo-online/catalogo-formas-pago.service";
 import { CatalogoPublicoService } from "../src/catalogo-online/catalogo-publico.service";
 import { CatalogoSucursalesService } from "../src/catalogo-online/catalogo-sucursales.service";
 import { BuscadorDeDirecciones } from "../src/catalogo-online/direcciones";
@@ -27,6 +28,7 @@ const CABELLO = { latitud: -27.3992, longitud: -55.9306 };
 describe("catálogo con varias sucursales", () => {
   let app: TestingModule, db: PrismaService;
   let gestion: CatalogoOnlineService, publico: CatalogoPublicoService;
+  let formasDePago: CatalogoFormasPagoService;
   let chat: CatalogoChatService, sucursales: CatalogoSucursalesService;
   const schema = `catalogo_sucursales_${randomUUID().replaceAll("-", "")}`;
 
@@ -58,6 +60,7 @@ describe("catálogo con varias sucursales", () => {
     } as EnvironmentService);
     await db.$connect();
     gestion = new CatalogoOnlineService(db);
+    formasDePago = new CatalogoFormasPagoService(db, gestion);
     publico = new CatalogoPublicoService(
       db,
       new AccountsService(db, new AuditService(db)),
@@ -198,10 +201,10 @@ describe("catálogo con varias sucursales", () => {
     const cliente = await db.customer.create({
       data: { organizationId: org.id, name: "Ana Pérez" },
     });
-    await gestion.guardarConfiguracion(dueno.id, org.id, {
+    const configuracion = {
       slug,
       branchId: centro!.id,
-      published: true,
+      published: false,
       displayName: "Farmacia " + slug,
       requireLogin: false,
       showPricesPublic: true,
@@ -211,6 +214,19 @@ describe("catálogo con varias sucursales", () => {
       deliveryEnabled: true,
       deductStockOnDelivery: false,
       showPrescription: false,
+    };
+    // Sin una forma de pago no se publica (SISTEMA-179).
+    await gestion.guardarConfiguracion(dueno.id, org.id, configuracion);
+    await formasDePago.guardar(dueno.id, org.id, {
+      cashEnabled: true,
+      transferEnabled: false,
+      cardEnabled: false,
+      mercadoPagoEnabled: false,
+      cuentas: [],
+    });
+    await gestion.guardarConfiguracion(dueno.id, org.id, {
+      ...configuracion,
+      published: true,
     });
     await db.catalogSettings.update({
       where: { organizationId: org.id },

@@ -12,11 +12,22 @@ import {
 
 import { Boton } from "./boton";
 import { ProductFilterSelect } from "./product-filter-select";
+import { ResolverRevision } from "./resolver-revision";
 import { linkDelMapa } from "./lib/catalogo-sucursales";
+import {
+  PagoPorTransferenciaFarmacia,
+  SelectorDeCuenta,
+} from "./pago-transferencia-farmacia";
+import {
+  faltaElegirCuenta,
+  useCuentasDelPago,
+  type AccesoAlPago,
+} from "./lib/use-cuentas-del-pago";
 
 import {
   decidirPedido,
   getPedidosCatalogo,
+  marcarPagoRecibido,
   marcarPedidosVistos,
   type DecisionPedido,
   type EstadoPedido,
@@ -33,6 +44,11 @@ import {
   numeroDePedido,
   pesos,
 } from "./lib/catalogo-online";
+import {
+  ayudaDelCobro,
+  comoSePago,
+  etiquetaDelCobro,
+} from "./lib/cobro-online";
 
 const FILTROS: { id: EstadoPedido | ""; label: string }[] = [
   { id: "", label: "Todos" },
@@ -57,7 +73,16 @@ const FORMA_DE_PAGO = {
   CASH: "Efectivo",
   TRANSFER: "Transferencia",
   ACCOUNT: "Cuenta corriente",
+  CARD: "Tarjeta",
+  MERCADO_PAGO: "Mercado Pago",
 } as const;
+
+const TONO_COBRO = {
+  bien: "bg-emerald-50 text-emerald-800",
+  atencion: "bg-amber-50 text-amber-900",
+  mal: "bg-rose-50 text-rose-800",
+  neutro: "bg-slate-50 text-slate-600",
+};
 
 export function EstadoPedidoEtiqueta({
   estado,
@@ -82,6 +107,7 @@ export function CatalogoPedidos({
   organizationId,
   branches = [],
   canManage,
+  pedidoInicial,
   onError,
 }: {
   token: string;
@@ -89,6 +115,8 @@ export function CatalogoPedidos({
   /** Sus sucursales (SISTEMA-173): con más de una, se puede filtrar. */
   branches?: { id: string; name: string }[];
   canManage: boolean;
+  /** Pedido para abrir al entrar (SISTEMA-182, «Ver pedido»). */
+  pedidoInicial?: string;
   onError: (message: string) => void;
 }) {
   const [filtro, setFiltro] = useState<EstadoPedido | "">("");
@@ -96,7 +124,7 @@ export function CatalogoPedidos({
   const variasSucursales = branches.length > 1;
   const [pedidos, setPedidos] = useState<PedidoDeLaFarmacia[]>([]);
   const [recibidos, setRecibidos] = useState(0);
-  const [elegido, setElegido] = useState<string>();
+  const [elegido, setElegido] = useState<string | undefined>(pedidoInicial);
   const [cargando, setCargando] = useState(true);
   const [descuentaStock, setDescuentaStock] = useState(false);
   // Pedidos sin ver (SISTEMA-132, como DRO-12 de la droguería): entrar los
@@ -301,6 +329,12 @@ export function CatalogoPedidos({
               void cargar();
             }
           }}
+          acceso={{
+            token,
+            organizationId,
+            onActualizado: actualizar,
+            onError,
+          }}
         />
       ) : (
         <aside className="hidden items-center justify-center rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 xl:flex">
@@ -322,24 +356,61 @@ export function DetallePedidoCatalogo({
   descuentaStock,
   enDialogo = false,
   onDecidir,
+  acceso,
 }: {
   pedido: PedidoDeLaFarmacia;
   canManage: boolean;
   descuentaStock: boolean;
   enDialogo?: boolean;
   onDecidir: (accion: DecisionPedido, nota?: string) => Promise<void>;
+  /** Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179). */
+  acceso?: AccesoAlPago;
 }) {
   const [enviando, setEnviando] = useState(false);
   const [rechazando, setRechazando] = useState(false);
+  // Entregar una transferencia sin controlar pide confirmarlo (SISTEMA-179).
+  const [confirmandoCobro, setConfirmandoCobro] = useState(false);
   const [nota, setNota] = useState("");
   const decidir = async (accion: DecisionPedido, motivo?: string) => {
     setEnviando(true);
     try {
       await onDecidir(accion, motivo);
       setRechazando(false);
+      setConfirmandoCobro(false);
     } finally {
       setEnviando(false);
     }
+  };
+  const transferenciaSinControlar =
+    pedido.paymentMethod === "TRANSFER" && !pedido.paymentConfirmedAt;
+  // Al entregar una transferencia sin cuenta indicada y con varias cuentas,
+  // se elige en cuál llegó: primero «Pago recibido» y después la entrega.
+  const cuentas = useCuentasDelPago(
+    acceso,
+    canManage && transferenciaSinControlar && !pedido.cuentaTransferida,
+  );
+  const elegirCuenta =
+    transferenciaSinControlar && faltaElegirCuenta(pedido, cuentas);
+  const [posicion, setPosicion] = useState("");
+  const entregarCobrado = async () => {
+    if (elegirCuenta && acceso) {
+      setEnviando(true);
+      try {
+        acceso.onActualizado(
+          await marcarPagoRecibido(
+            acceso.token,
+            acceso.organizationId,
+            pedido,
+            Number(posicion),
+          ),
+        );
+      } catch (causa) {
+        acceso.onError(causa instanceof Error ? causa.message : String(causa));
+        setEnviando(false);
+        return;
+      }
+    }
+    await decidir("entregar");
   };
   return (
     <aside
@@ -437,6 +508,41 @@ export function DetallePedidoCatalogo({
           </span>
         </p>
       ) : null}
+      {etiquetaDelCobro(pedido.paymentStatus) ? (
+        // Cobro online (SISTEMA-179): aparte del estado del pedido.
+        <div
+          className={`rounded-lg p-2.5 text-xs ${TONO_COBRO[etiquetaDelCobro(pedido.paymentStatus)!.tono]}`}
+        >
+          <p className="text-sm font-semibold">
+            {etiquetaDelCobro(pedido.paymentStatus)!.texto}
+            {comoSePago(pedido.pagoOnline)
+              ? ` · ${comoSePago(pedido.pagoOnline)}`
+              : ""}
+          </p>
+          {pedido.pagoOnline?.pagadoMinor &&
+          pedido.pagoOnline.pagadoMinor !== pedido.pagoOnline.amountMinor ? (
+            <p>
+              El cliente pagó {pesos(pedido.pagoOnline.pagadoMinor)} con el
+              interés de las cuotas; a tu cuenta entran{" "}
+              {pesos(pedido.pagoOnline.amountMinor)}.
+            </p>
+          ) : null}
+          <p>{ayudaDelCobro(pedido.paymentStatus)}</p>
+          {/* Sin esto el cobro quedaba trabado para siempre (SISTEMA-182). */}
+          {pedido.paymentStatus === "REVISAR" && canManage && acceso ? (
+            <div className="pt-1">
+              <ResolverRevision pedido={pedido} acceso={acceso} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {pedido.paymentMethod === "TRANSFER" && acceso ? (
+        <PagoPorTransferenciaFarmacia
+          pedido={pedido}
+          canManage={canManage}
+          acceso={acceso}
+        />
+      ) : null}
       {pedido.pointsReserved ? (
         // Puntos apartados (SISTEMA-129): se descuentan en la venta.
         <p className="rounded-lg bg-teal-50 p-2.5 text-xs text-teal-900">
@@ -486,8 +592,49 @@ export function DetallePedidoCatalogo({
       ) : null}
       {canManage ? (
         <div className="mt-auto flex flex-col gap-2">
-          {rechazando ? (
+          {confirmandoCobro ? (
+            <div className="flex flex-col gap-2 rounded-lg bg-amber-50 p-3">
+              <p className="text-sm text-amber-900">
+                ¿Ya cobraste la transferencia de {pesos(pedido.totalMinor)}? Al
+                marcarlo entregado queda como pagado y se registra la venta.
+              </p>
+              {elegirCuenta ? (
+                <SelectorDeCuenta
+                  cuentas={cuentas}
+                  posicion={posicion}
+                  onPosicion={setPosicion}
+                />
+              ) : null}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Boton
+                  icono={<ArrowLeft size={15} />}
+                  onClick={() => setConfirmandoCobro(false)}
+                >
+                  Volver
+                </Boton>
+                <Boton
+                  variante="primario"
+                  icono={<PackageCheck size={15} />}
+                  disabled={enviando || (elegirCuenta && !posicion)}
+                  onClick={() => void entregarCobrado()}
+                >
+                  Sí, marcar entregado
+                </Boton>
+              </div>
+            </div>
+          ) : rechazando ? (
             <div className="flex flex-col gap-2">
+              {pedido.paymentStatus === "PAGADO" && pedido.pagoOnline ? (
+                // Rechazar un pedido pagado devuelve la plata (SISTEMA-179).
+                <p className="rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900">
+                  Se le devuelven {pesos(pedido.pagoOnline.amountMinor)} al
+                  cliente por{" "}
+                  {pedido.pagoOnline.proveedor === "MERCADO_PAGO"
+                    ? "Mercado Pago"
+                    : "el mismo medio"}
+                  , desde la cuenta que cobró.
+                </p>
+              ) : null}
               <label className="text-sm font-medium text-slate-700">
                 Motivo (lo ve el cliente)
                 <textarea
@@ -531,7 +678,12 @@ export function DetallePedidoCatalogo({
                 <Boton
                   variante="primario"
                   icono={<Check size={15} />}
-                  disabled={enviando}
+                  // Se paga al enviarlo (SISTEMA-179): se confirma ya pagado.
+                  disabled={
+                    enviando ||
+                    pedido.paymentStatus === "ESPERANDO_PAGO" ||
+                    pedido.paymentStatus === "REVISAR"
+                  }
                   onClick={() => void decidir("confirmar")}
                 >
                   Confirmar pedido
@@ -542,7 +694,11 @@ export function DetallePedidoCatalogo({
                   variante="primario"
                   icono={<PackageCheck size={15} />}
                   disabled={enviando}
-                  onClick={() => void decidir("entregar")}
+                  onClick={() =>
+                    transferenciaSinControlar
+                      ? setConfirmandoCobro(true)
+                      : void decidir("entregar")
+                  }
                 >
                   Marcar entregado
                 </Boton>

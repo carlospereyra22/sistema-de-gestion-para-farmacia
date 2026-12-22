@@ -14,6 +14,7 @@ import { AuditService } from "../src/audit/audit.service";
 import { CatalogoBannersService } from "../src/catalogo-online/catalogo-banners.service";
 import { CatalogoGruposService } from "../src/catalogo-online/catalogo-grupos.service";
 import { CatalogoOnlineService } from "../src/catalogo-online/catalogo-online.service";
+import { CatalogoFormasPagoService } from "../src/catalogo-online/catalogo-formas-pago.service";
 import { CatalogoPublicoService } from "../src/catalogo-online/catalogo-publico.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { cargarOfertasMotor } from "../src/offers/ofertas-carga";
@@ -23,6 +24,7 @@ import { PrismaService } from "../src/prisma/prisma.service";
 describe("catálogo online", () => {
   let app: TestingModule, db: PrismaService;
   let gestion: CatalogoOnlineService, publico: CatalogoPublicoService;
+  let formasDePago: CatalogoFormasPagoService;
   let banners: CatalogoBannersService;
   let grupos: CatalogoGruposService;
   const schema = `catalogo_online_${randomUUID().replaceAll("-", "")}`;
@@ -55,6 +57,7 @@ describe("catálogo online", () => {
     } as EnvironmentService);
     await db.$connect();
     gestion = new CatalogoOnlineService(db);
+    formasDePago = new CatalogoFormasPagoService(db, gestion);
     publico = new CatalogoPublicoService(
       db,
       new AccountsService(db, new AuditService(db)),
@@ -195,10 +198,10 @@ describe("catálogo online", () => {
         priceListId: mayorista.id,
       },
     });
-    await gestion.guardarConfiguracion(user.id, org.id, {
+    const configuracion = {
       slug,
       branchId: branch.id,
-      published: true,
+      published: false,
       displayName: "Farmacia " + slug,
       requireLogin: false,
       showPricesPublic: false,
@@ -210,6 +213,20 @@ describe("catálogo online", () => {
       // Los bajo receta se publican (SISTEMA-127); el test de los
       // interruptores los apaga.
       showPrescription: true,
+    };
+    // Sin una forma de pago no se publica (SISTEMA-179): se guarda, se prende
+    // el efectivo y recién ahí se publica.
+    await gestion.guardarConfiguracion(user.id, org.id, configuracion);
+    await formasDePago.guardar(user.id, org.id, {
+      cashEnabled: true,
+      transferEnabled: false,
+      cardEnabled: false,
+      mercadoPagoEnabled: false,
+      cuentas: [],
+    });
+    await gestion.guardarConfiguracion(user.id, org.id, {
+      ...configuracion,
+      published: true,
     });
     await gestion.crearUsuario(user.id, org.id, {
       customerId: cliente.id,
@@ -1541,5 +1558,261 @@ describe("catálogo online", () => {
     expect(await nombres("x16 500mg")).toEqual(["Antibiótico"]);
     expect(await nombres("779 1234567890")).toEqual(["Agua"]);
     expect(await nombres("ibuprofeno")).toEqual([]);
+  });
+
+  it("formas de pago: sólo las que acepta la farmacia, transferencia con sus datos y comprobante (SISTEMA-179)", async () => {
+    const f = await farmacia(`pagos-${randomUUID().slice(0, 8)}`);
+    const { slug } = await gestion.configuracion(f.user.id, f.org.id);
+    const pedir = (paymentMethod: "CASH" | "TRANSFER") =>
+      publico.crearPedido(slug, f.cookie, {
+        requestId: randomUUID(),
+        items: [{ productId: f.conStock.id, quantity: 1 }],
+        delivery: "PICKUP",
+        paymentMethod,
+      });
+    const guardarPagos = (
+      cambios: Partial<Parameters<typeof formasDePago.guardar>[2]>,
+    ) =>
+      formasDePago.guardar(f.user.id, f.org.id, {
+        cashEnabled: false,
+        transferEnabled: false,
+        cardEnabled: false,
+        mercadoPagoEnabled: false,
+        cuentas: [],
+        ...cambios,
+      });
+    const macro = {
+      cbu: "2850-5909-4009-0418-1352-01",
+      titular: "Farmacia Sol SRL",
+      cuit: "30-50001091-2",
+      banco: "Banco Macro",
+    };
+    const billetera = {
+      cbu: "0000003110000000001239",
+      alias: "farmacia.sol",
+      titular: "Farmacia Sol SRL",
+      cuit: "30500010912",
+      banco: "Mercado Pago",
+    };
+
+    // La farmacia del armado sólo prendió el efectivo.
+    let portada = await publico.portada(slug, f.cookie);
+    expect(portada.formasDePago).toEqual({
+      disponibles: ["CASH"],
+      // En qué entregas vale el efectivo (SISTEMA-182): las dos de entrada.
+      efectivo: { envio: true, retiro: true },
+      cuentas: [],
+      tarjeta: null,
+    });
+    await expect(pedir("TRANSFER")).rejects.toThrow(
+      "El local no acepta transferencia en el catálogo. Elegí efectivo.",
+    );
+
+    // Transferencia prendida: pide al menos una cuenta y revisa CBU y CUIT.
+    await expect(guardarPagos({ transferEnabled: true })).rejects.toThrow(
+      "cargá al menos una cuenta",
+    );
+    await expect(
+      guardarPagos({
+        transferEnabled: true,
+        cuentas: [macro, { ...billetera, cbu: "0000003110000000001230" }],
+      }),
+    ).rejects.toThrow("Cuenta 2: revisá el CBU o CVU");
+    // Dos cuentas: su banco y su Mercado Pago, en orden.
+    const guardadas = await guardarPagos({
+      cashEnabled: true,
+      transferEnabled: true,
+      cuentas: [macro, billetera],
+    });
+    expect(guardadas.disponibles).toEqual(["CASH", "TRANSFER"]);
+    expect(guardadas.cuentas.map((c) => [c.banco, c.cbu])).toEqual([
+      ["Banco Macro", "2850590940090418135201"],
+      ["Mercado Pago", "0000003110000000001239"],
+    ]);
+    // Tarjeta y Mercado Pago se guardan, pero sin una cuenta de Mercado Pago
+    // habilitada para el catálogo no se ofrecen (SISTEMA-179, etapa 2).
+    const conTarjeta = await guardarPagos({
+      cashEnabled: true,
+      cardEnabled: true,
+      cuentas: guardadas.cuentas,
+    });
+    expect(conTarjeta.disponibles).toEqual(["CASH"]);
+    expect(conTarjeta.formas.find((x) => x.forma === "CARD")).toMatchObject({
+      prendida: true,
+      disponible: false,
+    });
+    // Con la transferencia apagada las cuentas quedan guardadas.
+    expect(conTarjeta.cuentas).toHaveLength(2);
+    await guardarPagos({
+      cashEnabled: true,
+      transferEnabled: true,
+      cuentas: guardadas.cuentas,
+    });
+
+    // Las cuentas sólo las ve quien inició sesión.
+    portada = await publico.portada(slug, f.cookie);
+    expect(portada.formasDePago.disponibles).toEqual(["CASH", "TRANSFER"]);
+    expect(portada.formasDePago.cuentas.map((c) => c.alias)).toEqual([
+      null,
+      "farmacia.sol",
+    ]);
+    expect(
+      (await publico.portada(slug, undefined)).formasDePago.cuentas,
+    ).toEqual([]);
+
+    // Pedido por transferencia: Mis pedidos dice a dónde transferir.
+    const pedido = await pedir("TRANSFER");
+    const detalle = await publico.miPedido(slug, f.cookie, pedido.id);
+    expect(detalle.cuentasDeTransferencia.map((c) => c.banco)).toEqual([
+      "Banco Macro",
+      "Mercado Pago",
+    ]);
+    expect(detalle.comprobantes).toEqual([]);
+
+    // El cliente adjunta el comprobante; un tipo que no va, se rechaza.
+    const pdf = Buffer.from("%PDF-1.4 comprobante de prueba");
+    await expect(
+      publico.adjuntarComprobante(
+        slug,
+        f.cookie,
+        pedido.id,
+        "planilla.xlsx",
+        pdf,
+      ),
+    ).rejects.toThrow("foto (JPG, PNG o WebP) o un PDF");
+    const conComprobante = await publico.adjuntarComprobante(
+      slug,
+      f.cookie,
+      pedido.id,
+      "transferencia.pdf",
+      pdf,
+    );
+    expect(conComprobante.comprobantes).toEqual([
+      expect.objectContaining({
+        nombre: "transferencia.pdf",
+        tipo: "application/pdf",
+        tamano: pdf.length,
+      }),
+    ]);
+    const [comprobante] = conComprobante.comprobantes;
+    const bajado = await gestion.comprobante(
+      f.user.id,
+      f.org.id,
+      pedido.id,
+      comprobante!.id,
+    );
+    expect(bajado.contenido.equals(pdf)).toBe(true);
+    // Un pedido en efectivo no lleva comprobante.
+    const enEfectivo = await pedir("CASH");
+    await expect(
+      publico.adjuntarComprobante(
+        slug,
+        f.cookie,
+        enEfectivo.id,
+        "transferencia.pdf",
+        pdf,
+      ),
+    ).rejects.toThrow("no se paga por transferencia");
+
+    // La farmacia marca «Pago recibido»; otra vez no cambia nada.
+    await expect(
+      gestion.marcarPagoRecibido(
+        f.user.id,
+        f.org.id,
+        enEfectivo.id,
+        "RECEIVED",
+      ),
+    ).rejects.toThrow("Sólo los pedidos por transferencia");
+    // Con dos cuentas y sin indicar a cuál, la farmacia tiene que elegirla.
+    await expect(
+      gestion.marcarPagoRecibido(f.user.id, f.org.id, pedido.id, "RECEIVED"),
+    ).rejects.toThrow("Elegí en qué cuenta te llegó la transferencia");
+    // El cliente indica que transfirió a la segunda (su Mercado Pago).
+    const indicada = await publico.indicarCuentaTransferida(
+      slug,
+      f.cookie,
+      pedido.id,
+      1,
+    );
+    expect(indicada.cuentaTransferida).toMatchObject({
+      banco: "Mercado Pago",
+      cbu: "0000003110000000001239",
+    });
+    await expect(
+      publico.indicarCuentaTransferida(slug, f.cookie, pedido.id, 4),
+    ).rejects.toThrow("Esa cuenta ya no está");
+    const pagado = await gestion.marcarPagoRecibido(
+      f.user.id,
+      f.org.id,
+      pedido.id,
+      "RECEIVED",
+    );
+    expect(pagado.paymentConfirmedAt).not.toBeNull();
+    const otraVez = await gestion.marcarPagoRecibido(
+      f.user.id,
+      f.org.id,
+      pedido.id,
+      "RECEIVED",
+    );
+    expect(otraVez.paymentConfirmedAt).toBe(pagado.paymentConfirmedAt);
+    expect(
+      await db.auditLog.count({
+        where: {
+          entityId: pedido.id,
+          action: "CATALOG_ORDER_PAYMENT_RECEIVED",
+        },
+      }),
+    ).toBe(1);
+    expect(pagado.cuentaTransferida?.banco).toBe("Mercado Pago");
+    // Ya controlado, el cliente no cambia la cuenta.
+    await expect(
+      publico.indicarCuentaTransferida(slug, f.cookie, pedido.id, 0),
+    ).rejects.toThrow("La farmacia ya controló tu pago");
+    // Otro pedido sin indicar: la farmacia elige la cuenta al marcarlo.
+    const otro = await pedir("TRANSFER");
+    const enMacro = await gestion.marcarPagoRecibido(
+      f.user.id,
+      f.org.id,
+      otro.id,
+      "RECEIVED",
+      0,
+    );
+    expect(enMacro.cuentaTransferida?.banco).toBe("Banco Macro");
+    // La foto no cambia si la farmacia después edita sus cuentas.
+    await guardarPagos({
+      cashEnabled: true,
+      transferEnabled: true,
+      cuentas: [billetera],
+    });
+    expect(
+      (await publico.miPedido(slug, f.cookie, otro.id)).cuentaTransferida
+        ?.banco,
+    ).toBe("Banco Macro");
+    expect(await gestion.cuentasParaPedidos(f.user.id, f.org.id)).toHaveLength(
+      1,
+    );
+    // Ya cobrado, Mis pedidos deja de mostrar los datos para transferir.
+    expect(
+      (await publico.miPedido(slug, f.cookie, pedido.id))
+        .cuentasDeTransferencia,
+    ).toEqual([]);
+
+    // Sin ninguna forma, un catálogo publicado sigue publicado al guardar,
+    // pero uno sin publicar no se publica.
+    await guardarPagos({});
+    await expect(pedir("CASH")).rejects.toThrow("Consultale cómo pagar");
+    const configuracion = await gestion.configuracion(f.user.id, f.org.id);
+    const datos = { ...configuracion, priceListId: null };
+    await gestion.guardarConfiguracion(f.user.id, f.org.id, datos);
+    await gestion.guardarConfiguracion(f.user.id, f.org.id, {
+      ...datos,
+      published: false,
+    });
+    await expect(
+      gestion.guardarConfiguracion(f.user.id, f.org.id, {
+        ...datos,
+        published: true,
+      }),
+    ).rejects.toThrow("prendé al menos una forma de pago");
   });
 });

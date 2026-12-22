@@ -32,15 +32,16 @@ export function guardarPreferenciaMenu(
 }
 
 /**
- * Cómo arranca el menú: en el celular siempre cerrado (abierto tapa la
- * pantalla); si no, lo que el usuario dejó; si nunca eligió, abierto en
+ * Cómo arranca el menú: en pantallas chicas (menos de 1440 px, celular
+ * incluido) siempre cerrado, porque abierto le quita lugar a las tablas
+ * (SISTEMA-182); si no, lo que el usuario dejó; si nunca eligió, abierto en
  * pantallas grandes.
  */
 export function menuAbiertoAlEntrar(
   preferencia: PreferenciaMenu | undefined,
-  pantalla: { grande: boolean; celular: boolean },
+  pantalla: { grande: boolean; chica: boolean },
 ): boolean {
-  if (pantalla.celular) return false;
+  if (pantalla.chica) return false;
   if (preferencia) return preferencia === "abierto";
   return pantalla.grande;
 }

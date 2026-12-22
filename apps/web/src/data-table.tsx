@@ -51,7 +51,10 @@ export function DataTable({
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+    // @container: las columnas pueden acomodarse al lugar que le queda a la
+    // tabla (con el menú abierto o cerrado), no al ancho de la ventana
+    // (SISTEMA-182).
+    <section className="@container overflow-hidden rounded-xl border border-slate-200 bg-white">
       <div
         className={
           maxHeightClass

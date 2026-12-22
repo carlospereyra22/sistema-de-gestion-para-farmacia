@@ -12,12 +12,14 @@ import { conceptoTesoreria } from "../cash/cash-movement-category";
 import { efectivoEsperado } from "../cash/efectivo-esperado";
 import { lockCashSession } from "../cash/lock-cash-session";
 import { formatCashMinor } from "../cash/cash-movement-category";
+import { MercadoPagoLiquidacionesService } from "../mercado-pago/liquidaciones.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { accesoFinanzas, exigir, type AccesoFinanzas } from "./finanzas-acceso";
 import type {
   CierresQueryDto,
   CrearCuentaDto,
   EditarCuentaDto,
+  LiquidacionesMpQueryDto,
   MovimientosQueryDto,
   OperacionDto,
   RetiroDto,
@@ -49,7 +51,43 @@ export class TesoreriaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly liquidaciones: MercadoPagoLiquidacionesService,
   ) {}
+
+  // --- Mercado Pago (SISTEMA-179) ---
+
+  /** Cobros de Mercado Pago del período con su liquidación y el tarifario. */
+  async liquidacionesMp(
+    actorId: string,
+    organizationId: string,
+    query: LiquidacionesMpQueryDto,
+  ) {
+    await this.leer(actorId, organizationId);
+    const hoy = inicioDelDiaArgentina(new Date());
+    const desde = query.desde
+      ? instanteDeFechaCivil(query.desde)
+      : new Date(hoy.getTime() - 30 * 86_400_000);
+    const hasta = query.hasta
+      ? new Date(instanteDeFechaCivil(query.hasta).getTime() + 86_400_000)
+      : new Date(hoy.getTime() + 86_400_000);
+    if (hasta <= desde)
+      throw new BadRequestException("La fecha hasta es anterior a la desde.");
+    return this.liquidaciones.vista(
+      organizationId,
+      { desde, hasta },
+      Number(query.pagina ?? 1),
+    );
+  }
+
+  /** «Actualizar ahora»: consulta en Mercado Pago lo que falta o no se liberó. */
+  async actualizarLiquidacionesMp(actorId: string, organizationId: string) {
+    const acceso = await accesoFinanzas(this.prisma, actorId, organizationId);
+    exigir(acceso, "TREASURY_READ", "TREASURY_MANAGE");
+    const consultados = await this.liquidaciones.actualizar(organizationId);
+    // Lo que descontó Mercado Pago pasa a la cuenta enseguida.
+    await this.sincronizar(organizationId);
+    return { consultados };
+  }
 
   /** Copia a Tesorería lo nuevo de Ventas, Caja, Cuentas corrientes y Proveedores. */
   async sincronizar(organizationId: string) {

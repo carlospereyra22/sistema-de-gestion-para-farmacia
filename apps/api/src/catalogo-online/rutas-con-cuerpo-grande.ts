@@ -23,6 +23,10 @@ export const RUTA_STICKERS =
 export const RUTA_ARCHIVOS_CHAT =
   /^\/api\/v1\/(catalogo\/[a-z0-9-]{1,60}\/chat|organizations\/[0-9a-f-]{36}\/mensajes\/[0-9a-f-]{36})\/archivos$/i;
 
+/** Comprobante de transferencia de un pedido del catálogo (SISTEMA-179): los bytes, hasta 10 MB. */
+export const RUTA_COMPROBANTES_PEDIDO =
+  /^\/api\/v1\/catalogo\/[a-z0-9-]{1,60}\/pedidos\/[0-9a-f-]{36}\/comprobantes$/i;
+
 /** Subir un archivo al asistente de la gestión (DRO-46): los bytes, hasta 10 MB. */
 export const RUTA_ARCHIVOS_ASISTENTE =
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/asistente-gestion\/archivos$/i;

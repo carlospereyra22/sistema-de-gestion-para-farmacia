@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import {
   conAvisoDePeso,
   RUTA_ARCHIVOS_CHAT,
+  RUTA_COMPROBANTES_PEDIDO,
   RUTA_CAMBIOS_DE_PRECIOS,
   RUTA_STICKERS,
 } from "./rutas-con-cuerpo-grande";
@@ -79,6 +80,24 @@ describe("ajuste masivo de precios con muchos productos (SISTEMA-175)", () => {
       RUTA_CAMBIOS_DE_PRECIOS.test(
         `/api/v1/organizations/${ID}/sales/${ID}/changes`,
       ),
+    ).toBe(false);
+  });
+});
+
+describe("comprobantes de transferencia (SISTEMA-179)", () => {
+  it("sólo la ruta de subir el comprobante de un pedido", () => {
+    expect(
+      RUTA_COMPROBANTES_PEDIDO.test(
+        `/api/v1/catalogo/juncos-prueba/pedidos/${ID}/comprobantes`,
+      ),
+    ).toBe(true);
+    expect(
+      RUTA_COMPROBANTES_PEDIDO.test(
+        `/api/v1/catalogo/juncos-prueba/pedidos/${ID}/comprobantes/${ID}`,
+      ),
+    ).toBe(false);
+    expect(
+      RUTA_COMPROBANTES_PEDIDO.test(`/api/v1/catalogo/juncos-prueba/pedidos`),
     ).toBe(false);
   });
 });

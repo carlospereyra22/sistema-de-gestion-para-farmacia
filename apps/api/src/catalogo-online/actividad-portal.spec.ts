@@ -1,5 +1,6 @@
 import {
   actividadDelPortal,
+  formaDelPagoOnline,
   type VentaParaActividad,
 } from "./actividad-portal";
 
@@ -131,5 +132,80 @@ describe("todos mis movimientos del catálogo (SISTEMA-139)", () => {
     // La venta de la nota no aparece como compra: es más vieja que las que vienen.
     expect(movimientos.filter((m) => m.tipo === "COMPRA")).toHaveLength(1);
     expect(recortado).toBe(true);
+  });
+});
+
+describe("pagos online en Todos mis movimientos (SISTEMA-179)", () => {
+  it("un pedido pagado online y sin entregar es una compra pagada en el momento; devuelto, también su devolución", () => {
+    const { movimientos } = actividadDelPortal({
+      ventas: [],
+      comprasTotales: 0,
+      notas: [],
+      pagos: [],
+      pagosOnline: [
+        {
+          id: "p1",
+          fecha: new Date("2026-12-21T12:00:00Z"),
+          pedidoId: "o1",
+          pedidoNumero: 11,
+          totalMinor: 16_560_000n,
+          forma: formaDelPagoOnline({
+            kind: "TARJETA",
+            cardBrand: "visa",
+            cardType: "credit_card",
+            installments: 6,
+            interestFree: false,
+          }),
+          devoluciones: [
+            {
+              id: "d1",
+              fecha: new Date("2026-12-21T13:00:00Z"),
+              importeMinor: 16_560_000n,
+            },
+          ],
+        },
+      ],
+    });
+    expect(
+      movimientos.map((m) => [m.tipo, m.comprobante, m.importeMinor]),
+    ).toEqual([
+      ["DEVOLUCION", "Devolución del pago online", "16560000"],
+      ["COMPRA", "Pedido 000011 · pagado online", "16560000"],
+    ]);
+    const compra = movimientos[1]!;
+    expect(compra.contado).toBe(true);
+    expect(compra.formas[0]?.forma).toBe("Visa crédito, 6 cuotas");
+    expect(movimientos[0]?.formas[0]?.forma).toBe("Devuelto a tu tarjeta");
+  });
+
+  it("dice cómo se pagó sin datos de la tarjeta", () => {
+    const base = {
+      kind: "TARJETA",
+      cardType: "credit_card",
+      installments: 1,
+      interestFree: true,
+    };
+    expect(formaDelPagoOnline({ ...base, cardBrand: "naranja" })).toBe(
+      "Naranja X crédito",
+    );
+    expect(
+      formaDelPagoOnline({
+        ...base,
+        cardBrand: "debvisa",
+        cardType: "debit_card",
+      }),
+    ).toBe("Visa Débito");
+    expect(
+      formaDelPagoOnline({ ...base, cardBrand: "master", installments: 3 }),
+    ).toBe("Mastercard crédito, 3 cuotas sin interés");
+    expect(
+      formaDelPagoOnline({
+        kind: "BILLETERA",
+        cardBrand: null,
+        cardType: null,
+        installments: null,
+        interestFree: null,
+      }),
+    ).toBe("Mercado Pago");
   });
 });

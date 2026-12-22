@@ -107,6 +107,13 @@ export class MovimientosQueryDto {
   @IsOptional() @Matches(/^[1-9]\d{0,5}$/) pagina?: string;
 }
 
+/** Tesorería → Mercado Pago (SISTEMA-179). */
+export class LiquidacionesMpQueryDto {
+  @IsOptional() @Matches(FECHA) desde?: string;
+  @IsOptional() @Matches(FECHA) hasta?: string;
+  @IsOptional() @Matches(/^[1-9]\d{0,5}$/) pagina?: string;
+}
+
 export class CierresQueryDto {
   @IsOptional() @Matches(FECHA) desde?: string;
   @IsOptional() @Matches(FECHA) hasta?: string;
