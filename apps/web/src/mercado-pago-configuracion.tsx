@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Circle,
   Link2,
+  ExternalLink,
   Link2Off,
   LocateFixed,
   Lock,
@@ -24,6 +25,7 @@ import { IconoMercadoPago } from "./icono-mercado-pago";
 import {
   mercadoPagoApi,
   type ConfiguracionMp,
+  type PendientesDeCuentaMp,
   type UbicacionMp,
 } from "./lib/mercado-pago-api";
 import {
@@ -189,6 +191,27 @@ export function MercadoPagoConfiguracion({
   const [aviso, setAviso] = useState("");
   const [sucursal, setSucursal] = useState<Sucursal>();
   const [desconectar, setDesconectar] = useState(false);
+  // Qué impide desconectar (SISTEMA-182): se consulta al abrir el diálogo.
+  const [pendientes, setPendientes] = useState<PendientesDeCuentaMp>();
+  useEffect(() => {
+    if (!desconectar) return;
+    let vigente = true;
+    setPendientes(undefined);
+    void mercadoPagoApi
+      .pendientesDeCuenta(token, organizationId)
+      .then((lista) => {
+        if (vigente) setPendientes(lista);
+      })
+      .catch(() => {
+        // Sin la lista, el botón igual avisa si no se puede.
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [desconectar, token, organizationId]);
+  const hayPendientes = Boolean(
+    pendientes && (pendientes.enVentas || pendientes.pedidos.length),
+  );
   const [sinAcceso, setSinAcceso] = useState("");
   const navegar = useNavigate();
 
@@ -323,7 +346,10 @@ export function MercadoPagoConfiguracion({
             <Boton
               icono={<Link2Off size={15} aria-hidden />}
               disabled={ocupado}
-              onClick={() => setDesconectar(true)}
+              onClick={() => {
+                setError("");
+                setDesconectar(true);
+              }}
             >
               Desconectar
             </Boton>
@@ -475,12 +501,16 @@ export function MercadoPagoConfiguracion({
               <Boton
                 variante="peligro"
                 icono={<Link2Off size={15} aria-hidden />}
-                disabled={ocupado}
+                disabled={ocupado || hayPendientes}
                 onClick={() =>
                   void hacer(
                     () => mercadoPagoApi.desconectar(token, organizationId),
                     "Cuenta de Mercado Pago desconectada.",
-                  ).then(() => setDesconectar(false))
+                    // Si no se pudo, el diálogo queda abierto con el motivo
+                    // (SISTEMA-182: el aviso quedaba arriba, lejos del botón).
+                  ).then((bien) => {
+                    if (bien) setDesconectar(false);
+                  })
                 }
               >
                 Desconectar
@@ -493,6 +523,47 @@ export function MercadoPagoConfiguracion({
             conectar una cuenta. Las ventas ya cobradas no cambian, pero
             mientras tanto no se pueden devolver por Mercado Pago desde acá.
           </p>
+          {hayPendientes && pendientes ? (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="font-semibold">No se puede desconectar todavía:</p>
+              <ul className="mt-2 flex flex-col gap-2">
+                {pendientes.enVentas ? (
+                  <li>
+                    Hay cobros con QR sin venta o devoluciones pendientes:
+                    resolvelos en Ventas.
+                  </li>
+                ) : null}
+                {pendientes.pedidos.map((item) => (
+                  <li
+                    key={item.orderId}
+                    className="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className="min-w-0 flex-1">{item.texto}</span>
+                    {/* Un cobro en curso se cierra solo y ese pedido no se
+                        ve en la lista: no hay nada para abrir. */}
+                    {item.tipo !== "COBRO_EN_CURSO" ? (
+                      <Boton
+                        icono={<ExternalLink size={15} aria-hidden />}
+                        onClick={() =>
+                          navegar(`/?pagina=catalogo&pedido=${item.orderId}`)
+                        }
+                      >
+                        Ver pedido
+                      </Boton>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {error ? (
+            <p
+              role="alert"
+              className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+            >
+              {error}
+            </p>
+          ) : null}
         </VentanaPopup>
       ) : null}
     </section>

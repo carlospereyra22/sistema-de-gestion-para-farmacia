@@ -6,6 +6,12 @@ import {
   firmaDeAvisoValida,
   importeDeMp,
   importeParaMp,
+  itemsDeOrden,
+  medioDePagoDeOrden,
+  pagadorDeOrden,
+  ordenarPendientes,
+  textoDelPendiente,
+  type PendienteDeCuenta,
 } from "./reglas";
 
 describe("reglas de Mercado Pago", () => {
@@ -72,5 +78,95 @@ describe("reglas de Mercado Pago", () => {
     expect([1, 2, 3, 20].map((n) => esperaDeDevolucionMs(n) / 60_000)).toEqual([
       1, 2, 4, 60,
     ]);
+  });
+});
+
+describe("qué impide cambiar la cuenta (SISTEMA-182)", () => {
+  const item = (
+    tipo: PendienteDeCuenta["tipo"],
+    numero: number,
+    orderId = `p${numero}`,
+    hasta: string | null = null,
+  ): PendienteDeCuenta => ({ tipo, orderId, numero, hasta });
+
+  it("uno por pedido, lo que requiere revisión primero", () => {
+    const lista = ordenarPendientes([
+      item("PAGADO_SIN_ENTREGAR", 18),
+      item("COBRO_EN_CURSO", 20),
+      item("REVISAR", 25),
+      // El mismo pedido con dos cobros: queda el más importante.
+      item("PAGADO_SIN_ENTREGAR", 25),
+    ]);
+    expect(lista.map((p) => [p.numero, p.tipo])).toEqual([
+      [25, "REVISAR"],
+      [20, "COBRO_EN_CURSO"],
+      [18, "PAGADO_SIN_ENTREGAR"],
+    ]);
+  });
+
+  it("dice qué hacer y hasta cuándo, en hora de Argentina", () => {
+    expect(
+      textoDelPendiente(
+        item("COBRO_EN_CURSO", 20, "p20", "2026-12-22T02:55:01.000Z"),
+      ),
+    ).toBe("000020: el cliente está pagando. Se cierra solo a las 23:55.");
+    expect(textoDelPendiente(item("REVISAR", 25))).toMatch(
+      /requiere revisión\. Resolvelo en Catálogo online/,
+    );
+    expect(textoDelPendiente(item("PAGADO_SIN_ENTREGAR", 18))).toMatch(
+      /Entregalo o cancelalo/,
+    );
+  });
+});
+
+describe("medio de pago de la orden con tarjeta (SISTEMA-182)", () => {
+  const tarjeta = { token: "tok", metodo: "master", cuotas: 1 };
+
+  it("con débito o prepaga no manda cuotas: Mercado Pago rechazaba la orden", () => {
+    expect(medioDePagoDeOrden({ ...tarjeta, tipo: "debit_card" })).toEqual({
+      id: "master",
+      type: "debit_card",
+      token: "tok",
+    });
+    expect(
+      medioDePagoDeOrden({ ...tarjeta, tipo: "prepaid_card" }),
+    ).not.toHaveProperty("installments");
+  });
+
+  it("con crédito manda las cuotas elegidas", () => {
+    expect(
+      medioDePagoDeOrden({ ...tarjeta, tipo: "credit_card", cuotas: 6 }),
+    ).toMatchObject({ type: "credit_card", installments: 6 });
+  });
+});
+
+describe("pagador e ítems de la orden con tarjeta (SISTEMA-182)", () => {
+  it("manda nombre y documento del formulario, limpios", () => {
+    expect(
+      pagadorDeOrden("ana@x.com", {
+        nombre: "  Ana María   Pérez ",
+        documento: { tipo: "dni", numero: "42.641.309" },
+      }),
+    ).toEqual({
+      email: "ana@x.com",
+      first_name: "Ana",
+      last_name: "María Pérez",
+      identification: { type: "DNI", number: "42641309" },
+    });
+    expect(pagadorDeOrden("ana@x.com")).toEqual({ email: "ana@x.com" });
+  });
+
+  it("los ítems van sólo si suman lo que se cobra", () => {
+    const items = [
+      { titulo: "Ibuprofeno", cantidad: 2, totalMinor: 30_000n },
+      { titulo: "Alcohol", cantidad: 1, totalMinor: 10_001n },
+    ];
+    expect(itemsDeOrden(items, 40_001n)).toEqual([
+      { title: "2 × Ibuprofeno", unit_price: "300.00", quantity: 1 },
+      { title: "1 × Alcohol", unit_price: "100.01", quantity: 1 },
+    ]);
+    // Con puntos que descuentan, no cierran: no se mandan.
+    expect(itemsDeOrden(items, 35_000n)).toBeUndefined();
+    expect(itemsDeOrden([], 0n)).toBeUndefined();
   });
 });

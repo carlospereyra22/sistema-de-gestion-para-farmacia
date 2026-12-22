@@ -49,11 +49,14 @@ export function PagoOnlinePedido({
   slug,
   pedido,
   tarjeta,
+  email,
   onCambio,
 }: {
   slug: string;
   pedido: Pedido;
   tarjeta: Tarjeta | null | undefined;
+  /** El de su cuenta (SISTEMA-182): el formulario no lo vuelve a pedir. */
+  email?: string;
   onCambio: () => void;
 }) {
   const [cobro, setCobro] = useState<EstadoDelCobro>();
@@ -241,6 +244,7 @@ export function PagoOnlinePedido({
             slug={slug}
             pedido={pedido}
             tarjeta={tarjeta}
+            email={email}
             aCobrarMinor={aCobrar}
             enviando={enviando}
             onPagar={async (datos) => {
@@ -312,6 +316,7 @@ function FormularioDeTarjeta({
   slug,
   pedido,
   tarjeta,
+  email,
   aCobrarMinor,
   enviando,
   onPagar,
@@ -319,6 +324,7 @@ function FormularioDeTarjeta({
   slug: string;
   pedido: Pedido;
   tarjeta: Tarjeta;
+  email?: string;
   aCobrarMinor: string;
   enviando: boolean;
   onPagar: (datos: {
@@ -400,7 +406,12 @@ function FormularioDeTarjeta({
           .getPropertyValue("--color-teal-700")
           .trim();
         control = await mp.bricks().create("cardPayment", contenedor, {
-          initialization: { amount: pesosParaElBrick(importeRef.current) },
+          // Con el email de su cuenta, el formulario no muestra
+          // «Completá tu información» (SISTEMA-182): ya lo tenemos.
+          initialization: {
+            amount: pesosParaElBrick(importeRef.current),
+            ...(email ? { payer: { email } } : {}),
+          },
           customization: {
             paymentMethods: {
               minInstallments: 1,
@@ -433,6 +444,15 @@ function FormularioDeTarjeta({
                 tipo: tipoDeTarjeta(datos.payment_method_id, adicionales),
                 cuotas: datos.installments,
                 ...(datos.payer?.email ? { email: datos.payer.email } : {}),
+                // El documento que pide el formulario (SISTEMA-182): antes se
+                // descartaba y ayuda a que el banco apruebe.
+                ...(datos.payer?.identification?.type &&
+                datos.payer.identification.number
+                  ? {
+                      documentoTipo: datos.payer.identification.type,
+                      documentoNumero: datos.payer.identification.number,
+                    }
+                  : {}),
                 importeEsperadoMinor: importeRef.current,
               });
             },

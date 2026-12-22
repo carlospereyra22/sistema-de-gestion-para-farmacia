@@ -104,6 +104,8 @@ export function CatalogoPublicoCarrito({
   const opciones = opcionesDePago(
     portada.formasDePago?.disponibles,
     conCuentaCorriente,
+    entrega,
+    portada.formasDePago?.efectivo,
   );
   const [formaElegida, setFormaDePago] = useState<FormaDePago | "">("");
   const formaDePago =

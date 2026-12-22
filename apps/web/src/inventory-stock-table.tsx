@@ -17,7 +17,8 @@ import { ProductLotsDetail } from "./product-lots-detail";
 import { LotMetadataEditor } from "./record-maintenance";
 
 const columns: DataTableColumn[] = [
-  { label: "Producto", className: "min-w-64" },
+  // min-w-56: con 64 no entraba a 1440 px con el menú abierto (SISTEMA-182).
+  { label: "Producto", className: "min-w-56" },
   { label: "Lotes", align: "center", className: "w-16" },
   { label: "Stock", align: "right", className: "w-20" },
   {

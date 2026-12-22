@@ -1,5 +1,14 @@
-import { Injectable } from "@nestjs/common";
-import { importeParaMp, MINUTOS_QR, type OrdenMp } from "./reglas";
+import { Injectable, Logger } from "@nestjs/common";
+import {
+  importeParaMp,
+  itemsDeOrden,
+  medioDePagoDeOrden,
+  pagadorDeOrden,
+  type ItemParaMp,
+  type PagadorParaMp,
+  MINUTOS_QR,
+  type OrdenMp,
+} from "./reglas";
 
 const API = "https://api.mercadopago.com";
 const ESPERA_MS = 10_000;
@@ -102,6 +111,8 @@ export type UbicacionMp = {
 /** Únicas llamadas a Mercado Pago. Los tests lo reemplazan por uno simulado. */
 @Injectable()
 export class MercadoPagoCliente {
+  private readonly registro = new Logger("MercadoPago");
+
   private async pedir<T>(
     metodo: "GET" | "POST" | "PUT",
     ruta: string,
@@ -165,17 +176,36 @@ export class MercadoPagoCliente {
     )
       return datos as T;
     const error = (
-      datos.errors as { code?: string; message?: string }[] | undefined
+      datos.errors as
+        { code?: string; message?: string; details?: unknown }[] | undefined
     )?.[0];
     const causa = (datos.causes as { description?: string }[] | undefined)?.[0];
+    // Qué propiedad o dato rechazó (SISTEMA-182): sin esto sólo quedaba
+    // «Properties not supported» y no se sabía cuál. La respuesta no trae
+    // datos de la tarjeta.
+    const detalles = Array.isArray(error?.details)
+      ? error.details.map((d) =>
+          typeof d === "string" ? d : JSON.stringify(d),
+        )
+      : [];
+    if (respuesta.status < 500)
+      this.registro.warn(
+        `Mercado Pago ${respuesta.status} en ${ruta.split("?")[0]}: ${error?.code ?? String(datos.error ?? "error")} ${detalles.join(" | ")}`.slice(
+          0,
+          1000,
+        ),
+      );
     throw new MercadoPagoError(
       respuesta.status,
       error?.code ?? String(datos.error ?? "error"),
-      (
+      [
         error?.message ??
-        causa?.description ??
-        String(datos.message ?? "Mercado Pago rechazó el pedido.")
-      ).slice(0, 300),
+          causa?.description ??
+          String(datos.message ?? "Mercado Pago rechazó el pedido."),
+        ...detalles,
+      ]
+        .join(": ")
+        .slice(0, 300),
       respuesta.status >= 500 ||
         respuesta.status === 408 ||
         respuesta.status === 429,
@@ -317,6 +347,10 @@ export class MercadoPagoCliente {
       email: string;
       tarjeta: TarjetaParaMp;
       validar: boolean;
+      /** Nombre y documento del pagador (SISTEMA-182). */
+      pagador?: PagadorParaMp;
+      /** Lo que se compra; se manda sólo si suma lo que se cobra. */
+      items?: ItemParaMp[];
     },
   ): Promise<OrdenMp> {
     const amount = importeParaMp(orden.amountMinor);
@@ -330,7 +364,10 @@ export class MercadoPagoCliente {
         total_amount: amount,
         description: orden.descripcion.slice(0, 150),
         external_reference: orden.id,
-        payer: { email: orden.email },
+        payer: pagadorDeOrden(orden.email, orden.pagador),
+        ...(itemsDeOrden(orden.items, orden.amountMinor)
+          ? { items: itemsDeOrden(orden.items, orden.amountMinor) }
+          : {}),
         ...(orden.validar
           ? {
               config: {
@@ -347,12 +384,7 @@ export class MercadoPagoCliente {
           payments: [
             {
               amount,
-              payment_method: {
-                id: orden.tarjeta.metodo,
-                type: orden.tarjeta.tipo,
-                token: orden.tarjeta.token,
-                installments: orden.tarjeta.cuotas,
-              },
+              payment_method: medioDePagoDeOrden(orden.tarjeta),
             },
           ],
         },

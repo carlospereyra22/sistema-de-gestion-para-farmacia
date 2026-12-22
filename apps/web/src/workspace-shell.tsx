@@ -43,6 +43,7 @@ import { SupplierPayablesWorkspace } from "./supplier-payables/workspace";
 import { ContabilidadWorkspace } from "./finanzas/contabilidad";
 import { AvisoFiscal } from "./finanzas/aviso-fiscal";
 import { MenuFinanzas } from "./finanzas/menu-finanzas";
+import { MenuAcciones } from "./finanzas/piezas";
 import { TesoreriaWorkspace } from "./finanzas/tesoreria";
 import {
   ExternalProductLookup,
@@ -622,6 +623,150 @@ const ANCHO_GRANDE = {
   lote: "min-[1600px]:w-[8.5rem]",
   estado: "min-[1600px]:w-[6.75rem]",
 };
+
+// Columnas de Productos que se ocultan cuando a la tabla no le alcanza el
+// lugar; el dato pasa abajo del nombre (DatosChicosDelProducto) con el corte
+// opuesto. Los cortes miden la tabla (@container de DataTable), no la
+// ventana: así responden también al menú abierto o cerrado (SISTEMA-182).
+const COLUMNA_DESDE = {
+  codigo: "hidden @min-[1440px]:table-cell",
+  laboratorio: "hidden @min-[1240px]:table-cell",
+};
+
+/**
+ * Acciones de una fila de Productos. Con lugar (tabla de 1440 px o más), un
+ * botón por acción; con menos, queda Editar a la vista y el resto en «⋯»,
+ * para que la columna no se corte (SISTEMA-182).
+ */
+function AccionesDelProducto({
+  nombre,
+  activo,
+  onAbrirCajas,
+  onCrearOferta,
+  onEditar,
+  onArchivar,
+  onEliminar,
+}: {
+  nombre: string;
+  activo: boolean;
+  onAbrirCajas?: () => void;
+  onCrearOferta?: () => void;
+  onEditar: () => void;
+  onArchivar: () => void;
+  onEliminar: () => void;
+}) {
+  const archivar = activo ? "Archivar" : "Restaurar";
+  const eliminar = activo
+    ? "Eliminar definitivamente"
+    : "Eliminar de esta sucursal";
+  const editar = (
+    <RowIconAction
+      tone="edit"
+      label={`Editar ${nombre}`}
+      title="Editar producto"
+      onClick={onEditar}
+    >
+      <Pencil size={16} />
+    </RowIconAction>
+  );
+  return (
+    <>
+      <span className="hidden gap-1.5 @min-[1440px]:inline-flex">
+        {onAbrirCajas ? (
+          <RowIconAction
+            tone="neutral"
+            label={`Abrir cajas de ${nombre}`}
+            title="Abrir cajas"
+            onClick={onAbrirCajas}
+          >
+            <PackageOpen size={16} />
+          </RowIconAction>
+        ) : null}
+        {onCrearOferta ? (
+          <RowIconAction
+            tone="neutral"
+            label={`Crear oferta para ${nombre}`}
+            title="Crear oferta"
+            onClick={onCrearOferta}
+          >
+            <BadgePercent size={16} />
+          </RowIconAction>
+        ) : null}
+        {editar}
+        <RowIconAction
+          tone="neutral"
+          label={`${archivar} ${nombre}`}
+          title={archivar}
+          onClick={onArchivar}
+        >
+          {activo ? <Archive size={16} /> : <ArchiveRestore size={16} />}
+        </RowIconAction>
+        <RowIconAction
+          tone="danger"
+          label={`${eliminar} ${nombre}`}
+          title={eliminar}
+          onClick={onEliminar}
+        >
+          <Trash2 size={16} />
+        </RowIconAction>
+      </span>
+      <span className="inline-flex items-center gap-1 @min-[1440px]:hidden">
+        {editar}
+        <MenuAcciones
+          etiqueta={`Más acciones de ${nombre}`}
+          acciones={[
+            {
+              label: "Abrir cajas",
+              icono: <PackageOpen size={16} />,
+              onClick: () => onAbrirCajas?.(),
+              oculta: !onAbrirCajas,
+            },
+            {
+              label: "Crear oferta",
+              icono: <BadgePercent size={16} />,
+              onClick: () => onCrearOferta?.(),
+              oculta: !onCrearOferta,
+            },
+            {
+              label: archivar,
+              icono: activo ? (
+                <Archive size={16} />
+              ) : (
+                <ArchiveRestore size={16} />
+              ),
+              onClick: onArchivar,
+            },
+            {
+              label: eliminar,
+              icono: <Trash2 size={16} />,
+              onClick: onEliminar,
+              peligro: true,
+            },
+          ]}
+        />
+      </span>
+    </>
+  );
+}
+
+/** Código y laboratorio abajo del nombre, sólo mientras su columna está oculta. */
+function DatosChicosDelProducto({
+  codigo,
+  laboratorio,
+}: {
+  codigo?: string;
+  laboratorio?: string;
+}) {
+  if (!codigo && !laboratorio) return null;
+  return (
+    <span className="mt-0.5 block text-xs text-slate-500 @min-[1440px]:hidden">
+      {laboratorio ? (
+        <span className="block @min-[1240px]:hidden">{laboratorio}</span>
+      ) : null}
+      {codigo ? <span className="block tabular-nums">{codigo}</span> : null}
+    </span>
+  );
+}
 
 // Menú lateral: las secciones con ícono propio (src/assets/iconos/menu-lateral)
 // usan esa imagen; las demás, el de la librería (SISTEMA-110).
@@ -1619,10 +1764,12 @@ export function WorkspaceShell({
       ),
     );
     setMessage(undefined);
+    sidebar.cerrarSiFlota();
   };
   const openAdministration = (tab: "users" | "roles") => {
     setSearchParams(workspaceLocation(searchParams, "Administración", tab));
     setMessage(undefined);
+    sidebar.cerrarSiFlota();
   };
   // Quien entra a más de una empresa pasa de una a otra acá (SISTEMA-178).
   const companySelector =
@@ -4881,7 +5028,11 @@ function Products({
             />
             <DataTable
               label="Productos"
-              minWidthClass="min-w-265"
+              minWidthClass="min-w-240"
+              // Si ni así entra (tabla de menos de 1100 px), desplaza de
+              // costado dentro de la pantalla: la barra queda a la vista y no
+              // al final de la página (SISTEMA-182).
+              maxHeightClass="@max-[1099px]:max-h-[calc(100dvh-7rem)]"
               busy={enServidor && servidor.cargando}
               columns={[
                 { label: "Foto", className: "w-20" },
@@ -4891,10 +5042,16 @@ function Products({
                 // ocupa el resto y no se corre al cambiar de página ni cuando
                 // terminan de llegar los costos.
                 { label: "Producto" },
-                { label: "Código de barras" },
+                // En pantallas chicas Código de barras y Laboratorio pasan
+                // abajo del nombre para que la tabla entre sin desplazar
+                // (SISTEMA-182).
+                {
+                  label: "Código de barras",
+                  className: COLUMNA_DESDE.codigo,
+                },
                 {
                   label: t("Laboratorio"),
-                  className: ANCHO_GRANDE.laboratorio,
+                  className: `${ANCHO_GRANDE.laboratorio} ${COLUMNA_DESDE.laboratorio}`,
                 },
                 ...(canSeeCosts
                   ? [
@@ -5063,8 +5220,15 @@ function Products({
                             product.externalReferencePresentation
                           }
                         />
+                        <DatosChicosDelProducto
+                          codigo={
+                            primaryBarcodeOf(product) ??
+                            product.barcodes[0]?.code
+                          }
+                          laboratorio={product.laboratory?.name}
+                        />
                       </DataTableCell>
-                      <DataTableCell numeric>
+                      <DataTableCell numeric className={COLUMNA_DESDE.codigo}>
                         {primaryBarcodeOf(product) ??
                           product.barcodes[0]?.code ??
                           "—"}
@@ -5078,7 +5242,7 @@ function Products({
                           </span>
                         ) : null}
                       </DataTableCell>
-                      <DataTableCell>
+                      <DataTableCell className={COLUMNA_DESDE.laboratorio}>
                         {product.laboratory?.name ?? "—"}
                       </DataTableCell>
                       {canSeeCosts && (
@@ -5177,65 +5341,28 @@ function Products({
                       </DataTableCell>
                       {canManage && (
                         <DataTableCell align="center">
-                          <span className="inline-flex gap-1.5">
-                            {product.splitTargetProductId &&
-                            lotesDeLasFilas.some(
-                              (lot) =>
-                                lot.productId === product.id &&
-                                lot.sellableQuantity > 0,
-                            ) ? (
-                              <RowIconAction
-                                tone="neutral"
-                                label={`Abrir cajas de ${product.name}`}
-                                title="Abrir cajas"
-                                onClick={() => setSplittingProduct(product)}
-                              >
-                                <PackageOpen size={16} />
-                              </RowIconAction>
-                            ) : null}
-                            {onCreateOffer && (
-                              <RowIconAction
-                                tone="neutral"
-                                label={`Crear oferta para ${product.name}`}
-                                title="Crear oferta"
-                                onClick={() => onCreateOffer(product.id)}
-                              >
-                                <BadgePercent size={16} />
-                              </RowIconAction>
-                            )}
-                            <RowIconAction
-                              tone="edit"
-                              label={`Editar ${product.name}`}
-                              title="Editar producto"
-                              onClick={() => edit(product)}
-                            >
-                              <Pencil size={16} />
-                            </RowIconAction>
-                            <RowIconAction
-                              tone="neutral"
-                              label={`${product.active ? "Archivar" : "Restaurar"} ${product.name}`}
-                              title={product.active ? "Archivar" : "Restaurar"}
-                              onClick={() => toggleProductActive(product)}
-                            >
-                              {product.active ? (
-                                <Archive size={16} />
-                              ) : (
-                                <ArchiveRestore size={16} />
-                              )}
-                            </RowIconAction>
-                            <RowIconAction
-                              tone="danger"
-                              label={`${product.active ? "Eliminar definitivamente" : "Eliminar de esta sucursal"} ${product.name}`}
-                              title={
-                                product.active
-                                  ? "Eliminar definitivamente"
-                                  : "Eliminar de esta sucursal"
-                              }
-                              onClick={() => remove(product)}
-                            >
-                              <Trash2 size={16} />
-                            </RowIconAction>
-                          </span>
+                          <AccionesDelProducto
+                            nombre={product.name}
+                            activo={product.active}
+                            onAbrirCajas={
+                              product.splitTargetProductId &&
+                              lotesDeLasFilas.some(
+                                (lot) =>
+                                  lot.productId === product.id &&
+                                  lot.sellableQuantity > 0,
+                              )
+                                ? () => setSplittingProduct(product)
+                                : undefined
+                            }
+                            onCrearOferta={
+                              onCreateOffer
+                                ? () => onCreateOffer(product.id)
+                                : undefined
+                            }
+                            onEditar={() => edit(product)}
+                            onArchivar={() => toggleProductActive(product)}
+                            onEliminar={() => remove(product)}
+                          />
                         </DataTableCell>
                       )}
                     </DataTableRow>
@@ -10061,8 +10188,11 @@ function Sales({
               tecla F2 a la vista (sigue andando) y «Stock» en vez de «Con
               stock». Lo más angosto (1024 px): el buscador a todo el ancho y
               debajo categoría y filtros, para que se pueda escribir. */}
-          <div className="sale-catalog-filters @container/filtros flex flex-wrap items-center gap-2 @min-[28rem]/filtros:flex-nowrap @max-[38rem]/filtros:gap-1.5">
-            <span className="relative min-w-[180px] flex-1 @max-[44rem]/filtros:min-w-0 @max-[28rem]/filtros:basis-full">
+          {/* Con poco lugar (notebook) el buscador va en su fila, a todo el
+              ancho, y los filtros abajo: en una sola fila se cortaban el
+              buscador, la categoría y «Gen.» (SISTEMA-182). */}
+          <div className="sale-catalog-filters @container/filtros flex flex-wrap items-center gap-2 @min-[44rem]/filtros:flex-nowrap @max-[38rem]/filtros:gap-1.5">
+            <span className="relative min-w-[180px] flex-1 @max-[44rem]/filtros:basis-full">
               <Search
                 size={17}
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-teal-700"
@@ -10081,7 +10211,7 @@ function Sales({
                     ? saleCatalogRowId(catalogId, selectedCatalogProduct.id)
                     : undefined
                 }
-                className="h-11 w-full rounded-lg border border-teal-400 bg-white pl-10 pr-20 text-sm @max-[38rem]/filtros:pr-3 @max-[28rem]/filtros:pr-10"
+                className="h-11 w-full rounded-lg border border-teal-400 bg-white pl-10 pr-20 text-sm @max-[28rem]/filtros:pr-10"
                 value={productQuery}
                 placeholder={t(
                   "Escaneá o buscá por nombre, droga, laboratorio o código",
@@ -10118,18 +10248,14 @@ function Sales({
                 }}
               />
               <span className="pointer-events-none absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-2 text-teal-600">
-                {/* Decorativo: angosto se oculta (el escáner anda igual);
-                    con el buscador a todo el ancho vuelve. */}
-                <ScanBarcode
-                  size={20}
-                  className="@max-[38rem]/filtros:hidden @max-[28rem]/filtros:block"
-                />
-                <kbd className="rounded-md border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-600 @max-[38rem]/filtros:hidden">
+                {/* Decorativo: con el buscador a todo el ancho entra siempre. */}
+                <ScanBarcode size={20} />
+                <kbd className="rounded-md border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-600 @max-[28rem]/filtros:hidden">
                   F2
                 </kbd>
               </span>
             </span>
-            <div className="w-48 shrink-0 @max-[40rem]/filtros:w-36 @max-[28rem]/filtros:w-auto @max-[28rem]/filtros:flex-1 [&>div]:mt-0">
+            <div className="w-48 shrink-0 @max-[44rem]/filtros:w-auto @max-[44rem]/filtros:flex-1 [&>div]:mt-0">
               <SearchableSaleSelect
                 label="Categoría"
                 floatingOptions

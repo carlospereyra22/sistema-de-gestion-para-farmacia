@@ -134,8 +134,21 @@ el sitio: en esa misma pestaña se cambia `https://farmatec.example.com` por
   cuenta de prueba, o las dos reales.
 - Con una cuenta **real** conectada por el botón y una aplicación real, el QR se genera bien.
 
+## Comprobado con cuentas reales (22/12/2026, SISTEMA-182)
+
+- Cuenta real conectada con el botón (app real, credenciales de producción) y un cobro
+  con tarjeta de $1 aprobado de punta a punta (Mastercard prepaga, 1 pago). La farmacia
+  rechazó el pedido y la devolución salió sola en un segundo.
+- **Una persona no se puede pagar a sí misma**: con la tarjeta, el DNI y el correo del
+  dueño de la cuenta conectada, Mercado Pago responde `required_call_for_authorize`
+  siempre. Para probar hace falta la tarjeta de otra persona.
+- Con débito o prepaga, mandar `installments` (aunque sea 1) hace que rechace la orden
+  entera (400 `unsupported_properties`): sólo va con crédito.
+- Un rechazo del banco llega como 402 con `errors[].details` («PAY…: rejected_by_issuer»):
+  el cliente ve el motivo traducido (`motivoParaElCliente`) y el detalle queda en el
+  registro de la API.
+
 ## Sin verificar
 
-- Un pago de verdad, de punta a punta, con cuentas reales.
 - La firma de los avisos contra el Mercado Pago real: necesita HTTPS, se prueba en test.
 - Un pago con la app de un banco (interoperable) y con tarjeta de crédito.

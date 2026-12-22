@@ -107,6 +107,9 @@ import { readDocumentTemplate } from "../organizations/document-template";
 import {
   comprobanteDeTransferencia,
   cuentaElegida,
+  efectivoNoVale,
+  type FormaDePagoDelPedido,
+  efectivoVale,
   fotoDeCuenta,
   leerCuentaTransferida,
   listaDeFormas,
@@ -133,6 +136,7 @@ import { faltanteDeStock, unidadesReservadas } from "./reservas-stock";
 import {
   cobraDespuesDeConfirmar,
   esFormaOnline,
+  INTENTO_VIVO,
 } from "../cobros-online/reglas";
 import { acentoDeDocumentos, leerPaleta } from "../organizations/paleta";
 import {
@@ -776,6 +780,12 @@ export class CatalogoPublicoService {
         : null;
     return {
       disponibles,
+      // En qué entregas vale el efectivo (SISTEMA-182): el carrito lo ofrece
+      // sólo con esas.
+      efectivo: {
+        envio: catalogo.cashDeliveryEnabled,
+        retiro: catalogo.cashPickupEnabled,
+      },
       cuentas:
         conSesion && disponibles.includes("TRANSFER")
           ? await cuentasDeTransferencia(this.prisma, catalogo.organizationId)
@@ -1902,46 +1912,12 @@ export class CatalogoPublicoService {
       )
     )
       throw new BadRequestException("Elegí cómo vas a pagar.");
-    if (formaDePago !== "ACCOUNT") {
-      const disponibles = await formasDelCatalogo(
-        this.prisma,
-        catalogo.organizationId,
-        catalogo,
-      );
-      if (!disponibles.includes(formaDePago))
-        throw new BadRequestException(
-          disponibles.length
-            ? `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Elegí ${listaDeFormas(disponibles)}.`
-            : `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Consultale cómo pagar.`,
-        );
-    }
-    if (
-      formaDePago === "ACCOUNT" &&
-      !(await this.prisma.customer.findFirst({
-        where: {
-          id: sesion.customerId,
-          organizationId: catalogo.organizationId,
-          creditEnabled: true,
-          // Con crédito: límite mayor a $0 o sin límite (SISTEMA-129).
-          OR: [{ creditLimitMinor: null }, { creditLimitMinor: { gt: 0 } }],
-        },
-        select: { id: true },
-      }))
-    )
-      throw new BadRequestException(
-        "No tenés cuenta corriente habilitada en el local: elegí otra forma de pago.",
-      );
-    // Con deuda vencida y sin permiso para seguir comprando así, el pedido a
-    // cuenta no se acepta (SISTEMA-137): al entregarlo, la venta se frenaría.
-    if (formaDePago === "ACCOUNT") {
-      const frena = await this.cuentas.deudaQueFrena(
-        this.prisma,
-        catalogo.organizationId,
-        sesion.customerId,
-      );
-      if (frena)
-        throw new BadRequestException(avisoDeDeudaVencidaAlPortal(frena));
-    }
+    await this.exigirFormaDePago(
+      catalogo,
+      sesion,
+      formaDePago,
+      pedido.delivery,
+    );
     const notas = pedido.notes?.trim() || null;
     const requestHash = huellaDelPedido({
       items: renglones,
@@ -2829,6 +2805,155 @@ export class CatalogoPublicoService {
   }
 
   /** El cliente cancela su pedido mientras la farmacia no lo confirmó. */
+  /**
+   * Si el cliente puede pagar así (SISTEMA-129, 179 y 182): lo que acepta el
+   * local, el efectivo según la entrega y la cuenta corriente sólo para quien
+   * la tiene habilitada y sin deuda vencida que frene. La usan el alta del
+   * pedido y el cambio de forma de pago.
+   */
+  private async exigirFormaDePago(
+    catalogo: Catalogo,
+    sesion: { customerId: string },
+    formaDePago: FormaDePagoDelPedido,
+    entrega: "PICKUP" | "DELIVERY",
+  ) {
+    if (formaDePago !== "ACCOUNT") {
+      const disponibles = await formasDelCatalogo(
+        this.prisma,
+        catalogo.organizationId,
+        catalogo,
+      );
+      if (!disponibles.includes(formaDePago))
+        throw new BadRequestException(
+          disponibles.length
+            ? `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Elegí ${listaDeFormas(disponibles)}.`
+            : `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Consultale cómo pagar.`,
+        );
+      // Efectivo sólo con las entregas que el local acepta (SISTEMA-182).
+      if (formaDePago === "CASH" && !efectivoVale(catalogo, entrega))
+        throw new BadRequestException(efectivoNoVale(entrega));
+    }
+    if (
+      formaDePago === "ACCOUNT" &&
+      !(await this.prisma.customer.findFirst({
+        where: {
+          id: sesion.customerId,
+          organizationId: catalogo.organizationId,
+          creditEnabled: true,
+          // Con crédito: límite mayor a $0 o sin límite (SISTEMA-129).
+          OR: [{ creditLimitMinor: null }, { creditLimitMinor: { gt: 0 } }],
+        },
+        select: { id: true },
+      }))
+    )
+      throw new BadRequestException(
+        "No tenés cuenta corriente habilitada en el local: elegí otra forma de pago.",
+      );
+    // Con deuda vencida y sin permiso para seguir comprando así, el pedido a
+    // cuenta no se acepta (SISTEMA-137): al entregarlo, la venta se frenaría.
+    if (formaDePago === "ACCOUNT") {
+      const frena = await this.cuentas.deudaQueFrena(
+        this.prisma,
+        catalogo.organizationId,
+        sesion.customerId,
+      );
+      if (frena)
+        throw new BadRequestException(avisoDeDeudaVencidaAlPortal(frena));
+    }
+  }
+
+  /**
+   * Cambiar cómo paga un pedido que espera el pago online (SISTEMA-182):
+   * mientras el local no lo confirmó y sin un pago en curso, así nunca queda
+   * un cobro doble. A efectivo, transferencia o cuenta corriente deja de
+   * esperar el pago online; entre tarjeta y Mercado Pago sigue el mismo plazo.
+   */
+  async cambiarFormaDePago(
+    slug: string,
+    cookie: unknown,
+    orderId: string,
+    formaDePago: FormaDePagoDelPedido,
+  ) {
+    const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const actual = await this.prisma.catalogOrder.findFirst({
+      where: {
+        id: orderId,
+        organizationId: catalogo.organizationId,
+        portalUserId: sesion.portalUserId,
+      },
+      select: { delivery: true },
+    });
+    if (!actual) throw new NotFoundException("No encontramos ese pedido.");
+    await this.exigirFormaDePago(
+      catalogo,
+      sesion,
+      formaDePago,
+      actual.delivery as "PICKUP" | "DELIVERY",
+    );
+    // Primero se le pregunta al proveedor si quedó algo abierto.
+    if (await this.cobros?.hayCobroEnCurso(orderId))
+      throw new ConflictException(
+        "Hay un pago en curso para este pedido. Esperá a que termine y actualizá.",
+      );
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
+      const pedido = await tx.catalogOrder.findFirstOrThrow({
+        where: { id: orderId, organizationId: catalogo.organizationId },
+        include: pedidoConRenglones,
+      });
+      if (pedido.paymentMethod === formaDePago) return serializarPedido(pedido);
+      if (
+        pedido.status !== "RECEIVED" ||
+        (pedido.paymentStatus !== "ESPERANDO_PAGO" &&
+          pedido.paymentStatus !== "ESPERANDO_CONFIRMACION")
+      )
+        throw new ConflictException(
+          "Este pedido ya no puede cambiar de forma de pago. Comunicate con el local.",
+        );
+      // Otra vez adentro, con el pedido bloqueado: nada pagado ni abierto.
+      const vivo = await tx.catalogPayment.findFirst({
+        where: { orderId, status: { in: INTENTO_VIVO } },
+        select: { id: true },
+      });
+      if (vivo)
+        throw new ConflictException(
+          "Hay un pago en curso para este pedido. Esperá a que termine y actualizá.",
+        );
+      const paymentStatus = esFormaOnline(formaDePago)
+        ? pedido.paymentStatus
+        : null;
+      const actualizado = await tx.catalogOrder.update({
+        where: { id: pedido.id },
+        data: {
+          paymentMethod: formaDePago,
+          paymentStatus,
+          transferAccount: Prisma.DbNull,
+        },
+        include: pedidoConRenglones,
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: catalogo.organizationId,
+          branchId: pedido.branchId,
+          actorId: null,
+          entityType: "CatalogOrder",
+          entityId: pedido.id,
+          action: "CATALOG_ORDER_PAYMENT_METHOD_CHANGED",
+          before: {
+            paymentMethod: pedido.paymentMethod,
+            paymentStatus: pedido.paymentStatus,
+          },
+          after: {
+            paymentMethod: formaDePago,
+            paymentStatus,
+            portalUserId: sesion.portalUserId,
+          },
+        },
+      });
+      return serializarPedido(actualizado);
+    });
+  }
+
   async cancelar(slug: string, cookie: unknown, orderId: string) {
     const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
     const resultado = await this.prisma.$transaction(async (tx) => {
@@ -3027,18 +3152,25 @@ export class CatalogoPublicoService {
       cuotas: number;
       email?: string;
       importeEsperadoMinor?: string;
+      /** El documento que pidió el formulario (SISTEMA-182). */
+      documentoTipo?: string;
+      documentoNumero?: string;
     },
   ) {
     const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
     const debito = datos.tipo === "debit_card";
+    // Débito y prepaga (Ualá, por ejemplo) van siempre en un pago (SISTEMA-182).
+    const unPago = datos.tipo !== "credit_card";
     if (debito ? !catalogo.cardDebitEnabled : !catalogo.cardCreditEnabled)
       throw new BadRequestException(
         debito
           ? "El local no acepta tarjetas de débito. Usá una de crédito."
           : "El local sólo acepta tarjetas de débito.",
       );
-    if (debito && datos.cuotas !== 1)
-      throw new BadRequestException("Con débito se paga en un solo pago.");
+    if (unPago && datos.cuotas !== 1)
+      throw new BadRequestException(
+        "Con débito o prepaga se paga en un solo pago.",
+      );
     if (
       catalogo.cardMaxInstallments &&
       datos.cuotas > catalogo.cardMaxInstallments
@@ -3048,7 +3180,12 @@ export class CatalogoPublicoService {
       );
     const usuario = await this.prisma.catalogPortalUser.findUniqueOrThrow({
       where: { id: sesion.portalUserId },
-      select: { email: true },
+      select: { email: true, name: true },
+    });
+    // Lo que se compra (SISTEMA-182): sólo se manda si suma lo que se cobra.
+    const renglones = await this.prisma.catalogOrderItem.findMany({
+      where: { orderId, order: { organizationId: catalogo.organizationId } },
+      select: { productName: true, quantity: true, totalMinor: true },
     });
     const importe = await this.importeACobrar(
       catalogo,
@@ -3079,6 +3216,18 @@ export class CatalogoPublicoService {
         },
         email: datos.email ?? usuario.email,
         descripcion: `Compra en ${catalogo.displayName}`,
+        pagador: {
+          nombre: usuario.name,
+          documento:
+            datos.documentoTipo && datos.documentoNumero
+              ? { tipo: datos.documentoTipo, numero: datos.documentoNumero }
+              : null,
+        },
+        items: renglones.map((renglon) => ({
+          titulo: renglon.productName,
+          cantidad: Number(renglon.quantity),
+          totalMinor: renglon.totalMinor,
+        })),
       },
     );
   }

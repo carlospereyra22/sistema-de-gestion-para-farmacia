@@ -60,8 +60,17 @@ export function CatalogoOnlineWorkspace({
     juegosHabilitados,
     canSeeMessages,
   );
+  // «Ver pedido» desde otra pantalla (SISTEMA-182): ?pedido=<id> abre Pedidos
+  // con ese pedido elegido.
+  const [pedidoInicial] = useState(() =>
+    // Sin navegador (render en el servidor o en los tests) no hay dirección.
+    typeof window === "undefined"
+      ? undefined
+      : (new URLSearchParams(window.location.search).get("pedido") ??
+        undefined),
+  );
   const [pestana, setPestana] = useState<PestanaCatalogo>(
-    pestanas[0]?.id ?? "pedidos",
+    pedidoInicial && canSeeOrders ? "pedidos" : (pestanas[0]?.id ?? "pedidos"),
   );
   // "Ver" del aviso de pedido nuevo (SISTEMA-132): vuelve a la pestaña Pedidos.
   useEffect(() => {
@@ -126,6 +135,7 @@ export function CatalogoOnlineWorkspace({
           organizationId={organizationId}
           branches={verTodasLasSucursales ? branches : []}
           canManage={canManageOrders}
+          pedidoInicial={pedidoInicial}
           onError={onError}
         />
       ) : null}

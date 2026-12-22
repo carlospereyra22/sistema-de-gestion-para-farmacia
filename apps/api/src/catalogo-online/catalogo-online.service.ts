@@ -1191,6 +1191,80 @@ export class CatalogoOnlineService {
   }
 
   /**
+   * Cobro online «para revisar» de un pedido (SISTEMA-182): lo guardado y lo
+   * que dice hoy el proveedor, para resolverlo con lo que se ve en la cuenta.
+   */
+  async revisionDelCobro(
+    actorId: string,
+    organizationId: string,
+    orderId: string,
+  ) {
+    await this.exigir(actorId, organizationId, ["SALE_MANAGE"]);
+    const sucursales = await this.sucursalesDelUsuario(actorId, organizationId);
+    const pedido = await this.prisma.catalogOrder.findFirst({
+      where: { id: orderId, organizationId, branchId: { in: sucursales } },
+      select: { id: true },
+    });
+    if (!pedido || !this.cobros)
+      throw new NotFoundException("No encontramos ese pedido.");
+    return this.cobros.consultarRevision(organizationId, pedido.id);
+  }
+
+  /**
+   * «Resolver revisión» (SISTEMA-182): la farmacia revisó en su cuenta el
+   * cobro que quedó para revisar y dice si se cobró o no. Antes no había
+   * salida: el pedido quedaba trabado y la cuenta no se podía cambiar.
+   */
+  async resolverRevision(
+    actorId: string,
+    organizationId: string,
+    orderId: string,
+    resultado: "COBRADO" | "NO_COBRADO",
+  ) {
+    await this.exigir(actorId, organizationId, ["SALE_MANAGE"]);
+    const sucursales = await this.sucursalesDelUsuario(actorId, organizationId);
+    const cobros = this.cobros;
+    if (!cobros) throw new NotFoundException("No encontramos ese pedido.");
+    const resultadoDeLaTx = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
+      const pedido = await tx.catalogOrder.findFirst({
+        where: { id: orderId, organizationId, branchId: { in: sucursales } },
+        select: { id: true, paymentStatus: true },
+      });
+      if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
+      if (pedido.paymentStatus !== "REVISAR")
+        throw new ConflictException(
+          "Este pedido ya no tiene un cobro para revisar. Actualizá la pantalla.",
+        );
+      const devolucion = await cobros.resolverRevision(tx, {
+        organizationId,
+        orderId,
+        actorId,
+        resultado,
+      });
+      const actualizado = await tx.catalogOrder.findUniqueOrThrow({
+        where: { id: orderId },
+        include: {
+          ...pedidoConRenglones,
+          customer: { select: { name: true } },
+        },
+      });
+      return {
+        pedido: {
+          ...serializarPedido(actualizado),
+          customerId: actualizado.customerId,
+          customerName: actualizado.customer.name,
+          branchName: actualizado.branch.name,
+        },
+        devolucion,
+      };
+    });
+    if (resultadoDeLaTx.devolucion)
+      await cobros.procesarDevolucionSinFallar(resultadoDeLaTx.devolucion);
+    return resultadoDeLaTx.pedido;
+  }
+
+  /**
    * «Pago recibido» de un pedido por transferencia (SISTEMA-179): la farmacia
    * controló que la plata llegó. Marcarlo otra vez no cambia nada.
    */

@@ -116,6 +116,19 @@ async function pedir<T>(
   return (await response.json()) as T;
 }
 
+/** Lo que impide cambiar la cuenta (SISTEMA-182), con el texto de qué hacer. */
+export type PendientesDeCuentaMp = {
+  /** Cobros con QR sin venta o devoluciones de Ventas. */
+  enVentas: number;
+  pedidos: {
+    tipo: "COBRO_EN_CURSO" | "REVISAR" | "DEVOLUCION" | "PAGADO_SIN_ENTREGAR";
+    orderId: string;
+    numero: number;
+    hasta: string | null;
+    texto: string;
+  }[];
+};
+
 /** Cambió la cuenta o una sucursal: Ventas vuelve a mirar si puede cobrar. */
 export const EVENTO_MERCADO_PAGO_CAMBIO = "farmatec:mercado-pago-cambio";
 
@@ -215,6 +228,12 @@ export const mercadoPagoApi = {
       `${deFarmacia(org)}/vincular`,
       enviar(datos),
     ).then(avisar),
+  /** Qué impide desconectar o cambiar la cuenta, y qué hacer (SISTEMA-182). */
+  pendientesDeCuenta: (token: string, org: string) =>
+    pedir<PendientesDeCuentaMp>(
+      token,
+      `${deFarmacia(org)}/pendientes-de-cuenta`,
+    ),
   desconectar: (token: string, org: string) =>
     pedir<ConfiguracionMp>(
       token,

@@ -272,6 +272,8 @@ export type PortadaCatalogo = {
    */
   formasDePago?: {
     disponibles: FormaDelCatalogo[];
+    /** En qué entregas vale el efectivo (SISTEMA-182). */
+    efectivo?: { envio: boolean; retiro: boolean };
     cuentas: DatosDeTransferencia[];
     /** Formulario de tarjeta (SISTEMA-179): clave pública, cuotas y tarjetas. */
     tarjeta?: {
@@ -706,6 +708,18 @@ export const cancelarMiPedido = (slug: string, id: string) =>
     { method: "POST" },
   );
 
+/** Otra forma de pago para un pedido que espera el pago online (SISTEMA-182). */
+export const cambiarFormaDePagoDelPedido = (
+  slug: string,
+  id: string,
+  paymentMethod: FormaDePago,
+) =>
+  pedirPublico<Pedido>(
+    publico(slug, `/pedidos/${id}/forma-de-pago`),
+    "No se pudo cambiar la forma de pago.",
+    { method: "POST", body: JSON.stringify({ paymentMethod }) },
+  );
+
 /** Pagar con tarjeta (SISTEMA-179): sólo el token del formulario seguro. */
 export const pagarConTarjeta = (
   slug: string,
@@ -718,6 +732,9 @@ export const pagarConTarjeta = (
     email?: string;
     /** Lo que el cliente vio y aceptó pagar. */
     importeEsperadoMinor?: string;
+    /** Documento del titular (SISTEMA-182): ayuda a que se apruebe. */
+    documentoTipo?: string;
+    documentoNumero?: string;
   },
 ) =>
   pedirPublico<EstadoDelCobro>(

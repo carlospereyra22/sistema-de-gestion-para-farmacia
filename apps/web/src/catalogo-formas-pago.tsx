@@ -17,6 +17,7 @@ import { useNavigate } from "react-router-dom";
 
 import { Boton } from "./boton";
 import { Interruptor } from "./catalogo-configuracion";
+import { DataTable, DataTableCell, DataTableRow } from "./data-table";
 import { ProductFilterSelect } from "./product-filter-select";
 import {
   getFormasDePagoCatalogo,
@@ -42,6 +43,7 @@ import {
   MAXIMO_CUENTAS,
   NOMBRE_PROVEEDOR,
   OPCIONES_DE_TOPE,
+  planesQueSeOfrecen,
   problemaDeFormasDePago,
   TITULO_FORMA,
 } from "./lib/catalogo-formas-pago";
@@ -77,6 +79,9 @@ const paraEditar = (leidas: FormasDePagoCatalogo): FormasDePagoParaGuardar => {
     leidas.formas.find((f) => f.forma === forma)?.prendida ?? false;
   return {
     cashEnabled: prendida("CASH"),
+    // Una API vieja no lo manda: como antes, en las dos entregas.
+    cashDeliveryEnabled: leidas.efectivo?.envio ?? true,
+    cashPickupEnabled: leidas.efectivo?.retiro ?? true,
     transferEnabled: prendida("TRANSFER"),
     cardEnabled: prendida("CARD"),
     mercadoPagoEnabled: prendida("MERCADO_PAGO"),
@@ -213,6 +218,27 @@ export function CatalogoFormasDePago({
         {/* Prendida y guardada pero sin ofrecer: por qué. */}
         {prendida && motivo && !cambiada ? (
           <p className="-mt-2 pb-3 text-xs text-amber-700">{motivo}</p>
+        ) : null}
+        {/* Efectivo prendido: en qué entregas vale (SISTEMA-182). */}
+        {forma === "CASH" && prendida ? (
+          <div className="mb-2 ml-1 border-l-2 border-marca-908 pl-4">
+            <Interruptor
+              label="Con envío a domicilio"
+              hint="El cliente paga en efectivo al recibir el pedido."
+              checked={datos.cashDeliveryEnabled}
+              onChange={(valor) =>
+                setDatos({ ...datos, cashDeliveryEnabled: valor })
+              }
+            />
+            <Interruptor
+              label="Al retirar en el local"
+              hint="El cliente paga en efectivo cuando pasa a buscar el pedido."
+              checked={datos.cashPickupEnabled}
+              onChange={(valor) =>
+                setDatos({ ...datos, cashPickupEnabled: valor })
+              }
+            />
+          </div>
         ) : null}
       </div>
     );
@@ -454,6 +480,23 @@ function CuotasYFinanciacion({
   onVerificar: () => void;
 }) {
   const verificacion = leidas.cuotas.verificacion;
+  // La tabla muestra lo que el formulario va a ofrecer con lo elegido, aunque
+  // todavía no esté guardado (SISTEMA-182).
+  const afueraDelTope = (verificacion?.marcas ?? []).reduce(
+    (total, marca) =>
+      total +
+      planesQueSeOfrecen(
+        marca.planes,
+        datos.cardMaxInstallments,
+        datos.cardCreditEnabled,
+      ).afuera,
+    0,
+  );
+  const avisoDelTope = !datos.cardCreditEnabled
+    ? "Con las tarjetas de crédito apagadas el catálogo no ofrece cuotas: todo se cobra en un pago."
+    : datos.cardMaxInstallments === 1
+      ? "Con «Sólo en un pago» el catálogo no ofrece cuotas, aunque Mercado Pago las tenga activas."
+      : `Con el tope de ${datos.cardMaxInstallments} cuotas el catálogo no ofrece ${afueraDelTope === 1 ? "1 plan" : `${afueraDelTope} planes`} que Mercado Pago tiene activos. Se ven sólo los que entran.`;
   const conectada = leidas.proveedores.some(
     (p) => p.proveedor === leidas.proveedorTarjeta && p.conectada,
   );
@@ -548,52 +591,95 @@ function CuotasYFinanciacion({
         </p>
       </div>
       {verificacion?.marcas.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-1 pr-3 font-medium">Tarjeta</th>
-                <th className="py-1 pr-3 font-medium">Sin interés</th>
-                <th className="py-1 font-medium">
-                  Con interés para el cliente
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {verificacion.marcas.map((marca) => {
-                const sin = marca.planes.filter(
-                  (p) => p.sinInteres && p.cuotas > 1,
-                );
-                const con = marca.planes.filter((p) => !p.sinInteres);
-                return (
-                  <tr key={marca.marca}>
-                    <td className="py-2 pr-3 font-medium capitalize text-slate-800">
+        <div className="flex flex-col gap-2">
+          {afueraDelTope ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              {avisoDelTope}
+            </p>
+          ) : null}
+          <DataTable
+            label="Cuotas que ofrece el catálogo, por tarjeta"
+            columns={[
+              { label: "Tarjeta", className: "w-32" },
+              { label: "Sin interés", className: "w-40" },
+              { label: "Con interés para el cliente" },
+            ]}
+          >
+            {verificacion.marcas.map((marca) => {
+              const { sinInteres: sin, conInteres: con } = planesQueSeOfrecen(
+                marca.planes,
+                datos.cardMaxInstallments,
+                datos.cardCreditEnabled,
+              );
+              return (
+                <DataTableRow key={marca.marca}>
+                  <DataTableCell className="align-top">
+                    <span className="font-medium capitalize text-slate-800">
                       {marca.marca}
-                    </td>
-                    <td className="py-2 pr-3 text-emerald-700 tabular-nums">
-                      {sin.length
-                        ? sin.map((p) => `${p.cuotas}`).join(", ") + " cuotas"
-                        : "—"}
-                    </td>
-                    <td className="py-2 text-slate-600 tabular-nums">
-                      {con.length
-                        ? con
-                            .map((p) => `${p.cuotas} (CFT ${p.cft ?? "s/d"})`)
-                            .join(" · ")
-                        : "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="mt-1 text-xs text-slate-500">
+                    </span>
+                  </DataTableCell>
+                  <DataTableCell className="align-top">
+                    {sin.length ? (
+                      <PlanesDeCuotas planes={sin} sinInteres />
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </DataTableCell>
+                  <DataTableCell className="align-top">
+                    {con.length ? (
+                      <PlanesDeCuotas planes={con} />
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </DataTableCell>
+                </DataTableRow>
+              );
+            })}
+          </DataTable>
+          <p className="text-xs text-slate-500">
             «Sin interés» puede depender del banco emisor: es lo que Mercado
-            Pago tenía activo para tu cuenta en la última verificación.
+            Pago tenía activo para tu cuenta en la última verificación. CFT:
+            costo financiero total del plan para el cliente.
           </p>
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Los planes de una tarjeta, cada uno en su recuadro: cuotas arriba y CFT
+ * abajo. Pasan a la línea siguiente cuando no entran (SISTEMA-182).
+ */
+function PlanesDeCuotas({
+  planes,
+  sinInteres = false,
+}: {
+  planes: { cuotas: number; cft: string | null }[];
+  sinInteres?: boolean;
+}) {
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {planes.map((plan) => (
+        <li
+          key={plan.cuotas}
+          className={`min-w-20 rounded-lg border px-2.5 py-1 ${
+            sinInteres
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-slate-200 bg-slate-50 text-slate-700"
+          }`}
+        >
+          <span className="block text-sm font-semibold tabular-nums">
+            {plan.cuotas} cuotas
+          </span>
+          <span
+            className={`block text-xs tabular-nums ${sinInteres ? "text-emerald-700" : "text-slate-500"}`}
+          >
+            {sinInteres ? "Sin interés" : `CFT ${plan.cft ?? "s/d"}`}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

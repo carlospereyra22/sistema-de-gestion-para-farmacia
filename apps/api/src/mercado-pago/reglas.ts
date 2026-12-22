@@ -126,3 +126,151 @@ export function disponibleParaDevolver(
 export function esperaDeDevolucionMs(intentos: number): number {
   return Math.min(2 ** Math.max(intentos - 1, 0), 60) * 60_000;
 }
+
+/**
+ * Lo que impide cambiar o desconectar la cuenta (SISTEMA-182): cada pedido
+ * del catálogo con un cobro de esta cuenta sin terminar, con qué hacer.
+ */
+export type PendienteDeCuenta = {
+  tipo: "COBRO_EN_CURSO" | "REVISAR" | "DEVOLUCION" | "PAGADO_SIN_ENTREGAR";
+  orderId: string;
+  numero: number;
+  /** Hasta cuándo puede seguir abierto un cobro en curso (se cierra solo). */
+  hasta: string | null;
+};
+
+const PRIORIDAD_PENDIENTE: PendienteDeCuenta["tipo"][] = [
+  "REVISAR",
+  "COBRO_EN_CURSO",
+  "DEVOLUCION",
+  "PAGADO_SIN_ENTREGAR",
+];
+
+/** Uno por pedido, el más importante primero (revisar es lo único sin salida sola). */
+export function ordenarPendientes(
+  lista: PendienteDeCuenta[],
+): PendienteDeCuenta[] {
+  const porPedido = new Map<string, PendienteDeCuenta>();
+  for (const item of lista) {
+    const previo = porPedido.get(item.orderId);
+    if (
+      !previo ||
+      PRIORIDAD_PENDIENTE.indexOf(item.tipo) <
+        PRIORIDAD_PENDIENTE.indexOf(previo.tipo)
+    )
+      porPedido.set(item.orderId, item);
+  }
+  return [...porPedido.values()].sort(
+    (a, b) =>
+      PRIORIDAD_PENDIENTE.indexOf(a.tipo) -
+        PRIORIDAD_PENDIENTE.indexOf(b.tipo) || a.numero - b.numero,
+  );
+}
+
+const horaAr = (iso: string) =>
+  new Intl.DateTimeFormat("es-AR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "America/Argentina/Buenos_Aires",
+  }).format(new Date(iso));
+
+/** Una línea por pedido, para el aviso: qué pasa y qué hacer. */
+export function textoDelPendiente(item: PendienteDeCuenta): string {
+  const numero = String(item.numero).padStart(6, "0");
+  switch (item.tipo) {
+    case "REVISAR":
+      return `${numero}: el cobro requiere revisión. Resolvelo en Catálogo online → Pedidos.`;
+    case "COBRO_EN_CURSO":
+      return item.hasta
+        ? `${numero}: el cliente está pagando. Se cierra solo a las ${horaAr(item.hasta)}.`
+        : `${numero}: el cliente está pagando. Se cierra solo en unos minutos.`;
+    case "DEVOLUCION":
+      return `${numero}: hay una devolución en curso. Termina sola en unos minutos.`;
+    case "PAGADO_SIN_ENTREGAR":
+      return `${numero}: está pagado y sin entregar. Entregalo o cancelalo (la plata vuelve sola).`;
+  }
+}
+
+/**
+ * El medio de pago de una orden online con tarjeta. Las cuotas van sólo con
+ * crédito: con débito o prepaga Mercado Pago rechaza la orden entera
+ * («additionalProperties 'installments' not allowed», comprobado con una
+ * cuenta real el 22/12/2026, SISTEMA-182); esas tarjetas son siempre en un pago.
+ */
+export function medioDePagoDeOrden(tarjeta: {
+  token: string;
+  metodo: string;
+  tipo: string;
+  cuotas: number;
+}) {
+  return {
+    id: tarjeta.metodo,
+    type: tarjeta.tipo,
+    token: tarjeta.token,
+    ...(tarjeta.tipo === "credit_card" ? { installments: tarjeta.cuotas } : {}),
+  };
+}
+
+/** Quién paga, para la orden online (SISTEMA-182). */
+export type PagadorParaMp = {
+  /** Nombre del cliente del catálogo, como lo cargó. */
+  nombre?: string | null;
+  /** El documento que pide el formulario de tarjeta. */
+  documento?: { tipo: string; numero: string } | null;
+};
+
+/**
+ * El pagador de la orden. Mercado Pago pide sólo el correo, pero el nombre y
+ * el documento «pueden ayudar a aumentar las probabilidades de aprobación»
+ * (referencia de Orders API). Antes el documento del formulario se descartaba.
+ */
+export function pagadorDeOrden(email: string, pagador?: PagadorParaMp) {
+  const partes = (pagador?.nombre ?? "").trim().split(/\s+/).filter(Boolean);
+  const tipo = (pagador?.documento?.tipo ?? "")
+    .replace(/[^A-Za-z]/g, "")
+    .toUpperCase()
+    .slice(0, 10);
+  const numero = (pagador?.documento?.numero ?? "")
+    .replace(/[^0-9A-Za-z]/g, "")
+    .slice(0, 20);
+  return {
+    email,
+    ...(partes.length ? { first_name: partes[0]!.slice(0, 100) } : {}),
+    ...(partes.length > 1
+      ? { last_name: partes.slice(1).join(" ").slice(0, 100) }
+      : {}),
+    ...(tipo && numero
+      ? { identification: { type: tipo, number: numero } }
+      : {}),
+  };
+}
+
+/** Un renglón del pedido, para la orden online. */
+export type ItemParaMp = {
+  titulo: string;
+  cantidad: number;
+  totalMinor: bigint;
+};
+
+/**
+ * Lo que se compra, para la orden (ayuda a la aprobación, según Mercado
+ * Pago). Sólo si los renglones suman exactamente lo que se cobra: con puntos
+ * o un convenio que descuentan, no se manda, para no arriesgar un rechazo por
+ * importes que no cierran. Cada renglón va como uno, con su total, así la
+ * suma es exacta aunque el precio unitario tenga fracciones de centavo.
+ */
+export function itemsDeOrden(
+  items: readonly ItemParaMp[] | undefined,
+  amountMinor: bigint,
+) {
+  if (!items?.length || items.length > 100) return undefined;
+  const suma = items.reduce((total, item) => total + item.totalMinor, 0n);
+  if (suma !== amountMinor || items.some((item) => item.totalMinor <= 0n))
+    return undefined;
+  return items.map((item) => ({
+    title: `${item.cantidad} × ${item.titulo}`.slice(0, 256),
+    unit_price: importeParaMp(item.totalMinor),
+    quantity: 1,
+  }));
+}

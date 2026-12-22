@@ -232,7 +232,10 @@ export function motivoDeRechazo(detalle: string | undefined): string {
     case "cc_rejected_bad_filled_card_number":
     case "cc_rejected_bad_filled_other":
       return "Revisá los datos de la tarjeta.";
+    // El segundo es como lo informa Orders API (cuenta real, 22/12/2026,
+    // SISTEMA-182).
     case "cc_rejected_call_for_authorize":
+    case "required_call_for_authorize":
       return "El banco pide que autorices el pago: comunicate con él o usá otra tarjeta.";
     case "cc_rejected_card_disabled":
       return "La tarjeta está deshabilitada: comunicate con el banco o usá otra.";
@@ -248,9 +251,35 @@ export function motivoDeRechazo(detalle: string | undefined): string {
     case "cc_rejected_high_risk":
     case "rejected_high_risk":
       return "El pago no se aprobó. Usá otra tarjeta u otra forma de pago.";
+    // Como lo informa Orders API con una cuenta real (comprobado el
+    // 22/12/2026, SISTEMA-182).
+    case "rejected_by_issuer":
+    case "cc_rejected_other_reason":
+      return "Tu banco rechazó el pago. Comunicate con el banco o probá con otra tarjeta.";
     default:
       return "El banco no aprobó el pago. Probá con otra tarjeta u otra forma de pago.";
   }
+}
+
+/** Lo que antepone el sistema a los rechazos de Mercado Pago (aErrorDeProveedor). */
+const PREFIJO_RECHAZO_MP = "Mercado Pago no aceptó el pedido";
+
+/**
+ * Lo que ve el cliente cuando el cobro falla (SISTEMA-182). Un rechazo de
+ * Mercado Pago llega en su idioma técnico («The following transactions
+ * failed: PAY…: rejected_by_issuer», «Properties not supported»): se traduce
+ * con su código y, si no se conoce, queda un aviso general. El detalle
+ * técnico queda en el registro de la API. Los mensajes propios del sistema
+ * ya están en palabras del cliente y pasan igual.
+ */
+export function motivoParaElCliente(
+  mensaje: string,
+  general = "No pudimos cobrar con esta tarjeta. Probá con otra tarjeta u otra forma de pago.",
+): string {
+  if (!mensaje.startsWith(PREFIJO_RECHAZO_MP)) return mensaje;
+  const codigo = /:\s*([a-z0-9_]+)\s*$/.exec(mensaje)?.[1];
+  if (codigo) return motivoDeRechazo(codigo);
+  return general;
 }
 
 /** "CFT_249,00%|TEA_184,00%" → { cft: "249,00%", tea: "184,00%" }. */

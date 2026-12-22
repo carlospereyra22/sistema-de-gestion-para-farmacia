@@ -117,6 +117,14 @@ export class MercadoPagoConexionController {
     return this.conexion.vincular(request.auth!.sub, org, body);
   }
 
+  /** Qué impide desconectar o cambiar la cuenta, y qué hacer (SISTEMA-182). */
+  @Get("pendientes-de-cuenta") pendientesDeCuenta(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+  ) {
+    return this.conexion.pendientesDeCuenta(request.auth!.sub, org);
+  }
+
   @Post("desconectar") desconectar(
     @Req() request: AuthenticatedRequest,
     @Param("organizationId", ParseUUIDPipe) org: string,

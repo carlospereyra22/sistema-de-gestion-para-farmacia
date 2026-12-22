@@ -28,6 +28,7 @@ import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { useRefresco } from "./use-refresco";
 import { PagoPorTransferencia } from "./pago-transferencia-pedido";
 import { PagoOnlinePedido } from "./pago-online-pedido";
+import { CambiarFormaDePago } from "./cambiar-forma-pago";
 import { NOMBRE_FORMA } from "./lib/formas-de-pago";
 import { rutaDelDocumento } from "./lib/cuenta";
 import {
@@ -407,6 +408,22 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
             >
               <RotateCcw size={16} aria-hidden /> Repetir pedido
             </button>
+            {/* Mientras espera el pago online, se puede pagar de otra forma
+                (SISTEMA-182). */}
+            {pedido.status === "RECEIVED" &&
+            (pedido.paymentStatus === "ESPERANDO_PAGO" ||
+              pedido.paymentStatus === "ESPERANDO_CONFIRMACION") ? (
+              <CambiarFormaDePago
+                slug={slug}
+                pedido={pedido}
+                disponibles={contexto.portada.formasDePago?.disponibles}
+                efectivo={contexto.portada.formasDePago?.efectivo}
+                conCuentaCorriente={Boolean(
+                  contexto.portada.user?.cuentaCorrienteHabilitada,
+                )}
+                onPedido={setPedido}
+              />
+            ) : null}
             {pedido.status === "RECEIVED" ? (
               <button
                 type="button"
@@ -441,6 +458,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
                 slug={slug}
                 pedido={pedido}
                 tarjeta={contexto.portada.formasDePago?.tarjeta}
+                email={contexto.portada.user?.email}
                 onCambio={() => cargar(true)}
               />
             )}

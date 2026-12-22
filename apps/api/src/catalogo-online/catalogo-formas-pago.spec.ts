@@ -5,12 +5,15 @@ import {
   cuentaElegida,
   cuentasNuevas,
   cuitValido,
+  efectivoNoVale,
+  efectivoVale,
   formasDisponibles,
   fotoDeCuenta,
   leerCuentaTransferida,
   listaDeFormas,
   MAXIMO_CUENTAS,
   motivoNoDisponible,
+  problemaDelEfectivo,
   type AjustesDePago,
   type EstadoMercadoPago,
 } from "./catalogo-formas-pago";
@@ -310,5 +313,30 @@ describe("cuenta a la que transfirió", () => {
     expect(leerCuentaTransferida(null)).toBeNull();
     expect(leerCuentaTransferida({ banco: "X" })).toBeNull();
     expect(leerCuentaTransferida([1])).toBeNull();
+  });
+});
+
+describe("efectivo según la entrega (SISTEMA-182)", () => {
+  const soloRetiro = { cashDeliveryEnabled: false, cashPickupEnabled: true };
+  const soloEnvio = { cashDeliveryEnabled: true, cashPickupEnabled: false };
+
+  it("vale sólo en las entregas prendidas", () => {
+    expect(efectivoVale(soloRetiro, "PICKUP")).toBe(true);
+    expect(efectivoVale(soloRetiro, "DELIVERY")).toBe(false);
+    expect(efectivoVale(soloEnvio, "DELIVERY")).toBe(true);
+    expect(efectivoVale(soloEnvio, "PICKUP")).toBe(false);
+  });
+
+  it("no deja guardar el efectivo prendido sin ninguna entrega", () => {
+    const ninguna = { cashDeliveryEnabled: false, cashPickupEnabled: false };
+    expect(problemaDelEfectivo(true, ninguna)).toMatch(/envío, al retirar/);
+    // Apagado no importa cómo quedaron las entregas.
+    expect(problemaDelEfectivo(false, ninguna)).toBeNull();
+    expect(problemaDelEfectivo(true, soloRetiro)).toBeNull();
+  });
+
+  it("le dice al cliente en qué entrega sí vale", () => {
+    expect(efectivoNoVale("DELIVERY")).toMatch(/sólo al retirar/);
+    expect(efectivoNoVale("PICKUP")).toMatch(/sólo con envío/);
   });
 });

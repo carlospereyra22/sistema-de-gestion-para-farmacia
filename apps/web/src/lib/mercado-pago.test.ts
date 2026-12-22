@@ -42,12 +42,26 @@ describe("vuelta del permiso de Mercado Pago", () => {
     expect(tomarPermiso(caja, "org-1")).toBeUndefined();
   });
 
-  it("avisa si no se dio el permiso e ignora una vuelta que nadie pidió", () => {
+  it("avisa si no se dio el permiso e ignora una vuelta vacía que nadie pidió", () => {
     const caja = almacen();
     anotarFarmacia(caja, "org-1");
     recibirVuelta(caja, vuelta("?error=access_denied"));
     expect(tomarPermiso(caja, "org-1")?.rechazado).toBe(true);
+    recibirVuelta(caja, vuelta("?error=access_denied"));
+    expect(tomarPermiso(caja, "org-1")).toBeUndefined();
+  });
+
+  it("si la pestaña perdió la farmacia, el código sirve para la abierta (SISTEMA-182)", () => {
+    const caja = almacen();
+    // Sin anotarFarmacia: el navegador perdió la memoria de la pestaña.
     recibirVuelta(caja, vuelta("?code=TG-9&state=x"));
+    expect(tomarPermiso(caja, "org-1")).toMatchObject({
+      organizationId: "org-1",
+      code: "TG-9",
+      state: "x",
+      rechazado: false,
+    });
+    // Sirve una sola vez.
     expect(tomarPermiso(caja, "org-1")).toBeUndefined();
   });
 

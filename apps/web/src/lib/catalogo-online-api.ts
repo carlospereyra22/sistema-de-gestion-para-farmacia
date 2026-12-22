@@ -870,6 +870,56 @@ export async function marcarPagoRecibido(
   return (await response.json()) as PedidoDeLaFarmacia;
 }
 
+/** Cobro online que requiere revisión (SISTEMA-182): lo guardado y lo que dice hoy el procesador. */
+export type RevisionDeCobro = {
+  proveedor: string;
+  cuenta: string;
+  amountMinor: string;
+  pagadoMinor: string | null;
+  detalle: string | null;
+  operacion: string | null;
+  /** Lo que contestó el procesador recién; null si no contestó. */
+  ahora: {
+    estado: string | null;
+    pagadoMinor: string | null;
+    coincide: boolean;
+  } | null;
+};
+
+export async function getRevisionDeCobro(
+  token: string,
+  organizationId: string,
+  pedidoId: string,
+): Promise<RevisionDeCobro> {
+  const response = await apiFetch(
+    gestion(organizationId, `pedidos/${pedidoId}/revision`),
+    { headers: conToken(token) },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo consultar el cobro.");
+  return (await response.json()) as RevisionDeCobro;
+}
+
+/** «Resolver revisión» (SISTEMA-182): si se cobró o no, según la cuenta. */
+export async function resolverRevisionDeCobro(
+  token: string,
+  organizationId: string,
+  pedidoId: string,
+  resultado: "COBRADO" | "NO_COBRADO",
+): Promise<PedidoDeLaFarmacia> {
+  const response = await apiFetch(
+    gestion(organizationId, `pedidos/${pedidoId}/revision`),
+    {
+      method: "POST",
+      headers: conToken(token),
+      body: JSON.stringify({ resultado }),
+    },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo resolver la revisión.");
+  return (await response.json()) as PedidoDeLaFarmacia;
+}
+
 /** Las cuentas para transferir, para elegir en cuál llegó un pago (SISTEMA-179). */
 export async function getCuentasParaPedidos(
   token: string,
@@ -948,6 +998,8 @@ export type FormasDePagoCatalogo = {
     /** Lo que tenía activo el proveedor la última vez que se verificó. */
     verificacion: VerificacionDeCuotas | null;
   };
+  /** En qué entregas vale el efectivo (SISTEMA-182). */
+  efectivo: { envio: boolean; retiro: boolean };
 };
 
 export type ProveedorDeCobro = {
@@ -984,6 +1036,9 @@ export type VerificacionDeCuotas = {
 
 export type FormasDePagoParaGuardar = {
   cashEnabled: boolean;
+  /** En qué entregas vale el efectivo (SISTEMA-182). */
+  cashDeliveryEnabled: boolean;
+  cashPickupEnabled: boolean;
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;

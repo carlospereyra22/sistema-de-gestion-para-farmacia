@@ -605,6 +605,23 @@ cliente), CBU o CVU, alias, titular, CUIT y una aclaración. En cada una alcanza
 CBU, el CVU o el alias; CBU y CUIT se revisan con sus dígitos verificadores mientras se
 escriben. Las cuentas vacías no se guardan.
 
+**Efectivo según la entrega** (SISTEMA-182, 21/12/2026): con Efectivo prendido aparecen
+«Con envío a domicilio» y «Al retirar en el local» (`cashDeliveryEnabled` y
+`cashPickupEnabled`, las dos prendidas de entrada: los catálogos que ya aceptaban efectivo
+siguen igual). Al menos una tiene que quedar prendida. El carrito ofrece efectivo sólo
+con la entrega elegida que lo acepta, y la API rechaza el pedido en efectivo con otra
+entrega (`efectivoVale`).
+
+**Cambiar la forma de pago** (SISTEMA-182): en Mis pedidos, un pedido «Recibido» que
+espera el pago online (o la confirmación para pagarlo) muestra «Cambiar forma de pago».
+El cliente elige otra de las que acepta el local para esa entrega, con las mismas reglas
+que al pedir (`exigirFormaDePago`). No se puede con un pago abierto o cobrado: primero
+se le pregunta al proveedor cómo terminó (`hayCobroEnCurso`) y, con el pedido
+bloqueado, se vuelve a controlar. A efectivo, transferencia o cuenta corriente deja de
+esperar el pago online; entre tarjeta y Mercado Pago sigue el mismo plazo. Queda en la
+auditoría (`CATALOG_ORDER_PAYMENT_METHOD_CHANGED`). Ruta:
+`POST catalogo/:slug/pedidos/:id/forma-de-pago`.
+
 Una forma prendida que no se puede ofrecer dice por qué. Si el catálogo está publicado
 y no tiene ninguna, la sección lo avisa. Para **publicar** hace falta al menos una (un
 catálogo ya publicado no se despublica solo). Reglas en `catalogo-formas-pago.ts`

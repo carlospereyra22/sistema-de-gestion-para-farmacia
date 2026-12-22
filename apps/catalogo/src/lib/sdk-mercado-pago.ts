@@ -14,7 +14,11 @@ export type DatosDelBrick = {
   payment_method_id: string;
   transaction_amount: number;
   installments: number;
-  payer?: { email?: string };
+  payer?: {
+    email?: string;
+    /** El documento del titular que pide el formulario (SISTEMA-182). */
+    identification?: { type?: string; number?: string };
+  };
 };
 
 export type DatosAdicionalesDelBrick = {

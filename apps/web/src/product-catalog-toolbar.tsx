@@ -119,7 +119,11 @@ export function ProductCatalogToolbar({
         </label>
         {/* Imprimir, Más filtros y Limpiar juntos en dos columnas, más
             angostos (SISTEMA-178, pedido del usuario). */}
-        <div className="product-catalog-actions col-span-2 flex min-w-0 gap-2">
+        {/* Con poco lugar las etiquetas se acortan (Filtros, Limpiar): antes
+            «Limpiar filtros» y su contador se salían del botón. La letra va en
+            un span porque button { font: inherit } le gana a text-sm
+            (SISTEMA-182). */}
+        <div className="product-catalog-actions @container/acciones col-span-2 flex min-w-0 gap-2">
           {onPrint && (
             <button
               type="button"
@@ -127,8 +131,8 @@ export function ProductCatalogToolbar({
               title="Pedido de cotización para las droguerías"
               className="inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-600 shadow-sm transition-colors hover:border-teal-300 hover:bg-teal-50"
             >
-              <Printer size={16} />
-              Imprimir
+              <Printer size={16} className="shrink-0" />
+              <span className="text-sm">Imprimir</span>
             </button>
           )}
           <button
@@ -138,10 +142,20 @@ export function ProductCatalogToolbar({
             onClick={() => setMoreOpen((open) => !open)}
             className={`inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-sm font-medium shadow-sm transition-colors ${moreOpen ? "border-teal-300 bg-teal-50 text-teal-800" : "border-slate-200 bg-white text-slate-600 hover:border-teal-300 hover:bg-teal-50"}`}
           >
-            <SlidersHorizontal size={16} />
-            {moreOpen ? "Menos filtros" : "Más filtros"}
+            <SlidersHorizontal size={16} className="shrink-0" />
+            <span className="text-sm">
+              <span className="hidden @min-[26rem]/acciones:inline">
+                {moreOpen ? "Menos filtros" : "Más filtros"}
+              </span>
+              <span
+                className="@min-[26rem]/acciones:hidden"
+                aria-label={moreOpen ? "Menos filtros" : "Más filtros"}
+              >
+                Filtros
+              </span>
+            </span>
             {moreCount > 0 && (
-              <span className="rounded bg-teal-100 px-1.5 py-0.5 text-teal-800">
+              <span className="rounded bg-teal-100 px-1.5 py-0.5 text-xs text-teal-800">
                 {moreCount}
               </span>
             )}
@@ -155,10 +169,20 @@ export function ProductCatalogToolbar({
             }}
             className="inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-600 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:cursor-default disabled:opacity-50 disabled:hover:border-slate-200 disabled:hover:bg-white"
           >
-            <FilterX size={16} />
-            Limpiar filtros
+            <FilterX size={16} className="shrink-0" />
+            <span className="text-sm">
+              <span className="hidden @min-[26rem]/acciones:inline">
+                Limpiar filtros
+              </span>
+              <span
+                className="@min-[26rem]/acciones:hidden"
+                aria-label="Limpiar filtros"
+              >
+                Limpiar
+              </span>
+            </span>
             {count > 0 && (
-              <span className="rounded bg-teal-50 px-1.5 py-0.5 text-teal-700">
+              <span className="rounded bg-teal-50 px-1.5 py-0.5 text-xs text-teal-700">
                 {count}
               </span>
             )}

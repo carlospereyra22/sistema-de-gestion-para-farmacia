@@ -34,6 +34,18 @@ describe("opcionesDePago", () => {
     ]);
   });
 
+  it("el efectivo, sólo con la entrega que el local acepta (SISTEMA-182)", () => {
+    const soloRetiro = { envio: false, retiro: true };
+    expect(
+      opcionesDePago(["CASH", "TRANSFER"], false, "DELIVERY", soloRetiro),
+    ).toEqual(["TRANSFER"]);
+    expect(
+      opcionesDePago(["CASH", "TRANSFER"], false, "PICKUP", soloRetiro),
+    ).toEqual(["CASH", "TRANSFER"]);
+    // Sin entrega elegida todavía, se muestra.
+    expect(opcionesDePago(["CASH"], false, "", soloRetiro)).toEqual(["CASH"]);
+  });
+
   it("después de confirmar, con tarjeta o Mercado Pago se paga en el paso siguiente", () => {
     expect(despuesDeConfirmar("CARD")).toMatch(/pagás con tarjeta/);
     expect(despuesDeConfirmar("MERCADO_PAGO")).toMatch(/Mercado Pago/);
