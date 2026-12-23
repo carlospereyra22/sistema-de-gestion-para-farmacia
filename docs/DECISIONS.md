@@ -1002,3 +1002,10 @@ La primera pañalera de producción tenía todos los módulos prendidos y por es
 medicamento», y no ofrecía Talles y colores. Pedido del usuario: no mezclar los rubros. Medicamentos pasa a
 existir sólo en Farmacia, sin depender del interruptor. La base con PVP sigue en la pañalera, que la usa
 para leches y cremas. El Inicio de la pañalera lleva su propio dibujo. Ver [Empresas](EMPRESAS.md).
+
+## La base de medicamentos no depende de Medicamentos (23/12/2026, SISTEMA-193)
+
+Al dejar Medicamentos sólo para Farmacia, la pañalera perdía dos cosas que dependían de ese módulo sin ser de
+farmacia: buscar en la base al cargar una factura en Compras y el aviso de precios para revisar. Pasan a pedir
+Medicamentos **o** la base con PVP. Los ajustes de un rubro valen para toda empresa nueva: hay una prueba que crea
+una pañalera desde cero y los controla. Ver [Empresas](EMPRESAS.md).

@@ -152,6 +152,27 @@ describe("ModuloInterceptor", () => {
     expect(filtros.match(/rubro/g)).toHaveLength(1);
   });
 
+  it("con dos módulos alcanza con tener uno (SISTEMA-193)", async () => {
+    const conLaBase = () => undefined;
+    RequiereModulo("MEDICAMENTOS", "BASE_PVP")(conLaBase);
+    const count = jest.fn().mockResolvedValue(0);
+    await interceptor(count).intercept(contexto(conLaBase), sigue);
+    // Se corta sólo si le faltan los dos.
+    expect(count).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        AND: [
+          {
+            OR: [
+              { modulosApagados: { has: "MEDICAMENTOS" } },
+              { rubro: { not: "FARMACIA" } },
+            ],
+          },
+          { modulosApagados: { has: "BASE_PVP" } },
+        ],
+      }) as unknown,
+    });
+  });
+
   it("si falla la base no frena a la empresa", async () => {
     const caida = interceptor(jest.fn().mockRejectedValue(new Error("base")));
     Object.assign(caida, { logger: { error: jest.fn() } });

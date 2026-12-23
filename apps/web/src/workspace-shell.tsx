@@ -2604,7 +2604,8 @@ export function WorkspaceShell({
                 onNavigate={setPage}
                 pendientesMp={mercadoPago.pendientes}
                 puedeRevisarPrecios={
-                  conMedicamentos && permissionCodes.includes("CATALOG_PRICE")
+                  (conMedicamentos || conBase) &&
+                  permissionCodes.includes("CATALOG_PRICE")
                 }
               />
             )}
@@ -3125,7 +3126,8 @@ export function WorkspaceShell({
                 onError={setMessage}
                 onEditProduct={setListEditingProduct}
                 puedeRevisarPrecios={
-                  conMedicamentos && permissionCodes.includes("CATALOG_PRICE")
+                  (conMedicamentos || conBase) &&
+                  permissionCodes.includes("CATALOG_PRICE")
                 }
                 onPreciosCambiados={() =>
                   void latestRefresh.current().catch(() => {})

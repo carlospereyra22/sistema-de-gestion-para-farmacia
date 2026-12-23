@@ -21,15 +21,15 @@ con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus s
 | Pañalera         | Medicamentos                             |
 | Comercio general | Medicamentos, Base de medicamentos y PVP |
 
-| Módulo                     | Qué incluye                                                                 |
-| -------------------------- | --------------------------------------------------------------------------- |
-| Medicamentos               | Receta, droga, laboratorio, genéricos y precios para revisar                |
-| Base de medicamentos y PVP | Buscar en la base (Inicio y alta de productos) y vincular para tomar el PVP |
-| Seguimientos               | Seguimientos de clientes                                                    |
-| Ofertas                    | Ofertas y promociones                                                       |
-| Compras                    | Compras, proveedores y lo que se les debe                                   |
-| Transferencias             | Mercadería entre sucursales                                                 |
-| Finanzas                   | Tesorería y Contabilidad                                                    |
+| Módulo                     | Qué incluye                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------ |
+| Medicamentos               | Receta, droga, laboratorio y genéricos                                               |
+| Base de medicamentos y PVP | Buscar en la base (Inicio, Productos y Compras), tomar el PVP y precios para revisar |
+| Seguimientos               | Seguimientos de clientes                                                             |
+| Ofertas                    | Ofertas y promociones                                                                |
+| Compras                    | Compras, proveedores y lo que se les debe                                            |
+| Transferencias             | Mercadería entre sucursales                                                          |
+| Finanzas                   | Tesorería y Contabilidad                                                             |
 
 - El rubro decide con qué **arranca** la empresa. Después el superadmin prende o apaga cada módulo
   en el detalle de la empresa; cambiar el rubro no toca los módulos.
@@ -89,7 +89,21 @@ comercio nuevo arranca apagado. Con él:
   lote. En el formulario el interruptor se llama «Con PVP de la base»; apagarlo quita el vínculo.
 - Fuera de la farmacia lo vinculado no pasa a la categoría Medicamentos y se vende por unidad salvo que se
   cambie.
-- Compras no busca en la base al importar una factura si Medicamentos está apagado.
+- Compras también usa la base (SISTEMA-193): reconoce los renglones de una factura, sugiere el producto con su
+  PVP y sabe cuántas unidades trae la caja. Lo que se crea desde ahí queda por unidad y sin la categoría
+  Medicamentos, como en Nuevo producto.
+- «Para revisar» (Listas de precios) y su aviso en la campana funcionan con Medicamentos **o** con la base
+  (SISTEMA-193): `@RequiereModulo("MEDICAMENTOS", "BASE_PVP")` deja pasar con tener uno.
+- En la web, lo que busca en la base o sigue sus precios pregunta `useConBase()`; `useModulo("MEDICAMENTOS")`
+  queda sólo para receta, droga, laboratorio y genéricos. Confundirlos le sacó Compras y «Para revisar» a la
+  pañalera en SISTEMA-192 (corregido antes de publicarse).
+
+### Con qué sale una empresa nueva
+
+Todo lo de un rubro se define **por rubro**, nunca para una empresa en particular: así la próxima pañalera sale
+igual que la primera, sin prender ni corregir nada. `apps/api/test/panalera-nueva.integration.spec.ts` crea una
+desde el panel y controla módulos, base con PVP, precios para revisar, seguimiento, categorías y talles; también
+que la farmacia siga como siempre. Al ajustar algo de un rubro, sumarlo a esa prueba.
 
 ### Agregar un rubro
 

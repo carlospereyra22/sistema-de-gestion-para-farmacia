@@ -31,7 +31,11 @@ describe("fichas de PR Vademécum (base local, rollback)", () => {
     await expect(
       prisma.$transaction(
         async (tx) => {
-          const marca = `PRUEBA ${randomUUID().slice(0, 6).toUpperCase()}`;
+          // Sin números: uno al azar se leería como la concentración.
+          const marca = `PRUEBA ${randomUUID()
+            .slice(0, 6)
+            .toUpperCase()
+            .replace(/\d/g, (digito) => "GHIJKLMNOP".charAt(Number(digito)))}`;
           const codigo = `779${Math.floor(Math.random() * 1e9)
             .toString()
             .padStart(9, "0")}9`;

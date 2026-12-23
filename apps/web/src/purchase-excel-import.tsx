@@ -57,6 +57,7 @@ import {
   esFotoDeFactura,
 } from "./lib/reconocer-factura";
 import { importeACentavos } from "./lib/costo-producto";
+import { useTextosDelRubro } from "./lib/empresas";
 import type { CatalogProduct } from "./lib/api";
 import type { PurchaseDraftLine } from "./lib/purchases";
 import { invoiceMapping, invoiceSheet } from "./lib/purchase-invoice-pdf";
@@ -833,6 +834,7 @@ export function PurchaseExcelReview({
     0,
     ...sheetData.slice(0, 30).map((row) => row.length),
   );
+  const t = useTextosDelRubro();
   const header = sheetData[headerRow] ?? [];
   const [corregirColumnas, setCorregirColumnas] = useState(false);
   const columnasCompletas =
@@ -842,7 +844,7 @@ export function PurchaseExcelReview({
     [
       ["code", "Código"],
       ["name", "Producto"],
-      ["laboratory", "Laboratorio"],
+      ["laboratory", t("Laboratorio")],
       ["quantity", "Cantidad"],
       ["cost", "Costo"],
     ] as const
