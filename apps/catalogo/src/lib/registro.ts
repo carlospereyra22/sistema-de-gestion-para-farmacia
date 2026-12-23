@@ -7,6 +7,18 @@
 /** Igual que la API (registro-portal.ts). */
 export const LARGO_MINIMO_CONTRASENA = 8;
 
+/**
+ * ¿El cliente puede crearse el usuario solo? No alcanza con que la farmacia
+ * tenga el registro abierto: tiene que haber correo o Google para hacerlo. Si
+ * no, «Creá tu cuenta» era una tarjeta sin nada para completar (SISTEMA-194).
+ */
+export const puedeCrearUsuario = (
+  registro:
+    | { abierto: boolean; conCorreo: boolean; googleClientId: string | null }
+    | undefined,
+): boolean =>
+  Boolean(registro?.abierto && (registro.conCorreo || registro.googleClientId));
+
 /** Error de una contraseña nueva, o null si está bien. */
 export function errorDeContrasenaNueva(
   password: string,

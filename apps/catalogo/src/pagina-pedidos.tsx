@@ -106,7 +106,10 @@ function Lista({ contexto }: { contexto: ContextoCatalogo }) {
   // El estado cambia cuando la farmacia confirma o entrega: se ve solo.
   useRefresco(() => cargar(true));
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+    <div
+      // Mientras carga, el pie queda fuera de la pantalla: no salta al llegar.
+      className={`mx-auto flex w-full max-w-3xl flex-col gap-4 ${pedidos || falla ? "" : "min-h-dvh"}`}
+    >
       <h1 className="text-xl font-bold sm:text-2xl">Mis pedidos</h1>
       {falla ? (
         <p className="rounded-2xl bg-rose-50 p-4 text-sm text-rose-800">

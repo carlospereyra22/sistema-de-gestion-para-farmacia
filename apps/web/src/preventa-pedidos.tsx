@@ -188,7 +188,6 @@ export function PreventaPedidos({
       ? memoria.pedidosPreventa.datos
       : null,
   );
-  const [cargando, setCargando] = useState(!datos);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [abierto, setAbierto] = useState<PedidoPreventa | null>(null);
@@ -200,13 +199,6 @@ export function PreventaPedidos({
   const cargar = useCallback(
     async (silencioso = false) => {
       const solicitud = ++turno.current;
-      if (
-        !silencioso &&
-        (filtro.vendedor ||
-          !!filtro.estado ||
-          memoria?.pedidosPreventa?.clave !== clave)
-      )
-        setCargando(true);
       try {
         const lista = await preventaApi.pedidos(token, organizationId, {
           estado: filtro.estado || undefined,
@@ -229,8 +221,6 @@ export function PreventaPedidos({
       } catch (causa) {
         if (turno.current === solicitud && !silencioso)
           setError(mensajeDe(causa));
-      } finally {
-        if (turno.current === solicitud) setCargando(false);
       }
     },
     [
@@ -385,7 +375,7 @@ export function PreventaPedidos({
         </div>
       ) : null}
 
-      {!cargando && !visibles.length ? (
+      {datos && !visibles.length ? (
         <Vacio
           icono={<ClipboardList size={22} aria-hidden />}
           titulo="No hay pedidos con estos filtros"

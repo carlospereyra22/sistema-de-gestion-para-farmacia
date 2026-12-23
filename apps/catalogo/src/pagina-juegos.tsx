@@ -83,7 +83,9 @@ export function CatalogoPublicoJuegos({
     );
   if (!datos)
     return (
-      <div className="h-64 animate-pulse rounded-3xl bg-white shadow-sm" />
+      <div className="min-h-dvh">
+        <div className="h-64 animate-pulse rounded-3xl bg-white shadow-sm" />
+      </div>
     );
 
   return (

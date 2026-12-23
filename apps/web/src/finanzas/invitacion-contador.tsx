@@ -107,7 +107,7 @@ export function InvitacionContador({ codigo }: { codigo: string }) {
             </a>
           </div>
         ) : !invitacion ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="aparece-si-tarda py-6 text-center text-sm text-slate-500">
             Abriendo el link…
           </p>
         ) : listo ? (

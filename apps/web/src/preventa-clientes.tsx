@@ -74,7 +74,6 @@ export function PreventaClientes({
   );
   const clientes = leidos ?? SIN_CLIENTES;
   const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
-  const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [editando, setEditando] = useState<ClientePreventa | "nuevo" | null>(
     null,
@@ -91,15 +90,13 @@ export function PreventaClientes({
 
   useEffect(() => {
     let vigente = true;
-    setCargando(true);
     preventaApi
       .clientes(token, organizationId, {
         hoy: vista === "hoy",
         vendedor: vista === "mios" ? contexto.usuario.id : undefined,
       })
       .then((lista) => vigente && (setClientes(lista), setError("")))
-      .catch((causa) => vigente && setError(mensajeDe(causa)))
-      .finally(() => vigente && setCargando(false));
+      .catch((causa) => vigente && setError(mensajeDe(causa)));
     return () => {
       vigente = false;
     };
@@ -154,7 +151,7 @@ export function PreventaClientes({
         ]}
       />
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
-      {!cargando && !visibles.length ? (
+      {leidos && !visibles.length ? (
         <Vacio
           icono={<Store size={22} aria-hidden />}
           titulo="No hay clientes para mostrar"

@@ -5,6 +5,7 @@ import {
   destinoTrasIngresar,
   errorDeContrasenaNueva,
   errorDeRegistro,
+  puedeCrearUsuario,
 } from "./registro";
 
 describe("registro del catálogo (SISTEMA-172)", () => {
@@ -14,6 +15,23 @@ describe("registro del catálogo (SISTEMA-172)", () => {
     password: "secreta123",
     repetida: "secreta123",
   };
+
+  it("con el registro abierto hace falta correo o Google para crearse el usuario (SISTEMA-194)", () => {
+    const sinMedios = { abierto: true, conCorreo: false, googleClientId: null };
+    expect(puedeCrearUsuario(sinMedios)).toBe(false);
+    expect(puedeCrearUsuario({ ...sinMedios, conCorreo: true })).toBe(true);
+    expect(puedeCrearUsuario({ ...sinMedios, googleClientId: "id" })).toBe(
+      true,
+    );
+    expect(
+      puedeCrearUsuario({
+        abierto: false,
+        conCorreo: true,
+        googleClientId: "id",
+      }),
+    ).toBe(false);
+    expect(puedeCrearUsuario(undefined)).toBe(false);
+  });
 
   it("deja enviar un formulario completo", () => {
     expect(errorDeRegistro(bien)).toBeNull();

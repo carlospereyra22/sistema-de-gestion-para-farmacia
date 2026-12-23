@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const raiz = resolve(import.meta.dirname, "../..");
+const SIN_RESPUESTA = "El navegador no contestó";
 export const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Corre adentro de la página. Compara los textos visibles en cada cuadro. */
@@ -331,15 +332,29 @@ export async function abrirNavegador({
   const enviar = (method, params = {}) => {
     const id = ++siguiente;
     ws.send(JSON.stringify({ id, method, params }));
-    return new Promise((ok, mal) =>
-      pendientes.set(id, { resolve: ok, reject: mal }),
-    );
+    return new Promise((ok, mal) => {
+      // Si la página se recarga justo en ese momento la respuesta no llega
+      // nunca: sin este límite el recorrido quedaba esperando para siempre.
+      const limite = setTimeout(() => {
+        pendientes.delete(id);
+        mal(new Error(`${SIN_RESPUESTA} (${method})`));
+      }, 60_000);
+      pendientes.set(id, {
+        resolve: (v) => (clearTimeout(limite), ok(v)),
+        reject: (e) => (clearTimeout(limite), mal(e)),
+      });
+    });
   };
   const evaluar = async (expresion) => {
-    const r = await enviar("Runtime.evaluate", {
-      expression: expresion,
-      awaitPromise: true,
-      returnByValue: true,
+    const pedir = () =>
+      enviar("Runtime.evaluate", {
+        expression: expresion,
+        awaitPromise: true,
+        returnByValue: true,
+      });
+    const r = await pedir().catch((e) => {
+      if (e.message?.startsWith(SIN_RESPUESTA)) return pedir();
+      throw e;
     });
     if (r.exceptionDetails)
       throw new Error(

@@ -63,7 +63,9 @@ import {
 } from "./lib/catalogo-online-api";
 import { ElegirGrupos } from "./elegir-grupos";
 import {
+  confirmadoVacio,
   opcionesDeDestino,
+  OPCIONES_SIN_LEER,
   useProductosDeDestino,
   type Opcion,
   type Opciones,
@@ -418,12 +420,7 @@ export function BannersCatalogo({
 }: PropsParte) {
   const t = useTextosDelRubro();
   const [banners, setBanners] = useRecordado<BannerCatalogo[]>("banners");
-  const [opciones, setOpciones] = useState<Opciones>({
-    OFFER: [],
-    LABORATORY: [],
-    CATEGORY: [],
-    PRODUCT: [],
-  });
+  const [opciones, setOpciones] = useState<Opciones>(OPCIONES_SIN_LEER);
   const [editando, setEditando] = useState<BannerCatalogo | "nuevo">();
   // Grupos de clientes para dirigir cada banner (SISTEMA-127).
   const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
@@ -1103,7 +1100,8 @@ function EditorBanner({
                   ? "Buscá y sumá uno o varios. Con uno solo se abre su ficha; con varios, la lista."
                   : "Buscá y sumá uno o varios: el cliente ve todos sus productos juntos."}
               </span>
-              {destino.tipo === "PRODUCT" || opciones[destino.tipo].length ? (
+              {destino.tipo === "PRODUCT" ||
+              !confirmadoVacio(opciones[destino.tipo]) ? (
                 <ElegirVarios
                   buscador={destino.tipo === "PRODUCT" ? productos : undefined}
                   etiqueta={`${t(NOMBRE_DESTINO[destino.tipo])} del banner`}
@@ -1238,9 +1236,9 @@ export function ListaParaMarcar({
             })}
           </div>
         </>
-      ) : (
+      ) : confirmadoVacio(opciones) ? (
         <p className="text-xs text-amber-700">{vacio}</p>
-      )}
+      ) : null}
     </div>
   );
 }

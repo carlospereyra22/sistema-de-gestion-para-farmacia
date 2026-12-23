@@ -884,8 +884,9 @@ export function CatalogoPublicoCarrito({
         </aside>
       </div>
 
-      {/* En el celular el botón queda siempre a mano, sobre la barra de abajo. */}
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur-md lg:hidden">
+      {/* En el celular el botón queda siempre a mano, sobre la barra de abajo;
+          en la tableta esa barra no está y va pegado al borde (SISTEMA-194). */}
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 md:bottom-0 border-t border-slate-200 bg-white/95 p-3 backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-md flex-col gap-2">
           {faltaMinimo ? (
             <BarraMinimo

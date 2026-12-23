@@ -256,7 +256,7 @@ export function ImprimirEtiquetasDialog({
                   </Boton>
                 </div>
               ) : !carga ? (
-                <p className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
+                <p className="aparece-si-tarda flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
                   <Loader2 size={16} className="animate-spin" /> Trayendo los
                   códigos internos…
                 </p>

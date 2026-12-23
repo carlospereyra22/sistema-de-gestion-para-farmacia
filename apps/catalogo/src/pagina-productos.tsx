@@ -150,6 +150,11 @@ export function CatalogoPublicoProductos({
   const lista = useRef<HTMLUListElement>(null);
   const cantidadPedida = useProductosPorPagina(lista, setPagina);
   const [cargando, setCargando] = useState(() => !inicial);
+  // De qué búsqueda y página es lo que se está viendo: el texto de arriba
+  // cambia junto con los productos, no antes (SISTEMA-194).
+  const [visto, setVisto] = useState(() =>
+    inicial ? { q: filtros.q, pagina: 1 } : undefined,
+  );
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
   // Carrito lateral (SISTEMA-124): se abre desde la barra de abajo.
@@ -231,6 +236,7 @@ export function CatalogoPublicoProductos({
       setProductos(previa.items);
       setTotal(previa.total);
       setPorPagina(previa.porPagina);
+      setVisto({ q: filtros.q, pagina });
     } else setCargando(true);
     void getProductosCatalogo(slug, {
       q: filtros.q,
@@ -249,6 +255,7 @@ export function CatalogoPublicoProductos({
         setProductos(datos.items);
         setTotal(datos.total);
         setPorPagina(datos.porPagina);
+        setVisto({ q: filtros.q, pagina });
         setFalla("");
       })
       .catch((cause: unknown) => {
@@ -529,11 +536,15 @@ export function CatalogoPublicoProductos({
 
             <div className="-mt-2 flex flex-wrap items-center gap-2">
               <p className="text-xs text-slate-500">
-                {cargando && !total
-                  ? "Buscando productos…"
-                  : `${total === 1 ? "1 producto" : `${total} productos`}${filtros.q ? ` para “${filtros.q}”` : ""}${
-                      paginas > 1 ? ` · página ${pagina} de ${paginas}` : ""
-                    }`}
+                {visto ? (
+                  `${total === 1 ? "1 producto" : `${total} productos`}${visto.q ? ` para “${visto.q}”` : ""}${
+                    paginas > 1 ? ` · página ${visto.pagina} de ${paginas}` : ""
+                  }`
+                ) : cargando ? (
+                  <span className="aparece-si-tarda">Buscando productos…</span>
+                ) : (
+                  "\u00a0"
+                )}
               </p>
               {activos.map((activo) => (
                 <button
@@ -573,13 +584,18 @@ export function CatalogoPublicoProductos({
                 (container query, SISTEMA-139): con los costados abiertos, en
                 un monitor de 19" quedaban cuatro tarjetas de 150 px. Cada
                 tarjeta mide al menos unos 190 px. */}
+            {/* Se atenúa sólo si la búsqueda tarda: antes cada filtro y cada
+                página oscurecían la grilla un instante (SISTEMA-194). */}
             <ul
               ref={lista}
               className={`grid gap-3 transition-opacity sm:gap-4 ${
                 COLUMNAS_PRODUCTOS[opciones?.tarjetas ?? "NORMALES"]
-              } ${cargando && productos.length ? "opacity-50" : ""}`}
+              } ${cargando && productos.length ? "opacity-50 delay-500" : ""} ${
+                // El pie de página no se asoma mientras llegan.
+                visto ? "" : "min-h-dvh content-start"
+              }`}
             >
-              {cargando && !productos.length
+              {cargando && !visto
                 ? Array.from({ length: 8 }, (_, i) => (
                     <TarjetaCargando key={i} />
                   ))
@@ -598,14 +614,14 @@ export function CatalogoPublicoProductos({
                   ))}
             </ul>
 
-            {!cargando && !productos.length && !falla ? (
+            {visto && !productos.length && !falla ? (
               <div className="flex flex-col items-center gap-2 py-16 text-center">
                 <span className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                   <Search size={22} aria-hidden />
                 </span>
                 <p className="font-medium text-slate-700">
                   No encontramos productos
-                  {filtros.q ? ` para “${filtros.q}”` : ""}.
+                  {visto.q ? ` para “${visto.q}”` : ""}.
                 </p>
                 <p className="text-sm text-slate-500">
                   {hayFiltros(filtros)
@@ -616,12 +632,7 @@ export function CatalogoPublicoProductos({
             ) : null}
 
             {paginas > 1 ? (
-              <Paginador
-                pagina={pagina}
-                paginas={paginas}
-                deshabilitado={cargando}
-                onPagina={irA}
-              />
+              <Paginador pagina={pagina} paginas={paginas} onPagina={irA} />
             ) : null}
           </div>
         </div>
@@ -710,12 +721,10 @@ export function CatalogoPublicoProductos({
 export function Paginador({
   pagina,
   paginas,
-  deshabilitado,
   onPagina,
 }: {
   pagina: number;
   paginas: number;
-  deshabilitado: boolean;
   onPagina: (pagina: number) => void;
 }) {
   const boton =
@@ -728,7 +737,7 @@ export function Paginador({
       <button
         type="button"
         aria-label="Página anterior"
-        disabled={deshabilitado || pagina <= 1}
+        disabled={pagina <= 1}
         onClick={() => onPagina(pagina - 1)}
         className={`${boton} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
@@ -748,7 +757,6 @@ export function Paginador({
             type="button"
             aria-label={`Página ${p}`}
             aria-current={p === pagina ? "page" : undefined}
-            disabled={deshabilitado}
             onClick={() => p !== pagina && onPagina(p)}
             className={`${boton} ${
               p === pagina
@@ -763,7 +771,7 @@ export function Paginador({
       <button
         type="button"
         aria-label="Página siguiente"
-        disabled={deshabilitado || pagina >= paginas}
+        disabled={pagina >= paginas}
         onClick={() => onPagina(pagina + 1)}
         className={`${boton} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >

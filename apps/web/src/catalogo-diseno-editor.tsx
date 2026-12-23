@@ -70,6 +70,7 @@ import { MisDisenos } from "./catalogo-diseno-guardados";
 import { AvisosCatalogo, BannersCatalogo } from "./catalogo-vitrina";
 import {
   opcionesDeDestino,
+  OPCIONES_SIN_LEER,
   useProductosDeDestino,
   type Opciones,
 } from "./lib/opciones-destino";
@@ -165,12 +166,7 @@ export function EditorDisenoCatalogo({
   const [celular, setCelular] = useState(false);
   const [viendo, setViendo] = useState(false);
   const [codigo, setCodigo] = useState<string>();
-  const [opciones, setOpciones] = useState<Opciones>({
-    OFFER: [],
-    LABORATORY: [],
-    CATEGORY: [],
-    PRODUCT: [],
-  });
+  const [opciones, setOpciones] = useState<Opciones>(OPCIONES_SIN_LEER);
   // Los productos de destino se buscan en el servidor (SISTEMA-180).
   const productosDeDestino = useProductosDeDestino(token, organizationId);
   const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);

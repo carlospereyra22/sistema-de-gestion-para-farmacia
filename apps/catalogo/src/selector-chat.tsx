@@ -110,7 +110,7 @@ function GrillaStickers({
 }) {
   if (stickers === null)
     return (
-      <p className="px-4 py-10 text-center text-sm text-slate-500">
+      <p className="aparece-si-tarda px-4 py-10 text-center text-sm text-slate-500">
         Cargando stickers…
       </p>
     );
@@ -211,7 +211,7 @@ function PanelEmojis({ onElegir }: { onElegir: (emoji: string) => void }) {
   return (
     <div ref={lugar} className="min-h-[22rem] [&>em-emoji-picker]:w-full">
       {estado === "cargando" ? (
-        <p className="px-4 py-10 text-center text-sm text-slate-500">
+        <p className="aparece-si-tarda px-4 py-10 text-center text-sm text-slate-500">
           Cargando emojis…
         </p>
       ) : estado === "error" ? (

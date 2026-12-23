@@ -5,7 +5,12 @@ import { LogIn, Store } from "lucide-react";
 import type { ContextoCatalogo } from "./catalogo";
 import { IngresoConGoogle } from "./ingreso-google";
 import { ingresarAlCatalogo } from "./lib/api";
-import { conVolver, destinoTrasIngresar, mensajeDe } from "./lib/registro";
+import {
+  conVolver,
+  destinoTrasIngresar,
+  mensajeDe,
+  puedeCrearUsuario,
+} from "./lib/registro";
 import {
   AvisoError,
   CampoContrasena,
@@ -55,7 +60,7 @@ export function CatalogoPublicoIngresar({
       icono={<Store size={24} aria-hidden />}
       titulo="Ingresá"
       bajada={
-        registro?.abierto
+        puedeCrearUsuario(registro)
           ? `Ingresá o creá tu usuario para ver tus precios y hacer pedidos en ${portada.name}.`
           : `Con el usuario que te dio ${portada.name} vas a ver tus precios y hacer pedidos.`
       }

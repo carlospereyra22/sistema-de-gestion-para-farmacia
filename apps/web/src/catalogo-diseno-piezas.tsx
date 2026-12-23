@@ -23,6 +23,7 @@ import { ICONOS_DISENO, LIMITES_DISENO } from "@gestion/contracts";
 
 import { Boton } from "./boton";
 import { ElegirVarios, ListaParaMarcar } from "./catalogo-vitrina";
+import { confirmadoVacio } from "./lib/opciones-destino";
 import { ICONO_DISENO } from "./iconos-diseno";
 import { alternarElegido } from "./lib/catalogo-banners";
 import {
@@ -754,7 +755,8 @@ export function EditorDestino({
       {destino?.tipo === "LABORATORY" ||
       destino?.tipo === "CATEGORY" ||
       destino?.tipo === "PRODUCT" ? (
-        destino.tipo === "PRODUCT" || opciones[destino.tipo].length ? (
+        destino.tipo === "PRODUCT" ||
+        !confirmadoVacio(opciones[destino.tipo]) ? (
           <ElegirVarios
             buscador={destino.tipo === "PRODUCT" ? productos : undefined}
             etiqueta={t(NOMBRE_DESTINO[destino.tipo])}

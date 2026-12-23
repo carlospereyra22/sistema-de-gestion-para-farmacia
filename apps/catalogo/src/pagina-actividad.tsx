@@ -97,7 +97,7 @@ export function TodosMisMovimientos({
     );
   if (!actividad)
     return (
-      <div className="flex flex-col gap-3">
+      <div className="flex min-h-dvh flex-col gap-3">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
             <div

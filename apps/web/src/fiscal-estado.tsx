@@ -73,7 +73,7 @@ export function EstadoFacturacion({
         aria-busy="true"
         className="mt-5 rounded-xl border border-slate-200 p-5"
       >
-        <p className="text-sm text-slate-500">
+        <p className="aparece-si-tarda text-sm text-slate-500">
           Revisando el estado de la facturación…
         </p>
         <div className="mt-4 grid gap-2 sm:grid-cols-5">

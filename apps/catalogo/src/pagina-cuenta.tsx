@@ -209,7 +209,7 @@ export function CatalogoPublicoCuenta({
       ) : null}
 
       {verCuenta && !cuenta && !falla ? (
-        <div className={COLUMNAS}>
+        <div className={`${COLUMNAS} min-h-dvh content-start`}>
           <div className="h-80 animate-pulse rounded-3xl bg-slate-200/70" />
           <div className="flex flex-col gap-3">
             <div className="h-11 animate-pulse rounded-2xl bg-slate-200/70" />

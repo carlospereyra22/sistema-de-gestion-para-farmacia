@@ -765,7 +765,7 @@ function CatalogoDeFarmacia() {
                 aria-label="Catálogo"
                 // Si no entran (tableta, muchos enlaces) se deslizan: antes
                 // el carrito quedaba tapado por la cuenta (SISTEMA-194).
-                className="sin-barra ml-auto hidden min-w-0 items-center gap-1 overflow-x-auto md:flex"
+                className="sin-barra ml-auto hidden min-w-0 items-center overflow-x-auto md:flex lg:gap-1"
               >
                 {menuArriba && diseno ? (
                   <>
@@ -1196,7 +1196,7 @@ function EnlaceArriba({
       to={to}
       end={end}
       className={({ isActive }) =>
-        `inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-colors ${
+        `inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-2 text-sm font-medium transition-colors lg:px-3 ${
           enBarraMarca
             ? isActive
               ? "bg-white/20 text-white"
@@ -1373,7 +1373,9 @@ function MenuCuenta({
 function Cargando() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-slate-50">
-      <span className="size-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+      <span className="aparece-si-tarda">
+        <span className="block size-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+      </span>
     </div>
   );
 }

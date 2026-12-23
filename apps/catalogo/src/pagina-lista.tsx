@@ -135,6 +135,11 @@ export function CatalogoPublicoLista({
   );
   const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(() => !inicial);
+  // De qué búsqueda y página es lo que se está viendo: el texto de arriba
+  // cambia junto con los productos, no antes (SISTEMA-194).
+  const [visto, setVisto] = useState(() =>
+    inicial ? { q: filtros.q, pagina: 1 } : undefined,
+  );
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
   const [carritoAbierto, setCarritoAbierto] = useState(false);
@@ -210,6 +215,7 @@ export function CatalogoPublicoLista({
       setProductos(previa.items);
       setTotal(previa.total);
       setPorPagina(previa.porPagina);
+      setVisto({ q: filtros.q, pagina });
     } else setCargando(true);
     void getProductosCatalogo(slug, {
       q: filtros.q,
@@ -229,6 +235,7 @@ export function CatalogoPublicoLista({
         setFavoritos({});
         setTotal(datos.total);
         setPorPagina(datos.porPagina);
+        setVisto({ q: filtros.q, pagina });
         setFalla("");
       })
       .catch((cause: unknown) => {
@@ -319,11 +326,17 @@ export function CatalogoPublicoLista({
           className="whitespace-nowrap text-sm leading-5 tabular-nums text-slate-500"
           aria-live="polite"
         >
-          {cargando && !total
-            ? "Buscando…"
-            : total === 1
-              ? "1 producto"
-              : `${total.toLocaleString("es-AR")} productos`}
+          {!visto ? (
+            cargando ? (
+              <span className="aparece-si-tarda">Buscando…</span>
+            ) : (
+              "\u00a0"
+            )
+          ) : total === 1 ? (
+            "1 producto"
+          ) : (
+            `${total.toLocaleString("es-AR")} productos`
+          )}
         </p>
       </div>
     </div>
@@ -466,7 +479,7 @@ export function CatalogoPublicoLista({
 
       <div
         className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-opacity ${
-          cargando && productos.length ? "opacity-50" : ""
+          cargando && productos.length ? "opacity-50 delay-500" : ""
         }`}
       >
         <div
@@ -489,7 +502,7 @@ export function CatalogoPublicoLista({
           <span className="text-center">Cantidad</span>
         </div>
         <ul className="divide-y divide-slate-100">
-          {cargando && !productos.length
+          {cargando && !visto
             ? Array.from({ length: 8 }, (_, i) => <RenglonCargando key={i} />)
             : productos.map((producto) => (
                 <Renglon
@@ -505,7 +518,7 @@ export function CatalogoPublicoLista({
                 />
               ))}
         </ul>
-        {!cargando && !productos.length && !falla ? (
+        {visto && !productos.length && !falla ? (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
               {soloFavoritos ? (
@@ -517,7 +530,7 @@ export function CatalogoPublicoLista({
             <p className="font-medium text-slate-700">
               {soloFavoritos && !filtros.q
                 ? "Todavía no marcaste favoritos."
-                : `No encontramos productos${filtros.q ? ` para “${filtros.q}”` : ""}.`}
+                : `No encontramos productos${visto.q ? ` para “${visto.q}”` : ""}.`}
             </p>
             <p className="text-sm text-slate-500">
               {soloFavoritos && !filtros.q
@@ -529,12 +542,7 @@ export function CatalogoPublicoLista({
       </div>
 
       {paginas > 1 ? (
-        <Paginador
-          pagina={pagina}
-          paginas={paginas}
-          deshabilitado={cargando}
-          onPagina={irA}
-        />
+        <Paginador pagina={pagina} paginas={paginas} onPagina={irA} />
       ) : null}
 
       {unidades ? <div className="h-[var(--barra-carrito)]" /> : null}

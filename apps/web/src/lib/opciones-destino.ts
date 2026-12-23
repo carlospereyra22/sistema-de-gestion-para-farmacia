@@ -11,6 +11,20 @@ export type Opciones = Record<
   Opcion[]
 >;
 
+/**
+ * Todavía no se sabe qué hay: es otra cosa que «no hay ninguno», y no se
+ * avisa que falta cargar algo hasta confirmarlo (SISTEMA-194).
+ */
+const SIN_LEER: Opcion[] = [];
+export const OPCIONES_SIN_LEER: Opciones = {
+  OFFER: SIN_LEER,
+  LABORATORY: SIN_LEER,
+  CATEGORY: SIN_LEER,
+  PRODUCT: SIN_LEER,
+};
+export const confirmadoVacio = (opciones: Opcion[]) =>
+  opciones !== SIN_LEER && !opciones.length;
+
 const orden = (a: Opcion, b: Opcion) => a.label.localeCompare(b.label, "es");
 
 /** Cómo se lee un producto al elegirlo de destino. */

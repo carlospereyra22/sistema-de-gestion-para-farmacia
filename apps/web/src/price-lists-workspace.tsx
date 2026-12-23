@@ -33,6 +33,7 @@ import {
 } from "./lib/price-lists-api";
 import { downloadPriceListPdf } from "./lib/price-list-pdf";
 import { defaultPriceListTitle } from "./lib/default-price-list-title";
+import { Espera } from "./espera";
 import { Pagination } from "./pagination";
 import { PriceAdjustmentControls } from "./price-adjustment-controls";
 import { ProductFilterSelect } from "./product-filter-select";
@@ -1572,7 +1573,7 @@ export function PriceListsWorkspace({
                 >
                   Vista previa
                   {previewLoading ? (
-                    <span className="ml-2 font-normal text-slate-500">
+                    <span className="aparece-si-tarda ml-2 font-normal text-slate-500">
                       Calculando…
                     </span>
                   ) : null}
@@ -1635,9 +1636,11 @@ export function PriceListsWorkspace({
                           colSpan={3}
                           className="px-4 py-6 text-center text-sm text-slate-500"
                         >
-                          {previewLoading
-                            ? "Calculando la vista previa…"
-                            : "Ingresá cuánto ajustar para ver cómo quedan los precios."}
+                          {previewLoading ? (
+                            <Espera>Calculando la vista previa…</Espera>
+                          ) : (
+                            "Ingresá cuánto ajustar para ver cómo quedan los precios."
+                          )}
                         </td>
                       </tr>
                     )}

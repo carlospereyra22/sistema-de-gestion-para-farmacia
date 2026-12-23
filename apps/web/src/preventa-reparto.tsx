@@ -79,7 +79,6 @@ export function PreventaReparto({
     repartidor,
   );
   const pedidos = leidos ?? SIN_PEDIDOS;
-  const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [yo, setYo] = useState<Punto | null>(null);
@@ -88,7 +87,6 @@ export function PreventaReparto({
   const [abierto, setAbierto] = useState<PedidoPreventa | null>(null);
 
   const cargar = useCallback(async () => {
-    setCargando(true);
     try {
       const datos =
         vista === "mias"
@@ -110,8 +108,6 @@ export function PreventaReparto({
       setError("");
     } catch (causa) {
       setError(mensajeDe(causa));
-    } finally {
-      setCargando(false);
     }
   }, [
     token,
@@ -188,15 +184,22 @@ export function PreventaReparto({
       <div className="grid grid-cols-2 gap-2">
         <Indicador
           titulo="Paradas"
-          valor={String(pedidos.length)}
+          // Hasta que llegan no se dice «0» ni «$ 0,00» (SISTEMA-194).
+          valor={leidos ? String(pedidos.length) : "\u00a0"}
           detalle={
-            ordenar && yo
-              ? `Recorrido aprox. ${km.toFixed(1)} km`
-              : `${ubicadas.length} con ubicación`
+            !leidos
+              ? "\u00a0"
+              : ordenar && yo
+                ? `Recorrido aprox. ${km.toFixed(1)} km`
+                : `${ubicadas.length} con ubicación`
           }
           tono="marca"
         />
-        <Indicador titulo="A cobrar" valor={pesos(aCobrar)} tono="aviso" />
+        <Indicador
+          titulo="A cobrar"
+          valor={leidos ? pesos(aCobrar) : "\u00a0"}
+          tono="aviso"
+        />
       </div>
 
       {vista === "mias" && pedidos.length ? (
@@ -254,7 +257,7 @@ export function PreventaReparto({
         </Suspense>
       ) : null}
 
-      {!cargando && !pedidos.length ? (
+      {leidos && !leidos.length ? (
         <Vacio
           icono={<Truck size={22} aria-hidden />}
           titulo={

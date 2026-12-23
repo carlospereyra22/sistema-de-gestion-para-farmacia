@@ -10,6 +10,7 @@ import {
   destinoTrasIngresar,
   errorDeRegistro,
   mensajeDe,
+  puedeCrearUsuario,
 } from "./lib/registro";
 import {
   AvisoBien,
@@ -47,7 +48,7 @@ export function CatalogoPublicoRegistrarme({
   const enCurso = useRef(false);
   const registro = portada.registro;
 
-  if (!registro?.abierto)
+  if (!registro || !puedeCrearUsuario(registro))
     return (
       <TarjetaCuenta
         icono={<UserPlus size={24} aria-hidden />}

@@ -361,7 +361,7 @@ export function PanelEntrega({
               <Suspense
                 fallback={
                   <p className="grid h-64 place-items-center rounded-2xl border border-slate-200 text-sm text-slate-500">
-                    Cargando el mapa…
+                    <span className="aparece-si-tarda">Cargando el mapa…</span>
                   </p>
                 }
               >
