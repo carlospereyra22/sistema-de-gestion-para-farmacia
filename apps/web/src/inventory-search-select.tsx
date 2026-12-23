@@ -1,5 +1,12 @@
 import { useTextosDelRubro } from "./lib/empresas";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { ChevronDown } from "lucide-react";
 import {
   filterInventoryOptions,
@@ -63,7 +70,7 @@ export function InventorySearchSelect({
       selected ? "" : "Seleccioná una opción de los resultados.",
     );
   }, [selected, input]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const item = list.current?.children[active] as HTMLElement | undefined;
     if (!item || !list.current) return;
     if (item.offsetTop < list.current.scrollTop)

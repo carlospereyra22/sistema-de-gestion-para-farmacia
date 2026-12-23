@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowRight,
@@ -392,7 +398,7 @@ export function AsistenteGestion({
       window.removeEventListener(EVENTO_ASISTENTE_CAMBIO, cargarEstado);
   }, [cargarEstado]);
   // Lo último a la vista.
-  useEffect(() => {
+  useLayoutEffect(() => {
     lista.current?.scrollTo({ top: lista.current.scrollHeight });
   }, [mensajes, esperando, abierto]);
 

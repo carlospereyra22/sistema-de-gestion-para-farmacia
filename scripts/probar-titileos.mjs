@@ -140,7 +140,7 @@ const descartar = () =>
 async function rehacer(pantalla, pasos, recargar) {
   if (recargar || !(await nav.evaluar(`${MENU}.length > 3`)))
     await entrarDeNuevo();
-  await abrir(pantalla === "Inicio" ? "Productos" : "Inicio");
+  await abrir(menu.find((otra) => otra !== pantalla) ?? pantalla);
   await dormir(150);
   await abrir(pantalla);
   await dormir(200);
@@ -267,6 +267,7 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
   }
   return true;
 }
+let menu = [];
 const desbordesVistos = new Set();
 const profundidadInicial = Number(opcion("profundidad", 1));
 
@@ -275,7 +276,7 @@ try {
   if (modo !== "anchos") await control(`demora=${demora}`);
   await entrar(nav, `${usuario}@fluidez.local`, CLAVE);
   await nav.esperar(`${MENU}.length > 3`, 15000);
-  const menu = (
+  menu = (
     await nav.evaluar(
       `${MENU}.map(b=>b.getAttribute('aria-label')?.split(",")[0]).filter(Boolean)`,
     )

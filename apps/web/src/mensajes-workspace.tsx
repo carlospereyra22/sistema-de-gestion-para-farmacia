@@ -549,8 +549,12 @@ function ConversacionAbierta({
     el.style.height = `${Math.min(Math.max(el.scrollHeight + 2, 48), 160)}px`;
   }, [texto]);
 
-  useEffect(() => {
+  const abajoDeTodo = useRef(true);
+  // Antes de pintar: si no, al abrir una charla se ven un instante los
+  // mensajes de arriba y recién después salta al último (SISTEMA-194).
+  useLayoutEffect(() => {
     fondo.current?.scrollIntoView({ block: "end" });
+    abajoDeTodo.current = true;
   }, [mensajes.length, pendientes.length, farmaciaEscribiendo]);
 
   const mandar = async (pendiente: Pendiente) => {
@@ -675,7 +679,20 @@ function ConversacionAbierta({
         ) : null}
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-slate-50 px-4 py-4 md:px-8">
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-slate-50 px-4 py-4 md:px-8"
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          abajoDeTodo.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        // Una foto que termina de bajar agranda la charla: si estaba abajo de
+        // todo, sigue abajo (igual que en el catálogo).
+        onLoadCapture={() => {
+          if (abajoDeTodo.current)
+            fondo.current?.scrollIntoView({ block: "end" });
+        }}
+      >
         {mensajes.map((mensaje, i) => {
           const dia = diaDelMensaje(mensaje.createdAt);
           const anterior = mensajes[i - 1];
@@ -1038,10 +1055,16 @@ function ArchivoAdjunto({
     let creada: string | null = null;
     mensajesApi
       .archivo(token, organizationId, chatId, messageId)
-      .then((contenido) => {
+      .then(async (contenido) => {
         if (!vivo) return;
-        creada = URL.createObjectURL(contenido);
-        setUrl(creada);
+        const direccion = URL.createObjectURL(contenido);
+        creada = direccion;
+        // El recuadro queda hasta que la foto está lista para dibujarse: si
+        // no, la charla se achica y se agranda de golpe.
+        const foto = new Image();
+        foto.src = direccion;
+        await foto.decode().catch(() => undefined);
+        if (vivo) setUrl(direccion);
       })
       .catch(() => {
         if (vivo) setFalla("No se pudo ver la foto.");

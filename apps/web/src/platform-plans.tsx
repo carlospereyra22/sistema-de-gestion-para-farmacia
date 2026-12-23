@@ -732,7 +732,12 @@ export function PlatformPlans({
       ]),
     [token],
   );
-  const { data, error, reload } = usePlatformData(load, onVerificationExpired);
+  const { data, error, reload } = usePlatformData(
+    load,
+    onVerificationExpired,
+    // Los formularios llevan los precios en su clave: si cambiaron, se rearman.
+    "planes",
+  );
   const [notice, setNotice] = useState("");
   const [elegido, setElegido] = useState("");
   const planes = data

@@ -2,6 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useMemo,
@@ -245,7 +246,7 @@ export function ChatCatalogo({
   // quedaba mal). Sólo lo que llega con la ventana abierta baja suave.
   const vistos = useRef<number | null>(null);
   const abajoDeTodo = useRef(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!abierto) {
       vistos.current = null;
       abajoDeTodo.current = true;

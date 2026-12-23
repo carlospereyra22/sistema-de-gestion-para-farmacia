@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
 /** Un grupo para elegir: id y nombre. */
@@ -96,7 +96,7 @@ export function ElegirGrupos({
     document.addEventListener("pointerdown", cerrar);
     return () => document.removeEventListener("pointerdown", cerrar);
   }, [abierto]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!abierto || !lista.current) return;
     const item = lista.current.children[activo] as HTMLElement | undefined;
     const contenedor = lista.current;

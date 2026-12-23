@@ -526,10 +526,16 @@ async function pasarCodigo(nav) {
     mkdirSync(dirname(CLAVE_DE_PLATAFORMA), { recursive: true });
     writeFileSync(CLAVE_DE_PLATAFORMA, clave);
   }
-  const codigo = codigoDe(readFileSync(CLAVE_DE_PLATAFORMA, "utf8"));
-  await nav.evaluar(
-    `(()=>{${PONER}const e=${PIDE};poner(e,'${codigo}');e.form.requestSubmit();})()`,
-  );
+  // Cada código vale una sola vez: si otro recorrido usó el de esta media
+  // vuelta de reloj, se espera al siguiente.
+  for (let intento = 0; intento < 3; intento++) {
+    const codigo = codigoDe(readFileSync(CLAVE_DE_PLATAFORMA, "utf8"));
+    await nav.evaluar(
+      `(()=>{${PONER}const e=${PIDE};poner(e,'${codigo}');e.form.requestSubmit();})()`,
+    );
+    if (await nav.esperar(`!${PIDE}`, 4000)) return;
+    await dormir(30_500 - (Date.now() % 30_000));
+  }
 }
 
 export async function entrar(

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -378,7 +379,7 @@ function CatalogoDeFarmacia() {
   }, [logoGrande, listo]);
 
   // Cada página nueva arranca arriba (en el celular se nota mucho).
-  useEffect(() => {
+  useLayoutEffect(() => {
     window.scrollTo({ top: 0 });
   }, [pathname]);
 

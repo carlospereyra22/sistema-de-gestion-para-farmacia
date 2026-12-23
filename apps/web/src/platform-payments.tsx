@@ -235,6 +235,7 @@ export function PlatformPayments({
       />
       <PlatformKpis columns={3}>
         <PlatformKpi
+          espera={!data}
           icon={<AlertTriangle size={18} />}
           tone={owing.length > 0 ? "amber" : "slate"}
           label="Deuda total"
@@ -242,6 +243,7 @@ export function PlatformPayments({
           hint="Saldo vencido de todas las empresas"
         />
         <PlatformKpi
+          espera={!data}
           icon={<Building2 size={18} />}
           tone={owing.length > 0 ? "rose" : "slate"}
           label="Empresas con deuda"
@@ -249,6 +251,7 @@ export function PlatformPayments({
           hint="Para llamar o avisar"
         />
         <PlatformKpi
+          espera={!data}
           icon={<HandCoins size={18} />}
           label="Cobrado este mes"
           value={ars(data?.[1].collectedThisMonthMinor ?? "0")}

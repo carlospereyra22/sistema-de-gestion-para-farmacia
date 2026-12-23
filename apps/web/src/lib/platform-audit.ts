@@ -26,9 +26,30 @@ const actionLabels: Record<string, string> = {
   PLATFORM_ORGANIZATION_REACTIVATED: "Empresa reactivada",
   PADRON_CERTIFICADO_SOLICITUD: "Solicitud de certificado del padrón de ARCA",
   PADRON_CERTIFICADO_CARGADO: "Certificado del padrón de ARCA cargado",
+  PLATFORM_TOKEN_ISSUED: "Sesión del panel abierta",
+  PLATFORM_TOKEN_RENEWED: "Sesión del panel renovada",
+  PLATFORM_TOKEN_REVOKED: "Sesión del panel cerrada",
+  PLATFORM_TOKEN_REVOKED_ALL: "Las demás sesiones del panel cerradas",
+  PLATFORM_PALETA_UPDATED: "Colores de una empresa actualizados",
+  PLATFORM_PROMOCION_UPDATED: "Promoción de alta actualizada",
+};
+
+/** Lo que se prende o se apaga en una empresa, con su nombre en pantalla. */
+const modulos: Record<string, string> = {
+  PLATFORM_POINTS: "Puntos",
+  PLATFORM_JUEGOS: "Juegos",
+  PLATFORM_CATALOG: "Catálogo online",
+  PLATFORM_PREVENTA: "Preventa",
+  PLATFORM_IA_CATALOGO: "IA del catálogo",
+  PLATFORM_IA_GESTION: "IA de la gestión",
+  PLATFORM_MERCADO_PAGO: "Mercado Pago",
 };
 
 export function platformActionLabel(action: string): string {
+  const [, clave = "", estado] = /^(.+)_(ENABLED|DISABLED)$/.exec(action) ?? [];
+  const modulo = modulos[clave];
+  if (modulo)
+    return `${modulo}: ${estado === "ENABLED" ? "habilitado" : "deshabilitado"}`;
   return actionLabels[action] ?? action;
 }
 
@@ -67,9 +88,11 @@ export const platformAuditGroups: { value: string; label: string }[] = [
 export function platformAuditGroup(action: string): PlatformAuditGroup {
   if (action.startsWith("SOPORTE_")) return "soporte";
   if (action.startsWith("PADRON_")) return "arca";
-  if (/PAYMENT|CHARGE|EXTENSION|PLAN_UPDATED|SUBSCRIPTION/.test(action))
+  if (
+    /PAYMENT|CHARGE|EXTENSION|PLAN_UPDATED|PROMOCION|SUBSCRIPTION/.test(action)
+  )
     return "cobros";
-  if (/TOTP|PLATFORM_ADMIN/.test(action)) return "accesos";
+  if (/TOTP|PLATFORM_ADMIN|PLATFORM_TOKEN/.test(action)) return "accesos";
   return "farmacias";
 }
 

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useId,
   useMemo,
   useRef,
@@ -88,7 +89,7 @@ export function SelectorFiltro({
   }, [abierto, buscable]);
 
   // La opción activa siempre a la vista al moverse con el teclado.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const item = lista.current?.children[activa] as HTMLElement | undefined;
     item?.scrollIntoView({ block: "nearest" });
   }, [activa, abierto]);

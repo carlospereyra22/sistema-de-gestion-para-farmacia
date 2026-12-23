@@ -203,7 +203,8 @@ function PestanasDeFarmacias({
   onChange,
 }: {
   activa: Pestana;
-  cantidades: Record<Pestana, number>;
+  /** Sin definir hasta que se leen: un cero sería un dato. */
+  cantidades: Record<Pestana, number> | undefined;
   onChange: (pestana: Pestana) => void;
 }) {
   return (
@@ -213,8 +214,8 @@ function PestanasDeFarmacias({
       className="flex flex-wrap gap-x-6 gap-y-1 border-b border-slate-200"
     >
       {pestanas.map(({ clave, etiqueta, ayuda }) => {
-        const cantidad = cantidades[clave];
-        const alerta = clave === "deben" && cantidad > 0;
+        const cantidad = cantidades?.[clave];
+        const alerta = clave === "deben" && Boolean(cantidad);
         return (
           <button
             key={clave}
@@ -239,7 +240,7 @@ function PestanasDeFarmacias({
                     : "bg-slate-100 text-slate-600"
               }`}
             >
-              {cantidad}
+              {cantidad ?? "\u00a0"}
             </span>
           </button>
         );
@@ -349,12 +350,14 @@ export function PlatformOrganizations({
       />
       <PlatformKpis>
         <PlatformKpi
+          espera={!data}
           icon={<Building2 size={18} />}
           label="Empresas"
           value={String(summary.total)}
           hint={`${plural(cantidades.nuevas, "nueva", "nuevas")} en los últimos 30 días`}
         />
         <PlatformKpi
+          espera={!data}
           icon={<FlaskConical size={18} />}
           tone="sky"
           label="En prueba"
@@ -362,6 +365,7 @@ export function PlatformOrganizations({
           hint="Todavía no pagan"
         />
         <PlatformKpi
+          espera={!data}
           icon={<AlertTriangle size={18} />}
           tone={BigInt(deudaTotal) > 0n ? "rose" : "slate"}
           label="Deuda total"
@@ -369,6 +373,7 @@ export function PlatformOrganizations({
           hint={`${plural(cantidades.deben, "empresa debe", "empresas deben")}`}
         />
         <PlatformKpi
+          espera={!data}
           icon={<Wallet size={18} />}
           label="Abono mensual"
           value={ars(summary.monthlyMinor)}
@@ -378,7 +383,7 @@ export function PlatformOrganizations({
       <div className="space-y-4">
         <PestanasDeFarmacias
           activa={pestana}
-          cantidades={cantidades}
+          cantidades={data && cantidades}
           onChange={setPestana}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useLayoutEffect,
   useId,
   useRef,
@@ -92,7 +91,7 @@ export function SearchableSaleSelect({
     setQuery("");
     onChange(option.value);
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const option = list.current?.children[active] as HTMLElement | undefined;
     if (!option || !list.current) return;
     if (option.offsetTop < list.current.scrollTop)
