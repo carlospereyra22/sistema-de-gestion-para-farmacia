@@ -59,7 +59,7 @@ import {
   type Filtros,
 } from "./lib/filtros";
 import { textoHasta } from "./lib/lista";
-import { totalDePaginas } from "./lib/paginas";
+import { PRODUCTOS_POR_PAGINA, totalDePaginas } from "./lib/paginas";
 import { cortaParaTarjeta } from "./lib/oferta-corta";
 
 /**
@@ -130,7 +130,9 @@ export function CatalogoPublicoLista({
   // Favoritos tocados en esta página, antes de volver a pedir la lista.
   const [favoritos, setFavoritos] = useState<Record<string, boolean>>({});
   const [total, setTotal] = useState(() => inicial?.total ?? 0);
-  const [porPagina, setPorPagina] = useState(() => inicial?.porPagina ?? 40);
+  const [porPagina, setPorPagina] = useState(
+    () => inicial?.porPagina ?? PRODUCTOS_POR_PAGINA,
+  );
   const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(() => !inicial);
   const [falla, setFalla] = useState("");

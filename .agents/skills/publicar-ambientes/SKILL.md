@@ -19,7 +19,7 @@ complementa `git-equipo` (ramas y PR) y no reemplaza los procedimientos de
 
 Catalogo online (SISTEMA-186), un sitio de Netlify aparte por ambiente: test
 `preprod-catalogo-sistema-de-gestion` (carpeta `SUBIR-A-NETLIFY-CATALOGO-PREPROD`) y
-produccion `catalogo-sistema-de-gestion` (carpeta `SUBIR-A-NETLIFY-CATALOGO`). Nunca
+produccion el de `e-commerce.cosmostec.com.ar` (carpeta `SUBIR-A-NETLIFY-CATALOGO`). Nunca
 subir una carpeta del catalogo al sitio de la gestion ni al reves.
 
 Entorno de cada servidor (IA, y despues correo, Google, Mercado Pago):
@@ -145,7 +145,7 @@ Checklist antes de produccion:
       Ya corrieron bien en test. Requieren pausa de API: fuera del horario de cobros.
 - [ ] Si cambia el agente de impresion, avisar que hay que actualizar las PC.
 - [ ] Despues: subir `SUBIR-A-NETLIFY` (no la de test) a `sistema-de-gestion22` y
-      `SUBIR-A-NETLIFY-CATALOGO` a `catalogo-sistema-de-gestion`.
+      `SUBIR-A-NETLIFY-CATALOGO` al sitio de `e-commerce.cosmostec.com.ar`.
 - [ ] Anotar en el mensaje del tag o en un GitHub Release el id de release que
       informo el publicador (ej. `20261023-150547-a1533402`).
 

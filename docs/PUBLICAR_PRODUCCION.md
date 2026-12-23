@@ -2,18 +2,25 @@
 
 ## Pase de v1.0.0 a la versión nueva (SISTEMA-186, preparado el 22/12/2026)
 
-Estado relevado el 22/12/2026 (sólo lectura):
+**Hecho el 22/12/2026:** producción quedó en v2.0.0 (commit `37f83d6`, release
+`20261222-231951-285b77db`, 187 migraciones). Se conserva como registro. El primer
+intento cortó antes de migrar, sin tocar nada: `prepare-fiscal-vault.sh` viajó con finales
+de línea de Windows. Desde SISTEMA-187 los `.sh` de `deploy/oracle` van siempre en LF
+(`.gitattributes`). Los precios automáticos quedaron pausados con
+`PRICE_REFRESH_SCHEDULER=off` en el entorno de producción hasta que se decida prenderlos.
+
+Estado relevado el 22/12/2026, antes de publicar (sólo lectura):
 
 |                                                                       | Test (hoy llamado preprod)                        | Producción                                        |
 | --------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------- |
 | Versión activa                                                        | `c386759a` (19/12)                                | release `20261101-225918-75bfdaa1` (1/11, v1.0.0) |
-| Migraciones aplicadas                                                 | 175 de 185                                        | 63 de 185: faltan **122**                         |
+| Migraciones aplicadas                                                 | 175 de 187                                        | 63 de 187: faltan **124**                         |
 | Migraciones aplicadas que difieren de la PC                           | ninguna                                           | ninguna                                           |
 | IA (38 variables `CHAT_IA_*`, `VISION_IA_*`)                          | iguales a la PC                                   | **no tiene ninguna**                              |
 | Catálogo online                                                       | `preprod-catalogo-sistema-de-gestion.netlify.app` | **sin sitio**                                     |
 | Correo (`SMTP_*`), Google (`GOOGLE_CLIENT_ID`), Mercado Pago (`MP_*`) | no                                                | no (tampoco en la PC)                             |
 
-Datos de producción: una farmacia, 153 productos, 18 MB. Las 122 migraciones
+Datos de producción: una farmacia, 153 productos, 18 MB. Las 124 migraciones
 tardan segundos, pero conviene ensayarlas antes sobre una copia (paso 3).
 
 Orden, siempre fuera del horario de cobros:
@@ -27,7 +34,7 @@ Orden, siempre fuera del horario de cobros:
    nuevo). Ver la skill `publicar-ambientes`.
 3. **Ensayo de migraciones** sobre una copia del último respaldo de producción, en una base
    y un rol temporales del VPS que se borran siempre al terminar (requiere autorización:
-   usa datos reales). Usa la release que acaba de quedar en test, que ya trae las 185:
+   usa datos reales). Usa la release que acaba de quedar en test, que ya trae las 187:
    ```powershell
    ssh -i $env:USERPROFILE\.ssh\oracle-gestion.key ubuntu@163.176.241.51 "sed 's/\r$//' /home/ubuntu/gestion-preprod-releases/current/deploy/oracle/ensayar-migraciones.sh | sudo -n bash -s -- /home/ubuntu/gestion-preprod-releases/current"
    ```
@@ -40,16 +47,22 @@ Orden, siempre fuera del horario de cobros:
    .\scripts\sincronizar-entorno.ps1 -Ambiente produccion
    .\scripts\sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar   # 38 de 38
    ```
-5. **Sitio del catálogo**: crear en Netlify el sitio `catalogo-sistema-de-gestion` (el
-   nombre ya está en `SITIOS_DEL_CATALOGO`; si se usa otro hay que cambiarlo ahí y en
-   este documento). Cargar `CATALOGO_ORIGIN=https://catalogo-sistema-de-gestion.netlify.app`
+5. **Sitio del catálogo**: `e-commerce.cosmostec.com.ar` (está en `SITIOS_DEL_CATALOGO`;
+   si cambia hay que cambiarlo ahí y en este documento).
+   Cargar `CATALOGO_ORIGIN=https://e-commerce.cosmostec.com.ar`
    en un archivo local y copiarlo con
    `.\scripts\sincronizar-entorno.ps1 -Ambiente produccion -Archivos .cache\produccion\catalogo.env`.
 6. **Publicar producción desde el tag** (`git checkout vX.Y.Z` y `Publicar Produccion.cmd`).
-   Subir `SUBIR-A-NETLIFY` a `sistema-de-gestion22` y `SUBIR-A-NETLIFY-CATALOGO` a
-   `catalogo-sistema-de-gestion`. Nunca cruzarlas.
+   Subir `SUBIR-A-NETLIFY` a `sistema-de-gestion22` y `SUBIR-A-NETLIFY-CATALOGO` al
+   de `e-commerce.cosmostec.com.ar`. Nunca cruzarlas.
+   Después de la primera publicación, cargar la base de medicamentos (`Medicine*`), que no
+   viaja con las migraciones: se copió de la de test dentro del VPS (tablas sin datos de
+   farmacias, con el destino vacío). Los aportes al catálogo necesitan
+   `CATALOG_APORTES_AMBIENTE=produccion` y `CATALOG_APORTES_DATABASE_URL` en el entorno.
 7. **Agente de impresión**: cambió desde v1.0.0 (`escpos-v2.js`, validación del ticket).
-   Actualizar las PC que imprimen con el instalador nuevo.
+   Actualizar las PC que imprimen con el instalador nuevo: desde SISTEMA-187 suma
+   `farmatec.cosmostec.com.ar` a los orígenes permitidos (sin eso el agente rechaza la
+   gestión abierta por ese dominio).
 8. **Verificar**: sesión, ventas e historial, impresión, catálogo publicado desde
    Configuración, chat del catálogo y asistente respondiendo con IA (no "palabras clave").
    No hacer ventas ficticias.

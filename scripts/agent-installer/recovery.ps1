@@ -29,7 +29,11 @@ function Get-AgentConfiguration([string]$Path, [string]$PrinterName) {
             throw 'La configuracion existente no es compatible. No se sobrescribe.'
         }
         $config.printerName = $PrinterName
+        # Dominio propio de la gestion (SISTEMA-187): se suma sin tocar los demas.
+        if ($config.allowedOrigins -notcontains 'https://farmatec.cosmostec.com.ar') {
+            $config.allowedOrigins = @($config.allowedOrigins) + 'https://farmatec.cosmostec.com.ar'
+        }
         return $config
     }
-    return @{ printerName = $PrinterName; port = 17890; allowedOrigins = @('http://localhost:5173', 'http://127.0.0.1:5173', 'https://sistema-de-gestion22.netlify.app') }
+    return @{ printerName = $PrinterName; port = 17890; allowedOrigins = @('http://localhost:5173', 'http://127.0.0.1:5173', 'https://sistema-de-gestion22.netlify.app', 'https://farmatec.cosmostec.com.ar') }
 }

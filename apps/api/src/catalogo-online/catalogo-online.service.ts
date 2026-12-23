@@ -601,7 +601,7 @@ export class CatalogoOnlineService {
           !(await formasDelCatalogo(this.prisma, organizationId, pago)).length)
       )
         throw new BadRequestException(
-          "Para publicar el catálogo prendé al menos una forma de pago en «Formas de pago» y guardala.",
+          "Para publicar el catálogo hace falta una forma de pago. Guardá con «Catálogo publicado» apagado, prendé una en «Cobros» y después publicalo.",
         );
     }
     const valores = {

@@ -4,6 +4,7 @@
   "allowedOrigins": [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-    "https://sistema-de-gestion22.netlify.app"
+    "https://sistema-de-gestion22.netlify.app",
+    "https://farmatec.cosmostec.com.ar"
   ]
 }

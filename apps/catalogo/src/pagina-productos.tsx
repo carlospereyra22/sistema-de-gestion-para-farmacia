@@ -54,7 +54,12 @@ import {
   SIN_FILTROS,
   type Filtros,
 } from "./lib/filtros";
-import { paginasVisibles, totalDePaginas } from "./lib/paginas";
+import {
+  paginasVisibles,
+  PRODUCTOS_POR_PAGINA,
+  totalDePaginas,
+} from "./lib/paginas";
+import { useProductosPorPagina } from "./use-productos-por-pagina";
 
 type RespuestaProductos = Awaited<ReturnType<typeof getProductosCatalogo>>;
 
@@ -113,6 +118,7 @@ export function CatalogoPublicoProductos({
       filtros.productos,
       1,
       false,
+      PRODUCTOS_POR_PAGINA,
     ),
   );
   const [busqueda, setBusqueda] = useState(filtros.q);
@@ -135,8 +141,13 @@ export function CatalogoPublicoProductos({
     () => inicial?.items ?? [],
   );
   const [total, setTotal] = useState(() => inicial?.total ?? 0);
-  const [porPagina, setPorPagina] = useState(() => inicial?.porPagina ?? 40);
+  const [porPagina, setPorPagina] = useState(
+    () => inicial?.porPagina ?? PRODUCTOS_POR_PAGINA,
+  );
   const [pagina, setPagina] = useState(1);
+  // Según las columnas que entran en esta pantalla (SISTEMA-187).
+  const lista = useRef<HTMLUListElement>(null);
+  const cantidadPedida = useProductosPorPagina(lista, setPagina);
   const [cargando, setCargando] = useState(() => !inicial);
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
@@ -211,6 +222,7 @@ export function CatalogoPublicoProductos({
       filtros.productos,
       pagina,
       conStock,
+      cantidadPedida,
     );
     // Ya vista: se muestra tal cual y se actualiza sin atenuar la grilla.
     const previa = recordado<RespuestaProductos>(clave);
@@ -226,6 +238,7 @@ export function CatalogoPublicoProductos({
       oferta: filtros.oferta,
       productos: filtros.productos,
       pagina,
+      porPagina: cantidadPedida,
       soloOfertas,
       soloConStock: conStock,
     })
@@ -257,6 +270,7 @@ export function CatalogoPublicoProductos({
     filtros.oferta,
     filtros.productos,
     pagina,
+    cantidadPedida,
     soloOfertas,
     conStock,
     portada.user,
@@ -559,6 +573,7 @@ export function CatalogoPublicoProductos({
                 un monitor de 19" quedaban cuatro tarjetas de 150 px. Cada
                 tarjeta mide al menos unos 190 px. */}
             <ul
+              ref={lista}
               className={`grid gap-3 transition-opacity sm:gap-4 ${
                 COLUMNAS_PRODUCTOS[opciones?.tarjetas ?? "NORMALES"]
               } ${cargando && productos.length ? "opacity-50" : ""}`}
