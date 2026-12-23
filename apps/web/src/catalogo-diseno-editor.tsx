@@ -16,6 +16,7 @@ import {
   Palette,
   PanelBottom,
   PanelTop,
+  Pencil,
   Plus,
   RotateCcw,
   Rocket,
@@ -162,6 +163,7 @@ export function EditorDisenoCatalogo({
     useState<ParteEncabezado>("encabezado");
   const [partePie, setPartePie] = useState<PartePie>("pie");
   const [celular, setCelular] = useState(false);
+  const [viendo, setViendo] = useState(false);
   const [codigo, setCodigo] = useState<string>();
   const [opciones, setOpciones] = useState<Opciones>({
     OFFER: [],
@@ -521,12 +523,12 @@ export function EditorDisenoCatalogo({
         }`}
       >
         {celebrando ? <Publicado /> : null}
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
-          <span className="grid size-9 place-items-center rounded-xl bg-marca-970 text-marca-535">
+        <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-3 py-2 md:flex-nowrap md:px-4">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
             <LayoutTemplate size={19} aria-hidden />
           </span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-800">
+          <div className="min-w-0 flex-1 xl:flex-initial">
+            <p className="truncate text-sm font-semibold text-slate-800">
               Diseño del catálogo
             </p>
             <EstadoDelDiseno
@@ -536,10 +538,40 @@ export function EditorDisenoCatalogo({
             />
           </div>
 
+          {/* Sin lugar para las dos cosas (celular, tableta) se ve una por
+              vez: lo que se edita o cómo queda (SISTEMA-194). */}
+          <div
+            role="radiogroup"
+            aria-label="Qué se ve"
+            className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 lg:hidden"
+          >
+            {(
+              [
+                [false, "Editar", <Pencil key="e" size={15} aria-hidden />],
+                [true, "Ver", <Eye key="v" size={16} aria-hidden />],
+              ] as const
+            ).map(([valor, texto, icono]) => (
+              <button
+                key={texto}
+                type="button"
+                role="radio"
+                aria-checked={viendo === valor}
+                onClick={() => setViendo(valor)}
+                className={`flex h-8 items-center gap-1.5 rounded-lg px-2.5 ${
+                  viendo === valor
+                    ? "bg-white text-marca-535 shadow-sm ring-1 ring-slate-200"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {icono}
+                <span className="text-xs font-semibold">{texto}</span>
+              </button>
+            ))}
+          </div>
           <div
             role="radiogroup"
             aria-label="Ver como"
-            className="mx-auto hidden items-center gap-1 rounded-xl bg-slate-100 p-1 md:flex"
+            className="mx-auto hidden items-center gap-1 rounded-xl bg-slate-100 p-1 lg:flex"
           >
             {(
               [
@@ -569,9 +601,10 @@ export function EditorDisenoCatalogo({
             ))}
           </div>
 
-          <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <div className="flex items-center gap-2 max-md:w-full max-md:justify-end">
             <Boton
               variante="peligro"
+              soloIcono={SOLO_ICONO}
               icono={<Undo2 size={15} />}
               title={
                 estado
@@ -590,13 +623,20 @@ export function EditorDisenoCatalogo({
               {volviendo ? "Volviendo…" : "Volver al de siempre"}
             </Boton>
             <Boton
+              soloIcono={SOLO_ICONO}
+              title="Mis diseños"
               icono={<FolderOpen size={15} />}
               disabled={!diseno || conflicto}
               onClick={() => setMisDisenos(true)}
             >
               Mis diseños
             </Boton>
-            <Boton icono={<X size={15} />} onClick={() => void cerrar()}>
+            <Boton
+              soloIcono={SOLO_ICONO}
+              title="Cerrar"
+              icono={<X size={15} />}
+              onClick={() => void cerrar()}
+            >
               Cerrar
             </Boton>
             <Boton
@@ -645,7 +685,9 @@ export function EditorDisenoCatalogo({
         ) : null}
 
         <div className="flex min-h-0 flex-1">
-          <aside className="flex w-[25rem] shrink-0 flex-col border-r border-slate-200 bg-white xl:w-[28rem]">
+          <aside
+            className={`flex w-full shrink-0 flex-col border-r border-slate-200 bg-white lg:w-[25rem] xl:w-[28rem] ${viendo ? "max-lg:hidden" : ""}`}
+          >
             <nav
               aria-label="Partes del diseño"
               className="grid shrink-0 grid-cols-5 gap-1 border-b border-slate-200 p-2"
@@ -759,7 +801,7 @@ export function EditorDisenoCatalogo({
 
           <section
             aria-label="Vista previa"
-            className="flex min-w-0 flex-1 items-stretch justify-center overflow-hidden bg-slate-200/70 p-4"
+            className={`flex min-w-0 flex-1 items-stretch justify-center overflow-hidden bg-slate-200/70 p-2 sm:p-4 ${viendo ? "" : "max-lg:hidden"}`}
           >
             {direccion ? (
               <iframe
@@ -769,7 +811,7 @@ export function EditorDisenoCatalogo({
                 onLoad={() => window.setTimeout(avisarMarcada, 600)}
                 src={direccion}
                 className={`h-full rounded-xl bg-white shadow-xl ring-1 ring-slate-300 transition-[width] duration-300 ${
-                  celular ? "w-[390px]" : "w-full"
+                  celular ? "w-[390px] max-w-full" : "w-full"
                 }`}
               />
             ) : (
@@ -909,6 +951,12 @@ function Publicado() {
   );
 }
 
+/** Botones de arriba con poco lugar: queda el ícono en su recuadro. */
+const SOLO_ICONO = {
+  boton: "max-xl:w-10 max-xl:justify-center max-xl:px-0!",
+  texto: "max-xl:sr-only",
+};
+
 function EstadoDelDiseno({
   estado,
   guardado,
@@ -938,14 +986,19 @@ function EstadoDelDiseno({
         : " · Publicado"
       : " · Sin publicar: tus clientes ven el de siempre";
   return (
-    <p className="flex items-center gap-1.5 text-xs text-slate-500">
+    <p
+      className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500"
+      title={`${cambios}${publicado}`}
+    >
       {guardado === "guardando" ? (
-        <CloudUpload size={13} aria-hidden />
+        <CloudUpload size={13} aria-hidden className="shrink-0" />
       ) : (
-        <Check size={13} aria-hidden className="text-emerald-600" />
+        <Check size={13} aria-hidden className="shrink-0 text-emerald-600" />
       )}
-      {cambios}
-      {publicado}
+      <span className="truncate">
+        {cambios}
+        {publicado}
+      </span>
     </p>
   );
 }

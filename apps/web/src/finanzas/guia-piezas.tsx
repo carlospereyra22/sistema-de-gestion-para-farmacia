@@ -265,7 +265,9 @@ export function GuiaNoDisponible() {
 }
 
 export const AbriendoGuia = () => (
-  <p className="py-10 text-center text-sm text-slate-500">Abriendo la guía…</p>
+  <p className="aparece-si-tarda py-10 text-center text-sm text-slate-500">
+    Abriendo la guía…
+  </p>
 );
 
 // --- Piezas de texto ---

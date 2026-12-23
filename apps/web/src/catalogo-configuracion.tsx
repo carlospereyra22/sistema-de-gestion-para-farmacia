@@ -23,6 +23,8 @@ import {
   guardarConfiguracionCatalogo,
   type AlcanceMinimo,
   type ConfiguracionCatalogo,
+  getSucursalesCatalogo,
+  type SucursalesDelCatalogo,
 } from "./lib/catalogo-online-api";
 import {
   direccionDelCatalogo,
@@ -41,7 +43,8 @@ import { Boton } from "./boton";
 import { EditorDisenoCatalogo } from "./catalogo-diseno-editor";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
 import { CatalogoProductosOcultos } from "./catalogo-productos-ocultos";
-import { CatalogoSucursales } from "./catalogo-sucursales";
+import { CatalogoSucursales, CLAVE_SUCURSALES } from "./catalogo-sucursales";
+import { useRecordado } from "./lib/recordado";
 import { CatalogoFormasDePago } from "./catalogo-formas-pago";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
@@ -154,6 +157,14 @@ export function CatalogoConfiguracion({
       .catch(falla);
     void getNombresDeListas(token, organizationId).then(setListas).catch(falla);
   }, [token, organizationId, onError]);
+  // Para «Sucursales y entrega»: si falla, esa pestaña las pide y avisa.
+  const [, recordarSucursales] =
+    useRecordado<SucursalesDelCatalogo>(CLAVE_SUCURSALES);
+  useEffect(() => {
+    void getSucursalesCatalogo(token, organizationId)
+      .then(recordarSucursales)
+      .catch(() => undefined);
+  }, [token, organizationId, recordarSucursales]);
 
   if (!datos)
     return (

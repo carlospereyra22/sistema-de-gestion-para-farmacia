@@ -573,11 +573,11 @@ export function FichaProveedorVista({
           >
             {proveedor.name.trim().slice(0, 1).toLocaleUpperCase("es") || "P"}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 max-sm:min-w-[11rem]">
             <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-slate-900">
               {proveedor.name}
               <span
-                className={`rounded-md px-2 py-0.5 text-xs font-medium ${proveedor.accountEnabled ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-500"}`}
+                className={`whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ${proveedor.accountEnabled ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-500"}`}
               >
                 {proveedor.accountEnabled
                   ? "Cuenta corriente"

@@ -155,7 +155,8 @@ export async function apiFetch(
   // Pestaña pausada por la sesión de otro usuario (SISTEMA-92): no sale nada.
   if (frenaPedido(url)) throw new PestanaPausadaError();
   // Sin conexión conocida no se sale a la red: se responde con la copia de
-  // la PC. Cuando vuelve, lo detecta el sondeo de /health (cada 15 s).
+  // la PC. Cuando vuelve, lo detecta el sondeo de /health (al segundo y
+  // cada vez más espaciado, hasta 15 s).
   const sinConexion =
     trabajaSinConexion(init) ||
     (!opciones.probarRed && !conectividad().enLinea);

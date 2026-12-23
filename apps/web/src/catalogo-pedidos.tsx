@@ -126,6 +126,8 @@ export function CatalogoPedidos({
   const [recibidos, setRecibidos] = useState(0);
   const [elegido, setElegido] = useState<string | undefined>(pedidoInicial);
   const [cargando, setCargando] = useState(true);
+  // «No hay pedidos» queda quieto mientras se actualiza (SISTEMA-194).
+  const [traidos, setTraidos] = useState(false);
   const [descuentaStock, setDescuentaStock] = useState(false);
   // Pedidos sin ver (SISTEMA-132, como DRO-12 de la droguería): entrar los
   // marca como vistos y los que llegaron desde la visita anterior se ven un
@@ -155,6 +157,7 @@ export function CatalogoPedidos({
           sucursal || undefined,
         );
         setPedidos(datos.items);
+        setTraidos(true);
         setRecibidos(datos.recibidos);
         setDescuentaStock(datos.descuentaStock);
       } catch (cause) {
@@ -298,7 +301,7 @@ export function CatalogoPedidos({
               ))}
             </tbody>
           </table>
-          {!pedidos.length && !cargando ? (
+          {!pedidos.length && (traidos || !cargando) ? (
             <p className="p-8 text-center text-sm text-slate-500">
               {filtro === "RECEIVED"
                 ? "No hay pedidos por confirmar."

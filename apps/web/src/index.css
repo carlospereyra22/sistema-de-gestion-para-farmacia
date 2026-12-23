@@ -1348,6 +1348,11 @@ body {
  * siguen mandando.
  */
 @layer base {
+  /* Un título sólo para lectores de pantalla dentro de una tabla que se corre
+     de costado ensanchaba la página entera (SISTEMA-194). */
+  th {
+    position: relative;
+  }
   dialog {
     white-space: normal;
     text-align: start;
@@ -1483,6 +1488,11 @@ textarea:focus {
   .navigation-rail-tooltip {
     animation: none;
   }
+}
+
+/* La preventa del celular va por fuera del marco de la gestión. */
+.preventa-movil .grid > * {
+  min-width: 0;
 }
 
 .workspace-content :where(input, select, textarea) {
@@ -1725,6 +1735,59 @@ textarea:focus {
   }
   .sales-cart-row > :nth-child(4) {
     grid-area: 2 / 3 / 3 / 5;
+  }
+}
+
+/* Recibir mercadería en el celular (SISTEMA-194): cada producto es una tarjeta
+   con lote, vencimiento y cantidad a la vista, en vez de una tabla de 1040 px
+   que había que correr de costado. */
+@media (max-width: 767px) {
+  .recepcion-tabla,
+  .recepcion-tabla tbody {
+    display: block;
+  }
+  .recepcion-tabla thead {
+    display: none;
+  }
+  .recepcion-tabla tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px 8px;
+    padding: 12px;
+  }
+  .recepcion-tabla td {
+    display: block;
+    grid-column: span 3;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .recepcion-tabla td:empty {
+    display: none;
+  }
+  .recepcion-tabla td[data-titulo]::before {
+    content: attr(data-titulo);
+    display: block;
+    margin-bottom: 3px;
+    color: var(--color-slate-500);
+    font-size: 11px;
+    line-height: 14px;
+  }
+  .recepcion-tabla td:nth-child(1) {
+    grid-column: 1 / span 5;
+  }
+  .recepcion-tabla td:nth-child(2),
+  .recepcion-tabla td:nth-child(3),
+  .recepcion-tabla td:nth-child(4) {
+    grid-column: span 2;
+  }
+  .recepcion-tabla td:nth-child(8) {
+    align-self: end;
+    padding-bottom: 4px;
+  }
+  .recepcion-tabla td:nth-child(9) {
+    grid-area: 1 / 6 / 2 / 7;
+    justify-self: end;
   }
 }
 

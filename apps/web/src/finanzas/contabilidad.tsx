@@ -1,14 +1,6 @@
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
 import { useRecordado } from "../lib/recordado";
-import {
-  Fragment,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   BookOpenText,
@@ -30,6 +22,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { Boton } from "../boton";
+import { cargaDiferida } from "../carga-diferida";
 import {
   CellText,
   DataTable,
@@ -112,9 +105,11 @@ const ICONO_SI_ES_ANGOSTO = {
 
 type Pestana = "diario" | "sumas" | "plan" | "impuestos" | "guia";
 
-// Se descarga recién al abrirla; si falla (se publicó otra versión), avisa.
-const GuiaContabilidad = lazy(() =>
-  import("./guia-contabilidad").catch(() => ({ default: GuiaNoDisponible })),
+// Se descarga aparte, apenas se entra; si falla (se publicó otra versión), avisa.
+const GuiaContabilidad = cargaDiferida(
+  () =>
+    import("./guia-contabilidad").catch(() => ({ default: GuiaNoDisponible })),
+  <AbriendoGuia />,
 );
 
 type Ventana =
@@ -159,6 +154,7 @@ export function ContabilidadWorkspace({
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
 
+  useEffect(() => GuiaContabilidad.precargar(), []);
   useEffect(() => {
     let vigente = true;
     obtenerPlan({ token, organizationId })
@@ -313,11 +309,7 @@ export function ContabilidadWorkspace({
         )}
       </BarraDeSeccion>
       {error && pestana !== "guia" && <Aviso>{error}</Aviso>}
-      {pestana === "guia" && (
-        <Suspense fallback={<AbriendoGuia />}>
-          <GuiaContabilidad onIr={setPestana} />
-        </Suspense>
-      )}
+      {pestana === "guia" && <GuiaContabilidad onIr={setPestana} />}
       {pestana === "diario" && conPendientes.length > 0 && (
         <Aviso
           tono="atencion"
@@ -963,7 +955,7 @@ function PestanaSumas({
       )}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 max-sm:w-full">
             {(
               [
                 ["sumas", "Sumas y saldos"],
@@ -976,9 +968,11 @@ function PestanaSumas({
                 type="button"
                 aria-pressed={vista === valor}
                 onClick={() => setVista(valor)}
-                className={`h-10 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${vista === valor ? "bg-white text-marca-535 shadow-sm" : "text-slate-600"}`}
+                className={`h-10 min-w-0 rounded-lg px-1 leading-4 sm:px-3 sm:whitespace-nowrap ${vista === valor ? "bg-white text-marca-535 shadow-sm" : "text-slate-600"}`}
               >
-                {texto}
+                <span className="text-xs font-semibold sm:text-sm">
+                  {texto}
+                </span>
               </button>
             ))}
           </div>

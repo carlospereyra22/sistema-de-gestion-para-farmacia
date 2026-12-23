@@ -376,7 +376,7 @@ export function PreventaWorkspace({
   if (movil)
     return (
       <PreventaMovilContexto.Provider value>
-        <div className="flex min-h-dvh flex-col bg-fondo text-slate-900">
+        <div className="preventa-movil flex min-h-dvh flex-col bg-fondo text-slate-900">
           <header className="sticky top-0 z-30 bg-teal-700 text-white shadow-md">
             <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-2">
               <button

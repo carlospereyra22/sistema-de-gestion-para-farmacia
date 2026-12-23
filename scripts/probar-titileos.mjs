@@ -88,6 +88,7 @@ async function abrir(pantalla) {
       `[...document.querySelectorAll('[role=menuitem]')].find(b=>b.innerText.includes(${JSON.stringify(pantalla)})).click()`,
     );
   }
+  await nav.esperar(`${MENU}.some(b=>${LLAMADO(pantalla)})`, 8000);
   return nav.evaluar(`${MENU}.find(b=>${LLAMADO(pantalla)}).click()`);
 }
 
@@ -118,7 +119,10 @@ const tocar = (clase) =>
     return (enFila?"fila:"+(e.innerText||nombre).split(" ").slice(0,2).join(" ")+e.className.slice(0,40):nombre.replace(/[0-9]+/g,"#"))===${JSON.stringify(clase)};
   });
   if(!e) return null;
+  // Al centro sólo si algo lo tapa (la barra de arriba, un pie fijo).
   e.scrollIntoView({block:"nearest"});
+  const visto=()=>{const r=e.getBoundingClientRect();const q=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return q&&(e.contains(q)||q.contains(e));};
+  if(!visto()) e.scrollIntoView({block:"center"});
   const r=e.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2};
 })()`);
 const DIALOGOS = `document.querySelectorAll("dialog[open], [aria-modal=true]").length`;
@@ -126,9 +130,10 @@ const NO_TOCAR =
   /cerrar sesión|imprimir|descargar|exportar|abrir (el )?catálogo|whatsapp|subir|adjuntar|examinar|importar archivo|pantalla completa|versión celular/i;
 
 /** Vuelve a dejar la pantalla como estaba: entra de nuevo y repite los toques. */
-async function rehacer(pantalla, pasos) {
-  if (!(await nav.evaluar(`${MENU}.length > 3`))) await entrarDeNuevo();
-  await abrir("Inicio");
+async function rehacer(pantalla, pasos, recargar) {
+  if (recargar || !(await nav.evaluar(`${MENU}.length > 3`)))
+    await entrarDeNuevo();
+  await abrir(pantalla === "Inicio" ? "Productos" : "Inicio");
   await dormir(150);
   await abrir(pantalla);
   await dormir(200);
@@ -145,6 +150,7 @@ async function rehacer(pantalla, pasos) {
 /** Lo ya tocado de cada pantalla, para no repetirlo en otra pestaña. */
 const tocados = new Set();
 let toques = 0;
+const sinEncontrar = [];
 /**
  * Toca cada control. Si aparece una ventana la recorre y la cierra; si aparecen
  * controles nuevos (otra pestaña, un panel) sigue por ahí con `pasos`.
@@ -161,11 +167,16 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
   for (const { nombre, clase } of controles) {
     if (NO_TOCAR.test(nombre)) continue;
     let punto = await tocar(clase);
-    if (!punto && !enVentana) {
-      await rehacer(pantalla, pasos);
+    // La pestaña elegida puede quedar recordada: ahí hace falta recargar.
+    for (const recargar of enVentana ? [] : [false, true]) {
+      if (punto) break;
+      await rehacer(pantalla, pasos, recargar);
       punto = await tocar(clase);
     }
-    if (!punto) continue;
+    if (!punto) {
+      sinEncontrar.push(`${camino} › ${nombre}`);
+      continue;
+    }
     const antes = await nav.evaluar(DIALOGOS);
     toques++;
     const donde = `${camino} › ${nombre}`;
@@ -209,6 +220,13 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
         // No se cierra con Esc: se busca su botón de cerrar.
         await nav.evaluar(
           `[...[...document.querySelectorAll("dialog[open], [aria-modal=true]")].at(-1).querySelectorAll("button")].find(b=>/cerrar|cancelar|volver/i.test(b.getAttribute("aria-label")||b.innerText))?.click()`,
+        );
+        await dormir(300);
+      }
+      // Con algo escrito pregunta antes de salir: se descarta.
+      for (let n = 0; n < 2 && (await nav.evaluar(DIALOGOS)) > antes; n++) {
+        await nav.evaluar(
+          `[...[...document.querySelectorAll("dialog[open], [aria-modal=true]")].at(-1).querySelectorAll("button")].find(b=>/descartar|salir|sin guardar/i.test(b.innerText))?.click()`,
         );
         await dormir(300);
       }
@@ -325,5 +343,7 @@ async function entrarDeNuevo() {
   await nav.quieto();
 }
 if (toques) console.log(`\n${toques} toques.`);
+if (sinEncontrar.length)
+  console.log(`No se encontraron después: ${sinEncontrar.join(" · ")}`);
 console.log(fallas ? `\nFALLA: ${fallas} para revisar.` : "\nOK: nada titila.");
 process.exit(fallas ? 1 : 0);

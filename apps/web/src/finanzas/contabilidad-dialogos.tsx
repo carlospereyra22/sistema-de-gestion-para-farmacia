@@ -644,7 +644,11 @@ export function DialogoPeriodos({
         {ultimosPeriodos(hoy, 12).map((periodo) => {
           const cerrado = cerrados?.find((item) => item.periodo === periodo);
           return (
-            <li key={periodo} className="flex items-center gap-3 px-4 py-2.5">
+            <li
+              key={periodo}
+              // El alto con su botón, que llega un instante después.
+              className={`flex items-center gap-3 px-4 py-2.5 ${puedeOperar ? "min-h-[3.8125rem]" : ""}`}
+            >
               <span className="flex-1">
                 <span className="block text-sm font-medium text-slate-800">
                   {periodoLargo(periodo)}
@@ -1109,13 +1113,19 @@ export function DialogoMayor({
   const [desde, setDesde] = useState(inicial.desde);
   const [hasta, setHasta] = useState(hoyArgentina());
   const [mayor, setMayor] = useState<Mayor>();
+  const [al, setAl] = useState(hasta);
   const [error, setError] = useState("");
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
-    setMayor(undefined);
+    // Al cambiar las fechas queda lo anterior hasta que llega lo nuevo.
     obtenerMayor({ token, organizationId }, cuenta.id, { desde, hasta })
-      .then((datos) => vigente && setMayor(datos))
+      .then((datos) => {
+        if (!vigente) return;
+        setMayor(datos);
+        setAl(hasta);
+        setError("");
+      })
       .catch((causa: unknown) => vigente && setError(mensaje(causa)));
     return () => {
       vigente = false;
@@ -1154,7 +1164,7 @@ export function DialogoMayor({
           />
         </div>
         <p className="ml-auto text-sm text-slate-500">
-          Saldo al {fechaCorta(hasta)}{" "}
+          Saldo al {fechaCorta(al)}{" "}
           <strong className="ml-1 text-lg tabular-nums text-teal-800">
             {pesos(saldoFinal)}
           </strong>

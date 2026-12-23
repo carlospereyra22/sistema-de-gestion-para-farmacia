@@ -1229,3 +1229,21 @@ tope por conexión y por mail. API de la gestión: `GET resumen`, `GET ?tipo&pag
 Código: API `catalogo-diseno-tienda.ts`, `catalogo-diseno-piezas.ts`, `catalogo-contactos.*`;
 catálogo `barra-superior.tsx`, `menu-desplegable.tsx`, `pie-diseno.tsx`, `ventana-entrada.tsx`;
 gestión `catalogo-diseno-marco.tsx`, `catalogo-contactos.tsx`.
+
+### Diseños con ejemplos (SISTEMA-194, 23/12/2026)
+
+Cada diseño de partida (Básico, Comercial, Moderno y Tienda) trae 2 o 3 banners de ejemplo y, si
+usa franjas de aviso, también de ejemplo, para que se vea terminado desde el primer momento.
+
+- El diseño guarda sólo `ejemplos: { banners, avisos }`; los arma el catálogo
+  (`apps/catalogo/src/lib/ejemplos.ts`) con dibujos en los colores de cada negocio. No se
+  cargan en la vitrina ni ocupan lugar.
+- Con el primer banner propio (o aviso propio) los de ejemplo dejan de verse. También se apagan
+  desde el editor.
+- Los textos dependen del rubro y de lo que el negocio tiene (ofertas, retiro, envíos). No
+  prometen descuentos, horarios ni envíos que no estén configurados.
+- El menú, los mosaicos y las marcas de la pañalera y del comercio son propios
+  (`apps/web/src/lib/catalogo-diseno-rubro.ts`).
+
+Lo que una sección necesita para verse está en la tarjeta **«Falta completar»** del editor, con el
+botón que lleva a cargarlo. Reemplaza al aviso amarillo «No se va a ver».

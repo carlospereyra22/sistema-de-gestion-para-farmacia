@@ -390,7 +390,11 @@ export function ReportTable<T>({
     <div
       className={`${enVentana ? "max-h-[calc(90dvh-12rem)]" : "max-h-[420px]"} overflow-auto`}
     >
-      <table className="w-full text-sm" style={{ minWidth }}>
+      {/* Con pocas columnas entra entera en el celular (SISTEMA-194). */}
+      <table
+        className="w-full text-sm"
+        style={{ minWidth: Math.min(minWidth, columns.length * 100) }}
+      >
         <thead className="sticky top-0 z-[1] bg-slate-50 text-left text-[11px] uppercase text-slate-500">
           <tr>
             {columns.map((column) => (

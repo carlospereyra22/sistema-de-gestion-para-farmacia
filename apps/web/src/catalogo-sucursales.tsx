@@ -21,7 +21,9 @@ import {
   type DireccionEncontrada,
   type ModoSucursales,
   type SucursalDelCatalogo,
+  type SucursalesDelCatalogo,
 } from "./lib/catalogo-online-api";
+import { useRecordado } from "./lib/recordado";
 import {
   leerKm,
   sinLaCiudad,
@@ -61,6 +63,8 @@ const firma = (modo: ModoSucursales, sucursales: SucursalDelCatalogo[]) =>
  * todo (como siempre) o varias, donde cada cliente ve el stock de su sucursal
  * (la más cercana) y le pide a ella. Se guarda aparte de la configuración.
  */
+export const CLAVE_SUCURSALES = "sucursales-del-catalogo";
+
 export function CatalogoSucursales({
   token,
   organizationId,
@@ -72,18 +76,31 @@ export function CatalogoSucursales({
   onError: (mensaje: string) => void;
   onGuardado: (mensaje: string) => void;
 }) {
-  const [modo, setModo] = useState<ModoSucursales>("UNICA");
-  const [sucursales, setSucursales] = useState<SucursalDelCatalogo[]>([]);
-  const [guardada, setGuardada] = useState("");
-  const [cargando, setCargando] = useState(true);
+  // La configuración ya las pidió al abrirse: están en el primer dibujo y no
+  // empujan lo de abajo (SISTEMA-194).
+  const [vistas, recordar] =
+    useRecordado<SucursalesDelCatalogo>(CLAVE_SUCURSALES);
+  const [modo, setModo] = useState<ModoSucursales>(vistas?.modo ?? "UNICA");
+  const [sucursales, setSucursales] = useState<SucursalDelCatalogo[]>(
+    vistas?.sucursales ?? [],
+  );
+  const [guardada, setGuardada] = useState(
+    vistas ? firma(vistas.modo, vistas.sucursales) : "",
+  );
+  const [cargando, setCargando] = useState(!vistas);
   const [guardando, setGuardando] = useState(false);
   const [ubicando, setUbicando] = useState<SucursalDelCatalogo | null>(null);
+
+  const tocada = useRef(false);
 
   useEffect(() => {
     let activo = true;
     void getSucursalesCatalogo(token, organizationId)
       .then((datos) => {
         if (!activo) return;
+        recordar(datos);
+        // Si ya se tocó algo, lo recién leído no lo pisa.
+        if (tocada.current) return;
         setModo(datos.modo);
         setSucursales(datos.sucursales);
         setGuardada(firma(datos.modo, datos.sucursales));
@@ -98,9 +115,10 @@ export function CatalogoSucursales({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, onError]);
+  }, [token, organizationId, onError, recordar]);
 
   const cambiada = !cargando && firma(modo, sucursales) !== guardada;
+  tocada.current = cambiada;
   const problema = problemaDeSucursales(modo, sucursales);
   const cambiar = (branchId: string, cambio: Partial<SucursalDelCatalogo>) =>
     setSucursales((todas) =>
@@ -130,6 +148,7 @@ export function CatalogoSucursales({
           },
         })),
       });
+      recordar(datos);
       setModo(datos.modo);
       setSucursales(datos.sucursales);
       setGuardada(firma(datos.modo, datos.sucursales));

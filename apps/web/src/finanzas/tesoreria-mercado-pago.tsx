@@ -128,7 +128,7 @@ export function PestanaMercadoPago({
             onChange={(hasta) => cambiar({ hasta })}
           />
         </div>
-        <p className="min-w-0 flex-1 text-sm text-slate-500">
+        <p className="min-w-0 flex-1 text-sm text-slate-500 max-sm:basis-full">
           {filtros.desde || filtros.hasta
             ? "Cobros del período elegido."
             : "Cobros de los últimos 30 días."}{" "}

@@ -745,8 +745,8 @@ export function OfertaDetalle({
             <X size={20} />
           </button>
         </header>
-        <div className="min-h-0 space-y-5 overflow-y-auto bg-slate-50/70 p-6">
-          <dl className="grid gap-3 sm:grid-cols-4">
+        <div className="min-h-0 space-y-5 overflow-y-auto bg-slate-50/70 p-4 sm:p-6">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
               ["Ventas", String(oferta.stats.ventas)],
               ["Unidades", String(oferta.stats.unidades)],

@@ -112,3 +112,26 @@ it("compacts only checkout by height without removing overflow or hiding payment
   expect(block).not.toMatch(/display:\s*none|overflow:\s*hidden|font-size:/);
   expect(block).not.toContain(".workspace-header");
 });
+
+it("en el celular el menú no ocupa ancho y la barra entra en un renglón (SISTEMA-194)", () => {
+  const css = readFileSync(new URL("./index.css", import.meta.url), "utf8");
+  const celular = css.slice(css.indexOf("/* Celular (SISTEMA-194): cerrado"));
+  const bloque = celular.slice(0, celular.indexOf("/* Compact workspace"));
+  expect(bloque).toContain("@media (max-width: 767px)");
+  expect(bloque).toContain("grid-template-columns: minmax(0, 1fr)");
+  expect(bloque).toContain("position: fixed");
+  // Lo propio de la pantalla sólo ocupa un renglón si tiene algo.
+  expect(css).toContain(
+    ".workspace-header-propio:has(button, a, select, input)",
+  );
+  // Nada flota sobre Cobrar: «Volver a Preventa» está en la barra.
+  const shell = readFileSync(
+    new URL("./workspace-shell.tsx", import.meta.url),
+    "utf8",
+  );
+  const boton = shell.slice(
+    shell.indexOf('aria-label="Volver a Preventa"') - 400,
+    shell.indexOf('aria-label="Volver a Preventa"') + 400,
+  );
+  expect(boton).not.toContain("fixed bottom");
+});

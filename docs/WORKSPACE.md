@@ -177,6 +177,24 @@ La cabecera permanece visible. ResizeObserver mide su altura real (incluidas fil
 
 Verificación en Edge headless con una página temporal usando los componentes reales: 1920×1080, 1366×768, 1024×600, 768×900 y 390×700; valores predeterminados, alternancia, altura al pie del viewport, acceso al último elemento y scroll de página. La página temporal fue retirada. Captura local: `.cache/sidebar-expanded.png`.
 
+### En el celular (23/12/2026, SISTEMA-194)
+
+Debajo de 768 px el menú no ocupa ancho: el botón de la izquierda de la barra de arriba lo
+abre encima del contenido (hasta 280 px) y se cierra al elegir una sección o tocar afuera.
+Entre 768 y 1439 px sigue el riel de íconos.
+
+- **Barra de arriba**: menú, título, avisos y cuenta en un renglón. Lo propio de cada
+  pantalla (caja, historial, pestañas) va en `.workspace-header-propio`, un segundo renglón
+  que sólo existe si hay algo para mostrar.
+- **«Volver a Preventa»** está en esa barra: flotando abajo tapaba Cobrar y el asistente.
+- **Venta actual**: con menos de 460 px de ancho cada producto va en dos renglones (nombre y
+  subtotal; cantidad, precio y descuento).
+- **Pestañas**: `pestanas-deslizables` las deja en un renglón que se desliza y
+  `usePestanaALaVista` mantiene a la vista la elegida.
+
+Prueba: `node scripts/probar-titileos.mjs --modo anchos` (1920 a 360 px) y
+`--modo adentro --ancho 390` (ventanas y pestañas con ancho de celular).
+
 ## Legibilidad de Listas de precios (06/11/2026)
 
 Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pagar: tabla en texto base, encabezados y datos secundarios en texto chico. Los selectores de lista, Categoría y Laboratorio usan `ProductFilterSelect` completo, con buscador y botones de la misma altura; los de Editar lista y Ajuste de precios usan la versión `compact`. No cambian reglas ni precios.

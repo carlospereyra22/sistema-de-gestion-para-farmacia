@@ -216,9 +216,9 @@ export function SaleCatalogTable({
                     <span className="text-slate-400">—</span>
                   )}
                 </td>
-                <td className="px-2 py-2 text-right tabular-nums">
+                <td className="px-2 py-2 text-right tabular-nums @max-[24rem]:px-1">
                   {level === "out" ? (
-                    <span className="inline-flex h-[22px] items-center whitespace-nowrap rounded-full bg-slate-100 px-2 text-[11px] font-medium text-slate-600">
+                    <span className="inline-flex h-[22px] items-center whitespace-nowrap rounded-full bg-slate-100 px-2 text-[11px] font-medium text-slate-600 @max-[24rem]:h-auto @max-[24rem]:rounded-md @max-[24rem]:px-1.5 @max-[24rem]:py-1 @max-[24rem]:text-center @max-[24rem]:leading-3 @max-[24rem]:whitespace-normal">
                       Sin stock
                     </span>
                   ) : level === "low" ? (

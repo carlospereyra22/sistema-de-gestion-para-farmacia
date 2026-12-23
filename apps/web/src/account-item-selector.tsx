@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Espera } from "./espera";
 import { scopeAccountItems } from "./lib/account-sale-scope";
 import { accountPendingPreview } from "./lib/account-pending-preview";
 import { accountCollectionAllocations } from "./lib/account-collection-allocation";
@@ -353,9 +354,10 @@ export function AccountItemSelector({
     );
   if (!data)
     return (
-      <p className="aparece-si-tarda mt-3 text-sm text-slate-500">
-        Cargando artículos...
-      </p>
+      // En una columna guarda el lugar: el resumen no arranca arriba y baja.
+      <div className="mt-3 min-h-[30rem] text-sm text-slate-500 xl:min-h-0">
+        <Espera>Cargando artículos…</Espera>
+      </div>
     );
   return (
     <>

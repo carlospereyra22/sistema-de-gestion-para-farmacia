@@ -130,59 +130,61 @@ export function PreventaNuevoPedido({
   onCancelarEdicion?: () => void;
 }) {
   const usuarioId = contexto.usuario.id;
-  const [cliente, setCliente] = useState<ClienteBorrador | null>(() =>
-    editando
-      ? {
-          id: editando.customerId,
-          name: editando.customerName,
-          address: editando.deliveryAddress,
-        }
-      : clienteInicial
-        ? null
-        : leerClienteActual(organizationId, usuarioId),
+  // Se decide antes del primer dibujo: desde Clientes → "Pedido" se veía por
+  // un instante la lista de clientes (SISTEMA-194).
+  const [arranque] = useState(
+    (): {
+      cliente: ClienteBorrador | null;
+      borrador: Borrador;
+      retomar: { cliente: ClienteBorrador; guardado: Borrador } | null;
+    } => {
+      if (editando)
+        return {
+          cliente: {
+            id: editando.customerId,
+            name: editando.customerName,
+            address: editando.deliveryAddress,
+          },
+          borrador: borradorDeEdicion(editando),
+          retomar: null,
+        };
+      const elegido = clienteInicial
+        ? {
+            id: clienteInicial.id,
+            name: clienteInicial.name,
+            address: clienteInicial.address,
+          }
+        : leerClienteActual(organizationId, usuarioId);
+      const guardado =
+        elegido && leerBorrador(organizationId, usuarioId, elegido.id);
+      // Desde el asistente, con el carrito que armó.
+      const preguntar =
+        elegido && guardado && clienteInicial && !avisosDelAsistente;
+      return {
+        cliente: elegido,
+        borrador: (!preguntar && guardado) || borradorVacio(),
+        retomar: preguntar ? { cliente: elegido, guardado } : null,
+      };
+    },
   );
-  const [borrador, setBorrador] = useState<Borrador>(() => {
-    if (editando) return borradorDeEdicion(editando);
-    const actual = clienteInicial
-      ? null
-      : leerClienteActual(organizationId, usuarioId);
-    return (
-      (actual && leerBorrador(organizationId, usuarioId, actual.id)) ??
-      borradorVacio()
-    );
-  });
+  const [cliente, setCliente] = useState(arranque.cliente);
+  const [borrador, setBorrador] = useState(arranque.borrador);
   // Mientras se decide si retomar un pedido guardado, no se pisa nada.
-  const [retomar, setRetomar] = useState<{
-    cliente: ClienteBorrador;
-    guardado: Borrador;
-  } | null>(null);
+  const [retomar, setRetomar] = useState(arranque.retomar);
   const [paso, setPaso] = useState<"cliente" | "productos" | "resumen">(
     cliente ? "productos" : "cliente",
   );
 
   const elegirCliente = useCallback(
-    (elegido: ClienteBorrador, directo = false) => {
+    (elegido: ClienteBorrador) => {
       const guardado = leerBorrador(organizationId, usuarioId, elegido.id);
       setCliente(elegido);
-      setBorrador(directo && guardado ? guardado : borradorVacio());
-      setRetomar(guardado && !directo ? { cliente: elegido, guardado } : null);
+      setBorrador(borradorVacio());
+      setRetomar(guardado ? { cliente: elegido, guardado } : null);
       setPaso("productos");
     },
     [organizationId, usuarioId],
   );
-
-  // Desde Clientes → "Pedido": arranca con ese cliente.
-  // Desde el asistente, con el carrito que armó.
-  const inicial = useRef(clienteInicial);
-  const delAsistente = useRef(Boolean(avisosDelAsistente));
-  useEffect(() => {
-    const c = inicial.current;
-    if (c && !editando)
-      elegirCliente(
-        { id: c.id, name: c.name, address: c.address },
-        delAsistente.current,
-      );
-  }, [elegirCliente, editando]);
 
   // Cada cambio queda guardado para ese cliente (salvo al editar un pedido).
   useEffect(() => {

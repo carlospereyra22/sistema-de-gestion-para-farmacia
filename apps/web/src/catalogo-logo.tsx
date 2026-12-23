@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileUp, RotateCcw, Store } from "lucide-react";
 
 import { Boton } from "./boton";
+import { Espera } from "./espera";
 import {
   getLogoCatalogo,
   guardarLogoCatalogo,
@@ -84,13 +85,15 @@ export function CatalogoLogo({
   };
 
   const actual = logos?.propio ?? logos?.deLaFarmacia ?? null;
-  const origen = !logos
-    ? "Cargando…"
-    : logos.propio
-      ? "Logo propio del catálogo."
-      : logos.deLaFarmacia
-        ? "Es el logo de la empresa."
-        : "La empresa no tiene logo: se ve un ícono con sus colores.";
+  const origen = !logos ? (
+    <Espera>Cargando…</Espera>
+  ) : logos.propio ? (
+    "Logo propio del catálogo."
+  ) : logos.deLaFarmacia ? (
+    "Es el logo de la empresa."
+  ) : (
+    "La empresa no tiene logo: se ve un ícono con sus colores."
+  );
 
   return (
     <section className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4">

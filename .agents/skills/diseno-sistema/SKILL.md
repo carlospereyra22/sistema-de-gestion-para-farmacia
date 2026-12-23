@@ -130,6 +130,17 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
 - Números con `tabular-nums`; importes con la moneda de `es-AR`.
 - Anchos de pantalla: respetar los cortes de `docs/WORKSPACE.md`
   (1800/1600/1440/1200/1024/768) y que no haya desplazamiento horizontal.
+  También en el celular (390 y 360 px): pestañas con `pestanas-deslizables`,
+  filtros en una o dos columnas, nada flotando sobre los botones.
+
+### Esperas: nada titila (SISTEMA-194)
+
+- Un solo cambio por acción: lo anterior queda hasta que llega lo nuevo.
+- «No hay…» y «$ 0,00» sólo con la respuesta confirmada; antes, filas grises.
+- «Cargando…» dentro de `<Espera>` (o con `aparece-si-tarda`): se ve sólo si tarda.
+- Lo que contesta el servidor va en `useRecordado`, no en `useState`, para que al
+  volver a una pestaña ya esté. Lo que se edita, no.
+- Lo que llega después tiene su lugar guardado.
 
 ## 4. Textos
 

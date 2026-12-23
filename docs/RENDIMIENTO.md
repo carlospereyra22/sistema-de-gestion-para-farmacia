@@ -469,6 +469,39 @@ farmacia** (crece con cada venta); ahora la busca por los clientes, con el
   dibujan al ocultarse, al mostrarse (con lo último) y al cambiar de empresa
   o sucursal.
 
+## Sin titileos (SISTEMA-194, 23/12/2026)
+
+Pedido del usuario: "aparecen de la nada las palabras No hay productos para los filtros
+seleccionados… cuidar eso en todos los módulos". La regla es **un solo cambio por acción**:
+
+- Lo que estaba queda hasta que llega lo nuevo (cambiar de página, de filtro o volver a una
+  pestaña). La tabla se arma con los filtros con los que se pidió, no con los recién tocados.
+- «No hay…» y «$ 0,00» sólo cuando la respuesta lo confirma. Antes, filas grises sin texto.
+- Un «Cargando…» se ve sólo si tarda más de 600 ms: `<Espera>` o la clase `aparece-si-tarda`.
+- Lo ya visto se recuerda (`useRecordado`, en memoria, por sesión, empresa y sucursal) y se
+  actualiza por detrás. No va para lo que se está editando.
+- Lo que llega después (un aviso, una tarjeta) tiene su lugar guardado: nada salta.
+
+**Cortes breves.** Una API que se reinicia o un microcorte vaciaban la pantalla porque se pasaba
+enseguida a la copia de la PC, que podía no estar. Ahora se espera hasta 4 s (`GRACIA_MS`) antes de
+dar la conexión por perdida, y `/health` se consulta al segundo y cada vez más espaciado, hasta
+15 s. Si el corte sigue, se usa la copia sólo si está completa (`origenDeDatos`); si no, queda en
+pantalla lo último del servidor.
+
+**Prueba permanente.** Con `node scripts/fluidez/entorno.mjs` andando (base propia, se borra al
+terminar), `node scripts/probar-titileos.mjs` demora la red y mira cuadro por cuadro: carteles que
+aparecen y se van, textos que parpadean y lo que salta de lugar.
+
+| Modo             | Qué recorre                                                                        |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `--modo entrar`  | Cada pantalla del menú, dos veces                                                  |
+| `--modo adentro` | Pestañas, filtros, páginas, botones y ventanas (`--ancho 390`: como en un celular) |
+| `--modo anchos`  | Que nada se salga entre 1920 y 360 px                                              |
+
+`--usuario panalera` o `plataforma` cambian la empresa y `node scripts/probar-titileos-catalogo.mjs`
+hace lo mismo en el catálogo público. Una pestaña que comparte textos con otra puede salir como
+«PARPADEA» la primera vez que se abre: no es una falla si es un solo cambio.
+
 ## Pendiente
 
 - Prueba con varias PCs reales por HTTP (la prueba de carga llama a los

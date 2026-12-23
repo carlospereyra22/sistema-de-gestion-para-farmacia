@@ -424,10 +424,13 @@ export function OfertaEditor({
                     className={`block h-1.5 rounded-full ${actual || hecho ? "bg-white" : "bg-white/25"}`}
                   />
                   <span
-                    className={`mt-1.5 flex items-center gap-1.5 truncate text-xs ${actual ? "font-semibold text-white" : hecho ? "text-teal-50" : "text-teal-100/70"}`}
+                    className={`mt-1.5 flex items-center gap-1.5 text-xs whitespace-nowrap sm:truncate ${actual ? "font-semibold text-white" : hecho ? "text-teal-50" : "text-teal-100/70"}`}
                   >
                     {hecho ? <Check size={12} /> : `${posicion + 1}.`}{" "}
-                    {item.titulo}
+                    {/* En el celular no entran los cinco: sólo el actual. */}
+                    <span className={actual ? "" : "max-sm:sr-only"}>
+                      {item.titulo}
+                    </span>
                   </span>
                 </button>
               );

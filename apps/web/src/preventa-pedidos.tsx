@@ -398,7 +398,7 @@ export function PreventaPedidos({
           const estado = ESTADOS[pedido.status];
           const elegible = administra && pedido.status === "PENDING";
           return (
-            <li key={pedido.id} className="flex items-stretch gap-2">
+            <li key={pedido.id} className="flex min-w-0 items-stretch gap-2">
               {elegible ? (
                 <label className="grid w-9 shrink-0 place-items-center rounded-2xl border border-slate-200 bg-white">
                   <input

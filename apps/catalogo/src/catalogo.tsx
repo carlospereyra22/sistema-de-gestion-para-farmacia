@@ -586,7 +586,7 @@ function CatalogoDeFarmacia() {
       f.clave !== "PEDIDOS" &&
       f.clave !== "CUENTA",
   );
-  const enlaces = (enBarraMarca = false, conCarrito = true) => (
+  const enlaces = (enBarraMarca = false) => (
     <>
       {fijos
         .filter((f) => !ocultos.has(f.clave))
@@ -601,16 +601,6 @@ function CatalogoDeFarmacia() {
             {f.texto}
           </EnlaceArriba>
         ))}
-      {conCarrito ? (
-        <EnlaceArriba
-          to={`${raiz}/carrito`}
-          icono={<ShoppingBag size={18} />}
-          cantidad={unidades}
-          enBarraMarca={enBarraMarca}
-        >
-          Carrito
-        </EnlaceArriba>
-      ) : null}
     </>
   );
   const iconosPlenos = buscador && Boolean(diseno?.encabezado.iconosPlenos);
@@ -675,7 +665,7 @@ function CatalogoDeFarmacia() {
     ? "transition-transform duration-200 md:group-data-[pegado=true]/cabecera:translate-y-6"
     : "";
   const contenido = (
-    <div className="min-h-dvh bg-(--fondo-catalogo) text-slate-900">
+    <div className="flex min-h-dvh flex-col bg-(--fondo-catalogo) text-slate-900">
       {diseno && !bloqueado ? (
         <BarraSuperior
           slug={slug}
@@ -773,7 +763,9 @@ function CatalogoDeFarmacia() {
             {!bloqueado ? (
               <nav
                 aria-label="Catálogo"
-                className="ml-auto hidden min-w-0 items-center gap-1 md:flex"
+                // Si no entran (tableta, muchos enlaces) se deslizan: antes
+                // el carrito quedaba tapado por la cuenta (SISTEMA-194).
+                className="sin-barra ml-auto hidden min-w-0 items-center gap-1 overflow-x-auto md:flex"
               >
                 {menuArriba && diseno ? (
                   <>
@@ -792,7 +784,19 @@ function CatalogoDeFarmacia() {
               </nav>
             ) : null}
 
-            <div className="ml-auto flex items-center gap-2 md:ml-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
+              {!bloqueado ? (
+                <span className="hidden md:inline-flex">
+                  <EnlaceArriba
+                    to={`${raiz}/carrito`}
+                    icono={<ShoppingBag size={18} aria-hidden />}
+                    cantidad={unidades}
+                    conIcono
+                  >
+                    <span className="max-lg:sr-only">Carrito</span>
+                  </EnlaceArriba>
+                </span>
+              ) : null}
               {cuenta}
             </div>
           </div>
@@ -817,10 +821,7 @@ function CatalogoDeFarmacia() {
           enlaces={
             buscador ? (
               <span className="hidden items-center gap-1 md:flex">
-                {enlaces(
-                  fondoDeMenu(diseno.encabezado.fondoMenu).oscuro,
-                  false,
-                )}
+                {enlaces(fondoDeMenu(diseno.encabezado.fondoMenu).oscuro)}
               </span>
             ) : undefined
           }
@@ -844,8 +845,8 @@ function CatalogoDeFarmacia() {
         className={
           // El inicio con diseño va de lado a lado: cada sección pone su ancho.
           enInicioDisenado
-            ? "pb-8 md:pb-12"
-            : `mx-auto ${anchoDelContenido} px-4 pb-8 pt-4 md:pb-12 md:pt-6`
+            ? "flex-1 pb-8 md:pb-12"
+            : `mx-auto w-full flex-1 ${anchoDelContenido} px-4 pb-8 pt-4 md:pb-12 md:pt-6`
         }
       >
         {bloqueado ? (
@@ -953,7 +954,7 @@ function CatalogoDeFarmacia() {
         />
       ) : (
         <footer
-          className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex ${anchoMarco} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
+          className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex w-full ${anchoMarco} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
         >
           <DatosFarmacia portada={portada} />
         </footer>
@@ -1177,12 +1178,15 @@ function EnlaceArriba({
   icono,
   cantidad = 0,
   enBarraMarca = false,
+  conIcono = enBarraMarca,
   children,
 }: {
   to: string;
   end?: boolean;
   icono: ReactNode;
   cantidad?: number;
+  /** El ícono también en tabletas; si no, ahí queda sólo el texto. */
+  conIcono?: boolean;
   /** En la barra del menú con el color de la farmacia (SISTEMA-139). */
   enBarraMarca?: boolean;
   children: ReactNode;
@@ -1203,7 +1207,13 @@ function EnlaceArriba({
         }`
       }
     >
-      {icono}
+      {conIcono ? (
+        icono
+      ) : (
+        <span aria-hidden className="hidden lg:inline-flex">
+          {icono}
+        </span>
+      )}
       {children}
       <Contador cantidad={cantidad} />
     </NavLink>

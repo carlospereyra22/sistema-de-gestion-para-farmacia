@@ -1,6 +1,6 @@
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
 import { useRecordado } from "../lib/recordado";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { Boton } from "../boton";
+import { cargaDiferida } from "../carga-diferida";
 import { CashRegisterIcon } from "../cash-register-icon";
 import {
   CellText,
@@ -100,9 +101,10 @@ const ICONO_SI_NO_ENTRA = {
 
 type Pestana = "cuentas" | "movimientos" | "cierres" | "mercado-pago" | "guia";
 
-// Se descarga recién al abrirla; si falla (se publicó otra versión), avisa.
-const GuiaTesoreria = lazy(() =>
-  import("./guia-tesoreria").catch(() => ({ default: GuiaNoDisponible })),
+// Se descarga aparte, apenas se entra; si falla (se publicó otra versión), avisa.
+const GuiaTesoreria = cargaDiferida(
+  () => import("./guia-tesoreria").catch(() => ({ default: GuiaNoDisponible })),
+  <AbriendoGuia />,
 );
 
 type Ventana =
@@ -172,6 +174,7 @@ export function TesoreriaWorkspace({
   const [plan, setPlan] = useState<CuentaContable[] | null>(null);
   const [filtrosMov, setFiltrosMov] = useState(FILTROS_MOVIMIENTOS);
 
+  useEffect(() => GuiaTesoreria.precargar(), []);
   useEffect(() => {
     let vigente = true;
     setConfirmado(false);
@@ -308,11 +311,7 @@ export function TesoreriaWorkspace({
         )}
       </BarraDeSeccion>
       {error && pestana !== "guia" && <Aviso>{error}</Aviso>}
-      {pestana === "guia" && (
-        <Suspense fallback={<AbriendoGuia />}>
-          <GuiaTesoreria onIr={setPestana} />
-        </Suspense>
-      )}
+      {pestana === "guia" && <GuiaTesoreria onIr={setPestana} />}
       {pestana === "cuentas" && (
         <fieldset
           disabled={!confirmado}
