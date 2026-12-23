@@ -231,6 +231,7 @@ export type {
   FondoMenuDiseno,
   PaginaCatalogoDiseno,
   AvisosDiseno,
+  AvanceDiseno,
   PasaSolaDiseno,
   DisenoGuardado,
   EstiloDiseno,

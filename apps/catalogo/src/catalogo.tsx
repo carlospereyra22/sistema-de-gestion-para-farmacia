@@ -71,6 +71,7 @@ import {
 import { CatalogoPublicoCuenta } from "./pagina-cuenta";
 import { BarraSuperior } from "./barra-superior";
 import { BotonSubir } from "./boton-subir";
+import { BolsaRellena } from "./icono-de-acceso";
 import { FranjaAvisos } from "./franja-avisos";
 import { PieDelCatalogo } from "./pie-diseno";
 import { VentanaEntrada } from "./ventana-entrada";
@@ -460,6 +461,11 @@ function CatalogoDeFarmacia() {
         MARGEN_LATERAL_COMPU[diseno.estilo.margenes ?? "NORMALES"]
       }`
     : "max-w-[1920px] lg:px-8";
+  // De punta a punta (SISTEMA-189): el encabezado, el menú y el pie, aunque el
+  // contenido sea más angosto. Igual en todas las páginas, así no saltan.
+  const anchoMarco = diseno?.encabezado.anchoCompleto
+    ? "max-w-none lg:px-4"
+    : ancho;
   const anchoCompleto =
     !bloqueado &&
     (pathname === raiz ||
@@ -602,6 +608,7 @@ function CatalogoDeFarmacia() {
       ) : null}
     </>
   );
+  const iconosPlenos = buscador && Boolean(diseno?.encabezado.iconosPlenos);
   const cuenta = portada.user ? (
     <MenuCuenta
       inicio={raiz}
@@ -610,14 +617,28 @@ function CatalogoDeFarmacia() {
       email={portada.user.email}
       onSalir={salir}
     />
-  ) : !bloqueado ? (
+  ) : bloqueado ? null : iconosPlenos ? (
+    <NavLink
+      to={`${raiz}/ingresar`}
+      aria-label="Ingresar"
+      title="Ingresar"
+      className="hidden size-11 items-center justify-center rounded-xl text-teal-700 hover:bg-slate-100 md:inline-flex"
+    >
+      <UserRound
+        size={30}
+        strokeWidth={1.25}
+        aria-hidden
+        className="icono-macizo"
+      />
+    </NavLink>
+  ) : (
     <NavLink
       to={`${raiz}/ingresar`}
       className="hidden h-10 items-center gap-2 rounded-xl bg-teal-700 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 md:inline-flex"
     >
       <LogIn size={17} aria-hidden /> Ingresar
     </NavLink>
-  ) : null;
+  );
   const marca = (
     <NavLink
       to={raiz}
@@ -654,7 +675,7 @@ function CatalogoDeFarmacia() {
         <BarraSuperior
           slug={slug}
           diseno={diseno}
-          ancho={ancho}
+          ancho={anchoMarco}
           marcada={marcada === "barra"}
         />
       ) : null}
@@ -684,7 +705,7 @@ function CatalogoDeFarmacia() {
           // Disposición "Buscador" (SISTEMA-139): logo, buscador al centro y
           // cuenta y carrito a la derecha; los enlaces van en la barra de abajo.
           <div
-            className={`mx-auto flex ${ancho} items-center gap-3 px-4 md:gap-6 ${altoGrande} ${alBajar} ${
+            className={`mx-auto flex ${anchoMarco} items-center gap-3 px-4 md:gap-6 ${altoGrande} ${alBajar} ${
               // Con el logo grande, en el celular el buscador va abajo.
               logoGrande
                 ? "max-md:flex-wrap max-md:justify-between max-md:gap-y-2 max-md:py-2"
@@ -716,9 +737,17 @@ function CatalogoDeFarmacia() {
               <NavLink
                 to={`${raiz}/carrito`}
                 aria-label="Carrito"
-                className="relative hidden size-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 md:flex"
+                className={`relative hidden items-center justify-center rounded-xl hover:bg-slate-100 md:flex ${
+                  iconosPlenos
+                    ? "size-11 text-teal-700"
+                    : "size-10 text-slate-700"
+                }`}
               >
-                <ShoppingBag size={21} aria-hidden />
+                {iconosPlenos ? (
+                  <BolsaRellena size={30} />
+                ) : (
+                  <ShoppingBag size={21} aria-hidden />
+                )}
                 {unidades ? (
                   <span className="absolute -right-1 -top-1">
                     <Contador cantidad={unidades} />
@@ -729,7 +758,7 @@ function CatalogoDeFarmacia() {
           </div>
         ) : (
           <div
-            className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4 ${altoGrande} ${alBajar}`}
+            className={`mx-auto flex h-16 ${anchoMarco} items-center gap-3 px-4 ${altoGrande} ${alBajar}`}
           >
             {marca}
             {conSucursales ? (
@@ -765,7 +794,7 @@ function CatalogoDeFarmacia() {
         )}
         {/* En pantallas angostas, la entrega va en su renglón (SISTEMA-173). */}
         {conSucursales ? (
-          <div className={`mx-auto ${ancho} px-4 pb-2 lg:hidden`}>
+          <div className={`mx-auto ${anchoMarco} px-4 pb-2 lg:hidden`}>
             {botonEntrega(true)}
           </div>
         ) : null}
@@ -778,7 +807,7 @@ function CatalogoDeFarmacia() {
           slug={slug}
           diseno={diseno}
           marcada={marcada === "menu"}
-          ancho={ancho}
+          ancho={anchoMarco}
           soloCelular={menuArriba}
           enlaces={
             buscador ? (
@@ -914,12 +943,12 @@ function CatalogoDeFarmacia() {
           portada={portada}
           diseno={diseno}
           pie={diseno.pie}
-          ancho={ancho}
+          ancho={anchoMarco}
           marcada={marcada === "pie"}
         />
       ) : (
         <footer
-          className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex ${ancho} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
+          className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex ${anchoMarco} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
         >
           <DatosFarmacia portada={portada} />
         </footer>

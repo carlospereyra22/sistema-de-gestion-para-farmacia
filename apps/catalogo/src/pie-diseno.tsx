@@ -70,7 +70,7 @@ export function PieDelCatalogo({
             <EnlacesDeRedes
               redes={diseno.redes}
               size={32}
-              className="gap-2 md:justify-end"
+              className="gap-2 md:justify-end max-md:justify-center"
             />
           ) : null}
         </FranjaNovedades>

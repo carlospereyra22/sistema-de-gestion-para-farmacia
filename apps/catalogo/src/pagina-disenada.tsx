@@ -3,13 +3,12 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type {
   DestinoPublicoDiseno,
   DisenoPublicoCatalogo,
@@ -26,7 +25,8 @@ import { BarraCarrito } from "./barra-carrito";
 import { CarritoLateral } from "./carrito-lateral";
 import { CarruselBanners } from "./carrusel-banners";
 import { DetalleProducto } from "./detalle-producto";
-import { ICONO_DISENO } from "./iconos-diseno";
+import { FilaDeslizable } from "./fila-deslizable";
+import { IconoDeAcceso } from "./icono-de-acceso";
 import { CatalogoPublicoProductos } from "./pagina-productos";
 import { Tarjeta, TarjetaCargando } from "./tarjeta-producto";
 import { Parrafos, VentanaTexto } from "./ventana-texto";
@@ -278,7 +278,6 @@ function SeccionDisenada({
             className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] lg:gap-4 ${ULTIMO_AL_MEDIO.SM}`}
           >
             {seccion.items.map((item, i) => {
-              const Icono = ICONO_DISENO[item.icono];
               return (
                 <li key={i} className="flex">
                   <ConDestino
@@ -316,13 +315,10 @@ function SeccionDisenada({
                           }`}
                         />
                       ) : (
-                        <Icono
+                        <IconoDeAcceso
+                          icono={item.icono}
+                          macizo={Boolean(seccion.macizos) && !oscuro}
                           size={seccion.estilo === "TARJETA" ? 22 : 30}
-                          strokeWidth={seccion.macizos ? 1.25 : 1.75}
-                          className={
-                            seccion.macizos && !oscuro ? "icono-macizo" : ""
-                          }
-                          aria-hidden
                         />
                       )}
                     </span>
@@ -877,6 +873,8 @@ function SeccionBanners({
   const abrir = useContext(AbrirDestino);
   const pegados = seccion.separacion === "PEGADOS";
   const enFila = seccion.modo === "CARRUSEL";
+  // El botón va encima, al centro: se le deja lugar para no tapar el texto.
+  const conBoton = Boolean(seccion.boton?.texto) && !enFila;
   const banners = seccion.items.map((item, i) => {
     const pintura = colorDeTarjeta(item.color ?? "MARCA");
     return (
@@ -888,7 +886,7 @@ function SeccionBanners({
             pegados ? "" : "rounded-2xl"
           } ${seccion.borde ? "border border-slate-300" : ""} ${
             item.imagen ? "bg-slate-100" : pintura.clase
-          } ${PROPORCION_BANNER[seccion.proporcion]}`}
+          } ${PROPORCION_BANNER[seccion.proporcion]} ${conBoton && !item.imagen ? "max-sm:min-h-24" : ""}`}
           style={item.imagen ? undefined : pintura.estilo}
         >
           {item.imagen ? (
@@ -900,9 +898,9 @@ function SeccionBanners({
             />
           ) : (
             <span
-              className={`flex size-full flex-col items-center justify-center gap-0.5 px-4 text-center ${
-                item.legal ? "pb-5" : ""
-              }`}
+              className={`flex size-full flex-col items-center justify-center gap-0.5 text-center ${
+                conBoton ? "px-4 sm:px-14" : "px-4"
+              } ${item.legal ? "pb-5" : ""}`}
             >
               <span className="titulo-diseno text-lg font-extrabold leading-tight md:text-xl">
                 {item.titulo}
@@ -941,8 +939,9 @@ function SeccionBanners({
         {enFila ? (
           <FilaDeslizable
             pasaSola={seccion.pasaSola ?? "NO"}
+            avance={seccion.avance}
             puntos
-            clase={`grid grid-flow-col ${pegados ? "gap-0" : "gap-2 md:gap-2.5"} ${
+            clase={`grid grid-flow-col ${pegados ? "gap-0 [--sep:0rem]" : "gap-(--sep) [--sep:0.5rem] md:[--sep:0.625rem]"} ${
               FILA_BANNERS[seccion.columnas] ?? FILA_BANNERS[2]
             } [&>li]:snap-start`}
           >
@@ -955,7 +954,7 @@ function SeccionBanners({
             {banners}
           </ul>
         )}
-        {seccion.boton?.texto && !enFila ? (
+        {conBoton && seccion.boton ? (
           <ConDestino
             destino={seccion.boton.destino}
             etiqueta={seccion.boton.texto}
@@ -1108,11 +1107,12 @@ function SeccionProductos({
       // De a 2 en el celular, hasta 6 en pantallas grandes; se desliza.
       <FilaDeslizable
         pasaSola={seccion.pasaSola}
+        avance={seccion.avance}
         puntos={seccion.puntos}
         clase={`grid auto-cols-[46%] grid-flow-col gap-3 sm:auto-cols-[31.5%] sm:gap-4 [&>li]:snap-start ${
           banner
-            ? "md:auto-cols-[47.5%] lg:auto-cols-[31.5%] xl:auto-cols-[23.5%] 2xl:auto-cols-[18.8%]"
-            : "md:auto-cols-[23.5%] lg:auto-cols-[18.8%] 2xl:auto-cols-[15.6%]"
+            ? "md:auto-cols-[47.5%] lg:auto-cols-[31.5%] xl:auto-cols-[23.5%] 2xl:auto-cols-[calc((100%-4rem)/5)]"
+            : "md:auto-cols-[23.5%] lg:auto-cols-[18.8%] 2xl:auto-cols-[calc((100%-5rem)/6)]"
         }`}
       >
         {tarjetas}
@@ -1225,191 +1225,6 @@ function CintaSinFin({
           {copia}
         </ul>
       </div>
-    </div>
-  );
-}
-
-/** Cada cuánto avanza sola una fila, según la velocidad elegida. */
-const ESPERA_PASA_SOLA: Record<PasaSolaDiseno, number> = {
-  NO: 0,
-  LENTO: 6000,
-  NORMAL: 4000,
-  RAPIDO: 2500,
-};
-/** Después de tocarla con el dedo, cuánto espera para seguir sola. */
-const PAUSA_AL_TOCAR_MS = 6000;
-
-/**
- * Fila que se desliza con el dedo, con flechas en la compu. Si la farmacia
- * quiere (SISTEMA-139), avanza sola de a una tarjeta y al final vuelve al
- * principio; se frena con el mouse encima, con el foco adentro, un rato
- * después de tocarla o con la pestaña oculta.
- */
-function FilaDeslizable({
-  clase,
-  pasaSola = "NO",
-  puntos = false,
-  children,
-}: {
-  clase: string;
-  pasaSola?: PasaSolaDiseno;
-  /** Puntitos abajo, uno por pantalla de la fila (SISTEMA-189). */
-  puntos?: boolean;
-  children: ReactNode;
-}) {
-  const fila = useRef<HTMLUListElement>(null);
-  const [encima, setEncima] = useState(false);
-  const [tocada, setTocada] = useState(false);
-  const reloj = useRef<number>(undefined);
-  const [pestanaVisible, setPestanaVisible] = useState(
-    () => typeof document === "undefined" || !document.hidden,
-  );
-  useEffect(() => {
-    const cambio = () => setPestanaVisible(!document.hidden);
-    document.addEventListener("visibilitychange", cambio);
-    return () => {
-      document.removeEventListener("visibilitychange", cambio);
-      window.clearTimeout(reloj.current);
-    };
-  }, []);
-  const espera = ESPERA_PASA_SOLA[pasaSola];
-  useEffect(() => {
-    // Anda aunque el sistema pida menos animaciones (como la franja de
-    // avisos, SISTEMA-137): la farmacia eligió que pase sola.
-    if (!espera || encima || tocada || !pestanaVisible) return;
-    const vuelta = window.setInterval(() => {
-      const el = fila.current;
-      if (!el) return;
-      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 4) {
-        el.scrollTo({ left: 0, behavior: "smooth" });
-        return;
-      }
-      // De a una tarjeta: lo que hay de una al comienzo de la siguiente.
-      const [primera, segunda] = Array.from(el.children) as HTMLElement[];
-      const paso =
-        primera && segunda
-          ? segunda.offsetLeft - primera.offsetLeft
-          : el.clientWidth * 0.85;
-      el.scrollBy({ left: paso, behavior: "smooth" });
-    }, espera);
-    return () => window.clearInterval(vuelta);
-  }, [espera, encima, tocada, pestanaVisible]);
-  const alTocar = () => {
-    if (!espera) return;
-    setTocada(true);
-    window.clearTimeout(reloj.current);
-    reloj.current = window.setTimeout(
-      () => setTocada(false),
-      PAUSA_AL_TOCAR_MS,
-    );
-  };
-  const [bordes, setBordes] = useState({
-    inicio: true,
-    fin: true,
-    pantallas: 1,
-    actual: 0,
-  });
-  const medir = useCallback(() => {
-    const el = fila.current;
-    if (!el || !el.clientWidth) return;
-    const inicio = el.scrollLeft <= 4;
-    const fin = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
-    const pantallas = Math.max(
-      1,
-      Math.ceil((el.scrollWidth - 8) / el.clientWidth),
-    );
-    const actual = fin
-      ? pantallas - 1
-      : Math.min(pantallas - 1, Math.round(el.scrollLeft / el.clientWidth));
-    // Sólo se redibuja si cambió algo: esto corre mientras se desliza.
-    setBordes((antes) =>
-      antes.inicio === inicio &&
-      antes.fin === fin &&
-      antes.pantallas === pantallas &&
-      antes.actual === actual
-        ? antes
-        : { inicio, fin, pantallas, actual },
-    );
-  }, []);
-  useEffect(() => {
-    medir();
-    const el = fila.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observador = new ResizeObserver(medir);
-    observador.observe(el);
-    return () => observador.disconnect();
-  }, [medir, children]);
-  const mover = (sentido: 1 | -1) => {
-    const el = fila.current;
-    if (el)
-      el.scrollBy({
-        left: sentido * el.clientWidth * 0.85,
-        behavior: "smooth",
-      });
-  };
-  const flecha =
-    "absolute top-1/2 z-10 hidden size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-slate-700 shadow-md ring-1 ring-slate-200 transition-opacity hover:bg-slate-50 sm:flex";
-  return (
-    <div
-      className="relative"
-      onMouseEnter={() => setEncima(true)}
-      onMouseLeave={() => setEncima(false)}
-      onFocusCapture={() => setEncima(true)}
-      onBlurCapture={() => setEncima(false)}
-      onTouchStart={alTocar}
-    >
-      <ul
-        ref={fila}
-        onScroll={medir}
-        className={`sin-barra snap-x snap-mandatory overflow-x-auto pb-1 ${clase}`}
-      >
-        {children}
-      </ul>
-      {!bordes.inicio ? (
-        <button
-          type="button"
-          aria-label="Anterior"
-          onClick={() => mover(-1)}
-          className={`${flecha} -left-3`}
-        >
-          <ChevronLeft size={20} aria-hidden />
-        </button>
-      ) : null}
-      {!bordes.fin ? (
-        <button
-          type="button"
-          aria-label="Siguiente"
-          onClick={() => mover(1)}
-          className={`${flecha} -right-3`}
-        >
-          <ChevronRight size={20} aria-hidden />
-        </button>
-      ) : null}
-      {puntos && bordes.pantallas > 1 ? (
-        <div className="mt-3 flex justify-center">
-          {Array.from({ length: bordes.pantallas }, (_, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-label={`Ir a la parte ${i + 1} de ${bordes.pantallas}`}
-              aria-current={i === bordes.actual}
-              onClick={() =>
-                fila.current?.scrollTo({
-                  left: i * fila.current.clientWidth,
-                  behavior: "smooth",
-                })
-              }
-              className="flex size-6 items-center justify-center"
-            >
-              <span
-                className={`size-2 rounded-full transition-colors ${
-                  i === bordes.actual ? "bg-slate-600" : "bg-slate-300"
-                }`}
-              />
-            </button>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -233,8 +233,8 @@ export function GrupoBarraSuperior({
           ) : null}
           <Llave
             etiqueta="Con tus redes"
-            explica="Los íconos de tus redes a la derecha. Las direcciones se cargan en “Pie y más”."
-            ayuda="Se cargan en “Pie y más”."
+            explica="Los íconos de tus redes a la derecha. Las direcciones se cargan acá abajo, en “Tus redes”."
+            ayuda="Se cargan abajo, en “Tus redes”."
             valor={barra.redes}
             onCambiar={(redes) => cambiar({ redes })}
           />
@@ -316,6 +316,21 @@ export function OpcionesDeTienda({
         valor={encabezado.mayusculas ?? false}
         onCambiar={(mayusculas) => onCambiar({ mayusculas })}
       />
+      <Llave
+        etiqueta="De punta a punta"
+        explica="La barra de arriba, el encabezado, el menú y el pie usan todo el ancho de la pantalla. El contenido sigue con el ancho elegido en Estilo."
+        ayuda="El encabezado y el pie usan todo el ancho."
+        valor={encabezado.anchoCompleto ?? false}
+        onCambiar={(anchoCompleto) => onCambiar({ anchoCompleto })}
+      />
+      {encabezado.disposicion === "BUSCADOR" ? (
+        <Llave
+          etiqueta="Cuenta y carrito con íconos"
+          explica="Un muñequito y una bolsa rellenos, en vez del botón “Ingresar”."
+          valor={encabezado.iconosPlenos ?? false}
+          onCambiar={(iconosPlenos) => onCambiar({ iconosPlenos })}
+        />
+      ) : null}
     </>
   );
 }
@@ -394,7 +409,8 @@ export function PanelPie({
   );
 }
 
-function GrupoRedes({
+/** Las direcciones de las redes. Está en Encabezado y en Pie: son las mismas. */
+export function GrupoRedes({
   diseno,
   onCambiar,
   onActivar,

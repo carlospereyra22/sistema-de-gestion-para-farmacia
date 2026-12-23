@@ -9,6 +9,7 @@ import {
   type DisenoCatalogo,
   type DisenoPublicoCatalogo,
   type EncabezadoDiseno,
+  type AvanceDiseno,
   type PasaSolaDiseno,
   type PieDiseno,
   type RedesDiseno,
@@ -137,6 +138,8 @@ export function encabezadoDeTienda(e: Objeto): Partial<EncabezadoDiseno> {
         }
       : {}),
     ...llave(e, "mayusculas"),
+    ...llave(e, "anchoCompleto"),
+    ...llave(e, "iconosPlenos"),
   };
 }
 
@@ -165,6 +168,18 @@ export function banner(item: Objeto, que: string): BannerDiseno {
     ...(legal ? { legal } : {}),
   };
 }
+
+const avance = (s: Objeto) =>
+  s.avance === undefined
+    ? {}
+    : {
+        avance: uno<AvanceDiseno>(
+          s.avance,
+          ["UNO", "PANTALLA"],
+          "UNO",
+          "cómo avanza la fila",
+        ),
+      };
 
 export function bannersDeTienda(s: Objeto, nombre: string) {
   const suelto = boton(s.boton, `el botón de ${nombre}`);
@@ -199,6 +214,7 @@ export function bannersDeTienda(s: Objeto, nombre: string) {
             "la separación",
           ),
         }),
+    ...avance(s),
     ...llave(s, "borde"),
     ...(suelto ? { boton: suelto } : {}),
   };
@@ -227,6 +243,7 @@ export function productosDeTienda(s: Objeto, nombre: string) {
   };
   return {
     ...(s.banner ? { banner: alCostado() } : {}),
+    ...avance(s),
     ...llave(s, "puntos"),
     ...(etiqueta ? { etiqueta } : {}),
   };

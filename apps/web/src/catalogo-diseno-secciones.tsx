@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { Layers, PaintBucket, RectangleHorizontal } from "lucide-react";
 import type {
+  AvanceDiseno,
   OrigenProductosDiseno,
   PasaSolaDiseno,
   SeccionDiseno,
@@ -438,9 +439,9 @@ function Cuerpo({
           />
           {enFila ? (
             <PasaSola
-              explica="La fila avanza sola y al llegar al final vuelve al principio. Se frena mientras el cliente tiene el mouse encima o la toca."
               valor={seccion.pasaSola ?? "NO"}
-              onCambiar={(pasaSola) => onCambiar({ ...seccion, pasaSola })}
+              avance={seccion.avance}
+              onCambiar={(cambio) => onCambiar({ ...seccion, ...cambio })}
             />
           ) : null}
           <Columnas
@@ -584,17 +585,10 @@ function Cuerpo({
             onCambiar={(modo) => onCambiar({ ...seccion, modo })}
           />
           {seccion.modo === "CARRUSEL" ? (
-            <Segmentos
-              etiqueta="Se pasa sola"
-              explica="La fila avanza sola, de a una tarjeta, y al llegar al final vuelve al principio. Se frena mientras el cliente tiene el mouse encima o la toca."
+            <PasaSola
               valor={seccion.pasaSola}
-              opciones={[
-                { value: "NO", label: "No" },
-                { value: "LENTO", label: "Lento" },
-                { value: "NORMAL", label: "Normal" },
-                { value: "RAPIDO", label: "Rápido" },
-              ]}
-              onCambiar={(pasaSola) => onCambiar({ ...seccion, pasaSola })}
+              avance={seccion.avance}
+              onCambiar={(cambio) => onCambiar({ ...seccion, ...cambio })}
             />
           ) : null}
           <Llave
@@ -770,26 +764,50 @@ const FORMAS_BANNER = [
 
 function PasaSola({
   valor,
-  explica,
+  avance = "UNO",
   onCambiar,
 }: {
   valor: PasaSolaDiseno;
-  explica: string;
-  onCambiar: (valor: PasaSolaDiseno) => void;
+  avance?: AvanceDiseno;
+  onCambiar: (cambio: {
+    pasaSola: PasaSolaDiseno;
+    avance: AvanceDiseno;
+  }) => void;
 }) {
+  const juntos = avance === "PANTALLA";
   return (
-    <Segmentos
-      etiqueta="Se pasa sola"
-      explica={explica}
-      valor={valor}
-      opciones={[
-        { value: "NO", label: "No" },
-        { value: "LENTO", label: "Lento" },
-        { value: "NORMAL", label: "Normal" },
-        { value: "RAPIDO", label: "Rápido" },
-      ]}
-      onCambiar={onCambiar}
-    />
+    <>
+      <Segmentos
+        etiqueta="Se pasa sola"
+        explica="La fila avanza sola y al terminar vuelve a empezar. Se frena mientras el cliente tiene el mouse encima o la toca."
+        valor={valor === "NO" ? "NO" : avance}
+        opciones={[
+          { value: "NO", label: "No" },
+          { value: "UNO", label: "De a uno" },
+          { value: "PANTALLA", label: "Todos juntos" },
+        ]}
+        onCambiar={(como) =>
+          onCambiar(
+            como === "NO"
+              ? { pasaSola: "NO", avance }
+              : { pasaSola: valor === "NO" ? "LENTO" : valor, avance: como },
+          )
+        }
+      />
+      {valor === "NO" ? null : (
+        <Segmentos
+          etiqueta="Cada cuánto pasa"
+          explica="El tiempo que la fila se queda quieta antes de avanzar."
+          valor={valor}
+          opciones={[
+            { value: "LENTO", label: juntos ? "10 seg" : "6 seg" },
+            { value: "NORMAL", label: juntos ? "7 seg" : "4 seg" },
+            { value: "RAPIDO", label: juntos ? "5 seg" : "2,5 seg" },
+          ]}
+          onCambiar={(pasaSola) => onCambiar({ pasaSola, avance })}
+        />
+      )}
+    </>
   );
 }
 

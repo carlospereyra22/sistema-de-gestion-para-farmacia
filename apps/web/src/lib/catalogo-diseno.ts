@@ -632,6 +632,16 @@ export const esMail = (mail: string) =>
  */
 export function avisosDelDiseno(diseno: DisenoCatalogo): string[] {
   const avisos: string[] = [];
+  const conRedes =
+    (diseno.barraSuperior?.visible && diseno.barraSuperior.redes) ||
+    (diseno.pie?.visible && diseno.pie.redes);
+  if (
+    conRedes &&
+    !REDES.some(({ red }) => esDeLaRed(red, diseno.redes?.[red] ?? ""))
+  )
+    avisos.push(
+      "Tus redes: todavía no cargaste ninguna, no se van a ver (están en Encabezado).",
+    );
   diseno.secciones.forEach((s, n) => {
     if (!s.visible) return;
     const nombre = `${n + 1}. ${s.titulo || NOMBRE_DE_SECCION[s.tipo]}`;

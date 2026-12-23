@@ -221,11 +221,11 @@ export const COLUMNAS_BANNERS: Record<number, string> = {
  */
 export const FILA_BANNERS: Record<number, string> = {
   1: "auto-cols-[92%] md:auto-cols-[100%]",
-  2: "auto-cols-[86%] sm:auto-cols-[49%]",
-  3: "auto-cols-[78%] sm:auto-cols-[48%] lg:auto-cols-[32%]",
-  4: "auto-cols-[62%] sm:auto-cols-[40%] md:auto-cols-[31%] lg:auto-cols-[23.8%]",
-  5: "auto-cols-[56%] sm:auto-cols-[38%] md:auto-cols-[29%] lg:auto-cols-[19%]",
-  6: "auto-cols-[46%] sm:auto-cols-[31%] md:auto-cols-[23%] lg:auto-cols-[15.8%]",
+  2: "auto-cols-[86%] sm:auto-cols-[calc((100%-1*var(--sep))/2)]",
+  3: "auto-cols-[78%] sm:auto-cols-[48%] lg:auto-cols-[calc((100%-2*var(--sep))/3)]",
+  4: "auto-cols-[62%] sm:auto-cols-[40%] md:auto-cols-[31%] lg:auto-cols-[calc((100%-3*var(--sep))/4)]",
+  5: "auto-cols-[56%] sm:auto-cols-[38%] md:auto-cols-[29%] lg:auto-cols-[calc((100%-4*var(--sep))/5)]",
+  6: "auto-cols-[46%] sm:auto-cols-[31%] md:auto-cols-[23%] lg:auto-cols-[calc((100%-5*var(--sep))/6)]",
 };
 
 export const PROPORCION_BANNER = {

@@ -13,6 +13,11 @@
  * tocarla). NO: sólo con las flechas o el dedo, como siempre.
  */
 export type PasaSolaDiseno = "NO" | "LENTO" | "NORMAL" | "RAPIDO";
+/**
+ * Cuando pasa sola, de a una tarjeta o toda la pantalla junta, con una pausa
+ * más larga (SISTEMA-189). Sin el dato, de a una.
+ */
+export type AvanceDiseno = "UNO" | "PANTALLA";
 
 /** Tipos de sección. */
 export type TipoSeccionDiseno =
@@ -283,6 +288,14 @@ export type EncabezadoDiseno = {
   categorias?: { visible: boolean; texto: string };
   /** Los enlaces de la barra en mayúsculas y negrita. */
   mayusculas?: boolean;
+  /**
+   * La barra de arriba, el encabezado, el menú y el pie de punta a punta de la
+   * pantalla, aunque el contenido sea más angosto. Sin él, todo con el ancho
+   * del contenido.
+   */
+  anchoCompleto?: boolean;
+  /** Ingresar y el carrito como íconos rellenos, sin el botón "Ingresar". */
+  iconosPlenos?: boolean;
 };
 
 /** Las redes de la farmacia: la dirección de cada una; vacía, no se muestra. */
@@ -479,6 +492,7 @@ export type CuerpoSeccionDiseno =
       /** En grilla, como siempre, o en una fila que se desliza (SISTEMA-189). */
       modo?: "GRILLA" | "CARRUSEL";
       pasaSola?: PasaSolaDiseno;
+      avance?: AvanceDiseno;
       /** Con aire entre uno y otro, o pegados como una sola franja. */
       separacion?: "NORMAL" | "PEGADOS";
       /** Cada banner con un borde fino. */
@@ -494,6 +508,7 @@ export type CuerpoSeccionDiseno =
       modo: "CARRUSEL" | "GRILLA";
       /** En fila: si se pasa sola y a qué velocidad. */
       pasaSola: PasaSolaDiseno;
+      avance?: AvanceDiseno;
       /** Botón "Ver todos" que lleva al catálogo con ese filtro. */
       verTodos: boolean;
       /** Un banner vertical al lado de los productos (SISTEMA-189). */

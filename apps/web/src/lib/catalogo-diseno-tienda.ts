@@ -74,7 +74,7 @@ export const DISENO_TIENDA: Omit<DisenoCatalogo, "secciones"> & {
     tarjetas: "PLANA",
     titulos: "SIMPLE",
     alineacionTitulos: "IZQUIERDA",
-    anchoContenido: "MEDIO",
+    anchoContenido: "ANCHO",
     margenes: "NORMALES",
     colores: null,
     tarjeta: {
@@ -104,6 +104,8 @@ export const DISENO_TIENDA: Omit<DisenoCatalogo, "secciones"> & {
     textoBuscador: "Buscar productos, marcas…",
     categorias: { visible: true, texto: "Categorías" },
     mayusculas: true,
+    anchoCompleto: true,
+    iconosPlenos: true,
     menu: [
       { texto: "Ofertas", destino: OFERTAS },
       { texto: "Medicamentos", destino: buscar("comprimidos") },

@@ -33,6 +33,8 @@ const completo = () => ({
     buscador: "BOTON",
     categorias: { visible: true, texto: "Categorías" },
     mayusculas: true,
+    anchoCompleto: true,
+    iconosPlenos: true,
     menu: [
       {
         texto: "Nosotros",
@@ -74,6 +76,7 @@ const completo = () => ({
       id: id(21),
       tipo: "PRODUCTOS",
       origen: { tipo: "ALL_OFFERS" },
+      avance: "PANTALLA",
       puntos: true,
       etiqueta: "Exclusivo",
       banner: { imagen: id(43), destino: categoria(1) },

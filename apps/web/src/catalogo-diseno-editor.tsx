@@ -55,6 +55,7 @@ import {
 } from "./catalogo-diseno-piezas";
 import {
   GrupoBarraSuperior,
+  GrupoRedes,
   GrupoTarjeta,
   ListaDeEnlaces,
   OpcionesDeTienda,
@@ -1305,6 +1306,11 @@ function PanelEncabezado({
   return (
     <div className="flex flex-col gap-4">
       <GrupoBarraSuperior
+        diseno={diseno}
+        onCambiar={onCambiar}
+        onActivar={() => onParte("barra")}
+      />
+      <GrupoRedes
         diseno={diseno}
         onCambiar={onCambiar}
         onActivar={() => onParte("barra")}

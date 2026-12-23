@@ -251,7 +251,7 @@ function ComprarConCantidad({
         onComprar(numero);
         setCuantas("1");
       }}
-      className="mt-1 flex h-10 w-full gap-1.5"
+      className="@container mt-1 flex h-10 w-full gap-1.5"
     >
       <input
         inputMode="numeric"
@@ -269,7 +269,12 @@ function ComprarConCantidad({
         aria-label={`${texto} ${nombre}`}
         className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-1.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800"
       >
-        <ShoppingBag size={16} aria-hidden className="shrink-0" />
+        {/* En una tarjeta angosta el texto entra sin cortarse: va sin ícono. */}
+        <ShoppingBag
+          size={16}
+          aria-hidden
+          className="hidden shrink-0 @min-[10rem]:block"
+        />
         <span className="truncate">{texto}</span>
       </button>
     </form>

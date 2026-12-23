@@ -976,3 +976,12 @@ compartía claves, y por lo tanto cupos, con la PC y con test. De OpenRouter
 usa `particle-ai/particle-1:free`: el 23/12/2026 leyó 12 de 12 renglones de una factura borrosa y
 contestó el chat en 1 a 1,5 s, mientras Nemotron VL y Gemma fallaban por saturación. En las fotos
 va tercero, para no depender sólo de Gemini; en el chat, último. Z.ai queda sólo en la PC y en test. Reemplaza lo dicho en SISTEMA-186 sobre copiar la IA de la PC a producción.
+
+## Catálogo: cuarto diseño "Tienda" y piezas nuevas opcionales (23/12/2026, SISTEMA-189)
+
+El usuario pidió que cualquier negocio pueda tener un catálogo como el de una cadena de farmacias.
+Se copió la disposición, no los textos, logos ni fotos, y cada pieza quedó como una opción del
+editor. Todo es opcional en el documento del diseño, para que los que ya están publicados no
+cambien. Los contactos del pie se guardan en una tabla propia y no crean clientes ni notas de
+crédito: los escribe cualquiera desde una página pública. WhatsApp queda afuera hasta que se
+implemente. Ver [Catálogo online](CATALOGO_ONLINE.md).
