@@ -486,6 +486,7 @@ import {
 } from "./lib/inventory-search";
 import { enRatosLibres } from "./lib/ratos-libres";
 import { useBuscarAlEscribir } from "./lib/buscar-al-escribir";
+import { useUnaVez } from "./lib/una-vez";
 import { ProductFormSection } from "./product-form-section";
 import { reservasDelCatalogo } from "./lib/catalogo-online-api";
 import { choquesConReservas, textoDelChoque } from "./lib/reservas-catalogo";
@@ -8838,8 +8839,8 @@ function Inventory({
     setScanStatus("");
     setScanError(false);
   };
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const { enviando, unaVez } = useUnaVez();
+  const save = async () => {
     try {
       await receiveStock(token, organizationId, branchId, {
         productId,
@@ -8863,8 +8864,7 @@ function Inventory({
       );
     }
   };
-  const adjust = async (event: FormEvent) => {
-    event.preventDefault();
+  const adjust = async () => {
     if (!adjustmentSupplierId) {
       setAdjustmentError("Elegí de qué proveedor son las unidades.");
       return;
@@ -8901,8 +8901,7 @@ function Inventory({
       );
     }
   };
-  const returnToSupplier = async (event: FormEvent) => {
-    event.preventDefault();
+  const returnToSupplier = async () => {
     try {
       await createSupplierReturn(token, organizationId, branchId, {
         supplierId: returnSupplierId === NO_SUPPLIER ? null : returnSupplierId,
@@ -9091,7 +9090,10 @@ function Inventory({
         </div>
         {inventoryMode === "receive" ? (
           <form
-            onSubmit={(event) => void save(event)}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void unaVez(save);
+            }}
             className="inventory-side-form border bg-white p-5"
           >
             <h2 className="font-semibold">Recibir mercadería</h2>
@@ -9183,6 +9185,7 @@ function Inventory({
             )}
             <InventoryFormActions
               submitLabel="Confirmar recepción"
+              enviando={enviando}
               canClear={Boolean(
                 receiveSupplierId ||
                 productId ||
@@ -9210,7 +9213,10 @@ function Inventory({
         ) : null}
         {inventoryMode === "adjust" ? (
           <form
-            onSubmit={(event) => void adjust(event)}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void unaVez(adjust);
+            }}
             className="inventory-side-form border bg-white p-5"
           >
             <h2 className="font-semibold">Ajuste de stock</h2>
@@ -9278,6 +9284,7 @@ function Inventory({
             />
             <InventoryFormActions
               submitLabel="Registrar ajuste"
+              enviando={enviando}
               canClear={Boolean(
                 adjustmentProductId ||
                 scannedCode ||
@@ -9293,7 +9300,10 @@ function Inventory({
         ) : null}
         {inventoryMode === "return" ? (
           <form
-            onSubmit={(event) => void returnToSupplier(event)}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void unaVez(returnToSupplier);
+            }}
             className="inventory-side-form border bg-white p-5"
           >
             <div>
@@ -9358,6 +9368,7 @@ function Inventory({
             />
             <InventoryFormActions
               submitLabel="Confirmar devolución"
+              enviando={enviando}
               canClear={Boolean(
                 returnProductId ||
                 scannedCode ||
@@ -14671,13 +14682,8 @@ function Transfers({
   const avisarSiQuedoEnPc = (donde: DondeQuedo, texto: string) => {
     if (donde === "PC") setGuardadaEnPc(texto);
   };
-  // Un doble clic (o Enter dos veces) preparaba dos transferencias del mismo
-  // lote: cada envío es una operación nueva (SISTEMA-194).
-  const enviando = useRef(false);
-  const [preparandoEnvio, setPreparandoEnvio] = useState(false);
-  const create = async (event: FormEvent) => {
-    event.preventDefault();
-    if (enviando.current) return;
+  const { enviando, unaVez } = useUnaVez();
+  const create = async () => {
     const destination = branches.find(
       (branch) => branch.id === destinationBranchId && branch.active,
     );
@@ -14692,8 +14698,6 @@ function Transfers({
       return onError(
         "Elegí una sucursal destino, un lote y una cantidad disponible para transferir.",
       );
-    enviando.current = true;
-    setPreparandoEnvio(true);
     try {
       avisarSiQuedoEnPc(
         await createTransfer(token, organizationId, branchId, {
@@ -14713,9 +14717,6 @@ function Transfers({
           ? cause.message
           : "No se pudo preparar la transferencia.",
       );
-    } finally {
-      enviando.current = false;
-      setPreparandoEnvio(false);
     }
   };
   const advance = async (transfer: Transfer) => {
@@ -14769,7 +14770,10 @@ function Transfers({
         onAdvance={(transfer) => void advance(transfer)}
       />
       <form
-        onSubmit={(event) => void create(event)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void unaVez(create);
+        }}
         className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
       >
         <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
@@ -14947,7 +14951,7 @@ function Transfers({
         </div>
         <div className="mt-auto pt-5">
           <button
-            disabled={preparandoEnvio}
+            disabled={enviando}
             className="h-10 w-full rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
           >
             Preparar transferencia

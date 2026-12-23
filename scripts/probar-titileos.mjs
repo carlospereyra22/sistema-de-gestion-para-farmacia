@@ -427,9 +427,19 @@ try {
       await abrir(pantalla);
       await dormir(300);
       await nav.quieto();
+      // Recién abierta puede no tener todavía nada para tocar.
+      await nav.esperar(`${CONTROLES}.length > 0`, 8000);
+      const antes = toques;
       if (modo === "escribir") await escribirEn(pantalla, pantalla);
       if (!(await explorar(pantalla, pantalla, profundidadInicial))) {
         await entrarDeNuevo();
+      }
+      // Sin un solo toque no hay nada comprobado: que no salga como «OK».
+      if (toques === antes) {
+        console.log(
+          `\n${pantalla}\n  SIN RECORRER: no encontró nada para tocar`,
+        );
+        fallas++;
       }
     }
   } else if (modo === "vuelta") {
@@ -473,6 +483,8 @@ try {
     })()`;
     for (const pantalla of pantallas) {
       if (recarga) await entrarDeNuevo(false);
+      // La primera ya había contestado: lo que muestra es cierto.
+      else if (pantalla === menu[0]) continue;
       await abrir(pantalla);
       const mirar = async (donde) => {
         await dormir(1500);

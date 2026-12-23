@@ -497,6 +497,8 @@ seleccionados… cuidar eso en todos los módulos". La regla es **un solo cambio
 - Lo que se está mandando se dibuja igual que ya mandado; el reloj aparece sólo si tarda.
 - Una ventana de confirmar se cierra junto con los datos nuevos (se espera la recarga), no antes.
 - Listas que arman una misma parte de la pantalla llegan juntas (los filtros del catálogo).
+- Una animación de entrada corre una sola vez: al terminar se saca la clase (`onAnimationEnd`). Si
+  queda puesta, cada cambio de contenido vuelve a aparecer desde transparente.
 
 **Ir a otra pantalla y volver** (pedido del usuario: "que si voy a otra página y vuelvo todo siga
 bien"). Desde el menú o con Atrás, cada pantalla vuelve como se la dejó mientras no cambien la
@@ -509,6 +511,10 @@ sesión, la empresa ni la sucursal, y no se recargue:
 - Un formulario de algo guardado en el servidor (Cobros, Stock mínimo, Configuración de Preventa):
   `useBorrador(clave, paraEditar, firma)`. Muestra lo guardado, conserva lo escrito y no deja que lo
   pise lo que llega después. Las claves, contraseñas y confirmaciones no se recuerdan.
+- Una lista con el detalle al lado (Mensajes): **cada elemento recuerda lo suyo**, con su id en la
+  clave. Los mensajes, las fotos, lo que se le estaba escribiendo a ese cliente y lo que se estaba
+  mandando: al ir a otra conversación y volver, la charla ya está completa. Lo que quedó mandándose
+  se manda de nuevo con el mismo `requestId`, que la API no duplica; si falló, dice «No se envió».
 - **Los botones y los campos, listos para usar.** Mientras se actualiza por detrás no se apagan ni
   desaparecen: un `disabled` hasta que contesta el servidor es otro titileo, y el primer clic se
   pierde. Se apagan sólo si no hay nada anterior (`useState(Boolean(memoria?.dato))`) o mientras se

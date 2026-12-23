@@ -4,7 +4,9 @@ import { useEnPantalla } from "./en-pantalla";
 
 /**
  * Lo que queda en el formulario cuando contesta el servidor: lo nuevo, salvo
- * que haya cambios sin guardar sobre lo que se había leído.
+ * que haya cambios sin guardar sobre lo que se había leído. Si contestó lo
+ * mismo que ya se tenía no se toca: un renglón recién agregado, todavía vacío,
+ * no cuenta como cambio y desaparecía.
  */
 export function borradorAlRecibir<L, B>(
   antes: { leido: L | undefined; borrador: B | undefined },
@@ -12,11 +14,12 @@ export function borradorAlRecibir<L, B>(
   paraEditar: (leido: L) => B,
   firma: (borrador: B) => string = JSON.stringify,
 ): B {
-  const sinGuardar =
-    antes.leido !== undefined &&
-    antes.borrador !== undefined &&
-    firma(antes.borrador) !== firma(paraEditar(antes.leido));
-  return sinGuardar ? (antes.borrador as B) : paraEditar(nuevo);
+  const llegado = paraEditar(nuevo);
+  if (antes.leido === undefined || antes.borrador === undefined) return llegado;
+  const tenia = firma(paraEditar(antes.leido));
+  return firma(antes.borrador) !== tenia || firma(llegado) === tenia
+    ? antes.borrador
+    : llegado;
 }
 
 /**

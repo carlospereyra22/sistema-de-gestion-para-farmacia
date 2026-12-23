@@ -383,8 +383,12 @@ export function CatalogoPedidos({
           }}
         />
       ) : (
-        <aside className="hidden items-center justify-center rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 xl:flex">
-          Elegí un pedido para ver el detalle.
+        <aside className="hidden rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 xl:block">
+          {/* A media pantalla: centrado en el recuadro, que es tan alto como la
+              lista, no se veía. */}
+          <p className="sticky top-[40vh]">
+            Elegí un pedido para ver el detalle.
+          </p>
         </aside>
       )}
     </div>

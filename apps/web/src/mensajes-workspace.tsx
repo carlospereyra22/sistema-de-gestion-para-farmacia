@@ -4,6 +4,7 @@ import {
   useEnPantalla,
 } from "./lib/en-pantalla";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
+import { useRecordado } from "./lib/recordado";
 import {
   Fragment,
   useCallback,
@@ -56,6 +57,7 @@ import {
   prepararArchivo,
   type AdjuntoDelChat,
 } from "./lib/archivos-chat";
+import { fotoGuardada, guardarFoto } from "./lib/fotos-del-chat";
 import { SelectorChat } from "./selector-chat";
 import { esSticker, insertarEmoji } from "./lib/emojis";
 import { Espera } from "./espera";
@@ -75,6 +77,9 @@ type Pendiente = {
   desde: string;
   fallo: boolean;
 };
+
+const SIN_MENSAJES: MensajeChat[] = [];
+const SIN_PENDIENTES: Pendiente[] = [];
 
 const textoDeError = (cause: unknown, fallback: string) =>
   cause instanceof Error ? cause.message : fallback;
@@ -120,7 +125,9 @@ export function MensajesWorkspace({
   );
   const abierto = chatInicial ?? puesto;
   // Todos los stickers (también los quitados, para los mensajes viejos).
-  const [stickers, setStickers] = useState<StickerDeLaGestion[] | null>(null);
+  const [stickersLeidos, setStickers] =
+    useRecordado<StickerDeLaGestion[]>("stickers-del-chat");
+  const stickers = stickersLeidos ?? null;
 
   useEffect(() => {
     let vivo = true;
@@ -130,12 +137,12 @@ export function MensajesWorkspace({
         if (vivo) setStickers(lista);
       })
       .catch(() => {
-        if (vivo) setStickers([]);
+        if (vivo) setStickers((antes) => antes ?? []);
       });
     return () => {
       vivo = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setStickers]);
 
   useEffect(() => {
     if (!chatInicial) return;
@@ -395,6 +402,7 @@ export function MensajesWorkspace({
             organizationId={organizationId}
             chatId={abierto}
             nombre={elegido?.customerName}
+            ultimoAutor={elegido?.lastAuthor}
             conAsistente={conAsistente}
             stickers={stickers}
             onVolver={() => setAbierto(undefined)}
@@ -429,6 +437,7 @@ function ConversacionAbierta({
   organizationId,
   chatId,
   nombre,
+  ultimoAutor,
   conAsistente,
   stickers,
   onVolver,
@@ -438,24 +447,40 @@ function ConversacionAbierta({
   organizationId: string;
   chatId: string;
   nombre?: string;
+  /** Según la bandeja, mientras llega la conversación. */
+  ultimoAutor?: ChatEnBandeja["lastAuthor"];
   /** Se puede pedir que conteste el asistente y enseñarle. */
   conAsistente: boolean;
   stickers: StickerDeLaGestion[] | null;
   onVolver: () => void;
   onCambio: () => void;
 }) {
-  const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
-  const [pendientes, setPendientes] = useState<Pendiente[]>([]);
-  const [leidoHasta, setLeidoHasta] = useState<string | null>(null);
+  // Cada conversación recuerda sus mensajes, lo que se estaba escribiendo y lo
+  // que se está mandando: al ir a otra (o a otra pantalla) y volver, sigue como
+  // se dejó en lugar de vaciarse y volver a llenarse (SISTEMA-194).
+  const [leidos, setMensajes] = useRecordado<MensajeChat[]>(
+    "conversacion",
+    chatId,
+  );
+  const mensajes = leidos ?? SIN_MENSAJES;
+  const [pendientes, setPendientes] = useEnPantalla(
+    `mensajes.pendientes.${chatId}`,
+    SIN_PENDIENTES,
+  );
+  const [leidoHasta, setLeidoHasta] = useRecordado<string>(
+    "conversacion.leida",
+    chatId,
+  );
   const [farmaciaEscribiendo, setFarmaciaEscribiendo] = useState(false);
   const ultimoAviso = useRef(0);
   const [farmacia, setFarmacia] = useState(nombre ?? "");
-  const [texto, setTexto] = useState("");
+  const [texto, setTexto] = useEnPantalla(`mensajes.texto.${chatId}`, "");
   const [falla, setFalla] = useState("");
-  // Respuestas del equipo enseñadas al asistente en esta pantalla.
-  const [ensenados, setEnsenados] = useState<
+  // Respuestas del equipo ya enseñadas al asistente: si se olvidaran, el botón
+  // volvería a ofrecerse y quedarían repetidas.
+  const [ensenados, setEnsenados] = useEnPantalla<
     Record<string, "enviando" | "listo" | "fallo">
-  >({});
+  >(`mensajes.ensenados.${chatId}`, {});
   const ensenar = async (pregunta: MensajeChat, respuesta: MensajeChat) => {
     setEnsenados((antes) => ({ ...antes, [respuesta.id]: "enviando" }));
     try {
@@ -471,7 +496,8 @@ function ConversacionAbierta({
   };
   // "Que conteste el asistente" en esta conversación: el último mensaje es de
   // la farmacia. Se va solo cuando llega la respuesta.
-  const esperaRespuesta = mensajes.at(-1)?.author === "CUSTOMER";
+  const esperaRespuesta =
+    (mensajes.at(-1)?.author ?? ultimoAutor) === "CUSTOMER";
   const [pedidoAlAsistente, setPedidoAlAsistente] = useState<
     "enviando" | "pedido" | null
   >(null);
@@ -499,7 +525,7 @@ function ConversacionAbierta({
       );
     }
   };
-  const ultimo = useRef<string | undefined>(undefined);
+  const ultimo = useRef(mensajes.at(-1)?.createdAt);
   const consultando = useRef(false);
   const fondo = useRef<HTMLDivElement>(null);
   // La bandeja se avisa por ref: un callback nuevo no reinicia la consulta.
@@ -533,10 +559,10 @@ function ConversacionAbierta({
         true,
       );
       setFarmacia(respuesta.customerName);
-      setLeidoHasta(respuesta.leidoPorLaFarmaciaHasta);
+      setLeidoHasta(respuesta.leidoPorLaFarmaciaHasta ?? undefined);
       setFarmaciaEscribiendo(Boolean(respuesta.farmaciaEscribiendo));
       if (respuesta.mensajes.length) {
-        setMensajes((actuales) => {
+        setMensajes((actuales = SIN_MENSAJES) => {
           const unidos = unirMensajes(actuales, respuesta.mensajes);
           ultimo.current = unidos.at(-1)?.createdAt;
           return unidos;
@@ -544,7 +570,7 @@ function ConversacionAbierta({
         // Leído: el numerito del menú y la bandeja se ponen al día.
         window.dispatchEvent(new Event(EVENTO_MENSAJES_LEIDOS));
         avisarCambio.current();
-      }
+      } else if (!ultimo.current) setMensajes(SIN_MENSAJES);
       setFalla("");
     } catch (cause) {
       setFalla(
@@ -555,7 +581,7 @@ function ConversacionAbierta({
     } finally {
       consultando.current = false;
     }
-  }, [token, organizationId, chatId]);
+  }, [token, organizationId, chatId, setMensajes, setLeidoHasta]);
 
   useEffect(() => {
     void consultar();
@@ -608,7 +634,7 @@ function ConversacionAbierta({
                 }
               : { requestId: pendiente.requestId, body: pendiente.body },
           );
-      setMensajes((actuales) => {
+      setMensajes((actuales = SIN_MENSAJES) => {
         const unidos = unirMensajes(actuales, [guardado]);
         ultimo.current = unidos.at(-1)?.createdAt;
         return unidos;
@@ -627,6 +653,17 @@ function ConversacionAbierta({
       setFalla(textoDeError(cause, "No se pudo enviar el mensaje."));
     }
   };
+
+  // Lo que se estaba mandando cuando se salió se manda de nuevo: con el mismo id
+  // no se duplica, y si falló queda «No se envió» en lugar de perderse.
+  const mandarDeNuevo = useRef(mandar);
+  useEffect(() => {
+    mandarDeNuevo.current = mandar;
+  });
+  const [sinTerminar] = useState(() => pendientes.filter((p) => !p.fallo));
+  useEffect(() => {
+    for (const pendiente of sinTerminar) void mandarDeNuevo.current(pendiente);
+  }, [sinTerminar]);
 
   /** Fotos, PDF, planillas: cada archivo va en su mensaje (hasta 5 a la vez). */
   const mandarArchivos = async (archivos: readonly File[]) => {
@@ -724,6 +761,11 @@ function ConversacionAbierta({
             fondo.current?.scrollIntoView({ block: "end" });
         }}
       >
+        {!leidos && !falla ? (
+          <p className="m-auto text-sm text-slate-500">
+            <Espera>Cargando la conversación…</Espera>
+          </p>
+        ) : null}
         {mensajes.map((mensaje, i) => {
           const dia = diaDelMensaje(mensaje.createdAt);
           const anterior = mensajes[i - 1];
@@ -1092,19 +1134,20 @@ function ArchivoAdjunto({
   nuestro: boolean;
 }) {
   const imagen = esImagenDelChat(adjunto.type);
-  const [url, setUrl] = useState<string | null>(null);
+  const memoria = useMemoriaDePantallas();
+  const [url, setUrl] = useState(() => fotoGuardada(memoria, messageId));
   const [falla, setFalla] = useState("");
+  const falta = imagen && !url;
 
   useEffect(() => {
-    if (!imagen) return;
+    if (!falta) return;
     let vivo = true;
-    let creada: string | null = null;
     mensajesApi
       .archivo(token, organizationId, chatId, messageId)
       .then(async (contenido) => {
         if (!vivo) return;
         const direccion = URL.createObjectURL(contenido);
-        creada = direccion;
+        guardarFoto(memoria, messageId, direccion);
         // El recuadro queda hasta que la foto está lista para dibujarse: si
         // no, la charla se achica y se agranda de golpe.
         const foto = new Image();
@@ -1117,9 +1160,8 @@ function ArchivoAdjunto({
       });
     return () => {
       vivo = false;
-      if (creada) URL.revokeObjectURL(creada);
     };
-  }, [imagen, token, organizationId, chatId, messageId]);
+  }, [falta, memoria, token, organizationId, chatId, messageId]);
 
   const bajar = async () => {
     setFalla("");

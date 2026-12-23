@@ -850,6 +850,7 @@ function OpcionesAvanzadas({
           slug={slug}
           sitio={sitio}
           enLinea={enLinea}
+          enUso={activo}
           onCerrar={(publicado) => {
             setAbierto(false);
             if (!publicado) return;

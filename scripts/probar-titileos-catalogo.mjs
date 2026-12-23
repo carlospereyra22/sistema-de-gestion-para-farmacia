@@ -150,12 +150,19 @@ const mirar = () =>
   nav.evaluar(
     `window.__estados=[];(function f(){const s=${PUESTO};if(window.__estados.at(-1)!==s)window.__estados.push(s);window.__cuadro=requestAnimationFrame(f)})();1`,
   );
-const mirado = async () =>
-  JSON.parse(
+/** Lo que se vio, un renglón por cambio. La dirección cambia un cuadro antes
+ * que la pantalla: eso no se ve y no cuenta como un paso más. */
+const mirado = async () => {
+  const estados = JSON.parse(
     await nav.evaluar(
       "cancelAnimationFrame(window.__cuadro),JSON.stringify(window.__estados)",
     ),
   );
+  const visto = (estado) => estado.replace(/"direccion":"[^"]*",/, "");
+  return estados.filter(
+    (estado, i) => i === 0 || visto(estado) !== visto(estados[i - 1]),
+  );
+};
 
 async function idaYVuelta(ancho) {
   for (const pagina of lista.filter((p) => p !== "carrito")) {
@@ -249,7 +256,14 @@ try {
     );
     await dormir(400);
   }
-  if (demora) await control(`demora=${demora}`);
+  // La demora va en este navegador: no frena a otro recorrido.
+  if (demora)
+    await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
+      source: `{const real=window.fetch;window.fetch=async(p,o)=>{
+        if(String(p?.url??p).includes("/api/v1/")) await new Promise(r=>setTimeout(r,${demora}));
+        return real(p,o);
+      }}`,
+    });
   if (modo === "titileos")
     await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
       source: "addEventListener('DOMContentLoaded',()=>window.__grabar?.())",

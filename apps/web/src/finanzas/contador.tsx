@@ -55,6 +55,11 @@ const detalleAcceso = (acceso: AccesoContador, conTesoreria: boolean) =>
 const nombreCompleto = (acceso: AccesoContador, conTesoreria: boolean) =>
   `${NOMBRE_ACCESO[acceso]} · ${conTesoreria ? "con Tesorería" : "sólo Contabilidad"}`;
 
+type Contadores = {
+  contadores: Contador[];
+  invitaciones: InvitacionPendiente[];
+};
+
 /** Botón de la barra de Tesorería y Contabilidad; sólo con USER_MANAGE. */
 export function BotonContador({
   alcance,
@@ -67,7 +72,23 @@ export function BotonContador({
   soloIcono?: { boton: string; texto: string };
 }) {
   const [abierto, setAbierto] = useState(false);
-  if (!permissionCodes.includes("USER_MANAGE")) return null;
+  const puede = permissionCodes.includes("USER_MANAGE");
+  // La lista se pide de antemano: si no, la ventana se abría chica y crecía al
+  // llegar (SISTEMA-194). Si falla, la ventana la vuelve a pedir y avisa.
+  const [leidos, setLeidos] = useRecordado<Contadores>("contadores");
+  const falta = puede && !leidos;
+  const { token, organizationId } = alcance;
+  useEffect(() => {
+    if (!falta) return;
+    let vigente = true;
+    obtenerContadores({ token, organizationId })
+      .then((lista) => vigente && setLeidos(lista))
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [falta, token, organizationId, setLeidos]);
+  if (!puede) return null;
   return (
     <>
       <Boton
@@ -92,10 +113,7 @@ export function DialogoContador({
   alcance: AlcanceFinanzas;
   onClose: () => void;
 }) {
-  const [datos, setDatos] = useRecordado<{
-    contadores: Contador[];
-    invitaciones: InvitacionPendiente[];
-  }>("contadores");
+  const [datos, setDatos] = useRecordado<Contadores>("contadores");
   const [acceso, setAcceso] = useState<AccesoContador>("VER");
   // El dueño decide si ve Tesorería (SISTEMA-160); como antes, arranca en sí.
   const [conTesoreria, setConTesoreria] = useState(true);
@@ -107,7 +125,6 @@ export function DialogoContador({
   const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [revision, setRevision] = useState(0);
   const [aQuitar, setAQuitar] = useState<string>();
   const { token, organizationId } = alcance;
   useEffect(() => {
@@ -118,13 +135,19 @@ export function DialogoContador({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, revision, setDatos]);
+  }, [token, organizationId, setDatos]);
+  /** Lo que devuelve `accion` se muestra junto con la lista al día: así la
+   * ventana crece una sola vez (SISTEMA-194). */
   const hacer = async (accion: () => Promise<unknown>) => {
     setOcupado(true);
     setError("");
     try {
-      await accion();
-      setRevision((valor) => valor + 1);
+      const mostrar = await accion();
+      const lista = await obtenerContadores({ token, organizationId }).catch(
+        () => undefined,
+      );
+      if (lista) setDatos(lista);
+      if (typeof mostrar === "function") mostrar();
     } catch (causa) {
       setError(mensaje(causa));
     } finally {
@@ -134,12 +157,14 @@ export function DialogoContador({
   const generar = () =>
     hacer(async () => {
       const invitacion = await invitarContador(alcance, acceso, conTesoreria);
-      setLink({
-        url: linkDeInvitacion(invitacion.codigo),
-        acceso,
-        conTesoreria,
-      });
-      setCopiado(false);
+      return () => {
+        setLink({
+          url: linkDeInvitacion(invitacion.codigo),
+          acceso,
+          conTesoreria,
+        });
+        setCopiado(false);
+      };
     });
   const copiar = async () => {
     if (!link) return;

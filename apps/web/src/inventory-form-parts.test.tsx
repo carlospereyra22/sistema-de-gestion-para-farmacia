@@ -38,3 +38,16 @@ it("Limpiar no envía el formulario y se apaga si no hay nada cargado", () => {
   expect(actions(true)).not.toContain('disabled=""');
   expect(actions(false)).toContain('disabled=""');
 });
+
+it("mientras se registra no se manda otra vez ni se limpia (SISTEMA-194)", () => {
+  const html = renderToStaticMarkup(
+    <InventoryFormActions
+      submitLabel="Confirmar recepción"
+      canClear
+      enviando
+      onClear={vi.fn()}
+    />,
+  );
+  expect(html.match(/disabled=""/g)).toHaveLength(2);
+  expect(html).toContain("Confirmar recepción");
+});

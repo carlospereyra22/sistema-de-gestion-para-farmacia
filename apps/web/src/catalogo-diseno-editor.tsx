@@ -141,6 +141,7 @@ export function EditorDisenoCatalogo({
   slug,
   sitio,
   enLinea,
+  enUso,
   onCerrar,
 }: {
   token: string;
@@ -153,6 +154,8 @@ export function EditorDisenoCatalogo({
    * sitio no lo muestra a nadie, tampoco en la vista previa.
    */
   enLinea: boolean;
+  /** Si el diseño ya está en uso, según la configuración: mientras se lee. */
+  enUso?: boolean;
   /** `publicado`: se cerró solo después de publicar. */
   onCerrar: (publicado?: boolean) => void;
 }) {
@@ -654,7 +657,7 @@ export function EditorDisenoCatalogo({
             >
               {publicando
                 ? "Publicando…"
-                : estado?.activo
+                : (estado?.activo ?? enUso)
                   ? "Publicar cambios"
                   : "Publicar diseño"}
             </Boton>

@@ -29,6 +29,7 @@ import {
   getCashManagement,
   getCashPendingCollections,
   getCashRecentActivity,
+  getLatestCashClosure,
   openCashSession,
   type CashClosure,
   type CashManagement,
@@ -287,13 +288,14 @@ export function CashWorkspace({
       // Primero la caja abierta: el formulario no se vacía antes (SISTEMA-194).
       await done();
       setOpening("");
-      // La caja ya abrió: si falla esta consulta, sólo no se ofrece el diálogo.
-      const rows = await getCashPendingCollections(
-        token,
-        organizationId,
-        branchId,
-      ).catch(() => pendingRows ?? []);
-      if (hasAssignedCollections(rows, registerId)) setPendingOpen(true);
+      // La caja ya abrió y se puede usar: esta consulta no la frena (el botón de
+      // Movimiento decía «Guardando…» hasta que contestaba). Si falla, sólo no
+      // se ofrece el diálogo.
+      void getCashPendingCollections(token, organizationId, branchId)
+        .catch(() => pendingRows ?? [])
+        .then((rows) => {
+          if (hasAssignedCollections(rows, registerId)) setPendingOpen(true);
+        });
     } catch (cause) {
       error(fallback(cause, "No se pudo abrir la caja."));
     } finally {
@@ -676,14 +678,27 @@ export function CashWorkspace({
                   ).length
                 }
                 onRejected={() => void done()}
-                onClosed={() => {
+                onClosed={async () => {
                   onRegisterChange(registerId);
                   void loadClosures().catch(() =>
                     error(
                       "El cierre se guardó, pero no se pudo actualizar el historial.",
                     ),
                   );
-                  return done();
+                  // El cierre nuevo llega antes de sacar la caja abierta: la
+                  // tarjeta no pasa por «Consultando último cierre…».
+                  if (!sinConexion)
+                    await getLatestCashClosure(
+                      token,
+                      organizationId,
+                      branchId,
+                      registerId,
+                    )
+                      .then((closure) =>
+                        setUltimoCierre({ registerId, closure }),
+                      )
+                      .catch(() => {});
+                  await done();
                 }}
               />
             ) : (

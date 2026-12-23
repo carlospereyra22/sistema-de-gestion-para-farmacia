@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, WalletCards } from "lucide-react";
 import {
   ars,
@@ -15,9 +15,9 @@ import {
 import { ProductFilterSelect } from "../product-filter-select";
 import { MoneyInput } from "../money-input";
 import { SelectorFecha } from "../selector-fecha";
-import { obtenerCuentasParaPagar, type CuentaParaPagar } from "../finanzas/api";
 import { field, moneyLabel, primary, secondary, PayableDialog } from "./dialog";
 import { PaymentConfirm } from "./payment-confirm";
+import { useCuentasParaPagar } from "./cuentas-para-pagar";
 import type { DondeQuedo } from "../lib/api";
 
 export function PaymentEditor({
@@ -53,23 +53,13 @@ export function PaymentEditor({
     [method, setMethod] = useState(locked?.method ?? ""),
     [reference, setReference] = useState(locked?.reference ?? ""),
     [cuentaId, setCuentaId] = useState(locked?.cuentaTesoreriaId ?? ""),
-    // Sin permiso de Tesorería o sin conexión no se ofrece: el pago va a la
-    // cuenta que corresponde a su medio, como antes.
-    [cuentas, setCuentas] = useState<CuentaParaPagar[]>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [confirming, setConfirming] = useState(false);
   const gate = useRef(false);
-  const { token, organizationId } = scope;
-  useEffect(() => {
-    let vigente = true;
-    obtenerCuentasParaPagar({ token, organizationId })
-      .then((lista) => vigente && setCuentas(lista))
-      .catch(() => vigente && setCuentas(undefined));
-    return () => {
-      vigente = false;
-    };
-  }, [token, organizationId]);
+  // Sin permiso de Tesorería o sin conexión no se ofrece: el pago va a la
+  // cuenta que corresponde a su medio, como antes.
+  const cuentas = useCuentasParaPagar(scope, true);
   // El efectivo puede salir de una caja abierta de esta sucursal; los demás
   // medios, de cualquier cuenta que no sea una caja.
   const cuentasDelMedio = (cuentas ?? []).filter((cuenta) =>

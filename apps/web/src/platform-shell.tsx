@@ -176,7 +176,11 @@ export default function PlatformShell({
 
 const SIN_PERMISOS: readonly string[] = [];
 
-/** Entra animada sólo la primera vez, como Reportes: al volver ya está. */
+/**
+ * Entra animada sólo la primera vez, como Reportes: al volver ya está. Y una
+ * sola: si no, la lista volvía a aparecer desde transparente al abrir y cerrar
+ * una ficha o un alta de la misma sección (SISTEMA-194).
+ */
 function Seccion({
   nombre,
   vistas,
@@ -186,13 +190,16 @@ function Seccion({
   vistas: Set<string>;
   children: ReactNode;
 }) {
-  const [primera] = useState(() => !vistas.has(nombre));
+  const [entrando, setEntrando] = useState(() => !vistas.has(nombre));
   useEffect(() => {
     vistas.add(nombre);
   }, [vistas, nombre]);
   return (
     <div
-      className={`${primera ? "panel-animado" : ""} mx-auto w-full max-w-[1400px] pt-3`}
+      onAnimationEnd={(evento) => {
+        if (evento.animationName === "panel-entrada") setEntrando(false);
+      }}
+      className={`${entrando ? "panel-animado" : ""} mx-auto w-full max-w-[1400px] pt-3`}
     >
       {children}
     </div>

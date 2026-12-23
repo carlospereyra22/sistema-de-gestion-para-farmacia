@@ -34,6 +34,7 @@ import {
   type PayableScope,
 } from "./api";
 import { InvoiceEditor } from "./invoice-editor";
+import { useCuentasParaPagar } from "./cuentas-para-pagar";
 import { PaymentEditor } from "./payment-editor";
 import { VoidPayment } from "./void-payment";
 import { CreditNoteEditor } from "./credit-note-editor";
@@ -306,6 +307,8 @@ export function SupplierPayablesWorkspace({
   // saldo de esa factura, y apagado un instante titilaba (SISTEMA-194).
   const puedePagar =
     !errorPagina && !errorOpciones && Boolean(options?.canPay && data?.canPay);
+  // De antemano, para que la ventana de pago se abra completa.
+  useCuentasParaPagar(scope, Boolean(options?.canPay));
   const toast = notice ? (
     <StatusToast message={notice} onClose={() => setNotice("")} />
   ) : null;

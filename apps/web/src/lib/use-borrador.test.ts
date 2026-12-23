@@ -32,3 +32,18 @@ it("lo escrito sin guardar no lo pisa lo que llega después (SISTEMA-194)", () =
     ),
   ).toEqual({ cbu: "285" });
 });
+
+it("un renglón recién agregado y vacío sigue ahí si el servidor contesta lo mismo", () => {
+  const cuentas = (leido: string[]) => leido;
+  // Como en Cobros: los renglones vacíos no se guardan ni cuentan como cambio.
+  const firma = (lista: string[]) => JSON.stringify(lista.filter(Boolean));
+  const antes = { leido: ["285"], borrador: ["285", ""] };
+  expect(borradorAlRecibir(antes, ["285"], cuentas, firma)).toEqual([
+    "285",
+    "",
+  ]);
+  expect(borradorAlRecibir(antes, ["285", "110"], cuentas, firma)).toEqual([
+    "285",
+    "110",
+  ]);
+});

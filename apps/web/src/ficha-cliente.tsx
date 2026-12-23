@@ -713,7 +713,11 @@ export function FichaClienteVista({
             titulo="Comprado en total"
             icono={<ShoppingBag size={15} />}
             valor={pesos(resumen.totalMinor)}
-            detalle={`${resumen.compras.toLocaleString("es-AR")} ${resumen.compras === 1 ? "compra" : "compras"} desde ${fechaCorta(resumen.primeraCompra)}`}
+            detalle={
+              resumen.compras
+                ? `${resumen.compras.toLocaleString("es-AR")} ${resumen.compras === 1 ? "compra" : "compras"} desde ${fechaCorta(resumen.primeraCompra)}`
+                : "Todavía no compró"
+            }
           />
           <Indicador
             titulo="Últimos 12 meses"
