@@ -239,7 +239,7 @@ export function MercadoPagoPendientes({
                     key={cobro.id}
                     className="flex flex-wrap items-center gap-3 px-4 py-3"
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-40">
                       <p className="text-sm font-semibold tabular-nums text-slate-800">
                         {pesos(cobro.amountMinor)}
                         <span className="ml-2 text-xs font-normal text-slate-500">
@@ -298,7 +298,7 @@ export function MercadoPagoPendientes({
                       key={devolucion.id}
                       className="flex flex-wrap items-center gap-3 px-4 py-3"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-40">
                         <p className="text-sm font-semibold tabular-nums text-slate-800">
                           {pesos(devolucion.amountMinor)}
                           <span className="ml-2 text-xs font-normal text-slate-500">

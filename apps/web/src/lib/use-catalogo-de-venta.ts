@@ -3,6 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogProduct, StockLot } from "./api";
 import { SinConexionError } from "./api-fetch";
 import {
+  datosDeVentaVacios,
+  empezarVuelta,
+  estaAlDia,
+  sumarRespuesta,
+  type PrecioEfectivo,
+} from "./datos-de-venta";
+import {
   preciosEfectivosDe,
   productosPorIds,
   stockDeProductos,
@@ -13,12 +20,6 @@ import {
 // suyos sólo con los que aparecen (resultados de la búsqueda, carrito, ventas
 // retomadas y códigos escaneados) y le pide al servidor su stock y sus precios.
 // El resto de la pantalla usa estos datos igual que antes.
-
-type PrecioEfectivo = {
-  productId: string;
-  amountMinor: string | null;
-  source: string;
-};
 
 /** De a cuántos ids se piden stock y precios (el servidor acepta hasta 200). */
 const TANDA = 200;
@@ -82,13 +83,8 @@ export function useCatalogoDeVenta({
   );
   const productosRef = useRef(productos);
   productosRef.current = productos;
-  const [lotes, setLotes] = useState(() => new Map<string, StockLot[]>());
-  const [precios, setPrecios] = useState(() => ({
-    key: "",
-    listName: "",
-    porProducto: new Map<string, PrecioEfectivo>(),
-  }));
-
+  const [datos, setDatos] = useState(datosDeVentaVacios);
+  const { lotes, precios } = datos;
   const [error, setError] = useState("");
   const [vuelta, setVuelta] = useState(0);
 
@@ -127,7 +123,6 @@ export function useCatalogoDeVenta({
     }),
     [activo, token, organizationId, branchId, pricingKey, recarga, vuelta],
   );
-  const [vigente, setVigente] = useState<typeof vueltaActual>();
   const enCurso = useRef<{ pedidos: Set<string>; signal: AbortSignal } | null>(
     null,
   );
@@ -136,11 +131,16 @@ export function useCatalogoDeVenta({
     const controlador = new AbortController();
     enCurso.current = { pedidos: new Set(), signal: controlador.signal };
     setError("");
-    setPrecios({ key: pricingKey, listName: "", porProducto: new Map() });
-    setLotes(new Map());
-    setVigente(vueltaActual);
+    setDatos((actual) =>
+      empezarVuelta(
+        actual,
+        vueltaActual,
+        `${organizationId}:${branchId}`,
+        pricingKey,
+      ),
+    );
     return () => controlador.abort();
-  }, [activo, vueltaActual, pricingKey]);
+  }, [activo, vueltaActual, organizationId, branchId, pricingKey]);
   useEffect(() => {
     if (!enPausa) return;
     return () => setVuelta((n) => n + 1);
@@ -162,23 +162,9 @@ export function useCatalogoDeVenta({
       ])
         .then(([recibidos, respuesta]) => {
           if (signal.aborted) return;
-          setLotes((actual) => {
-            const siguiente = new Map(actual);
-            for (const id of tanda) siguiente.set(id, []);
-            for (const lote of recibidos)
-              siguiente.get(lote.productId)?.push(lote);
-            return siguiente;
-          });
-          setPrecios((actual) => {
-            const porProducto = new Map(actual.porProducto);
-            for (const precio of respuesta.prices)
-              porProducto.set(precio.productId, precio);
-            return {
-              key: pricingKey,
-              listName: respuesta.listName,
-              porProducto,
-            };
-          });
+          setDatos((actual) =>
+            sumarRespuesta(actual, vueltaActual, tanda, recibidos, respuesta),
+          );
         })
         .catch((causa: unknown) => {
           if (signal.aborted) return;
@@ -219,10 +205,11 @@ export function useCatalogoDeVenta({
     }),
     [precios],
   );
+  const alDia = (id: string) => estaAlDia(datos, vueltaActual, pricingKey, id);
   const preciosListos =
-    vigente === vueltaActual &&
+    datos.vuelta === vueltaActual &&
     precios.key === pricingKey &&
-    idsNecesarios.every((id) => precios.porProducto.has(id));
+    idsNecesarios.every(alDia);
   return {
     productos: listaDeProductos,
     lotes: listaDeLotes,
@@ -234,11 +221,6 @@ export function useCatalogoDeVenta({
     reintentar: () => {
       setVuelta((n) => n + 1);
     },
-    listo: (id) =>
-      vigente === vueltaActual &&
-      productos.has(id) &&
-      lotes.has(id) &&
-      precios.key === pricingKey &&
-      precios.porProducto.has(id),
+    listo: (id) => productos.has(id) && alDia(id),
   };
 }

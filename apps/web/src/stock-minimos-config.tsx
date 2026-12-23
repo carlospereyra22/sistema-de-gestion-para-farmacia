@@ -37,6 +37,7 @@ import {
   type ReglaDeMinimo,
   type TipoDeMinimo,
 } from "./lib/stock-minimos-api";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { avisarMinimosGuardados } from "./use-minimos-de-stock";
 
 type ReglaEditable = Omit<ReglaDeMinimo, "minimo"> & { texto: string };
@@ -125,6 +126,7 @@ export function StockMinimosConfig({
   const [general, setGeneral] = useState("");
   const [reglas, setReglas] = useState<ReglaEditable[]>([]);
   const [tipo, setTipo] = useState<TipoDeMinimo>("CATEGORIA");
+  const pestanas = usePestanaALaVista(tipo);
   const [opciones, setOpciones] = useState<CatalogOptions>();
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -307,6 +309,7 @@ export function StockMinimosConfig({
 
         <div className="min-w-0">
           <div
+            ref={pestanas}
             role="tablist"
             aria-label="Mínimos propios"
             className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"

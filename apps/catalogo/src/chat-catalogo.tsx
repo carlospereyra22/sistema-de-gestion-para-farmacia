@@ -352,7 +352,12 @@ export function ChatCatalogo({
     const limpio = cuerpo.trim();
     if (!limpio) return;
     setTexto("");
-    void mandar({ requestId: crypto.randomUUID(), body: limpio, fallo: false });
+    void mandar({
+      requestId: crypto.randomUUID(),
+      body: limpio,
+      desde: new Date().toISOString(),
+      fallo: false,
+    });
   };
 
   /** Fotos, PDF, planillas: cada archivo va en su mensaje (hasta 5 a la vez). */
@@ -364,6 +369,7 @@ export function ChatCatalogo({
           requestId: crypto.randomUUID(),
           body: listo.nombre,
           archivo: listo,
+          desde: new Date().toISOString(),
           fallo: false,
         });
       } catch (cause) {
@@ -567,8 +573,13 @@ export function ChatCatalogo({
                   <Burbuja
                     key={pendiente.requestId}
                     propia
-                    hora={pendiente.fallo ? undefined : "Enviando…"}
-                    sticker={Boolean(pendiente.stickerId)}
+                    hora={
+                      pendiente.fallo
+                        ? undefined
+                        : horaDelMensaje(pendiente.desde)
+                    }
+                    enviando={!pendiente.fallo}
+                    sticker={vaSinGlobo(pendiente)}
                   >
                     {pendiente.stickerId ? (
                       <ImagenSticker
@@ -586,7 +597,7 @@ export function ChatCatalogo({
                       <button
                         type="button"
                         onClick={() => void mandar(pendiente)}
-                        className={`mt-1 flex items-center gap-1 text-[11px] font-semibold underline ${pendiente.stickerId ? "text-rose-600" : "text-rose-100"}`}
+                        className={`mt-1 flex items-center gap-1 text-[11px] font-semibold underline ${vaSinGlobo(pendiente) ? "text-rose-600" : "text-rose-100"}`}
                       >
                         <RotateCw size={12} aria-hidden /> No se envió.
                         Reintentar
@@ -639,6 +650,7 @@ export function ChatCatalogo({
                     requestId: crypto.randomUUID(),
                     body: sticker.title,
                     stickerId: sticker.id,
+                    desde: new Date().toISOString(),
                     fallo: false,
                   })
                 }
@@ -1001,22 +1013,38 @@ function PuntitosDelAsistente({ persona = false }: { persona?: boolean }) {
   );
 }
 
+/** Un sticker o sólo 1 a 3 emojis: grandes y sin globo. */
+const vaSinGlobo = (pendiente: MensajePendiente) =>
+  Boolean(pendiente.stickerId) ||
+  (!pendiente.archivo && esSticker(pendiente.body));
+
 /** Un mensaje: los de la farmacia a la derecha con el color principal. */
 function Burbuja({
   propia,
   hora,
+  enviando = false,
   sticker = false,
   autor,
   children,
 }: {
   propia: boolean;
   hora?: string;
+  /** Todavía no lo confirmó el servidor: si tarda, aparece un reloj. */
+  enviando?: boolean;
   /** Arriba del globo: "Asistente" en lo que contesta el asistente. */
   autor?: string;
   /** Sólo 1 a 3 emojis: grandes y sin globo, como un sticker. */
   sticker?: boolean;
   children: ReactNode;
 }) {
+  // Fuera del renglón: al confirmarse, el globo queda del mismo tamaño.
+  const reloj = enviando ? (
+    <Clock
+      size={11}
+      aria-label="Enviando"
+      className="aparece-si-tarda absolute right-full top-1/2 mr-1 -translate-y-1/2"
+    />
+  ) : null;
   if (sticker)
     return (
       <div
@@ -1024,7 +1052,8 @@ function Burbuja({
       >
         <span className="text-5xl leading-tight">{children}</span>
         {hora ? (
-          <span className="rounded-full bg-white/80 px-1.5 text-[10px] text-slate-500">
+          <span className="relative rounded-full bg-white/80 px-1.5 text-[10px] text-slate-500">
+            {reloj}
             {hora}
           </span>
         ) : null}
@@ -1046,8 +1075,9 @@ function Burbuja({
       {children}
       {hora ? (
         <span
-          className={`mt-0.5 self-end text-[10px] ${propia ? "text-white/70" : "text-slate-400"}`}
+          className={`relative mt-0.5 self-end text-[10px] ${propia ? "text-white/70" : "text-slate-400"}`}
         >
+          {reloj}
           {hora}
         </span>
       ) : null}

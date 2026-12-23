@@ -313,7 +313,7 @@ export function DialogoContador({
                 key={contador.userId}
                 className="flex flex-wrap items-center gap-3 px-4 py-2.5"
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-40">
                   <span className="block truncate text-sm font-medium text-slate-800">
                     {contador.nombre || contador.email}
                   </span>
@@ -445,7 +445,7 @@ export function DialogoContador({
                 key={invitacion.id}
                 className="flex flex-wrap items-center gap-3 px-4 py-2.5"
               >
-                <span className="min-w-0 flex-1 text-sm text-slate-700">
+                <span className="min-w-0 flex-1 basis-40 text-sm text-slate-700">
                   {nombreCompleto(invitacion.acceso, invitacion.conTesoreria)}
                   <span className="block text-xs text-slate-500">
                     Lo generó {invitacion.creadoPor} · vence el{" "}

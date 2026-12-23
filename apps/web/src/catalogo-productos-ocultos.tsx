@@ -853,7 +853,7 @@ export function CatalogoProductosOcultos({
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
           <EyeOff size={20} aria-hidden />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm font-medium text-slate-800">
             Productos del catálogo
           </p>
@@ -998,7 +998,7 @@ export function CatalogoProductosOcultos({
                 </p>
               ) : null}
 
-              <div className="mt-3 max-h-[32rem] overflow-y-auto rounded-xl border border-slate-200">
+              <div className="mt-3 h-[32rem] max-h-[60dvh] overflow-y-auto rounded-xl border border-slate-200">
                 {pestana === "productos"
                   ? listaProductos()
                   : pestana === "categorias"

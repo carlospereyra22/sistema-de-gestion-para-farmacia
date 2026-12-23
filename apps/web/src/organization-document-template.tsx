@@ -157,7 +157,7 @@ export function OrganizationDocumentTemplate({
                   <ImageOff size={22} className="text-slate-300" />
                 )}
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 basis-36">
                 <span className="font-semibold text-slate-700">
                   Logo a color
                 </span>

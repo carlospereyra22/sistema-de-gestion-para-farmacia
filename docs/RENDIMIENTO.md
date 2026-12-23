@@ -481,6 +481,18 @@ seleccionados… cuidar eso en todos los módulos". La regla es **un solo cambio
 - Lo ya visto se recuerda (`useRecordado`, en memoria, por sesión, empresa y sucursal) y se
   actualiza por detrás. No va para lo que se está editando.
 - Lo que llega después (un aviso, una tarjeta) tiene su lugar guardado: nada salta.
+- Ubicar la pantalla (bajar un chat al último mensaje, mostrar la opción elegida de una lista)
+  va en `useLayoutEffect`: con `useEffect` se dibuja un cuadro en el lugar equivocado.
+- Un número a medio escribir («12,») no es un error: la vista previa queda como estaba.
+- Lo que se está mandando se dibuja igual que ya mandado; el reloj aparece sólo si tarda.
+
+**Ventas actualiza sin vaciarse.** Después de cobrar, al volver de otra pantalla o cuando vende
+otra caja, Ventas vuelve a pedir stock y precios. Antes borraba los que se veían y un producto con
+stock decía «Sin stock vendible» hasta que llegaba la respuesta. Ahora quedan a la vista, pero
+agregar y cobrar siguen esperando la confirmación del servidor (`lib/datos-de-venta.ts`).
+
+Vale también para el catálogo público y para la administración de la plataforma, que recuerda lo ya
+visto mientras dura la sesión.
 
 **Cortes breves.** Una API que se reinicia o un microcorte vaciaban la pantalla porque se pasaba
 enseguida a la copia de la PC, que podía no estar. Ahora se espera hasta 4 s (`GRACIA_MS`) antes de
@@ -496,10 +508,11 @@ aparecen y se van, textos que parpadean y lo que salta de lugar.
 | ---------------- | ---------------------------------------------------------------------------------- |
 | `--modo entrar`  | Cada pantalla del menú, dos veces                                                  |
 | `--modo adentro` | Pestañas, filtros, páginas, botones y ventanas (`--ancho 390`: como en un celular) |
-| `--modo anchos`  | Que nada se salga entre 1920 y 360 px                                              |
+| `--modo anchos`  | Que nada se salga entre 1920 y 360 px, con cada pestaña y las de adentro           |
 
 `--usuario panalera` o `plataforma` cambian la empresa y `node scripts/probar-titileos-catalogo.mjs`
-hace lo mismo en el catálogo público. Una pestaña que comparte textos con otra puede salir como
+hace lo mismo en el catálogo público. El modo anchos avisa además de textos «aplastados» (muchos
+renglones en una columna angosta) y de botones partidos en dos renglones. Una pestaña que comparte textos con otra puede salir como
 «PARPADEA» la primera vez que se abre: no es una falla si es un solo cambio.
 
 ## Pendiente

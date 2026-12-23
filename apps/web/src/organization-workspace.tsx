@@ -35,6 +35,7 @@ import {
   type BranchListItem,
   type UserListItem,
 } from "./lib/api";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import type { OrganizationTab } from "./lib/workspace-location";
 
 const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm";
@@ -106,11 +107,13 @@ export function OrganizationWorkspace({
     puedeEditar: boolean;
   };
 }) {
+  const pestanas = usePestanaALaVista<HTMLElement>(tab);
   return (
     // El título va en la barra de arriba, como en los demás módulos
     // (SISTEMA-110): la página empieza por las pestañas.
     <div className="min-w-0">
       <nav
+        ref={pestanas}
         aria-label="Secciones de organización"
         className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"
       >

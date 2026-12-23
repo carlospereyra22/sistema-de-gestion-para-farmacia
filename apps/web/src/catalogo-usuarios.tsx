@@ -284,7 +284,7 @@ export function CatalogoUsuarios({
                       <button
                         type="button"
                         onClick={() => setClaveDe(usuario.id)}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
+                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
                       >
                         Cambiar contraseña
                       </button>
@@ -300,7 +300,7 @@ export function CatalogoUsuarios({
                             .then(reemplazar)
                             .catch(falla)
                         }
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
+                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
                       >
                         {usuario.active ? "Desactivar" : "Activar"}
                       </button>

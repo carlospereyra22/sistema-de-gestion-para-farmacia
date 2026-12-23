@@ -331,28 +331,37 @@ try {
     };
     // Cada pestaña de la pantalla también se mira en todos los anchos.
     const NOMBRE = `(b)=>(b.getAttribute('aria-label')||b.innerText).replace(/[0-9]+/g,'').replace(/\\s+/g,' ').trim()`;
-    const PESTANAS = `[...document.querySelectorAll('.workspace-content [role=tab], main [role=tab]')].filter(b=>!b.disabled&&b.checkVisibility())`;
+    const PESTANAS = `[...document.querySelectorAll('.workspace-content [role=tab], main [role=tab], .workspace-content nav[aria-label]:not([aria-label*="agina" i]) button')].filter(b=>!b.disabled&&b.checkVisibility()&&!/^[‹›0-9]*$/.test((${NOMBRE})(b)))`;
     const elegir = (nombre) =>
       nav.evaluar(
         `(()=>{const n=${NOMBRE};const b=${PESTANAS}.find(b=>n(b)===${JSON.stringify(nombre)});b?.click();return !!b})()`,
       );
     for (const pantalla of pantallas) {
-      const recorrer = async (pestana) => {
+      // También las de adentro de otra (Configuración del catálogo, Redondeo).
+      const vistas = new Set();
+      const recorrer = async (camino) => {
         await nav.medidas(1600, 900);
         await abrir(menu.find((otra) => otra !== pantalla) ?? pantalla);
         await dormir(150);
         await abrir(pantalla);
         await dormir(400);
         await nav.quieto();
-        if (pestana && !(await elegir(pestana))) return;
-        await dormir(pestana ? 300 : 0);
-        await nav.quieto();
-        const pestanas = await nav.evaluar(`${PESTANAS}.map(${NOMBRE})`);
-        await medir(pestana ? `${pantalla} › ${pestana}` : pantalla);
-        if (!pestana)
-          for (const otra of new Set(pestanas.slice(1))) await recorrer(otra);
+        for (const paso of camino) {
+          if (!(await elegir(paso))) return;
+          await dormir(300);
+          await nav.quieto();
+        }
+        const nuevas = [
+          ...new Set(await nav.evaluar(`${PESTANAS}.map(${NOMBRE})`)),
+        ].filter((nombre) => !vistas.has(nombre));
+        for (const nombre of nuevas) vistas.add(nombre);
+        await medir([pantalla, ...camino].join(" › "));
+        // La primera de cada grupo ya está a la vista.
+        if (camino.length < 3)
+          for (const otra of nuevas.slice(camino.length ? 0 : 1))
+            await recorrer([...camino, otra]);
       };
-      await recorrer();
+      await recorrer([]);
     }
   }
 } catch (error) {

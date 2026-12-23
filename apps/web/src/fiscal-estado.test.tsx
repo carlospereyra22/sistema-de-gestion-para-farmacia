@@ -51,7 +51,7 @@ describe("entrada de Facturación (SISTEMA-95)", () => {
       <EstadoFacturacion onAbrir={() => undefined} />,
     );
     expect(html).toContain("Revisando el estado de la facturación");
-    expect(html).toContain("sm:grid-cols-5");
+    expect(html).toContain("xl:grid-cols-5");
   });
 
   it("facturando en real ya no pide continuar", () => {

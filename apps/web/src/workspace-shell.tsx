@@ -13783,10 +13783,17 @@ function SalesHistory({
                       </tr>
                     );
                   })}
-                  {!pageSales.length && !historial.cargando ? (
+                  {!historial.listo ? (
+                    <DataTableEsperando
+                      filas={10}
+                      columnas={8}
+                      alto="h-[75px]"
+                    />
+                  ) : null}
+                  {historial.listo && !pageSales.length ? (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className="px-4 py-10 text-center text-slate-500"
                       >
                         No hay ventas para los filtros seleccionados.
@@ -13797,14 +13804,17 @@ function SalesHistory({
               </table>
             </div>
           </section>
-          <Pagination
-            total={historial.total}
-            currentPage={currentPage}
-            totalPages={totalPages}
-            noun="ventas"
-            label="Páginas del historial de ventas"
-            onChange={setPage}
-          />
+          {/* Guarda su lugar: «0 ventas» sin haber leído sería un dato falso. */}
+          <div className={historial.listo ? "" : "invisible"}>
+            <Pagination
+              total={historial.total}
+              currentPage={currentPage}
+              totalPages={totalPages}
+              noun="ventas"
+              label="Páginas del historial de ventas"
+              onChange={setPage}
+            />
+          </div>
         </>
       )}
       <dialog

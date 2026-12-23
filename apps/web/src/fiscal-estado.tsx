@@ -76,7 +76,7 @@ export function EstadoFacturacion({
         <p className="aparece-si-tarda text-sm text-slate-500">
           Revisando el estado de la facturación…
         </p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-5">
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
           {[0, 1, 2, 3, 4].map((indice) => (
             <div
               key={indice}
@@ -94,7 +94,7 @@ export function EstadoFacturacion({
       <h3 className="text-lg font-semibold text-slate-900">{estado.titulo}</h3>
       <ol
         aria-label="Pasos de la facturación"
-        className="mt-4 grid gap-2 sm:grid-cols-5"
+        className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5"
       >
         {estado.pasos.map((paso) => (
           <li key={paso.paso}>

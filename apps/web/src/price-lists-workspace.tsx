@@ -905,7 +905,7 @@ export function PriceListsWorkspace({
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-teal-100 text-teal-700">
                   <Tags size={20} />
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-lg font-semibold break-words">
                       {list.name}

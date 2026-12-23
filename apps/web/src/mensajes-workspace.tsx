@@ -13,6 +13,7 @@ import {
   Bot,
   Check,
   CheckCheck,
+  Clock3,
   Download,
   FileText,
   GraduationCap,
@@ -65,6 +66,8 @@ type Pendiente = {
   stickerId?: string;
   /** Archivo listo para mandar (se guarda para poder reintentar). */
   archivo?: { contenido: Blob; nombre: string };
+  /** Cuándo se mandó: muestra la hora desde el principio. */
+  desde: string;
   fallo: boolean;
 };
 
@@ -612,6 +615,7 @@ function ConversacionAbierta({
           requestId: crypto.randomUUID(),
           body: listo.nombre,
           archivo: listo,
+          desde: new Date().toISOString(),
           fallo: false,
         });
       } catch (cause) {
@@ -642,7 +646,12 @@ function ConversacionAbierta({
     const limpio = texto.trim();
     if (!limpio) return;
     setTexto("");
-    void mandar({ requestId: crypto.randomUUID(), body: limpio, fallo: false });
+    void mandar({
+      requestId: crypto.randomUUID(),
+      body: limpio,
+      desde: new Date().toISOString(),
+      fallo: false,
+    });
   };
 
   return (
@@ -827,40 +836,54 @@ function ConversacionAbierta({
             </Fragment>
           );
         })}
-        {pendientes.map((pendiente) => (
-          <div
-            key={pendiente.requestId}
-            className={`flex max-w-[75%] flex-col self-end whitespace-pre-line break-words ${pendiente.stickerId ? "items-end text-slate-500" : "rounded-2xl rounded-tr-md bg-teal-700/80 px-3.5 py-2 text-sm text-white shadow-sm"}`}
-          >
-            {pendiente.stickerId ? (
-              <ImagenSticker
-                src={imagenes.get(pendiente.stickerId)}
-                title={pendiente.body}
-              />
-            ) : pendiente.archivo ? (
-              <span className="flex items-center gap-2">
-                <Paperclip size={14} aria-hidden /> {pendiente.body}
-              </span>
-            ) : (
-              pendiente.body
-            )}
-            {pendiente.fallo ? (
-              <button
-                type="button"
-                onClick={() => void mandar(pendiente)}
-                className={`mt-1 flex items-center gap-1 self-end text-[11px] font-semibold underline ${pendiente.stickerId ? "text-rose-600" : ""}`}
-              >
-                <RotateCw size={12} aria-hidden /> No se envió. Reintentar
-              </button>
-            ) : (
-              <span
-                className={`mt-0.5 self-end text-[10px] ${pendiente.stickerId ? "text-slate-400" : "text-white/70"}`}
-              >
-                Enviando…
-              </span>
-            )}
-          </div>
-        ))}
+        {/* Igual que ya enviado (SISTEMA-194): al confirmarse no cambia de
+            tamaño ni de color. El reloj aparece sólo si tarda. */}
+        {pendientes.map((pendiente) => {
+          const sticker =
+            Boolean(pendiente.stickerId) ||
+            (!pendiente.archivo && esSticker(pendiente.body));
+          return (
+            <div
+              key={pendiente.requestId}
+              className={`flex max-w-[75%] flex-col self-end whitespace-pre-line break-words ${sticker ? "items-end text-slate-700" : "rounded-2xl rounded-tr-md bg-teal-700 px-3.5 py-2 text-sm text-white shadow-sm"}`}
+            >
+              {pendiente.stickerId ? (
+                <ImagenSticker
+                  src={imagenes.get(pendiente.stickerId)}
+                  title={pendiente.body}
+                />
+              ) : pendiente.archivo ? (
+                <span className="flex items-center gap-2">
+                  <Paperclip size={14} aria-hidden /> {pendiente.body}
+                </span>
+              ) : sticker ? (
+                <span className="text-5xl leading-tight">{pendiente.body}</span>
+              ) : (
+                pendiente.body
+              )}
+              {pendiente.fallo ? (
+                <button
+                  type="button"
+                  onClick={() => void mandar(pendiente)}
+                  className={`mt-1 flex items-center gap-1 self-end text-[11px] font-semibold underline ${sticker ? "text-rose-600" : ""}`}
+                >
+                  <RotateCw size={12} aria-hidden /> No se envió. Reintentar
+                </button>
+              ) : (
+                <span
+                  className={`mt-0.5 flex items-center gap-1 self-end text-[10px] ${sticker ? "text-slate-400" : "text-white/70"}`}
+                >
+                  {horaDelMensaje(pendiente.desde)}
+                  <Clock3
+                    size={13}
+                    aria-label="Enviando"
+                    className="aparece-si-tarda"
+                  />
+                </span>
+              )}
+            </div>
+          );
+        })}
         {farmaciaEscribiendo ? (
           <div
             role="status"
@@ -901,6 +924,7 @@ function ConversacionAbierta({
                 requestId: crypto.randomUUID(),
                 body: elegido.title,
                 stickerId: elegido.id,
+                desde: new Date().toISOString(),
                 fallo: false,
               })
             }

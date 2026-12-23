@@ -751,7 +751,7 @@ function OpcionesAvanzadas({
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
         <LayoutTemplate size={20} aria-hidden />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-40">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800">
           Opciones avanzadas: diseño propio
           {activo !== undefined ? (

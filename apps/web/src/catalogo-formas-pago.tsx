@@ -434,7 +434,7 @@ function ConexionDeCobro({
           <CircleDashed size={16} aria-hidden />
         )}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-40">
         <p className="text-[11px] text-slate-500">
           Procesador:{" "}
           {proveedor ? NOMBRE_PROVEEDOR[proveedor.proveedor] : "sin conectar"}

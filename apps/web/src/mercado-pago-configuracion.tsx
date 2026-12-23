@@ -402,7 +402,7 @@ export function MercadoPagoConfiguracion({
                   aria-hidden
                   className="shrink-0 text-teal-700"
                 />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <p className="text-sm font-semibold text-slate-800">
                     {item.name}
                   </p>
@@ -541,7 +541,9 @@ export function MercadoPagoConfiguracion({
                     key={item.orderId}
                     className="flex flex-wrap items-center justify-between gap-2"
                   >
-                    <span className="min-w-0 flex-1">{item.texto}</span>
+                    <span className="min-w-0 flex-1 basis-40">
+                      {item.texto}
+                    </span>
                     {/* Un cobro en curso se cierra solo y ese pedido no se
                         ve en la lista: no hay nada para abrir. */}
                     {item.tipo !== "COBRO_EN_CURSO" ? (
@@ -601,7 +603,7 @@ function CatalogoConMercadoPago({
       <h3 className="mt-5 font-semibold">Catálogo online</h3>
       <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-4 py-3">
         <Store size={17} aria-hidden className="shrink-0 text-teal-700" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm font-semibold text-slate-800">
             Habilitar en el catálogo
           </p>

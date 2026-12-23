@@ -815,7 +815,7 @@ export function OfertaEditor({
                         return <Icono size={19} />;
                       })()}
                     </span>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-40">
                       <p className="truncate text-xl font-semibold text-slate-900">
                         {formulario.name || "Sin nombre"}
                       </p>

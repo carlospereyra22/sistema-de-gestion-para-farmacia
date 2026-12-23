@@ -418,7 +418,7 @@ export function CatalogoPublicoCarrito({
         >
           <ArrowLeft size={18} aria-hidden />
         </Link>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-xl font-bold sm:text-2xl">Tu carrito</h1>
           <p className="text-xs text-slate-500">
             {unidades === 1 ? "1 unidad" : `${unidades} unidades`} ·{" "}

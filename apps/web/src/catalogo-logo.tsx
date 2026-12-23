@@ -108,7 +108,7 @@ export function CatalogoLogo({
           <Store size={26} aria-hidden />
         </span>
       )}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-medium text-slate-800">Logo del catálogo</p>
         <p className="text-xs text-slate-500">
           Lo ven tus clientes arriba del catálogo. {origen}

@@ -133,6 +133,8 @@ export type MensajePendiente = {
   stickerId?: string;
   /** Archivo listo para mandar (se guarda para poder reintentar). */
   archivo?: { contenido: Blob; nombre: string };
+  /** Cuándo se mandó: muestra la hora desde el principio. */
+  desde: string;
   fallo: boolean;
 };
 

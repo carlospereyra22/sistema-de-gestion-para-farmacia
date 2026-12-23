@@ -316,7 +316,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
         // Una sola línea: el pago tiene que quedar a la vista (SISTEMA-179).
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 px-4 py-3 text-white shadow-lg shadow-teal-900/10">
           <CircleCheck size={24} className="shrink-0" aria-hidden />
-          <p className="min-w-0 flex-1 text-sm text-teal-50">
+          <p className="min-w-0 flex-1 basis-40 text-sm text-teal-50">
             {faltaPagar ? (
               <>
                 <span className="font-semibold text-white">Falta el pago.</span>{" "}

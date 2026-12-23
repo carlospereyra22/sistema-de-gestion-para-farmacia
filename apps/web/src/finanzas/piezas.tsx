@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Ayuda } from "../ayuda";
 import { useAvisoFlotante } from "../aviso-flotante";
+import { usePestanaALaVista } from "../use-pestana-a-la-vista";
 import { ContenidoAviso } from "../contenido-aviso";
 
 /** Piezas comunes de Tesorería y Contabilidad (SISTEMA-151). */
@@ -35,9 +36,11 @@ export function Pestanas<T extends string>({
   onChange: (valor: T) => void;
 }) {
   const activa = opciones.find((opcion) => opcion.id === valor);
+  const lista = usePestanaALaVista(valor);
   return (
     <div className="inline-flex max-w-full items-center gap-2">
       <div
+        ref={lista}
         role="tablist"
         aria-label={etiqueta}
         className="inline-flex max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm sin-barra"

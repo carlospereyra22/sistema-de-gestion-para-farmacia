@@ -389,7 +389,7 @@ function SilencioPorElEquipo({
           onCambiar({ chatBotStaffSilenceMinutes: activo ? 15 : 0 })
         }
       />
-      <span className="min-w-0 flex-1 text-sm text-slate-700">
+      <span className="min-w-0 flex-1 basis-40 text-sm text-slate-700">
         {minutos > 0
           ? "Si alguien del equipo contesta, el asistente deja de contestar en esa conversación durante"
           : "El asistente sigue contestando aunque conteste alguien del equipo."}

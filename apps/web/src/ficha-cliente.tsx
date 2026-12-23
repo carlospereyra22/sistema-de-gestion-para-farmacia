@@ -292,7 +292,7 @@ function ListaDeCompras({
               onClick={() => setAbierta(venta)}
               className="group flex w-full flex-wrap items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-40">
                 <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
                   {new Date(venta.completedAt).toLocaleString("es-AR", {
                     dateStyle: "short",
@@ -565,7 +565,7 @@ export function FichaClienteVista({
           >
             {cliente.name.trim().slice(0, 1).toLocaleUpperCase("es") || "C"}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-slate-900">
               {cliente.name}
               {/* En el celular van en su renglón, y también lo de abajo en

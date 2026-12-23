@@ -76,6 +76,7 @@ import {
   PreventaPedidoDetalle,
 } from "./preventa-pedido-detalle";
 import { Aviso, Hoja } from "./preventa-ui";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { SelectorFecha } from "./selector-fecha";
 
 type Filtro = {
@@ -128,6 +129,7 @@ export function PedidosWorkspace({
   const memoria = useMemoriaDePantallas();
   const turno = useRef(0);
   const [filtro, setFiltro] = useState<Filtro>(filtroInicial);
+  const estados = usePestanaALaVista<HTMLElement>(filtro.grupo);
   const [buscar, setBuscar] = useState("");
   const clave = JSON.stringify({ desde: filtro.desde, hasta: filtro.hasta });
   const [datos, setDatos] = useState<ListaPedidosUnificados | null>(() =>
@@ -490,6 +492,7 @@ export function PedidosWorkspace({
 
       <div className="flex flex-col gap-1.5">
         <nav
+          ref={estados}
           aria-label="Estado de los pedidos"
           className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"
         >

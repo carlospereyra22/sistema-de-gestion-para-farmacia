@@ -595,7 +595,7 @@ function UbicacionDeLaSucursal({
             void buscar();
           }}
         >
-          <label className="min-w-0 flex-1 text-sm">
+          <label className="min-w-0 flex-1 basis-40 text-sm">
             Buscar en el mapa
             <input
               className={`${campo} mt-1`}

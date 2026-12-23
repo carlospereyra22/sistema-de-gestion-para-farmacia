@@ -6,6 +6,7 @@ import {
 } from "./lib/api";
 import { SinConexionError } from "./lib/api-fetch";
 import { filtrarHistorialLocal } from "./lib/historial-local";
+import { useRecordado } from "./lib/recordado";
 
 export const VENTAS_POR_PAGINA = 10;
 
@@ -42,20 +43,17 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
   listo: boolean;
   sinConexion: boolean;
 } {
-  const [estado, setEstado] = useState<{
-    ventas: Sale[];
-    total: number;
-    cargando: boolean;
-    listo: boolean;
-    sinConexion: boolean;
-  }>({
-    ventas: [],
-    total: 0,
-    cargando: true,
-    listo: false,
-    sinConexion: false,
-  });
   const clave = JSON.stringify(filtro);
+  // Al volver al historial se ve lo último y se actualiza por detrás
+  // (SISTEMA-194).
+  const [leida, setLeida] = useRecordado<{ ventas: Sale[]; total: number }>(
+    "historial-de-ventas",
+    branchId,
+    clave,
+    page,
+  );
+  const [cargando, setCargando] = useState(true);
+  const [sinConexion, setSinConexion] = useState(false);
   const claveAnterior = useRef(clave);
   useEffect(() => {
     // Solo un filtro nuevo espera (al tipear un código no sale una consulta
@@ -63,7 +61,7 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
     const espera = claveAnterior.current === clave ? 0 : 250;
     claveAnterior.current = clave;
     let vigente = true;
-    setEstado((actual) => ({ ...actual, cargando: true }));
+    setCargando(true);
     const timer = window.setTimeout(() => {
       getSalesHistory(
         token,
@@ -74,24 +72,15 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
         VENTAS_POR_PAGINA,
       )
         .then((pagina) => {
-          if (vigente)
-            setEstado({
-              ventas: pagina.items,
-              total: pagina.total,
-              cargando: false,
-              listo: true,
-              sinConexion: false,
-            });
+          if (!vigente) return;
+          setLeida({ ventas: pagina.items, total: pagina.total });
+          setCargando(false);
+          setSinConexion(false);
         })
         .catch((causa: unknown) => {
           if (!vigente) return;
-          setEstado({
-            ventas: [],
-            total: 0,
-            cargando: false,
-            listo: true,
-            sinConexion: true,
-          });
+          setCargando(false);
+          setSinConexion(true);
           if (!(causa instanceof SinConexionError)) console.error(causa);
         });
     }, espera);
@@ -101,7 +90,7 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
     };
   }, [token, organizationId, branchId, clave, page, actualizacion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (estado.sinConexion) {
+  if (sinConexion) {
     // Sin servidor: la copia local filtrada y paginada en la PC.
     const locales = filtrarHistorialLocal(respaldo, filtro);
     return {
@@ -115,16 +104,17 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
       sinConexion: true,
     };
   }
-  const registradas = new Set(estado.ventas.map((venta) => venta.id));
+  const ventas = leida?.ventas ?? [];
+  const registradas = new Set(ventas.map((venta) => venta.id));
   const pendientes = filtrarHistorialLocal(
     respaldo.filter((venta) => venta.porEnviar && !registradas.has(venta.id)),
     filtro,
   );
   return {
-    ventas: page === 1 ? [...pendientes, ...estado.ventas] : estado.ventas,
-    total: estado.total + pendientes.length,
-    cargando: estado.cargando,
-    listo: estado.listo,
+    ventas: page === 1 ? [...pendientes, ...ventas] : ventas,
+    total: (leida?.total ?? 0) + pendientes.length,
+    cargando,
+    listo: leida !== undefined,
     sinConexion: false,
   };
 }

@@ -132,6 +132,9 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
   (1800/1600/1440/1200/1024/768) y que no haya desplazamiento horizontal.
   También en el celular (390 y 360 px): pestañas con `pestanas-deslizables`,
   filtros en una o dos columnas, nada flotando sobre los botones.
+- Un texto al lado de botones en un `flex-wrap` lleva `min-w-0 flex-1 basis-40`: sin
+  `basis` se aplasta en una columna angosta en vez de mandar los botones abajo. Los
+  botones cortos, `whitespace-nowrap`.
 
 ### Esperas: nada titila (SISTEMA-194)
 
@@ -141,6 +144,9 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
 - Lo que contesta el servidor va en `useRecordado`, no en `useState`, para que al
   volver a una pestaña ya esté. Lo que se edita, no.
 - Lo que llega después tiene su lugar guardado.
+- Ubicar la pantalla (scroll de un chat, opción elegida de una lista) va en
+  `useLayoutEffect`, no en `useEffect`.
+- Lo que se manda se dibuja igual que ya mandado: al confirmarse no cambia de tamaño.
 
 ## 4. Textos
 

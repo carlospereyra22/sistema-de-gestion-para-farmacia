@@ -108,7 +108,7 @@ export function A4PreviewDialog({
           <span className="grid size-10 place-items-center rounded-xl bg-teal-50 text-teal-700">
             <FileText size={20} aria-hidden />
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <h2 className="truncate text-lg font-semibold text-slate-800">
               {title}
             </h2>

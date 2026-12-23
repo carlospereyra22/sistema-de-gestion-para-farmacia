@@ -49,6 +49,7 @@ import { ReportInventoryTab } from "./report-inventory";
 import { ReportPurchasesTab } from "./report-purchases";
 import { ReportCustomersTab } from "./report-customers";
 import { ReportAccountsTab } from "./report-accounts";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import {
   ReportEmptyState,
   ReportErrorState,
@@ -170,10 +171,12 @@ export function ReportsWorkspace({
   const branchId = options
     ? resolveBranchId(view.branchId, branches)
     : view.branchId;
+  const pestanas = usePestanaALaVista<HTMLElement>(view.tab);
 
   return (
     <div className="space-y-4">
       <nav
+        ref={pestanas}
         role="tablist"
         aria-label="Reportes"
         className="flex gap-1 overflow-x-auto rounded-xl border border-niebla-913 bg-white p-1"
