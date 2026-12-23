@@ -212,14 +212,17 @@ export function PriceListsWorkspace({
   useEffect(() => {
     if (!active || modal !== "increase" || !alcance) return;
     let current = true;
-    setPreview(null);
     setPreviewError("");
     if (valorDelAjuste === null || valorDelAjuste === 0) {
+      setPreview(null);
       setPreviewLoading(false);
       if (valorDelAjuste === null)
         setPreviewError("Ingresá un ajuste válido con hasta dos decimales.");
       return;
     }
+    // La cuenta anterior queda a la vista hasta que llega la nueva: vaciarla
+    // con cada tecla hacía titilar la tabla (SISTEMA-194). Mientras tanto no se
+    // puede guardar.
     setPreviewLoading(true);
     const timer = window.setTimeout(() => {
       void vistaPreviaDelAjuste(
@@ -237,12 +240,13 @@ export function PriceListsWorkspace({
           ajusteId.current = crypto.randomUUID();
         })
         .catch((error: unknown) => {
-          if (current)
-            setPreviewError(
-              error instanceof Error
-                ? error.message
-                : "No se pudo calcular la vista previa.",
-            );
+          if (!current) return;
+          setPreview(null);
+          setPreviewError(
+            error instanceof Error
+              ? error.message
+              : "No se pudo calcular la vista previa.",
+          );
         })
         .finally(() => {
           if (current) setPreviewLoading(false);
@@ -371,24 +375,32 @@ export function PriceListsWorkspace({
   useEffect(() => {
     if (!active || modal !== "add" || !enServidor || !selectedId) return;
     const controlador = new AbortController();
-    const temporizador = window.setTimeout(() => {
-      void productosDeLista(
-        token,
-        organizationId,
-        selectedId,
-        { texto: addQuery },
-        1,
-        50,
-        true,
-        controlador.signal,
-      )
-        .then((resultado) => {
-          if (controlador.signal.aborted) return;
-          setParaAgregar(resultado.items);
-          anotarVistos(resultado.items);
-        })
-        .catch(() => {});
-    }, 250);
+    const temporizador = window.setTimeout(
+      () => {
+        void productosDeLista(
+          token,
+          organizationId,
+          selectedId,
+          { texto: addQuery },
+          1,
+          50,
+          true,
+          controlador.signal,
+        )
+          .then((resultado) => {
+            if (controlador.signal.aborted) return;
+            setParaAgregar(resultado.items);
+            setErrorAlBuscar("");
+            anotarVistos(resultado.items);
+          })
+          .catch(() => {
+            if (!controlador.signal.aborted)
+              setErrorAlBuscar("No se pudo buscar. Probá de nuevo.");
+          });
+        // Al abrir se busca enseguida; la pausa es sólo mientras se escribe.
+      },
+      addQuery ? 250 : 0,
+    );
     return () => {
       window.clearTimeout(temporizador);
       controlador.abort();
@@ -399,7 +411,9 @@ export function PriceListsWorkspace({
   // Precios de la lista por producto (SISTEMA-175): buscarlos recorriendo la
   // lista por cada producto era lento con miles de productos.
   const elegidosParaAgregar = useMemo(() => new Set(addIds), [addIds]);
-  const [paraAgregar, setParaAgregar] = useState<CatalogProduct[]>([]);
+  // Sin definir hasta que contesta: «no hay» es una respuesta.
+  const [paraAgregar, setParaAgregar] = useState<CatalogProduct[]>();
+  const [errorAlBuscar, setErrorAlBuscar] = useState("");
   // La selección como conjunto (SISTEMA-175): con 60.000 productos,
   // "seleccionar todos" preguntaba por cada uno recorriendo la lista entera.
   const seleccionados = useMemo(() => new Set(selection), [selection]);
@@ -575,6 +589,13 @@ export function PriceListsWorkspace({
   }, [products, enServidor, opciones]);
   const matches = (product: CatalogProduct, text: string) =>
     !text || textoDeBusqueda(product).includes(text.toLocaleLowerCase());
+  // Lo que se puede sumar a la lista: sólo se arma con la ventana abierta.
+  const candidatos =
+    modal === "add"
+      ? (enServidor ? paraAgregar : products)?.filter(
+          (p) => amount(p.id) === null && (enServidor || matches(p, addQuery)),
+        )
+      : undefined;
   const busqueda = useDeferredValue(query);
   const visible = useMemo(
     () =>
@@ -1005,7 +1026,7 @@ export function PriceListsWorkspace({
           onClick={() => {
             setAddIds([]);
             setAddQuery("");
-            setParaAgregar([]);
+            setParaAgregar(undefined);
             setModal("add");
           }}
         >
@@ -1483,13 +1504,8 @@ export function PriceListsWorkspace({
                 className={`${secondary} my-3`}
                 onClick={() =>
                   setAddIds(
-                    (enServidor ? paraAgregar : products)
-                      .filter(
-                        (p) =>
-                          amount(p.id) === null &&
-                          p.prices[0] &&
-                          (enServidor || matches(p, addQuery)),
-                      )
+                    (candidatos ?? [])
+                      .filter((p) => p.prices[0])
                       .map((p) => p.id),
                   )
                 }
@@ -1498,37 +1514,51 @@ export function PriceListsWorkspace({
                   ? "Seleccionar los que se ven"
                   : "Seleccionar filtrados"}
               </button>
-              <div className="max-h-80 overflow-auto">
+              {/* Alto fijo: la ventana no salta al llegar o al buscar. */}
+              <div className="h-80 max-h-[45dvh] overflow-auto">
                 {/* Hasta 200 a la vista (SISTEMA-175): dibujar miles de renglones
                     trababa la ventana. Buscar acota el resto. */}
-                {(enServidor ? paraAgregar : products)
-                  .filter(
-                    (p) =>
-                      amount(p.id) === null &&
-                      (enServidor || matches(p, addQuery)),
-                  )
-                  .slice(0, RENGLONES_A_LA_VISTA)
-                  .map((product) => (
-                    <label
-                      key={product.id}
-                      className="flex items-center gap-3 border-t py-3 text-base"
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={!product.prices[0]}
-                        checked={elegidosParaAgregar.has(product.id)}
-                        onChange={(e) =>
-                          setAddIds((ids) =>
-                            e.target.checked
-                              ? [...ids, product.id]
-                              : ids.filter((id) => id !== product.id),
-                          )
-                        }
-                      />
-                      <span className="flex-1">{product.name}</span>
-                      {money(product.prices[0]?.amountMinor)}
-                    </label>
-                  ))}
+                {errorAlBuscar ? (
+                  <p
+                    role="alert"
+                    className="py-6 text-center text-sm text-red-700"
+                  >
+                    {errorAlBuscar}
+                  </p>
+                ) : null}
+                {!candidatos && !errorAlBuscar ? (
+                  <p className="py-6 text-center text-sm text-slate-500">
+                    <Espera>Buscando productos…</Espera>
+                  </p>
+                ) : null}
+                {candidatos && !candidatos.length && !errorAlBuscar ? (
+                  <p className="py-6 text-center text-sm text-slate-500">
+                    {addQuery.trim()
+                      ? "No hay productos para agregar con esa búsqueda."
+                      : "Todos los productos ya están en esta lista."}
+                  </p>
+                ) : null}
+                {candidatos?.slice(0, RENGLONES_A_LA_VISTA).map((product) => (
+                  <label
+                    key={product.id}
+                    className="flex items-center gap-3 border-t py-3 text-base"
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={!product.prices[0]}
+                      checked={elegidosParaAgregar.has(product.id)}
+                      onChange={(e) =>
+                        setAddIds((ids) =>
+                          e.target.checked
+                            ? [...ids, product.id]
+                            : ids.filter((id) => id !== product.id),
+                        )
+                      }
+                    />
+                    <span className="flex-1">{product.name}</span>
+                    {money(product.prices[0]?.amountMinor)}
+                  </label>
+                ))}
               </div>
               <button
                 disabled={!addIds.length}
@@ -1579,7 +1609,7 @@ export function PriceListsWorkspace({
                   ) : null}
                 </p>
                 <span
-                  className={`rounded-full px-3 py-1 text-sm font-medium ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
+                  className={`${preview ? "" : "invisible"} rounded-full px-3 py-1 text-sm font-medium ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
                 >
                   {(preview?.cambian ?? 0).toLocaleString("es-AR")} precios a{" "}
                   {direction === "DOWN" ? "bajar" : "aumentar"}
@@ -1597,7 +1627,10 @@ export function PriceListsWorkspace({
                     : `${preview.pasanAMano.toLocaleString("es-AR")} productos con PVP o fraccionados quedan con precio a mano: dejan de actualizarse solos.`}
                 </p>
               )}
-              <div className="my-4 max-h-72 overflow-auto rounded-xl border border-slate-200">
+              <div
+                aria-busy={previewLoading}
+                className={`my-4 max-h-72 overflow-auto rounded-xl border border-slate-200 transition-opacity ${previewLoading && preview ? "opacity-60 delay-500" : ""}`}
+              >
                 <table className="w-full text-base tabular-nums">
                   <thead className="sticky top-0 z-10 bg-slate-100 text-sm text-slate-600">
                     <tr className="text-left">
@@ -1677,7 +1710,9 @@ export function PriceListsWorkspace({
                 >
                   {busy
                     ? "Guardando…"
-                    : `Guardar ajuste (${(preview?.cambian ?? 0).toLocaleString("es-AR")} precios)`}
+                    : preview
+                      ? `Guardar ajuste (${preview.cambian.toLocaleString("es-AR")} precios)`
+                      : "Guardar ajuste"}
                 </button>
               </div>
             </>

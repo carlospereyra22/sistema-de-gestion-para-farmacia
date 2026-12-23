@@ -25,22 +25,26 @@ export function PurchasePackPicker({
   useEffect(() => {
     let current = true;
     const text = query.trim();
-    const timer = window.setTimeout(() => {
-      if (text.length < 2) return setResults([]);
-      search(text).then(
-        (found) => {
-          if (current) setResults(found.filter((item) => item.barcode));
-        },
-        () => {
-          if (current) setError("No se pudo buscar en la base.");
-        },
-      );
-    }, 300);
+    const timer = window.setTimeout(
+      () => {
+        if (text.length < 2) return setResults([]);
+        search(text).then(
+          (found) => {
+            if (current) setResults(found.filter((item) => item.barcode));
+          },
+          () => {
+            if (current) setError("No se pudo buscar en la base.");
+          },
+        );
+        // El nombre que ya viene puesto se busca enseguida.
+      },
+      query === initialQuery ? 0 : 300,
+    );
     return () => {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [query, search]);
+  }, [query, initialQuery, search]);
   const units = Number(factor);
   const valid = Number.isInteger(units) && units >= 2 && units <= 1000;
   return (

@@ -18,3 +18,15 @@ it("la lista de un selector abre hacia donde entra dentro del diálogo", () => {
 it("pagina con la versión integrada de la tarjeta", () => {
   expect(source.split("<Pagination")[1]).toContain("integrated");
 });
+
+it("la vista previa del ajuste no se vacía con cada tecla", () => {
+  const alCalcular = source
+    .split("if (valorDelAjuste === null || valorDelAjuste === 0) {")[1]!
+    .split("vistaPreviaDelAjuste(")[0]!
+    .split("return;")[1]!;
+  expect(alCalcular).toContain("setPreviewLoading(true)");
+  expect(alCalcular).not.toContain("setPreview(null)");
+  // Con la cuenta anterior a la vista, guardar espera a la nueva.
+  const guardar = source.split("void guardarAjuste()")[0]!.slice(-900);
+  expect(guardar).toContain("previewLoading ||");
+});
