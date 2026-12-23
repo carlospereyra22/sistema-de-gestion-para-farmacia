@@ -55,11 +55,12 @@ export function DataTable({
     // tabla (con el menú abierto o cerrado), no al ancho de la ventana
     // (SISTEMA-182).
     <section className="@container overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {/* Sin overscroll-contain (SISTEMA-188): el alto máximo puede no aplicar en
+          una pantalla ancha, y entonces la tabla se quedaba con la ruedita del
+          mouse y la página no bajaba. */}
       <div
         className={
-          maxHeightClass
-            ? `overflow-auto overscroll-contain ${maxHeightClass}`
-            : "overflow-x-auto"
+          maxHeightClass ? `overflow-auto ${maxHeightClass}` : "overflow-x-auto"
         }
       >
         <table

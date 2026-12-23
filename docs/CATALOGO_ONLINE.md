@@ -109,7 +109,7 @@ El cliente nunca ve cantidades de stock, costos ni datos de la gestión: sólo
 
 El listado, las categorías, los laboratorios y el apartado Ofertas se arman en
 PostgreSQL (`catalogo-online/catalogo-listado.ts`): la base filtra, cuenta y ordena,
-y a la API sólo le llegan los 40 productos de la página. Antes se traían los ids de
+y a la API sólo le llegan los productos de la página (60, o el múltiplo de las columnas que entran en esa pantalla: con 7, 63, para que la última fila quede completa; SISTEMA-187). Antes se traían los ids de
 todos los productos con stock y se mandaban de vuelta en cada consulta: con más de
 32.767 (tope de Prisma) el catálogo no abría, y con menos era lo más caro de cada
 pantalla.
@@ -424,15 +424,19 @@ con `_redirects` que sólo reenvía `/api/v1/catalogo/*` a la API de test. Se su
 a mano a ese sitio de Netlify (nunca al de la gestión). Con el proxy, las llamadas
 son del mismo origen y no hace falta `CATALOGO_ORIGIN`.
 
-Para publicar en producción (pendiente, requiere autorización):
+**Producción (publicada en v2.0.0, 22/12/2026):** gestión `farmatec.cosmostec.com.ar`
+(sitio de Netlify `sistema-de-gestion22`) → catálogo `e-commerce.cosmostec.com.ar`
+(las dos direcciones de la gestión están en `SITIOS_DEL_CATALOGO`, no hace falta `VITE_CATALOGO_URL`). `Publicar
+Produccion` compila y prueba `apps/catalogo` en su copia aislada y deja
+`SUBIR-A-NETLIFY-CATALOGO`, con el `_redirects` de `apps/catalogo/public` (sólo
+`/api/v1/catalogo/*` a la API de producción). Si cambia el dominio, tocar `SITIOS_DEL_CATALOGO` y además:
 
-- Crear un sitio de Netlify nuevo para `apps/catalogo/dist`, compilado con
-  `VITE_API_URL=/api/v1`.
-- Compilar la web de la gestión con `VITE_CATALOGO_URL=<dirección de ese sitio>`.
-- Cargar `CATALOGO_ORIGIN=<dirección de ese sitio>` en `/etc/gestion-api/environment` y
-  `/etc/gestion-preprod/environment` (con el proxy de Netlify las llamadas son del
-  mismo origen, pero queda declarado).
-- Aplicar la migración `20261115120000_catalogo_online`.
+- Subir esa carpeta al sitio de Netlify que tiene el dominio.
+- Cargar `CATALOGO_ORIGIN=https://e-commerce.cosmostec.com.ar` en
+  `/etc/gestion-api/environment` con `scripts/sincronizar-entorno.ps1` (los links de los
+  correos se arman con él).
+- Correo, Google y Mercado Pago: cuando haya credenciales (ver arriba y
+  `docs/PUBLICAR_PRODUCCION.md`).
 
 ## Pendiente
 

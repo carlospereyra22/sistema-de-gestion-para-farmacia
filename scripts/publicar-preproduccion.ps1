@@ -72,8 +72,12 @@ if (-not $PrepareOnly -and -not (Test-Path -LiteralPath $key -PathType Leaf)) {
 
 if (-not $Provision -and -not $PrepareOnly -and -not $Force) {
     $revisionCommand = @'
-active=$(systemctl show gestion-preprod-api -p WorkingDirectory --value 2>/dev/null || true)
-release=${active%/apps/api}
+if sudo -n test -f /etc/gestion-preprod/modo-docker; then
+  release=/home/ubuntu/gestion-preprod-releases/$(sudo -n cat /etc/gestion-preprod/modo-docker)
+else
+  active=$(systemctl show gestion-preprod-api -p WorkingDirectory --value 2>/dev/null || true)
+  release=${active%/apps/api}
+fi
 if test -n "$release" && test -f "$release/SOURCE_REVISION"; then
   cat "$release/SOURCE_REVISION"
 fi
@@ -112,18 +116,11 @@ $redirects = @"
     [Text.UTF8Encoding]::new($false)
 )
 
-# Sitio del catalogo (SISTEMA-120). El paquete de produccion no lo incluye: se
-# compila aca, desde el mismo main limpio, y solo reenvia /api/v1/catalogo/* a
-# la API de test (ver docs/CATALOGO_ONLINE.md).
-$previousApiUrl = $env:VITE_API_URL
-$env:VITE_API_URL = '/api/v1'
-try {
-    Push-Location $project
-    try { Run 'pnpm.cmd' @('--filter','@gestion/catalogo','build') } finally { Pop-Location }
-} finally {
-    $env:VITE_API_URL = $previousApiUrl
-}
-$catalogDist = Join-Path $project 'apps\catalogo\dist'
+# Sitio del catalogo (SISTEMA-120). Desde SISTEMA-186 lo compila y prueba la
+# misma copia aislada de produccion (netlify-catalogo-ready); aca solo se cambia
+# el proxy para que reenvie /api/v1/catalogo/* a la API de test
+# (ver docs/CATALOGO_ONLINE.md).
+$catalogDist = Join-Path $stage.FullName 'netlify-catalogo-ready'
 if (-not (Test-Path -LiteralPath (Join-Path $catalogDist 'index.html') -PathType Leaf)) { throw 'Falta el sitio del catalogo compilado.' }
 $catalogFrontend = Join-Path $stage.FullName 'netlify-catalogo-preprod-ready'
 Copy-Item -LiteralPath $catalogDist -Destination $catalogFrontend -Recurse
@@ -161,8 +158,8 @@ test -f "`$release/backend.tar.gz"
 printf '%s  %s\n' '$hash' "`$release/backend.tar.gz" | sha256sum -c -
 tar -xzf "`$release/backend.tar.gz" -C "`$release"
 test -f "`$release/deploy/oracle/provision-preproduction.sh"
-test -f "`$release/deploy/oracle/update-preproduction-release.sh"
-sed -i 's/\r$//' "`$release/deploy/oracle/provision-preproduction.sh" "`$release/deploy/oracle/update-preproduction-release.sh"
+test -f "`$release/deploy/oracle/publicar-version.sh"
+find "`$release/deploy" -name '*.sh' -exec sed -i 's/\r$//' {} +
 # Estas migraciones se aplicaron con LF. Windows las empaqueta con CRLF
 # (core.autocrlf), lo que cambia su checksum aunque el SQL sea identico.
 for migration in 20261105011859_medicine_catalog 20261105033000_medicine_catalog_pack 20261105120000_purchase_pack_lots 20261105232500_price_refresh_partial_status; do
@@ -188,7 +185,7 @@ if ($Provision) {
 } else {
     $deploy = @"
 set -eu
-sudo -n systemd-run --unit=gestion-preprod-deploy-$($stage.Name) --wait --collect --property=Type=oneshot /bin/bash '$release/deploy/oracle/update-preproduction-release.sh' '$($stage.Name)'
+sudo -n systemd-run --unit=gestion-preprod-deploy-$($stage.Name) --wait --collect --property=Type=oneshot /bin/bash '$release/deploy/oracle/publicar-version.sh' preprod '$($stage.Name)'
 sudo -n journalctl -u gestion-preprod-deploy-$($stage.Name) --no-pager -n 100
 test -f '$release/DEPLOYED_OK'
 "@

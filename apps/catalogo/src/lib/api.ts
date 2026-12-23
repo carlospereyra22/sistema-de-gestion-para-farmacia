@@ -7,6 +7,7 @@ import type { ComprobanteParaImprimir } from "@gestion/documentos";
  */
 
 import type { MensajeChat } from "./chat";
+import { PRODUCTOS_POR_PAGINA } from "./paginas";
 import {
   sucursalParaLaApi,
   type EleccionDeEntrega,
@@ -551,6 +552,8 @@ export function getProductosCatalogo(
     q?: string;
     categoria?: string;
     pagina?: number;
+    /** Para completar la última fila con las columnas de la pantalla (SISTEMA-187). */
+    porPagina?: number;
     ids?: string[];
     soloOfertas?: boolean;
     /** Sólo lo que tiene stock (interruptor "Con stock"). */
@@ -577,6 +580,8 @@ export function getProductosCatalogo(
   if (filtro.categoria) params.set("categoria", filtro.categoria);
   if (filtro.pagina && filtro.pagina > 1)
     params.set("pagina", String(filtro.pagina));
+  if (filtro.porPagina && filtro.porPagina !== PRODUCTOS_POR_PAGINA)
+    params.set("porPagina", String(filtro.porPagina));
   const query = params.toString();
   return pedirPublico<{
     total: number;

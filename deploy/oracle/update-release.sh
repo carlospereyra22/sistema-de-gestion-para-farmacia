@@ -10,6 +10,10 @@ test "$(readlink -f "$release")" = "$release"
 test -f "$release/apps/api/package.json"
 exec 9>/run/lock/gestion-deploy.lock
 flock -n 9 || { echo 'Ya hay otro despliegue en curso.'; exit 1; }
+if [ -f /etc/gestion-api/modo-docker ]; then
+  echo 'Este ambiente corre en Docker: publicar con deploy/oracle/publicar-version.sh.'
+  exit 1
+fi
 test -r /etc/gestion-api/environment
 test -f /etc/systemd/system/gestion-api.service
 systemctl is-active --quiet gestion-api

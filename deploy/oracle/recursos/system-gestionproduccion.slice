@@ -1,0 +1,10 @@
+# Producción en Docker (SISTEMA-188): los mismos pesos que gestion-api.conf para
+# las dos copias y el worker juntos. Sin tope de memoria, a propósito. El nombre
+# empieza con `system-` para competir de igual a igual con PostgreSQL y los demás
+# servicios, que viven dentro de system.slice.
+[Unit]
+Description=Gestion: contenedores de produccion
+
+[Slice]
+CPUWeight=1000
+IOWeight=1000

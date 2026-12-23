@@ -8,8 +8,9 @@
 # contenedores usan la red del host, así que DATABASE_URL (127.0.0.1) y el
 # firewall no cambian y la API sigue escuchando sólo en loopback.
 #
-# Las variables GESTION_* salen del archivo que se pasa con --env-file
-# (ver entorno.ejemplo.env). Uso y vuelta atrás: docs/DOCKER.md.
+# No se usa directo: gestion-docker.sh pone la versión, el usuario, el archivo
+# --env-file (entorno.produccion.env o entorno.preprod.env) y los compose que se
+# suman. Uso y vuelta atrás: docs/DOCKER.md.
 
 name: ${GESTION_PROYECTO:-gestion}
 
@@ -18,8 +19,12 @@ x-app: &app
   # Secretos del servidor (DATABASE_URL, JWT...). El mismo archivo que usa systemd.
   env_file:
     - ${GESTION_ENTORNO:?definir GESTION_ENTORNO}
-  # Usuario del servidor dueño de la clave fiscal (ubuntu: 1000).
-  user: "${GESTION_UID:-1000}:${GESTION_GID:-1000}"
+  # Usuario del servidor que puede leer la clave fiscal (id de `ubuntu`). Sin
+  # valor por defecto: con otro número la API no abriría los certificados.
+  user: "${GESTION_UID:?definir GESTION_UID}:${GESTION_GID:?definir GESTION_GID}"
+  # Prioridad de cada ambiente (deploy/oracle/recursos/*.slice, SISTEMA-188).
+  cgroup_parent: ${GESTION_SLICE:?definir GESTION_SLICE}
+  oom_score_adj: ${GESTION_OOM:-0}
   network_mode: host
   init: true
   restart: unless-stopped
@@ -40,7 +45,7 @@ x-app: &app
 x-api: &api
   <<: *app
   command: ["node", "/app/entrada/main.js"]
-  mem_limit: ${GESTION_MEMORIA_API:-1g}
+  mem_limit: ${GESTION_MEMORIA_API:-0}
   healthcheck:
     test:
       - CMD
@@ -55,6 +60,7 @@ x-api: &api
 x-api-entorno: &api-entorno
   NODE_ENV: production
   HOST: 127.0.0.1
+  NODE_OPTIONS: ${GESTION_NODE_OPTIONS:-}
   # Las tareas programadas corren sólo en el worker.
   PRICE_REFRESH_SCHEDULER: "off"
   FISCAL_QUEUE_WORKER: "off"
@@ -84,9 +90,10 @@ services:
   worker:
     <<: *app
     command: ["node", "/app/entrada/worker.js"]
-    mem_limit: ${GESTION_MEMORIA_WORKER:-2g}
+    mem_limit: ${GESTION_MEMORIA_WORKER:-0}
     environment:
       NODE_ENV: production
+      NODE_OPTIONS: ${GESTION_NODE_OPTIONS:-}
       DATABASE_CONNECTION_LIMIT: ${GESTION_CONEXIONES_WORKER:-5}
       DATABASE_POOL_TIMEOUT: "20"
 

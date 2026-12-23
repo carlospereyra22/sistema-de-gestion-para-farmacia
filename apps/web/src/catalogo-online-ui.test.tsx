@@ -74,9 +74,17 @@ describe("catálogo online: pantallas", () => {
         undefined,
       ),
     ).toBe("https://preprod-catalogo-sistema-de-gestion.netlify.app");
+    // Producción (SISTEMA-187): con el dominio propio y con el de Netlify.
+    for (const host of [
+      "farmatec.cosmostec.com.ar",
+      "sistema-de-gestion22.netlify.app",
+    ])
+      expect(sitioDelCatalogo(host, false, undefined)).toBe(
+        "https://e-commerce.cosmostec.com.ar",
+      );
     // Un ambiente sin sitio publicado no inventa un link a localhost.
     expect(
-      sitioDelCatalogo("sistema-de-gestion22.netlify.app", false, undefined),
+      sitioDelCatalogo("otra-gestion.netlify.app", false, undefined),
     ).toBeNull();
     // En la PC, el de desarrollo.
     expect(sitioDelCatalogo("localhost", false, undefined)).toBe(

@@ -1,5 +1,104 @@
 # Publicar desde Windows
 
+## Pase de v1.0.0 a la versión nueva (SISTEMA-186, preparado el 22/12/2026)
+
+**Hecho el 22/12/2026:** producción quedó en v2.0.0 (commit `37f83d6`, release
+`20261222-231951-285b77db`, 187 migraciones). Se conserva como registro. El primer
+intento cortó antes de migrar, sin tocar nada: `prepare-fiscal-vault.sh` viajó con finales
+de línea de Windows. Desde SISTEMA-187 los `.sh` de `deploy/oracle` van siempre en LF
+(`.gitattributes`). Los precios automáticos quedaron pausados con
+`PRICE_REFRESH_SCHEDULER=off` en el entorno de producción hasta que se decida prenderlos.
+
+Estado relevado el 22/12/2026, antes de publicar (sólo lectura):
+
+|                                                                       | Test (hoy llamado preprod)                        | Producción                                        |
+| --------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------- |
+| Versión activa                                                        | `c386759a` (19/12)                                | release `20261101-225918-75bfdaa1` (1/11, v1.0.0) |
+| Migraciones aplicadas                                                 | 175 de 187                                        | 63 de 187: faltan **124**                         |
+| Migraciones aplicadas que difieren de la PC                           | ninguna                                           | ninguna                                           |
+| IA (38 variables `CHAT_IA_*`, `VISION_IA_*`)                          | iguales a la PC                                   | **no tiene ninguna**                              |
+| Catálogo online                                                       | `preprod-catalogo-sistema-de-gestion.netlify.app` | **sin sitio**                                     |
+| Correo (`SMTP_*`), Google (`GOOGLE_CLIENT_ID`), Mercado Pago (`MP_*`) | no                                                | no (tampoco en la PC)                             |
+
+Datos de producción: una farmacia, 153 productos, 18 MB. Las 124 migraciones
+tardan segundos, pero conviene ensayarlas antes sobre una copia (paso 3).
+
+Orden, siempre fuera del horario de cobros:
+
+1. **Test con `main` actual.** `git checkout main; git pull` y `Publicar Preproduccion.cmd`.
+   Subir `SUBIR-A-NETLIFY-PREPROD` y `SUBIR-A-NETLIFY-CATALOGO-PREPROD` a sus sitios.
+   Probar: login, ventas, caja, cierre, productos, catálogo (pedido, ofertas, cobro en
+   efectivo por entrega), chat del catálogo y asistente de la gestión con IA real, foto de
+   factura en Compras, finanzas y reportes.
+2. **Tag** sobre ese mismo commit (sugerido `v2.0.0`: requiere pasos manuales y un sitio
+   nuevo). Ver la skill `publicar-ambientes`.
+3. **Ensayo de migraciones** sobre una copia del último respaldo de producción, en una base
+   y un rol temporales del VPS que se borran siempre al terminar (requiere autorización:
+   usa datos reales). Usa la release que acaba de quedar en test, que ya trae las 187:
+   ```powershell
+   ssh -i $env:USERPROFILE\.ssh\oracle-gestion.key ubuntu@163.176.241.51 "sed 's/\r$//' /home/ubuntu/gestion-preprod-releases/current/deploy/oracle/ensayar-migraciones.sh | sudo -n bash -s -- /home/ubuntu/gestion-preprod-releases/current"
+   ```
+   Tiene que terminar en `ENSAYO OK`. Migra como dueño de la base sin superusuario, igual
+   que el publicador: así también prueba `20261220100000_busqueda_productos`, que crea las
+   extensiones `pg_trgm`, `unaccent` y `btree_gin` (son "trusted" y están instaladas; el
+   usuario `gestion_app` es dueño de `gestion_prod`, verificado el 22/12/2026).
+4. **IA en producción**, antes de publicar (la publicación reinicia la API y la toma):
+   ```powershell
+   .\scripts\sincronizar-entorno.ps1 -Ambiente produccion
+   .\scripts\sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar   # 38 de 38
+   ```
+5. **Sitio del catálogo**: `e-commerce.cosmostec.com.ar` (está en `SITIOS_DEL_CATALOGO`;
+   si cambia hay que cambiarlo ahí y en este documento).
+   Cargar `CATALOGO_ORIGIN=https://e-commerce.cosmostec.com.ar`
+   en un archivo local y copiarlo con
+   `.\scripts\sincronizar-entorno.ps1 -Ambiente produccion -Archivos .cache\produccion\catalogo.env`.
+6. **Publicar producción desde el tag** (`git checkout vX.Y.Z` y `Publicar Produccion.cmd`).
+   Subir `SUBIR-A-NETLIFY` a `sistema-de-gestion22` y `SUBIR-A-NETLIFY-CATALOGO` al
+   de `e-commerce.cosmostec.com.ar`. Nunca cruzarlas.
+   Después de la primera publicación, cargar la base de medicamentos (`Medicine*`), que no
+   viaja con las migraciones: se copió de la de test dentro del VPS (tablas sin datos de
+   farmacias, con el destino vacío). Los aportes al catálogo necesitan
+   `CATALOG_APORTES_AMBIENTE=produccion` y `CATALOG_APORTES_DATABASE_URL` en el entorno.
+7. **Agente de impresión**: cambió desde v1.0.0 (`escpos-v2.js`, validación del ticket).
+   Actualizar las PC que imprimen con el instalador nuevo: desde SISTEMA-187 suma
+   `farmatec.cosmostec.com.ar` a los orígenes permitidos (sin eso el agente rechaza la
+   gestión abierta por ese dominio).
+8. **Verificar**: sesión, ventas e historial, impresión, catálogo publicado desde
+   Configuración, chat del catálogo y asistente respondiendo con IA (no "palabras clave").
+   No hacer ventas ficticias.
+
+Queda aparte, cuando haya credenciales (ninguna existe todavía, ni en la PC): correo para
+registrarse y "Olvidé mi contraseña" en el catálogo (`SMTP_*`), entrar con Google
+(`GOOGLE_CLIENT_ID`, con el origen del sitio nuevo) y Mercado Pago real (`MP_*`, app de
+producción con su `MP_REDIRECT_URI`). Sin ellas el catálogo funciona, pero sin registro por
+correo, sin Google y sin cobro con Mercado Pago. Se cargan con el mismo
+`sincronizar-entorno.ps1` (ver `docs/CATALOGO_ONLINE.md` y `docs/MERCADO_PAGO.md`).
+
+## Controles del publicador (SISTEMA-186)
+
+- Sólo publica desde un tag `vX.Y.Z`, con el árbol limpio, y si ese commit es el que está
+  activo en test (`SOURCE_REVISION` de la release de test). `-SinVerificarTest` saltea sólo
+  la última condición y requiere autorización. `-PrepareOnly` no exige nada de esto.
+- Deja `SOURCE_REVISION` y `VERSION` en la carpeta de la release del VPS: para saber qué hay
+  en producción, `cat /home/ubuntu/gestion-releases/<release>/VERSION`.
+- Compila y prueba el catálogo online en la misma copia aislada y deja
+  `SUBIR-A-NETLIFY-CATALOGO`, que sólo reenvía `/api/v1/catalogo/*` a la API.
+  `Publicar Preproduccion` reutiliza ese mismo compilado y le cambia el proxy.
+- Limpia solo las preparaciones de la PC: en `.cache\production` quedan las 5 más nuevas
+  (cada una es una copia entera con `node_modules`); antes se acumulaban sin límite (26 al
+  22/12/2026). También corre al preparar test, que usa este mismo script.
+
+## Entorno del servidor: `scripts/sincronizar-entorno.ps1` (SISTEMA-186)
+
+Copia variables de archivos locales (por defecto `.cache\docker-local\asistente-ia.env`) a
+`/etc/gestion-preprod/environment` (`-Ambiente test`) o `/etc/gestion-api/environment`
+(`-Ambiente produccion`) y compara por huella. Los valores viajan por la entrada de SSH y
+nunca se imprimen. Las familias `CHAT_IA_*`, `VISION_IA_*`, `GESTION_IA_*`, `SMTP_*` y `MP_*`
+se reemplazan enteras; el resto, por nombre. Se niega a copiar las variables propias de cada
+ambiente (base, JWT, bóveda fiscal, emisión fiscal). Guarda un respaldo del archivo
+(`environment.antes-<fecha>`, quedan los 5 últimos). En producción pide confirmación. No
+reinicia la API salvo con `-Reiniciar`; si no, la toma la próxima publicación.
+
 Compresión en nginx (SISTEMA-74): `deploy/oracle/gestion-api.nginx` y `gestion-preprod-api.nginx` activan `gzip` para JSON (menos en `/auth/`). El publicador no instala la configuración de nginx: hay que copiarla al VPS, revisar con `sudo nginx -t` y recargar con `sudo systemctl reload nginx`, con autorización y fuera del horario de cobros.
 
 Los informes fechados de publicaciones anteriores se archivaron en

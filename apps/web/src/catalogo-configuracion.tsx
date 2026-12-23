@@ -321,7 +321,8 @@ export function CatalogoConfiguracion({
               )}
               {!datos.exists ? (
                 <p className="text-xs text-amber-700">
-                  Guardá la configuración para crear el catálogo.
+                  Guardá la configuración para crear el catálogo. Después prendé
+                  una forma de pago en «Cobros» y recién ahí publicalo.
                 </p>
               ) : null}
             </div>

@@ -67,6 +67,13 @@ class FiltroProductosDto {
   @Matches(LISTA_DE_IDS)
   categoria?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(500) pagina?: number;
+  /** Múltiplo de las columnas de la pantalla, para completar la última fila (SISTEMA-187). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(60)
+  @Max(72)
+  porPagina?: number;
   /** Sólo productos con alguna oferta vigente (apartado Ofertas). */
   @IsOptional() @IsIn(["1"]) ofertas?: "1";
   /** Productos puntuales (los del carrito), separados por coma. Hasta 100. */

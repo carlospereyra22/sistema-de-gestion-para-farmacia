@@ -211,8 +211,11 @@ export function productosVisibles(
   };
 }
 
-/** Productos por página del catálogo público. */
-export const PRODUCTOS_POR_PAGINA = 40;
+/**
+ * Productos por página del catálogo público: completa filas de 1 a 6 columnas.
+ * Con otra cantidad de columnas, el sitio pide `porPagina` (SISTEMA-187).
+ */
+export const PRODUCTOS_POR_PAGINA = 60;
 /** Renovar la sesión si le queda menos que esto (evita escribir en cada pedido). */
 const RENOVAR_SI_QUEDA_MS = DURACION_SESION_PORTAL_MS - 24 * 60 * 60 * 1000;
 
@@ -1387,6 +1390,8 @@ export class CatalogoPublicoService {
       /** Una o varias categorías (SISTEMA-125). */
       categoria?: string[];
       pagina?: number;
+      /** Según las columnas de la pantalla (SISTEMA-187); sin él, el de siempre. */
+      porPagina?: number;
       ids?: string[];
       soloOfertas?: boolean;
       /** Sólo de estos laboratorios (columna de la izquierda y banners, SISTEMA-124). */
@@ -1463,9 +1468,10 @@ export class CatalogoPublicoService {
         await this.conOferta(catalogo, base, deLaOferta, contexto),
       );
     const pagina = Math.max(1, filtro.pagina ?? 1);
+    const porPagina = filtro.porPagina ?? PRODUCTOS_POR_PAGINA;
     const { ids, total } = await paginaDelListado(this.prisma, catalogo, base, {
-      desde: filtro.ids ? 0 : (pagina - 1) * PRODUCTOS_POR_PAGINA,
-      cantidad: filtro.ids ? 100 : PRODUCTOS_POR_PAGINA,
+      desde: filtro.ids ? 0 : (pagina - 1) * porPagina,
+      cantidad: filtro.ids ? 100 : porPagina,
     });
     const stock = await this.conStock(catalogo, ids);
     const encontrados = new Map(
@@ -1541,7 +1547,7 @@ export class CatalogoPublicoService {
     return {
       total,
       pagina,
-      porPagina: PRODUCTOS_POR_PAGINA,
+      porPagina,
       items: productos.map((producto) => {
         const precio = precioDeCatalogo(
           new Map(producto.prices.map((p) => [p.priceListId, p.amountMinor])),

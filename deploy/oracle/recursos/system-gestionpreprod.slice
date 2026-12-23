@@ -1,0 +1,10 @@
+# Test en Docker (SISTEMA-188): poco peso y memoria acotada para la suma de sus
+# tres procesos, para que nunca le saque recursos a producción.
+[Unit]
+Description=Gestion: contenedores de test (preproduccion)
+
+[Slice]
+CPUWeight=50
+IOWeight=50
+MemoryHigh=1536M
+MemoryMax=2G

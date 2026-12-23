@@ -756,10 +756,11 @@ describe("catálogo online", () => {
     ).rejects.toThrow("no existe");
     await expect(
       banners.crear(f.user.id, f.org.id, {
-        image: jpeg(2400, 600),
+        // Tope vigente desde SISTEMA-143: 2400 × 1200 (antes 2000).
+        image: jpeg(2600, 600),
         title: "Muy ancho",
       }),
-    ).rejects.toThrow("2000 × 1200");
+    ).rejects.toThrow("2400 × 1200");
 
     // Portada sin sesión (el catálogo no pide ingresar): avisos y banners.
     // Sin precios a la vista no hay ofertas: "todas las ofertas" no lleva a
@@ -1813,6 +1814,6 @@ describe("catálogo online", () => {
         ...datos,
         published: true,
       }),
-    ).rejects.toThrow("prendé al menos una forma de pago");
+    ).rejects.toThrow("hace falta una forma de pago");
   });
 });

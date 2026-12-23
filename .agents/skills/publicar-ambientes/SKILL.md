@@ -17,6 +17,17 @@ complementa `git-equipo` (ramas y PR) y no reemplaza los procedimientos de
 | Test       | Probar lo ultimo de `main`    | `gestion-preprod-api`, `/preprod/api/v1/` | sitio aparte, carpeta `SUBIR-A-NETLIFY-PREPROD`   | `Publicar Preproduccion.cmd` |
 | Produccion | Clientes reales, datos reales | `gestion-api`, `/api/v1/`                 | `sistema-de-gestion22`, carpeta `SUBIR-A-NETLIFY` | `Publicar Produccion.cmd`    |
 
+Catalogo online (SISTEMA-186), un sitio de Netlify aparte por ambiente: test
+`preprod-catalogo-sistema-de-gestion` (carpeta `SUBIR-A-NETLIFY-CATALOGO-PREPROD`) y
+produccion el de `e-commerce.cosmostec.com.ar` (carpeta `SUBIR-A-NETLIFY-CATALOGO`). Nunca
+subir una carpeta del catalogo al sitio de la gestion ni al reves.
+
+Entorno de cada servidor (IA, y despues correo, Google, Mercado Pago):
+`scripts/sincronizar-entorno.ps1 -Ambiente test|produccion` copia desde la PC y compara por
+huella sin mostrar valores (`-SoloComparar` no escribe). La IA tiene que ser la misma en
+todos los ambientes. El pase pendiente de v1.0.0 a la version nueva esta detallado al
+principio de `docs/PUBLICAR_PRODUCCION.md`.
+
 **Ojo con el nombre:** el ambiente que en scripts, servicio, base y docs se llama
 "preprod" / "preproduccion" **funciona como test**. El cambio de nombre esta
 pendiente y es una tarea propia (ver "Futuro"); no renombrar nada como efecto
@@ -52,9 +63,9 @@ Una preproduccion real todavia no existe.
   ```
 - Un tag publicado no se mueve ni se borra. Si hay que corregir algo, se saca el
   siguiente (`v1.5.1`).
-- Todavia no hay tags. El primero se crea en la proxima publicacion a produccion,
-  sobre el commit que efectivamente se publique. No etiquetar commits viejos
-  adivinando cual esta en produccion.
+- Hay un solo tag, `v1.0.0` (1/11/2026), que es lo que esta en produccion. El
+  siguiente se crea sobre el commit que se pruebe en test antes de publicar. No
+  etiquetar commits viejos adivinando.
 
 ### Coordinacion entre los dos desarrolladores
 
@@ -123,13 +134,18 @@ Checklist antes de produccion:
 
 - [ ] Autorizacion explicita del usuario para esta publicacion. Un agente nunca
       ejecuta `Publicar Produccion.cmd` por su cuenta (si puede usar `-PrepareOnly`).
-- [ ] El tag es exactamente el commit que se probo en test.
+- [ ] El tag es exactamente el commit que se probo en test. Desde SISTEMA-186 el
+      publicador lo exige solo (tag, arbol limpio y mismo commit que test);
+      `-SinVerificarTest` saltea el ultimo control y requiere autorizacion.
+- [ ] Entorno igual a la PC: `scripts/sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar`
+      (si faltan variables, copiarlas antes de publicar: la publicacion reinicia la API).
 - [ ] Arbol limpio y `git describe --tags --exact-match` devuelve el tag.
 - [ ] Migraciones nuevas desde la version anterior revisadas:
       `git diff --name-only <tag-anterior> <tag-nuevo> -- apps/api/prisma/migrations`.
       Ya corrieron bien en test. Requieren pausa de API: fuera del horario de cobros.
 - [ ] Si cambia el agente de impresion, avisar que hay que actualizar las PC.
-- [ ] Despues: subir `SUBIR-A-NETLIFY` (no la de test) a `sistema-de-gestion22`.
+- [ ] Despues: subir `SUBIR-A-NETLIFY` (no la de test) a `sistema-de-gestion22` y
+      `SUBIR-A-NETLIFY-CATALOGO` al sitio de `e-commerce.cosmostec.com.ar`.
 - [ ] Anotar en el mensaje del tag o en un GitHub Release el id de release que
       informo el publicador (ej. `20261023-150547-a1533402`).
 
@@ -154,7 +170,9 @@ Nunca editar una migracion ya aplicada en cualquier ambiente (skill
 La API puede correr en contenedores (dos copias, worker y migraciones) en lugar del
 servicio de systemd. Los archivos estan en `deploy/docker/` pero **ningun ambiente
 se paso todavia**: test y produccion siguen publicandose como dice la tabla de
-arriba. El pase, la publicacion con `deploy/docker/actualizar.sh` y la vuelta atras
+arriba. Los publicadores ya sirven para los dos modos: en el servidor,
+`deploy/oracle/publicar-version.sh` usa Docker si existe `/etc/<ambiente>/modo-docker`
+(SISTEMA-188). El pase (`deploy/docker/actualizar.sh ... --pase`) y la vuelta atras
 estan en `docs/DOCKER.md` y la skill `docker-api`. Orden obligatorio: primero test,
 despues produccion, con autorizacion y fuera del horario de cobros.
 
@@ -166,7 +184,9 @@ limpiarse solo**, dentro del mismo script que lo crea; nunca depender de que
 alguien corra algo a mano. Hoy:
 
 - PC: `scripts/docker-local.ps1` limpia el caché al reconstruir; Docker de WSL
-  tiene tope en `/etc/docker/daemon.json`.
+  tiene tope en `/etc/docker/daemon.json`. `scripts/publicar-produccion.ps1` (y por
+  lo tanto preproduccion) deja solo las 5 preparaciones mas nuevas en
+  `.cache\production` (SISTEMA-186).
 - Servidor (systemd): `update-release.sh` y `update-preproduction-release.sh`
   llaman a `deploy/oracle/limpiar-versiones.cjs` y `pnpm store prune`.
 - Servidor (Docker): `deploy/docker/actualizar.sh` borra imágenes viejas y caché.

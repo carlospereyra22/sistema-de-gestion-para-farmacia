@@ -92,6 +92,12 @@ medicamentos, compras y precios que ya se aplicaron con LF. El publicador restau
 los finales LF de esas copias en la release antes de verificar sus checksums;
 no modifica las migraciones del repositorio ni las filas de la base.
 
+El sitio del catálogo de test sale del mismo compilado que el de producción
+(`netlify-catalogo-ready` de la copia aislada, SISTEMA-186); el publicador sólo cambia su
+`_redirects` para que apunte a `/preprod/api/v1/catalogo/`. La IA de test se compara o copia
+desde la PC con `scripts/sincronizar-entorno.ps1 -Ambiente test` (ver
+`docs/PUBLICAR_PRODUCCION.md`).
+
 Luego respalda
 `gestion_preprod` a `/var/backups/gestion-preprod/releases/<release>.dump` y prueba
 que puede leerse con `pg_restore --list`. Sólo entonces detiene y actualiza

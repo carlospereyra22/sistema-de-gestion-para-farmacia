@@ -1,9 +1,14 @@
 // Read-only operational probe. Print allowlisted metadata, never environment or secrets.
+// En Docker (SISTEMA-188) corre dentro de la imagen activa, con su entorno:
+//   sudo gestion-docker produccion run --rm --no-deps -T consola node - < fiscal-runtime-status.cjs
 const { execFileSync } = require("node:child_process");
 const { readFileSync, existsSync } = require("node:fs");
 const { join } = require("node:path");
 const { createRequire } = require("node:module");
-async function main() {
+function delContenedor() {
+  return { api: "/app/apps/api", env: process.env };
+}
+function deSystemd() {
   const api = execFileSync(
     "systemctl",
     ["show", "gestion-api", "-p", "WorkingDirectory", "--value"],
@@ -30,6 +35,12 @@ async function main() {
         return [item.slice(0, index), item.slice(index + 1)];
       }),
   );
+  return { api, env };
+}
+async function main() {
+  const { api, env } = existsSync("/app/entrada/main.js")
+    ? delContenedor()
+    : deSystemd();
   const requireApp = createRequire(join(api, "package.json"));
   const { PrismaClient } = requireApp("@prisma/client");
   const client = new PrismaClient({

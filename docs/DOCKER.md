@@ -3,10 +3,10 @@
 Una sola imagen de la API que corre en varios roles. El porqué está en
 `ESCALABILIDAD.md`; la instalación de Docker en cada equipo, en `INSTALACION.md`.
 
-**Estado (14/11/2026)**: archivos y código listos y con tests. La imagen se
-construyó y se probó en una PC con Docker dentro de WSL (resultado abajo, en
-"Probado"). Producción y test siguen en systemd hasta hacer el pase, con
-autorización: los archivos del servidor todavía no se ejecutaron nunca.
+**Estado (23/12/2026, SISTEMA-188)**: sólo las PCs usan Docker. Test y producción
+siguen en systemd y el servidor todavía no tiene Docker instalado. El pase
+completo se probó en una PC que imita al servidor (abajo, "Probado"); falta
+hacerlo en el real, con autorización.
 
 ## Archivos
 
@@ -15,11 +15,14 @@ autorización: los archivos del servidor todavía no se ejecutaron nunca.
 | `apps/api/Dockerfile`                          | Imagen única (Node 24, Prisma, código compilado). Se construye desde la raíz |
 | `.dockerignore`                                | Deja fuera secretos, datos, la web y `node_modules`                          |
 | `deploy/docker/compose.prod.yaml`              | Servidor: `api-1`, `api-2`, `worker`, `migrate`, `consola`                   |
-| `deploy/docker/compose.custodio-fiscal.yaml`   | Sólo producción: monta la clave maestra de las credenciales de ARCA          |
+| `deploy/docker/compose.custodio-fiscal.yaml`   | Monta la clave maestra de las credenciales; cada ambiente, la suya           |
 | `deploy/docker/compose.fiscal-produccion.yaml` | Sólo producción con emisión real: sus dos variables                          |
-| `deploy/docker/entorno.ejemplo.env`            | Variables `GESTION_*` del compose (puertos, memoria, conexiones)             |
+| `deploy/docker/entorno.<ambiente>.env`         | Variables `GESTION_*` de cada ambiente (puertos, memoria, conexiones, slice) |
 | `deploy/docker/gestion-api-upstream.nginx`     | nginx repartiendo entre las dos copias                                       |
-| `deploy/docker/actualizar.sh`                  | Publicar una versión en el servidor                                          |
+| `deploy/docker/actualizar.sh`                  | Publicar una versión en el servidor; con `--pase`, la primera vez            |
+| `deploy/docker/gestion-docker.sh`              | Manejar los contenedores: `sudo gestion-docker <ambiente> ...`               |
+| `deploy/oracle/publicar-version.sh`            | La llaman los publicadores: elige Docker o systemd según el ambiente         |
+| `deploy/oracle/recursos/*.slice`               | Prioridades de producción, de test y de la compilación                       |
 | `deploy/docker/compose.local.yaml`             | Probar la imagen en una PC, con base propia y vacía                          |
 | `apps/api/src/worker.ts`                       | Proceso de tareas programadas, sin puerto                                    |
 
@@ -195,90 +198,95 @@ Para borrar la base de la prueba y empezar de cero:
 
 ## Pase del servidor a Docker
 
-Primero en test (hoy llamado preprod); producción sólo después de probar test,
-con autorización explícita y fuera del horario de cobros. Nada de esto lo hace
-un agente por su cuenta.
+Primero en test (hoy llamado preprod); producción sólo después de usar test unos
+días, con autorización explícita y fuera del horario de cobros. Nada de esto lo
+hace un agente por su cuenta.
 
-1. **Instalar Docker** en el servidor (`INSTALACION.md`) y ponerle tope al caché
-   de compilación (SISTEMA-149) en `/etc/docker/daemon.json`, como en la PC:
-   `{"builder": {"gc": {"enabled": true, "defaultReservedSpace": "5GB", "defaultMaxUsedSpace": "15GB"}}}`
-   y `sudo systemctl restart docker`.
-2. **Variables del compose**: copiar `deploy/docker/entorno.ejemplo.env` a
-   `/etc/gestion-preprod/docker.env` (test: `GESTION_PROYECTO=gestion-preprod`,
-   `GESTION_ENTORNO=/etc/gestion-preprod/environment`, puertos 3001 y 3003) o a
-   `/etc/gestion-api/docker.env` (producción). Dueño root, permisos 600.
-   Confirmar `GESTION_UID`/`GESTION_GID` con `id ubuntu`.
-3. **Fiscal (sólo producción)**. Son dos cosas distintas:
-   - **Clave maestra** de las credenciales de ARCA: en systemd la configura el
-     drop-in `40-fiscal-vault.conf`; en Docker, `compose.custodio-fiscal.yaml`,
-     que `actualizar.sh produccion` suma siempre después de correr
-     `prepare-fiscal-vault.sh`. Sin ella la API no abre los certificados, ni
-     en homologación.
-   - **Emisión real**: en systemd la habilita el drop-in
-     `60-fiscal-production.conf`. En Docker la habilita
-     `compose.fiscal-produccion.yaml`, que `actualizar.sh` suma sólo si existe el
-     archivo vacío `/etc/gestion-api/usar-fiscal-produccion`. Crearlo únicamente
-     si el drop-in ya estaba instalado. Sin él, la API en Docker arranca con la
-     emisión productiva deshabilitada.
-4. **nginx**: instalar `gestion-api-upstream.nginx` y cambiar los `proxy_pass`
-   como indica ese archivo. `sudo nginx -t` y `sudo systemctl reload nginx`. Se
-   puede hacer antes del pase: con una sola copia escuchando, nginx usa esa.
-5. **Subir la versión** como hoy (el publicador deja el código en
-   `/home/ubuntu/gestion-releases/<id>` o `gestion-preprod-releases/<id>`).
-6. **Cambiar de modo** (corte de unos minutos):
+1. **Instalar Docker** en el servidor, con el tope del caché (`INSTALACION.md`).
+2. **Publicar la versión con systemd**, como siempre, con un publicador que ya
+   tenga SISTEMA-188 (desde ahí sube también lo que necesita Docker). El pase usa
+   esa misma versión, sin migraciones pendientes: así volver atrás no toca la base.
+3. **Sólo producción, si emite facturas reales** (hoy sí: tiene el drop-in
+   `60-fiscal-production.conf`): `sudo touch /etc/gestion-api/usar-fiscal-produccion`.
+   Si falta, el pase frena y lo avisa; nunca queda sin emitir en silencio.
+4. **Hacer el pase**, con el id de la versión activa:
    ```bash
-   sudo systemctl disable --now gestion-preprod-api      # producción: gestion-api
-   sudo bash /home/ubuntu/gestion-preprod-releases/<id>/deploy/docker/actualizar.sh preprod <id>
+   sudo bash /home/ubuntu/gestion-preprod-releases/<id>/deploy/docker/actualizar.sh preprod <id> --pase
+   # producción: /home/ubuntu/gestion-releases/<id>/... produccion <id> --pase
    ```
-7. **Comprobar**: salud en los dos puertos, iniciar sesión desde la web del
-   ambiente, logs del `worker`, y en producción el estado fiscal.
+   Compila y comprueba con systemd todavía atendiendo; el corte es sólo el cambio
+   (menos de un minuto). Si los contenedores no quedan sanos, **vuelve solo a
+   systemd**. Al terminar deja `/etc/<ambiente>/modo-docker` con la versión activa:
+   ese archivo es lo que hace que los publicadores usen Docker desde entonces.
+5. **nginx**: instalar `gestion-api-upstream.nginx` y cambiar los `proxy_pass` como
+   indica ese archivo; `sudo nginx -t` y `sudo systemctl reload nginx`. Sin este
+   paso todo anda, pero sólo contra la primera copia: publicar sigue con corte.
+6. **Comprobar**: `sudo gestion-docker <ambiente> ps`, iniciar sesión desde la web,
+   logs del `worker` y, en producción, el estado fiscal.
 
-`Publicar Produccion.cmd` y `Publicar Preproduccion.cmd` siguen llamando a los
-scripts de systemd. Integrarlos a `actualizar.sh` es parte del pase.
+`docker.env` se crea solo en `/etc/<ambiente>/` la primera vez. El usuario de los
+contenedores sale del servidor (`id ubuntu`, 1001 en Oracle): con otro número la
+API no podría leer la clave de las credenciales.
 
 ## Publicar una versión (ya en Docker)
 
-```bash
-sudo bash <carpeta de la versión>/deploy/docker/actualizar.sh <produccion|preprod> <id>
-```
-
-Construye la imagen `gestion-api:<id>`, comprueba que las migraciones aplicadas
-no cambiaron, respalda (producción: `gestion-backup.service` con restauración
-de prueba) y:
+Igual que antes: `Publicar Preproduccion.cmd` y `Publicar Produccion.cmd`. En el
+servidor, `publicar-version.sh` ve que el ambiente está en Docker y llama a
+`actualizar.sh`, que construye la imagen `gestion-api:<id>`, comprueba que las
+migraciones aplicadas no cambiaron, respalda (producción: con restauración de
+prueba) y:
 
 - **sin migraciones pendientes**: reinicia `api-1`, espera salud, reinicia
   `api-2`, espera salud, reinicia `worker`. Sin corte.
 - **con migraciones pendientes**: detiene todo, migra y arranca. Corte breve.
+- **si no puede leer el estado de las migraciones**: frena sin tocar nada.
 
-Al final **limpia solo** (SISTEMA-149): borra las imágenes `gestion-api:<id>`
-viejas (conserva la activa, la anterior y las 3 más nuevas), deja el caché de
+Al final **limpia solo** (SISTEMA-149): borra las imágenes viejas (conserva la
+activa de cada ambiente, la anterior y las 3 más nuevas), deja el caché de
 compilación en 5 GB y conserva 5 carpetas de versión y 5 respaldos previos a
-publicar, además de la carpeta del servicio systemd (vuelta atrás). Si la
-limpieza falla, avisa con `AVISO:` sin deshacer la publicación.
+publicar, además de la carpeta del servicio systemd (vuelta atrás). Si la limpieza
+falla, avisa con `AVISO:` sin deshacer la publicación.
+
+**Prioridades**: como en systemd (SISTEMA-151), con slices: producción pesa 1000 y
+no tiene tope de memoria; test pesa 50 y sus tres procesos suman 2 GB como mucho;
+compilar pesa 15.
+
+**Valores del entorno**: Docker interpreta `$` y corta en ` #`; systemd no. Si algún
+valor de `/etc/<ambiente>/environment` los tiene, `actualizar.sh` frena y avisa.
 
 ## Volver atrás
 
-- **A la imagen anterior** (sin migraciones de por medio): el nombre queda en
-  `<carpeta de la versión>/imagen-anterior.txt`. Ponerlo en `GESTION_IMAGEN` de
-  `docker.env` y `docker compose --env-file ... -f ... up -d`.
-- **A systemd**: `docker compose ... down` y
-  `sudo systemctl enable --now gestion-api`. El servicio y su carpeta de
-  versión no se borran en el pase.
+- **A la versión anterior** (sin migraciones de por medio): su id está en
+  `<carpeta de la versión>/previous-working-directory.txt`.
+  ```bash
+  echo <id anterior> | sudo tee /etc/gestion-preprod/modo-docker
+  sudo gestion-docker preprod reiniciar
+  ```
+- **A systemd**: vuelve a la versión con la que se hizo el pase; sólo si después no
+  se aplicaron migraciones.
+  ```bash
+  sudo gestion-docker preprod down
+  sudo rm /etc/gestion-preprod/modo-docker
+  sudo systemctl enable --now gestion-preprod-api   # producción: gestion-api
+  ```
 - **La base no se revierte sola**: si una migración ya se aplicó, restaurar el
   respaldo `releases/<id>.dump` es una decisión del responsable.
 
 ## Operación diaria
 
-Con `C="docker compose --env-file /etc/gestion-api/docker.env -f <carpeta>/deploy/docker/compose.prod.yaml"`:
+Siempre con `gestion-docker` (se instala solo), no con `docker compose` a mano: suma
+los archivos de cada ambiente. Sin ellos la API arranca pero no abre los
+certificados de ARCA. Ejemplos con `produccion`; para test, `preprod`.
 
-| Necesidad                 | Comando                                                                    |
-| ------------------------- | -------------------------------------------------------------------------- |
-| Estado                    | `$C ps`                                                                    |
-| Logs de un rol            | `$C logs --since 1h worker`                                                |
-| Reiniciar una copia       | `$C restart api-1`                                                         |
-| Estado de precios         | `$C run --rm consola node /app/entrada/price-refresh.cli.js estado`        |
-| Panel de plataforma (CLI) | `$C run --rm consola node /app/entrada/platform/platform-admin.cli.js ...` |
-| Limpiar imágenes viejas   | `docker image prune -a --filter "until=720h"` (conservar la anterior)      |
+| Necesidad                       | Comando                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Estado                          | `sudo gestion-docker produccion ps`                                                               |
+| Logs de un rol                  | `sudo gestion-docker produccion logs --since 1h worker`                                           |
+| Reiniciar sin corte             | `sudo gestion-docker produccion reiniciar`                                                        |
+| Tomar cambios del `environment` | El mismo `reiniciar` (`restart` no lo relee); `sincronizar-entorno.ps1 -Reiniciar` lo hace solo   |
+| Estado de precios               | `sudo gestion-docker produccion run --rm consola node /app/entrada/price-refresh.cli.js estado`   |
+| Cuentas de plataforma           | `sudo bash <versión>/deploy/oracle/platform-admin.sh prod listar` (anda en los dos modos)         |
+| Estado fiscal                   | `sudo gestion-docker produccion run --rm --no-deps -T consola node - < fiscal-runtime-status.cjs` |
 
 Los logs rotan solos (5 archivos de 10 MB por contenedor).
 
@@ -314,13 +322,27 @@ Con una copia de `gestion_dev` (`copiar-datos`: 5 farmacias, 291 productos):
   abren en Docker y la cola fiscal del `worker` obtuvo CAE para los comprobantes
   de Farmacia Juncos - Preproduccion.
 
+## Probado (23/12/2026, SISTEMA-188)
+
+En WSL (x86_64, Docker 29, systemd, cgroup v2) armado como el servidor: usuario
+`ubuntu` con id 1001, un servicio `gestion-preprod-api` de mentira en el puerto
+3001 y una base temporal. Con `actualizar.sh preprod` completo:
+
+- Base sin historial: frena antes de cortar y systemd sigue atendiendo.
+- Pase con un contenedor que no levanta (puerto ocupado): vuelve solo a systemd.
+- Pase correcto: las dos copias y el worker sanos, la clave legible con el usuario
+  1001, tareas programadas sólo en el `worker`, prioridades aplicadas.
+- Publicar sin migraciones y `reiniciar`: 68 consultas seguidas, ninguna caída
+  (consultando a las dos copias, como hace nginx).
+- Publicar con una migración pendiente: respalda, migra y arranca.
+- `import-medicine-catalog.sh` dentro de la imagen, y la publicación con systemd
+  frenada en un ambiente que ya está en Docker.
+
 ## Sin verificar
 
-- `compose.prod.yaml` (red del servidor, archivo de secretos, usuario `ubuntu`,
-  clave fiscal montada), `compose.custodio-fiscal.yaml` y
-  `compose.fiscal-produccion.yaml`. La combinación de los tres valida con
-  `docker compose config`, pero no se levantó contra una clave real.
-- `actualizar.sh` completo y la configuración de nginx con dos copias: no se
-  ejecutaron en ningún servidor.
-- Construcción en ARM (si el servidor de Oracle es Ampere).
+- Todo lo anterior en el servidor real y en ARM (Oracle es Ampere).
+- `actualizar.sh produccion`: comparte el código con test, pero no se probaron su
+  respaldo con restauración ni `compose.fiscal-produccion.yaml`.
+- nginx con dos copias; `ensayar-migraciones.sh` y `fiscal-runtime-status.cjs` en
+  modo Docker.
 - `scripts/probar-sin-conexion.mjs` contra la API en contenedores.

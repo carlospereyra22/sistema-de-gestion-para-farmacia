@@ -24,5 +24,6 @@ data/external-catalog/
 data/medicine-catalog/
 SUBIR-A-NETLIFY-PREPROD/
 SUBIR-A-NETLIFY-CATALOGO-PREPROD/
+SUBIR-A-NETLIFY-CATALOGO/
 # Zips de esas carpetas para pasarlas por WhatsApp a quien sube a Netlify.
 SUBIR-A-NETLIFY*.zip
