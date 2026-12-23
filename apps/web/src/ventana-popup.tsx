@@ -8,6 +8,7 @@ const ANCHOS = {
   "960px": "w-[min(960px,calc(100vw-2rem))]",
   // Listas anchas (el detalle de los reportes, SISTEMA-137).
   "1280px": "w-[min(1280px,calc(100vw-2rem))]",
+  "1480px": "w-[min(1480px,calc(100vw-2rem))]",
 };
 
 /**

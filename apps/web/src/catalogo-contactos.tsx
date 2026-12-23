@@ -191,7 +191,7 @@ export function CatalogoContactos({
               </DataTableCell>
               <DataTableCell numeric>{fechaDeContacto(c.fecha)}</DataTableCell>
               <DataTableCell>
-                <StatusLabel tone={c.atendidoEn ? "success" : "warning"}>
+                <StatusLabel tone={c.atendidoEn ? "ok" : "warning"}>
                   {c.atendidoEn ? "Atendido" : "Pendiente"}
                 </StatusLabel>
               </DataTableCell>
