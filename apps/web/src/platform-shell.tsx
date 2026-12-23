@@ -4,6 +4,7 @@ import {
   useEffect,
   useState,
   type ComponentType,
+  type ReactNode,
 } from "react";
 import {
   AlertCircle,
@@ -27,6 +28,7 @@ import {
   salirDelPanel,
   type PlatformSession,
 } from "./lib/platform-api";
+import { Contexto, useNuevaMemoria } from "./lib/memoria-de-pantallas";
 import { BUSQUEDA_ARCA } from "./lib/funciones-ocultas";
 import {
   guardarSeccion,
@@ -171,6 +173,31 @@ export default function PlatformShell({
   );
 }
 
+const SIN_PERMISOS: readonly string[] = [];
+
+/** Entra animada sólo la primera vez, como Reportes: al volver ya está. */
+function Seccion({
+  nombre,
+  vistas,
+  children,
+}: {
+  nombre: string;
+  vistas: Set<string>;
+  children: ReactNode;
+}) {
+  const [primera] = useState(() => !vistas.has(nombre));
+  useEffect(() => {
+    vistas.add(nombre);
+  }, [vistas, nombre]);
+  return (
+    <div
+      className={`${primera ? "panel-animado" : ""} mx-auto w-full max-w-[1400px] pt-3`}
+    >
+      {children}
+    </div>
+  );
+}
+
 function PanelVerificado({
   token,
   email,
@@ -190,6 +217,9 @@ function PanelVerificado({
 }) {
   const sidebar = useWorkspaceSidebar();
   const [viendoSesiones, setViendoSesiones] = useState(false);
+  // Lo ya visto queda a mano al volver a una sección (SISTEMA-194).
+  const memoria = useNuevaMemoria(token, email, null, "", SIN_PERMISOS);
+  const [vistas] = useState(() => new Set<string>());
   const cargarSesiones = useCallback(
     () => listarSesionesDelPanel(token),
     [token],
@@ -333,54 +363,53 @@ function PanelVerificado({
             </Fragment>
           ))}
         </NavigationRail>
-        <SoporteContext.Provider value={onEntrarComo}>
-          <section className="workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-5">
-            <div className="mx-auto w-full max-w-[1400px]">
-              <PlatformAvisoDisco token={token} />
-            </div>
-            <div
-              key={section}
-              className="panel-animado mx-auto w-full max-w-[1400px] pt-3"
-            >
-              {section === "farmacias" && (
-                <PlatformOrganizations
-                  token={token}
-                  onVerificationExpired={onVerificationExpired}
-                />
-              )}
-              {section === "pagos" && (
-                <PlatformPayments
-                  token={token}
-                  onVerificationExpired={onVerificationExpired}
-                />
-              )}
-              {section === "planes" && (
-                <PlatformPlans
-                  token={token}
-                  onVerificationExpired={onVerificationExpired}
-                />
-              )}
-              {BUSQUEDA_ARCA && section === "arca" && (
-                <PlatformPadron
-                  token={token}
-                  onVerificationExpired={onVerificationExpired}
-                />
-              )}
-              {section === "soporte" && (
-                <PlatformSoporte
-                  token={token}
-                  onVerificationExpired={onVerificationExpired}
-                />
-              )}
-              {section === "auditoria" && (
-                <PlatformAuditPanel
-                  token={token}
-                  onVerificationExpired={onVerificationExpired}
-                />
-              )}
-            </div>
-          </section>
-        </SoporteContext.Provider>
+        <Contexto.Provider value={memoria}>
+          <SoporteContext.Provider value={onEntrarComo}>
+            <section className="workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-5">
+              <div className="mx-auto w-full max-w-[1400px]">
+                <PlatformAvisoDisco token={token} />
+              </div>
+              <Seccion key={section} nombre={section} vistas={vistas}>
+                {section === "farmacias" && (
+                  <PlatformOrganizations
+                    token={token}
+                    onVerificationExpired={onVerificationExpired}
+                  />
+                )}
+                {section === "pagos" && (
+                  <PlatformPayments
+                    token={token}
+                    onVerificationExpired={onVerificationExpired}
+                  />
+                )}
+                {section === "planes" && (
+                  <PlatformPlans
+                    token={token}
+                    onVerificationExpired={onVerificationExpired}
+                  />
+                )}
+                {BUSQUEDA_ARCA && section === "arca" && (
+                  <PlatformPadron
+                    token={token}
+                    onVerificationExpired={onVerificationExpired}
+                  />
+                )}
+                {section === "soporte" && (
+                  <PlatformSoporte
+                    token={token}
+                    onVerificationExpired={onVerificationExpired}
+                  />
+                )}
+                {section === "auditoria" && (
+                  <PlatformAuditPanel
+                    token={token}
+                    onVerificationExpired={onVerificationExpired}
+                  />
+                )}
+              </Seccion>
+            </section>
+          </SoporteContext.Provider>
+        </Contexto.Provider>
       </div>
     </main>
   );

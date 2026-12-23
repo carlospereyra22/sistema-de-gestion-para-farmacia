@@ -124,7 +124,11 @@ export function PlatformSoporte({
   onVerificationExpired: () => void;
 }) {
   const cargar = useCallback(() => getPlatformOrganizations(token), [token]);
-  const { data, error } = usePlatformData(cargar, onVerificationExpired);
+  const { data, error } = usePlatformData(
+    cargar,
+    onVerificationExpired,
+    "empresas",
+  );
   const [elegida, setElegida] = useState(eleccionDeSoporteGuardada);
   const farmacias = useMemo(() => opcionesDeFarmacias(data ?? []), [data]);
   const elegidaAntes = eleccionDeSoporte(elegida);

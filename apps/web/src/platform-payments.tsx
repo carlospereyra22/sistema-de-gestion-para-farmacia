@@ -204,7 +204,11 @@ export function PlatformPayments({
       ]),
     [token],
   );
-  const { data, error, reload } = usePlatformData(load, onVerificationExpired);
+  const { data, error, reload } = usePlatformData(
+    load,
+    onVerificationExpired,
+    "pagos",
+  );
   const [opened, setOpened] = useState<string>();
   const owing = useMemo(() => debtors(data?.[0] ?? []), [data]);
 

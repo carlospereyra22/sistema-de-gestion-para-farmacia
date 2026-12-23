@@ -15,6 +15,7 @@ import {
   DataTableEmpty,
   DataTableRow,
 } from "./data-table";
+import { useRecordado } from "./lib/recordado";
 import {
   getPlatformAudit,
   PlatformApiError,
@@ -147,7 +148,10 @@ export function PlatformAuditPanel({
   token: string;
   onVerificationExpired: () => void;
 }) {
-  const [rows, setRows] = useState<PlatformAuditEntry[]>();
+  const [rows, setRows] = useRecordado<PlatformAuditEntry[]>(
+    "plataforma",
+    "auditoria",
+  );
   const [error, setError] = useState("");
   const [group, setGroup] = useState("ALL");
   const filtered = useMemo(
@@ -180,7 +184,7 @@ export function PlatformAuditPanel({
     return () => {
       active = false;
     };
-  }, [token, onVerificationExpired]);
+  }, [token, onVerificationExpired, setRows]);
   return (
     <div className="space-y-5">
       <PlatformPageHeader

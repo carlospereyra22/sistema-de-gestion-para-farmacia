@@ -256,7 +256,11 @@ export function PlatformOrganizations({
   onVerificationExpired: () => void;
 }) {
   const load = useCallback(() => getPlatformOrganizations(token), [token]);
-  const { data, error, reload } = usePlatformData(load, onVerificationExpired);
+  const { data, error, reload } = usePlatformData(
+    load,
+    onVerificationExpired,
+    "empresas",
+  );
   const [search, setSearch] = useState("");
   const [pestana, setPestana] = useState<Pestana>("todas");
   const [opened, setOpenedState] = useState(fichaGuardada);
