@@ -51,7 +51,7 @@ function Header(): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
         <a href="#inicio" className="flex items-center gap-2.5">
           <img src="/icons/app-192.png" alt="" className="size-9 rounded-lg" />
           <span className="leading-tight">
@@ -75,11 +75,9 @@ function Header(): ReactElement {
             ))}
           </ul>
         </nav>
-        <a
-          href={site.appUrl}
-          className={`${primaryButton} ml-auto hidden px-4 py-2 sm:inline-flex lg:ml-0`}
-        >
-          <LogIn size={16} aria-hidden />
+        <a href={site.appUrl} className={`${primaryButton} ml-auto lg:ml-0`}>
+          {/* En los celulares más chicos no entra junto al nombre. */}
+          <LogIn size={16} aria-hidden className="max-[359px]:hidden" />
           Ingresar
         </a>
         <button
@@ -87,7 +85,7 @@ function Header(): ReactElement {
           aria-label={open ? "Cerrar menú" : "Abrir menú"}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="ml-auto grid size-10 place-items-center rounded-lg border border-line text-slate-700 sm:ml-0 lg:hidden"
+          className="grid size-10 shrink-0 place-items-center rounded-lg border border-line text-slate-700 lg:hidden"
         >
           {open ? <X size={18} aria-hidden /> : <Menu size={18} aria-hidden />}
         </button>
