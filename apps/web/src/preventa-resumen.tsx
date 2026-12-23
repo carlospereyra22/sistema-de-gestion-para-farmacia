@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import {
   CircleDollarSign,
@@ -33,7 +34,10 @@ export function PreventaResumen({
   organizationId: string;
   administra: boolean;
 }) {
-  const [periodo, setPeriodo] = useState<Periodo>("semana");
+  const [periodo, setPeriodo] = useEnPantalla<Periodo>(
+    "preventa.resumen",
+    "semana",
+  );
   const [datos, setDatos] = useRecordado<ResumenPreventa>(
     "resumen-de-preventa",
     periodo,

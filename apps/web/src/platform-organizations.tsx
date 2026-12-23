@@ -49,6 +49,7 @@ import {
   PlatformUsage,
 } from "./platform-ui";
 import { ars, dateLabel } from "./supplier-payables/api";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const PAGE_SIZE = 10;
 
@@ -262,8 +263,11 @@ export function PlatformOrganizations({
     onVerificationExpired,
     "empresas",
   );
-  const [search, setSearch] = useState("");
-  const [pestana, setPestana] = useState<Pestana>("todas");
+  const [search, setSearch] = useEnPantalla("empresas.buscar", "");
+  const [pestana, setPestana] = useEnPantalla<Pestana>(
+    "empresas.pestana",
+    "todas",
+  );
   const [opened, setOpenedState] = useState(fichaGuardada);
   const setOpened = (id: string | undefined) => {
     setOpenedState(id);

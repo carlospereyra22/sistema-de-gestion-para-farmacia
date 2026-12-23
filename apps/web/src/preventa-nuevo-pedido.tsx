@@ -63,6 +63,7 @@ import {
   botonSecundario,
   campo,
 } from "./preventa-ui";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 type Renglon = RenglonBorrador;
 
@@ -695,8 +696,11 @@ function ElegirProductos({
   renglones: Renglon[];
   onCantidad: (producto: ProductoPreventa, cantidad: number) => void;
 }) {
-  const [q, setQ] = useState("");
-  const [filtro, setFiltro] = useState<"todos" | "ofertas" | "stock">("todos");
+  const [q, setQ] = useEnPantalla(`preventa.elegir.${clienteId}`, "");
+  const [filtro, setFiltro] = useEnPantalla<"todos" | "ofertas" | "stock">(
+    `preventa.elegir-filtro.${clienteId}`,
+    "todos",
+  );
   const [visto, setVisto] = useRecordado<{
     items: ProductoPreventa[];
     pagina: number;

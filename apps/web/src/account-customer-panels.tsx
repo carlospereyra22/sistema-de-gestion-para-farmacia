@@ -32,6 +32,7 @@ import {
 import { focoVisible } from "./lib/foco-visible";
 import { Espera } from "./espera";
 import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const money = (value: number | string) =>
   (Number(value) / 100).toLocaleString("es-AR", {
@@ -66,11 +67,26 @@ export function AccountCustomerList({
   onCreate: (name?: string) => void;
   summary?: ReactNode;
 }) {
-  const [filter, setFilter] = useState<AccountBalanceFilter>("all");
-  const [creditFilter, setCreditFilter] = useState<AccountCreditFilter>("all");
-  const [creatorChoice, setCreatorChoice] = useState("all");
-  const [enablerChoice, setEnablerChoice] = useState("all");
-  const [pagination, setPagination] = useState({ scope: "", page: 1 });
+  const [filter, setFilter] = useEnPantalla<AccountBalanceFilter>(
+    "cuentas.saldo",
+    "all",
+  );
+  const [creditFilter, setCreditFilter] = useEnPantalla<AccountCreditFilter>(
+    "cuentas.credito",
+    "all",
+  );
+  const [creatorChoice, setCreatorChoice] = useEnPantalla(
+    "cuentas.creado-por",
+    "all",
+  );
+  const [enablerChoice, setEnablerChoice] = useEnPantalla(
+    "cuentas.habilitada-por",
+    "all",
+  );
+  const [pagination, setPagination] = useEnPantalla("cuentas.pagina", {
+    scope: "",
+    page: 1,
+  });
   const creatorOptions = actorFilterOptions(
     accounts.map((account) => account.createdBy),
     "Creado por",

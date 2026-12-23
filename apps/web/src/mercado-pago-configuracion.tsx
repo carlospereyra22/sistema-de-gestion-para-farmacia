@@ -42,6 +42,7 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import { StatusToast } from "./status-toast";
 import { VentanaPopup } from "./ventana-popup";
+import { useRecordado } from "./lib/recordado";
 
 // Con el mapa y Leaflet: se baja sólo al dar de alta una sucursal.
 const Mapa = lazy(() => import("./preventa-mapa"));
@@ -186,7 +187,9 @@ export function MercadoPagoConfiguracion({
   token: string;
   organizationId: string;
 }) {
-  const [datos, setDatos] = useState<ConfiguracionMp>();
+  const [datos, setDatos] = useRecordado<ConfiguracionMp>(
+    "configuracion-de-mercado-pago",
+  );
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -248,7 +251,7 @@ export function MercadoPagoConfiguracion({
     return () => {
       activo = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setDatos]);
 
   const hacer = async (
     accion: () => Promise<ConfiguracionMp>,

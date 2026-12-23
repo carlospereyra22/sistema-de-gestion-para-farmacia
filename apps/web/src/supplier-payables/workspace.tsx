@@ -43,6 +43,11 @@ import { Boton } from "../boton";
 import { secondary, PayableDialog } from "./dialog";
 import { suscribirBandeja } from "../lib/bandeja-ventas";
 import type { DondeQuedo } from "../lib/api";
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "../lib/en-pantalla";
 
 /** Aviso de lo que quedó en la PC sin conexión (SISTEMA-73). */
 const EN_LA_PC =
@@ -114,7 +119,6 @@ export function SupplierPayablesWorkspace({
   const [options, setOptions] = useState<PayableOptions | undefined>(
       inicio.opciones.datos,
     ),
-    [data, setData] = useState<InvoicePage | undefined>(inicio.pagina.datos),
     [detail, setDetail] = useState<Invoice>();
   const [paying, setPaying] = useState<Invoice>(),
     [voiding, setVoiding] = useState<string>();
@@ -124,13 +128,26 @@ export function SupplierPayablesWorkspace({
     llego?: CreditNote;
   }>();
   const [anulandoNota, setAnulandoNota] = useState<CreditNote>();
-  const [paymentFilter, setPaymentFilter] = useState("ALL");
+  const [paymentFilter, setPaymentFilter] = useEnPantalla("pagar.pago", "ALL");
   const paymentKey = (id: string) =>
     `supplier-payment:${userKey}:${organizationId}:${branchId}:${id}`;
-  const [search, setSearch] = useState(""),
-    [supplier, setSupplier] = useState(""),
-    [due, setDue] = useState("ALL"),
-    [page, setPage] = useState(1);
+  const [search, setSearch] = useEnPantalla("pagar.buscar", ""),
+    [supplier, setSupplier] = useEnPantalla("pagar.proveedor", ""),
+    [due, setDue] = useEnPantalla("pagar.vence", "ALL"),
+    [page, setPage] = useEnPantalla("pagar.pagina", 1);
+  const sinFiltros =
+    !search &&
+    !supplier &&
+    due === "ALL" &&
+    paymentFilter === "ALL" &&
+    page === 1;
+  // Con filtros o en otra página, al volver se ve lo último de eso mismo.
+  const consulta = JSON.stringify([search, supplier, due, paymentFilter, page]);
+  const [data, setData] = useState<InvoicePage | undefined>(() =>
+    sinFiltros
+      ? inicio.pagina.datos
+      : ultimaRespuesta<InvoicePage>(memoria, "pagar", consulta),
+  );
   const busquedaAnterior = useRef(search);
   const [revision, setRevision] = useState(0),
     [cargandoOpciones, setCargandoOpciones] = useState(true),
@@ -174,12 +191,6 @@ export function SupplierPayablesWorkspace({
       vigente = false;
     };
   }, [token, organizationId, branchId, revision, inicio, enLinea]);
-  const sinFiltros =
-    !search &&
-    !supplier &&
-    due === "ALL" &&
-    paymentFilter === "ALL" &&
-    page === 1;
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -203,7 +214,9 @@ export function SupplierPayablesWorkspace({
               },
               signal,
             ));
-        if (!signal.aborted) setData(result);
+        if (signal.aborted) return;
+        if (!sinFiltros) recordarRespuesta(memoria, "pagar", consulta, result);
+        setData(result);
       } catch (e) {
         if (!signal.aborted)
           setErrorPagina(
@@ -237,6 +250,8 @@ export function SupplierPayablesWorkspace({
     revision,
     inicio,
     sinFiltros,
+    memoria,
+    consulta,
     enLinea,
   ]);
   useEffect(() => {
@@ -412,7 +427,11 @@ export function SupplierPayablesWorkspace({
             {avisoError}
           </p>
         )}
-        <div className="min-h-0 flex-1 overflow-auto" aria-busy={verificando}>
+        <div
+          data-posicion="cuentas-por-pagar"
+          className="min-h-0 flex-1 overflow-auto"
+          aria-busy={verificando}
+        >
           {/* Sin desplazarse de costado (SISTEMA-191): con menos lugar la emisión
               pasa abajo del comprobante y, en el celular, cada deuda es una
               ficha. */}

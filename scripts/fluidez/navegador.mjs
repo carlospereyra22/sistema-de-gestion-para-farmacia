@@ -135,6 +135,12 @@ function instalarGrabador() {
         parpadeos: parpadeos.filter((p) => previo.has(p.texto)),
         saltos: estado.saltos.filter((s) => s.valor > 0.01),
         efectos: [...estado.efectos],
+        // Lo que siguió cambiando después de pasar de pantalla.
+        cambios: estado.cambios.slice(0, 12).map(({ ms, mas, menos }) => ({
+          ms,
+          mas: mas.slice(0, 6).map((t) => t.slice(0, 60)),
+          menos: menos.slice(0, 6).map((t) => t.slice(0, 60)),
+        })),
         ultimoCambio: estado.cambios.at(-1)?.ms ?? 0,
         final: final.slice(0, 400),
       };

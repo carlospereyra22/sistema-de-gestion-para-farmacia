@@ -57,10 +57,12 @@ import {
   type Filtros,
 } from "./lib/filtros";
 import {
+  paginaEquivalente,
   paginasVisibles,
   PRODUCTOS_POR_PAGINA,
   totalDePaginas,
 } from "./lib/paginas";
+import { usePuestoDeProductos } from "./lib/al-volver";
 import { useProductosPorPagina } from "./use-productos-por-pagina";
 
 type RespuestaProductos = Awaited<ReturnType<typeof getProductosCatalogo>>;
@@ -104,6 +106,17 @@ export function CatalogoPublicoProductos({
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const filtros = useMemo(() => leerFiltros(params), [params]);
+  // La página y el filtro "Con stock" (SISTEMA-124; sólo si la farmacia muestra
+  // también los productos sin stock: prendido, deja sólo lo que hay en la
+  // sucursal). Al volver de otra página siguen como se los dejó (SISTEMA-194).
+  const [{ pagina, conStock, cantidad: cantidadPedida }, cambiarPuesto] =
+    usePuestoDeProductos(
+      `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}`,
+      { pagina: 1, conStock: false, cantidad: PRODUCTOS_POR_PAGINA },
+    );
+  // Con otros filtros se vuelve a la primera página.
+  const setConStock = (nuevo: boolean) =>
+    cambiarPuesto(() => ({ conStock: nuevo, pagina: 1 }));
   // Lo último que se vio con estos filtros (SISTEMA-133): al volver, sin
   // esqueletos de carga.
   const usuario = portada.user?.email;
@@ -118,15 +131,12 @@ export function CatalogoPublicoProductos({
       filtros.laboratorio,
       filtros.oferta,
       filtros.productos,
-      1,
-      false,
-      PRODUCTOS_POR_PAGINA,
+      pagina,
+      conStock,
+      cantidadPedida,
     ),
   );
   const [busqueda, setBusqueda] = useState(filtros.q);
-  // Filtro "Con stock" (SISTEMA-124): sólo si la farmacia muestra también
-  // los productos sin stock; prendido, deja sólo lo que hay en la sucursal.
-  const [conStock, setConStock] = useState(false);
   // Hoja de filtros del celular (SISTEMA-133).
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const cerrarFiltros = useCallback(() => setFiltrosAbiertos(false), []);
@@ -139,15 +149,19 @@ export function CatalogoPublicoProductos({
   const [porPagina, setPorPagina] = useState(
     () => inicial?.porPagina ?? PRODUCTOS_POR_PAGINA,
   );
-  const [pagina, setPagina] = useState(1);
   // Según las columnas que entran en esta pantalla (SISTEMA-187).
   const lista = useRef<HTMLUListElement>(null);
-  const cantidadPedida = useProductosPorPagina(lista, setPagina);
+  useProductosPorPagina(lista, cantidadPedida, (nueva) =>
+    cambiarPuesto((actual) => ({
+      cantidad: nueva,
+      pagina: paginaEquivalente(actual.pagina, actual.cantidad, nueva),
+    })),
+  );
   const [cargando, setCargando] = useState(() => !inicial);
   // De qué búsqueda y página es lo que se está viendo: el texto de arriba
   // cambia junto con los productos, no antes (SISTEMA-194).
   const [visto, setVisto] = useState(() =>
-    inicial ? { q: filtros.q, pagina: 1 } : undefined,
+    inicial ? { q: filtros.q, pagina } : undefined,
   );
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
@@ -183,12 +197,6 @@ export function CatalogoPublicoProductos({
     );
     return () => window.clearTimeout(espera);
   }, [busqueda, filtros, cambiarFiltros]);
-
-  // Con otros filtros se vuelve a la primera página.
-  const claveFiltros = `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}|${conStock}`;
-  useEffect(() => {
-    setPagina(1);
-  }, [claveFiltros]);
 
   useEffect(() => {
     let vigente = true;
@@ -267,7 +275,7 @@ export function CatalogoPublicoProductos({
     window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
   };
   const irA = (nueva: number) => {
-    setPagina(nueva);
+    cambiarPuesto(() => ({ pagina: nueva }));
     // Al cambiar de página se vuelve al principio de la lista.
     subirA(grilla.current ?? arriba.current);
   };
@@ -491,7 +499,7 @@ export function CatalogoPublicoProductos({
                   type="button"
                   role="switch"
                   aria-checked={conStock}
-                  onClick={() => setConStock((v) => !v)}
+                  onClick={() => setConStock(!conStock)}
                   className={`hidden h-12 shrink-0 items-center gap-2.5 rounded-xl border bg-white px-3.5 text-sm font-medium shadow-sm hover:border-teal-300 lg:flex ${
                     conStock
                       ? "border-teal-300 text-teal-800"

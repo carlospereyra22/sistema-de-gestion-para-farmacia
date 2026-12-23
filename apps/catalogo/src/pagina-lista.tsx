@@ -57,6 +57,7 @@ import {
   type Filtros,
 } from "./lib/filtros";
 import { textoHasta } from "./lib/lista";
+import { usePuestoDeProductos } from "./lib/al-volver";
 import { PRODUCTOS_POR_PAGINA, totalDePaginas } from "./lib/paginas";
 import { cortaParaTarjeta } from "./lib/oferta-corta";
 
@@ -89,6 +90,20 @@ export function CatalogoPublicoLista({
   // Los mismos filtros en la dirección que el Catálogo (SISTEMA-124).
   const [params, setParams] = useSearchParams();
   const filtros = useMemo(() => leerFiltros(params), [params]);
+  // La página y los interruptores: al volver de otra página siguen como se los
+  // dejó; con otros filtros se vuelve a la primera (SISTEMA-194).
+  const [{ pagina, conStock, conOferta, soloFavoritos }, cambiarPuesto] =
+    usePuestoDeProductos(
+      `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}`,
+      { pagina: 1, conStock: false, conOferta: false, soloFavoritos: false },
+    );
+  const setConStock = (nuevo: boolean) =>
+    cambiarPuesto(() => ({ conStock: nuevo, pagina: 1 }));
+  const setConOferta = (nuevo: boolean) =>
+    cambiarPuesto(() => ({ conOferta: nuevo, pagina: 1 }));
+  const setSoloFavoritos = (nuevo: boolean) =>
+    cambiarPuesto(() => ({ soloFavoritos: nuevo, pagina: 1 }));
+  const conUsuario = Boolean(portada.user);
   // Lo último que se vio con estos filtros (SISTEMA-133): al volver, sin esqueletos.
   const usuario = portada.user?.email;
   const inicial = recordado<RespuestaProductos>(
@@ -101,16 +116,13 @@ export function CatalogoPublicoLista({
       filtros.laboratorio,
       filtros.oferta,
       filtros.productos,
-      1,
-      false,
-      false,
-      false,
+      pagina,
+      conStock,
+      conOferta,
+      soloFavoritos && conUsuario,
     ),
   );
   const [busqueda, setBusqueda] = useState(filtros.q);
-  const [conStock, setConStock] = useState(false);
-  const [conOferta, setConOferta] = useState(false);
-  const [soloFavoritos, setSoloFavoritos] = useState(false);
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const cerrarFiltros = useCallback(() => setFiltrosAbiertos(false), []);
   const { categorias, laboratorios, ofertas, esperandoOpciones } =
@@ -124,17 +136,15 @@ export function CatalogoPublicoLista({
   const [porPagina, setPorPagina] = useState(
     () => inicial?.porPagina ?? PRODUCTOS_POR_PAGINA,
   );
-  const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(() => !inicial);
   // De qué búsqueda y página es lo que se está viendo: el texto de arriba
   // cambia junto con los productos, no antes (SISTEMA-194).
   const [visto, setVisto] = useState(() =>
-    inicial ? { q: filtros.q, pagina: 1 } : undefined,
+    inicial ? { q: filtros.q, pagina } : undefined,
   );
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
   const [carritoAbierto, setCarritoAbierto] = useState(false);
-  const conUsuario = Boolean(portada.user);
   // "Con stock" sólo si la farmacia muestra también lo que no tiene: si no,
   // todo lo que se ve ya tiene stock.
   const filtroDeStock = Boolean(portada.showOutOfStock);
@@ -160,11 +170,6 @@ export function CatalogoPublicoLista({
     );
     return () => window.clearTimeout(espera);
   }, [busqueda, filtros, cambiarFiltros]);
-
-  const claveFiltros = `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}|${conStock}|${conOferta}|${soloFavoritos}`;
-  useEffect(() => {
-    setPagina(1);
-  }, [claveFiltros]);
 
   useEffect(() => {
     let vigente = true;
@@ -239,7 +244,7 @@ export function CatalogoPublicoLista({
   ]);
 
   const irA = (nueva: number) => {
-    setPagina(nueva);
+    cambiarPuesto(() => ({ pagina: nueva }));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const cantidadDe = (id: string) =>

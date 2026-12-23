@@ -2,7 +2,7 @@
 // cliente adentro, en varios anchos y mirando cuadro por cuadro lo que aparece
 // y se va. Necesita el entorno andando: node scripts/fluidez/entorno.mjs
 //
-//   node scripts/probar-titileos-catalogo.mjs [--modo anchos|titileos]
+//   node scripts/probar-titileos-catalogo.mjs [--modo anchos|titileos|vuelta]
 //        [--slug prueba-central] [--anchos 1440,1024,768,390,360]
 //        [--paginas "productos,carrito"] [--sin-entrar] [--demora 350]
 import { mkdirSync } from "node:fs";
@@ -16,14 +16,17 @@ const opcion = (n, d) => {
   const i = process.argv.indexOf(`--${n}`);
   return i >= 0 ? process.argv[i + 1] : d;
 };
+// «vuelta»: en la segunda página, con la lista a media altura, va al carrito y
+// vuelve con Atrás y con «Seguir comprando». Tiene que quedar todo igual y en un
+// solo cambio. Y lo escrito en el carrito sigue al volver de otra página.
 const modo = opcion("modo", "anchos");
 const slug = opcion("slug", "prueba-central");
 const usuario = opcion("usuario", "portal@fluidez.local");
 const CLAVE = "clave-de-la-prueba-de-fluidez-1234";
-const demora = modo === "titileos" ? Number(opcion("demora", 350)) : 0;
+const demora = modo !== "anchos" ? Number(opcion("demora", 350)) : 0;
 const anchos = opcion(
   "anchos",
-  modo === "titileos" ? "1440,390" : "1440,1024,768,390,360",
+  modo !== "anchos" ? "1440,390" : "1440,1024,768,390,360",
 )
   .split(",")
   .map(Number);
@@ -78,7 +81,7 @@ async function recargando(pagina) {
 /** Cambia de página sin recargar, como al tocar un enlace. */
 const ir = (pagina) =>
   nav.evaluar(
-    `history.pushState({},"",${JSON.stringify(`/${slug}${pagina ? `/${pagina}` : ""}`)});dispatchEvent(new PopStateEvent("popstate"))`,
+    `history.pushState({key:Math.random().toString(36).slice(2)},"",${JSON.stringify(`/${slug}${pagina ? `/${pagina}` : ""}`)});dispatchEvent(new PopStateEvent("popstate"))`,
   );
 const nombre = (pagina) => pagina || "inicio";
 
@@ -120,6 +123,92 @@ function anotar(donde, r, { porEnlace = false, primeraVez = false } = {}) {
   for (const e of new Set(r.consola)) console.log("  consola", e);
 }
 
+/** Lo que se ve de una lista: página, filtros, altura y primeros productos. */
+const PUESTO = `JSON.stringify({
+  direccion: location.pathname + location.search,
+  altura: Math.round(scrollY / 4) * 4,
+  pagina: document.querySelector('main [aria-current=page]')?.innerText ?? "",
+  prendidos: [...document.querySelectorAll('main [aria-checked=true]')].map(e=>(e.getAttribute('aria-label')||e.innerText).trim()).join(),
+  productos: [...document.querySelectorAll('main li h3, main li p')].slice(0, 3).map(e=>e.innerText).join(),
+})`;
+const enlaceQueTermina = (fin) =>
+  nav.evaluar(
+    `(()=>{const e=[...document.querySelectorAll('a')].find(a=>a.checkVisibility()&&new URL(a.href).pathname===${JSON.stringify(`/${slug}${fin}`)});e?.click();return !!e})()`,
+  );
+const tocar = (selector) =>
+  nav.evaluar(
+    `(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>e.checkVisibility());e?.click();return !!e})()`,
+  );
+const mirar = () =>
+  nav.evaluar(
+    `window.__estados=[];(function f(){const s=${PUESTO};if(window.__estados.at(-1)!==s)window.__estados.push(s);window.__cuadro=requestAnimationFrame(f)})();1`,
+  );
+const mirado = async () =>
+  JSON.parse(
+    await nav.evaluar(
+      "cancelAnimationFrame(window.__cuadro),JSON.stringify(window.__estados)",
+    ),
+  );
+
+async function idaYVuelta(ancho) {
+  for (const pagina of lista.filter((p) => p !== "carrito")) {
+    for (const como of ["Atrás", "Seguir comprando"]) {
+      await ir(pagina);
+      await dormir(900);
+      await nav.quieto();
+      if (!(await tocar('main button[aria-label="Página 2"]'))) {
+        console.log(`${nombre(pagina)} a ${ancho} px: tiene una sola página`);
+        break;
+      }
+      await dormir(1400);
+      await nav.evaluar("scrollTo({top:900,behavior:'instant'})");
+      await dormir(300);
+      const antes = await nav.evaluar(PUESTO);
+      if (!(await enlaceQueTermina("/carrito"))) {
+        fallas++;
+        console.log(`\n${nombre(pagina)} a ${ancho} px: sin enlace al carrito`);
+        break;
+      }
+      await dormir(900);
+      const arriba = await nav.evaluar("scrollY");
+      await mirar();
+      if (como === "Atrás") await nav.evaluar("history.back()");
+      else await tocar('main a[aria-label="Seguir comprando"]');
+      await dormir(1300);
+      const estados = await mirado();
+      // El carrito, y de ahí directo a lo que se había dejado.
+      if (arriba === 0 && estados.length <= 2 && estados.at(-1) === antes)
+        continue;
+      fallas++;
+      console.log(
+        `\n${nombre(pagina)} a ${ancho} px, con ${como}: NO QUEDÓ IGUAL (el carrito abrió a ${arriba} px)\n  antes ${antes}`,
+      );
+      for (const e of estados.slice(0, 6)) console.log("  ", e);
+    }
+  }
+  // Lo escrito en el carrito.
+  await ir("carrito");
+  await dormir(900);
+  await nav.captura(join(salida, `vuelta-carrito-${ancho}.jpg`));
+  await nav.evaluar(
+    `(()=>{const e=document.querySelector('main textarea');if(!e)return;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Tocar timbre 2');e.dispatchEvent(new Event('input',{bubbles:true}))})()`,
+  );
+  const elegido = `JSON.stringify([...document.querySelectorAll('main textarea, main input, main [aria-pressed=true], main [aria-checked=true]')].filter(e=>e.checkVisibility()).map(e=>e.value||e.innerText.trim()))`;
+  await dormir(200);
+  const antes = await nav.evaluar(elegido);
+  await ir("productos");
+  await dormir(700);
+  await ir("carrito");
+  await dormir(700);
+  const ahora = await nav.evaluar(elegido);
+  if (antes !== ahora || !antes.includes("Tocar timbre 2")) {
+    fallas++;
+    console.log(
+      `\ncarrito a ${ancho} px: NO QUEDÓ IGUAL\n  antes ${antes}\n  ahora ${ahora}`,
+    );
+  }
+}
+
 async function ingresar() {
   await nav.ir(`${BASE}/ingresar`);
   await nav.esperar("document.querySelector('input[type=password]')", 10000);
@@ -145,7 +234,7 @@ try {
   await nav.medidas(1440, 900);
   if (conSesion) await ingresar();
   // Dos productos en el carrito, para ver sus páginas llenas.
-  await nav.ir(`${BASE}/productos`);
+  await nav.ir(BASE);
   await nav.quieto();
   for (const i of [0, 1]) {
     await nav.evaluar(
@@ -160,6 +249,10 @@ try {
     });
   for (const ancho of anchos) {
     await nav.medidas(ancho, ancho < 800 ? 800 : 900, ancho < 800);
+    if (modo === "vuelta") {
+      await idaYVuelta(ancho);
+      continue;
+    }
     if (modo === "titileos") {
       // Primera visita, con la página recargada, y después por enlaces.
       for (const pagina of lista)

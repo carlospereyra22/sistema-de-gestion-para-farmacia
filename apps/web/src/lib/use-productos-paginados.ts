@@ -1,5 +1,6 @@
 import { consultarInicio } from "./lectura-de-inicio";
 import { pedirPaginaProductos } from "./pagina-productos";
+import { recordarRespuesta, ultimaRespuesta } from "./en-pantalla";
 import { useMemoriaDePantallas } from "./memoria-de-pantallas";
 import { useEffect, useRef, useState } from "react";
 
@@ -67,6 +68,7 @@ export function useProductosPaginados({
   recordar = false,
   revision = "",
 }: {
+  /** Es la primera página sin filtros: la que se prepara de antemano. */
   recordar?: boolean;
   revision?: string;
   token: string;
@@ -95,12 +97,18 @@ export function useProductosPaginados({
     recordar && pagina === 1 && porPagina === 10 && !priceListId
       ? inicio?.pagina
       : undefined;
+  // Otra página o con filtros: al volver, lo último que se vio de eso mismo.
+  const anterior = () =>
+    base
+      ? undefined
+      : ultimaRespuesta<DatosDePagina>(memoria, "productos", clave);
   const inicial = (): EstadoDePagina => ({
-    clave: base?.datos ? clave : "",
+    clave: base?.datos || anterior() ? clave : "",
     pagina: null,
     lotes: [],
     costos: undefined,
     precios: null,
+    ...anterior(),
     ...base?.datos,
     metricas: inicio?.metricas.datos ?? null,
     cargando: true,
@@ -147,6 +155,7 @@ export function useProductosPaginados({
               signal,
             ));
         if (signal.aborted) return;
+        if (!base) recordarRespuesta(memoria, "productos", clave, datos);
         setEstado((actual) => ({
           ...actual,
           ...datos,
@@ -220,6 +229,7 @@ export function useProductosPaginados({
   return { ...estado, alDia: estado.clave === clave };
 }
 
+type DatosDePagina = Awaited<ReturnType<typeof pedirPaginaProductos>>;
 type EstadoDePagina = Omit<ProductosPaginados, "alDia"> & { clave: string };
 
 export type ProductosDeLista = {
@@ -257,23 +267,29 @@ export function useProductosDeLista({
   recarga: unknown;
   activo?: boolean;
 }): ProductosDeLista {
+  const memoria = useMemoriaDePantallas();
+  const clave = JSON.stringify([filtros, pagina, porPagina, priceListId]);
   const [estado, setEstado] = useState<
     Omit<ProductosDeLista, "alDia"> & { clave: string }
-  >({
-    clave: "",
-    pagina: null,
-    cargando: true,
-    sinConexion: false,
-    error: "",
+  >(() => {
+    const anterior = ultimaRespuesta<PaginaDeLista>(memoria, "lista", clave);
+    return {
+      clave: anterior ? clave : "",
+      pagina: anterior ?? null,
+      cargando: true,
+      sinConexion: false,
+      error: "",
+    };
   });
-  const clave = JSON.stringify([filtros, pagina, porPagina, priceListId]);
   const ultimosFiltros = useRef<FiltrosDeProductos | undefined>(undefined);
   const ultimaLista = useRef("");
   const preparada = useRef(false);
   useEffect(() => {
     if (!priceListId || (!activo && (!precargar || preparada.current))) return;
     const controlador = new AbortController();
-    const otraLista = ultimaLista.current !== priceListId;
+    // La primera vez no hay «anterior»: puede estar lo recordado de ésta.
+    const otraLista =
+      ultimaLista.current !== "" && ultimaLista.current !== priceListId;
     ultimaLista.current = priceListId;
     const espera =
       !otraLista && cambioDeEscritura(ultimosFiltros.current, filtros)
@@ -314,6 +330,7 @@ export function useProductosDeLista({
         .then((resultado) => {
           if (controlador.signal.aborted) return;
           preparada.current = true;
+          recordarRespuesta(memoria, "lista", clave, resultado);
           setEstado({
             clave,
             pagina: resultado,

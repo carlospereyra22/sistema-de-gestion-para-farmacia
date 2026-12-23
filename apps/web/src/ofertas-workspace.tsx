@@ -62,6 +62,11 @@ import { accionesDe, ESTADOS_OFERTA } from "./lib/ofertas-estados";
 import { ProductFilterSelect } from "./product-filter-select";
 import { secondary, primary } from "./supplier-payables/dialog";
 import type { OfertaDelAsistente } from "./asistente-gestion";
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "./lib/en-pantalla";
 
 const COLOR_ESTADO: Record<EstadoOferta, string> = {
   ACTIVA: "bg-emerald-100 text-emerald-800",
@@ -192,12 +197,12 @@ export function OfertasWorkspace({
     () => (sinConexion ? undefined : { asegurar, buscar, porCodigo }),
     [sinConexion, asegurar, buscar, porCodigo],
   );
-  const [filtros, setFiltros] = useState<{
+  const [filtros, setFiltros] = useEnPantalla<{
     q: string;
     estado: EstadoOferta | "";
     tipo: TipoOferta | "";
     branchId: string;
-  }>({ q: "", estado: "", tipo: "", branchId: "" });
+  }>("ofertas.filtros", { q: "", estado: "", tipo: "", branchId: "" });
   const memoria = useMemoriaDePantallas();
   const inicio = useMemo<InicioOfertas>(
     () => memoria?.ofertas ?? {},
@@ -206,12 +211,21 @@ export function OfertasWorkspace({
     [memoria, token, organizationId, branchId],
   );
   const cantidadFiltros = Object.values(filtros).filter(Boolean).length;
-  const [resultado, setResultado] = useState<{
-    inicio: InicioOfertas;
-    filtros: typeof filtros;
-    datos?: Oferta[];
-    error?: string;
-  }>();
+  const [resultado, setResultado] = useState<
+    | {
+        inicio: InicioOfertas;
+        filtros: typeof filtros;
+        datos?: Oferta[];
+        error?: string;
+      }
+    | undefined
+  >(() => {
+    // Con filtros, al volver se ve lo último que se encontró con ellos.
+    const datos = cantidadFiltros
+      ? ultimaRespuesta<Oferta[]>(memoria, "ofertas", JSON.stringify(filtros))
+      : undefined;
+    return datos && { inicio, filtros, datos };
+  });
   const actual =
     resultado?.inicio === inicio && resultado.filtros === filtros
       ? resultado
@@ -255,7 +269,10 @@ export function OfertasWorkspace({
       const datos = await (cantidadFiltros
         ? getOfertas(token, organizationId, filtros)
         : consultarOfertas(inicio, token, organizationId));
-      if (turno === pedido.current) setResultado({ inicio, filtros, datos });
+      if (turno !== pedido.current) return;
+      if (cantidadFiltros)
+        recordarRespuesta(memoria, "ofertas", JSON.stringify(filtros), datos);
+      setResultado({ inicio, filtros, datos });
     } catch (cause) {
       if (turno !== pedido.current) return;
       const error =
@@ -273,7 +290,15 @@ export function OfertasWorkspace({
       }));
       if (!(cause instanceof SinConexionError)) onError(error);
     }
-  }, [token, organizationId, filtros, cantidadFiltros, inicio, onError]);
+  }, [
+    token,
+    organizationId,
+    filtros,
+    cantidadFiltros,
+    inicio,
+    memoria,
+    onError,
+  ]);
   useEffect(() => {
     // Sólo la escritura en el buscador necesita una pausa.
     const espera = filtros.q

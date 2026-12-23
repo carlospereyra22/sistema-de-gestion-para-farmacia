@@ -25,6 +25,7 @@ import { StatusToast } from "./status-toast";
 import { HojaA4EnChico } from "./vista-previa-comprobante";
 import { prepareProductImage } from "./lib/prepare-product-image";
 import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla, useMarcaEnPantalla } from "./lib/en-pantalla";
 
 const ACCENTS = [
   "#087f70",
@@ -51,8 +52,16 @@ export function OrganizationDocumentTemplate({
   organizationId: string;
 }) {
   const formId = useId();
-  const [draft, setDraft] = useState<Draft>();
-  const [store, setStore] = useState<ThermalTicket["store"]>({ name: "" });
+  // Lo cambiado sin guardar sigue al ir a otra pantalla y volver (SISTEMA-194).
+  const dirty = useMarcaEnPantalla("plantilla-a4.tocada");
+  const [draft, setDraft] = useEnPantalla<Draft | undefined>(
+    "plantilla-a4",
+    undefined,
+  );
+  const [store, setStore] = useEnPantalla<ThermalTicket["store"]>(
+    "plantilla-a4.comercio",
+    { name: "" },
+  );
   const [message, setMessage] = useState("");
   const [intento, setIntento] = useState(0);
   const [guardado, setGuardado] = useState("");
@@ -60,7 +69,6 @@ export function OrganizationDocumentTemplate({
   const [fullPreview, setFullPreview] = useState(false);
   const [fecha] = useState(() => new Date().toISOString());
   const pending = useRef(false);
-  const dirty = useRef(false);
   useEffect(() => {
     let active = true;
     void Promise.all([
@@ -88,7 +96,7 @@ export function OrganizationDocumentTemplate({
     return () => {
       active = false;
     };
-  }, [token, organizationId, intento]);
+  }, [token, organizationId, intento, dirty, setDraft, setStore]);
   const change = (next: Partial<Draft>) => {
     dirty.current = true;
     setMessage("");

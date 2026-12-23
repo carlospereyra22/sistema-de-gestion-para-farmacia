@@ -108,7 +108,10 @@ export function SaleCatalogTable({
   }, [idPrefix, selectedId]);
   return (
     // La tabla se adapta a su propio ancho (container query): angosta, oculta Categoría.
-    <div className="sale-catalog-card @container min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+    <div
+      data-posicion="ventas"
+      className="sale-catalog-card @container min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-white"
+    >
       <table
         id={idPrefix}
         role="grid"

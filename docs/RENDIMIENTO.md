@@ -491,6 +491,32 @@ seleccionados… cuidar eso en todos los módulos". La regla es **un solo cambio
 - Una ventana de confirmar se cierra junto con los datos nuevos (se espera la recarga), no antes.
 - Listas que arman una misma parte de la pantalla llegan juntas (los filtros del catálogo).
 
+**Ir a otra pantalla y volver** (pedido del usuario: "que si voy a otra página y vuelvo todo siga
+bien"). Desde el menú o con Atrás, cada pantalla vuelve como se la dejó mientras no cambien la
+sesión, la empresa ni la sucursal, y no se recargue:
+
+- La página, lo buscado, los filtros, la pestaña y lo que se estaba escribiendo sin guardar:
+  `useEnPantalla("pantalla.dato", inicial)` (`lib/en-pantalla.ts`), que se usa como `useState`.
+- Lo que contestó el servidor para esa página y esos filtros: `useRecordado`, o
+  `ultimaRespuesta` / `recordarRespuesta` en las listas que ya tenían su consulta inicial.
+- Un formulario de algo guardado en el servidor (Cobros, Stock mínimo, Configuración de Preventa):
+  `useBorrador(clave, paraEditar, firma)`. Muestra lo guardado, conserva lo escrito y no deja que lo
+  pise lo que llega después. Las claves, contraseñas y confirmaciones no se recuerdan.
+- La altura en la que estaba: `usePosicionDePantalla`. Una lista con barra propia en una pantalla
+  que se desmonta lleva `data-posicion="nombre"`.
+- La pestaña y los filtros que van en la dirección (Reportes y Organización): `useBusquedaDe`.
+
+En el catálogo público, lo mismo con Atrás y con «Seguir comprando» (`lib/al-volver.ts`): la página
+de productos, sus filtros, la altura y lo escrito en el carrito. Un enlace común del menú entra
+desde arriba. Se guarda en la sesión de la pestaña: sigue al recargar o al volver de pagar afuera.
+
+No vuelven las ventanas abiertas ni los avisos. Si se abre una pantalla para algo puntual (una
+compra desde Inventario, un chat desde el aviso) se entra desde arriba. Un rango «hasta hoy» sin
+tocar no se guarda como fecha: al día siguiente sería el de ayer. Dos cuidados al escribirlo: un
+efecto que vuelve a la página 1 «al cambiar el filtro» también corre al montar y borra lo
+recordado (que lo haga quien cambia el filtro), y lo que llega del servidor no pisa lo que quedó
+sin guardar.
+
 **Ventas actualiza sin vaciarse.** Después de cobrar, al volver de otra pantalla o cuando vende
 otra caja, Ventas vuelve a pedir stock y precios. Antes borraba los que se veían y un producto con
 stock decía «Sin stock vendible» hasta que llegaba la respuesta. Ahora quedan a la vista, pero
@@ -514,10 +540,12 @@ aparecen y se van, textos que parpadean y lo que salta de lugar.
 | `--modo entrar`  | Cada pantalla del menú, dos veces                                                  |
 | `--modo adentro` | Pestañas, filtros, páginas, botones y ventanas (`--ancho 390`: como en un celular) |
 | `--modo anchos`  | Que nada se salga entre 1920 y 360 px, con cada pestaña y las de adentro           |
+| `--modo vuelta`  | Deja algo a medias, va a otra pantalla y vuelve: todo sigue igual y en un cambio   |
 | `--modo falla`   | La API contesta error: nada afirma «No hay…» ni «$ 0,00», ni queda cargando        |
 
 `--usuario panalera` o `plataforma` cambian la empresa y `node scripts/probar-titileos-catalogo.mjs`
-hace lo mismo en el catálogo público (`--sin-entrar`: como visitante). El modo anchos avisa además
+hace lo mismo en el catálogo público (`--sin-entrar`: como visitante; `--modo vuelta`: ir al carrito
+y volver). `--pestana "Configuración › Cobros|Vitrina"` mide sólo esas pestañas de `--pantallas`. El modo anchos avisa además
 de textos «aplastados» (muchos renglones en una columna angosta) y de botones partidos en dos
 renglones. Una pestaña que comparte textos con otra puede salir como «PARPADEA» la primera vez que
 se abre: no es una falla si es un solo cambio.

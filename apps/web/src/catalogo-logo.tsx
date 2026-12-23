@@ -12,6 +12,7 @@ import {
   prepararLogoCatalogo,
   volverAlLogoDeLaEmpresa,
 } from "./lib/logo-de-la-farmacia";
+import { useRecordado } from "./lib/recordado";
 
 /**
  * Logo del catálogo online (SISTEMA-125). Por defecto, el de la empresa (el de
@@ -32,7 +33,7 @@ export function CatalogoLogo({
   onGuardado: (mensaje: string) => void;
 }) {
   const archivo = useRef<HTMLInputElement>(null);
-  const [logos, setLogos] = useState<LogosCatalogo>();
+  const [logos, setLogos] = useRecordado<LogosCatalogo>("logo-del-catalogo");
   const [ocupado, setOcupado] = useState(false);
 
   useEffect(() => {
@@ -41,7 +42,7 @@ export function CatalogoLogo({
       .catch((cause: unknown) =>
         onError(cause instanceof Error ? cause.message : String(cause)),
       );
-  }, [token, organizationId, onError]);
+  }, [token, organizationId, onError, setLogos]);
 
   const guardar = async (dataUrl: string | null, mensaje: string) => {
     setOcupado(true);

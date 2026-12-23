@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -40,6 +39,7 @@ import {
   type Cotizacion,
   type PortadaCatalogo,
 } from "./lib/api";
+import { usePosicionAlVolver } from "./lib/al-volver";
 import {
   guardarCarrito,
   iniciales,
@@ -378,10 +378,9 @@ function CatalogoDeFarmacia() {
     return () => window.removeEventListener("scroll", medir);
   }, [logoGrande, listo]);
 
-  // Cada página nueva arranca arriba (en el celular se nota mucho).
-  useLayoutEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [pathname]);
+  // Cada página nueva arranca arriba (en el celular se nota mucho); al volver
+  // atrás, a la altura en la que se estaba (SISTEMA-194).
+  usePosicionAlVolver();
 
   const setCarrito = (nuevo: RenglonCarrito[]) => {
     setCarritoEstado(nuevo);

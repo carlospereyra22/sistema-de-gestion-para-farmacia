@@ -1,3 +1,4 @@
+import { useEnPantalla } from "./lib/en-pantalla";
 import { fechasPedidos } from "./lib/precarga-menu";
 import { useRef } from "react";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
@@ -176,7 +177,13 @@ export function PreventaPedidos({
   const memoria = useMemoriaDePantallas();
   const turno = useRef(0);
   const [inicial] = useState(filtroInicial);
-  const [filtro, setFiltro] = useState<Filtro>(inicial);
+  // Sin tocar, los últimos 30 días a hoy: que no quede fijo el día en que se
+  // entró.
+  const [puesto, setPuesto] = useEnPantalla<Filtro | undefined>(
+    "preventa.pedidos",
+    undefined,
+  );
+  const filtro = puesto ?? inicial;
   const administra = contexto.permisos.administrar;
   const clave = JSON.stringify({
     desde: filtro.desde,
@@ -192,8 +199,8 @@ export function PreventaPedidos({
   const [aviso, setAviso] = useState("");
   const [abierto, setAbierto] = useState<PedidoPreventa | null>(null);
   const [verFiltros, setVerFiltros] = useState(false);
-  const [borrador, setBorrador] = useState<Filtro>(inicial);
-  const [buscar, setBuscar] = useState("");
+  const [borrador, setBorrador] = useState<Filtro>(filtro);
+  const [buscar, setBuscar] = useEnPantalla("preventa.pedidos.buscar", "");
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
   const cargar = useCallback(
@@ -324,7 +331,7 @@ export function PreventaPedidos({
             key={id || "todos"}
             type="button"
             aria-pressed={filtro.estado === id}
-            onClick={() => setFiltro((f) => ({ ...f, estado: id }))}
+            onClick={() => setPuesto({ ...filtro, estado: id })}
             className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold ${
               filtro.estado === id
                 ? "border-teal-700 bg-teal-700 text-white"
@@ -500,7 +507,7 @@ export function PreventaPedidos({
                 type="button"
                 className={`${botonPrimario} px-6`}
                 onClick={() => {
-                  setFiltro(borrador);
+                  setPuesto(borrador);
                   setVerFiltros(false);
                 }}
               >

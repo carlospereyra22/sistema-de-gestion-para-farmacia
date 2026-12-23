@@ -146,6 +146,9 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
 - «Cargando…» dentro de `<Espera>` (o con `aparece-si-tarda`): se ve sólo si tarda.
 - Lo que contesta el servidor va en `useRecordado`, no en `useState`, para que al
   volver a una pestaña ya esté. Lo que se edita, no.
+- La página, lo buscado, los filtros, la pestaña y lo escrito sin guardar van en
+  `useEnPantalla("pantalla.dato", inicial)`, no en `useState`: al ir a otra pantalla y
+  volver siguen. Las ventanas abiertas y los avisos, no. Ver `docs/RENDIMIENTO.md`.
 - Lo que llega después tiene su lugar guardado.
 - Ubicar la pantalla (scroll de un chat, opción elegida de una lista) va en
   `useLayoutEffect`, no en `useEffect`.

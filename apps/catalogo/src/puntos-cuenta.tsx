@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CalendarClock, Gift } from "lucide-react";
 
 import { getMisPuntos, type MisPuntos } from "./lib/api";
+import { useQueda } from "./lib/al-volver";
 import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { pesos } from "./lib/carrito";
 import {
@@ -37,7 +38,7 @@ export function PuntosDeLaCuenta({
     recordado(clave),
   );
   const [falla, setFalla] = useState("");
-  const [todos, setTodos] = useState(false);
+  const [todos, setTodos] = useQueda(`${clave}|todos`, false);
 
   useEffect(() => {
     let vigente = true;

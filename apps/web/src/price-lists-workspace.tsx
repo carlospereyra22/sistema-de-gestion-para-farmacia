@@ -63,6 +63,7 @@ import {
   getCantidadParaRevisar,
 } from "./lib/precios-revisar-api";
 import { useModulo, useTextosDelRubro } from "./lib/empresas";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const money = (value: string | null | undefined) =>
   value == null
@@ -167,12 +168,15 @@ export function PriceListsWorkspace({
   const conBase = useModulo("BASE_PVP");
   const [lists, setLists] = useState<PriceList[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const [laboratory, setLaboratory] = useState("");
+  const [query, setQuery] = useEnPantalla("listas.buscar", "");
+  const [category, setCategory] = useEnPantalla("listas.categoria", "");
+  const [laboratory, setLaboratory] = useEnPantalla("listas.laboratorio", "");
   // Con PVP: medicamentos vinculados al padrón; sin PVP: precio con margen.
-  const [tipoPrecio, setTipoPrecio] = useState<"" | "CON_PVP" | "SIN_PVP">("");
-  const [page, setPage] = useState(1);
+  const [tipoPrecio, setTipoPrecio] = useEnPantalla<"" | "CON_PVP" | "SIN_PVP">(
+    "listas.tipo",
+    "",
+  );
+  const [page, setPage] = useEnPantalla("listas.pagina", 1);
   const [selection, setSelection] = useState<string[]>([]);
   const [draft, setDraft] = useState<Record<string, PriceChange>>({});
   const [ocupado, setBusy] = useState(false);
@@ -513,7 +517,10 @@ export function PriceListsWorkspace({
   }, [active, token, organizationId, products, usarCopia, revisionDeDatos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pestaña "Para revisar" (SISTEMA-161): compras más caras de productos que
   // no toman el PVP. Sin conexión no se cuenta; queda el último número.
-  const [pestana, setPestana] = useState<"listas" | "revisar">("listas");
+  const [pestana, setPestana] = useEnPantalla<"listas" | "revisar">(
+    "listas.pestana",
+    "listas",
+  );
   const [paraRevisar, setParaRevisar] = useState(0);
   const contarParaRevisar = () =>
     getCantidadParaRevisar(token, organizationId)
@@ -526,7 +533,7 @@ export function PriceListsWorkspace({
     const abrir = () => setPestana("revisar");
     window.addEventListener(EVENTO_ABRIR_PARA_REVISAR, abrir);
     return () => window.removeEventListener(EVENTO_ABRIR_PARA_REVISAR, abrir);
-  }, []);
+  }, [setPestana]);
   const execute = async (action: () => Promise<void>) => {
     if (pending.current) return;
     pending.current = true;

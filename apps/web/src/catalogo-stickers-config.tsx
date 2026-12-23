@@ -7,6 +7,7 @@ import {
   nombreDeSticker,
   prepareStickerImage,
 } from "./lib/prepare-sticker-image";
+import { useRecordado } from "./lib/recordado";
 
 /** Tope de la API (catalogo-stickers.ts). */
 const MAX_STICKERS_PROPIOS = 30;
@@ -27,7 +28,8 @@ export function StickersDelChat({
   token: string;
   organizationId: string;
 }) {
-  const [stickers, setStickers] = useState<StickerDeLaGestion[] | null>(null);
+  const [stickers, setStickers] =
+    useRecordado<StickerDeLaGestion[]>("stickers-del-chat");
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState("");
   const archivo = useRef<HTMLInputElement>(null);
@@ -41,13 +43,13 @@ export function StickersDelChat({
       })
       .catch((cause: unknown) => {
         if (!vivo) return;
-        setStickers([]);
+        setStickers((antes) => antes ?? []);
         setFalla(textoDeError(cause, "No se pudieron ver los stickers."));
       });
     return () => {
       vivo = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setStickers]);
 
   const recargar = async () =>
     setStickers(await mensajesApi.stickers(token, organizationId));

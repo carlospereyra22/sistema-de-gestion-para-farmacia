@@ -1,3 +1,4 @@
+import { useRecordado } from "./lib/recordado";
 import { fechasPedidos } from "./lib/precarga-menu";
 import { useRef } from "react";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
@@ -79,6 +80,9 @@ import { Aviso, Hoja } from "./preventa-ui";
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { SelectorFecha } from "./selector-fecha";
 import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
+
+const SIN_EQUIPO: MiembroEquipo[] = [];
 
 type Filtro = {
   grupo: GrupoPedidos | "";
@@ -139,9 +143,12 @@ export function PedidosWorkspace({
 }) {
   const memoria = useMemoriaDePantallas();
   const turno = useRef(0);
-  const [filtro, setFiltro] = useState<Filtro>(filtroInicial);
+  const [filtro, setFiltro] = useEnPantalla<Filtro>(
+    "pedidos.filtro",
+    filtroInicial,
+  );
   const estados = usePestanaALaVista<HTMLElement>(filtro.grupo);
-  const [buscar, setBuscar] = useState("");
+  const [buscar, setBuscar] = useEnPantalla("pedidos.buscar", "");
   const clave = JSON.stringify({ desde: filtro.desde, hasta: filtro.hasta });
   const [datos, setDatos] = useState<ListaPedidosUnificados | null>(() =>
     memoria?.pedidos?.clave === clave ? memoria.pedidos.datos : null,
@@ -151,7 +158,9 @@ export function PedidosWorkspace({
   const [aviso, setAviso] = useState("");
   const [abierto, setAbierto] = useState<string | null>(null);
   const [contexto, setContexto] = useState<ContextoPreventa | null>(null);
-  const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
+  const [leidasEquipo, setEquipo] =
+    useRecordado<MiembroEquipo[]>("equipo-de-preventa");
+  const equipo = leidasEquipo ?? SIN_EQUIPO;
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
   const { enLinea } = useConectividad();
@@ -264,7 +273,7 @@ export function PedidosWorkspace({
       .equipo(token, organizationId)
       .then(setEquipo)
       .catch(() => setEquipo([]));
-  }, [token, organizationId, administraPreventa]);
+  }, [token, organizationId, administraPreventa, setEquipo]);
 
   const visibles = useMemo(
     () => buscarPedidos(datos?.items ?? [], buscar),

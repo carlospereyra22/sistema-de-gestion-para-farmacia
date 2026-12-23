@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import {
   ArrowDown,
@@ -79,6 +80,8 @@ import { SeccionVentana, VentanaPopup } from "./ventana-popup";
 import { SinRespuesta } from "./sin-respuesta";
 import { useReintento } from "./lib/use-reintento";
 
+const SIN_GRUPOS: GrupoDeClientes[] = [];
+
 /** Destinos que se buscan y suman de a uno (SISTEMA-125). */
 type DestinoConBuscador = "LABORATORY" | "CATEGORY" | "PRODUCT";
 const conBuscador = (tipo: TipoEnEditor): tipo is DestinoConBuscador =>
@@ -147,12 +150,27 @@ export function AvisosCatalogo({
   );
   const [inicial] = useState(config);
   // Siempre al menos un campo para escribir.
-  const [avisos, setAvisos] = useState<string[]>(() =>
-    inicial?.announcements.length ? inicial.announcements : [""],
+  // Lo escrito sin guardar sigue al ir a otra pantalla y volver (SISTEMA-194).
+  const [borrador, setBorrador] = useEnPantalla<
+    { avisos: string[]; separacion: SeparacionAvisos } | undefined
+  >(compacto ? undefined : "vitrina.avisos", undefined);
+  const [avisos, setAvisos] = useState<string[]>(
+    () =>
+      borrador?.avisos ??
+      (inicial?.announcements.length ? inicial.announcements : [""]),
   );
   const [separacion, setSeparacion] = useState<SeparacionAvisos>(
-    inicial?.announcementSpacing ?? "NORMAL",
+    borrador?.separacion ?? inicial?.announcementSpacing ?? "NORMAL",
   );
+  useEffect(() => {
+    if (config)
+      setBorrador(
+        avisosCambiaron(avisos, config.announcements) ||
+          separacion !== config.announcementSpacing
+          ? { avisos, separacion }
+          : undefined,
+      );
+  }, [config, avisos, separacion, setBorrador]);
   const [ocupado, setOcupado] = useState(false);
   const [listo, setListo] = useState("");
   const { fallo, setFallo, intento, reintentar } = useReintento();
@@ -433,7 +451,9 @@ export function BannersCatalogo({
   const [opciones, setOpciones] = useState<Opciones>(OPCIONES_SIN_LEER);
   const [editando, setEditando] = useState<BannerCatalogo | "nuevo">();
   // Grupos de clientes para dirigir cada banner (SISTEMA-127).
-  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
+  const [leidasGrupos, setGrupos] =
+    useRecordado<GrupoDeClientes[]>("grupos-de-clientes");
+  const grupos = leidasGrupos ?? SIN_GRUPOS;
   const [ocupado, setOcupado] = useState(false);
   const [borrando, setBorrando] = useState("");
   const [listo, setListo] = useState("");
@@ -458,7 +478,15 @@ export function BannersCatalogo({
     void opcionesDeDestino(token, organizationId)
       .then(setOpciones)
       .catch(fallar);
-  }, [token, organizationId, onError, setBanners, intento, setFallo]);
+  }, [
+    token,
+    organizationId,
+    onError,
+    setBanners,
+    setGrupos,
+    intento,
+    setFallo,
+  ]);
 
   // Los productos se buscan en el servidor (SISTEMA-180); de los banners
   // guardados sólo hace falta el nombre.

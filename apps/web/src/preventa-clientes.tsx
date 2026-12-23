@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import {
   CalendarDays,
@@ -46,6 +47,8 @@ import {
   campo,
 } from "./preventa-ui";
 
+const SIN_EQUIPO: MiembroEquipo[] = [];
+
 const PreventaMapa = lazy(() => import("./preventa-mapa"));
 
 const SIN_CLIENTES: ClientePreventa[] = [];
@@ -66,14 +69,19 @@ export function PreventaClientes({
   contexto: ContextoPreventa;
   onNuevoPedido?: (cliente: ClientePreventa) => void;
 }) {
-  const [q, setQ] = useState("");
-  const [vista, setVista] = useState<"todos" | "hoy" | "mios">("todos");
+  const [q, setQ] = useEnPantalla("preventa.clientes.buscar", "");
+  const [vista, setVista] = useEnPantalla<"todos" | "hoy" | "mios">(
+    "preventa.clientes.vista",
+    "todos",
+  );
   const [leidos, setClientes] = useRecordado<ClientePreventa[]>(
     "clientes-de-preventa",
     vista,
   );
   const clientes = leidos ?? SIN_CLIENTES;
-  const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
+  const [leidasEquipo, setEquipo] =
+    useRecordado<MiembroEquipo[]>("equipo-de-preventa");
+  const equipo = leidasEquipo ?? SIN_EQUIPO;
   const [error, setError] = useState("");
   const [editando, setEditando] = useState<ClientePreventa | "nuevo" | null>(
     null,
@@ -86,7 +94,7 @@ export function PreventaClientes({
       .equipo(token, organizationId)
       .then(setEquipo)
       .catch(() => setEquipo([]));
-  }, [token, organizationId, contexto.permisos.administrar]);
+  }, [token, organizationId, contexto.permisos.administrar, setEquipo]);
 
   useEffect(() => {
     let vigente = true;

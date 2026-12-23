@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useEnPantalla } from "../lib/en-pantalla";
 import { useRecordado } from "../lib/recordado";
 import {
   CalendarDays,
@@ -152,7 +153,7 @@ export function PestanaImpuestos({
   );
 }
 
-function CondicionFiscalCard({
+export function CondicionFiscalCard({
   alcance,
   datos,
   puedeOperar,
@@ -163,24 +164,43 @@ function CondicionFiscalCard({
   puedeOperar: boolean;
   onGuardado: (texto: string) => void;
 }) {
-  const [condicion, setCondicion] = useState<CondicionFiscal>(
-    datos.condicionFiscal,
-  );
-  const [categoria, setCategoria] = useState(datos.categoriaMonotributo ?? "");
-  const [iibb, setIibb] = useState(
-    datos.alicuotaIibbBp
-      ? String(datos.alicuotaIibbBp / 100).replace(".", ",")
-      : "",
-  );
+  // Sin tocar, lo guardado; lo cambiado sin guardar sigue al ir a otra pantalla
+  // y volver (SISTEMA-194).
+  const [borrador, setBorrador] = useEnPantalla<
+    { condicion: CondicionFiscal; categoria: string; iibb: string } | undefined
+  >("impuestos.condicion", undefined);
+  const puesto = borrador ?? {
+    condicion: datos.condicionFiscal,
+    categoria: datos.categoriaMonotributo ?? "",
+    iibb:
+      datos.alicuotaIibbBp === null
+        ? ""
+        : String(datos.alicuotaIibbBp / 100).replace(".", ","),
+  };
+  const { condicion, categoria, iibb } = puesto;
+  const setCondicion = (nueva: CondicionFiscal) =>
+    setBorrador({ ...puesto, condicion: nueva });
+  const setCategoria = (nueva: string) =>
+    setBorrador({ ...puesto, categoria: nueva });
+  const setIibb = (nueva: string) => setBorrador({ ...puesto, iibb: nueva });
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const alicuota = iibb.trim() ? aPuntosBasicos(iibb) : null;
+  // Escrita pero no es un porcentaje: cuenta como cambio, para que Guardar lo
+  // avise en lugar de quedar apagado sin decir por qué.
+  const alicuotaMal = Boolean(iibb.trim()) && alicuota === null;
   const cambiado =
     condicion !== datos.condicionFiscal ||
     categoria !== (datos.categoriaMonotributo ?? "") ||
-    (aPuntosBasicos(iibb) ?? null) !== datos.alicuotaIibbBp;
+    alicuotaMal ||
+    alicuota !== datos.alicuotaIibbBp;
+  // Llegó lo guardado y es lo mismo: deja de ser un borrador. Sólo ahí, para no
+  // tocar el campo mientras se escribe.
+  useEffect(() => {
+    if (!cambiado) setBorrador(undefined);
+  }, [datos]); // eslint-disable-line react-hooks/exhaustive-deps
   const guardar = async () => {
-    const bp = iibb.trim() ? aPuntosBasicos(iibb) : null;
-    if (iibb.trim() && bp === null) {
+    if (alicuotaMal) {
       setError(
         "La alícuota de ingresos brutos va como porcentaje, por ejemplo 3,5.",
       );
@@ -194,7 +214,7 @@ function CondicionFiscalCard({
         ...(condicion === "MONOTRIBUTO" && categoria
           ? { categoriaMonotributo: categoria }
           : {}),
-        ...(bp !== null ? { alicuotaIibbBp: bp } : {}),
+        ...(alicuota !== null ? { alicuotaIibbBp: alicuota } : {}),
       });
       onGuardado("Condición fiscal guardada.");
     } catch (causa) {
@@ -791,7 +811,9 @@ function LibroIvaCompras({
   puedeOperar: boolean;
   onAviso: (texto: string) => void;
 }) {
-  const [periodo, setPeriodo] = useState(hoyArgentina().slice(0, 7));
+  const [periodo = hoyArgentina().slice(0, 7), setPeriodo] = useEnPantalla<
+    string | undefined
+  >("impuestos.periodo", undefined);
   const [facturas, setFacturas] = useRecordado<FacturaIvaCompra[]>(
     "iva-compras",
     periodo,

@@ -19,7 +19,9 @@ import {
   WalletCards,
 } from "lucide-react";
 
+import { useQueda, useSeguirComprando } from "./lib/al-volver";
 import { conAviso } from "./lib/aviso";
+import { claveDeRecuerdo } from "./lib/recuerdo";
 import { BarraMinimo } from "./barra-minimo";
 import { CarritoPuntos } from "./carrito-puntos";
 import type { ContextoCatalogo } from "./catalogo";
@@ -76,14 +78,23 @@ export function CatalogoPublicoCarrito({
 }) {
   const { slug, portada, carrito, setCarrito, recargar, cotizacion } = contexto;
   const navigate = useNavigate();
-  const [entregaPropia, setEntregaPropia] = useState<Entrega | "">(
-    portada.pickupEnabled && !portada.deliveryEnabled
-      ? "PICKUP"
-      : !portada.pickupEnabled && portada.deliveryEnabled
-        ? "DELIVERY"
-        : "",
+  const seguir = useSeguirComprando(slug, contexto.rutaCatalogo);
+  // Lo que se fue eligiendo y escribiendo sigue al ir a mirar otro producto y
+  // volver (SISTEMA-194).
+  const mio = (dato: string) =>
+    claveDeRecuerdo(slug, portada.user?.email, "carrito", dato);
+  const [entregaElegida, setEntregaPropia] = useQueda<Entrega | "">(
+    mio("entrega"),
+    "",
   );
-  const [direccionPropia, setDireccion] = useState("");
+  // Con una sola forma de entrega, ya está elegida.
+  const entregaPropia =
+    portada.pickupEnabled !== portada.deliveryEnabled
+      ? portada.pickupEnabled
+        ? "PICKUP"
+        : "DELIVERY"
+      : entregaElegida;
+  const [direccionPropia, setDireccion] = useQueda(mio("direccion"), "");
   // Varias sucursales (SISTEMA-173): retiro o envío y la dirección salen de
   // lo que eligió en "¿Cómo querés recibir tu pedido?".
   const variasSucursales = contexto.entrega.modo === "VARIAS";
@@ -96,7 +107,7 @@ export function CatalogoPublicoCarrito({
     : direccionPropia;
   const setEntrega = (valor: Entrega) =>
     variasSucursales ? contexto.entrega.abrir(valor) : setEntregaPropia(valor);
-  const [notas, setNotas] = useState("");
+  const [notas, setNotas] = useQueda(mio("notas"), "");
   // Cómo paga (SISTEMA-129): con eso la farmacia registra la venta al
   // entregarlo. Cuenta corriente, sólo si la tiene habilitada. Las demás,
   // sólo las que acepta la farmacia (SISTEMA-179); con una sola, ya elegida.
@@ -107,7 +118,10 @@ export function CatalogoPublicoCarrito({
     entrega,
     portada.formasDePago?.efectivo,
   );
-  const [formaElegida, setFormaDePago] = useState<FormaDePago | "">("");
+  const [formaElegida, setFormaDePago] = useQueda<FormaDePago | "">(
+    mio("pago"),
+    "",
+  );
   const formaDePago =
     formaElegida && opciones.includes(formaElegida)
       ? formaElegida
@@ -115,17 +129,29 @@ export function CatalogoPublicoCarrito({
   // Las cuentas para transferir se muestran al confirmar, en el pedido
   // (pedido del usuario: acá alargaban demasiado el carrito).
   const cuentas = portada.formasDePago?.cuentas ?? [];
-  const [sinStock, setSinStock] = useState<Set<string>>(new Set());
+  const [sinStock, setSinStock] = useQueda<Set<string>>(
+    mio("sin-stock"),
+    () => new Set(),
+  );
   // Venta bajo receta (SISTEMA-127): se piden y se avisa que lleve la receta.
-  const [conReceta, setConReceta] = useState<Set<string>>(new Set());
+  const [conReceta, setConReceta] = useQueda<Set<string>>(
+    mio("con-receta"),
+    () => new Set(),
+  );
   // Con algo bajo receta y sin envío para ellos, sólo retiro (SISTEMA-127).
   const recetaSinEnvio =
     portada.recetaConEnvio === false &&
     carrito.some((r) => conReceta.has(r.productId));
-  const [noDisponibles, setNoDisponibles] = useState<Set<string>>(new Set());
+  const [noDisponibles, setNoDisponibles] = useQueda<Set<string>>(
+    mio("no-disponibles"),
+    () => new Set(),
+  );
   // Hasta cuánto se puede pedir de cada uno (SISTEMA-127; vacío si se deja pedir
   // sin stock).
-  const [maximos, setMaximos] = useState<Map<string, number>>(new Map());
+  const [maximos, setMaximos] = useQueda<Map<string, number>>(
+    mio("maximos"),
+    () => new Map(),
+  );
   const [enviando, setEnviando] = useState(false);
   const [vaciando, setVaciando] = useState(false);
   const [falla, setFalla] = useState("");
@@ -179,8 +205,11 @@ export function CatalogoPublicoCarrito({
   const ahorro = cotizacion?.ahorroMinor ?? "0";
   // Puntos (SISTEMA-129): con puntos a usar, el servidor recalcula cuánto
   // descuentan y cuántos suma la compra.
-  const [usarPuntos, setUsarPuntos] = useState(0);
-  const [conCanje, setConCanje] = useState<PuntosDelCarrito | null>(null);
+  const [usarPuntos, setUsarPuntos] = useQueda(mio("puntos"), 0);
+  const [conCanje, setConCanje] = useQueda<PuntosDelCarrito | null>(
+    mio("canje"),
+    null,
+  );
   const claveCanje = `${usarPuntos}|${carrito
     .map((r) => `${r.productId}:${r.quantity}`)
     .join(",")}`;
@@ -208,11 +237,28 @@ export function CatalogoPublicoCarrito({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, claveCanje, Boolean(cotizacion?.puntos)]);
   const puntos = conCanje ?? cotizacion?.puntos ?? null;
+  // Enviado o vaciado: el próximo pedido arranca limpio.
+  const vacio = !carrito.length;
+  useEffect(() => {
+    if (!vacio) return;
+    setDireccion("");
+    setNotas("");
+    setFormaDePago("");
+    setUsarPuntos(0);
+    setConCanje(null);
+  }, [
+    vacio,
+    setDireccion,
+    setNotas,
+    setFormaDePago,
+    setUsarPuntos,
+    setConCanje,
+  ]);
   // Si el carrito bajó y ya no alcanza, se ajusta a lo que se puede usar.
   useEffect(() => {
     if (cotizacion?.puntos && usarPuntos > cotizacion.puntos.maximo)
       setUsarPuntos(cotizacion.puntos.maximo);
-  }, [cotizacion?.puntos, usarPuntos]);
+  }, [cotizacion?.puntos, usarPuntos, setUsarPuntos]);
   const descuentoPuntos =
     usarPuntos && puntos?.canje ? puntos.canje.descuentoMinor : null;
   const aPagar =
@@ -246,7 +292,7 @@ export function CatalogoPublicoCarrito({
           Agregá productos desde el catálogo.
         </p>
         <Link
-          to={contexto.rutaCatalogo}
+          {...seguir}
           className="mt-2 inline-flex h-11 items-center rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800"
         >
           Ver el catálogo
@@ -412,7 +458,7 @@ export function CatalogoPublicoCarrito({
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 pb-28 lg:pb-0">
       <div className="flex flex-wrap items-center gap-3">
         <Link
-          to={contexto.rutaCatalogo}
+          {...seguir}
           aria-label="Seguir comprando"
           className="flex size-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
         >
@@ -428,7 +474,7 @@ export function CatalogoPublicoCarrito({
           </p>
         </div>
         <Link
-          to={contexto.rutaCatalogo}
+          {...seguir}
           className="hidden h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:inline-flex"
         >
           <Store size={16} aria-hidden /> Seguir comprando
@@ -618,7 +664,7 @@ export function CatalogoPublicoCarrito({
             </ul>
             <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 sm:px-5">
               <Link
-                to={contexto.rutaCatalogo}
+                {...seguir}
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800"
               >
                 <ArrowLeft size={15} aria-hidden /> Agregar más productos

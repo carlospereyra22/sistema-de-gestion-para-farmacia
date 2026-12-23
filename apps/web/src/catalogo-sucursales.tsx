@@ -23,6 +23,7 @@ import {
   type SucursalDelCatalogo,
   type SucursalesDelCatalogo,
 } from "./lib/catalogo-online-api";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import {
   leerKm,
@@ -80,11 +81,17 @@ export function CatalogoSucursales({
   // empujan lo de abajo (SISTEMA-194).
   const [vistas, recordar] =
     useRecordado<SucursalesDelCatalogo>(CLAVE_SUCURSALES);
-  const [modo, setModo] = useState<ModoSucursales>(vistas?.modo ?? "UNICA");
-  const [sucursales, setSucursales] = useState<SucursalDelCatalogo[]>(
+  // Lo cambiado sin guardar sigue al ir a otra pantalla y volver.
+  const [modo, setModo] = useEnPantalla<ModoSucursales>(
+    "sucursales-catalogo.modo",
+    vistas?.modo ?? "UNICA",
+  );
+  const [sucursales, setSucursales] = useEnPantalla<SucursalDelCatalogo[]>(
+    "sucursales-catalogo.lista",
     vistas?.sucursales ?? [],
   );
-  const [guardada, setGuardada] = useState(
+  const [guardada, setGuardada] = useEnPantalla(
+    "sucursales-catalogo.guardada",
     vistas ? firma(vistas.modo, vistas.sucursales) : "",
   );
   const [cargando, setCargando] = useState(!vistas);
@@ -115,7 +122,15 @@ export function CatalogoSucursales({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, onError, recordar]);
+  }, [
+    token,
+    organizationId,
+    onError,
+    recordar,
+    setModo,
+    setSucursales,
+    setGuardada,
+  ]);
 
   const cambiada = !cargando && firma(modo, sucursales) !== guardada;
   tocada.current = cambiada;

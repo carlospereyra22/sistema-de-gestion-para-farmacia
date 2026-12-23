@@ -157,6 +157,7 @@ import {
   type BorradorCompra,
 } from "./lib/borradores-compra";
 import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 /**
  * Anchos de la lista de compras (SISTEMA-158): con el menú abierto en una
@@ -350,12 +351,15 @@ export function PurchasesWorkspace({
   useLayoutEffect(() => {
     if (!open) setError("");
   }, [open]);
-  const [query, setQuery] = useState(""),
-    [status, setStatus] = useState(""),
-    [supplierFilter, setSupplierFilter] = useState(""),
-    [from, setFrom] = useState(""),
-    [to, setTo] = useState(""),
-    [page, setPage] = useState(1);
+  const [query, setQuery] = useEnPantalla("compras.buscar", ""),
+    [status, setStatus] = useEnPantalla("compras.estado", ""),
+    [supplierFilter, setSupplierFilter] = useEnPantalla(
+      "compras.proveedor",
+      "",
+    ),
+    [from, setFrom] = useEnPantalla("compras.desde", ""),
+    [to, setTo] = useEnPantalla("compras.hasta", ""),
+    [page, setPage] = useEnPantalla("compras.pagina", 1);
   // Mientras se escribe en el buscador de renglones, se busca en el servidor.
   const busquedaDeRenglon = useRef<number | undefined>(undefined);
   const buscarEnServidor = (texto: string) => {
@@ -1525,7 +1529,7 @@ export function PurchasesWorkspace({
               días. Para ver anteriores, elegí las fechas.
             </p>
           )}
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div data-posicion="compras" className="min-h-0 flex-1 overflow-auto">
             <table className="w-full min-w-[920px] table-fixed text-left text-[15px]">
               <thead className="sticky top-0 z-10 bg-slate-50 text-[13px] text-slate-500">
                 <tr>

@@ -8,6 +8,8 @@ import {
 import { readFiscalFile } from "./lib/fiscal-file";
 import { avisoCuit, digitosCuit, formatearCuit } from "./lib/cuit";
 import { ENLACE_ARCA, EnlaceExterno, GuiaPrimeraVez } from "./guia-certificado";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 
 const control =
   "mt-1 block w-full rounded-lg border border-slate-200 bg-white p-2.5 text-sm";
@@ -20,8 +22,14 @@ export function FiscalCertificateSetup({
   organizationId: string;
   environment?: "HOMOLOGATION" | "PRODUCTION";
 }) {
-  const [status, setStatus] = useState<FiscalCredentialStatus>();
-  const [holderCuit, setHolderCuit] = useState("");
+  const [status, setStatus] = useRecordado<FiscalCredentialStatus>(
+    "certificado",
+    environment,
+  );
+  const [holderCuit, setHolderCuit] = useEnPantalla(
+    `certificado.cuit.${environment}`,
+    "",
+  );
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [certificate, setCertificate] = useState<File>();
   const [key, setKey] = useState<File>();
@@ -60,7 +68,7 @@ export function FiscalCertificateSetup({
     return () => {
       active = false;
     };
-  }, [token, organizationId, revision, environment]);
+  }, [token, organizationId, revision, environment, setStatus, setHolderCuit]);
   async function perform(action: () => Promise<void>) {
     if (pending.current) return;
     pending.current = true;

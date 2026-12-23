@@ -7,9 +7,12 @@
 // Necesita el entorno andando: node scripts/fluidez/entorno.mjs
 //
 //   node scripts/probar-titileos.mjs [--usuario panalera] [--pantallas "Productos,Caja"]
-//        [--modo entrar|adentro|anchos|falla] [--demora 350] [--capturas]
+//        [--modo entrar|adentro|vuelta|anchos|falla] [--demora 350] [--capturas]
 //        [--ancho 390] (recorre por dentro con ese ancho, como un celular)
 //
+// «vuelta»: en cada pestaña deja algo a medias (otra página, un filtro escrito,
+// la lista desplazada), va a otra pantalla y vuelve: todo tiene que seguir igual
+// y verse de una sola vez.
 // «falla»: la API contesta error y ninguna pantalla puede quedar cargando,
 // afirmar «No hay…» ni «$ 0,00», porque no lo sabe.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -287,6 +290,7 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
   return true;
 }
 let menu = [];
+let otraDeIda = 0;
 const desbordesVistos = new Set();
 const profundidadInicial = Number(opcion("profundidad", 1));
 
@@ -324,6 +328,17 @@ try {
         await entrarDeNuevo();
       }
     }
+  } else if (modo === "vuelta") {
+    // La demora va en este navegador: así se puede partir en dos corridas.
+    await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
+      source: `{const real=window.fetch;window.fetch=async(p,o)=>{
+        if(String(p?.url??p).includes("/api/v1/")) await new Promise(r=>setTimeout(r,${demora}));
+        return real(p,o);
+      }}`,
+    });
+    await entrarDeNuevo();
+    for (const pantalla of pantallas)
+      await conSusPestanas(pantalla, (donde) => idaYVuelta(pantalla, donde));
   } else if (modo === "falla") {
     // Con la sucursal ya elegida, todo lo que se pide falla en este navegador
     // (antes de eso no hay pantalla que mirar).
@@ -429,7 +444,7 @@ async function conSusPestanas(pantalla, mirar) {
       `(()=>{const n=${NOMBRE};const b=${PESTANAS}.find(b=>n(b)===${JSON.stringify(nombre)});b?.click();return !!b})()`,
     );
   const vistas = new Set();
-  const recorrer = async (camino) => {
+  const recorrer = async (camino, conHijas = true) => {
     await nav.medidas(1600, 900);
     await abrir(menu.find((otra) => otra !== pantalla) ?? pantalla);
     await dormir(150);
@@ -447,11 +462,92 @@ async function conSusPestanas(pantalla, mirar) {
     for (const nombre of nuevas) vistas.add(nombre);
     await mirar([pantalla, ...camino].join(" › "));
     // La primera de cada grupo ya está a la vista.
-    if (camino.length < 3)
+    if (conHijas && camino.length < 3)
       for (const otra of nuevas.slice(camino.length ? 0 : 1))
         await recorrer([...camino, otra]);
   };
-  await recorrer([]);
+  // --pestana "Configuración › Cobros|Vitrina": sólo ésas, para medir de nuevo.
+  const solo = opcion("pestana", "").split("|").filter(Boolean);
+  for (const camino of solo)
+    await recorrer(
+      camino.split("›").map((paso) => paso.trim()),
+      false,
+    );
+  if (!solo.length) await recorrer([]);
+}
+/** Lo que la persona dejó puesto en la pantalla. */
+async function comoEsta() {
+  return nav.evaluar(`(()=>{
+    const zona=document.querySelector(".workspace-content")??document.querySelector("main")??document.body;
+    const ve=(e)=>e.checkVisibility({opacityProperty:true,visibilityProperty:true});
+    const nombre=(e)=>(e.getAttribute("aria-label")||e.placeholder||e.closest("label")?.innerText||e.innerText||"").replace(/\\s+/g," ").trim().slice(0,50);
+    const desplazado=[document.scrollingElement,...zona.querySelectorAll("*")].filter(e=>e&&e.scrollTop>4).map(e=>(e.tagName+"."+String(e.className).slice(0,30))+" "+Math.round(e.scrollTop));
+    return {
+      campos:[...zona.querySelectorAll("input:not([type=file]),textarea,select")].filter(ve).map(e=>nombre(e)+" = "+(/checkbox|radio/.test(e.type)?e.checked:e.value)),
+      elegidos:[...zona.querySelectorAll('[aria-selected=true],[aria-pressed=true],[aria-current],[aria-checked=true]')].filter(ve).map(nombre),
+      desplazado,
+      renglones:[...zona.querySelectorAll("tbody tr,li,article")].filter(ve).slice(0,12).map(e=>e.innerText.replace(/\\s+/g," ").trim().slice(0,70)),
+    };
+  })()`);
+}
+/** Deja algo a medias, va a otra pantalla, vuelve y compara. */
+async function idaYVuelta(pantalla, donde) {
+  const PREPARAR = {
+    "tal cual": null,
+    "página 2": `(()=>{const b=[...document.querySelectorAll('main button')].find(b=>b.getAttribute('aria-label')==='Página 2'&&!b.disabled&&b.checkVisibility());b?.click();return !!b})()`,
+    escrito: `(()=>{
+      const zona=document.querySelector(".workspace-content")??document.querySelector("main");
+      const es=[...zona.querySelectorAll("input,textarea")].filter(e=>/^(text|search|)$/.test(e.type??"")&&!e.disabled&&!e.readOnly&&e.getAttribute('role')!=='combobox'&&e.checkVisibility()).slice(0,4);
+      for(const e of es){
+        const P=e.tagName==="TEXTAREA"?HTMLTextAreaElement:HTMLInputElement;
+        Object.getOwnPropertyDescriptor(P.prototype,"value").set.call(e,/[0-9]/.test(e.value)&&!/[a-z]/i.test(e.value)?"12":"ca");
+        e.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+      return es.length>0;
+    })()`,
+  };
+  for (const [como, preparar] of Object.entries(PREPARAR)) {
+    if (preparar && !(await nav.evaluar(preparar))) continue;
+    await dormir(preparar ? 700 : 100);
+    await nav.quieto();
+    await nav.evaluar(
+      `(()=>{const e=[document.scrollingElement,...document.querySelectorAll("main,main *")].find(e=>e&&e.scrollHeight>e.clientHeight+150&&(e===document.scrollingElement||/auto|scroll/.test(getComputedStyle(e).overflowY)));if(e)e.scrollTop=140;})()`,
+    );
+    await dormir(150);
+    const antes = await comoEsta();
+    if (await nav.evaluar(`${DIALOGOS}>0`)) return;
+    const otras = menu.filter((o) => o !== pantalla);
+    await abrir(otras[otraDeIda++ % otras.length]);
+    await dormir(450);
+    const r = await nav.grabando(() => abrir(pantalla), {
+      minimo: 700,
+      calma: 500,
+    });
+    const despues = await comoEsta();
+    const lugar = `${donde} (${como})`;
+    anotar(lugar, r);
+    const dice = [];
+    for (const parte of Object.keys(antes)) {
+      const a = JSON.stringify(antes[parte]);
+      const d = JSON.stringify(despues[parte]);
+      if (a === d) continue;
+      const falta = antes[parte].filter((x) => !despues[parte].includes(x));
+      const sobra = despues[parte].filter((x) => !antes[parte].includes(x));
+      dice.push(
+        `${parte}: antes ${JSON.stringify(falta.slice(0, 3))} → ahora ${JSON.stringify(sobra.slice(0, 3))}`,
+      );
+    }
+    // El primer cambio es el paso de pantalla; lo demás llegó después.
+    const tarde = r.cambios
+      .slice(1)
+      .filter((c) => c.ms > (r.cambios[0]?.ms ?? 0) + 60)
+      .map((c) => `a los ${c.ms} ms: +${c.mas} −${c.menos}`);
+    if (tarde.length) dice.push(...tarde.slice(0, 3));
+    informe.push({ donde: lugar, antes, despues, cambios: r.cambios });
+    if (!dice.length) continue;
+    fallas++;
+    console.log(`\n${lugar} NO QUEDÓ IGUAL\n  ${dice.join("\n  ")}`);
+  }
 }
 async function entrarDeNuevo(calma = true) {
   await nav.ir("http://127.0.0.1:4180/");

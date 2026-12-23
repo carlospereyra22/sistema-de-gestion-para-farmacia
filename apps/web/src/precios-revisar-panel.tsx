@@ -1,4 +1,5 @@
 import { useMemo, useEffect, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import { Check, RotateCcw, Search, TrendingUp, Undo2 } from "lucide-react";
 import { Boton } from "./boton";
@@ -69,12 +70,18 @@ export function PreciosRevisarPanel({
     mensaje: string;
     variante: "success" | "error";
   }>();
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
-  const [seleccion, setSeleccion] = useState<string[]>([]);
+  const [query, setQuery] = useEnPantalla("revisar.buscar", "");
+  const [page, setPage] = useEnPantalla("revisar.pagina", 1);
+  const [seleccion, setSeleccion] = useEnPantalla<string[]>(
+    "revisar.elegidos",
+    [],
+  );
   // Como conjunto (SISTEMA-175): con miles de precios, elegir todos se trababa.
   const enSeleccion = useMemo(() => new Set(seleccion), [seleccion]);
-  const [montos, setMontos] = useState<Record<string, string | null>>({});
+  const [montos, setMontos] = useEnPantalla<Record<string, string | null>>(
+    "revisar.montos",
+    {},
+  );
   const [otrasListas, setOtrasListas] = useState(true);
   const [busy, setBusy] = useState(false);
   const enCurso = useRef(false);

@@ -48,6 +48,7 @@ import {
   TITULO_FORMA,
 } from "./lib/catalogo-formas-pago";
 import { avisoCuit, digitosCuit, formatearCuit } from "./lib/cuit";
+import { useBorrador } from "./lib/use-borrador";
 import { CatalogoConvenios } from "./catalogo-convenios";
 
 const campo =
@@ -129,8 +130,15 @@ export function CatalogoFormasDePago({
    */
   parte?: "medios" | "cuotas";
 }) {
-  const [leidas, setLeidas] = useState<FormasDePagoCatalogo>();
-  const [datos, setDatos] = useState<FormasDePagoParaGuardar>();
+  // Cobros y Cuotas editan lo mismo: al pasar de una a la otra, o al ir a otra
+  // pantalla y volver, sigue lo que no se guardó (SISTEMA-194).
+  const {
+    leido: leidas,
+    borrador: datos,
+    recibir,
+    guardado: usarGuardadas,
+    cambiar: setDatos,
+  } = useBorrador("formas-de-pago", paraEditar, firmaDeFormas);
   const [guardando, setGuardando] = useState(false);
   const [verificando, setVerificando] = useState(false);
   const navegar = useNavigate();
@@ -139,9 +147,7 @@ export function CatalogoFormasDePago({
     let activo = true;
     void getFormasDePagoCatalogo(token, organizationId)
       .then((respuesta) => {
-        if (!activo) return;
-        setLeidas(respuesta);
-        setDatos(paraEditar(respuesta));
+        if (activo) recibir(respuesta);
       })
       .catch((causa: unknown) => {
         if (activo)
@@ -150,7 +156,7 @@ export function CatalogoFormasDePago({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, onError]);
+  }, [token, organizationId, onError, recibir]);
 
   if (!leidas || !datos || !leidas.configurado) return null;
 
@@ -181,8 +187,7 @@ export function CatalogoFormasDePago({
         organizationId,
         { ...datos, cuentas: cuentasParaGuardar(datos.cuentas) },
       );
-      setLeidas(guardadas);
-      setDatos(paraEditar(guardadas));
+      usarGuardadas(guardadas);
       onGuardado("Formas de pago guardadas.");
     } catch (causa) {
       onError(causa instanceof Error ? causa.message : String(causa));
@@ -194,8 +199,7 @@ export function CatalogoFormasDePago({
   const verificar = async () => {
     setVerificando(true);
     try {
-      const respuesta = await verificarCuotasCatalogo(token, organizationId);
-      setLeidas(respuesta);
+      recibir(await verificarCuotasCatalogo(token, organizationId));
       onGuardado("Listo: estas son las cuotas que tiene activas tu cuenta.");
     } catch (causa) {
       onError(causa instanceof Error ? causa.message : String(causa));

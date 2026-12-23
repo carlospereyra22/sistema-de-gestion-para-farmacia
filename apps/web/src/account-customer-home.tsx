@@ -1,7 +1,7 @@
-import { useState } from "react";
 import { AccountCustomerList } from "./account-customer-panels";
 import { AccountSummary } from "./account-summary";
 import type { CustomerAccount } from "./lib/api";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 export function AccountCustomerHome({
   accounts,
@@ -20,7 +20,7 @@ export function AccountCustomerHome({
   onSelect: (id: string) => void;
   onCreate: (name?: string) => void;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useEnPantalla("cuentas.buscar", "");
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       <AccountCustomerList

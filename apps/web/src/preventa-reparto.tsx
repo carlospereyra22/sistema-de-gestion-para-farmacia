@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import {
   CheckCircle2,
@@ -71,8 +72,14 @@ export function PreventaReparto({
   recarga: number;
 }) {
   const administra = contexto.permisos.administrar;
-  const [vista, setVista] = useState<"mias" | "libres">("mias");
-  const [repartidor, setRepartidor] = useState(contexto.usuario.id);
+  const [vista, setVista] = useEnPantalla<"mias" | "libres">(
+    "preventa.reparto",
+    "mias",
+  );
+  const [repartidor, setRepartidor] = useEnPantalla(
+    "preventa.repartidor",
+    contexto.usuario.id,
+  );
   const [leidos, setPedidos] = useRecordado<PedidoPreventa[]>(
     "reparto",
     vista,

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import { createPortal } from "react-dom";
 import {
@@ -57,8 +58,11 @@ export function NotasCreditoHistorial({
   /** Opciones del filtro de cliente (ver `opcionesClientes`). */
   clientes: { value: string; label: string }[];
 }) {
-  const [filtro, setFiltro] = useState<FiltroNotasCredito>({});
-  const [page, setPage] = useState(1);
+  const [filtro, setFiltro] = useEnPantalla<FiltroNotasCredito>(
+    "notas-credito.filtro",
+    {},
+  );
+  const [page, setPage] = useEnPantalla("notas-credito.pagina", 1);
   const [datos, setDatos] = useRecordado<{
     items: NotaCreditoListada[];
     total: number;

@@ -1,3 +1,4 @@
+import { useEnPantalla } from "../lib/en-pantalla";
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
 import { useRecordado } from "../lib/recordado";
 import { useCallback, useEffect, useState } from "react";
@@ -166,7 +167,10 @@ export function TesoreriaWorkspace({
 }) {
   const alcance: AlcanceFinanzas = { token, organizationId };
   const puedeOperar = permissionCodes.includes("TREASURY_MANAGE");
-  const [pestana, setPestana] = useState<Pestana>("cuentas");
+  const [pestana, setPestana] = useEnPantalla<Pestana>(
+    "tesoreria.pestana",
+    "cuentas",
+  );
   const memoria = useMemoriaDePantallas();
   const [resumen, setResumen] = useState<ResumenTesoreria | undefined>(
     () => memoria?.tesoreria,
@@ -180,7 +184,10 @@ export function TesoreriaWorkspace({
   const [revision, setRevision] = useState(0);
   const [ventana, setVentana] = useState<Ventana>();
   const [plan, setPlan] = useState<CuentaContable[] | null>(null);
-  const [filtrosMov, setFiltrosMov] = useState(FILTROS_MOVIMIENTOS);
+  const [filtrosMov, setFiltrosMov] = useEnPantalla(
+    "tesoreria.movimientos",
+    FILTROS_MOVIMIENTOS,
+  );
 
   // La ventana se cierra con los importes nuevos ya a la vista (SISTEMA-194).
   const { consulta, alDia } = useCerrarConDatos();
@@ -511,7 +518,10 @@ function PestanaCuentas({
   onMovimientos: (cuenta: CuentaTesoreria) => void;
   onSinPlata: (cuenta: CuentaTesoreria) => void;
 }) {
-  const [verInactivas, setVerInactivas] = useState(false);
+  const [verInactivas, setVerInactivas] = useEnPantalla(
+    "tesoreria.inactivas",
+    false,
+  );
   // Se reintenta con «Actualizar», arriba.
   if (!resumen && fallo)
     return (
@@ -1148,7 +1158,10 @@ function PestanaCierres({
   onIrACaja?: () => void;
   onRetiro: (cierre: CierreDeCaja) => void;
 }) {
-  const [filtros, setFiltros] = useState(FILTROS_CIERRES);
+  const [filtros, setFiltros] = useEnPantalla(
+    "tesoreria.cierres",
+    FILTROS_CIERRES,
+  );
   const [datos, setDatos] = useRecordado<Pagina<CierreDeCaja, "cierres">>(
     "cierres-de-caja",
     filtros,

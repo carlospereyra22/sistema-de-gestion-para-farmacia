@@ -44,6 +44,7 @@ import { reportCardClass } from "./report-states";
 import { StatusToast } from "./status-toast";
 import { ars } from "./supplier-payables/api";
 import { PayableDialog } from "./supplier-payables/dialog";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const typed = (minor: string) => formatAmountTyping(lotCostInput(minor));
 const plural = (n: number, uno: string, varios: string) =>
@@ -745,7 +746,7 @@ export function PlatformPlans({
     "planes",
   );
   const [notice, setNotice] = useState("");
-  const [elegido, setElegido] = useState("");
+  const [elegido, setElegido] = useEnPantalla("planes.elegido", "");
   const planes = data
     ? [...data[0]].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
     : undefined;

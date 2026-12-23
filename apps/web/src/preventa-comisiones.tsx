@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import {
   AlertCircle,
@@ -48,10 +49,14 @@ export function PreventaComisiones({
   contexto: ContextoPreventa;
 }) {
   const [datos, setDatos] = useRecordado<ComisionesPreventa>("comisiones");
-  const [vista, setVista] = useState<"pendientes" | "pagadas" | "todas">(
+  const [vista, setVista] = useEnPantalla<"pendientes" | "pagadas" | "todas">(
+    "preventa.comisiones",
     "pendientes",
   );
-  const [abierto, setAbierto] = useState<string | null>(null);
+  const [abierto, setAbierto] = useEnPantalla<string | null>(
+    "preventa.comisiones.abierto",
+    null,
+  );
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [pagando, setPagando] = useState<

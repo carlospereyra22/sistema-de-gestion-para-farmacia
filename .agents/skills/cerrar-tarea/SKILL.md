@@ -62,9 +62,11 @@ pnpm build
   node scripts/fluidez/entorno.mjs                                   # en otra terminal
   node scripts/probar-titileos.mjs --modo entrar --pantallas "Productos"
   node scripts/probar-titileos.mjs --modo adentro --pantallas "Productos"
+  node scripts/probar-titileos.mjs --modo vuelta --pantallas "Productos"  # ir a otra y volver
   node scripts/probar-titileos.mjs --modo anchos --pantallas "Productos"
   node scripts/probar-titileos.mjs --modo falla --pantallas "Productos"   # con la API caída
   node scripts/probar-titileos-catalogo.mjs --modo titileos          # catálogo público
+  node scripts/probar-titileos-catalogo.mjs --modo vuelta            # ir al carrito y volver
   ```
 - Tipos de `apps/web`, `apps/catalogo` y `apps/landing`: `pnpm typecheck` (`tsc -b`).
   `tsc --noEmit -p .` ahí no revisa ningún archivo: su `tsconfig.json` sólo tiene referencias.

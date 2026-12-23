@@ -1,3 +1,8 @@
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "./lib/en-pantalla";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import {
   Fragment,
@@ -96,15 +101,24 @@ export function MensajesWorkspace({
 }) {
   const memoria = useMemoriaDePantallas();
   const turno = useRef(0);
-  const [chats, setChats] = useState<ChatEnBandeja[]>(memoria?.mensajes ?? []);
-  const [cargada, setCargada] = useState(!!memoria?.mensajes);
   const [falla, setFalla] = useState("");
-  const [busqueda, setBusqueda] = useState("");
+  const [busqueda, setBusqueda] = useEnPantalla("mensajes.buscar", "");
   // Una conversación por sucursal (SISTEMA-173): la API manda sólo las de
   // sus sucursales; con varias, se elige una o todas.
-  const [sucursal, setSucursal] = useState("");
+  const [sucursal, setSucursal] = useEnPantalla("mensajes.sucursal", "");
   const variasSucursales = branches.length > 1;
-  const [abierto, setAbierto] = useState<string | undefined>(chatInicial);
+  const [anteriores] = useState(() =>
+    sucursal
+      ? ultimaRespuesta<ChatEnBandeja[]>(memoria, "mensajes", sucursal)
+      : memoria?.mensajes,
+  );
+  const [chats, setChats] = useState<ChatEnBandeja[]>(anteriores ?? []);
+  const [cargada, setCargada] = useState(!!anteriores);
+  const [puesto, setAbierto] = useEnPantalla<string | undefined>(
+    "mensajes.abierto",
+    undefined,
+  );
+  const abierto = chatInicial ?? puesto;
   // Todos los stickers (también los quitados, para los mensajes viejos).
   const [stickers, setStickers] = useState<StickerDeLaGestion[] | null>(null);
 
@@ -127,7 +141,7 @@ export function MensajesWorkspace({
     if (!chatInicial) return;
     setAbierto(chatInicial);
     onChatInicialUsado();
-  }, [chatInicial, onChatInicialUsado]);
+  }, [chatInicial, onChatInicialUsado, setAbierto]);
 
   const cargarBandeja = useCallback(async () => {
     const solicitud = ++turno.current;
@@ -138,7 +152,8 @@ export function MensajesWorkspace({
         sucursal || undefined,
       );
       if (turno.current !== solicitud) return;
-      if (!sucursal && memoria) memoria.mensajes = lista;
+      if (sucursal) recordarRespuesta(memoria, "mensajes", sucursal, lista);
+      else if (memoria) memoria.mensajes = lista;
       setChats(lista);
       setFalla("");
     } catch (cause) {
@@ -295,7 +310,7 @@ export function MensajesWorkspace({
             </div>
           ) : null}
         </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto">
+        <ul data-posicion="mensajes" className="min-h-0 flex-1 overflow-y-auto">
           {filtrados.map((chat) => (
             <li key={chat.id}>
               <button

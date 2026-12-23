@@ -24,6 +24,7 @@ import {
 import type { ContextoCatalogo } from "./catalogo";
 import { EstadoPedidoEtiqueta } from "./estado-pedido";
 import { FotoConFicha } from "./foto-con-ficha";
+import { useSeguirComprando } from "./lib/al-volver";
 import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { useRefresco } from "./use-refresco";
 import { PagoPorTransferencia } from "./pago-transferencia-pedido";
@@ -234,6 +235,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
   const [pedido, setPedido] = useState<Pedido>();
   const [falla, setFalla] = useState("");
   const [cancelando, setCancelando] = useState(false);
+  const seguir = useSeguirComprando(slug, contexto.rutaCatalogo);
 
   const cargar = useCallback(
     (silencioso = false) =>
@@ -334,7 +336,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
             )}
           </p>
           <Link
-            to={contexto.rutaCatalogo}
+            {...seguir}
             className="inline-flex h-9 items-center rounded-xl bg-white px-3 text-sm font-semibold text-teal-800"
           >
             Seguir comprando

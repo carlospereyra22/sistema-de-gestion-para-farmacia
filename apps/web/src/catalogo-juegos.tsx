@@ -5,6 +5,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import {
   Egg,
@@ -116,7 +117,10 @@ export function CatalogoJuegos({
 }) {
   const [panel, setPanel] = useRecordado<PanelJuegos>("juegos");
   const [aviso, setAviso] = useState("");
-  const [vista, setVista] = useState<"juegos" | "jugadas">("juegos");
+  const [vista, setVista] = useEnPantalla<"juegos" | "jugadas">(
+    "juegos.vista",
+    "juegos",
+  );
   const [editando, setEditando] = useState<{
     id?: string;
     updatedAt?: string;
@@ -762,8 +766,11 @@ const fechaYHora = (iso: string) =>
 
 /** Últimas jugadas, en su propia vista: filtro por estado y búsqueda. */
 function UltimasJugadas({ jugadas }: { jugadas: JugadaGestion[] }) {
-  const [estado, setEstado] = useState<"" | JugadaGestion["estado"]>("");
-  const [buscar, setBuscar] = useState("");
+  const [estado, setEstado] = useEnPantalla<"" | JugadaGestion["estado"]>(
+    "jugadas.estado",
+    "",
+  );
+  const [buscar, setBuscar] = useEnPantalla("jugadas.buscar", "");
   const texto = buscar.trim().toLowerCase();
   const visibles = jugadas.filter(
     (j) =>

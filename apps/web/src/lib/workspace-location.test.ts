@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  comoSeDejo,
   readWorkspaceLocation,
   workspaceLocation,
   type WorkspaceView,
@@ -93,5 +94,17 @@ describe("workspace navigation", () => {
     );
     expect(location.view).toBe("Organización");
     expect(location.organizationTab).toBe("branches");
+  });
+  it("Reportes vuelve con su pestaña y sus filtros; otra pantalla no los arrastra", () => {
+    const reportes = new URLSearchParams(
+      "pagina=reportes&seccion=productos&periodo=last7",
+    );
+    const enInventario = workspaceLocation(reportes, "Inventario");
+    expect(enInventario.toString()).toBe("pagina=inventario");
+    const ir = () => workspaceLocation(enInventario, "Reportes");
+    expect(comoSeDejo(ir(), reportes).toString()).toBe(reportes.toString());
+    expect(comoSeDejo(ir(), undefined).toString()).toBe("pagina=reportes");
+    // Lo que se dejó en otra pantalla no sirve.
+    expect(comoSeDejo(ir(), enInventario).toString()).toBe("pagina=reportes");
   });
 });

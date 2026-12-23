@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import {
   AlarmClock,
@@ -157,8 +158,11 @@ export function SeguimientosWorkspace({
   const [sugeridos, setSugeridos] = useRecordado<Sugerido[]>("sugeridos");
   const [clientes, setClientes] = useState<Party[]>(clientesDeLaPantalla ?? []);
   const [error, setError] = useState("");
-  const [pestana, setPestana] = useState<Pestana>("avisar");
-  const [busqueda, setBusqueda] = useState("");
+  const [pestana, setPestana] = useEnPantalla<Pestana>(
+    "seguimientos.pestana",
+    "avisar",
+  );
+  const [busqueda, setBusqueda] = useEnPantalla("seguimientos.buscar", "");
   const [cliente, setCliente] = useState(clienteInicial);
   const [edicion, setEdicion] = useState<Edicion>();
   const [avisando, setAvisando] = useState<Seguimiento>();
@@ -173,7 +177,7 @@ export function SeguimientosWorkspace({
     setCliente(clienteInicial);
     setPestana("todos");
     onClienteUsado?.();
-  }, [clienteInicial, onClienteUsado]);
+  }, [clienteInicial, onClienteUsado, setPestana]);
 
   // Ya guardado: la ventana se va junto con la lista nueva (SISTEMA-194). Antes
   // se cerraba primero y se veía un instante el seguimiento ya terminado.

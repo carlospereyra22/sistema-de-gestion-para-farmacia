@@ -6,7 +6,8 @@ import {
   Package,
   Truck,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import type { BranchListItem, CatalogProduct, Transfer } from "./lib/api";
 import { usePage } from "./lib/use-page";
 import { Pagination } from "./pagination";
@@ -79,11 +80,15 @@ export function TransferList({
   const { current, totalPages, setPage, visible } = usePage(
     transfers,
     TRANSFERENCIAS_POR_PAGINA,
+    "transferencias.pagina",
   );
   const lista = useRef<HTMLElement>(null);
   // Productos desplegados (por transferencia): plegados para que la lista
   // sea corta y el paginador quede a la vista.
-  const [abiertas, setAbiertas] = useState<string[]>([]);
+  const [abiertas, setAbiertas] = useEnPantalla<string[]>(
+    "transferencias.abiertas",
+    [],
+  );
   const alternar = (id: string) =>
     setAbiertas((actuales) =>
       actuales.includes(id)

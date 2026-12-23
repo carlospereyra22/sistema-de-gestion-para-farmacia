@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useEnPantalla } from "../lib/en-pantalla";
 import { useRecordado } from "../lib/recordado";
 import {
   CalendarDays,
@@ -62,7 +63,10 @@ export function PestanaMercadoPago({
   revision: number;
   onAviso: (texto: string) => void;
 }) {
-  const [filtros, setFiltros] = useState(FILTROS);
+  const [filtros, setFiltros] = useEnPantalla(
+    "tesoreria.mercado-pago",
+    FILTROS,
+  );
   const [datos, setDatos] = useRecordado<LiquidacionesMp>(
     "liquidaciones-de-mercado-pago",
     filtros,

@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   CellText,
   DataTable,
@@ -18,6 +18,7 @@ import { useTextosDelRubro } from "./lib/empresas";
 import { inventoryProductDetail } from "./lib/inventory-search";
 import { ProductLotsDetail } from "./product-lots-detail";
 import { LotMetadataEditor } from "./record-maintenance";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 // Según el lugar que le queda a la tabla al lado del formulario (SISTEMA-191):
 // nunca se desplaza de costado. Primero lo vendible pasa abajo del stock;
@@ -93,7 +94,10 @@ export function InventoryStockTable({
   const t = useTextosDelRubro();
   // Al buscar por lote el detalle arranca abierto: estar en toggled significa
   // que el usuario lo cerró, igual que en Productos.
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  const [toggled, setToggled] = useEnPantalla<ReadonlySet<string>>(
+    "inventario.abiertos",
+    () => new Set(),
+  );
   const searchingLot = Boolean(lotQuery.trim());
   const toggle = (id: string) =>
     setToggled((current) => {

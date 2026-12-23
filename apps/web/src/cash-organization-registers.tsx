@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import { Filter, Store } from "lucide-react";
 import {
@@ -29,8 +30,11 @@ export function CashOrganizationRegisters({
   );
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [branchId, setBranchId] = useState("");
-  const [state, setState] = useState<RegisterStateFilter>("");
+  const [branchId, setBranchId] = useEnPantalla("cajas.sucursal", "");
+  const [state, setState] = useEnPantalla<RegisterStateFilter>(
+    "cajas.estado",
+    "",
+  );
   useEffect(() => {
     const controller = new AbortController();
     void getCashOrganizationRegisters(token, organizationId, controller.signal)

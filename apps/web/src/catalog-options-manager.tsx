@@ -74,6 +74,7 @@ import {
   type CatalogOptions,
   type CatalogNamedOption,
 } from "./lib/api";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const colorTones: Record<Exclude<CategoryColor, "auto">, string> = {
   teal: "bg-teal-50 text-teal-600",
@@ -453,7 +454,7 @@ export function CatalogOptionsManager({
   useEffect(() => {
     if (memoria && options) memoria.opciones = options;
   }, [memoria, options]);
-  const [tab, setTab] = useState<Kind>("categories");
+  const [tab, setTab] = useEnPantalla<Kind>("categorias.pestana", "categories");
   const [parentId, setParentId] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const creationInput = useRef<HTMLInputElement>(null);
@@ -462,7 +463,10 @@ export function CatalogOptionsManager({
   const [categoryIcon, setCategoryIcon] = useState<CategoryIcon>("auto");
   const [categoryColor, setCategoryColor] = useState<CategoryColor>("auto");
   const [names, setNames] = useState({ categories: "", laboratories: "" });
-  const [search, setSearch] = useState({ categories: "", laboratories: "" });
+  const [search, setSearch] = useEnPantalla("categorias.buscar", {
+    categories: "",
+    laboratories: "",
+  });
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [action, setAction] = useState<{

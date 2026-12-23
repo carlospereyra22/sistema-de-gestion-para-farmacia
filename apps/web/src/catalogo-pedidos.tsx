@@ -13,6 +13,12 @@ import {
 import { Boton } from "./boton";
 import { ProductFilterSelect } from "./product-filter-select";
 import { ResolverRevision } from "./resolver-revision";
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "./lib/en-pantalla";
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { linkDelMapa } from "./lib/catalogo-sucursales";
 import {
   PagoPorTransferenciaFarmacia,
@@ -120,16 +126,38 @@ export function CatalogoPedidos({
   pedidoInicial?: string;
   onError: (message: string) => void;
 }) {
-  const [filtro, setFiltro] = useState<EstadoPedido | "">("");
-  const [sucursal, setSucursal] = useState("");
+  const memoria = useMemoriaDePantallas();
+  const [filtro, setFiltro] = useEnPantalla<EstadoPedido | "">(
+    "pedidos-catalogo.estado",
+    "",
+  );
+  const [sucursal, setSucursal] = useEnPantalla(
+    "pedidos-catalogo.sucursal",
+    "",
+  );
+  const consulta = JSON.stringify([filtro, sucursal]);
+  const [anterior] = useState(() =>
+    ultimaRespuesta<Awaited<ReturnType<typeof getPedidosCatalogo>>>(
+      memoria,
+      "pedidos-catalogo",
+      consulta,
+    ),
+  );
   const variasSucursales = branches.length > 1;
-  const [pedidos, setPedidos] = useState<PedidoDeLaFarmacia[]>([]);
-  const [recibidos, setRecibidos] = useState(0);
-  const [elegido, setElegido] = useState<string | undefined>(pedidoInicial);
+  const [pedidos, setPedidos] = useState<PedidoDeLaFarmacia[]>(
+    anterior?.items ?? [],
+  );
+  const [recibidos, setRecibidos] = useState(anterior?.recibidos ?? 0);
+  const [elegido, setElegido] = useEnPantalla<string | undefined>(
+    pedidoInicial ? undefined : "pedidos-catalogo.elegido",
+    pedidoInicial,
+  );
   const [cargando, setCargando] = useState(true);
   // «No hay pedidos» queda quieto mientras se actualiza (SISTEMA-194).
-  const [traidos, setTraidos] = useState(false);
-  const [descuentaStock, setDescuentaStock] = useState(false);
+  const [traidos, setTraidos] = useState(!!anterior);
+  const [descuentaStock, setDescuentaStock] = useState(
+    anterior?.descuentaStock ?? false,
+  );
   // Pedidos sin ver (SISTEMA-132, como DRO-12 de la droguería): entrar los
   // marca como vistos y los que llegaron desde la visita anterior se ven un
   // momento como "Nuevo".
@@ -157,6 +185,7 @@ export function CatalogoPedidos({
           filtro || undefined,
           sucursal || undefined,
         );
+        recordarRespuesta(memoria, "pedidos-catalogo", consulta, datos);
         setPedidos(datos.items);
         setTraidos(true);
         setRecibidos(datos.recibidos);
@@ -168,7 +197,7 @@ export function CatalogoPedidos({
         setCargando(false);
       }
     },
-    [token, organizationId, filtro, sucursal, onError],
+    [token, organizationId, filtro, sucursal, onError, memoria, consulta],
   );
 
   useEffect(() => {
@@ -242,7 +271,10 @@ export function CatalogoPedidos({
             <RefreshCw size={15} aria-hidden /> Actualizar
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white">
+        <div
+          data-posicion="pedidos-del-catalogo"
+          className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white"
+        >
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
               <tr>

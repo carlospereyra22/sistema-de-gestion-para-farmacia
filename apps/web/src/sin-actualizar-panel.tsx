@@ -4,6 +4,8 @@ import { Boton } from "./boton";
 import { ListPriceInput } from "./list-price-input";
 import { Pagination } from "./pagination";
 import { StatusToast } from "./status-toast";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { useTextosDelRubro } from "./lib/empresas";
 import {
   getSinActualizar,
@@ -35,14 +37,17 @@ export function SinActualizarPanel({
   organizationId: string;
   onCambio: () => void;
 }) {
-  const [datos, setDatos] = useState<SinActualizar>();
+  const [datos, setDatos] = useRecordado<SinActualizar>("sin-actualizar");
   const [error, setError] = useState("");
   const [toast, setToast] = useState<{
     mensaje: string;
     variante: "success" | "error";
   }>();
-  const [montos, setMontos] = useState<Record<string, string | null>>({});
-  const [page, setPage] = useState(1);
+  const [montos, setMontos] = useEnPantalla<Record<string, string | null>>(
+    "sin-actualizar.montos",
+    {},
+  );
+  const [page, setPage] = useEnPantalla("sin-actualizar.pagina", 1);
   const [busy, setBusy] = useState(false);
   const enCurso = useRef(false);
   const cargar = async () => {

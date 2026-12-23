@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { aPuntosBasicos, iva21DeNeto, porcentaje } from "../lib/finanzas";
 import type { EvaluacionMonotributo, MesFiscal, ResumenImpuestos } from "./api";
-import { PanelIva, PanelMonotributo } from "./impuestos";
+import { Contexto, type MemoriaDePantallas } from "../lib/memoria-de-pantallas";
+import { CondicionFiscalCard, PanelIva, PanelMonotributo } from "./impuestos";
 
 const nada = () => undefined;
 
@@ -154,5 +155,44 @@ describe("panel de IVA", () => {
     expect(html).toContain("IVA a pagar");
     expect(html).toContain("sin alícuota de IVA");
     expect(html).toContain("2 facturas de proveedor no tienen el IVA cargado");
+  });
+});
+
+describe("condición fiscal", () => {
+  const tarjeta = (
+    datos: Partial<ResumenImpuestos>,
+    escrito?: { condicion: string; categoria: string; iibb: string },
+  ) => {
+    const memoria = {
+      vistas: new Map(escrito ? [["puesto:impuestos.condicion", escrito]] : []),
+    } as unknown as MemoriaDePantallas;
+    return renderToStaticMarkup(
+      <Contexto.Provider value={memoria}>
+        <CondicionFiscalCard
+          alcance={{ token: "t", organizationId: "o" }}
+          datos={resumen(datos)}
+          puedeOperar
+          onGuardado={nada}
+        />
+      </Contexto.Provider>,
+    );
+  };
+  const guardarApagado = (html: string) =>
+    /<button(?=[^>]*disabled="")[^>]*>(?:(?!<\/button>).)*Guardar/.test(html);
+
+  it("sin tocar nada no hay qué guardar, tampoco con 0 % guardado", () => {
+    expect(guardarApagado(tarjeta({}))).toBe(true);
+    const enCero = tarjeta({ alicuotaIibbBp: 0 });
+    expect(guardarApagado(enCero)).toBe(true);
+    expect(enCero).toContain('value="0"');
+  });
+
+  it("al volver sigue lo escrito, y si no es un porcentaje se puede avisar", () => {
+    const html = tarjeta(
+      {},
+      { condicion: "MONOTRIBUTO", categoria: "C", iibb: "tres" },
+    );
+    expect(html).toContain('value="tres"');
+    expect(guardarApagado(html)).toBe(false);
   });
 });

@@ -33,6 +33,8 @@ import { origenDelUsuario } from "./lib/catalogo-registro";
 import { SinRespuesta } from "./sin-respuesta";
 import { useReintento } from "./lib/use-reintento";
 
+const SIN_GRUPOS: GrupoDeClientes[] = [];
+
 const pesos = (minor: string) =>
   new Intl.NumberFormat("es-AR", {
     style: "currency",
@@ -76,7 +78,9 @@ export function CatalogoUsuarios({
   const [minimoDe, setMinimoDe] = useState<UsuarioPortal>();
   const [guardado, setGuardado] = useState("");
   // Grupos de clientes (SISTEMA-127): se arman acá y dirigen banners.
-  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
+  const [leidasGrupos, setGrupos] =
+    useRecordado<GrupoDeClientes[]>("grupos-de-clientes");
+  const grupos = leidasGrupos ?? SIN_GRUPOS;
   const [viendoGrupos, setViendoGrupos] = useState(false);
   const falla = useCallback(
     (cause: unknown) =>
@@ -87,7 +91,7 @@ export function CatalogoUsuarios({
   const cargarGrupos = useCallback(
     () =>
       getGruposDeClientes(token, organizationId).then(setGrupos).catch(falla),
-    [token, organizationId, falla],
+    [token, organizationId, falla, setGrupos],
   );
   useEffect(() => {
     void cargarGrupos();
@@ -185,7 +189,10 @@ export function CatalogoUsuarios({
           }}
         />
       ) : null}
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white">
+      <div
+        data-posicion="usuarios-del-portal"
+        className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white"
+      >
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
             <tr>

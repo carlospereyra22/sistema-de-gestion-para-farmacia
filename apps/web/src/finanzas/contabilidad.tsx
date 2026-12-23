@@ -1,3 +1,8 @@
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "../lib/en-pantalla";
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
 import { useRecordado } from "../lib/recordado";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
@@ -148,7 +153,10 @@ export function ContabilidadWorkspace({
 }) {
   const alcance: AlcanceFinanzas = { token, organizationId };
   const puedeOperar = permissionCodes.includes("ACCOUNTING_MANAGE");
-  const [pestana, setPestana] = useState<Pestana>("diario");
+  const [pestana, setPestana] = useEnPantalla<Pestana>(
+    "contabilidad.pestana",
+    "diario",
+  );
   const [plan, setPlan] = useRecordado<CuentaContable[]>("plan-de-cuentas");
   const memoria = useMemoriaDePantallas();
   const [pendientesConfirmados, setPendientesConfirmados] = useState(false);
@@ -505,14 +513,24 @@ function PestanaDiario({
   puedeOperar: boolean;
   onAnular: (asiento: Asiento) => void;
 }) {
-  const [filtros, setFiltros] = useState(FILTROS_DIARIO);
+  const [filtros, setFiltros] = useEnPantalla(
+    "contabilidad.diario",
+    FILTROS_DIARIO,
+  );
   const memoria = useMemoriaDePantallas();
   const [datos, setDatos] = useState<Pagina<Asiento, "asientos"> | undefined>(
-    () => memoria?.diario,
+    () =>
+      filtros === FILTROS_DIARIO
+        ? memoria?.diario
+        : (ultimaRespuesta(memoria, "diario", JSON.stringify(filtros)) ??
+          memoria?.diario),
   );
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
-  const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(new Set());
+  const [abiertos, setAbiertos] = useEnPantalla<ReadonlySet<string>>(
+    "contabilidad.abiertos",
+    () => new Set(),
+  );
   const [exportando, setExportando] = useState(false);
   const [errorExportacion, setErrorExportacion] = useState("");
   const { token, organizationId } = alcance;
@@ -526,8 +544,14 @@ function PestanaDiario({
         obtenerDiario({ token, organizationId }, filtros)
           .then((resultado) => {
             if (!vigente) return;
-            if (memoria && filtros === FILTROS_DIARIO)
-              memoria.diario = resultado;
+            if (filtros !== FILTROS_DIARIO)
+              recordarRespuesta(
+                memoria,
+                "diario",
+                JSON.stringify(filtros),
+                resultado,
+              );
+            else if (memoria) memoria.diario = resultado;
             setDatos(resultado);
             setError("");
           })
@@ -844,10 +868,22 @@ function PestanaSumas({
   onMayor: (cuenta: CuentaContable) => void;
 }) {
   const hoy = hoyArgentina();
-  const [vista, setVista] = useState<VistaSumas>("sumas");
-  const [desde, setDesde] = useState(`${hoy.slice(0, 4)}-01-01`);
-  const [hasta, setHasta] = useState(hoy);
-  const [soloConMovimiento, setSoloConMovimiento] = useState(true);
+  const [vista, setVista] = useEnPantalla<VistaSumas>(
+    "contabilidad.vista",
+    "sumas",
+  );
+  // Sin elegir, el año hasta hoy: que no quede fijo el día en que se entró.
+  const [desde = `${hoy.slice(0, 4)}-01-01`, setDesde] = useEnPantalla<
+    string | undefined
+  >("contabilidad.desde", undefined);
+  const [hasta = hoy, setHasta] = useEnPantalla<string | undefined>(
+    "contabilidad.hasta",
+    undefined,
+  );
+  const [soloConMovimiento, setSoloConMovimiento] = useEnPantalla(
+    "contabilidad.con-movimiento",
+    true,
+  );
   const [datos, setDatos] = useRecordado<SumasYSaldos>(
     "sumas-y-saldos",
     desde,
@@ -1452,9 +1488,12 @@ function PestanaPlan({
   onSubcuenta: (padre: CuentaContable) => void;
   onActivar: (cuenta: CuentaContable, activa: boolean) => void;
 }) {
-  const [buscar, setBuscar] = useState("");
-  const [tipo, setTipo] = useState("");
-  const [verInactivas, setVerInactivas] = useState(false);
+  const [buscar, setBuscar] = useEnPantalla("plan.buscar", "");
+  const [tipo, setTipo] = useEnPantalla("plan.tipo", "");
+  const [verInactivas, setVerInactivas] = useEnPantalla(
+    "plan.inactivas",
+    false,
+  );
   const visibles = useMemo(() => {
     if (!plan) return [];
     const texto = buscar.trim().toLowerCase();

@@ -45,6 +45,8 @@ import {
 } from "./lib/catalogo-ocultos";
 import { ProductThumbnail } from "./product-image";
 import { Espera } from "./espera";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { useTextosDelRubro } from "./lib/empresas";
 
 type Lista = "productos" | "categorias" | "laboratorios";
@@ -192,9 +194,15 @@ export function CatalogoProductosOcultos({
   onGuardado: (mensaje: string) => void;
 }) {
   const t = useTextosDelRubro();
-  const [guardados, setGuardados] = useState<ProductosOcultosCatalogo>();
-  const [elegidos, setElegidos] = useState<ElegidosOcultos>();
-  const [abierto, setAbierto] = useState(false);
+  const [guardados, setGuardados] =
+    useRecordado<ProductosOcultosCatalogo>("productos-ocultos");
+  // Al ir a otra pantalla y volver sigue lo elegido sin guardar (SISTEMA-194).
+  const [elegidos, setElegidos] = useEnPantalla<ElegidosOcultos | undefined>(
+    "ocultos.elegidos",
+    guardados && (() => elegidosDe(guardados)),
+  );
+  const [alEntrar] = useState(guardados);
+  const [abierto, setAbierto] = useEnPantalla("ocultos.abierto", false);
   const [guardando, setGuardando] = useState(false);
   const [opciones, setOpciones] = useState<CatalogOptions>();
   /** Productos por categoría (sin las subcategorías) y por laboratorio. */
@@ -207,27 +215,38 @@ export function CatalogoProductosOcultos({
     clave: string;
     pagina: PaginaParaOcultar;
   }>();
-  const [pestana, setPestana] = useState<Lista>("productos");
-  const [busqueda, setBusqueda] = useState("");
-  const [soloOcultos, setSoloOcultos] = useState(false);
-  const [desplegada, setDesplegada] = useState<string>();
+  const [pestana, setPestana] = useEnPantalla<Lista>(
+    "ocultos.pestana",
+    "productos",
+  );
+  const [busqueda, setBusqueda] = useEnPantalla("ocultos.buscar", "");
+  const [soloOcultos, setSoloOcultos] = useEnPantalla("ocultos.solo", false);
+  const [desplegada, setDesplegada] = useEnPantalla<string | undefined>(
+    "ocultos.desplegada",
+    undefined,
+  );
   /** "Ver todos en Productos" desde una categoría o un laboratorio. */
-  const [filtro, setFiltro] = useState<{
-    tipo: "categoria" | "laboratorio";
-    id: string;
-    nombre: string;
-  }>();
+  const [filtro, setFiltro] = useEnPantalla<
+    | { tipo: "categoria" | "laboratorio"; id: string; nombre: string }
+    | undefined
+  >("ocultos.filtro", undefined);
 
   useEffect(() => {
     void getProductosOcultosCatalogo(token, organizationId)
       .then((leidos) => {
         setGuardados(leidos);
-        setElegidos(elegidosDe(leidos));
+        setElegidos((actual) =>
+          actual &&
+          alEntrar &&
+          firmaDeOcultos(actual) !== firmaDeOcultos(elegidosDe(alEntrar))
+            ? actual
+            : elegidosDe(leidos),
+        );
       })
       .catch((cause: unknown) =>
         onError(cause instanceof Error ? cause.message : String(cause)),
       );
-  }, [token, organizationId, onError]);
+  }, [token, organizationId, onError, alEntrar, setGuardados, setElegidos]);
 
   // Las listas para elegir, sólo cuando se abre.
   useEffect(() => {
@@ -1001,7 +1020,10 @@ export function CatalogoProductosOcultos({
                 </p>
               ) : null}
 
-              <div className="mt-3 h-[32rem] max-h-[60dvh] overflow-y-auto rounded-xl border border-slate-200">
+              <div
+                data-posicion="productos-ocultos"
+                className="mt-3 h-[32rem] max-h-[60dvh] overflow-y-auto rounded-xl border border-slate-200"
+              >
                 {pestana === "productos"
                   ? listaProductos()
                   : pestana === "categorias"

@@ -23,6 +23,7 @@ import { primary } from "./supplier-payables/dialog";
 
 import { filterCustomers } from "./lib/customer-directory";
 import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
 const rowAction =
   "inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-500 hover:bg-slate-100 hover:text-teal-700";
 function State({ active }: { active: boolean }) {
@@ -78,14 +79,15 @@ export function CustomersWorkspace({
     [lists, setLists] = useState<PriceList[]>(memoria?.listasClientes ?? []),
     [loading, setLoading] = useState(!memoria?.clientes),
     [error, setError] = useState("");
-  const [query, setQuery] = useState(""),
-    [listFilter, setListFilter] = useState("all"),
-    [archived, setArchived] = useState(false),
-    [page, setPage] = useState(1),
+  const [query, setQuery] = useEnPantalla("clientes.buscar", ""),
+    [listFilter, setListFilter] = useEnPantalla("clientes.lista", "all"),
+    [archived, setArchived] = useEnPantalla("clientes.archivados", false),
+    [page, setPage] = useEnPantalla("clientes.pagina", 1),
     [selectedId, setSelectedId] = useState<string>();
   // Pestaña Seguimientos (SISTEMA-163); desde la ficha, filtrada por el cliente.
   const conSeguimientos = useModulo("SEGUIMIENTOS");
-  const [pestana, setPestana] = useState<"clientes" | "seguimientos">(
+  const [pestana, setPestana] = useEnPantalla<"clientes" | "seguimientos">(
+      "clientes.pestana",
       "clientes",
     ),
     [seguimientosDe, setSeguimientosDe] = useState<{

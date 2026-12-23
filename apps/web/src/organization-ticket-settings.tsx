@@ -20,6 +20,7 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 import { TicketDeMuestra } from "./vista-previa-comprobante";
 import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla, useMarcaEnPantalla } from "./lib/en-pantalla";
 
 // Lo que acepta la Xprinter XP-80; 4 es la de fábrica.
 const DENSIDADES = [1, 2, 3, 4, 5, 6, 7, 8].map((nivel) => ({
@@ -70,7 +71,10 @@ export function OrganizationTicketSettings({
   onSaved?: (data: TicketHeaderSettings) => void;
 }) {
   const memoria = useMemoriaDePantallas();
-  const [data, setData] = useState<TicketHeaderSettings | undefined>(
+  // Lo escrito sin guardar sigue al ir a otra pantalla y volver (SISTEMA-194).
+  const dirty = useMarcaEnPantalla("organizacion.encabezado-tocado");
+  const [data, setData] = useEnPantalla<TicketHeaderSettings | undefined>(
+    "organizacion.encabezado",
     memoria?.encabezado,
   );
   const [confirmado, setConfirmado] = useState(false);
@@ -80,7 +84,6 @@ export function OrganizationTicketSettings({
   const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const [fecha] = useState(() => new Date().toISOString());
-  const dirty = useRef(false);
   const pending = useRef(false);
   useEffect(() => {
     let active = true;
@@ -100,7 +103,7 @@ export function OrganizationTicketSettings({
     return () => {
       active = false;
     };
-  }, [token, organizationId, memoria, intento]);
+  }, [token, organizationId, memoria, intento, dirty, setData]);
   const save = async () => {
     if (!data || !confirmado || pending.current) return;
     pending.current = true;

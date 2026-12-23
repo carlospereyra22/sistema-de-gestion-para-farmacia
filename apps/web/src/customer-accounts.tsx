@@ -830,11 +830,8 @@ export function CustomerAccounts({
           screen === "clients" ? "account-client-panel min-w-0" : "hidden"
         }
       >
-        {/* La lista queda montada para conservar búsqueda y filtros al volver de una cuenta; se reinicia al salir de la pantalla. */}
-        <div
-          key={active ? "visible" : "oculta"}
-          className={selected ? "hidden" : "flex min-w-0 flex-1 flex-col"}
-        >
+        {/* La lista queda montada para conservar búsqueda, filtros y página al volver de una cuenta o de otra pantalla (SISTEMA-194). */}
+        <div className={selected ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
           <AccountCustomerHome
             accounts={accounts}
             disabled={busy}

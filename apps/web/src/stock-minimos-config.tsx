@@ -40,6 +40,9 @@ import {
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { avisarMinimosGuardados } from "./use-minimos-de-stock";
 import { SinRespuesta } from "./sin-respuesta";
+import { useBorrador } from "./lib/use-borrador";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 
 type ReglaEditable = Omit<ReglaDeMinimo, "minimo"> & { texto: string };
 
@@ -88,7 +91,17 @@ const TIPOS: {
 const errorDe = (causa: unknown) =>
   causa instanceof Error ? causa.message : "No se pudo completar la operación.";
 
-function editables(config: ConfiguracionDeMinimos) {
+type MinimosEditables = { general: string; reglas: ReglaEditable[] };
+
+const SIN_REGLAS: ReglaEditable[] = [];
+
+const firmaDeMinimos = ({ general, reglas }: MinimosEditables) =>
+  `${general.trim()}/${reglas
+    .map((r) => `${r.tipo}|${r.destinoId}|${r.texto.trim()}`)
+    .sort()
+    .join(";")}`;
+
+function editables(config: ConfiguracionDeMinimos): MinimosEditables {
   return {
     general: config.general === null ? "" : String(config.general),
     reglas: config.reglas.map(({ minimo, ...regla }): ReglaEditable => ({
@@ -109,6 +122,7 @@ export function StockMinimosConfig({
   sucursales,
   sucursalInicial,
   puedeEditar,
+  recordar = false,
   onGuardado,
 }: {
   token: string;
@@ -116,19 +130,41 @@ export function StockMinimosConfig({
   sucursales: readonly { id: string; name: string }[];
   sucursalInicial?: string;
   puedeEditar: boolean;
+  /** En Organización: la sucursal y la pestaña siguen al ir a otra pantalla. */
+  recordar?: boolean;
   onGuardado?: (config: ConfiguracionDeMinimos) => void;
 }) {
   const t = useTextosDelRubro();
   // Al entrar directo a la pestaña las sucursales llegan después: mientras no
   // se elija otra, vale la inicial de ese momento.
-  const [elegida, setElegida] = useState("");
+  const [elegida, setElegida] = useEnPantalla(
+    recordar ? "minimos.sucursal" : undefined,
+    "",
+  );
   const branchId = elegida || sucursalInicial || sucursales[0]?.id || "";
-  const [cargada, setCargada] = useState<ConfiguracionDeMinimos>();
-  const [general, setGeneral] = useState("");
-  const [reglas, setReglas] = useState<ReglaEditable[]>([]);
-  const [tipo, setTipo] = useState<TipoDeMinimo>("CATEGORIA");
+  // Lo escrito sin guardar de cada sucursal sigue al ir a otra pantalla y
+  // volver (SISTEMA-194).
+  const {
+    leido: cargada,
+    borrador,
+    recibir,
+    guardado: usarGuardada,
+    cambiar,
+  } = useBorrador(`minimos.${branchId}`, editables, firmaDeMinimos);
+  const general = borrador?.general ?? "";
+  const reglas = borrador?.reglas ?? SIN_REGLAS;
+  const setGeneral = (nuevo: string) =>
+    cambiar((actual) => ({ ...actual, general: nuevo }));
+  const setReglas = (cambio: (actuales: ReglaEditable[]) => ReglaEditable[]) =>
+    cambiar((actual) => ({ ...actual, reglas: cambio(actual.reglas) }));
+  const [tipo, setTipo] = useEnPantalla<TipoDeMinimo>(
+    recordar ? "minimos.tipo" : undefined,
+    "CATEGORIA",
+  );
   const pestanas = usePestanaALaVista(tipo);
-  const [opciones, setOpciones] = useState<CatalogOptions>();
+  const [opciones, setOpciones] = useRecordado<CatalogOptions>(
+    "opciones-de-minimos",
+  );
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
@@ -138,20 +174,16 @@ export function StockMinimosConfig({
   useEffect(() => {
     if (!branchId) return;
     const control = new AbortController();
-    setCargada(undefined);
     setError("");
     getStockMinimos(token, organizationId, branchId, control.signal)
       .then((config) => {
-        const inicial = editables(config);
-        setCargada(config);
-        setGeneral(inicial.general);
-        setReglas(inicial.reglas);
+        if (!control.signal.aborted) recibir(config);
       })
       .catch((causa: unknown) => {
         if (!control.signal.aborted) setError(errorDe(causa));
       });
     return () => control.abort();
-  }, [token, organizationId, branchId, intento]);
+  }, [token, organizationId, branchId, intento, recibir]);
 
   useEffect(() => {
     let vigente = true;
@@ -161,7 +193,7 @@ export function StockMinimosConfig({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setOpciones]);
 
   const predeterminado = cargada?.predeterminado ?? 5;
   const minimoGeneral = general.trim() === "" ? null : leerMinimo(general);
@@ -169,18 +201,12 @@ export function StockMinimosConfig({
     (regla) => leerMinimo(regla.texto) === undefined,
   );
   const valido = minimoGeneral !== undefined && invalidas.length === 0;
-  const cambios = useMemo(() => {
-    if (!cargada) return false;
-    const antes = editables(cargada);
-    const clave = (lista: ReglaEditable[]) =>
-      lista
-        .map((r) => `${r.tipo}|${r.destinoId}|${r.texto.trim()}`)
-        .sort()
-        .join(";");
-    return (
-      antes.general !== general.trim() || clave(antes.reglas) !== clave(reglas)
-    );
-  }, [cargada, general, reglas]);
+  const cambios = useMemo(
+    () =>
+      Boolean(cargada && borrador) &&
+      firmaDeMinimos(editables(cargada!)) !== firmaDeMinimos(borrador!),
+    [cargada, borrador],
+  );
 
   const actual = TIPOS.find((x) => x.tipo === tipo) ?? TIPOS[0]!;
   const delTipo = reglas.filter((r) => r.tipo === tipo);
@@ -226,10 +252,7 @@ export function StockMinimosConfig({
           })),
         },
       );
-      const inicial = editables(guardada);
-      setCargada(guardada);
-      setGeneral(inicial.general);
-      setReglas(inicial.reglas);
+      usarGuardada(guardada);
       avisarMinimosGuardados({ branchId, config: guardada });
       onGuardado?.(guardada);
       setAviso("Mínimos guardados.");
@@ -472,10 +495,7 @@ export function StockMinimosConfig({
             icono={<RotateCcw size={15} />}
             disabled={!cambios || guardando}
             onClick={() => {
-              if (!cargada) return;
-              const inicial = editables(cargada);
-              setGeneral(inicial.general);
-              setReglas(inicial.reglas);
+              if (cargada) usarGuardada(cargada);
             }}
           >
             Descartar

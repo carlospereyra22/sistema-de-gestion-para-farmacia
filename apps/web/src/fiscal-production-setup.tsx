@@ -20,6 +20,7 @@ import {
   activateProduction,
   type BranchListItem,
 } from "./lib/api";
+import { useRecordado } from "./lib/recordado";
 
 /**
  * Facturación real (SISTEMA-98): certificado real, verificación con ARCA,
@@ -43,7 +44,10 @@ export function FiscalProductionSetup({
 }) {
   const [abiertoAMano, setOpen] = useState(false);
   const open = siempreAbierto || abiertoAMano;
-  const [branches, setBranches] = useState<BranchListItem[]>([]);
+  const [leidas, setBranches] = useRecordado<BranchListItem[]>(
+    "sucursales-de-la-organizacion",
+  );
+  const branches = leidas ?? [];
   const [branch, setBranch] = useState("");
   const [point, setPoint] = useState("");
   const [exclusive, setExclusive] = useState(false);
@@ -60,12 +64,12 @@ export function FiscalProductionSetup({
         if (active) setBranches(items);
       })
       .catch(() => {
-        if (active) setBranches([]);
+        if (active) setBranches((antes) => antes ?? []);
       });
     return () => {
       active = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setBranches]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [points, setPoints] = useState<{ number: number }[]>();

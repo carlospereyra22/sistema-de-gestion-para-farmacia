@@ -18,6 +18,8 @@ import {
   marcarContactoAtendido,
   type ResumenDeContactos,
 } from "./lib/catalogo-online-api";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { fechaDeContacto, mailsEnCsv } from "./lib/contactos-catalogo";
 import { descargar } from "./lib/finanzas";
 import { Espera } from "./espera";
@@ -42,16 +44,17 @@ export function CatalogoContactos({
   onCambio: () => void;
   onError: (message: string) => void;
 }) {
-  const [tipo, setTipo] = useState<TipoDeContacto>(
+  const [tipo, setTipo] = useEnPantalla<TipoDeContacto>(
+    "contactos.tipo",
     resumen.pendientes || !resumen.novedades ? "ARREPENTIMIENTO" : "NOVEDADES",
   );
-  const [pagina, setPagina] = useState(1);
-  const [lista, setLista] = useState<{
+  const [pagina, setPagina] = useEnPantalla("contactos.pagina", 1);
+  const [lista, setLista] = useRecordado<{
     tipo: TipoDeContacto;
     total: number;
     porPagina: number;
     items: ContactoDelCatalogo[];
-  }>();
+  }>("contactos", tipo, pagina);
   const [ocupado, setOcupado] = useState<string>();
   const falla = useCallback(
     (cause: unknown) =>
@@ -67,7 +70,7 @@ export function CatalogoContactos({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, tipo, pagina, falla]);
+  }, [token, organizationId, tipo, pagina, falla, setLista]);
 
   const marcar = async (contacto: ContactoDelCatalogo) => {
     setOcupado(contacto.id);

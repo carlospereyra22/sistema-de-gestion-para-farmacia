@@ -1,3 +1,4 @@
+import { useRecordado } from "./lib/recordado";
 import { lotesDelProducto, productoPorId } from "./lib/indice-productos";
 import { SelectorVencimiento } from "./selector-vencimiento";
 import {
@@ -329,6 +330,7 @@ import { ReintentarFactura } from "./reintentar-factura";
 import { useSearchParams } from "react-router-dom";
 import {
   readWorkspaceLocation,
+  comoSeDejo,
   workspaceLocation,
   type WorkspaceView as View,
 } from "./lib/workspace-location";
@@ -347,6 +349,9 @@ import {
   anticiparPantalla,
 } from "./lib/pedidos-de-pantalla";
 import { ReportsWorkspace } from "./reports-workspace";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { usePosicionDePantalla } from "./lib/posicion-de-pantalla";
+import { useBusquedaDe } from "./lib/use-busqueda-de";
 import { DashboardRecentSales } from "./dashboard-recent-sales";
 import { ProductSyncStatus } from "./product-sync-status";
 import { CatalogUpdateStatus } from "./catalog-update-status";
@@ -689,6 +694,10 @@ import {
   effectiveSalePriceListId,
   salePriceListOptions,
 } from "./lib/price-list-selection";
+
+// Mientras no contestó el servidor: siempre la misma lista vacía.
+const SIN_LISTAS: PriceList[] = [];
+const SIN_PROVEEDORES: Party[] = [];
 
 // Anchos mínimos de la tabla de Productos desde 1600 px (ver su uso).
 const ANCHO_GRANDE = {
@@ -1116,9 +1125,6 @@ export function WorkspaceShell({
       window.history.scrollRestoration = previous;
     };
   }, []);
-  useLayoutEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [view, administrationTab, organizationTab, salesScreen]);
   const setSalesScreen = (screen: "pos" | "history") =>
     setSearchParams(workspaceLocation(searchParams, "Ventas", screen));
   const [branches, setBranches] = useState<BranchListItem[]>([]);
@@ -1139,6 +1145,25 @@ export function WorkspaceShell({
     );
   };
   const [branchId, setBranchId] = useState("");
+  // Reportes y Organización llevan la pestaña y los filtros en la dirección: al
+  // ir a otra pantalla se pierden de ahí, y Reportes (que queda montada) se
+  // volvía sola a Resumen (SISTEMA-194).
+  const busquedaDeReportes = useBusquedaDe<View>(
+    "Reportes",
+    view,
+    searchParams,
+    organizationId,
+  );
+  const busquedaDeOrganizacion = useBusquedaDe<View>(
+    "Organización",
+    view,
+    searchParams,
+    organizationId,
+  );
+  const olvidarPosicion = usePosicionDePantalla(
+    `${organizationId}:${branchId}`,
+    [view, administrationTab, organizationTab, salesScreen].join(":"),
+  );
   // La API filtra los pedidos y mensajes del catálogo por la sucursal en la
   // que se trabaja (SISTEMA-173).
   useEffect(() => {
@@ -2369,18 +2394,32 @@ export function WorkspaceShell({
         window.removeEventListener(evento, anotarActividad, true);
     };
   }, [memoria]);
-  const setPage = (next: View) => {
+  const irA = (destino: URLSearchParams) => {
     cancelarAnticipo.current?.();
-    setSearchParams(
-      workspaceLocation(
-        searchParams,
-        next,
-        next === "Ventas" ? salesScreen : undefined,
-      ),
-    );
+    setSearchParams(destino);
     setMessage(undefined);
     sidebar.cerrarSiFlota();
   };
+  const direccionDe = (next: View) =>
+    workspaceLocation(
+      searchParams,
+      next,
+      next === "Ventas" ? salesScreen : undefined,
+    );
+  /** Abre una pantalla en algo puntual: desde arriba. */
+  const setPage = (next: View) => {
+    olvidarPosicion(`${next}:`);
+    irA(direccionDe(next));
+  };
+  /** Desde el menú: como se la dejó (SISTEMA-194). */
+  const volverA = (next: View) =>
+    irA(
+      next === "Reportes"
+        ? comoSeDejo(direccionDe(next), busquedaDeReportes)
+        : next === "Organización"
+          ? comoSeDejo(direccionDe(next), busquedaDeOrganizacion)
+          : direccionDe(next),
+    );
   const openAdministration = (tab: "users" | "roles") => {
     setSearchParams(workspaceLocation(searchParams, "Administración", tab));
     setMessage(undefined);
@@ -2794,7 +2833,7 @@ export function WorkspaceShell({
                       onPointerLeave={() => cancelarAnticipo.current?.()}
                       onFocus={() => anticipar(name)}
                       onBlur={() => cancelarAnticipo.current?.()}
-                      onClick={() => setPage(name)}
+                      onClick={() => volverA(name)}
                       aria-current={active ? "page" : undefined}
                       // Con ícono propio (28 px, 4 px más ancho) el espacio al texto baja
                       // de 12 a 8 px: el nombre queda donde estaba.
@@ -2844,7 +2883,7 @@ export function WorkspaceShell({
                 claseBoton={(activo) =>
                   `relative flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${activo ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`
                 }
-                onElegir={setPage}
+                onElegir={volverA}
               />
             </nav>
             {(canOpenView("Administración", permissionCodes) ||
@@ -2895,7 +2934,7 @@ export function WorkspaceShell({
               {canOpenView("Organización", permissionCodes) && (
                 <button
                   type="button"
-                  onClick={() => setPage("Organización")}
+                  onClick={() => volverA("Organización")}
                   aria-label="Organización"
                   aria-current={
                     administrationActive("branches") ? "page" : undefined
@@ -2972,7 +3011,7 @@ export function WorkspaceShell({
                 onClose={() => setMessage(undefined)}
                 action={
                   message === "El efectivo requiere una caja abierta."
-                    ? { label: "Ir a Caja", onClick: () => setPage("Caja") }
+                    ? { label: "Ir a Caja", onClick: () => volverA("Caja") }
                     : undefined
                 }
               />
@@ -3524,7 +3563,7 @@ export function WorkspaceShell({
                 permissionCodes={permissionCodes}
                 onIrACaja={
                   canOpenView("Caja", permissionCodes)
-                    ? () => setPage("Caja")
+                    ? () => volverA("Caja")
                     : undefined
                 }
               />
@@ -3645,7 +3684,7 @@ export function WorkspaceShell({
                     active={view === "Reportes"}
                     token={accessToken!}
                     organizationId={organizationId!}
-                    search={searchParams}
+                    search={busquedaDeReportes ?? searchParams}
                     onSearchChange={setSearchParams}
                   />
                 </PantallaDeFondo>
@@ -4251,7 +4290,10 @@ function Products({
   const [ofertasCatalogo, setOfertasCatalogo] = useState<OfertaMotor[]>(
     () => memoria?.productos.ofertas ?? [],
   );
-  const [soloConOferta, setSoloConOferta] = useState(false);
+  const [soloConOferta, setSoloConOferta] = useEnPantalla(
+    "productos.oferta",
+    false,
+  );
   // Imprimir un pedido de cotización para las droguerías (SISTEMA-178).
   const [imprimiendo, setImprimiendo] = useState(false);
   const [cambiandoMinimos, setCambiandoMinimos] = useState(false);
@@ -4312,20 +4354,35 @@ function Products({
   }, [memoria, options]);
   const [optionCreating, setOptionCreating] = useState(false);
   const optionCreateLock = useRef(false);
-  const [query, setQuery] = useState("");
-  const [productPage, setProductPage] = useState({ key: "", page: 1 });
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [laboratoryFilter, setLaboratoryFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">(
+  const [query, setQuery] = useEnPantalla("productos.buscar", "");
+  const [productPage, setProductPage] = useEnPantalla("productos.pagina", {
+    key: "",
+    page: 1,
+  });
+  const [categoryFilter, setCategoryFilter] = useEnPantalla(
+    "productos.categoria",
     "",
   );
-  const [stockFilter, setStockFilter] = useState<
+  const [laboratoryFilter, setLaboratoryFilter] = useEnPantalla(
+    "productos.laboratorio",
+    "",
+  );
+  const [statusFilter, setStatusFilter] = useEnPantalla<
+    "" | "active" | "inactive"
+  >("productos.estado", "");
+  const [stockFilter, setStockFilter] = useEnPantalla<
     "" | "available" | "out" | "low"
-  >("");
-  const [expiryFilter, setExpiryFilter] = useState("");
-  const [lotQuery, setLotQuery] = useState("");
-  const [priceListFilter, setPriceListFilter] = useState("");
-  const [priceLists, setPriceLists] = useState<PriceList[]>([]);
+  >("productos.stock", "");
+  const [expiryFilter, setExpiryFilter] = useEnPantalla("productos.vence", "");
+  const [lotQuery, setLotQuery] = useEnPantalla("productos.lote", "");
+  const [priceListFilter, setPriceListFilter] = useEnPantalla(
+    "productos.lista",
+    "",
+  );
+  const [leidasPriceLists, setPriceLists] = useRecordado<PriceList[]>(
+    "listas-para-filtrar",
+  );
+  const priceLists = leidasPriceLists ?? SIN_LISTAS;
   const [listPrices, setListPrices] = useState<{
     id: string;
     prices: Map<string, string | null>;
@@ -4348,10 +4405,11 @@ function Products({
     return () => {
       current = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setPriceLists]);
   // Columnas de la tabla: las de costo y acciones dependen del permiso.
   const productColumns = 9 + (canSeeCosts ? 1 : 0) + (canManage ? 1 : 0);
-  const [additionalFilters, setAdditionalFilters] = useState(
+  const [additionalFilters, setAdditionalFilters] = useEnPantalla(
+    "productos.mas",
     emptyCatalogAdditionalFilters,
   );
   const [formOpen, setFormOpen] = useState(false);
@@ -8012,6 +8070,7 @@ function Inventory({
     recarga: revisionDeDatos ?? stockCompleto,
     activo: origen.pedir,
     inicial,
+    recordar: "inventario",
   });
   const minimoDe = useMinimoDe();
   const [local, setLocal] = useState<{
@@ -8282,22 +8341,35 @@ function Inventory({
     setInventoryFilters(filters);
     setStockPageNumber(1);
   };
-  const [productId, setProductId] = useState("");
-  const [inventoryMode, setInventoryMode] = useState<
+  // El movimiento a medio cargar queda al ir a otra pantalla (SISTEMA-194).
+  const [productId, setProductId] = useEnPantalla(
+    "inventario.recibir.producto",
+    "",
+  );
+  const [inventoryMode, setInventoryMode] = useEnPantalla<
     "receive" | "adjust" | "return"
-  >("receive");
+  >("inventario.modo", "receive");
   // Abrir cajas (SISTEMA-103).
   const [splitLot, setSplitLot] = useState<StockLot | null>(null);
   const splitProduct = splitLot
     ? productoPorId(products, splitLot.productId)
     : undefined;
-  const [scannedCode, setScannedCode] = useState("");
+  const [scannedCode, setScannedCode] = useEnPantalla("inventario.codigo", "");
   const [scanStatus, setScanStatus] = useState("");
   const [scanError, setScanError] = useState(false);
-  const [receiveSupplierId, setReceiveSupplierId] = useState("");
-  const [lotNumber, setLotNumber] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [cost, setCost] = useState("");
+  const [receiveSupplierId, setReceiveSupplierId] = useEnPantalla(
+    "inventario.recibir.proveedor",
+    "",
+  );
+  const [lotNumber, setLotNumber] = useEnPantalla(
+    "inventario.recibir.lote",
+    "",
+  );
+  const [quantity, setQuantity] = useEnPantalla(
+    "inventario.recibir.cantidad",
+    "",
+  );
+  const [cost, setCost] = useEnPantalla("inventario.recibir.costo", "");
   // Costo cargado a mano en Productos (SISTEMA-132): se propone al recibir un
   // producto que nunca tuvo ingresos en la sucursal.
   const [costFromProduct, setCostFromProduct] = useState<string | null>(null);
@@ -8332,27 +8404,66 @@ function Inventory({
       current = false;
     };
   }, [productId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [expiresAt, setExpiresAt] = useState("");
+  const [expiresAt, setExpiresAt] = useEnPantalla(
+    "inventario.recibir.vence",
+    "",
+  );
   // Lo que el producto no lleva no se pide (SISTEMA-183).
   const { sinLote: recibeSinLote, sinVencimiento: recibeSinVencimiento } =
     productoPorId(products, productId) ?? {};
-  const [adjustmentProductId, setAdjustmentProductId] = useState("");
-  const [adjustmentLotId, setAdjustmentLotId] = useState("");
-  const [adjustmentQuantity, setAdjustmentQuantity] = useState("");
-  const [adjustmentDirection, setAdjustmentDirection] = useState<
+  const [adjustmentProductId, setAdjustmentProductId] = useEnPantalla(
+    "inventario.ajustar.producto",
+    "",
+  );
+  const [adjustmentLotId, setAdjustmentLotId] = useEnPantalla(
+    "inventario.ajustar.lote",
+    "",
+  );
+  const [adjustmentQuantity, setAdjustmentQuantity] = useEnPantalla(
+    "inventario.ajustar.cantidad",
+    "",
+  );
+  const [adjustmentDirection, setAdjustmentDirection] = useEnPantalla<
     "subtract" | "add"
-  >("add");
-  const [adjustmentReason, setAdjustmentReason] = useState("");
-  const [adjustmentSupplierId, setAdjustmentSupplierId] = useState("");
+  >("inventario.ajustar.direccion", "add");
+  const [adjustmentReason, setAdjustmentReason] = useEnPantalla(
+    "inventario.ajustar.motivo",
+    "",
+  );
+  const [adjustmentSupplierId, setAdjustmentSupplierId] = useEnPantalla(
+    "inventario.ajustar.proveedor",
+    "",
+  );
   const [adjustmentCostMode, setAdjustmentCostMode] =
-    useState<AdjustmentCostMode>("none");
-  const [adjustmentCost, setAdjustmentCost] = useState("");
-  const [suppliers, setSuppliers] = useState<Party[]>([]);
-  const [returnSupplierId, setReturnSupplierId] = useState("");
-  const [returnProductId, setReturnProductId] = useState("");
-  const [returnLotId, setReturnLotId] = useState("");
-  const [returnQuantity, setReturnQuantity] = useState("");
-  const [returnReason, setReturnReason] = useState("");
+    useEnPantalla<AdjustmentCostMode>("inventario.ajustar.con-costo", "none");
+  const [adjustmentCost, setAdjustmentCost] = useEnPantalla(
+    "inventario.ajustar.costo",
+    "",
+  );
+  const [leidasSuppliers, setSuppliers] = useRecordado<Party[]>(
+    "proveedores-de-inventario",
+  );
+  const suppliers = leidasSuppliers ?? SIN_PROVEEDORES;
+  const [returnSupplierId, setReturnSupplierId] = useEnPantalla(
+    "inventario.devolver.proveedor",
+    "",
+  );
+  const [returnProductId, setReturnProductId] = useEnPantalla(
+    "inventario.devolver.producto",
+    "",
+  );
+  const [returnLotId, setReturnLotId] = useEnPantalla(
+    "inventario.devolver.lote",
+    "",
+  );
+  const [returnQuantity, setReturnQuantity] = useEnPantalla(
+    "inventario.devolver.cantidad",
+    "",
+  );
+  const [returnReason, setReturnReason] = useEnPantalla(
+    "inventario.devolver.motivo",
+    "",
+  );
   const scannerInputRef = useRef<HTMLInputElement>(null);
   const lotInputRef = useRef<HTMLInputElement>(null);
   const receiveQuantityInputRef = useRef<HTMLInputElement>(null);
@@ -8576,6 +8687,20 @@ function Inventory({
   // tiene que estar en el catálogo de trabajo para cargarlo (SISTEMA-177).
   const asegurarEnTrabajo = trabajo.asegurar;
   useEffect(() => {
+    if (!inventarioEnLinea) return;
+    void asegurarEnTrabajo([
+      productId,
+      adjustmentProductId,
+      returnProductId,
+    ]).catch(() => {});
+  }, [
+    inventarioEnLinea,
+    productId,
+    adjustmentProductId,
+    returnProductId,
+    asegurarEnTrabajo,
+  ]);
+  useEffect(() => {
     if (!inventarioEnLinea || !cola) return;
     void asegurarEnTrabajo(
       cola.renglones.flatMap((r) => (r.productId ? [r.productId] : [])),
@@ -8607,15 +8732,29 @@ function Inventory({
       setExpiresAt(renglon.vence ?? "");
     }
   };
+  // Al volver de otra pantalla sigue como se lo dejó: no se carga de nuevo.
+  const [renglonCargado, setRenglonCargado] = useEnPantalla(
+    "inventario.renglon-de-la-cola",
+    "",
+  );
   useEffect(() => {
     const renglon = cola ? renglonDeLaCola(cola, posicionCola) : null;
-    if (renglon) cargarRenglonDeLaCola(renglon);
+    const cual = `${colaDelAsistente?.id}:${posicionCola}`;
+    if (!renglon || cual === renglonCargado) return;
+    cargarRenglonDeLaCola(renglon);
+    setRenglonCargado(cual);
   }, [colaDelAsistente?.id, posicionCola]); // eslint-disable-line react-hooks/exhaustive-deps
   // Lo que se completó por el chat: sólo esos campos, sin pisar lo demás
   // que ya se haya escrito en el formulario.
+  const [datoAplicado, setDatoAplicado] = useEnPantalla(
+    "inventario.dato-de-la-cola",
+    "",
+  );
   useEffect(() => {
     if (!cola || !datoDeLaCola || datoDeLaCola.posicion !== posicionCola)
       return;
+    if (datoDeLaCola.id === datoAplicado) return;
+    setDatoAplicado(datoDeLaCola.id);
     const { dato, renglon } = datoDeLaCola;
     // Eligió en el chat un lote que ya existe o «Lote nuevo»: el renglón
     // cambia de «Ajustar» a «Recibir» (o al revés) y se carga entero.
@@ -10236,11 +10375,14 @@ function Sales({
     setMethod((current) => (current === "ACCOUNT" ? "CASH" : current));
   }, [customerId]);
   // Puntos (SISTEMA-129): estado del programa y saldo del cliente elegido.
+  // Ventas sigue montada al ir a otra pantalla: a la vuelta se actualizan sin
+  // borrar los puntos que ya se habían puesto en la venta (SISTEMA-194).
   useEffect(() => {
-    if (!active || !puntosHabilitados) {
+    if (!puntosHabilitados) {
       setPuntosEstado(null);
       return;
     }
+    if (!active) return;
     let vigente = true;
     getEstadoPuntos(token, organizationId)
       .then((estado) => {
@@ -10256,8 +10398,12 @@ function Sales({
   useEffect(() => {
     setPuntosAUsar(0);
     setPuntosCliente(null);
-    if (!customerId || !puntosEstado?.habilitado || !puntosEstado.configurado)
-      return;
+  }, [customerId, organizationId, receipt]);
+  const conPuntos = Boolean(
+    puntosEstado?.habilitado && puntosEstado.configurado,
+  );
+  useEffect(() => {
+    if (!active || !customerId || !conPuntos) return;
     let vigente = true;
     getPuntosCliente(token, organizationId, customerId)
       .then((datos) => {
@@ -10267,7 +10413,7 @@ function Sales({
     return () => {
       vigente = false;
     };
-  }, [customerId, puntosEstado, token, organizationId, receipt]);
+  }, [active, customerId, conPuntos, token, organizationId, receipt]);
   const mostrarPuntos = Boolean(
     customerId && puntosCliente && puntosEstado?.pos,
   );
@@ -13331,9 +13477,15 @@ function SalesHistory({
   fiscalCapabilities?: SaleFiscalCapabilities | null;
   onInvoiced: (sale: Sale) => void;
 }): ReactElement {
-  const [filtro, setFiltro] = useState<FiltroHistorialVentas>({});
+  const [filtro, setFiltro] = useEnPantalla<FiltroHistorialVentas>(
+    "historial.filtro",
+    {},
+  );
   // Secciones del historial, como en Administración (SISTEMA-110).
-  const [seccion, setSeccion] = useState<"ventas" | "notas">("ventas");
+  const [seccion, setSeccion] = useEnPantalla<"ventas" | "notas">(
+    "historial.seccion",
+    "ventas",
+  );
   const cambiarFiltro = (cambio: Partial<FiltroHistorialVentas>) => {
     setFiltro((actual) => ({ ...actual, ...cambio }));
     setPage(1);
@@ -13343,7 +13495,7 @@ function SalesHistory({
   // Al anular, la plata de Mercado Pago vuelve salvo que se destilde.
   const [devolverMp, setDevolverMp] = useState(true);
   useEffect(() => setDevolverMp(true), [selectedSaleId]);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useEnPantalla("historial.pagina", 1);
   const historial = useHistorialVentas({
     token,
     organizationId,
@@ -14317,6 +14469,7 @@ function Transfers({
     branchId,
     recarga: revisionDeDatos ?? stockCompleto,
     activo: enLinea,
+    recordar: "transferencias",
   });
   const products = delServidor ? trabajo.productos : productosCompletos;
   const stock = delServidor ? trabajo.lotes : stockCompleto;
@@ -14351,11 +14504,20 @@ function Transfers({
   // Sin conexión (SISTEMA-71): el stock que se ve resta lo despachado y lo
   // vendido sin enviar, y suma los lotes recibidos en compras sin enviar.
   const bandeja = useBandejaVentas(alcance);
-  const [destinationBranchId, setDestinationBranchId] = useState("");
-  const [barcode, setBarcode] = useState("");
-  const [productId, setProductId] = useState("");
-  const [lotId, setLotId] = useState("");
-  const [quantity, setQuantity] = useState("1");
+  // La transferencia a medio cargar queda al ir a otra pantalla (SISTEMA-194).
+  const [destinationBranchId, setDestinationBranchId] = useEnPantalla(
+    "transferencia.destino",
+    "",
+  );
+  const [barcode, setBarcode] = useEnPantalla("transferencia.codigo", "");
+  const [productId, setProductId] = useEnPantalla("transferencia.producto", "");
+  const [lotId, setLotId] = useEnPantalla("transferencia.lote", "");
+  const [quantity, setQuantity] = useEnPantalla("transferencia.cantidad", "1");
+  const asegurarEnTrabajo = trabajo.asegurar;
+  useEffect(() => {
+    if (enLinea && productId)
+      void asegurarEnTrabajo([productId]).catch(() => {});
+  }, [enLinea, productId, asegurarEnTrabajo]);
   const availableLots = useMemo(
     () =>
       lotesParaTransferir(

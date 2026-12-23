@@ -38,6 +38,7 @@ import { useFitToViewport } from "./use-fit-to-viewport";
 import { field, primary, secondary } from "./supplier-payables/dialog";
 import { usePage } from "./lib/use-page";
 import { Pagination } from "./pagination";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 /** Tarjetas por página en el listado (el bloque no crece sin fin). */
 export const ROLES_POR_PAGINA = 5;
@@ -312,12 +313,21 @@ export function RolesPanel({
   onDone: () => void;
   onError: (value: string) => void;
 }): ReactElement {
-  const [editingId, setEditingId] = useState<string>();
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [codeTouched, setCodeTouched] = useState(false);
-  const [description, setDescription] = useState("");
-  const [permissionCodes, setPermissionCodes] = useState<string[]>([]);
+  const [editingId, setEditingId] = useEnPantalla<string | undefined>(
+    "rol.cual",
+    undefined,
+  );
+  const [name, setName] = useEnPantalla("rol.nombre", "");
+  const [code, setCode] = useEnPantalla("rol.codigo", "");
+  const [codeTouched, setCodeTouched] = useEnPantalla(
+    "rol.codigo-tocado",
+    false,
+  );
+  const [description, setDescription] = useEnPantalla("rol.descripcion", "");
+  const [permissionCodes, setPermissionCodes] = useEnPantalla<string[]>(
+    "rol.permisos",
+    [],
+  );
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const editing = roles.find(({ id }) => id === editingId);
@@ -425,7 +435,7 @@ export function RolesPanel({
   const selected = countRolePermissions(
     permissionCodes.filter((codigo) => disponibles.includes(codigo)),
   );
-  const pagina = usePage(roles, ROLES_POR_PAGINA);
+  const pagina = usePage(roles, ROLES_POR_PAGINA, "roles.pagina");
   return (
     <>
       <TarjetaDeLaFarmacia
@@ -612,6 +622,7 @@ export function RolesPanel({
             <div
               role="group"
               aria-label="Permisos del rol"
+              data-posicion="rol"
               className="side-config-scroll"
             >
               <RolePermissionPicker

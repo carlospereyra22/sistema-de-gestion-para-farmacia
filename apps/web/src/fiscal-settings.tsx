@@ -22,6 +22,8 @@ import { formatearCuit } from "./lib/cuit";
 import { BUSQUEDA_ARCA } from "./lib/funciones-ocultas";
 import { DatosDeLaFarmacia } from "./fiscal-datos-farmacia";
 import { StatusToast } from "./status-toast";
+import { useEnPantalla, useMarcaEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 
 export function FiscalSettingsPanel(props: {
   token: string;
@@ -37,22 +39,27 @@ function FiscalSettingsContent({
   token: string;
   organizationId: string;
 }) {
-  const [profile, setProfile] = useState<FiscalProfile>();
-  const [logo, setLogo] = useState<string>();
+  // El paso y los datos sin guardar siguen al ir a otra pantalla y volver
+  // (SISTEMA-194). Las claves y las confirmaciones no se recuerdan.
+  const dirty = useMarcaEnPantalla("facturacion.tocada");
+  const [profile, setProfile] = useEnPantalla<FiscalProfile | undefined>(
+    "facturacion.datos",
+    undefined,
+  );
+  const [logo, setLogo] = useRecordado<string>("logo-de-la-factura");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   /** Aviso emergente al guardar. */
   const [aviso, setAviso] = useState("");
-  const dirty = useRef(false);
   const pending = useRef(false);
   const [revision, setRevision] = useState(0);
-  const [step, setStep] = useState<FiscalStep>(0);
-  const [started, setStarted] = useState(false);
-  const [setup, setSetup] = useState<FiscalSetup>();
+  const [step, setStep] = useEnPantalla<FiscalStep>("facturacion.paso", 0);
+  const [started, setStarted] = useEnPantalla("facturacion.abierta", false);
+  const [setup, setSetup] = useRecordado<FiscalSetup>("estado-de-facturacion");
   const [reload, setReload] = useState(0);
   const onSetupLoaded = useCallback(
     (value: FiscalSetup) => setSetup(value),
-    [],
+    [setSetup],
   );
   const estado = setup
     ? estadoDeFacturacion(setup, profile?.vatCondition)
@@ -87,7 +94,7 @@ function FiscalSettingsContent({
     return () => {
       active = false;
     };
-  }, [token, organizationId, reload]);
+  }, [token, organizationId, reload, dirty, setProfile, setLogo]);
   useEffect(() => {
     function warnUnsaved(event: BeforeUnloadEvent) {
       if (!dirty.current) return;
@@ -96,7 +103,7 @@ function FiscalSettingsContent({
     }
     window.addEventListener("beforeunload", warnUnsaved);
     return () => window.removeEventListener("beforeunload", warnUnsaved);
-  }, []);
+  }, [dirty]);
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       {aviso && (

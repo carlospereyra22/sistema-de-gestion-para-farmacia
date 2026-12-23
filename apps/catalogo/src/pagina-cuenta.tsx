@@ -25,6 +25,7 @@ import {
 
 import type { ContextoCatalogo } from "./catalogo";
 import { useRefresco } from "./use-refresco";
+import { useQueda } from "./lib/al-volver";
 import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { PuntosDeLaCuenta } from "./puntos-cuenta";
 import { SelectorFiltro } from "./selector-filtro";
@@ -262,7 +263,7 @@ export function CatalogoPublicoCuenta({
             ) : vista === "pagos" ? (
               <Pagos cuenta={cuenta} slug={slug} />
             ) : (
-              <Movimientos cuenta={cuenta} slug={slug} />
+              <Movimientos cuenta={cuenta} slug={slug} clave={clave} />
             )}
 
             <p className="text-center text-xs text-slate-500">
@@ -701,8 +702,20 @@ const detalleDe = (
 const hoyEnArgentina = () =>
   new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
-function Movimientos({ cuenta, slug }: { cuenta: MiCuenta; slug: string }) {
-  const [filtro, setFiltro] = useState<FiltroMovimientos>(FILTRO_INICIAL);
+function Movimientos({
+  cuenta,
+  slug,
+  clave,
+}: {
+  cuenta: MiCuenta;
+  slug: string;
+  /** Con la que se recuerda el filtro al ir a otra página y volver. */
+  clave: string;
+}) {
+  const [filtro, setFiltro] = useQueda<FiltroMovimientos>(
+    `${clave}|filtro`,
+    FILTRO_INICIAL,
+  );
   // Qué canceló cada pago: "Pago de Factura A 00001-…" en vez de sólo "Pago".
   const pagadoPor = useMemo(
     () =>

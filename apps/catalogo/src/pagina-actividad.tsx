@@ -35,6 +35,7 @@ import { getMiActividad, type MiActividad } from "./lib/api";
 import { numeroDePedido, pesos } from "./lib/carrito";
 import { fechaDelMovimiento, rutaDelRecibo } from "./lib/cuenta";
 import { PERIODOS, type Periodo } from "./lib/filtro-movimientos";
+import { useQueda } from "./lib/al-volver";
 import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 
 /** Hoy en la Argentina, como AAAA-MM-DD. */
@@ -62,7 +63,10 @@ export function TodosMisMovimientos({
     recordado(clave),
   );
   const [falla, setFalla] = useState("");
-  const [filtro, setFiltro] = useState<FiltroActividad>(FILTRO_ACTIVIDAD);
+  const [filtro, setFiltro] = useQueda<FiltroActividad>(
+    `${clave}|filtro`,
+    FILTRO_ACTIVIDAD,
+  );
 
   const cargar = useCallback(
     (silencioso = false) =>
