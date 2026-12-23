@@ -208,6 +208,8 @@ export function textoDestino(
     linkValues?: string[];
   },
   nombres: ReadonlyMap<string, string>,
+  /** Palabras del rubro; los nombres propios no se tocan. */
+  t: (texto: string) => string = (texto) => texto,
 ): string {
   const tipo = banner.linkType;
   if (tipo === "ALL_OFFERS") return "Lleva a todas las ofertas";
@@ -226,9 +228,9 @@ export function textoDestino(
     CATEGORY: varios ? "Lleva a las categorías" : "Lleva a la categoría",
     SEARCH: "Busca",
   }[tipo];
-  if (!conocidos.length) return `${destino} (ya no existe)`;
+  if (!conocidos.length) return `${t(destino)} (ya no existe)`;
   const faltan = ids.length - conocidos.length;
-  return `${destino} ${etiquetaDeVarios(conocidos)}${
+  return `${t(destino)} ${etiquetaDeVarios(conocidos)}${
     faltan ? ` (${faltan} ya no existe${faltan > 1 ? "n" : ""})` : ""
   }`;
 }

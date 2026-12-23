@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import {
   Boxes,
-  FlaskConical,
   Loader2,
   PackageMinus,
   RotateCcw,
@@ -11,7 +16,9 @@ import {
   Tags,
   Trash2,
   X,
+  type LucideProps,
 } from "lucide-react";
+import { IconoLaboratorio } from "./icono-laboratorio";
 
 import { Boton } from "./boton";
 import { DataTable, DataTableCell, DataTableRow, CellText } from "./data-table";
@@ -40,7 +47,7 @@ const TIPOS: {
   tipo: TipoDeMinimo;
   singular: string;
   plural: string;
-  icono: typeof Boxes;
+  icono: ComponentType<LucideProps>;
   ayuda: string;
   buscar: string;
   vacio: string;
@@ -59,7 +66,7 @@ const TIPOS: {
     tipo: "LABORATORIO",
     singular: "Laboratorio",
     plural: "Laboratorios",
-    icono: FlaskConical,
+    icono: IconoLaboratorio,
     ayuda:
       "Vale para todos los productos del laboratorio y le gana al de la categoría.",
     buscar: "Buscar un laboratorio para agregarle un mínimo",

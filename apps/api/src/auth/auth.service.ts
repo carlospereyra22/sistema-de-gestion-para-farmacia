@@ -13,6 +13,7 @@ import { randomBytes } from "node:crypto";
 
 import { EnvironmentService } from "../config/environment.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { modulosQueNoTiene } from "../organizations/modulos";
 import type { AccessTokenPayload } from "./auth.types";
 import { clavePublicaValida } from "../sales/firma-venta";
 import {
@@ -133,7 +134,7 @@ export class AuthService {
   }
 
   async getProfile(userId: string) {
-    return this.prisma.user.findUnique({
+    const perfil = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
@@ -158,6 +159,20 @@ export class AuthService {
         branches: { include: { branch: true } },
       },
     });
+    // La web muestra u oculta con esta lista: va la que corresponde al rubro
+    // (SISTEMA-192), no la columna sola.
+    return (
+      perfil && {
+        ...perfil,
+        organizations: perfil.organizations.map((membresia) => ({
+          ...membresia,
+          organization: {
+            ...membresia.organization,
+            modulosApagados: modulosQueNoTiene(membresia.organization),
+          },
+        })),
+      }
+    );
   }
 
   /**

@@ -96,6 +96,17 @@ describe("palabras del rubro", () => {
       ["Ventas por laboratorio", "Ventas por marca"],
       ["Nuevo laboratorio", "Nueva marca"],
       ["Sin laboratorio", "Sin marca"],
+      ["Lleva al laboratorio", "Lleva a la marca"],
+      ["Lleva a los laboratorios", "Lleva a las marcas"],
+      [
+        "Ningún laboratorio tiene mínimo propio.",
+        "Ninguna marca tiene mínimo propio.",
+      ],
+      [
+        "Todos los productos del laboratorio.",
+        "Todos los productos de la marca.",
+      ],
+      ["Categorías y laboratorios", "Categorías y marcas"],
       ["Laboratorios más vendidos", "Marcas más vendidas"],
       ["Producto, droga, laboratorio o código", "Producto, marca o código"],
     ] as const)

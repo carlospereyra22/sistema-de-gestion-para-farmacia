@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { FlaskConical, Loader2, Save, Shirt, Tags, X } from "lucide-react";
+import { Loader2, Save, Shirt, Tags, X } from "lucide-react";
+import { IconoLaboratorio } from "./icono-laboratorio";
 
 import { Boton } from "./boton";
 import {
@@ -235,7 +236,7 @@ export function ModeloDialog({
               <ProductFilterSelect
                 compact
                 label={t("Laboratorio")}
-                icon={<FlaskConical size={16} />}
+                icon={<IconoLaboratorio size={16} />}
                 value={marca}
                 options={[
                   { value: "", label: t("Sin laboratorio") },

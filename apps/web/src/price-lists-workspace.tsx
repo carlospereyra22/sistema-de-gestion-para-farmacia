@@ -5,7 +5,6 @@ import {
   Box,
   Download,
   CalendarDays,
-  FlaskConical,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -14,6 +13,7 @@ import {
   Tags,
   X,
 } from "lucide-react";
+import { IconoLaboratorio } from "./icono-laboratorio";
 import {
   createPriceList,
   getPriceLists,
@@ -921,7 +921,7 @@ export function PriceListsWorkspace({
         <div className="w-full sm:w-44">
           <ProductFilterSelect
             label={t("Laboratorio")}
-            icon={<FlaskConical size={18} />}
+            icon={<IconoLaboratorio size={18} />}
             value={laboratory}
             options={[
               { value: "", label: "Todos" },

@@ -31,8 +31,13 @@ con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus s
 | Transferencias             | Mercadería entre sucursales                                                 |
 | Finanzas                   | Tesorería y Contabilidad                                                    |
 
-- El rubro sólo decide con qué **arranca** la empresa. Después el superadmin prende o apaga cada módulo
+- El rubro decide con qué **arranca** la empresa. Después el superadmin prende o apaga cada módulo
   en el detalle de la empresa; cambiar el rubro no toca los módulos.
+- **Medicamentos existe sólo en Farmacia** (`MODULOS_DE_FARMACIA`, SISTEMA-192). En una pañalera o un comercio
+  cuenta siempre como apagado aunque la base lo tenga prendido, no se ofrece en el panel y la API rechaza
+  prenderlo. Así nunca aparecen laboratorio, droga, receta ni «Es medicamento», y siempre están Marca y
+  [Talles y colores](TALLES_Y_COLORES.md). La **Base de medicamentos y PVP** es otro módulo: la pañalera la usa
+  en Inicio y al crear productos. En el código se lee con `modulosQueNoTiene()`, nunca la columna sola.
 - La base guarda **sólo los apagados** (`Organization.modulosApagados`): un módulo nuevo del sistema
   queda prendido para todos sin migrar nada.
 - Los módulos que se contratan aparte (Catálogo online, Preventa, Puntos, Juegos, IA, Mercado Pago)
@@ -58,7 +63,7 @@ mínimos o cambios, no se toca nada.
 
 ### Palabras
 
-- Sin Medicamentos, el laboratorio de un producto se llama **Marca** en la gestión
+- Sin Medicamentos (o sea, siempre fuera de una farmacia), el laboratorio de un producto se llama **Marca** en la gestión
   (`useTextosDelRubro()`) y en el catálogo online (`palabra()`). Es el mismo dato.
 - Los ejemplos («Ej.: Sancor Bebé 1…») y los textos del seguimiento de clientes salen del **rubro**, aunque
   Medicamentos esté prendido: `TEXTOS_DEL_RUBRO` en `apps/web/src/lib/empresas.ts` (SISTEMA-189).

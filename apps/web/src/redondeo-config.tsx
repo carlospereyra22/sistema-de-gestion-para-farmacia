@@ -5,13 +5,13 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type ComponentType,
 } from "react";
 import {
   Ban,
   Boxes,
   Calculator,
   Coins,
-  FlaskConical,
   Loader2,
   Pencil,
   Plus,
@@ -20,7 +20,9 @@ import {
   Tags,
   Trash2,
   X,
+  type LucideProps,
 } from "lucide-react";
+import { IconoLaboratorio } from "./icono-laboratorio";
 
 import { Boton } from "./boton";
 import { ConAyuda } from "./finanzas/piezas";
@@ -65,7 +67,7 @@ import {
 const ALCANCES: {
   alcance: AlcanceRedondeo;
   nombre: string;
-  icono: typeof Boxes;
+  icono: ComponentType<LucideProps>;
   ayuda: string;
 }[] = [
   {
@@ -77,7 +79,7 @@ const ALCANCES: {
   {
     alcance: "LABORATORIOS",
     nombre: "Laboratorios",
-    icono: FlaskConical,
+    icono: IconoLaboratorio,
     ayuda: "Todos los productos del laboratorio. Le gana a la categoría.",
   },
   {
@@ -478,7 +480,7 @@ export function ReglaRedondeoDialog({
     if (enCurso.current) return;
     const leida = leerRegla(regla);
     if ("problema" in leida) {
-      setError(leida.problema);
+      setError(t(leida.problema));
       return;
     }
     enCurso.current = true;

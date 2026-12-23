@@ -33,6 +33,7 @@ import {
 } from "../offers/ofertas-motor";
 import { CorreoService } from "../correo/correo.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { modulosQueNoTiene } from "../organizations/modulos";
 import { googleClientId } from "./google-portal";
 import {
   categoriasDelListado,
@@ -760,8 +761,9 @@ export class CatalogoPublicoService {
       // Colores de la farmacia (SISTEMA-124): también en la pantalla de ingreso.
       paleta: leerPaleta(catalogo.organization.paleta),
       // Sin medicamentos (SISTEMA-178) la página no habla de droga ni laboratorio.
-      conMedicamentos:
-        !catalogo.organization.modulosApagados.includes("MEDICAMENTOS"),
+      conMedicamentos: !modulosQueNoTiene(catalogo.organization).includes(
+        "MEDICAMENTOS",
+      ),
       // Registro de clientes y Google (SISTEMA-172): qué ofrece la pantalla
       // de ingreso.
       registro: this.opcionesDeRegistro(catalogo),

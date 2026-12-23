@@ -164,6 +164,11 @@ export const useModulo = (modulo: ModuloDeGestion) =>
  * los mismos; cambia cómo se los nombra.
  */
 const PALABRAS: readonly (readonly [RegExp, string])[] = [
+  [/\bSin detalle farmacéutico\b/g, "Sin detalle"],
+  [/\bal laboratorio\b/g, "a la marca"],
+  [/\bel laboratorio\b/g, "la marca"],
+  [/\blos laboratorios\b/g, "las marcas"],
+  [/\bNingún laboratorio\b/g, "Ninguna marca"],
   [/\bNuevo laboratorio\b/g, "Nueva marca"],
   [/\bEste laboratorio\b/g, "Esta marca"],
   [/\bEditar laboratorio\b/g, "Editar marca"],

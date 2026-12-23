@@ -4,6 +4,7 @@ import { Test, type TestingModule } from "@nestjs/testing";
 
 import { AppModule } from "../src/app.module";
 import type { EnvironmentService } from "../src/config/environment.service";
+import { moduloApagado } from "../src/organizations/modulos";
 import { PlatformBillingService } from "../src/platform/platform-billing.service";
 import { PlatformOrganizationsService } from "../src/platform/platform-organizations.service";
 import { PrismaService } from "../src/prisma/prisma.service";
@@ -159,6 +160,25 @@ describe("módulos de una farmacia en la plataforma", () => {
       await expect(
         alta(actor.id, actor.email, { usarCuentaExistente: true }),
       ).rejects.toThrow("no se puede usar");
+    });
+
+    it("Medicamentos no se prende en una pañalera y su perfil nunca lo tiene (SISTEMA-192)", async () => {
+      const actor = await admin();
+      const correo = randomUUID() + "@example.invalid";
+      const { id } = await alta(actor.id, correo, { rubro: "PANALERA" });
+      await expect(
+        plataforma.updateGestion(actor.id, id, {
+          modulo: "MEDICAMENTOS",
+          prendido: true,
+        }),
+      ).rejects.toThrow("es sólo para farmacias");
+      // Como quedó la primera pañalera de producción: todo prendido.
+      await db.organization.update({
+        where: { id },
+        data: { modulosApagados: [] },
+      });
+      expect(await moduloApagado(db, id, "MEDICAMENTOS")).toBe(true);
+      expect(await moduloApagado(db, id, "BASE_PVP")).toBe(false);
     });
 
     it("prende y apaga un módulo con auditoría; repetirlo no deja rastro", async () => {
