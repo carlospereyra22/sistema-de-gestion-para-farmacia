@@ -47,7 +47,7 @@ Orden, siempre fuera del horario de cobros:
    `.cache\produccion\ia-produccion.env` (fuera de git), que es lo que copia el script:
    ```powershell
    .\scripts\sincronizar-entorno.ps1 -Ambiente produccion
-   .\scripts\sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar   # 51 de 51
+   .\scripts\sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar   # 73 de 73
    ```
 5. **Sitio del catálogo**: `e-commerce.cosmostec.com.ar` (está en `SITIOS_DEL_CATALOGO`;
    si cambia hay que cambiarlo ahí y en este documento).

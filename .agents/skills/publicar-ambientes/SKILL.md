@@ -24,9 +24,8 @@ subir una carpeta del catalogo al sitio de la gestion ni al reves.
 
 Entorno de cada servidor (IA, y despues correo, Google, Mercado Pago):
 `scripts/sincronizar-entorno.ps1 -Ambiente test|produccion` copia desde la PC y compara por
-huella sin mostrar valores (`-SoloComparar` no escribe). Los modelos de IA son
-los mismos en todos los ambientes, pero produccion tiene claves propias
-(`.cache\produccion\ia-produccion.env`, lo que copia por defecto). El pase pendiente de v1.0.0 a la version nueva esta detallado al
+huella sin mostrar valores (`-SoloComparar` no escribe). Produccion tiene claves
+de IA propias, nunca las de test (`.cache\produccion\ia-produccion.env`, lo que copia por defecto). El pase pendiente de v1.0.0 a la version nueva esta detallado al
 principio de `docs/PUBLICAR_PRODUCCION.md`.
 
 **Ojo con el nombre:** el ambiente que en scripts, servicio, base y docs se llama

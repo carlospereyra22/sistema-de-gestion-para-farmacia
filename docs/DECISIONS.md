@@ -961,7 +961,8 @@ desenfoque, sombra y degradados a cambio de abrir sin tirones. Ver
 
 ## Producción con claves de IA propias (23/12/2026)
 
-Los modelos son los mismos en todos los ambientes, pero producción usa sus propias cuentas (tres
-de Groq y tres de Gemini) para el chat del catálogo, el asistente de la gestión y Compras. Antes
-compartía claves, y por lo tanto cupos, con la PC y con test. Z.ai y OpenRouter quedan sólo en la
-PC y en test. Reemplaza lo dicho en SISTEMA-186 sobre copiar la IA de la PC a producción.
+Producción usa sus propias cuentas (tres de Groq, tres de Gemini y tres de OpenRouter) para el chat del catálogo, el asistente de la gestión y Compras. Antes
+compartía claves, y por lo tanto cupos, con la PC y con test. De OpenRouter
+usa `particle-ai/particle-1:free`: el 23/12/2026 leyó 12 de 12 renglones de una factura borrosa y
+contestó el chat en 1 a 1,5 s, mientras Nemotron VL y Gemma fallaban por saturación. En las fotos
+va tercero, para no depender sólo de Gemini; en el chat, último. Z.ai queda sólo en la PC y en test. Reemplaza lo dicho en SISTEMA-186 sobre copiar la IA de la PC a producción.
