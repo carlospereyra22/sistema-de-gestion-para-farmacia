@@ -142,8 +142,8 @@ export function CatalogoUsuarios({
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 basis-72 text-sm text-slate-600">
           Cada usuario queda atado a un cliente: pide con la lista de precios de
           ese cliente y sus pedidos aparecen a su nombre.
         </p>
@@ -277,7 +277,7 @@ export function CatalogoUsuarios({
                       <button
                         type="button"
                         onClick={() => setMinimoDe(usuario)}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
+                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
                       >
                         Pedido mínimo
                       </button>

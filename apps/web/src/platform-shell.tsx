@@ -267,7 +267,7 @@ function PanelVerificado({
         <div className="workspace-header-actions flex items-center gap-3">
           <span
             title="Entraste con contraseña y código de 6 dígitos"
-            className="hidden items-center gap-1.5 rounded-full border border-marca-908 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-marca-535 md:inline-flex"
+            className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-marca-908 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-marca-535 lg:inline-flex"
           >
             <ShieldCheck size={14} aria-hidden="true" />
             Acceso verificado
@@ -284,10 +284,12 @@ function PanelVerificado({
           <button
             type="button"
             onClick={salir}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-rose-200 bg-white px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+            aria-label="Salir del panel"
+            title="Salir del panel"
+            className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border border-rose-200 bg-white px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50"
           >
             <LogOut size={16} aria-hidden="true" />
-            <span className="max-sm:hidden">Salir del panel</span>
+            <span className="max-lg:hidden">Salir del panel</span>
           </button>
           <AccountMenu
             email={email}

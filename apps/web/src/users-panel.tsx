@@ -171,7 +171,7 @@ export function UserCard({
               {branch.name}
             </Chip>
           ))}
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             {onAjustar ? (
               <button
                 type="button"
@@ -180,7 +180,9 @@ export function UserCard({
                 className="pointer-events-auto relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-700 transition-colors hover:border-teal-400 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600"
               >
                 <SlidersHorizontal size={14} aria-hidden="true" />
-                <span className="text-sm font-medium">Ajustar permisos</span>
+                <span className="whitespace-nowrap text-sm font-medium">
+                  Ajustar permisos
+                </span>
               </button>
             ) : null}
             <span

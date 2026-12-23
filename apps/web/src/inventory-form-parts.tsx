@@ -63,7 +63,7 @@ export function InventoryFormActions({
   onClear: () => void;
 }): ReactElement {
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+    <div className="flex flex-wrap gap-2">
       <button
         type="button"
         disabled={!canClear}
@@ -74,7 +74,7 @@ export function InventoryFormActions({
       </button>
       <button
         type="submit"
-        className="h-10 rounded-lg bg-teal-700 px-3 text-sm font-medium text-white hover:bg-teal-800"
+        className="h-10 flex-1 whitespace-nowrap rounded-lg bg-teal-700 px-3 text-sm font-medium text-white hover:bg-teal-800"
       >
         {submitLabel}
       </button>

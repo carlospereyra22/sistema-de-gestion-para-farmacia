@@ -112,7 +112,7 @@ export function ProductCatalogMetrics({
           <span className="block text-[26px] font-semibold leading-8 tracking-tight tabular-nums text-slate-800">
             {total === undefined ? "—" : total.toLocaleString("es-AR")}
           </span>
-          <span className="block text-[13px] text-slate-500">
+          <span className="catalog-summary-label">
             {archivados ? "Archivados" : "Productos"}
           </span>
         </span>
@@ -137,7 +137,7 @@ export function ProductCatalogMetrics({
             <span className="block text-[26px] font-semibold leading-8 tracking-tight tabular-nums text-slate-800">
               {counts ? counts[key].toLocaleString("es-AR") : "—"}
             </span>
-            <span className="block text-[13px] text-slate-500">{label}</span>
+            <span className="catalog-summary-label">{label}</span>
           </span>
         </button>
       ))}

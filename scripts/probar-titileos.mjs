@@ -308,19 +308,15 @@ try {
     const anchos = opcion("anchos", "1920,1440,1280,1024,768,414,360")
       .split(",")
       .map(Number);
-    for (const pantalla of pantallas) {
-      await nav.medidas(1600, 900);
-      await abrir(pantalla);
-      await dormir(400);
-      await nav.quieto();
+    const medir = async (donde) => {
       for (const ancho of anchos) {
         await nav.medidas(ancho, ancho < 800 ? 860 : 900, ancho < 800);
         await dormir(250);
         const d = await nav.evaluar("window.__desbordes()");
-        informe.push({ donde: pantalla, ancho, desbordes: d });
+        informe.push({ donde, ancho, desbordes: d });
         if (d.length) {
           fallas++;
-          console.log(`\n${pantalla} a ${ancho} px`);
+          console.log(`\n${donde} a ${ancho} px`);
           for (const p of d.slice(0, 8)) console.log("  ", JSON.stringify(p));
         }
         if (process.argv.includes("--capturas"))
@@ -328,10 +324,35 @@ try {
             join(
               salida,
               "anchos",
-              `${pantalla.replace(/[^\p{L}]+/gu, "-")}-${ancho}.jpg`,
+              `${usuario}-${donde.replace(/[^\p{L}\p{N}]+/gu, "-")}-${ancho}.jpg`,
             ),
           );
       }
+    };
+    // Cada pestaña de la pantalla también se mira en todos los anchos.
+    const NOMBRE = `(b)=>(b.getAttribute('aria-label')||b.innerText).replace(/[0-9]+/g,'').replace(/\\s+/g,' ').trim()`;
+    const PESTANAS = `[...document.querySelectorAll('.workspace-content [role=tab], main [role=tab]')].filter(b=>!b.disabled&&b.checkVisibility())`;
+    const elegir = (nombre) =>
+      nav.evaluar(
+        `(()=>{const n=${NOMBRE};const b=${PESTANAS}.find(b=>n(b)===${JSON.stringify(nombre)});b?.click();return !!b})()`,
+      );
+    for (const pantalla of pantallas) {
+      const recorrer = async (pestana) => {
+        await nav.medidas(1600, 900);
+        await abrir(menu.find((otra) => otra !== pantalla) ?? pantalla);
+        await dormir(150);
+        await abrir(pantalla);
+        await dormir(400);
+        await nav.quieto();
+        if (pestana && !(await elegir(pestana))) return;
+        await dormir(pestana ? 300 : 0);
+        await nav.quieto();
+        const pestanas = await nav.evaluar(`${PESTANAS}.map(${NOMBRE})`);
+        await medir(pestana ? `${pantalla} › ${pestana}` : pantalla);
+        if (!pestana)
+          for (const otra of new Set(pestanas.slice(1))) await recorrer(otra);
+      };
+      await recorrer();
     }
   }
 } catch (error) {

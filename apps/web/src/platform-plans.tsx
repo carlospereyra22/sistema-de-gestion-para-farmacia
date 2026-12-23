@@ -327,6 +327,9 @@ function PlanForm({
     usersPerExtraBranch: plan.usersPerExtraBranch ?? 0,
   };
   const [precios, setPrecios] = useState(inicial);
+  // Lo recién guardado, hasta que llega el plan nuevo: sin esto se veía un
+  // instante "Hay cambios sin guardar" después de guardar (SISTEMA-194).
+  const [guardado, setGuardado] = useState<PreciosEscritos>();
   const [sucursales, setSucursales] = useState(3);
   const [usuarios, setUsuarios] = useState(10);
   const [confirmar, setConfirmar] = useState<
@@ -335,7 +338,7 @@ function PlanForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const cambio = (clave: keyof PreciosEscritos) =>
-    precios[clave] !== inicial[clave];
+    precios[clave] !== (guardado ?? inicial)[clave];
   const hayCambios = (Object.keys(inicial) as (keyof PreciosEscritos)[]).some(
     cambio,
   );
@@ -363,6 +366,7 @@ function PlanForm({
     setBusy(true);
     try {
       await updatePlatformPlan(token, plan.id, confirmar);
+      setGuardado(precios);
       setConfirmar(undefined);
       onSaved();
     } catch (cause) {
@@ -525,7 +529,7 @@ function PlanForm({
               icono={<RotateCcw size={15} />}
               disabled={!hayCambios}
               onClick={() => {
-                setPrecios(inicial);
+                setPrecios(guardado ?? inicial);
                 setError("");
               }}
             >
@@ -596,17 +600,19 @@ function PromocionForm({
   onSaved: () => void;
 }) {
   const [valores, setValores] = useState(promocion);
+  const [guardada, setGuardada] = useState(promocion);
   const [confirmar, setConfirmar] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const hayCambios =
-    valores.trialDays !== promocion.trialDays ||
-    valores.discountPercent !== promocion.discountPercent ||
-    valores.discountedCharges !== promocion.discountedCharges;
+    valores.trialDays !== guardada.trialDays ||
+    valores.discountPercent !== guardada.discountPercent ||
+    valores.discountedCharges !== guardada.discountedCharges;
   const save = async () => {
     setBusy(true);
     try {
       await updatePlatformPromocion(token, valores);
+      setGuardada(valores);
       setConfirmar(false);
       onSaved();
     } catch (cause) {
@@ -674,7 +680,7 @@ function PromocionForm({
         <Boton
           icono={<RotateCcw size={15} />}
           disabled={!hayCambios}
-          onClick={() => setValores(promocion)}
+          onClick={() => setValores(guardada)}
         >
           Descartar
         </Boton>

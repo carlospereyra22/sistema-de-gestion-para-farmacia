@@ -168,6 +168,39 @@ function instalarGrabador() {
       [...document.querySelectorAll("dialog[open], [aria-modal=true]")].at(
         -1,
       ) ?? document.body;
+    // Lo que entra pero queda feo: un texto apretado en una columna finita y un
+    // botón corto partido en dos renglones.
+    const textos = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    const rango = document.createRange();
+    for (let n = textos.nextNode(); n; n = textos.nextNode()) {
+      const texto = n.data.replace(/\s+/g, " ").trim();
+      const e = n.parentElement;
+      if (texto.length < 5 || !e || /^(SCRIPT|STYLE|TEXTAREA)$/.test(e.tagName))
+        continue;
+      if (
+        !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      )
+        continue;
+      rango.selectNodeContents(n);
+      const cajas = [...rango.getClientRects()].filter((c) => c.width > 1);
+      const renglones = new Set(cajas.map((c) => Math.round(c.top))).size;
+      const enBoton = e.closest("button, [role=tab]");
+      const angosto = Math.max(0, ...cajas.map((c) => c.width));
+      if (renglones >= 4 && angosto < 110)
+        problemas.push({
+          tipo: "aplastado",
+          que: describir(e),
+          texto: texto.slice(0, 40),
+          ancho: Math.round(angosto),
+          renglones,
+        });
+      else if (enBoton && renglones >= 2 && texto.length <= 24)
+        problemas.push({
+          tipo: "botón partido",
+          que: describir(enBoton),
+          texto: texto.slice(0, 40),
+        });
+    }
     for (const e of raiz.querySelectorAll(
       "button, a, input, select, textarea, h1, h2, h3, h4, p, label, td, th, img, [role=button], [role=tab]",
     )) {

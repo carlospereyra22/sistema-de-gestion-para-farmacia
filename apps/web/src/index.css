@@ -516,6 +516,35 @@ html {
   background: var(--metric-wash);
   flex-shrink: 0;
 }
+.catalog-summary-label {
+  display: block;
+  font-size: 13px;
+  color: var(--color-slate-500);
+}
+/* Cinco por fila en pantallas medianas: todo más junto, para que los nombres
+   entren en un renglón. */
+@media (max-width: 1399px) {
+  .catalog-summary-metric {
+    gap: 10px;
+    padding: 11px 12px;
+  }
+  .catalog-summary-metric .catalog-summary-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .catalog-summary-label {
+    font-size: 12px;
+  }
+}
+@media (min-width: 640px) and (max-width: 899px) {
+  .catalog-summary-metric {
+    padding: 10px 8px;
+    justify-content: center;
+  }
+  .catalog-summary-metric .catalog-summary-icon {
+    display: none;
+  }
+}
 .purchase-receive-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -241,7 +241,10 @@ export function SeguimientosWorkspace({
   const cuenta = {
     avisar: filtrarSeguimientos(todos, "avisar", "", cliente?.id).length,
     todos: filtrarSeguimientos(todos, "todos", "", cliente?.id).length,
-    sugeridos: filtrarSugeridos(sugeridos ?? [], "", cliente?.id).length,
+    // Un cero es una respuesta: hasta leerlos no se muestra ninguno.
+    sugeridos: sugeridos
+      ? filtrarSugeridos(sugeridos, "", cliente?.id).length
+      : "\u00a0",
   };
 
   if (error)
@@ -340,7 +343,7 @@ export function SeguimientosWorkspace({
           <div
             role="tablist"
             aria-label="Qué ver"
-            className="flex gap-1 rounded-lg bg-slate-100 p-1"
+            className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-slate-100 p-1"
           >
             {(
               [
@@ -355,7 +358,7 @@ export function SeguimientosWorkspace({
                 role="tab"
                 aria-selected={pestana === valor}
                 onClick={() => setPestana(valor)}
-                className={`flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition ${pestana === valor ? "bg-white text-teal-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+                className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium transition max-sm:px-2 ${pestana === valor ? "bg-white text-teal-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
               >
                 {valor === "sugeridos" ? (
                   <Sparkles size={14} aria-hidden />

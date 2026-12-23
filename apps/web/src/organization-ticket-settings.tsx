@@ -163,7 +163,9 @@ export function OrganizationTicketSettings({
                   className="size-full object-contain"
                 />
               </span>
-              <span className="min-w-0 flex-1">
+              {/* Con ancho propio: en el celular el botón baja en vez de
+                  aplastar el texto. */}
+              <span className="min-w-0 flex-1 basis-36">
                 <span className="font-semibold text-slate-700">
                   {variant === "general"
                     ? "Logo de la organización"

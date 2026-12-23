@@ -390,7 +390,7 @@ export function CustomersWorkspace({
                     onClick={() => setSelectedId(c.id)}
                     className={`cursor-pointer transition-colors ${selectedId === c.id ? "bg-teal-50/60 shadow-[inset_3px_0_0_var(--color-marca-600)]" : "hover:bg-slate-50/70"}`}
                   >
-                    <td className="px-5 py-2.5">
+                    <td className="min-w-56 px-5 py-2.5">
                       <button
                         aria-label={`Abrir la ficha de ${c.name}`}
                         className="flex items-center gap-3 text-left font-semibold text-slate-800 hover:text-teal-700"
