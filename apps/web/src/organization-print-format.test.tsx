@@ -14,3 +14,16 @@ it("offers ticket or A4 as the organization's default print format", () => {
   expect(html.match(/disabled=""/g)).toHaveLength(2);
   expect(html).not.toContain("<select");
 });
+
+it("la primera vez guarda el lugar de cada sucursal conocida (SISTEMA-194)", () => {
+  const lugares = (sucursales?: number) =>
+    renderToStaticMarkup(
+      <OrganizationPrintFormat
+        token="t"
+        organizationId="nueva"
+        sucursales={sucursales}
+      />,
+    ).match(/<li aria-hidden/g)?.length;
+  expect(lugares(3)).toBe(3);
+  expect(lugares()).toBe(1);
+});

@@ -185,6 +185,7 @@ export function OrganizationWorkspace({
           <OrganizationPrintFormat
             token={token}
             organizationId={organizationId}
+            sucursales={stockMinimo?.sucursales.length}
           />
         )}
         <OrganizationTicketSettings

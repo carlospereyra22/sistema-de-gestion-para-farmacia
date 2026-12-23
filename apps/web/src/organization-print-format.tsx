@@ -37,9 +37,12 @@ const OPTIONS = [
 export function OrganizationPrintFormat({
   token,
   organizationId,
+  sucursales = 0,
 }: {
   token: string;
   organizationId: string;
+  /** Cuántas se conocen ya: el lugar que se guarda la primera vez. */
+  sucursales?: number;
 }) {
   const [message, setMessage] = useState("");
   const [format, setFormat] = useRecordado<PrintFormat>("formato-de-impresion");
@@ -50,7 +53,8 @@ export function OrganizationPrintFormat({
   // Antes de la respuesta se guarda el lugar de cada sucursal: si no, lo de
   // abajo baja de golpe cuando llegan (SISTEMA-194).
   const clave = `formatos:${organizationId}`;
-  const lugares = leidas || message ? 0 : filasRecordadas(clave) || 1;
+  const lugares =
+    leidas || message ? 0 : filasRecordadas(clave) || sucursales || 1;
   useEffect(() => {
     if (leidas) recordarFilas(clave, leidas.length);
   }, [clave, leidas]);
