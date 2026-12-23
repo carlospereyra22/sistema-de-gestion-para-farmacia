@@ -70,9 +70,10 @@ export const numeroDePedido = (numero: number) =>
 export const SITIOS_DEL_CATALOGO: Readonly<Record<string, string>> = {
   "preprod-sistema-de-gestion.netlify.app":
     "https://preprod-catalogo-sistema-de-gestion.netlify.app",
-  // Producción (SISTEMA-186): sitio de Netlify propio del catálogo.
-  "sistema-de-gestion22.netlify.app":
-    "https://catalogo-sistema-de-gestion.netlify.app",
+  // Producción (SISTEMA-187): la gestión se abre por su dominio propio o por el
+  // de Netlify; los dos son el mismo sitio y usan el mismo catálogo.
+  "farmatec.cosmostec.com.ar": "https://e-commerce.cosmostec.com.ar",
+  "sistema-de-gestion22.netlify.app": "https://e-commerce.cosmostec.com.ar",
 };
 
 /**

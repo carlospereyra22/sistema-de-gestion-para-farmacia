@@ -181,9 +181,9 @@ try {
     Move-Item -LiteralPath $catalogReady -Destination $catalogTarget
     Write-Host "PUBLICACION BACKEND OK ($version, release $releaseId)."
     Write-Host "Gestion, al sitio sistema-de-gestion22: $target"
-    Write-Host "Catalogo online, al sitio catalogo-sistema-de-gestion: $catalogTarget"
+    Write-Host "Catalogo online, al sitio de e-commerce.cosmostec.com.ar: $catalogTarget"
     if (-not $NonInteractive) {
-        [Windows.Forms.MessageBox]::Show("Backend actualizado ($version). Subir a mano en Netlify: SUBIR-A-NETLIFY al sitio sistema-de-gestion22 y SUBIR-A-NETLIFY-CATALOGO al sitio catalogo-sistema-de-gestion. Nunca cruzarlas. Registro: $stage", 'Backend listo', 'OK', 'Information') | Out-Null
+        [Windows.Forms.MessageBox]::Show("Backend actualizado ($version). Subir a mano en Netlify: SUBIR-A-NETLIFY al sitio sistema-de-gestion22 y SUBIR-A-NETLIFY-CATALOGO al sitio de e-commerce.cosmostec.com.ar. Nunca cruzarlas. Registro: $stage", 'Backend listo', 'OK', 'Information') | Out-Null
         Start-Process explorer.exe -ArgumentList ('"' + $project + '"')
     }
 } catch {

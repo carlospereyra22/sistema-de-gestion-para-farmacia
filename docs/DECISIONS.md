@@ -936,7 +936,7 @@ catálogo por partes y se limita la retención en memoria entre sucursales. Ver 
 es el que está activo en test; deja `SOURCE_REVISION` y `VERSION` en la release del VPS. Antes
 se podía publicar cualquier carpeta, incluso con cambios sin commit, y no quedaba registro de qué
 commit había en producción. El mismo publicador compila y prueba el catálogo online en su copia
-aislada (`SUBIR-A-NETLIFY-CATALOGO`, sitio `catalogo-sistema-de-gestion`) y test reutiliza ese
+aislada (`SUBIR-A-NETLIFY-CATALOGO`, sitio de `e-commerce.cosmostec.com.ar`) y test reutiliza ese
 compilado. El entorno de cada servidor (IA y después correo, Google y Mercado Pago) se copia
 desde la PC con `scripts/sincronizar-entorno.ps1`, que compara por huella sin mostrar valores:
 la IA tiene que ser igual en todos los ambientes. Ver [Publicar producción](PUBLICAR_PRODUCCION.md).

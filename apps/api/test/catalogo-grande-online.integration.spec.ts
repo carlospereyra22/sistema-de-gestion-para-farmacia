@@ -102,14 +102,25 @@ describe("catálogo online con más de 32.767 productos con stock", () => {
   it("abre, pagina y busca", async () => {
     const primera = await publico.productos("enorme", undefined, {});
     expect(primera.total).toBe(PRODUCTOS);
-    expect(primera.items).toHaveLength(40);
+    // Filas completas con 2 a 6 columnas (SISTEMA-187).
+    expect(primera.items).toHaveLength(60);
+    for (const columnas of [2, 3, 4, 5, 6])
+      expect(primera.items.length % columnas).toBe(0);
     expect(primera.items[0]).toMatchObject({
       name: "Producto 000001",
       priceMinor: "100000",
       inStock: true,
     });
     const tercera = await publico.productos("enorme", undefined, { pagina: 3 });
-    expect(tercera.items[0]!.name).toBe("Producto 000081");
+    expect(tercera.items[0]!.name).toBe("Producto 000121");
+    // Con 7 columnas el sitio pide 63: las páginas siguen sin saltear productos.
+    const ancha = await publico.productos("enorme", undefined, {
+      pagina: 2,
+      porPagina: 63,
+    });
+    expect(ancha).toMatchObject({ porPagina: 63 });
+    expect(ancha.items).toHaveLength(63);
+    expect(ancha.items[0]!.name).toBe("Producto 000064");
     // Más allá de la última página: sin productos, pero con el total.
     expect(
       await publico.productos("enorme", undefined, { pagina: 500 * 2 }),

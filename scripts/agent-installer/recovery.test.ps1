@@ -16,9 +16,11 @@ Assert (-not (Test-AgentProcess $process $directory)) 'Foreign process accepted'
 $configPath = Join-Path $directory 'config.json'
 $config = Get-AgentConfiguration $configPath 'New printer'
 Assert ($config.port -eq 17890) 'Wrong default port'
+Assert ($config.allowedOrigins -contains 'https://farmatec.cosmostec.com.ar') 'Production domain missing by default'
 [IO.File]::WriteAllText($configPath, '{"port":17890,"printerName":"Old","allowedOrigins":["https://example.test"],"extra":"keep"}')
 $config = Get-AgentConfiguration $configPath 'New printer'
 Assert ($config.printerName -eq 'New printer' -and $config.extra -eq 'keep' -and $config.allowedOrigins[0] -eq 'https://example.test') 'Existing configuration lost'
+Assert ($config.allowedOrigins.Count -eq 2 -and $config.allowedOrigins[1] -eq 'https://farmatec.cosmostec.com.ar') 'Production domain not added'
 Assert ((Get-Content -LiteralPath $configPath -Raw).Contains('Old')) 'Read helper changed the file'
 [IO.File]::WriteAllText($configPath, '{invalid')
 $rejected = $false

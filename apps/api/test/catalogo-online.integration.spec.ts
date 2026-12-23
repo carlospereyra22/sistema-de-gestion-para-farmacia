@@ -1814,6 +1814,6 @@ describe("catálogo online", () => {
         ...datos,
         published: true,
       }),
-    ).rejects.toThrow("prendé al menos una forma de pago");
+    ).rejects.toThrow("hace falta una forma de pago");
   });
 });
