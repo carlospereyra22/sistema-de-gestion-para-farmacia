@@ -99,6 +99,7 @@ model Organization {
   catalogSettings CatalogSettings?
   catalogBanners CatalogBanner[]
   catalogDesign CatalogDesign?
+  catalogContacts CatalogContact[]
   catalogDesignImages CatalogDesignImage[]
   catalogSavedDesigns CatalogSavedDesign[]
   catalogLogo CatalogLogo?
@@ -2656,7 +2657,7 @@ model CatalogDesign {
   /// Prendido, el catálogo usa `published`; apagado, el de siempre.
   active Boolean @default(false)
   /// Diseño al que vuelve "Volver al de siempre" (SISTEMA-140): SIEMPRE (el
-  /// catálogo de siempre), EJEMPLO o BIENESTAR (diseños armados que se publican).
+  /// catálogo de siempre), EJEMPLO, BIENESTAR o TIENDA (diseños armados).
   defaultBase String @default("SIEMPRE") @db.VarChar(20)
   publishedAt DateTime? @db.Timestamptz(6)
   /// Vista previa del borrador desde la gestión: hash sha256 de un código
@@ -2666,6 +2667,30 @@ model CatalogDesign {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+/// Lo que deja un cliente en el pie del catálogo (SISTEMA-189): su mail para las
+/// novedades (NOVEDADES, una vez por empresa: índice único parcial en la
+/// migración) o un pedido de arrepentimiento (ARREPENTIMIENTO) con su código de
+/// trámite. No cancela ni devuelve nada: lo atiende la empresa.
+model CatalogContact {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  kind           String       @db.VarChar(20)
+  code           String?      @db.VarChar(12)
+  name           String?      @db.VarChar(120)
+  email          String       @db.VarChar(160)
+  phone          String?      @db.VarChar(40)
+  /// Lo que escribió el cliente: puede no ser un pedido que exista.
+  orderReference String?      @db.VarChar(60)
+  detail         String?      @db.VarChar(1000)
+  attendedAt     DateTime?    @db.Timestamptz(6)
+  attendedById   String?      @db.Uuid
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, code])
+  @@index([organizationId, kind, createdAt])
 }
 
 /// Imágenes del diseño propio del catálogo (SISTEMA-139): banners, tarjetas,

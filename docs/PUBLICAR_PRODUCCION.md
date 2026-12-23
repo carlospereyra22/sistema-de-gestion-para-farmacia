@@ -42,10 +42,12 @@ Orden, siempre fuera del horario de cobros:
    que el publicador: así también prueba `20261220100000_busqueda_productos`, que crea las
    extensiones `pg_trgm`, `unaccent` y `btree_gin` (son "trusted" y están instaladas; el
    usuario `gestion_app` es dueño de `gestion_prod`, verificado el 22/12/2026).
-4. **IA en producción**, antes de publicar (la publicación reinicia la API y la toma):
+4. **IA en producción**, antes de publicar (la publicación reinicia la API y la toma).
+   Producción tiene **claves propias** desde el 23/12/2026, en
+   `.cache\produccion\ia-produccion.env` (fuera de git), que es lo que copia el script:
    ```powershell
    .\scripts\sincronizar-entorno.ps1 -Ambiente produccion
-   .\scripts\sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar   # 38 de 38
+   .\scripts\sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar   # 73 de 73
    ```
 5. **Sitio del catálogo**: `e-commerce.cosmostec.com.ar` (está en `SITIOS_DEL_CATALOGO`;
    si cambia hay que cambiarlo ahí y en este documento).
@@ -90,7 +92,8 @@ correo, sin Google y sin cobro con Mercado Pago. Se cargan con el mismo
 
 ## Entorno del servidor: `scripts/sincronizar-entorno.ps1` (SISTEMA-186)
 
-Copia variables de archivos locales (por defecto `.cache\docker-local\asistente-ia.env`) a
+Copia variables de archivos locales (por defecto los de la IA: `.cache\docker-local\asistente-ia.env` en test y
+`.cache\produccion\ia-produccion.env` en producción) a
 `/etc/gestion-preprod/environment` (`-Ambiente test`) o `/etc/gestion-api/environment`
 (`-Ambiente produccion`) y compara por huella. Los valores viajan por la entrada de SSH y
 nunca se imprimen. Las familias `CHAT_IA_*`, `VISION_IA_*`, `GESTION_IA_*`, `SMTP_*` y `MP_*`
@@ -98,6 +101,10 @@ se reemplazan enteras; el resto, por nombre. Se niega a copiar las variables pro
 ambiente (base, JWT, bóveda fiscal, emisión fiscal). Guarda un respaldo del archivo
 (`environment.antes-<fecha>`, quedan los 5 últimos). En producción pide confirmación. No
 reinicia la API salvo con `-Reiniciar`; si no, la toma la próxima publicación.
+
+Imágenes del catálogo en nginx (SISTEMA-189): `deploy/oracle/gestion-cache-imagenes.nginx` va en
+`/etc/nginx/conf.d/gestion-cache-imagenes.conf` y tiene que estar **antes** que los otros dos,
+que usan su variable `$gestion_cache`. Está instalado en el VPS desde el 23/12/2026.
 
 Compresión en nginx (SISTEMA-74): `deploy/oracle/gestion-api.nginx` y `gestion-preprod-api.nginx` activan `gzip` para JSON (menos en `/auth/`). El publicador no instala la configuración de nginx: hay que copiarla al VPS, revisar con `sudo nginx -t` y recargar con `sudo systemctl reload nginx`, con autorización y fuera del horario de cobros.
 

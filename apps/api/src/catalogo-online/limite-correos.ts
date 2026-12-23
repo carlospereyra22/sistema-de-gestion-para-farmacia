@@ -22,17 +22,19 @@ export class LimiteDeCorreos {
   private readonly registros = new Map<string, Registro>();
 
   /** Lanza 429 si alguna clave llegó a su tope; si no, las cuenta. */
-  contar(claves: { clave: string; tope: number }[], ahora = Date.now()): void {
+  contar(
+    claves: { clave: string; tope: number }[],
+    ahora = Date.now(),
+    aviso = (minutos: number) =>
+      `Ya te mandamos varios correos. Revisá tu casilla (y la carpeta de spam) o esperá ${minutos} min.`,
+  ): void {
     for (const { clave, tope } of claves) {
       const registro = this.vigente(clave, ahora);
       if (registro && registro.cantidad >= tope) {
         const minutos = Math.ceil(
           (registro.desde + VENTANA_CORREOS_MS - ahora) / 60_000,
         );
-        throw new HttpException(
-          `Ya te mandamos varios correos. Revisá tu casilla (y la carpeta de spam) o esperá ${minutos} min.`,
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
+        throw new HttpException(aviso(minutos), HttpStatus.TOO_MANY_REQUESTS);
       }
     }
     for (const { clave } of claves) {

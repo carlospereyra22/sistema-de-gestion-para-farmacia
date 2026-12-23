@@ -43,6 +43,8 @@ export function GaleriaProducto({
       version={producto.imageVersion}
       foto={foto}
       chica={chica}
+      // La grande se pide antes que las miniaturas (SISTEMA-189).
+      enFicha={!chica}
       className={clases}
     />
   );

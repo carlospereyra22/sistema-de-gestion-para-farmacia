@@ -1,12 +1,18 @@
 import { useContext } from "react";
-import { Layers, PaintBucket } from "lucide-react";
-import type { OrigenProductosDiseno, SeccionDiseno } from "@gestion/contracts";
+import { Layers, PaintBucket, RectangleHorizontal } from "lucide-react";
+import type {
+  AvanceDiseno,
+  OrigenProductosDiseno,
+  PasaSolaDiseno,
+  SeccionDiseno,
+} from "@gestion/contracts";
 import { LIMITES_DISENO } from "@gestion/contracts";
 
 import {
   AreaTexto,
   Campo,
   CampoTexto,
+  EditorBoton,
   EditorDestino,
   ElegirColor,
   ElegirIcono,
@@ -21,6 +27,7 @@ import {
   ENCUADRES,
   esColorPropio,
   FONDOS,
+  MUESTRA_BANNER,
   MUESTRA_MOSAICO,
 } from "./lib/catalogo-diseno";
 
@@ -201,6 +208,12 @@ function Cuerpo({
             ]}
             onCambiar={(estilo) => onCambiar({ ...seccion, estilo })}
           />
+          <Llave
+            etiqueta="Íconos rellenos"
+            explica="Los íconos de la lista se ven rellenos, más grandes y llamativos, en vez de en línea fina. No cambia los que subas vos."
+            valor={seccion.macizos ?? false}
+            onCambiar={(macizos) => onCambiar({ ...seccion, macizos })}
+          />
           <ListaDeElementos
             elementos={seccion.items}
             max={LIMITES_DISENO.accesos}
@@ -263,18 +276,21 @@ function Cuerpo({
               { value: "APAISADO", label: "Apaisada" },
               { value: "VERTICAL", label: "Vertical" },
               { value: "CIRCULO", label: "Círculo" },
+              { value: "PANORAMICO", label: "Panorámica" },
+              { value: "BOTON", label: "Botón" },
             ]}
             onCambiar={(forma) => onCambiar({ ...seccion, forma })}
           />
-          {seccion.forma !== "CIRCULO" ? (
+          {seccion.forma !== "CIRCULO" && seccion.forma !== "BOTON" ? (
             <Segmentos
               etiqueta="Dónde va el título"
-              explica="Dónde se escribe el título sobre la tarjeta: arriba, al centro o abajo. Sobre una foto se agrega una sombra para que se lea."
+              explica="Dónde se escribe el título sobre la tarjeta: arriba, al centro o abajo (sobre una foto se agrega una sombra para que se lea), o en una banda del color de la tarjeta, encima de la foto."
               valor={seccion.textoEn}
               opciones={[
                 { value: "ARRIBA", label: "Arriba" },
                 { value: "CENTRO", label: "Al centro" },
                 { value: "ABAJO", label: "Abajo" },
+                { value: "BANDA", label: "En una banda" },
               ]}
               onCambiar={(textoEn) => onCambiar({ ...seccion, textoEn })}
             />
@@ -301,28 +317,32 @@ function Cuerpo({
                   placeholder="Dermocosmética"
                   onCambiar={(titulo) => cambiar({ titulo })}
                 />
-                <ElegirImagen
-                  etiqueta="Imagen"
-                  explica={`La foto que se muestra, con la forma de la tarjeta: así como la ves acá se ve en el catálogo. Para que no se recorte nada, usá una de ${MUESTRA_MOSAICO[seccion.forma].medida} píxeles (o con esa forma).`}
-                  ayuda="Opcional. Sin imagen, se ve el color."
-                  imagen={item.imagen}
-                  proporcion={MUESTRA_MOSAICO[seccion.forma].proporcion}
-                  ajuste={
-                    ENCUADRES.find(
-                      (e) => e.value === (item.encuadre ?? "CENTRO"),
-                    )?.clase
-                  }
-                  onCambiar={(imagen) => cambiar({ imagen })}
-                />
-                {item.imagen ? (
-                  <Segmentos
-                    etiqueta="Encuadre"
-                    explica="Si la foto no tiene la forma de la tarjeta, se recorta. Elegí qué parte se ve: arriba, el centro o abajo. “Entera” no recorta nada: lo que sobra se completa con la misma foto desenfocada. Si la imagen trae un marco liso alrededor, se le saca al subirla."
-                    valor={item.encuadre ?? "CENTRO"}
-                    opciones={ENCUADRES}
-                    onCambiar={(encuadre) => cambiar({ encuadre })}
-                  />
-                ) : null}
+                {seccion.forma === "BOTON" ? null : (
+                  <>
+                    <ElegirImagen
+                      etiqueta="Imagen"
+                      explica={`La foto que se muestra, con la forma de la tarjeta: así como la ves acá se ve en el catálogo. Para que no se recorte nada, usá una de ${MUESTRA_MOSAICO[seccion.forma].medida} píxeles (o con esa forma).`}
+                      ayuda="Opcional. Sin imagen, se ve el color."
+                      imagen={item.imagen}
+                      proporcion={MUESTRA_MOSAICO[seccion.forma].proporcion}
+                      ajuste={
+                        ENCUADRES.find(
+                          (e) => e.value === (item.encuadre ?? "CENTRO"),
+                        )?.clase
+                      }
+                      onCambiar={(imagen) => cambiar({ imagen })}
+                    />
+                    {item.imagen ? (
+                      <Segmentos
+                        etiqueta="Encuadre"
+                        explica="Si la foto no tiene la forma de la tarjeta, se recorta. Elegí qué parte se ve: arriba, el centro o abajo. “Entera” no recorta nada: lo que sobra se completa con la misma foto desenfocada. Si la imagen trae un marco liso alrededor, se le saca al subirla."
+                        valor={item.encuadre ?? "CENTRO"}
+                        opciones={ENCUADRES}
+                        onCambiar={(encuadre) => cambiar({ encuadre })}
+                      />
+                    ) : null}
+                  </>
+                )}
                 <ElegirColor
                   valor={item.color}
                   onCambiar={(color) => cambiar({ color })}
@@ -363,6 +383,12 @@ function Cuerpo({
               onCambiar={(pasaSola) => onCambiar({ ...seccion, pasaSola })}
             />
           ) : null}
+          <Llave
+            etiqueta="Cada logo en su recuadro"
+            explica="Prendido, cada marca va en una tarjeta con borde. Apagado, los logos van sueltos sobre el fondo."
+            valor={seccion.borde ?? true}
+            onCambiar={(borde) => onCambiar({ ...seccion, borde })}
+          />
           <ListaDeElementos
             elementos={seccion.items}
             max={LIMITES_DISENO.marcas}
@@ -397,24 +423,80 @@ function Cuerpo({
           </ListaDeElementos>
         </>
       );
-    case "BANNERS":
+    case "BANNERS": {
+      const enFila = seccion.modo === "CARRUSEL";
       return (
         <>
+          <Segmentos
+            etiqueta="Cómo se muestran"
+            explica="En grilla: todos a la vista. En fila que se desliza: una sola fila con flechas, para mostrar muchos (por ejemplo, tus medios de pago) en poco lugar."
+            valor={seccion.modo ?? "GRILLA"}
+            opciones={[
+              { value: "GRILLA", label: "En grilla" },
+              { value: "CARRUSEL", label: "En fila que se desliza" },
+            ]}
+            onCambiar={(modo) => onCambiar({ ...seccion, modo })}
+          />
+          {enFila ? (
+            <PasaSola
+              valor={seccion.pasaSola ?? "NO"}
+              avance={seccion.avance}
+              onCambiar={(cambio) => onCambiar({ ...seccion, ...cambio })}
+            />
+          ) : null}
           <Columnas
             valor={seccion.columnas}
             onCambiar={(columnas) => onCambiar({ ...seccion, columnas })}
           />
-          <Segmentos
-            etiqueta="Proporción"
-            explica="La forma de cada banner: 3 a 1 es muy apaisado (franja), 16 a 10 es como una foto, cuadrada o vertical. Hacé las imágenes con esa forma para que no se recorten."
-            valor={seccion.proporcion}
-            opciones={[
-              { value: "ANCHA", label: "3 a 1" },
-              { value: "APAISADA", label: "16 a 10" },
-              { value: "CUADRADA", label: "Cuadrada" },
-              { value: "VERTICAL", label: "Vertical" },
-            ]}
-            onCambiar={(proporcion) => onCambiar({ ...seccion, proporcion })}
+          <Campo
+            etiqueta="Forma"
+            explica="La forma de cada banner. Hacé las imágenes con la medida que se indica para que no se recorten."
+          >
+            <ProductFilterSelect
+              compact
+              flotante
+              label="Forma de los banners"
+              value={seccion.proporcion}
+              icon={<RectangleHorizontal size={16} aria-hidden />}
+              options={FORMAS_BANNER.map(({ value, label }) => ({
+                value,
+                label: `${label} · ${MUESTRA_BANNER[value].medida}`,
+              }))}
+              onChange={(valor) =>
+                onCambiar({
+                  ...seccion,
+                  proporcion: valor as typeof seccion.proporcion,
+                })
+              }
+            />
+          </Campo>
+          {enFila ? null : (
+            <>
+              <Segmentos
+                etiqueta="Separación"
+                explica="Con aire entre uno y otro, o pegados como si fueran una sola franja."
+                valor={seccion.separacion ?? "NORMAL"}
+                opciones={[
+                  { value: "NORMAL", label: "Separados" },
+                  { value: "PEGADOS", label: "Pegados" },
+                ]}
+                onCambiar={(separacion) =>
+                  onCambiar({ ...seccion, separacion })
+                }
+              />
+              <EditorBoton
+                etiqueta="Botón al centro"
+                explica="Un botón encima de los banners, al centro de todos. Queda bien con dos banners pegados."
+                boton={seccion.boton}
+                onCambiar={(boton) => onCambiar({ ...seccion, boton })}
+              />
+            </>
+          )}
+          <Llave
+            etiqueta="Con borde"
+            explica="Una línea fina alrededor de cada banner. Sirve para los de fondo blanco, como los de medios de pago."
+            valor={seccion.borde ?? false}
+            onCambiar={(borde) => onCambiar({ ...seccion, borde })}
           />
           <ListaDeElementos
             elementos={seccion.items}
@@ -427,19 +509,43 @@ function Cuerpo({
               <>
                 <ElegirImagen
                   etiqueta="Imagen"
-                  explica="La foto que se muestra. Se recorta para llenar el espacio, así que dejá lo importante en el centro."
+                  explica={`La foto que se muestra, con la forma del banner. Para que no se recorte, usá una de ${MUESTRA_BANNER[seccion.proporcion].medida} píxeles.`}
+                  ayuda="Opcional. Sin imagen, se ve el título sobre un color."
                   imagen={item.imagen || null}
-                  opcional={false}
+                  proporcion={MUESTRA_BANNER[seccion.proporcion].proporcion}
                   onCambiar={(imagen) => cambiar({ imagen: imagen ?? "" })}
                 />
                 <CampoTexto
-                  etiqueta="Nombre"
-                  explica="El nombre de la marca o del banner. Si no hay imagen se muestra este texto; si hay, lo leen quienes no pueden ver imágenes."
-                  ayuda="Lo leen quienes no ven la imagen."
+                  etiqueta="Título"
+                  explica="Sin imagen, es lo que se lee en el banner. Con imagen, lo leen quienes no pueden verla."
                   valor={item.titulo}
                   max={LIMITES_DISENO.titulo}
                   placeholder="2x1 en protectores solares"
                   onCambiar={(titulo) => cambiar({ titulo })}
+                />
+                {item.imagen ? null : (
+                  <>
+                    <CampoTexto
+                      etiqueta="Detalle"
+                      explica="Una línea más chica debajo del título."
+                      valor={item.detalle ?? ""}
+                      max={LIMITES_DISENO.titulo}
+                      placeholder="Hasta el domingo"
+                      onCambiar={(detalle) => cambiar({ detalle })}
+                    />
+                    <ElegirColor
+                      valor={item.color ?? "MARCA"}
+                      onCambiar={(color) => cambiar({ color })}
+                    />
+                  </>
+                )}
+                <AreaTexto
+                  etiqueta="Bases y condiciones"
+                  explica="Agrega “Ver legal” en el banner, que abre este texto. Usalo para las promos de bancos o con fecha."
+                  ayuda="Opcional."
+                  valor={item.legal ?? ""}
+                  max={LIMITES_DISENO.texto}
+                  onCambiar={(legal) => cambiar({ legal })}
                 />
                 <EditorDestino
                   destino={item.destino}
@@ -450,6 +556,7 @@ function Cuerpo({
           </ListaDeElementos>
         </>
       );
+    }
     case "PRODUCTOS":
       return (
         <>
@@ -478,17 +585,10 @@ function Cuerpo({
             onCambiar={(modo) => onCambiar({ ...seccion, modo })}
           />
           {seccion.modo === "CARRUSEL" ? (
-            <Segmentos
-              etiqueta="Se pasa sola"
-              explica="La fila avanza sola, de a una tarjeta, y al llegar al final vuelve al principio. Se frena mientras el cliente tiene el mouse encima o la toca."
+            <PasaSola
               valor={seccion.pasaSola}
-              opciones={[
-                { value: "NO", label: "No" },
-                { value: "LENTO", label: "Lento" },
-                { value: "NORMAL", label: "Normal" },
-                { value: "RAPIDO", label: "Rápido" },
-              ]}
-              onCambiar={(pasaSola) => onCambiar({ ...seccion, pasaSola })}
+              avance={seccion.avance}
+              onCambiar={(cambio) => onCambiar({ ...seccion, ...cambio })}
             />
           ) : null}
           <Llave
@@ -498,6 +598,47 @@ function Cuerpo({
             valor={seccion.verTodos}
             onCambiar={(verTodos) => onCambiar({ ...seccion, verTodos })}
           />
+          {seccion.modo === "CARRUSEL" ? (
+            <Llave
+              etiqueta="Puntitos abajo"
+              explica="Unos puntitos debajo de la fila que muestran cuántas pantallas hay y en cuál se está."
+              valor={seccion.puntos ?? false}
+              onCambiar={(puntos) => onCambiar({ ...seccion, puntos })}
+            />
+          ) : null}
+          <CampoTexto
+            etiqueta="Cartelito en cada producto"
+            explica="Un texto corto sobre la foto de cada producto de esta sección, por ejemplo “Exclusivo online”."
+            ayuda="Vacío, sin cartelito."
+            valor={seccion.etiqueta ?? ""}
+            max={30}
+            placeholder="Exclusivo online"
+            onCambiar={(etiqueta) => onCambiar({ ...seccion, etiqueta })}
+          />
+          <Llave
+            etiqueta="Banner al costado"
+            explica="Un banner vertical al lado de los productos (en la compu; en el celular no se ve, para dejar lugar a los productos)."
+            valor={Boolean(seccion.banner)}
+            onCambiar={(con) =>
+              onCambiar({
+                ...seccion,
+                banner: con
+                  ? {
+                      imagen: null,
+                      titulo: seccion.titulo,
+                      destino: null,
+                      lado: "IZQUIERDA",
+                    }
+                  : null,
+              })
+            }
+          />
+          {seccion.banner ? (
+            <BannerAlCostado
+              banner={seccion.banner}
+              onCambiar={(banner) => onCambiar({ ...seccion, banner })}
+            />
+          ) : null}
         </>
       );
     case "IMAGEN_TEXTO":
@@ -528,42 +669,11 @@ function Cuerpo({
             max={LIMITES_DISENO.texto}
             onCambiar={(texto) => onCambiar({ ...seccion, texto })}
           />
-          <Llave
-            etiqueta="Con botón"
+          <EditorBoton
             explica="Agrega un botón debajo del texto que lleva a donde elijas."
-            valor={Boolean(seccion.boton)}
-            onCambiar={(con) =>
-              onCambiar({
-                ...seccion,
-                boton: con ? { texto: "Ver más", destino: null } : null,
-              })
-            }
+            boton={seccion.boton}
+            onCambiar={(boton) => onCambiar({ ...seccion, boton })}
           />
-          {seccion.boton ? (
-            <>
-              <CampoTexto
-                etiqueta="Texto del botón"
-                explica="Lo que dice el botón, por ejemplo “Ver más” o “Comprar ahora”."
-                valor={seccion.boton.texto}
-                max={LIMITES_DISENO.textoCorto}
-                onCambiar={(texto) =>
-                  onCambiar({
-                    ...seccion,
-                    boton: { ...seccion.boton!, texto },
-                  })
-                }
-              />
-              <EditorDestino
-                destino={seccion.boton.destino}
-                onCambiar={(destino) =>
-                  onCambiar({
-                    ...seccion,
-                    boton: { ...seccion.boton!, destino },
-                  })
-                }
-              />
-            </>
-          ) : null}
         </>
       );
     case "TEXTO":
@@ -641,6 +751,113 @@ function Cuerpo({
         </>
       );
   }
+}
+
+const FORMAS_BANNER = [
+  { value: "FRANJA", label: "Franja" },
+  { value: "ANCHA", label: "Ancha" },
+  { value: "APAISADA", label: "Apaisada" },
+  { value: "TARJETA", label: "Tarjeta" },
+  { value: "CUADRADA", label: "Cuadrada" },
+  { value: "VERTICAL", label: "Vertical" },
+] as const;
+
+function PasaSola({
+  valor,
+  avance = "UNO",
+  onCambiar,
+}: {
+  valor: PasaSolaDiseno;
+  avance?: AvanceDiseno;
+  onCambiar: (cambio: {
+    pasaSola: PasaSolaDiseno;
+    avance: AvanceDiseno;
+  }) => void;
+}) {
+  const juntos = avance === "PANTALLA";
+  return (
+    <>
+      <Segmentos
+        etiqueta="Se pasa sola"
+        explica="La fila avanza sola y al terminar vuelve a empezar. Se frena mientras el cliente tiene el mouse encima o la toca."
+        valor={valor === "NO" ? "NO" : avance}
+        opciones={[
+          { value: "NO", label: "No" },
+          { value: "UNO", label: "De a uno" },
+          { value: "PANTALLA", label: "Todos juntos" },
+        ]}
+        onCambiar={(como) =>
+          onCambiar(
+            como === "NO"
+              ? { pasaSola: "NO", avance }
+              : { pasaSola: valor === "NO" ? "LENTO" : valor, avance: como },
+          )
+        }
+      />
+      {valor === "NO" ? null : (
+        <Segmentos
+          etiqueta="Cada cuánto pasa"
+          explica="El tiempo que la fila se queda quieta antes de avanzar."
+          valor={valor}
+          opciones={[
+            { value: "LENTO", label: juntos ? "10 seg" : "6 seg" },
+            { value: "NORMAL", label: juntos ? "7 seg" : "4 seg" },
+            { value: "RAPIDO", label: juntos ? "5 seg" : "2,5 seg" },
+          ]}
+          onCambiar={(pasaSola) => onCambiar({ pasaSola, avance })}
+        />
+      )}
+    </>
+  );
+}
+
+type BannerLateral = NonNullable<
+  Extract<SeccionDiseno, { tipo: "PRODUCTOS" }>["banner"]
+>;
+
+function BannerAlCostado({
+  banner,
+  onCambiar,
+}: {
+  banner: BannerLateral;
+  onCambiar: (banner: BannerLateral) => void;
+}) {
+  const cambiar = (cambio: Partial<BannerLateral>) =>
+    onCambiar({ ...banner, ...cambio });
+  return (
+    <div className="flex flex-col gap-3 rounded-xl bg-slate-50/70 p-3 ring-1 ring-slate-200">
+      <Segmentos
+        etiqueta="El banner va"
+        explica="De qué lado de los productos."
+        valor={banner.lado}
+        opciones={[
+          { value: "IZQUIERDA", label: "A la izquierda" },
+          { value: "DERECHA", label: "A la derecha" },
+        ]}
+        onCambiar={(lado) => cambiar({ lado })}
+      />
+      <ElegirImagen
+        etiqueta="Imagen"
+        explica="Una foto vertical: 600 × 1000 píxeles queda bien. Se recorta para tener el alto de los productos."
+        ayuda="Opcional. Sin imagen, el título va sobre tus colores."
+        imagen={banner.imagen}
+        proporcion="aspect-[3/5]"
+        onCambiar={(imagen) => cambiar({ imagen })}
+      />
+      <CampoTexto
+        etiqueta="Título"
+        explica="Sin imagen, es lo que se lee en el banner. Con imagen, lo leen quienes no pueden verla."
+        valor={banner.titulo}
+        max={LIMITES_DISENO.titulo}
+        placeholder="Aprovechá las ofertas"
+        onCambiar={(titulo) => cambiar({ titulo })}
+      />
+      <EditorDestino
+        destino={banner.destino}
+        onCambiar={(destino) => cambiar({ destino })}
+      />
+    </div>
+  );
 }
 
 function Columnas({

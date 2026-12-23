@@ -16,7 +16,8 @@ it("places sales controls in the global header and reclaims the heading height",
   expect(header).toContain("<ShoppingCart");
   expect(header).toContain("<LayoutDashboard");
   expect(header).toContain("<Boxes");
-  expect(header).toContain("<DistributionWorkspace");
+  // "Distribuir" se sacó para todos (SISTEMA-189).
+  expect(source).not.toContain("<DistributionWorkspace");
   expect(header).toContain("<OperationHistory");
   expect(header).toContain('view === "Inicio"');
   expect(source).not.toContain("Inicio / Dashboard");

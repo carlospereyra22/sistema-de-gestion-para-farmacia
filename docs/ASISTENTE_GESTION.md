@@ -272,8 +272,10 @@ va el texto del sistema (SISTEMA-164).
 
 - PC (Docker): `.cache/docker-local/asistente-ia.env` (fuera de git), las mismas
   credenciales que la droguería.
-- Test y producción: hay que cargar las variables en el servidor (no se hizo en
-  SISTEMA-135). Sin ellas, el panel avisa que no hay IA configurada.
+- Test: las mismas de la PC. Producción: claves propias (tres cuentas de Groq, tres de
+  Gemini y tres de OpenRouter), en `.cache/produccion/ia-produccion.env`. Se cargan con
+  `scripts/sincronizar-entorno.ps1` (ver [Publicar producción](PUBLICAR_PRODUCCION.md)).
+  Sin ellas, el panel avisa que no hay IA configurada.
 - Privacidad: al servicio viajan el mensaje, la charla y los datos de la respuesta.
   Los planes gratuitos pueden usarlos para entrenar.
 

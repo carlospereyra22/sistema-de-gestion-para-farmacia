@@ -3,6 +3,7 @@ import {
   Check,
   Leaf,
   LayoutTemplate,
+  ShoppingCart,
   Store,
   TrendingUp,
   X,
@@ -37,10 +38,16 @@ const BASES: {
       "Cálido y elegante: títulos con serifa, una bienvenida en degradé, compras por necesidad y rutinas de cuidado. Ideal para dermocosmética y perfumería.",
     icono: <Leaf size={16} aria-hidden />,
   },
+  {
+    base: "TIENDA",
+    descripcion:
+      "Una tienda online completa: logo grande, todas las categorías a mano, promos y medios de pago a la vista, productos con cantidad y Comprar, y un pie con contacto y novedades.",
+    icono: <ShoppingCart size={16} aria-hidden />,
+  },
 ];
 
 /**
- * "Empezar con un diseño" (SISTEMA-140): los tres diseños de partida para
+ * "Empezar con un diseño" (SISTEMA-140): los diseños de partida para
  * cargar en el editor (no se publican solos) y el switch para marcar el
  * predeterminado, que es al que vuelve "Volver al de siempre".
  */
@@ -63,7 +70,7 @@ export function ElegirBaseDiseno({
       titulo="Empezar con un diseño"
       subtitulo="Elegí uno para tomar de base y cambiale lo que quieras. Marcá como predeterminado al que querés volver con “Volver al de siempre”."
       icono={<LayoutTemplate size={20} />}
-      ancho="1280px"
+      ancho="1480px"
       onCerrar={onCerrar}
       pie={
         <>
@@ -83,7 +90,7 @@ export function ElegirBaseDiseno({
       <div
         role="radiogroup"
         aria-label="Diseños"
-        className="grid gap-4 md:grid-cols-3"
+        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         {BASES.map(({ base, descripcion, icono }) => {
           const nombre = NOMBRE_DE_BASE[base];
@@ -358,6 +365,69 @@ function Miniatura({ base }: { base: BaseDisenoCatalogo }) {
               <Raya key={i} className="w-4 bg-slate-300" />
             ))}
           </div>
+        </div>
+      </Ventana>
+    );
+
+  if (base === "TIENDA")
+    return (
+      <Ventana>
+        <div className="flex h-2 shrink-0 items-center justify-between bg-slate-500 px-1.5">
+          <Raya className="w-6 bg-white/60" />
+          <Raya className="w-8 bg-white/80" />
+          <span className="flex gap-0.5">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="size-1 rounded-full bg-white/70" />
+            ))}
+          </span>
+        </div>
+        <div className="flex h-6 shrink-0 items-center gap-2 px-2">
+          <span className="h-3.5 w-9 rounded-[3px] bg-teal-700" />
+          <span className="mx-auto flex h-2.5 w-1/2 overflow-hidden rounded-[2px] border border-slate-200">
+            <span className="ml-auto h-full w-4 bg-teal-700" />
+          </span>
+          <span className="size-2 rounded-full bg-slate-300" />
+          <span className="size-2 rounded-full bg-teal-700" />
+        </div>
+        <div className="flex h-3 shrink-0 items-end gap-1.5 bg-teal-700 px-2">
+          <span className="grid h-2.5 w-9 place-items-center rounded-t-[2px] bg-white">
+            <Raya className="w-6 bg-teal-700" />
+          </span>
+          {[0, 1, 2, 3].map((i) => (
+            <Raya key={i} className="mb-1 w-4 bg-white/70" />
+          ))}
+        </div>
+        <span className="block h-[16%] shrink-0 bg-gradient-to-r from-teal-600 to-teal-300" />
+        <div className="relative mt-1 flex h-[8%] shrink-0 px-2">
+          <span className="flex-1 bg-teal-700" />
+          <span className="flex-1 bg-orange-400" />
+          <span className="absolute left-1/2 top-1/2 h-1.5 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" />
+        </div>
+        <div className="flex min-h-0 flex-1 gap-1 px-2 py-1">
+          <span className="w-[17%] rounded-[3px] bg-gradient-to-b from-teal-700 to-teal-500" />
+          <div className="grid flex-1 grid-cols-4 gap-1">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="flex flex-col items-center gap-0.5">
+                <span className="relative block w-full flex-1 rounded-[2px] bg-slate-100">
+                  <span className="absolute left-0.5 top-0.5 h-1.5 w-2.5 rounded-[1px] bg-rose-500" />
+                </span>
+                <Raya className="w-4/5 bg-slate-200" />
+                <Raya className="w-1/2 bg-slate-500" />
+                <span className="flex w-full gap-0.5">
+                  <span className="h-1.5 w-1/3 rounded-[1px] border border-slate-200" />
+                  <span className="h-1.5 flex-1 rounded-[1px] bg-teal-700" />
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="grid shrink-0 grid-cols-3 gap-2 bg-slate-800 px-2 py-1">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="flex flex-col gap-0.5">
+              <Raya className="w-1/2 bg-white/70" />
+              <Raya className="w-3/4 bg-white/25" />
+            </span>
+          ))}
         </div>
       </Ventana>
     );

@@ -917,6 +917,7 @@ export function App(): ReactElement {
           empresas,
           actualId: organizationId,
           modulosApagados,
+          rubro: empresas.find(({ id }) => id === organizationId)?.rubro,
           cambiar: cambiarEmpresa,
         }}
       >

@@ -1274,23 +1274,41 @@ describe("catálogo online", () => {
       },
     });
     expect((await publico.portada(config.slug, f.cookie)).hasLogo).toBe(true);
-    expect((await publico.logo(config.slug)).toString("base64")).toBe(
+    expect((await publico.logo(config.slug)).contenido.toString("base64")).toBe(
       deLaFarmacia.split(",")[1],
     );
     // Uno propio tiene prioridad; con null se vuelve al de la farmacia.
     const propio = jpeg(300, 120);
     const guardado = await gestion.guardarLogo(f.user.id, f.org.id, propio);
     expect(guardado.propio).toBe(propio);
-    expect((await publico.logo(config.slug)).toString("base64")).toBe(
+    expect((await publico.logo(config.slug)).contenido.toString("base64")).toBe(
       propio.split(",")[1],
     );
     const version = (await publico.portada(config.slug, f.cookie)).logoVersion;
     expect(version).toBeTruthy();
     await gestion.guardarLogo(f.user.id, f.org.id, null);
-    expect((await publico.logo(config.slug)).toString("base64")).toBe(
+    expect((await publico.logo(config.slug)).contenido.toString("base64")).toBe(
       deLaFarmacia.split(",")[1],
     );
-    // Una imagen que no es JPEG válido no se guarda.
+    // Sin propio manda el de la gestión, con su transparencia (SISTEMA-189).
+    const antes = (await publico.portada(config.slug, f.cookie)).logoVersion;
+    const webp = Buffer.from("RIFF0000WEBPVP8 ");
+    await db.organization.update({
+      where: { id: f.org.id },
+      data: {
+        ticketHeader: {
+          logoImage: `data:image/webp;base64,${webp.toString("base64")}`,
+        },
+      },
+    });
+    expect(await publico.logo(config.slug)).toEqual({
+      contenido: webp,
+      tipo: "image/webp",
+    });
+    const portada = await publico.portada(config.slug, f.cookie);
+    expect(portada.hasLogo).toBe(true);
+    expect(portada.logoVersion).not.toBe(antes);
+    // Una imagen dañada no se guarda.
     await expect(
       gestion.guardarLogo(f.user.id, f.org.id, "data:image/png;base64,AAAA"),
     ).rejects.toThrow();

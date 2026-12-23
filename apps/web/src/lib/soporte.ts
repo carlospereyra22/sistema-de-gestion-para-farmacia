@@ -19,6 +19,7 @@ export function datosDelPerfil(
     organizationName: nombreDeEmpresa(membership),
     permissionCodes: permisosEnEmpresa(membership),
     modulosApagados: membership?.organization?.modulosApagados ?? [],
+    rubro: membership?.organization?.rubro,
     // Los colores de la farmacia (SISTEMA-125): el soporte la ve como ella.
     paleta: leerPaleta(membership?.organization?.paleta),
   };

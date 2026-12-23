@@ -22,6 +22,7 @@ import {
   probarWhatsapp,
   type ConfiguracionWhatsapp,
 } from "./lib/fichas-api";
+import { useTextosDelRubro } from "./lib/empresas";
 import { armarMensaje, PLANTILLA_SUGERIDA } from "./lib/seguimientos";
 import { ProductFilterSelect } from "./product-filter-select";
 import {
@@ -156,6 +157,8 @@ export function ConfiguracionDeWhatsapp({
   onCerrar: () => void;
   onGuardado: (mensaje: string) => void;
 }) {
+  const t = useTextosDelRubro();
+  const cuerpoDeLaPlantilla = `${t(PLANTILLA_SUGERIDA.saludo)}${PLANTILLA_SUGERIDA.resto}`;
   const [config, setConfig] = useState<ConfiguracionWhatsapp>();
   const [mensaje, setMensaje] = useState("");
   const [diasAntes, setDiasAntes] = useState(1);
@@ -530,14 +533,14 @@ export function ConfiguracionDeWhatsapp({
                             es el mensaje del paso 1):
                             <span className="mt-1.5 flex items-start gap-2 rounded-lg bg-slate-50 p-2 whitespace-pre-line text-slate-700">
                               <span className="flex-1">
-                                {PLANTILLA_SUGERIDA.cuerpo}
+                                {cuerpoDeLaPlantilla}
                               </span>
                               <button
                                 type="button"
                                 aria-label="Copiar el texto de la plantilla"
                                 onClick={() =>
                                   void navigator.clipboard?.writeText(
-                                    PLANTILLA_SUGERIDA.cuerpo,
+                                    cuerpoDeLaPlantilla,
                                   )
                                 }
                                 className="rounded-md p-1 text-slate-500 hover:bg-white hover:text-teal-700"

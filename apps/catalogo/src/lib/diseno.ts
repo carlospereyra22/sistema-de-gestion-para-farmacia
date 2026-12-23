@@ -215,9 +215,26 @@ export const COLUMNAS_BANNERS: Record<number, string> = {
   6: "grid-cols-2 md:grid-cols-3 lg:grid-cols-6",
 };
 
+/**
+ * Banners en fila que se desliza (SISTEMA-189): cuántos entran según las
+ * columnas elegidas para la compu. Siempre asoma el que sigue.
+ */
+export const FILA_BANNERS: Record<number, string> = {
+  1: "auto-cols-[92%] md:auto-cols-[100%]",
+  2: "auto-cols-[86%] sm:auto-cols-[calc((100%-1*var(--sep))/2)]",
+  3: "auto-cols-[78%] sm:auto-cols-[48%] lg:auto-cols-[calc((100%-2*var(--sep))/3)]",
+  4: "auto-cols-[62%] sm:auto-cols-[40%] md:auto-cols-[31%] lg:auto-cols-[calc((100%-3*var(--sep))/4)]",
+  5: "auto-cols-[56%] sm:auto-cols-[38%] md:auto-cols-[29%] lg:auto-cols-[calc((100%-4*var(--sep))/5)]",
+  6: "auto-cols-[46%] sm:auto-cols-[31%] md:auto-cols-[23%] lg:auto-cols-[calc((100%-5*var(--sep))/6)]",
+};
+
 export const PROPORCION_BANNER = {
   ANCHA: "aspect-[3/1]",
+  /** Franja finita, para dos promos pegadas (SISTEMA-189). */
+  FRANJA: "aspect-[6/1]",
   APAISADA: "aspect-[16/10]",
+  /** Como una tarjeta de banco: las promos con cada medio de pago. */
+  TARJETA: "aspect-[3/2]",
   CUADRADA: "aspect-square",
   VERTICAL: "aspect-[3/4]",
 } as const;
@@ -251,6 +268,8 @@ export const FORMA_MOSAICO = {
   CUADRADO: "aspect-square rounded-2xl",
   VERTICAL: "aspect-[3/4] rounded-2xl",
   APAISADO: "aspect-[4/3] rounded-2xl",
+  PANORAMICO: "aspect-[16/9] rounded-2xl",
+  BOTON: "min-h-16 rounded-2xl md:min-h-20",
   CIRCULO: "aspect-square rounded-full",
 } as const;
 

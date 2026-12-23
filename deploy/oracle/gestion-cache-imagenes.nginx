@@ -1,0 +1,16 @@
+# Qué puede guardar el navegador (SISTEMA-189).
+# Va en /etc/nginx/conf.d/gestion-cache-imagenes.conf y lo usan gestion-api.nginx y
+# gestion-preprod-api.nginx con `add_header Cache-Control $gestion_cache always;`.
+#
+# Toda la API responde `no-store`: precios, stock y datos de clientes no se
+# guardan nunca. La excepción son las imágenes públicas del catálogo online, que
+# respetan lo que dice la API; sin esto cada foto se bajaba entera cada vez que se
+# mostraba. Si la API no dice nada (por ejemplo, en un error), también `no-store`.
+map $upstream_http_cache_control $gestion_cache_imagen {
+    default $upstream_http_cache_control;
+    "" "no-store";
+}
+map $uri $gestion_cache {
+    default "no-store";
+    "~^/(preprod/)?api/v1/catalogo/[^/]+/(logo|(productos|banners|stickers)/[^/]+/imagen|diseno/imagenes/[^/]+)$" $gestion_cache_imagen;
+}

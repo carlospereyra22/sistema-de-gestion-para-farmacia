@@ -70,6 +70,7 @@ import {
   sincronizarFicha,
 } from "./lib/ficha-local";
 import { resolveExternalCategory } from "./lib/api";
+import { filasRecordadas, recordarFilas } from "./lib/filas-de-espera";
 import { PurchasesWorkspace } from "./purchases-workspace";
 import { consultarOfertas } from "./lib/listado-ofertas";
 import { precargarCompras } from "./lib/precarga-compras";
@@ -346,7 +347,6 @@ import {
   lotReceiptRows,
   supplierNamesById,
 } from "./lib/lot-costs";
-import { DistributionWorkspace } from "./distribution-workspace";
 import {
   ProductFormImage,
   ProductImageEditor,
@@ -2473,29 +2473,16 @@ export function WorkspaceShell({
               />
             )}
             {ready && view === "Inventario" && (
-              <>
-                <DistributionWorkspace
-                  key={`${email}:${organizationId}:${branchId}`}
-                  token={accessToken!}
-                  organizationId={organizationId!}
-                  branchId={branchId}
-                  userKey={email}
-                  products={products}
-                  revisionDeDatos={revisionDeDatos}
-                  stock={stock}
-                  done={() => void refresh()}
-                />
-                <OperationHistory
-                  key={`${view}-${organizationId}-${branchId}`}
-                  kind={view}
-                  token={accessToken!}
-                  organizationId={organizationId!}
-                  branchId={branchId}
-                  products={products}
-                  recarga={revisionDeDatos}
-                  branches={branches}
-                />
-              </>
+              <OperationHistory
+                key={`${view}-${organizationId}-${branchId}`}
+                kind={view}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                products={products}
+                recarga={revisionDeDatos}
+                branches={branches}
+              />
             )}
             {ready && view === "Transferencias" && (
               <OperationHistory
@@ -5701,6 +5688,33 @@ function Products({
   const productTotalPages = Math.max(1, Math.ceil(totalProducts / 10));
   // Mientras llega la página del servidor no se corrige el número de página.
   const paginaConfirmada = enServidor ? !servidor.cargando : !filtrandoLocal;
+  // Mientras carga se dibujan tantas filas como tuvo la última vez: una empresa
+  // sin productos veía una tabla enorme que después se achicaba (SISTEMA-189).
+  const claveDeFilas = `${organizationId}:${branchId}`;
+  const filasDeEspera = filasRecordadas(claveDeFilas);
+  const conErrorDeCarga = enServidor && Boolean(servidor.error);
+  // Una búsqueda o un filtro no dicen cuántas filas habrá al volver a entrar.
+  const listaCompleta =
+    statusFilter !== "inactive" &&
+    !soloConOferta &&
+    !(
+      busqueda.trim() ||
+      busquedaLote.trim() ||
+      expiryFilter ||
+      categoryFilter ||
+      laboratoryFilter ||
+      stockFilter
+    );
+  useEffect(() => {
+    if (paginaConfirmada && listaCompleta && !conErrorDeCarga)
+      recordarFilas(claveDeFilas, totalProducts);
+  }, [
+    paginaConfirmada,
+    listaCompleta,
+    conErrorDeCarga,
+    claveDeFilas,
+    totalProducts,
+  ]);
   const currentProductPage = paginaConfirmada
     ? Math.min(requestedProductPage, productTotalPages)
     : requestedProductPage;
@@ -6324,9 +6338,14 @@ function Products({
                   </Fragment>
                 );
               })}
+              {!pageProducts.length && !paginaConfirmada && !filasDeEspera ? (
+                <DataTableEmpty colSpan={productColumns}>
+                  Cargando productos…
+                </DataTableEmpty>
+              ) : null}
               {!pageProducts.length &&
                 !paginaConfirmada &&
-                Array.from({ length: 10 }, (_, fila) => (
+                Array.from({ length: filasDeEspera }, (_, fila) => (
                   <tr key={fila} className="h-[73px]" aria-hidden>
                     {Array.from({ length: productColumns }, (_, columna) => (
                       <td key={columna} className="px-4">
@@ -6710,9 +6729,9 @@ function Products({
                         aria-label="Buscar producto por nombre o código de barras"
                         placeholder={
                           importedBarcode
-                            ? "Buscá el medicamento nacional por nombre…"
+                            ? t("Buscá el medicamento nacional por nombre…")
                             : referenceSource === "alfabeta"
-                              ? "Ej. Actron 400…"
+                              ? t("Ej. Actron 400…")
                               : conMedicamentos
                                 ? "Nombre, laboratorio, droga o código de barras…"
                                 : conBase
@@ -7120,7 +7139,7 @@ function Products({
                       value={name}
                       onChange={setName}
                       placeholder={
-                        conTalles ? "Ej. Body manga larga" : "Ej. Actron 600"
+                        conTalles ? "Ej. Body manga larga" : t("Ej. Actron 600")
                       }
                       labelClassName={`mt-3 text-xs font-semibold text-slate-600 ${conTalles ? "sm:col-span-2" : ""}`}
                       className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"

@@ -959,3 +959,39 @@ cortaba la API mientras compilaba. Ahora un archivo, `/etc/<ambiente>/modo-docke
 ambiente está en Docker y con qué versión; publicadores y herramientas lo miran, así cada ambiente
 se pasa por separado. El pase usa la versión ya activa, sin migraciones, y vuelve solo a systemd si
 falla. Las prioridades de SISTEMA-151 pasan a slices de systemd. Ver [Docker](DOCKER.md).
+
+## Catálogo: imágenes guardadas en el navegador y logo con transparencia (23/12/2026, SISTEMA-189)
+
+La API respondía `no-store` a todo por una regla de nginx, así que cada foto del catálogo se
+bajaba entera cada vez. Ahora nginx respeta el permiso de la API sólo en las imágenes públicas
+del catálogo; precios, stock y datos de clientes siguen sin guardarse nunca. El logo se sirve con
+su tipo real (JPEG, PNG o WebP) para conservar la transparencia. La ficha del producto resigna
+desenfoque, sombra y degradados a cambio de abrir sin tirones. Ver
+[Catálogo online](CATALOGO_ONLINE.md).
+
+## Producción con claves de IA propias (23/12/2026)
+
+Producción usa sus propias cuentas (tres de Groq, tres de Gemini y tres de OpenRouter) para el chat del catálogo, el asistente de la gestión y Compras. Antes
+compartía claves, y por lo tanto cupos, con la PC y con test. De OpenRouter
+usa `particle-ai/particle-1:free`: el 23/12/2026 leyó 12 de 12 renglones de una factura borrosa y
+contestó el chat en 1 a 1,5 s, mientras Nemotron VL y Gemma fallaban por saturación. En las fotos
+va tercero, para no depender sólo de Gemini; en el chat, último. Z.ai queda sólo en la PC y en test. Reemplaza lo dicho en SISTEMA-186 sobre copiar la IA de la PC a producción.
+
+## Catálogo: cuarto diseño "Tienda" y piezas nuevas opcionales (23/12/2026, SISTEMA-189)
+
+El usuario pidió que cualquier negocio pueda tener un catálogo como el de una cadena de farmacias.
+Se copió la disposición, no los textos, logos ni fotos, y cada pieza quedó como una opción del
+editor. Todo es opcional en el documento del diseño, para que los que ya están publicados no
+cambien. Los contactos del pie se guardan en una tabla propia y no crean clientes ni notas de
+crédito: los escribe cualquiera desde una página pública. WhatsApp queda afuera hasta que se
+implemente. Ver [Catálogo online](CATALOGO_ONLINE.md).
+
+## Test y producción en Docker, y limpieza diaria de todo el servidor (23/12/2026, SISTEMA-189)
+
+El usuario pidió pasar los dos ambientes juntos, aprovechando que nadie los usaba, en lugar de
+esperar unos días entre uno y otro. Se usó la versión ya activa, sin migraciones; la emisión
+fiscal de producción quedó igual que antes.
+
+La limpieza dependía de cada publicación: lo que publica otro proyecto en el mismo servidor (la
+demo de droguería) se acumulaba sin límite. Ahora la revisión diaria del disco limpia siempre y para
+todos los proyectos, y avisa si el uso crece más de 15 GB en una semana. Ver [Docker](DOCKER.md).

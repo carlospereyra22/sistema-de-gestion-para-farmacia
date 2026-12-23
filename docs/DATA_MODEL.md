@@ -192,6 +192,8 @@ Juegos del catálogo (02/12/2026, SISTEMA-132): la migración `20261202190000_ju
 
 `20261212010000_disenos_guardados` (12/12/2026, SISTEMA-139): "Mis diseños". `CatalogSavedDesign`: copias con nombre (`name`, hasta 60, CHECK de no vacío) del borrador del diseño (`document`, JSON `DisenoCatalogo`), con `createdById`. Hasta 5 por organización y sin nombres repetidos (sin distinguir mayúsculas): lo controla la API con la organización bloqueada. Sus imágenes cuentan como usadas y no se borran por falta de uso. Aditiva.
 
+`20261223140000_diseno_tienda_y_contactos` (23/12/2026, SISTEMA-189): el CHECK de `CatalogDesign.defaultBase` acepta también `TIENDA`. Tabla `CatalogContact`: lo que deja un cliente en el pie del catálogo (`kind` `NOVEDADES` o `ARREPENTIMIENTO`, código de trámite único por organización, mail, y en el arrepentimiento nombre, teléfono, pedido y detalle como los escribió, y quién lo atendió y cuándo). Índice único parcial: un mail de novedades por organización. Aditiva.
+
 `20261213120000_diseno_predeterminado` (13/12/2026, SISTEMA-140): `CatalogDesign.defaultBase` (`VARCHAR(20)`, por defecto `SIEMPRE`, CHECK `SIEMPRE`/`EJEMPLO`/`BIENESTAR`): el diseño de partida al que lleva "Volver al de siempre" en el editor del catálogo. Aditiva.
 
 `20261213130000_banner_celular` (13/12/2026, SISTEMA-140): `CatalogBanner.mobileContent` (`BYTEA`, opcional: la imagen del banner para celular, cuadrada o vertical) y `CatalogBanner.hasMobileImage` (`BOOLEAN`, por defecto `false`: si la tiene, para no leer los bytes al listar). Aditiva.

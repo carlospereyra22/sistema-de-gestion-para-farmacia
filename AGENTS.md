@@ -32,7 +32,7 @@ Monorepo pnpm (Node 24, pnpm 11), monolito modular:
   gestion y al catalogo. Ver `docs/COLORES.md`.
 - `scripts/`: agente de impresion termica (Node, ESC/POS), lanzadores PowerShell,
   herramientas Python del catalogo externo.
-- `deploy/oracle/`: despliegue del backend en VPS Oracle (systemd + nginx). La web
+- `deploy/oracle/`: despliegue del backend en VPS Oracle (Docker + nginx). La web
   se sube manualmente a Netlify.
 - `deploy/docker/` y `apps/api/Dockerfile`: la API en contenedores, una imagen y
   varios roles (API x2, worker de tareas programadas, migraciones). Ver

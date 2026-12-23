@@ -26,7 +26,11 @@ import {
 } from "../preventa/preventa-reglas";
 import { SalesService } from "../sales/sales.service";
 
-import { decodeProductImage } from "../catalog/product-image";
+import {
+  decodificarLogo,
+  logoComoDataUrl,
+  logoDeLaGestion,
+} from "./logo-catalogo";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   correoNormalizado,
@@ -216,7 +220,7 @@ export class CatalogoOnlineService {
   ) {
     await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     const contenido =
-      dataUrl === null ? null : new Uint8Array(decodeProductImage(dataUrl));
+      dataUrl === null ? null : new Uint8Array(decodificarLogo(dataUrl));
     await this.prisma.$transaction(async (tx) => {
       if (contenido)
         await tx.catalogLogo.upsert({
@@ -247,16 +251,18 @@ export class CatalogoOnlineService {
       }),
       this.prisma.organization.findUnique({
         where: { id: organizationId },
-        select: { documentLogo: true },
+        select: { documentLogo: true, ticketHeader: true },
       }),
     ]);
     const comoDataUrl = (bytes: Uint8Array | null | undefined) =>
-      bytes
-        ? `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}`
-        : null;
+      bytes ? logoComoDataUrl(bytes) : null;
     return {
       propio: comoDataUrl(propio?.content),
-      deLaFarmacia: comoDataUrl(organizacion?.documentLogo),
+      // El mismo que muestra la gestión (SISTEMA-189); si no, el del A4.
+      deLaFarmacia: comoDataUrl(
+        logoDeLaGestion(organizacion?.ticketHeader) ??
+          organizacion?.documentLogo,
+      ),
     };
   }
 

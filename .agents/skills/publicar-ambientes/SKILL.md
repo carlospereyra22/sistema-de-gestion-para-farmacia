@@ -24,8 +24,8 @@ subir una carpeta del catalogo al sitio de la gestion ni al reves.
 
 Entorno de cada servidor (IA, y despues correo, Google, Mercado Pago):
 `scripts/sincronizar-entorno.ps1 -Ambiente test|produccion` copia desde la PC y compara por
-huella sin mostrar valores (`-SoloComparar` no escribe). La IA tiene que ser la misma en
-todos los ambientes. El pase pendiente de v1.0.0 a la version nueva esta detallado al
+huella sin mostrar valores (`-SoloComparar` no escribe). Produccion tiene claves
+de IA propias, nunca las de test (`.cache\produccion\ia-produccion.env`, lo que copia por defecto). El pase pendiente de v1.0.0 a la version nueva esta detallado al
 principio de `docs/PUBLICAR_PRODUCCION.md`.
 
 **Ojo con el nombre:** el ambiente que en scripts, servicio, base y docs se llama
@@ -137,7 +137,7 @@ Checklist antes de produccion:
 - [ ] El tag es exactamente el commit que se probo en test. Desde SISTEMA-186 el
       publicador lo exige solo (tag, arbol limpio y mismo commit que test);
       `-SinVerificarTest` saltea el ultimo control y requiere autorizacion.
-- [ ] Entorno igual a la PC: `scripts/sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar`
+- [ ] IA de produccion cargada: `scripts/sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar`
       (si faltan variables, copiarlas antes de publicar: la publicacion reinicia la API).
 - [ ] Arbol limpio y `git describe --tags --exact-match` devuelve el tag.
 - [ ] Migraciones nuevas desde la version anterior revisadas:
@@ -167,14 +167,12 @@ Nunca editar una migracion ya aplicada en cualquier ambiente (skill
 
 ## API en Docker (SISTEMA-106)
 
-La API puede correr en contenedores (dos copias, worker y migraciones) en lugar del
-servicio de systemd. Los archivos estan en `deploy/docker/` pero **ningun ambiente
-se paso todavia**: test y produccion siguen publicandose como dice la tabla de
-arriba. Los publicadores ya sirven para los dos modos: en el servidor,
+Desde el 23/12/2026 **test y produccion corren en contenedores** (dos copias de la
+API y worker), no en el servicio de systemd. Se publica con los mismos publicadores
+de la tabla de arriba, que sirven para los dos modos: en el servidor,
 `deploy/oracle/publicar-version.sh` usa Docker si existe `/etc/<ambiente>/modo-docker`
 (SISTEMA-188). El pase (`deploy/docker/actualizar.sh ... --pase`) y la vuelta atras
-estan en `docs/DOCKER.md` y la skill `docker-api`. Orden obligatorio: primero test,
-despues produccion, con autorizacion y fuera del horario de cobros.
+estan en `docs/DOCKER.md` y la skill `docker-api`.
 
 ## Disco: nada crece sin límite (SISTEMA-148/149)
 
@@ -191,7 +189,8 @@ alguien corra algo a mano. Hoy:
   llaman a `deploy/oracle/limpiar-versiones.cjs` y `pnpm store prune`.
 - Servidor (Docker): `deploy/docker/actualizar.sh` borra imágenes viejas y caché.
 - Alarma (SISTEMA-150): cada publicación instala `gestion-disco.timer`
-  (`deploy/oracle/disco/`), que revisa el disco a diario y limpia si pasa el 80 %;
+  (`deploy/oracle/disco/`), que limpia a diario lo de
+  todos los proyectos del servidor y avisa si crece de golpe (SISTEMA-189);
   el panel de plataforma muestra un aviso desde el 80 %. `Iniciar Gestion -
 Docker.cmd` pone solo el tope de Docker en una PC nueva (`deploy/docker/daemon.json`).
 

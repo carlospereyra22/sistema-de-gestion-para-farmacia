@@ -2,20 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { FileUp, RotateCcw, Store } from "lucide-react";
 
 import { Boton } from "./boton";
-import { getTicketHeader } from "./lib/api";
 import {
   getLogoCatalogo,
   guardarLogoCatalogo,
   type LogosCatalogo,
 } from "./lib/catalogo-online-api";
-import { logoDeLaFarmaciaParaCatalogo } from "./lib/logo-de-la-farmacia";
-import { prepareProductImage } from "./lib/prepare-product-image";
+import {
+  prepararLogoCatalogo,
+  volverAlLogoDeLaEmpresa,
+} from "./lib/logo-de-la-farmacia";
 
 /**
- * Logo del catálogo online (SISTEMA-125). Por defecto, el de la farmacia (el
- * del Comprobante A4); se puede elegir uno propio para el catálogo. "Usar el
- * de la farmacia" está siempre y copia el logo de Organización → Datos
- * generales (SISTEMA-133). Se guarda al elegirlo, aparte del botón Guardar.
+ * Logo del catálogo online (SISTEMA-125). Por defecto, el de la empresa (el de
+ * la gestión o, si no hay, el del Comprobante A4); se puede elegir uno propio.
+ * "Usar el de la empresa" está siempre (SISTEMA-133) y saca el propio, así el
+ * catálogo sigue al de la gestión (SISTEMA-189). Se guarda al elegirlo, aparte
+ * del botón Guardar.
  */
 export function CatalogoLogo({
   token,
@@ -55,7 +57,7 @@ export function CatalogoLogo({
   const elegir = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const dataUrl = await prepareProductImage(file);
+      const dataUrl = await prepararLogoCatalogo(file);
       await guardar(dataUrl, "Logo del catálogo guardado.");
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
@@ -67,16 +69,12 @@ export function CatalogoLogo({
   const usarElDeLaFarmacia = async () => {
     setOcupado(true);
     try {
-      const encabezado = await getTicketHeader(token, organizationId);
-      const logo = await logoDeLaFarmaciaParaCatalogo(
-        encabezado.logoImage,
-        logos?.deLaFarmacia,
+      setLogos(
+        await volverAlLogoDeLaEmpresa(
+          () => getLogoCatalogo(token, organizationId),
+          () => guardarLogoCatalogo(token, organizationId, null),
+        ),
       );
-      if (!logo)
-        throw new Error(
-          "La empresa no tiene logo. Cargalo en Organización → Datos generales.",
-        );
-      setLogos(await guardarLogoCatalogo(token, organizationId, logo));
       onGuardado("El catálogo usa el logo de la empresa.");
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
@@ -91,7 +89,7 @@ export function CatalogoLogo({
     : logos.propio
       ? "Logo propio del catálogo."
       : logos.deLaFarmacia
-        ? "Es el logo de la empresa (el del Comprobante A4)."
+        ? "Es el logo de la empresa."
         : "La empresa no tiene logo: se ve un ícono con sus colores.";
 
   return (

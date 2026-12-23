@@ -2,7 +2,7 @@ import { apiFetch as fetch, SinConexionError } from "./api-fetch";
 import { tokenVigente } from "./token-vigente";
 import { idDeEstaPc } from "./venta-sin-conexion";
 import type { PurchasePack } from "./purchase-pack";
-import type { HealthResponse } from "@gestion/contracts";
+import type { HealthResponse, Rubro } from "@gestion/contracts";
 import { categoryPath } from "./category-tree";
 import type {
   SaleFiscalOptions,
@@ -366,6 +366,8 @@ export type CurrentUserProfile = {
       name: string;
       /** Módulos de la gestión apagados (SISTEMA-178). */
       modulosApagados?: string[];
+      /** Rubro de la empresa: con qué palabras y ejemplos se le habla. */
+      rubro?: Rubro;
       ticketHeader?: { name?: string } | null;
       /** Módulo Catálogo online (SISTEMA-107), lo habilita la plataforma. */
       catalogEnabled?: boolean;

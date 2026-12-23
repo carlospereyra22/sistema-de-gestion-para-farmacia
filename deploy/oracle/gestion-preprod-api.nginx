@@ -14,7 +14,7 @@ location ^~ /preprod/api/v1/auth/ {
     proxy_connect_timeout 5s;
     proxy_read_timeout 60s;
     proxy_hide_header Cache-Control;
-    add_header Cache-Control "no-store" always;
+    add_header Cache-Control $gestion_cache always;
 }
 location ^~ /preprod/api/v1/ {
     # The trailing slash removes /preprod while preserving Nest's /api/v1 prefix.
@@ -28,5 +28,5 @@ location ^~ /preprod/api/v1/ {
     proxy_connect_timeout 5s;
     proxy_read_timeout 60s;
     proxy_hide_header Cache-Control;
-    add_header Cache-Control "no-store" always;
+    add_header Cache-Control $gestion_cache always;
 }

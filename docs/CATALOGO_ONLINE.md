@@ -359,15 +359,29 @@ Gestión (`JwtAccessGuard`), bajo `organizations/:organizationId/catalogo-online
 `PUT banners/orden`, `PUT|DELETE banners/:id`, `GET|PUT logo` (SISTEMA-125).
 
 **Logo del catálogo** (SISTEMA-125): Configuración → "Logo del catálogo". Por
-defecto el catálogo usa el logo de la farmacia (el del Comprobante A4); se puede
-elegir uno propio (JPEG, como la foto de un producto: hasta 60 KB). El botón
-**Usar el de la farmacia** está siempre (SISTEMA-133): copia como logo del
-catálogo el de Organización → Datos generales (`ticketHeader.logoImage`, pasado a
-JPEG en el navegador) o, si no hay, el del Comprobante A4; sin ninguno avisa que
-se cargue en Organización. Se guarda en la tabla `CatalogLogo` (aparte de `CatalogSettings`,
+defecto el catálogo usa el logo de la farmacia: el de Organización → Datos generales
+(`ticketHeader.logoImage`, con su transparencia) o, si no hay, el del Comprobante A4; se
+puede elegir uno propio (JPEG, PNG o WebP, hasta 60 KB). Hasta SISTEMA-189 todo pasaba a
+JPEG, que no tiene transparencia, y el mismo logo salía con fondo en el catálogo. El botón
+**Usar el de la empresa** está siempre (SISTEMA-133): saca el propio y el catálogo sigue al
+logo de la gestión, también cuando se cambia; si la empresa no tiene logo, avisa que se cargue
+en Organización. Antes de SISTEMA-189 ese botón guardaba una copia en JPEG: donde haya quedado
+una, hay que tocarlo una vez más. El propio se guarda en la tabla `CatalogLogo` (aparte de `CatalogSettings`,
 para que los bytes no viajen en cada lectura de la configuración) y queda en la
 auditoría (`CATALOG_LOGO_UPDATED` / `CATALOG_LOGO_REMOVED`). La portada manda
 `logoVersion`, que cambia la dirección de `GET logo` al reemplazarlo.
+
+**Imágenes que el navegador guarda** (SISTEMA-189): las fotos, banners, stickers, imágenes del
+diseño y el logo se guardan un día (`max-age=86400`) cuando la dirección trae su versión
+(`?v=`), que cambia al reemplazar la imagen. nginx respeta ese permiso sólo para esas
+direcciones; el resto de la API sigue en `no-store` (ver
+[Publicar producción](PUBLICAR_PRODUCCION.md)).
+
+**Ficha del producto sin tirones** (SISTEMA-189): la primera apertura se trababa por los
+efectos que el navegador prepara recién al mostrarlos. La ficha no lleva desenfoque, sombra
+grande, degradados ni fundidos, y en el celular no recorta las esquinas (`overflow-hidden` con
+`rounded-*`): las redondea la cabecera. Sin freno de CPU, el peor cuadro pasó de 217-267 ms a
+17-33 ms en tamaño celular y de 167-183 ms a 34-50 ms en compu.
 
 **Pedido mínimo por usuario** (SISTEMA-125): Usuarios del portal → "Pedido
 mínimo". Cada usuario del catálogo puede tener su propio monto, que reemplaza al
@@ -384,6 +398,7 @@ Público, bajo `catalogo/:slug/`: `GET` (portada),
 `POST registrarse`, `POST registro/confirmar`, `POST google`, `POST recuperar`,
 `POST restablecer` (SISTEMA-172),
 `GET|POST pedidos`, `GET pedidos/:id`, `POST pedidos/:id/cancelar`,
+`POST novedades`, `POST arrepentimiento` (SISTEMA-189),
 `GET cuenta`, `GET cuenta/comprobantes/:saleId`, `GET cuenta/recibos/:movementId`
 (ver "Mi cuenta").
 
@@ -1022,7 +1037,7 @@ aceptan un ícono propio (`imagenIcono`, opcional: los de antes no lo tienen).
 prueba, completo (inicio, estilo, encabezado, franja y página Catálogo), con
 ids nuevos. Se elige desde "Empezar con un diseño" (ver abajo).
 
-**Diseños de partida y predeterminado (SISTEMA-140).** Hay tres diseños para
+**Diseños de partida y predeterminado (SISTEMA-140).** Hay cuatro diseños para
 tomar de base: **Básico** (`DISENO_BASICO`, el catálogo de siempre armado como
 diseño: carrusel y grilla con filtros y destacadas; igual a `disenoInicial` de
 la API), **Comercial** (`DISENO_DE_EJEMPLO`) y **Moderno**
@@ -1030,17 +1045,18 @@ la API), **Comercial** (`DISENO_DE_EJEMPLO`) y **Moderno**
 Playfair y texto Nunito, menú con el color de la farmacia, carrusel de lado a
 lado, bienvenida en degradé, accesos en
 círculo, "Comprá por necesidad", ofertas sobre fondo suave, rutinas, vidriera
-en grilla, marcas y un cierre que invita al chat). Ninguno usa imágenes ni
+en grilla, marcas y un cierre que invita al chat) y **Tienda** (`DISENO_TIENDA`,
+`apps/web/src/lib/catalogo-diseno-tienda.ts`, SISTEMA-189: ver "Diseño Tienda"). Ninguno usa imágenes ni
 productos puntuales, y si la farmacia ya tiene su menú lo conservan.
 
-- **Empezar con un diseño** (en Inicio) abre una ventana con los tres,
+- **Empezar con un diseño** (en Inicio) abre una ventana con los cuatro,
   dibujados en miniatura, con su descripción y un switch **Predeterminado**
   (siempre hay uno: apagar el de otro vuelve a Básico). Usar uno lo pone en el
   borrador; los clientes lo ven recién al publicar.
 - **Volver al de siempre** (arriba, siempre a la vista) no pregunta: vuelve al
   predeterminado. Si es Básico apaga el diseño propio (el catálogo de siempre;
   el borrador queda guardado) y se deshabilita cuando ya se ve el de siempre.
-  Si es Comercial o Moderno reemplaza el borrador y **lo publica al
+  Si es otro reemplaza el borrador y **lo publica al
   momento** (lo que se estaba armando se pierde si no se guardó en "Mis
   diseños").
 
@@ -1082,7 +1098,7 @@ cantidad es impar el último va centrado en lugar de quedar solo a la izquierda
 productos no cambian.
 
 El predeterminado se guarda por farmacia en `CatalogDesign.defaultBase`
-(`SIEMPRE` = Básico, `EJEMPLO` = Comercial, `BIENESTAR` = Moderno, que se llamó Bienestar) con
+(`SIEMPRE` = Básico, `EJEMPLO` = Comercial, `BIENESTAR` = Moderno, que se llamó Bienestar, `TIENDA` = Tienda) con
 `PUT .../catalogo-online/diseno/base-predeterminada` (ORGANIZATION_MANAGE,
 auditoría `CATALOG_DESIGN_DEFAULT_BASE_CHANGED`). Ese cambio no toca la versión
 del borrador (`updatedAt` queda igual), para que el editor abierto siga
@@ -1176,3 +1192,40 @@ Código: API `apps/api/src/catalogo-online/catalogo-diseno*.ts`; catálogo
 `catalogo-diseno-editor.tsx`, `catalogo-diseno-secciones.tsx`,
 `catalogo-diseno-piezas.tsx`, `lib/catalogo-diseno.ts`. Tipos en
 `packages/contracts/src/diseno-catalogo.ts`.
+
+### Diseño Tienda y lo que suma al editor (SISTEMA-189)
+
+Una tienda online completa, como las de las cadenas grandes. Todo lo que usa se puede elegir
+en cualquier diseño. Son datos opcionales: si un diseño no los tiene, la API no los agrega y
+el catálogo se ve como antes.
+
+- **Encabezado**: barra fina arriba (texto, promo y redes), logo grande que se achica al bajar,
+  buscador con botón, pestaña con todas las categorías, enlaces que abren una lista (hasta 12),
+  mayúsculas, "De punta a punta" (barra, menú y pie con todo el ancho, aunque el contenido sea
+  más angosto) y la cuenta y el carrito como íconos.
+- **Redes**: Facebook, Instagram, TikTok y YouTube, en Encabezado y en "Pie y más" (son las
+  mismas). Sólo se acepta `https` del sitio de cada red. Son de la farmacia: cambiar de diseño
+  no las borra.
+- **Tarjeta de producto** (en Estilo, para todo el catálogo): centrada, cantidad con el botón al
+  lado, texto del botón, descuento grande, cuotas y precio sin impuestos. Las cuotas son un texto
+  que decide la farmacia: el valor se redondea para arriba y no cambia lo que se cobra. El precio
+  sin impuestos lo calcula la API (`precio-sin-iva.ts`) y no sale si el producto no tiene su IVA.
+- **Secciones**: banners en fila que se desliza, pegados, con un botón al centro, sin imagen
+  (título sobre un color) y con "Ver legal"; productos con un banner al costado, puntitos y
+  cartelito; mosaico en banda o botón; marcas sin recuadro; íconos rellenos.
+- **Pie y más**: pie completo (novedades, columnas de enlaces, contacto, logos, arrepentimiento
+  y línea final), ventana al entrar (una vez por día o en cada visita) y botón para volver arriba.
+
+La plantilla no promete cuotas, descuentos ni envío gratis: eso lo escribe cada farmacia.
+
+**Contactos.** Los mails de novedades y los pedidos de arrepentimiento quedan en `CatalogContact`
+y se ven en Catálogo online → **Contactos**. La pestaña aparece si el pie publicado los pide o si
+ya hay alguno, y pide el permiso de configurar el catálogo. El arrepentimiento le da al cliente un
+código de trámite; marcarlo como atendido no cancela ni devuelve nada, eso se hace desde la venta.
+El sistema no les escribe a los mails de novedades: se descargan en CSV. Los formularios tienen
+tope por conexión y por mail. API de la gestión: `GET resumen`, `GET ?tipo&pagina`, `GET mails` y
+`PATCH :id`, bajo `organizations/:organizationId/catalogo-online/contactos`.
+
+Código: API `catalogo-diseno-tienda.ts`, `catalogo-diseno-piezas.ts`, `catalogo-contactos.*`;
+catálogo `barra-superior.tsx`, `menu-desplegable.tsx`, `pie-diseno.tsx`, `ventana-entrada.tsx`;
+gestión `catalogo-diseno-marco.tsx`, `catalogo-contactos.tsx`.

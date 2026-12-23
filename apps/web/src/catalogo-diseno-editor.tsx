@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDown,
@@ -20,6 +13,7 @@ import {
   LayoutTemplate,
   Monitor,
   Palette,
+  PanelBottom,
   PanelTop,
   Plus,
   RotateCcw,
@@ -39,14 +33,11 @@ import type {
   DisenoCatalogo,
   EnlaceFijoDiseno,
   EstiloDiseno,
-  ColorPropioDiseno,
-  FondoMenuDiseno,
   SeccionDiseno,
   TipoSeccionDiseno,
 } from "@gestion/contracts";
 import { LIMITES_DISENO } from "@gestion/contracts";
 
-import { Ayuda } from "./ayuda";
 import { Boton } from "./boton";
 import { ElegirBaseDiseno } from "./catalogo-diseno-bases";
 import { ColoresDelCatalogo } from "./catalogo-diseno-colores";
@@ -54,13 +45,23 @@ import {
   BotonChico,
   CampoTexto,
   EditorDestino,
+  ElegirColorMenu,
   ElegirIcono,
+  Grupo,
   ListaDeElementos,
   Llave,
-  OtroColor,
   Rotulo,
   Segmentos,
 } from "./catalogo-diseno-piezas";
+import {
+  GrupoBarraSuperior,
+  GrupoRedes,
+  GrupoTarjeta,
+  ListaDeEnlaces,
+  OpcionesDeTienda,
+  PanelPie,
+  type PartePie,
+} from "./catalogo-diseno-marco";
 import { EditorSeccion } from "./catalogo-diseno-secciones";
 import { MisDisenos } from "./catalogo-diseno-guardados";
 import { AvisosCatalogo, BannersCatalogo } from "./catalogo-vitrina";
@@ -71,11 +72,9 @@ import {
 } from "./lib/opciones-destino";
 import {
   avisosDelDiseno,
-  COLORES_MENU,
   disenoDeBase,
   enlacesOcultosDe,
   ENLACES_FIJOS,
-  esColorPropio,
   duplicarSeccion,
   mostrarEnlaceFijo,
   mover,
@@ -109,9 +108,9 @@ import {
 import { ProductFilterSelect } from "./product-filter-select";
 import { useTextosDelRubro } from "./lib/empresas";
 
-type Pestana = "secciones" | "catalogo" | "estilo" | "encabezado";
+type Pestana = "secciones" | "catalogo" | "estilo" | "encabezado" | "pie";
 /** La parte de la pestaña Encabezado que se toca (se remarca en la vista). */
-type ParteEncabezado = "encabezado" | "menu" | "avisos";
+type ParteEncabezado = "encabezado" | "menu" | "avisos" | "barra";
 type Guardado = "listo" | "pendiente" | "guardando" | "error";
 
 /** "¡Publicado!" a la vista y lo que tarda el editor en irse. */
@@ -155,6 +154,7 @@ export function EditorDisenoCatalogo({
   const [abierta, setAbierta] = useState<string | null>(null);
   const [parteEncabezado, setParteEncabezado] =
     useState<ParteEncabezado>("encabezado");
+  const [partePie, setPartePie] = useState<PartePie>("pie");
   const [celular, setCelular] = useState(false);
   const [codigo, setCodigo] = useState<string>();
   const [opciones, setOpciones] = useState<Opciones>({
@@ -269,7 +269,9 @@ export function EditorDisenoCatalogo({
       ? abierta
       : pestana === "encabezado"
         ? parteEncabezado
-        : null;
+        : pestana === "pie"
+          ? partePie
+          : null;
   const avisarMarcada = useCallback(() => {
     if (!sitio) return;
     vista.current?.contentWindow?.postMessage(
@@ -411,7 +413,7 @@ export function EditorDisenoCatalogo({
   /**
    * "Volver al de siempre" (SISTEMA-140), sin preguntar: vuelve al diseño
    * predeterminado. Básico apaga el diseño propio (el catálogo de siempre, el
-   * borrador queda guardado); Comercial o Moderno reemplazan el borrador y
+   * borrador queda guardado); los demás reemplazan el borrador y
    * se publican al momento.
    */
   const volverAlPredeterminado = async () => {
@@ -624,7 +626,7 @@ export function EditorDisenoCatalogo({
           <aside className="flex w-[25rem] shrink-0 flex-col border-r border-slate-200 bg-white xl:w-[28rem]">
             <nav
               aria-label="Partes del diseño"
-              className="grid shrink-0 grid-cols-4 gap-1 border-b border-slate-200 p-2"
+              className="grid shrink-0 grid-cols-5 gap-1 border-b border-slate-200 p-2"
             >
               {(
                 [
@@ -647,6 +649,11 @@ export function EditorDisenoCatalogo({
                     "encabezado",
                     "Encabezado",
                     <Type key="h" size={16} aria-hidden />,
+                  ],
+                  [
+                    "pie",
+                    "Pie y más",
+                    <PanelBottom key="p" size={16} aria-hidden />,
                   ],
                 ] as const
               ).map(([valor, texto, icono]) => (
@@ -686,6 +693,12 @@ export function EditorDisenoCatalogo({
                 <PanelEstilo
                   estilo={diseno.estilo}
                   onCambiar={(estilo) => setDiseno({ ...diseno, estilo })}
+                />
+              ) : pestana === "pie" ? (
+                <PanelPie
+                  diseno={diseno}
+                  onCambiar={setDiseno}
+                  onParte={setPartePie}
                 />
               ) : (
                 <PanelEncabezado
@@ -1050,7 +1063,7 @@ function PanelSecciones({
             Empezar con un diseño
           </span>
           <span className="block text-xs text-slate-500">
-            Básico, Comercial o Moderno, para tomar de base.
+            Básico, Comercial, Moderno o Tienda, para tomar de base.
           </span>
         </span>
       </button>
@@ -1206,6 +1219,10 @@ function PanelEstilo({
           onCambiar={(tarjetas) => cambiar({ tarjetas })}
         />
       </Grupo>
+      <GrupoTarjeta
+        tarjeta={estilo.tarjeta}
+        onCambiar={(tarjeta) => cambiar({ tarjeta })}
+      />
       <Grupo
         titulo="Página"
         explica="El fondo y el ancho de todas las páginas del catálogo."
@@ -1249,33 +1266,6 @@ function PanelEstilo({
   );
 }
 
-function Grupo({
-  titulo,
-  explica,
-  onActivar,
-  children,
-}: {
-  titulo: string;
-  explica?: string;
-  /** Al tocar algo del grupo (para remarcar esa parte en la vista previa). */
-  onActivar?: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      onPointerDownCapture={onActivar}
-      onFocusCapture={onActivar}
-      className="flex flex-col gap-3 rounded-xl p-3 ring-1 ring-slate-200"
-    >
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        {titulo}
-        {explica ? <Ayuda titulo={titulo}>{explica}</Ayuda> : null}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
 // --- Encabezado -----------------------------------------------------------------
 
 function PanelEncabezado({
@@ -1315,6 +1305,16 @@ function PanelEncabezado({
   ];
   return (
     <div className="flex flex-col gap-4">
+      <GrupoBarraSuperior
+        diseno={diseno}
+        onCambiar={onCambiar}
+        onActivar={() => onParte("barra")}
+      />
+      <GrupoRedes
+        diseno={diseno}
+        onCambiar={onCambiar}
+        onActivar={() => onParte("barra")}
+      />
       <Grupo
         titulo="Disposición"
         onActivar={() => onParte("encabezado")}
@@ -1352,6 +1352,7 @@ function PanelEncabezado({
           valor={encabezado.mostrarNombre}
           onCambiar={(mostrarNombre) => cambiar({ mostrarNombre })}
         />
+        <OpcionesDeTienda encabezado={encabezado} onCambiar={cambiar} />
       </Grupo>
       <Grupo
         titulo="Menú de la empresa"
@@ -1439,10 +1440,31 @@ function PanelEncabezado({
                 valor={item.destacado}
                 onCambiar={(destacado) => cambiarItem({ destacado })}
               />
-              <EditorDestino
-                destino={item.destino}
-                onCambiar={(destino) => cambiarItem({ destino })}
+              {item.hijos?.length ? null : (
+                <EditorDestino
+                  destino={item.destino}
+                  onCambiar={(destino) => cambiarItem({ destino })}
+                />
+              )}
+              <Llave
+                etiqueta="Abre una lista"
+                explica="Al tocarlo se despliega una lista con más enlaces (“Nosotros”: Quiénes somos, Envíos, Preguntas). Así entra más sin llenar la barra."
+                ayuda="Se despliega con más enlaces."
+                valor={Boolean(item.hijos?.length)}
+                onCambiar={(con) =>
+                  cambiarItem({
+                    hijos: con ? [{ texto: "", destino: null }] : [],
+                  })
+                }
               />
+              {item.hijos?.length ? (
+                <ListaDeEnlaces
+                  enlaces={item.hijos}
+                  max={LIMITES_DISENO.hijosMenu}
+                  nombre="enlace de la lista"
+                  onCambiar={(hijos) => cambiarItem({ hijos })}
+                />
+              ) : null}
             </>
           )}
         </ListaDeElementos>
@@ -1701,75 +1723,6 @@ function AlMomento() {
       Esto se guarda al momento y tus clientes lo ven enseguida, sin esperar a
       publicar el diseño. Es lo mismo que en la pestaña Vitrina.
     </p>
-  );
-}
-
-/** Color de la barra del menú: muestras de la paleta de la farmacia. */
-function ElegirColorMenu({
-  valor,
-  onCambiar,
-  etiqueta = "Color de la barra",
-  explica = "El color de la barra del menú. Son los colores de tu empresa; con los oscuros, los enlaces van en blanco.",
-}: {
-  valor: FondoMenuDiseno | ColorPropioDiseno;
-  onCambiar: (valor: FondoMenuDiseno | ColorPropioDiseno) => void;
-  etiqueta?: string;
-  explica?: string;
-}) {
-  const propio = esColorPropio(valor) ? valor : null;
-  return (
-    <div className="text-sm font-medium text-slate-700">
-      <Rotulo etiqueta={etiqueta} explica={explica} />
-      <div
-        role="radiogroup"
-        aria-label={etiqueta}
-        className="mt-1 grid grid-cols-3 gap-2"
-      >
-        {COLORES_MENU.map((color) => {
-          const activo = color.value === valor;
-          return (
-            <button
-              key={color.value}
-              type="button"
-              role="radio"
-              aria-checked={activo}
-              onClick={() => onCambiar(color.value)}
-              className={`flex items-center gap-2 rounded-xl p-2 text-left ring-1 ${
-                activo
-                  ? "bg-marca-970 ring-2 ring-teal-600"
-                  : "ring-slate-200 hover:ring-slate-300"
-              }`}
-            >
-              <span
-                aria-hidden
-                className={`h-5 w-7 shrink-0 rounded-md ${color.clase}`}
-              />
-              <span className="truncate text-xs font-semibold text-slate-700">
-                {color.label}
-              </span>
-            </button>
-          );
-        })}
-        {/* Cualquier color (SISTEMA-140). */}
-        <div
-          className={`flex items-center gap-2 rounded-xl p-2 ring-1 ${
-            propio
-              ? "bg-marca-970 ring-2 ring-teal-600"
-              : "ring-slate-200 hover:ring-slate-300"
-          }`}
-        >
-          <OtroColor
-            valor={propio}
-            onCambiar={onCambiar}
-            etiqueta={`${etiqueta}: otro color`}
-            className="h-5 w-7 rounded-md"
-          />
-          <span className="truncate text-xs font-semibold text-slate-700">
-            {propio ? propio : "Otro"}
-          </span>
-        </div>
-      </div>
-    </div>
   );
 }
 

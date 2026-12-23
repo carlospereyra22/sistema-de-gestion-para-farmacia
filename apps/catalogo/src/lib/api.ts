@@ -352,6 +352,11 @@ export type ProductoCatalogo = {
   /** Las fotos que siguen a la principal, en orden (SISTEMA-184). */
   fotos?: string[];
   priceMinor: string | null;
+  /**
+   * El precio que se muestra (con la oferta, si vale desde 1) sin el IVA del
+   * producto (SISTEMA-189). Sin el dato: el producto no tiene cargado su IVA.
+   */
+  sinImpuestosMinor?: string | null;
   inStock: boolean;
   /** Nivel del semáforo de stock, sólo con su interruptor prendido (SISTEMA-133). */
   stock?: NivelStock;
@@ -610,6 +615,31 @@ export const getCategoriasCatalogo = (slug: string) =>
   pedirPublico<{ id: string; name: string }[]>(
     publico(slug, "/categorias"),
     "No se pudieron ver las categorías.",
+  );
+
+/** Dejar el mail para recibir novedades (SISTEMA-189). */
+export const sumarseANovedades = (slug: string, mail: string) =>
+  pedirPublico<{ ok: true }>(
+    publico(slug, "/novedades"),
+    "No se pudo guardar tu mail.",
+    { method: "POST", body: JSON.stringify({ mail }) },
+  );
+
+/** Botón de arrepentimiento (SISTEMA-189): devuelve el código del trámite. */
+export const pedirArrepentimiento = (
+  slug: string,
+  datos: {
+    nombre: string;
+    mail: string;
+    telefono: string;
+    pedido: string;
+    detalle: string;
+  },
+) =>
+  pedirPublico<{ codigo: string }>(
+    publico(slug, "/arrepentimiento"),
+    "No se pudo enviar el pedido.",
+    { method: "POST", body: JSON.stringify(datos) },
   );
 
 export const ingresarAlCatalogo = (

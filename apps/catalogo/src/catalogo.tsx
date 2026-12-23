@@ -69,7 +69,13 @@ import {
   CatalogoPublicoRecibo,
 } from "./pagina-comprobante";
 import { CatalogoPublicoCuenta } from "./pagina-cuenta";
+import { BarraSuperior } from "./barra-superior";
+import { BotonSubir } from "./boton-subir";
+import { BolsaRellena } from "./icono-de-acceso";
 import { FranjaAvisos } from "./franja-avisos";
+import { PieDelCatalogo } from "./pie-diseno";
+import { VentanaEntrada } from "./ventana-entrada";
+import { EstiloDeTarjeta, TARJETA_DE_SIEMPRE } from "./lib/tarjeta-diseno";
 import { CatalogoPublicoIngresar } from "./pagina-ingresar";
 import {
   CatalogoPublicoOlvide,
@@ -216,7 +222,7 @@ function CatalogoDeFarmacia() {
     ? undefined
     : portada.hasLogo && slug
       ? logoDelCatalogo(slug, portada.logoVersion)
-      : "/icons/app-192.png";
+      : "/icons/pestana.png";
   useEffect(() => {
     if (!iconoDePestana) return;
     for (const enlace of document.querySelectorAll<HTMLLinkElement>(
@@ -296,8 +302,18 @@ function CatalogoDeFarmacia() {
         setMarcada(
           typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null,
         );
-        if (id === "encabezado" || id === "menu" || id === "avisos")
+        if (
+          id === "encabezado" ||
+          id === "menu" ||
+          id === "avisos" ||
+          id === "barra"
+        )
           window.scrollTo({ top: 0, behavior: "smooth" });
+        if (id === "pie")
+          window.scrollTo({
+            top: document.documentElement.scrollHeight,
+            behavior: "smooth",
+          });
       }
     };
     window.addEventListener("message", aviso);
@@ -339,6 +355,23 @@ function CatalogoDeFarmacia() {
       html.style.setProperty(variable, valor);
     html.dataset.tarjetas = elegido.tarjetas;
   }, [claveEstilo]);
+
+  // Con el logo grande (SISTEMA-189) el encabezado es más alto: al bajar queda
+  // la parte de abajo y el logo se achica. Va con un atributo y no con estado,
+  // para no volver a dibujar el catálogo mientras se desliza.
+  const cabecera = useRef<HTMLElement>(null);
+  const logoGrande = diseno?.encabezado.tamanoLogo === "GRANDE";
+  const listo = Boolean(portada);
+  useEffect(() => {
+    if (!logoGrande || !listo) return;
+    const medir = () => {
+      const el = cabecera.current;
+      if (el) el.dataset.pegado = String(el.getBoundingClientRect().top < -8);
+    };
+    medir();
+    window.addEventListener("scroll", medir, { passive: true });
+    return () => window.removeEventListener("scroll", medir);
+  }, [logoGrande, listo]);
 
   // Cada página nueva arranca arriba (en el celular se nota mucho).
   useEffect(() => {
@@ -415,7 +448,9 @@ function CatalogoDeFarmacia() {
     </>
   );
   const buscador = diseno?.encabezado.disposicion === "BUSCADOR";
-  const conNombre = diseno?.encabezado.mostrarNombre ?? true;
+  // Sin logo se muestra igual: el encabezado no puede quedar sin identidad.
+  const conNombre =
+    !portada.hasLogo || (diseno?.encabezado.mostrarNombre ?? true);
   // El encabezado y el pie tienen siempre el mismo ancho: no saltan al
   // cambiar de página (SISTEMA-124, pedido del usuario). Usan todo el ancho las
   // páginas de productos (SISTEMA-124), Mi cuenta y el carrito (SISTEMA-124, que
@@ -426,6 +461,11 @@ function CatalogoDeFarmacia() {
         MARGEN_LATERAL_COMPU[diseno.estilo.margenes ?? "NORMALES"]
       }`
     : "max-w-[1920px] lg:px-8";
+  // De punta a punta (SISTEMA-189): el encabezado, el menú y el pie, aunque el
+  // contenido sea más angosto. Igual en todas las páginas, así no saltan.
+  const anchoMarco = diseno?.encabezado.anchoCompleto
+    ? "max-w-none lg:px-4"
+    : ancho;
   const anchoCompleto =
     !bloqueado &&
     (pathname === raiz ||
@@ -568,6 +608,7 @@ function CatalogoDeFarmacia() {
       ) : null}
     </>
   );
+  const iconosPlenos = buscador && Boolean(diseno?.encabezado.iconosPlenos);
   const cuenta = portada.user ? (
     <MenuCuenta
       inicio={raiz}
@@ -576,21 +617,35 @@ function CatalogoDeFarmacia() {
       email={portada.user.email}
       onSalir={salir}
     />
-  ) : !bloqueado ? (
+  ) : bloqueado ? null : iconosPlenos ? (
+    <NavLink
+      to={`${raiz}/ingresar`}
+      aria-label="Ingresar"
+      title="Ingresar"
+      className="hidden size-11 items-center justify-center rounded-xl text-teal-700 hover:bg-slate-100 md:inline-flex"
+    >
+      <UserRound
+        size={30}
+        strokeWidth={1.25}
+        aria-hidden
+        className="icono-macizo"
+      />
+    </NavLink>
+  ) : (
     <NavLink
       to={`${raiz}/ingresar`}
       className="hidden h-10 items-center gap-2 rounded-xl bg-teal-700 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 md:inline-flex"
     >
       <LogIn size={17} aria-hidden /> Ingresar
     </NavLink>
-  ) : null;
+  );
   const marca = (
     <NavLink
       to={raiz}
       end
       className={`flex items-center gap-3 ${buscador ? "shrink-0" : "min-w-0"}`}
     >
-      <Logo portada={portada} slug={slug} />
+      <Logo portada={portada} slug={slug} grande={logoGrande} />
       {conNombre ? (
         <span className={`min-w-0 ${buscador ? "hidden lg:block" : ""}`}>
           <span className="titulo-diseno block truncate text-[15px] font-semibold leading-tight">
@@ -608,8 +663,22 @@ function CatalogoDeFarmacia() {
     </NavLink>
   );
 
-  return (
+  // Con el logo grande, en la compu el encabezado mide 7rem y al bajar quedan
+  // a la vista 4rem, como el de siempre: todo lo que se ubica debajo sigue igual.
+  const altoGrande = logoGrande ? "md:h-28" : "";
+  const alBajar = logoGrande
+    ? "transition-transform duration-200 md:group-data-[pegado=true]/cabecera:translate-y-6"
+    : "";
+  const contenido = (
     <div className="min-h-dvh bg-(--fondo-catalogo) text-slate-900">
+      {diseno && !bloqueado ? (
+        <BarraSuperior
+          slug={slug}
+          diseno={diseno}
+          ancho={anchoMarco}
+          marcada={marcada === "barra"}
+        />
+      ) : null}
       {codigoVista ? (
         <div
           aria-hidden={!cartelVista && !fallaVista}
@@ -626,24 +695,41 @@ function CatalogoDeFarmacia() {
         </div>
       ) : null}
       <header
+        ref={cabecera}
         data-etiqueta={marcada === "encabezado" ? "Encabezado" : undefined}
-        className={`sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md ${
-          marcada === "encabezado" ? "seccion-marcada" : ""
-        }`}
+        className={`group/cabecera sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md ${
+          logoGrande ? "md:-top-12" : ""
+        } ${marcada === "encabezado" ? "seccion-marcada" : ""}`}
       >
         {buscador && !bloqueado ? (
           // Disposición "Buscador" (SISTEMA-139): logo, buscador al centro y
           // cuenta y carrito a la derecha; los enlaces van en la barra de abajo.
           <div
-            className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4 md:gap-6`}
+            className={`mx-auto flex ${anchoMarco} items-center gap-3 px-4 md:gap-6 ${altoGrande} ${alBajar} ${
+              // Con el logo grande, en el celular el buscador va abajo.
+              logoGrande
+                ? "max-md:flex-wrap max-md:justify-between max-md:gap-y-2 max-md:py-2"
+                : "h-16"
+            }`}
           >
             {marca}
             {conSucursales ? (
               <span className="hidden min-w-0 lg:flex">{botonEntrega()}</span>
             ) : null}
-            <div className="flex min-w-0 flex-1 justify-center">
+            <div
+              className={`flex min-w-0 justify-center ${
+                logoGrande
+                  ? "max-md:order-last max-md:w-full md:flex-1"
+                  : "flex-1"
+              }`}
+            >
               <div className="flex w-full max-w-2xl">
-                <BuscadorEncabezado slug={slug} conCatalogo={conCatalogo} />
+                <BuscadorEncabezado
+                  slug={slug}
+                  conCatalogo={conCatalogo}
+                  forma={diseno?.encabezado.buscador}
+                  ayuda={diseno?.encabezado.textoBuscador}
+                />
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -651,9 +737,17 @@ function CatalogoDeFarmacia() {
               <NavLink
                 to={`${raiz}/carrito`}
                 aria-label="Carrito"
-                className="relative hidden size-10 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 md:flex"
+                className={`relative hidden items-center justify-center rounded-xl hover:bg-slate-100 md:flex ${
+                  iconosPlenos
+                    ? "size-11 text-teal-700"
+                    : "size-10 text-slate-700"
+                }`}
               >
-                <ShoppingBag size={21} aria-hidden />
+                {iconosPlenos ? (
+                  <BolsaRellena size={30} />
+                ) : (
+                  <ShoppingBag size={21} aria-hidden />
+                )}
                 {unidades ? (
                   <span className="absolute -right-1 -top-1">
                     <Contador cantidad={unidades} />
@@ -663,7 +757,9 @@ function CatalogoDeFarmacia() {
             </div>
           </div>
         ) : (
-          <div className={`mx-auto flex h-16 ${ancho} items-center gap-3 px-4`}>
+          <div
+            className={`mx-auto flex h-16 ${anchoMarco} items-center gap-3 px-4 ${altoGrande} ${alBajar}`}
+          >
             {marca}
             {conSucursales ? (
               <span className="hidden min-w-0 lg:flex">{botonEntrega()}</span>
@@ -698,7 +794,7 @@ function CatalogoDeFarmacia() {
         )}
         {/* En pantallas angostas, la entrega va en su renglón (SISTEMA-173). */}
         {conSucursales ? (
-          <div className={`mx-auto ${ancho} px-4 pb-2 lg:hidden`}>
+          <div className={`mx-auto ${anchoMarco} px-4 pb-2 lg:hidden`}>
             {botonEntrega(true)}
           </div>
         ) : null}
@@ -711,7 +807,7 @@ function CatalogoDeFarmacia() {
           slug={slug}
           diseno={diseno}
           marcada={marcada === "menu"}
-          ancho={ancho}
+          ancho={anchoMarco}
           soloCelular={menuArriba}
           enlaces={
             buscador ? (
@@ -841,11 +937,42 @@ function CatalogoDeFarmacia() {
         )}
       </main>
 
-      <footer
-        className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex ${ancho} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
-      >
-        <DatosFarmacia portada={portada} />
-      </footer>
+      {diseno?.pie?.visible && !bloqueado ? (
+        <PieDelCatalogo
+          slug={slug}
+          portada={portada}
+          diseno={diseno}
+          pie={diseno.pie}
+          ancho={anchoMarco}
+          marcada={marcada === "pie"}
+        />
+      ) : (
+        <footer
+          className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex ${anchoMarco} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
+        >
+          <DatosFarmacia portada={portada} />
+        </footer>
+      )}
+      {diseno && !bloqueado ? (
+        <VentanaEntrada
+          slug={slug}
+          diseno={diseno}
+          enVistaPrevia={Boolean(codigoVista)}
+          editando={marcada === "entrada"}
+        />
+      ) : null}
+      {diseno?.botonSubir && !bloqueado && pathname !== `${raiz}/carrito` ? (
+        <BotonSubir
+          abajo={alturaDelBoton(
+            true,
+            !conTarjetaCarrito
+              ? "NINGUNA"
+              : portada.minimumOrderMinor
+                ? "CON_MINIMO"
+                : "SIMPLE",
+          )}
+        />
+      ) : null}
 
       {!bloqueado ? (
         <nav
@@ -962,9 +1089,24 @@ function CatalogoDeFarmacia() {
       ) : null}
     </div>
   );
+  // La tarjeta de producto que eligió la farmacia, en todas las páginas.
+  return (
+    <EstiloDeTarjeta.Provider value={estilo?.tarjeta ?? TARJETA_DE_SIEMPRE}>
+      {contenido}
+    </EstiloDeTarjeta.Provider>
+  );
 }
 
-function Logo({ portada, slug }: { portada: PortadaCatalogo; slug: string }) {
+function Logo({
+  portada,
+  slug,
+  grande = false,
+}: {
+  portada: PortadaCatalogo;
+  slug: string;
+  /** Sin marco y más alto, para un logo con el nombre escrito (SISTEMA-189). */
+  grande?: boolean;
+}) {
   const [roto, setRoto] = useState(false);
   if (portada.hasLogo && !roto)
     return (
@@ -972,7 +1114,11 @@ function Logo({ portada, slug }: { portada: PortadaCatalogo; slug: string }) {
         src={logoDelCatalogo(slug, portada.logoVersion)}
         alt=""
         onError={() => setRoto(true)}
-        className="size-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
+        className={
+          grande
+            ? "h-14 w-auto max-w-40 shrink-0 origin-left object-contain transition-transform duration-200 md:h-24 md:max-w-60 md:group-data-[pegado=true]/cabecera:scale-[.58]"
+            : "size-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
+        }
       />
     );
   return (

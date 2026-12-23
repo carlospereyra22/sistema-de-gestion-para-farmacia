@@ -157,7 +157,26 @@ body {
 .velo-carrito {
   animation: velo-entra 0.2s ease-out;
 }
+/* Ficha del producto (SISTEMA-189): sólo se mueve, sin fundidos ni sombras, que
+   son lo que trababa la primera apertura. */
+.ficha-producto {
+  animation: hoja-sube 0.2s ease-out;
+}
+@media (min-width: 640px) {
+  .ficha-producto {
+    animation: ficha-aparece 0.14s ease-out;
+  }
+}
+@keyframes ficha-aparece {
+  from {
+    transform: translateY(12px);
+  }
+  to {
+    transform: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .ficha-producto,
   .carrito-lateral,
   .hoja-filtros,
   .velo-carrito {
@@ -253,6 +272,20 @@ html[data-tarjetas="SOMBRA"] .tarjeta-catalogo:not(.ring-1):hover {
 html[data-tarjetas="PLANA"] .tarjeta-catalogo:not(.ring-1) {
   border-color: transparent;
   box-shadow: none;
+}
+
+/* Menú en mayúsculas (SISTEMA-189): los enlaces de la barra, en negrita. */
+.menu-mayusculas button,
+.menu-mayusculas a {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+/* Íconos macizos de los accesos (SISTEMA-189): los de línea, rellenos y con el
+   trazo del color del fondo, para que se distingan los detalles. */
+.icono-macizo {
+  fill: currentColor;
+  stroke: var(--fondo-catalogo, var(--color-white));
 }
 
 /* Vista previa del editor (SISTEMA-139): la sección que se está editando en

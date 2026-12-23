@@ -40,6 +40,7 @@ export function SoporteSesion({
       empresas: perfil ? empresasDelPerfil(perfil) : [],
       actualId: datos?.organizationId,
       modulosApagados: datos?.modulosApagados ?? [],
+      rubro: datos?.rubro,
       cambiar: setEmpresaId,
     }),
     [perfil, datos],

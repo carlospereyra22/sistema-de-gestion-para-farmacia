@@ -94,16 +94,19 @@ export function DetalleProducto({
       role="dialog"
       aria-modal="true"
       aria-label={producto.name}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-6"
+      // Sin desenfoque, sombra grande, degradados ni fundidos (SISTEMA-189): la
+      // primera vez el navegador prepara cada efecto y la apertura se trababa. En
+      // el celular tampoco se recortan las esquinas: las redondea la cabecera.
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-6"
       onClick={onCerrar}
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="pie-seguro flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-4xl sm:rounded-3xl"
+        className="ficha-producto pie-seguro flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white sm:max-w-4xl sm:overflow-hidden sm:rounded-3xl"
       >
         {/* En el celular (SISTEMA-133): la manija de la hoja y el nombre a la
             izquierda con todo el ancho; en la compu, centrado. */}
-        <header className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-teal-100 bg-gradient-to-r from-teal-50 to-white px-4 pb-3 pt-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] sm:py-3.5">
+        <header className="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-t-3xl border-b border-teal-100 bg-teal-50 px-4 pb-3 pt-4 sm:rounded-none sm:grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] sm:py-3.5">
           <span
             aria-hidden
             className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-slate-300 sm:hidden"
@@ -154,12 +157,12 @@ export function DetalleProducto({
               {producto.stock ? (
                 // Con el semáforo prendido, el nivel, nunca las
                 // unidades (SISTEMA-133).
-                <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-slate-700 shadow-sm">
+                <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-slate-700">
                   <SemaforoStock nivel={producto.stock} conPalabraStock chico />
                 </span>
               ) : (
                 <span
-                  className={`rounded-full px-3 py-1 text-sm font-semibold tabular-nums shadow-sm ${
+                  className={`rounded-full px-3 py-1 text-sm font-semibold tabular-nums ${
                     producto.inStock
                       ? "bg-white text-slate-700"
                       : "bg-slate-900/75 text-white"
@@ -231,7 +234,7 @@ export function DetalleProducto({
             ) : null}
             {/* El carrito, siempre al pie de la columna de datos. En el
                 celular queda fijo abajo mientras se leen los datos (SISTEMA-133). */}
-            <div className="sticky bottom-0 -mx-5 -mb-5 mt-auto border-t border-slate-100 bg-white/95 px-5 py-3 backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-2 sm:backdrop-blur-none">
+            <div className="sticky bottom-0 -mx-5 -mb-5 mt-auto border-t border-slate-100 bg-white px-5 py-3 sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-2">
               {cantidad ? (
                 <div className="flex h-12 items-center justify-between rounded-xl bg-teal-50 ring-1 ring-teal-200">
                   <button

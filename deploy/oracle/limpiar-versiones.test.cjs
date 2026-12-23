@@ -102,3 +102,25 @@ test("respeta las rutas protegidas extra (carpeta de systemd tras el pase)", () 
 test("rechaza una versión activa inválida", () => {
   assert.throws(() => limpiar(os.tmpdir(), os.tmpdir(), "../algo"), /inválida/);
 });
+
+test("con ver no borra nada", () => {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), "limpiar-versiones-"));
+  const versiones = path.join(raiz, "versiones");
+  const respaldos = path.join(raiz, "respaldos");
+  fs.mkdirSync(versiones);
+  fs.mkdirSync(respaldos);
+  try {
+    for (let n = 1; n <= 8; n += 1) {
+      fs.mkdirSync(path.join(versiones, id(n)));
+      fs.writeFileSync(path.join(respaldos, `${id(n)}.dump`), "x");
+    }
+    limpiar(versiones, respaldos, id(8), 5, [], true);
+    assert.equal(fs.readdirSync(versiones).length, 8);
+    assert.equal(fs.readdirSync(respaldos).length, 8);
+    limpiar(versiones, respaldos, id(8), 5, [], false);
+    assert.equal(fs.readdirSync(versiones).length, 5);
+    assert.equal(fs.readdirSync(respaldos).length, 5);
+  } finally {
+    fs.rmSync(raiz, { recursive: true, force: true });
+  }
+});

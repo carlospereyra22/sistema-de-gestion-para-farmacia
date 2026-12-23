@@ -1,25 +1,38 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import {
-  archivoDeDataUrl,
-  logoDeLaFarmaciaParaCatalogo,
-} from "./logo-de-la-farmacia";
+import { volverAlLogoDeLaEmpresa } from "./logo-de-la-farmacia";
 
-test("pasa a archivo un logo PNG guardado como data URL", async () => {
-  const archivo = archivoDeDataUrl("data:image/png;base64,AQID", "logo");
-  expect(archivo.type).toBe("image/png");
-  expect([...new Uint8Array(await archivo.arrayBuffer())]).toEqual([1, 2, 3]);
-});
+const empresa = "data:image/webp;base64,AA";
 
-test("rechaza lo que no es una imagen", () => {
-  expect(() => archivoDeDataUrl("data:text/plain;base64,AQID", "logo")).toThrow(
-    "no es una imagen válida",
-  );
-});
-
-test("sin logo de la organización usa el del Comprobante A4", async () => {
+test("saca el logo propio para seguir al de la empresa, sin copiarlo", async () => {
+  const logos = { propio: null, deLaFarmacia: empresa };
+  const guardar = vi.fn().mockResolvedValue(logos);
   expect(
-    await logoDeLaFarmaciaParaCatalogo(undefined, "data:image/jpeg;base64,AA"),
-  ).toBe("data:image/jpeg;base64,AA");
-  expect(await logoDeLaFarmaciaParaCatalogo(undefined, null)).toBeNull();
+    await volverAlLogoDeLaEmpresa(
+      async () => ({
+        propio: "data:image/jpeg;base64,BB",
+        deLaFarmacia: empresa,
+      }),
+      guardar,
+    ),
+  ).toBe(logos);
+  expect(guardar).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+test("si ya usa el de la empresa, no guarda nada", async () => {
+  const guardar = vi.fn();
+  const logos = { propio: null, deLaFarmacia: empresa };
+  expect(await volverAlLogoDeLaEmpresa(async () => logos, guardar)).toBe(logos);
+  expect(guardar).not.toHaveBeenCalled();
+});
+
+test("si la empresa no tiene logo, avisa y conserva el propio", async () => {
+  const guardar = vi.fn();
+  await expect(
+    volverAlLogoDeLaEmpresa(
+      async () => ({ propio: "data:image/png;base64,BB", deLaFarmacia: null }),
+      guardar,
+    ),
+  ).rejects.toThrow("La empresa no tiene logo");
+  expect(guardar).not.toHaveBeenCalled();
 });

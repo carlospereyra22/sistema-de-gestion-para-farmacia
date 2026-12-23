@@ -108,6 +108,9 @@ export function ReportsWorkspace({
       modulosApagados:
         contexto.empresas.find(({ id }) => id === organizationId)
           ?.modulosApagados ?? contexto.modulosApagados,
+      rubro:
+        contexto.empresas.find(({ id }) => id === organizationId)?.rubro ??
+        contexto.rubro,
     }),
     [contexto, organizationId],
   );
