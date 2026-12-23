@@ -4,6 +4,7 @@ import { Boton } from "./boton";
 import { ListPriceInput } from "./list-price-input";
 import { Pagination } from "./pagination";
 import { StatusToast } from "./status-toast";
+import { useTextosDelRubro } from "./lib/empresas";
 import {
   getSinActualizar,
   type MedicamentoSinActualizar,
@@ -155,11 +156,12 @@ export function ListaSinActualizar({
   onMonto: (productId: string, monto: string | null) => void;
   onGuardar: (medicamento: MedicamentoSinActualizar) => void;
 }) {
+  const t = useTextosDelRubro();
   const pages = Math.max(1, Math.ceil(productos.length / POR_PAGINA));
   const currentPage = Math.min(page, pages);
   return (
     <section
-      aria-label="Medicamentos sin actualización automática"
+      aria-label={t("Medicamentos sin actualización automática")}
       className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
     >
       <header className="border-b border-slate-100 px-4 py-3">
@@ -260,8 +262,8 @@ export function ListaSinActualizar({
             total={productos.length}
             currentPage={currentPage}
             totalPages={pages}
-            noun="medicamentos"
-            label="Páginas de medicamentos sin actualización automática"
+            noun={t("medicamentos")}
+            label={t("Páginas de medicamentos sin actualización automática")}
             onChange={onPage}
           />
         </div>

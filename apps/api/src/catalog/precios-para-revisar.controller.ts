@@ -17,10 +17,11 @@ import {
 } from "./precios-para-revisar.service";
 
 // Precios para revisar (SISTEMA-161): compras más caras de productos cuyo
-// precio no sigue al PVP. Ver docs/BUSINESS_RULES.md.
+// precio no sigue al PVP. Ver docs/BUSINESS_RULES.md. También con la base sola:
+// una pañalera vende productos con PVP (SISTEMA-193).
 @Controller("organizations/:organizationId/catalog/precios-para-revisar")
 @UseGuards(JwtAccessGuard)
-@RequiereModulo("MEDICAMENTOS")
+@RequiereModulo("MEDICAMENTOS", "BASE_PVP")
 export class PreciosParaRevisarController {
   constructor(private readonly revisar: PreciosParaRevisarService) {}
 

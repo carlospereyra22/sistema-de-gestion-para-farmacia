@@ -1,5 +1,5 @@
 import { nombreDelLote, type ReglasDeLote } from "./lib/lote-interno";
-import { useModulo } from "./lib/empresas";
+import { useConBase, useModulo } from "./lib/empresas";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import {
   productoPorCodigo,
@@ -269,20 +269,22 @@ export function PurchasesWorkspace({
   stockLots?: ReceiptLot[];
 }) {
   const modoInicial = canReceiveGoods ? "direct" : "order";
-  // Sin medicamentos no hay padrón donde buscar presentaciones (SISTEMA-178).
-  const conMedicamentos = useModulo("MEDICAMENTOS");
+  // Sin la base no hay dónde buscar presentaciones (SISTEMA-178). La pañalera la
+  // tiene aunque no tenga Medicamentos (SISTEMA-193).
+  const conBase = useConBase();
+  const fueraDeFarmacia = !useModulo("MEDICAMENTOS");
   const packActions = useMemo(
     () => ({
       load: async (codes: string[]) =>
-        conMedicamentos ? getMedicinePacks(token, organizationId, codes) : [],
+        conBase ? getMedicinePacks(token, organizationId, codes) : [],
       save: (pack: PurchasePack) =>
         saveMedicinePack(token, organizationId, pack),
       search: async (query: string) =>
-        conMedicamentos
+        conBase
           ? searchMedicineReferences(token, organizationId, query, "official")
           : [],
     }),
-    [token, organizationId, conMedicamentos],
+    [token, organizationId, conBase],
   );
   const storageKey = `purchase-draft-v2:${userKey}:${organizationId}:${branchId}`;
   const [cancelPurchase, setCancelPurchase] = useState<Purchase>();
@@ -558,10 +560,10 @@ export function PurchasesWorkspace({
       branchId,
       proveedorElegido,
     );
-    // Sin medicamentos (SISTEMA-178) no se busca en su base lo que falta.
-    if (conMedicamentos) return todo;
+    // Sin la base (SISTEMA-178) no se busca en ella lo que falta.
+    if (conBase) return todo;
     return { ...todo, enLaBase: undefined };
-  }, [token, organizationId, branchId, proveedorElegido, conMedicamentos]);
+  }, [token, organizationId, branchId, proveedorElegido, conBase]);
   const patch = (value: Partial<Draft>) => {
     setDraft((d) => (d && !d.locked ? { ...d, ...value } : d));
     setReviewed(false);
@@ -1668,6 +1670,7 @@ export function PurchasesWorkspace({
                     rows,
                     onProgress,
                     branchId,
+                    fueraDeFarmacia,
                   ).finally(onChanged)
                 }
                 packActions={packActions}

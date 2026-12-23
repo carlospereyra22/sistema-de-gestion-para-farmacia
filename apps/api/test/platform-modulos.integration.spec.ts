@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import type { ExecutionContext } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 import { Test, type TestingModule } from "@nestjs/testing";
+import { of } from "rxjs";
 
 import { AppModule } from "../src/app.module";
 import type { EnvironmentService } from "../src/config/environment.service";
-import { moduloApagado } from "../src/organizations/modulos";
+import { PreciosParaRevisarController } from "../src/catalog/precios-para-revisar.controller";
+import { moduloApagado, ModuloInterceptor } from "../src/organizations/modulos";
 import { PlatformBillingService } from "../src/platform/platform-billing.service";
 import { PlatformOrganizationsService } from "../src/platform/platform-organizations.service";
 import { PrismaService } from "../src/prisma/prisma.service";
@@ -179,6 +183,36 @@ describe("módulos de una farmacia en la plataforma", () => {
       });
       expect(await moduloApagado(db, id, "MEDICAMENTOS")).toBe(true);
       expect(await moduloApagado(db, id, "BASE_PVP")).toBe(false);
+    });
+
+    it("la pañalera con la base revisa precios; sin la base, no (SISTEMA-193)", async () => {
+      const actor = await admin();
+      const correo = randomUUID() + "@example.invalid";
+      const { id } = await alta(actor.id, correo, { rubro: "PANALERA" });
+      const duenio = await db.user.findUniqueOrThrow({
+        where: { email: correo },
+      });
+      const entrar = () =>
+        new ModuloInterceptor(db, new Reflector()).intercept(
+          {
+            getType: () => "http",
+            getHandler: () => () => undefined,
+            getClass: () => PreciosParaRevisarController,
+            switchToHttp: () => ({
+              getRequest: () => ({
+                params: { organizationId: id },
+                auth: { sub: duenio.id },
+              }),
+            }),
+          } as unknown as ExecutionContext,
+          { handle: () => of("pasa") },
+        );
+      await expect(entrar()).resolves.toBeDefined();
+      await plataforma.updateGestion(actor.id, id, {
+        modulo: "BASE_PVP",
+        prendido: false,
+      });
+      await expect(entrar()).rejects.toMatchObject({ status: 403 });
     });
 
     it("prende y apaga un módulo con auditoría; repetirlo no deja rastro", async () => {

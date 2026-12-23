@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { EmpresasContext } from "./lib/empresas";
 import { ListaSinActualizar } from "./sin-actualizar-panel";
 
 const medicamento = {
@@ -47,6 +48,35 @@ describe("medicamentos sin actualización automática (SISTEMA-165)", () => {
     expect(html).toContain(`href="${medicamento.link}"`);
     expect(html).toContain('target="_blank"');
     expect(pintar({}, null)).not.toContain("Ver precio de");
+  });
+
+  it("en una pañalera habla de productos (SISTEMA-193)", () => {
+    const html = renderToStaticMarkup(
+      <EmpresasContext.Provider
+        value={{
+          empresas: [],
+          rubro: "PANALERA",
+          modulosApagados: ["MEDICAMENTOS"],
+          cambiar: () => {},
+        }}
+      >
+        <ListaSinActualizar
+          productos={Array.from({ length: 11 }, (_, i) => ({
+            ...medicamento,
+            productId: `p${i}`,
+            cambioPendiente: false,
+          }))}
+          montos={{}}
+          page={1}
+          busy={false}
+          onPage={() => undefined}
+          onMonto={() => undefined}
+          onGuardar={() => undefined}
+        />
+      </EmpresasContext.Provider>,
+    );
+    expect(html).toContain("Productos sin actualización automática");
+    expect(html).not.toMatch(/medicamento/i);
   });
 
   it("sólo deja guardar un precio distinto", () => {

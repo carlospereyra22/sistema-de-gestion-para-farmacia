@@ -189,6 +189,11 @@ const PALABRAS: readonly (readonly [RegExp, string])[] = [
  * no dependen de si Medicamentos está prendido. La farmacia tiene los del código.
  */
 const TEXTOS_COMUNES: Readonly<Record<string, string>> = {
+  medicamentos: "productos",
+  "Medicamentos sin actualización automática":
+    "Productos sin actualización automática",
+  "Páginas de medicamentos sin actualización automática":
+    "Páginas de productos sin actualización automática",
   "Buscador de medicamentos": "Buscador de productos",
   "Nombre del medicamento": "Nombre del producto",
   "Resultados de nuestra base de medicamentos guardada en la PC":
@@ -240,6 +245,18 @@ export const textoDelRubro = (
   return conMedicamentos
     ? texto
     : PALABRAS.reduce((hasta, [de, a]) => hasta.replace(de, a), texto);
+};
+
+/**
+ * Si la empresa trabaja con la base de medicamentos: la farmacia y también la
+ * pañalera, que vende productos con PVP (SISTEMA-193). Para todo lo que busca en
+ * la base o sigue sus precios; `useModulo("MEDICAMENTOS")` es sólo para receta,
+ * droga, laboratorio y genéricos.
+ */
+export const useConBase = () => {
+  const conMedicamentos = useModulo("MEDICAMENTOS");
+  const conBase = useModulo("BASE_PVP");
+  return conMedicamentos || conBase;
 };
 
 /** `t("Ventas por laboratorio")` con las palabras de la empresa actual. */

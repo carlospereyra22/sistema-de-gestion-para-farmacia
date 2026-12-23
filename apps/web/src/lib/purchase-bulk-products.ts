@@ -310,6 +310,22 @@ export function productoAManoInput(
   };
 }
 
+/**
+ * Fuera de la farmacia lo de la base se vende por unidad y no va a la categoría
+ * Medicamentos, igual que en Nuevo producto (SISTEMA-193). La caja que se abre
+ * en blísteres sigue siendo caja.
+ */
+export const comoSeVendeAfuera = <
+  T extends { saleUnit: "BOX"; categoryId?: string },
+>(
+  producto: T,
+  conBlister = false,
+) => ({
+  ...producto,
+  saleUnit: conBlister ? ("BOX" as const) : ("UNIT" as const),
+  categoryId: undefined,
+});
+
 // De a uno: un renglón que falla no frena a los demás ni deshace los creados.
 export async function createRows(
   rows: BulkProductRow[],
@@ -347,6 +363,7 @@ export async function createProductsFromBase(
   onProgress: (done: number) => void,
   /** Sin conexión, los productos quedan en la PC y se usan enseguida (SISTEMA-81). */
   branchId?: string,
+  fueraDeFarmacia = false,
 ) {
   const options = await getCatalogOptions(token, organizationId);
   return createRows(
@@ -386,18 +403,21 @@ export async function createProductsFromBase(
               )
             ).id
           : undefined;
+      const producto = bulkProductInput(
+        // Con la base elegida va su código; si no, el de la factura.
+        row.referencia ? referencia.barcode : row.code.trim(),
+        referencia,
+        options,
+        row.cost,
+        row.precioMinor,
+      );
       const { id } = await createCatalogProduct(
         token,
         organizationId,
         {
-          ...bulkProductInput(
-            // Con la base elegida va su código; si no, el de la factura.
-            row.referencia ? referencia.barcode : row.code.trim(),
-            referencia,
-            options,
-            row.cost,
-            row.precioMinor,
-          ),
+          ...(fueraDeFarmacia
+            ? comoSeVendeAfuera(producto, Boolean(blister))
+            : producto),
           ...(blister
             ? {
                 splitTargetProductId: blister,

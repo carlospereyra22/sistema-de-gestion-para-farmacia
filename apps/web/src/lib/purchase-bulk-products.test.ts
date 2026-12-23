@@ -4,6 +4,7 @@ import {
   armadoEscrito,
   blisterInput,
   bulkProductInput,
+  comoSeVendeAfuera,
   mencionaBlisteres,
   precioDelBlister,
   presentacionDelBlister,
@@ -204,6 +205,32 @@ describe("creación de a uno", () => {
     );
     expect(result.created).toEqual([{ rowNumber: 1, productId: "p1" }]);
     expect(create.mock.calls[0]?.[0].precioMinor).toBe(1800000);
+  });
+});
+
+describe("fuera de la farmacia (SISTEMA-193)", () => {
+  const conCategoria = {
+    categories: [{ id: "c1", name: "Medicamentos", parentId: null }],
+    laboratories: [],
+  };
+  const deFarmacia = bulkProductInput(
+    reference.barcode,
+    bulkReference([reference]),
+    conCategoria,
+  );
+
+  it("se vende por unidad, sin categoría Medicamentos y con el PVP de la base", () => {
+    expect(comoSeVendeAfuera(deFarmacia)).toEqual({
+      ...deFarmacia,
+      saleUnit: "UNIT",
+      categoryId: undefined,
+    });
+    // En la farmacia sigue como siempre.
+    expect(deFarmacia).toMatchObject({ saleUnit: "BOX", categoryId: "c1" });
+  });
+
+  it("la caja que se abre en blísteres sigue siendo caja", () => {
+    expect(comoSeVendeAfuera(deFarmacia, true).saleUnit).toBe("BOX");
   });
 });
 

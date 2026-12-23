@@ -1,0 +1,228 @@
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import type { ExecutionContext } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { Test, type TestingModule } from "@nestjs/testing";
+import type { Rubro } from "@gestion/contracts";
+import { of } from "rxjs";
+
+import { AppModule } from "../src/app.module";
+import { AuditService } from "../src/audit/audit.service";
+import { AuthService } from "../src/auth/auth.service";
+import { CatalogService } from "../src/catalog/catalog.service";
+import { EquivalentesController } from "../src/catalog/equivalentes.controller";
+import { MedicineReferenceController } from "../src/catalog/medicine-reference.controller";
+import { ModelosService } from "../src/catalog/modelos.service";
+import { PreciosParaRevisarController } from "../src/catalog/precios-para-revisar.controller";
+import { PreciosParaRevisarService } from "../src/catalog/precios-para-revisar.service";
+import type { EnvironmentService } from "../src/config/environment.service";
+import { InventoryService } from "../src/inventory/inventory.service";
+import { ModuloInterceptor } from "../src/organizations/modulos";
+import { PlatformBillingService } from "../src/platform/platform-billing.service";
+import { PlatformOrganizationsService } from "../src/platform/platform-organizations.service";
+import { PrismaService } from "../src/prisma/prisma.service";
+import { SeguimientosPanelController } from "../src/seguimientos/panel.controller";
+import { SeguimientosController } from "../src/seguimientos/seguimientos.controller";
+
+// SISTEMA-193 (pedido del usuario): todo lo que se fue ajustando para la primera
+// pañalera tiene que venir puesto en la próxima. Se crea una desde el panel, como
+// en la vida real, sin tocarle nada, y se controla con qué sale.
+describe("una empresa recién creada, según su rubro (esquema aislado)", () => {
+  let app: TestingModule, db: PrismaService;
+  const schema = `rubro_nuevo_${randomUUID().replaceAll("-", "")}`;
+
+  beforeAll(async () => {
+    app = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const url = new URL(process.env.DATABASE_URL!);
+    if (
+      !["localhost", "127.0.0.1"].includes(url.hostname) ||
+      url.pathname !== "/gestion_dev"
+    )
+      throw new Error("Local test DB only");
+    url.searchParams.set("schema", schema);
+    const result = spawnSync(
+      process.execPath,
+      [require.resolve("prisma/build/index.js"), "migrate", "deploy"],
+      {
+        env: { ...process.env, DATABASE_URL: url.toString() },
+        timeout: 90_000,
+        stdio: "pipe",
+      },
+    );
+    if (result.status !== 0) throw new Error("No se pudo preparar el esquema");
+    db = new PrismaService({
+      databaseUrl: url.toString(),
+    } as EnvironmentService);
+    await db.$connect();
+  }, 100_000);
+
+  afterAll(async () => {
+    await db?.$disconnect();
+    if (app && /^rubro_nuevo_[a-f0-9]{32}$/.test(schema))
+      await app
+        .get(PrismaService)
+        .$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await app?.close();
+  });
+
+  async function empresaNueva(rubro: Rubro) {
+    const admin = await db.user.create({
+      data: { email: `${randomUUID()}@example.invalid`, passwordHash: "x" },
+    });
+    const ownerEmail = `${randomUUID()}@example.invalid`;
+    const { id } = await new PlatformOrganizationsService(
+      db,
+      new PlatformBillingService(db),
+    ).create(admin.id, {
+      organizationName: `Empresa ${randomUUID().slice(0, 6)}`,
+      branchName: "Casa Central",
+      ownerEmail,
+      trialDays: 30,
+      rubro,
+    });
+    const duenio = await db.user.findUniqueOrThrow({
+      where: { email: ownerEmail },
+    });
+    const branch = await db.branch.findFirstOrThrow({
+      where: { organizationId: id },
+    });
+    const catalogo = new CatalogService(db);
+    // El perfil es lo que lee la web para mostrar u ocultar cada cosa.
+    const perfil = await new AuthService(
+      db,
+      undefined as never,
+      undefined as never,
+    ).getProfile(duenio.id);
+    const entra = (controlador: new (...args: never[]) => unknown) =>
+      new ModuloInterceptor(db, new Reflector())
+        .intercept(
+          {
+            getType: () => "http",
+            getHandler: () => () => undefined,
+            getClass: () => controlador,
+            switchToHttp: () => ({
+              getRequest: () => ({
+                params: { organizationId: id },
+                auth: { sub: duenio.id },
+              }),
+            }),
+          } as unknown as ExecutionContext,
+          { handle: () => of("pasa") },
+        )
+        .then(
+          () => true,
+          () => false,
+        );
+    const { categories } = await catalogo.ensureDefaultCategories(
+      duenio.id,
+      id,
+    );
+    return {
+      id,
+      duenio: duenio.id,
+      branchId: branch.id,
+      catalogo,
+      entra,
+      sinModulos: perfil?.organizations[0]?.organization.modulosApagados,
+      categorias: categories.map(({ name }) => name),
+      crearTalles: () =>
+        new ModelosService(db, catalogo).crear(duenio.id, id, {
+          id: randomUUID(),
+          nombre: "Body manga larga",
+          priceMinor: 900000,
+          branchId: branch.id,
+          combinaciones: [
+            { talle: "0-3 meses", color: "Blanco" },
+            { talle: "3-6 meses", color: "Rosa" },
+          ],
+        }),
+    };
+  }
+
+  const DE_LA_BASE = [
+    MedicineReferenceController,
+    EquivalentesController,
+    PreciosParaRevisarController,
+  ];
+  const DE_SEGUIMIENTO = [SeguimientosController, SeguimientosPanelController];
+
+  it("la pañalera sale con todo salvo lo propio de farmacia", async () => {
+    const f = await empresaNueva("PANALERA");
+    // Sólo Medicamentos (receta, droga, laboratorio): la base queda prendida.
+    expect(f.sinModulos).toEqual(["MEDICAMENTOS"]);
+    for (const controlador of [...DE_LA_BASE, ...DE_SEGUIMIENTO])
+      expect([controlador.name, await f.entra(controlador)]).toEqual([
+        controlador.name,
+        true,
+      ]);
+    // Sus categorías, ninguna de farmacia.
+    expect(f.categorias).toEqual(
+      expect.arrayContaining([
+        "Pañales",
+        "Ropa de bebé",
+        "Mamaderas y chupetes",
+      ]),
+    );
+    expect(f.categorias).not.toContain("Medicamentos");
+    // Talles y colores sin prender nada.
+    expect((await f.crearTalles()).productos).toHaveLength(2);
+  }, 60_000);
+
+  it("la pañalera vende productos con el PVP de la base y revisa sus precios", async () => {
+    const f = await empresaNueva("PANALERA");
+    const lista = await db.priceList.upsert({
+      where: {
+        organizationId_name: { organizationId: f.id, name: "Precio general" },
+      },
+      update: {},
+      create: { organizationId: f.id, name: "Precio general" },
+    });
+    const leche = await db.product.create({
+      data: {
+        organizationId: f.id,
+        name: "Sancor Bebé 1",
+        saleUnit: "UNIT",
+        isMedication: true,
+        externalReferenceSource: "preciosderemedios",
+        externalReferenceName: "SANCOR BEBE 1",
+        externalReferencePriceMinor: 1000000n,
+        prices: { create: { priceListId: lista.id, amountMinor: 1000000n } },
+      },
+    });
+    const inventario = new InventoryService(db, new AuditService(db));
+    for (const [lotNumber, unitCostMinor] of [
+      ["A", 500000],
+      ["B", 550000],
+    ] as const)
+      await inventario.receive(f.duenio, {
+        organizationId: f.id,
+        branchId: f.branchId,
+        productId: leche.id,
+        supplierId: null,
+        lotNumber,
+        quantity: 5,
+        unitCostMinor,
+      });
+    const revisar = new PreciosParaRevisarService(db, f.catalogo);
+    expect(await revisar.listar(f.duenio, f.id)).toMatchObject([
+      { productId: leche.id, propuestoMinor: "1100000" },
+    ]);
+  }, 60_000);
+
+  it("la farmacia sale como siempre: con todo y sin talles", async () => {
+    const f = await empresaNueva("FARMACIA");
+    expect(f.sinModulos).toEqual([]);
+    for (const controlador of [...DE_LA_BASE, ...DE_SEGUIMIENTO])
+      expect(await f.entra(controlador)).toBe(true);
+    expect(f.categorias).toContain("Medicamentos");
+    await expect(f.crearTalles()).rejects.toThrow("no venden medicamentos");
+  }, 60_000);
+
+  it("un comercio sale sin la base ni sus precios", async () => {
+    const f = await empresaNueva("COMERCIO");
+    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "BASE_PVP"]);
+    for (const controlador of DE_LA_BASE)
+      expect(await f.entra(controlador)).toBe(false);
+    expect((await f.crearTalles()).productos).toHaveLength(2);
+  }, 60_000);
+});

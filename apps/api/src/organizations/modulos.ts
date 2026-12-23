@@ -79,10 +79,22 @@ const MODULO_REQUERIDO = "modulo-requerido";
 /**
  * La ruta necesita ese módulo prendido. Va en lo que empieza algo nuevo; lo que
  * termina algo ya empezado (recibir, pagar, anular) queda libre, para que apagar
- * un módulo no deje nada trabado.
+ * un módulo no deje nada trabado. Con varios alcanza con tener uno.
  */
-export const RequiereModulo = (modulo: ModuloDeGestion) =>
-  SetMetadata(MODULO_REQUERIDO, modulo);
+export const RequiereModulo = (
+  ...modulos: [ModuloDeGestion, ...ModuloDeGestion[]]
+) => SetMetadata(MODULO_REQUERIDO, modulos);
+
+/** Las empresas que no lo tienen: apagado o fuera de su rubro. */
+const sinElModulo = (modulo: ModuloDeGestion): Prisma.OrganizationWhereInput =>
+  MODULOS_DE_FARMACIA.includes(modulo)
+    ? {
+        OR: [
+          { modulosApagados: { has: modulo } },
+          { rubro: { not: "FARMACIA" } },
+        ],
+      }
+    : { modulosApagados: { has: modulo } };
 
 /** 403 con código: la web no lo confunde con una falta de permiso. */
 export const moduloNoHabilitado = (modulo: ModuloDeGestion) =>
@@ -112,10 +124,10 @@ export class ModuloInterceptor implements NestInterceptor {
     next: CallHandler,
   ): Promise<Observable<unknown>> {
     if (context.getType() !== "http") return next.handle();
-    const modulo = this.reflector.getAllAndOverride<
-      ModuloDeGestion | undefined
+    const modulos = this.reflector.getAllAndOverride<
+      ModuloDeGestion[] | undefined
     >(MODULO_REQUERIDO, [context.getHandler(), context.getClass()]);
-    if (!modulo) return next.handle();
+    if (!modulos?.[0]) return next.handle();
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const organizationId: unknown = request.params?.organizationId;
     const userId = request.auth?.sub;
@@ -126,14 +138,7 @@ export class ModuloInterceptor implements NestInterceptor {
         (await this.prisma.organization.count({
           where: {
             id: organizationId,
-            ...(MODULOS_DE_FARMACIA.includes(modulo)
-              ? {
-                  OR: [
-                    { modulosApagados: { has: modulo } },
-                    { rubro: { not: "FARMACIA" as const } },
-                  ],
-                }
-              : { modulosApagados: { has: modulo } }),
+            AND: modulos.map(sinElModulo),
             userMemberships: { some: { userId, active: true } },
           },
         })) > 0;
@@ -144,7 +149,7 @@ export class ModuloInterceptor implements NestInterceptor {
         cause instanceof Error ? cause.stack : undefined,
       );
     }
-    if (apagado) throw moduloNoHabilitado(modulo);
+    if (apagado) throw moduloNoHabilitado(modulos[0]);
     return next.handle();
   }
 }
