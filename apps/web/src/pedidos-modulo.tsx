@@ -3,7 +3,7 @@ import { IconoImagen } from "./icono-imagen";
 import { ICONOS_MENU_LATERAL } from "./lib/iconos-menu-lateral";
 import { pestanasDePedidos, type PestanaPedidos } from "./lib/pedidos";
 import type { ClientePreventa, PedidoPreventa } from "./lib/preventa-api";
-import { PedidosWorkspace } from "./pedidos-workspace";
+import { PedidosWorkspace, type PedidosPrevistos } from "./pedidos-workspace";
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { PreventaWorkspace } from "./preventa-workspace";
 
@@ -52,6 +52,7 @@ export function PedidosModulo({
     verPedidos: boolean;
     verPreventa: boolean;
     configurarCatalogo: boolean;
+    previstos?: PedidosPrevistos;
   };
   canManageCatalog: boolean;
   preventaParaEditar: PedidoPreventa | null;
@@ -113,6 +114,7 @@ export function PedidosModulo({
           token={token}
           organizationId={organizationId}
           canManageCatalog={canManageCatalog}
+          previstos={acceso.previstos}
           onEditarPreventa={(pedido) => {
             onEditarPreventa(pedido);
             onPestana("preventa");

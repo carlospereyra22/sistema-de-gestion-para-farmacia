@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertCircle, CalendarDays, History, Wallet } from "lucide-react";
+import { Espera } from "./espera";
 import type { CashRecentActivity, CashSession } from "./lib/api";
 import {
   cashMoney,
@@ -133,15 +134,17 @@ export function CashTimeline({
 }) {
   const source = session ?? recent?.activity;
   const rows = source ? cashTimeline(source) : [];
-  const empty = session
-    ? "Todavía no hay movimientos en esta sesión."
-    : !recent
-      ? "Los movimientos aparecerán al abrir una caja."
-      : recent.failed
-        ? "No se pudieron consultar los movimientos."
-        : recent.activity
-          ? "Sin movimientos en los últimos 7 días."
-          : "Consultando movimientos…";
+  const empty: ReactNode = session ? (
+    "Todavía no hay movimientos en esta sesión."
+  ) : !recent ? (
+    "Los movimientos aparecerán al abrir una caja."
+  ) : recent.failed ? (
+    "No se pudieron consultar los movimientos."
+  ) : recent.activity ? (
+    "Sin movimientos en los últimos 7 días."
+  ) : (
+    <Espera>Consultando movimientos…</Espera>
+  );
   return (
     <section className="cash-card cash-movements">
       <div className="cash-card-heading">

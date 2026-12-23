@@ -150,7 +150,7 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
 - Ubicar la pantalla (scroll de un chat, opción elegida de una lista) va en
   `useLayoutEffect`, no en `useEffect`.
 - Lo que se manda se dibuja igual que ya mandado: al confirmarse no cambia de tamaño.
-- La ventana de confirmar se cierra junto con los datos nuevos: `await done()` antes de cerrar.
+- La ventana de confirmar se cierra junto con los datos nuevos: `await done()` antes de cerrar (con varias consultas a la vez, `useCerrarConDatos`).
 
 ## 4. Textos
 

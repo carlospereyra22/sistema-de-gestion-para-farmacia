@@ -28,6 +28,8 @@ import {
   type InvitacionPendiente,
 } from "./contador-api";
 import { Aviso, Dialogo } from "./piezas";
+import { Espera } from "../espera";
+import { useRecordado } from "../lib/recordado";
 
 /**
  * El contador de la farmacia (SISTEMA-151): un link para pasarle, y la
@@ -90,10 +92,10 @@ export function DialogoContador({
   alcance: AlcanceFinanzas;
   onClose: () => void;
 }) {
-  const [datos, setDatos] = useState<{
+  const [datos, setDatos] = useRecordado<{
     contadores: Contador[];
     invitaciones: InvitacionPendiente[];
-  }>();
+  }>("contadores");
   const [acceso, setAcceso] = useState<AccesoContador>("VER");
   // El dueño decide si ve Tesorería (SISTEMA-160); como antes, arranca en sí.
   const [conTesoreria, setConTesoreria] = useState(true);
@@ -116,7 +118,7 @@ export function DialogoContador({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, revision]);
+  }, [token, organizationId, revision, setDatos]);
   const hacer = async (accion: () => Promise<unknown>) => {
     setOcupado(true);
     setError("");
@@ -299,8 +301,13 @@ export function DialogoContador({
           </Ayuda>
         </h3>
         {!datos ? (
-          <p className="aparece-si-tarda text-sm text-slate-500">
-            Consultando…
+          // El lugar de un renglón: la ventana no se corre al llegar.
+          <p className="min-h-[46px] py-3 text-sm text-slate-500">
+            {error ? (
+              "No se pudo traer la información."
+            ) : (
+              <Espera>Consultando…</Espera>
+            )}
           </p>
         ) : !datos.contadores.length ? (
           <p className="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500">

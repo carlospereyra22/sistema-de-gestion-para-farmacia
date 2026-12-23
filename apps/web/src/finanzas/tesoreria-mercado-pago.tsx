@@ -36,6 +36,7 @@ import {
 } from "./api";
 import { Aviso, Paginador, TarjetaDato } from "./piezas";
 import { SinRespuesta } from "../sin-respuesta";
+import { filasRecordadas, recordarFilas } from "../lib/filas-de-espera";
 
 /**
  * Tesorería → Mercado Pago (SISTEMA-179): lo que cobró cada venta por
@@ -71,6 +72,8 @@ export function PestanaMercadoPago({
   const [vuelta, setVuelta] = useState(0);
   const [error, setError] = useState("");
   const { token, organizationId } = alcance;
+  // Tantas filas grises como cobros había: lo de abajo no sube de golpe.
+  const claveDeFilas = `liquidaciones-mp:${organizationId}`;
 
   useEffect(() => {
     let vigente = true;
@@ -79,6 +82,7 @@ export function PestanaMercadoPago({
       .then((resultado) => {
         if (!vigente) return;
         setDatos(resultado);
+        recordarFilas(claveDeFilas, resultado.cobros.length || 1);
         setError("");
       })
       .catch((causa: unknown) => vigente && setError(mensaje(causa)))
@@ -86,7 +90,15 @@ export function PestanaMercadoPago({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, filtros, revision, vuelta, setDatos]);
+  }, [
+    token,
+    organizationId,
+    filtros,
+    revision,
+    vuelta,
+    setDatos,
+    claveDeFilas,
+  ]);
 
   const cambiar = (cambio: Partial<FiltrosLiquidacionesMp>) =>
     setFiltros({ ...filtros, pagina: 1, ...cambio });
@@ -232,7 +244,11 @@ export function PestanaMercadoPago({
           }
         >
           {!datos && cargando ? (
-            <DataTableEsperando filas={6} columnas={6} alto="h-13" />
+            <DataTableEsperando
+              filas={filasRecordadas(claveDeFilas) || 6}
+              columnas={6}
+              alto="h-13"
+            />
           ) : !datos ? (
             <DataTableEmpty colSpan={6}>
               <SinRespuesta />

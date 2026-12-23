@@ -1018,6 +1018,13 @@ export function WorkspaceShell({
       pedidosJuntos &&
       catalogoHabilitado &&
       permissionCodes.includes("CATALOGO_ONLINE_MANAGE"),
+    previstos: {
+      catalogo: permissionCodes.includes("SALE_READ"),
+      preventa: ["PREVENTA_SELL", "PREVENTA_DELIVER", "PREVENTA_MANAGE"].some(
+        (code) => permissionCodes.includes(code),
+      ),
+      administraPreventa: permissionCodes.includes("PREVENTA_MANAGE"),
+    },
   };
   const dentroDePedidos = (nombre: View) =>
     pedidosJuntos && (nombre === "Catálogo online" || nombre === "Preventa");
@@ -3746,7 +3753,15 @@ function Home({
   // animaciones; parecía que la pantalla se recargaba.
   // Si Inicio se vuelve a armar, la entrada no se repite (SISTEMA-133).
   const [entradaHecha, setEntradaHecha] = useState(() => inicioYaAnimado);
+  // Quien sale antes de que termine tampoco la ve de nuevo al volver
+  // (SISTEMA-194).
+  const [estabaALaVista, setEstabaALaVista] = useState(active);
+  if (estabaALaVista !== active) {
+    setEstabaALaVista(active);
+    if (!active) setEntradaHecha(true);
+  }
   useEffect(() => {
+    if (entradaHecha) inicioYaAnimado = true;
     if (entradaHecha || !active) return;
     if (canReadReports && !summary && !summaryError) return;
     const timer = window.setTimeout(() => {

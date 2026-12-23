@@ -109,6 +109,12 @@ const COLOR_ORIGEN: Record<OrigenPedido, string> = {
   preventa: "bg-sky-50 text-sky-700",
 };
 
+export interface PedidosPrevistos {
+  catalogo: boolean;
+  preventa: boolean;
+  administraPreventa: boolean;
+}
+
 /**
  * Pedidos del catálogo online y de preventa en una sola pantalla
  * (SISTEMA-119). Cada pedido se resuelve con las acciones de su módulo; la
@@ -118,10 +124,14 @@ export function PedidosWorkspace({
   token,
   organizationId,
   canManageCatalog,
+  previstos,
   onEditarPreventa,
 }: {
   token: string;
   organizationId: string;
+  /** Lo que se va a ver según los permisos del menú: evita que la pantalla se
+   * reacomode al llegar la lista. La API confirma cada cosa. */
+  previstos?: PedidosPrevistos;
   /** SALE_MANAGE: confirmar, rechazar y entregar los del catálogo. */
   canManageCatalog: boolean;
   /** Editar un pedido de preventa abre Preventa → Nuevo pedido. */
@@ -221,7 +231,8 @@ export function PedidosWorkspace({
   }, [cargar]);
 
   // Para el detalle de preventa: permisos del usuario y el equipo.
-  const veoPreventa = Boolean(datos?.origenes.preventa);
+  const origenes = datos?.origenes ?? previstos;
+  const veoPreventa = Boolean(origenes?.preventa);
   useEffect(() => {
     if (!veoPreventa) return;
     let vigente = true;
@@ -239,9 +250,13 @@ export function PedidosWorkspace({
       vigente = false;
     };
   }, [token, organizationId, veoPreventa, memoria]);
-  // Reservar el filtro del preventista sin habilitar acciones con permisos anteriores.
+  // Reservar el filtro del preventista y la columna de tildes sin habilitar
+  // acciones hasta que la API confirme los permisos.
   const mostrarFiltro =
-    veoPreventa && (contexto ?? memoria?.preventa)?.permisos.administrar;
+    veoPreventa &&
+    ((contexto ?? memoria?.preventa)?.permisos.administrar ??
+      previstos?.administraPreventa ??
+      false);
   const administraPreventa = Boolean(contexto?.permisos.administrar);
   useEffect(() => {
     if (!administraPreventa) return;
@@ -256,7 +271,7 @@ export function PedidosWorkspace({
     [datos, buscar],
   );
   const pedidoAbierto = datos?.items.find((item) => claveDe(item) === abierto);
-  const veoCatalogo = Boolean(datos?.origenes.catalogo);
+  const veoCatalogo = Boolean(origenes?.catalogo);
   const ambos = veoCatalogo && veoPreventa;
   const porAtender = datos
     ? datos.porAtender.catalogo + datos.porAtender.preventa
@@ -271,7 +286,10 @@ export function PedidosWorkspace({
     );
   const elegibles = visibles.filter(paraReparto);
   const marcaReparto = administraPreventa && elegibles.length > 0;
-  const columnas = 6 + Number(marcaReparto) + Number(ambos);
+  // La columna de tildes va desde el principio, sin correr la tabla cuando
+  // llegan los permisos (SISTEMA-194). Hasta entonces no se pueden tocar.
+  const columnaReparto = mostrarFiltro && (!datos || elegibles.length > 0);
+  const columnas = 6 + Number(columnaReparto) + Number(ambos);
 
   const cambiar = (cambios: Partial<Filtro>) => {
     setFiltro((actual) => ({ ...actual, ...cambios }));
@@ -304,6 +322,20 @@ export function PedidosWorkspace({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      {!datos && cargando ? (
+        // El lugar de las tarjetas: la lista no baja al llegar (SISTEMA-194).
+        <div aria-hidden className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from(
+            { length: 2 + Number(veoCatalogo) + Number(veoPreventa) },
+            (_, lugar) => lugar,
+          ).map((lugar) => (
+            <div
+              key={lugar}
+              className="h-[90px] rounded-xl border border-slate-200 bg-white shadow-sm"
+            />
+          ))}
+        </div>
+      ) : null}
       {datos ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <TarjetaDato
@@ -563,7 +595,7 @@ export function PedidosWorkspace({
         label="Pedidos"
         minWidthClass="min-w-[52rem]"
         columns={[
-          ...(marcaReparto
+          ...(columnaReparto
             ? [
                 {
                   label: (
@@ -571,6 +603,7 @@ export function PedidosWorkspace({
                       type="checkbox"
                       className="size-4 accent-teal-700"
                       aria-label="Elegir todos los pendientes de preventa"
+                      disabled={!administraPreventa}
                       checked={
                         elegidos.size > 0 &&
                         elegibles.every((item) => elegidos.has(item.pedido.id))
@@ -635,13 +668,14 @@ export function PedidosWorkspace({
           };
           return (
             <DataTableRow key={clave} onToggle={abrir}>
-              {marcaReparto ? (
+              {columnaReparto ? (
                 <DataTableCell ignoreRowClick>
                   {paraReparto(item) ? (
                     <input
                       type="checkbox"
                       className="size-4 accent-teal-700"
                       aria-label={`Elegir pedido ${numeroDe(item)}`}
+                      disabled={!administraPreventa}
                       checked={elegidos.has(item.pedido.id)}
                       onChange={(event) =>
                         elegir(item.pedido.id, event.target.checked)
@@ -719,7 +753,7 @@ export function PedidosWorkspace({
           <DataTableEsperando filas={8} columnas={columnas} />
         ) : !datos ? (
           <DataTableEmpty colSpan={columnas}>
-            <SinRespuesta />
+            <SinRespuesta onReintentar={() => void cargar()} />
           </DataTableEmpty>
         ) : !visibles.length ? (
           <DataTableEmpty colSpan={columnas}>

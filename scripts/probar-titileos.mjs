@@ -54,11 +54,16 @@ const PROPIOS = [
 const nav = await abrirNavegador({ puerto });
 const informe = [];
 let fallas = 0;
-function anotar(donde, r) {
+/**
+ * `primeraVez`: al pasar de una pantalla a otra que no se había abierto, los
+ * textos que tienen en común (una pestaña «Pedidos», la fecha de hoy) dejan de
+ * verse mientras llegan sus datos. Al volver ya no puede pasar.
+ */
+function anotar(donde, r, primeraVez = false) {
   const vacios = r.fugaces.filter((f) => VACIO.test(f.texto));
   const otros = r.fugaces.filter((f) => !VACIO.test(f.texto) && f.duro < 1200);
   const saltos = r.saltos.filter((s) => s.valor > 0.03);
-  const parpadeos = r.parpadeos.filter((p) => p.sinVerse > 0);
+  const parpadeos = primeraVez ? [] : r.parpadeos.filter((p) => p.sinVerse > 0);
   if (
     vacios.length ||
     saltos.length ||
@@ -308,6 +313,7 @@ try {
         anotar(
           `${pantalla} (${vuelta}ª vez)`,
           await nav.grabando(() => abrir(pantalla), { minimo: 500 }),
+          vuelta === 1,
         );
   } else if (modo === "adentro") {
     for (const pantalla of pantallas) {

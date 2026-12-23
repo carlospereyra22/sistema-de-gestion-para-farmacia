@@ -2,6 +2,7 @@ import { apiFetch as fetch } from "./lib/api-fetch";
 import { useEffect, useState } from "react";
 import { apiBaseUrl, type CashClosure } from "./lib/api";
 import { CashDialog } from "./cash-dialog";
+import { Espera } from "./espera";
 
 export type ClosureDetail = Omit<CashClosure, "movements"> & {
   snapshotAvailable: boolean;
@@ -214,11 +215,9 @@ export function CashClosureDetail({
       ) : detail ? (
         <CashClosureContent detail={detail} />
       ) : (
-        <p
-          role="status"
-          className="aparece-si-tarda py-8 text-center text-sm text-slate-500"
-        >
-          Consultando cierre…
+        // El lugar de un cierre: la ventana no se estira al llegar (SISTEMA-194).
+        <p className="grid min-h-[30.5rem] place-items-center text-center text-sm text-slate-500">
+          <Espera>Consultando cierre…</Espera>
         </p>
       )}
     </CashDialog>
