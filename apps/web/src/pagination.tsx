@@ -24,7 +24,7 @@ export function Pagination({
   return (
     <nav
       aria-label={label}
-      className={`pagination-footer flex shrink-0 flex-wrap items-center justify-center gap-2 bg-white ${integrated ? "border-t px-3 py-1.5" : `rounded-xl border ${compact ? "px-3 py-1.5" : "p-4"}`}`}
+      className={`pagination-footer flex shrink-0 flex-wrap items-center justify-center gap-2 bg-white ${integrated ? "border-t px-3 py-1.5 border-slate-200" : `rounded-xl border ${compact ? "px-3 py-1.5" : "p-4"}`}`}
     >
       <span className="mr-3 text-sm text-slate-500">
         {total} {noun} · {pageSize} por página

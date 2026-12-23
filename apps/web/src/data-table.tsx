@@ -225,15 +225,18 @@ export function StatusLabel({
 export function DataTableDetailRow({
   id,
   colSpan,
+  sangria = "pl-24",
   children,
 }: {
   id: string;
   colSpan: number;
+  /** Margen izquierdo (clases): hasta dónde empieza el nombre de la fila. */
+  sangria?: string;
   children: ReactNode;
 }) {
   return (
     <tr id={id} className="bg-slate-50/80">
-      <td colSpan={colSpan} className="py-2 pl-24 pr-4">
+      <td colSpan={colSpan} className={`py-2 pr-4 ${sangria}`}>
         {children}
       </td>
     </tr>

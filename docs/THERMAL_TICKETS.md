@@ -63,6 +63,7 @@ Formato aparte del ticket térmico, que no cambia. Se configura en Organización
 
 - **Formato de impresión predeterminado:** Ticket térmico u Hoja A4 para la organización, y por sucursal «Igual que la organización» o uno propio. Se guarda al elegir. Sin configurar queda Ticket.
 - **Comprobante A4:** logo a color, color de acento y pie de página libre (hasta 600 caracteres), con vista previa en vivo y «Ver en tamaño real · PDF».
+- **Vistas previas** (SISTEMA-191): el ticket y la hoja A4 muestran la misma venta de ejemplo, con productos y los datos que se están editando (`lib/comprobante-de-ejemplo.ts`, `vista-previa-comprobante.tsx`). El ticket se ve en tamaño real y con el mismo HTML que se imprime.
 
 La hoja (`lib/a4-document.ts`) usa los mismos datos que el ticket (`ThermalTicket` y, si es factura, `trialTicketData`): encabezado con logo y datos del emisor, recuadro con la letra (C factura, X comprobante interno «no válido como factura»), cliente, ítems con títulos repetidos por hoja, forma de pago (sin recibido ni vuelto), totales, CAE y QR, y el pie. Todo texto se escapa; sólo se aceptan colores hexadecimales y logos JPEG. Se imprime con el diálogo del navegador (`a4-preview-dialog.tsx`), donde se elige impresora o «Guardar como PDF».
 

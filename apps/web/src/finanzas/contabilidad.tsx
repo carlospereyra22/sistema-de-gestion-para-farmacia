@@ -1,7 +1,16 @@
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   BookOpen,
+  BookOpenText,
   CalendarCheck,
   CalendarDays,
   ChevronDown,
@@ -64,11 +73,13 @@ import {
   type SumasYSaldos,
 } from "./api";
 import { BotonContador } from "./contador";
+import { AbriendoGuia, GuiaNoDisponible } from "./guia-piezas";
 import {
   Aviso,
   Buscador,
   MenuAcciones,
   Paginador,
+  BarraDeSeccion,
   Pestanas,
   TarjetaDato,
 } from "./piezas";
@@ -85,7 +96,24 @@ import { PestanaImpuestos } from "./impuestos";
 
 /** Contabilidad (SISTEMA-151): libro diario, sumas y saldos, plan de cuentas e impuestos. */
 
-type Pestana = "diario" | "sumas" | "plan" | "impuestos";
+// Barra de arriba (SISTEMA-191): con menos lugar, primero quedan en ícono los
+// botones secundarios y después «Generar asientos»; con menos todavía, bajan a
+// otro renglón y vuelve el texto.
+const ICONO_SI_NO_ENTRA = {
+  boton: "@min-[62rem]:@max-[84rem]:pr-1.5",
+  texto: "@min-[62rem]:@max-[84rem]:sr-only",
+};
+const ICONO_SI_ES_ANGOSTO = {
+  boton: "@min-[62rem]:@max-[70rem]:pr-1.5",
+  texto: "@min-[62rem]:@max-[70rem]:sr-only",
+};
+
+type Pestana = "diario" | "sumas" | "plan" | "impuestos" | "guia";
+
+// Se descarga recién al abrirla; si falla (se publicó otra versión), avisa.
+const GuiaContabilidad = lazy(() =>
+  import("./guia-contabilidad").catch(() => ({ default: GuiaNoDisponible })),
+);
 
 type Ventana =
   | { tipo: "asiento" }
@@ -166,46 +194,61 @@ export function ContabilidadWorkspace({
   return (
     <div className="space-y-4">
       {aviso && <StatusToast message={aviso} onClose={() => setAviso("")} />}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Pestanas
-          etiqueta="Secciones de Contabilidad"
-          valor={pestana}
-          onChange={setPestana}
-          opciones={[
-            {
-              id: "diario",
-              ayuda:
-                "Todos los asientos en orden: cada operación anotada con su debe y su haber, como el libro que lleva el contador.",
-              label: "Libro diario",
-              icono: <BookOpen size={16} />,
-            },
-            {
-              id: "sumas",
-              ayuda:
-                "Cuánto se movió y cuánto quedó en cada cuenta en un período. También el estado de resultados y la situación patrimonial.",
-              label: "Sumas y saldos",
-              icono: <Scale size={16} />,
-            },
-            {
-              id: "plan",
-              ayuda:
-                "La lista de cuentas de la contabilidad (caja, bancos, mercaderías, ventas, gastos…) ordenadas por código.",
-              label: "Plan de cuentas",
-              icono: <FolderTree size={16} />,
-            },
-            {
-              id: "impuestos",
-              ayuda:
-                "Monotributo o responsable inscripto: cuánto facturaste contra el tope, el IVA de cada mes e ingresos brutos.",
-              label: "Impuestos",
-              icono: <Landmark size={16} />,
-            },
-          ]}
+      <BarraDeSeccion
+        pestanas={
+          <Pestanas
+            etiqueta="Secciones de Contabilidad"
+            valor={pestana}
+            onChange={setPestana}
+            opciones={[
+              {
+                id: "diario",
+                ayuda:
+                  "Todos los asientos en orden: cada operación anotada con su debe y su haber, como el libro que lleva el contador.",
+                label: "Libro diario",
+                icono: <BookOpen size={16} />,
+              },
+              {
+                id: "sumas",
+                ayuda:
+                  "Cuánto se movió y cuánto quedó en cada cuenta en un período. También el estado de resultados y la situación patrimonial.",
+                label: "Sumas y saldos",
+                icono: <Scale size={16} />,
+              },
+              {
+                id: "plan",
+                ayuda:
+                  "La lista de cuentas de la contabilidad (caja, bancos, mercaderías, ventas, gastos…) ordenadas por código.",
+                label: "Plan de cuentas",
+                icono: <FolderTree size={16} />,
+              },
+              {
+                id: "impuestos",
+                ayuda:
+                  "Monotributo o responsable inscripto: cuánto facturaste contra el tope, el IVA de cada mes e ingresos brutos.",
+                label: "Impuestos",
+                icono: <Landmark size={16} />,
+              },
+              {
+                id: "guia",
+                ayuda:
+                  "Cómo funciona Contabilidad, explicado paso a paso con gráficos y ejemplos para quien no es contador. Se puede imprimir.",
+                label: "Guía",
+                icono: <BookOpenText size={16} />,
+              },
+            ]}
+          />
+        }
+      >
+        <BotonContador
+          alcance={alcance}
+          permissionCodes={permissionCodes}
+          soloIcono={ICONO_SI_NO_ENTRA}
         />
-        <div className="flex flex-wrap gap-2">
-          <BotonContador alcance={alcance} permissionCodes={permissionCodes} />
+        {pestana !== "guia" && (
           <Boton
             icono={<RefreshCw size={15} />}
+            soloIcono={ICONO_SI_NO_ENTRA}
             onClick={() => setRevision((valor) => valor + 1)}
             ayuda={
               "Vuelve a consultar, por si se cargó algo desde otra computadora."
@@ -213,59 +256,66 @@ export function ContabilidadWorkspace({
           >
             Actualizar
           </Boton>
-          {pestana === "diario" && (
-            <>
-              <Boton
-                icono={<CalendarCheck size={15} />}
-                onClick={() => setVentana({ tipo: "periodos" })}
-                ayuda={
-                  "Cerrar un mes para que nadie lo modifique, y cerrar el ejercicio (el año contable)."
-                }
-              >
-                Períodos
-              </Boton>
-              {puedeOperar && (
-                <>
-                  <Boton
-                    icono={<Sparkles size={15} />}
-                    onClick={() => setVentana({ tipo: "generar" })}
-                    ayuda={
-                      "Arma los asientos de ventas, cobros, compras, pagos e impuestos de un mes. Se puede repetir: no duplica."
-                    }
-                  >
-                    Generar asientos
-                  </Boton>
-                  <Boton
-                    variante="primario"
-                    icono={<FilePlus2 size={15} />}
-                    disabled={!plan}
-                    onClick={() => setVentana({ tipo: "asiento" })}
-                    ayuda={
-                      "Carga a mano algo que no sale del sistema: sueldos, amortizaciones, un ajuste del contador."
-                    }
-                  >
-                    Nuevo asiento
-                  </Boton>
-                </>
-              )}
-            </>
-          )}
-          {pestana === "plan" && puedeOperar && (
+        )}
+        {pestana === "diario" && (
+          <>
             <Boton
-              variante="primario"
-              icono={<Plus size={15} />}
-              disabled={!plan}
-              onClick={() => setVentana({ tipo: "cuenta" })}
+              icono={<CalendarCheck size={15} />}
+              soloIcono={ICONO_SI_NO_ENTRA}
+              onClick={() => setVentana({ tipo: "periodos" })}
               ayuda={
-                "Agrega una cuenta al plan, por ejemplo un gasto que querés ver por separado."
+                "Cerrar un mes para que nadie lo modifique, y cerrar el ejercicio (el año contable)."
               }
             >
-              Nueva cuenta
+              Períodos
             </Boton>
-          )}
-        </div>
-      </div>
-      {error && <Aviso>{error}</Aviso>}
+            {puedeOperar && (
+              <>
+                <Boton
+                  icono={<Sparkles size={15} />}
+                  soloIcono={ICONO_SI_ES_ANGOSTO}
+                  onClick={() => setVentana({ tipo: "generar" })}
+                  ayuda={
+                    "Arma los asientos de ventas, cobros, compras, pagos e impuestos de un mes. Se puede repetir: no duplica."
+                  }
+                >
+                  Generar asientos
+                </Boton>
+                <Boton
+                  variante="primario"
+                  icono={<FilePlus2 size={15} />}
+                  disabled={!plan}
+                  onClick={() => setVentana({ tipo: "asiento" })}
+                  ayuda={
+                    "Carga a mano algo que no sale del sistema: sueldos, amortizaciones, un ajuste del contador."
+                  }
+                >
+                  Nuevo asiento
+                </Boton>
+              </>
+            )}
+          </>
+        )}
+        {pestana === "plan" && puedeOperar && (
+          <Boton
+            variante="primario"
+            icono={<Plus size={15} />}
+            disabled={!plan}
+            onClick={() => setVentana({ tipo: "cuenta" })}
+            ayuda={
+              "Agrega una cuenta al plan, por ejemplo un gasto que querés ver por separado."
+            }
+          >
+            Nueva cuenta
+          </Boton>
+        )}
+      </BarraDeSeccion>
+      {error && pestana !== "guia" && <Aviso>{error}</Aviso>}
+      {pestana === "guia" && (
+        <Suspense fallback={<AbriendoGuia />}>
+          <GuiaContabilidad onIr={setPestana} />
+        </Suspense>
+      )}
       {pestana === "diario" && conPendientes.length > 0 && (
         <Aviso
           tono="atencion"

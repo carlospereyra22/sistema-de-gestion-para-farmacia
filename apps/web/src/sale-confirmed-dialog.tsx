@@ -23,6 +23,7 @@ import type { PrintFormat } from "./lib/document-template-api";
 import { thermalTicketHtml } from "./lib/thermal-ticket";
 import { textoPuntosVenta } from "./lib/puntos-texto";
 import type { SalesPaymentMethod } from "./lib/sales-shortcuts";
+import { HojaA4EnChico } from "./vista-previa-comprobante";
 
 const money = (minor: number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(
@@ -54,10 +55,6 @@ const FORMAT_LABELS: Record<PrintFormat, string> = {
   TICKET: "ticket",
   A4: "A4",
 };
-// Hoja A4 (794 × 1123 px) dentro de la columna de vista previa.
-// Ancho útil de la columna de vista previa (360 px menos márgenes) sobre el
-// ancho de una hoja A4 a 96 dpi.
-const A4_SCALE = 336 / 794;
 
 export function SaleConfirmedDialog({
   saleId,
@@ -357,17 +354,9 @@ export function SaleConfirmedDialog({
                 popup: solo toma lo que sobra. */}
             <div className="m-3 mt-2 min-h-[360px] flex-1 overflow-hidden rounded-lg bg-white shadow-inner sm:h-0">
               {ticket && previewA4 ? (
-                <iframe
-                  title="Vista previa del comprobante A4"
-                  sandbox=""
-                  srcDoc={a4DocumentHtml(ticket, template)}
-                  style={{
-                    width: 794,
-                    height: 1123,
-                    transform: `scale(${A4_SCALE})`,
-                    transformOrigin: "top left",
-                  }}
-                  className="border-0"
+                <HojaA4EnChico
+                  titulo="Vista previa del comprobante A4"
+                  html={a4DocumentHtml(ticket, template)}
                 />
               ) : ticket ? (
                 <iframe

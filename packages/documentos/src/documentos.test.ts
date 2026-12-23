@@ -211,6 +211,17 @@ describe("documentos (SISTEMA-124)", () => {
     expect(html).not.toContain("QR fiscal ARCA");
   });
 
+  it("en un marco del ancho de la hoja se ve la hoja, no la versión de celular", () => {
+    // La vista previa mide 794 px, lo mismo que la hoja (SISTEMA-191).
+    const html = comprobanteHtml(factura());
+    expect(html).toContain(".hoja{position:relative;width:794px");
+    const cortes = [
+      ...html.matchAll(/@media screen and \(max-width:(\d+)px\)/g),
+    ];
+    expect(cortes.length).toBeGreaterThan(0);
+    for (const corte of cortes) expect(Number(corte[1])).toBeLessThan(794);
+  });
+
   it("un QR que no es de ARCA no se dibuja", () => {
     const html = comprobanteHtml(
       factura({

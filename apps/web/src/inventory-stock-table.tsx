@@ -16,26 +16,36 @@ import { inventoryProductDetail } from "./lib/inventory-search";
 import { ProductLotsDetail } from "./product-lots-detail";
 import { LotMetadataEditor } from "./record-maintenance";
 
+// Según el lugar que le queda a la tabla al lado del formulario (SISTEMA-191):
+// nunca se desplaza de costado. Primero lo vendible pasa abajo del stock;
+// después se va la cantidad de lotes y, en el celular, el vencimiento y el estado
+// quedan abajo del nombre.
+const SIN_VENDIBLES = "@max-[48rem]:hidden";
+const SIN_LOTES = "@max-[42rem]:hidden";
+const SIN_ESTADO = "@max-[34rem]:hidden";
+
 const columns: DataTableColumn[] = [
-  // min-w-56: con 64 no entraba a 1440 px con el menú abierto (SISTEMA-182).
-  { label: "Producto", className: "min-w-56" },
-  { label: "Lotes", align: "center", className: "w-16" },
-  { label: "Stock", align: "right", className: "w-20" },
+  { label: "Producto", className: "w-full" },
+  { label: "Lotes", align: "center", className: `pl-2 ${SIN_LOTES}` },
+  { label: "Stock", align: "right", className: "pl-2" },
   {
     label: "Vendibles",
     align: "right",
-    className: "w-24",
+    className: `pl-2 ${SIN_VENDIBLES}`,
     hint: {
       title: "Vendibles",
       text: "Unidades disponibles para vender, sumando todos los lotes del producto. No incluye las vencidas.",
     },
   },
-  { label: "Próx. venc.", className: "w-28" },
-  { label: "Estado", className: "w-32" },
+  { label: "Próx. venc.", className: SIN_ESTADO },
+  { label: "Estado", className: SIN_ESTADO },
 ];
 
 const lotButton =
   "lot-action rounded-lg border border-slate-200 bg-white font-medium text-slate-600 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-600";
+
+const lotActions =
+  "flex flex-wrap items-center gap-1.5 @min-[42rem]:justify-end @min-[48rem]:flex-nowrap";
 
 export function InventoryStockTable({
   rows,
@@ -85,7 +95,6 @@ export function InventoryStockTable({
     <DataTable
       label="Existencias por producto"
       columns={columns}
-      minWidthClass="min-w-190"
       large
       footer={footer}
     >
@@ -98,6 +107,27 @@ export function InventoryStockTable({
             : toggled.has(row.productId));
         const lotsId = `inventario-lotes-${row.productId}`;
         const nextExpiry = row.leading?.expiresAt;
+        const proximo = nextExpiry
+          ? new Date(nextExpiry).toLocaleDateString("es-AR", {
+              timeZone: "UTC",
+            })
+          : row.leading
+            ? "Sin fecha"
+            : "—";
+        const estado = (
+          <>
+            <StatusLabel large tone={row.status.tone}>
+              {row.status.label}
+            </StatusLabel>
+            {row.status.expiredLots ? (
+              <span className="mt-0.5 block whitespace-nowrap text-sm text-rose-600">
+                {row.status.expiredLots === 1
+                  ? "1 lote vencido"
+                  : `${row.status.expiredLots} lotes vencidos`}
+              </span>
+            ) : null}
+          </>
+        );
         return (
           <Fragment key={row.productId}>
             <DataTableRow
@@ -134,51 +164,57 @@ export function InventoryStockTable({
                       primary={row.name}
                       secondary={inventoryProductDetail(row.product)}
                     />
+                    <span className="mt-1 hidden text-sm @max-[34rem]:block">
+                      {estado}
+                      {row.leading ? (
+                        <span className="mt-0.5 block text-slate-600">
+                          Vence: {proximo}
+                        </span>
+                      ) : null}
+                    </span>
                   </span>
                 </span>
               </DataTableCell>
-              <DataTableCell align="center" numeric>
+              <DataTableCell
+                align="center"
+                numeric
+                className={`pl-2 ${SIN_LOTES}`}
+              >
                 {row.lots.length + row.hiddenLots}
               </DataTableCell>
-              <DataTableCell align="right" numeric>
+              <DataTableCell align="right" numeric className="pl-2">
                 <span className="font-semibold text-slate-800">
                   {row.physical}
                 </span>{" "}
                 <span className="text-sm text-slate-500">un.</span>
+                <span className="mt-0.5 hidden text-sm text-slate-500 @max-[48rem]:block">
+                  {row.sellable} vendibles
+                </span>
               </DataTableCell>
-              <DataTableCell align="right" numeric>
+              <DataTableCell
+                align="right"
+                numeric
+                className={`pl-2 ${SIN_VENDIBLES}`}
+              >
                 <span className="text-slate-700">{row.sellable}</span>
               </DataTableCell>
-              <DataTableCell numeric>
-                {nextExpiry
-                  ? new Date(nextExpiry).toLocaleDateString("es-AR", {
-                      timeZone: "UTC",
-                    })
-                  : row.leading
-                    ? "Sin fecha"
-                    : "—"}
+              <DataTableCell numeric className={SIN_ESTADO}>
+                {proximo}
               </DataTableCell>
-              <DataTableCell>
-                <StatusLabel large tone={row.status.tone}>
-                  {row.status.label}
-                </StatusLabel>
-                {row.status.expiredLots ? (
-                  <span className="mt-0.5 block whitespace-nowrap text-sm text-rose-600">
-                    {row.status.expiredLots === 1
-                      ? "1 lote vencido"
-                      : `${row.status.expiredLots} lotes vencidos`}
-                  </span>
-                ) : null}
-              </DataTableCell>
+              <DataTableCell className={SIN_ESTADO}>{estado}</DataTableCell>
             </DataTableRow>
             {open ? (
-              <DataTableDetailRow id={lotsId} colSpan={columns.length}>
+              <DataTableDetailRow
+                id={lotsId}
+                colSpan={columns.length}
+                sangria="pl-4 @min-[48rem]:pl-11"
+              >
                 <ProductLotsDetail
                   productName={row.name}
                   lots={row.lots}
                   hidden={row.hiddenLots}
                   actions={(lot) => (
-                    <span className="inline-flex items-center justify-end gap-2">
+                    <span className={lotActions}>
                       <LotMetadataEditor
                         compact
                         token={token}
@@ -236,7 +272,7 @@ export function InventoryStockTable({
                       : "sin proveedor";
                     const supplierId = supplier?.id ?? NO_SUPPLIER;
                     return (
-                      <span className="inline-flex items-center justify-end gap-2">
+                      <span className={lotActions}>
                         <button
                           type="button"
                           aria-label={`Recibir ${origin} lote ${lot.number} de ${row.name}`}

@@ -148,7 +148,7 @@ export function PestanaMercadoPago({
           etiqueta="Cobrado"
           valor={pesos(totales?.cobradoMinor)}
           icono={<CircleDollarSign size={15} />}
-          ayuda="Lo que pagaron los clientes por Mercado Pago, sin lo devuelto y al precio de contado (el interés de las cuotas lo paga el cliente y no es de la farmacia). Cobrado menos comisión, cuotas y retenciones da el neto."
+          ayuda="Lo que pagaron los clientes por Mercado Pago, sin lo devuelto y al precio de contado (el interés de las cuotas lo paga el cliente y no es de la empresa). Cobrado menos comisión, cuotas y retenciones da el neto."
         />
         <TarjetaDato
           etiqueta="Comisión"
@@ -162,7 +162,7 @@ export function PestanaMercadoPago({
           valor={pesos(totales?.costoCuotasMinor)}
           icono={<ReceiptText size={15} />}
           tono="salida"
-          ayuda="Lo que pagó la farmacia por ofrecer cuotas sin interés. Va a su propia cuenta en Contabilidad."
+          ayuda="Lo que pagó la empresa por ofrecer cuotas sin interés. Va a su propia cuenta en Contabilidad."
         />
         <TarjetaDato
           etiqueta="Retenciones"
@@ -176,7 +176,7 @@ export function PestanaMercadoPago({
           valor={pesos(totales?.netoMinor)}
           icono={<Wallet size={15} />}
           tono="entrada"
-          ayuda="Lo que le queda a la farmacia de esos cobros, según Mercado Pago."
+          ayuda="Lo que le queda a la empresa de esos cobros, según Mercado Pago."
         />
         <TarjetaDato
           etiqueta="A liberar"

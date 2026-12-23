@@ -1,10 +1,11 @@
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
   Banknote,
+  BookOpenText,
   CalendarDays,
   Check,
   CircleDollarSign,
@@ -69,12 +70,14 @@ import {
   type TipoOperacion,
 } from "./api";
 import { BotonContador } from "./contador";
+import { AbriendoGuia, GuiaNoDisponible } from "./guia-piezas";
 import {
   Aviso,
   Buscador,
   Dialogo,
   MenuAcciones,
   Paginador,
+  BarraDeSeccion,
   Pestanas,
   TarjetaDato,
 } from "./piezas";
@@ -87,7 +90,18 @@ import { PestanaMercadoPago } from "./tesoreria-mercado-pago";
 
 /** Tesorería (SISTEMA-151): cuentas, movimientos y cierres de caja. */
 
-type Pestana = "cuentas" | "movimientos" | "cierres" | "mercado-pago";
+// Con menos lugar en la barra, los secundarios quedan en ícono (SISTEMA-191).
+const ICONO_SI_NO_ENTRA = {
+  boton: "@min-[58rem]:@max-[69rem]:pr-1.5",
+  texto: "@min-[58rem]:@max-[69rem]:sr-only",
+};
+
+type Pestana = "cuentas" | "movimientos" | "cierres" | "mercado-pago" | "guia";
+
+// Se descarga recién al abrirla; si falla (se publicó otra versión), avisa.
+const GuiaTesoreria = lazy(() =>
+  import("./guia-tesoreria").catch(() => ({ default: GuiaNoDisponible })),
+);
 
 type Ventana =
   | { tipo: "cuenta"; cuenta?: CuentaTesoreria }
@@ -194,46 +208,61 @@ export function TesoreriaWorkspace({
   return (
     <div className="space-y-4">
       {aviso && <StatusToast message={aviso} onClose={() => setAviso("")} />}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Pestanas
-          etiqueta="Secciones de Tesorería"
-          valor={pestana}
-          onChange={setPestana}
-          opciones={[
-            {
-              id: "cuentas",
-              label: "Cuentas",
-              icono: <Wallet size={16} />,
-              ayuda:
-                "Cada lugar donde hay plata: cada caja, bancos, billeteras virtuales y tarjetas a acreditar. Muestra cuánto hay en cada uno.",
-            },
-            {
-              id: "movimientos",
-              label: "Movimientos",
-              icono: <List size={16} />,
-              ayuda:
-                "Todo lo que entró y salió de cada cuenta: cobros de ventas, pagos a proveedores, gastos, transferencias y ajustes.",
-            },
-            {
-              id: "cierres",
-              label: "Cierres de caja",
-              icono: <CashRegisterIcon size={16} />,
-              ayuda:
-                "Cada vez que se cerró una caja: cuánto tenía que haber, cuánto se contó, la diferencia y si se retiró plata.",
-            },
-            {
-              id: "mercado-pago",
-              label: "Mercado Pago",
-              icono: <QrCode size={16} />,
-              ayuda:
-                "Cada cobro por Mercado Pago (QR de Ventas y catálogo online): la comisión, el costo de las cuotas sin interés, las retenciones, el neto y cuándo se libera la plata.",
-            },
-          ]}
+      <BarraDeSeccion
+        pestanas={
+          <Pestanas
+            etiqueta="Secciones de Tesorería"
+            valor={pestana}
+            onChange={setPestana}
+            opciones={[
+              {
+                id: "cuentas",
+                label: "Cuentas",
+                icono: <Wallet size={16} />,
+                ayuda:
+                  "Cada lugar donde hay plata: cada caja, bancos, billeteras virtuales y tarjetas a acreditar. Muestra cuánto hay en cada uno.",
+              },
+              {
+                id: "movimientos",
+                label: "Movimientos",
+                icono: <List size={16} />,
+                ayuda:
+                  "Todo lo que entró y salió de cada cuenta: cobros de ventas, pagos a proveedores, gastos, transferencias y ajustes.",
+              },
+              {
+                id: "cierres",
+                label: "Cierres de caja",
+                icono: <CashRegisterIcon size={16} />,
+                ayuda:
+                  "Cada vez que se cerró una caja: cuánto tenía que haber, cuánto se contó, la diferencia y si se retiró plata.",
+              },
+              {
+                id: "mercado-pago",
+                label: "Mercado Pago",
+                icono: <QrCode size={16} />,
+                ayuda:
+                  "Cada cobro por Mercado Pago (QR de Ventas y catálogo online): la comisión, el costo de las cuotas sin interés, las retenciones, el neto y cuándo se libera la plata.",
+              },
+              {
+                id: "guia",
+                label: "Guía",
+                icono: <BookOpenText size={16} />,
+                ayuda:
+                  "Cómo funciona Tesorería, explicado paso a paso con gráficos y ejemplos. Se puede imprimir.",
+              },
+            ]}
+          />
+        }
+      >
+        <BotonContador
+          alcance={alcance}
+          permissionCodes={permissionCodes}
+          soloIcono={ICONO_SI_NO_ENTRA}
         />
-        <div className="flex flex-wrap gap-2">
-          <BotonContador alcance={alcance} permissionCodes={permissionCodes} />
+        {pestana !== "guia" && (
           <Boton
             icono={<RefreshCw size={15} />}
+            soloIcono={ICONO_SI_NO_ENTRA}
             ayuda={
               "Vuelve a consultar los saldos y movimientos, por si alguien cargó algo en otra computadora."
             }
@@ -241,35 +270,40 @@ export function TesoreriaWorkspace({
           >
             {!confirmado && resumen && !error ? "Actualizando…" : "Actualizar"}
           </Boton>
-          {puedeOperar && pestana === "cuentas" && (
-            <Boton
-              variante="primario"
-              icono={<Plus size={15} />}
-              disabled={!confirmado}
-              onClick={() => setVentana({ tipo: "cuenta" })}
-              ayuda={
-                "Agrega un banco, una billetera virtual u otro lugar donde guardás plata. Las cajas se crean solas desde Caja."
-              }
-            >
-              Nueva cuenta
-            </Boton>
-          )}
-          {puedeOperar && pestana === "movimientos" && (
-            <Boton
-              variante="primario"
-              icono={<Plus size={15} />}
-              disabled={!confirmado || !cuentas.length}
-              onClick={() => abrirOperacion("INGRESO", filtrosMov.cuentas[0])}
-              ayuda={
-                "Registra plata que entra o sale sin venta ni compra: un gasto, un aporte, una comisión del banco."
-              }
-            >
-              Nuevo movimiento
-            </Boton>
-          )}
-        </div>
-      </div>
-      {error && <Aviso>{error}</Aviso>}
+        )}
+        {puedeOperar && pestana === "cuentas" && (
+          <Boton
+            variante="primario"
+            icono={<Plus size={15} />}
+            disabled={!confirmado}
+            onClick={() => setVentana({ tipo: "cuenta" })}
+            ayuda={
+              "Agrega un banco, una billetera virtual u otro lugar donde guardás plata. Las cajas se crean solas desde Caja."
+            }
+          >
+            Nueva cuenta
+          </Boton>
+        )}
+        {puedeOperar && pestana === "movimientos" && (
+          <Boton
+            variante="primario"
+            icono={<Plus size={15} />}
+            disabled={!confirmado || !cuentas.length}
+            onClick={() => abrirOperacion("INGRESO", filtrosMov.cuentas[0])}
+            ayuda={
+              "Registra plata que entra o sale sin venta ni compra: un gasto, un aporte, una comisión del banco."
+            }
+          >
+            Nuevo movimiento
+          </Boton>
+        )}
+      </BarraDeSeccion>
+      {error && pestana !== "guia" && <Aviso>{error}</Aviso>}
+      {pestana === "guia" && (
+        <Suspense fallback={<AbriendoGuia />}>
+          <GuiaTesoreria onIr={setPestana} />
+        </Suspense>
+      )}
       {pestana === "cuentas" && (
         <fieldset
           disabled={!confirmado}
@@ -867,7 +901,7 @@ function PestanaMovimientos({
           valor={filtros.buscar}
           onChange={(buscar) => cambiar({ buscar })}
         />
-        <div className="w-full sm:w-56">
+        <div className="w-full sm:w-44 2xl:w-56">
           <ProductFilterSelect
             flotante
             label="Cuenta"
@@ -883,7 +917,7 @@ function PestanaMovimientos({
             onChange={(valor) => cambiar({ cuentas: valor ? [valor] : [] })}
           />
         </div>
-        <div className="w-full sm:w-52">
+        <div className="w-full sm:w-40 2xl:w-52">
           <ProductFilterSelect
             flotante
             label="Tipo"
@@ -893,7 +927,7 @@ function PestanaMovimientos({
             onChange={(valor) => cambiar({ tipos: valor ? [valor] : [] })}
           />
         </div>
-        <div className="w-full sm:w-44">
+        <div className="w-full sm:w-40 2xl:w-44">
           <ProductFilterSelect
             flotante
             label="Conciliado"
@@ -909,7 +943,7 @@ function PestanaMovimientos({
             }
           />
         </div>
-        <div className="w-full sm:w-44">
+        <div className="w-full sm:w-38 2xl:w-44">
           <SelectorFecha
             label="Desde"
             icon={<CalendarDays size={18} />}
@@ -918,7 +952,7 @@ function PestanaMovimientos({
             onChange={(desde) => cambiar({ desde })}
           />
         </div>
-        <div className="w-full sm:w-44">
+        <div className="w-full sm:w-38 2xl:w-44">
           <SelectorFecha
             label="Hasta"
             icon={<CalendarDays size={18} />}

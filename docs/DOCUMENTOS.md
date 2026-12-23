@@ -52,7 +52,9 @@ Una sola estructura (`hojaHtml`) para todos:
 - Anulados: marca de agua y el motivo.
 
 En pantallas angostas (el celular de la farmacia) la hoja se acomoda en una
-columna y la tabla se desplaza de costado; al imprimir siempre es A4.
+columna y la tabla se desplaza de costado; al imprimir siempre es A4. El corte es
+**menos de 794 px**, el ancho de la hoja (SISTEMA-191): estaba en 820 y las vistas
+previas, que miden 794, mostraban la versión de celular.
 
 Al imprimir, la página no tiene margen (`@page{margin:0}`): así el navegador no
 agrega su fecha, título y dirección (pedido del usuario en la droguería, DRO-25). El margen va

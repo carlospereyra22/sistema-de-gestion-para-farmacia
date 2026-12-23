@@ -49,6 +49,7 @@ export function Boton({
   className = "",
   children,
   ayuda,
+  soloIcono,
   ...props
 }: {
   variante?: VarianteBoton;
@@ -59,6 +60,12 @@ export function Boton({
   children: ReactNode;
   /** Qué hace el botón: se muestra al pasar el mouse o con el teclado. */
   ayuda?: string;
+  /**
+   * Cuándo queda sólo el ícono (SISTEMA-191), con clases de ancho del
+   * contenedor: `texto` esconde las letras (el lector de pantalla las sigue
+   * leyendo) y `boton` lo deja cuadrado. Usar con `ayuda`, que dice qué es.
+   */
+  soloIcono?: { boton: string; texto: string };
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const estilo = ESTILOS[variante];
   const { disparadores, ocultar, aviso } = useAvisoFlotante();
@@ -76,7 +83,7 @@ export function Boton({
             },
           }
         : {})}
-      className={`group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl pl-1.5 ${tecla ? "pr-2.5" : "pr-3.5"} ${alto} transition-[background-color,border-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50 ${estilo.boton} ${className}`}
+      className={`group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl pl-1.5 ${tecla ? "pr-2.5" : "pr-3.5"} ${alto} transition-[background-color,border-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50 ${estilo.boton} ${soloIcono?.boton ?? ""} ${className}`}
     >
       <span
         aria-hidden
@@ -85,7 +92,9 @@ export function Boton({
         {icono}
       </span>
       {/* En spans: "font: inherit" de los botones pisaría el tamaño. */}
-      <span className="text-sm font-semibold">{children}</span>
+      <span className={`text-sm font-semibold ${soloIcono?.texto ?? ""}`}>
+        {children}
+      </span>
       {tecla && (
         <kbd
           className={`rounded-md border px-1.5 text-[10px] font-semibold leading-4 ${estilo.tecla}`}

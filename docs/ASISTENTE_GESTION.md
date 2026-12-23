@@ -13,6 +13,14 @@ abre abajo a la derecha, como en el resto, y mientras está abierta tapa el pie 
 cobro (SISTEMA-163, pedido del usuario: colgada debajo de la barra tapaba el
 carrito); se cierra con el mismo botón.
 
+El botón flotante **se puede correr** (SISTEMA-191, pedido del usuario: tapaba
+«Guardar usuario»): se lo mantiene apretado, el mouse muestra la manito cerrada y
+queda donde se lo suelta, siempre entero dentro de la ventana. Un click común lo
+sigue abriendo, y la ventanita aparece a su lado, hacia donde haya lugar. El lugar
+se recuerda en esa PC como parte del recorrido (no en píxeles), así al cambiar el
+tamaño de la ventana sigue en el mismo rincón. Cuentas en
+`lib/lugar-del-asistente.ts`; eventos en `boton-asistente-movible.ts`.
+
 ## Regla central: la IA no ejecuta nada
 
 1. **Entiende**: la IA lee el mensaje y devuelve un JSON con una intención y sus
