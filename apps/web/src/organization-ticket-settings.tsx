@@ -10,8 +10,28 @@ import {
   saveTicketHeader,
   type TicketHeaderSettings,
 } from "./lib/api";
+import {
+  comercioDelEncabezado,
+  comprobanteDeEjemplo,
+} from "./lib/comprobante-de-ejemplo";
+import { thermalTicketHtml } from "./lib/thermal-ticket";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
+import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
+import { TicketDeMuestra } from "./vista-previa-comprobante";
+
+// Lo que acepta la Xprinter XP-80; 4 es la de fábrica.
+const DENSIDADES = [1, 2, 3, 4, 5, 6, 7, 8].map((nivel) => ({
+  value: String(nivel),
+  label:
+    nivel === 1
+      ? "1 · Menor intensidad"
+      : nivel === 4
+        ? "4 · Predeterminada"
+        : nivel === 8
+          ? "8 · Mayor intensidad"
+          : String(nivel),
+}));
 
 const fields: {
   key: Exclude<
@@ -57,6 +77,7 @@ export function OrganizationTicketSettings({
   const [message, setMessage] = useState("");
   const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
+  const [fecha] = useState(() => new Date().toISOString());
   const dirty = useRef(false);
   const pending = useRef(false);
   useEffect(() => {
@@ -101,6 +122,7 @@ export function OrganizationTicketSettings({
       pending.current = false;
     }
   };
+  const comercio = data && comercioDelEncabezado(data);
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 xl:col-span-2">
       <header className="flex items-start gap-3 border-b border-slate-100 pb-5">
@@ -120,8 +142,10 @@ export function OrganizationTicketSettings({
           </p>
         </div>
       </header>
-      {data ? (
-        <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_290px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
+      {data && comercio ? (
+        <div
+          className={`mt-5 grid items-start gap-6 ${variant === "tickets" ? "lg:grid-cols-[minmax(0,1fr)_380px]" : "lg:grid-cols-[minmax(0,1fr)_290px] 2xl:grid-cols-[minmax(0,1fr)_340px]"}`}
+        >
           <form
             id={formId}
             onSubmit={(event) => {
@@ -255,77 +279,74 @@ export function OrganizationTicketSettings({
               campos vacíos no se imprimen.
             </p>
             {variant === "tickets" && (
-              <label className="mt-5 block rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                Densidad de impresión
-                <select
-                  value={data.printDensity ?? 4}
-                  disabled={busy || !confirmado}
-                  onChange={(event) => {
-                    dirty.current = true;
-                    setData({
-                      ...data,
-                      printDensity: Number(event.target.value),
-                    });
-                    setMessage("");
-                  }}
-                  className="mt-2 block h-10 w-full rounded-lg border border-slate-200 bg-white px-3 sm:max-w-xs"
-                >
-                  <option value={1}>1 · Menor intensidad</option>
-                  <option value={2}>2</option>
-                  <option value={3}>3</option>
-                  <option value={4}>4 · Predeterminada</option>
-                  <option value={5}>5</option>
-                  <option value={6}>6</option>
-                  <option value={7}>7</option>
-                  <option value={8}>8 · Mayor intensidad</option>
-                </select>
-                <span className="mt-2 block text-xs text-slate-500">
+              <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                <p className="mb-1.5 font-medium text-slate-700">
+                  Densidad de impresión
+                </p>
+                <div className="sm:max-w-xs">
+                  <ProductFilterSelect
+                    compact
+                    icon={null}
+                    label="Densidad de impresión"
+                    value={String(data.printDensity ?? 4)}
+                    disabled={busy || !confirmado}
+                    onChange={(value) => {
+                      dirty.current = true;
+                      setData({ ...data, printDensity: Number(value) });
+                      setMessage("");
+                    }}
+                    options={DENSIDADES}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-slate-500">
                   Perfil Xprinter XP-80. Se aplica a los tickets de esta
                   organización; no cambia la vista previa. Otros modelos
                   requieren verificar compatibilidad.
-                </span>
-              </label>
+                </p>
+              </div>
             )}
           </form>
           <div className="space-y-4">
             <aside className="rounded-xl border border-slate-200 bg-slate-50 p-5">
               <p className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-700">
                 <Eye size={17} className="text-teal-700" />
-                Vista previa
+                {variant === "general"
+                  ? "Vista previa"
+                  : "Vista previa del ticket"}
               </p>
               <p className="mb-5 text-xs leading-5 text-slate-500">
                 {variant === "general"
                   ? "Así se verán los datos de tu comercio en el encabezado."
-                  : "Los cambios se muestran aquí antes de guardarlos."}
+                  : "Una venta de ejemplo con tus datos. Los cambios se ven antes de guardar."}
               </p>
-              <div className="rounded-lg border border-slate-200 bg-white px-5 py-7 text-center text-black shadow-sm">
-                <img
-                  src={logoPreview(data.logoRaster)}
-                  alt="Logo"
-                  className="mx-auto mb-3 size-12 object-contain"
-                />
-                <h3 className="break-words text-xl font-extrabold uppercase">
-                  {data.name || "Nombre del comercio"}
-                </h3>
-                <p className="mt-1 break-words text-sm">
-                  {[
-                    data.address.trim(),
-                    [data.city.trim(), data.province.trim()]
-                      .filter(Boolean)
-                      .join(", "),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <p className="break-words text-sm">
-                  {[
-                    data.taxId.trim() ? `CUIT ${data.taxId.trim()}` : "",
-                    data.phone.trim() ? `Tel. ${data.phone.trim()}` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
+              {variant === "general" ? (
+                <div className="rounded-lg border border-slate-200 bg-white px-5 py-7 text-center text-black shadow-sm">
+                  <img
+                    src={logoPreview(data.logoRaster)}
+                    alt="Logo"
+                    className="mx-auto mb-3 size-12 object-contain"
+                  />
+                  <h3 className="break-words text-xl font-extrabold uppercase">
+                    {comercio.name}
+                  </h3>
+                  <p className="mt-1 break-words text-sm">{comercio.address}</p>
+                  <p className="break-words text-sm">{comercio.contact}</p>
+                </div>
+              ) : (
+                // Papel: blanco también en modo oscuro.
+                <div
+                  style={{ backgroundColor: "white" }}
+                  className="overflow-hidden rounded-lg border border-slate-200 py-3 shadow-sm"
+                >
+                  <TicketDeMuestra
+                    titulo="Vista previa del ticket de 80 mm"
+                    html={thermalTicketHtml(
+                      comprobanteDeEjemplo(comercio, fecha),
+                      "",
+                    )}
+                  />
+                </div>
+              )}
               <p className="mt-4 text-center text-xs leading-5 text-slate-400">
                 Vista orientativa · Los campos vacíos no se imprimen.
               </p>

@@ -39,7 +39,8 @@ import { VoidPayment } from "./void-payment";
 import { CreditNoteEditor } from "./credit-note-editor";
 import { PayableDetail } from "./payable-detail";
 import { VoidCreditNote } from "./void-credit-note";
-import { primary, secondary, PayableDialog } from "./dialog";
+import { Boton } from "../boton";
+import { secondary, PayableDialog } from "./dialog";
 import { suscribirBandeja } from "../lib/bandeja-ventas";
 import type { DondeQuedo } from "../lib/api";
 
@@ -54,6 +55,7 @@ function PorEnviar() {
     </span>
   );
 }
+const SIN_EMISION = "@max-[62rem]:hidden";
 const dueFilters = [
   ["ALL", "Todos"],
   ["OVERDUE", "Vencidas"],
@@ -296,7 +298,7 @@ export function SupplierPayablesWorkspace({
   return (
     <>
       {!detail && toast}
-      <section className="purchases-table-panel flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <section className="purchases-table-panel @container flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
         {/* El título "Cuentas por pagar" ya está en la barra de arriba: acá
             sólo el saldo del listado. */}
         {/* Siempre ocupa su lugar: al llegar el saldo no baja la tabla. */}
@@ -312,8 +314,36 @@ export function SupplierPayablesWorkspace({
               </span>
             )}
           </p>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Boton
+              aria-label="Actualizar facturas"
+              icono={<RefreshCw size={15} />}
+              onClick={refrescar}
+            >
+              Actualizar
+            </Boton>
+            {/* Mientras se consultan los permisos el botón guarda su lugar
+                (invisible): al aparecer no corre el resto. */}
+            {(!options || options.canCreate) && (
+              <Boton
+                variante="primario"
+                icono={<Plus size={15} />}
+                disabled={!options}
+                aria-hidden={!options}
+                className={options ? "" : "invisible"}
+                onClick={() => {
+                  setRelated(undefined);
+                  setEditing(true);
+                }}
+              >
+                {hasDraft ? "Continuar borrador" : "Registrar deuda"}
+              </Boton>
+            )}
+          </div>
         </header>
-        <div className="grid shrink-0 items-center gap-2 border-b border-slate-100 p-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,2fr)_1fr_1fr_1fr_auto_auto]">
+        {/* Los cuatro filtros en una fila, el buscador más ancho; en la tablet
+            de a dos y en el celular uno abajo del otro (SISTEMA-191). */}
+        <div className="grid shrink-0 items-center gap-2 border-b border-slate-100 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))]">
           <label className="relative block min-w-0">
             <Search
               size={16}
@@ -373,32 +403,6 @@ export function SupplierPayablesWorkspace({
               setPage(1);
             }}
           />
-          <button
-            type="button"
-            aria-label="Actualizar facturas"
-            title="Actualizar"
-            className={`${secondary} h-12! w-12`}
-            onClick={refrescar}
-          >
-            <RefreshCw size={16} />
-          </button>
-          {/* Mientras se consultan los permisos el botón guarda su lugar
-              (invisible): al aparecer no corre los filtros. */}
-          {(!options || options.canCreate) && (
-            <button
-              type="button"
-              disabled={!options}
-              aria-hidden={!options}
-              className={`${primary} h-12! ${options ? "" : "invisible"}`}
-              onClick={() => {
-                setRelated(undefined);
-                setEditing(true);
-              }}
-            >
-              <Plus size={16} />
-              {hasDraft ? "Continuar borrador" : "Registrar deuda"}
-            </button>
-          )}
         </div>
         {avisoError && (
           <p
@@ -409,8 +413,11 @@ export function SupplierPayablesWorkspace({
           </p>
         )}
         <div className="min-h-0 flex-1 overflow-auto" aria-busy={verificando}>
-          <table className="w-full min-w-[1000px] text-left text-base">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-sm text-slate-500">
+          {/* Sin desplazarse de costado (SISTEMA-191): con menos lugar la emisión
+              pasa abajo del comprobante y, en el celular, cada deuda es una
+              ficha. */}
+          <table className="w-full text-left text-base @max-[46rem]:block">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-sm text-slate-500 @max-[46rem]:hidden">
               <tr>
                 {[
                   "Proveedor / Comprobante",
@@ -422,14 +429,14 @@ export function SupplierPayablesWorkspace({
                 ].map((title) => (
                   <th
                     key={title}
-                    className={`whitespace-nowrap px-5 py-3 font-medium ${title === "Acciones" ? "w-px text-center" : ""}`}
+                    className={`whitespace-nowrap px-5 py-3 font-medium @max-[62rem]:px-3 ${title === "Acciones" ? "w-px text-center" : title === "Emisión" ? SIN_EMISION : ""}`}
                   >
                     {title}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="@max-[46rem]:block">
               {loading &&
                 !data &&
                 [0, 1].map((fila) => (
@@ -446,8 +453,11 @@ export function SupplierPayablesWorkspace({
                   </tr>
                 ))}
               {data?.items.map((invoice) => (
-                <tr key={invoice.id} className="border-t border-slate-100">
-                  <td className="px-5 py-2.5">
+                <tr
+                  key={invoice.id}
+                  className="border-t border-slate-100 @max-[46rem]:grid @max-[46rem]:grid-cols-2 @max-[46rem]:py-2"
+                >
+                  <td className="px-5 py-2.5 @max-[62rem]:px-3 @max-[46rem]:col-span-2 @max-[46rem]:py-1.5">
                     <p className="font-semibold text-slate-800">
                       {invoice.supplierName}
                       {invoice.porEnviar && <PorEnviar />}
@@ -459,12 +469,20 @@ export function SupplierPayablesWorkspace({
                       {invoice.pointOfSale ? `${invoice.pointOfSale}-` : ""}
                       {invoice.documentNumber}
                     </p>
+                    <p className="mt-0.5 hidden text-sm text-slate-500 @max-[62rem]:block">
+                      Emitida el {dateLabel(invoice.issuedOn)}
+                    </p>
                   </td>
-                  <td className="whitespace-nowrap px-5 py-2.5 text-sm text-slate-500">
+                  <td
+                    className={`whitespace-nowrap px-5 py-2.5 text-sm text-slate-500 ${SIN_EMISION}`}
+                  >
                     {dateLabel(invoice.issuedOn)}
                   </td>
-                  <td className="px-5 py-2.5">
+                  <td className="px-5 py-2.5 @max-[62rem]:px-3 @max-[46rem]:py-1.5">
                     <p className="whitespace-nowrap text-sm">
+                      <span className="hidden text-slate-500 @max-[46rem]:inline">
+                        Vence:{" "}
+                      </span>
                       {invoice.paymentStatus === "PAID"
                         ? "—"
                         : dateLabel(invoice.nextDueOn)}
@@ -475,7 +493,7 @@ export function SupplierPayablesWorkspace({
                       </p>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-5 py-2.5 font-medium text-teal-800">
+                  <td className="whitespace-nowrap px-5 py-2.5 font-medium text-teal-800 @max-[62rem]:px-3 @max-[46rem]:py-1.5 @max-[46rem]:text-right">
                     {ars(invoice.balanceMinor)}
                     {invoice.paidMinor !== "0" && (
                       <p className="mt-1 whitespace-normal text-sm font-normal text-slate-400">
@@ -490,14 +508,14 @@ export function SupplierPayablesWorkspace({
                         </p>
                       )}
                   </td>
-                  <td className="px-5 py-2.5">
+                  <td className="px-5 py-2.5 @max-[62rem]:px-3 @max-[46rem]:col-span-2 @max-[46rem]:flex @max-[46rem]:items-center @max-[46rem]:gap-2 @max-[46rem]:py-1.5">
                     <p className="mb-1 whitespace-nowrap text-sm text-slate-500">
                       {paymentLabels[invoice.paymentStatus]}
                     </p>
                     <DueBadge status={invoice.dueStatus} />
                   </td>
-                  <td className="px-5 py-2.5 text-right">
-                    <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                  <td className="px-5 py-2.5 text-right @max-[62rem]:px-3 @max-[46rem]:col-span-2 @max-[46rem]:py-1.5">
+                    <div className="flex items-center justify-end gap-1 whitespace-nowrap @max-[46rem]:justify-start">
                       {options?.canPay &&
                         (invoice.balanceMinor !== "0" ||
                           sessionStorage.getItem(paymentKey(invoice.id))) && (

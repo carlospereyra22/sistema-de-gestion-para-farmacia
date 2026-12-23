@@ -8,6 +8,7 @@ import {
   type BranchPrintFormat,
   type PrintFormat,
 } from "./lib/document-template-api";
+import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 
 const LABELS: Record<PrintFormat, string> = {
@@ -187,25 +188,29 @@ export function OrganizationPrintFormat({
                     </span>
                   )}
                 </span>
-                <select
-                  aria-label={`Formato de impresión de ${branch.name}`}
-                  disabled={busy || !format}
-                  value={branch.printFormat ?? ""}
-                  onChange={(event) =>
-                    void chooseForBranch(
-                      branch.id,
-                      (event.target.value || null) as PrintFormat | null,
-                    )
-                  }
-                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
-                >
-                  <option value="">
-                    Igual que la organización
-                    {format ? ` (${LABELS[format]})` : ""}
-                  </option>
-                  <option value="TICKET">{LABELS.TICKET}</option>
-                  <option value="A4">{LABELS.A4}</option>
-                </select>
+                <div className="w-full sm:w-88">
+                  <ProductFilterSelect
+                    compact
+                    icon={null}
+                    label={`Formato de impresión de ${branch.name}`}
+                    disabled={busy || !format}
+                    value={branch.printFormat ?? ""}
+                    onChange={(value) =>
+                      void chooseForBranch(
+                        branch.id,
+                        (value || null) as PrintFormat | null,
+                      )
+                    }
+                    options={[
+                      {
+                        value: "",
+                        label: `Igual que la organización${format ? ` (${LABELS[format]})` : ""}`,
+                      },
+                      { value: "TICKET", label: LABELS.TICKET },
+                      { value: "A4", label: LABELS.A4 },
+                    ]}
+                  />
+                </div>
               </li>
             ))}
           </ul>

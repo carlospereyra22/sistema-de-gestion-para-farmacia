@@ -12,4 +12,5 @@ it("offers ticket or A4 as the organization's default print format", () => {
   expect(html).toContain("Hoja A4");
   // Mientras carga la preferencia no se puede elegir.
   expect(html.match(/disabled=""/g)).toHaveLength(2);
+  expect(html).not.toContain("<select");
 });

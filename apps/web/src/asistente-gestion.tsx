@@ -22,6 +22,7 @@ import type {
 } from "@gestion/contracts";
 
 import { Boton } from "./boton";
+import { useBotonMovible } from "./boton-asistente-movible";
 import { BotonEncabezado } from "./boton-encabezado";
 import { botonTexto } from "./lib/botones";
 import {
@@ -29,6 +30,7 @@ import {
   type DestinoDelAsistente,
   type ResultadoDelBorrador,
 } from "./asistente-gestion-borrador";
+import { lugarDeLaVentanita } from "./lib/lugar-del-asistente";
 import { StatusToast } from "./status-toast";
 import {
   createParty,
@@ -173,6 +175,9 @@ export function AsistenteGestion({
 }) {
   const [estado, setEstado] = useState<EstadoAsistenteGestion | null>(null);
   const [abierto, setAbierto] = useState(false);
+  // El botón flotante se puede correr (SISTEMA-191): tapaba «Guardar».
+  const movible = useBotonMovible();
+  const punto = enEncabezado ? undefined : movible.punto;
   const [mensajes, setMensajes] = useState<MensajeDelPanel[]>([]);
   const [texto, setTexto] = useState("");
   const [esperando, setEsperando] = useState(false);
@@ -814,19 +819,51 @@ export function AsistenteGestion({
     if (!mensajes.length || charlaVencida(ultimaActividad.current, Date.now()))
       nuevaCharla();
   };
+  // Si el botón se corrió, la ventanita se abre al lado, hacia donde haya lugar.
+  const esquinaDelChat =
+    punto && movible.ventana
+      ? lugarDeLaVentanita(
+          punto,
+          {
+            ancho: Math.min(368, movible.ventana.ancho - 32),
+            alto: Math.min(576, movible.ventana.alto - 128),
+          },
+          movible.ventana,
+        )
+      : undefined;
   // Como el chat del catálogo (pedido del usuario): botón redondo flotante
   // abajo a la derecha y la ventanita a su izquierda. Va al body para que
   // ninguna barra con overflow o transform lo recorte.
   const ventanita = createPortal(
     <>
-      {/* La ventanita va siempre abajo a la derecha. En Ventas se abre desde el
+      {/* De entrada, abajo a la derecha; si el usuario corrió el botón, donde lo
+          dejó y con la ventanita al lado (SISTEMA-191). En Ventas se abre desde el
           botón de la barra de arriba y, mientras está abierta, tapa el pie de
           Cobrar (pedido del usuario, SISTEMA-163): arriba tapaba el carrito. */}
-      <div className="fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 md:right-6 md:bottom-6 md:flex-row md:items-end">
+      <div
+        style={
+          punto && {
+            left: punto.x,
+            top: punto.y,
+            right: "auto",
+            bottom: "auto",
+          }
+        }
+        className="fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 md:right-6 md:bottom-6 md:flex-row md:items-end"
+      >
         {abierto ? (
           <section
             role="dialog"
             aria-label="Asistente"
+            style={
+              punto &&
+              esquinaDelChat && {
+                position: "absolute",
+                left: esquinaDelChat.x - punto.x,
+                top: esquinaDelChat.y - punto.y,
+                maxWidth: "calc(100vw - 2rem)",
+              }
+            }
             className="flex h-[min(36rem,calc(100dvh-8rem))] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]"
           >
             <header className="flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
@@ -1165,11 +1202,19 @@ export function AsistenteGestion({
         {enEncabezado ? null : (
           <button
             type="button"
-            onClick={alternar}
+            {...movible.eventos}
+            onClick={() => {
+              if (!movible.fueArrastre()) alternar();
+            }}
             aria-expanded={abierto}
             aria-label={abierto ? "Cerrar el asistente" : "Abrir el asistente"}
+            title={
+              movible.agarrado ? undefined : "Mantenelo apretado para moverlo"
+            }
+            // En style: la regla global de los botones pisa la clase.
+            style={movible.agarrado ? { cursor: "grabbing" } : undefined}
             // Redondo, en degradé y con borde blanco, igual que el del catálogo.
-            className="relative flex size-15 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-teal-600 via-teal-700 to-teal-800 text-white shadow-[0_12px_28px_-8px_rgb(15_23_42/0.5)] ring-[3px] ring-white transition hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-8px_rgb(15_23_42/0.55)] active:scale-95"
+            className={`relative flex size-15 shrink-0 touch-none items-center justify-center rounded-full bg-linear-to-br from-teal-600 via-teal-700 to-teal-800 text-white shadow-[0_12px_28px_-8px_rgb(15_23_42/0.5)] ring-[3px] ring-white transition select-none ${movible.moviendo ? "scale-105 shadow-[0_20px_40px_-8px_rgb(15_23_42/0.6)]" : "hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-8px_rgb(15_23_42/0.55)] active:scale-95"}`}
           >
             {abierto ? (
               <X size={26} aria-hidden />

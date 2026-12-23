@@ -51,7 +51,36 @@ export function Pestanas<T extends string>({
           />
         ))}
       </div>
-      {activa?.ayuda && <Ayuda titulo={activa.label}>{activa.ayuda}</Ayuda>}
+      {/* Con mouse la explicación ya sale al pasar por la pestaña: el «?» queda
+          para el celular y la tablet, y en la PC deja lugar a los botones. */}
+      {activa?.ayuda && (
+        <span className="lg:hidden">
+          <Ayuda titulo={activa.label}>{activa.ayuda}</Ayuda>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Pestañas a la izquierda y botones a la derecha, en una sola fila (SISTEMA-191,
+ * pedido del usuario: los botones ocupaban un renglón aparte casi vacío). Cuando
+ * no entran, los secundarios quedan en ícono (`soloIcono` de Boton); recién si ni
+ * así alcanza bajan a otro renglón, ya con su texto.
+ */
+export function BarraDeSeccion({
+  pestanas,
+  children,
+}: {
+  pestanas: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="@container">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {pestanas}
+        <div className="flex flex-wrap gap-2">{children}</div>
+      </div>
     </div>
   );
 }
@@ -477,7 +506,8 @@ export function Buscador({
   onChange: (valor: string) => void;
 }) {
   return (
-    <label className="relative block min-w-0 flex-1 sm:max-w-sm">
+    // Ocupa lo que dejan los demás filtros, sin achicarse de más (SISTEMA-191).
+    <label className="relative block min-w-44 flex-1">
       <span className="sr-only">{etiqueta}</span>
       <input
         type="search"
@@ -485,7 +515,7 @@ export function Buscador({
         value={valor}
         placeholder={placeholder}
         onChange={(evento) => onChange(evento.target.value)}
-        className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm shadow-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50"
+        className="h-12 w-full text-ellipsis rounded-xl border border-slate-200 bg-white px-4 text-sm shadow-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50"
       />
     </label>
   );

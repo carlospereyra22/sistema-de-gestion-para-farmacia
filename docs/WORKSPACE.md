@@ -183,6 +183,12 @@ Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pa
 
 La paginación común muestra su resumen en texto chico (14 px) en todas las pantallas y agranda las flechas. Dentro de una tarjeta de listado va con `integrated`.
 
+## Lugar en pantalla (23/12/2026, SISTEMA-191)
+
+- **Tesorería y Contabilidad**: pestañas y botones en una sola fila (`BarraDeSeccion` de `finanzas/piezas.tsx`). Si no entran, los botones secundarios quedan en ícono con su explicación al pasar el mouse (`soloIcono` de `Boton`); recién si tampoco alcanza bajan a otro renglón, con texto.
+- **Cuentas por pagar**: Actualizar y Registrar deuda van con el saldo; los cuatro filtros, en una fila. Con menos lugar la emisión pasa abajo del comprobante y, en el celular, cada deuda es una ficha.
+- **Usuarios**: se desplaza todo el formulario y no sólo los roles; el título y los botones quedan fijos.
+
 ## Selector de empresa (20/12/2026, SISTEMA-178)
 
 En el menú de la cuenta, arriba de Sucursal, **Empresa** aparece sólo si la persona entra a más de una.
