@@ -58,6 +58,8 @@ export type ChatEnBandeja = {
   sinLeer: number;
   /** La farmacia leyó la última respuesta. */
   leidoPorLaFarmacia: boolean;
+  /** La empresa tiene la IA del catálogo (una API anterior no lo dice). */
+  asistente?: boolean;
 };
 
 export type Conversacion = {

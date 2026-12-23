@@ -370,7 +370,7 @@ export class CatalogoChatService {
       organizationId,
       sucursal,
     );
-    const [chats, sinLeer] = await Promise.all([
+    const [chats, sinLeer, organizacion] = await Promise.all([
       this.prisma.catalogChat.findMany({
         where: { organizationId, branchId: { in: sucursales } },
         orderBy: { lastMessageAt: "desc" },
@@ -381,6 +381,10 @@ export class CatalogoChatService {
         },
       }),
       this.sinLeerPorChat(organizationId, sucursales),
+      this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { iaCatalogoEnabled: true },
+      }),
     ]);
     return chats.map((chat) => ({
       id: chat.id,
@@ -398,6 +402,9 @@ export class CatalogoChatService {
         chat.customerReadAt &&
         chat.customerReadAt >= chat.lastStaffMessageAt,
       ),
+      // La empresa tiene la IA del catálogo: sin ella, la gestión no ofrece
+      // que conteste el asistente (SISTEMA-194).
+      asistente: organizacion?.iaCatalogoEnabled ?? false,
     }));
   }
 

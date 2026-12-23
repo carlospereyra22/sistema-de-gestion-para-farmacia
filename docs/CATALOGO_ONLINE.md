@@ -843,6 +843,9 @@ Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
   especiales (cerrado u horario especial), WhatsApp opcional, stickers propios y el
   asistente automático (prendido o no, «fuera de horario» o «siempre», y cuántos
   minutos se calla después de que escribe alguien del equipo).
+- **Sin la IA habilitada** (SISTEMA-194): si la plataforma no le habilitó la IA del
+  catálogo a la empresa, Mensajes no ofrece «Que conteste el asistente» ni «Enseñar
+  al asistente» (antes aparecían y daban error). La bandeja lo dice con `asistente`.
 - **Mensajes viejos** (SISTEMA-137, de DRO-48 de la droguería: «se van acumulando
   muchos mensajes»): en la configuración del chat se elige borrar los mensajes de
   más de 7, 15, 30 o 90 días, o Nunca (lo de siempre; `chatRetentionDays` null). Se

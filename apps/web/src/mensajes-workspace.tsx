@@ -185,6 +185,9 @@ export function MensajesWorkspace({
       : chats;
   }, [busqueda, chats]);
   const elegido = chats.find((chat) => chat.id === abierto);
+  // Sin la IA habilitada no se ofrece: contestaba con un error (SISTEMA-194).
+  const conAsistente =
+    cargada && chats.every((chat) => chat.asistente !== false);
 
   // Botón "Que conteste el asistente" para todas las que esperan respuesta
   // (lo último lo escribió la farmacia): sirve en horario de trabajo, cuando
@@ -255,7 +258,7 @@ export function MensajesWorkspace({
               />
             </div>
           ) : null}
-          {esperan > 0 || avisoAsistente ? (
+          {conAsistente && (esperan > 0 || avisoAsistente) ? (
             // Un renglón chico: cuántas esperan y el botón (con confirmación
             // en el mismo lugar, porque contesta a varias farmacias).
             <div className="mt-2 flex min-h-8 items-center gap-2 text-xs">
@@ -392,6 +395,7 @@ export function MensajesWorkspace({
             organizationId={organizationId}
             chatId={abierto}
             nombre={elegido?.customerName}
+            conAsistente={conAsistente}
             stickers={stickers}
             onVolver={() => setAbierto(undefined)}
             onCambio={() => void cargarBandeja()}
@@ -425,6 +429,7 @@ function ConversacionAbierta({
   organizationId,
   chatId,
   nombre,
+  conAsistente,
   stickers,
   onVolver,
   onCambio,
@@ -433,6 +438,8 @@ function ConversacionAbierta({
   organizationId: string;
   chatId: string;
   nombre?: string;
+  /** Se puede pedir que conteste el asistente y enseñarle. */
+  conAsistente: boolean;
   stickers: StickerDeLaGestion[] | null;
   onVolver: () => void;
   onCambio: () => void;
@@ -689,7 +696,7 @@ function ConversacionAbierta({
           </p>
           <p className="text-xs text-slate-500">Chat del catálogo online</p>
         </div>
-        {esperaRespuesta ? (
+        {conAsistente && esperaRespuesta ? (
           <Boton
             variante="suave"
             icono={<Bot size={15} />}
@@ -842,7 +849,7 @@ function ConversacionAbierta({
                   ) : null}
                 </span>
               </div>
-              {paraEnsenar ? (
+              {conAsistente && paraEnsenar ? (
                 <BotonEnsenar
                   estado={ensenados[mensaje.id]}
                   onEnsenar={() => void ensenar(paraEnsenar, mensaje)}

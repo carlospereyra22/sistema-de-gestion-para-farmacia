@@ -459,6 +459,15 @@ describe("catálogo con varias sucursales", () => {
       "Centro",
       "Villa Cabello",
     ]);
+    // Sin la IA del catálogo, la gestión no ofrece el asistente (SISTEMA-194).
+    expect(todas.map((c) => c.asistente)).toEqual([false, false]);
+    await db.organization.update({
+      where: { id: f.org.id },
+      data: { iaCatalogoEnabled: true },
+    });
+    expect(
+      (await chat.bandeja(f.dueno.id, f.org.id)).map((c) => c.asistente),
+    ).toEqual([true, true]);
     const deCabello = await chat.bandeja(f.dueno.id, f.org.id, f.cabello.id);
     expect(deCabello.map((c) => c.lastMessagePreview)).toEqual([
       "¿Abren el domingo?",
