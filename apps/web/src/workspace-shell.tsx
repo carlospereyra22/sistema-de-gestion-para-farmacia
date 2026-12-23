@@ -3641,6 +3641,7 @@ function Home({
 }): ReactElement {
   const conMedicamentos = useModulo("MEDICAMENTOS");
   const conBase = useModulo("BASE_PVP");
+  const { rubro } = useEmpresas();
   // Sólo quien puede verlo (otro usuario puede entrar en la misma pestaña).
   const memoria = useMemoriaDePantallas();
   const [ultimo, setUltimo] = useState<{
@@ -3830,6 +3831,7 @@ function Home({
           <DashboardWelcome
             branchName={branchName}
             conMedicamentos={conMedicamentos}
+            rubro={rubro}
           />
         </div>
         {/* Por encima de las tarjetas de abajo: el menú de "Fuente" se abre
@@ -6031,20 +6033,30 @@ function Products({
                   : []),
               ]}
               footer={
-                (pageProducts.length > 0 ||
-                  (paginaConfirmada && !(enServidor && servidor.error))) && (
-                  <Pagination
-                    integrated
-                    total={totalProducts}
-                    currentPage={currentProductPage}
-                    totalPages={productTotalPages}
-                    noun="productos"
-                    label="Páginas de productos"
-                    onChange={(page) =>
-                      setProductPage({ key: productFilterKey, page })
+                !conErrorDeCarga || pageProducts.length > 0 ? (
+                  // Mientras carga guarda su lugar sin verse: si aparece al
+                  // final, la tabla se estira de golpe (SISTEMA-192).
+                  <div
+                    className={
+                      pageProducts.length || paginaConfirmada
+                        ? undefined
+                        : "invisible"
                     }
-                  />
-                )
+                    aria-hidden={!(pageProducts.length || paginaConfirmada)}
+                  >
+                    <Pagination
+                      integrated
+                      total={totalProducts}
+                      currentPage={currentProductPage}
+                      totalPages={productTotalPages}
+                      noun="productos"
+                      label="Páginas de productos"
+                      onChange={(page) =>
+                        setProductPage({ key: productFilterKey, page })
+                      }
+                    />
+                  </div>
+                ) : null
               }
             >
               {pageProducts.map((product) => {

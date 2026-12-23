@@ -5,7 +5,6 @@ import {
   Building2,
   ClipboardList,
   FileText,
-  FlaskConical,
   HandCoins,
   PackageX,
   Scale,
@@ -15,6 +14,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
+import { IconoLaboratorio } from "./icono-laboratorio";
 import type {
   ReportBelowCost,
   ReportBreakdownItem,
@@ -238,7 +238,7 @@ export function PanelVentasPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Ventas por laboratorio")}
-      icon={<FlaskConical size={16} aria-hidden />}
+      icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={t(
         "Ventas netas de devoluciones de los productos de cada laboratorio.",
       )}
@@ -411,7 +411,7 @@ export function PanelMargenPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Margen por laboratorio")}
-      icon={<FlaskConical size={16} aria-hidden />}
+      icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={`Ganancia estimada con el costo del lote. En rojo, debajo del objetivo de ${target} %.`}
     >
       <ReportTable
@@ -576,7 +576,7 @@ export function PanelLaboratoriosConProductos({
     <ReportPanel
       animar={animar}
       title={t("Laboratorios y sus productos")}
-      icon={<FlaskConical size={16} aria-hidden />}
+      icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={t("Tocá un laboratorio para ver sus productos más vendidos.")}
     >
       {comparisonLabel && enAlza.length ? (
@@ -656,7 +656,7 @@ export function PanelLaboratoriosConProductos({
         <ReportDetailWindow
           title={abierto.name}
           subtitle={`${dinero(abierto.value)} en ventas · ${numero(abierto.products)} productos vendidos`}
-          icon={<FlaskConical size={18} aria-hidden />}
+          icon={<IconoLaboratorio size={18} aria-hidden />}
           onClose={() => setAbierto(null)}
         >
           <ReportTable
@@ -787,7 +787,7 @@ export function PanelStockPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Stock por laboratorio")}
-      icon={<FlaskConical size={16} aria-hidden />}
+      icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={`Stock vendible, cuántos días dura con la venta de los últimos 30 días y lo que vence en ${expiryWindowDays} días (o ya venció).`}
     >
       <ReportTable
@@ -1109,7 +1109,7 @@ export function PanelComprasPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Compras por laboratorio")}
-      icon={<FlaskConical size={16} aria-hidden />}
+      icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={t(
         "Lo recibido (cantidad × costo) de los productos de cada laboratorio.",
       )}

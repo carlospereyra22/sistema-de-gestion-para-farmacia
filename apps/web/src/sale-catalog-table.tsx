@@ -8,6 +8,7 @@ import type { GrupoDeModelo } from "./lib/modelos";
 import { stockLevel } from "./lib/stock-level";
 import { useMinimoDe } from "./lib/stock-minimos";
 import { ProductThumbnail } from "./product-image";
+import { useTextosDelRubro } from "./lib/empresas";
 import { fichaDeProducto } from "./lib/ficha-producto";
 
 const money = (minor: string | number) =>
@@ -59,6 +60,7 @@ export function SaleCatalogTable({
   onSelect: (productId: string) => void;
   onAdd: (productId: string) => void;
 }) {
+  const t = useTextosDelRubro();
   // Mínimo para volver a pedir de cada producto en la sucursal (SISTEMA-178).
   const minimoDe = useMinimoDe();
   const memoria = useMemoriaDePantallas();
@@ -169,7 +171,7 @@ export function SaleCatalogTable({
                           className="block truncate text-xs text-slate-500"
                           title={detail || undefined}
                         >
-                          {detail || "Sin detalle farmacéutico"}
+                          {detail || t("Sin detalle farmacéutico")}
                         </span>
                       )}
                     </div>

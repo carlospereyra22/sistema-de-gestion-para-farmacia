@@ -12,7 +12,8 @@ agrupa sus **combinaciones** de talle y color.
 - El mismo diseño en otro color es otro **color**. Si cambia el diseño, la tela o la estampa es **otro modelo**.
 - Lleva talle, color o los dos. Hasta 120 combinaciones por modelo y ninguna repetida (sin mirar mayúsculas).
 - No llevan lote ni vencimiento y nunca son medicamento.
-- Sólo se cargan con el módulo Medicamentos apagado. La API lo controla.
+- Se cargan siempre en una pañalera o un comercio, y en una farmacia sólo con el módulo Medicamentos apagado
+  (SISTEMA-192). La API lo controla.
 
 ## Cargar
 

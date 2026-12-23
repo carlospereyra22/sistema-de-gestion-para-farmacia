@@ -4,7 +4,6 @@ import {
   ChevronUp,
   Eye,
   EyeOff,
-  FlaskConical,
   Package,
   Save,
   Search,
@@ -12,6 +11,7 @@ import {
   Tags,
   X,
 } from "lucide-react";
+import { IconoLaboratorio } from "./icono-laboratorio";
 
 import { Boton } from "./boton";
 import { CategorySymbol } from "./catalog-options-manager";
@@ -820,7 +820,7 @@ export function CatalogoProductosOcultos({
     {
       clave: "laboratorios",
       titulo: t("Laboratorios"),
-      icono: <FlaskConical size={16} />,
+      icono: <IconoLaboratorio size={16} />,
     },
   ];
   const textoBuscador: Record<Lista, string> = {

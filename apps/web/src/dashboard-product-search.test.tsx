@@ -82,4 +82,24 @@ describe("buscador de productos de Inicio", () => {
       ),
     ).not.toContain(cruz);
   });
+
+  it("la pañalera tiene su propio dibujo, sin cruz ni pastilla", () => {
+    const panalera = renderToStaticMarkup(
+      <DashboardWelcome
+        branchName="Centro"
+        conMedicamentos={false}
+        rubro="PANALERA"
+      />,
+    );
+    const comercio = renderToStaticMarkup(
+      <DashboardWelcome
+        branchName="Centro"
+        conMedicamentos={false}
+        rubro="COMERCIO"
+      />,
+    );
+    expect(panalera).not.toContain("M161 24h27");
+    expect(panalera).toContain("M161 32c0-8");
+    expect(comercio).not.toContain("M161 32c0-8");
+  });
 });

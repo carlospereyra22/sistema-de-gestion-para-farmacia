@@ -7,10 +7,14 @@ export type InventoryOption = {
   detail: string;
   searchText: string;
 };
-export function inventoryProductDetail(product?: CatalogProduct) {
+export function inventoryProductDetail(
+  product?: CatalogProduct,
+  /** "Sin marca" en una empresa que no es farmacia. */
+  sinLaboratorio = "Sin laboratorio",
+) {
   if (!product) return "";
   return [
-    product.laboratory?.name ?? "Sin laboratorio",
+    product.laboratory?.name ?? sinLaboratorio,
     product.concentration,
     product.presentation,
     { BOX: "Caja", BLISTER: "Blíster", UNIT: "Unidad" }[product.saleUnit],

@@ -58,6 +58,7 @@ import { ofertasVisibles } from "./lib/ofertas-canal";
 import { OfertaEditor } from "./oferta-editor";
 import { OfertaAccionDialog } from "./oferta-accion-dialog";
 import { BotonConAyuda } from "./boton-con-ayuda";
+import { useTextosDelRubro } from "./lib/empresas";
 import { accionesDe, ESTADOS_OFERTA } from "./lib/ofertas-estados";
 import { ProductFilterSelect } from "./product-filter-select";
 import { secondary, primary } from "./supplier-payables/dialog";
@@ -692,6 +693,7 @@ export function OfertaDetalle({
   onEdit: () => void;
   onAction: (accion: AccionOferta) => void;
 }) {
+  const t = useTextosDelRubro();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const destinos = agruparDestinosOferta(oferta.targets);
@@ -787,7 +789,7 @@ export function OfertaDetalle({
                   </span>
                   {destino.kind !== "PRODUCT" && (
                     <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                      {TIPO_DESTINO_OFERTA[destino.kind]}
+                      {t(TIPO_DESTINO_OFERTA[destino.kind])}
                     </span>
                   )}
                 </li>
@@ -799,7 +801,7 @@ export function OfertaDetalle({
                 {destinos.excluidos
                   .map(
                     (destino) =>
-                      `${destino.name}${destino.kind === "PRODUCT" ? "" : ` (${TIPO_DESTINO_OFERTA[destino.kind].toLowerCase()})`}`,
+                      `${destino.name}${destino.kind === "PRODUCT" ? "" : ` (${t(TIPO_DESTINO_OFERTA[destino.kind]).toLowerCase()})`}`,
                   )
                   .join(", ")}
               </p>

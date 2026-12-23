@@ -292,7 +292,7 @@ export function OfertaEditor({
   const avanzar = () => {
     if (paso === "resumen") return;
     const problema = erroresPaso(formulario, paso);
-    if (problema) return setError(problema);
+    if (problema) return setError(t(problema));
     setPaso(PASOS[indice + 1]!.id);
   };
   const resultado = armarEntrada(formulario);
@@ -325,10 +325,10 @@ export function OfertaEditor({
             : [];
         });
   const guardar = async (publicar: boolean) => {
-    if (typeof resultado === "string") return setError(resultado);
+    if (typeof resultado === "string") return setError(t(resultado));
     const problema =
       erroresPaso(formulario, "tipo") ?? erroresPaso(formulario, "productos");
-    if (problema) return setError(problema);
+    if (problema) return setError(t(problema));
     setBusy(true);
     setError("");
     try {

@@ -6,7 +6,9 @@ import type { PrismaService } from "../prisma/prisma.service";
 import {
   apagadosDelRubro,
   instruccionesDelRubro,
+  moduloApagado,
   ModuloInterceptor,
+  modulosQueNoTiene,
   ordenarModulos,
   RequiereModulo,
 } from "./modulos";
@@ -27,6 +29,52 @@ describe("módulos por rubro (SISTEMA-178)", () => {
     expect(
       ordenarModulos(["COMPRAS", "OTRO", "MEDICAMENTOS", "COMPRAS"]),
     ).toEqual(["MEDICAMENTOS", "COMPRAS"]);
+  });
+});
+
+describe("lo que cada rubro no lleva (SISTEMA-192)", () => {
+  it("una pañalera nunca tiene Medicamentos, aunque esté prendido", () => {
+    for (const rubro of ["PANALERA", "COMERCIO"] as const) {
+      expect(modulosQueNoTiene({ rubro, modulosApagados: [] })).toEqual([
+        "MEDICAMENTOS",
+      ]);
+      expect(
+        modulosQueNoTiene({ rubro, modulosApagados: ["MEDICAMENTOS"] }),
+      ).toEqual(["MEDICAMENTOS"]);
+    }
+  });
+
+  it("la pañalera conserva el buscador de la base con su PVP", () => {
+    expect(
+      modulosQueNoTiene({ rubro: "PANALERA", modulosApagados: [] }),
+    ).not.toContain("BASE_PVP");
+  });
+
+  it("en una farmacia sigue mandando sólo lo que le apagaron", () => {
+    expect(
+      modulosQueNoTiene({ rubro: "FARMACIA", modulosApagados: [] }),
+    ).toEqual([]);
+    expect(
+      modulosQueNoTiene({ rubro: "FARMACIA", modulosApagados: ["OFERTAS"] }),
+    ).toEqual(["OFERTAS"]);
+  });
+
+  it("moduloApagado mira también el rubro", async () => {
+    const cliente = (rubro: string) =>
+      ({
+        organization: {
+          findUnique: () => Promise.resolve({ rubro, modulosApagados: [] }),
+        },
+      }) as unknown as Parameters<typeof moduloApagado>[0];
+    await expect(
+      moduloApagado(cliente("PANALERA"), "o", "MEDICAMENTOS"),
+    ).resolves.toBe(true);
+    await expect(
+      moduloApagado(cliente("PANALERA"), "o", "BASE_PVP"),
+    ).resolves.toBe(false);
+    await expect(
+      moduloApagado(cliente("FARMACIA"), "o", "MEDICAMENTOS"),
+    ).resolves.toBe(false);
   });
 });
 
@@ -91,6 +139,17 @@ describe("ModuloInterceptor", () => {
       sigue,
     );
     expect(sinMarca).not.toHaveBeenCalled();
+  });
+
+  it("lo de farmacia se corta también por rubro; lo demás, no", async () => {
+    const deFarmacia = () => undefined;
+    RequiereModulo("MEDICAMENTOS")(deFarmacia);
+    const count = jest.fn().mockResolvedValue(0);
+    await interceptor(count).intercept(contexto(deFarmacia), sigue);
+    await interceptor(count).intercept(contexto(ruta), sigue);
+    const filtros = JSON.stringify(count.mock.calls);
+    expect(filtros).toContain('"rubro":{"not":"FARMACIA"}');
+    expect(filtros.match(/rubro/g)).toHaveLength(1);
   });
 
   it("si falla la base no frena a la empresa", async () => {

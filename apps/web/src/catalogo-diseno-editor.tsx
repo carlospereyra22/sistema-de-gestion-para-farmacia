@@ -884,6 +884,7 @@ function PanelSecciones({
   /** Abre "Mis diseños" (también está arriba); sin él, no se puede ahora. */
   onGuardar?: () => void;
 }) {
+  const t = useTextosDelRubro();
   const [agregando, setAgregando] = useState(false);
   const { secciones } = diseno;
   const poner = (nuevas: SeccionDiseno[]) =>
@@ -1029,7 +1030,7 @@ function PanelSecciones({
                     {tipo.nombre}
                   </span>
                   <span className="text-xs leading-snug text-slate-500">
-                    {ocupado ? "Ya está en la página." : tipo.descripcion}
+                    {ocupado ? "Ya está en la página." : t(tipo.descripcion)}
                   </span>
                 </button>
               );

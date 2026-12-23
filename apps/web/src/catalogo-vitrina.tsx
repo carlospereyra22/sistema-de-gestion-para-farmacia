@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { Boton } from "./boton";
+import { useTextosDelRubro } from "./lib/empresas";
 import {
   alternarElegido,
   avisosCambiaron,
@@ -383,6 +384,7 @@ export function BannersCatalogo({
   compacto = false,
   onGuardado,
 }: PropsParte) {
+  const t = useTextosDelRubro();
   const [banners, setBanners] = useState<BannerCatalogo[]>();
   const [opciones, setOpciones] = useState<Opciones>({
     OFFER: [],
@@ -586,7 +588,7 @@ export function BannersCatalogo({
                 </p>
                 <p className="flex items-center gap-1.5 truncate text-xs text-slate-500">
                   <Link2 size={13} aria-hidden className="shrink-0" />
-                  {textoDestino(banner, nombres)}
+                  {textoDestino(banner, nombres, t)}
                 </p>
               </div>
             );
@@ -718,6 +720,7 @@ function EditorBanner({
   onCerrar: () => void;
   onGuardar: (datos: DatosBanner) => Promise<void>;
 }) {
+  const t = useTextosDelRubro();
   const archivo = useRef<HTMLInputElement>(null);
   const archivoCelular = useRef<HTMLInputElement>(null);
   const [imagen, setImagen] = useState<string>();
@@ -1004,7 +1007,10 @@ function EditorBanner({
                 label="A dónde lleva"
                 value={destino.tipo}
                 icon={<Link2 size={16} aria-hidden />}
-                options={DESTINOS_BANNER}
+                options={DESTINOS_BANNER.map((opcion) => ({
+                  ...opcion,
+                  label: t(opcion.label),
+                }))}
                 onChange={(valor) =>
                   setDestino({
                     tipo: valor as TipoEnEditor,
@@ -1055,7 +1061,7 @@ function EditorBanner({
             </div>
           ) : conBuscador(destino.tipo) ? (
             <div className="text-sm font-medium text-slate-700 md:col-span-2">
-              {NOMBRE_DESTINO[destino.tipo]}
+              {t(NOMBRE_DESTINO[destino.tipo])}
               <span className="block text-xs font-normal text-slate-500">
                 {destino.tipo === "PRODUCT"
                   ? "Buscá y sumá uno o varios. Con uno solo se abre su ficha; con varios, la lista."
@@ -1064,7 +1070,7 @@ function EditorBanner({
               {destino.tipo === "PRODUCT" || opciones[destino.tipo].length ? (
                 <ElegirVarios
                   buscador={destino.tipo === "PRODUCT" ? productos : undefined}
-                  etiqueta={`${NOMBRE_DESTINO[destino.tipo]} del banner`}
+                  etiqueta={`${t(NOMBRE_DESTINO[destino.tipo])} del banner`}
                   placeholder={
                     destino.tipo === "PRODUCT"
                       ? "Buscá por nombre o código y sumalo"

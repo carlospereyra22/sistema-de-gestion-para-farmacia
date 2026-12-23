@@ -995,3 +995,10 @@ fiscal de producción quedó igual que antes.
 La limpieza dependía de cada publicación: lo que publica otro proyecto en el mismo servidor (la
 demo de droguería) se acumulaba sin límite. Ahora la revisión diaria del disco limpia siempre y para
 todos los proyectos, y avisa si el uso crece más de 15 GB en una semana. Ver [Docker](DOCKER.md).
+
+## Cada rubro con lo suyo: Medicamentos es sólo de Farmacia (23/12/2026, SISTEMA-192)
+
+La primera pañalera de producción tenía todos los módulos prendidos y por eso decía «Laboratorio» y «Es
+medicamento», y no ofrecía Talles y colores. Pedido del usuario: no mezclar los rubros. Medicamentos pasa a
+existir sólo en Farmacia, sin depender del interruptor. La base con PVP sigue en la pañalera, que la usa
+para leches y cremas. El Inicio de la pañalera lleva su propio dibujo. Ver [Empresas](EMPRESAS.md).

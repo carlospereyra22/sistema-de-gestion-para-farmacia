@@ -287,8 +287,15 @@ function FichaAlLado({ datos }: { datos: DatoFicha[] }) {
     datos.find((dato) => dato.etiqueta === etiqueta)?.valor;
   const precio = de("Precio");
   const stock = de("Stock");
+  const t = useTextosDelRubro();
+  // En otro rubro el laboratorio es la marca: no va dos veces (SISTEMA-192).
+  const marcaRepetida =
+    t("Laboratorio") !== "Laboratorio" && Boolean(de("Laboratorio"));
   const resto = datos.filter(
-    (dato) => dato.etiqueta !== "Precio" && dato.etiqueta !== "Stock",
+    (dato) =>
+      dato.etiqueta !== "Precio" &&
+      dato.etiqueta !== "Stock" &&
+      !(marcaRepetida && dato.etiqueta === "Marca"),
   );
   return (
     <div className="space-y-4 p-5 sm:p-6">
@@ -318,7 +325,7 @@ function FichaAlLado({ datos }: { datos: DatoFicha[] }) {
             className={dato.valor.length > 26 ? "col-span-2" : undefined}
           >
             <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              {dato.etiqueta}
+              {t(dato.etiqueta)}
             </dt>
             <dd className="break-words text-sm font-medium text-slate-800">
               {dato.valor}

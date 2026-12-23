@@ -3,7 +3,6 @@ import {
   Box,
   CalendarDays,
   FilterX,
-  FlaskConical,
   Image,
   ListOrdered,
   Layers,
@@ -16,6 +15,7 @@ import {
   SlidersHorizontal,
   Tag,
 } from "lucide-react";
+import { IconoLaboratorio } from "./icono-laboratorio";
 import { useState } from "react";
 import {
   emptyCatalogAdditionalFilters,
@@ -203,11 +203,12 @@ export function ProductCatalogToolbar({
         />
         <ProductFilterSelect
           label={t("Laboratorio")}
-          icon={<FlaskConical size={18} />}
+          icon={<IconoLaboratorio size={18} />}
           value={filters.laboratory}
           onChange={(v) => update("laboratory", v)}
           options={[
-            { value: "", label: "Todos" },
+            // "Marca: Todas" donde el laboratorio es la marca.
+            { value: "", label: conMedicamentos ? "Todos" : "Todas" },
             ...(options?.laboratories.map((v) => ({
               value: v.id,
               label: v.name,

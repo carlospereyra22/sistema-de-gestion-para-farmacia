@@ -12,6 +12,7 @@ import {
 import type { StockLot } from "./lib/api";
 import { NO_SUPPLIER, lotHasSupplierRows } from "./lib/inventory-search";
 import type { InventoryRow } from "./lib/inventory-products";
+import { useTextosDelRubro } from "./lib/empresas";
 import { inventoryProductDetail } from "./lib/inventory-search";
 import { ProductLotsDetail } from "./product-lots-detail";
 import { LotMetadataEditor } from "./record-maintenance";
@@ -81,6 +82,7 @@ export function InventoryStockTable({
   onReceiveProduct?: (productId: string) => void;
   footer?: ReactNode;
 }) {
+  const t = useTextosDelRubro();
   // Al buscar por lote el detalle arranca abierto: estar en toggled significa
   // que el usuario lo cerró, igual que en Productos.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -162,7 +164,10 @@ export function InventoryStockTable({
                     <CellText
                       large
                       primary={row.name}
-                      secondary={inventoryProductDetail(row.product)}
+                      secondary={inventoryProductDetail(
+                        row.product,
+                        t("Sin laboratorio"),
+                      )}
                     />
                     <span className="mt-1 hidden text-sm @max-[34rem]:block">
                       {estado}

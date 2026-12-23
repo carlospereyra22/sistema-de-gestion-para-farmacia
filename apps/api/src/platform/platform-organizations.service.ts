@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import type { ModuloDeGestion, Rubro } from "@gestion/contracts";
+import {
+  MODULOS_DE_FARMACIA,
+  type ModuloDeGestion,
+  type Rubro,
+} from "@gestion/contracts";
 import { hash } from "@node-rs/argon2";
 import { sinContador } from "../finanzas/sin-contador";
 import { Prisma } from "@prisma/client";
@@ -16,7 +20,7 @@ import {
 } from "../organizations/organization-provisioning";
 import { PrismaService } from "../prisma/prisma.service";
 import { generateBranchCode } from "../organizations/branch-code";
-import { ordenarModulos } from "../organizations/modulos";
+import { NOMBRE_DEL_MODULO, ordenarModulos } from "../organizations/modulos";
 import { leerPaleta } from "../organizations/paleta";
 import { recordPlatformAudit } from "./platform-audit";
 import { PlatformBillingService } from "./platform-billing.service";
@@ -991,6 +995,15 @@ export class PlatformOrganizationsService {
         select,
       });
       if (!before) throw new NotFoundException("Empresa no encontrada.");
+      if (
+        modulo &&
+        prendido &&
+        MODULOS_DE_FARMACIA.includes(modulo) &&
+        (input.rubro ?? before.rubro) !== "FARMACIA"
+      )
+        throw new BadRequestException(
+          `${NOMBRE_DEL_MODULO[modulo]} es sólo para farmacias.`,
+        );
       const after = await tx.organization.update({
         where: { id: organizationId },
         data: {

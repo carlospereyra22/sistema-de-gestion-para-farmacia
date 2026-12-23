@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import {
+  MODULOS_DE_FARMACIA,
   MODULOS_DE_GESTION,
   RUBROS,
   type ModuloDeGestion,
@@ -47,6 +48,18 @@ export const apagadosDelRubro = (rubro: Rubro): ModuloDeGestion[] => [
 export const ordenarModulos = (valores: readonly string[]): ModuloDeGestion[] =>
   MODULOS_DE_GESTION.filter((modulo) => valores.includes(modulo));
 
+/**
+ * Los que de verdad no tiene la empresa: los que le apagaron y los que su rubro
+ * no lleva (SISTEMA-192). Leer siempre por acá, no la columna sola.
+ */
+export const modulosQueNoTiene = (empresa: {
+  rubro: Rubro;
+  modulosApagados: readonly string[];
+}): string[] =>
+  empresa.rubro === "FARMACIA"
+    ? [...empresa.modulosApagados]
+    : ordenarModulos([...empresa.modulosApagados, ...MODULOS_DE_FARMACIA]);
+
 type Cliente = Pick<Prisma.TransactionClient, "organization">;
 
 export async function moduloApagado(
@@ -56,9 +69,9 @@ export async function moduloApagado(
 ): Promise<boolean> {
   const empresa = await cliente.organization.findUnique({
     where: { id: organizationId },
-    select: { modulosApagados: true },
+    select: { rubro: true, modulosApagados: true },
   });
-  return empresa?.modulosApagados.includes(modulo) ?? false;
+  return empresa ? modulosQueNoTiene(empresa).includes(modulo) : false;
 }
 
 const MODULO_REQUERIDO = "modulo-requerido";
@@ -113,7 +126,14 @@ export class ModuloInterceptor implements NestInterceptor {
         (await this.prisma.organization.count({
           where: {
             id: organizationId,
-            modulosApagados: { has: modulo },
+            ...(MODULOS_DE_FARMACIA.includes(modulo)
+              ? {
+                  OR: [
+                    { modulosApagados: { has: modulo } },
+                    { rubro: { not: "FARMACIA" as const } },
+                  ],
+                }
+              : { modulosApagados: { has: modulo } }),
             userMemberships: { some: { userId, active: true } },
           },
         })) > 0;

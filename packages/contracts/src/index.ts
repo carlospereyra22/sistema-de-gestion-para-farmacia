@@ -478,6 +478,13 @@ export const MODULOS_DE_GESTION = [
 ] as const;
 export type ModuloDeGestion = (typeof MODULOS_DE_GESTION)[number];
 
+/**
+ * Sólo existen en una farmacia (SISTEMA-192): en otro rubro cuentan siempre como
+ * apagados, aunque estén prendidos, y no se ofrecen. Una pañalera nunca habla de
+ * laboratorio, droga ni receta.
+ */
+export const MODULOS_DE_FARMACIA: readonly ModuloDeGestion[] = ["MEDICAMENTOS"];
+
 // Las vistas previas de Finanzas no crean cuentas ni inicializan el plan.
 // null indica que no hay una vista previa utilizable.
 export type VistaTesoreria<TResumen> = { resumen: TResumen | null };

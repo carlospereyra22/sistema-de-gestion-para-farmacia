@@ -39,6 +39,7 @@ import {
   ChevronRight,
   ChevronDown,
 } from "lucide-react";
+import { IconoLaboratorio } from "./icono-laboratorio";
 import {
   categoryBranch,
   categoryProductTotals,
@@ -544,7 +545,7 @@ export function CatalogOptionsManager({
             {key === "categories" ? (
               <FolderTree size={17} />
             ) : (
-              <FlaskConical size={17} />
+              <IconoLaboratorio size={17} />
             )}
             {key === "categories" ? "Categorías" : t("Laboratorios")}
             {options && (
@@ -657,7 +658,7 @@ export function CatalogOptionsManager({
                   .includes(search[type].toLocaleLowerCase("es")),
               )
               .map((item) => ({ ...item, depth: 0, hasChildren: false }));
-        const Icon = category ? Tag : FlaskConical;
+        const Icon = category ? Tag : IconoLaboratorio;
         return (
           <section
             key={type}

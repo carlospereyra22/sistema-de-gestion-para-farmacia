@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Boxes, Check, Pencil, X } from "lucide-react";
 import {
+  MODULOS_DE_FARMACIA,
   MODULOS_DE_GESTION,
   RUBROS,
   type ModuloDeGestion,
@@ -130,7 +131,11 @@ export function PlatformGestion({
         )}
       </div>
       <ul className="grid gap-x-8 border-t border-slate-100 pt-2 lg:grid-cols-2">
-        {MODULOS_DE_GESTION.map((modulo) => {
+        {MODULOS_DE_GESTION.filter(
+          // En otro rubro no existen: no se ofrecen (SISTEMA-192).
+          (modulo) =>
+            rubro === "FARMACIA" || !MODULOS_DE_FARMACIA.includes(modulo),
+        ).map((modulo) => {
           const { nombre, detalle } = TEXTO_DEL_MODULO[modulo];
           const prendido = !apagados.includes(modulo);
           return (
