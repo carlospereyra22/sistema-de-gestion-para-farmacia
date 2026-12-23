@@ -32,6 +32,21 @@ describe("tabla compartida", () => {
     expect(estable).not.toContain("transition-opacity");
     expect(tabla()).toContain("opacity-50");
   });
+  it("no se queda con la ruedita del mouse: la página sigue bajando", () => {
+    const html = renderToStaticMarkup(
+      <DataTable
+        label="Productos"
+        columns={[{ label: "Nombre" }]}
+        maxHeightClass="@max-[1099px]:max-h-96"
+      >
+        <DataTableRow>
+          <DataTableCell>Higiene</DataTableCell>
+        </DataTableRow>
+      </DataTable>,
+    );
+    expect(html).toContain("@max-[1099px]:max-h-96");
+    expect(html).not.toContain("overscroll");
+  });
   it("explica una columna con un ícono y su globo", () => {
     const html = renderToStaticMarkup(
       <DataTable
