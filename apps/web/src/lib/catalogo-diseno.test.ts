@@ -141,6 +141,8 @@ describe("editor del diseño del catálogo (SISTEMA-139)", () => {
     ]);
     const banners = limpio.secciones[0];
     expect(banners?.tipo === "BANNERS" && banners.items).toEqual([
+      // Con título va sobre un color, sin foto (SISTEMA-189).
+      { imagen: "", titulo: "Sin foto", destino: null },
       { imagen: "img", titulo: "Con foto", destino: null },
     ]);
     // Lo de la pantalla no se toca.

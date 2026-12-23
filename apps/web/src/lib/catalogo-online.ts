@@ -98,7 +98,13 @@ export const direccionDelCatalogo = (sitio: string, slug: string) =>
   `${sitio.replace(/\/+$/, "")}/${slug}`;
 
 export type PestanaCatalogo =
-  "mensajes" | "pedidos" | "usuarios" | "vitrina" | "juegos" | "configuracion";
+  | "mensajes"
+  | "pedidos"
+  | "usuarios"
+  | "vitrina"
+  | "contactos"
+  | "juegos"
+  | "configuracion";
 
 /** Pestañas de Catálogo online según los permisos del usuario. */
 export function pestanasVisibles(
@@ -108,6 +114,8 @@ export function pestanasVisibles(
   juegosHabilitados = false,
   /** Chat con los clientes (SISTEMA-135): quien ve pedidos o configura. Va primero. */
   canSeeMessages = false,
+  /** El pie del catálogo pide mails o arrepentimientos, o ya hay (SISTEMA-189). */
+  conContactos = false,
 ): { id: PestanaCatalogo; label: string }[] {
   return [
     ...(canSeeMessages ? [{ id: "mensajes" as const, label: "Mensajes" }] : []),
@@ -118,6 +126,9 @@ export function pestanasVisibles(
           // Banners y avisos de la página pública (SISTEMA-124).
           { id: "vitrina" as const, label: "Vitrina" },
         ]
+      : []),
+    ...(canConfigure && conContactos
+      ? [{ id: "contactos" as const, label: "Contactos" }]
       : []),
     // Juegos (SISTEMA-132): quien ve pedidos también canjea premios.
     ...(juegosHabilitados && (canConfigure || canSeeOrders)

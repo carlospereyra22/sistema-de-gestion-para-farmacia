@@ -10,6 +10,9 @@ import { Test, type TestingModule } from "@nestjs/testing";
 import { AppModule } from "../src/app.module";
 import { disenoInicial } from "../src/catalogo-online/catalogo-diseno";
 import { CatalogoDisenoService } from "../src/catalogo-online/catalogo-diseno.service";
+import { CatalogoContactosService } from "../src/catalogo-online/catalogo-contactos.service";
+import type { CatalogoPublicoService } from "../src/catalogo-online/catalogo-publico.service";
+import { LimiteDeCorreos } from "../src/catalogo-online/limite-correos";
 import { CatalogoOnlineService } from "../src/catalogo-online/catalogo-online.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { PrismaService } from "../src/prisma/prisma.service";
@@ -100,6 +103,76 @@ describe("diseños guardados del catálogo", () => {
     diseno.secciones[0]!.titulo = titulo;
     return diseno;
   };
+
+  it("el diseño Tienda puede ser el predeterminado (SISTEMA-189)", async () => {
+    const { org, user } = await farmacia();
+    await disenos.elegirBasePredeterminada(user, org, "TIENDA");
+    expect((await disenos.obtener(user, org)).basePredeterminada).toBe(
+      "TIENDA",
+    );
+  });
+
+  it("guarda lo que el cliente deja en el pie, sin cruzar empresas (SISTEMA-189)", async () => {
+    const { org, user } = await farmacia();
+    const otra = await farmacia();
+    const contactos = (organizationId: string) =>
+      new CatalogoContactosService(
+        db,
+        {
+          catalogo: () => Promise.resolve({ organizationId }),
+        } as unknown as CatalogoPublicoService,
+        new CatalogoOnlineService(db),
+        new LimiteDeCorreos(),
+      );
+    const propios = contactos(org);
+    // El mismo mail, una sola vez, y contesta igual.
+    for (const mail of ["Ana@Example.invalid", "ana@example.invalid"])
+      expect(await propios.sumarANovedades("x", mail)).toEqual({ ok: true });
+    await contactos(otra.org).sumarANovedades("x", "ana@example.invalid");
+    expect((await propios.mails(user, org)).map((m) => m.mail)).toEqual([
+      "ana@example.invalid",
+    ]);
+
+    const pedir = () =>
+      propios.pedirArrepentimiento("x", {
+        nombre: " Ana  Pérez ",
+        mail: "ana@example.invalid",
+        pedido: "123",
+      });
+    const { codigo } = await pedir();
+    expect(codigo).toMatch(/^A-[A-Z2-9]{8}$/);
+    await pedir();
+    await pedir();
+    await expect(pedir()).rejects.toMatchObject({ status: 429 });
+
+    const { items, total } = await propios.listar(
+      user,
+      org,
+      "ARREPENTIMIENTO",
+      1,
+    );
+    expect(total).toBe(3);
+    const pedido = items.find((i) => i.codigo === codigo)!;
+    expect(pedido).toMatchObject({ nombre: "Ana Pérez", atendidoEn: null });
+    // Otra empresa no lo ve ni lo toca.
+    await expect(
+      propios.marcarAtendido(otra.user, otra.org, pedido.id, true),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      propios.listar(otra.user, org, "NOVEDADES", 1),
+    ).rejects.toThrow();
+    const atendido = await propios.marcarAtendido(user, org, pedido.id, true);
+    expect(atendido.atendidoEn).not.toBeNull();
+    expect(await propios.resumen(user, org)).toEqual({
+      enUso: true,
+      novedades: 1,
+      arrepentimientos: 3,
+      pendientes: 2,
+    });
+    // Lo atendido va al final.
+    const despues = await propios.listar(user, org, "ARREPENTIMIENTO", 1);
+    expect(despues.items.at(-1)?.id).toBe(pedido.id);
+  });
 
   it("guarda, vuelve a usar, reemplaza y borra; hasta 5 y sin nombres repetidos", async () => {
     const { org, user } = await farmacia();

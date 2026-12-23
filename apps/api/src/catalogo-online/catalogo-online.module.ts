@@ -8,6 +8,11 @@ import { SalesModule } from "../sales/sales.module";
 import { LimiteDeLogin } from "../auth/limite-login";
 import { CorreoModule } from "../correo/correo.module";
 import { CatalogoBannersService } from "./catalogo-banners.service";
+import {
+  CatalogoContactosController,
+  CatalogoContactosPublicoController,
+} from "./catalogo-contactos.controller";
+import { CatalogoContactosService } from "./catalogo-contactos.service";
 import { CatalogoDisenoService } from "./catalogo-diseno.service";
 import { CatalogoGruposService } from "./catalogo-grupos.service";
 import { CatalogoChatAsistenteService } from "./catalogo-chat-asistente.service";
@@ -54,6 +59,9 @@ import {
     JuegosPublicoController,
     // Chat del catálogo (SISTEMA-135).
     CatalogoChatController,
+    // Novedades y arrepentimiento (SISTEMA-189).
+    CatalogoContactosPublicoController,
+    CatalogoContactosController,
   ],
   providers: [
     CatalogoOnlineService,
@@ -61,6 +69,7 @@ import {
     CatalogoBannersService,
     // Diseño propio del catálogo (SISTEMA-139).
     CatalogoDisenoService,
+    CatalogoContactosService,
     CatalogoGruposService,
     JuegosService,
     CatalogoChatService,

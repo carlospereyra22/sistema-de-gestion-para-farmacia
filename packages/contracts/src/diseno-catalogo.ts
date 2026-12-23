@@ -147,6 +147,30 @@ export type TipografiaDiseno =
   | "PLAYFAIR"
   | "ROBOTO_CONDENSADA";
 
+/**
+ * La tarjeta de producto en todo el catálogo (SISTEMA-189). Sin ella, la de
+ * siempre: a la izquierda, con el botón "Agregar".
+ */
+export type TarjetaProductoDiseno = {
+  alineacion: "IZQUIERDA" | "CENTRO";
+  /** El botón de siempre, o un campo con cuántas y el botón al lado. */
+  comprar: "AGREGAR" | "CANTIDAD";
+  /** Lo que dice el botón; vacío, "Agregar" o "Comprar". */
+  textoBoton: string;
+  /** La etiqueta del descuento: chica y suave, o grande y de color pleno. */
+  descuento: "SUAVE" | "SOLIDO";
+  /**
+   * En cuántas cuotas sin interés se muestra el precio; 0, no se muestra. Es
+   * un texto: lo que se cobra sale de las formas de pago de la farmacia.
+   */
+  cuotas: number;
+  /** Lo que sigue a "6 cuotas de $1.000"; vacío, "sin interés". */
+  textoCuotas: string;
+  colorCuotas: FondoMenuDiseno | ColorPropioDiseno;
+  /** El precio sin el IVA, en los productos que lo tienen cargado. */
+  sinImpuestos: boolean;
+};
+
 export type EstiloDiseno = {
   /** Esquinas de tarjetas, botones y banners. */
   esquinas: "RECTAS" | "SUAVES" | "REDONDEADAS";
@@ -171,7 +195,12 @@ export type EstiloDiseno = {
    * Los diseños de antes no lo tienen: la API lo completa con null.
    */
   colores: ColoresDiseno | null;
+  /** La tarjeta de producto (SISTEMA-189); sin ella, la de siempre. */
+  tarjeta?: TarjetaProductoDiseno;
 };
+
+/** Un texto que lleva a algún lado: submenús y columnas del pie. */
+export type EnlaceDiseno = { texto: string; destino: DestinoDiseno };
 
 export type ElementoMenuDiseno = {
   texto: string;
@@ -182,6 +211,11 @@ export type ElementoMenuDiseno = {
   icono: IconoDiseno | null;
   /** Ícono propio subido por la farmacia (id de imagen); va en lugar de `icono`. */
   imagenIcono: string | null;
+  /**
+   * Enlaces que se abren al tocarlo (SISTEMA-189). Con alguno, el enlace es un
+   * desplegable y su propio destino no se usa.
+   */
+  hijos?: EnlaceDiseno[];
 };
 
 /** Colores de la barra del menú del encabezado. */
@@ -239,6 +273,87 @@ export type EncabezadoDiseno = {
    * pedidos y Mi cuenta están siempre ahí. Sin él, ninguno.
    */
   enMenuCuenta?: EnlaceFijoDiseno[];
+  /** El logo: chico con marco, como siempre, o grande y suelto (SISTEMA-189). */
+  tamanoLogo?: "NORMAL" | "GRANDE";
+  /** El buscador: redondo con la lupa o rectangular con el botón "Buscar". */
+  buscador?: "REDONDO" | "BOTON";
+  /** Lo que se lee en el buscador vacío; vacío, el de siempre. */
+  textoBuscador?: string;
+  /** La pestaña que despliega todas las categorías, al comienzo de la barra. */
+  categorias?: { visible: boolean; texto: string };
+  /** Los enlaces de la barra en mayúsculas y negrita. */
+  mayusculas?: boolean;
+};
+
+/** Las redes de la farmacia: la dirección de cada una; vacía, no se muestra. */
+export type RedesDiseno = {
+  facebook: string;
+  instagram: string;
+  tiktok: string;
+  youtube: string;
+};
+
+/**
+ * La barra fina arriba de todo (SISTEMA-189): un texto a la izquierda, una
+ * promo al centro y las redes a la derecha. No se mueve, como la franja de
+ * avisos.
+ */
+export type BarraSuperiorDiseno = {
+  visible: boolean;
+  color: FondoMenuDiseno | ColorPropioDiseno;
+  texto: string;
+  promo: string;
+  /** A dónde lleva la promo. */
+  destino: DestinoDiseno;
+  redes: boolean;
+};
+
+/** Una promo que sale al entrar al catálogo (SISTEMA-189). */
+export type VentanaEntradaDiseno = {
+  visible: boolean;
+  imagen: string | null;
+  titulo: string;
+  texto: string;
+  boton: { texto: string; destino: DestinoDiseno } | null;
+  /** Cada cuánto le vuelve a salir a la misma persona. */
+  cada: "VISITA" | "DIA";
+};
+
+export type LogoPieDiseno = {
+  imagen: string;
+  nombre: string;
+  destino: DestinoDiseno;
+};
+
+/**
+ * El pie completo del catálogo (SISTEMA-189). Apagado, el simple de siempre
+ * (dirección y teléfono).
+ */
+export type PieDiseno = {
+  visible: boolean;
+  color: FondoMenuDiseno | ColorPropioDiseno;
+  /** La franja para dejar el mail y las redes. */
+  novedades: {
+    visible: boolean;
+    texto: string;
+    color: FondoMenuDiseno | ColorPropioDiseno;
+  };
+  redes: boolean;
+  columnas: { titulo: string; enlaces: EnlaceDiseno[] }[];
+  /** La dirección y el teléfono son los de la configuración. */
+  contacto: {
+    visible: boolean;
+    titulo: string;
+    nombre: string;
+    mail: string;
+    horario: string;
+  };
+  /** Grupos de logos: medios de pago, Data Fiscal, cámaras. */
+  logos: { titulo: string; items: LogoPieDiseno[] }[];
+  /** El botón de arrepentimiento, con su formulario. */
+  arrepentimiento: boolean;
+  /** El renglón de abajo ("© 2026 …"). */
+  legal: string;
 };
 
 type BaseSeccion = {
@@ -297,9 +412,16 @@ export type MarcaDiseno = {
 };
 
 export type BannerDiseno = {
+  /** Vacía: el banner es su título sobre un color (SISTEMA-189). */
   imagen: string;
   titulo: string;
   destino: DestinoDiseno;
+  /** Sin imagen: una línea debajo del título. */
+  detalle?: string;
+  /** Sin imagen: el color. */
+  color?: ColorDiseno | ColorPropioDiseno;
+  /** Bases y condiciones: agrega "Ver legal", que las abre. */
+  legal?: string;
 };
 
 /** De dónde salen los productos de una sección de productos. */
@@ -318,14 +440,26 @@ export type CuerpoSeccionDiseno =
   | {
       tipo: "ACCESOS";
       estilo: "TARJETA" | "SIMPLE" | "CIRCULO";
+      /** Los íconos de la lista, rellenos en vez de en línea (SISTEMA-189). */
+      macizos?: boolean;
       items: AccesoDiseno[];
     }
   | {
       tipo: "MOSAICO";
       columnas: number;
-      forma: "CUADRADO" | "VERTICAL" | "APAISADO" | "CIRCULO";
-      /** Dónde va el título de cada tarjeta. */
-      textoEn: "ARRIBA" | "ABAJO" | "CENTRO";
+      /** BOTON: sólo el nombre, con una línea de su color abajo. */
+      forma:
+        | "CUADRADO"
+        | "VERTICAL"
+        | "APAISADO"
+        | "CIRCULO"
+        | "PANORAMICO"
+        | "BOTON";
+      /**
+       * Dónde va el título de cada tarjeta. BANDA: en una banda del color de la
+       * tarjeta, arriba de la foto (SISTEMA-189).
+       */
+      textoEn: "ARRIBA" | "ABAJO" | "CENTRO" | "BANDA";
       items: TarjetaMosaicoDiseno[];
     }
   | {
@@ -333,12 +467,24 @@ export type CuerpoSeccionDiseno =
       modo: "CARRUSEL" | "GRILLA";
       /** En fila: si se pasa sola y a qué velocidad. */
       pasaSola: PasaSolaDiseno;
+      /** Cada logo en su recuadro; sin el dato, sí (SISTEMA-189). */
+      borde?: boolean;
       items: MarcaDiseno[];
     }
   | {
       tipo: "BANNERS";
       columnas: number;
-      proporcion: "ANCHA" | "APAISADA" | "CUADRADA" | "VERTICAL";
+      proporcion:
+        "ANCHA" | "APAISADA" | "CUADRADA" | "VERTICAL" | "FRANJA" | "TARJETA";
+      /** En grilla, como siempre, o en una fila que se desliza (SISTEMA-189). */
+      modo?: "GRILLA" | "CARRUSEL";
+      pasaSola?: PasaSolaDiseno;
+      /** Con aire entre uno y otro, o pegados como una sola franja. */
+      separacion?: "NORMAL" | "PEGADOS";
+      /** Cada banner con un borde fino. */
+      borde?: boolean;
+      /** Un botón al centro de todos (en grilla). */
+      boton?: { texto: string; destino: DestinoDiseno } | null;
       items: BannerDiseno[];
     }
   | {
@@ -350,6 +496,18 @@ export type CuerpoSeccionDiseno =
       pasaSola: PasaSolaDiseno;
       /** Botón "Ver todos" que lleva al catálogo con ese filtro. */
       verTodos: boolean;
+      /** Un banner vertical al lado de los productos (SISTEMA-189). */
+      banner?: {
+        /** Null: el título sobre el degradé de la farmacia. */
+        imagen: string | null;
+        titulo: string;
+        destino: DestinoDiseno;
+        lado: "IZQUIERDA" | "DERECHA";
+      } | null;
+      /** En fila: puntitos abajo, uno por pantalla. */
+      puntos?: boolean;
+      /** Un cartelito en cada producto ("Exclusivo online"). */
+      etiqueta?: string;
     }
   | {
       tipo: "IMAGEN_TEXTO";
@@ -420,6 +578,16 @@ export type DisenoCatalogo = {
   secciones: SeccionDiseno[];
   paginaCatalogo: PaginaCatalogoDiseno;
   avisos: AvisosDiseno;
+  /**
+   * SISTEMA-189. Los diseños de antes no los tienen: la API los completa
+   * apagados, así se ven como siempre.
+   */
+  redes?: RedesDiseno;
+  barraSuperior?: BarraSuperiorDiseno;
+  ventanaEntrada?: VentanaEntradaDiseno;
+  pie?: PieDiseno;
+  /** El botón redondo para volver arriba. */
+  botonSubir?: boolean;
 };
 
 /**
@@ -427,8 +595,10 @@ export type DisenoCatalogo = {
  * siempre (sin diseño propio). EJEMPLO: el de "Empezar con un ejemplo".
  * BIENESTAR: un inicio editorial de letras finas y colores suaves. La farmacia
  * marca uno como predeterminado y "Volver al de siempre" vuelve a ése.
+ * TIENDA (SISTEMA-189): una tienda online completa, con barra superior, menú de
+ * categorías, promos de medios de pago y un pie con toda la información.
  */
-export type BaseDisenoCatalogo = "SIEMPRE" | "EJEMPLO" | "BIENESTAR";
+export type BaseDisenoCatalogo = "SIEMPRE" | "EJEMPLO" | "BIENESTAR" | "TIENDA";
 
 /** Un diseño guardado en "Mis diseños" (sin el documento). */
 export type DisenoGuardado = {
@@ -449,13 +619,29 @@ type Publico<T> = T extends { destino: DestinoDiseno }
   ? Omit<T, "destino"> & { destino: DestinoPublicoDiseno }
   : T;
 
-type CuerpoPublico<C> = C extends { items: (infer I)[] }
-  ? Omit<C, "items"> & { items: Publico<I>[] }
-  : C extends { boton: { texto: string; destino: DestinoDiseno } | null }
-    ? Omit<C, "boton"> & {
-        boton: { texto: string; destino: DestinoPublicoDiseno } | null;
-      }
-    : C;
+/** Un botón o banner suelto (o nada) con el destino resuelto. */
+type SueltoPublico<B> = B extends { destino: DestinoDiseno }
+  ? Omit<B, "destino"> & { destino: DestinoPublicoDiseno }
+  : B;
+
+type CuerpoPublico<C> = C extends unknown
+  ? {
+      [K in keyof C]: K extends "items"
+        ? C[K] extends (infer I)[]
+          ? Publico<I>[]
+          : C[K]
+        : K extends "boton" | "banner"
+          ? SueltoPublico<C[K]>
+          : C[K];
+    }
+  : never;
+
+export type EnlacePublicoDiseno = SueltoPublico<EnlaceDiseno>;
+
+export type PiePublicoDiseno = Omit<PieDiseno, "columnas" | "logos"> & {
+  columnas: { titulo: string; enlaces: EnlacePublicoDiseno[] }[];
+  logos: { titulo: string; items: SueltoPublico<LogoPieDiseno>[] }[];
+};
 
 export type SeccionPublicaDiseno = Omit<BaseSeccion, "grupos" | "visible"> &
   CuerpoPublico<CuerpoSeccionDiseno>;
@@ -463,11 +649,20 @@ export type SeccionPublicaDiseno = Omit<BaseSeccion, "grupos" | "visible"> &
 export type DisenoPublicoCatalogo = {
   estilo: EstiloDiseno;
   encabezado: Omit<EncabezadoDiseno, "menu"> & {
-    menu: Publico<ElementoMenuDiseno>[];
+    menu: (Omit<SueltoPublico<ElementoMenuDiseno>, "hijos"> & {
+      hijos?: EnlacePublicoDiseno[];
+    })[];
   };
   secciones: SeccionPublicaDiseno[];
   /** La página tiene la sección del catálogo con filtros. */
   conCatalogo: boolean;
   paginaCatalogo: PaginaCatalogoDiseno;
   avisos: AvisosDiseno;
+  redes?: RedesDiseno;
+  barraSuperior?: SueltoPublico<BarraSuperiorDiseno>;
+  ventanaEntrada?: Omit<VentanaEntradaDiseno, "boton"> & {
+    boton: SueltoPublico<NonNullable<VentanaEntradaDiseno["boton"]>> | null;
+  };
+  pie?: PiePublicoDiseno;
+  botonSubir?: boolean;
 };

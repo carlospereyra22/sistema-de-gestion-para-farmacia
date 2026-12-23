@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { CatalogoConfiguracion } from "./catalogo-configuracion";
+import { CatalogoContactos } from "./catalogo-contactos";
 import { CatalogoJuegos } from "./catalogo-juegos";
 import { CatalogoPedidos } from "./catalogo-pedidos";
 import { CatalogoUsuarios } from "./catalogo-usuarios";
 import { CatalogoVitrina } from "./catalogo-vitrina";
 import { pestanasVisibles, type PestanaCatalogo } from "./lib/catalogo-online";
+import {
+  getResumenDeContactos,
+  type ResumenDeContactos,
+} from "./lib/catalogo-online-api";
 import { MensajesWorkspace } from "./mensajes-workspace";
 import { EVENTO_VER_PEDIDOS } from "./lib/pedidos-catalogo-sin-ver";
 
@@ -54,11 +59,21 @@ export function CatalogoOnlineWorkspace({
   onIrAMensajesUsado?: () => void;
   onError: (message: string) => void;
 }) {
+  // Contactos (SISTEMA-189): la pestaña aparece cuando el pie los pide o ya hay.
+  // Si no se puede consultar, no aparece: no es motivo para avisar un error.
+  const [contactos, setContactos] = useState<ResumenDeContactos>();
+  const verContactos = useCallback(() => {
+    if (!canConfigure) return;
+    getResumenDeContactos(token, organizationId)
+      .then(setContactos)
+      .catch(() => undefined);
+  }, [token, organizationId, canConfigure]);
   const pestanas = pestanasVisibles(
     canSeeOrders,
     canConfigure,
     juegosHabilitados,
     canSeeMessages,
+    contactos?.enUso ?? false,
   );
   // «Ver pedido» desde otra pantalla (SISTEMA-182): ?pedido=<id> abre Pedidos
   // con ese pedido elegido.
@@ -79,6 +94,8 @@ export function CatalogoOnlineWorkspace({
     window.addEventListener(EVENTO_VER_PEDIDOS, ver);
     return () => window.removeEventListener(EVENTO_VER_PEDIDOS, ver);
   }, [canSeeOrders]);
+  // Al cambiar de pestaña, por si recién se prendió en el diseño.
+  useEffect(verContactos, [verContactos, pestana]);
   const [chatInicial, setChatInicial] = useState<string>();
   useEffect(() => {
     if (!irAMensajes || !canSeeMessages) return;
@@ -109,6 +126,14 @@ export function CatalogoOnlineWorkspace({
             }`}
           >
             {label}
+            {id === "contactos" && contactos?.pendientes ? (
+              <span
+                aria-label={`${contactos.pendientes} sin atender`}
+                className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-5 text-white"
+              >
+                {contactos.pendientes > 99 ? "99+" : contactos.pendientes}
+              </span>
+            ) : null}
             {id === "mensajes" && mensajesSinLeer > 0 ? (
               <span
                 aria-label={`${mensajesSinLeer} sin leer`}
@@ -150,6 +175,15 @@ export function CatalogoOnlineWorkspace({
         <CatalogoVitrina
           token={token}
           organizationId={organizationId}
+          onError={onError}
+        />
+      ) : null}
+      {pestana === "contactos" && canConfigure && contactos ? (
+        <CatalogoContactos
+          token={token}
+          organizationId={organizationId}
+          resumen={contactos}
+          onCambio={verContactos}
           onError={onError}
         />
       ) : null}

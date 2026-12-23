@@ -274,6 +274,20 @@ html[data-tarjetas="PLANA"] .tarjeta-catalogo:not(.ring-1) {
   box-shadow: none;
 }
 
+/* Menú en mayúsculas (SISTEMA-189): los enlaces de la barra, en negrita. */
+.menu-mayusculas button,
+.menu-mayusculas a {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+/* Íconos macizos de los accesos (SISTEMA-189): los de línea, rellenos y con el
+   trazo del color del fondo, para que se distingan los detalles. */
+.icono-macizo {
+  fill: currentColor;
+  stroke: var(--fondo-catalogo, var(--color-white));
+}
+
 /* Vista previa del editor (SISTEMA-139): la sección que se está editando en
    la gestión queda remarcada, con su nombre arriba a la izquierda. */
 @keyframes seccion-marcada {

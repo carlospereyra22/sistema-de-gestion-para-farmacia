@@ -8,10 +8,21 @@ import { cortaParaTarjeta } from "./lib/oferta-corta";
 export function PildoraOferta({
   oferta,
   chica = false,
+  solida = false,
 }: {
   oferta: Pick<OfertaDelProducto, "corta">;
   chica?: boolean;
+  /** Grande y con el color pleno de las ofertas (SISTEMA-189). */
+  solida?: boolean;
 }) {
+  if (solida)
+    return (
+      <span className="inline-flex max-w-full items-center rounded-full bg-oferta-600 px-2.5 py-1 text-[15px] font-extrabold leading-tight tracking-tight text-white shadow-sm sm:text-lg">
+        <span className="min-w-0 truncate">
+          {cortaParaTarjeta(oferta.corta)}
+        </span>
+      </span>
+    );
   return (
     <span
       className={`inline-flex max-w-full items-center gap-1 rounded-2xl text-left leading-tight bg-oferta-100 font-bold text-oferta-700 shadow-sm ring-1 ring-oferta-200 ${
@@ -38,12 +49,26 @@ export function PrecioConOferta({
   priceMinor,
   oferta,
   grande = false,
+  enLinea = false,
 }: {
   priceMinor: string | null;
   oferta: OfertaDelProducto | undefined;
   grande?: boolean;
+  /** El precio nuevo y, al lado, el de antes tachado (SISTEMA-189). */
+  enLinea?: boolean;
 }) {
   if (priceMinor === null) return null;
+  if (enLinea && oferta?.precioOfertaMinor)
+    return (
+      <p className="flex flex-wrap items-baseline justify-center gap-x-1.5 leading-tight tabular-nums">
+        <span className="text-lg font-semibold text-oferta-700">
+          {pesos(oferta.precioOfertaMinor)}
+        </span>
+        <span className="text-xs text-slate-500 line-through">
+          {pesos(priceMinor)}
+        </span>
+      </p>
+    );
   const tamano = grande ? "text-3xl" : "text-lg";
   if (oferta?.precioOfertaMinor)
     return (

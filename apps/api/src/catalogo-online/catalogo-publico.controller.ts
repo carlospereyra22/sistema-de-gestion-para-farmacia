@@ -275,7 +275,7 @@ class CuentaTransferidaDto {
   @IsInt() @Min(0) @Max(4) posicion!: number;
 }
 
-function slugDe(valor: string): string {
+export function slugDe(valor: string): string {
   return SLUG.test(valor) && valor.length <= 60 ? valor : "-";
 }
 

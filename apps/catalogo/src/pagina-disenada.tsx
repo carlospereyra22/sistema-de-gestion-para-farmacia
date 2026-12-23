@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import type {
   DestinoPublicoDiseno,
   DisenoPublicoCatalogo,
@@ -29,6 +29,7 @@ import { DetalleProducto } from "./detalle-producto";
 import { ICONO_DISENO } from "./iconos-diseno";
 import { CatalogoPublicoProductos } from "./pagina-productos";
 import { Tarjeta, TarjetaCargando } from "./tarjeta-producto";
+import { Parrafos, VentanaTexto } from "./ventana-texto";
 import { compraDe } from "./lib/compra";
 import {
   getProductosCatalogo,
@@ -49,6 +50,7 @@ import {
   colorDeTarjeta,
   COLUMNAS_BANNERS,
   COLUMNAS_MOSAICO,
+  FILA_BANNERS,
   MEDIO_BANNERS,
   MEDIO_MOSAICO,
   ULTIMO_AL_MEDIO,
@@ -57,7 +59,6 @@ import {
   filtrosDeOrigen,
   fondoDeSeccion,
   FORMA_MOSAICO,
-  parrafos,
   PROPORCION_BANNER,
   rutaConFiltros,
 } from "./lib/diseno";
@@ -317,7 +318,10 @@ function SeccionDisenada({
                       ) : (
                         <Icono
                           size={seccion.estilo === "TARJETA" ? 22 : 30}
-                          strokeWidth={1.75}
+                          strokeWidth={seccion.macizos ? 1.25 : 1.75}
+                          className={
+                            seccion.macizos && !oscuro ? "icono-macizo" : ""
+                          }
                           aria-hidden
                         />
                       )}
@@ -365,6 +369,7 @@ function SeccionDisenada({
         </Marco>
       );
     case "MARCAS": {
+      const conBorde = seccion.borde !== false;
       const logos = seccion.items.map((item, i) => (
         <li
           key={i}
@@ -377,7 +382,11 @@ function SeccionDisenada({
           <ConDestino
             destino={item.destino}
             etiqueta={item.nombre}
-            className="flex h-20 w-full items-center justify-center rounded-2xl border border-slate-200 bg-white p-3 text-slate-700 transition-shadow hover:shadow-md md:h-24"
+            className={`flex h-20 w-full items-center justify-center md:h-24 ${
+              conBorde
+                ? "rounded-2xl border border-slate-200 bg-white p-3 text-slate-700 transition-shadow hover:shadow-md"
+                : `p-2 transition-opacity hover:opacity-75 ${oscuro ? "text-white" : "text-slate-600"}`
+            }`}
           >
             {item.imagen ? (
               <img
@@ -413,30 +422,7 @@ function SeccionDisenada({
       );
     }
     case "BANNERS":
-      return (
-        <Marco seccion={seccion} estilo={estilo}>
-          <ul
-            className={`grid gap-3 md:gap-4 ${COLUMNAS_BANNERS[seccion.columnas] ?? COLUMNAS_BANNERS[2]} ${MEDIO_BANNERS[seccion.columnas] ?? ""}`}
-          >
-            {seccion.items.map((item, i) => (
-              <li key={i}>
-                <ConDestino
-                  destino={item.destino}
-                  etiqueta={item.titulo}
-                  className={`group block w-full overflow-hidden rounded-2xl bg-slate-100 ${PROPORCION_BANNER[seccion.proporcion]}`}
-                >
-                  <img
-                    src={imagenDeDiseno(slug, item.imagen)}
-                    alt={item.titulo}
-                    loading="lazy"
-                    className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </ConDestino>
-              </li>
-            ))}
-          </ul>
-        </Marco>
-      );
+      return <SeccionBanners seccion={seccion} estilo={estilo} slug={slug} />;
     case "PRODUCTOS":
       return (
         <SeccionProductos
@@ -740,7 +726,7 @@ function TarjetaMosaico({
   slug: string;
   item: Extract<SeccionPublicaDiseno, { tipo: "MOSAICO" }>["items"][number];
   forma: keyof typeof FORMA_MOSAICO;
-  textoEn: "ARRIBA" | "ABAJO" | "CENTRO";
+  textoEn: "ARRIBA" | "ABAJO" | "CENTRO" | "BANDA";
 }) {
   const encuadre = item.encuadre ?? "CENTRO";
   const foto = item.imagen ? (
@@ -787,6 +773,56 @@ function TarjetaMosaico({
         </span>
       </ConDestino>
     );
+  const pintura = colorDeTarjeta(item.color);
+  // Un botón con el nombre y una línea de su color abajo (SISTEMA-189).
+  if (forma === "BOTON")
+    return (
+      <ConDestino
+        destino={item.destino}
+        etiqueta={item.titulo}
+        className={`group relative flex w-full items-center justify-center overflow-hidden border border-slate-200 bg-gradient-to-b from-white to-slate-100 px-3 pb-2.5 text-center text-slate-600 transition-shadow hover:shadow-md ${FORMA_MOSAICO.BOTON}`}
+      >
+        <span className="titulo-diseno text-sm font-bold leading-tight md:text-lg">
+          {item.titulo}
+        </span>
+        <span
+          aria-hidden
+          className={`absolute inset-x-0 bottom-0 h-2 md:h-2.5 ${pintura.clase}`}
+          style={pintura.estilo}
+        />
+      </ConDestino>
+    );
+  // El título en una banda de color arriba y la foto abajo (SISTEMA-189).
+  if (textoEn === "BANDA")
+    return (
+      <ConDestino
+        destino={item.destino}
+        etiqueta={item.titulo}
+        className={`group flex w-full flex-col overflow-hidden bg-white transition-shadow hover:shadow-lg ${FORMA_MOSAICO[forma]}`}
+      >
+        {item.titulo ? (
+          <span
+            className={`titulo-diseno flex min-h-9 w-full shrink-0 items-center justify-center px-2 py-1.5 text-center text-sm font-bold leading-tight md:min-h-11 md:text-lg ${pintura.clase}`}
+            style={pintura.estilo}
+          >
+            {item.titulo}
+          </span>
+        ) : null}
+        <span className="relative block min-h-0 w-full flex-1 overflow-hidden">
+          <span
+            aria-hidden
+            className={`absolute inset-0 opacity-30 ${pintura.clase}`}
+            style={pintura.estilo}
+          />
+          {imagen}
+          {item.imagen ? null : (
+            <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-slate-700 underline-offset-4 group-hover:underline">
+              Ver productos
+            </span>
+          )}
+        </span>
+      </ConDestino>
+    );
   const lugar =
     textoEn === "ARRIBA"
       ? "justify-start"
@@ -821,6 +857,115 @@ function TarjetaMosaico({
         </span>
       ) : null}
     </ConDestino>
+  );
+}
+
+/**
+ * Los banners de una sección: en grilla o en una fila que se desliza, con
+ * espacio o pegados, con un botón al centro de todos y el texto legal de cada
+ * uno (SISTEMA-189). Sin imagen, el banner es su título sobre un color.
+ */
+function SeccionBanners({
+  seccion,
+  estilo,
+  slug,
+}: {
+  seccion: Extract<SeccionPublicaDiseno, { tipo: "BANNERS" }>;
+  estilo: EstiloDiseno;
+  slug: string;
+}) {
+  const abrir = useContext(AbrirDestino);
+  const pegados = seccion.separacion === "PEGADOS";
+  const enFila = seccion.modo === "CARRUSEL";
+  const banners = seccion.items.map((item, i) => {
+    const pintura = colorDeTarjeta(item.color ?? "MARCA");
+    return (
+      <li key={i} className="relative">
+        <ConDestino
+          destino={item.destino}
+          etiqueta={item.titulo}
+          className={`group block w-full overflow-hidden ${
+            pegados ? "" : "rounded-2xl"
+          } ${seccion.borde ? "border border-slate-300" : ""} ${
+            item.imagen ? "bg-slate-100" : pintura.clase
+          } ${PROPORCION_BANNER[seccion.proporcion]}`}
+          style={item.imagen ? undefined : pintura.estilo}
+        >
+          {item.imagen ? (
+            <img
+              src={imagenDeDiseno(slug, item.imagen)}
+              alt={item.titulo}
+              loading="lazy"
+              className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <span
+              className={`flex size-full flex-col items-center justify-center gap-0.5 px-4 text-center ${
+                item.legal ? "pb-5" : ""
+              }`}
+            >
+              <span className="titulo-diseno text-lg font-extrabold leading-tight md:text-xl">
+                {item.titulo}
+              </span>
+              {item.detalle ? (
+                <span className="text-xs leading-snug opacity-90 md:text-sm">
+                  {item.detalle}
+                </span>
+              ) : null}
+            </span>
+          )}
+        </ConDestino>
+        {item.legal ? (
+          <button
+            type="button"
+            aria-label={`Ver legal de ${item.titulo || "la promo"}`}
+            onClick={() =>
+              abrir({
+                tipo: "TEXTO",
+                titulo: item.titulo || "Bases y condiciones",
+                texto: item.legal!,
+                etiqueta: "Ver legal",
+              })
+            }
+            className="absolute bottom-0 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-t-lg bg-slate-500 px-6 py-0.5 text-[11px] font-semibold uppercase text-white before:absolute before:-inset-x-2 before:-top-3 before:bottom-0 hover:bg-slate-700"
+          >
+            Ver legal
+          </button>
+        ) : null}
+      </li>
+    );
+  });
+  return (
+    <Marco seccion={seccion} estilo={estilo}>
+      <div className="relative">
+        {enFila ? (
+          <FilaDeslizable
+            pasaSola={seccion.pasaSola ?? "NO"}
+            puntos
+            clase={`grid grid-flow-col ${pegados ? "gap-0" : "gap-2 md:gap-2.5"} ${
+              FILA_BANNERS[seccion.columnas] ?? FILA_BANNERS[2]
+            } [&>li]:snap-start`}
+          >
+            {banners}
+          </FilaDeslizable>
+        ) : (
+          <ul
+            className={`grid ${pegados ? "gap-0 overflow-hidden rounded-xl" : "gap-3 md:gap-4"} ${COLUMNAS_BANNERS[seccion.columnas] ?? COLUMNAS_BANNERS[2]} ${MEDIO_BANNERS[seccion.columnas] ?? ""}`}
+          >
+            {banners}
+          </ul>
+        )}
+        {seccion.boton?.texto && !enFila ? (
+          <ConDestino
+            destino={seccion.boton.destino}
+            etiqueta={seccion.boton.texto}
+            className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-[11px] font-bold uppercase text-slate-800 shadow-md hover:bg-slate-100 md:px-4 md:text-xs"
+          >
+            {seccion.boton.texto}
+          </ConDestino>
+        ) : null}
+      </div>
+    </Marco>
   );
 }
 
@@ -949,6 +1094,7 @@ function SeccionProductos({
           producto={producto}
           cantidad={cantidadDe(producto.id)}
           pedible={esPedible(producto)}
+          etiqueta={seccion.etiqueta}
           onCantidad={(cantidad) => fijarCantidad(producto, cantidad)}
           onAmpliar={() => onAmpliar(producto)}
         />
@@ -956,22 +1102,73 @@ function SeccionProductos({
     : Array.from({ length: Math.min(seccion.cantidad, 6) }, (_, i) => (
         <TarjetaCargando key={i} />
       ));
+  const { banner } = seccion;
+  const lista =
+    seccion.modo === "CARRUSEL" ? (
+      // De a 2 en el celular, hasta 6 en pantallas grandes; se desliza.
+      <FilaDeslizable
+        pasaSola={seccion.pasaSola}
+        puntos={seccion.puntos}
+        clase={`grid auto-cols-[46%] grid-flow-col gap-3 sm:auto-cols-[31.5%] sm:gap-4 [&>li]:snap-start ${
+          banner
+            ? "md:auto-cols-[47.5%] lg:auto-cols-[31.5%] xl:auto-cols-[23.5%] 2xl:auto-cols-[18.8%]"
+            : "md:auto-cols-[23.5%] lg:auto-cols-[18.8%] 2xl:auto-cols-[15.6%]"
+        }`}
+      >
+        {tarjetas}
+      </FilaDeslizable>
+    ) : (
+      <div className="@container">
+        <ul className="grid grid-cols-2 gap-3 sm:gap-4 @min-[36rem]:grid-cols-3 @min-[50rem]:grid-cols-4 @min-[64rem]:grid-cols-5 @min-[82rem]:grid-cols-6">
+          {tarjetas}
+        </ul>
+      </div>
+    );
   return (
     <Marco seccion={seccion} estilo={estilo} accion={verTodos}>
-      {seccion.modo === "CARRUSEL" ? (
-        // De a 2 en el celular, hasta 6 en pantallas grandes; se desliza.
-        <FilaDeslizable
-          pasaSola={seccion.pasaSola}
-          clase="grid auto-cols-[46%] grid-flow-col gap-3 sm:auto-cols-[31.5%] sm:gap-4 md:auto-cols-[23.5%] lg:auto-cols-[18.8%] 2xl:auto-cols-[15.6%] [&>li]:snap-start"
+      {banner ? (
+        // Un banner vertical al lado (SISTEMA-189). En el celular no entra:
+        // quedan los productos y "Ver todos".
+        <div
+          className={`md:grid md:items-stretch md:gap-5 ${
+            banner.lado === "DERECHA"
+              ? "md:grid-cols-[minmax(0,1fr)_minmax(0,34%)] lg:grid-cols-[minmax(0,1fr)_minmax(0,27%)]"
+              : "md:grid-cols-[minmax(0,34%)_minmax(0,1fr)] lg:grid-cols-[minmax(0,27%)_minmax(0,1fr)]"
+          }`}
         >
-          {tarjetas}
-        </FilaDeslizable>
-      ) : (
-        <div className="@container">
-          <ul className="grid grid-cols-2 gap-3 sm:gap-4 @min-[36rem]:grid-cols-3 @min-[50rem]:grid-cols-4 @min-[64rem]:grid-cols-5 @min-[82rem]:grid-cols-6">
-            {tarjetas}
-          </ul>
+          <div
+            className={`hidden md:block ${banner.lado === "DERECHA" ? "md:order-last" : ""}`}
+          >
+            <ConDestino
+              destino={banner.destino}
+              etiqueta={banner.titulo}
+              className="group relative block h-full max-h-[34rem] min-h-72 w-full overflow-hidden rounded-2xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white"
+            >
+              {banner.imagen ? (
+                <img
+                  src={imagenDeDiseno(slug, banner.imagen)}
+                  alt={banner.titulo}
+                  loading="lazy"
+                  className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                />
+              ) : (
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center">
+                  <span className="titulo-diseno text-3xl font-extrabold leading-tight xl:text-4xl">
+                    {banner.titulo}
+                  </span>
+                  {banner.destino ? (
+                    <span className="rounded-full bg-white px-5 py-2 text-sm font-bold text-teal-800">
+                      Ver productos
+                    </span>
+                  ) : null}
+                </span>
+              )}
+            </ConDestino>
+          </div>
+          <div className="min-w-0">{lista}</div>
         </div>
+      ) : (
+        lista
       )}
     </Marco>
   );
@@ -1051,10 +1248,13 @@ const PAUSA_AL_TOCAR_MS = 6000;
 function FilaDeslizable({
   clase,
   pasaSola = "NO",
+  puntos = false,
   children,
 }: {
   clase: string;
   pasaSola?: PasaSolaDiseno;
+  /** Puntitos abajo, uno por pantalla de la fila (SISTEMA-189). */
+  puntos?: boolean;
   children: ReactNode;
 }) {
   const fila = useRef<HTMLUListElement>(null);
@@ -1103,14 +1303,33 @@ function FilaDeslizable({
       PAUSA_AL_TOCAR_MS,
     );
   };
-  const [bordes, setBordes] = useState({ inicio: true, fin: true });
+  const [bordes, setBordes] = useState({
+    inicio: true,
+    fin: true,
+    pantallas: 1,
+    actual: 0,
+  });
   const medir = useCallback(() => {
     const el = fila.current;
-    if (!el) return;
-    setBordes({
-      inicio: el.scrollLeft <= 4,
-      fin: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4,
-    });
+    if (!el || !el.clientWidth) return;
+    const inicio = el.scrollLeft <= 4;
+    const fin = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    const pantallas = Math.max(
+      1,
+      Math.ceil((el.scrollWidth - 8) / el.clientWidth),
+    );
+    const actual = fin
+      ? pantallas - 1
+      : Math.min(pantallas - 1, Math.round(el.scrollLeft / el.clientWidth));
+    // Sólo se redibuja si cambió algo: esto corre mientras se desliza.
+    setBordes((antes) =>
+      antes.inicio === inicio &&
+      antes.fin === fin &&
+      antes.pantallas === pantallas &&
+      antes.actual === actual
+        ? antes
+        : { inicio, fin, pantallas, actual },
+    );
   }, []);
   useEffect(() => {
     medir();
@@ -1166,84 +1385,31 @@ function FilaDeslizable({
           <ChevronRight size={20} aria-hidden />
         </button>
       ) : null}
-    </div>
-  );
-}
-
-function Parrafos({ texto, oscuro }: { texto: string; oscuro: boolean }) {
-  return (
-    <div
-      className={`flex flex-col gap-3 text-[15px] leading-relaxed ${oscuro ? "text-white/90" : "text-slate-700"}`}
-    >
-      {parrafos(texto).map((parrafo, i) => (
-        <p key={i} className="whitespace-pre-line">
-          {parrafo}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-/** Ventanita con un texto (métodos de pago, envíos, preguntas frecuentes). */
-export function VentanaTexto({
-  titulo,
-  texto,
-  onCerrar,
-}: {
-  titulo: string;
-  texto: string;
-  onCerrar: () => void;
-}) {
-  useEffect(() => {
-    const tecla = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCerrar();
-    };
-    document.addEventListener("keydown", tecla);
-    const antes = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", tecla);
-      document.body.style.overflow = antes;
-    };
-  }, [onCerrar]);
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={titulo}
-      onClick={onCerrar}
-      className="velo-carrito fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-6"
-    >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="pie-seguro flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl"
-      >
-        <header className="flex items-center gap-3 border-b border-teal-100 bg-gradient-to-r from-teal-50 to-white px-5 py-4">
-          <h2 className="titulo-diseno min-w-0 flex-1 text-lg font-semibold text-slate-900">
-            {titulo}
-          </h2>
-          <button
-            type="button"
-            aria-label="Cerrar"
-            onClick={onCerrar}
-            className="flex size-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-          >
-            <X size={18} aria-hidden />
-          </button>
-        </header>
-        <div className="overflow-y-auto px-5 py-4">
-          <Parrafos texto={texto} oscuro={false} />
+      {puntos && bordes.pantallas > 1 ? (
+        <div className="mt-3 flex justify-center">
+          {Array.from({ length: bordes.pantallas }, (_, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Ir a la parte ${i + 1} de ${bordes.pantallas}`}
+              aria-current={i === bordes.actual}
+              onClick={() =>
+                fila.current?.scrollTo({
+                  left: i * fila.current.clientWidth,
+                  behavior: "smooth",
+                })
+              }
+              className="flex size-6 items-center justify-center"
+            >
+              <span
+                className={`size-2 rounded-full transition-colors ${
+                  i === bordes.actual ? "bg-slate-600" : "bg-slate-300"
+                }`}
+              />
+            </button>
+          ))}
         </div>
-        <footer className="border-t border-slate-100 px-5 py-3">
-          <button
-            type="button"
-            onClick={onCerrar}
-            className="flex h-11 w-full items-center justify-center rounded-xl bg-teal-700 text-sm font-semibold text-white hover:bg-teal-800"
-          >
-            Entendido
-          </button>
-        </footer>
-      </div>
+      ) : null}
     </div>
   );
 }

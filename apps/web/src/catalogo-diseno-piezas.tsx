@@ -16,6 +16,7 @@ import type {
   ColorDiseno,
   ColorPropioDiseno,
   DestinoDiseno,
+  FondoMenuDiseno,
   IconoDiseno,
 } from "@gestion/contracts";
 import { ICONOS_DISENO, LIMITES_DISENO } from "@gestion/contracts";
@@ -26,6 +27,7 @@ import { ICONO_DISENO } from "./iconos-diseno";
 import { alternarElegido } from "./lib/catalogo-banners";
 import {
   COLORES,
+  COLORES_MENU,
   destinoNuevo,
   esColorPropio,
   faltaEnDestino,
@@ -939,5 +941,143 @@ export function BotonChico({
     >
       {children}
     </button>
+  );
+}
+
+/** Un grupo de opciones con su título. */
+export function Grupo({
+  titulo,
+  explica,
+  onActivar,
+  children,
+}: {
+  titulo: string;
+  explica?: string;
+  /** Al tocar algo del grupo (para remarcar esa parte en la vista previa). */
+  onActivar?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      onPointerDownCapture={onActivar}
+      onFocusCapture={onActivar}
+      className="flex flex-col gap-3 rounded-xl p-3 ring-1 ring-slate-200"
+    >
+      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {titulo}
+        {explica ? <Ayuda titulo={titulo}>{explica}</Ayuda> : null}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Color de la barra del menú: muestras de la paleta de la farmacia. */
+export function ElegirColorMenu({
+  valor,
+  onCambiar,
+  etiqueta = "Color de la barra",
+  explica = "El color de la barra del menú. Son los colores de tu empresa; con los oscuros, los enlaces van en blanco.",
+}: {
+  valor: FondoMenuDiseno | ColorPropioDiseno;
+  onCambiar: (valor: FondoMenuDiseno | ColorPropioDiseno) => void;
+  etiqueta?: string;
+  explica?: string;
+}) {
+  const propio = esColorPropio(valor) ? valor : null;
+  return (
+    <div className="text-sm font-medium text-slate-700">
+      <Rotulo etiqueta={etiqueta} explica={explica} />
+      <div
+        role="radiogroup"
+        aria-label={etiqueta}
+        className="mt-1 grid grid-cols-3 gap-2"
+      >
+        {COLORES_MENU.map((color) => {
+          const activo = color.value === valor;
+          return (
+            <button
+              key={color.value}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              onClick={() => onCambiar(color.value)}
+              className={`flex items-center gap-2 rounded-xl p-2 text-left ring-1 ${
+                activo
+                  ? "bg-marca-970 ring-2 ring-teal-600"
+                  : "ring-slate-200 hover:ring-slate-300"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`h-5 w-7 shrink-0 rounded-md ${color.clase}`}
+              />
+              <span className="truncate text-xs font-semibold text-slate-700">
+                {color.label}
+              </span>
+            </button>
+          );
+        })}
+        {/* Cualquier color (SISTEMA-140). */}
+        <div
+          className={`flex items-center gap-2 rounded-xl p-2 ring-1 ${
+            propio
+              ? "bg-marca-970 ring-2 ring-teal-600"
+              : "ring-slate-200 hover:ring-slate-300"
+          }`}
+        >
+          <OtroColor
+            valor={propio}
+            onCambiar={onCambiar}
+            etiqueta={`${etiqueta}: otro color`}
+            className="h-5 w-7 rounded-md"
+          />
+          <span className="truncate text-xs font-semibold text-slate-700">
+            {propio ? propio : "Otro"}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Un botón que se prende y se apaga, con lo que dice y a dónde lleva. */
+export function EditorBoton({
+  boton,
+  onCambiar,
+  etiqueta = "Con botón",
+  explica = "Agrega un botón que lleva a donde elijas.",
+}: {
+  boton: { texto: string; destino: DestinoDiseno } | null | undefined;
+  onCambiar: (boton: { texto: string; destino: DestinoDiseno } | null) => void;
+  etiqueta?: string;
+  explica?: string;
+}) {
+  return (
+    <>
+      <Llave
+        etiqueta={etiqueta}
+        explica={explica}
+        valor={Boolean(boton)}
+        onCambiar={(con) =>
+          onCambiar(con ? { texto: "Ver más", destino: null } : null)
+        }
+      />
+      {boton ? (
+        <>
+          <CampoTexto
+            etiqueta="Texto del botón"
+            explica="Lo que dice el botón, por ejemplo “Ver más” o “Comprar ahora”."
+            valor={boton.texto}
+            max={LIMITES_DISENO.textoCorto}
+            onCambiar={(texto) => onCambiar({ ...boton, texto })}
+          />
+          <EditorDestino
+            destino={boton.destino}
+            onCambiar={(destino) => onCambiar({ ...boton, destino })}
+          />
+        </>
+      ) : null}
+    </>
   );
 }

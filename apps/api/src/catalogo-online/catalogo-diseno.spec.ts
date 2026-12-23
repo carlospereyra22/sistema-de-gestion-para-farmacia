@@ -83,8 +83,12 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
   it("rechaza lo que no se puede mostrar, con un mensaje claro", () => {
     const con = (seccion: object) => () =>
       normalizarDiseno({ secciones: [{ id: id(20), ...seccion }] });
-    expect(con({ tipo: "BANNERS", items: [{ titulo: "Sin foto" }] })).toThrow(
-      "Subí la imagen",
+    // Con título va sobre un color; sin nada, no hay qué mostrar (SISTEMA-189).
+    expect(
+      con({ tipo: "BANNERS", items: [{ titulo: "Sin foto" }] }),
+    ).not.toThrow();
+    expect(con({ tipo: "BANNERS", items: [{}] })).toThrow(
+      "Poné un título o una imagen",
     );
     expect(
       con({

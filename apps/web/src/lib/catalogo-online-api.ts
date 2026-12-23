@@ -9,8 +9,10 @@ import type { EstadoPagoPedido, PagoOnline } from "./cobro-online";
 import type { ReservaDelCatalogo } from "./reservas-catalogo";
 import type {
   BaseDisenoCatalogo,
+  ContactoDelCatalogo,
   DisenoCatalogo,
   DisenoGuardado,
+  TipoDeContacto,
 } from "@gestion/contracts";
 
 /**
@@ -1206,6 +1208,78 @@ export async function reservasDelCatalogo(
   return ((await response.json()) as { reservas: ReservaDelCatalogo[] })
     .reservas;
 }
+
+/** Lo que dejan los clientes en el pie del catálogo (SISTEMA-189). */
+export type ResumenDeContactos = {
+  enUso: boolean;
+  novedades: number;
+  arrepentimientos: number;
+  /** Arrepentimientos sin atender. */
+  pendientes: number;
+};
+
+async function deContactos<T>(
+  token: string,
+  organizationId: string,
+  ruta: string,
+  aviso: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await apiFetch(gestion(organizationId, `contactos${ruta}`), {
+    ...init,
+    headers: conToken(token),
+  });
+  if (!response.ok) throw await error(response, aviso);
+  return (await response.json()) as T;
+}
+
+export const getResumenDeContactos = (token: string, organizationId: string) =>
+  deContactos<ResumenDeContactos>(
+    token,
+    organizationId,
+    "/resumen",
+    "No se pudieron ver los contactos.",
+  );
+
+export const getContactosDelCatalogo = (
+  token: string,
+  organizationId: string,
+  tipo: TipoDeContacto,
+  pagina: number,
+) =>
+  deContactos<{
+    total: number;
+    pagina: number;
+    porPagina: number;
+    items: ContactoDelCatalogo[];
+  }>(
+    token,
+    organizationId,
+    `?tipo=${tipo}&pagina=${pagina}`,
+    "No se pudieron ver los contactos.",
+  );
+
+export const getMailsDeNovedades = (token: string, organizationId: string) =>
+  deContactos<{ mail: string; fecha: string }[]>(
+    token,
+    organizationId,
+    "/mails",
+    "No se pudieron descargar los mails.",
+  );
+
+export const marcarContactoAtendido = (
+  token: string,
+  organizationId: string,
+  id: string,
+  atendido: boolean,
+) =>
+  deContactos<ContactoDelCatalogo>(
+    token,
+    organizationId,
+    `/${id}`,
+    "No se pudo guardar.",
+    { method: "PATCH", body: JSON.stringify({ atendido }) },
+  );
 
 /** Grupo de clientes (SISTEMA-127). */
 export type GrupoDeClientes = { id: string; name: string; clientes: number };

@@ -209,7 +209,16 @@ import type {
 export type {
   AccesoDiseno,
   BannerDiseno,
+  BarraSuperiorDiseno,
   BaseDisenoCatalogo,
+  EnlaceDiseno,
+  EnlacePublicoDiseno,
+  LogoPieDiseno,
+  PieDiseno,
+  PiePublicoDiseno,
+  RedesDiseno,
+  TarjetaProductoDiseno,
+  VentanaEntradaDiseno,
   ColoresDiseno,
   ColorPropioDiseno,
   ColorDiseno,
@@ -355,6 +364,7 @@ export const BASES_DISENO = [
   "SIEMPRE",
   "EJEMPLO",
   "BIENESTAR",
+  "TIENDA",
 ] as const satisfies readonly BaseDisenoCatalogo[];
 
 /** Topes del diseño: la API rechaza lo que se pasa. */
@@ -386,7 +396,30 @@ export const LIMITES_DISENO = {
   guardados: 5,
   /** Largo del nombre de un diseño guardado. */
   nombreGuardado: 60,
+  /** SISTEMA-189: submenús, pie y cuotas de la tarjeta. */
+  hijosMenu: 12,
+  columnasPie: 4,
+  enlacesPie: 10,
+  gruposLogos: 3,
+  logosPie: 12,
+  legal: 300,
+  cuotas: 24,
 } as const;
+
+/** Lo que deja un cliente en el pie del catálogo (SISTEMA-189). */
+export type TipoDeContacto = "NOVEDADES" | "ARREPENTIMIENTO";
+export type ContactoDelCatalogo = {
+  id: string;
+  /** Código de trámite del arrepentimiento. */
+  codigo: string | null;
+  nombre: string | null;
+  mail: string;
+  telefono: string | null;
+  pedido: string | null;
+  detalle: string | null;
+  atendidoEn: string | null;
+  fecha: string;
+};
 
 /**
  * Rubro de cada empresa (SISTEMA-178). Define los módulos con los que arranca;

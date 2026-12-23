@@ -4,23 +4,17 @@ import { BadRequestException } from "@nestjs/common";
 import {
   COLORES_DISENO,
   ENCUADRES_DISENO,
-  ENLACES_DE_SIEMPRE_DISENO,
-  ENLACES_FIJOS_DISENO,
   FONDOS_SECCION_DISENO,
   ICONOS_DISENO,
   LIMITES_DISENO,
-  PAGINAS_DISENO,
   TIPOGRAFIAS_DISENO,
   TIPOS_SECCION_DISENO,
-  type ColoresDiseno,
-  type ColorPropioDiseno,
+  type AvisosDiseno,
   type DestinoDiseno,
   type DestinoPublicoDiseno,
   type DisenoCatalogo,
-  type AvisosDiseno,
   type DisenoPublicoCatalogo,
   type EncabezadoDiseno,
-  type EnlaceFijoDiseno,
   type EstiloDiseno,
   type OrigenProductosDiseno,
   type PaginaCatalogoDiseno,
@@ -32,6 +26,37 @@ import {
 import { decodificarJpeg } from "../catalog/product-image";
 import { leTocaAlGrupo } from "../parties/grupos-clientes";
 import { etiquetaDeVarios } from "./catalogo-banners";
+import {
+  boton,
+  colores,
+  COLORES_BARRA,
+  destinoDiseno,
+  enlaces,
+  enlacesElegidos,
+  enlacesFijos,
+  entero,
+  esObjeto,
+  ids,
+  imagen,
+  lista,
+  objeto,
+  origenProductos,
+  siNo,
+  texto,
+  uno,
+  unoOColor,
+  UUID,
+} from "./catalogo-diseno-piezas";
+import {
+  banner,
+  bannersDeTienda,
+  encabezadoDeTienda,
+  llave,
+  marcoDeTienda,
+  marcoPublico,
+  productosDeTienda,
+  tarjetaProducto,
+} from "./catalogo-diseno-tienda";
 
 /**
  * Diseño propio del catálogo online (SISTEMA-139, "Opciones avanzadas"):
@@ -41,7 +66,6 @@ import { etiquetaDeVarios } from "./catalogo-banners";
  */
 
 const L = LIMITES_DISENO;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Estilo de siempre: el catálogo se ve igual que sin diseño. */
 export const ESTILO_INICIAL: EstiloDiseno = {
@@ -89,15 +113,6 @@ export const AVISOS_INICIAL: AvisosDiseno = {
   tamano: "NORMAL",
 };
 
-const COLORES_BARRA = [
-  "BLANCO",
-  "SUAVE",
-  "MARCA",
-  "DEGRADE",
-  "ACENTO",
-  "OSCURO",
-] as const;
-
 /** Un diseño nuevo: el carrusel arriba y el catálogo con filtros, como siempre. */
 export function disenoInicial(nuevoId: () => string): DisenoCatalogo {
   const base = {
@@ -127,267 +142,6 @@ export function disenoInicial(nuevoId: () => string): DisenoCatalogo {
       },
     ],
   };
-}
-
-// --- Piezas de la validación ---------------------------------------------------
-
-type Objeto = Record<string, unknown>;
-
-const esObjeto = (valor: unknown): valor is Objeto =>
-  typeof valor === "object" && valor !== null && !Array.isArray(valor);
-
-function objeto(valor: unknown, que: string): Objeto {
-  if (!esObjeto(valor)) throw new BadRequestException(`Revisá ${que}.`);
-  return valor;
-}
-
-/** Texto sin espacios de más; vacío vale salvo que sea obligatorio. */
-function texto(
-  valor: unknown,
-  max: number,
-  que: string,
-  obligatorio = false,
-  /** Los saltos de línea se respetan (textos largos). */
-  conRenglones = false,
-): string {
-  if (valor !== undefined && valor !== null && typeof valor !== "string")
-    throw new BadRequestException(`Revisá ${que}.`);
-  const limpio = conRenglones
-    ? (valor ?? "")
-        .replace(/\r\n?/g, "\n")
-        .split("\n")
-        .map((r) => r.replace(/[ \t]+/g, " ").trim())
-        .join("\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim()
-    : (valor ?? "").replace(/\s+/g, " ").trim();
-  if (obligatorio && !limpio) throw new BadRequestException(`Completá ${que}.`);
-  if (limpio.length > max)
-    throw new BadRequestException(
-      `${que[0]!.toUpperCase()}${que.slice(1)} va hasta ${max} letras.`,
-    );
-  return limpio;
-}
-
-/** Uno de los valores de la lista; sin el dato, el primero (o el que se diga). */
-function uno<T extends string>(
-  valor: unknown,
-  lista: readonly T[],
-  porDefecto: T,
-  que: string,
-): T {
-  if (valor === undefined || valor === null || valor === "") return porDefecto;
-  if (typeof valor !== "string" || !lista.includes(valor as T))
-    throw new BadRequestException(`Elegí ${que} de la lista.`);
-  return valor as T;
-}
-
-/** Un color propio (SISTEMA-140): hex de 6 dígitos, en minúsculas. */
-const HEX = /^#[0-9a-f]{6}$/i;
-
-/** Uno de la lista o un color propio ("#1d4ed8"). */
-function unoOColor<T extends string>(
-  valor: unknown,
-  lista: readonly T[],
-  porDefecto: T,
-  que: string,
-): T | ColorPropioDiseno {
-  if (typeof valor === "string" && HEX.test(valor))
-    return valor.toLowerCase() as ColorPropioDiseno;
-  return uno(valor, lista, porDefecto, que);
-}
-
-/** Los colores propios del catálogo: los cinco válidos, o null. */
-function colores(valor: unknown): ColoresDiseno | null {
-  if (valor === undefined || valor === null) return null;
-  const c = objeto(valor, "los colores del catálogo");
-  const color = (clave: keyof ColoresDiseno) => {
-    const v = c[clave];
-    if (typeof v !== "string" || !HEX.test(v))
-      throw new BadRequestException("Revisá los colores del catálogo.");
-    return v.toLowerCase() as ColorPropioDiseno;
-  };
-  return {
-    principal: color("principal"),
-    degrade1: color("degrade1"),
-    degrade2: color("degrade2"),
-    degrade3: color("degrade3"),
-    acento: color("acento"),
-  };
-}
-
-const siNo = (valor: unknown, porDefecto: boolean) =>
-  typeof valor === "boolean" ? valor : porDefecto;
-
-function entero(
-  valor: unknown,
-  min: number,
-  max: number,
-  porDefecto: number,
-  que: string,
-) {
-  if (valor === undefined || valor === null) return porDefecto;
-  if (
-    typeof valor !== "number" ||
-    !Number.isInteger(valor) ||
-    valor < min ||
-    valor > max
-  )
-    throw new BadRequestException(`${que} va de ${min} a ${max}.`);
-  return valor;
-}
-
-function lista(valor: unknown, max: number, que: string): unknown[] {
-  if (valor === undefined || valor === null) return [];
-  if (!Array.isArray(valor)) throw new BadRequestException(`Revisá ${que}.`);
-  if (valor.length > max)
-    throw new BadRequestException(`Podés poner hasta ${max} ${que}.`);
-  return valor;
-}
-
-/** Ids sin repetir, en minúscula. */
-function ids(valor: unknown, max: number, que: string): string[] {
-  const elegidos = [
-    ...new Set(
-      lista(valor, max, que).map((id) => {
-        if (typeof id !== "string" || !UUID.test(id))
-          throw new BadRequestException(`Elegí ${que} de la lista.`);
-        return id.toLowerCase();
-      }),
-    ),
-  ];
-  return elegidos;
-}
-
-/**
- * Qué enlaces fijos del catálogo no van en la barra (SISTEMA-143). Sin la
- * lista (diseños de antes), sale de la llave "Enlaces de siempre". La llave
- * se sigue mandando: apagada si están ocultos los cinco de siempre.
- */
-function enlacesFijos(e: Objeto): {
-  enlacesDeSiempre: boolean;
-  enlacesOcultos: EnlaceFijoDiseno[];
-} {
-  const ocultos: EnlaceFijoDiseno[] =
-    e.enlacesOcultos === undefined || e.enlacesOcultos === null
-      ? siNo(e.enlacesDeSiempre, true)
-        ? []
-        : [...ENLACES_DE_SIEMPRE_DISENO]
-      : enlacesElegidos(e.enlacesOcultos, "los enlaces que se ven");
-  return {
-    enlacesDeSiempre: !ENLACES_DE_SIEMPRE_DISENO.every((x) =>
-      ocultos.includes(x),
-    ),
-    enlacesOcultos: ocultos,
-  };
-}
-
-/** Una lista de enlaces fijos: sin repetir y en el orden de la barra. */
-function enlacesElegidos(valor: unknown, que: string): EnlaceFijoDiseno[] {
-  const elegidos = lista(valor, ENLACES_FIJOS_DISENO.length, que).map((v) =>
-    uno(v, ENLACES_FIJOS_DISENO, "INICIO", que),
-  );
-  return ENLACES_FIJOS_DISENO.filter((x) => elegidos.includes(x));
-}
-
-/** Id de una imagen subida (se revisa que exista al guardar). */
-function imagen(valor: unknown, obligatoria: boolean, que: string) {
-  if (valor === undefined || valor === null || valor === "") {
-    if (obligatoria) throw new BadRequestException(`Subí la imagen de ${que}.`);
-    return null;
-  }
-  if (typeof valor !== "string" || !UUID.test(valor))
-    throw new BadRequestException(`Volvé a subir la imagen de ${que}.`);
-  return valor.toLowerCase();
-}
-
-const TIPOS_DE_IDS = ["OFFER", "LABORATORY", "CATEGORY", "PRODUCT"] as const;
-type TipoDeIds = (typeof TIPOS_DE_IDS)[number];
-const esTipoDeIds = (tipo: unknown): tipo is TipoDeIds =>
-  (TIPOS_DE_IDS as readonly unknown[]).includes(tipo);
-
-const QUE_ELEGIR: Record<TipoDeIds, string> = {
-  OFFER: "las ofertas",
-  LABORATORY: "los laboratorios",
-  CATEGORY: "las categorías",
-  PRODUCT: "los productos",
-};
-
-/** A dónde lleva un elemento. Null: a ningún lado. */
-export function destinoDiseno(valor: unknown, que: string): DestinoDiseno {
-  if (valor === undefined || valor === null) return null;
-  const d = objeto(valor, `a dónde lleva ${que}`);
-  if (esTipoDeIds(d.tipo)) {
-    const valores = ids(d.valores, L.destinos, QUE_ELEGIR[d.tipo]);
-    if (!valores.length)
-      throw new BadRequestException(
-        `Elegí ${QUE_ELEGIR[d.tipo]} a los que lleva ${que}.`,
-      );
-    return { tipo: d.tipo, valores };
-  }
-  switch (d.tipo) {
-    case "ALL_OFFERS":
-      return { tipo: "ALL_OFFERS" };
-    case "SEARCH":
-      return {
-        tipo: "SEARCH",
-        texto: texto(d.texto, 80, `la búsqueda de ${que}`, true),
-      };
-    case "PAGINA":
-      return {
-        tipo: "PAGINA",
-        pagina: uno(d.pagina, PAGINAS_DISENO, "INICIO", "la página"),
-      };
-    case "TEXTO":
-      return {
-        tipo: "TEXTO",
-        titulo: texto(
-          d.titulo,
-          L.titulo,
-          `el título del texto de ${que}`,
-          true,
-        ),
-        texto: texto(d.texto, L.texto, `el texto de ${que}`, true, true),
-      };
-    case "ENLACE": {
-      const url = texto(d.url, L.url, `la dirección de ${que}`, true);
-      let valida = false;
-      try {
-        valida = new URL(url).protocol === "https:";
-      } catch {
-        valida = false;
-      }
-      if (!valida)
-        throw new BadRequestException(
-          `La dirección de ${que} tiene que empezar con https://`,
-        );
-      return { tipo: "ENLACE", url };
-    }
-    default:
-      throw new BadRequestException(`Elegí a dónde lleva ${que}.`);
-  }
-}
-
-/**
- * De dónde salen los productos de una sección. Sin elegir todavía (se está
- * armando) se guarda, pero el cliente no ve la sección (`origenCompleto`).
- */
-function origenProductos(valor: unknown): OrigenProductosDiseno {
-  const d = objeto(valor, "de dónde salen los productos");
-  if (esTipoDeIds(d.tipo))
-    return {
-      tipo: d.tipo,
-      valores: ids(d.valores, L.destinos, QUE_ELEGIR[d.tipo]),
-    };
-  if (d.tipo === "ALL_OFFERS") return { tipo: "ALL_OFFERS" };
-  if (d.tipo === "SEARCH")
-    return {
-      tipo: "SEARCH",
-      texto: texto(d.texto, 80, "la búsqueda de la sección"),
-    };
-  throw new BadRequestException(
-    "Elegí de dónde salen los productos de la sección.",
-  );
 }
 
 // --- Documento -----------------------------------------------------------------
@@ -446,6 +200,7 @@ function estilo(valor: unknown): EstiloDiseno {
       "los márgenes a los costados",
     ),
     colores: colores(e.colores),
+    ...(esObjeto(e.tarjeta) ? { tarjeta: tarjetaProducto(e.tarjeta) } : {}),
   };
 }
 
@@ -495,8 +250,12 @@ function encabezado(valor: unknown): EncabezadoDiseno {
             ? null
             : uno(m.icono, ICONOS_DISENO, "tienda", `el ícono de ${que}`),
         imagenIcono: imagen(m.imagenIcono, false, `el ícono de ${que}`),
+        ...(Array.isArray(m.hijos) && m.hijos.length
+          ? { hijos: enlaces(m.hijos, L.hijosMenu, que) }
+          : {}),
       };
     }),
+    ...encabezadoDeTienda(e),
   };
 }
 
@@ -572,6 +331,7 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
           "TARJETA",
           "el estilo",
         ),
+        ...llave(s, "macizos"),
         items: items(L.accesos, "accesos").map(({ item, que }) => ({
           icono: uno(item.icono, ICONOS_DISENO, "tienda", "el ícono"),
           imagenIcono: imagen(item.imagenIcono, false, `el ícono de ${que}`),
@@ -587,13 +347,20 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
         columnas: columnas(5),
         forma: uno(
           s.forma,
-          ["CUADRADO", "VERTICAL", "APAISADO", "CIRCULO"],
+          [
+            "CUADRADO",
+            "VERTICAL",
+            "APAISADO",
+            "CIRCULO",
+            "PANORAMICO",
+            "BOTON",
+          ],
           "CUADRADO",
           "la forma",
         ),
         textoEn: uno(
           s.textoEn,
-          ["ARRIBA", "ABAJO", "CENTRO"],
+          ["ARRIBA", "ABAJO", "CENTRO", "BANDA"],
           "ARRIBA",
           "dónde va el texto",
         ),
@@ -638,6 +405,7 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
           "NO",
           "si la fila se pasa sola",
         ),
+        ...llave(s, "borde"),
         items: items(L.marcas, "marcas").map(({ item, que }) => {
           const nombreMarca = texto(
             item.nombre,
@@ -663,15 +431,14 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
         columnas: columnas(2),
         proporcion: uno(
           s.proporcion,
-          ["ANCHA", "APAISADA", "CUADRADA", "VERTICAL"],
+          ["ANCHA", "APAISADA", "CUADRADA", "VERTICAL", "FRANJA", "TARJETA"],
           "APAISADA",
           "la proporción",
         ),
-        items: items(L.banners, "banners").map(({ item, que }) => ({
-          imagen: imagen(item.imagen, true, que)!,
-          titulo: texto(item.titulo, L.titulo, `el nombre de ${que}`),
-          destino: destinoDiseno(item.destino, que),
-        })),
+        ...bannersDeTienda(s, nombre),
+        items: items(L.banners, "banners").map(({ item, que }) =>
+          banner(item, que),
+        ),
       };
     case "PRODUCTOS":
       return {
@@ -698,19 +465,9 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
           "si la fila se pasa sola",
         ),
         verTodos: siNo(s.verTodos, true),
+        ...productosDeTienda(s, nombre),
       };
     case "IMAGEN_TEXTO": {
-      const boton = esObjeto(s.boton)
-        ? {
-            texto: texto(
-              s.boton.texto,
-              L.textoCorto,
-              `el botón de ${nombre}`,
-              true,
-            ),
-            destino: destinoDiseno(s.boton.destino, `el botón de ${nombre}`),
-          }
-        : null;
       return {
         ...base,
         tipo,
@@ -722,7 +479,7 @@ function seccion(valor: unknown, n: number): SeccionDiseno {
           "IZQUIERDA",
           "el lado de la imagen",
         ),
-        boton,
+        boton: boton(s.boton, `el botón de ${nombre}`),
       };
     }
     case "TEXTO": {
@@ -789,6 +546,7 @@ export function normalizarDiseno(valor: unknown): DisenoCatalogo {
     secciones,
     paginaCatalogo: paginaCatalogo(d.paginaCatalogo),
     avisos: avisos(d.avisos),
+    ...marcoDeTienda(d),
   };
 }
 
@@ -874,7 +632,11 @@ export function imagenesDelDiseno(diseno: DisenoCatalogo): string[] {
     if (s.tipo === "MOSAICO" || s.tipo === "MARCAS" || s.tipo === "BANNERS")
       for (const item of s.items) if (item.imagen) usadas.add(item.imagen);
     if (s.tipo === "IMAGEN_TEXTO" && s.imagen) usadas.add(s.imagen);
+    if (s.tipo === "PRODUCTOS" && s.banner?.imagen) usadas.add(s.banner.imagen);
   }
+  if (diseno.ventanaEntrada?.imagen) usadas.add(diseno.ventanaEntrada.imagen);
+  for (const { items } of diseno.pie?.logos ?? [])
+    for (const { imagen: logo } of items) usadas.add(logo);
   return [...usadas];
 }
 
@@ -891,8 +653,19 @@ export function destinosDelDiseno(diseno: DisenoCatalogo): DestinoDiseno[] {
       s.tipo === "BANNERS"
     )
       destinos.push(...s.items.map((i) => i.destino));
-    if (s.tipo === "IMAGEN_TEXTO" && s.boton) destinos.push(s.boton.destino);
+    if ((s.tipo === "IMAGEN_TEXTO" || s.tipo === "BANNERS") && s.boton)
+      destinos.push(s.boton.destino);
+    if (s.tipo === "PRODUCTOS" && s.banner) destinos.push(s.banner.destino);
   }
+  const { barraSuperior, ventanaEntrada, pie } = diseno;
+  if (barraSuperior) destinos.push(barraSuperior.destino);
+  if (ventanaEntrada?.boton) destinos.push(ventanaEntrada.boton.destino);
+  const conDestino = [
+    ...diseno.encabezado.menu.flatMap((m) => m.hijos ?? []),
+    ...(pie?.columnas.flatMap((c) => c.enlaces) ?? []),
+    ...(pie?.logos.flatMap((g) => g.items) ?? []),
+  ];
+  destinos.push(...conDestino.map((e) => e.destino));
   return destinos;
 }
 
@@ -1036,6 +809,9 @@ export function disenoPublico(
         secciones.push({
           ...resto,
           items: resto.items.map(resolver),
+          ...(resto.tipo === "BANNERS" && resto.boton
+            ? { boton: resolver(resto.boton) }
+            : {}),
         } as SeccionPublicaDiseno);
         break;
       case "TEXTO":
@@ -1051,7 +827,10 @@ export function disenoPublico(
       case "PRODUCTOS":
         if (!origenCompleto(resto.origen)) break;
         if (resto.origen.tipo === "ALL_OFFERS" && !contexto.hayOfertas) break;
-        secciones.push(resto);
+        secciones.push({
+          ...resto,
+          banner: resto.banner ? resolver(resto.banner) : null,
+        });
         break;
       default:
         secciones.push(resto);
@@ -1061,12 +840,16 @@ export function disenoPublico(
     estilo: diseno.estilo,
     encabezado: {
       ...diseno.encabezado,
-      menu: diseno.encabezado.menu.map(resolver),
+      menu: diseno.encabezado.menu.map(({ hijos, ...m }) => ({
+        ...resolver(m),
+        ...(hijos ? { hijos: hijos.map(resolver) } : {}),
+      })),
     },
     secciones,
     conCatalogo: secciones.some((s) => s.tipo === "CATALOGO"),
     paginaCatalogo: diseno.paginaCatalogo,
     avisos: diseno.avisos,
+    ...marcoPublico(diseno, resolver),
   };
 }
 

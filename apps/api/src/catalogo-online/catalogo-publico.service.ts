@@ -151,6 +151,7 @@ import {
   ofertasDeLaCompra,
   ofertasDelProducto,
 } from "./catalogo-ofertas";
+import { precioSinIva } from "./precio-sin-iva";
 import {
   faltaParaMinimo,
   minimoQueAplica,
@@ -1501,6 +1502,7 @@ export class CatalogoPublicoService {
             activeIngredient: true,
             talle: true,
             color: true,
+            vatRate: true,
             category: { select: { name: true } },
             barcodes: {
               where: {
@@ -1558,6 +1560,23 @@ export class CatalogoPublicoService {
           new Map(producto.prices.map((p) => [p.priceListId, p.amountMinor])),
           listas,
         );
+        const ofertasDeEste = ofertasDelProducto(
+          ofertas,
+          {
+            productId: producto.id,
+            categoryId: producto.categoryId,
+            laboratoryId: producto.laboratoryId,
+            isMedication: producto.isMedication,
+          },
+          contexto,
+          verPrecios ? precio : null,
+        );
+        // El precio que se muestra es el de la primera oferta, si vale desde 1.
+        const mostrado = ofertasDeEste[0]?.precioOfertaMinor ?? precio;
+        const sinIva =
+          verPrecios && mostrado !== null
+            ? precioSinIva(BigInt(mostrado), producto.vatRate)
+            : null;
         return {
           id: producto.id,
           name: producto.name,
@@ -1576,6 +1595,7 @@ export class CatalogoPublicoService {
             ? { fotos: producto.masFotos.map(({ id }) => id) }
             : {}),
           priceMinor: verPrecios && precio !== null ? precio.toString() : null,
+          ...(sinIva !== null ? { sinImpuestosMinor: sinIva.toString() } : {}),
           inStock: stock.has(producto.id),
           // Semáforo (SISTEMA-133), con su interruptor: el nivel, nunca las
           // unidades.
@@ -1609,17 +1629,7 @@ export class CatalogoPublicoService {
             // Condición de venta (la usa el asistente del chat, SISTEMA-135).
             bajoReceta: producto.prescriptionRequired,
           },
-          ofertas: ofertasDelProducto(
-            ofertas,
-            {
-              productId: producto.id,
-              categoryId: producto.categoryId,
-              laboratoryId: producto.laboratoryId,
-              isMedication: producto.isMedication,
-            },
-            contexto,
-            verPrecios ? precio : null,
-          ),
+          ofertas: ofertasDeEste,
         };
       }),
     };

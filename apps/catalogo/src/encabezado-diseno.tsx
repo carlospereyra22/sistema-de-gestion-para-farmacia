@@ -1,25 +1,20 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import type {
-  DestinoPublicoDiseno,
   DisenoPublicoCatalogo,
   ColorPropioDiseno,
   FondoMenuDiseno,
   IconoDiseno,
 } from "@gestion/contracts";
 
-import {
-  accionDeDestino,
-  bajarAlCatalogo,
-  fondoDeMenu,
-  rutaConFiltros,
-} from "./lib/diseno";
+import { bajarAlCatalogo, fondoDeMenu, rutaConFiltros } from "./lib/diseno";
 import { SIN_FILTROS } from "./lib/filtros";
 import { imagenDeDiseno } from "./lib/api";
 import { ICONO_DISENO } from "./iconos-diseno";
-import { VentanaTexto } from "./pagina-disenada";
+import { useAbrirDestino } from "./usar-destino";
+import { MenuDeCategorias, Submenu } from "./menu-desplegable";
 
 /**
  * Piezas del encabezado del diseño propio (SISTEMA-139): el buscador de la
@@ -30,9 +25,15 @@ import { VentanaTexto } from "./pagina-disenada";
 export function BuscadorEncabezado({
   slug,
   conCatalogo,
+  forma = "REDONDO",
+  ayuda,
 }: {
   slug: string;
   conCatalogo: boolean;
+  /** Redondo con la lupa, o rectangular con el botón "Buscar" (SISTEMA-189). */
+  forma?: "REDONDO" | "BOTON";
+  /** Lo que se lee vacío; sin él, el de siempre. */
+  ayuda?: string;
 }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -50,18 +51,26 @@ export function BuscadorEncabezado({
     );
     if (conCatalogo) bajarAlCatalogo();
   };
+  const conBoton = forma === "BOTON";
   return (
     <form
       role="search"
       onSubmit={buscar}
-      className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 pl-4 pr-1 focus-within:border-teal-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-teal-100 md:h-11"
+      className={`flex h-10 min-w-0 flex-1 items-center gap-2 border border-slate-200 focus-within:border-teal-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-teal-100 md:h-11 ${
+        conBoton
+          ? "overflow-hidden rounded-lg bg-white pl-3.5"
+          : "rounded-full bg-slate-50 pl-4 pr-1"
+      }`}
     >
+      {conBoton ? (
+        <Search size={17} aria-hidden className="shrink-0 text-slate-500" />
+      ) : null}
       <input
         type="search"
         enterKeyHint="search"
         value={texto}
         onChange={(event) => setTexto(event.target.value)}
-        placeholder="¿Qué estás buscando?"
+        placeholder={ayuda || "¿Qué estás buscando?"}
         aria-label="Buscar productos"
         className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-slate-400 md:text-[15px] [&::-webkit-search-cancel-button]:hidden"
       />
@@ -78,9 +87,13 @@ export function BuscadorEncabezado({
       <button
         type="submit"
         aria-label="Buscar"
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-white hover:bg-teal-800 md:size-9"
+        className={
+          conBoton
+            ? "flex h-full shrink-0 items-center bg-teal-700 px-3.5 text-sm font-bold text-white hover:bg-teal-800 md:px-5"
+            : "flex size-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-white hover:bg-teal-800 md:size-9"
+        }
       >
-        <Search size={16} aria-hidden />
+        {conBoton ? "Buscar" : <Search size={16} aria-hidden />}
       </button>
     </form>
   );
@@ -111,8 +124,10 @@ export function BarraMenu({
   /** En la compu el menú va arriba, en el encabezado. */
   soloCelular?: boolean;
 }) {
-  const { menu, fondoMenu, alineacionMenu } = diseno.encabezado;
-  if (!menu.length && !enlaces) return null;
+  const { menu, fondoMenu, alineacionMenu, categorias, mayusculas } =
+    diseno.encabezado;
+  const conCategorias = Boolean(categorias?.visible);
+  if (!menu.length && !enlaces && !conCategorias) return null;
   const pintura = fondoDeMenu(fondoMenu);
   const marca = pintura.oscuro;
   return (
@@ -126,8 +141,18 @@ export function BarraMenu({
       } ${soloCelular ? "md:hidden" : ""}`}
     >
       <div
-        className={`sin-barra mx-auto flex ${ancho} overflow-x-auto px-3 py-2 md:px-4 md:py-1.5`}
+        className={`sin-barra mx-auto flex ${ancho} overflow-x-auto px-3 py-2 md:px-4 md:py-1.5 ${
+          mayusculas ? "menu-mayusculas" : ""
+        }`}
       >
+        {conCategorias ? (
+          <MenuDeCategorias
+            slug={slug}
+            conCatalogo={diseno.conCatalogo}
+            texto={categorias?.texto || "Categorías"}
+            oscuro={marca}
+          />
+        ) : null}
         {/* Con margen automático y no "justify": si no entran, se deslizan
             sin cortarse del lado izquierdo. */}
         <div
@@ -171,36 +196,9 @@ export function EnlacesDelMenu({
   /** El color sobre el que van (el encabezado es blanco). */
   fondo: FondoMenuDiseno | ColorPropioDiseno;
 }) {
-  const navigate = useNavigate();
-  const [ventana, setVentana] = useState<{ titulo: string; texto: string }>();
   const { menu } = diseno.encabezado;
-  const { conCatalogo } = diseno;
+  const { abrir, ventana } = useAbrirDestino(slug, diseno.conCatalogo);
   const marca = fondoDeMenu(fondo).oscuro;
-
-  const abrir = (destino: DestinoPublicoDiseno) => {
-    const accion = accionDeDestino(slug, destino, conCatalogo);
-    if (!accion) return;
-    switch (accion.tipo) {
-      case "IR":
-        navigate(accion.ruta);
-        return;
-      case "FILTRAR":
-        navigate(rutaConFiltros(slug, accion.filtros, conCatalogo));
-        if (conCatalogo) bajarAlCatalogo();
-        return;
-      case "PRODUCTO":
-        // La ficha la abre el catálogo (?ver=<id>), como desde el chat.
-        navigate(
-          `/${slug}${conCatalogo ? "" : "/buscar"}?ver=${encodeURIComponent(accion.id)}`,
-        );
-        return;
-      case "TEXTO":
-        setVentana({ titulo: accion.titulo, texto: accion.texto });
-        return;
-      case "ENLACE":
-        window.open(accion.url, "_blank", "noopener,noreferrer");
-    }
-  };
 
   // En el celular, chips redondeados y un poco más chicos: con el alto de la
   // compu el resaltado tocaba los bordes de la barra (SISTEMA-140).
@@ -221,7 +219,22 @@ export function EnlacesDelMenu({
   return (
     <>
       {menu.map((item, i) =>
-        item.destino?.tipo === "ENLACE" ? (
+        item.hijos?.length ? (
+          <Submenu
+            key={i}
+            texto={item.texto}
+            icono={
+              <IconoDelEnlace
+                slug={slug}
+                icono={item.icono}
+                imagen={item.imagenIcono}
+              />
+            }
+            className={clase(item.destacado)}
+            enlaces={item.hijos}
+            onAbrir={abrir}
+          />
+        ) : item.destino?.tipo === "ENLACE" ? (
           <a
             key={i}
             href={item.destino.url}
@@ -253,18 +266,7 @@ export function EnlacesDelMenu({
           </button>
         ),
       )}
-      {/* Al <body>: el encabezado tiene desenfoque de fondo y una ventana
-          "fixed" adentro quedaba encerrada en él. */}
-      {ventana
-        ? createPortal(
-            <VentanaTexto
-              titulo={ventana.titulo}
-              texto={ventana.texto}
-              onCerrar={() => setVentana(undefined)}
-            />,
-            document.body,
-          )
-        : null}
+      {ventana}
     </>
   );
 }

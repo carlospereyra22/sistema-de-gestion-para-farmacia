@@ -1,10 +1,14 @@
-import { Expand, Images, Minus, Plus } from "lucide-react";
+import { useContext, useState } from "react";
+import { Expand, Images, Minus, Plus, ShoppingBag } from "lucide-react";
 
 import { conAviso } from "./lib/aviso";
 import { FotoProducto } from "./foto-producto";
 import { PildoraOferta, PrecioConOferta } from "./oferta-ui";
 import { SemaforoStock } from "./semaforo-stock";
 import type { ProductoCatalogo } from "./lib/api";
+import { pesos } from "./lib/carrito";
+import { fondoDeMenu } from "./lib/diseno";
+import { EstiloDeTarjeta, valorDeCuota } from "./lib/tarjeta-diseno";
 
 /**
  * Tarjeta de un producto (SISTEMA-107): la usan el catálogo con filtros y las
@@ -16,12 +20,15 @@ export function Tarjeta({
   producto,
   cantidad,
   pedible,
+  etiqueta = "",
   onCantidad,
   onAmpliar,
 }: {
   slug: string;
   producto: ProductoCatalogo;
   cantidad: number;
+  /** Un cartelito sobre la foto, el de su sección ("Exclusivo online"). */
+  etiqueta?: string;
   /** Sin stock y la farmacia no deja pedirlo: se ve, no se agrega (SISTEMA-127). */
   pedible: boolean;
   onCantidad: (cantidad: number) => void;
@@ -32,6 +39,15 @@ export function Tarjeta({
     producto.disponible != null &&
     cantidad > 0 &&
     cantidad >= producto.disponible;
+  // Cómo la eligió la farmacia en su diseño (SISTEMA-189).
+  const diseno = useContext(EstiloDeTarjeta);
+  const centro = diseno.alineacion === "CENTRO";
+  const oferta = producto.ofertas[0];
+  const cuota = valorDeCuota(
+    oferta?.precioOfertaMinor ?? producto.priceMinor,
+    diseno.cuotas,
+  );
+  const pinturaCuotas = fondoDeMenu(diseno.colorCuotas);
   return (
     <li
       className={`tarjeta-catalogo group flex flex-col overflow-hidden rounded-2xl border bg-white transition-shadow hover:shadow-md ${
@@ -62,7 +78,16 @@ export function Tarjeta({
         </span>
         <span className="absolute left-2 top-2 flex max-w-[calc(100%-3rem)] flex-col items-start gap-1">
           {producto.ofertas[0] ? (
-            <PildoraOferta oferta={producto.ofertas[0]} chica />
+            <PildoraOferta
+              oferta={producto.ofertas[0]}
+              chica
+              solida={diseno.descuento === "SOLIDO"}
+            />
+          ) : null}
+          {etiqueta ? (
+            <span className="max-w-full truncate rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+              {etiqueta}
+            </span>
           ) : null}
           {/* Sin el semáforo prendido: el cartel de siempre. */}
           {!producto.stock && !producto.inStock ? (
@@ -86,21 +111,29 @@ export function Tarjeta({
           </span>
         ) : null}
       </button>
-      <div className="flex flex-1 flex-col gap-1 border-t border-slate-100 p-3">
+      <div
+        className={`flex flex-1 flex-col gap-1 p-3 ${
+          centro ? "items-center text-center" : "border-t border-slate-100"
+        }`}
+      >
         {producto.brand ? (
-          <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-teal-700">
+          <p className="max-w-full truncate text-[11px] font-semibold uppercase tracking-wide text-teal-700">
             {producto.brand}
           </p>
         ) : null}
         <button
           type="button"
           onClick={onAmpliar}
-          className="line-clamp-2 text-left text-sm font-medium leading-snug text-slate-800 hover:text-teal-800"
+          className={`text-sm leading-snug hover:text-teal-800 ${
+            centro
+              ? "line-clamp-3 text-slate-600"
+              : "line-clamp-2 text-left font-medium text-slate-800"
+          }`}
         >
           {producto.name}
         </button>
         {producto.presentation ? (
-          <p className="truncate text-xs text-slate-500">
+          <p className="max-w-full truncate text-xs text-slate-500">
             {producto.presentation}
           </p>
         ) : null}
@@ -109,14 +142,38 @@ export function Tarjeta({
         {producto.stock ? (
           <SemaforoStock nivel={producto.stock} conPalabraStock chico />
         ) : null}
-        <div className="mt-auto pt-1">
+        <div
+          className={`mt-auto pt-1 ${centro ? "flex w-full flex-col items-center" : ""}`}
+        >
           <PrecioConOferta
             priceMinor={producto.priceMinor}
             oferta={producto.ofertas[0]}
+            enLinea={centro}
           />
+          {cuota ? (
+            <p
+              style={pinturaCuotas.estilo}
+              className={`mt-1.5 rounded-md px-2 py-1.5 text-center text-[11px] font-bold leading-tight ${pinturaCuotas.clase} ${
+                pinturaCuotas.oscuro ? "text-white" : "text-slate-800"
+              } ${centro ? "w-full" : "w-fit"}`}
+            >
+              {diseno.cuotas} cuotas de {cuota}{" "}
+              <span className="block">
+                {diseno.textoCuotas || "sin interés"}
+              </span>
+            </p>
+          ) : null}
+          {diseno.sinImpuestos && producto.sinImpuestosMinor ? (
+            <p className="mt-1.5 text-[11px] leading-tight text-slate-500">
+              Precio sin impuestos nacionales:{" "}
+              <span className="whitespace-nowrap tabular-nums">
+                {pesos(producto.sinImpuestosMinor)}
+              </span>
+            </p>
+          ) : null}
         </div>
         {cantidad ? (
-          <div className="flex h-10 items-center justify-between rounded-xl bg-teal-50 ring-1 ring-teal-200">
+          <div className="flex h-10 w-full items-center justify-between rounded-xl bg-teal-50 ring-1 ring-teal-200">
             <button
               type="button"
               aria-label={`Quitar uno de ${producto.name}`}
@@ -140,21 +197,82 @@ export function Tarjeta({
             </button>
           </div>
         ) : !pedible ? (
-          <span className="inline-flex h-10 items-center justify-center rounded-xl bg-slate-100 text-sm font-semibold text-slate-500">
+          <span className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-slate-100 text-sm font-semibold text-slate-500">
             Sin stock
           </span>
+        ) : diseno.comprar === "CANTIDAD" ? (
+          <ComprarConCantidad
+            nombre={producto.name}
+            texto={diseno.textoBoton || "Comprar"}
+            tope={producto.disponible ?? null}
+            onComprar={onCantidad}
+          />
         ) : (
           <button
             type="button"
             aria-label={`Agregar ${producto.name} al carrito`}
             onClick={() => onCantidad(1)}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-teal-700 text-sm font-semibold text-white transition-colors hover:bg-teal-800 active:scale-[0.98]"
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 text-sm font-semibold text-white transition-colors hover:bg-teal-800 active:scale-[0.98]"
           >
-            <Plus size={16} aria-hidden /> Agregar
+            <Plus size={16} aria-hidden /> {diseno.textoBoton || "Agregar"}
           </button>
         )}
       </div>
     </li>
+  );
+}
+
+/** Cuántas unidades se pueden escribir de una vez en la tarjeta. */
+const MAXIMO_POR_VEZ = 999;
+
+/**
+ * Un campo con cuántas y el botón (SISTEMA-189). Ya en el carrito, la tarjeta
+ * muestra los botones de más y menos de siempre.
+ */
+function ComprarConCantidad({
+  nombre,
+  texto,
+  tope,
+  onComprar,
+}: {
+  nombre: string;
+  texto: string;
+  /** Unidades que hay, si no se puede pedir de más. */
+  tope: number | null;
+  onComprar: (cantidad: number) => void;
+}) {
+  const [cuantas, setCuantas] = useState("1");
+  const maximo = Math.max(1, Math.min(tope ?? MAXIMO_POR_VEZ, MAXIMO_POR_VEZ));
+  const numero = Math.min(Math.max(Number(cuantas) || 1, 1), maximo);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onComprar(numero);
+        setCuantas("1");
+      }}
+      className="mt-1 flex h-10 w-full gap-1.5"
+    >
+      <input
+        inputMode="numeric"
+        aria-label={`Cuántas unidades de ${nombre}`}
+        value={cuantas}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) =>
+          setCuantas(event.target.value.replace(/\D/g, "").slice(0, 3))
+        }
+        onBlur={() => setCuantas(String(numero))}
+        className="w-10 shrink-0 rounded-lg border border-slate-300 bg-white text-center text-sm tabular-nums outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 sm:w-12"
+      />
+      <button
+        type="submit"
+        aria-label={`${texto} ${nombre}`}
+        className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-1.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800"
+      >
+        <ShoppingBag size={16} aria-hidden className="shrink-0" />
+        <span className="truncate">{texto}</span>
+      </button>
+    </form>
   );
 }
 

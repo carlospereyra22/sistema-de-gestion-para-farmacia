@@ -1,6 +1,7 @@
 import { DISENO_BASICO } from "./catalogo-diseno-basico";
 import { DISENO_BIENESTAR } from "./catalogo-diseno-bienestar";
 import { DISENO_DE_EJEMPLO } from "./catalogo-diseno-ejemplo";
+import { DISENO_TIENDA } from "./catalogo-diseno-tienda";
 import type {
   BaseDisenoCatalogo,
   ColorDiseno,
@@ -12,9 +13,15 @@ import type {
   EnlaceFijoDiseno,
   FondoMenuDiseno,
   FondoSeccionDiseno,
+  BarraSuperiorDiseno,
+  EnlaceDiseno,
   IconoDiseno,
   PaginaDiseno,
+  PieDiseno,
+  RedesDiseno,
   SeccionDiseno,
+  TarjetaProductoDiseno,
+  VentanaEntradaDiseno,
   TipografiaDiseno,
   TipoSeccionDiseno,
 } from "@gestion/contracts";
@@ -203,6 +210,7 @@ export const NOMBRE_DE_BASE: Record<BaseDisenoCatalogo, string> = {
   SIEMPRE: "Básico",
   EJEMPLO: "Comercial",
   BIENESTAR: "Moderno",
+  TIENDA: "Tienda",
 };
 
 /** Los diseños de partida, armados para cargarlos en el editor. */
@@ -210,7 +218,103 @@ const DISENOS_ARMADOS = {
   SIEMPRE: DISENO_BASICO,
   EJEMPLO: DISENO_DE_EJEMPLO,
   BIENESTAR: DISENO_BIENESTAR,
+  TIENDA: DISENO_TIENDA,
 } as const;
+
+// --- Lo de SISTEMA-189, como está sin elegir nada ---------------------------------
+
+export const TARJETA_INICIAL: TarjetaProductoDiseno = {
+  alineacion: "IZQUIERDA",
+  comprar: "AGREGAR",
+  textoBoton: "",
+  descuento: "SUAVE",
+  cuotas: 0,
+  textoCuotas: "",
+  colorCuotas: "SUAVE",
+  sinImpuestos: false,
+};
+export const REDES_INICIAL: RedesDiseno = {
+  facebook: "",
+  instagram: "",
+  tiktok: "",
+  youtube: "",
+};
+export const BARRA_INICIAL: BarraSuperiorDiseno = {
+  visible: false,
+  color: "OSCURO",
+  texto: "",
+  promo: "",
+  destino: null,
+  redes: true,
+};
+export const ENTRADA_INICIAL: VentanaEntradaDiseno = {
+  visible: false,
+  imagen: null,
+  titulo: "",
+  texto: "",
+  boton: null,
+  cada: "DIA",
+};
+export const PIE_INICIAL: PieDiseno = {
+  visible: false,
+  color: "OSCURO",
+  novedades: { visible: false, texto: "", color: "SUAVE" },
+  redes: true,
+  columnas: [],
+  contacto: { visible: true, titulo: "", nombre: "", mail: "", horario: "" },
+  logos: [],
+  arrepentimiento: false,
+  legal: "",
+};
+
+/** Las redes, en el orden en que se cargan y se muestran. */
+export const REDES: {
+  red: keyof RedesDiseno;
+  nombre: string;
+  ejemplo: string;
+}[] = [
+  {
+    red: "facebook",
+    nombre: "Facebook",
+    ejemplo: "https://www.facebook.com/tu-pagina",
+  },
+  {
+    red: "instagram",
+    nombre: "Instagram",
+    ejemplo: "https://www.instagram.com/tu-cuenta",
+  },
+  {
+    red: "tiktok",
+    nombre: "TikTok",
+    ejemplo: "https://www.tiktok.com/@tu-cuenta",
+  },
+  {
+    red: "youtube",
+    nombre: "YouTube",
+    ejemplo: "https://www.youtube.com/@tu-canal",
+  },
+];
+
+/**
+ * El pie al cambiar de diseño: lo que cargó la farmacia (enlaces, contacto,
+ * logos) no se pierde. Un diseño sin pie completo lo deja guardado y apagado.
+ */
+function pieAlCambiar(
+  armado: PieDiseno | undefined,
+  actual: PieDiseno | undefined,
+): PieDiseno | undefined {
+  if (!armado) return actual && { ...actual, visible: false };
+  if (!actual) return armado;
+  const { contacto } = actual;
+  const conContacto = contacto.nombre || contacto.mail || contacto.horario;
+  return {
+    ...armado,
+    columnas: actual.columnas.length ? actual.columnas : armado.columnas,
+    contacto: conContacto ? contacto : armado.contacto,
+    logos: actual.logos.length ? actual.logos : armado.logos,
+    legal: actual.legal || armado.legal,
+  };
+}
 
 /**
  * Un diseño de partida (SISTEMA-140; antes sólo el de ejemplo): todo el
@@ -222,9 +326,17 @@ export function disenoDeBase(
   actual: DisenoCatalogo,
   nuevoId: () => string,
 ): DisenoCatalogo {
-  const armado = structuredClone(DISENOS_ARMADOS[base]);
+  const armado = structuredClone<
+    Omit<DisenoCatalogo, "secciones"> & {
+      secciones: readonly Omit<SeccionDiseno, "id">[];
+    }
+  >(DISENOS_ARMADOS[base]);
+  const pie = pieAlCambiar(armado.pie, actual.pie);
   return {
     ...armado,
+    // Las redes son de la farmacia, no del diseño.
+    ...(actual.redes ? { redes: actual.redes } : {}),
+    ...(pie ? { pie } : {}),
     encabezado: {
       ...armado.encabezado,
       menu: actual.encabezado.menu.length
@@ -390,17 +502,26 @@ export function paraGuardar(diseno: DisenoCatalogo): DisenoCatalogo {
       case "BANNERS":
         return {
           ...s,
+          // Sin imagen vale con título: va sobre un color (SISTEMA-189).
           items: s.items
-            .filter((i) => i.imagen)
+            .filter((i) => i.imagen || i.titulo.trim())
             .map((i) => ({ ...i, destino: completo(i.destino) })),
+          ...(s.boton === undefined ? {} : { boton: botonCompleto(s.boton) }),
         };
+      case "PRODUCTOS":
+        return s.banner
+          ? {
+              ...s,
+              banner:
+                s.banner.imagen || s.banner.titulo.trim()
+                  ? { ...s.banner, destino: completo(s.banner.destino) }
+                  : null,
+            }
+          : s;
       case "IMAGEN_TEXTO":
         return {
           ...s,
-          boton:
-            s.boton && s.boton.texto.trim()
-              ? { ...s.boton, destino: completo(s.boton.destino) }
-              : null,
+          boton: botonCompleto(s.boton),
         };
       default:
         return s;
@@ -412,11 +533,98 @@ export function paraGuardar(diseno: DisenoCatalogo): DisenoCatalogo {
       ...diseno.encabezado,
       menu: diseno.encabezado.menu
         .filter((m) => m.texto.trim())
-        .map((m) => ({ ...m, destino: completo(m.destino) })),
+        .map((m) => ({
+          ...m,
+          destino: completo(m.destino),
+          ...(m.hijos ? { hijos: enlacesCompletos(m.hijos) } : {}),
+        })),
     },
     secciones,
+    ...(diseno.redes ? { redes: redesCompletas(diseno.redes) } : {}),
+    ...(diseno.barraSuperior
+      ? {
+          barraSuperior: {
+            ...diseno.barraSuperior,
+            destino: completo(diseno.barraSuperior.destino),
+          },
+        }
+      : {}),
+    ...(diseno.ventanaEntrada
+      ? {
+          ventanaEntrada: {
+            ...diseno.ventanaEntrada,
+            boton: botonCompleto(diseno.ventanaEntrada.boton),
+          },
+        }
+      : {}),
+    ...(diseno.pie
+      ? {
+          pie: {
+            ...diseno.pie,
+            contacto: {
+              ...diseno.pie.contacto,
+              // Un mail a medio escribir no se guarda todavía.
+              mail: esMail(diseno.pie.contacto.mail)
+                ? diseno.pie.contacto.mail.trim()
+                : "",
+            },
+            columnas: diseno.pie.columnas
+              .map((c) => ({ ...c, enlaces: enlacesCompletos(c.enlaces) }))
+              .filter((c) => c.titulo.trim() || c.enlaces.length),
+            logos: diseno.pie.logos
+              .map((g) => ({
+                ...g,
+                items: g.items
+                  .filter((l) => l.imagen)
+                  .map((l) => ({ ...l, destino: completo(l.destino) })),
+              }))
+              .filter((g) => g.titulo.trim() || g.items.length),
+          },
+        }
+      : {}),
   };
 }
+
+const enlacesCompletos = (enlaces: EnlaceDiseno[]) =>
+  enlaces
+    .filter((e) => e.texto.trim())
+    .map((e) => ({ ...e, destino: completo(e.destino) }));
+
+/** Un botón sin texto todavía no se guarda. */
+const botonCompleto = (
+  boton: { texto: string; destino: DestinoDiseno } | null,
+) =>
+  boton?.texto.trim() ? { ...boton, destino: completo(boton.destino) } : null;
+
+/** Cada red tiene que ser de su sitio: evita pegar cualquier dirección. */
+const SITIO_DE_LA_RED: Record<keyof RedesDiseno, string[]> = {
+  facebook: ["facebook.com", "fb.com"],
+  instagram: ["instagram.com"],
+  tiktok: ["tiktok.com"],
+  youtube: ["youtube.com", "youtu.be"],
+};
+
+export function esDeLaRed(red: keyof RedesDiseno, url: string): boolean {
+  if (!esEnlaceSeguro(url)) return false;
+  const { hostname } = new URL(url.trim());
+  return SITIO_DE_LA_RED[red].some(
+    (sitio) => hostname === sitio || hostname.endsWith(`.${sitio}`),
+  );
+}
+
+const redesCompletas = (redes: RedesDiseno): RedesDiseno => {
+  const limpia = (red: keyof RedesDiseno) =>
+    esDeLaRed(red, redes[red]) ? redes[red].trim() : "";
+  return {
+    facebook: limpia("facebook"),
+    instagram: limpia("instagram"),
+    tiktok: limpia("tiktok"),
+    youtube: limpia("youtube"),
+  };
+};
+
+export const esMail = (mail: string) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail.trim());
 
 /**
  * Lo que no va a ver el cliente porque está a medio armar, para avisar antes
@@ -524,6 +732,18 @@ export const MUESTRA_MOSAICO = {
   VERTICAL: { proporcion: "aspect-[3/4]", medida: "900 × 1200" },
   APAISADO: { proporcion: "aspect-[4/3]", medida: "1200 × 900" },
   CIRCULO: { proporcion: "aspect-square rounded-full", medida: "1000 × 1000" },
+  PANORAMICO: { proporcion: "aspect-[16/9]", medida: "1280 × 720" },
+  BOTON: { proporcion: "aspect-[4/1]", medida: "1000 × 250" },
+} as const;
+
+/** La forma de los banners, para la muestra del editor (SISTEMA-189). */
+export const MUESTRA_BANNER = {
+  FRANJA: { proporcion: "aspect-[6/1]", medida: "1500 × 250" },
+  ANCHA: { proporcion: "aspect-[3/1]", medida: "1500 × 500" },
+  APAISADA: { proporcion: "aspect-[16/10]", medida: "1280 × 800" },
+  TARJETA: { proporcion: "aspect-[3/2]", medida: "900 × 600" },
+  CUADRADA: { proporcion: "aspect-square", medida: "1000 × 1000" },
+  VERTICAL: { proporcion: "aspect-[3/4]", medida: "900 × 1200" },
 } as const;
 
 export const FONDOS: { value: FondoSeccionDiseno; label: string }[] = [
