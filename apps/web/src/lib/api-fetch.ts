@@ -32,7 +32,7 @@ function conTiempoMaximo(senal?: AbortSignal | null) {
 }
 import { sesionDeCopias, verificarSesionDeCopias } from "./sesion-de-copias";
 import { empiezaPedido } from "./pedidos-de-pantalla";
-import { conTokenVigente } from "./token-vigente";
+import { conTokenVigente, renovarTrasRechazo } from "./token-vigente";
 import { registrarHoraServidor } from "./venta-sin-conexion";
 import { frenaPedido, PestanaPausadaError } from "./sesion-entre-pestanas";
 
@@ -193,6 +193,16 @@ export async function apiFetch(
   ) {
     init?.signal?.throwIfAborted();
     response = await salir();
+  }
+  // El permiso venció con la sesión abierta (SISTEMA-194): se renueva y el
+  // pedido se repite una vez, sin que la pantalla muestre un error.
+  if (response?.status === 401) {
+    const renovados = await renovarTrasRechazo(init?.headers);
+    if (renovados) {
+      init?.signal?.throwIfAborted();
+      init = { ...init, headers: renovados };
+      response = await salir();
+    }
   }
   if (metodo === "GET") verificarSesionDeCopias(sesion);
   if (response && !esFallaDeConexion(response)) {

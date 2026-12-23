@@ -53,6 +53,7 @@ import { aplicarPaleta, leerPaleta, type Paleta } from "@gestion/tema";
 import {
   empezarSesionDeToken,
   registrarTokenRenovado,
+  usarRenovador,
 } from "./lib/token-vigente";
 import { fijarPaletaActiva } from "./lib/paleta-activa";
 import { PreventaApp } from "./preventa-app";
@@ -565,14 +566,12 @@ export function App(): ReactElement {
     // Sin conexión no hay token que renovar: la sesión se recupera al volver.
     if (!accessToken || accessToken === TOKEN_SIN_CONEXION) return;
 
-    let refreshing = false;
+    let enCurso: Promise<void> | undefined;
     let active = true;
     let retryTimer: number | undefined;
     // Este efecto corre con cada token nuevo: desde acá se cuenta su edad.
     const emitido = Date.now();
-    const renewAccessToken = async (motivo?: AvisoDeSesion["tipo"]) => {
-      if (refreshing || pestanaPausada()) return;
-      refreshing = true;
+    const renovar = async (motivo?: AvisoDeSesion["tipo"]) => {
       // La pestaña manda con qué usuario empezó: si la cookie ya es de otro,
       // la API no entrega su token (SISTEMA-92).
       const esperado = usuarioDeLaPestana.current;
@@ -590,8 +589,6 @@ export function App(): ReactElement {
             : cause instanceof SessionExpiredError
               ? { tipo: "vencida" }
               : { tipo: "fallo" };
-      } finally {
-        refreshing = false;
       }
       if (!active) return;
       const decision = decidirTrasRenovar(esperado?.id, resultado, motivo);
@@ -616,6 +613,16 @@ export function App(): ReactElement {
         retryTimer = window.setTimeout(() => void renewAccessToken(), 15000);
       }
     };
+    // Una sola renovación a la vez: quien la pide mientras tanto la espera.
+    const renewAccessToken = (motivo?: AvisoDeSesion["tipo"]) => {
+      if (pestanaPausada()) return Promise.resolve();
+      enCurso ??= renovar(motivo).finally(() => {
+        enCurso = undefined;
+      });
+      return enCurso;
+    };
+    // Un pedido que la API rechaza por vencido también la pide (SISTEMA-194).
+    const dejarDeRenovar = usarRenovador(() => renewAccessToken());
     // Otra pestaña inició o cerró sesión: se comprueba ya, sin esperar.
     const dejarDeEscuchar = escucharOtrasPestanas(
       (aviso) => void renewAccessToken(aviso.tipo),
@@ -638,6 +645,7 @@ export function App(): ReactElement {
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       dejarDeEscuchar();
+      dejarDeRenovar();
       active = false;
       window.clearInterval(intervalId);
       window.clearTimeout(retryTimer);

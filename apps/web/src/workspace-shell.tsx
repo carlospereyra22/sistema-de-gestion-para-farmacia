@@ -483,6 +483,7 @@ import {
   scanAutoDelay,
   prepararTextos,
 } from "./lib/inventory-search";
+import { enRatosLibres } from "./lib/ratos-libres";
 import { ProductFormSection } from "./product-form-section";
 import { reservasDelCatalogo } from "./lib/catalogo-online-api";
 import { choquesConReservas, textoDelChoque } from "./lib/reservas-catalogo";
@@ -8253,11 +8254,10 @@ function Inventory({
     ];
     let lista = 0;
     let desde = 0;
-    let id: number | undefined;
-    const tanda = (libre?: IdleDeadline) => {
+    return enRatosLibres((libre) => {
       do {
         const actual = listas[lista];
-        if (!actual) return;
+        if (!actual) return false;
         prepararTextos(actual, desde, desde + 2000);
         desde += 2000;
         if (desde >= actual.length) {
@@ -8265,21 +8265,8 @@ function Inventory({
           desde = 0;
         }
       } while (libre && libre.timeRemaining() > 5);
-      id =
-        typeof window.requestIdleCallback === "function"
-          ? window.requestIdleCallback(tanda)
-          : window.setTimeout(tanda, 50);
-    };
-    id =
-      typeof window.requestIdleCallback === "function"
-        ? window.requestIdleCallback(tanda)
-        : window.setTimeout(tanda, 300);
-    return () => {
-      if (id === undefined) return;
-      if (typeof window.cancelIdleCallback === "function")
-        window.cancelIdleCallback(id);
-      window.clearTimeout(id);
-    };
+      return true;
+    });
   }, [inventarioPreparado, productOptions, stockProductOptions]);
   const stockRows = useMemo(
     () => filasDeInventario(inventarioPreparado, filtrosDiferidos),
