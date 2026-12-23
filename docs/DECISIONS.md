@@ -929,3 +929,14 @@ reducir la repetición de índices. Cada bloque pertenece a una sola parte y se 
 individual al buscar. Las copias anteriores conservan su formato. Para operar sin red se arma el
 catálogo por partes y se limita la retención en memoria entre sucursales. Ver [Rendimiento](RENDIMIENTO.md),
 [Modo sin conexión](OFFLINE.md) y [pruebas de SISTEMA-181](SISTEMA-181.md).
+
+## Producción sale de un tag probado en test, con catálogo e IA (22/12/2026, SISTEMA-186)
+
+`Publicar Produccion` sólo publica desde un tag `vX.Y.Z`, con el árbol limpio y si ese commit
+es el que está activo en test; deja `SOURCE_REVISION` y `VERSION` en la release del VPS. Antes
+se podía publicar cualquier carpeta, incluso con cambios sin commit, y no quedaba registro de qué
+commit había en producción. El mismo publicador compila y prueba el catálogo online en su copia
+aislada (`SUBIR-A-NETLIFY-CATALOGO`, sitio `catalogo-sistema-de-gestion`) y test reutiliza ese
+compilado. El entorno de cada servidor (IA y después correo, Google y Mercado Pago) se copia
+desde la PC con `scripts/sincronizar-entorno.ps1`, que compara por huella sin mostrar valores:
+la IA tiene que ser igual en todos los ambientes. Ver [Publicar producción](PUBLICAR_PRODUCCION.md).

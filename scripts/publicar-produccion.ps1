@@ -1,10 +1,12 @@
-param([switch]$PrepareOnly, [switch]$NonInteractive)
+param([switch]$PrepareOnly, [switch]$NonInteractive, [switch]$SinVerificarTest)
 $ErrorActionPreference = 'Stop'
 $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $releaseId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
 $stage = Join-Path $project ('.cache\production\' + $releaseId)
 $source = Join-Path $stage 'source'
 $target = Join-Path $project 'SUBIR-A-NETLIFY'
+# Catalogo online de produccion (SISTEMA-186): su propio sitio de Netlify.
+$catalogTarget = Join-Path $project 'SUBIR-A-NETLIFY-CATALOGO'
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 $key = Join-Path $env:USERPROFILE '.ssh\oracle-gestion.key'
 $remote = 'ubuntu@163.176.241.51'
@@ -44,10 +46,48 @@ try {
     foreach ($command in @('pnpm.cmd','node.exe','ssh.exe','scp.exe')) { Get-Command $command -ErrorAction Stop | Out-Null }
     if (-not (Test-Path -LiteralPath $tar -PathType Leaf)) { throw 'Falta el empaquetador tar de Windows.' }
     if (-not $PrepareOnly -and -not (Test-Path -LiteralPath $key -PathType Leaf)) { throw 'Falta la clave SSH de Oracle. No se genero ninguna clave nueva.' }
+    $sshArgs = @('-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=15','-o','ServerAliveInterval=15','-i',$key)
+    $revision = (& git.exe -C $project rev-parse HEAD | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[a-f0-9]{40}$') { throw 'No se pudo identificar el commit actual.' }
+    $version = 'sin version'
+    if (-not $PrepareOnly) {
+        # Produccion sale solo de un tag, con el arbol limpio y el mismo commit que
+        # quedo probado en test (SISTEMA-186, skill publicar-ambientes). El paquete
+        # se arma desde esta carpeta: un cambio sin commit viajaria a produccion.
+        $changes = (& git.exe -C $project status --porcelain | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo leer el estado de git.' }
+        if ($changes) { throw 'Hay cambios sin commit. Produccion se publica desde un tag limpio: git status debe decir "nothing to commit".' }
+        $tags = @(& git.exe -C $project tag --points-at HEAD --list 'v*' | Where-Object { $_ -match '^v[0-9]+\.[0-9]+\.[0-9]+$' })
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudieron leer los tags.' }
+        if ($tags.Count -ne 1) { throw 'Produccion se publica desde un tag vX.Y.Z: git fetch --tags; git checkout vX.Y.Z. El commit actual no tiene uno (o tiene varios).' }
+        $version = $tags[0]
+        if (-not $SinVerificarTest) {
+            $testRevision = (& ssh.exe @sshArgs $remote 'release=$(systemctl show gestion-preprod-api -p WorkingDirectory --value); cat ${release%/apps/api}/SOURCE_REVISION 2>/dev/null || true' | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar que commit esta en test.' }
+            if ($testRevision -ne $revision) {
+                $enTest = if ($testRevision) { $testRevision.Substring(0, [Math]::Min(8, $testRevision.Length)) } else { 'ninguno' }
+                throw "$version ($($revision.Substring(0,8))) no es lo que esta en test ($enTest). Publica preproduccion con ese commit y probalo antes. Solo con autorizacion: -SinVerificarTest."
+            }
+        }
+        $control = if ($SinVerificarTest) { 'SIN comparar con test' } else { 'la misma que esta en test' }
+        Write-Host "Version a publicar: $version ($($revision.Substring(0,8))), $control."
+    }
     Assert-PlainDirectory (Join-Path $project '.cache')
     New-Item -ItemType Directory -Path (Join-Path $project '.cache\production') -Force | Out-Null
     Assert-PlainDirectory (Join-Path $project '.cache\production')
     $lock = [IO.File]::Open((Join-Path $project '.cache\production\publish.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    # Nada crece sin limite (SISTEMA-186): cada preparacion deja una copia entera
+    # con node_modules. Quedan las 5 mas nuevas (registro y Netlify anterior para
+    # recuperar); el resto se borra aca, con el bloqueo tomado. rmdir no sigue los
+    # enlaces de node_modules, Remove-Item de PowerShell 5 si.
+    $viejas = @(Get-ChildItem -LiteralPath (Join-Path $project '.cache\production') -Directory |
+        Where-Object { $_.Name -match '^[0-9]{8}-[0-9]{6}-[a-f0-9]{8}$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+        Sort-Object Name -Descending | Select-Object -Skip 5)
+    foreach ($vieja in $viejas) {
+        & cmd.exe /d /c rmdir /s /q ('"' + $vieja.FullName + '"')
+        if (Test-Path -LiteralPath $vieja.FullName) { Write-Host "AVISO: no se pudo borrar $($vieja.FullName)" }
+    }
+    if ($viejas.Count) { Write-Host "Preparaciones viejas borradas: $($viejas.Count)." }
     New-Item -ItemType Directory -Path $source -Force | Out-Null
     Start-Transcript -Path (Join-Path $stage 'publication.log') | Out-Null
     $transcribing = $true
@@ -56,8 +96,13 @@ try {
     foreach ($file in @('package.json','pnpm-lock.yaml','pnpm-workspace.yaml','.prettierignore','.gitignore','.editorconfig')) {
         Copy-Item -LiteralPath (Join-Path $project $file) -Destination (Join-Path $source $file)
     }
+    # Que commit y que version lleva el paquete (SISTEMA-186): queda en la carpeta
+    # de la version en el VPS, para saber que hay en produccion.
+    [IO.File]::WriteAllText((Join-Path $source 'SOURCE_REVISION'), $revision, [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText((Join-Path $source 'VERSION'), $version, [Text.UTF8Encoding]::new($false))
     # La web importa @gestion/tema y @gestion/documentos (SISTEMA-124); sin ellos no compila.
-    foreach ($app in @('apps\api','apps\web','packages\contracts','packages\tema','packages\documentos')) {
+    # El catalogo online (SISTEMA-186) se verifica y compila en esta misma copia aislada.
+    foreach ($app in @('apps\api','apps\web','apps\catalogo','packages\contracts','packages\tema','packages\documentos')) {
         New-Item -ItemType Directory -Path (Join-Path $source $app) -Force | Out-Null
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $project $app) -File) {
             if ($file.Name -eq 'package.json' -or $file.Name -like 'tsconfig*.json' -or $file.Name -in @('eslint.config.mjs','eslint.config.js','jest.config.cjs','nest-cli.json','vite.config.ts','index.html','components.json')) {
@@ -67,7 +112,7 @@ try {
         Copy-SourceTree ($app + '\src')
     }
     # Los tests de src/ leen archivos de ejemplo de test/fixtures (SISTEMA-135).
-    foreach ($tree in @('docs','apps\api\prisma\migrations','apps\api\test\fixtures','apps\web\public','scripts\thermal-agent','scripts\print-box','scripts\agent-installer','deploy\oracle')) { Copy-SourceTree $tree }
+    foreach ($tree in @('docs','apps\api\prisma\migrations','apps\api\test\fixtures','apps\web\public','apps\catalogo\public','scripts\thermal-agent','scripts\print-box','scripts\agent-installer','deploy\oracle')) { Copy-SourceTree $tree }
     # config.json del agente se excluye: es propio de la PC, no de produccion.
     # Configuracion de pruebas sin secretos; los tests sustituyen el envio RAW.
     Copy-Item -LiteralPath (Join-Path $source 'deploy\oracle\agent-test-config.json') -Destination (Join-Path $source 'scripts\thermal-agent\config.json')
@@ -94,15 +139,26 @@ try {
         }
         $ready = Join-Path $stage 'netlify-ready'
         Copy-Item -LiteralPath $frontend -Destination $ready -Recurse
+        # Sitio del catalogo: solo puede reenviar /api/v1/catalogo/* (docs/CATALOGO_ONLINE.md).
+        $catalog = Join-Path $source 'apps\catalogo\dist'
+        if (-not (Test-Path -LiteralPath (Join-Path $catalog 'index.html'))) { throw 'Falta index.html del catalogo.' }
+        $catalogRedirects = Get-Content -LiteralPath (Join-Path $catalog '_redirects') -Raw
+        if (-not $catalogRedirects.Contains('/api/v1/catalogo/* https://163.176.241.51/api/v1/catalogo/:splat 200!')) { throw 'Proxy Netlify del catalogo inesperado.' }
+        if ($catalogRedirects -match '(?m)^/api/v1/\*') { throw 'El sitio del catalogo no puede reenviar toda la API.' }
+        foreach ($file in Get-ChildItem -LiteralPath $catalog -Recurse -File) {
+            if ($file.Name -like '.env*' -or $file.Extension -in @('.key','.pem','.dump')) { throw 'Archivo privado en el sitio del catalogo.' }
+        }
+        $catalogReady = Join-Path $stage 'netlify-catalogo-ready'
+        Copy-Item -LiteralPath $catalog -Destination $catalogReady -Recurse
         $archive = Join-Path $stage 'backend.tar.gz'
-        Run $tar @('-czf',$archive,'--exclude=node_modules','--exclude=dist','--exclude=*.tsbuildinfo','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','apps/api','packages/contracts','deploy/oracle')
+        Run $tar @('-czf',$archive,'--exclude=node_modules','--exclude=dist','--exclude=*.tsbuildinfo','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','SOURCE_REVISION','VERSION','apps/api','packages/contracts','deploy/oracle')
     } finally { Pop-Location }
     if ($PrepareOnly) {
         Write-Host "PREPARACION OK: $frontend"
-        Write-Host 'No se contacto ni modifico produccion. SUBIR-A-NETLIFY no se reemplazo.'
+        Write-Host "Catalogo online: $catalogReady"
+        Write-Host 'No se contacto ni modifico produccion. SUBIR-A-NETLIFY y SUBIR-A-NETLIFY-CATALOGO no se reemplazaron.'
         exit 0
     }
-    $sshArgs = @('-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=15','-o','ServerAliveInterval=15','-i',$key)
     Run 'ssh.exe' ($sshArgs + @($remote,"umask 027; mkdir -p /home/ubuntu/gestion-releases; mkdir '$remoteRelease'"))
     Run 'scp.exe' ($sshArgs + @($archive,($remote + ':' + $remoteRelease + '/backend.tar.gz')))
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -117,10 +173,18 @@ try {
         Move-Item -LiteralPath $target -Destination (Join-Path $stage 'netlify-anterior')
     }
     Move-Item -LiteralPath $ready -Destination $target
-    Write-Host "PUBLICACION BACKEND OK. SUBIR A NETLIFY: $target"
+    Assert-PlainDirectory $catalogTarget
+    if ((Split-Path $catalogTarget -Parent) -ne $project -or (Split-Path $catalogTarget -Leaf) -ne 'SUBIR-A-NETLIFY-CATALOGO') { throw 'Destino inesperado del catalogo.' }
+    if (Test-Path -LiteralPath $catalogTarget) {
+        Move-Item -LiteralPath $catalogTarget -Destination (Join-Path $stage 'netlify-catalogo-anterior')
+    }
+    Move-Item -LiteralPath $catalogReady -Destination $catalogTarget
+    Write-Host "PUBLICACION BACKEND OK ($version, release $releaseId)."
+    Write-Host "Gestion, al sitio sistema-de-gestion22: $target"
+    Write-Host "Catalogo online, al sitio catalogo-sistema-de-gestion: $catalogTarget"
     if (-not $NonInteractive) {
-        [Windows.Forms.MessageBox]::Show("Backend actualizado. Arrastra la carpeta SUBIR-A-NETLIFY al despliegue manual del sitio existente sistema-de-gestion22 en Netlify. La web no se publica automaticamente. Registro: $stage", 'Backend listo', 'OK', 'Information') | Out-Null
-        Start-Process explorer.exe -ArgumentList ('"' + $target + '"')
+        [Windows.Forms.MessageBox]::Show("Backend actualizado ($version). Subir a mano en Netlify: SUBIR-A-NETLIFY al sitio sistema-de-gestion22 y SUBIR-A-NETLIFY-CATALOGO al sitio catalogo-sistema-de-gestion. Nunca cruzarlas. Registro: $stage", 'Backend listo', 'OK', 'Information') | Out-Null
+        Start-Process explorer.exe -ArgumentList ('"' + $project + '"')
     }
 } catch {
     Write-Host ('ERROR: ' + $_.Exception.Message) -ForegroundColor Red

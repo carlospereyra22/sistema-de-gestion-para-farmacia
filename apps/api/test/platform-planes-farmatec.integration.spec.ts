@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import { createPlatformAdmin } from "../src/platform/platform-admin.commands";
+import { commercialToday } from "../src/platform/subscription-access";
 import { totpCode, totpStep } from "../src/platform/totp";
 import { startHttpApp, type HttpApp } from "./support/http-app";
 
@@ -252,7 +253,9 @@ describe("planes Farmatec por HTTP (esquema aislado)", () => {
     await http.request(`/platform/organizations/${id}/payments`, admin, {
       operationId: randomUUID(),
       amountMinor: "5000000",
-      paidOn: new Date().toISOString().slice(0, 10),
+      // Fecha comercial argentina, como valida el servidor: en UTC, de 21 a
+      // 24 h ya es mañana y el pago se rechazaba por futuro (SISTEMA-186).
+      paidOn: commercialToday(new Date()),
       method: "TRANSFER",
     });
     const cargos = await http.db.subscriptionCharge.findMany({

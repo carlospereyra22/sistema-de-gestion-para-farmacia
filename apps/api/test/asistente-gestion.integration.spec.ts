@@ -253,7 +253,15 @@ describe("asistente de la gestión (esquema aislado)", () => {
       });
   }, 300000);
 
-  beforeEach(() => olvidarTopes());
+  beforeEach(() => {
+    olvidarTopes();
+    // SISTEMA-186: cada caso arranca con el tope de mensajes por minuto en
+    // cero. El dueño pregunta en casi todos y, en una corrida rápida, pasaba
+    // de MENSAJES_POR_MINUTO entre casos. El tope sigue igual en la API.
+    (
+      asistente as unknown as { recientes: Map<string, number[]> }
+    ).recientes.clear();
+  });
 
   afterAll(async () => {
     if (/^asistente_gestion_[a-f0-9]{32}$/.test(schema))
@@ -367,8 +375,9 @@ describe("asistente de la gestión (esquema aislado)", () => {
 
     // Sin permiso de Reportes no se contesta.
     entendido = { intencion: "reporte", temas: ["clientes"] };
-    expect((await preguntar(vendedor, "¿quién me debe más?")).texto).toMatch(
-      /No tenés permiso.*ver reportes/,
+    // Texto de herramientas.ts («No puedo <qué hace>: <motivo>.»).
+    expect((await preguntar(vendedor, "¿quién me debe más?")).texto).toBe(
+      "No puedo ver los reportes: tu usuario no tiene permiso para eso.",
     );
   });
 

@@ -70,6 +70,9 @@ export const numeroDePedido = (numero: number) =>
 export const SITIOS_DEL_CATALOGO: Readonly<Record<string, string>> = {
   "preprod-sistema-de-gestion.netlify.app":
     "https://preprod-catalogo-sistema-de-gestion.netlify.app",
+  // Producción (SISTEMA-186): sitio de Netlify propio del catálogo.
+  "sistema-de-gestion22.netlify.app":
+    "https://catalogo-sistema-de-gestion.netlify.app",
 };
 
 /**

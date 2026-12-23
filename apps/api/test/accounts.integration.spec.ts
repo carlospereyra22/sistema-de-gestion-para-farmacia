@@ -61,7 +61,25 @@ describe("Current account lifecycle (rolled-back fixtures)", () => {
               },
             },
           });
-          expect(permissions).toHaveLength(5);
+          // SISTEMA-186: antes contaba 5, de cuando sólo existían los permisos
+          // base (los crea el seed). Las migraciones sumaron los detallados de
+          // ventas y caja (20261214180000_permisos_detallados): están los 14.
+          expect(permissions.map((p) => p.code).sort()).toEqual([
+            "ACCOUNT_COLLECT",
+            "ACCOUNT_MANAGE",
+            "ACCOUNT_READ",
+            "CASH_CONFIGURE",
+            "CASH_MANAGE",
+            "CASH_MOVEMENT",
+            "CASH_READ",
+            "SALE_ACCOUNT",
+            "SALE_CANCEL",
+            "SALE_DISCOUNT",
+            "SALE_MANAGE",
+            "SALE_MANUAL_ITEM",
+            "SALE_PRICE_OVERRIDE",
+            "SALE_RETURN",
+          ]);
           const role = await tx.role.create({
             data: {
               organizationId: org.id,
@@ -131,7 +149,16 @@ describe("Current account lifecycle (rolled-back fixtures)", () => {
           }) as unknown as PrismaService;
           const audit = new AuditService(scoped);
           const accounts = new AccountsService(scoped, audit);
-          const sales = new SalesService(scoped, audit);
+          // Con las cuentas, como en SalesModule: sin ellas la venta no frena
+          // por deuda vencida (SISTEMA-137) ni descuenta saldo a favor.
+          const sales = new SalesService(
+            scoped,
+            audit,
+            undefined,
+            undefined,
+            undefined,
+            accounts,
+          );
           await expect(accounts.list(randomUUID(), org.id)).rejects.toThrow();
           const configuration = await accounts.configure(
             user.id,
