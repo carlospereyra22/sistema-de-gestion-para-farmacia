@@ -331,6 +331,7 @@ export function PriceListsWorkspace({
     recarga,
     activo: active && origen.pedir,
     precargar: precargar && origen.pedir,
+    onPagina: setPage,
   });
   // Durante un corte sigue la última página hasta tener la copia de la PC,
   // también los precios de las listas, que llegan después que los productos.
@@ -395,6 +396,7 @@ export function PriceListsWorkspace({
           .then((resultado) => {
             if (controlador.signal.aborted) return;
             setParaAgregar(resultado.items);
+            setBuscado(addQuery);
             setErrorAlBuscar("");
             anotarVistos(resultado.items);
           })
@@ -418,6 +420,8 @@ export function PriceListsWorkspace({
   const elegidosParaAgregar = useMemo(() => new Set(addIds), [addIds]);
   // Sin definir hasta que contesta: «no hay» es una respuesta.
   const [paraAgregar, setParaAgregar] = useState<CatalogProduct[]>();
+  /** Lo que se buscó para traer `paraAgregar`: de ahí sale el cartel de vacío. */
+  const [buscado, setBuscado] = useState("");
   const [errorAlBuscar, setErrorAlBuscar] = useState("");
   // La selección como conjunto (SISTEMA-175): con 60.000 productos,
   // "seleccionar todos" preguntaba por cada uno recorriendo la lista entera.
@@ -1564,7 +1568,7 @@ export function PriceListsWorkspace({
                 ) : null}
                 {candidatos && !candidatos.length && !errorAlBuscar ? (
                   <p className="py-6 text-center text-sm text-slate-500">
-                    {addQuery.trim()
+                    {(enServidor ? buscado : addQuery).trim()
                       ? "No hay productos para agregar con esa búsqueda."
                       : "Todos los productos ya están en esta lista."}
                   </p>

@@ -365,13 +365,12 @@ export function NotificationBell({
               <button
                 type="button"
                 aria-label="Actualizar notificaciones"
-                disabled={loading}
                 onClick={() => void refresh()}
-                className="rounded-lg p-2 text-teal-700 hover:bg-teal-50 disabled:opacity-40"
+                className="rounded-lg p-2 text-teal-700 hover:bg-teal-50"
               >
                 <RefreshCw
                   size={16}
-                  className={loading ? "animate-spin" : ""}
+                  className={loading ? "gira-si-tarda" : ""}
                 />
               </button>
               <button

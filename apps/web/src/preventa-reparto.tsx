@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useEnPantalla } from "./lib/en-pantalla";
@@ -96,7 +97,11 @@ export function PreventaReparto({
   const [verMapa, setVerMapa] = useState(false);
   const [abierto, setAbierto] = useState<PedidoPreventa | null>(null);
 
+  const turno = useRef(0);
   const cargar = useCallback(async () => {
+    // Si se cambia de repartidor o de pestaña antes de que conteste, vale lo
+    // último pedido: el reparto de uno no queda bajo el nombre de otro.
+    const solicitud = ++turno.current;
     try {
       const datos =
         vista === "mias"
@@ -110,6 +115,7 @@ export function PreventaReparto({
               estado: "PENDING",
               repartir: true,
             });
+      if (turno.current !== solicitud) return;
       setLeidos({
         vista,
         pedidos:
@@ -119,6 +125,7 @@ export function PreventaReparto({
       });
       setError("");
     } catch (causa) {
+      if (turno.current !== solicitud) return;
       setLeidos((antes) => (antes?.vista === vista ? antes : undefined));
       setError(mensajeDe(causa));
     }

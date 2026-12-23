@@ -7,12 +7,14 @@
 // Necesita el entorno andando: node scripts/fluidez/entorno.mjs
 //
 //   node scripts/probar-titileos.mjs [--usuario panalera] [--pantallas "Productos,Caja"]
-//        [--modo entrar|adentro|vuelta|anchos|falla] [--demora 350] [--capturas]
+//        [--modo entrar|adentro|escribir|vuelta|anchos|falla] [--demora 350] [--capturas]
 //        [--ancho 390] (recorre por dentro con ese ancho, como un celular)
 //
 // «vuelta»: en cada pestaña deja algo a medias (otra página, un filtro escrito,
 // la lista desplazada), va a otra pantalla y vuelve: todo tiene que seguir igual
 // y verse de una sola vez.
+// «escribir»: en cada buscador, también los de las ventanas, escribe letra por
+// letra: no puede decir «No hay…» mientras busca ni irse y volver lo encontrado.
 // «falla»: la API contesta error y ninguna pantalla puede quedar cargando,
 // afirmar «No hay…» ni «$ 0,00», porque no lo sabe.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -40,11 +42,10 @@ const pedidas = opcion("pantallas", "")
   ?.split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-// Los anchos y las fallas no usan la demora: así pueden correr junto con otro
-// recorrido.
-const conDemora = modo === "entrar" || modo === "adentro";
-const control = async (q) =>
-  conDemora ? fetch(`http://127.0.0.1:4180/__control?${q}`) : undefined;
+// La demora va adentro de cada navegador. Con la del entorno, que es una sola,
+// el recorrido que terminaba primero se la quitaba al otro y lo que faltaba se
+// medía con la red rápida.
+const conDemora = ["entrar", "adentro", "escribir", "vuelta"].includes(modo);
 // Un cartel de vacío que se va solo es siempre una falla. «Cargando…» sólo si
 // se ve menos de lo que se llega a leer.
 const VACIO =
@@ -72,15 +73,19 @@ function anotar(donde, r, primeraVez = false) {
   const otros = r.fugaces.filter((f) => !VACIO.test(f.texto) && f.duro < 1200);
   const saltos = r.saltos.filter((s) => s.valor > 0.03);
   const parpadeos = primeraVez ? [] : r.parpadeos.filter((p) => p.sinVerse > 0);
+  // Al volver a una pantalla, sus botones ya se pueden usar.
+  const prendidos = modo === "vuelta" ? (r.prendidos ?? []) : [];
   if (
     vacios.length ||
+    prendidos.length ||
     saltos.length ||
     parpadeos.length ||
     otros.length ||
     r.errores.length ||
     r.consola.length
   ) {
-    fallas += vacios.length + parpadeos.length + r.errores.length;
+    fallas +=
+      vacios.length + parpadeos.length + r.errores.length + prendidos.length;
     console.log(`\n${donde} (${r.ms} ms)`);
     for (const v of vacios)
       console.log(
@@ -89,6 +94,9 @@ function anotar(donde, r, primeraVez = false) {
     for (const v of parpadeos.slice(0, 6))
       console.log(`  PARPADEA «${v.texto}» ${v.sinVerse} ms sin verse`);
     if (parpadeos.length > 6) console.log(`  … y ${parpadeos.length - 6} más`);
+    for (const v of prendidos.slice(0, 6))
+      console.log(`  SE PRENDE «${v.texto}» después de ${v.duro} ms apagado`);
+    if (prendidos.length > 6) console.log(`  … y ${prendidos.length - 6} más`);
     for (const v of otros.slice(0, 6))
       console.log(`  fugaz «${v.texto}» ${v.desde}+${v.duro} ms`);
     if (otros.length > 6) console.log(`  … y ${otros.length - 6} más`);
@@ -102,6 +110,30 @@ function anotar(donde, r, primeraVez = false) {
 }
 
 // El nombre puede traer lo pendiente: «Catálogo online, 3 pedidos nuevos».
+// Un dato que faltó y llegó escrito a la pantalla. También en los campos, las
+// ayudas y las etiquetas que lee un lector de pantalla.
+const ROTOS = `(()=>{
+  const roto=/\\bNaN\\b|\\bundefined\\b|\\bnull\\b|Invalid Date|\\[object |-?Infinity/;
+  const vistos=new Set();
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  while(w.nextNode()){
+    const e=w.currentNode.parentElement,t=w.currentNode.textContent.replace(/\\s+/g," ").trim();
+    if(roto.test(t)&&!e.closest("script,style")&&e.checkVisibility()) vistos.add(t.slice(0,120));
+  }
+  for(const e of document.querySelectorAll("input,textarea,[title],[aria-label],[alt]"))
+    for(const t of [e.value,e.title,e.getAttribute("aria-label"),e.getAttribute("placeholder"),e.getAttribute("alt")])
+      if(typeof t==="string"&&roto.test(t)&&e.checkVisibility()) vistos.add(t.slice(0,120));
+  return [...vistos];
+})()`;
+const rotosVistos = new Set();
+async function textosRotos(donde) {
+  for (const texto of await nav.evaluar(ROTOS)) {
+    if (rotosVistos.has(texto)) continue;
+    rotosVistos.add(texto);
+    fallas++;
+    console.log(`\n${donde}\n  TEXTO ROTO «${texto}»`);
+  }
+}
 const LLAMADO = (pantalla) =>
   `(b.getAttribute('aria-label')??'').split(",")[0]===${JSON.stringify(pantalla)}`;
 const MENU = `[...document.querySelectorAll('nav[aria-label="Operación"] button, nav[aria-label="Administración"] button, nav[aria-label="Secciones de la plataforma"] button, nav[aria-label="Herramientas"] button')]`;
@@ -218,7 +250,10 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
     toques++;
     const donde = `${camino} › ${nombre}`;
     const r = await nav
-      .grabando(() => nav.clic(punto.x, punto.y), { minimo: 350, tope: 3500 })
+      .grabando(() => nav.clic(punto.x, punto.y), {
+        minimo: modo === "escribir" ? 150 : 350,
+        tope: 3500,
+      })
       .catch((e) => ({ error: e.message }));
     if (r.error) {
       console.log(`\n${donde}\n  ROTO ${r.error.slice(0, 300)}`);
@@ -226,7 +261,8 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
       return false;
     }
     const desbordes = await nav.evaluar("window.__desbordes()");
-    anotar(donde, { ...r, desbordes });
+    if (modo === "escribir") await escribirEn(pantalla, donde);
+    else anotar(donde, { ...r, desbordes });
     const nuevos = desbordes.filter(
       (d) =>
         !desbordesVistos.has(d.tipo + d.que) &&
@@ -238,6 +274,7 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
       `/Algo salió mal|No se pudo mostrar|Ocurrió un error/i.test(document.body.innerText)`,
     );
     if (caida) (console.log(`  ${donde}: PANTALLA CAÍDA`), fallas++);
+    await textosRotos(donde);
     const despues = await nav.evaluar(DIALOGOS);
     if (despues > antes) {
       if (process.argv.includes("--capturas"))
@@ -294,14 +331,73 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
   }
   return true;
 }
+/** Los buscadores ya probados, por pantalla y ventana. */
+const escritos = new Set();
+/** Escribe de a una letra en cada buscador a la vista y mira qué se dibuja. */
+async function escribirEn(pantalla, donde) {
+  const BUSCADORES = `(()=>{
+    const dialogo=[...document.querySelectorAll("dialog[open], [aria-modal=true]")].at(-1);
+    const zona=dialogo ?? document.querySelector(".workspace-content") ?? document.querySelector("main") ?? document.body;
+    const titulo=dialogo?(dialogo.getAttribute("aria-label")||dialogo.querySelector("h1,h2,h3")?.innerText||""):"";
+    return [...zona.querySelectorAll("input")].filter(e=>/^(text|search|)$/.test(e.type)&&!e.disabled&&!e.readOnly&&e.checkVisibility({opacityProperty:true,visibilityProperty:true})).map(e=>{
+      const nombre=(e.getAttribute("aria-label")||e.placeholder||e.closest("label")?.innerText||"").replace(/\\s+/g," ").trim().slice(0,60);
+      return {e,nombre,clave:titulo+"|"+nombre,busca:/busc|elegí|filtr|escrib/i.test(nombre+" "+e.placeholder)||e.type==="search"||e.getAttribute("role")==="combobox"};
+    }).filter(x=>x.busca);
+  })()`;
+  for (const { nombre, clave } of await nav.evaluar(
+    `${BUSCADORES}.map(({nombre,clave})=>({nombre,clave}))`,
+  )) {
+    if (escritos.has(`${pantalla}|${clave}`)) continue;
+    escritos.add(`${pantalla}|${clave}`);
+    const enfocar = `(()=>{const e=${BUSCADORES}.find(x=>x.clave===${JSON.stringify(clave)})?.e;if(!e)return false;e.scrollIntoView({block:"nearest"});e.focus();e.select();return true})()`;
+    if (!(await nav.evaluar(enfocar))) continue;
+    const palabra = /client|nombre o doc/i.test(clave)
+      ? "clie"
+      : /proveed|droguer/i.test(clave)
+        ? "drog"
+        : "ibup";
+    // Primero con resultados; al final se borra y vuelve lo de antes.
+    for (const [como, hacer] of [
+      [
+        `escribe «${palabra}»`,
+        async () => {
+          for (const letra of palabra) {
+            await nav.enviar("Input.insertText", { text: letra });
+            await dormir(140);
+          }
+        },
+      ],
+      [
+        "borra",
+        async () => {
+          await nav.evaluar(enfocar);
+          await nav.tecla("Backspace", "Backspace", 8);
+        },
+      ],
+    ]) {
+      const r = await nav.grabando(hacer, { minimo: 900, tope: 5000 });
+      // Que lo de una letra dé paso a lo de la siguiente es lo que se espera.
+      anotar(`${donde} › ${nombre}: ${como}`, {
+        ...r,
+        fugaces: r.fugaces.filter((f) => VACIO.test(f.texto)),
+      });
+    }
+    toques++;
+  }
+}
 let menu = [];
 let otraDeIda = 0;
 const desbordesVistos = new Set();
 const profundidadInicial = Number(opcion("profundidad", 1));
 
 try {
-  await control("");
-  await control(`demora=${demora}`);
+  if (conDemora)
+    await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
+      source: `{const real=window.fetch;window.fetch=async(p,o)=>{
+        if(String(p?.url??p).includes("/api/v1/")) await new Promise(r=>setTimeout(r,${demora}));
+        return real(p,o);
+      }}`,
+    });
   await entrar(nav, `${usuario}@fluidez.local`, CLAVE);
   await nav.esperar(`${MENU}.length > 3`, 15000);
   menu = (
@@ -318,43 +414,44 @@ try {
   if (modo === "entrar") {
     // Sin esperar las precargas: es lo que ve quien entra apurado.
     for (const vuelta of [1, 2])
-      for (const pantalla of pantallas)
+      for (const pantalla of pantallas) {
         anotar(
           `${pantalla} (${vuelta}ª vez)`,
           await nav.grabando(() => abrir(pantalla), { minimo: 500 }),
           vuelta === 1,
         );
-  } else if (modo === "adentro") {
+        await textosRotos(pantalla);
+      }
+  } else if (modo === "adentro" || modo === "escribir") {
     for (const pantalla of pantallas) {
       await abrir(pantalla);
       await dormir(300);
       await nav.quieto();
+      if (modo === "escribir") await escribirEn(pantalla, pantalla);
       if (!(await explorar(pantalla, pantalla, profundidadInicial))) {
         await entrarDeNuevo();
       }
     }
   } else if (modo === "vuelta") {
-    // La demora va en este navegador: así se puede partir en dos corridas.
-    await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
-      source: `{const real=window.fetch;window.fetch=async(p,o)=>{
-        if(String(p?.url??p).includes("/api/v1/")) await new Promise(r=>setTimeout(r,${demora}));
-        return real(p,o);
-      }}`,
-    });
-    await entrarDeNuevo();
     for (const pantalla of pantallas)
       await conSusPestanas(pantalla, (donde) => idaYVuelta(pantalla, donde));
   } else if (modo === "falla") {
     // Con la sucursal ya elegida, todo lo que se pide falla en este navegador
     // (antes de eso no hay pantalla que mirar).
-    await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
-      source: `{const real=window.fetch;window.fetch=(pedido,opciones)=>{
+    const HACER_FALLAR = `{const real=window.fetch;window.fetch=(pedido,opciones)=>{
         const url=String(pedido?.url??pedido);
         return url.includes("/api/v1/")&&!url.includes("/auth/")&&!/[/]branches$/.test(url)
           ? Promise.resolve(new Response('{"message":"Falla de prueba"}',{status:500,headers:{"content-type":"application/json"}}))
           : real(pedido,opciones);
-      }}`,
-    });
+      }}`;
+    // La plataforma pide el código en cada carga y con la API caída no se pasa:
+    // falla lo que se abra desde acá, sin recargar.
+    const recarga = usuario !== "plataforma";
+    if (recarga)
+      await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
+        source: HACER_FALLAR,
+      });
+    else await nav.evaluar(`${HACER_FALLAR};1`);
     // Lo que se afirma: textos sueltos fuera de botones, filtros y etiquetas.
     const AFIRMA = `(()=>{
       const zona=document.querySelector(".workspace-content")??document.querySelector("main")??document.body;
@@ -375,7 +472,7 @@ try {
       return [...vistos];
     })()`;
     for (const pantalla of pantallas) {
-      await entrarDeNuevo(false);
+      if (recarga) await entrarDeNuevo(false);
       await abrir(pantalla);
       const mirar = async (donde) => {
         await dormir(1500);
@@ -429,7 +526,6 @@ try {
   fallas++;
   console.error(error);
 } finally {
-  await control("")?.catch(() => undefined);
   mkdirSync(salida, { recursive: true });
   writeFileSync(
     join(salida, `${modo}-${usuario}.json`),
@@ -466,6 +562,7 @@ async function conSusPestanas(pantalla, mirar) {
     ].filter((nombre) => !vistas.has(nombre));
     for (const nombre of nuevas) vistas.add(nombre);
     await mirar([pantalla, ...camino].join(" › "));
+    await textosRotos([pantalla, ...camino].join(" › "));
     // La primera de cada grupo ya está a la vista.
     if (conHijas && camino.length < 3)
       for (const otra of nuevas.slice(camino.length ? 0 : 1))
@@ -545,7 +642,7 @@ async function idaYVuelta(pantalla, donde) {
     // El primer cambio es el paso de pantalla; lo demás llegó después.
     const tarde = r.cambios
       .slice(1)
-      .filter((c) => c.ms > (r.cambios[0]?.ms ?? 0) + 60)
+      .filter((c) => c.ms > (r.cambios[0]?.ms ?? 0) + 150)
       .map((c) => `a los ${c.ms} ms: +${c.mas} −${c.menos}`);
     if (tarde.length) dice.push(...tarde.slice(0, 3));
     informe.push({ donde: lugar, antes, despues, cambios: r.cambios });

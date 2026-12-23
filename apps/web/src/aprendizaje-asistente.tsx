@@ -10,6 +10,7 @@ import {
 
 import { Boton } from "./boton";
 import { mensajesApi } from "./lib/mensajes-api";
+import { useRecordado } from "./lib/recordado";
 import { SinRespuesta } from "./sin-respuesta";
 
 /** Topes de la API (catalogo-chat-asistente.ts). */
@@ -49,6 +50,8 @@ type Aprendizaje = {
  * siempre) o el de la gestión (DRO-46).
  */
 export type FuenteDeAprendizaje = {
+  /** De cuál de los dos es, para recordar lo leído al volver (SISTEMA-194). */
+  de: "catalogo" | "gestion";
   leer: () => Promise<Aprendizaje>;
   ensenar: (nueva: {
     question: string;
@@ -70,6 +73,7 @@ const fuenteDelCatalogo = (
   token: string,
   organizationId: string,
 ): FuenteDeAprendizaje => ({
+  de: "catalogo",
   leer: async () => {
     const leido = await mensajesApi.asistente(token, organizationId);
     return {
@@ -122,7 +126,7 @@ export function AprendizajeDelAsistente({
   const [fuente] = useState(
     () => fuenteDada ?? fuenteDelCatalogo(token, organizationId),
   );
-  const [datos, setDatos] = useState<Aprendizaje | null>(null);
+  const [datos, setDatos] = useRecordado<Aprendizaje>("aprendizaje", fuente.de);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState("");
@@ -146,7 +150,7 @@ export function AprendizajeDelAsistente({
     return () => {
       vivo = false;
     };
-  }, [fuente, intento]);
+  }, [fuente, intento, setDatos]);
 
   const hacer = async (accion: () => Promise<unknown>, fallback: string) => {
     setOcupado(true);
@@ -193,7 +197,7 @@ export function AprendizajeDelAsistente({
       "No se pudo sacar la pregunta.",
     );
 
-  if (datos === null)
+  if (!datos)
     return falla ? (
       <SinRespuesta
         motivo={falla}

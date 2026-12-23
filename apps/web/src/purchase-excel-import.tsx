@@ -29,7 +29,7 @@ import {
   type BulkProductResult,
   type BulkProductRow,
 } from "./lib/purchase-bulk-products";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
   Check,
@@ -48,6 +48,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  claveDelRenglon,
+  hayRenglonesNuevos,
   renglonesParaReconocer,
   repartirEnLaBase,
   textoReconocido,
@@ -58,6 +60,12 @@ import {
 } from "./lib/reconocer-factura";
 import { importeACentavos } from "./lib/costo-producto";
 import { useTextosDelRubro } from "./lib/empresas";
+import {
+  useBuscarAlEscribir,
+  useEstadoDeBusqueda,
+} from "./lib/buscar-al-escribir";
+import { porTildar } from "./lib/renglones-reconocidos";
+import { SinCoincidencias } from "./sin-coincidencias";
 import type { CatalogProduct } from "./lib/api";
 import type { PurchaseDraftLine } from "./lib/purchases";
 import { invoiceMapping, invoiceSheet } from "./lib/purchase-invoice-pdf";
@@ -121,11 +129,6 @@ const usableSheet = (sheets: ExcelSheet[]) => {
   });
   return Math.max(0, index);
 };
-
-const autoSelected = (rows: ImportRow[]) =>
-  new Set(
-    rows.filter((r) => r.productId && r.quantity).map((r) => r.rowNumber),
-  );
 
 type PackActions = {
   load: (codes: string[]) => Promise<PurchasePack[]>;
@@ -229,6 +232,7 @@ export function PurchaseExcelImport({
   reconocimiento,
   prepararCandidatos,
   asegurarProductos,
+  buscarProductos,
 }: {
   /**
    * Reconocer en el servidor lo que no se vinculó solo y aprender lo que se
@@ -264,6 +268,12 @@ export function PurchaseExcelImport({
   prepararCandidatos?: (codigos: string[], nombres: string[]) => Promise<void>;
   /** Pide los productos que reconocieron el servidor o la IA, para mostrarlos. */
   asegurarProductos?: (ids: string[]) => Promise<void>;
+  /**
+   * Con conexión: busca en todo el catálogo lo que se escribe para vincular un
+   * renglón a mano. `products` sólo tiene lo que la pantalla ya usó: sin esto
+   * decía «Sin resultados» de productos que existen (SISTEMA-194).
+   */
+  buscarProductos?: (texto: string) => Promise<unknown>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState("");
@@ -292,9 +302,8 @@ export function PurchaseExcelImport({
   const [buscandoEnLaBase, setBuscandoEnLaBase] = useState(false);
   const sheet = loaded?.sheets[loaded.sheetIndex];
   // Con conexión, antes de reconocer se piden los candidatos de esta hoja.
-  const candidatosPedidos = useRef("");
-  useEffect(() => {
-    if (!prepararCandidatos || !loaded || !sheet) return;
+  const candidatos = useMemo(() => {
+    if (!prepararCandidatos || !loaded || !sheet) return undefined;
     const crudos = previewPurchaseExcel(
       sheet.data,
       loaded.headerRow,
@@ -309,11 +318,20 @@ export function PurchaseExcelImport({
           .filter((nombre) => nombre.length >= 3),
       ),
     ];
-    const clave = JSON.stringify([codigos, nombres]);
+    return { codigos, nombres, clave: JSON.stringify([codigos, nombres]) };
+  }, [prepararCandidatos, loaded, sheet]);
+  const candidatosPedidos = useRef("");
+  const [preparados, setPreparados] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!prepararCandidatos || !candidatos) return;
+    const { codigos, nombres, clave } = candidatos;
     if (clave === candidatosPedidos.current) return;
     candidatosPedidos.current = clave;
-    void prepararCandidatos(codigos, nombres).catch(() => undefined);
-  }, [prepararCandidatos, loaded, sheet]);
+    void prepararCandidatos(codigos, nombres)
+      .catch(() => undefined)
+      .finally(() => setPreparados((antes) => new Set([...antes, clave])));
+  }, [prepararCandidatos, candidatos]);
+  const conCandidatos = !candidatos || preparados.has(candidatos.clave);
   const rows = useMemo(
     () =>
       loaded && sheet
@@ -330,115 +348,119 @@ export function PurchaseExcelImport({
         : [],
     [loaded, sheet, products, packs],
   );
-  // Lo que el navegador no vinculó, al servidor (SISTEMA-137): una vez por lectura.
-  const pedido = useRef("");
+  // Los reconocidos se tildan solos, también los que se reconocen después de
+  // abrir el archivo, cuando llegan los productos (SISTEMA-194).
+  const yaTildados = useRef(new Set<number>());
+  useLayoutEffect(() => {
+    const nuevos = porTildar(rows, yaTildados.current);
+    if (!nuevos.length) return;
+    for (const numero of nuevos) yaTildados.current.add(numero);
+    setSelected((actual) => new Set([...actual, ...nuevos]));
+  }, [rows]);
+  // Lo que el navegador no vinculó, al servidor (SISTEMA-137), una vez por
+  // lectura y con los candidatos ya acá. La respuesta vale mientras no se lea
+  // otra cosa: los productos que llegan mientras tanto cambian `rows`, y antes
+  // eso la descartaba sin volver a pedirla. Se perdían las sugerencias de la
+  // base y de la IA, y «Buscando…» no se iba más (SISTEMA-194).
+  const preguntados = useRef<ReadonlySet<string>>(new Set());
+  const turno = useRef(0);
+  const [contestado, setContestado] = useState<Loaded>();
   useEffect(() => {
-    if (!reconocimiento || !loaded) return;
+    if (!reconocimiento || !loaded || !conCandidatos) return;
     const renglones = renglonesParaReconocer(rows);
-    const clave = JSON.stringify(renglones);
-    if (clave === pedido.current) return;
-    pedido.current = clave;
-    setReconocidos({});
-    setBuscandoConIa(false);
-    setEnLaBase({});
-    setBuscandoEnLaBase(false);
-    if (!renglones.length) return;
-    let vigente = true;
+    if (!renglones.length) return setContestado(loaded);
+    if (!hayRenglonesNuevos(renglones, preguntados.current)) return;
+    preguntados.current = new Set(renglones.map(claveDelRenglon));
+    const mio = ++turno.current;
+    const vigente = () => turno.current === mio;
+    // Con su nombre ya a mano: si no, se veía «Producto» un instante.
+    const conProductos = (lista: readonly Reconocido[]) => {
+      const ids = lista.map((r) => r.productId).filter((id) => id !== null);
+      return ids.length && asegurarProductos
+        ? asegurarProductos(ids).catch(() => undefined)
+        : Promise.resolve();
+    };
+    const buscarLoQueFalta = (faltan: typeof renglones) => {
+      // Lo que no está en el catálogo, en la base de medicamentos, con su PVP
+      // (SISTEMA-157).
+      if (reconocimiento.enLaBase) {
+        setBuscandoEnLaBase(true);
+        void reconocimiento
+          .enLaBase(faltan)
+          .then(async (sugeridos) => {
+            // Lo que ya está en el catálogo se vincula, no se crea (SISTEMA-158).
+            const { yaCargados, paraCrear } = repartirEnLaBase(sugeridos);
+            await conProductos(yaCargados);
+            if (!vigente()) return;
+            setReconocidos((actual) => ({
+              ...Object.fromEntries(yaCargados.map((r) => [r.rowNumber, r])),
+              ...actual,
+            }));
+            setEnLaBase(
+              Object.fromEntries(paraCrear.map((r) => [r.rowNumber, r])),
+            );
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            if (vigente()) setBuscandoEnLaBase(false);
+          });
+      }
+      // A la vez, con IA (SISTEMA-137): llega después y sólo propone.
+      if (reconocimiento.reconocerConIa) {
+        setBuscandoConIa(true);
+        void reconocimiento
+          .reconocerConIa(faltan)
+          .then(async (conIa) => {
+            const sugeridos = conIa.filter(
+              (r) => r.estado === "sugerido" && r.productId,
+            );
+            await conProductos(sugeridos);
+            if (!vigente()) return;
+            setReconocidos((actual) => ({
+              ...Object.fromEntries(sugeridos.map((r) => [r.rowNumber, r])),
+              ...actual,
+            }));
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            if (vigente()) setBuscandoConIa(false);
+          });
+      }
+    };
     void reconocimiento
       .reconocer(renglones)
-      .then((resultado) => {
-        if (!vigente || pedido.current !== clave) return;
-        // Lo que las reglas no reconocieron, con IA (SISTEMA-137): llega después
-        // y sólo propone.
+      .then(async (resultado) => {
+        await conProductos(resultado);
+        if (!vigente()) return;
         const reconocidosYa = new Set(resultado.map((r) => r.rowNumber));
         const faltan = renglones.filter(
           (r) => !reconocidosYa.has(r.rowNumber) && r.name,
         );
-        // A la vez que la IA: lo que no está en el catálogo, en la base de
-        // medicamentos, con su PVP (SISTEMA-157).
-        if (reconocimiento.enLaBase && faltan.length) {
-          setBuscandoEnLaBase(true);
-          void reconocimiento
-            .enLaBase(faltan)
-            .then((sugeridos) => {
-              if (!vigente || pedido.current !== clave) return;
-              // Lo que ya está en el catálogo se vincula, no se crea (SISTEMA-158).
-              const { yaCargados, paraCrear } = repartirEnLaBase(sugeridos);
-              setReconocidos((actual) => ({
-                ...Object.fromEntries(yaCargados.map((r) => [r.rowNumber, r])),
-                ...actual,
-              }));
-              setEnLaBase(
-                Object.fromEntries(paraCrear.map((r) => [r.rowNumber, r])),
-              );
-            })
-            .catch(() => undefined)
-            .finally(() => {
-              if (vigente && pedido.current === clave)
-                setBuscandoEnLaBase(false);
-            });
-        }
-        if (reconocimiento.reconocerConIa && faltan.length) {
-          setBuscandoConIa(true);
-          void reconocimiento
-            .reconocerConIa(faltan)
-            .then((conIa) => {
-              if (!vigente || pedido.current !== clave) return;
-              setReconocidos((actual) => ({
-                ...Object.fromEntries(
-                  conIa
-                    .filter((r) => r.estado === "sugerido" && r.productId)
-                    .map((r) => [r.rowNumber, r]),
-                ),
-                ...actual,
-              }));
-            })
-            .catch(() => undefined)
-            .finally(() => {
-              if (vigente && pedido.current === clave) setBuscandoConIa(false);
-            });
-        }
+        if (faltan.length) buscarLoQueFalta(faltan);
         setReconocidos(
           Object.fromEntries(resultado.map((r) => [r.rowNumber, r])),
         );
         const conCantidad = new Set(
           rows.filter((r) => r.quantity).map((r) => r.rowNumber),
         );
-        setSelected(
-          (actual) =>
-            new Set([
-              ...actual,
-              ...resultado
-                .filter(
-                  (r) =>
-                    r.estado === "vinculado" && conCantidad.has(r.rowNumber),
-                )
-                .map((r) => r.rowNumber),
-            ]),
-        );
+        const vinculados = resultado
+          .filter(
+            (r) => r.estado === "vinculado" && conCantidad.has(r.rowNumber),
+          )
+          .map((r) => r.rowNumber);
+        for (const numero of vinculados) yaTildados.current.add(numero);
+        setSelected((actual) => new Set([...actual, ...vinculados]));
       })
       // Sin conexión queda lo que reconoció el navegador.
-      .catch(() => undefined);
-    return () => {
-      vigente = false;
-    };
-  }, [rows, loaded, reconocimiento]);
-
-  // Los exhibidores ya conocidos pasan a su producto base apenas se leen.
-  const loadPacks = (next: Loaded, found: PurchasePack[]) => {
-    setPacks(found);
-    const applied = applyPacks(
-      previewPurchaseExcel(
-        next.sheets[next.sheetIndex].data,
-        next.headerRow,
-        next.mapping,
-        products,
-      ),
-      found,
-      products,
-    );
-    setSelected((current) => new Set([...current, ...autoSelected(applied)]));
-  };
+      .catch(() => undefined)
+      .finally(() => {
+        if (vigente()) setContestado(loaded);
+      });
+  }, [rows, loaded, reconocimiento, conCandidatos, asegurarProductos]);
+  // Hasta que contesten no se sabe si un renglón ya está en el catálogo: no se
+  // dice que falta ni se ofrece crearlo, que lo duplicaría.
+  const reconociendo =
+    !conCandidatos || (Boolean(reconocimiento) && contestado !== loaded);
 
   // Vincular un renglón alcanza a los que traen el mismo código.
   const assign = (rowNumber: number, productId: string) => {
@@ -467,6 +489,12 @@ export function PurchaseExcelImport({
     setLoaded(next);
     setAssigned({});
     setPacks([]);
+    preguntados.current = new Set();
+    turno.current++;
+    setReconocidos({});
+    setEnLaBase({});
+    setBuscandoConIa(false);
+    setBuscandoEnLaBase(false);
     const codes = previewPurchaseExcel(
       next.sheets[next.sheetIndex].data,
       next.headerRow,
@@ -476,21 +504,15 @@ export function PurchaseExcelImport({
       .map((row) => row.code)
       .filter((code) => /^\d{8,14}$/.test(code))
       .slice(0, 100);
+    // Los exhibidores ya conocidos pasan a su producto base apenas se leen.
     if (packActions && codes.length)
       void packActions
         .load(codes)
-        .then((found) => loadPacks(next, found))
+        .then(setPacks)
         .catch(() => undefined);
-    setSelected(
-      autoSelected(
-        previewPurchaseExcel(
-          next.sheets[next.sheetIndex].data,
-          next.headerRow,
-          next.mapping,
-          products,
-        ),
-      ),
-    );
+    // Se tildan solos al dibujarse, a medida que se reconocen.
+    yaTildados.current = new Set();
+    setSelected(new Set());
   };
 
   const readPdf = async (file: File) => {
@@ -639,10 +661,12 @@ export function PurchaseExcelImport({
           mapping={loaded.mapping}
           rows={rows}
           products={products}
+          buscarProductos={buscarProductos}
           existingLines={existingLines}
           selected={selected}
           assigned={assigned}
           reconocidos={reconocidos}
+          reconociendo={reconociendo}
           buscandoConIa={buscandoConIa || buscandoEnLaBase}
           enLaBase={enLaBase}
           onSheet={(sheetIndex) => reconfigure({ sheetIndex })}
@@ -689,8 +713,8 @@ export function PurchaseExcelImport({
                 delete next[row.rowNumber];
                 return next;
               });
-              loadPacks(loaded, [
-                ...packs.filter((item) => item.barcode !== pack.barcode),
+              setPacks((actuales) => [
+                ...actuales.filter((item) => item.barcode !== pack.barcode),
                 pack,
               ]);
             })
@@ -722,6 +746,7 @@ export function PurchaseExcelReview({
   selected,
   assigned: aMano,
   reconocidos = {},
+  reconociendo = false,
   buscandoConIa = false,
   enLaBase = {},
   onSheet,
@@ -730,6 +755,7 @@ export function PurchaseExcelReview({
   onAssign,
   onCreateProduct,
   onCreateProducts,
+  buscarProductos,
   searchPackBase,
   onSavePack,
   onCancel,
@@ -749,6 +775,8 @@ export function PurchaseExcelReview({
   assigned: Record<number, string>;
   /** Lo que reconoció el servidor (SISTEMA-137): lo "vinculado" cuenta como elegido. */
   reconocidos?: Record<number, Reconocido>;
+  /** Todavía no se sabe qué renglones están en el catálogo (SISTEMA-194). */
+  reconociendo?: boolean;
   /** La IA está buscando los productos que no se reconocieron (SISTEMA-137). */
   buscandoConIa?: boolean;
   /** El medicamento de la base para lo que no está en el catálogo (SISTEMA-157). */
@@ -761,6 +789,8 @@ export function PurchaseExcelReview({
   onCreateProduct?: (row: ImportRow) => Promise<void>;
   /** Crea los renglones sin producto con los datos de la base de medicamentos. */
   onCreateProducts?: CreateProducts;
+  /** Busca en todo el catálogo lo que se escribe para vincular a mano. */
+  buscarProductos?: ((texto: string) => Promise<unknown>) | undefined;
   searchPackBase?: PackActions["search"];
   /** Guarda que el código del renglón equivale a N unidades del envase base. */
   onSavePack?: (
@@ -913,6 +943,7 @@ export function PurchaseExcelReview({
   // Sin código de barras ni medicamento de la base: se crea a mano con el
   // precio que se escriba (SISTEMA-157).
   const crearAMano = (row: ImportRow) =>
+    !reconociendo &&
     Boolean(onCreateProducts) &&
     !assigned[row.rowNumber] &&
     !row.productId &&
@@ -1026,9 +1057,10 @@ export function PurchaseExcelReview({
   // la base o con el precio escrito. El resto se vincula o se completa.
   const creables = pending.filter(
     (r) =>
-      esCodigoDeBarras(r.code) ||
-      deLaBase(r) ||
-      (crearAMano(r) && precioElegido(r)),
+      !reconociendo &&
+      (esCodigoDeBarras(r.code) ||
+        deLaBase(r) ||
+        (crearAMano(r) && precioElegido(r))),
   );
   // Con renglones marcados se crean sólo esos (pedido del usuario, SISTEMA-158).
   const marcadosParaCrear = creables.filter((r) => selected.has(r.rowNumber));
@@ -1214,11 +1246,15 @@ export function PurchaseExcelReview({
                   size={17}
                   aria-hidden="true"
                   className={
-                    pendingReview ? "text-amber-600" : "text-emerald-600"
+                    reconociendo
+                      ? "text-slate-400"
+                      : pendingReview
+                        ? "text-amber-600"
+                        : "text-emerald-600"
                   }
                 />
                 <dd className="font-semibold text-slate-900 tabular-nums">
-                  {pendingReview}
+                  {reconociendo ? "…" : pendingReview}
                 </dd>
                 <dt className="text-slate-600">para revisar</dt>
               </div>
@@ -1431,15 +1467,22 @@ export function PurchaseExcelReview({
                   const sugerenciaBase = !productId ? deLaBase(row) : undefined;
                   const manual = !productId && crearAMano(row);
                   const precioManual = manual ? precioElegido(row) : undefined;
-                  const estado = sugerenciaBase
-                    ? sugerenciaBase.como === "ia"
-                      ? "En la base, con IA: revisalo"
-                      : "En la base: revisalo"
-                    : manual
-                      ? precioManual
-                        ? "Se crea con este precio"
-                        : "Vinculalo o poné el precio"
-                      : status;
+                  const porSaber =
+                    reconociendo &&
+                    !productId &&
+                    !reconocido &&
+                    !sugerenciaBase;
+                  const estado = porSaber
+                    ? "Buscando en tu catálogo…"
+                    : sugerenciaBase
+                      ? sugerenciaBase.como === "ia"
+                        ? "En la base, con IA: revisalo"
+                        : "En la base: revisalo"
+                      : manual
+                        ? precioManual
+                          ? "Se crea con este precio"
+                          : "Vinculalo o poné el precio"
+                        : status;
                   const precioBase =
                     sugerenciaBase &&
                     textoDePrecio(
@@ -1564,6 +1607,7 @@ export function PurchaseExcelReview({
                         ) : linking === row.rowNumber ? (
                           <ExcelProductPicker
                             products={products}
+                            buscar={buscarProductos}
                             initialQuery={row.name}
                             onPick={(id) => {
                               onAssign(row.rowNumber, id);
@@ -1733,14 +1777,14 @@ export function PurchaseExcelReview({
                           </span>
                         )}
                         <p
-                          className={`mt-1.5 hidden text-center text-xs leading-snug lg:max-[1439px]:block ${warn ? "text-amber-700" : "text-emerald-700"}`}
+                          className={`mt-1.5 hidden text-center text-xs leading-snug lg:max-[1439px]:block ${porSaber ? "text-slate-500" : warn ? "text-amber-700" : "text-emerald-700"}`}
                         >
                           {estado}
                         </p>
                       </td>
                       <td className="p-3 text-center max-lg:p-0 max-lg:text-left lg:max-[1439px]:hidden">
                         <span
-                          className={`inline-flex items-start text-left gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug ${warn ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}
+                          className={`inline-flex items-start text-left gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug ${porSaber ? "bg-slate-100 text-slate-600" : warn ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}
                         >
                           {warn ? (
                             <Clock3
@@ -1783,7 +1827,7 @@ export function PurchaseExcelReview({
                               <BotonDeAccion
                                 etiqueta={`Crear producto ${row.name || row.code}`}
                                 ayuda="Crear producto"
-                                disabled={creating !== undefined}
+                                disabled={porSaber || creating !== undefined}
                                 onClick={() => crearDistinto?.()}
                               >
                                 {creating === row.rowNumber ? (
@@ -1980,18 +2024,29 @@ export function PurchaseExcelReview({
   );
 }
 
-function ExcelProductPicker({
+/** Buscador para vincular a mano un renglón con un producto del catálogo. */
+export function ExcelProductPicker({
   products,
+  buscar,
   initialQuery,
   onPick,
   onCancel,
 }: {
   products: CatalogProduct[];
+  buscar?: ((texto: string) => Promise<unknown>) | undefined;
   initialQuery: string;
   onPick: (productId: string) => void;
   onCancel: () => void;
 }) {
   const [query, setQuery] = useState(initialQuery);
+  const alEscribir = useBuscarAlEscribir(buscar);
+  const { estado, seguir } = useEstadoDeBusqueda(
+    buscar && initialQuery.trim() ? "buscando" : "lista",
+  );
+  // Abre buscando el nombre que trae la factura.
+  useEffect(() => {
+    seguir(alEscribir(query));
+  }, [query, alEscribir, seguir]);
   const words = normalizePurchaseText(query).split(" ").filter(Boolean);
   const results = words.length
     ? products
@@ -2061,7 +2116,10 @@ function ExcelProductPicker({
         })}
         {!results.length && (
           <li className="px-2 py-1.5 text-xs text-slate-500">
-            Sin resultados. Probá con menos palabras.
+            <SinCoincidencias
+              estado={estado}
+              texto="Sin resultados. Probá con menos palabras."
+            />
           </li>
         )}
       </ul>

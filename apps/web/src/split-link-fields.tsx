@@ -2,6 +2,7 @@ import { OptionToggle } from "./option-toggle";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import type { CatalogProduct } from "./lib/api";
 import { suggestSplitTargets } from "./lib/split-link";
+import type { AlEscribir } from "./lib/buscar-al-escribir";
 
 // Abrir cajas (SISTEMA-103): esta caja (ej. Buscapina x100) se abre en otro
 // producto del catálogo (Buscapina blíster x10). No toca el stock al guardar.
@@ -21,7 +22,7 @@ type SplitLinkProps = {
   onTarget: (id: string) => void;
   onFactor: (value: string) => void;
   /** Con conexión (SISTEMA-180): lo escrito se busca en el servidor. */
-  onBuscar?: (texto: string) => void;
+  onBuscar?: AlEscribir;
 };
 
 export const SPLIT_LINK_OPTIONS_ID = "opciones-abrir-cajas";

@@ -207,17 +207,11 @@ export function CatalogoProductosOcultos({
   const [guardando, setGuardando] = useState(false);
   const [sinRespuesta, setSinRespuesta] = useState(false);
   const [intento, setIntento] = useState(0);
-  const [opciones, setOpciones] = useState<CatalogOptions>();
+  const [opciones, setOpciones] =
+    useRecordado<CatalogOptions>("ocultos.opciones");
   /** Productos por categoría (sin las subcategorías) y por laboratorio. */
   const [conteos, setConteos] =
-    useState<NonNullable<PaginaParaOcultar["conteos"]>>();
-  /** La lista de la pestaña Productos. */
-  const [pagina, setPagina] = useState<PaginaParaOcultar>();
-  /** Los productos de la categoría o el laboratorio desplegado. */
-  const [dentro, setDentro] = useState<{
-    clave: string;
-    pagina: PaginaParaOcultar;
-  }>();
+    useRecordado<NonNullable<PaginaParaOcultar["conteos"]>>("ocultos.conteos");
   const [pestana, setPestana] = useEnPantalla<Lista>(
     "ocultos.pestana",
     "productos",
@@ -233,6 +227,18 @@ export function CatalogoProductosOcultos({
     | { tipo: "categoria" | "laboratorio"; id: string; nombre: string }
     | undefined
   >("ocultos.filtro", undefined);
+  /** La lista de la pestaña Productos. */
+  const [pagina, setPagina] = useRecordado<
+    PaginaParaOcultar & {
+      /** Se pidió sólo lo oculto: de ahí sale el cartel de vacío. */
+      soloOcultos: boolean;
+    }
+  >("ocultos.pagina", busqueda.trim(), filtro?.tipo, filtro?.id, soloOcultos);
+  /** Los productos de la categoría o el laboratorio desplegado. */
+  const [dentro, setDentro] = useRecordado<{
+    clave: string;
+    pagina: PaginaParaOcultar;
+  }>("ocultos.dentro", pestana, desplegada);
 
   useEffect(() => {
     void getProductosOcultosCatalogo(token, organizationId)
@@ -253,22 +259,18 @@ export function CatalogoProductosOcultos({
 
   // Las listas para elegir, sólo cuando se abre.
   useEffect(() => {
-    if (!abierto || opciones) return;
+    if (!abierto) return;
     void getCatalogOptions(token, organizationId)
       .then(setOpciones)
       .catch((cause: unknown) => {
         setSinRespuesta(true);
         onError(cause instanceof Error ? cause.message : String(cause));
       });
-  }, [abierto, opciones, token, organizationId, onError, intento]);
+  }, [abierto, token, organizationId, onError, intento, setOpciones]);
 
   // Los conteos, cada vez que se abre (así quedan al día).
   useEffect(() => {
-    if (!abierto) {
-      setConteos(undefined);
-      return;
-    }
-    if (!guardados) return;
+    if (!abierto || !guardados) return;
     const control = new AbortController();
     void buscarParaOcultarCatalogo(
       token,
@@ -295,7 +297,7 @@ export function CatalogoProductosOcultos({
         onError(cause instanceof Error ? cause.message : String(cause));
       });
     return () => control.abort();
-  }, [abierto, guardados, token, organizationId, onError, intento]);
+  }, [abierto, guardados, token, organizationId, onError, intento, setConteos]);
 
   const categorias = useMemo(() => opciones?.categories ?? [], [opciones]);
   const ocultosDirectos = useMemo(
@@ -345,7 +347,7 @@ export function CatalogoProductosOcultos({
           control.signal,
         )
           .then((leida) => {
-            if (!control.signal.aborted) setPagina(leida);
+            if (!control.signal.aborted) setPagina({ ...leida, soloOcultos });
           })
           .catch((cause: unknown) => {
             if (!control.signal.aborted)
@@ -369,6 +371,7 @@ export function CatalogoProductosOcultos({
     token,
     organizationId,
     onError,
+    setPagina,
   ]);
 
   // Los productos de la categoría o el laboratorio desplegado.
@@ -407,6 +410,7 @@ export function CatalogoProductosOcultos({
     token,
     organizationId,
     onError,
+    setDentro,
   ]);
 
   /** Los blísteres de cajas abiertas entre los productos a la vista. */
@@ -634,7 +638,7 @@ export function CatalogoProductosOcultos({
     const { productos: encontrados, total } = pagina;
     if (!encontrados.length)
       return vacio(
-        soloOcultos
+        pagina.soloOcultos
           ? "No hay productos ocultos."
           : "No hay productos con esa búsqueda.",
       );

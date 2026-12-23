@@ -76,6 +76,56 @@ describe("PurchaseExcelReview con producto inexistente", () => {
   });
 });
 
+describe("PurchaseExcelReview mientras contesta el servidor (SISTEMA-194)", () => {
+  const revision = (reconociendo: boolean) =>
+    renderToStaticMarkup(
+      <PurchaseExcelReview
+        fileName="pedido.xlsx"
+        sheetNames={["Pedido"]}
+        sheetIndex={0}
+        sheetData={data}
+        headerRow={0}
+        mapping={mapping}
+        rows={previewPurchaseExcel(
+          [...data, ["7790001000028", "OTRO QUE NO ESTÁ", 1, 900]],
+          0,
+          mapping,
+          products,
+        )}
+        products={products}
+        existingLines={[]}
+        selected={new Set()}
+        assigned={{}}
+        reconociendo={reconociendo}
+        onSheet={noop}
+        onMapping={noop}
+        onToggle={noop}
+        onAssign={noop}
+        onCreateProduct={() => Promise.resolve()}
+        onCreateProducts={() => Promise.resolve({ created: [], failed: [] })}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    );
+
+  it("no dice que falta un producto ni ofrece crearlo: lo duplicaría", () => {
+    const html = revision(true);
+    expect(html).toContain("Buscando en tu catálogo…");
+    expect(html).not.toContain("y agregar todo");
+    expect(html).toContain(
+      '>…</dd><dt class="text-slate-600">para revisar</dt>',
+    );
+    // El que ya se reconoció se ve reconocido.
+    expect(html).toContain("Por código");
+  });
+
+  it("con la respuesta, lo que falta se puede crear", () => {
+    const html = revision(false);
+    expect(html).not.toContain("Buscando en tu catálogo…");
+    expect(html).toContain("y agregar todo");
+  });
+});
+
 describe("PurchaseExcelReview de una factura PDF", () => {
   it("muestra renglones y unidades, sin elegir columnas", () => {
     const sheet = invoiceSheet(

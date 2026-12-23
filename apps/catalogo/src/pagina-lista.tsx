@@ -139,8 +139,11 @@ export function CatalogoPublicoLista({
   const [cargando, setCargando] = useState(() => !inicial);
   // De qué búsqueda y página es lo que se está viendo: el texto de arriba
   // cambia junto con los productos, no antes (SISTEMA-194).
+  // Sin otro filtro, una lista de favoritos vacía es que no marcó ninguno.
+  const sinFavoritos =
+    soloFavoritos && !conStock && !conOferta && !hayFiltros(filtros);
   const [visto, setVisto] = useState(() =>
-    inicial ? { q: filtros.q, pagina } : undefined,
+    inicial ? { q: filtros.q, pagina, sinFavoritos } : undefined,
   );
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
@@ -193,7 +196,7 @@ export function CatalogoPublicoLista({
       setProductos(previa.items);
       setTotal(previa.total);
       setPorPagina(previa.porPagina);
-      setVisto({ q: filtros.q, pagina });
+      setVisto({ q: filtros.q, pagina, sinFavoritos });
     } else setCargando(true);
     void getProductosCatalogo(slug, {
       q: filtros.q,
@@ -213,7 +216,7 @@ export function CatalogoPublicoLista({
         setFavoritos({});
         setTotal(datos.total);
         setPorPagina(datos.porPagina);
-        setVisto({ q: filtros.q, pagina });
+        setVisto({ q: filtros.q, pagina, sinFavoritos });
         setFalla("");
       })
       .catch((cause: unknown) => {
@@ -239,6 +242,7 @@ export function CatalogoPublicoLista({
     conStock,
     conOferta,
     soloFavoritos,
+    sinFavoritos,
     conUsuario,
     recargar,
   ]);
@@ -509,19 +513,19 @@ export function CatalogoPublicoLista({
         {visto && !productos.length && !falla ? (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-              {soloFavoritos ? (
+              {visto.sinFavoritos ? (
                 <Heart size={22} aria-hidden />
               ) : (
                 <Search size={22} aria-hidden />
               )}
             </span>
             <p className="font-medium text-slate-700">
-              {soloFavoritos && !filtros.q
+              {visto.sinFavoritos
                 ? "Todavía no marcaste favoritos."
                 : `No encontramos productos${visto.q ? ` para “${visto.q}”` : ""}.`}
             </p>
             <p className="text-sm text-slate-500">
-              {soloFavoritos && !filtros.q
+              {visto.sinFavoritos
                 ? "Tocá el corazón de un producto para tenerlo a mano."
                 : "Probá con otra palabra o quitá algún filtro."}
             </p>

@@ -164,11 +164,14 @@ export function SincronizacionPanel({
             <button
               type="button"
               aria-label="Actualizar"
-              disabled={cargando || !enServidor}
+              disabled={!enServidor}
               onClick={() => void cargar()}
               className="rounded-lg p-2 text-teal-700 hover:bg-teal-50 disabled:opacity-40"
             >
-              <RefreshCw size={16} className={cargando ? "animate-spin" : ""} />
+              <RefreshCw
+                size={16}
+                className={cargando ? "gira-si-tarda" : ""}
+              />
             </button>
             <button
               type="button"

@@ -13,7 +13,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { CashCloseForm } from "./cash-close-form";
 import { CashClosureDetail } from "./cash-closure-detail";
 import { CashHistory } from "./cash-history";
-import { CashLatestClosure } from "./cash-latest-closure";
+import { CashLatestClosure, type UltimoCierre } from "./cash-latest-closure";
 import { CashOpeningSuggestion } from "./cash-opening-suggestion";
 import { CashOrganizationRegisters } from "./cash-organization-registers";
 import { CashMetrics, CashStatusBar, CashTimeline } from "./cash-overview";
@@ -111,7 +111,7 @@ export function CashWorkspace({
   const [movementType, setMovementType] = useState<"IN" | "OUT">("IN");
   const [movementAmount, setMovementAmount] = useState("");
   const [movementReason, setMovementReason] = useState("");
-  const [lastClosure, setLastClosure] = useState<CashClosure | null>(null);
+  const [ultimoCierre, setUltimoCierre] = useState<UltimoCierre>();
   const [closureDetailId, setClosureDetailId] = useState<string>();
   const [management, setManagement] = useState<CashManagement>();
   const [rules, setRules] = useState<CashSettings>();
@@ -168,6 +168,13 @@ export function CashWorkspace({
     if (active) loadPending();
   }, [active, loadPending, openSessions]);
   const sessionId = session?.id;
+  // Mientras está abierta, lo que se sabía del cierre anterior deja de valer: al
+  // cerrarla no se ve el viejo, y sus movimientos no desaparecen un instante.
+  useEffect(() => {
+    if (!session) return;
+    setUltimoCierre(undefined);
+    setRecent({ registerId: session.cashRegisterId, activity: session });
+  }, [session]);
   useEffect(() => {
     if (!active || sessionId || !registerId) return;
     let cancelled = false;
@@ -376,9 +383,10 @@ export function CashWorkspace({
       setCashBusy(false);
     }
   };
+  const lastClosure = cierreLocal ?? ultimoCierre?.closure;
   const lastCounted =
-    (cierreLocal ?? lastClosure)?.cashRegisterId === registerId
-      ? (cierreLocal ?? lastClosure)!.closingAmountMinor
+    lastClosure?.cashRegisterId === registerId
+      ? lastClosure.closingAmountMinor
       : null;
   const ownOpenNotice = ownOpenRegisterNotice(openSessions, registers);
   const noPermission = management && !management.canManage && (
@@ -547,7 +555,8 @@ export function CashWorkspace({
               registerId={registerId}
               refreshKey={closures}
               onView={setClosureDetailId}
-              onLoaded={setLastClosure}
+              ultimo={ultimoCierre}
+              onUltimo={setUltimoCierre}
               cierreLocal={cierreLocal}
             />
           ) : (

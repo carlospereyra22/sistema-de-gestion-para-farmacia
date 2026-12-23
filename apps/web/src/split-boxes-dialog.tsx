@@ -5,6 +5,7 @@ import {
   useProductosConocidos,
 } from "./lib/use-productos-conocidos";
 import { splitBaseName } from "./lib/split-link";
+import type { AlEscribir } from "./lib/buscar-al-escribir";
 import { chipAccion, chipTexto } from "./lib/chip-venta";
 import {
   ArrowRight,
@@ -89,7 +90,7 @@ export function SplitBoxesDialog({
   /** Ventas (SISTEMA-137): abrir en una presentación que todavía no existe. */
   onCrearOtra?: () => void;
   /** Lo que se escribe en "Abrir en", para buscar en el servidor. */
-  onQueryChange?: (texto: string) => void;
+  onQueryChange?: AlEscribir;
 }) {
   const [lotId, setLotId] = useState(initialLotId ?? lots[0]?.id ?? "");
   const [boxes, setBoxes] = useState(1);

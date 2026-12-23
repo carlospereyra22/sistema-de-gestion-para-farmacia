@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Ban,
@@ -153,8 +153,10 @@ export function CatalogoPedidos({
     pedidoInicial,
   );
   const [cargando, setCargando] = useState(true);
-  // «No hay pedidos» queda quieto mientras se actualiza (SISTEMA-194).
-  const [traidos, setTraidos] = useState(!!anterior);
+  // Con qué filtro se trajo lo que se ve: «No hay pedidos» queda quieto
+  // mientras se actualiza o se cambia de filtro (SISTEMA-194).
+  const [traidos, setTraidos] = useState(anterior ? filtro : undefined);
+  const turno = useRef(0);
   const [descuentaStock, setDescuentaStock] = useState(
     anterior?.descuentaStock ?? false,
   );
@@ -177,6 +179,8 @@ export function CatalogoPedidos({
   // En segundo plano no muestra "cargando": sólo trae lo nuevo.
   const cargar = useCallback(
     async (silencioso = false) => {
+      // Si se cambia de filtro antes de que conteste, vale lo último pedido.
+      const solicitud = ++turno.current;
       if (!silencioso) setCargando(true);
       try {
         const datos = await getPedidosCatalogo(
@@ -185,16 +189,17 @@ export function CatalogoPedidos({
           filtro || undefined,
           sucursal || undefined,
         );
+        if (turno.current !== solicitud) return;
         recordarRespuesta(memoria, "pedidos-catalogo", consulta, datos);
         setPedidos(datos.items);
-        setTraidos(true);
+        setTraidos(filtro);
         setRecibidos(datos.recibidos);
         setDescuentaStock(datos.descuentaStock);
       } catch (cause) {
-        if (!silencioso)
+        if (!silencioso && turno.current === solicitud)
           onError(cause instanceof Error ? cause.message : String(cause));
       } finally {
-        setCargando(false);
+        if (turno.current === solicitud) setCargando(false);
       }
     },
     [token, organizationId, filtro, sucursal, onError, memoria, consulta],
@@ -334,14 +339,14 @@ export function CatalogoPedidos({
               ))}
             </tbody>
           </table>
-          {!pedidos.length && !traidos && !cargando ? (
+          {!pedidos.length && traidos === undefined && !cargando ? (
             <p className="p-8 text-center">
               <SinRespuesta onReintentar={() => void cargar()} />
             </p>
           ) : null}
-          {!pedidos.length && traidos ? (
+          {!pedidos.length && traidos !== undefined ? (
             <p className="p-8 text-center text-sm text-slate-500">
-              {filtro === "RECEIVED"
+              {traidos === "RECEIVED"
                 ? "No hay pedidos por confirmar."
                 : "No hay pedidos para mostrar."}
             </p>

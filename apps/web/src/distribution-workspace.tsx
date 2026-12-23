@@ -18,6 +18,10 @@ import {
   type StockLot,
 } from "./lib/api";
 import { printTicketFrame } from "./lib/browser-ticket-print";
+import {
+  useBuscarAlEscribir,
+  useEstadoDeBusqueda,
+} from "./lib/buscar-al-escribir";
 
 type Draft = {
   destination: string;
@@ -97,20 +101,18 @@ export function DistributionWorkspace({
   const products = delServidor ? trabajo.productos : productosCompletos;
   const stock = delServidor ? trabajo.lotes : stockCompleto;
   const { asegurar, buscar, porCodigo, agregar } = trabajo;
-  const busqueda = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(busqueda.current), []);
   // Lo que se escribe en el buscador: nombre o código, en el servidor.
-  const buscarEnServidor = (texto: string) => {
-    window.clearTimeout(busqueda.current);
-    const limpio = texto.trim();
-    if (!enLinea || !limpio) return;
-    busqueda.current = window.setTimeout(() => {
-      const pedido = /^\d{8,}$/.test(limpio)
-        ? porCodigo(limpio)
-        : buscar(limpio, { stock: "available" });
-      void pedido.catch(() => {});
-    }, 200);
-  };
+  const buscarEnServidor = useBuscarAlEscribir(
+    enLinea
+      ? (texto): Promise<unknown> => {
+          const limpio = texto.trim();
+          return /^\d{8,}$/.test(limpio)
+            ? porCodigo(limpio)
+            : buscar(limpio, { stock: "available" });
+        }
+      : undefined,
+  );
+  const busqueda = useEstadoDeBusqueda();
   // Los nombres del PDF y lo recordado, buscados en el servidor.
   const reconocer = useCallback(
     async (nombres: string[], recordados: string[]) => {
@@ -517,10 +519,11 @@ export function DistributionWorkspace({
               <DistributionProductSearch
                 products={products}
                 query={query}
+                estado={busqueda.estado}
                 inputRef={scanner}
                 onChange={(value) => {
                   setQuery(value);
-                  buscarEnServidor(value);
+                  busqueda.seguir(buscarEnServidor(value));
                   setProductId("");
                   setLotId("");
                 }}

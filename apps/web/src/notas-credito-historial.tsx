@@ -67,6 +67,8 @@ export function NotasCreditoHistorial({
   const [datos, setDatos] = useRecordado<{
     items: NotaCreditoListada[];
     total: number;
+    /** Se pidió con algún filtro: lo dice el cartel hasta que llega lo nuevo. */
+    conFiltros?: boolean;
   }>("notas-de-credito", branchId, filtro, page);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -84,7 +86,10 @@ export function NotasCreditoHistorial({
     void listarNotasCredito(token, organizationId, branchId, filtro, page)
       .then((valor) => {
         if (!activo) return;
-        setDatos(valor);
+        setDatos({
+          ...valor,
+          conFiltros: Object.values(filtro).some(Boolean),
+        });
         setError("");
       })
       .catch((cause: unknown) => {
@@ -170,7 +175,7 @@ export function NotasCreditoHistorial({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <p role="status">
             {datos
-              ? `${total} nota${total === 1 ? "" : "s"} de crédito${hayFiltros ? " con estos filtros" : ""}`
+              ? `${total} nota${total === 1 ? "" : "s"} de crédito${datos.conFiltros ? " con estos filtros" : ""}`
               : " "}
           </p>
           {hayFiltros && (
@@ -293,7 +298,7 @@ export function NotasCreditoHistorial({
                       <SinRespuesta
                         onReintentar={() => setRecarga((n) => n + 1)}
                       />
-                    ) : hayFiltros ? (
+                    ) : datos.conFiltros ? (
                       "No hay notas de crédito para estos filtros."
                     ) : (
                       "Todavía no hay notas de crédito. Se hacen desde el detalle de una venta."

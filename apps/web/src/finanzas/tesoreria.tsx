@@ -175,9 +175,12 @@ export function TesoreriaWorkspace({
   const [resumen, setResumen] = useState<ResumenTesoreria | undefined>(
     () => memoria?.tesoreria,
   );
-  // Ya contestó una vez: al volver a consultar los botones siguen (antes
-  // desaparecían un instante después de cada operación, SISTEMA-194).
-  const [confirmado, setConfirmado] = useState(false);
+  // Ya contestó una vez en esta sesión: al volver a consultar, o a entrar, los
+  // botones siguen; antes desaparecían un instante (SISTEMA-194). Lo que se
+  // registra lo valida la API y las cuentas se actualizan por detrás.
+  const [confirmado, setConfirmado] = useState(() =>
+    Boolean(memoria?.tesoreria),
+  );
   const [consultando, setConsultando] = useState(true);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");

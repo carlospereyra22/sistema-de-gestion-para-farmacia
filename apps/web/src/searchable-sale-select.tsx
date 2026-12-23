@@ -7,6 +7,8 @@ import {
 } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { filterSearchOptions, type SearchOption } from "./lib/search-options";
+import { useEstadoDeBusqueda, type AlEscribir } from "./lib/buscar-al-escribir";
+import { SinCoincidencias } from "./sin-coincidencias";
 
 export function SearchableSaleSelect({
   label,
@@ -38,13 +40,14 @@ export function SearchableSaleSelect({
   /** Lo que se ofrece antes de escribir (ej. sólo las sugerencias). */
   initialOptions?: SearchOption[];
   /** Lo que se escribe, para buscar en el servidor (SISTEMA-180). */
-  onQueryChange?: (query: string) => void;
+  onQueryChange?: AlEscribir;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const { estado, seguir } = useEstadoDeBusqueda();
   const [active, setActive] = useState(0);
   const [floatingStyle, setFloatingStyle] = useState<CSSProperties>({});
   const [listHeight, setListHeight] = useState(208);
@@ -143,7 +146,7 @@ export function SearchableSaleSelect({
         }}
         onChange={(event) => {
           setQuery(event.target.value);
-          onQueryChange?.(event.target.value);
+          seguir(onQueryChange?.(event.target.value));
           setOpen(true);
           setActive(0);
         }}
@@ -223,7 +226,12 @@ export function SearchableSaleSelect({
           </ul>
           {!results.length && (
             <p role="status" className="px-3 py-2 text-xs text-slate-500">
-              Sin coincidencias.
+              <SinCoincidencias
+                estado={estado}
+                {...(onQueryChange && !query.trim()
+                  ? { texto: "Escribí para buscar." }
+                  : {})}
+              />
             </p>
           )}
         </div>

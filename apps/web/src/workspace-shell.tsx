@@ -55,7 +55,9 @@ import { AvanceCopia } from "./avance-copia";
 import { crearAvance } from "./lib/avance-copia";
 import { sesionDeCopias } from "./lib/sesion-de-copias";
 import {
+  claveDePagina,
   demoraInventario,
+  eleccionDeInventario,
   recordarInventario,
   pedirPaginaInventario,
   type InicioInventario,
@@ -462,7 +464,6 @@ import {
 } from "./lib/stock-inicial";
 import { InventoryToolbar } from "./inventory-toolbar";
 import {
-  emptyInventoryFilters,
   inventoryPage,
   filasDeInventario,
   opcionDeProducto,
@@ -484,6 +485,7 @@ import {
   prepararTextos,
 } from "./lib/inventory-search";
 import { enRatosLibres } from "./lib/ratos-libres";
+import { useBuscarAlEscribir } from "./lib/buscar-al-escribir";
 import { ProductFormSection } from "./product-form-section";
 import { reservasDelCatalogo } from "./lib/catalogo-online-api";
 import { choquesConReservas, textoDelChoque } from "./lib/reservas-catalogo";
@@ -1772,8 +1774,7 @@ export function WorkspaceShell({
     )
       return;
     const ctrl = new AbortController();
-    const filtros = inicioInventario.ultima?.filtros ?? emptyInventoryFilters;
-    const numero = inicioInventario.ultima?.numero ?? 1;
+    const { filtros, numero } = eleccionDeInventario(inicioInventario);
     void pedirPaginaInventario(
       accessToken,
       organizationId,
@@ -5656,6 +5657,7 @@ function Products({
       ? `${revisionDeDatos}:minimos:${minimosGuardados}`
       : revisionDeDatos,
     activo: listado && origen.pedir,
+    onPagina: (page) => setProductPage({ key: productFilterKey, page }),
     recordar:
       listado &&
       requestedProductPage === 1 &&
@@ -5883,10 +5885,20 @@ function Products({
       laboratoryFilter ||
       stockFilter
     );
-  const hayFiltros =
-    !listaCompleta ||
-    additionalFilters !== emptyCatalogAdditionalFilters ||
-    Boolean(query.trim() || lotQuery.trim());
+  // Lo que se ve se lee con los filtros con que contestó el servidor, no con lo
+  // recién escrito: si no, las filas de antes se abrían y se recortaban, y el
+  // cartel de vacío cambiaba, hasta que llegaba lo nuevo (SISTEMA-194).
+  const respondidos = enServidor ? servidor.filtros : null;
+  const loteVisto = respondidos ? (respondidos.lote ?? "") : lotQuery;
+  const vencimientoVisto = respondidos
+    ? (respondidos.vencimiento ?? "")
+    : expiryFilter;
+  const stockVisto = respondidos ? (respondidos.stock ?? "") : stockFilter;
+  const hayFiltros = respondidos
+    ? Object.values(respondidos).some(Boolean)
+    : !listaCompleta ||
+      additionalFilters !== emptyCatalogAdditionalFilters ||
+      Boolean(query.trim() || lotQuery.trim());
   useEffect(() => {
     if (paginaConfirmada && listaCompleta && !conErrorDeCarga)
       recordarFilas(claveDeFilas, totalProducts);
@@ -6255,10 +6267,12 @@ function Products({
                 const shownLots = visibleProductLots(
                   lots,
                   product.id,
-                  expiryFilter,
-                  lotQuery,
+                  vencimientoVisto,
+                  loteVisto,
                 );
-                const filteringLots = Boolean(expiryFilter || lotQuery.trim());
+                const filteringLots = Boolean(
+                  vencimientoVisto || loteVisto.trim(),
+                );
                 // Próx. venc. y Estado siguen el orden de lotes del detalle y,
                 // con Vencimiento o búsqueda por lote, sólo los lotes filtrados.
                 const statusLots = filteringLots ? shownLots : lots;
@@ -6268,7 +6282,7 @@ function Products({
                   product.active,
                   statusLots,
                   totalesDeLasFilas.sellable.get(product.id) ?? 0,
-                  stockFilter,
+                  stockVisto,
                   minimoDe(product),
                 );
                 // Lotes con unidades que Vencimiento o la búsqueda por lote dejan afuera.
@@ -6288,7 +6302,7 @@ function Products({
                 // expandedLots significa que el usuario lo cerró.
                 const lotsOpen =
                   canExpand &&
-                  (lotQuery.trim()
+                  (loteVisto.trim()
                     ? !expandedLots.has(product.id)
                     : expandedLots.has(product.id));
                 const lotsId = `lotes-${product.id}`;
@@ -6938,9 +6952,13 @@ function Products({
                           else void searchReferences(referenceSource);
                         }}
                         disabled={referenceLoading}
+                        aria-busy={referenceLoading}
                         className="h-10 rounded-md border border-teal-600 bg-white px-4 text-sm font-semibold text-teal-800 hover:bg-teal-50"
                       >
-                        {referenceLoading ? "Buscando..." : "Buscar"}
+                        {/* Fijo: busca solo al escribir, y con «Buscando…» el
+                            campo cambiaba de ancho (SISTEMA-194). Lo avisa la
+                            lista de abajo. */}
+                        Buscar
                       </button>
                       {conBase && (
                         <ProductReferenceSource
@@ -8047,18 +8065,22 @@ function Inventory({
   onPosicionCola?: (posicion: number | null) => void;
 }): ReactElement {
   const [inventoryFilters, setInventoryFilters] = useState(
-    () => inicio.ultima?.filtros ?? emptyInventoryFilters,
+    () => eleccionDeInventario(inicio).filtros,
   );
   const [stockPageNumber, setStockPageNumber] = useState(
-    () => inicio.ultima?.numero ?? 1,
+    () => eleccionDeInventario(inicio).numero,
   );
+  useEffect(() => {
+    inicio.elegido = { filtros: inventoryFilters, numero: stockPageNumber };
+  }, [inicio, inventoryFilters, stockPageNumber]);
   // Catálogo de trabajo (SISTEMA-177): con conexión, Inventario no usa el
   // catálogo ni el stock enteros; la tabla viene paginada del servidor y los
   // formularios buscan en él. Sin conexión, lo que tiene la PC, como antes.
   const origen = useOrigenDeDatos(token);
-  const [inicial] = useState(() =>
-    origen.delServidor ? inicio.ultima?.pagina : undefined,
+  const [anterior] = useState(() =>
+    origen.delServidor ? inicio.ultima : undefined,
   );
+  const inicial = anterior?.pagina;
   const trabajo = useCatalogoDeTrabajo({
     token,
     organizationId,
@@ -8086,18 +8108,20 @@ function Inventory({
     /** Con qué se pidió: la página anterior no se filtra con lo nuevo. */
     filtros: InventoryFilters;
   } | null>(() =>
-    inicial
+    // Con los filtros con que se pidió: si se fue antes de la respuesta, los
+    // recién escritos son otros y su página se pide al entrar.
+    anterior
       ? {
-          ids: inicial.productos.map((p) => p.id),
-          total: inicial.total,
-          filtros: inventoryFilters,
-          clave: JSON.stringify([inventoryFilters, stockPageNumber]),
+          ids: anterior.pagina.productos.map((p) => p.id),
+          total: anterior.pagina.total,
+          filtros: anterior.filtros,
+          clave: claveDePagina(anterior.filtros, anterior.numero),
         }
       : null,
   );
   const paginaAlDia =
     paginaDelServidor?.clave ===
-    JSON.stringify([inventoryFilters, stockPageNumber]);
+    claveDePagina(inventoryFilters, stockPageNumber);
   // Al cortarse internet sigue la página del servidor hasta que la copia de la
   // PC está armada y ordenada: la tabla no se vacía en el medio (SISTEMA-194).
   const inventarioEnLinea = localListo
@@ -8144,7 +8168,7 @@ function Inventory({
           setPaginaDelServidor({
             ids: pagina.productos.map((p) => p.id),
             total: pagina.total,
-            clave: JSON.stringify([filtros, stockPageNumber]),
+            clave: claveDePagina(filtros, stockPageNumber),
             filtros,
           });
         })
@@ -8177,19 +8201,14 @@ function Inventory({
   ]);
   // Mientras se escribe en un selector de producto, se busca en el servidor
   // y lo encontrado entra al catálogo de trabajo (y a las opciones).
-  const busquedaDeSelector = useRef<number | undefined>(undefined);
-  const buscarParaSelector = (texto: string, conStock: boolean) => {
-    if (!origen.pedir) return;
-    window.clearTimeout(busquedaDeSelector.current);
-    if (!texto.trim()) return;
-    busquedaDeSelector.current = window.setTimeout(
-      () =>
-        void trabajo
-          .buscar(texto, conStock ? { stock: "available" } : {})
-          .catch(() => {}),
-      200,
-    );
-  };
+  const buscarProducto = useBuscarAlEscribir(
+    origen.pedir ? (texto) => trabajo.buscar(texto) : undefined,
+  );
+  const buscarConStock = useBuscarAlEscribir(
+    origen.pedir
+      ? (texto) => trabajo.buscar(texto, { stock: "available" })
+      : undefined,
+  );
   // Las mismas opciones que la tabla (SISTEMA-180): armarlas tres veces era
   // la mitad de lo que tardaba abrir Inventario sin internet.
   const vacio = useMemo(() => prepararInventario([], []), []);
@@ -8315,10 +8334,17 @@ function Inventory({
     ? !paginaDelServidor
     : preparando || origen.sinDatos;
   const claveDeFilas = `inventario:${organizationId}:${branchId}`;
+  // Los filtros de lo que se ve: mientras llega lo nuevo, los de antes. Con los
+  // recién escritos las filas se recortaban y el cartel de vacío cambiaba hasta
+  // que contestaba el servidor (SISTEMA-194).
+  const filtrosALaVista = inventarioEnLinea
+    ? (paginaDelServidor?.filtros ?? inventoryFilters)
+    : filtrosDiferidos;
+  const conFiltros = Object.values(filtrosALaVista).some(Boolean);
   useEffect(() => {
-    if (!inventarioSinDatos && !Object.values(inventoryFilters).some(Boolean))
+    if (!inventarioSinDatos && !conFiltros)
       recordarFilas(claveDeFilas, stockPage.total);
-  }, [claveDeFilas, inventarioSinDatos, inventoryFilters, stockPage.total]);
+  }, [claveDeFilas, inventarioSinDatos, conFiltros, stockPage.total]);
   const filterInventory = (filters: InventoryFilters) => {
     setInventoryFilters(filters);
     setStockPageNumber(1);
@@ -8947,7 +8973,7 @@ function Inventory({
                 ? filasRecordadas(claveDeFilas) || 3
                 : 0
             }
-            lotQuery={inventoryFilters.lot}
+            lotQuery={filtrosALaVista.lot}
             token={token}
             organizationId={organizationId}
             branchId={branchId}
@@ -8995,7 +9021,7 @@ function Inventory({
             role="status"
             className="rounded-xl border bg-white px-5 py-10 text-center text-sm text-slate-500"
           >
-            {Object.values(inventoryFilters).some(Boolean)
+            {conFiltros
               ? "No hay productos que coincidan con los filtros."
               : "No hay productos en esta sucursal."}
           </p>
@@ -9092,7 +9118,7 @@ function Inventory({
               label="Producto"
               value={productId}
               options={productOptions}
-              onQueryChange={(texto) => buscarParaSelector(texto, false)}
+              onQueryChange={buscarProducto}
               onChange={(id) => {
                 setProductId(id);
                 setScanStatus("");
@@ -9203,7 +9229,7 @@ function Inventory({
             <InventoryLotPicker
               stock={stock}
               productOptions={stockProductOptions}
-              onProductQueryChange={(texto) => buscarParaSelector(texto, true)}
+              onProductQueryChange={buscarConStock}
               productId={adjustmentProductId}
               lotId={adjustmentLotId}
               lotInputRef={adjustmentLotSelectRef}
@@ -9292,7 +9318,7 @@ function Inventory({
             <InventoryLotPicker
               stock={stock}
               productOptions={stockProductOptions}
-              onProductQueryChange={(texto) => buscarParaSelector(texto, true)}
+              onProductQueryChange={buscarConStock}
               productId={returnProductId}
               lotId={returnLotId}
               lotInputRef={returnLotSelectRef}
@@ -9614,9 +9640,8 @@ function Sales({
       .then((lists) => {
         if (current) setSalePriceLists(lists);
       })
-      .catch(() => {
-        if (current) setSalePriceLists([]);
-      });
+      // Si falla, siguen las que ya estaban.
+      .catch(() => {});
     return () => {
       current = false;
     };
@@ -10341,9 +10366,8 @@ function Sales({
         .then((items) => {
           if (isCurrent()) setCreditAccounts(items);
         })
-        .catch(() => {
-          if (isCurrent()) setCreditAccounts([]);
-        });
+        // Si falla siguen las de antes: el crédito lo decide la API al vender.
+        .catch(() => {});
     });
     return () => {
       current = false;
@@ -13491,6 +13515,7 @@ function SalesHistory({
     page,
     respaldo: sales,
     actualizacion,
+    onPagina: setPage,
   });
   const [exportando, setExportando] = useState(false);
   const detailDialog = useRef<HTMLDialogElement>(null);
@@ -13810,7 +13835,7 @@ function SalesHistory({
                 {/* El total queda fijo al cambiar de página: solo se reemplaza
                 cuando llega la respuesta. */}
                 {historial.listo
-                  ? `${historial.total} venta${historial.total === 1 ? "" : "s"}${hayFiltros ? " con estos filtros" : ""}`
+                  ? `${historial.total} venta${historial.total === 1 ? "" : "s"}${historial.conFiltros ? " con estos filtros" : ""}`
                   : " "}
                 {historial.sinConexion
                   ? " · Sin conexión con el servidor: se muestran las ventas guardadas en esta PC."
@@ -14466,17 +14491,11 @@ function Transfers({
     if (enLinea)
       void buscarEnTrabajo("", { stock: "available" }).catch(() => {});
   }, [enLinea, buscarEnTrabajo]);
-  const busquedaDelSelector = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(busquedaDelSelector.current), []);
-  const buscarParaSelector = (texto: string) => {
-    if (!enLinea) return;
-    window.clearTimeout(busquedaDelSelector.current);
-    if (!texto.trim()) return;
-    busquedaDelSelector.current = window.setTimeout(
-      () => void buscarEnTrabajo(texto, { stock: "available" }).catch(() => {}),
-      200,
-    );
-  };
+  const buscarParaSelector = useBuscarAlEscribir(
+    enLinea
+      ? (texto) => buscarEnTrabajo(texto, { stock: "available" })
+      : undefined,
+  );
   const memoria = useMemoriaDePantallas();
   const [transfers, setTransfers] = useState<Transfer[]>(
     () => memoria?.transferencias ?? [],
@@ -14652,8 +14671,13 @@ function Transfers({
   const avisarSiQuedoEnPc = (donde: DondeQuedo, texto: string) => {
     if (donde === "PC") setGuardadaEnPc(texto);
   };
+  // Un doble clic (o Enter dos veces) preparaba dos transferencias del mismo
+  // lote: cada envío es una operación nueva (SISTEMA-194).
+  const enviando = useRef(false);
+  const [preparandoEnvio, setPreparandoEnvio] = useState(false);
   const create = async (event: FormEvent) => {
     event.preventDefault();
+    if (enviando.current) return;
     const destination = branches.find(
       (branch) => branch.id === destinationBranchId && branch.active,
     );
@@ -14668,6 +14692,8 @@ function Transfers({
       return onError(
         "Elegí una sucursal destino, un lote y una cantidad disponible para transferir.",
       );
+    enviando.current = true;
+    setPreparandoEnvio(true);
     try {
       avisarSiQuedoEnPc(
         await createTransfer(token, organizationId, branchId, {
@@ -14687,6 +14713,9 @@ function Transfers({
           ? cause.message
           : "No se pudo preparar la transferencia.",
       );
+    } finally {
+      enviando.current = false;
+      setPreparandoEnvio(false);
     }
   };
   const advance = async (transfer: Transfer) => {
@@ -14917,7 +14946,10 @@ function Transfers({
           )}
         </div>
         <div className="mt-auto pt-5">
-          <button className="h-10 w-full rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-800">
+          <button
+            disabled={preparandoEnvio}
+            className="h-10 w-full rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
+          >
             Preparar transferencia
           </button>
         </div>

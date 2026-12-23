@@ -100,8 +100,10 @@ function anotar(donde, r, { porEnlace = false, primeraVez = false } = {}) {
       !(porEnlace && s.ms < 150 && /^(main|footer)\./.test(String(s.que?.[0]))),
   );
   const parpadeos = primeraVez ? [] : r.parpadeos.filter((p) => p.sinVerse > 0);
+  const prendidos = modo === "vuelta" ? (r.prendidos ?? []) : [];
   if (
     !vacios.length &&
+    !prendidos.length &&
     !otros.length &&
     !saltos.length &&
     !parpadeos.length &&
@@ -109,10 +111,13 @@ function anotar(donde, r, { porEnlace = false, primeraVez = false } = {}) {
     !r.consola.length
   )
     return;
-  fallas += vacios.length + parpadeos.length + r.errores.length;
+  fallas +=
+    vacios.length + parpadeos.length + r.errores.length + prendidos.length;
   console.log(`\n${donde} (${r.ms} ms)`);
   for (const v of vacios)
     console.log(`  VACÍO FUGAZ «${v.texto}» a los ${v.desde} ms, ${v.duro} ms`);
+  for (const p of prendidos.slice(0, 5))
+    console.log(`  SE PRENDE «${p.texto}» después de ${p.duro} ms apagado`);
   for (const p of parpadeos.slice(0, 5))
     console.log(`  PARPADEA «${p.texto}» ${p.sinVerse} ms sin verse`);
   for (const v of otros.slice(0, 5))

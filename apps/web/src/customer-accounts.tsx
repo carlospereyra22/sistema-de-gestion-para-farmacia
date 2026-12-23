@@ -166,9 +166,9 @@ export function CustomerAccounts({
   const [method, setMethod] = useState<"CASH" | "CARD" | "TRANSFER">(
     "TRANSFER",
   );
-  const [sessions, setSessions] = useState<(CashSession & { label: string })[]>(
-    [],
-  );
+  const [sessions, setSessions] = useState<
+    (CashSession & { label: string })[] | "fallo"
+  >();
   const [mixedPayment, setMixedPayment] = useState(false);
   const [mixedDraft, setMixedDraft] = useState<MixedDraft>({
     CASH: "",
@@ -359,8 +359,8 @@ export function CustomerAccounts({
       })
       .catch(() => {
         if (!vigente) return;
-        setSessions([]);
-        setSessionId("");
+        // Las que ya se sabían siguen: un corte no las cierra.
+        setSessions((antes) => (Array.isArray(antes) ? antes : "fallo"));
       });
     return () => {
       vigente = false;
@@ -689,6 +689,7 @@ export function CustomerAccounts({
               disabled={
                 busy ||
                 !selectionValid ||
+                (!assignmentId && !sessions) ||
                 (!assignmentId && !allowWithoutSession && !sessionId) ||
                 (!assignmentId && mixedPayment && !mixedValid)
               }

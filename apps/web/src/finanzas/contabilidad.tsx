@@ -163,7 +163,11 @@ export function ContabilidadWorkspace({
   );
   const [plan, setPlan] = useRecordado<CuentaContable[]>("plan-de-cuentas");
   const memoria = useMemoriaDePantallas();
-  const [pendientesConfirmados, setPendientesConfirmados] = useState(false);
+  // Con lo de la última vez a la vista el botón ya se puede usar: generar no
+  // duplica, y apagado un instante titilaba (SISTEMA-194).
+  const [pendientesConfirmados, setPendientesConfirmados] = useState(
+    Boolean(memoria?.pendientes),
+  );
   // Si la última vez había documentos sin asiento, el aviso guarda su lugar
   // hasta la respuesta: si no, el libro bajaba de golpe (SISTEMA-194).
   const claveDePendientes = `sin-asiento:${organizationId}`;
@@ -216,7 +220,8 @@ export function ContabilidadWorkspace({
           );
         }
       })
-      .catch(() => vigente && setPendientes([]))
+      // Si falla, siguen los que se sabían.
+      .catch(() => {})
       .finally(() => {
         if (vigente) setEsperandoPendientes(false);
         terminaPendientes();
@@ -682,7 +687,7 @@ function PestanaDiario({
         <Boton
           alto="h-12"
           icono={<Download size={15} />}
-          disabled={cargando || !!error || exportando || !datos?.total}
+          disabled={!!error || exportando || !datos?.total}
           onClick={() => void exportar()}
         >
           {exportando ? "Exportando…" : "Exportar"}

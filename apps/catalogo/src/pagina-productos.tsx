@@ -160,8 +160,9 @@ export function CatalogoPublicoProductos({
   const [cargando, setCargando] = useState(() => !inicial);
   // De qué búsqueda y página es lo que se está viendo: el texto de arriba
   // cambia junto con los productos, no antes (SISTEMA-194).
+  const filtrado = hayFiltros(filtros);
   const [visto, setVisto] = useState(() =>
-    inicial ? { q: filtros.q, pagina } : undefined,
+    inicial ? { q: filtros.q, pagina, filtrado } : undefined,
   );
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
@@ -220,7 +221,7 @@ export function CatalogoPublicoProductos({
       setProductos(previa.items);
       setTotal(previa.total);
       setPorPagina(previa.porPagina);
-      setVisto({ q: filtros.q, pagina });
+      setVisto({ q: filtros.q, pagina, filtrado });
     } else setCargando(true);
     void getProductosCatalogo(slug, {
       q: filtros.q,
@@ -239,7 +240,7 @@ export function CatalogoPublicoProductos({
         setProductos(datos.items);
         setTotal(datos.total);
         setPorPagina(datos.porPagina);
-        setVisto({ q: filtros.q, pagina });
+        setVisto({ q: filtros.q, pagina, filtrado });
         setFalla("");
       })
       .catch((cause: unknown) => {
@@ -265,6 +266,7 @@ export function CatalogoPublicoProductos({
     cantidadPedida,
     soloOfertas,
     conStock,
+    filtrado,
     portada.user,
     recargar,
   ]);
@@ -609,7 +611,7 @@ export function CatalogoPublicoProductos({
                   {visto.q ? ` para “${visto.q}”` : ""}.
                 </p>
                 <p className="text-sm text-slate-500">
-                  {hayFiltros(filtros)
+                  {visto.filtrado
                     ? "Probá con otra palabra o quitá algún filtro."
                     : "Probá con otra palabra o elegí otra categoría."}
                 </p>

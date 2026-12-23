@@ -7,6 +7,8 @@ import {
   stockDeProductos,
 } from "./productos-api";
 import {
+  claveDePagina,
+  eleccionDeInventario,
   recordarInventario,
   type InicioInventario,
   demoraInventario,
@@ -139,4 +141,23 @@ it("al volver recupera la última página confirmada y sus filtros, sin acumular
     pagina,
     revision: "2",
   });
+});
+
+it("lo que se eligió sigue al volver aunque la API no haya contestado (SISTEMA-194)", () => {
+  const inicio: InicioInventario = {};
+  expect(eleccionDeInventario(inicio)).toEqual({ filtros: inicial, numero: 1 });
+  const pagina = { productos, lotes: [], total: 123 };
+  recordarInventario(inicio, inicial, 2, pagina, "1");
+  expect(eleccionDeInventario(inicio)).toEqual({ filtros: inicial, numero: 2 });
+
+  // Escribe y se va antes de la respuesta.
+  const escrito = { ...inicial, query: "ibu" };
+  inicio.elegido = { filtros: escrito, numero: 1 };
+
+  const alVolver = eleccionDeInventario(inicio);
+  expect(alVolver).toEqual({ filtros: escrito, numero: 1 });
+  // Las filas de antes no pasan por ser las de lo recién escrito.
+  expect(claveDePagina(inicio.ultima!.filtros, inicio.ultima!.numero)).not.toBe(
+    claveDePagina(alVolver.filtros, alVolver.numero),
+  );
 });

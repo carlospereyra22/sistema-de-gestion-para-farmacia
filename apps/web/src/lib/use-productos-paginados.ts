@@ -2,10 +2,11 @@ import { consultarInicio } from "./lectura-de-inicio";
 import { pedirPaginaProductos } from "./pagina-productos";
 import { recordarRespuesta, ultimaRespuesta } from "./en-pantalla";
 import { useMemoriaDePantallas } from "./memoria-de-pantallas";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { CatalogProduct, InventoryCosts, StockLot } from "./api";
 import type { GrupoDeModelo } from "./modelos";
+import { paginaALaQueIr } from "./pagina-que-existe";
 import { enFondo } from "./pedidos-de-pantalla";
 import { SinConexionError } from "./api-fetch";
 import {
@@ -38,7 +39,17 @@ export type ProductosPaginados = {
   error: string;
   /** Lo que hay es de estos filtros y de esta página (SISTEMA-194). */
   alDia: boolean;
+  /**
+   * Con qué filtros se contestó lo que hay: mientras llega lo nuevo, las filas
+   * y el cartel de vacío siguen siendo los de esa respuesta (SISTEMA-194).
+   */
+  filtros: FiltrosDeProductos | null;
 };
+
+/** Los filtros van primeros en la clave de una página. */
+export function filtrosDeLaClave(clave: string): FiltrosDeProductos | null {
+  return clave ? (JSON.parse(clave) as [FiltrosDeProductos])[0] : null;
+}
 
 /** Si cambió sólo lo que se escribe (texto o lote): conviene esperar. */
 export function cambioDeEscritura(
@@ -67,7 +78,10 @@ export function useProductosPaginados({
   activo = true,
   recordar = false,
   revision = "",
+  onPagina,
 }: {
+  /** La página pedida ya no existe (la lista se achicó): a cuál ir. */
+  onPagina?: (pagina: number) => void;
   /** Es la primera página sin filtros: la que se prepara de antemano. */
   recordar?: boolean;
   revision?: string;
@@ -155,6 +169,8 @@ export function useProductosPaginados({
               signal,
             ));
         if (signal.aborted) return;
+        const otra = paginaALaQueIr(pagina, datos.pagina.total, porPagina);
+        if (otra && onPagina) return onPagina(otra);
         if (!base) recordarRespuesta(memoria, "productos", clave, datos);
         setEstado((actual) => ({
           ...actual,
@@ -226,11 +242,17 @@ export function useProductosPaginados({
     return () => controlador.abort();
   }, [token, organizationId, branchId, recarga, activo, inicio, revision]);
 
-  return { ...estado, alDia: estado.clave === clave };
+  const respondidos = useMemo(
+    () => filtrosDeLaClave(estado.clave),
+    [estado.clave],
+  );
+  return { ...estado, alDia: estado.clave === clave, filtros: respondidos };
 }
 
 type DatosDePagina = Awaited<ReturnType<typeof pedirPaginaProductos>>;
-type EstadoDePagina = Omit<ProductosPaginados, "alDia"> & { clave: string };
+type EstadoDePagina = Omit<ProductosPaginados, "alDia" | "filtros"> & {
+  clave: string;
+};
 
 export type ProductosDeLista = {
   /** La página es de estos filtros, este número y esta lista. */
@@ -256,7 +278,10 @@ export function useProductosDeLista({
   recarga,
   activo = true,
   precargar = false,
+  onPagina,
 }: {
+  /** La página pedida ya no existe (la lista se achicó): a cuál ir. */
+  onPagina?: (pagina: number) => void;
   precargar?: boolean;
   token: string;
   organizationId: string;
@@ -330,6 +355,8 @@ export function useProductosDeLista({
         .then((resultado) => {
           if (controlador.signal.aborted) return;
           preparada.current = true;
+          const otra = paginaALaQueIr(pagina, resultado.total, porPagina);
+          if (otra && onPagina) return onPagina(otra);
           recordarRespuesta(memoria, "lista", clave, resultado);
           setEstado({
             clave,

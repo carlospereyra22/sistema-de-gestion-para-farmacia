@@ -1,3 +1,4 @@
+import { periodoAlDia } from "./lib/periodo-al-dia";
 import { useRecordado } from "./lib/recordado";
 import { fechasPedidos } from "./lib/precarga-menu";
 import { useRef } from "react";
@@ -80,7 +81,11 @@ import { Aviso, Hoja } from "./preventa-ui";
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { SelectorFecha } from "./selector-fecha";
 import { SinRespuesta } from "./sin-respuesta";
-import { useEnPantalla } from "./lib/en-pantalla";
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "./lib/en-pantalla";
 
 const SIN_EQUIPO: MiembroEquipo[] = [];
 
@@ -89,6 +94,8 @@ type Filtro = {
   origen: OrigenPedido | "";
   desde: string;
   hasta: string;
+  /** Cuándo se eligió: «hasta hoy» sigue siendo hoy al otro día. */
+  dia: string;
   vendedor: string;
 };
 
@@ -96,6 +103,7 @@ const filtroInicial = (): Filtro => ({
   grupo: "",
   origen: "",
   ...fechasPedidos(29),
+  dia: diaLocal(0),
   vendedor: "",
 });
 
@@ -143,16 +151,30 @@ export function PedidosWorkspace({
 }) {
   const memoria = useMemoriaDePantallas();
   const turno = useRef(0);
-  const [filtro, setFiltro] = useEnPantalla<Filtro>(
+  const [elegido, setFiltro] = useEnPantalla<Filtro>(
     "pedidos.filtro",
     filtroInicial,
   );
+  const hoy = diaLocal(0);
+  const filtro = useMemo(() => periodoAlDia(elegido, hoy), [elegido, hoy]);
   const estados = usePestanaALaVista<HTMLElement>(filtro.grupo);
   const [buscar, setBuscar] = useEnPantalla("pedidos.buscar", "");
   const clave = JSON.stringify({ desde: filtro.desde, hasta: filtro.hasta });
+  // Lo preparado de antemano es la lista sin filtrar: con un filtro puesto se
+  // vuelve a lo último que se vio con ese filtro, y no a todos (SISTEMA-194).
+  const consulta = JSON.stringify(filtro);
+  const sinFiltros = !filtro.grupo && !filtro.origen && !filtro.vendedor;
   const [datos, setDatos] = useState<ListaPedidosUnificados | null>(() =>
-    memoria?.pedidos?.clave === clave ? memoria.pedidos.datos : null,
+    sinFiltros && memoria?.pedidos?.clave === clave
+      ? memoria.pedidos.datos
+      : (ultimaRespuesta<ListaPedidosUnificados>(
+          memoria,
+          "pedidos",
+          consulta,
+        ) ?? null),
   );
+  /** Con qué grupo se pidió lo que se ve: de ahí sale el cartel de vacío. */
+  const [grupoVisto, setGrupoVisto] = useState(filtro.grupo);
   const [cargando, setCargando] = useState(!datos);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -184,13 +206,7 @@ export function PedidosWorkspace({
   const cargar = useCallback(
     async (silencioso = false) => {
       const solicitud = ++turno.current;
-      if (
-        !silencioso &&
-        (filtro.vendedor ||
-          filtro.grupo ||
-          filtro.origen ||
-          memoria?.pedidos?.clave !== clave)
-      )
+      if (!silencioso && (!sinFiltros || memoria?.pedidos?.clave !== clave))
         setCargando(true);
       try {
         const lista = await getPedidosUnificados(token, organizationId, {
@@ -202,16 +218,16 @@ export function PedidosWorkspace({
         });
 
         if (turno.current !== solicitud) return;
+        recordarRespuesta(memoria, "pedidos", consulta, lista);
         if (
           memoria &&
-          !filtro.grupo &&
-          !filtro.origen &&
-          !filtro.vendedor &&
+          sinFiltros &&
           filtro.desde === diaLocal(29) &&
           filtro.hasta === diaLocal(0)
         )
           memoria.pedidos = { clave, datos: lista };
         setDatos(lista);
+        setGrupoVisto(filtro.grupo);
         setError("");
       } catch (causa) {
         if (turno.current === solicitud && !silencioso)
@@ -220,7 +236,7 @@ export function PedidosWorkspace({
         if (turno.current === solicitud) setCargando(false);
       }
     },
-    [token, organizationId, memoria, clave, filtro],
+    [token, organizationId, memoria, clave, consulta, sinFiltros, filtro],
   );
 
   useEffect(() => {
@@ -301,7 +317,7 @@ export function PedidosWorkspace({
   const columnas = 6 + Number(columnaReparto) + Number(ambos);
 
   const cambiar = (cambios: Partial<Filtro>) => {
-    setFiltro((actual) => ({ ...actual, ...cambios }));
+    setFiltro({ ...filtro, ...cambios });
     setElegidos(new Set());
   };
 
@@ -444,10 +460,9 @@ export function PedidosWorkspace({
               icono={
                 <RefreshCw
                   size={15}
-                  className={cargando ? "animate-spin" : undefined}
+                  className={cargando ? "gira-si-tarda" : undefined}
                 />
               }
-              disabled={cargando}
               onClick={() => void cargar()}
             >
               Actualizar
@@ -773,11 +788,11 @@ export function PedidosWorkspace({
                 <ClipboardList size={20} aria-hidden />
               </span>
               <span className="font-medium text-slate-700">
-                {filtro.grupo === "por-atender"
+                {grupoVisto === "por-atender"
                   ? "No hay pedidos por atender."
                   : "No hay pedidos con estos filtros."}
               </span>
-              {filtro.grupo !== "por-atender" ? (
+              {grupoVisto !== "por-atender" ? (
                 <span className="text-xs">
                   Cambiá las fechas, el estado o la búsqueda para ver otros.
                 </span>

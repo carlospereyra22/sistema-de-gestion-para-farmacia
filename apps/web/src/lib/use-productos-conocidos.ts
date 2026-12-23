@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogProduct, StockLot } from "./api";
+import { useBuscarAlEscribir } from "./buscar-al-escribir";
 import { useConectividad } from "./conectividad";
 import { productoPorCodigoEn } from "./equivalent-barcodes";
 import { productoPorId } from "./indice-productos";
@@ -20,7 +21,7 @@ export type ProductosConocidos = {
   productos: readonly CatalogProduct[];
   enLinea: boolean;
   /** Busca en el servidor lo escrito (con una pausa entre letras). */
-  buscar: (texto: string) => void;
+  buscar: (texto: string) => Promise<unknown> | undefined;
   /** Trae del servidor los que falten de esos ids. */
   asegurar: (ids: readonly (string | null | undefined)[]) => void;
   /** El producto con ese código: primero en lo conocido, después en el servidor. */
@@ -57,26 +58,18 @@ export function useProductosConocidos({
   }, [locales, traidos]);
   const ultimos = useRef(productos);
   ultimos.current = productos;
-  const pausa = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(pausa.current), []);
-  const buscar = useCallback(
-    (texto: string) => {
-      window.clearTimeout(pausa.current);
-      if (!enLinea || !texto.trim()) return;
-      pausa.current = window.setTimeout(() => {
-        void buscarProductos(
-          token,
-          organizationId,
-          branchId,
-          { texto },
-          1,
-          porPagina,
-        )
-          .then((pagina) => sumar(pagina.items))
-          .catch(() => {});
-      }, 200);
-    },
-    [enLinea, token, organizationId, branchId, porPagina, sumar],
+  const buscar = useBuscarAlEscribir(
+    enLinea
+      ? (texto) =>
+          buscarProductos(
+            token,
+            organizationId,
+            branchId,
+            { texto },
+            1,
+            porPagina,
+          ).then((pagina) => sumar(pagina.items))
+      : undefined,
   );
   const asegurar = useCallback(
     (ids: readonly (string | null | undefined)[]) => {

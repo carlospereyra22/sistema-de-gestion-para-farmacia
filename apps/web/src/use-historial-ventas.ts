@@ -6,6 +6,7 @@ import {
 } from "./lib/api";
 import { SinConexionError } from "./lib/api-fetch";
 import { filtrarHistorialLocal } from "./lib/historial-local";
+import { paginaALaQueIr } from "./lib/pagina-que-existe";
 import { useRecordado } from "./lib/recordado";
 
 export const VENTAS_POR_PAGINA = 10;
@@ -24,6 +25,7 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
   page,
   respaldo,
   actualizacion,
+  onPagina,
 }: {
   token: string;
   organizationId: string;
@@ -34,6 +36,8 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
   respaldo: readonly T[];
   /** Cambia cuando hay que volver a pedir la página (anulación, sincronización…). */
   actualizacion: unknown;
+  /** La página pedida ya no existe (se anuló la última venta): a cuál ir. */
+  onPagina: (pagina: number) => void;
 }): {
   ventas: (T | Sale)[];
   total: number;
@@ -42,16 +46,17 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
   /** Ya llegó alguna respuesta: el total se puede mostrar. */
   listo: boolean;
   sinConexion: boolean;
+  /** Lo que se ve se pidió con algún filtro (no lo recién elegido). */
+  conFiltros: boolean;
 } {
   const clave = JSON.stringify(filtro);
   // Al volver al historial se ve lo último y se actualiza por detrás
   // (SISTEMA-194).
-  const [leida, setLeida] = useRecordado<{ ventas: Sale[]; total: number }>(
-    "historial-de-ventas",
-    branchId,
-    clave,
-    page,
-  );
+  const [leida, setLeida] = useRecordado<{
+    ventas: Sale[];
+    total: number;
+    conFiltros: boolean;
+  }>("historial-de-ventas", branchId, clave, page);
   const [cargando, setCargando] = useState(true);
   const [sinConexion, setSinConexion] = useState(false);
   const claveAnterior = useRef(clave);
@@ -73,7 +78,13 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
       )
         .then((pagina) => {
           if (!vigente) return;
-          setLeida({ ventas: pagina.items, total: pagina.total });
+          const otra = paginaALaQueIr(page, pagina.total, VENTAS_POR_PAGINA);
+          if (otra) return onPagina(otra);
+          setLeida({
+            ventas: pagina.items,
+            total: pagina.total,
+            conFiltros: Object.values(filtro).some(Boolean),
+          });
           setCargando(false);
           setSinConexion(false);
         })
@@ -102,6 +113,7 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
       cargando: false,
       listo: true,
       sinConexion: true,
+      conFiltros: Object.values(filtro).some(Boolean),
     };
   }
   const ventas = leida?.ventas ?? [];
@@ -116,5 +128,6 @@ export function useHistorialVentas<T extends Sale & { porEnviar?: boolean }>({
     cargando,
     listo: leida !== undefined,
     sinConexion: false,
+    conFiltros: leida?.conFiltros ?? false,
   };
 }

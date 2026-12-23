@@ -77,7 +77,9 @@ export function OrganizationTicketSettings({
     "organizacion.encabezado",
     memoria?.encabezado,
   );
-  const [confirmado, setConfirmado] = useState(false);
+  // Al volver ya se puede escribir: lo que llega después no pisa lo tocado, y
+  // los campos apagados un instante titilaban.
+  const [confirmado, setConfirmado] = useState(Boolean(memoria?.encabezado));
   const formId = useId();
   const [message, setMessage] = useState("");
   const [intento, setIntento] = useState(0);

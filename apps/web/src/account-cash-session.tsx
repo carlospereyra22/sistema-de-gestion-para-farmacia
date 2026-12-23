@@ -1,18 +1,26 @@
 import { AlertCircle } from "lucide-react";
 
+export type CajasParaCobrar =
+  { id: string; openedAt: string; label?: string }[] | "fallo" | undefined;
+
+/**
+ * La caja del cobro. Sin respuesta todavía (`undefined`) o si la consulta
+ * falló no se afirma que no hay ninguna abierta (SISTEMA-194).
+ */
 export function AccountCashSession({
   sessions,
   value,
   onChange,
   allowWithoutSession = true,
 }: {
-  sessions: { id: string; openedAt: string; label?: string }[];
+  sessions: CajasParaCobrar;
   value: string;
   onChange: (id: string) => void;
   allowWithoutSession?: boolean;
 }) {
-  if (sessions.length === 1) return null;
-  if (!sessions.length)
+  if (!sessions) return null;
+  if (sessions !== "fallo" && sessions.length === 1) return null;
+  if (sessions === "fallo" || !sessions.length)
     return (
       <div
         role="alert"
@@ -20,9 +28,11 @@ export function AccountCashSession({
       >
         <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
         <p>
-          {allowWithoutSession
-            ? "No hay una caja abierta en esta sucursal. El cobro quedará pendiente de asignación a una caja."
-            : "Esta sucursal requiere una caja abierta para registrar cobros."}
+          {sessions === "fallo"
+            ? `No se pudieron ver las cajas de esta sucursal. ${allowWithoutSession ? "El cobro quedará pendiente de asignación a una caja." : "Volvé a entrar para elegir la del cobro."}`
+            : allowWithoutSession
+              ? "No hay una caja abierta en esta sucursal. El cobro quedará pendiente de asignación a una caja."
+              : "Esta sucursal requiere una caja abierta para registrar cobros."}
         </p>
       </div>
     );

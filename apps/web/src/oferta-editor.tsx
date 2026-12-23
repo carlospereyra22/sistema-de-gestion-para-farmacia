@@ -61,6 +61,7 @@ import { pesos, textoMedios, type TipoOferta } from "./lib/ofertas-motor";
 import { PreciosOferta } from "./oferta-precios";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
+import { useBuscarAlEscribir } from "./lib/buscar-al-escribir";
 import { primary, secondary } from "./supplier-payables/dialog";
 import { useModulo, useTextosDelRubro } from "./lib/empresas";
 
@@ -194,17 +195,7 @@ export function OfertaEditor({
     if (asegurar && idsDeProductos)
       void asegurar(idsDeProductos.split(",")).catch(() => {});
   }, [asegurar, idsDeProductos]);
-  const busquedaDeProducto = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(busquedaDeProducto.current), []);
-  const buscarProducto = (texto: string) => {
-    const buscar = servidor?.buscar;
-    window.clearTimeout(busquedaDeProducto.current);
-    if (!buscar || !texto.trim()) return;
-    busquedaDeProducto.current = window.setTimeout(
-      () => void buscar(texto).catch(() => {}),
-      200,
-    );
-  };
+  const buscarProducto = useBuscarAlEscribir(servidor?.buscar);
   const productosPorId = useMemo(
     () => new Map(products.map((producto) => [producto.id, producto])),
     [products],

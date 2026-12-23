@@ -158,6 +158,11 @@ import {
 } from "./lib/borradores-compra";
 import { SinRespuesta } from "./sin-respuesta";
 import { useEnPantalla } from "./lib/en-pantalla";
+import {
+  useBuscarAlEscribir,
+  useEstadoDeBusqueda,
+} from "./lib/buscar-al-escribir";
+import { SinCoincidencias } from "./sin-coincidencias";
 
 /**
  * Anchos de la lista de compras (SISTEMA-158): con el menú abierto en una
@@ -360,17 +365,6 @@ export function PurchasesWorkspace({
     [from, setFrom] = useEnPantalla("compras.desde", ""),
     [to, setTo] = useEnPantalla("compras.hasta", ""),
     [page, setPage] = useEnPantalla("compras.pagina", 1);
-  // Mientras se escribe en el buscador de renglones, se busca en el servidor.
-  const busquedaDeRenglon = useRef<number | undefined>(undefined);
-  const buscarEnServidor = (texto: string) => {
-    if (!comprasEnLinea) return;
-    window.clearTimeout(busquedaDeRenglon.current);
-    if (!texto.trim()) return;
-    busquedaDeRenglon.current = window.setTimeout(
-      () => void trabajo.buscar(texto).catch(() => {}),
-      200,
-    );
-  };
   const [search, setSearch] = useState(""),
     [receiptSearch, setReceiptSearch] = useState(""),
     [reviewed, setReviewed] = useState(false),
@@ -484,6 +478,11 @@ export function PurchasesWorkspace({
     recarga: revisionDeDatos ?? productosCompletos,
     activo: comprasEnLinea,
   });
+  // Mientras se escribe en el buscador de renglones, se busca en el servidor.
+  const buscarEnServidor = useBuscarAlEscribir(
+    comprasEnLinea ? (texto) => trabajo.buscar(texto) : undefined,
+  );
+  const renglones = useEstadoDeBusqueda();
   const products = delServidor ? trabajo.productos : productosCompletos;
   const nombresDeCompras = useMemo(
     () =>
@@ -1699,6 +1698,7 @@ export function PurchasesWorkspace({
                 asegurarProductos={
                   comprasEnLinea ? trabajo.asegurar : undefined
                 }
+                buscarProductos={comprasEnLinea ? trabajo.buscar : undefined}
                 existingLines={draft.lines}
                 onCreateProduct={onCreateProduct}
                 onCreateProducts={(rows, onProgress) =>
@@ -2088,7 +2088,7 @@ export function PurchasesWorkspace({
                           value={search}
                           onChange={(e) => {
                             setSearch(e.target.value);
-                            buscarEnServidor(e.target.value);
+                            renglones.seguir(buscarEnServidor(e.target.value));
                           }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
@@ -2202,8 +2202,10 @@ export function PurchasesWorkspace({
                               (p) => availableProduct(p) && matches(p, search),
                             ) && (
                               <p className="px-3 py-5 text-center text-sm text-slate-500">
-                                No encontramos productos con ese nombre o
-                                código.
+                                <SinCoincidencias
+                                  estado={renglones.estado}
+                                  texto="No encontramos productos con ese nombre o código."
+                                />
                               </p>
                             )}
                           </div>

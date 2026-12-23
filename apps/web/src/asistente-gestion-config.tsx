@@ -34,6 +34,7 @@ export function AsistenteGestionConfig({
   // pantalla que el del catálogo, con su propia lista.
   const fuente = useMemo<FuenteDeAprendizaje>(
     () => ({
+      de: "gestion",
       leer: async () => {
         const leido = await asistenteGestionApi.aprendizaje(
           token,

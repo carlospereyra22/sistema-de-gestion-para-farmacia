@@ -37,6 +37,7 @@ import {
   variacion,
 } from "./lib/ficha-cliente";
 import { getFichaCliente, type FichaCliente } from "./lib/fichas-api";
+import { getPuntosCliente, type PuntosCliente } from "./lib/puntos-api";
 import { paymentLabels } from "./lib/report-charts";
 import { formatMoneyMinor } from "./lib/report-format";
 import { whatsappLink } from "./lib/whatsapp-link";
@@ -484,6 +485,7 @@ export function FichaClienteVista({
   onVerSeguimientos?: () => void;
 }) {
   const [ficha, setFicha] = useState<FichaCliente>();
+  const [puntosLeidos, setPuntosLeidos] = useState<PuntosCliente>();
   const [error, setError] = useState("");
   const [historial, setHistorial] = useState(false);
   const [edicion, setEdicion] = useState<Edicion>();
@@ -496,12 +498,24 @@ export function FichaClienteVista({
     onAviso(mensaje);
   };
 
+  const conPuntos = Boolean(puntos);
   useEffect(() => {
     let activo = true;
     setError("");
-    void getFichaCliente(token, organizationId, cliente.id)
-      .then((leida) => {
-        if (activo) setFicha(leida);
+    // Los puntos, junto con la ficha: si llegan después empujan lo de abajo
+    // (SISTEMA-194). Si fallan, su recuadro los vuelve a pedir y lo dice.
+    void Promise.all([
+      getFichaCliente(token, organizationId, cliente.id),
+      conPuntos && !recarga
+        ? getPuntosCliente(token, organizationId, cliente.id, 1).catch(
+            () => undefined,
+          )
+        : undefined,
+    ])
+      .then(([leida, puntosDelCliente]) => {
+        if (!activo) return;
+        if (puntosDelCliente) setPuntosLeidos(puntosDelCliente);
+        setFicha(leida);
       })
       .catch((cause: unknown) => {
         if (activo)
@@ -512,7 +526,7 @@ export function FichaClienteVista({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, cliente.id, recarga]);
+  }, [token, organizationId, cliente.id, recarga, conPuntos]);
 
   // Esc vuelve al listado, salvo que haya un diálogo abierto encima.
   useEffect(() => {
@@ -914,6 +928,7 @@ export function FichaClienteVista({
                     token={token}
                     organizationId={organizationId}
                     customerId={cliente.id}
+                    inicial={puntosLeidos}
                     puedeAjustar={puntos.puedeAjustar}
                     onAviso={onAviso}
                   />

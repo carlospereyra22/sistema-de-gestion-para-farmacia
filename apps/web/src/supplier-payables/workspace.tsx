@@ -302,11 +302,10 @@ export function SupplierPayablesWorkspace({
   };
   const avisoError = error || errorPagina || errorOpciones;
   const verificando = loading || cargandoOpciones;
+  // No espera la actualización del listado: al abrir el pago se consulta el
+  // saldo de esa factura, y apagado un instante titilaba (SISTEMA-194).
   const puedePagar =
-    !verificando &&
-    !errorPagina &&
-    !errorOpciones &&
-    Boolean(options?.canPay && data?.canPay);
+    !errorPagina && !errorOpciones && Boolean(options?.canPay && data?.canPay);
   const toast = notice ? (
     <StatusToast message={notice} onClose={() => setNotice("")} />
   ) : null;

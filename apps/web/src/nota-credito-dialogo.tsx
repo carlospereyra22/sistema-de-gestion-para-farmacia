@@ -123,7 +123,10 @@ function NotaCreditoDialogo({
   const [alStock, setAlStock] = useState(true);
   const [motivo, setMotivo] = useState("");
   const [metodo, setMetodo] = useState<Metodo>("CASH");
-  const [cajas, setCajas] = useState<{ value: string; label: string }[]>([]);
+  // Sin respuesta no se sabe si hay alguna abierta: no se afirma que no hay.
+  const [cajas, setCajas] = useState<
+    { value: string; label: string }[] | "fallo"
+  >();
   const [caja, setCaja] = useState("");
   const [confirmado, setConfirmado] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -171,7 +174,7 @@ function NotaCreditoDialogo({
         setCaja(preferredCashSessionId(abiertas, organizationId, branchId));
       })
       .catch(() => {
-        if (activo) setCajas([]);
+        if (activo) setCajas("fallo");
       });
     return () => {
       activo = false;
@@ -485,12 +488,21 @@ function NotaCreditoDialogo({
                   compact
                   label="Sale de la caja"
                   value={caja}
-                  disabled={busy || !cajas.length}
+                  disabled={busy || !Array.isArray(cajas) || !cajas.length}
                   icon={<Store size={16} aria-hidden />}
                   options={
-                    cajas.length
+                    Array.isArray(cajas) && cajas.length
                       ? cajas
-                      : [{ value: "", label: "No hay cajas abiertas" }]
+                      : [
+                          {
+                            value: "",
+                            label: !cajas
+                              ? "Buscando cajas…"
+                              : cajas === "fallo"
+                                ? "No se pudieron ver las cajas"
+                                : "No hay cajas abiertas",
+                          },
+                        ]
                   }
                   onChange={setCaja}
                 />

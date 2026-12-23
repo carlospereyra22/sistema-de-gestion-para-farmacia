@@ -74,9 +74,22 @@ function instalarGrabador() {
           });
     });
     observador.observe({ type: "layout-shift" });
+    // Los controles apagados que después se prenden: cambian de color solos.
+    const apagados = new Map();
+    const mirarApagados = () => {
+      const ms = Math.round(performance.now() - inicio);
+      for (const e of document.querySelectorAll(
+        "main button:disabled, main input:disabled, main select:disabled, main textarea:disabled",
+      )) {
+        if (!e.checkVisibility({ opacityProperty: true })) continue;
+        const antes = apagados.get(e);
+        apagados.set(e, { desde: antes?.desde ?? ms, hasta: ms });
+      }
+    };
     const cuadro = () => {
       if (!estado.sigue) return;
       estado.cuadros++;
+      mirarApagados();
       const ahora = textos();
       const mas = [...ahora.keys()].filter((t) => !previo.has(t));
       const menos = [...previo.keys()].filter((t) => !ahora.has(t));
@@ -127,8 +140,31 @@ function instalarGrabador() {
         }
       }
       const final = [...previo.keys()];
+      const prendidos = [...apagados]
+        .filter(
+          ([e, { desde, hasta }]) =>
+            e.isConnected &&
+            !e.matches(":disabled") &&
+            hasta - desde > 60 &&
+            e.checkVisibility({ opacityProperty: true }),
+        )
+        .map(([e, { desde, hasta }]) => ({
+          texto: (
+            e.getAttribute("aria-label") ||
+            e.innerText ||
+            e.getAttribute("placeholder") ||
+            describir(e)
+          )
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 60),
+          desde,
+          duro: hasta - desde,
+        }));
       return {
         cuadros: estado.cuadros,
+        // Botones y campos que estaban apagados y se prendieron solos.
+        prendidos,
         // Lo que apareció y se fue antes de terminar.
         fugaces: fugaces.filter((f) => !previo.has(f.texto)),
         // Lo que estaba, se fue y volvió.
@@ -421,6 +457,10 @@ export async function abrirNavegador({
     ) {
       if (red.enCurso.delete(p.requestId)) red.ultimo = Date.now();
     }
+    // Al recargar, los pedidos de la página anterior se cancelan sin avisar: si
+    // no, `quieto` los esperaba para siempre.
+    if (d.method === "Page.frameNavigated" && !p.frame.parentId)
+      red.enCurso.clear();
     if (d.method === "Runtime.exceptionThrown")
       consola.push(
         "EXCEPCIÓN " +

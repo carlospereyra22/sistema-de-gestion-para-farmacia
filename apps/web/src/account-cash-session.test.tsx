@@ -46,3 +46,20 @@ it("keeps the choice when multiple sessions are open", () => {
   expect(html).toContain("<select");
   expect(html).toContain('value="two"');
 });
+it("sin respuesta, o si falla, no dice que no hay caja abierta (SISTEMA-194)", () => {
+  const dibujar = (sessions: "fallo" | undefined, sinCaja = true) =>
+    renderToStaticMarkup(
+      <AccountCashSession
+        sessions={sessions}
+        value=""
+        onChange={() => {}}
+        allowWithoutSession={sinCaja}
+      />,
+    );
+  expect(dibujar(undefined)).toBe("");
+  for (const html of [dibujar("fallo"), dibujar("fallo", false)]) {
+    expect(html).toContain("No se pudieron ver las cajas");
+    expect(html).not.toContain("No hay una caja abierta");
+    expect(html).not.toContain("<select");
+  }
+});

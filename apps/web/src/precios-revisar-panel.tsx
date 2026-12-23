@@ -206,8 +206,13 @@ export function PreciosRevisarPanel({
         </label>
         <Boton
           alto="h-12"
-          icono={<RotateCcw size={15} />}
-          disabled={cargando || busy}
+          icono={
+            <RotateCcw
+              size={15}
+              className={cargando ? "gira-si-tarda" : undefined}
+            />
+          }
+          disabled={busy}
           onClick={() => void cargar()}
         >
           Actualizar

@@ -17,8 +17,15 @@ it("muestra la última revisión de la base en hora de Argentina y sin botón", 
   expect(html).not.toContain("<button");
 });
 
-it("no inventa una fecha si la base nunca se revisó o todavía no respondió", () => {
-  for (const status of [undefined, { items: 0, lastCheckedAt: null }]) {
+it("mientras no contesta no dice que falta el registro (SISTEMA-194)", () => {
+  const html = renderToStaticMarkup(<CatalogUpdateStatusView />);
+  expect(html).not.toContain("Sin registro");
+  expect(html).not.toContain("Sin revisión registrada");
+  expect(html).toContain("Consultando la última revisión…");
+});
+
+it("no inventa una fecha si la base nunca se revisó o no se pudo consultar", () => {
+  for (const status of [null, { items: 0, lastCheckedAt: null }]) {
     const html = renderToStaticMarkup(
       <CatalogUpdateStatusView status={status} />,
     );

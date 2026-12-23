@@ -1076,7 +1076,8 @@ function SeccionProductos({
       })
       .catch((cause: unknown) => {
         if (cause instanceof IngresoRequeridoError) void recargar();
-        if (vigente) setProductos([]);
+        // Con algo ya a la vista, sigue: la sección no desaparece.
+        if (vigente) setProductos((antes) => antes ?? []);
       });
     return () => {
       vigente = false;
