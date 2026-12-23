@@ -6,6 +6,8 @@ import type {
   StockLot,
 } from "./api";
 
+import type { GrupoDeModelo } from "./modelos";
+
 // Productos buscados, filtrados, contados y paginados en el servidor
 // (SISTEMA-177). Con 500.000 productos por farmacia la pantalla pide sólo la
 // página que muestra y lo de esos productos (lotes, costos, precio de lista).
@@ -27,11 +29,13 @@ export type FiltrosDeProductos = {
   tipo?: "medicine" | "other";
   referencia?: "linked" | "unlinked";
   imagen?: "with" | "without";
-  codigo?: "with" | "without";
+  codigo?: "with" | "without" | "internal";
   /** Sólo genéricos (Ventas). */
   generico?: boolean;
   /** Alcance y orden de Inventario. */
   inventario?: boolean;
+  /** Ventas: un renglón por modelo con talles y colores (SISTEMA-184). */
+  agrupar?: boolean;
 };
 
 export type StockDeProducto = {
@@ -43,6 +47,8 @@ export type StockDeProducto = {
 export type PaginaDeProductos = {
   items: CatalogProduct[];
   stock: StockDeProducto[];
+  /** Modelos de los que se encontró más de una combinación. */
+  grupos?: GrupoDeModelo[];
   total: number;
   pagina: number;
   porPagina: number;
@@ -97,13 +103,14 @@ export function parametrosDeBusqueda(
 ): URLSearchParams {
   const parametros = new URLSearchParams();
   if (branchId) parametros.set("branchId", branchId);
-  const { conOferta, generico, inventario, ...resto } = filtros;
+  const { conOferta, generico, inventario, agrupar, ...resto } = filtros;
   for (const [clave, valor] of Object.entries(resto))
     if (typeof valor === "string" && valor.trim())
       parametros.set(clave, valor.trim());
   if (conOferta) parametros.set("conOferta", "1");
   if (generico) parametros.set("generico", "1");
   if (inventario) parametros.set("orden", "inventario");
+  if (agrupar) parametros.set("agrupar", "modelo");
   parametros.set("pagina", String(pagina));
   parametros.set("porPagina", String(porPagina));
   return parametros;

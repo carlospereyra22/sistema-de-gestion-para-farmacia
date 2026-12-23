@@ -12,6 +12,7 @@ export function MoneyInput({
   disabled = false,
   labelClassName = "mt-4 block text-sm",
   ariaLabel,
+  placeholder = "0,00",
 }: {
   /** Texto o texto con un «?» de ayuda (ver finanzas/piezas ConAyuda). */
   label: ReactNode;
@@ -21,6 +22,7 @@ export function MoneyInput({
   disabled?: boolean;
   labelClassName?: string;
   ariaLabel?: string;
+  placeholder?: string;
 }): ReactElement {
   return (
     <label className={labelClassName}>
@@ -40,7 +42,7 @@ export function MoneyInput({
           required={required}
           disabled={disabled}
           value={value}
-          placeholder="0,00"
+          placeholder={placeholder}
           onChange={(event) => onChange(formatAmountTyping(event.target.value))}
           onKeyDown={(event) => {
             // El punto del teclado numérico también marca centavos.

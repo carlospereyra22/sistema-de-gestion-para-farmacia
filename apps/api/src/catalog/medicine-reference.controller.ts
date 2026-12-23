@@ -87,7 +87,7 @@ class MedicineReferenceQueryDto {
 
 @Controller("organizations/:organizationId/catalog/medicine-references")
 @UseGuards(JwtAccessGuard)
-@RequiereModulo("MEDICAMENTOS")
+@RequiereModulo("BASE_PVP")
 export class MedicineReferenceController {
   constructor(
     private readonly catalog: CatalogService,

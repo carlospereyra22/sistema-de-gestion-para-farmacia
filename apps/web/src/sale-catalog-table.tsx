@@ -4,6 +4,7 @@ import type { CatalogProduct } from "./lib/api";
 import { useAvisoFlotante } from "./aviso-flotante";
 import { ContenidoAviso } from "./contenido-aviso";
 import { saleCatalogRowId, saleProductDetail } from "./lib/sale-catalog";
+import type { GrupoDeModelo } from "./lib/modelos";
 import { stockLevel } from "./lib/stock-level";
 import { useMinimoDe } from "./lib/stock-minimos";
 import { ProductThumbnail } from "./product-image";
@@ -27,6 +28,8 @@ export type SaleCatalogRow = {
   offer?: string;
   /** La oferta y sus productos, para el aviso al pasar el mouse. */
   offerInfo?: { nombre: string; lineas: string[] };
+  /** El renglón es un modelo: talle y color se eligen después (SISTEMA-184). */
+  grupo?: GrupoDeModelo;
 };
 
 // La seleccion se maneja desde el buscador (aria-activedescendant): el foco
@@ -110,11 +113,18 @@ export function SaleCatalogTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {visibles.map(({ product, available, expired, offer, offerInfo }) => {
+          {visibles.map((fila) => {
+            const { product, available, expired, grupo } = fila;
+            // La oferta puede ser de un solo talle: se ve al elegirlo.
+            const offer = grupo ? undefined : fila.offer;
+            const offerInfo = fila.offerInfo;
+            const nombre = grupo?.nombre ?? product.name;
             const level = stockLevel(available, minimoDe(product));
             const price = product.prices[0]?.amountMinor;
             const selected = product.id === selectedId;
-            const detail = saleProductDetail(product);
+            const detail = grupo
+              ? `${grupo.combinaciones} talles y colores`
+              : saleProductDetail(product);
             const stockLabel =
               level === "out" ? "sin stock" : `${available} disponibles`;
             return (
@@ -122,7 +132,7 @@ export function SaleCatalogTable({
                 key={product.id}
                 id={saleCatalogRowId(idPrefix, product.id)}
                 aria-selected={selected}
-                aria-label={`${product.name}, ${stockLabel}, ${price === undefined ? "sin precio" : money(price)}`}
+                aria-label={`${nombre}, ${stockLabel}, ${grupo?.variosPrecios ? "precio según talle" : price === undefined ? "sin precio" : money(price)}`}
                 aria-disabled={esperando || undefined}
                 onClick={esperando ? undefined : () => onSelect(product.id)}
                 onDoubleClick={esperando ? undefined : () => onAdd(product.id)}
@@ -135,7 +145,7 @@ export function SaleCatalogTable({
                       token={token}
                       organizationId={organizationId}
                       productId={product.id}
-                      name={product.name}
+                      name={nombre}
                       version={product.image?.updatedAt}
                       preview={false}
                       ficha={fichaDeProducto(product, { stock: available })}
@@ -143,12 +153,12 @@ export function SaleCatalogTable({
                     <div className="min-w-0">
                       <span
                         className="block truncate text-[15px] font-medium text-slate-900"
-                        title={product.name}
+                        title={nombre}
                       >
                         {offer && (
                           <EtiquetaOferta label={offer} info={offerInfo} />
                         )}
-                        {product.name}
+                        {nombre}
                       </span>
                       {level === "out" && expired > 0 ? (
                         <span className="block truncate text-xs text-rose-600">
@@ -195,7 +205,11 @@ export function SaleCatalogTable({
                   )}
                 </td>
                 <td className="whitespace-nowrap py-2 pl-2 pr-3 text-right font-semibold tabular-nums">
-                  {price === undefined ? (
+                  {grupo?.variosPrecios ? (
+                    <span className="text-sm font-medium text-slate-600">
+                      Según talle
+                    </span>
+                  ) : price === undefined ? (
                     "—"
                   ) : (
                     // El importe reserva el ancho de 9.999.999,99: todos los $ quedan

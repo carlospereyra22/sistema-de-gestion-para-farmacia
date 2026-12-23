@@ -348,6 +348,8 @@ export type ProductoCatalogo = {
   hasImage: boolean;
   /** Cambia cuando cambia la foto: va en su dirección. */
   imageVersion: string | null;
+  /** Las fotos que siguen a la principal, en orden (SISTEMA-184). */
+  fotos?: string[];
   priceMinor: string | null;
   inStock: boolean;
   /** Nivel del semáforo de stock, sólo con su interruptor prendido (SISTEMA-133). */
@@ -367,6 +369,10 @@ export type ProductoCatalogo = {
     forma: string | null;
     droga: string | null;
     codigo: string | null;
+    /** Si no tiene código de barras (SISTEMA-184). */
+    codigoInterno?: string | null;
+    talle?: string | null;
+    color?: string | null;
   };
   /** Ofertas del catálogo que tocan al producto (SISTEMA-107). */
   ofertas: OfertaDelProducto[];
@@ -482,10 +488,12 @@ export const imagenDeProducto = (
   slug: string,
   productId: string,
   version?: string | null,
+  /** Otra de sus fotos, en vez de la principal. */
+  foto?: string,
 ) =>
   publico(
     slug,
-    `/productos/${productId}/imagen${version ? `?v=${encodeURIComponent(version)}` : ""}`,
+    `/productos/${productId}/imagen${foto ? `?foto=${foto}` : version ? `?v=${encodeURIComponent(version)}` : ""}`,
   );
 /** La versión cambia la dirección al reemplazar el logo (SISTEMA-125). */
 export const logoDelCatalogo = (slug: string, version?: string | null) =>

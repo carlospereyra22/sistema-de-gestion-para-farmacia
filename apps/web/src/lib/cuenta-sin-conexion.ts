@@ -142,8 +142,17 @@ type LineaVenta = {
   unitPriceMinor?: number | string;
   expectedUnitPriceMinor?: number | string;
   requestedUnitPriceMinor?: number | string;
+  surchargeUnitMinor?: number | string;
   discountMinor?: number | string;
 };
+/** Lo cobrado por unidad, con el aumento general si hubo (SISTEMA-184). */
+const unitarioCobrado = (linea: LineaVenta) =>
+  BigInt(
+    linea.requestedUnitPriceMinor ??
+      linea.expectedUnitPriceMinor ??
+      linea.unitPriceMinor ??
+      0,
+  ) + BigInt(linea.surchargeUnitMinor ?? 0);
 type CuerpoVenta = {
   customerId?: string;
   items?: LineaVenta[];
@@ -178,12 +187,7 @@ export function ventaACuenta(item: VentaPendiente): VentaACuenta | undefined {
   if (!cuerpo.customerId || aCuenta <= 0n) return undefined;
   const lineas = new Map<string, VentaACuenta["lineas"][number]>();
   for (const linea of cuerpo.items ?? []) {
-    const unit = BigInt(
-      linea.requestedUnitPriceMinor ??
-        linea.expectedUnitPriceMinor ??
-        linea.unitPriceMinor ??
-        0,
-    );
+    const unit = unitarioCobrado(linea);
     const subtotal =
       unit * BigInt(linea.quantity) - BigInt(linea.discountMinor ?? 0);
     const ref: LineaSinConexion = linea.productId
@@ -943,12 +947,7 @@ export function detalleDeVentaLocal(
     totalMinor: venta.totalMinor.toString(),
     accountAmountMinor: venta.aCuentaMinor.toString(),
     items: (cuerpo.items ?? []).map((linea, i) => {
-      const unit = BigInt(
-        linea.requestedUnitPriceMinor ??
-          linea.expectedUnitPriceMinor ??
-          linea.unitPriceMinor ??
-          0,
-      );
+      const unit = unitarioCobrado(linea);
       const descuento = BigInt(linea.discountMinor ?? 0);
       return {
         id: `${saleId}|${i}`,

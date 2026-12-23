@@ -19,6 +19,7 @@ import {
   RUTA_CAMBIOS_DE_PRECIOS,
   RUTA_STICKERS,
   RUTA_FOTO_FACTURA,
+  RUTA_FOTOS_PRODUCTO,
   RUTA_COMPROBANTES_PEDIDO,
 } from "./catalogo-online/rutas-con-cuerpo-grande";
 import { origenesPermitidos } from "./config/cors";
@@ -93,7 +94,11 @@ async function bootstrap(): Promise<void> {
   );
   app.use(
     (request: Request, response: Response, siguiente: NextFunction): void => {
-      if (RUTA_BANNERS.test(request.path) || RUTA_STICKERS.test(request.path))
+      if (
+        RUTA_BANNERS.test(request.path) ||
+        RUTA_STICKERS.test(request.path) ||
+        RUTA_FOTOS_PRODUCTO.test(request.path)
+      )
         cuerpoGrande(request, response, siguiente);
       else if (
         request.method === "POST" &&

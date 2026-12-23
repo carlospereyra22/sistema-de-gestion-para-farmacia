@@ -4,12 +4,14 @@ import { parseDiscountDraft } from "./discount-editor";
 export function percentToDiscountMinor(
   percent: string,
   subtotalMinor: number,
+  /** Tope en centésimos: 100 % en un descuento. */
+  maximo = 10_000,
 ): number | undefined {
   // parseDiscountDraft devuelve centesimos: 12,5 % -> 1250.
   const hundredths = parseDiscountDraft(percent);
   if (
     hundredths === undefined ||
-    hundredths > 10_000 ||
+    hundredths > maximo ||
     !Number.isSafeInteger(subtotalMinor) ||
     subtotalMinor < 0
   )

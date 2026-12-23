@@ -15,6 +15,9 @@ describe("módulos por rubro (SISTEMA-178)", () => {
   it("una farmacia arranca con todo y una pañalera sin medicamentos", () => {
     expect(apagadosDelRubro("FARMACIA")).toEqual([]);
     expect(apagadosDelRubro("PANALERA")).toContain("MEDICAMENTOS");
+    // Algunos de sus productos tienen PVP: la base queda prendida (SISTEMA-184).
+    expect(apagadosDelRubro("PANALERA")).not.toContain("BASE_PVP");
+    expect(apagadosDelRubro("COMERCIO")).toContain("BASE_PVP");
   });
 
   it("guarda sin repetidos ni desconocidos", () => {

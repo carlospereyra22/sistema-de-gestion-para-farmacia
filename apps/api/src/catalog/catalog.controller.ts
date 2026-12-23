@@ -249,12 +249,15 @@ class BuscarProductosQuery extends CatalogBranchQuery {
   @IsOptional() @IsIn(["1"]) conOferta?: "1";
   @IsOptional() @IsIn(["1"]) generico?: "1";
   @IsOptional() @IsIn(["inventario"]) orden?: "inventario";
+  /** Un renglón por modelo con talles y colores (Ventas). */
+  @IsOptional() @IsIn(["modelo"]) agrupar?: "modelo";
   @IsOptional() @IsString() @MaxLength(120) marca?: string;
   @IsOptional() @IsIn(["medicine", "other"]) tipo?: "medicine" | "other";
   @IsOptional() @IsIn(["linked", "unlinked"]) referencia?:
     "linked" | "unlinked";
   @IsOptional() @IsIn(["with", "without"]) imagen?: "with" | "without";
-  @IsOptional() @IsIn(["with", "without"]) codigo?: "with" | "without";
+  @IsOptional() @IsIn(["with", "without", "internal"]) codigo?:
+    "with" | "without" | "internal";
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -393,9 +396,10 @@ export class CatalogController {
     @Req() request: AuthenticatedRequest,
     @Query() query: BuscarProductosQuery,
   ) {
-    const { conOferta, generico, orden, ...resto } = query;
+    const { conOferta, generico, orden, agrupar, ...resto } = query;
     return this.catalog.buscarProductos(request.auth!.sub, id, {
       ...resto,
+      agrupar: agrupar === "modelo",
       conOferta: conOferta === "1",
       generico: generico === "1",
       inventario: orden === "inventario",
@@ -612,8 +616,16 @@ export class CatalogController {
     @Req() request: AuthenticatedRequest,
     @Query() query: ProductosDeListaQuery,
   ) {
-    const { conOferta, fuera, generico, orden: _orden, ...resto } = query;
+    const {
+      conOferta,
+      fuera,
+      generico,
+      orden: _orden,
+      agrupar: _agrupar,
+      ...resto
+    } = query;
     void _orden;
+    void _agrupar;
     return this.catalog.productosDeLista(request.auth!.sub, id, priceListId, {
       ...resto,
       conOferta: conOferta === "1",

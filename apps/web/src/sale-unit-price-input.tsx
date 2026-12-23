@@ -45,6 +45,8 @@ export function SaleUnitPriceInput({
   disabled,
   costs = [],
   showCosts = true,
+  puedeDescontar = true,
+  puedeAumentar = true,
   onCommit,
   onInvalid,
   onFinished,
@@ -57,6 +59,10 @@ export function SaleUnitPriceInput({
   costs?: CostLot[];
   /** Sin permiso para ver costos no se abre el detalle de costo. */
   showCosts?: boolean;
+  /** Permiso para vender por debajo del precio de lista. */
+  puedeDescontar?: boolean;
+  /** Permiso para vender por encima, sólo en esta venta (SISTEMA-184). */
+  puedeAumentar?: boolean;
   onCommit: (price: number) => boolean;
   onInvalid: (message: string) => void;
   onFinished: () => void;
@@ -151,9 +157,16 @@ export function SaleUnitPriceInput({
             return;
           }
           const next = draft.trim() ? parseDiscountDraft(draft) : undefined;
-          if (next === undefined || next > maximum) {
-            onInvalid(`Indicá un precio entre $ 0 y $ ${formatted(maximum)}.`);
-          } else if (next !== price) onCommit(next);
+          if (next === undefined) onInvalid("Indicá un precio válido.");
+          else if (next > maximum && !puedeAumentar)
+            onInvalid(
+              `No tenés permiso para subir el precio: hasta $ ${formatted(maximum)}.`,
+            );
+          else if (next < maximum && !puedeDescontar)
+            onInvalid(
+              `No tenés permiso para hacer descuentos: desde $ ${formatted(maximum)}.`,
+            );
+          else if (next !== price) onCommit(next);
           setDraft((price / 100).toFixed(2).replace(".", ","));
         }}
         onKeyDown={(event) => {

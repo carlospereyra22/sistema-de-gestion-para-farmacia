@@ -161,7 +161,7 @@ export function PriceListsWorkspace({
   onPreciosCambiados?: () => void;
 }) {
   const t = useTextosDelRubro();
-  const conMedicamentos = useModulo("MEDICAMENTOS");
+  const conBase = useModulo("BASE_PVP");
   const [lists, setLists] = useState<PriceList[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [query, setQuery] = useState("");
@@ -933,7 +933,7 @@ export function PriceListsWorkspace({
             }}
           />
         </div>
-        {conMedicamentos && (
+        {conBase && (
           <div className="w-full sm:w-44">
             <ProductFilterSelect
               label="Precio"

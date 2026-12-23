@@ -53,12 +53,14 @@ import {
 import {
   condicionDeOfertas,
   condicionesDeTexto,
+  consultaDeModelos,
   consultasDeBusqueda,
   palabrasDeBusqueda,
   DIAS_POR_VENCER,
   paginaPedida,
   usaStock,
   type FiltrosProductos,
+  type ResumenDeModelo,
 } from "./busqueda-productos";
 import { cargarOfertasMotor } from "../offers/ofertas-carga";
 import { estadoOferta } from "../offers/ofertas-motor";
@@ -95,6 +97,10 @@ const CATALOG_PRODUCT_FIELDS = {
   isGeneric: true,
   sinLote: true,
   sinVencimiento: true,
+  modeloId: true,
+  talle: true,
+  color: true,
+  modelo: { select: { nombre: true } },
   categoryId: true,
   laboratoryId: true,
   activeIngredient: true,
@@ -262,6 +268,8 @@ export class CatalogService {
       porPagina?: number;
       /** Alcance y orden de Inventario (SISTEMA-177). */
       inventario?: boolean;
+      /** Ventas: un renglón por modelo con talles y colores (SISTEMA-184). */
+      agrupar?: boolean;
     },
   ) {
     const {
@@ -271,6 +279,7 @@ export class CatalogService {
       pagina,
       porPagina,
       inventario,
+      agrupar,
       ...filtros
     } = consulta;
     await this.puedeVerCatalogo(actorId, organizationId, branchId);
@@ -289,10 +298,19 @@ export class CatalogService {
         : Promise.resolve(undefined),
     ]);
     const paginaElegida = paginaPedida(pagina, porPagina);
+    // Agrupar recorre todo lo encontrado: sin modelos (las farmacias) se busca
+    // como siempre, por el índice.
+    const porModelo =
+      agrupar === true &&
+      (await this.prisma.productoModelo.findFirst({
+        where: { organizationId },
+        select: { id: true },
+      })) !== null;
     const consultas = consultasDeBusqueda({
       organizationId,
       branchId,
       inventario,
+      agrupar: porModelo,
       ahora,
       pagina: paginaElegida,
       filtros: {
@@ -302,17 +320,41 @@ export class CatalogService {
       },
     });
     const [filas, conteo] = await Promise.all([
-      this.prisma.$queryRaw<{ id: string }[]>(consultas.pagina),
+      this.prisma.$queryRaw<
+        { id: string; modeloId?: string | null; encontradas?: number }[]
+      >(consultas.pagina),
       this.prisma.$queryRaw<{ total: number }[]>(consultas.total),
     ]);
     const ids = filas.map((fila) => fila.id);
-    const [items, stock] = await Promise.all([
+    // Con una sola combinación encontrada («body rosa 3-6») se muestra ésa.
+    const grupos = filas.flatMap(({ id, modeloId, encontradas }) =>
+      modeloId && (encontradas ?? 0) > 1 ? [{ productId: id, modeloId }] : [],
+    );
+    const [items, stock, resumenes] = await Promise.all([
       this.productosArmados(organizationId, branchId, ids, verCostos),
       branchId ? this.stockDe(branchId, ids, ahora) : Promise.resolve([]),
+      grupos.length
+        ? this.prisma.$queryRaw<ResumenDeModelo[]>(
+            consultaDeModelos(
+              grupos.map(({ modeloId }) => modeloId),
+              branchId,
+              ahora,
+            ),
+          )
+        : Promise.resolve([]),
     ]);
+    const resumen = new Map(resumenes.map((r) => [r.modeloId, r]));
     return {
       items,
       stock,
+      ...(porModelo
+        ? {
+            grupos: grupos.flatMap((grupo) => {
+              const datos = resumen.get(grupo.modeloId);
+              return datos ? [{ ...grupo, ...datos }] : [];
+            }),
+          }
+        : {}),
       total: conteo[0]?.total ?? 0,
       pagina: paginaElegida.numero,
       porPagina: paginaElegida.tamano,
@@ -886,7 +928,7 @@ export class CatalogService {
     );
   }
 
-  private async puedeVerCatalogo(
+  async puedeVerCatalogo(
     actorId: string,
     organizationId: string,
     branchId?: string,
@@ -1771,6 +1813,17 @@ export class CatalogService {
     const beforeProduct = await tx.product.findFirstOrThrow({
       where: { id: productId, organizationId },
     });
+    // El nombre de una combinación sale de su modelo, talle y color (SISTEMA-184).
+    if (beforeProduct.modeloId) {
+      if (input.isMedication)
+        throw new BadRequestException(
+          "Un producto con talles o colores no puede ser medicamento.",
+        );
+      if (input.name !== undefined && input.name.trim() !== beforeProduct.name)
+        throw new BadRequestException(
+          "Este producto es de un modelo con talles y colores: el nombre se cambia en «Talles y colores».",
+        );
+    }
     const [codigoAntes, precioAntes] = await Promise.all([
       primaryCode(tx, productId),
       generalPrice(tx, organizationId, productId),
@@ -2960,6 +3013,12 @@ export class CatalogService {
       imageContent,
     }: Awaited<ReturnType<CatalogService["prepararAlta"]>>,
     id?: string,
+    /** Talle y color de un modelo (SISTEMA-184, `modelos.service.ts`). */
+    combinacion?: {
+      modeloId: string;
+      talle: string | null;
+      color: string | null;
+    },
   ) {
     const laboratoryId = input.laboratoryId
       ? input.laboratoryId
@@ -2991,6 +3050,7 @@ export class CatalogService {
       data: {
         // Sin conexión, el id es la clave de la PC (SISTEMA-79).
         ...(id ? { id } : {}),
+        ...combinacion,
         isMedication,
         isGeneric: isMedication && input.isGeneric === true,
         sinLote: !isMedication && input.sinLote === true,

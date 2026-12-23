@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { hash, verify } from "@node-rs/argon2";
+import { isUUID } from "class-validator";
 import { Prisma } from "@prisma/client";
 
 import { PuntosService, mensajeDeCanje } from "../accounts/puntos.service";
@@ -1482,14 +1483,20 @@ export class CatalogoPublicoService {
             prescriptionRequired: true,
             laboratory: { select: { name: true } },
             image: { select: { updatedAt: true } },
+            masFotos: { select: { id: true }, orderBy: { orden: "asc" } },
             // Ficha del producto en el catálogo (SISTEMA-127).
             concentration: true,
             pharmaceuticalForm: true,
             activeIngredient: true,
+            talle: true,
+            color: true,
             category: { select: { name: true } },
             barcodes: {
-              where: { primary: true },
-              select: { code: true },
+              where: {
+                OR: [{ primary: true }, { code: { startsWith: "SG" } }],
+              },
+              select: { code: true, primary: true },
+              orderBy: { primary: "desc" },
               take: 1,
             },
             prices: {
@@ -1553,6 +1560,10 @@ export class CatalogoPublicoService {
           imageVersion: producto.image
             ? producto.image.updatedAt.getTime().toString(36)
             : null,
+          // Las que siguen a la principal, en orden (SISTEMA-184).
+          ...(producto.masFotos.length
+            ? { fotos: producto.masFotos.map(({ id }) => id) }
+            : {}),
           priceMinor: verPrecios && precio !== null ? precio.toString() : null,
           inStock: stock.has(producto.id),
           // Semáforo (SISTEMA-133), con su interruptor: el nivel, nunca las
@@ -1576,7 +1587,14 @@ export class CatalogoPublicoService {
             concentracion: producto.concentration,
             forma: producto.pharmaceuticalForm,
             droga: producto.isMedication ? producto.activeIngredient : null,
-            codigo: producto.barcodes[0]?.code ?? null,
+            codigo:
+              producto.barcodes.find(({ primary }) => primary)?.code ?? null,
+            // Sin código de barras, el interno (SISTEMA-184). Va aparte: el
+            // asistente busca medicamentos por `codigo`.
+            codigoInterno:
+              producto.barcodes.find(({ primary }) => !primary)?.code ?? null,
+            talle: producto.talle,
+            color: producto.color,
             // Condición de venta (la usa el asistente del chat, SISTEMA-135).
             bajoReceta: producto.prescriptionRequired,
           },
@@ -1657,17 +1675,32 @@ export class CatalogoPublicoService {
     return categoriasConRuta(todas, ids);
   }
 
-  async imagen(slug: string, cookie: unknown, productId: string) {
+  /** La principal o, con `foto`, otra de las suyas (SISTEMA-184). */
+  async imagen(
+    slug: string,
+    cookie: unknown,
+    productId: string,
+    foto?: string,
+  ) {
     const catalogo = await this.catalogo(slug);
     this.exigirAcceso(catalogo, await this.sesion(catalogo, cookie));
-    const imagen = await this.prisma.productImage.findFirst({
-      where: {
-        productId,
-        organizationId: catalogo.organizationId,
-        product: this.filtroBase(catalogo),
-      },
-      select: { content: true },
-    });
+    const where = {
+      productId,
+      organizationId: catalogo.organizationId,
+      product: this.filtroBase(catalogo),
+    };
+    const imagen =
+      foto === undefined
+        ? await this.prisma.productImage.findFirst({
+            where,
+            select: { content: true },
+          })
+        : isUUID(foto)
+          ? await this.prisma.productoFoto.findFirst({
+              where: { ...where, id: foto },
+              select: { content: true },
+            })
+          : null;
     if (!imagen) throw new NotFoundException("El producto no tiene foto.");
     return Buffer.from(imagen.content);
   }

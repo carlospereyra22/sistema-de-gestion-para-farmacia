@@ -1,3 +1,4 @@
+import { renglonImpreso } from "../sales/renglon-impreso";
 import {
   BadRequestException,
   ConflictException,
@@ -56,6 +57,7 @@ export class FiscalSalesService {
       quantity: number;
       unitPriceMinor: bigint;
       discountMinor: bigint;
+      listUnitPriceMinor?: bigint | null;
     }[],
     options?: SaleFiscalOptions,
     /** Factura que no sale en el momento de la venta (SISTEMA-65). */
@@ -159,8 +161,10 @@ export class FiscalSalesService {
               i.productId ??
               "Concepto",
             quantity: i.quantity,
-            unitPriceMinor: i.unitPriceMinor.toString(),
-            discountMinor: i.discountMinor.toString(),
+            // Lo que rebajó la cajera se ve como descuento (SISTEMA-184);
+            // el importe del renglón es el mismo.
+            unitPriceMinor: renglonImpreso(i).unitPriceMinor.toString(),
+            discountMinor: renglonImpreso(i).discountMinor.toString(),
             amountMinor: (
               i.unitPriceMinor * BigInt(i.quantity) -
               i.discountMinor

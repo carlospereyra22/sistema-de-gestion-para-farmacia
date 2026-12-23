@@ -580,18 +580,21 @@ export class CatalogoPublicoController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
+    const { foto, v } = request.query;
     const contenido = await this.catalogo.imagen(
       slugDe(slug),
       this.cookie(request),
       productId,
+      foto === undefined ? undefined : String(foto),
     );
     // La página del catálogo puede estar en otro origen que la API (en la PC,
     // 5173 y 3000): helmet manda same-origin y el navegador no mostraría la foto.
     response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-    // Con versión (?v=) la foto no cambia en esa dirección: se guarda un día.
+    // Con versión (?v=) o con su id (?foto=) no cambia en esa dirección: se
+    // guarda un día.
     response.setHeader(
       "Cache-Control",
-      typeof request.query.v === "string"
+      typeof v === "string" || foto !== undefined
         ? "private, max-age=86400"
         : "private, no-cache",
     );

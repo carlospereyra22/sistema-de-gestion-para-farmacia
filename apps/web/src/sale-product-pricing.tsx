@@ -4,13 +4,27 @@ import {
   discountedUnitPrice,
   productDiscountDraft,
   type ProductDiscountMode,
+  type SignoDeAjuste,
 } from "./lib/product-discount";
 import { isQuantityScannerBurst } from "./lib/sale-quantity";
 
 export function SaleProductPricing(
   props: ComponentProps<typeof SaleUnitPriceInput>,
 ) {
-  const { maximum, price, name, disabled, onCommit, onInvalid } = props;
+  const {
+    maximum,
+    price,
+    name,
+    disabled,
+    onCommit,
+    onInvalid,
+    puedeDescontar = true,
+    puedeAumentar = true,
+  } = props;
+  // Arranca en − (descuento); + aumenta el precio sólo en esta venta.
+  const signoInicial: SignoDeAjuste =
+    price > maximum || !puedeDescontar ? "+" : "-";
+  const [signo, setSigno] = useState<SignoDeAjuste>(signoInicial);
   const [mode, setMode] = useState<ProductDiscountMode>("percent");
   const [draft, setDraft] = useState(
     productDiscountDraft(maximum, price, mode),
@@ -21,18 +35,33 @@ export function SaleProductPricing(
     setDraft(productDiscountDraft(maximum, price, mode));
     dirty.current = false;
   }, [maximum, price, mode]);
-  const commit = () => {
-    if (!dirty.current) return;
+  // El signo acompaña al precio (también si se escribe en Precio unit.).
+  useEffect(() => setSigno(signoInicial), [maximum, price, signoInicial]);
+  const aplicar = (conSigno: SignoDeAjuste) => {
     dirty.current = false;
-    const next = discountedUnitPrice(maximum, draft, mode);
+    const next = discountedUnitPrice(maximum, draft, mode, conSigno);
     if (next === undefined)
       onInvalid(
-        mode === "percent"
-          ? "Indicá un descuento entre 0 y 100 %."
-          : "El descuento por unidad no puede superar el precio original.",
+        conSigno === "+"
+          ? mode === "percent"
+            ? "Indicá un aumento entre 0 y 1000 %."
+            : "Indicá un aumento válido."
+          : mode === "percent"
+            ? "Indicá un descuento entre 0 y 100 %."
+            : "El descuento por unidad no puede superar el precio original.",
       );
-    if (next === undefined || !onCommit(next))
-      setDraft(productDiscountDraft(maximum, price, mode));
+    if (next !== undefined && (next === price || onCommit(next))) return true;
+    setDraft(productDiscountDraft(maximum, price, mode));
+    return false;
+  };
+  const commit = () => {
+    if (dirty.current) aplicar(signo);
+  };
+  const cambiarSigno = () => {
+    const nuevo = signo === "-" ? "+" : "-";
+    // Mientras se escribe se aplica al salir, con el signo elegido.
+    if (dirty.current || price === maximum) setSigno(nuevo);
+    else if (aplicar(nuevo)) setSigno(nuevo);
   };
   return (
     <>
@@ -49,11 +78,28 @@ export function SaleProductPricing(
         <SaleUnitPriceInput {...props} />
       </div>
       <div
-        className={`sale-product-discount ${price < maximum ? "is-active" : ""}`}
-        title="Descuento por unidad sobre el precio original"
+        className={`sale-product-discount ${price !== maximum ? "is-active" : ""}`}
+        title={
+          signo === "-"
+            ? "Descuento por unidad sobre el precio original"
+            : "Aumento por unidad, sólo en esta venta. El ticket muestra el precio final."
+        }
       >
+        {puedeDescontar && puedeAumentar ? (
+          <button
+            type="button"
+            className="sale-product-discount-sign"
+            disabled={disabled}
+            aria-label={`${name}: ${signo === "-" ? "descuento; cambiar a aumento" : "aumento; cambiar a descuento"}`}
+            // Sin perder el foco del importe: si no, se aplicaría con el signo anterior.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={cambiarSigno}
+          >
+            {signo === "-" ? "−" : "+"}
+          </button>
+        ) : null}
         <input
-          aria-label={`Descuento por unidad de ${name}`}
+          aria-label={`${signo === "-" ? "Descuento" : "Aumento"} por unidad de ${name}`}
           inputMode="decimal"
           placeholder="0"
           disabled={disabled}
@@ -98,7 +144,7 @@ export function SaleProductPricing(
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Descuento de ${name}: ${mode === "percent" ? "porcentaje; cambiar a pesos" : "pesos por unidad; cambiar a porcentaje"}`}
+          aria-label={`${signo === "-" ? "Descuento" : "Aumento"} de ${name}: ${mode === "percent" ? "porcentaje; cambiar a pesos" : "pesos por unidad; cambiar a porcentaje"}`}
           onClick={() => setMode(mode === "percent" ? "amount" : "percent")}
         >
           {mode === "percent" ? "%" : "$"}

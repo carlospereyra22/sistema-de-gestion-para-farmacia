@@ -1,4 +1,4 @@
-import { Expand, Minus, Plus } from "lucide-react";
+import { Expand, Images, Minus, Plus } from "lucide-react";
 
 import { conAviso } from "./lib/aviso";
 import { FotoProducto } from "./foto-producto";
@@ -52,6 +52,11 @@ export function Tarjeta({
           version={producto.imageVersion}
           className="aspect-[4/3] w-full transition-transform duration-300 group-hover:scale-[1.03]"
         />
+        {producto.fotos?.length ? (
+          <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-xs font-semibold tabular-nums text-slate-600 shadow ring-1 ring-slate-200">
+            <Images size={13} aria-hidden /> {producto.fotos.length + 1}
+          </span>
+        ) : null}
         <span className="absolute bottom-2 right-2 flex size-8 items-center justify-center rounded-full bg-white/90 text-slate-600 opacity-0 shadow ring-1 ring-slate-200 transition-opacity group-hover:opacity-100">
           <Expand size={15} aria-hidden />
         </span>

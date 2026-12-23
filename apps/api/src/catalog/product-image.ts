@@ -85,10 +85,21 @@ export async function saveProductImage(
   content: Buffer | null | undefined,
 ) {
   if (content === undefined) return;
-  if (content === null)
+  // Al quitar la principal, la que sigue ocupa su lugar (SISTEMA-184).
+  const siguiente =
+    content === null
+      ? await tx.productoFoto.findFirst({
+          where: { productId, organizationId },
+          orderBy: { orden: "asc" },
+          select: { id: true, content: true },
+        })
+      : null;
+  if (siguiente) await tx.productoFoto.delete({ where: { id: siguiente.id } });
+  const principal = content ?? siguiente?.content;
+  if (!principal)
     await tx.productImage.deleteMany({ where: { productId, organizationId } });
   else {
-    const bytes = new Uint8Array(content);
+    const bytes = new Uint8Array(principal);
     await tx.productImage.upsert({
       where: { productId },
       create: { productId, organizationId, content: bytes },

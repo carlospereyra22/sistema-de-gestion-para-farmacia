@@ -68,6 +68,8 @@ la web (`localhost:5173`). Los datos de la PC son los de esa base, no los de
   `EXTERNAL_PRODUCT_CATALOG.md`, `DASHBOARD_MEDICINE_SEARCH.md`, `BOX_SPLIT.md` (abrir cajas x100 en blísteres).
 - Compras y proveedores: `PURCHASES_V2.md`, `SUPPLIERS.md`, `SUPPLIER_PAYABLES.md`,
   `DISTRIBUTION.md`.
+- Redondeo de precios (reglas por categoría, laboratorio, producto o todo el catálogo): `REDONDEO.md`.
+- Talles y colores (ropa en pañaleras y comercios: modelo, combinaciones, grilla en Ventas): `TALLES_Y_COLORES.md`.
 - Fiscal: `FISCAL_BILLING.md`, `PRODUCTION_FISCAL_CHECKLIST.md`, `FISCAL_*.md`.
 - Impresion: `DOCUMENTOS.md` (diseño unico de factura y comprobantes A4), `THERMAL_TICKETS.md`, `LOCAL_PRINT_AGENT.md`, `PRODUCTION_PRINTING.md`.
 - Reportes: `REPORTS_PLAN.md`, `REPORTS_INTERACTIVE_SPEC.md`.

@@ -1,5 +1,6 @@
 import type { CatalogProduct } from "./api";
 import type { EffectivePrices } from "./price-lists-api";
+import type { Redondeador } from "./redondeo";
 export type PreciosDeVenta = { key: string; data: EffectivePrices };
 
 export function mismosPrecios(a: PreciosDeVenta, b: PreciosDeVenta) {
@@ -41,11 +42,17 @@ const indicesLocales = new WeakMap<CatalogProduct[], IndiceDeCodigos>();
 function* preparar(
   catalogo: CatalogProduct[],
   precios: EffectivePrices | undefined,
+  /** Reglas de redondeo (SISTEMA-184): sólo cambian el precio de Ventas. */
+  redondeo?: Redondeador,
 ) {
+  // Precios que salen de otra lista: una regla puede ser sólo del general.
+  const deOtraLista = new Set<string>();
   const importes = precios ? new Map<string, string | null>() : null;
   let n = 0;
   for (const item of precios?.prices ?? []) {
     importes!.set(item.productId, item.amountMinor);
+    if (redondeo && item.source !== "Precio general")
+      deOtraLista.add(item.productId);
     if (++n % 2000 === 0) yield;
   }
   const productos: CatalogProduct[] = [];
@@ -53,7 +60,12 @@ function* preparar(
     catalogo.length > 4000 ? indicesLocales.get(catalogo) : undefined;
   const codigos = conocido ?? new IndiceDeCodigos();
   for (const producto of catalogo) {
-    const precio = importes?.get(producto.id) ?? null;
+    const exacto = importes?.get(producto.id) ?? null;
+    const precio =
+      exacto !== null && redondeo
+        ? redondeo(producto, exacto, !deOtraLista.has(producto.id))
+        : exacto;
+    if (precio !== exacto) importes!.set(producto.id, precio);
     const coincide =
       precio === null
         ? producto.prices?.length === 0
@@ -79,8 +91,9 @@ function* preparar(
 export function productosDeVenta(
   catalogo: CatalogProduct[],
   precios?: EffectivePrices,
+  redondeo?: Redondeador,
 ) {
-  const pasos = preparar(catalogo, precios);
+  const pasos = preparar(catalogo, precios, redondeo);
   for (;;) {
     const paso = pasos.next();
     if (paso.done) return paso.value;
@@ -90,8 +103,9 @@ export async function productosDeVentaLocal(
   catalogo: CatalogProduct[],
   precios: EffectivePrices | undefined,
   signal: AbortSignal,
+  redondeo?: Redondeador,
 ) {
-  const pasos = preparar(catalogo, precios);
+  const pasos = preparar(catalogo, precios, redondeo);
   let inicio = performance.now();
   for (;;) {
     signal.throwIfAborted();

@@ -15,6 +15,8 @@ export function useAvisoFlotante() {
   const [posicion, setPosicion] = useState<{
     left: number;
     top: number;
+    /** Dentro de un cuadro modal, el cuadro: si no, quedaría tapado por él. */
+    donde: Element;
   } | null>(null);
   useEffect(() => {
     if (!posicion) return;
@@ -30,7 +32,11 @@ export function useAvisoFlotante() {
   }, [posicion]);
   const mostrar = (elemento: Element) => {
     const caja = elemento.getBoundingClientRect();
-    setPosicion({ left: caja.left + caja.width / 2, top: caja.top - 8 });
+    setPosicion({
+      left: caja.left + caja.width / 2,
+      top: caja.top - 8,
+      donde: elemento.closest("dialog[open]") ?? document.body,
+    });
   };
   const ocultar = () => setPosicion(null);
   return {
@@ -58,7 +64,7 @@ export function useAvisoFlotante() {
                 className="absolute left-1/2 top-full size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border-b border-r border-marca-907 bg-white"
               />
             </div>,
-            document.body,
+            posicion.donde,
           )
         : null,
   };

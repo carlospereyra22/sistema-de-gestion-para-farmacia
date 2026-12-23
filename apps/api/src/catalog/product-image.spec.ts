@@ -36,6 +36,7 @@ describe("product image validation and persistence", () => {
     const create = jest.fn();
     const tx = {
       productImage: { upsert, deleteMany },
+      productoFoto: { findFirst: jest.fn().mockResolvedValue(null) },
       auditLog: { create },
     } as unknown as Prisma.TransactionClient;
     await saveProductImage(tx, "org", "product", "actor", undefined);

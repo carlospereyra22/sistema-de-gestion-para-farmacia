@@ -12,8 +12,12 @@ export const TEXTO_DEL_MODULO: Record<
 > = {
   MEDICAMENTOS: {
     nombre: "Medicamentos",
+    detalle: "Receta, droga, laboratorio, genéricos y precios para revisar.",
+  },
+  BASE_PVP: {
+    nombre: "Base de medicamentos y PVP",
     detalle:
-      "Base de medicamentos con sus precios, receta, droga, laboratorio y equivalentes.",
+      "Buscar en la base y vincular productos para que tomen el PVP solos.",
   },
   SEGUIMIENTOS: {
     nombre: "Seguimiento de clientes",

@@ -73,12 +73,14 @@ import {
   exigirPermiso,
   permisosDelUsuario,
 } from "../roles/permisos-del-usuario";
-import { saleUnitPrice } from "./sale-unit-price";
+import { recargoPorUnidad, saleUnitPrice } from "./sale-unit-price";
+import { renglonImpreso } from "./renglon-impreso";
 import {
   whereHistorialVentas,
   type FiltroHistorialVentas,
 } from "./historial-ventas";
 import { cargarOfertasMotor } from "../offers/ofertas-carga";
+import { cargarReglas, precioRedondeado } from "../catalog/reglas-redondeo";
 import { calcularOfertas } from "../offers/ofertas-motor";
 import {
   aplicacionesSinConexion,
@@ -119,6 +121,8 @@ export type SaleInput = {
     discountMinor?: number;
     expectedUnitPriceMinor?: string;
     requestedUnitPriceMinor?: number;
+    /** Aumento general repartido por unidad (SISTEMA-184), en centavos. */
+    surchargeUnitMinor?: number;
     /** Ahorro por ofertas que vio la cajera (SISTEMA-103), en centavos. */
     expectedOfferDiscountMinor?: string;
     /** La cajera eligió no aplicar ofertas a este producto. */
@@ -773,6 +777,7 @@ export class SalesService {
           quantity: item.quantity,
           unitPriceMinor: item.unitPriceMinor,
           discountMinor: item.discountMinor,
+          listUnitPriceMinor: item.listUnitPriceMinor,
         }));
         if (isProduction)
           await this.production!.enqueue(
@@ -937,11 +942,28 @@ export class SalesService {
     const names = new Map(
       products.map((product) => [product.id, product.name]),
     );
-    const subtotal = sale.items.reduce(
+    const snapshot = invoice
+      ? obj(productionDocument?.saleSnapshot ?? sale.fiscalTrial?.saleSnapshot)
+      : {};
+    const snapshotItems = list(snapshot.items).map(obj);
+    // Lo que rebajó la cajera se imprime como descuento (SISTEMA-184).
+    const impresos = sale.items.map((item) => ({
+      ...item,
+      ...renglonImpreso(item),
+    }));
+    // Una factura anterior guardó en su instantánea el precio ya rebajado.
+    const deLaInstantanea = snapshotItems.length
+      ? snapshotItems.map((item) => ({
+          quantity: Number(item.quantity),
+          unitPriceMinor: BigInt(str(item.unitPriceMinor)),
+          discountMinor: BigInt(str(item.discountMinor) || "0"),
+        }))
+      : impresos;
+    const subtotal = deLaInstantanea.reduce(
       (sum, item) => sum + item.unitPriceMinor * BigInt(item.quantity),
       0n,
     );
-    const discount = sale.items.reduce(
+    const discount = deLaInstantanea.reduce(
       (sum, item) => sum + item.discountMinor,
       0n,
     );
@@ -977,11 +999,7 @@ export class SalesService {
     const cash = sale.payments
       .filter((payment) => payment.method === "CASH")
       .reduce((sum, payment) => sum + payment.amountMinor, 0n);
-    const snapshot = invoice
-      ? obj(productionDocument?.saleSnapshot ?? sale.fiscalTrial?.saleSnapshot)
-      : {};
     const savedStore = obj(snapshot.store);
-    const snapshotItems = list(snapshot.items).map(obj);
     const note = leyendaComprobante({
       factura: sale.documentType === "INVOICE",
       estado: factura?.status,
@@ -1018,7 +1036,7 @@ export class SalesService {
               BigInt(str(item.unitPriceMinor)) * BigInt(Number(item.quantity))
             ).toString(),
           }))
-        : groupTicketItems(sale.items).map((item) => ({
+        : groupTicketItems(impresos).map((item) => ({
             name:
               item.description ??
               names.get(item.productId ?? "") ??
@@ -1361,7 +1379,7 @@ export class SalesService {
       undefined,
       // Las ventas de otros módulos (Preventa) no suman puntos en esta
       // versión (SISTEMA-129, ver docs/PUNTOS.md).
-      { cobroSinCaja: true, sinPuntos: true },
+      { cobroSinCaja: true, sinPuntos: true, precioAcordado: true },
     );
   }
 
@@ -1400,7 +1418,10 @@ export class SalesService {
         ),
       },
       undefined,
-      cashSessionId ? {} : { cobroSinCaja: true },
+      {
+        precioAcordado: true,
+        ...(cashSessionId ? {} : { cobroSinCaja: true }),
+      },
     );
   }
 
@@ -1430,6 +1451,8 @@ export class SalesService {
       cobroSinCaja?: boolean;
       sinPuntos?: boolean;
       ensayo?: boolean;
+      /** El precio viene de un pedido: no es una rebaja de la cajera. */
+      precioAcordado?: boolean;
     },
   ) {
     const pagoMp = pagoMercadoPago(input.payments, {
@@ -1675,6 +1698,8 @@ export class SalesService {
             discountMinor: bigint;
             offerDiscountMinor?: bigint;
             pointsDiscountMinor?: bigint;
+            /** Precio de lista, si la cajera lo cambió (SISTEMA-184). */
+            listUnitPriceMinor?: bigint;
           }[] = [];
           const priceOverrides: {
             productId: string;
@@ -1696,14 +1721,24 @@ export class SalesService {
             };
             unitPriceMinor: bigint;
             basePriceMinor: bigint;
+            /** Aumento general por unidad: va después de las ofertas. */
+            recargoMinor: bigint;
           }[] = [];
+          // Reglas de redondeo (SISTEMA-184): el precio guardado es exacto y se
+          // redondea recién al vender. Un pedido ya tiene su precio acordado.
+          const reglasDeRedondeo =
+            opciones?.precioAcordado || !input.items.some((i) => i.productId)
+              ? []
+              : await cargarReglas(tx, organizationId);
           for (const line of input.items) {
             if (line.requestedUnitPriceMinor !== undefined && !line.productId)
               throw new BadRequestException(
                 "El precio especial sólo corresponde a productos del catálogo.",
               );
+            const recargoMinor = recargoPorUnidad(line.surchargeUnitMinor);
             const concept = manualConcept(line);
             if (concept) {
+              concept.unitPriceMinor += recargoMinor;
               items.push(concept);
               continue;
             }
@@ -1731,11 +1766,12 @@ export class SalesService {
                 );
               // Se archivó o desactivó mientras no había conexión: se registra
               // como concepto con el nombre y el precio cobrados, sin stock.
-              const charged = BigInt(
-                line.requestedUnitPriceMinor ??
-                  line.expectedUnitPriceMinor ??
-                  0,
-              );
+              const charged =
+                BigInt(
+                  line.requestedUnitPriceMinor ??
+                    line.expectedUnitPriceMinor ??
+                    0,
+                ) + recargoMinor;
               if (charged < 1n)
                 throw new BadRequestException(
                   "Un producto que ya no se vende necesita su precio cobrado para registrar la venta sin conexión.",
@@ -1788,6 +1824,11 @@ export class SalesService {
                     },
                   })
                 : null);
+            const precioDeVenta = price
+              ? precioRedondeado(reglasDeRedondeo, product, price.amountMinor, {
+                  general: price.priceListId === generalPriceList?.id,
+                })
+              : null;
             let basePriceMinor: bigint;
             if (offline) {
               // Sin conexión se respeta el precio cobrado; si cambió (por
@@ -1800,29 +1841,29 @@ export class SalesService {
                   "Falta el precio cobrado de un producto de la venta sin conexión.",
                 );
               basePriceMinor = BigInt(line.expectedUnitPriceMinor);
-              if (!price || price.amountMinor !== basePriceMinor)
+              if (precioDeVenta !== basePriceMinor)
                 offline.issues.push({
                   kind: "PRECIO_DISTINTO",
                   detail: {
                     productId: product.id,
                     nombre: product.name,
                     cobradoMinor: basePriceMinor.toString(),
-                    actualMinor: price?.amountMinor.toString() ?? null,
+                    actualMinor: precioDeVenta?.toString() ?? null,
                   },
                 });
             } else {
-              if (!price)
+              if (precioDeVenta === null)
                 throw new NotFoundException(
                   "El producto o su precio no están disponibles.",
                 );
               if (
                 line.expectedUnitPriceMinor !== undefined &&
-                line.expectedUnitPriceMinor !== price.amountMinor.toString()
+                line.expectedUnitPriceMinor !== precioDeVenta.toString()
               )
                 throw new BadRequestException(
                   "El precio cambió. Actualizá los precios y revisá el cobro antes de confirmar.",
                 );
-              basePriceMinor = price.amountMinor;
+              basePriceMinor = precioDeVenta;
             }
             const unitPriceMinor = saleUnitPrice(
               basePriceMinor,
@@ -1835,9 +1876,26 @@ export class SalesService {
                 originalUnitPriceMinor: basePriceMinor.toString(),
                 unitPriceMinor: unitPriceMinor.toString(),
                 quantity: line.quantity,
-                reason: "Descuento especial por producto",
+                reason:
+                  unitPriceMinor < basePriceMinor
+                    ? "Descuento especial por producto"
+                    : "Aumento de precio en la venta",
               });
-            pendientes.push({ line, product, unitPriceMinor, basePriceMinor });
+            if (recargoMinor > 0n)
+              priceOverrides.push({
+                productId: product.id,
+                originalUnitPriceMinor: unitPriceMinor.toString(),
+                unitPriceMinor: (unitPriceMinor + recargoMinor).toString(),
+                quantity: line.quantity,
+                reason: "Aumento general de la venta",
+              });
+            pendientes.push({
+              line,
+              product,
+              unitPriceMinor,
+              basePriceMinor,
+              recargoMinor,
+            });
           }
           // Ofertas (SISTEMA-103): se calculan con todo el carrito, sobre el
           // precio de lista efectivo, antes de repartir por lotes. El precio
@@ -1887,7 +1945,10 @@ export class SalesService {
                     0n,
                   ) -
                   pendientes.reduce(
-                    (suma, { line }) => suma + BigInt(line.discountMinor ?? 0),
+                    (suma, { line, recargoMinor }) =>
+                      suma +
+                      BigInt(line.discountMinor ?? 0) -
+                      recargoMinor * BigInt(line.quantity),
                     0n,
                   ) -
                   descuentoPuntosMinor,
@@ -1956,8 +2017,15 @@ export class SalesService {
             : conOferta(resultadoOfertas.aplicaciones, ofertasVenta);
           for (const [
             indice,
-            { line, product, unitPriceMinor },
+            { line, product, basePriceMinor, recargoMinor, ...pendiente },
           ] of pendientes.entries()) {
+            const unitPriceMinor = pendiente.unitPriceMinor + recargoMinor;
+            // Un pedido (catálogo, preventa) se entrega a su precio acordado:
+            // si la lista subió, la diferencia no es un descuento.
+            const conPrecioDeLista =
+              unitPriceMinor !== basePriceMinor && !opciones?.precioAcordado
+                ? { listUnitPriceMinor: basePriceMinor }
+                : {};
             const lineOfferMinor = descuentosOferta[indice]!.cobrado;
             const lineGeneralMinor = BigInt(line.discountMinor ?? 0);
             const lineDiscountMinor = lineOfferMinor + lineGeneralMinor;
@@ -2020,6 +2088,7 @@ export class SalesService {
                 unitPriceMinor,
                 discountMinor: lotOfferMinor + lotGeneralMinor,
                 offerDiscountMinor: lotOfferMinor,
+                ...conPrecioDeLista,
               });
               remaining -= quantity;
               if (!remaining) break;
@@ -2034,6 +2103,7 @@ export class SalesService {
                 discountMinor:
                   faltanteOfferMinor + lineGeneralMinor - assignedGeneralMinor,
                 offerDiscountMinor: faltanteOfferMinor,
+                ...conPrecioDeLista,
               });
               offline.issues.push({
                 kind: "STOCK_FALTANTE",
@@ -3133,6 +3203,7 @@ export class SalesService {
         discountMinor: bigint;
         offerDiscountMinor: bigint;
         pointsDiscountMinor: bigint;
+        listUnitPriceMinor: bigint | null;
       }[];
       payments: { amountMinor: bigint }[];
     },
@@ -3147,6 +3218,7 @@ export class SalesService {
         discountMinor: item.discountMinor.toString(),
         offerDiscountMinor: item.offerDiscountMinor.toString(),
         pointsDiscountMinor: item.pointsDiscountMinor.toString(),
+        listUnitPriceMinor: item.listUnitPriceMinor?.toString() ?? null,
       })),
       payments: sale.payments.map((payment) => ({
         ...payment,

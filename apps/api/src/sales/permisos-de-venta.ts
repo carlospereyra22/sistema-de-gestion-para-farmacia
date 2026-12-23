@@ -14,6 +14,7 @@ export function permisosQuePideLaVenta(venta: {
     discountMinor?: number;
     requestedUnitPriceMinor?: number;
     expectedUnitPriceMinor?: string;
+    surchargeUnitMinor?: number;
   }[];
   payments: readonly { method: string }[];
 }): { code: string; que: string }[] {
@@ -34,7 +35,10 @@ export function permisosQuePideLaVenta(venta: {
     cambiados.some(rebajado)
   )
     pedidos.push({ code: "SALE_DISCOUNT", que: "hacer descuentos" });
-  if (cambiados.some((item) => !rebajado(item)))
+  if (
+    cambiados.some((item) => !rebajado(item)) ||
+    venta.items.some((item) => (item.surchargeUnitMinor ?? 0) > 0)
+  )
     pedidos.push({
       code: "SALE_PRICE_OVERRIDE",
       que: "cambiar el precio de un producto",

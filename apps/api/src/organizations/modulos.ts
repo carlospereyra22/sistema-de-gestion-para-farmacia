@@ -27,6 +27,7 @@ import { PrismaService } from "../prisma/prisma.service";
  */
 export const NOMBRE_DEL_MODULO: Record<ModuloDeGestion, string> = {
   MEDICAMENTOS: "Medicamentos",
+  BASE_PVP: "Base de medicamentos y PVP",
   SEGUIMIENTOS: "Seguimientos",
   OFERTAS: "Ofertas",
   COMPRAS: "Compras",

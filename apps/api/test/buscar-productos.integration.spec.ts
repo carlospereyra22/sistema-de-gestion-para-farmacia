@@ -208,6 +208,25 @@ describe("buscar productos en el servidor (esquema aislado)", () => {
     expect(await nombres({ categoryId: padre })).toEqual(["Ibuprofeno 400"]);
   });
 
+  it("sólo los que tienen código interno, para imprimir etiquetas", async () => {
+    // El del envase no cuenta.
+    expect(await nombres({ codigo: "internal" })).toEqual([]);
+    const interno = await db.productBarcode.create({
+      data: {
+        organizationId: org,
+        productId: ids.a!,
+        code: "SG123456789012",
+        kind: "INTERNAL",
+      },
+    });
+    const resultado = await buscar({ codigo: "internal", estado: "active" });
+    expect(resultado.items.map((p) => p.name)).toEqual(["Ibuprofeno 400"]);
+    expect(resultado.items[0]?.barcodes).toContainEqual(
+      expect.objectContaining({ code: "SG123456789012", kind: "INTERNAL" }),
+    );
+    await db.productBarcode.delete({ where: { id: interno.id } });
+  });
+
   it("filtra por stock con las mismas reglas que la pantalla", async () => {
     expect(await nombres({ stock: "out" })).toEqual(["Ibuprofeno 600"]);
     // Paracetamol: 8 físicas pero sólo 3 vendibles (un lote vencido).

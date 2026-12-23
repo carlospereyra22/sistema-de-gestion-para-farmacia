@@ -20,7 +20,8 @@ const MARGEN = 8;
  * Un "?" que explica un campo al pasar el mouse, al enfocarlo con el teclado o
  * al tocarlo en el celular (SISTEMA-132). Usa el mismo aviso del sistema que
  * los botones con ayuda (`aviso-flotante.tsx`): fondo blanco, borde de la
- * marca, título y detalle. Va en `document.body`, así ninguna tabla lo recorta.
+ * marca, título y detalle. Va en `document.body` (o en su diálogo), así ninguna
+ * tabla lo recorta.
  */
 export function Ayuda({
   children,
@@ -123,7 +124,9 @@ export function Ayuda({
                 className={`absolute size-2.5 -translate-x-1/2 rotate-45 bg-white ${lugar?.arriba ? "top-full -translate-y-1/2 border-b border-r border-marca-907" : "bottom-full translate-y-1/2 border-l border-t border-marca-907"}`}
               />
             </div>,
-            document.body,
+            // Un diálogo abierto tapa todo lo que está fuera de él, sin importar
+            // el z-index: ahí el aviso va adentro (SISTEMA-184).
+            boton.current?.closest("dialog") ?? document.body,
           )
         : null}
     </>

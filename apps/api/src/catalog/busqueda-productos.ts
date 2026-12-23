@@ -31,7 +31,8 @@ export type FiltrosProductos = {
   tipo?: "medicine" | "other";
   referencia?: "linked" | "unlinked";
   imagen?: "with" | "without";
-  codigo?: "with" | "without";
+  /** `internal`: con código interno, para imprimir etiquetas (SISTEMA-184). */
+  codigo?: "with" | "without" | "internal";
   /** Sólo medicamentos genéricos (Ventas). */
   generico?: boolean;
   /** Productos que entran en alguna oferta activa (condición ya armada). */
@@ -171,7 +172,11 @@ export function condicionesDeProducto(
       filtros.imagen === "with" ? conFoto : Prisma.sql`NOT ${conFoto}`,
     );
   }
-  if (filtros.codigo) {
+  if (filtros.codigo === "internal")
+    condiciones.push(
+      Prisma.sql`EXISTS (SELECT 1 FROM "ProductBarcode" b WHERE b."productId" = p.id AND b.kind = 'INTERNAL')`,
+    );
+  else if (filtros.codigo) {
     const conCodigo = Prisma.sql`EXISTS (SELECT 1 FROM "ProductBarcode" b WHERE b."productId" = p.id)`;
     condiciones.push(
       filtros.codigo === "with" ? conCodigo : Prisma.sql`NOT ${conCodigo}`,
@@ -273,7 +278,44 @@ export type ConsultaDeBusqueda = {
   filtros: FiltrosProductos;
   ahora: Date;
   pagina: ReturnType<typeof paginaPedida>;
+  /** Un renglón por modelo con talles y colores (SISTEMA-184). */
+  agrupar?: boolean;
 };
+
+export type ResumenDeModelo = {
+  modeloId: string;
+  nombre: string;
+  combinaciones: number;
+  /** Unidades vendibles de todas en la sucursal. */
+  disponible: number;
+  /** No todas valen lo mismo: se muestra «desde». */
+  variosPrecios: boolean;
+};
+
+/** Totales de cada modelo, de lo que está activo en la sucursal. */
+export const consultaDeModelos = (
+  modelos: readonly string[],
+  branchId: string | undefined,
+  ahora: Date,
+) => Prisma.sql`
+  SELECT m.id AS "modeloId", m.nombre, count(*)::int AS combinaciones,
+    coalesce(sum(s.vendible), 0)::int AS disponible,
+    count(DISTINCT pp."amountMinor") > 1 AS "variosPrecios"
+  FROM "ProductoModelo" m
+  JOIN "Product" p ON p."modeloId" = m.id AND p.active
+  LEFT JOIN "ProductBranchState" e
+    ON e."branchId" = ${branchId ?? null}::uuid AND e."productId" = p.id
+  LEFT JOIN "PriceList" g
+    ON g."organizationId" = m."organizationId" AND g.name = 'Precio general'
+  LEFT JOIN "ProductPrice" pp ON pp."priceListId" = g.id AND pp."productId" = p.id
+  LEFT JOIN LATERAL (
+    SELECT sum(l.quantity) AS vendible FROM "ProductLot" l
+    WHERE l."branchId" = ${branchId ?? null}::uuid AND l."productId" = p.id
+      AND (l."expiresAt" IS NULL OR l."expiresAt" >= ${ahora})
+  ) s ON TRUE
+  WHERE m.id = ANY(${[...modelos]}::uuid[])
+    AND (e.status IS NULL OR e.status = 'ACTIVE')
+  GROUP BY m.id`;
 
 /**
  * Las dos consultas de una búsqueda: los ids de la página (ordenados por
@@ -293,6 +335,7 @@ export function consultasDeBusqueda({
   ahora,
   pagina,
   inventario = false,
+  agrupar = false,
 }: ConsultaDeBusqueda) {
   const palabras = palabrasDeBusqueda(filtros.texto);
   const conSucursal = Boolean(branchId);
@@ -355,6 +398,19 @@ export function consultasDeBusqueda({
       ? unionesDeMinimo(branchId!)
       : Prisma.empty;
   const desde = Prisma.sql`FROM "Product" p ${estado} ${totales} ${minimos} ${lider} WHERE ${donde}`;
+  if (agrupar && !enInventario) {
+    const c = Prisma.sql`WITH c AS MATERIALIZED (SELECT p.id, p.name, p."modeloId" ${desde})`;
+    return {
+      pagina: Prisma.sql`${c}
+        SELECT id, "modeloId", encontradas FROM (
+          SELECT DISTINCT ON (coalesce("modeloId", id)) id, name, "modeloId",
+            count(*) OVER (PARTITION BY coalesce("modeloId", id))::int AS encontradas
+          FROM c ORDER BY coalesce("modeloId", id), name, id
+        ) g ORDER BY name, id
+        LIMIT ${pagina.tamano} OFFSET ${pagina.desde}`,
+      total: Prisma.sql`${c} SELECT count(DISTINCT coalesce("modeloId", id))::int AS total FROM c`,
+    };
+  }
   if (palabras.length) {
     const candidatos = enInventario
       ? Prisma.sql`WITH c AS MATERIALIZED (SELECT p.id, p.name, li.grupo, li.venc ${desde})`
