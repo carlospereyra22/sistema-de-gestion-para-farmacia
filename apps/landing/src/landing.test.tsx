@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Landing } from "./landing";
-import { site, whatsappUrl } from "./site";
+import { direccionDelSistema, site, whatsappUrl } from "./site";
 
 const html = renderToStaticMarkup(<Landing />);
 
@@ -21,6 +21,19 @@ describe("landing", () => {
   it("Ingresar lleva al sistema", () => {
     expect(html).toContain(`href="${site.appUrl}"`);
     expect(html).toContain("Ingresar al sistema");
+  });
+
+  it("publicada, Ingresar lleva al dominio propio aunque no se avise nada", () => {
+    expect(direccionDelSistema(false)).toBe(
+      "https://farmatec.cosmostec.com.ar",
+    );
+    expect(direccionDelSistema(false, "")).toBe(
+      "https://farmatec.cosmostec.com.ar",
+    );
+    expect(direccionDelSistema(true)).toBe("http://localhost:5173");
+    expect(direccionDelSistema(false, "https://prueba.example")).toBe(
+      "https://prueba.example",
+    );
   });
 
   it("Pedi una demo y el boton flotante abren WhatsApp con el mensaje", () => {
