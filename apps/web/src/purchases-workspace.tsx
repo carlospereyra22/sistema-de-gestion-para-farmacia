@@ -1409,7 +1409,7 @@ export function PurchasesWorkspace({
       {!receivingPage && (
         <section className="purchases-table-panel flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div
-            className="grid shrink-0 items-end gap-2 border-b border-slate-200 p-3 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]"
+            className="grid shrink-0 grid-cols-2 items-end gap-2 border-b border-slate-200 p-3 max-lg:*:first:col-span-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]"
             onChange={() => setPage(1)}
           >
             <label className="text-xs text-slate-500">
@@ -1498,6 +1498,7 @@ export function PurchasesWorkspace({
             {canBuy && (
               <Boton
                 variante="primario"
+                className="max-lg:col-span-2"
                 onClick={newPurchase}
                 icono={<Plus size={15} />}
               >

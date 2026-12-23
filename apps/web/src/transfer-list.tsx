@@ -133,7 +133,7 @@ export function TransferList({
             return (
               <article
                 key={transfer.id}
-                className="px-5 py-3 transition-colors hover:bg-slate-50/70"
+                className="px-5 py-3 transition-colors hover:bg-slate-50/70 max-sm:px-3"
               >
                 {/* Clic en cualquier parte de la fila despliega los productos;
                     con teclado, el resumen de la derecha hace lo mismo. */}
@@ -190,7 +190,7 @@ export function TransferList({
                       event.stopPropagation();
                       alternar(transfer.id);
                     }}
-                    className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-slate-500 hover:bg-slate-50 hover:text-teal-700 sm:max-w-[45%]"
+                    className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-slate-500 hover:bg-slate-50 hover:text-teal-700 max-sm:w-full max-sm:justify-between max-sm:bg-slate-50 max-sm:py-2 sm:max-w-[45%]"
                   >
                     <span className="min-w-0 truncate text-xs">
                       {primerProducto}
@@ -213,7 +213,7 @@ export function TransferList({
                         event.stopPropagation();
                         onAdvance(transfer);
                       }}
-                      className="h-8 shrink-0 rounded-lg border border-teal-200 bg-white px-3 text-sm font-semibold text-teal-700 shadow-sm transition hover:border-teal-300 hover:bg-teal-50 disabled:cursor-wait disabled:opacity-50"
+                      className="h-8 shrink-0 rounded-lg border border-teal-200 bg-white max-sm:h-10 max-sm:w-full px-3 text-sm font-semibold text-teal-700 shadow-sm transition hover:border-teal-300 hover:bg-teal-50 disabled:cursor-wait disabled:opacity-50"
                     >
                       {busyId === transfer.id ? "Procesando…" : action}
                     </button>

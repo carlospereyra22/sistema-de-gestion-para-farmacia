@@ -309,7 +309,7 @@ export function SupplierPayablesWorkspace({
               {data ? ars(data.totalMinor) : "—"}
             </strong>
             {data && BigInt(data.overdueMinor) > 0n && (
-              <span className="ml-3 tabular-nums text-rose-600">
+              <span className="inline-block whitespace-nowrap tabular-nums text-rose-600 sm:ml-3">
                 Vencido {ars(data.overdueMinor)}
               </span>
             )}

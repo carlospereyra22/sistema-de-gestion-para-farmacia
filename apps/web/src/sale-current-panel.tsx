@@ -49,7 +49,7 @@ export function SaleCurrentPanel({
   return (
     <section
       aria-labelledby="sale-current-title"
-      className="sale-current-panel flex min-h-[585px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:h-full lg:min-h-0"
+      className="sale-current-panel flex flex-col overflow-hidden sm:min-h-[585px] rounded-2xl border border-slate-200 bg-white shadow-sm lg:h-full lg:min-h-0"
     >
       <header className="flex items-center gap-3 px-5 pb-3 pt-4">
         <span className="grid size-10 shrink-0 place-items-center rounded-[11px] bg-marca-970 text-marca-535">
@@ -74,9 +74,12 @@ export function SaleCurrentPanel({
           <button
             type="button"
             onClick={onClear}
-            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+            aria-label="Vaciar venta"
+            title="Vaciar venta"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white text-sm max-sm:w-9 sm:px-3 font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
           >
-            <Trash2 size={15} /> Vaciar venta
+            <Trash2 size={15} aria-hidden />
+            <span className="hidden sm:inline">Vaciar venta</span>
           </button>
         ) : null}
         {headerActions}

@@ -132,11 +132,13 @@ export function SaleCatalogTable({
             <th className="sale-catalog-category hidden w-32 px-2 py-2.5 text-left @min-[34rem]:table-cell">
               Categoría
             </th>
-            <th className="w-16 px-2 py-2.5 text-right @min-[34rem]:w-[76px]">
+            <th className="w-16 px-2 py-2.5 text-right @max-[24rem]:w-14 @max-[24rem]:px-1 @min-[34rem]:w-[76px]">
               Stock
             </th>
             {/* Ancho para importes de hasta $ 99.999.999,99 sin cortar. */}
-            <th className="w-[132px] px-3 py-2.5 text-right">Precio</th>
+            <th className="w-[132px] px-3 py-2.5 text-right @max-[24rem]:w-[104px] @max-[24rem]:pl-1">
+              Precio
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -166,7 +168,7 @@ export function SaleCatalogTable({
                 className={`cursor-pointer transition-colors ${selected ? "bg-teal-50/60 shadow-[inset_3px_0_0_var(--color-marca-600)]" : "hover:bg-slate-50/70"} ${level === "out" ? "opacity-75" : ""}`}
               >
                 <td className="px-3 py-2.5">
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3 @max-[24rem]:gap-2">
                     {/* Sin ampliar: un clic en la fila sólo la elige. */}
                     <ProductThumbnail
                       token={token}
@@ -179,7 +181,7 @@ export function SaleCatalogTable({
                     />
                     <div className="min-w-0">
                       <span
-                        className="block truncate text-[15px] font-medium text-slate-900"
+                        className="block truncate text-[15px] font-medium text-slate-900 @max-[24rem]:line-clamp-2 @max-[24rem]:text-sm @max-[24rem]:whitespace-normal"
                         title={nombre}
                       >
                         {offer && (
@@ -243,7 +245,7 @@ export function SaleCatalogTable({
                     // en la misma vertical y sólo un precio mayor corre el suyo.
                     <span className="inline-flex items-baseline gap-1">
                       <span aria-hidden>$</span>
-                      <span className="inline-block min-w-[10.5ch] text-right">
+                      <span className="inline-block min-w-[10.5ch] text-right @max-[24rem]:min-w-0">
                         {amount(price)}
                       </span>
                     </span>

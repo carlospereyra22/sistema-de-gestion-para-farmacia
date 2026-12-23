@@ -44,6 +44,7 @@ import { PreventaReparto } from "./preventa-reparto";
 import { PreventaResumen } from "./preventa-resumen";
 import { PreventaMenuLateral } from "./preventa-menu-lateral";
 import { Aviso } from "./preventa-ui";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { PreventaMovilContexto } from "./lib/preventa-movil";
 
 const ICONOS: Record<SeccionPreventa, typeof Store> = {
@@ -212,6 +213,7 @@ export function PreventaWorkspace({
     };
   }, [usuarioId, organizationId, token, enLinea, bandeja.length]);
 
+  const pestanas = usePestanaALaVista(`${seccion}:${!!contexto}`);
   if (error && !contexto)
     return (
       <div className="p-4 sm:p-6">
@@ -420,13 +422,14 @@ export function PreventaWorkspace({
 
   return (
     <div
-      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "p-4 sm:p-6"}`}
+      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "max-md:pt-1 md:p-6"}`}
     >
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200">
         <div
           role="tablist"
           aria-label="Secciones de la preventa"
-          className="flex flex-wrap gap-5"
+          ref={pestanas}
+          className="pestanas-deslizables flex flex-wrap gap-5"
         >
           {visibles.map((s) => {
             const Icono = ICONOS[s];

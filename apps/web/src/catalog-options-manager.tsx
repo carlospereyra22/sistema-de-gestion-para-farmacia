@@ -528,7 +528,7 @@ export function CatalogOptionsManager({
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm">
       <nav
         aria-label="Administrar catálogo"
-        className="mx-5 flex gap-6 border-b border-slate-200 pt-5"
+        className="mx-3 flex gap-3 overflow-x-auto border-b border-slate-200 pt-5 sm:mx-5 sm:gap-6"
         role="tablist"
       >
         {(["categories", "laboratories"] as const).map((key) => (
@@ -540,7 +540,7 @@ export function CatalogOptionsManager({
             aria-controls={`catalog-${key}`}
             id={`catalog-tab-${key}`}
             onClick={() => setTab(key)}
-            className={`flex items-center gap-2 border-b-2 px-1 pb-3 text-sm ${tab === key ? "border-teal-600 font-semibold text-teal-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+            className={`flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm ${tab === key ? "border-teal-600 font-semibold text-teal-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
           >
             {key === "categories" ? (
               <FolderTree size={17} />

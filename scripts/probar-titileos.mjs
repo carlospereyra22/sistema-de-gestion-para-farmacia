@@ -8,6 +8,7 @@
 //
 //   node scripts/probar-titileos.mjs [--usuario panalera] [--pantallas "Productos,Caja"]
 //        [--modo entrar|adentro|anchos] [--demora 350] [--capturas]
+//        [--ancho 390] (recorre por dentro con ese ancho, como un celular)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { abrirNavegador, dormir, entrar } from "./fluidez/navegador.mjs";
@@ -23,11 +24,14 @@ const usuario = opcion("usuario", "duenio");
 const modo = opcion("modo", "entrar");
 const demora = Number(opcion("demora", 350));
 const puerto = Number(opcion("puerto", 9250));
+const ancho = Number(opcion("ancho", 0));
 const pedidas = opcion("pantallas", "")
   ?.split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-const control = (q) => fetch(`http://127.0.0.1:4180/__control?${q}`);
+// Los anchos no usan la demora: así pueden correr junto con otro recorrido.
+const control = async (q) =>
+  modo === "anchos" ? undefined : fetch(`http://127.0.0.1:4180/__control?${q}`);
 // Un cartel de vacío que se va solo es siempre una falla. «Cargando…» sólo si
 // se ve menos de lo que se llega a leer.
 const VACIO =
@@ -119,15 +123,51 @@ const tocar = (clase) =>
 })()`);
 const DIALOGOS = `document.querySelectorAll("dialog[open], [aria-modal=true]").length`;
 const NO_TOCAR =
-  /cerrar sesión|imprimir|descargar|exportar|abrir (el )?catálogo|whatsapp|subir|adjuntar|examinar|importar archivo|pantalla completa/i;
+  /cerrar sesión|imprimir|descargar|exportar|abrir (el )?catálogo|whatsapp|subir|adjuntar|examinar|importar archivo|pantalla completa|versión celular/i;
 
-async function explorar(pantalla, camino, profundidad) {
-  const controles = await nav.evaluar(CONTROLES);
+/** Vuelve a dejar la pantalla como estaba: entra de nuevo y repite los toques. */
+async function rehacer(pantalla, pasos) {
+  if (!(await nav.evaluar(`${MENU}.length > 3`))) await entrarDeNuevo();
+  await abrir("Inicio");
+  await dormir(150);
+  await abrir(pantalla);
+  await dormir(200);
+  await nav.quieto();
+  for (const paso of pasos) {
+    const punto = await tocar(paso);
+    if (!punto) return;
+    await nav.clic(punto.x, punto.y);
+    await dormir(200);
+    await nav.quieto();
+  }
+}
+
+/** Lo ya tocado de cada pantalla, para no repetirlo en otra pestaña. */
+const tocados = new Set();
+let toques = 0;
+/**
+ * Toca cada control. Si aparece una ventana la recorre y la cierra; si aparecen
+ * controles nuevos (otra pestaña, un panel) sigue por ahí con `pasos`.
+ */
+async function explorar(pantalla, camino, profundidad, pasos = []) {
+  const enVentana = profundidad < profundidadInicial;
+  const sinTocar = async () =>
+    (await nav.evaluar(CONTROLES)).filter(
+      ({ clase }) => enVentana || !tocados.has(`${pantalla}|${clase}`),
+    );
+  const controles = await sinTocar();
+  if (!enVentana)
+    for (const { clase } of controles) tocados.add(`${pantalla}|${clase}`);
   for (const { nombre, clase } of controles) {
     if (NO_TOCAR.test(nombre)) continue;
-    const antes = await nav.evaluar(DIALOGOS);
-    const punto = await tocar(clase);
+    let punto = await tocar(clase);
+    if (!punto && !enVentana) {
+      await rehacer(pantalla, pasos);
+      punto = await tocar(clase);
+    }
     if (!punto) continue;
+    const antes = await nav.evaluar(DIALOGOS);
+    toques++;
     const donde = `${camino} › ${nombre}`;
     const r = await nav
       .grabando(() => nav.clic(punto.x, punto.y), { minimo: 350, tope: 3500 })
@@ -156,7 +196,7 @@ async function explorar(pantalla, camino, profundidad) {
         await nav.captura(
           join(
             salida,
-            "capturas",
+            ancho ? `capturas-${ancho}` : "capturas",
             `${donde.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 110)}.jpg`,
           ),
         );
@@ -190,6 +230,13 @@ async function explorar(pantalla, camino, profundidad) {
     ) {
       await abrir(pantalla);
       await nav.quieto();
+    } else if (!enVentana && despues === antes && pasos.length < 3) {
+      const nuevos = await sinTocar();
+      if (
+        nuevos.length &&
+        !(await explorar(pantalla, donde, profundidad, [...pasos, clase]))
+      )
+        return false;
     }
   }
   return true;
@@ -209,6 +256,10 @@ try {
   ).flatMap((p) => (p === "Finanzas" ? ["Tesorería", "Contabilidad"] : p));
   const pantallas = pedidas.length ? pedidas : menu;
   console.log("Menú:", menu.join(", "));
+  if (ancho) {
+    mkdirSync(join(salida, `capturas-${ancho}`), { recursive: true });
+    await nav.medidas(ancho, 800, ancho < 800);
+  }
   if (modo === "entrar") {
     // Sin esperar las precargas: es lo que ve quien entra apurado.
     for (const vuelta of [1, 2])
@@ -260,7 +311,7 @@ try {
   fallas++;
   console.error(error);
 } finally {
-  await control("").catch(() => undefined);
+  await control("")?.catch(() => undefined);
   mkdirSync(salida, { recursive: true });
   writeFileSync(
     join(salida, `${modo}-${usuario}.json`),
@@ -273,5 +324,6 @@ async function entrarDeNuevo() {
   await nav.esperar(`${MENU}.length > 3`, 15000);
   await nav.quieto();
 }
+if (toques) console.log(`\n${toques} toques.`);
 console.log(fallas ? `\nFALLA: ${fallas} para revisar.` : "\nOK: nada titila.");
 process.exit(fallas ? 1 : 0);

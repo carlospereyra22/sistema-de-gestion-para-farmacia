@@ -2494,73 +2494,77 @@ export function WorkspaceShell({
             )}
           </div>
           <div className="workspace-header-actions flex items-center gap-3">
-            {view === "Compras" && (
-              <div
-                className="flex items-center gap-2"
-                ref={setPurchaseToolbarTarget}
-              />
-            )}
-            {ready && view === "Inventario" && (
-              <OperationHistory
-                key={`${view}-${organizationId}-${branchId}`}
-                kind={view}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                products={products}
-                recarga={revisionDeDatos}
-                branches={branches}
-              />
-            )}
-            {ready && view === "Transferencias" && (
-              <OperationHistory
-                key={`${view}-${organizationId}-${branchId}`}
-                kind={view}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                products={products}
-                recarga={revisionDeDatos}
-                branches={branches}
-              />
-            )}
-            {ready && view === "Productos" && conBase && (
-              <CatalogUpdateStatus
-                token={accessToken!}
-                organizationId={organizationId!}
-              />
-            )}
-            {view === "Cuentas corrientes" && (
-              <div
-                ref={setAccountToolbarTarget}
-                className="flex flex-wrap items-center gap-2"
-              />
-            )}
-            {view === "Caja" && (
-              <div
-                ref={setCashToolbarTarget}
-                className="flex items-center gap-2"
-              />
-            )}
-            {view === "Ventas" && (
-              <div className="workspace-sales-actions">
-                <SaleCashStatus
-                  registers={registers}
-                  openSessions={openSessions}
-                  session={saleSession}
-                  allowWithoutSession={allowWithoutSession}
-                  onChange={chooseRegister}
+            {/* Lo propio de cada pantalla: en el celular va en un segundo
+              renglón, sólo si hay algo para mostrar (SISTEMA-194). */}
+            <div className="workspace-header-propio">
+              {view === "Compras" && (
+                <div
+                  className="flex items-center gap-2"
+                  ref={setPurchaseToolbarTarget}
                 />
-                {salesScreen === "pos" ? (
-                  <BotonEncabezado
-                    onClick={() => setSalesScreen("history")}
-                    icono={<History size={17} aria-hidden />}
-                    sobre="Ventas"
-                    titulo="Historial"
+              )}
+              {ready && view === "Inventario" && (
+                <OperationHistory
+                  key={`${view}-${organizationId}-${branchId}`}
+                  kind={view}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={products}
+                  recarga={revisionDeDatos}
+                  branches={branches}
+                />
+              )}
+              {ready && view === "Transferencias" && (
+                <OperationHistory
+                  key={`${view}-${organizationId}-${branchId}`}
+                  kind={view}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={products}
+                  recarga={revisionDeDatos}
+                  branches={branches}
+                />
+              )}
+              {ready && view === "Productos" && conBase && (
+                <CatalogUpdateStatus
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                />
+              )}
+              {view === "Cuentas corrientes" && (
+                <div
+                  ref={setAccountToolbarTarget}
+                  className="flex flex-wrap items-center gap-2"
+                />
+              )}
+              {view === "Caja" && (
+                <div
+                  ref={setCashToolbarTarget}
+                  className="flex items-center gap-2"
+                />
+              )}
+              {view === "Ventas" && (
+                <div className="workspace-sales-actions">
+                  <SaleCashStatus
+                    registers={registers}
+                    openSessions={openSessions}
+                    session={saleSession}
+                    allowWithoutSession={allowWithoutSession}
+                    onChange={chooseRegister}
                   />
-                ) : null}
-              </div>
-            )}
+                  {salesScreen === "pos" ? (
+                    <BotonEncabezado
+                      onClick={() => setSalesScreen("history")}
+                      icono={<History size={17} aria-hidden />}
+                      sobre="Ventas"
+                      titulo="Historial"
+                    />
+                  ) : null}
+                </div>
+              )}
+            </div>
             <ConexionChip token={accessToken} />
             <SubscriptionNoticeChip />
             {/* Asistente con IA (SISTEMA-135): sólo si la farmacia lo tiene prendido.
@@ -2615,6 +2619,20 @@ export function WorkspaceShell({
                 onDatoDeLaCola={completarColaDelAsistente}
               />
             )}
+            {abrirPreventa ? (
+              // En el celular, volver a la preventa a un toque (SISTEMA-108).
+              // Va en la barra: flotando tapaba Cobrar y el asistente.
+              <button
+                type="button"
+                onClick={abrirPreventa}
+                aria-label="Volver a Preventa"
+                title="Volver a Preventa"
+                className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 text-sm font-semibold whitespace-nowrap text-white shadow-sm hover:bg-teal-800 max-lg:w-10 lg:px-3.5 ${volverAPreventaSiempre ? "" : "md:hidden"}`}
+              >
+                <Smartphone size={18} aria-hidden />
+                <span className="hidden lg:inline">Volver a Preventa</span>
+              </button>
+            ) : null}
             {accessToken && organizationId && branchId && (
               <NotificationBell
                 userKey={email}
@@ -2688,16 +2706,6 @@ export function WorkspaceShell({
             />
           </div>
         </header>
-        {abrirPreventa ? (
-          // En el celular, volver a la preventa a un toque (SISTEMA-108).
-          <button
-            type="button"
-            onClick={abrirPreventa}
-            className={`fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-teal-800 ${volverAPreventaSiempre ? "" : "md:hidden"}`}
-          >
-            <Smartphone size={18} aria-hidden /> Volver a Preventa
-          </button>
-        ) : null}
         {enLinea && sesionReal && ready && <AvanceCopia avance={avance} />}
         <div
           data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
@@ -12564,7 +12572,7 @@ function Sales({
         }
         lines={
           <div className="sale-cart flex min-h-0 flex-1 flex-col">
-            <div className="sales-cart-row grid gap-2.5 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <div className="sales-cart-row sales-cart-titulos grid gap-2.5 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-500">
               <span>Producto</span>
               <span className="text-center">Cantidad</span>
               <span className="text-center">Precio unit.</span>

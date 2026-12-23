@@ -51,7 +51,7 @@ El rol Preventista suma `CATALOG_READ`, `OFFER_READ`, `PARTY_READ` y `ACCOUNT_RE
   mostrador (`SALE_MANAGE`) ni administra (`PREVENTA_MANAGE`, `ORGANIZATION_MANAGE`).
 - **Gestión** (menú **Preventa**): pestañas arriba y "Versión celular". Para volver a
   la preventa desde la gestión: menú de la cuenta → "Preventa (versión celular)" o,
-  en pantallas chicas, el botón flotante "Volver a Preventa". La elección vale para
+  en pantallas chicas, el botón "Volver a Preventa" de la barra de arriba. La elección vale para
   esa pestaña del navegador (`sessionStorage`, `lib/preventa-modo.ts`).
 
 Secciones según permisos (`seccionesVisibles`): Nuevo pedido, Pedidos, Reparto,

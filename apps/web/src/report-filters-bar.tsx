@@ -73,7 +73,7 @@ export function ReportFiltersBar({
       className={`${reportCardClass} grid gap-3 p-3 sm:grid-cols-2 ${
         variasEmpresas
           ? "lg:grid-cols-3 2xl:grid-cols-[minmax(170px,1fr)_minmax(150px,1fr)_minmax(290px,auto)_minmax(170px,1fr)_minmax(190px,1fr)_auto]"
-          : "lg:grid-cols-[minmax(170px,1fr)_minmax(290px,auto)_minmax(180px,1fr)_minmax(200px,1fr)_auto]"
+          : "lg:grid-cols-3 xl:grid-cols-[minmax(170px,1fr)_minmax(290px,auto)_minmax(180px,1fr)_minmax(200px,1fr)_auto]"
       } lg:items-start`}
     >
       {variasEmpresas ? (

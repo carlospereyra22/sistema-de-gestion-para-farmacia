@@ -13,6 +13,7 @@ import {
 } from "./lib/catalogo-online-api";
 import { MensajesWorkspace } from "./mensajes-workspace";
 import { EVENTO_VER_PEDIDOS } from "./lib/pedidos-catalogo-sin-ver";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 
 /**
  * Catálogo online desde la gestión (SISTEMA-107): el chat con los clientes
@@ -103,14 +104,16 @@ export function CatalogoOnlineWorkspace({
     setChatInicial(irAMensajes.chatId);
     onIrAMensajesUsado?.();
   }, [irAMensajes, canSeeMessages, onIrAMensajesUsado]);
+  const lista = usePestanaALaVista(pestana);
   return (
     <div
-      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "p-6"}`}
+      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "max-md:pt-1 md:p-6"}`}
     >
       <div
         role="tablist"
         aria-label="Secciones del catálogo online"
-        className="flex flex-wrap gap-6 border-b border-slate-200"
+        ref={lista}
+        className="pestanas-deslizables flex flex-wrap gap-6 border-b border-slate-200"
       >
         {pestanas.map(({ id, label }) => (
           <button
