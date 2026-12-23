@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useState,
@@ -102,7 +103,7 @@ export function ProductFilterSelect({
       window.removeEventListener("scroll", alDesplazar, true);
     };
   }, [open, flotante]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !list.current) return;
     const item = list.current.children[active] as HTMLElement | undefined;
     const container = list.current;

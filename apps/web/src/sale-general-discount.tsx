@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { discountDraft, parseDiscountDraft } from "./lib/discount-editor";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { amountTypingSuffix, formatAmountTyping } from "./lib/amount-typing";
 
 // "1.000,50" con puntos de miles; vacío si no hay descuento.
 const amountText = (minor: number) =>
   minor ? formatAmountTyping(discountDraft(minor)) : "";
-import { percentToDiscountMinor } from "./lib/sale-discount-percent";
+import {
+  descuentoAlAbrir,
+  percentToDiscountMinor,
+  type DescuentoEscrito,
+} from "./lib/sale-discount-percent";
 
 import {
   MAXIMO_AUMENTO_CENTESIMOS,
@@ -46,11 +51,28 @@ export function SaleGeneralDiscount({
   onApply: (minor: number, signo: SignoDeAjuste) => boolean | void;
   onInvalid: (message: string) => void;
 }) {
-  const [mode, setMode] = useState<Mode>("percent");
-  const [draft, setDraft] = useState("");
   // Arranca en − (descuento); + aumenta el precio sólo en esta venta.
   const signoInicial: SignoDeAjuste = puedeDescontar ? "-" : "+";
-  const [signo, setSigno] = useState<SignoDeAjuste>(signoInicial);
+  const [escrito, setEscrito] = useEnPantalla<DescuentoEscrito | undefined>(
+    "venta.descuento-general",
+    undefined,
+  );
+  const [alAbrir] = useState(() =>
+    descuentoAlAbrir({
+      escrito,
+      subtotalMinor,
+      descuentoMinor: discountMinor,
+      aumentoMinor: surchargeMinor,
+      signoInicial,
+    }),
+  );
+  const [mode, setMode] = useState<Mode>(alAbrir.mode);
+  const [draft, setDraft] = useState(alAbrir.draft);
+  const [signo, setSigno] = useState<SignoDeAjuste>(alAbrir.signo);
+  useEffect(
+    () => setEscrito({ mode, draft, signo }),
+    [mode, draft, signo, setEscrito],
+  );
   const aplicado = signo === "-" ? discountMinor : surchargeMinor;
   const [editing, setEditing] = useState(false);
   const beforeEditing = useRef("");

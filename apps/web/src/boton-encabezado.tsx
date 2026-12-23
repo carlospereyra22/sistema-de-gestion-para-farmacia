@@ -9,6 +9,7 @@ export function BotonEncabezado({
   icono,
   sobre,
   titulo,
+  soloIconoSiNoEntra = false,
   className = "",
   ...props
 }: {
@@ -17,19 +18,23 @@ export function BotonEncabezado({
   sobre: string;
   /** Lo que abre ("Historial"). */
   titulo: string;
+  /** Con aria-label: entre 768 y 1279 px la barra no tiene lugar para todo. */
+  soloIconoSiNoEntra?: boolean;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type="button"
       {...props}
       // Con !: la barra de arriba achica los botones en notebooks.
-      className={`group flex h-11! min-h-11! shrink-0 items-center gap-2.5 rounded-xl! border border-slate-200 bg-white pl-1.5! pr-3.5! text-left shadow-sm transition-colors hover:border-marca-908 hover:bg-marca-970 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50 ${className}`}
+      className={`group flex h-11! min-h-11! shrink-0 items-center gap-2.5 rounded-xl! border border-slate-200 bg-white pl-1.5! pr-3.5! text-left shadow-sm transition-colors hover:border-marca-908 hover:bg-marca-970 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50 ${soloIconoSiNoEntra ? "md:max-xl:pr-1.5!" : ""} ${className}`}
     >
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-50 text-teal-700 transition-colors group-hover:bg-white">
         {icono}
       </span>
       {/* En spans: "font: inherit" de los botones pisaría el tamaño. */}
-      <span className="leading-tight">
+      <span
+        className={`leading-tight ${soloIconoSiNoEntra ? "md:max-xl:hidden" : ""}`}
+      >
         <span className="block text-[11px] font-medium text-slate-500">
           {sobre}
         </span>

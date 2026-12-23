@@ -10,6 +10,8 @@ import {
 
 import { Boton } from "./boton";
 import { mensajesApi } from "./lib/mensajes-api";
+import { useRecordado } from "./lib/recordado";
+import { SinRespuesta } from "./sin-respuesta";
 
 /** Topes de la API (catalogo-chat-asistente.ts). */
 const LARGO_PREGUNTA = 300;
@@ -48,6 +50,8 @@ type Aprendizaje = {
  * siempre) o el de la gestión (DRO-46).
  */
 export type FuenteDeAprendizaje = {
+  /** De cuál de los dos es, para recordar lo leído al volver (SISTEMA-194). */
+  de: "catalogo" | "gestion";
   leer: () => Promise<Aprendizaje>;
   ensenar: (nueva: {
     question: string;
@@ -69,6 +73,7 @@ const fuenteDelCatalogo = (
   token: string,
   organizationId: string,
 ): FuenteDeAprendizaje => ({
+  de: "catalogo",
   leer: async () => {
     const leido = await mensajesApi.asistente(token, organizationId);
     return {
@@ -121,29 +126,31 @@ export function AprendizajeDelAsistente({
   const [fuente] = useState(
     () => fuenteDada ?? fuenteDelCatalogo(token, organizationId),
   );
-  const [datos, setDatos] = useState<Aprendizaje | null>(null);
+  const [datos, setDatos] = useRecordado<Aprendizaje>("aprendizaje", fuente.de);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState("");
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     let vivo = true;
     fuente
       .leer()
       .then((leido) => {
-        if (vivo) setDatos(leido);
+        if (!vivo) return;
+        setDatos(leido);
+        setFalla("");
       })
       .catch((cause: unknown) => {
-        if (!vivo) return;
-        setDatos({ respuestas: [], sinResponder: [] });
-        setFalla(
-          textoDeError(cause, "No se pudo ver lo que aprendió el asistente."),
-        );
+        if (vivo)
+          setFalla(
+            textoDeError(cause, "No se pudo ver lo que aprendió el asistente."),
+          );
       });
     return () => {
       vivo = false;
     };
-  }, [fuente]);
+  }, [fuente, intento, setDatos]);
 
   const hacer = async (accion: () => Promise<unknown>, fallback: string) => {
     setOcupado(true);
@@ -190,9 +197,17 @@ export function AprendizajeDelAsistente({
       "No se pudo sacar la pregunta.",
     );
 
-  if (datos === null)
-    return (
-      <p className="text-sm text-slate-500">
+  if (!datos)
+    return falla ? (
+      <SinRespuesta
+        motivo={falla}
+        onReintentar={() => {
+          setFalla("");
+          setIntento((n) => n + 1);
+        }}
+      />
+    ) : (
+      <p className="aparece-si-tarda text-sm text-slate-500">
         Cargando lo que aprendió el asistente…
       </p>
     );
@@ -210,7 +225,7 @@ export function AprendizajeDelAsistente({
                 key={pregunta.id}
                 className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2"
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-40">
                   <span className="block text-sm text-slate-800">
                     “{pregunta.texto}”
                   </span>

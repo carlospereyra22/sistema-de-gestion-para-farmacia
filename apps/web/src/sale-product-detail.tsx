@@ -102,7 +102,7 @@ export function SaleProductDetail({
     return (
       <div
         aria-label="Oferta del producto"
-        className="sale-product-detail @container/detalle flex h-[108px] shrink-0 items-stretch gap-3 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50/80 to-white px-3 py-2"
+        className="sale-product-detail @container/detalle flex min-h-[108px] shrink-0 items-stretch gap-3 max-sm:flex-wrap sm:h-[108px] rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50/80 to-white px-3 py-2"
       >
         <div className="flex min-w-0 flex-1 flex-col justify-center">
           {oferta.combo ? (
@@ -203,7 +203,7 @@ export function SaleProductDetail({
             </>
           )}
         </div>
-        <div className="flex shrink-0 flex-col gap-1.5">
+        <div className="flex shrink-0 flex-col gap-1.5 max-sm:w-full max-sm:flex-row-reverse max-sm:*:h-10 max-sm:*:flex-1">
           {oferta.combo && onAddCombo ? (
             <button
               type="button"
@@ -247,7 +247,7 @@ export function SaleProductDetail({
     <div
       aria-label="Producto elegido"
       // Mismo alto vacío o con producto: elegir no mueve la tabla de arriba.
-      className="sale-product-detail @container/detalle flex min-h-[108px] shrink-0 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-1"
+      className="sale-product-detail @container/detalle flex min-h-[108px] shrink-0 items-center gap-3 max-sm:flex-wrap max-sm:py-2.5 rounded-xl border border-slate-200 bg-white px-3 py-1"
     >
       {/* Tarjeta muy angosta (1024 px, zoom): sin la miniatura, el precio y
           las unidades entran en un renglón (SISTEMA-137). */}
@@ -338,7 +338,7 @@ export function SaleProductDetail({
           {junto}
         </span>
       </div>
-      <div className="flex shrink-0 flex-col gap-1.5">
+      <div className="flex shrink-0 flex-col gap-1.5 max-sm:w-full max-sm:flex-row-reverse max-sm:*:h-10 max-sm:*:flex-1">
         <button
           type="button"
           disabled={available <= 0}

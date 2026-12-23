@@ -1,27 +1,23 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
-import {
-  columnasDeGrilla,
-  paginaEquivalente,
-  PRODUCTOS_POR_PAGINA,
-  productosPorPagina,
-} from "./lib/paginas";
+import { columnasDeGrilla, productosPorPagina } from "./lib/paginas";
 
 /**
  * Cuántos productos pedir para que la última fila quede completa con las
  * columnas que hay ahora en pantalla (SISTEMA-187). Las columnas dependen del
  * ancho de la grilla y del tamaño de tarjeta, así que se miden; si cambian
- * (se gira el celular, se achica la ventana), `onCambio` recibe la página en
- * la que quedan los productos que se estaban viendo.
+ * (se gira el celular, se achica la ventana), `onCambio` recibe la cantidad
+ * nueva. `cantidad` es la que se está pidiendo.
  */
 export function useProductosPorPagina(
   grilla: RefObject<HTMLElement | null>,
-  onCambio: (pagina: (actual: number) => number) => void,
-): number {
-  const [cantidad, setCantidad] = useState(PRODUCTOS_POR_PAGINA);
-  const vigente = useRef(PRODUCTOS_POR_PAGINA);
+  cantidad: number,
+  onCambio: (nueva: number) => void,
+): void {
+  const vigente = useRef(cantidad);
   const avisar = useRef(onCambio);
   useLayoutEffect(() => {
+    vigente.current = cantidad;
     avisar.current = onCambio;
   });
   useLayoutEffect(() => {
@@ -31,11 +27,9 @@ export function useProductosPorPagina(
       const nueva = productosPorPagina(
         columnasDeGrilla(getComputedStyle(elemento).gridTemplateColumns),
       );
-      const anterior = vigente.current;
-      if (nueva === anterior) return;
+      if (nueva === vigente.current) return;
       vigente.current = nueva;
-      setCantidad(nueva);
-      avisar.current((actual) => paginaEquivalente(actual, anterior, nueva));
+      avisar.current(nueva);
     };
     medir();
     if (typeof ResizeObserver === "undefined") return;
@@ -43,5 +37,4 @@ export function useProductosPorPagina(
     observador.observe(elemento);
     return () => observador.disconnect();
   }, [grilla]);
-  return cantidad;
 }

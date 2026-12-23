@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
+import { BannerEjemplo } from "./banner-ejemplo";
 import { imagenDeBanner, type BannerCatalogo } from "./lib/api";
 
 const ESPERA_MS = 6000;
@@ -125,61 +126,62 @@ export function CarruselBanners({
         const encuadre = banner.encuadreCelular ?? "IZQUIERDA";
         const entera = encuadre === "ENTERA";
         const posicion = esCelular ? POSICION[encuadre] : "";
-        const imagen =
-          hayCelular && banner.conCelular ? (
+        const imagen = banner.ejemplo ? (
+          <BannerEjemplo titulo={banner.title} ejemplo={banner.ejemplo} />
+        ) : hayCelular && banner.conCelular ? (
+          <img
+            src={imagenDeBanner(slug, banner, true)}
+            alt={banner.title}
+            loading={carga}
+            className="size-full object-cover"
+          />
+        ) : hayCelular || (esCelular && entera && !todasEnteras) ? (
+          // En un carrusel más alto que ella: sobre ella misma agrandada y
+          // desenfocada, para que no queden franjas vacías.
+          <span className="relative flex size-full items-center overflow-hidden">
             <img
-              src={imagenDeBanner(slug, banner, true)}
-              alt={banner.title}
+              src={apaisada}
+              alt=""
+              aria-hidden
               loading={carga}
-              className="size-full object-cover"
+              className="absolute inset-0 size-full scale-125 object-cover blur-2xl brightness-90"
             />
-          ) : hayCelular || (esCelular && entera && !todasEnteras) ? (
-            // En un carrusel más alto que ella: sobre ella misma agrandada y
-            // desenfocada, para que no queden franjas vacías.
-            <span className="relative flex size-full items-center overflow-hidden">
-              <img
-                src={apaisada}
-                alt=""
-                aria-hidden
-                loading={carga}
-                className="absolute inset-0 size-full scale-125 object-cover blur-2xl brightness-90"
-              />
-              <img
-                src={apaisada}
-                alt={banner.title}
-                loading={carga}
-                className={`relative w-full object-cover shadow-lg ${posicion} ${
-                  entera ? "aspect-[3/1]" : "aspect-[2/1]"
-                }`}
-              />
-            </span>
-          ) : esCelular ? (
             <img
               src={apaisada}
               alt={banner.title}
               loading={carga}
-              className={`size-full object-cover ${posicion}`}
+              className={`relative w-full object-cover shadow-lg ${posicion} ${
+                entera ? "aspect-[3/1]" : "aspect-[2/1]"
+              }`}
             />
-          ) : (
-            // En la compu, siempre entera: el carrusel tiene un alto máximo
-            // y su forma la elige el diseño, así que casi nunca coincide con
-            // la del banner. Lo que sobra se llena con él mismo desenfocado.
-            <span className="relative block size-full overflow-hidden">
-              <img
-                src={apaisada}
-                alt=""
-                aria-hidden
-                loading={carga}
-                className="absolute inset-0 size-full scale-110 object-cover blur-2xl"
-              />
-              <img
-                src={apaisada}
-                alt={banner.title}
-                loading={carga}
-                className="relative size-full object-contain"
-              />
-            </span>
-          );
+          </span>
+        ) : esCelular ? (
+          <img
+            src={apaisada}
+            alt={banner.title}
+            loading={carga}
+            className={`size-full object-cover ${posicion}`}
+          />
+        ) : (
+          // En la compu, siempre entera: el carrusel tiene un alto máximo
+          // y su forma la elige el diseño, así que casi nunca coincide con
+          // la del banner. Lo que sobra se llena con él mismo desenfocado.
+          <span className="relative block size-full overflow-hidden">
+            <img
+              src={apaisada}
+              alt=""
+              aria-hidden
+              loading={carga}
+              className="absolute inset-0 size-full scale-110 object-cover blur-2xl"
+            />
+            <img
+              src={apaisada}
+              alt={banner.title}
+              loading={carga}
+              className="relative size-full object-contain"
+            />
+          </span>
+        );
         return (
           <div
             key={banner.id}

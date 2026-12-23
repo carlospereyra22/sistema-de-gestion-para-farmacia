@@ -6,6 +6,8 @@ import { CatalogoJuegos } from "./catalogo-juegos";
 import { CatalogoPedidos } from "./catalogo-pedidos";
 import { CatalogoUsuarios } from "./catalogo-usuarios";
 import { CatalogoVitrina } from "./catalogo-vitrina";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { pestanasVisibles, type PestanaCatalogo } from "./lib/catalogo-online";
 import {
   getResumenDeContactos,
@@ -13,6 +15,7 @@ import {
 } from "./lib/catalogo-online-api";
 import { MensajesWorkspace } from "./mensajes-workspace";
 import { EVENTO_VER_PEDIDOS } from "./lib/pedidos-catalogo-sin-ver";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 
 /**
  * Catálogo online desde la gestión (SISTEMA-107): el chat con los clientes
@@ -61,13 +64,15 @@ export function CatalogoOnlineWorkspace({
 }) {
   // Contactos (SISTEMA-189): la pestaña aparece cuando el pie los pide o ya hay.
   // Si no se puede consultar, no aparece: no es motivo para avisar un error.
-  const [contactos, setContactos] = useState<ResumenDeContactos>();
+  const [contactos, setContactos] = useRecordado<ResumenDeContactos>(
+    "resumen-de-contactos",
+  );
   const verContactos = useCallback(() => {
     if (!canConfigure) return;
     getResumenDeContactos(token, organizationId)
       .then(setContactos)
       .catch(() => undefined);
-  }, [token, organizationId, canConfigure]);
+  }, [token, organizationId, canConfigure, setContactos]);
   const pestanas = pestanasVisibles(
     canSeeOrders,
     canConfigure,
@@ -84,16 +89,22 @@ export function CatalogoOnlineWorkspace({
       : (new URLSearchParams(window.location.search).get("pedido") ??
         undefined),
   );
-  const [pestana, setPestana] = useState<PestanaCatalogo>(
-    pedidoInicial && canSeeOrders ? "pedidos" : (pestanas[0]?.id ?? "pedidos"),
+  // Al volver, la pestaña en la que se estaba (SISTEMA-194), si sigue estando.
+  const [puesta, setPestana] = useEnPantalla<PestanaCatalogo | undefined>(
+    pedidoInicial ? undefined : "catalogo.pestana",
+    pedidoInicial && canSeeOrders ? "pedidos" : undefined,
   );
+  const pestana =
+    puesta && pestanas.some(({ id }) => id === puesta)
+      ? puesta
+      : (pestanas[0]?.id ?? "pedidos");
   // "Ver" del aviso de pedido nuevo (SISTEMA-132): vuelve a la pestaña Pedidos.
   useEffect(() => {
     if (!canSeeOrders) return;
     const ver = () => setPestana("pedidos");
     window.addEventListener(EVENTO_VER_PEDIDOS, ver);
     return () => window.removeEventListener(EVENTO_VER_PEDIDOS, ver);
-  }, [canSeeOrders]);
+  }, [canSeeOrders, setPestana]);
   // Al cambiar de pestaña, por si recién se prendió en el diseño.
   useEffect(verContactos, [verContactos, pestana]);
   const [chatInicial, setChatInicial] = useState<string>();
@@ -102,15 +113,17 @@ export function CatalogoOnlineWorkspace({
     setPestana("mensajes");
     setChatInicial(irAMensajes.chatId);
     onIrAMensajesUsado?.();
-  }, [irAMensajes, canSeeMessages, onIrAMensajesUsado]);
+  }, [irAMensajes, canSeeMessages, onIrAMensajesUsado, setPestana]);
+  const lista = usePestanaALaVista(pestana);
   return (
     <div
-      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "p-6"}`}
+      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "max-md:pt-1 md:p-6"}`}
     >
       <div
         role="tablist"
         aria-label="Secciones del catálogo online"
-        className="flex flex-wrap gap-6 border-b border-slate-200"
+        ref={lista}
+        className="pestanas-deslizables flex flex-wrap gap-6 border-b border-slate-200"
       >
         {pestanas.map(({ id, label }) => (
           <button

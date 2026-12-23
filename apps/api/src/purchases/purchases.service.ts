@@ -226,8 +226,25 @@ export class PurchasesService {
     const supplier = await this.prisma.supplier.findFirst({
       where: { id: purchase.supplierId, organizationId },
     });
+    // Los nombres van con el detalle, como en el listado: al recibir, la
+    // pantalla mostraba «Producto histórico» hasta tenerlos (SISTEMA-194).
+    const nombres = new Map(
+      (
+        await this.prisma.product.findMany({
+          where: {
+            organizationId,
+            id: { in: [...new Set(purchase.items.map((i) => i.productId))] },
+          },
+          select: { id: true, name: true },
+        })
+      ).map((producto) => [producto.id, producto.name]),
+    );
     const result = serializable({
       ...purchase,
+      items: purchase.items.map((item) => ({
+        ...item,
+        productName: nombres.get(item.productId) ?? null,
+      })),
       canRegisterDebt,
       hasRegisteredDebt: purchase._count.payableInvoices > 0,
       supplierName: supplier?.name ?? "Proveedor histórico",

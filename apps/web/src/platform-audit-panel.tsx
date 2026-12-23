@@ -15,6 +15,7 @@ import {
   DataTableEmpty,
   DataTableRow,
 } from "./data-table";
+import { useRecordado } from "./lib/recordado";
 import {
   getPlatformAudit,
   PlatformApiError,
@@ -44,17 +45,21 @@ const groupStyle: Record<PlatformAuditGroup, [LucideIcon, string]> = {
   arca: [Landmark, "bg-slate-100 text-slate-600"],
 };
 import { Pagination } from "./pagination";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const PAGE_SIZE = 10;
 
 export function PlatformAuditTable({
   rows,
   emptyText = "Todavía no hay registros.",
+  recordar,
 }: {
   rows: PlatformAuditEntry[];
   emptyText?: string;
+  /** Con qué nombre se recuerda la página al ir a otra pantalla y volver. */
+  recordar?: string;
 }) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useEnPantalla(recordar, 1);
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, totalPages);
   const visible = rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
@@ -147,9 +152,12 @@ export function PlatformAuditPanel({
   token: string;
   onVerificationExpired: () => void;
 }) {
-  const [rows, setRows] = useState<PlatformAuditEntry[]>();
+  const [rows, setRows] = useRecordado<PlatformAuditEntry[]>(
+    "plataforma",
+    "auditoria",
+  );
   const [error, setError] = useState("");
-  const [group, setGroup] = useState("ALL");
+  const [group, setGroup] = useEnPantalla("auditoria.grupo", "ALL");
   const filtered = useMemo(
     () =>
       rows?.filter(
@@ -180,7 +188,7 @@ export function PlatformAuditPanel({
     return () => {
       active = false;
     };
-  }, [token, onVerificationExpired]);
+  }, [token, onVerificationExpired, setRows]);
   return (
     <div className="space-y-5">
       <PlatformPageHeader
@@ -205,6 +213,7 @@ export function PlatformAuditPanel({
       ) : filtered ? (
         <PlatformAuditTable
           key={group}
+          recordar={`auditoria.pagina.${group}`}
           rows={filtered}
           emptyText={
             group === "ALL"

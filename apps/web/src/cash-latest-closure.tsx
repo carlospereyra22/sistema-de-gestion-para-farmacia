@@ -3,6 +3,12 @@ import { getLatestCashClosure, type CashClosure } from "./lib/api";
 import { cashResponsibleLabel } from "./lib/cash-responsible";
 import { cashDifferenceView, cashMoney } from "./lib/cash-session-view";
 
+/** El último cierre que se consultó y de qué caja. */
+export type UltimoCierre = {
+  registerId: string;
+  closure: CashClosure | null;
+};
+
 /** Con la caja cerrada ocupa la misma fila que los totales de una sesión abierta. */
 export function CashLatestClosure({
   token,
@@ -11,7 +17,8 @@ export function CashLatestClosure({
   registerId,
   refreshKey,
   onView,
-  onLoaded,
+  ultimo,
+  onUltimo,
   cierreLocal,
 }: {
   token: string;
@@ -20,14 +27,12 @@ export function CashLatestClosure({
   registerId: string;
   refreshKey: unknown;
   onView: (id: string) => void;
-  onLoaded?: (closure: CashClosure | null) => void;
+  /** Lo guarda la pantalla: al volver a Caja ya está a la vista (SISTEMA-194). */
+  ultimo: UltimoCierre | undefined;
+  onUltimo: (ultimo: UltimoCierre) => void;
   /** Cierre hecho sin conexión que todavía no llegó: se muestra primero. */
   cierreLocal?: CashClosure;
 }) {
-  const [result, setResult] = useState<{
-    registerId: string;
-    closure: CashClosure | null;
-  }>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -37,9 +42,7 @@ export function CashLatestClosure({
     setError("");
     void getLatestCashClosure(token, organizationId, branchId, registerId)
       .then((closure) => {
-        if (cancelled) return;
-        setResult({ registerId, closure });
-        onLoaded?.(closure);
+        if (!cancelled) onUltimo({ registerId, closure });
       })
       .catch((cause: unknown) => {
         if (!cancelled)
@@ -59,11 +62,11 @@ export function CashLatestClosure({
     registerId,
     refreshKey,
     retry,
-    onLoaded,
+    onUltimo,
   ]);
   const closure =
     cierreLocal ??
-    (result?.registerId === registerId ? result.closure : undefined);
+    (ultimo?.registerId === registerId ? ultimo.closure : undefined);
   const difference = closure
     ? cashDifferenceView(closure.differenceMinor)
     : null;
@@ -86,7 +89,7 @@ export function CashLatestClosure({
             </button>
           </p>
         ) : closure === undefined ? (
-          <p role="status" className="cash-metric-note">
+          <p role="status" className="aparece-si-tarda cash-metric-note">
             Consultando último cierre…
           </p>
         ) : closure === null ? (

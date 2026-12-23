@@ -205,7 +205,7 @@ export function ReportUpdatingFrame({
       {actualizando ? (
         <p
           role="status"
-          className="reportes-actualizando pointer-events-none absolute -top-2.5 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-marca-908 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-marca-535 shadow-sm"
+          className="aparece-si-tarda pointer-events-none absolute -top-2.5 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-marca-908 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-marca-535 shadow-sm"
         >
           <RefreshCw
             size={11}
@@ -390,7 +390,11 @@ export function ReportTable<T>({
     <div
       className={`${enVentana ? "max-h-[calc(90dvh-12rem)]" : "max-h-[420px]"} overflow-auto`}
     >
-      <table className="w-full text-sm" style={{ minWidth }}>
+      {/* Con pocas columnas entra entera en el celular (SISTEMA-194). */}
+      <table
+        className="w-full text-sm"
+        style={{ minWidth: Math.min(minWidth, columns.length * 100) }}
+      >
         <thead className="sticky top-0 z-[1] bg-slate-50 text-left text-[11px] uppercase text-slate-500">
           <tr>
             {columns.map((column) => (

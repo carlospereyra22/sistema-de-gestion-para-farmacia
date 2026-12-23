@@ -238,7 +238,9 @@ export function MenuDeCategorias({
     >
       {(cerrar) =>
         !categorias ? (
-          <p className="px-5 py-3 text-sm text-slate-500">
+          <p
+            className={`px-5 py-3 text-sm text-slate-500 ${falla ? "" : "aparece-si-tarda"}`}
+          >
             {falla ? "No se pudieron ver. Probá otra vez." : "Cargando…"}
           </p>
         ) : !categorias.length ? (

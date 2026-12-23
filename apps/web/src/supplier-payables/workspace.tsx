@@ -34,6 +34,7 @@ import {
   type PayableScope,
 } from "./api";
 import { InvoiceEditor } from "./invoice-editor";
+import { useCuentasParaPagar } from "./cuentas-para-pagar";
 import { PaymentEditor } from "./payment-editor";
 import { VoidPayment } from "./void-payment";
 import { CreditNoteEditor } from "./credit-note-editor";
@@ -43,6 +44,11 @@ import { Boton } from "../boton";
 import { secondary, PayableDialog } from "./dialog";
 import { suscribirBandeja } from "../lib/bandeja-ventas";
 import type { DondeQuedo } from "../lib/api";
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "../lib/en-pantalla";
 
 /** Aviso de lo que quedó en la PC sin conexión (SISTEMA-73). */
 const EN_LA_PC =
@@ -114,7 +120,6 @@ export function SupplierPayablesWorkspace({
   const [options, setOptions] = useState<PayableOptions | undefined>(
       inicio.opciones.datos,
     ),
-    [data, setData] = useState<InvoicePage | undefined>(inicio.pagina.datos),
     [detail, setDetail] = useState<Invoice>();
   const [paying, setPaying] = useState<Invoice>(),
     [voiding, setVoiding] = useState<string>();
@@ -124,13 +129,26 @@ export function SupplierPayablesWorkspace({
     llego?: CreditNote;
   }>();
   const [anulandoNota, setAnulandoNota] = useState<CreditNote>();
-  const [paymentFilter, setPaymentFilter] = useState("ALL");
+  const [paymentFilter, setPaymentFilter] = useEnPantalla("pagar.pago", "ALL");
   const paymentKey = (id: string) =>
     `supplier-payment:${userKey}:${organizationId}:${branchId}:${id}`;
-  const [search, setSearch] = useState(""),
-    [supplier, setSupplier] = useState(""),
-    [due, setDue] = useState("ALL"),
-    [page, setPage] = useState(1);
+  const [search, setSearch] = useEnPantalla("pagar.buscar", ""),
+    [supplier, setSupplier] = useEnPantalla("pagar.proveedor", ""),
+    [due, setDue] = useEnPantalla("pagar.vence", "ALL"),
+    [page, setPage] = useEnPantalla("pagar.pagina", 1);
+  const sinFiltros =
+    !search &&
+    !supplier &&
+    due === "ALL" &&
+    paymentFilter === "ALL" &&
+    page === 1;
+  // Con filtros o en otra página, al volver se ve lo último de eso mismo.
+  const consulta = JSON.stringify([search, supplier, due, paymentFilter, page]);
+  const [data, setData] = useState<InvoicePage | undefined>(() =>
+    sinFiltros
+      ? inicio.pagina.datos
+      : ultimaRespuesta<InvoicePage>(memoria, "pagar", consulta),
+  );
   const busquedaAnterior = useRef(search);
   const [revision, setRevision] = useState(0),
     [cargandoOpciones, setCargandoOpciones] = useState(true),
@@ -174,12 +192,6 @@ export function SupplierPayablesWorkspace({
       vigente = false;
     };
   }, [token, organizationId, branchId, revision, inicio, enLinea]);
-  const sinFiltros =
-    !search &&
-    !supplier &&
-    due === "ALL" &&
-    paymentFilter === "ALL" &&
-    page === 1;
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -203,7 +215,9 @@ export function SupplierPayablesWorkspace({
               },
               signal,
             ));
-        if (!signal.aborted) setData(result);
+        if (signal.aborted) return;
+        if (!sinFiltros) recordarRespuesta(memoria, "pagar", consulta, result);
+        setData(result);
       } catch (e) {
         if (!signal.aborted)
           setErrorPagina(
@@ -237,6 +251,8 @@ export function SupplierPayablesWorkspace({
     revision,
     inicio,
     sinFiltros,
+    memoria,
+    consulta,
     enLinea,
   ]);
   useEffect(() => {
@@ -287,11 +303,12 @@ export function SupplierPayablesWorkspace({
   };
   const avisoError = error || errorPagina || errorOpciones;
   const verificando = loading || cargandoOpciones;
+  // No espera la actualización del listado: al abrir el pago se consulta el
+  // saldo de esa factura, y apagado un instante titilaba (SISTEMA-194).
   const puedePagar =
-    !verificando &&
-    !errorPagina &&
-    !errorOpciones &&
-    Boolean(options?.canPay && data?.canPay);
+    !errorPagina && !errorOpciones && Boolean(options?.canPay && data?.canPay);
+  // De antemano, para que la ventana de pago se abra completa.
+  useCuentasParaPagar(scope, Boolean(options?.canPay));
   const toast = notice ? (
     <StatusToast message={notice} onClose={() => setNotice("")} />
   ) : null;
@@ -309,7 +326,7 @@ export function SupplierPayablesWorkspace({
               {data ? ars(data.totalMinor) : "—"}
             </strong>
             {data && BigInt(data.overdueMinor) > 0n && (
-              <span className="ml-3 tabular-nums text-rose-600">
+              <span className="inline-block whitespace-nowrap tabular-nums text-rose-600 sm:ml-3">
                 Vencido {ars(data.overdueMinor)}
               </span>
             )}
@@ -412,7 +429,11 @@ export function SupplierPayablesWorkspace({
             {avisoError}
           </p>
         )}
-        <div className="min-h-0 flex-1 overflow-auto" aria-busy={verificando}>
+        <div
+          data-posicion="cuentas-por-pagar"
+          className="min-h-0 flex-1 overflow-auto"
+          aria-busy={verificando}
+        >
           {/* Sin desplazarse de costado (SISTEMA-191): con menos lugar la emisión
               pasa abajo del comprobante y, en el celular, cada deuda es una
               ficha. */}
@@ -545,7 +566,9 @@ export function SupplierPayablesWorkspace({
               ))}
             </tbody>
           </table>
-          {loading && !data && <p className="sr-only">Consultando facturas…</p>}
+          {loading && !data && (
+            <p className="aparece-si-tarda sr-only">Consultando facturas…</p>
+          )}
           {/* Sin facturas: el aviso queda mientras se vuelve a consultar,
               no desaparece y vuelve (SISTEMA-133). */}
           {data && !data.items.length && !avisoError && (

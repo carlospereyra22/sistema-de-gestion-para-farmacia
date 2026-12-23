@@ -10,8 +10,10 @@ import { ReportHelp } from "./report-states";
 import {
   getConfiguracionPuntos,
   guardarConfiguracionPuntos,
+  type ConfiguracionGuardada,
   type FormaDeSumar,
 } from "./lib/puntos-api";
+import { useBorrador } from "./lib/use-borrador";
 import {
   OPCIONES_FORMA,
   configuracionDe,
@@ -52,21 +54,28 @@ export function OrganizacionPuntos({
   /** La farmacia tiene Catálogo online: se ve el canal Catálogo. */
   conCatalogo: boolean;
 }) {
-  const [formulario, setFormulario] = useState<FormularioPuntos>();
-  const [guardada, setGuardada] = useState(true);
-  const [cargando, setCargando] = useState(true);
+  const {
+    leido,
+    borrador: formulario,
+    recibir,
+    guardado,
+    cambiar: setFormulario,
+  } = useBorrador<ConfiguracionGuardada, FormularioPuntos>(
+    "puntos",
+    formularioDe,
+  );
+  const guardada = leido?.guardada ?? true;
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState<{ texto: string; id: number }>();
 
   useEffect(() => {
     let vigente = true;
-    setCargando(true);
     getConfiguracionPuntos(token, organizationId)
       .then((leida) => {
         if (!vigente) return;
-        setFormulario(formularioDe(leida));
-        setGuardada(leida.guardada);
+        recibir(leida);
+        setError("");
       })
       .catch((causa: unknown) => {
         if (vigente)
@@ -75,22 +84,16 @@ export function OrganizacionPuntos({
               ? causa.message
               : "No se pudo ver la configuración de puntos.",
           );
-      })
-      .finally(() => {
-        if (vigente) setCargando(false);
       });
     return () => {
       vigente = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, recibir]);
 
   const cambiar = <K extends keyof FormularioPuntos>(
     clave: K,
     valor: FormularioPuntos[K],
-  ) =>
-    setFormulario((actual) =>
-      actual ? { ...actual, [clave]: valor } : actual,
-    );
+  ) => setFormulario((actual) => ({ ...actual, [clave]: valor }));
 
   const guardar = async () => {
     if (!formulario) return;
@@ -107,8 +110,7 @@ export function OrganizacionPuntos({
         organizationId,
         resultado.configuracion,
       );
-      setFormulario(formularioDe(respuesta));
-      setGuardada(true);
+      guardado({ ...respuesta, guardada: true });
       setAviso({
         texto: respuesta.paused
           ? "Guardado. Los puntos quedaron en pausa: nadie suma ni canjea."
@@ -138,12 +140,16 @@ export function OrganizacionPuntos({
             y los usan como descuento. Los de cuenta corriente suman cuando
             pagan.
           </p>
-          {cargando ? (
-            <p className="mt-4 text-sm text-slate-500">Cargando…</p>
-          ) : !formulario ? (
-            <p role="alert" className="mt-4 text-sm text-rose-700">
-              {error}
-            </p>
+          {!formulario ? (
+            error ? (
+              <p role="alert" className="mt-4 text-sm text-rose-700">
+                {error}
+              </p>
+            ) : (
+              <p className="aparece-si-tarda mt-4 text-sm text-slate-500">
+                Cargando…
+              </p>
+            )
           ) : (
             <>
               {!guardada ? (

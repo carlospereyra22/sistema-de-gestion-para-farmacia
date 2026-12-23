@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileUp, RotateCcw, Store } from "lucide-react";
 
 import { Boton } from "./boton";
+import { Espera } from "./espera";
 import {
   getLogoCatalogo,
   guardarLogoCatalogo,
@@ -11,6 +12,7 @@ import {
   prepararLogoCatalogo,
   volverAlLogoDeLaEmpresa,
 } from "./lib/logo-de-la-farmacia";
+import { useRecordado } from "./lib/recordado";
 
 /**
  * Logo del catálogo online (SISTEMA-125). Por defecto, el de la empresa (el de
@@ -31,16 +33,22 @@ export function CatalogoLogo({
   onGuardado: (mensaje: string) => void;
 }) {
   const archivo = useRef<HTMLInputElement>(null);
-  const [logos, setLogos] = useState<LogosCatalogo>();
+  const [logos, setLogos] = useRecordado<LogosCatalogo>("logo-del-catalogo");
   const [ocupado, setOcupado] = useState(false);
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     void getLogoCatalogo(token, organizationId)
-      .then(setLogos)
-      .catch((cause: unknown) =>
-        onError(cause instanceof Error ? cause.message : String(cause)),
-      );
-  }, [token, organizationId, onError]);
+      .then((leidos) => {
+        setLogos(leidos);
+        setSinRespuesta(false);
+      })
+      .catch((cause: unknown) => {
+        setSinRespuesta(true);
+        onError(cause instanceof Error ? cause.message : String(cause));
+      });
+  }, [token, organizationId, onError, setLogos, intento]);
 
   const guardar = async (dataUrl: string | null, mensaje: string) => {
     setOcupado(true);
@@ -84,13 +92,30 @@ export function CatalogoLogo({
   };
 
   const actual = logos?.propio ?? logos?.deLaFarmacia ?? null;
-  const origen = !logos
-    ? "Cargando…"
-    : logos.propio
-      ? "Logo propio del catálogo."
-      : logos.deLaFarmacia
-        ? "Es el logo de la empresa."
-        : "La empresa no tiene logo: se ve un ícono con sus colores.";
+  const origen =
+    !logos && sinRespuesta ? (
+      <>
+        No se pudo ver cuál está puesto.{" "}
+        <button
+          type="button"
+          className="font-medium text-teal-700 underline"
+          onClick={() => {
+            setSinRespuesta(false);
+            setIntento((n) => n + 1);
+          }}
+        >
+          Reintentar
+        </button>
+      </>
+    ) : !logos ? (
+      <Espera>Cargando…</Espera>
+    ) : logos.propio ? (
+      "Logo propio del catálogo."
+    ) : logos.deLaFarmacia ? (
+      "Es el logo de la empresa."
+    ) : (
+      "La empresa no tiene logo: se ve un ícono con sus colores."
+    );
 
   return (
     <section className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4">
@@ -105,7 +130,7 @@ export function CatalogoLogo({
           <Store size={26} aria-hidden />
         </span>
       )}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-medium text-slate-800">Logo del catálogo</p>
         <p className="text-xs text-slate-500">
           Lo ven tus clientes arriba del catálogo. {origen}

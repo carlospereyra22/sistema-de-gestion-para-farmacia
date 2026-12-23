@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import {
   cleanCatalogOptionName,
@@ -87,7 +87,7 @@ export function CatalogOptionSelect({
         : "",
     );
   }, [dirty]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const item = list.current?.children[active] as HTMLElement | undefined;
     if (!item || !list.current) return;
     if (item.offsetTop < list.current.scrollTop)

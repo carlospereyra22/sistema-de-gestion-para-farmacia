@@ -7,6 +7,7 @@ import {
   historialConPendientes,
   type VentaDelHistorial,
 } from "./lib/historial-con-pendientes";
+import { Espera } from "./espera";
 
 export function DashboardRecentSales({
   token,
@@ -203,9 +204,11 @@ export function DashboardRecentSales({
         {((sales && !sales.length) || error || (!sales && !skeleton)) && (
           <p role="status" className="py-8 text-center text-sm text-slate-500">
             {error ||
-              (!sales
-                ? "Cargando actividad…"
-                : "Todavía no hay ventas registradas en esta sucursal.")}
+              (!sales ? (
+                <Espera>Cargando actividad…</Espera>
+              ) : (
+                "Todavía no hay ventas registradas en esta sucursal."
+              ))}
           </p>
         )}
       </div>

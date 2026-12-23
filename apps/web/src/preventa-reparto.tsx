@@ -4,8 +4,11 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import {
   CheckCircle2,
   Crosshair,
@@ -49,6 +52,8 @@ import {
 
 const PreventaMapa = lazy(() => import("./preventa-mapa"));
 
+const SIN_PEDIDOS: PedidoPreventa[] = [];
+
 /**
  * Reparto (SISTEMA-108): lo que tengo que entregar hoy, en el mapa y en un
  * recorrido sugerido desde donde estoy. También los pendientes sin
@@ -68,10 +73,23 @@ export function PreventaReparto({
   recarga: number;
 }) {
   const administra = contexto.permisos.administrar;
-  const [vista, setVista] = useState<"mias" | "libres">("mias");
-  const [repartidor, setRepartidor] = useState(contexto.usuario.id);
-  const [pedidos, setPedidos] = useState<PedidoPreventa[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [vista, setVista] = useEnPantalla<"mias" | "libres">(
+    "preventa.reparto",
+    "mias",
+  );
+  const [repartidor, setRepartidor] = useEnPantalla(
+    "preventa.repartidor",
+    contexto.usuario.id,
+  );
+  const [leidos, setLeidos] = useRecordado<{
+    vista: "mias" | "libres";
+    pedidos: PedidoPreventa[];
+  }>("reparto", vista, repartidor);
+  const pedidos = leidos?.pedidos ?? SIN_PEDIDOS;
+  // Al cambiar de pestaña queda lo anterior hasta que llega lo nuevo: los
+  // botones y el cartel son los de esos pedidos, no los de la pestaña recién
+  // tocada (decía «No hay pedidos sin repartidor» por un momento).
+  const mostrada = leidos?.vista ?? vista;
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [yo, setYo] = useState<Punto | null>(null);
@@ -79,8 +97,11 @@ export function PreventaReparto({
   const [verMapa, setVerMapa] = useState(false);
   const [abierto, setAbierto] = useState<PedidoPreventa | null>(null);
 
+  const turno = useRef(0);
   const cargar = useCallback(async () => {
-    setCargando(true);
+    // Si se cambia de repartidor o de pestaña antes de que conteste, vale lo
+    // último pedido: el reparto de uno no queda bajo el nombre de otro.
+    const solicitud = ++turno.current;
     try {
       const datos =
         vista === "mias"
@@ -94,16 +115,19 @@ export function PreventaReparto({
               estado: "PENDING",
               repartir: true,
             });
-      setPedidos(
-        vista === "libres"
-          ? datos.items.filter((p) => !p.delivererId)
-          : datos.items,
-      );
+      if (turno.current !== solicitud) return;
+      setLeidos({
+        vista,
+        pedidos:
+          vista === "libres"
+            ? datos.items.filter((p) => !p.delivererId)
+            : datos.items,
+      });
       setError("");
     } catch (causa) {
+      if (turno.current !== solicitud) return;
+      setLeidos((antes) => (antes?.vista === vista ? antes : undefined));
       setError(mensajeDe(causa));
-    } finally {
-      setCargando(false);
     }
   }, [
     token,
@@ -112,6 +136,7 @@ export function PreventaReparto({
     repartidor,
     administra,
     contexto.usuario.id,
+    setLeidos,
   ]);
 
   useEffect(() => {
@@ -161,7 +186,7 @@ export function PreventaReparto({
           { id: "libres", label: "Sin repartidor" },
         ]}
       />
-      {administra && vista === "mias" ? (
+      {administra && mostrada === "mias" ? (
         <ProductFilterSelect
           label="Repartidor"
           value={repartidor}
@@ -179,18 +204,25 @@ export function PreventaReparto({
       <div className="grid grid-cols-2 gap-2">
         <Indicador
           titulo="Paradas"
-          valor={String(pedidos.length)}
+          // Hasta que llegan no se dice «0» ni «$ 0,00» (SISTEMA-194).
+          valor={leidos ? String(pedidos.length) : "\u00a0"}
           detalle={
-            ordenar && yo
-              ? `Recorrido aprox. ${km.toFixed(1)} km`
-              : `${ubicadas.length} con ubicación`
+            !leidos
+              ? "\u00a0"
+              : ordenar && yo
+                ? `Recorrido aprox. ${km.toFixed(1)} km`
+                : `${ubicadas.length} con ubicación`
           }
           tono="marca"
         />
-        <Indicador titulo="A cobrar" valor={pesos(aCobrar)} tono="aviso" />
+        <Indicador
+          titulo="A cobrar"
+          valor={leidos ? pesos(aCobrar) : "\u00a0"}
+          tono="aviso"
+        />
       </div>
 
-      {vista === "mias" && pedidos.length ? (
+      {mostrada === "mias" && pedidos.length ? (
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <button
             type="button"
@@ -223,7 +255,7 @@ export function PreventaReparto({
       {aviso ? <Aviso tipo="bien">{aviso}</Aviso> : null}
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
 
-      {verMapa && vista === "mias" ? (
+      {verMapa && mostrada === "mias" ? (
         <Suspense
           fallback={
             <div className="h-72 animate-pulse rounded-2xl bg-slate-100" />
@@ -245,16 +277,16 @@ export function PreventaReparto({
         </Suspense>
       ) : null}
 
-      {!cargando && !pedidos.length ? (
+      {leidos && !pedidos.length ? (
         <Vacio
           icono={<Truck size={22} aria-hidden />}
           titulo={
-            vista === "mias"
+            mostrada === "mias"
               ? "No tenés entregas pendientes"
               : "No hay pedidos sin repartidor"
           }
           detalle={
-            vista === "mias"
+            mostrada === "mias"
               ? 'Tomá pedidos de "Sin repartidor" o esperá a que te asignen.'
               : undefined
           }
@@ -321,7 +353,7 @@ export function PreventaReparto({
                     <Phone size={16} aria-hidden />
                   </a>
                 ) : null}
-                {vista === "libres" ? (
+                {mostrada === "libres" ? (
                   <button
                     type="button"
                     className={`${botonPrimario} min-h-10 flex-1`}
@@ -371,14 +403,17 @@ export function PreventaReparto({
           equipo={equipo}
           onCambio={(nuevo, mensaje) => {
             setAviso(mensaje);
-            if (nuevo.status === "IN_DELIVERY" && vista === "mias")
-              setPedidos((lista) =>
-                lista.map((p) => (p.id === nuevo.id ? nuevo : p)),
-              );
-            else {
-              setPedidos((lista) => lista.filter((p) => p.id !== nuevo.id));
-              setAbierto(null);
-            }
+            const sigue = nuevo.status === "IN_DELIVERY" && mostrada === "mias";
+            setLeidos(
+              (antes) =>
+                antes && {
+                  ...antes,
+                  pedidos: sigue
+                    ? antes.pedidos.map((p) => (p.id === nuevo.id ? nuevo : p))
+                    : antes.pedidos.filter((p) => p.id !== nuevo.id),
+                },
+            );
+            if (!sigue) setAbierto(null);
           }}
           onEditar={() => setAbierto(null)}
           onClose={() => setAbierto(null)}

@@ -20,6 +20,11 @@ elegida en teal claro con check. No se usa `<select>` nativo.
 - No salir a migrar otras pantallas: solo la vista de la tarea. Los selectores de
   otras vistas se pasan cuando le toque el arreglo a cada una.
 - Si la lista es larga y necesita busqueda, usar `searchable-sale-select.tsx`.
+- Si las opciones se buscan en el servidor (productos), `onQueryChange` recibe lo que
+  devuelve `useBuscarAlEscribir` (`lib/buscar-al-escribir.ts`), sin envolverlo en una
+  funcion que pierda la promesa: con ella el selector sabe cuando puede decir «Sin
+  coincidencias». Con conexion la PC no tiene el catalogo entero: filtrar solo lo que
+  ya esta cargado oculta productos que existen.
 
 ## Filtros de un listado
 

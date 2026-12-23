@@ -1379,7 +1379,7 @@ export function PanelPerfilesDeClientes({
     items: readonly { name: string; sharePct: number | null }[],
   ) =>
     items.length ? (
-      <span className="text-xs text-slate-600">
+      <span className="block min-w-44 text-xs text-slate-600">
         {items
           .map((item) => `${item.name} (${formatPercent(item.sharePct)})`)
           .join(" · ")}
@@ -1433,7 +1433,7 @@ export function PanelPerfilesDeClientes({
             label: "Productos",
             render: (row) =>
               row.products.length ? (
-                <span className="text-xs text-slate-600">
+                <span className="block min-w-44 text-xs text-slate-600">
                   {row.products
                     .map((item) => `${item.name} (${numero(item.units)})`)
                     .join(" · ")}

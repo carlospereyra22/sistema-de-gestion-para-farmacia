@@ -1,16 +1,21 @@
 import { useId, useState, type RefObject } from "react";
 import { Search, Package } from "lucide-react";
 import type { CatalogProduct } from "./lib/api";
+import type { EstadoDeBusqueda } from "./lib/buscar-al-escribir";
+import { SinCoincidencias } from "./sin-coincidencias";
 
 export function DistributionProductSearch({
   products,
   query,
+  estado = "lista",
   onChange,
   onSelect,
   inputRef,
 }: {
   products: CatalogProduct[];
   query: string;
+  /** Si el servidor ya contestó lo que se escribió. */
+  estado?: EstadoDeBusqueda;
   onChange: (value: string) => void;
   onSelect: (id: string) => void;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -114,9 +119,14 @@ export function DistributionProductSearch({
       {expanded && (
         <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
           <div className="border-b border-slate-100 px-3 py-2 text-[11px] text-slate-500">
-            {matches.length
-              ? "Elegí un producto · ↑ ↓ y Enter"
-              : "No se encontraron productos"}
+            {matches.length ? (
+              "Elegí un producto · ↑ ↓ y Enter"
+            ) : (
+              <SinCoincidencias
+                estado={estado}
+                texto="No se encontraron productos"
+              />
+            )}
           </div>
           <div
             id={`${id}-results`}

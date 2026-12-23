@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Espera } from "./espera";
 import { scopeAccountItems } from "./lib/account-sale-scope";
 import { accountPendingPreview } from "./lib/account-pending-preview";
 import { accountCollectionAllocations } from "./lib/account-collection-allocation";
@@ -352,7 +353,12 @@ export function AccountItemSelector({
       </p>
     );
   if (!data)
-    return <p className="mt-3 text-sm text-slate-500">Cargando artículos...</p>;
+    return (
+      // En una columna guarda el lugar: el resumen no arranca arriba y baja.
+      <div className="mt-3 min-h-[30rem] text-sm text-slate-500 xl:min-h-0">
+        <Espera>Cargando artículos…</Espera>
+      </div>
+    );
   return (
     <>
       {confirmAmount && (
@@ -481,7 +487,7 @@ export function AccountItemSelector({
         className="account-sale-selection min-w-0 space-y-3"
       >
         {updating && (
-          <p role="status" className="sr-only">
+          <p role="status" className="aparece-si-tarda sr-only">
             Actualizando precios…
           </p>
         )}

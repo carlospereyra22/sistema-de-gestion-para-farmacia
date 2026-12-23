@@ -1,10 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { bucketLabel, rankingOption, trendOption } from "./report-charts";
+import {
+  axisMoney,
+  bucketLabel,
+  rankingOption,
+  trendOption,
+} from "./report-charts";
 
 describe("report charts", () => {
   it("etiqueta dias y meses en formato argentino", () => {
     expect(bucketLabel("2026-10-05", "day")).toBe("05/10");
     expect(bucketLabel("2026-10-01", "month")).toMatch(/oct/);
+  });
+
+  it("sin movimientos el eje dice 0 una sola vez", () => {
+    // La escala que arma ECharts cuando todo vale cero, en centavos.
+    expect([0, 0.2, 0.4, 0.6, 0.8, 1].map(axisMoney)).toEqual([
+      "0",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
+    expect(axisMoney(150_000_000)).toMatch(/^1,5/);
   });
 
   it("la evolucion agrega la linea del periodo anterior solo si se compara", () => {

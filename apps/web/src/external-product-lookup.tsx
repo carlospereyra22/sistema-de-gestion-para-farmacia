@@ -21,6 +21,7 @@ import {
   barcodeLookupDelay,
   type BarcodeLookupTrigger,
 } from "./lib/barcode-lookup-delay";
+import { Espera } from "./espera";
 
 type Result = {
   reference: ExternalProductCandidate[];
@@ -592,7 +593,7 @@ export function ExternalProductLookup({
         {trimmed &&
           !canonical &&
           "Código sin EAN válido. Podés continuar con la carga manual."}
-        {current?.busy && !count && "Consultando código…"}
+        {current?.busy && !count && <Espera>Consultando código…</Espera>}
         {applyError?.key === key && (
           <span role="alert" className="text-rose-700">
             {applyError.message}

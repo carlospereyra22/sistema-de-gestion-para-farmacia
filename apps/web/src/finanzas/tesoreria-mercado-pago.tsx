@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useEnPantalla } from "../lib/en-pantalla";
+import { useRecordado } from "../lib/recordado";
 import {
   CalendarDays,
   CircleDollarSign,
@@ -14,6 +16,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -33,6 +36,8 @@ import {
   type LiquidacionesMp,
 } from "./api";
 import { Aviso, Paginador, TarjetaDato } from "./piezas";
+import { SinRespuesta } from "../sin-respuesta";
+import { filasRecordadas, recordarFilas } from "../lib/filas-de-espera";
 
 /**
  * Tesorería → Mercado Pago (SISTEMA-179): lo que cobró cada venta por
@@ -58,13 +63,21 @@ export function PestanaMercadoPago({
   revision: number;
   onAviso: (texto: string) => void;
 }) {
-  const [filtros, setFiltros] = useState(FILTROS);
-  const [datos, setDatos] = useState<LiquidacionesMp>();
+  const [filtros, setFiltros] = useEnPantalla(
+    "tesoreria.mercado-pago",
+    FILTROS,
+  );
+  const [datos, setDatos] = useRecordado<LiquidacionesMp>(
+    "liquidaciones-de-mercado-pago",
+    filtros,
+  );
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
   const [vuelta, setVuelta] = useState(0);
   const [error, setError] = useState("");
   const { token, organizationId } = alcance;
+  // Tantas filas grises como cobros había: lo de abajo no sube de golpe.
+  const claveDeFilas = `liquidaciones-mp:${organizationId}`;
 
   useEffect(() => {
     let vigente = true;
@@ -73,6 +86,7 @@ export function PestanaMercadoPago({
       .then((resultado) => {
         if (!vigente) return;
         setDatos(resultado);
+        recordarFilas(claveDeFilas, resultado.cobros.length || 1);
         setError("");
       })
       .catch((causa: unknown) => vigente && setError(mensaje(causa)))
@@ -80,7 +94,15 @@ export function PestanaMercadoPago({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, filtros, revision, vuelta]);
+  }, [
+    token,
+    organizationId,
+    filtros,
+    revision,
+    vuelta,
+    setDatos,
+    claveDeFilas,
+  ]);
 
   const cambiar = (cambio: Partial<FiltrosLiquidacionesMp>) =>
     setFiltros({ ...filtros, pagina: 1, ...cambio });
@@ -123,7 +145,7 @@ export function PestanaMercadoPago({
             onChange={(hasta) => cambiar({ hasta })}
           />
         </div>
-        <p className="min-w-0 flex-1 text-sm text-slate-500">
+        <p className="min-w-0 flex-1 basis-72 text-sm text-slate-500 max-sm:basis-full">
           {filtros.desde || filtros.hasta
             ? "Cobros del período elegido."
             : "Cobros de los últimos 30 días."}{" "}
@@ -225,11 +247,19 @@ export function PestanaMercadoPago({
             ) : null
           }
         >
-          {!datos?.cobros.length ? (
+          {!datos && cargando ? (
+            <DataTableEsperando
+              filas={filasRecordadas(claveDeFilas) || 6}
+              columnas={6}
+              alto="h-13"
+            />
+          ) : !datos ? (
             <DataTableEmpty colSpan={6}>
-              {cargando
-                ? "Consultando cobros…"
-                : "No hay cobros de Mercado Pago en estas fechas."}
+              <SinRespuesta />
+            </DataTableEmpty>
+          ) : !datos.cobros.length ? (
+            <DataTableEmpty colSpan={6}>
+              No hay cobros de Mercado Pago en estas fechas.
             </DataTableEmpty>
           ) : (
             datos.cobros.map((cobro) => (
@@ -242,7 +272,8 @@ export function PestanaMercadoPago({
         </DataTable>
       </section>
 
-      <Tarifario datos={datos} />
+      {/* Con la respuesta: la tabla de arriba cambia de alto al llegar. */}
+      {datos || !cargando ? <Tarifario datos={datos} /> : null}
     </div>
   );
 }
@@ -333,7 +364,9 @@ function Tarifario({ datos }: { datos?: LiquidacionesMp }) {
       </p>
       {!planes.length ? (
         <p className="mt-3 text-sm text-slate-500">
-          Todavía no hay cobros con datos de Mercado Pago para calcularlo.
+          {datos
+            ? "Todavía no hay cobros con datos de Mercado Pago para calcularlo."
+            : "\u00a0"}
         </p>
       ) : (
         <div className="mt-3 max-w-2xl">

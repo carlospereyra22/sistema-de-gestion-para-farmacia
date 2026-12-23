@@ -68,8 +68,15 @@ describe("editor del diseño: lo que rodea a la página (SISTEMA-189)", () => {
   });
 
   it("avisa si las redes están prendidas y no hay ninguna cargada", () => {
-    expect(avisosDelDiseno(tienda).join(" ")).toContain("Tus redes");
-    expect(avisosDelDiseno(viejo).join(" ")).not.toContain("Tus redes");
+    // Sin sección: se completa en la pestaña Encabezado.
+    expect(avisosDelDiseno(tienda)).toEqual([
+      {
+        titulo: "Tus redes",
+        detalle: "Todavía no cargaste ninguna.",
+        seccionId: null,
+      },
+    ]);
+    expect(avisosDelDiseno(viejo)).toEqual([]);
     expect(
       avisosDelDiseno({
         ...tienda,

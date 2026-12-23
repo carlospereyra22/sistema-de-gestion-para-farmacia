@@ -1,5 +1,5 @@
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
-import { useEffect } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import type { CatalogProduct } from "./lib/api";
 import { useAvisoFlotante } from "./aviso-flotante";
 import { ContenidoAviso } from "./contenido-aviso";
@@ -10,6 +10,7 @@ import { useMinimoDe } from "./lib/stock-minimos";
 import { ProductThumbnail } from "./product-image";
 import { useTextosDelRubro } from "./lib/empresas";
 import { fichaDeProducto } from "./lib/ficha-producto";
+import { Espera } from "./espera";
 
 const money = (minor: string | number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(
@@ -43,6 +44,8 @@ export function SaleCatalogTable({
   iniciales,
   clave,
   esperando = false,
+  sinResultados,
+  vacio = "No hay productos para esta búsqueda.",
   selectedId,
   hiddenCount = 0,
   onSelect,
@@ -55,6 +58,10 @@ export function SaleCatalogTable({
   iniciales?: SaleCatalogRow[];
   clave?: string;
   esperando?: boolean;
+  /** Por qué no hay filas, si no es que la búsqueda no encontró nada. */
+  sinResultados?: ReactNode;
+  /** Qué decir si contestó y no hay ninguno (`motivoSinProductos`). */
+  vacio?: string;
   selectedId?: string;
   hiddenCount?: number;
   onSelect: (productId: string) => void;
@@ -72,12 +79,30 @@ export function SaleCatalogTable({
       memoria.mostrador = undefined;
     }
   }, [memoria, clave, esperando, rows]);
-  const visibles =
-    esperando && clave && memoria?.ventas?.clave === clave
+  // Mientras llega otra búsqueda, otro filtro u otra lista de precios quedan
+  // las filas anteriores, sin poder elegirlas: la lista cambia una sola vez y
+  // no se vacía en el medio (SISTEMA-194).
+  const ultimasRef = useRef<{ rows: SaleCatalogRow[]; hiddenCount: number }>(
+    undefined,
+  );
+  useEffect(() => {
+    if (!esperando) ultimasRef.current = { rows, hiddenCount };
+  }, [esperando, rows, hiddenCount]);
+  const ultimas = ultimasRef.current;
+  const visibles = !esperando
+    ? rows
+    : clave && memoria?.ventas?.clave === clave
       ? memoria.ventas.filas
-      : esperando && !memoria?.ventas && iniciales?.length
-        ? iniciales
-        : rows;
+      : ultimas?.rows.length
+        ? ultimas.rows
+        : !memoria?.ventas && iniciales?.length
+          ? iniciales
+          : rows;
+  const masFilas = esperando
+    ? visibles === ultimas?.rows
+      ? ultimas.hiddenCount
+      : 0
+    : hiddenCount;
   useEffect(() => {
     if (!selectedId) return;
     document
@@ -86,7 +111,10 @@ export function SaleCatalogTable({
   }, [idPrefix, selectedId]);
   return (
     // La tabla se adapta a su propio ancho (container query): angosta, oculta Categoría.
-    <div className="sale-catalog-card @container min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+    <div
+      data-posicion="ventas"
+      className="sale-catalog-card @container min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-white"
+    >
       <table
         id={idPrefix}
         role="grid"
@@ -99,7 +127,10 @@ export function SaleCatalogTable({
             <th className="px-3 py-2.5 text-left">
               Producto
               {esperando && !!visibles.length && (
-                <span className="ml-2 font-normal normal-case" role="status">
+                <span
+                  className="aparece-si-tarda ml-2 font-normal normal-case"
+                  role="status"
+                >
                   Actualizando…
                 </span>
               )}
@@ -107,11 +138,13 @@ export function SaleCatalogTable({
             <th className="sale-catalog-category hidden w-32 px-2 py-2.5 text-left @min-[34rem]:table-cell">
               Categoría
             </th>
-            <th className="w-16 px-2 py-2.5 text-right @min-[34rem]:w-[76px]">
+            <th className="w-16 px-2 py-2.5 text-right @max-[24rem]:w-14 @max-[24rem]:px-1 @min-[34rem]:w-[76px]">
               Stock
             </th>
             {/* Ancho para importes de hasta $ 99.999.999,99 sin cortar. */}
-            <th className="w-[132px] px-3 py-2.5 text-right">Precio</th>
+            <th className="w-[132px] px-3 py-2.5 text-right @max-[24rem]:w-[104px] @max-[24rem]:pl-1">
+              Precio
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -141,7 +174,7 @@ export function SaleCatalogTable({
                 className={`cursor-pointer transition-colors ${selected ? "bg-teal-50/60 shadow-[inset_3px_0_0_var(--color-marca-600)]" : "hover:bg-slate-50/70"} ${level === "out" ? "opacity-75" : ""}`}
               >
                 <td className="px-3 py-2.5">
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3 @max-[24rem]:gap-2">
                     {/* Sin ampliar: un clic en la fila sólo la elige. */}
                     <ProductThumbnail
                       token={token}
@@ -154,7 +187,7 @@ export function SaleCatalogTable({
                     />
                     <div className="min-w-0">
                       <span
-                        className="block truncate text-[15px] font-medium text-slate-900"
+                        className="block truncate text-[15px] font-medium text-slate-900 @max-[24rem]:line-clamp-2 @max-[24rem]:text-sm @max-[24rem]:whitespace-normal"
                         title={nombre}
                       >
                         {offer && (
@@ -189,9 +222,9 @@ export function SaleCatalogTable({
                     <span className="text-slate-400">—</span>
                   )}
                 </td>
-                <td className="px-2 py-2 text-right tabular-nums">
+                <td className="px-2 py-2 text-right tabular-nums @max-[24rem]:px-1">
                   {level === "out" ? (
-                    <span className="inline-flex h-[22px] items-center whitespace-nowrap rounded-full bg-slate-100 px-2 text-[11px] font-medium text-slate-600">
+                    <span className="inline-flex h-[22px] items-center whitespace-nowrap rounded-full bg-slate-100 px-2 text-[11px] font-medium text-slate-600 @max-[24rem]:h-auto @max-[24rem]:rounded-md @max-[24rem]:px-1.5 @max-[24rem]:py-1 @max-[24rem]:text-center @max-[24rem]:leading-3 @max-[24rem]:whitespace-normal">
                       Sin stock
                     </span>
                   ) : level === "low" ? (
@@ -218,7 +251,7 @@ export function SaleCatalogTable({
                     // en la misma vertical y sólo un precio mayor corre el suyo.
                     <span className="inline-flex items-baseline gap-1">
                       <span aria-hidden>$</span>
-                      <span className="inline-block min-w-[10.5ch] text-right">
+                      <span className="inline-block min-w-[10.5ch] text-right @max-[24rem]:min-w-0">
                         {amount(price)}
                       </span>
                     </span>
@@ -231,14 +264,13 @@ export function SaleCatalogTable({
       </table>
       {!visibles.length && (
         <p className="px-3 py-8 text-center text-sm text-slate-500">
-          {esperando
-            ? "Buscando productos…"
-            : "No hay productos para esta búsqueda."}
+          {sinResultados ??
+            (esperando ? <Espera>Buscando productos…</Espera> : vacio)}
         </p>
       )}
-      {!esperando && hiddenCount > 0 && (
+      {masFilas > 0 && (
         <p className="border-t border-slate-100 px-3 py-2 text-center text-xs text-slate-500">
-          Hay {hiddenCount} productos más. Escribí para acotar la búsqueda.
+          Hay {masFilas} productos más. Escribí para acotar la búsqueda.
         </p>
       )}
     </div>

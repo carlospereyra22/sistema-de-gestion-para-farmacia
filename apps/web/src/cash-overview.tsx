@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertCircle, CalendarDays, History, Wallet } from "lucide-react";
+import { Espera } from "./espera";
 import type { CashRecentActivity, CashSession } from "./lib/api";
 import {
   cashMoney,
@@ -12,6 +13,7 @@ export function CashStatusBar({
   registerName,
   registerPicker,
   responsibleName,
+  leida = true,
   pending,
   onPending,
 }: {
@@ -19,6 +21,8 @@ export function CashStatusBar({
   registerName?: string;
   registerPicker?: ReactNode;
   responsibleName?: string | null;
+  /** Si la sucursal contestó: sin eso no se dice que está cerrada. */
+  leida?: boolean;
   /** Sin dato si la consulta falló: el acceso sigue disponible. */
   pending?: { count: number; totalMinor: bigint };
   onPending: () => void;
@@ -28,14 +32,14 @@ export function CashStatusBar({
       <div className="cash-bar-register">
         {registerPicker ?? (
           <p className="cash-register-name">
-            {registerName ?? "Sin caja seleccionada"}
+            {registerName ?? (leida ? "Sin caja seleccionada" : "Caja")}
           </p>
         )}
       </div>
       <span className={`cash-state ${session ? "is-open" : ""}`}>
-        {session ? "Abierta" : "Cerrada"}
+        {session ? "Abierta" : leida ? "Cerrada" : "—"}
       </span>
-      <p className="cash-bar-detail">
+      <p className={`cash-bar-detail ${session || leida ? "" : "invisible"}`}>
         <CalendarDays size={14} aria-hidden="true" />
         <span>
           {session
@@ -130,15 +134,17 @@ export function CashTimeline({
 }) {
   const source = session ?? recent?.activity;
   const rows = source ? cashTimeline(source) : [];
-  const empty = session
-    ? "Todavía no hay movimientos en esta sesión."
-    : !recent
-      ? "Los movimientos aparecerán al abrir una caja."
-      : recent.failed
-        ? "No se pudieron consultar los movimientos."
-        : recent.activity
-          ? "Sin movimientos en los últimos 7 días."
-          : "Consultando movimientos…";
+  const empty: ReactNode = session ? (
+    "Todavía no hay movimientos en esta sesión."
+  ) : !recent ? (
+    "Los movimientos aparecerán al abrir una caja."
+  ) : recent.failed ? (
+    "No se pudieron consultar los movimientos."
+  ) : recent.activity ? (
+    "Sin movimientos en los últimos 7 días."
+  ) : (
+    <Espera>Consultando movimientos…</Espera>
+  );
   return (
     <section className="cash-card cash-movements">
       <div className="cash-card-heading">

@@ -223,9 +223,11 @@ function Buscador<T extends { id: string }>({
   buscarEnServidor?: (texto: string) => Promise<T[]>;
 }) {
   const [busqueda, setBusqueda] = useState("");
-  const [delServidor, setDelServidor] = useState<T[]>([]);
+  // Sin respuesta todavía no se sabe: mientras se escribe queda lo anterior y
+  // no se dice que no hay (SISTEMA-194).
+  const [delServidor, setDelServidor] = useState<T[] | "fallo">();
   useEffect(() => {
-    if (!buscarEnServidor || !busqueda.trim()) return setDelServidor([]);
+    if (!buscarEnServidor || !busqueda.trim()) return setDelServidor(undefined);
     let vigente = true;
     const espera = window.setTimeout(() => {
       void buscarEnServidor(busqueda.trim())
@@ -233,7 +235,7 @@ function Buscador<T extends { id: string }>({
           if (vigente) setDelServidor(encontrados.slice(0, 8));
         })
         .catch(() => {
-          if (vigente) setDelServidor([]);
+          if (vigente) setDelServidor("fallo");
         });
     }, 200);
     return () => {
@@ -249,6 +251,10 @@ function Buscador<T extends { id: string }>({
     [buscarEnServidor, busqueda, lista, texto],
   );
   const encontrados = buscarEnServidor ? delServidor : encontradosEnLaPc;
+  const aviso =
+    encontrados === "fallo"
+      ? "No se pudo buscar. Revisá la conexión y probá de nuevo."
+      : vacio;
   return (
     <>
       <label className="relative block">
@@ -266,9 +272,9 @@ function Buscador<T extends { id: string }>({
           className={`${field} pl-9`}
         />
       </label>
-      {busqueda.trim() ? (
+      {busqueda.trim() && encontrados ? (
         <ul className="mt-2 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-          {encontrados.length ? (
+          {encontrados !== "fallo" && encontrados.length ? (
             encontrados.map((item) => (
               <li key={item.id}>
                 <button
@@ -281,7 +287,7 @@ function Buscador<T extends { id: string }>({
               </li>
             ))
           ) : (
-            <li className="p-4 text-center text-sm text-slate-500">{vacio}</li>
+            <li className="p-4 text-center text-sm text-slate-500">{aviso}</li>
           )}
         </ul>
       ) : null}

@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type ComponentType,
 } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   Ban,
   Boxes,
@@ -177,7 +178,7 @@ export function RedondeoConfig({
   puedeEditar: boolean;
 }) {
   const t = useTextosDelRubro();
-  const [reglas, setReglas] = useState<ReglaRedondeo[]>();
+  const [reglas, setReglas] = useRecordado<ReglaRedondeo[]>("redondeo");
   const [error, setError] = useState("");
   const [editando, setEditando] = useState<ReglaEditable>();
   const [borrando, setBorrando] = useState<ReglaRedondeo>();
@@ -190,7 +191,7 @@ export function RedondeoConfig({
         setReglas(leidas);
         setError("");
       }),
-    [token, organizationId],
+    [token, organizationId, setReglas],
   );
   useEffect(() => {
     const control = new AbortController();
@@ -249,7 +250,7 @@ export function RedondeoConfig({
         </p>
       )}
       {!reglas && !error && (
-        <p className="mt-5 flex items-center gap-2 text-sm text-slate-500">
+        <p className="aparece-si-tarda mt-5 flex items-center gap-2 text-sm text-slate-500">
           <Loader2 size={15} className="animate-spin" /> Cargando reglas…
         </p>
       )}

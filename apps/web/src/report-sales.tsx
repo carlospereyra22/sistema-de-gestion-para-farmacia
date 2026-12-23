@@ -92,6 +92,7 @@ export function ReportSalesTab({
   // Sin elegir, la API agrupa sola: por día hasta 3 meses, por mes más largo.
   const [granularity, setGranularity] = useState<ReportSalesTrendUnit>();
   const { data, error, actualizando, animar, load } = useReportResult({
+    nombre: "sales",
     active,
     organizationId,
     filtros: [from, to, branchId, comparison, granularity],

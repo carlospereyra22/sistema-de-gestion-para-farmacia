@@ -124,7 +124,11 @@ export function PlatformSoporte({
   onVerificationExpired: () => void;
 }) {
   const cargar = useCallback(() => getPlatformOrganizations(token), [token]);
-  const { data, error } = usePlatformData(cargar, onVerificationExpired);
+  const { data, error } = usePlatformData(
+    cargar,
+    onVerificationExpired,
+    "empresas",
+  );
   const [elegida, setElegida] = useState(eleccionDeSoporteGuardada);
   const farmacias = useMemo(() => opcionesDeFarmacias(data ?? []), [data]);
   const elegidaAntes = eleccionDeSoporte(elegida);
@@ -257,7 +261,7 @@ function UsuariosDeFarmacia({
             />
           ))}
         </div>
-        <p role="status" className="sr-only">
+        <p role="status" className="aparece-si-tarda sr-only">
           Cargando usuarios…
         </p>
       </PlatformPanel>

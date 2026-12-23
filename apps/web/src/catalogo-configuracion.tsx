@@ -1,7 +1,9 @@
 import { useModulo } from "./lib/empresas";
 import {
+  useCallback,
   useEffect,
   useId,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -23,6 +25,8 @@ import {
   guardarConfiguracionCatalogo,
   type AlcanceMinimo,
   type ConfiguracionCatalogo,
+  getSucursalesCatalogo,
+  type SucursalesDelCatalogo,
 } from "./lib/catalogo-online-api";
 import {
   direccionDelCatalogo,
@@ -41,12 +45,18 @@ import { Boton } from "./boton";
 import { EditorDisenoCatalogo } from "./catalogo-diseno-editor";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
 import { CatalogoProductosOcultos } from "./catalogo-productos-ocultos";
-import { CatalogoSucursales } from "./catalogo-sucursales";
+import { CatalogoSucursales, CLAVE_SUCURSALES } from "./catalogo-sucursales";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { CatalogoFormasDePago } from "./catalogo-formas-pago";
 import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 import { ayudaDelRegistro } from "./lib/catalogo-registro";
+import { SinRespuesta } from "./sin-respuesta";
+import { useReintento } from "./lib/use-reintento";
+
+const SIN_LISTAS: PriceList[] = [];
 
 const campo =
   "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm";
@@ -132,32 +142,96 @@ export function CatalogoConfiguracion({
   onError: (message: string) => void;
 }) {
   const conMedicamentos = useModulo("MEDICAMENTOS");
-  const [datos, setDatos] = useState<ConfiguracionCatalogo>();
-  const [listas, setListas] = useState<PriceList[]>([]);
+  // Lo del servidor; `datos` es lo que se está editando. Al ir a otra pantalla
+  // y volver sigue lo que se dejó sin guardar (SISTEMA-194).
+  const [guardada, setGuardada] = useRecordado<ConfiguracionCatalogo>(
+    "configuracion-del-catalogo",
+  );
+  const [datos, setDatos] = useEnPantalla<ConfiguracionCatalogo | undefined>(
+    "configuracion.datos",
+    guardada,
+  );
+  // Publicado de verdad: `datos` cambia con el interruptor, antes de guardar.
+  const enLinea = guardada?.published ?? false;
+  const [leidasListas, setListas] =
+    useRecordado<PriceList[]>("nombres-de-listas");
+  const listas = leidasListas ?? SIN_LISTAS;
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
   // Pedido mínimo (SISTEMA-124) como se escribe: "50.000" o "50.000,50".
-  const [minimo, setMinimo] = useState("");
-  const [conMinimo, setConMinimo] = useState(false);
+  const [minimo, setMinimo] = useEnPantalla("configuracion.minimo", () =>
+    minimoParaEscribir(guardada?.minimumOrderMinor ?? null),
+  );
+  const [conMinimo, setConMinimo] = useEnPantalla(
+    "configuracion.con-minimo",
+    () => (guardada?.minimumOrderMinor ?? null) !== null,
+  );
+  const usar = useCallback(
+    (leida: ConfiguracionCatalogo) => {
+      setGuardada(leida);
+      setDatos(leida);
+      setMinimo(minimoParaEscribir(leida.minimumOrderMinor));
+      setConMinimo(leida.minimumOrderMinor !== null);
+    },
+    [setGuardada, setDatos, setMinimo, setConMinimo],
+  );
+  // Con cambios sin guardar, lo que llega del servidor no los pisa.
+  const [tocado, setTocado] = useEnPantalla("configuracion.tocado", false);
+  const sinGuardar = useRef(tocado);
+  useEffect(() => {
+    sinGuardar.current = tocado;
+  }, [tocado]);
   // Secciones de la configuración, como pestañas (SISTEMA-179).
-  const [pestana, setPestana] = useState<PestanaConfiguracion>("general");
+  const [pestana, setPestana] = useEnPantalla<PestanaConfiguracion>(
+    "configuracion.pestana",
+    "general",
+  );
+
+  const { fallo, setFallo, intento, reintentar } = useReintento();
 
   useEffect(() => {
     const falla = (cause: unknown) =>
       onError(cause instanceof Error ? cause.message : String(cause));
     void getConfiguracionCatalogo(token, organizationId)
-      .then((leidos) => {
-        setDatos(leidos);
-        setMinimo(minimoParaEscribir(leidos.minimumOrderMinor));
-        setConMinimo(leidos.minimumOrderMinor !== null);
+      .then((leida) => {
+        if (sinGuardar.current) setGuardada(leida);
+        else usar(leida);
       })
-      .catch(falla);
+      .catch((cause: unknown) => {
+        setFallo(true);
+        falla(cause);
+      });
     void getNombresDeListas(token, organizationId).then(setListas).catch(falla);
-  }, [token, organizationId, onError]);
+  }, [
+    token,
+    organizationId,
+    onError,
+    intento,
+    setFallo,
+    setGuardada,
+    setListas,
+    usar,
+  ]);
+  // Para «Sucursales y entrega»: si falla, esa pestaña las pide y avisa.
+  const [, recordarSucursales] =
+    useRecordado<SucursalesDelCatalogo>(CLAVE_SUCURSALES);
+  useEffect(() => {
+    void getSucursalesCatalogo(token, organizationId)
+      .then(recordarSucursales)
+      .catch(() => undefined);
+  }, [token, organizationId, recordarSucursales]);
 
+  if (!datos && fallo)
+    return (
+      <p className="p-10 text-center">
+        <SinRespuesta onReintentar={reintentar} />
+      </p>
+    );
   if (!datos)
     return (
-      <p className="p-6 text-sm text-slate-500">Cargando configuración…</p>
+      <p className="aparece-si-tarda p-6 text-sm text-slate-500">
+        Cargando configuración…
+      </p>
     );
 
   const cambiar = <K extends keyof ConfiguracionCatalogo>(
@@ -165,6 +239,7 @@ export function CatalogoConfiguracion({
     valor: ConfiguracionCatalogo[K],
   ) => {
     setAviso("");
+    setTocado(true);
     setDatos({ ...datos, [clave]: valor });
   };
   const sitio = sitioDelCatalogo();
@@ -204,59 +279,54 @@ export function CatalogoConfiguracion({
     }
     setGuardando(true);
     try {
-      const guardada = await guardarConfiguracionCatalogo(
-        token,
-        organizationId,
-        {
-          slug: datos.slug,
-          branchId: datos.branchId,
-          published: datos.published,
-          displayName: datos.displayName,
-          requireLogin: datos.requireLogin,
-          selfSignupEnabled: datos.selfSignupEnabled,
-          showPricesPublic: datos.showPricesPublic,
-          showPrescription: datos.showPrescription,
-          prescriptionDelivery: datos.prescriptionDelivery,
-          showOutOfStock: datos.showOutOfStock,
-          priceListId: datos.priceListId,
-          pickupEnabled: datos.pickupEnabled,
-          deliveryEnabled: datos.deliveryEnabled,
-          deductStockOnDelivery: datos.deductStockOnDelivery,
-          allowOutOfStock: datos.allowOutOfStock,
-          minimumOrderMinor: minimoMinor ? String(minimoMinor) : null,
-          minimumOrderScope: datos.minimumOrderScope,
-          productListEnabled: datos.productListEnabled,
-          stockLevelsEnabled: datos.stockLevelsEnabled,
-          chatEnabled: datos.chatEnabled,
-          // Apagado, lo demás del chat no se toca (se guarda como estaba).
-          ...(datos.chatEnabled
-            ? {
-                chatBubble: datos.chatBubble,
-                chatGreeting: datos.chatGreeting,
-                chatQuickReplies: datos.chatQuickReplies,
-                chatHours: datos.chatHours,
-                chatHolidays: datos.chatHolidays.map((dia) => ({
-                  ...dia,
-                  name: dia.name.trim(),
-                })),
-                whatsappPhone: datos.whatsappPhone?.trim() || null,
-                chatBotEnabled: datos.chatBotEnabled,
-                chatBotMode: datos.chatBotMode,
-                chatBotStaffSilenceMinutes: datos.chatBotStaffSilenceMinutes,
-                chatRetentionDays: datos.chatRetentionDays,
-              }
-            : {}),
-          ...(datos.stockLevelsEnabled
-            ? {
-                stockLowMax: datos.stockLowMax,
-                stockMediumMax: datos.stockMediumMax,
-              }
-            : {}),
-        },
-      );
-      setDatos(guardada);
-      setMinimo(minimoParaEscribir(guardada.minimumOrderMinor));
-      setConMinimo(guardada.minimumOrderMinor !== null);
+      const nueva = await guardarConfiguracionCatalogo(token, organizationId, {
+        slug: datos.slug,
+        branchId: datos.branchId,
+        published: datos.published,
+        displayName: datos.displayName,
+        requireLogin: datos.requireLogin,
+        selfSignupEnabled: datos.selfSignupEnabled,
+        showPricesPublic: datos.showPricesPublic,
+        showPrescription: datos.showPrescription,
+        prescriptionDelivery: datos.prescriptionDelivery,
+        showOutOfStock: datos.showOutOfStock,
+        priceListId: datos.priceListId,
+        pickupEnabled: datos.pickupEnabled,
+        deliveryEnabled: datos.deliveryEnabled,
+        deductStockOnDelivery: datos.deductStockOnDelivery,
+        allowOutOfStock: datos.allowOutOfStock,
+        minimumOrderMinor: minimoMinor ? String(minimoMinor) : null,
+        minimumOrderScope: datos.minimumOrderScope,
+        productListEnabled: datos.productListEnabled,
+        stockLevelsEnabled: datos.stockLevelsEnabled,
+        chatEnabled: datos.chatEnabled,
+        // Apagado, lo demás del chat no se toca (se guarda como estaba).
+        ...(datos.chatEnabled
+          ? {
+              chatBubble: datos.chatBubble,
+              chatGreeting: datos.chatGreeting,
+              chatQuickReplies: datos.chatQuickReplies,
+              chatHours: datos.chatHours,
+              chatHolidays: datos.chatHolidays.map((dia) => ({
+                ...dia,
+                name: dia.name.trim(),
+              })),
+              whatsappPhone: datos.whatsappPhone?.trim() || null,
+              chatBotEnabled: datos.chatBotEnabled,
+              chatBotMode: datos.chatBotMode,
+              chatBotStaffSilenceMinutes: datos.chatBotStaffSilenceMinutes,
+              chatRetentionDays: datos.chatRetentionDays,
+            }
+          : {}),
+        ...(datos.stockLevelsEnabled
+          ? {
+              stockLowMax: datos.stockLowMax,
+              stockMediumMax: datos.stockMediumMax,
+            }
+          : {}),
+      });
+      usar(nueva);
+      setTocado(false);
       setAviso("Configuración guardada.");
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
@@ -552,6 +622,7 @@ export function CatalogoConfiguracion({
                 checked={conMinimo}
                 onChange={(v) => {
                   setAviso("");
+                  setTocado(true);
                   setConMinimo(v);
                 }}
               />
@@ -564,6 +635,7 @@ export function CatalogoConfiguracion({
                     value={minimo}
                     onChange={(valor) => {
                       setAviso("");
+                      setTocado(true);
                       setMinimo(valor);
                     }}
                   />
@@ -638,6 +710,7 @@ export function CatalogoConfiguracion({
           datos={datos}
           onCambiar={(cambios) => {
             setAviso("");
+            setTocado(true);
             setDatos({ ...datos, ...cambios });
           }}
         />
@@ -657,6 +730,7 @@ export function CatalogoConfiguracion({
             organizationId={organizationId}
             slug={datos.slug}
             sitio={sitio}
+            enLinea={enLinea}
             onPublicado={setAviso}
           />
           {/* Qué productos se muestran (SISTEMA-163): se guarda aparte. */}
@@ -704,25 +778,27 @@ function OpcionesAvanzadas({
   organizationId,
   slug,
   sitio,
+  enLinea,
   onPublicado,
 }: {
   token: string;
   organizationId: string;
   slug: string;
   sitio: string | null;
+  enLinea: boolean;
   onPublicado: (mensaje: string) => void;
 }) {
   const [abierto, setAbierto] = useState(false);
   // Recién publicado: la tarjeta brilla un momento al volver del editor.
   const [brillo, setBrillo] = useState(0);
-  const [activo, setActivo] = useState<boolean>();
+  const [activo, setActivo] = useRecordado<boolean>("diseno-propio-en-uso");
   useEffect(() => {
     if (abierto) return;
     // Sólo para mostrar si está en uso; sin permiso o sin datos, no se dice.
     void getDisenoCatalogo(token, organizationId)
       .then((estado) => setActivo(estado.activo))
-      .catch(() => setActivo(undefined));
-  }, [token, organizationId, abierto]);
+      .catch(() => undefined);
+  }, [token, organizationId, abierto, setActivo]);
   return (
     <section
       key={brillo}
@@ -738,7 +814,7 @@ function OpcionesAvanzadas({
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
         <LayoutTemplate size={20} aria-hidden />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-40">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800">
           Opciones avanzadas: diseño propio
           {activo !== undefined ? (
@@ -773,11 +849,19 @@ function OpcionesAvanzadas({
           organizationId={organizationId}
           slug={slug}
           sitio={sitio}
+          enLinea={enLinea}
+          enUso={activo}
           onCerrar={(publicado) => {
             setAbierto(false);
             if (!publicado) return;
+            // Sin esperar la respuesta: decía «Sin usar» y cambiaba.
+            setActivo(true);
             setBrillo((n) => n + 1);
-            onPublicado("Diseño publicado: tus clientes ya lo ven.");
+            onPublicado(
+              enLinea
+                ? "Diseño publicado: tus clientes ya lo ven."
+                : "Diseño listo: se va a ver cuando publiques el catálogo.",
+            );
           }}
         />
       ) : null}

@@ -281,11 +281,13 @@ export function AccountDueDates({
                 type="button"
                 aria-label="Actualizar vencimientos"
                 title="Actualizar vencimientos"
-                disabled={loading}
                 onClick={() => setVersion((value) => value + 1)}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-teal-700 disabled:opacity-50"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-teal-700"
               >
-                <RefreshCw size={15} />
+                <RefreshCw
+                  size={15}
+                  className={loading ? "gira-si-tarda" : undefined}
+                />
               </button>
             </div>
             <AccountDueActiveFilters
@@ -303,7 +305,7 @@ export function AccountDueDates({
             {loading && !data ? (
               <p
                 role="status"
-                className="py-8 text-center text-sm text-slate-500"
+                className="aparece-si-tarda py-8 text-center text-sm text-slate-500"
               >
                 Cargando vencimientos…
               </p>
@@ -436,7 +438,7 @@ export function AccountDueDates({
                             </td>
                           </tr>
                         ))}
-                      {!filtered.length && (
+                      {data && !filtered.length && (
                         <tr>
                           <td
                             colSpan={customerId ? 5 : 6}

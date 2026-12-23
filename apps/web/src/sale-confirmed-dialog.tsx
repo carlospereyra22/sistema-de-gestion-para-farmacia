@@ -24,6 +24,7 @@ import { thermalTicketHtml } from "./lib/thermal-ticket";
 import { textoPuntosVenta } from "./lib/puntos-texto";
 import type { SalesPaymentMethod } from "./lib/sales-shortcuts";
 import { HojaA4EnChico } from "./vista-previa-comprobante";
+import { Espera } from "./espera";
 
 const money = (minor: number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(
@@ -370,7 +371,7 @@ export function SaleConfirmedDialog({
                   role={ticketError ? "alert" : "status"}
                   className="grid h-full place-items-center px-4 text-center text-sm text-slate-500"
                 >
-                  {ticketError || "Cargando vista previa…"}
+                  {ticketError || <Espera>Cargando vista previa…</Espera>}
                 </p>
               )}
             </div>

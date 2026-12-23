@@ -59,6 +59,8 @@ export function DataTable({
           una pantalla ancha, y entonces la tabla se quedaba con la ruedita del
           mouse y la página no bajaba. */}
       <div
+        // Con desplazamiento propio: al volver a la pantalla sigue donde estaba.
+        data-posicion={maxHeightClass ? `tabla:${label}` : undefined}
         className={
           maxHeightClass ? `overflow-auto ${maxHeightClass}` : "overflow-x-auto"
         }
@@ -277,6 +279,46 @@ export function RowIconAction({
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * Las filas grises de la primera carga (SISTEMA-194): guardan el lugar sin
+ * decir nada. Un «Cargando…» o un «No hay…» que dura un instante se ve como
+ * un titileo. Sólo se usan cuando todavía no hubo ningún dato: después, lo
+ * último que se vio queda hasta que llega lo nuevo.
+ */
+export function DataTableEsperando({
+  filas,
+  columnas,
+  alto = "h-[73px]",
+  conFoto = false,
+}: {
+  filas: number;
+  columnas: number;
+  /** El alto de una fila real (clase de Tailwind). */
+  alto?: string;
+  /** La primera columna es una foto. */
+  conFoto?: boolean;
+}) {
+  return (
+    <>
+      {Array.from({ length: filas }, (_, fila) => (
+        <tr key={fila} className={alto} aria-hidden>
+          {Array.from({ length: columnas }, (_, columna) => (
+            <td key={columna} className="px-4">
+              <div
+                className={
+                  conFoto && columna === 0
+                    ? "size-12 rounded-xl bg-slate-100"
+                    : "h-3 max-w-40 rounded bg-slate-100"
+                }
+              />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
   );
 }
 

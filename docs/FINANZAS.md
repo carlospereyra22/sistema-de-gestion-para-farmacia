@@ -352,8 +352,10 @@ maneja desde Usuarios). Todo queda en Auditoría (`FINANZAS_CONTADOR`: link
 generado, anulado, aceptado, acceso cambiado o quitado).
 
 Seguridad: el código tiene 256 bits al azar y en la base se guarda sólo su
-huella (SHA-256); aceptar usa el mismo límite de intentos que el login, bloquea
-la invitación mientras se usa y respeta el cupo de usuarios del plan. Los roles
+huella (SHA-256); aceptar usa el mismo límite de intentos que el login, y
+bloquea la invitación mientras se usa. El contador es un acceso externo: no ocupa
+lugar en el cupo de usuarios del plan y se lo puede invitar con el cupo lleno
+(SISTEMA-194); sólo lo necesita quien vuelve con roles de empleado. Los roles
 del contador se crean solos la primera vez y no se editan desde Roles.
 
 ## Guía para el usuario (SISTEMA-191)

@@ -194,7 +194,14 @@ export function ProductInternalBarcode({
           </p>
         )}
         {busy && (
-          <p role="status" className="text-sm">
+          // Con el alto de lo que viene: la ventana no crece al llegar. Al
+          // generar no ocupa lugar: crecía por el cartel y otra vez al llegar.
+          <p
+            role="status"
+            className={
+              data ? "sr-only" : "aparece-si-tarda min-h-[14.125rem] text-sm"
+            }
+          >
             Preparando código…
           </p>
         )}
@@ -230,7 +237,7 @@ export function ProductInternalBarcode({
           <>
             {!guardado && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <p className="min-w-0 flex-1">
+                <p className="min-w-0 flex-1 basis-40">
                   Este código se guarda cuando guardás el producto. Si cancelás,
                   se descarta y las etiquetas impresas no sirven.
                   {nombre

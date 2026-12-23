@@ -3,7 +3,8 @@ import { IconoImagen } from "./icono-imagen";
 import { ICONOS_MENU_LATERAL } from "./lib/iconos-menu-lateral";
 import { pestanasDePedidos, type PestanaPedidos } from "./lib/pedidos";
 import type { ClientePreventa, PedidoPreventa } from "./lib/preventa-api";
-import { PedidosWorkspace } from "./pedidos-workspace";
+import { PedidosWorkspace, type PedidosPrevistos } from "./pedidos-workspace";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { PreventaWorkspace } from "./preventa-workspace";
 
 const PESTANAS: { id: PestanaPedidos; label: string; icono: string }[] = [
@@ -51,6 +52,7 @@ export function PedidosModulo({
     verPedidos: boolean;
     verPreventa: boolean;
     configurarCatalogo: boolean;
+    previstos?: PedidosPrevistos;
   };
   canManageCatalog: boolean;
   preventaParaEditar: PedidoPreventa | null;
@@ -72,11 +74,13 @@ export function PedidosModulo({
 }) {
   const visibles = pestanasDePedidos(acceso);
   const actual = visibles.includes(pestana) ? pestana : visibles[0];
+  const lista = usePestanaALaVista<HTMLElement>(actual ?? "");
   if (!actual) return null;
   return (
     <div className="min-w-0">
       {visibles.length > 1 ? (
         <nav
+          ref={lista}
           aria-label="Secciones de pedidos"
           className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"
         >
@@ -110,6 +114,7 @@ export function PedidosModulo({
           token={token}
           organizationId={organizationId}
           canManageCatalog={canManageCatalog}
+          previstos={acceso.previstos}
           onEditarPreventa={(pedido) => {
             onEditarPreventa(pedido);
             onPestana("preventa");

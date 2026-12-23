@@ -143,6 +143,19 @@ export const renglonesParaReconocer = (rows: readonly ImportRow[]) =>
       name: r.name.trim().slice(0, 300),
     }));
 
+type RenglonPreguntado = ReturnType<typeof renglonesParaReconocer>[number];
+export const claveDelRenglon = (renglon: RenglonPreguntado) =>
+  JSON.stringify([renglon.rowNumber, renglon.code, renglon.name]);
+
+/**
+ * Si hay que volver a preguntar. Que algunos ya se hayan reconocido (llegaron
+ * sus productos) no es motivo: se perdía lo que estaba en camino para el resto.
+ */
+export const hayRenglonesNuevos = (
+  renglones: readonly RenglonPreguntado[],
+  preguntados: ReadonlySet<string>,
+) => renglones.some((r) => !preguntados.has(claveDelRenglon(r)));
+
 async function enviar<T>(token: string, url: string, body: unknown) {
   const response = await fetch(url, {
     method: "POST",

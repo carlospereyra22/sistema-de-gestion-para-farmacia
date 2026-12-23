@@ -26,6 +26,7 @@ import { operacionCatalogoTexto } from "./lib/catalogo-sin-conexion";
 import { operacionInventarioTexto } from "./lib/inventario-sin-conexion";
 import { operacionPagarTexto } from "./lib/pagar-sin-conexion";
 import { useConectividad } from "./lib/conectividad";
+import { Espera } from "./espera";
 
 /** Qué operación de caja es (SISTEMA-67). */
 const operacionDeCaja = (venta: VentaPendiente) => {
@@ -163,11 +164,14 @@ export function SincronizacionPanel({
             <button
               type="button"
               aria-label="Actualizar"
-              disabled={cargando || !enServidor}
+              disabled={!enServidor}
               onClick={() => void cargar()}
               className="rounded-lg p-2 text-teal-700 hover:bg-teal-50 disabled:opacity-40"
             >
-              <RefreshCw size={16} className={cargando ? "animate-spin" : ""} />
+              <RefreshCw
+                size={16}
+                className={cargando ? "gira-si-tarda" : ""}
+              />
             </button>
             <button
               type="button"
@@ -278,7 +282,11 @@ export function SincronizacionPanel({
               </p>
             ) : !avisos.length ? (
               <p className="mt-2 text-sm text-slate-500">
-                {cargando ? "Consultando…" : "No hay nada para revisar."}
+                {cargando ? (
+                  <Espera>Consultando…</Espera>
+                ) : (
+                  "No hay nada para revisar."
+                )}
               </p>
             ) : (
               <ul className="mt-2 space-y-2">

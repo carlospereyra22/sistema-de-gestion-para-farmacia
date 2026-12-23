@@ -165,10 +165,23 @@ describe("editor del diseño del catálogo (SISTEMA-139)", () => {
       },
       { ...nuevaSeccion("ACCESOS", "a") },
     ];
+    // Cada aviso sabe a qué sección llevar.
     expect(avisosDelDiseno(diseno)).toEqual([
-      "1. Categorías: no tiene elementos completos, no se va a ver.",
-      "2. Texto: está vacía, no se va a ver.",
-      "3. Ofertas de la semana: elegí de dónde salen los productos.",
+      {
+        titulo: "1. Categorías",
+        detalle: "No tiene elementos completos.",
+        seccionId: diseno.secciones[0]?.id,
+      },
+      {
+        titulo: "2. Texto",
+        detalle: "Está vacía.",
+        seccionId: diseno.secciones[1]?.id,
+      },
+      {
+        titulo: "3. Ofertas de la semana",
+        detalle: "Elegí de dónde salen los productos.",
+        seccionId: diseno.secciones[2]?.id,
+      },
     ]);
   });
 
@@ -224,6 +237,29 @@ describe("editor del diseño del catálogo (SISTEMA-139)", () => {
     expect(paraGuardar(ejemplo)).toEqual(ejemplo);
     // Y se ve todo: nada a medio armar.
     expect(avisosDelDiseno(ejemplo)).toEqual([]);
+  });
+
+  it("«Ofertas» no sale dos veces en el menú, pero nunca falta (SISTEMA-194)", () => {
+    const ocultos = (menu: DisenoCatalogo["encabezado"]["menu"]) =>
+      disenoDeBase(
+        "EJEMPLO",
+        { ...vacio(), encabezado: { ...vacio().encabezado, menu } },
+        nuevoId,
+      ).encabezado.enlacesOcultos;
+    // El menú del diseño ya lleva a Ofertas: el enlace fijo se esconde.
+    expect(ocultos([])).toEqual(["OFERTAS"]);
+    // Con un menú propio que no la tiene, el fijo sigue.
+    expect(
+      ocultos([
+        {
+          texto: "Bebés",
+          destino: { tipo: "SEARCH", texto: "bebe" },
+          destacado: false,
+          icono: null,
+          imagenIcono: null,
+        },
+      ]),
+    ).toEqual([]);
   });
 
   it("arma el diseño Básico: el catálogo de siempre, con el menú propio", () => {

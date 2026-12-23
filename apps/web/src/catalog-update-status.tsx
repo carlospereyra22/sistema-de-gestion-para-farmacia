@@ -1,15 +1,17 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId } from "react";
 import {
   getMedicineCatalogStatus,
   type MedicineCatalogStatus,
 } from "./lib/api";
+import { useRecordado } from "./lib/recordado";
 
 const timeZone = "America/Argentina/Buenos_Aires";
 
 export function CatalogUpdateStatusView({
   status,
 }: {
-  status?: MedicineCatalogStatus;
+  /** Sin definir: todavía no contestó. Nulo: no se pudo consultar. */
+  status?: MedicineCatalogStatus | null;
 }) {
   const tooltipId = useId();
   const checked = status?.lastCheckedAt;
@@ -29,7 +31,10 @@ export function CatalogUpdateStatusView({
               month: "2-digit",
               year: "numeric",
             })
-          : "Sin registro"}
+          : status === undefined
+            ? // El renglón guarda su lugar: no se dice que falta sin saberlo.
+              "\u00a0"
+            : "Sin registro"}
       </p>
       <div
         id={tooltipId}
@@ -40,7 +45,9 @@ export function CatalogUpdateStatusView({
         <p className="mt-1">
           {valid
             ? `Última revisión: ${new Date(checked).toLocaleString("es-AR", { hourCycle: "h23", timeZone })}`
-            : "Sin revisión registrada"}
+            : status === undefined
+              ? "Consultando la última revisión…"
+              : "Sin revisión registrada"}
         </p>
         {status ? (
           <p className="mt-1">
@@ -67,7 +74,10 @@ export function CatalogUpdateStatus({
   token: string;
   organizationId: string;
 }) {
-  const [status, setStatus] = useState<MedicineCatalogStatus>();
+  // Al volver a Productos se ve la fecha enseguida (SISTEMA-194).
+  const [status, setStatus] = useRecordado<MedicineCatalogStatus | null>(
+    "estado-de-la-base",
+  );
   useEffect(() => {
     let current = true;
     void getMedicineCatalogStatus(token, organizationId)
@@ -75,10 +85,12 @@ export function CatalogUpdateStatus({
         if (current) setStatus(next);
       })
       // Es sólo informativo: si falla queda "Sin registro", sin frenar Productos.
-      .catch(() => undefined);
+      .catch(() => {
+        if (current) setStatus((antes) => antes ?? null);
+      });
     return () => {
       current = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setStatus]);
   return <CatalogUpdateStatusView status={status} />;
 }

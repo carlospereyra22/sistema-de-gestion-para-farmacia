@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import {
   ArrowDown,
   ArrowUp,
@@ -62,7 +64,9 @@ import {
 } from "./lib/catalogo-online-api";
 import { ElegirGrupos } from "./elegir-grupos";
 import {
+  confirmadoVacio,
   opcionesDeDestino,
+  OPCIONES_SIN_LEER,
   useProductosDeDestino,
   type Opcion,
   type Opciones,
@@ -73,6 +77,10 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import { StatusToast } from "./status-toast";
 import { SeccionVentana, VentanaPopup } from "./ventana-popup";
+import { SinRespuesta } from "./sin-respuesta";
+import { useReintento } from "./lib/use-reintento";
+
+const SIN_GRUPOS: GrupoDeClientes[] = [];
 
 /** Destinos que se buscan y suman de a uno (SISTEMA-125). */
 type DestinoConBuscador = "LABORATORY" | "CATEGORY" | "PRODUCT";
@@ -137,27 +145,81 @@ export function AvisosCatalogo({
   compacto = false,
   onGuardado,
 }: PropsParte) {
-  const [config, setConfig] = useState<ConfiguracionCatalogo>();
+  const [config, setConfig] = useRecordado<ConfiguracionCatalogo>(
+    "configuracion-del-catalogo",
+  );
+  const [inicial] = useState(config);
   // Siempre al menos un campo para escribir.
-  const [avisos, setAvisos] = useState<string[]>([""]);
-  const [separacion, setSeparacion] = useState<SeparacionAvisos>("NORMAL");
+  // Lo escrito sin guardar sigue al ir a otra pantalla y volver (SISTEMA-194).
+  const [borrador, setBorrador] = useEnPantalla<
+    { avisos: string[]; separacion: SeparacionAvisos } | undefined
+  >(compacto ? undefined : "vitrina.avisos", undefined);
+  const [avisos, setAvisos] = useState<string[]>(
+    () =>
+      borrador?.avisos ??
+      (inicial?.announcements.length ? inicial.announcements : [""]),
+  );
+  const [separacion, setSeparacion] = useState<SeparacionAvisos>(
+    borrador?.separacion ?? inicial?.announcementSpacing ?? "NORMAL",
+  );
+  useEffect(() => {
+    if (config)
+      setBorrador(
+        avisosCambiaron(avisos, config.announcements) ||
+          separacion !== config.announcementSpacing
+          ? { avisos, separacion }
+          : undefined,
+      );
+  }, [config, avisos, separacion, setBorrador]);
   const [ocupado, setOcupado] = useState(false);
   const [listo, setListo] = useState("");
+  const { fallo, setFallo, intento, reintentar } = useReintento();
 
   useEffect(() => {
     void getConfiguracionCatalogo(token, organizationId)
       .then((datos) => {
         setConfig(datos);
-        setAvisos(datos.announcements.length ? datos.announcements : [""]);
-        setSeparacion(datos.announcementSpacing);
+        // Lo que ya se empezó a escribir no se pisa con la respuesta.
+        setAvisos((escritos) =>
+          avisosCambiaron(escritos, inicial?.announcements ?? [])
+            ? escritos
+            : datos.announcements.length
+              ? datos.announcements
+              : [""],
+        );
+        setSeparacion((elegida) =>
+          elegida === (inicial?.announcementSpacing ?? "NORMAL")
+            ? datos.announcementSpacing
+            : elegida,
+        );
       })
-      .catch((cause: unknown) =>
-        onError(cause instanceof Error ? cause.message : String(cause)),
-      );
-  }, [token, organizationId, onError]);
+      .catch((cause: unknown) => {
+        setFallo(true);
+        onError(cause instanceof Error ? cause.message : String(cause));
+      });
+  }, [token, organizationId, onError, inicial, setConfig, intento, setFallo]);
 
   if (!config)
-    return <p className="p-2 text-sm text-slate-500">Cargando avisos…</p>;
+    return (
+      // En la pantalla guarda el lugar: los banners de abajo no saltan.
+      <div
+        className={
+          compacto
+            ? undefined
+            : "min-h-56 rounded-xl border border-slate-200 bg-white p-4"
+        }
+      >
+        {fallo ? (
+          <p className="p-6 text-center">
+            <SinRespuesta onReintentar={reintentar} />
+          </p>
+        ) : (
+          <p className="aparece-si-tarda p-2 text-sm text-slate-500">
+            Cargando avisos…
+          </p>
+        )}
+      </div>
+    );
   if (!config.exists)
     return (
       <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -385,29 +447,30 @@ export function BannersCatalogo({
   onGuardado,
 }: PropsParte) {
   const t = useTextosDelRubro();
-  const [banners, setBanners] = useState<BannerCatalogo[]>();
-  const [opciones, setOpciones] = useState<Opciones>({
-    OFFER: [],
-    LABORATORY: [],
-    CATEGORY: [],
-    PRODUCT: [],
-  });
+  const [banners, setBanners] = useRecordado<BannerCatalogo[]>("banners");
+  const [opciones, setOpciones] = useState<Opciones>(OPCIONES_SIN_LEER);
   const [editando, setEditando] = useState<BannerCatalogo | "nuevo">();
   // Grupos de clientes para dirigir cada banner (SISTEMA-127).
-  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
+  const [leidasGrupos, setGrupos] =
+    useRecordado<GrupoDeClientes[]>("grupos-de-clientes");
+  const grupos = leidasGrupos ?? SIN_GRUPOS;
   const [ocupado, setOcupado] = useState(false);
   const [borrando, setBorrando] = useState("");
   const [listo, setListo] = useState("");
 
   const falla = (cause: unknown) =>
     onError(cause instanceof Error ? cause.message : String(cause));
+  const { fallo, setFallo, intento, reintentar } = useReintento();
 
   useEffect(() => {
     const fallar = (cause: unknown) =>
       onError(cause instanceof Error ? cause.message : String(cause));
     void getBannersCatalogo(token, organizationId)
       .then(setBanners)
-      .catch(fallar);
+      .catch((cause: unknown) => {
+        setFallo(true);
+        fallar(cause);
+      });
     // Sin grupos (o sin poder verlos) el banner va a todos.
     void getGruposDeClientes(token, organizationId)
       .then(setGrupos)
@@ -415,7 +478,15 @@ export function BannersCatalogo({
     void opcionesDeDestino(token, organizationId)
       .then(setOpciones)
       .catch(fallar);
-  }, [token, organizationId, onError]);
+  }, [
+    token,
+    organizationId,
+    onError,
+    setBanners,
+    setGrupos,
+    intento,
+    setFallo,
+  ]);
 
   // Los productos se buscan en el servidor (SISTEMA-180); de los banners
   // guardados sólo hace falta el nombre.
@@ -446,8 +517,18 @@ export function BannersCatalogo({
     [conProductos],
   );
 
+  if (!banners && fallo)
+    return (
+      <p className="p-6 text-center">
+        <SinRespuesta onReintentar={reintentar} />
+      </p>
+    );
   if (!banners)
-    return <p className="p-2 text-sm text-slate-500">Cargando banners…</p>;
+    return (
+      <p className="aparece-si-tarda p-2 text-sm text-slate-500">
+        Cargando banners…
+      </p>
+    );
 
   const mover = async (indice: number, paso: -1 | 1) => {
     const nuevo = moverBanner(banners, indice, paso);
@@ -1067,7 +1148,8 @@ function EditorBanner({
                   ? "Buscá y sumá uno o varios. Con uno solo se abre su ficha; con varios, la lista."
                   : "Buscá y sumá uno o varios: el cliente ve todos sus productos juntos."}
               </span>
-              {destino.tipo === "PRODUCT" || opciones[destino.tipo].length ? (
+              {destino.tipo === "PRODUCT" ||
+              !confirmadoVacio(opciones[destino.tipo]) ? (
                 <ElegirVarios
                   buscador={destino.tipo === "PRODUCT" ? productos : undefined}
                   etiqueta={`${t(NOMBRE_DESTINO[destino.tipo])} del banner`}
@@ -1202,9 +1284,9 @@ export function ListaParaMarcar({
             })}
           </div>
         </>
-      ) : (
+      ) : confirmadoVacio(opciones) ? (
         <p className="text-xs text-amber-700">{vacio}</p>
-      )}
+      ) : null}
     </div>
   );
 }

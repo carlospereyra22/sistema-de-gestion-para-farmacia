@@ -106,7 +106,7 @@ export function DialogoCuenta({
   cuenta?: CuentaTesoreria;
   plan: CuentaContable[] | null;
   onClose: () => void;
-  onListo: (mensaje: string) => void;
+  onListo: (mensaje: string) => Promise<void> | void;
 }) {
   const [tipo, setTipo] = useState<TipoCuenta>(cuenta?.tipo ?? "BANCO");
   const [nombre, setNombre] = useState(cuenta?.nombre ?? "");
@@ -130,7 +130,7 @@ export function DialogoCuenta({
           nombre: nombre.trim(),
           detalle: detalle.trim() || undefined,
         });
-        onListo(`Cuenta ${nombre.trim()} creada.`);
+        await onListo(`Cuenta ${nombre.trim()} creada.`);
       } else {
         await editarCuenta(alcance, cuenta.id, {
           nombre: nombre.trim(),
@@ -140,7 +140,7 @@ export function DialogoCuenta({
             ? { cuentaContableId: contable || null }
             : {}),
         });
-        onListo(`Cuenta ${nombre.trim()} actualizada.`);
+        await onListo(`Cuenta ${nombre.trim()} actualizada.`);
       }
     } catch (causa) {
       setError(mensaje(causa));
@@ -313,7 +313,7 @@ export function DialogoOperacion({
   cuentaId?: string;
   plan: CuentaContable[] | null;
   onClose: () => void;
-  onListo: (mensaje: string) => void;
+  onListo: (mensaje: string) => Promise<void> | void;
 }) {
   const activas = cuentas.filter((cuenta) => cuenta.activa);
   const [tipo, setTipo] = useState<TipoOperacion>(tipoInicial);
@@ -415,7 +415,7 @@ export function DialogoOperacion({
         ...(contable ? { cuentaContableId: contable } : {}),
       });
       solicitud.renovar();
-      onListo(
+      await onListo(
         tipo === "TRANSFERENCIA"
           ? `Transferencia de ${pesos(importeMinor)} registrada.`
           : tipo === "LIQUIDACION"
@@ -782,7 +782,7 @@ export function DialogoRetiro({
   cierre: CierreDeCaja;
   cuentas: CuentaTesoreria[];
   onClose: () => void;
-  onListo: (mensaje: string) => void;
+  onListo: (mensaje: string) => Promise<void> | void;
 }) {
   const destinos = cuentas.filter(
     (cuenta) => cuenta.activa && cuenta.tipo !== "CAJA",
@@ -816,7 +816,7 @@ export function DialogoRetiro({
         cuentaDestinoId: destinoId,
         importeMinor,
       });
-      onListo(`Retiro de ${pesos(importeMinor)} registrado.`);
+      await onListo(`Retiro de ${pesos(importeMinor)} registrado.`);
     } catch (causa) {
       if (rechazada(causa)) solicitud.renovar();
       setError(mensaje(causa));

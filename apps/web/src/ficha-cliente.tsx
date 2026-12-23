@@ -37,6 +37,7 @@ import {
   variacion,
 } from "./lib/ficha-cliente";
 import { getFichaCliente, type FichaCliente } from "./lib/fichas-api";
+import { getPuntosCliente, type PuntosCliente } from "./lib/puntos-api";
 import { paymentLabels } from "./lib/report-charts";
 import { formatMoneyMinor } from "./lib/report-format";
 import { whatsappLink } from "./lib/whatsapp-link";
@@ -292,7 +293,7 @@ function ListaDeCompras({
               onClick={() => setAbierta(venta)}
               className="group flex w-full flex-wrap items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-40">
                 <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
                   {new Date(venta.completedAt).toLocaleString("es-AR", {
                     dateStyle: "short",
@@ -350,15 +351,18 @@ function HistorialCompleto({
   token,
   organizationId,
   cliente,
+  primeras,
   onCerrar,
 }: {
   token: string;
   organizationId: string;
   cliente: Party;
+  /** La primera página ya la trajo la ficha: el diálogo abre completo. */
+  primeras: FichaCliente["ventas"];
   onCerrar: () => void;
 }) {
   const [pagina, setPagina] = useState(1);
-  const [ventas, setVentas] = useState<FichaCliente["ventas"]>();
+  const [ventas, setVentas] = useState(primeras);
   const [error, setError] = useState("");
   useEffect(() => {
     let activo = true;
@@ -391,7 +395,9 @@ function HistorialCompleto({
           {error}
         </p>
       ) : !ventas ? (
-        <p className="p-6 text-sm text-slate-500">Cargando el historial…</p>
+        <p className="aparece-si-tarda p-6 text-sm text-slate-500">
+          Cargando el historial…
+        </p>
       ) : (
         <>
           <ListaDeCompras
@@ -479,6 +485,7 @@ export function FichaClienteVista({
   onVerSeguimientos?: () => void;
 }) {
   const [ficha, setFicha] = useState<FichaCliente>();
+  const [puntosLeidos, setPuntosLeidos] = useState<PuntosCliente>();
   const [error, setError] = useState("");
   const [historial, setHistorial] = useState(false);
   const [edicion, setEdicion] = useState<Edicion>();
@@ -491,12 +498,24 @@ export function FichaClienteVista({
     onAviso(mensaje);
   };
 
+  const conPuntos = Boolean(puntos);
   useEffect(() => {
     let activo = true;
     setError("");
-    void getFichaCliente(token, organizationId, cliente.id)
-      .then((leida) => {
-        if (activo) setFicha(leida);
+    // Los puntos, junto con la ficha: si llegan después empujan lo de abajo
+    // (SISTEMA-194). Si fallan, su recuadro los vuelve a pedir y lo dice.
+    void Promise.all([
+      getFichaCliente(token, organizationId, cliente.id),
+      conPuntos && !recarga
+        ? getPuntosCliente(token, organizationId, cliente.id, 1).catch(
+            () => undefined,
+          )
+        : undefined,
+    ])
+      .then(([leida, puntosDelCliente]) => {
+        if (!activo) return;
+        if (puntosDelCliente) setPuntosLeidos(puntosDelCliente);
+        setFicha(leida);
       })
       .catch((cause: unknown) => {
         if (activo)
@@ -507,7 +526,7 @@ export function FichaClienteVista({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, cliente.id, recarga]);
+  }, [token, organizationId, cliente.id, recarga, conPuntos]);
 
   // Esc vuelve al listado, salvo que haya un diálogo abierto encima.
   useEffect(() => {
@@ -560,25 +579,34 @@ export function FichaClienteVista({
           >
             {cliente.name.trim().slice(0, 1).toLocaleUpperCase("es") || "C"}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-slate-900">
               {cliente.name}
-              <span
-                className={`rounded-md px-2 py-0.5 text-xs font-medium ${cliente.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
-              >
-                {cliente.active ? "Activo" : "Eliminado"}
-              </span>
-              {ficha?.cuentaCorriente?.habilitada ? (
-                <span className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
-                  Cuenta corriente
+              {/* En el celular van en su renglón, y también lo de abajo en
+                  dos: al llegar la ficha nada baja (SISTEMA-194). */}
+              <span className="flex flex-wrap gap-2 max-sm:w-full">
+                <span
+                  className={`rounded-md px-2 py-0.5 text-xs font-medium ${cliente.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
+                >
+                  {cliente.active ? "Activo" : "Eliminado"}
                 </span>
-              ) : null}
+                {ficha?.cuentaCorriente?.habilitada ? (
+                  <span className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
+                    Cuenta corriente
+                  </span>
+                ) : null}
+              </span>
             </h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              {resumen?.primeraCompra
-                ? `Cliente desde el ${fechaCorta(resumen.primeraCompra)}`
-                : "Todavía sin compras"}{" "}
-              · Ficha {cliente.id.slice(0, 8)}
+              <span className="max-sm:block">
+                {resumen?.primeraCompra
+                  ? `Cliente desde el ${fechaCorta(resumen.primeraCompra)}`
+                  : ficha
+                    ? "Todavía sin compras"
+                    : "\u00a0"}
+              </span>
+              {resumen ? <span className="max-sm:hidden"> · </span> : null}
+              Ficha {cliente.id.slice(0, 8)}
             </p>
           </div>
           {whatsapp ? (
@@ -666,7 +694,7 @@ export function FichaClienteVista({
         </p>
       ) : null}
       {!ficha && !error ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+        <p className="aparece-si-tarda rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
           Cargando la ficha…
         </p>
       ) : null}
@@ -685,7 +713,11 @@ export function FichaClienteVista({
             titulo="Comprado en total"
             icono={<ShoppingBag size={15} />}
             valor={pesos(resumen.totalMinor)}
-            detalle={`${resumen.compras.toLocaleString("es-AR")} ${resumen.compras === 1 ? "compra" : "compras"} desde ${fechaCorta(resumen.primeraCompra)}`}
+            detalle={
+              resumen.compras
+                ? `${resumen.compras.toLocaleString("es-AR")} ${resumen.compras === 1 ? "compra" : "compras"} desde ${fechaCorta(resumen.primeraCompra)}`
+                : "Todavía no compró"
+            }
           />
           <Indicador
             titulo="Últimos 12 meses"
@@ -900,6 +932,7 @@ export function FichaClienteVista({
                     token={token}
                     organizationId={organizationId}
                     customerId={cliente.id}
+                    inicial={puntosLeidos}
                     puedeAjustar={puntos.puedeAjustar}
                     onAviso={onAviso}
                   />
@@ -1007,6 +1040,7 @@ export function FichaClienteVista({
           token={token}
           organizationId={organizationId}
           cliente={cliente}
+          primeras={ficha?.ventas}
           onCerrar={() => setHistorial(false)}
         />
       ) : null}

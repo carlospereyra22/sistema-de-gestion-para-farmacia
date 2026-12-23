@@ -78,6 +78,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Los avisos de espera se ven sólo si la respuesta tarda (SISTEMA-194, la misma
+   regla que la gestión): cuando llega enseguida, la página cambia una sola vez
+   en lugar de mostrar un cartel que titila. */
+.aparece-si-tarda {
+  animation: aparece-si-tarda 240ms ease-out 600ms backwards;
+}
+@keyframes aparece-si-tarda {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Mientras la página está en gris, el pie guarda su lugar sin verse: si no,
+   aparecía a mitad de pantalla y saltaba hacia abajo al llegar los datos
+   (SISTEMA-194). */
+main:has(.animate-pulse) ~ footer {
+  visibility: hidden;
+}
+
 /* Filas que se deslizan con el dedo (categorías) sin barra visible. */
 .sin-barra {
   scrollbar-width: none;

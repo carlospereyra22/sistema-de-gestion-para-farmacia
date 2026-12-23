@@ -1,7 +1,13 @@
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "./lib/en-pantalla";
 import { fechasPedidos } from "./lib/precarga-menu";
+import { periodoAlDia } from "./lib/periodo-al-dia";
 import { useRef } from "react";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronRight,
   ClipboardList,
@@ -62,12 +68,15 @@ type Filtro = {
   estado: EstadoPreventa | "";
   desde: string;
   hasta: string;
+  /** Cuándo se eligió: «hasta hoy» sigue siendo hoy al otro día. */
+  dia: string;
   vendedor: string;
 };
 
 const filtroInicial = (): Filtro => ({
   estado: "",
   ...fechasPedidos(30),
+  dia: diaLocal(0),
   vendedor: "",
 });
 
@@ -175,38 +184,49 @@ export function PreventaPedidos({
 }) {
   const memoria = useMemoriaDePantallas();
   const turno = useRef(0);
-  const [inicial] = useState(filtroInicial);
-  const [filtro, setFiltro] = useState<Filtro>(inicial);
+  const [alEntrar] = useState(filtroInicial);
+  const hoy = diaLocal(0);
+  const inicial = useMemo(() => periodoAlDia(alEntrar, hoy), [alEntrar, hoy]);
+  // Sin tocar, los últimos 30 días a hoy: que no quede fijo el día en que se
+  // entró.
+  const [puesto, setPuesto] = useEnPantalla<Filtro | undefined>(
+    "preventa.pedidos",
+    undefined,
+  );
+  const filtro = useMemo(
+    () => (puesto ? periodoAlDia(puesto, hoy) : inicial),
+    [puesto, hoy, inicial],
+  );
   const administra = contexto.permisos.administrar;
   const clave = JSON.stringify({
     desde: filtro.desde,
     hasta: filtro.hasta,
     mios: !administra && contexto.permisos.vender,
   });
+  // Lo preparado de antemano es la lista sin filtrar: con un filtro puesto se
+  // vuelve a lo último que se vio con ese filtro, y no a todos (SISTEMA-194).
+  const consulta = JSON.stringify([clave, filtro.estado, filtro.vendedor]);
+  const sinFiltros = !filtro.estado && !filtro.vendedor;
   const [datos, setDatos] = useState<ListaPedidos | null>(() =>
-    memoria?.pedidosPreventa?.clave === clave
+    sinFiltros && memoria?.pedidosPreventa?.clave === clave
       ? memoria.pedidosPreventa.datos
-      : null,
+      : (ultimaRespuesta<ListaPedidos>(
+          memoria,
+          "pedidos-de-preventa",
+          consulta,
+        ) ?? null),
   );
-  const [cargando, setCargando] = useState(!datos);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [abierto, setAbierto] = useState<PedidoPreventa | null>(null);
   const [verFiltros, setVerFiltros] = useState(false);
-  const [borrador, setBorrador] = useState<Filtro>(inicial);
-  const [buscar, setBuscar] = useState("");
+  const [borrador, setBorrador] = useState<Filtro>(filtro);
+  const [buscar, setBuscar] = useEnPantalla("preventa.pedidos.buscar", "");
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
   const cargar = useCallback(
     async (silencioso = false) => {
       const solicitud = ++turno.current;
-      if (
-        !silencioso &&
-        (filtro.vendedor ||
-          !!filtro.estado ||
-          memoria?.pedidosPreventa?.clave !== clave)
-      )
-        setCargando(true);
       try {
         const lista = await preventaApi.pedidos(token, organizationId, {
           estado: filtro.estado || undefined,
@@ -216,10 +236,10 @@ export function PreventaPedidos({
           mios: !administra && contexto.permisos.vender,
         });
         if (turno.current !== solicitud) return;
+        recordarRespuesta(memoria, "pedidos-de-preventa", consulta, lista);
         if (
           memoria &&
-          !filtro.estado &&
-          !filtro.vendedor &&
+          sinFiltros &&
           filtro.desde === diaLocal(30) &&
           filtro.hasta === diaLocal(0)
         )
@@ -229,8 +249,6 @@ export function PreventaPedidos({
       } catch (causa) {
         if (turno.current === solicitud && !silencioso)
           setError(mensajeDe(causa));
-      } finally {
-        if (turno.current === solicitud) setCargando(false);
       }
     },
     [
@@ -238,6 +256,8 @@ export function PreventaPedidos({
       organizationId,
       memoria,
       clave,
+      consulta,
+      sinFiltros,
       filtro,
       administra,
       contexto.permisos.vender,
@@ -334,7 +354,7 @@ export function PreventaPedidos({
             key={id || "todos"}
             type="button"
             aria-pressed={filtro.estado === id}
-            onClick={() => setFiltro((f) => ({ ...f, estado: id }))}
+            onClick={() => setPuesto({ ...filtro, estado: id })}
             className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold ${
               filtro.estado === id
                 ? "border-teal-700 bg-teal-700 text-white"
@@ -385,7 +405,7 @@ export function PreventaPedidos({
         </div>
       ) : null}
 
-      {!cargando && !visibles.length ? (
+      {datos && !visibles.length ? (
         <Vacio
           icono={<ClipboardList size={22} aria-hidden />}
           titulo="No hay pedidos con estos filtros"
@@ -398,7 +418,7 @@ export function PreventaPedidos({
           const estado = ESTADOS[pedido.status];
           const elegible = administra && pedido.status === "PENDING";
           return (
-            <li key={pedido.id} className="flex items-stretch gap-2">
+            <li key={pedido.id} className="flex min-w-0 items-stretch gap-2">
               {elegible ? (
                 <label className="grid w-9 shrink-0 place-items-center rounded-2xl border border-slate-200 bg-white">
                   <input
@@ -510,7 +530,7 @@ export function PreventaPedidos({
                 type="button"
                 className={`${botonPrimario} px-6`}
                 onClick={() => {
-                  setFiltro(borrador);
+                  setPuesto({ ...borrador, dia: hoy });
                   setVerFiltros(false);
                 }}
               >

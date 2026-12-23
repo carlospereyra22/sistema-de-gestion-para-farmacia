@@ -1,3 +1,4 @@
+import { Espera } from "./espera";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -41,6 +42,7 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import { StatusToast } from "./status-toast";
 import { VentanaPopup } from "./ventana-popup";
+import { useRecordado } from "./lib/recordado";
 
 // Con el mapa y Leaflet: se baja sólo al dar de alta una sucursal.
 const Mapa = lazy(() => import("./preventa-mapa"));
@@ -185,7 +187,9 @@ export function MercadoPagoConfiguracion({
   token: string;
   organizationId: string;
 }) {
-  const [datos, setDatos] = useState<ConfiguracionMp>();
+  const [datos, setDatos] = useRecordado<ConfiguracionMp>(
+    "configuracion-de-mercado-pago",
+  );
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -247,7 +251,7 @@ export function MercadoPagoConfiguracion({
     return () => {
       activo = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setDatos]);
 
   const hacer = async (
     accion: () => Promise<ConfiguracionMp>,
@@ -302,7 +306,9 @@ export function MercadoPagoConfiguracion({
         <p role="status" className="mt-5 text-sm text-slate-600">
           {datos
             ? "Tu empresa todavía no tiene habilitado el cobro con Mercado Pago. Pedíselo a Farmatec y vas a poder conectarlo desde acá."
-            : sinAcceso || "Revisando la conexión con Mercado Pago…"}
+            : sinAcceso || (
+                <Espera>Revisando la conexión con Mercado Pago…</Espera>
+              )}
         </p>
       </section>
     );
@@ -399,7 +405,7 @@ export function MercadoPagoConfiguracion({
                   aria-hidden
                   className="shrink-0 text-teal-700"
                 />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <p className="text-sm font-semibold text-slate-800">
                     {item.name}
                   </p>
@@ -538,7 +544,9 @@ export function MercadoPagoConfiguracion({
                     key={item.orderId}
                     className="flex flex-wrap items-center justify-between gap-2"
                   >
-                    <span className="min-w-0 flex-1">{item.texto}</span>
+                    <span className="min-w-0 flex-1 basis-40">
+                      {item.texto}
+                    </span>
                     {/* Un cobro en curso se cierra solo y ese pedido no se
                         ve en la lista: no hay nada para abrir. */}
                     {item.tipo !== "COBRO_EN_CURSO" ? (
@@ -598,7 +606,7 @@ function CatalogoConMercadoPago({
       <h3 className="mt-5 font-semibold">Catálogo online</h3>
       <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-4 py-3">
         <Store size={17} aria-hidden className="shrink-0 text-teal-700" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm font-semibold text-slate-800">
             Habilitar en el catálogo
           </p>
@@ -851,7 +859,7 @@ function AltaDeSucursal({
         </div>
         <Suspense
           fallback={
-            <p className="grid h-72 place-items-center rounded-xl border border-slate-200 text-sm text-slate-500">
+            <p className="aparece-si-tarda grid h-72 place-items-center rounded-xl border border-slate-200 text-sm text-slate-500">
               Cargando el mapa…
             </p>
           }

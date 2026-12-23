@@ -10,6 +10,7 @@ import {
   asistenteGestionApi,
   EVENTO_ASISTENTE_CAMBIO,
 } from "./lib/asistente-gestion-api";
+import { useRecordado } from "./lib/recordado";
 
 /**
  * Prender o apagar el asistente con IA de la gestión (DRO-46). Se ve sólo si
@@ -23,7 +24,9 @@ export function AsistenteGestionConfig({
   token: string;
   organizationId: string;
 }) {
-  const [estado, setEstado] = useState<EstadoAsistenteGestion | null>(null);
+  const [estado, setEstado] = useRecordado<EstadoAsistenteGestion | null>(
+    "asistente-de-gestion",
+  );
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const [ensenando, setEnsenando] = useState(false);
@@ -31,6 +34,7 @@ export function AsistenteGestionConfig({
   // pantalla que el del catálogo, con su propia lista.
   const fuente = useMemo<FuenteDeAprendizaje>(
     () => ({
+      de: "gestion",
       leer: async () => {
         const leido = await asistenteGestionApi.aprendizaje(
           token,
@@ -67,13 +71,12 @@ export function AsistenteGestionConfig({
       .then((e) => {
         if (vigente) setEstado(e);
       })
-      .catch(() => {
-        if (vigente) setEstado(null);
-      });
+      // Si no contesta queda como estaba.
+      .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setEstado]);
   if (!estado?.habilitado) return null;
   const cambiar = async () => {
     setGuardando(true);

@@ -1,3 +1,5 @@
+import { periodoAlDia } from "./lib/periodo-al-dia";
+import { useRecordado } from "./lib/recordado";
 import { fechasPedidos } from "./lib/precarga-menu";
 import { useRef } from "react";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
@@ -32,6 +34,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "./data-table";
@@ -75,13 +78,24 @@ import {
   PreventaPedidoDetalle,
 } from "./preventa-pedido-detalle";
 import { Aviso, Hoja } from "./preventa-ui";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { SelectorFecha } from "./selector-fecha";
+import { SinRespuesta } from "./sin-respuesta";
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "./lib/en-pantalla";
+
+const SIN_EQUIPO: MiembroEquipo[] = [];
 
 type Filtro = {
   grupo: GrupoPedidos | "";
   origen: OrigenPedido | "";
   desde: string;
   hasta: string;
+  /** Cuándo se eligió: «hasta hoy» sigue siendo hoy al otro día. */
+  dia: string;
   vendedor: string;
 };
 
@@ -89,6 +103,7 @@ const filtroInicial = (): Filtro => ({
   grupo: "",
   origen: "",
   ...fechasPedidos(29),
+  dia: diaLocal(0),
   vendedor: "",
 });
 
@@ -106,6 +121,12 @@ const COLOR_ORIGEN: Record<OrigenPedido, string> = {
   preventa: "bg-sky-50 text-sky-700",
 };
 
+export interface PedidosPrevistos {
+  catalogo: boolean;
+  preventa: boolean;
+  administraPreventa: boolean;
+}
+
 /**
  * Pedidos del catálogo online y de preventa en una sola pantalla
  * (SISTEMA-119). Cada pedido se resuelve con las acciones de su módulo; la
@@ -115,10 +136,14 @@ export function PedidosWorkspace({
   token,
   organizationId,
   canManageCatalog,
+  previstos,
   onEditarPreventa,
 }: {
   token: string;
   organizationId: string;
+  /** Lo que se va a ver según los permisos del menú: evita que la pantalla se
+   * reacomode al llegar la lista. La API confirma cada cosa. */
+  previstos?: PedidosPrevistos;
   /** SALE_MANAGE: confirmar, rechazar y entregar los del catálogo. */
   canManageCatalog: boolean;
   /** Editar un pedido de preventa abre Preventa → Nuevo pedido. */
@@ -126,18 +151,38 @@ export function PedidosWorkspace({
 }) {
   const memoria = useMemoriaDePantallas();
   const turno = useRef(0);
-  const [filtro, setFiltro] = useState<Filtro>(filtroInicial);
-  const [buscar, setBuscar] = useState("");
-  const clave = JSON.stringify({ desde: filtro.desde, hasta: filtro.hasta });
-  const [datos, setDatos] = useState<ListaPedidosUnificados | null>(() =>
-    memoria?.pedidos?.clave === clave ? memoria.pedidos.datos : null,
+  const [elegido, setFiltro] = useEnPantalla<Filtro>(
+    "pedidos.filtro",
+    filtroInicial,
   );
+  const hoy = diaLocal(0);
+  const filtro = useMemo(() => periodoAlDia(elegido, hoy), [elegido, hoy]);
+  const estados = usePestanaALaVista<HTMLElement>(filtro.grupo);
+  const [buscar, setBuscar] = useEnPantalla("pedidos.buscar", "");
+  const clave = JSON.stringify({ desde: filtro.desde, hasta: filtro.hasta });
+  // Lo preparado de antemano es la lista sin filtrar: con un filtro puesto se
+  // vuelve a lo último que se vio con ese filtro, y no a todos (SISTEMA-194).
+  const consulta = JSON.stringify(filtro);
+  const sinFiltros = !filtro.grupo && !filtro.origen && !filtro.vendedor;
+  const [datos, setDatos] = useState<ListaPedidosUnificados | null>(() =>
+    sinFiltros && memoria?.pedidos?.clave === clave
+      ? memoria.pedidos.datos
+      : (ultimaRespuesta<ListaPedidosUnificados>(
+          memoria,
+          "pedidos",
+          consulta,
+        ) ?? null),
+  );
+  /** Con qué grupo se pidió lo que se ve: de ahí sale el cartel de vacío. */
+  const [grupoVisto, setGrupoVisto] = useState(filtro.grupo);
   const [cargando, setCargando] = useState(!datos);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [abierto, setAbierto] = useState<string | null>(null);
   const [contexto, setContexto] = useState<ContextoPreventa | null>(null);
-  const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
+  const [leidasEquipo, setEquipo] =
+    useRecordado<MiembroEquipo[]>("equipo-de-preventa");
+  const equipo = leidasEquipo ?? SIN_EQUIPO;
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [asignando, setAsignando] = useState(false);
   const { enLinea } = useConectividad();
@@ -161,13 +206,7 @@ export function PedidosWorkspace({
   const cargar = useCallback(
     async (silencioso = false) => {
       const solicitud = ++turno.current;
-      if (
-        !silencioso &&
-        (filtro.vendedor ||
-          filtro.grupo ||
-          filtro.origen ||
-          memoria?.pedidos?.clave !== clave)
-      )
+      if (!silencioso && (!sinFiltros || memoria?.pedidos?.clave !== clave))
         setCargando(true);
       try {
         const lista = await getPedidosUnificados(token, organizationId, {
@@ -179,16 +218,16 @@ export function PedidosWorkspace({
         });
 
         if (turno.current !== solicitud) return;
+        recordarRespuesta(memoria, "pedidos", consulta, lista);
         if (
           memoria &&
-          !filtro.grupo &&
-          !filtro.origen &&
-          !filtro.vendedor &&
+          sinFiltros &&
           filtro.desde === diaLocal(29) &&
           filtro.hasta === diaLocal(0)
         )
           memoria.pedidos = { clave, datos: lista };
         setDatos(lista);
+        setGrupoVisto(filtro.grupo);
         setError("");
       } catch (causa) {
         if (turno.current === solicitud && !silencioso)
@@ -197,7 +236,7 @@ export function PedidosWorkspace({
         if (turno.current === solicitud) setCargando(false);
       }
     },
-    [token, organizationId, memoria, clave, filtro],
+    [token, organizationId, memoria, clave, consulta, sinFiltros, filtro],
   );
 
   useEffect(() => {
@@ -217,7 +256,8 @@ export function PedidosWorkspace({
   }, [cargar]);
 
   // Para el detalle de preventa: permisos del usuario y el equipo.
-  const veoPreventa = Boolean(datos?.origenes.preventa);
+  const origenes = datos?.origenes ?? previstos;
+  const veoPreventa = Boolean(origenes?.preventa);
   useEffect(() => {
     if (!veoPreventa) return;
     let vigente = true;
@@ -235,9 +275,13 @@ export function PedidosWorkspace({
       vigente = false;
     };
   }, [token, organizationId, veoPreventa, memoria]);
-  // Reservar el filtro del preventista sin habilitar acciones con permisos anteriores.
+  // Reservar el filtro del preventista y la columna de tildes sin habilitar
+  // acciones hasta que la API confirme los permisos.
   const mostrarFiltro =
-    veoPreventa && (contexto ?? memoria?.preventa)?.permisos.administrar;
+    veoPreventa &&
+    ((contexto ?? memoria?.preventa)?.permisos.administrar ??
+      previstos?.administraPreventa ??
+      false);
   const administraPreventa = Boolean(contexto?.permisos.administrar);
   useEffect(() => {
     if (!administraPreventa) return;
@@ -245,14 +289,14 @@ export function PedidosWorkspace({
       .equipo(token, organizationId)
       .then(setEquipo)
       .catch(() => setEquipo([]));
-  }, [token, organizationId, administraPreventa]);
+  }, [token, organizationId, administraPreventa, setEquipo]);
 
   const visibles = useMemo(
     () => buscarPedidos(datos?.items ?? [], buscar),
     [datos, buscar],
   );
   const pedidoAbierto = datos?.items.find((item) => claveDe(item) === abierto);
-  const veoCatalogo = Boolean(datos?.origenes.catalogo);
+  const veoCatalogo = Boolean(origenes?.catalogo);
   const ambos = veoCatalogo && veoPreventa;
   const porAtender = datos
     ? datos.porAtender.catalogo + datos.porAtender.preventa
@@ -267,10 +311,13 @@ export function PedidosWorkspace({
     );
   const elegibles = visibles.filter(paraReparto);
   const marcaReparto = administraPreventa && elegibles.length > 0;
-  const columnas = 6 + Number(marcaReparto) + Number(ambos);
+  // La columna de tildes está siempre, vacía si no hay nada para pasar a
+  // reparto: la tabla no se corre cuando llegan los pedidos (SISTEMA-194).
+  const columnaReparto = mostrarFiltro;
+  const columnas = 6 + Number(columnaReparto) + Number(ambos);
 
   const cambiar = (cambios: Partial<Filtro>) => {
-    setFiltro((actual) => ({ ...actual, ...cambios }));
+    setFiltro({ ...filtro, ...cambios });
     setElegidos(new Set());
   };
 
@@ -300,6 +347,20 @@ export function PedidosWorkspace({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      {!datos && cargando ? (
+        // El lugar de las tarjetas: la lista no baja al llegar (SISTEMA-194).
+        <div aria-hidden className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from(
+            { length: 2 + Number(veoCatalogo) + Number(veoPreventa) },
+            (_, lugar) => lugar,
+          ).map((lugar) => (
+            <div
+              key={lugar}
+              className="h-[90px] rounded-xl border border-slate-200 bg-white shadow-sm"
+            />
+          ))}
+        </div>
+      ) : null}
       {datos ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <TarjetaDato
@@ -399,10 +460,9 @@ export function PedidosWorkspace({
               icono={
                 <RefreshCw
                   size={15}
-                  className={cargando ? "animate-spin" : undefined}
+                  className={cargando ? "gira-si-tarda" : undefined}
                 />
               }
-              disabled={cargando}
               onClick={() => void cargar()}
             >
               Actualizar
@@ -489,6 +549,7 @@ export function PedidosWorkspace({
 
       <div className="flex flex-col gap-1.5">
         <nav
+          ref={estados}
           aria-label="Estado de los pedidos"
           className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"
         >
@@ -556,16 +617,19 @@ export function PedidosWorkspace({
 
       <DataTable
         label="Pedidos"
-        minWidthClass="min-w-[52rem]"
+        minWidthClass="min-w-[56rem] table-fixed"
         columns={[
-          ...(marcaReparto
+          ...(columnaReparto
             ? [
                 {
-                  label: (
+                  label: !elegibles.length ? (
+                    ""
+                  ) : (
                     <input
                       type="checkbox"
-                      className="size-4 accent-teal-700"
+                      className="block size-4 accent-teal-700"
                       aria-label="Elegir todos los pendientes de preventa"
+                      disabled={!administraPreventa}
                       checked={
                         elegidos.size > 0 &&
                         elegibles.every((item) => elegidos.has(item.pedido.id))
@@ -587,7 +651,7 @@ export function PedidosWorkspace({
           ...(ambos ? [{ label: "Origen", className: "w-36" }] : []),
           { label: "Cliente" },
           { label: "Estado", className: "w-44" },
-          { label: "Fecha", className: "w-32" },
+          { label: "Fecha", className: "w-40" },
           { label: "Total", align: "right" as const, className: "w-36" },
           // Sin texto: cada botón ya dice qué pedido abre. Un sr-only acá
           // escaparía del desplazamiento de la tabla y movería la página.
@@ -630,13 +694,14 @@ export function PedidosWorkspace({
           };
           return (
             <DataTableRow key={clave} onToggle={abrir}>
-              {marcaReparto ? (
+              {columnaReparto ? (
                 <DataTableCell ignoreRowClick>
                   {paraReparto(item) ? (
                     <input
                       type="checkbox"
                       className="size-4 accent-teal-700"
                       aria-label={`Elegir pedido ${numeroDe(item)}`}
+                      disabled={!administraPreventa}
                       checked={elegidos.has(item.pedido.id)}
                       onChange={(event) =>
                         elegir(item.pedido.id, event.target.checked)
@@ -710,27 +775,29 @@ export function PedidosWorkspace({
             </DataTableRow>
           );
         })}
-        {!visibles.length ? (
+        {cargando && !datos ? (
+          <DataTableEsperando filas={8} columnas={columnas} />
+        ) : !datos ? (
           <DataTableEmpty colSpan={columnas}>
-            {cargando && !datos ? (
-              "Cargando pedidos…"
-            ) : (
-              <span className="inline-flex flex-col items-center gap-2">
-                <span className="grid size-11 place-items-center rounded-xl bg-marca-970 text-marca-535">
-                  <ClipboardList size={20} aria-hidden />
-                </span>
-                <span className="font-medium text-slate-700">
-                  {filtro.grupo === "por-atender"
-                    ? "No hay pedidos por atender."
-                    : "No hay pedidos con estos filtros."}
-                </span>
-                {filtro.grupo !== "por-atender" ? (
-                  <span className="text-xs">
-                    Cambiá las fechas, el estado o la búsqueda para ver otros.
-                  </span>
-                ) : null}
+            <SinRespuesta onReintentar={() => void cargar()} />
+          </DataTableEmpty>
+        ) : !visibles.length ? (
+          <DataTableEmpty colSpan={columnas}>
+            <span className="inline-flex flex-col items-center gap-2">
+              <span className="grid size-11 place-items-center rounded-xl bg-marca-970 text-marca-535">
+                <ClipboardList size={20} aria-hidden />
               </span>
-            )}
+              <span className="font-medium text-slate-700">
+                {grupoVisto === "por-atender"
+                  ? "No hay pedidos por atender."
+                  : "No hay pedidos con estos filtros."}
+              </span>
+              {grupoVisto !== "por-atender" ? (
+                <span className="text-xs">
+                  Cambiá las fechas, el estado o la búsqueda para ver otros.
+                </span>
+              ) : null}
+            </span>
           </DataTableEmpty>
         ) : null}
       </DataTable>

@@ -64,12 +64,15 @@ export function PlatformKpi({
   value,
   hint,
   tone = "teal",
+  espera = false,
 }: {
   icon: ReactNode;
   label: string;
   value: ReactNode;
   hint?: ReactNode;
   tone?: PlatformTone;
+  /** Todavía sin leer: guarda el lugar en vez de mostrar un cero. */
+  espera?: boolean;
 }) {
   return (
     <article
@@ -86,13 +89,25 @@ export function PlatformKpi({
           {label}
         </h3>
         <p className="mt-1 truncate text-xl font-bold leading-7 tracking-tight text-slate-900 tabular-nums sm:text-2xl sm:leading-8">
-          {value}
+          {espera ? <Hueco className="h-5 w-20" /> : value}
         </p>
         {hint && (
-          <p className="mt-0.5 truncate text-xs text-slate-500">{hint}</p>
+          <p className="mt-0.5 truncate text-xs text-slate-500">
+            {espera ? <Hueco className="h-3 w-28" /> : hint}
+          </p>
         )}
       </div>
     </article>
+  );
+}
+
+/** Barra gris en el lugar de un dato que todavía no llegó. */
+function Hueco({ className }: { className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block max-w-full rounded bg-slate-100 align-middle ${className}`}
+    />
   );
 }
 
@@ -166,7 +181,7 @@ export function PlatformLoading({ children }: { children: ReactNode }) {
   return (
     <p
       role="status"
-      className={`${reportCardClass} flex items-center gap-2.5 px-4 py-6 text-sm text-slate-500`}
+      className={`${reportCardClass} aparece-si-tarda flex items-center gap-2.5 px-4 py-6 text-sm text-slate-500`}
     >
       <LoaderCircle
         size={18}

@@ -131,6 +131,7 @@ export function disenoInicial(nuevoId: () => string): DisenoCatalogo {
     encabezado: { ...ENCABEZADO_INICIAL, menu: [] },
     paginaCatalogo: { ...PAGINA_CATALOGO_INICIAL },
     avisos: { ...AVISOS_INICIAL },
+    ejemplos: { banners: true, avisos: true },
     secciones: [
       { ...base, id: nuevoId(), tipo: "CARRUSEL", alto: "MEDIO" },
       {
@@ -546,6 +547,15 @@ export function normalizarDiseno(valor: unknown): DisenoCatalogo {
     secciones,
     paginaCatalogo: paginaCatalogo(d.paginaCatalogo),
     avisos: avisos(d.avisos),
+    // Un diseño de antes no lo tiene y sigue sin ejemplos (SISTEMA-194).
+    ...(esObjeto(d.ejemplos)
+      ? {
+          ejemplos: {
+            banners: siNo(d.ejemplos.banners, false),
+            avisos: siNo(d.ejemplos.avisos, false),
+          },
+        }
+      : {}),
     ...marcoDeTienda(d),
   };
 }
@@ -849,6 +859,7 @@ export function disenoPublico(
     conCatalogo: secciones.some((s) => s.tipo === "CATALOGO"),
     paginaCatalogo: diseno.paginaCatalogo,
     avisos: diseno.avisos,
+    ...(diseno.ejemplos ? { ejemplos: diseno.ejemplos } : {}),
     ...marcoPublico(diseno, resolver),
   };
 }

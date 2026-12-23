@@ -25,15 +25,17 @@ import { compraDe } from "./lib/compra";
 import { Tarjeta, TarjetaCargando } from "./tarjeta-producto";
 import { BarraCarrito } from "./barra-carrito";
 import { CarruselBanners } from "./carrusel-banners";
+import { bannersDelCatalogo } from "./lib/ejemplos";
 import { CarritoLateral } from "./carrito-lateral";
 import { ColumnaFiltros } from "./columna-filtros";
 import { DetalleProducto } from "./detalle-producto";
 import { BotonFiltros, HojaFiltros } from "./hoja-filtros";
+import {
+  ofertasDeLaUltimaVez,
+  useOpcionesDeFiltro,
+} from "./lib/usar-opciones-de-filtro";
 import { OfertasDestacadas } from "./ofertas-destacadas";
 import {
-  getCategoriasCatalogo,
-  getLaboratoriosCatalogo,
-  getOfertasCatalogo,
   getProductosCatalogo,
   IngresoRequeridoError,
   type BannerCatalogo,
@@ -55,10 +57,12 @@ import {
   type Filtros,
 } from "./lib/filtros";
 import {
+  paginaEquivalente,
   paginasVisibles,
   PRODUCTOS_POR_PAGINA,
   totalDePaginas,
 } from "./lib/paginas";
+import { usePuestoDeProductos } from "./lib/al-volver";
 import { useProductosPorPagina } from "./use-productos-por-pagina";
 
 type RespuestaProductos = Awaited<ReturnType<typeof getProductosCatalogo>>;
@@ -102,6 +106,17 @@ export function CatalogoPublicoProductos({
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const filtros = useMemo(() => leerFiltros(params), [params]);
+  // La página y el filtro "Con stock" (SISTEMA-124; sólo si la farmacia muestra
+  // también los productos sin stock: prendido, deja sólo lo que hay en la
+  // sucursal). Al volver de otra página siguen como se los dejó (SISTEMA-194).
+  const [{ pagina, conStock, cantidad: cantidadPedida }, cambiarPuesto] =
+    usePuestoDeProductos(
+      `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}`,
+      { pagina: 1, conStock: false, cantidad: PRODUCTOS_POR_PAGINA },
+    );
+  // Con otros filtros se vuelve a la primera página.
+  const setConStock = (nuevo: boolean) =>
+    cambiarPuesto(() => ({ conStock: nuevo, pagina: 1 }));
   // Lo último que se vio con estos filtros (SISTEMA-133): al volver, sin
   // esqueletos de carga.
   const usuario = portada.user?.email;
@@ -116,27 +131,17 @@ export function CatalogoPublicoProductos({
       filtros.laboratorio,
       filtros.oferta,
       filtros.productos,
-      1,
-      false,
-      PRODUCTOS_POR_PAGINA,
+      pagina,
+      conStock,
+      cantidadPedida,
     ),
   );
   const [busqueda, setBusqueda] = useState(filtros.q);
-  // Filtro "Con stock" (SISTEMA-124): sólo si la farmacia muestra también
-  // los productos sin stock; prendido, deja sólo lo que hay en la sucursal.
-  const [conStock, setConStock] = useState(false);
   // Hoja de filtros del celular (SISTEMA-133).
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const cerrarFiltros = useCallback(() => setFiltrosAbiertos(false), []);
-  const [categorias, setCategorias] = useState<{ id: string; name: string }[]>(
-    () => recordado(claveDeRecuerdo(slug, usuario, "categorias")) ?? [],
-  );
-  const [laboratorios, setLaboratorios] = useState<
-    { id: string; name: string; productos: number }[]
-  >(() => recordado(claveDeRecuerdo(slug, usuario, "laboratorios")) ?? []);
-  const [ofertas, setOfertas] = useState<{ id: string; name: string }[]>(
-    () => recordado(claveDeRecuerdo(slug, usuario, "ofertas")) ?? [],
-  );
+  const { categorias, laboratorios, ofertas, esperandoOpciones } =
+    useOpcionesDeFiltro(slug, usuario);
   const [productos, setProductos] = useState<ProductoCatalogo[]>(
     () => inicial?.items ?? [],
   );
@@ -144,11 +149,21 @@ export function CatalogoPublicoProductos({
   const [porPagina, setPorPagina] = useState(
     () => inicial?.porPagina ?? PRODUCTOS_POR_PAGINA,
   );
-  const [pagina, setPagina] = useState(1);
   // Según las columnas que entran en esta pantalla (SISTEMA-187).
   const lista = useRef<HTMLUListElement>(null);
-  const cantidadPedida = useProductosPorPagina(lista, setPagina);
+  useProductosPorPagina(lista, cantidadPedida, (nueva) =>
+    cambiarPuesto((actual) => ({
+      cantidad: nueva,
+      pagina: paginaEquivalente(actual.pagina, actual.cantidad, nueva),
+    })),
+  );
   const [cargando, setCargando] = useState(() => !inicial);
+  // De qué búsqueda y página es lo que se está viendo: el texto de arriba
+  // cambia junto con los productos, no antes (SISTEMA-194).
+  const filtrado = hayFiltros(filtros);
+  const [visto, setVisto] = useState(() =>
+    inicial ? { q: filtros.q, pagina, filtrado } : undefined,
+  );
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
   // Carrito lateral (SISTEMA-124): se abre desde la barra de abajo.
@@ -184,30 +199,6 @@ export function CatalogoPublicoProductos({
     return () => window.clearTimeout(espera);
   }, [busqueda, filtros, cambiarFiltros]);
 
-  // Con otros filtros se vuelve a la primera página.
-  const claveFiltros = `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}|${conStock}`;
-  useEffect(() => {
-    setPagina(1);
-  }, [claveFiltros]);
-
-  useEffect(() => {
-    const guardar =
-      <T,>(nombre: string, poner: (valor: T) => void) =>
-      (valor: T) => {
-        recordar(claveDeRecuerdo(slug, usuario, nombre), valor);
-        poner(valor);
-      };
-    void getCategoriasCatalogo(slug)
-      .then(guardar("categorias", setCategorias))
-      .catch(() => setCategorias([]));
-    void getLaboratoriosCatalogo(slug)
-      .then(guardar("laboratorios", setLaboratorios))
-      .catch(() => setLaboratorios([]));
-    void getOfertasCatalogo(slug)
-      .then(guardar("ofertas", setOfertas))
-      .catch(() => setOfertas([]));
-  }, [slug, usuario]);
-
   useEffect(() => {
     let vigente = true;
     const clave = claveDeRecuerdo(
@@ -230,6 +221,7 @@ export function CatalogoPublicoProductos({
       setProductos(previa.items);
       setTotal(previa.total);
       setPorPagina(previa.porPagina);
+      setVisto({ q: filtros.q, pagina, filtrado });
     } else setCargando(true);
     void getProductosCatalogo(slug, {
       q: filtros.q,
@@ -248,6 +240,7 @@ export function CatalogoPublicoProductos({
         setProductos(datos.items);
         setTotal(datos.total);
         setPorPagina(datos.porPagina);
+        setVisto({ q: filtros.q, pagina, filtrado });
         setFalla("");
       })
       .catch((cause: unknown) => {
@@ -273,6 +266,7 @@ export function CatalogoPublicoProductos({
     cantidadPedida,
     soloOfertas,
     conStock,
+    filtrado,
     portada.user,
     recargar,
   ]);
@@ -283,7 +277,7 @@ export function CatalogoPublicoProductos({
     window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
   };
   const irA = (nueva: number) => {
-    setPagina(nueva);
+    cambiarPuesto(() => ({ pagina: nueva }));
     // Al cambiar de página se vuelve al principio de la lista.
     subirA(grilla.current ?? arriba.current);
   };
@@ -329,7 +323,7 @@ export function CatalogoPublicoProductos({
     Boolean(portada.minimumOrderMinor),
   );
 
-  const banners = portada.banners ?? [];
+  const banners = bannersDelCatalogo(portada, contexto.ejemplos);
   const conCarrusel =
     !soloOfertas &&
     !incrustado &&
@@ -401,6 +395,7 @@ export function CatalogoPublicoProductos({
         <EncabezadoOfertas
           nombre={portada.name}
           ofertas={ofertas}
+          lugares={esperandoOpciones ? ofertasDeLaUltimaVez(slug) : 0}
           elegida={filtros.oferta}
           onElegir={(id) => cambiarFiltros({ ...filtros, oferta: id })}
         />
@@ -506,7 +501,7 @@ export function CatalogoPublicoProductos({
                   type="button"
                   role="switch"
                   aria-checked={conStock}
-                  onClick={() => setConStock((v) => !v)}
+                  onClick={() => setConStock(!conStock)}
                   className={`hidden h-12 shrink-0 items-center gap-2.5 rounded-xl border bg-white px-3.5 text-sm font-medium shadow-sm hover:border-teal-300 lg:flex ${
                     conStock
                       ? "border-teal-300 text-teal-800"
@@ -528,11 +523,15 @@ export function CatalogoPublicoProductos({
 
             <div className="-mt-2 flex flex-wrap items-center gap-2">
               <p className="text-xs text-slate-500">
-                {cargando && !total
-                  ? "Buscando productos…"
-                  : `${total === 1 ? "1 producto" : `${total} productos`}${filtros.q ? ` para “${filtros.q}”` : ""}${
-                      paginas > 1 ? ` · página ${pagina} de ${paginas}` : ""
-                    }`}
+                {visto ? (
+                  `${total === 1 ? "1 producto" : `${total} productos`}${visto.q ? ` para “${visto.q}”` : ""}${
+                    paginas > 1 ? ` · página ${visto.pagina} de ${paginas}` : ""
+                  }`
+                ) : cargando ? (
+                  <span className="aparece-si-tarda">Buscando productos…</span>
+                ) : (
+                  "\u00a0"
+                )}
               </p>
               {activos.map((activo) => (
                 <button
@@ -572,13 +571,18 @@ export function CatalogoPublicoProductos({
                 (container query, SISTEMA-139): con los costados abiertos, en
                 un monitor de 19" quedaban cuatro tarjetas de 150 px. Cada
                 tarjeta mide al menos unos 190 px. */}
+            {/* Se atenúa sólo si la búsqueda tarda: antes cada filtro y cada
+                página oscurecían la grilla un instante (SISTEMA-194). */}
             <ul
               ref={lista}
               className={`grid gap-3 transition-opacity sm:gap-4 ${
                 COLUMNAS_PRODUCTOS[opciones?.tarjetas ?? "NORMALES"]
-              } ${cargando && productos.length ? "opacity-50" : ""}`}
+              } ${cargando && productos.length ? "opacity-50 delay-500" : ""} ${
+                // El pie de página no se asoma mientras llegan.
+                visto ? "" : "min-h-dvh content-start"
+              }`}
             >
-              {cargando && !productos.length
+              {cargando && !visto
                 ? Array.from({ length: 8 }, (_, i) => (
                     <TarjetaCargando key={i} />
                   ))
@@ -597,17 +601,17 @@ export function CatalogoPublicoProductos({
                   ))}
             </ul>
 
-            {!cargando && !productos.length && !falla ? (
+            {visto && !productos.length && !falla ? (
               <div className="flex flex-col items-center gap-2 py-16 text-center">
                 <span className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                   <Search size={22} aria-hidden />
                 </span>
                 <p className="font-medium text-slate-700">
                   No encontramos productos
-                  {filtros.q ? ` para “${filtros.q}”` : ""}.
+                  {visto.q ? ` para “${visto.q}”` : ""}.
                 </p>
                 <p className="text-sm text-slate-500">
-                  {hayFiltros(filtros)
+                  {visto.filtrado
                     ? "Probá con otra palabra o quitá algún filtro."
                     : "Probá con otra palabra o elegí otra categoría."}
                 </p>
@@ -615,12 +619,7 @@ export function CatalogoPublicoProductos({
             ) : null}
 
             {paginas > 1 ? (
-              <Paginador
-                pagina={pagina}
-                paginas={paginas}
-                deshabilitado={cargando}
-                onPagina={irA}
-              />
+              <Paginador pagina={pagina} paginas={paginas} onPagina={irA} />
             ) : null}
           </div>
         </div>
@@ -709,12 +708,10 @@ export function CatalogoPublicoProductos({
 export function Paginador({
   pagina,
   paginas,
-  deshabilitado,
   onPagina,
 }: {
   pagina: number;
   paginas: number;
-  deshabilitado: boolean;
   onPagina: (pagina: number) => void;
 }) {
   const boton =
@@ -727,7 +724,7 @@ export function Paginador({
       <button
         type="button"
         aria-label="Página anterior"
-        disabled={deshabilitado || pagina <= 1}
+        disabled={pagina <= 1}
         onClick={() => onPagina(pagina - 1)}
         className={`${boton} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
@@ -747,7 +744,6 @@ export function Paginador({
             type="button"
             aria-label={`Página ${p}`}
             aria-current={p === pagina ? "page" : undefined}
-            disabled={deshabilitado}
             onClick={() => p !== pagina && onPagina(p)}
             className={`${boton} ${
               p === pagina
@@ -762,7 +758,7 @@ export function Paginador({
       <button
         type="button"
         aria-label="Página siguiente"
-        disabled={deshabilitado || pagina >= paginas}
+        disabled={pagina >= paginas}
         onClick={() => onPagina(pagina + 1)}
         className={`${boton} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >

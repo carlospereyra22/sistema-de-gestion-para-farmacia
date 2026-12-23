@@ -6,10 +6,13 @@ import {
   Package,
   Truck,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
 import type { BranchListItem, CatalogProduct, Transfer } from "./lib/api";
 import { usePage } from "./lib/use-page";
 import { Pagination } from "./pagination";
+import { SinRespuesta } from "./sin-respuesta";
+import { Espera } from "./espera";
 
 /** Transferencias por página: cada una es una fila compacta. */
 export const TRANSFERENCIAS_POR_PAGINA = 8;
@@ -49,6 +52,8 @@ const statusStyle = {
 
 export function TransferList({
   transfers,
+  estado = "leidas",
+  onReintentar,
   branchId,
   branches,
   products,
@@ -56,6 +61,9 @@ export function TransferList({
   onAdvance,
 }: {
   transfers: Transfer[];
+  /** Sin respuesta todavía (o con un error) no se dice que no hay. */
+  estado?: "esperando" | "falla" | "leidas";
+  onReintentar?: () => void;
   branchId: string;
   branches: BranchListItem[];
   /** Sólo para lo hecho sin conexión: el servidor ya manda el nombre. */
@@ -72,11 +80,15 @@ export function TransferList({
   const { current, totalPages, setPage, visible } = usePage(
     transfers,
     TRANSFERENCIAS_POR_PAGINA,
+    "transferencias.pagina",
   );
   const lista = useRef<HTMLElement>(null);
   // Productos desplegados (por transferencia): plegados para que la lista
   // sea corta y el paginador quede a la vista.
-  const [abiertas, setAbiertas] = useState<string[]>([]);
+  const [abiertas, setAbiertas] = useEnPantalla<string[]>(
+    "transferencias.abiertas",
+    [],
+  );
   const alternar = (id: string) =>
     setAbiertas((actuales) =>
       actuales.includes(id)
@@ -104,7 +116,7 @@ export function TransferList({
           </p>
         </div>
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium tabular-nums text-slate-600">
-          {transfers.length}
+          {estado === "leidas" ? transfers.length : "—"}
         </span>
       </header>
       {transfers.length ? (
@@ -133,7 +145,7 @@ export function TransferList({
             return (
               <article
                 key={transfer.id}
-                className="px-5 py-3 transition-colors hover:bg-slate-50/70"
+                className="px-5 py-3 transition-colors hover:bg-slate-50/70 max-sm:px-3"
               >
                 {/* Clic en cualquier parte de la fila despliega los productos;
                     con teclado, el resumen de la derecha hace lo mismo. */}
@@ -146,7 +158,7 @@ export function TransferList({
                   >
                     <StatusIcon size={17} aria-hidden />
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-40">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${status.badge}`}
@@ -190,7 +202,7 @@ export function TransferList({
                       event.stopPropagation();
                       alternar(transfer.id);
                     }}
-                    className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-slate-500 hover:bg-slate-50 hover:text-teal-700 sm:max-w-[45%]"
+                    className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-slate-500 hover:bg-slate-50 hover:text-teal-700 max-sm:w-full max-sm:justify-between max-sm:bg-slate-50 max-sm:py-2 sm:max-w-[45%]"
                   >
                     <span className="min-w-0 truncate text-xs">
                       {primerProducto}
@@ -213,7 +225,7 @@ export function TransferList({
                         event.stopPropagation();
                         onAdvance(transfer);
                       }}
-                      className="h-8 shrink-0 rounded-lg border border-teal-200 bg-white px-3 text-sm font-semibold text-teal-700 shadow-sm transition hover:border-teal-300 hover:bg-teal-50 disabled:cursor-wait disabled:opacity-50"
+                      className="h-8 shrink-0 rounded-lg border border-teal-200 bg-white max-sm:h-10 max-sm:w-full px-3 text-sm font-semibold text-teal-700 shadow-sm transition hover:border-teal-300 hover:bg-teal-50 disabled:cursor-wait disabled:opacity-50"
                     >
                       {busyId === transfer.id ? "Procesando…" : action}
                     </button>
@@ -244,6 +256,14 @@ export function TransferList({
               </article>
             );
           })}
+        </div>
+      ) : estado !== "leidas" ? (
+        <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center text-sm text-slate-500">
+          {estado === "falla" ? (
+            <SinRespuesta onReintentar={onReintentar} />
+          ) : (
+            <Espera>Consultando transferencias…</Espera>
+          )}
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">

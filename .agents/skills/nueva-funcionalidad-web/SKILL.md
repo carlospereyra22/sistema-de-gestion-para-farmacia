@@ -38,8 +38,13 @@ description: Agregar o modificar pantallas, componentes o logica de interfaz en 
 
 Para ventas, cobros, pagos, recepciones o distribuciones: generar el `requestId` UUID
 una vez por intento logico, conservar el payload enviado y, ante resultado incierto
-(red/500), bloquear la edicion y ofrecer reintentar la misma solicitud. Bloquear
-doble clic mientras hay una solicitud en curso. Ver `docs/BUSINESS_RULES.md`.
+(red/500), bloquear la edicion y ofrecer reintentar la misma solicitud. Ver
+`docs/BUSINESS_RULES.md`.
+
+Todo lo que registra algo frena el doble clic mientras hay una solicitud en curso (y el
+lector de códigos que manda Enter dos veces): `useUnaVez` de `src/lib/una-vez.ts`, con
+`preventDefault` afuera y el botón en `disabled={enviando}`. Sin eso, Inventario recibía
+la mercadería dos veces (SISTEMA-194).
 
 ## UI y diseno responsive
 

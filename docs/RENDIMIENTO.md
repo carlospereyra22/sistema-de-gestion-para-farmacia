@@ -469,6 +469,122 @@ farmacia** (crece con cada venta); ahora la busca por los clientes, con el
   dibujan al ocultarse, al mostrarse (con lo último) y al cambiar de empresa
   o sucursal.
 
+## Sin titileos (SISTEMA-194, 23/12/2026)
+
+Pedido del usuario: "aparecen de la nada las palabras No hay productos para los filtros
+seleccionados… cuidar eso en todos los módulos". La regla es **un solo cambio por acción**:
+
+- Lo que estaba queda hasta que llega lo nuevo (cambiar de página, de filtro o volver a una
+  pestaña). La tabla se arma con los filtros con los que se pidió, no con los recién tocados. El
+  cartel de vacío y los contadores («0 ventas con estos filtros») también: el filtro va guardado
+  con la respuesta. Al borrar una búsqueda sin resultados, Inventario decía por un momento «No hay
+  productos en esta sucursal».
+- Una lista que se achicó (se anuló la última venta de la última página) va a la última página que
+  existe con `paginaALaQueIr` (`lib/pagina-que-existe.ts`), sin mostrar la que quedó vacía.
+- Si se cambia de filtro antes de que conteste, vale lo último pedido: `AbortController`, `vigente`
+  o un número de turno. Si no, la respuesta lenta de uno queda bajo el nombre de otro.
+- «No hay…» y «$ 0,00» sólo cuando la respuesta lo confirma. Antes, filas grises sin texto.
+- **Si la consulta falla** y no hay nada anterior, tampoco se sabe: va `<SinRespuesta>` («No se
+  pudo traer la información.» con «Reintentar»), nunca «No hay…», «Caja cerrada», un contador en
+  cero ni un «Cargando…» que no se va más. `useReintento` guarda el intento.
+- Un «Cargando…» se ve sólo si tarda más de 600 ms: `<Espera>` o la clase `aparece-si-tarda`.
+- Lo ya visto se recuerda (`useRecordado`, en memoria, por sesión, empresa y sucursal) y se
+  actualiza por detrás. No va para lo que se está editando.
+- Lo que llega después (un aviso, una tarjeta) tiene su lugar guardado: nada salta.
+- Ubicar la pantalla (bajar un chat al último mensaje, mostrar la opción elegida de una lista)
+  va en `useLayoutEffect`: con `useEffect` se dibuja un cuadro en el lugar equivocado.
+- Un número a medio escribir («12,») no es un error: la vista previa queda como estaba.
+- Lo que se está mandando se dibuja igual que ya mandado; el reloj aparece sólo si tarda.
+- Una ventana de confirmar se cierra junto con los datos nuevos (se espera la recarga), no antes.
+- Listas que arman una misma parte de la pantalla llegan juntas (los filtros del catálogo).
+- Una animación de entrada corre una sola vez: al terminar se saca la clase (`onAnimationEnd`). Si
+  queda puesta, cada cambio de contenido vuelve a aparecer desde transparente.
+
+**Ir a otra pantalla y volver** (pedido del usuario: "que si voy a otra página y vuelvo todo siga
+bien"). Desde el menú o con Atrás, cada pantalla vuelve como se la dejó mientras no cambien la
+sesión, la empresa ni la sucursal, y no se recargue:
+
+- La página, lo buscado, los filtros, la pestaña y lo que se estaba escribiendo sin guardar:
+  `useEnPantalla("pantalla.dato", inicial)` (`lib/en-pantalla.ts`), que se usa como `useState`.
+- Lo que contestó el servidor para esa página y esos filtros: `useRecordado`, o
+  `ultimaRespuesta` / `recordarRespuesta` en las listas que ya tenían su consulta inicial.
+- Un formulario de algo guardado en el servidor (Cobros, Stock mínimo, Configuración de Preventa):
+  `useBorrador(clave, paraEditar, firma)`. Muestra lo guardado, conserva lo escrito y no deja que lo
+  pise lo que llega después. Las claves, contraseñas y confirmaciones no se recuerdan.
+- Una lista con el detalle al lado (Mensajes): **cada elemento recuerda lo suyo**, con su id en la
+  clave. Los mensajes, las fotos, lo que se le estaba escribiendo a ese cliente y lo que se estaba
+  mandando: al ir a otra conversación y volver, la charla ya está completa. Lo que quedó mandándose
+  se manda de nuevo con el mismo `requestId`, que la API no duplica; si falló, dice «No se envió».
+- **Los botones y los campos, listos para usar.** Mientras se actualiza por detrás no se apagan ni
+  desaparecen: un `disabled` hasta que contesta el servidor es otro titileo, y el primer clic se
+  pierde. Se apagan sólo si no hay nada anterior (`useState(Boolean(memoria?.dato))`) o mientras se
+  guarda; el saldo, el permiso y el stock los valida la API. «Actualizar» no se apaga nunca: su
+  ícono lleva `gira-si-tarda`. Ventas es la excepción (ver abajo).
+- Lo que se monta y desmonta según el estado (la tarjeta «Último cierre» de una caja cerrada) lo
+  guarda la pantalla que lo contiene, no la tarjeta: si no, arranca vacía cada vez.
+- La altura en la que estaba: `usePosicionDePantalla`. Una lista con barra propia en una pantalla
+  que se desmonta lleva `data-posicion="nombre"`.
+- La pestaña y los filtros que van en la dirección (Reportes y Organización): `useBusquedaDe`.
+
+En el catálogo público, lo mismo con Atrás y con «Seguir comprando» (`lib/al-volver.ts`): la página
+de productos, sus filtros, la altura y lo escrito en el carrito. Un enlace común del menú entra
+desde arriba. Se guarda en la sesión de la pestaña: sigue al recargar o al volver de pagar afuera.
+
+No vuelven las ventanas abiertas ni los avisos. Si se abre una pantalla para algo puntual (una
+compra desde Inventario, un chat desde el aviso) se entra desde arriba. Un rango «hasta hoy» sin
+tocar no se guarda como fecha: al día siguiente sería el de ayer; si hay que guardarlo, va con el
+día en que se eligió y pasa por `periodoAlDia` (`lib/periodo-al-dia.ts`), también porque la PC del
+mostrador queda abierta de un día para el otro. Lo preparado de antemano es la lista sin filtrar:
+con un filtro puesto se vuelve a la respuesta de ese filtro, no a la de todos. Dos cuidados al escribirlo: un
+efecto que vuelve a la página 1 «al cambiar el filtro» también corre al montar y borra lo
+recordado (que lo haga quien cambia el filtro), y lo que llega del servidor no pisa lo que quedó
+sin guardar. Y una lista que ya se sabe vacía sigue diciendo que está vacía mientras se vuelve a
+consultar: se pregunta por «¿ya contestó alguna vez?», no por «¿está cargando?».
+
+**Ventas actualiza sin vaciarse.** Después de cobrar, al volver de otra pantalla o cuando vende
+otra caja, Ventas vuelve a pedir stock y precios. Antes borraba los que se veían y un producto con
+stock decía «Sin stock vendible» hasta que llegaba la respuesta. Ahora quedan a la vista, pero
+agregar y cobrar siguen esperando la confirmación del servidor (`lib/datos-de-venta.ts`).
+
+Vale también para el catálogo público y para la administración de la plataforma, que recuerda lo ya
+visto mientras dura la sesión.
+
+**Cortes breves.** Una API que se reinicia o un microcorte vaciaban la pantalla porque se pasaba
+enseguida a la copia de la PC, que podía no estar. Ahora se espera hasta 4 s (`GRACIA_MS`) antes de
+dar la conexión por perdida, y `/health` se consulta al segundo y cada vez más espaciado, hasta
+15 s. Si el corte sigue, se usa la copia sólo si está completa (`origenDeDatos`); si no, queda en
+pantalla lo último del servidor.
+
+**Buscadores que preguntan al servidor.** «Sin coincidencias» sólo se puede decir cuando el servidor
+contestó lo último que se escribió. `useBuscarAlEscribir` (`lib/buscar-al-escribir.ts`) junta las
+letras y devuelve una promesa; `InventorySearchSelect` y `SearchableSaleSelect` la siguen solos con
+`onQueryChange`, y un buscador propio usa `useEstadoDeBusqueda` con `<SinCoincidencias>`. Con conexión
+la PC no tiene el catálogo: el que filtra sólo `products` dice «Sin resultados» de productos que
+existen (pasaba al vincular a mano un renglón de una factura en Compras).
+
+**Prueba permanente.** Con `node scripts/fluidez/entorno.mjs` andando (base propia, se borra al
+terminar; `--todo` prende también puntos, juegos, IA, Mercado Pago y la pantalla única de Pedidos),
+`node scripts/probar-titileos.mjs` demora la red y mira cuadro por cuadro: carteles que
+aparecen y se van, textos que parpadean y lo que salta de lugar.
+
+| Modo              | Qué recorre                                                                                         |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| `--modo entrar`   | Cada pantalla del menú, dos veces                                                                   |
+| `--modo adentro`  | Pestañas, filtros, páginas, botones y ventanas (`--ancho 390`: como en un celular)                  |
+| `--modo anchos`   | Que nada se salga entre 1920 y 360 px, con cada pestaña y las de adentro                            |
+| `--modo escribir` | Escribe letra por letra en cada buscador, también en las ventanas: no dice «No hay…» mientras busca |
+| `--modo vuelta`   | Deja algo a medias, va a otra pantalla y vuelve: todo sigue igual y en un cambio                    |
+| `--modo falla`    | La API contesta error: nada afirma «No hay…» ni «$ 0,00», ni queda cargando                         |
+
+`--usuario panalera` o `plataforma` cambian la empresa y `node scripts/probar-titileos-catalogo.mjs`
+hace lo mismo en el catálogo público (`--sin-entrar`: como visitante; `--modo vuelta`: ir al carrito
+y volver). `--pestana "Configuración › Cobros|Vitrina"` mide sólo esas pestañas de `--pantallas`. El modo anchos avisa además
+de textos «aplastados» (muchos renglones en una columna angosta), de textos «encimados» (uno arriba del otro) y de botones partidos en dos
+renglones. Una pestaña que comparte textos con otra puede salir como «PARPADEA» la primera vez que
+se abre: no es una falla si es un solo cambio. En el modo vuelta, «SE PRENDE» es un botón o un campo
+que arrancó apagado y se habilitó solo. Todos los modos avisan «TEXTO ROTO» si aparece `NaN`,
+`undefined`, `null` o `Invalid Date`.
+
 ## Pendiente
 
 - Prueba con varias PCs reales por HTTP (la prueba de carga llama a los
@@ -503,7 +619,8 @@ saldadas. Si alcanza ese límite, la paginación completa se consulta en el
 servidor cuando corresponde trabajar en línea. Se respeta la bandeja local.
 El listado y su saldo se actualizan juntos. Las búsquedas filtradas no
 reemplazan la página de entrada. La demora de 150 ms queda para el texto
-del buscador. El botón de pago espera la confirmación de saldo y permisos.
+del buscador. El botón de pago no espera a que se actualice el listado: al
+abrirlo se consulta el saldo de esa factura (SISTEMA-194).
 
 Ofertas prepara el listado de gestión sin filtros cuando hay sesión en línea,
 acceso al módulo y un turno de fondo libre. Ventas usa otra consulta que

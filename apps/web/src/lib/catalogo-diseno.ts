@@ -1,4 +1,5 @@
 import { DISENO_BASICO } from "./catalogo-diseno-basico";
+import { disenoDelRubro, type DisenoArmado } from "./catalogo-diseno-rubro";
 import { DISENO_BIENESTAR } from "./catalogo-diseno-bienestar";
 import { DISENO_DE_EJEMPLO } from "./catalogo-diseno-ejemplo";
 import { DISENO_TIENDA } from "./catalogo-diseno-tienda";
@@ -8,6 +9,7 @@ import type {
   ColorPropioDiseno,
   DestinoDiseno,
   DisenoCatalogo,
+  EjemplosDiseno,
   EncabezadoDiseno,
   EncuadreDiseno,
   EnlaceFijoDiseno,
@@ -19,6 +21,7 @@ import type {
   PaginaDiseno,
   PieDiseno,
   RedesDiseno,
+  Rubro,
   SeccionDiseno,
   TarjetaProductoDiseno,
   VentanaEntradaDiseno,
@@ -325,13 +328,25 @@ export function disenoDeBase(
   base: BaseDisenoCatalogo,
   actual: DisenoCatalogo,
   nuevoId: () => string,
+  /** Una pañalera no arranca con medicamentos ni recetas (SISTEMA-194). */
+  rubro: Rubro = "FARMACIA",
 ): DisenoCatalogo {
-  const armado = structuredClone<
-    Omit<DisenoCatalogo, "secciones"> & {
-      secciones: readonly Omit<SeccionDiseno, "id">[];
-    }
-  >(DISENOS_ARMADOS[base]);
+  const armado = disenoDelRubro(
+    structuredClone<DisenoArmado>(DISENOS_ARMADOS[base]),
+    rubro,
+  );
   const pie = pieAlCambiar(armado.pie, actual.pie);
+  const menu = actual.encabezado.menu.length
+    ? actual.encabezado.menu
+    : armado.encabezado.menu;
+  // El enlace fijo a Ofertas se esconde sólo si el menú ya lo tiene: con un
+  // menú propio sin Ofertas, los clientes se quedaban sin cómo llegar.
+  const llevaAOfertas = menu.some(
+    ({ destino }) =>
+      destino?.tipo === "ALL_OFFERS" ||
+      (destino?.tipo === "PAGINA" && destino.pagina === "OFERTAS"),
+  );
+  const { enlacesOcultos } = armado.encabezado;
   return {
     ...armado,
     // Las redes son de la farmacia, no del diseño.
@@ -339,15 +354,29 @@ export function disenoDeBase(
     ...(pie ? { pie } : {}),
     encabezado: {
       ...armado.encabezado,
-      menu: actual.encabezado.menu.length
-        ? actual.encabezado.menu
-        : armado.encabezado.menu,
+      menu,
+      ...(enlacesOcultos
+        ? {
+            enlacesOcultos: enlacesOcultos.filter(
+              (enlace) => enlace !== "OFERTAS" || llevaAOfertas,
+            ),
+          }
+        : {}),
     },
     secciones: armado.secciones.map(
       (s) => ({ ...s, id: nuevoId() }) as SeccionDiseno,
     ),
   };
 }
+
+/** Prende o apaga los banners o los avisos de ejemplo (SISTEMA-194). */
+export const conEjemplos = (
+  diseno: DisenoCatalogo,
+  cambio: Partial<EjemplosDiseno>,
+): DisenoCatalogo => ({
+  ...diseno,
+  ejemplos: { banners: false, avisos: false, ...diseno.ejemplos, ...cambio },
+});
 
 /** El de "Empezar con un ejemplo". */
 export const disenoDeEjemplo = (
@@ -626,12 +655,20 @@ const redesCompletas = (redes: RedesDiseno): RedesDiseno => {
 export const esMail = (mail: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail.trim());
 
+/** Algo a medio armar, con dónde se completa. */
+export type AvisoDelDiseno = {
+  titulo: string;
+  detalle: string;
+  /** La sección del inicio; null: está en la pestaña Encabezado. */
+  seccionId: string | null;
+};
+
 /**
  * Lo que no va a ver el cliente porque está a medio armar, para avisar antes
  * de publicar.
  */
-export function avisosDelDiseno(diseno: DisenoCatalogo): string[] {
-  const avisos: string[] = [];
+export function avisosDelDiseno(diseno: DisenoCatalogo): AvisoDelDiseno[] {
+  const avisos: AvisoDelDiseno[] = [];
   const conRedes =
     (diseno.barraSuperior?.visible && diseno.barraSuperior.redes) ||
     (diseno.pie?.visible && diseno.pie.redes);
@@ -639,12 +676,19 @@ export function avisosDelDiseno(diseno: DisenoCatalogo): string[] {
     conRedes &&
     !REDES.some(({ red }) => esDeLaRed(red, diseno.redes?.[red] ?? ""))
   )
-    avisos.push(
-      "Tus redes: todavía no cargaste ninguna, no se van a ver (están en Encabezado).",
-    );
+    avisos.push({
+      titulo: "Tus redes",
+      detalle: "Todavía no cargaste ninguna.",
+      seccionId: null,
+    });
   diseno.secciones.forEach((s, n) => {
     if (!s.visible) return;
-    const nombre = `${n + 1}. ${s.titulo || NOMBRE_DE_SECCION[s.tipo]}`;
+    const falta = (detalle: string) =>
+      avisos.push({
+        titulo: `${n + 1}. ${s.titulo || NOMBRE_DE_SECCION[s.tipo]}`,
+        detalle,
+        seccionId: s.id,
+      });
     const guardada = paraGuardar({ ...diseno, secciones: [s] }).secciones[0];
     if (
       guardada &&
@@ -652,16 +696,16 @@ export function avisosDelDiseno(diseno: DisenoCatalogo): string[] {
       Array.isArray(guardada.items) &&
       !guardada.items.length
     )
-      avisos.push(`${nombre}: no tiene elementos completos, no se va a ver.`);
+      falta("No tiene elementos completos.");
     if (s.tipo === "TEXTO" && !s.titulo.trim() && !s.texto.trim())
-      avisos.push(`${nombre}: está vacía, no se va a ver.`);
+      falta("Está vacía.");
     if (
       s.tipo === "PRODUCTOS" &&
       (s.origen.tipo === "SEARCH"
         ? !s.origen.texto.trim()
         : s.origen.tipo !== "ALL_OFFERS" && !s.origen.valores.length)
     )
-      avisos.push(`${nombre}: elegí de dónde salen los productos.`);
+      falta("Elegí de dónde salen los productos.");
   });
   return avisos;
 }

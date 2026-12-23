@@ -46,6 +46,7 @@ import { useFitToViewport } from "./use-fit-to-viewport";
 import { UserPasswordDialog } from "./user-password-dialog";
 import { usePage } from "./lib/use-page";
 import { Pagination } from "./pagination";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 /** Tarjetas por página en el listado (el bloque no crece sin fin). */
 export const USUARIOS_POR_PAGINA = 5;
@@ -171,7 +172,7 @@ export function UserCard({
               {branch.name}
             </Chip>
           ))}
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             {onAjustar ? (
               <button
                 type="button"
@@ -180,7 +181,9 @@ export function UserCard({
                 className="pointer-events-auto relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-700 transition-colors hover:border-teal-400 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600"
               >
                 <SlidersHorizontal size={14} aria-hidden="true" />
-                <span className="text-sm font-medium">Ajustar permisos</span>
+                <span className="whitespace-nowrap text-sm font-medium">
+                  Ajustar permisos
+                </span>
               </button>
             ) : null}
             <span
@@ -254,12 +257,20 @@ export function UsersPanel({
   onDone: () => void;
   onError: (value: string) => void;
 }): ReactElement {
-  const [editingId, setEditingId] = useState<string>();
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [documentNumber, setDocumentNumber] = useState("");
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
+  // El alta a medio cargar queda al ir a otra pantalla y volver (SISTEMA-194);
+  // la contraseña no se guarda: se escribe de nuevo.
+  const [editingId, setEditingId] = useEnPantalla<string | undefined>(
+    "usuario.cual",
+    undefined,
+  );
+  const [firstName, setFirstName] = useEnPantalla("usuario.nombre", "");
+  const [lastName, setLastName] = useEnPantalla("usuario.apellido", "");
+  const [documentNumber, setDocumentNumber] = useEnPantalla(
+    "usuario.documento",
+    "",
+  );
+  const [username, setUsername] = useEnPantalla("usuario.usuario", "");
+  const [email, setEmail] = useEnPantalla("usuario.correo", "");
   const [ajustandoPermisos, setAjustandoPermisos] = useState(false);
   const memoria = useMemoriaDePantallas();
   const [modulos, setModulos] = useState<ModulosDeLaFarmacia | undefined>(
@@ -280,9 +291,12 @@ export function UsersPanel({
     };
   }, [token, organizationId, memoria]);
   const [password, setPassword] = useState("");
-  const [roleIds, setRoleIds] = useState<string[]>([]);
-  const [branchIds, setBranchIds] = useState<string[]>([]);
-  const [active, setActive] = useState(true);
+  const [roleIds, setRoleIds] = useEnPantalla<string[]>("usuario.roles", []);
+  const [branchIds, setBranchIds] = useEnPantalla<string[]>(
+    "usuario.sucursales",
+    [],
+  );
+  const [active, setActive] = useEnPantalla("usuario.activo", true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [passwordUser, setPasswordUser] = useState<UserListItem>();
@@ -417,7 +431,7 @@ export function UsersPanel({
       setBusy(false);
     }
   };
-  const pagina = usePage(users, USUARIOS_POR_PAGINA);
+  const pagina = usePage(users, USUARIOS_POR_PAGINA, "usuarios.pagina");
   return (
     <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.85fr)]">
       {notice ? (
@@ -532,7 +546,10 @@ export function UsersPanel({
         </div>
         {/* Se desplaza todo el formulario y no sólo los roles (SISTEMA-191): con
             los datos fijos arriba, a los roles les quedaba un renglón a la vista. */}
-        <div className="side-config-scroll mt-3 lg:-ml-1 lg:pl-1">
+        <div
+          data-posicion="usuario"
+          className="side-config-scroll mt-3 lg:-ml-1 lg:pl-1"
+        >
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <p className="mb-1 text-sm font-medium text-slate-700">

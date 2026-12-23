@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useEnPantalla } from "../lib/en-pantalla";
+import { useRecordado } from "../lib/recordado";
 import {
   CalendarDays,
   Gauge,
@@ -16,6 +18,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -74,14 +77,13 @@ export function PestanaImpuestos({
   revision: number;
   onAviso: (texto: string) => void;
 }) {
-  const [datos, setDatos] = useState<ResumenImpuestos>();
+  const [datos, setDatos] = useRecordado<ResumenImpuestos>("impuestos");
   const [error, setError] = useState("");
   const [propia, setPropia] = useState(0);
   const [editarEscala, setEditarEscala] = useState(false);
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
-    setDatos(undefined);
     obtenerImpuestos({ token, organizationId })
       .then((resultado) => {
         if (!vigente) return;
@@ -92,15 +94,21 @@ export function PestanaImpuestos({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, revision, propia]);
-  const recargar = (texto: string) => {
+  }, [token, organizationId, revision, propia, setDatos]);
+  // El que guardó espera los datos nuevos: si no, la ventana se cerraba y se
+  // veía un momento lo anterior (SISTEMA-194).
+  const recargar = async (texto: string) => {
+    try {
+      setDatos(await obtenerImpuestos({ token, organizationId }));
+    } catch {
+      setPropia((valor) => valor + 1);
+    }
     onAviso(texto);
-    setPropia((valor) => valor + 1);
   };
   if (error) return <Aviso>{error}</Aviso>;
   if (!datos)
     return (
-      <p className="py-10 text-center text-sm text-slate-500">
+      <p className="aparece-si-tarda py-10 text-center text-sm text-slate-500">
         Calculando los impuestos de los últimos 12 meses…
       </p>
     );
@@ -141,9 +149,9 @@ export function PestanaImpuestos({
           alcance={alcance}
           datos={datos}
           onClose={() => setEditarEscala(false)}
-          onListo={(texto) => {
+          onListo={async (texto) => {
+            await recargar(texto);
             setEditarEscala(false);
-            recargar(texto);
           }}
         />
       )}
@@ -151,7 +159,7 @@ export function PestanaImpuestos({
   );
 }
 
-function CondicionFiscalCard({
+export function CondicionFiscalCard({
   alcance,
   datos,
   puedeOperar,
@@ -160,26 +168,45 @@ function CondicionFiscalCard({
   alcance: AlcanceFinanzas;
   datos: ResumenImpuestos;
   puedeOperar: boolean;
-  onGuardado: (texto: string) => void;
+  onGuardado: (texto: string) => void | Promise<void>;
 }) {
-  const [condicion, setCondicion] = useState<CondicionFiscal>(
-    datos.condicionFiscal,
-  );
-  const [categoria, setCategoria] = useState(datos.categoriaMonotributo ?? "");
-  const [iibb, setIibb] = useState(
-    datos.alicuotaIibbBp
-      ? String(datos.alicuotaIibbBp / 100).replace(".", ",")
-      : "",
-  );
+  // Sin tocar, lo guardado; lo cambiado sin guardar sigue al ir a otra pantalla
+  // y volver (SISTEMA-194).
+  const [borrador, setBorrador] = useEnPantalla<
+    { condicion: CondicionFiscal; categoria: string; iibb: string } | undefined
+  >("impuestos.condicion", undefined);
+  const puesto = borrador ?? {
+    condicion: datos.condicionFiscal,
+    categoria: datos.categoriaMonotributo ?? "",
+    iibb:
+      datos.alicuotaIibbBp === null
+        ? ""
+        : String(datos.alicuotaIibbBp / 100).replace(".", ","),
+  };
+  const { condicion, categoria, iibb } = puesto;
+  const setCondicion = (nueva: CondicionFiscal) =>
+    setBorrador({ ...puesto, condicion: nueva });
+  const setCategoria = (nueva: string) =>
+    setBorrador({ ...puesto, categoria: nueva });
+  const setIibb = (nueva: string) => setBorrador({ ...puesto, iibb: nueva });
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const alicuota = iibb.trim() ? aPuntosBasicos(iibb) : null;
+  // Escrita pero no es un porcentaje: cuenta como cambio, para que Guardar lo
+  // avise en lugar de quedar apagado sin decir por qué.
+  const alicuotaMal = Boolean(iibb.trim()) && alicuota === null;
   const cambiado =
     condicion !== datos.condicionFiscal ||
     categoria !== (datos.categoriaMonotributo ?? "") ||
-    (aPuntosBasicos(iibb) ?? null) !== datos.alicuotaIibbBp;
+    alicuotaMal ||
+    alicuota !== datos.alicuotaIibbBp;
+  // Llegó lo guardado y es lo mismo: deja de ser un borrador. Sólo ahí, para no
+  // tocar el campo mientras se escribe.
+  useEffect(() => {
+    if (!cambiado) setBorrador(undefined);
+  }, [datos]); // eslint-disable-line react-hooks/exhaustive-deps
   const guardar = async () => {
-    const bp = iibb.trim() ? aPuntosBasicos(iibb) : null;
-    if (iibb.trim() && bp === null) {
+    if (alicuotaMal) {
       setError(
         "La alícuota de ingresos brutos va como porcentaje, por ejemplo 3,5.",
       );
@@ -193,9 +220,9 @@ function CondicionFiscalCard({
         ...(condicion === "MONOTRIBUTO" && categoria
           ? { categoriaMonotributo: categoria }
           : {}),
-        ...(bp !== null ? { alicuotaIibbBp: bp } : {}),
+        ...(alicuota !== null ? { alicuotaIibbBp: alicuota } : {}),
       });
-      onGuardado("Condición fiscal guardada.");
+      await onGuardado("Condición fiscal guardada.");
     } catch (causa) {
       setError(mensaje(causa));
     } finally {
@@ -790,22 +817,26 @@ function LibroIvaCompras({
   puedeOperar: boolean;
   onAviso: (texto: string) => void;
 }) {
-  const [periodo, setPeriodo] = useState(hoyArgentina().slice(0, 7));
-  const [facturas, setFacturas] = useState<FacturaIvaCompra[]>();
+  const [periodo = hoyArgentina().slice(0, 7), setPeriodo] = useEnPantalla<
+    string | undefined
+  >("impuestos.periodo", undefined);
+  const [facturas, setFacturas] = useRecordado<FacturaIvaCompra[]>(
+    "iva-compras",
+    periodo,
+  );
   const [error, setError] = useState("");
   const [editando, setEditando] = useState<FacturaIvaCompra>();
   const [revision, setRevision] = useState(0);
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
-    setFacturas(undefined);
     obtenerIvaCompras({ token, organizationId }, periodo)
       .then((lista) => vigente && setFacturas(lista))
       .catch((causa: unknown) => vigente && setError(mensaje(causa)));
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, periodo, revision]);
+  }, [token, organizationId, periodo, revision, setFacturas]);
   const suma = (
     campo:
       | "ivaMinor"
@@ -894,11 +925,11 @@ function LibroIvaCompras({
           ) : null
         }
       >
-        {!facturas?.length ? (
+        {!facturas ? (
+          <DataTableEsperando filas={6} columnas={7} alto="h-13" />
+        ) : !facturas.length ? (
           <DataTableEmpty colSpan={7}>
-            {facturas
-              ? "No hay facturas de proveedor en este mes."
-              : "Consultando…"}
+            No hay facturas de proveedor en este mes.
           </DataTableEmpty>
         ) : (
           facturas.map((factura) => (
@@ -957,9 +988,15 @@ function LibroIvaCompras({
           alcance={alcance}
           factura={editando}
           onClose={() => setEditando(undefined)}
-          onListo={() => {
+          onListo={async () => {
+            try {
+              setFacturas(
+                await obtenerIvaCompras({ token, organizationId }, periodo),
+              );
+            } catch {
+              setRevision((valor) => valor + 1);
+            }
             setEditando(undefined);
-            setRevision((valor) => valor + 1);
             onAviso(`IVA de ${editando.proveedor} guardado.`);
           }}
         />
@@ -977,7 +1014,7 @@ function DialogoIvaCompra({
   alcance: AlcanceFinanzas;
   factura: FacturaIvaCompra;
   onClose: () => void;
-  onListo: () => void;
+  onListo: () => void | Promise<void>;
 }) {
   const inicial = (valor?: string) =>
     valor && valor !== "0" ? aTextoDeImporte(valor) : "";
@@ -1018,7 +1055,7 @@ function DialogoIvaCompra({
         percepcionIibbMinor: centavos(percepcionIibb).toString(),
         noGravadoMinor: centavos(noGravado).toString(),
       });
-      onListo();
+      await onListo();
     } catch (causa) {
       setError(mensaje(causa));
       setOcupado(false);
@@ -1162,7 +1199,7 @@ function DialogoEscala({
   alcance: AlcanceFinanzas;
   datos: ResumenImpuestos;
   onClose: () => void;
-  onListo: (texto: string) => void;
+  onListo: (texto: string) => void | Promise<void>;
 }) {
   const [desde, setDesde] = useState(hoyArgentina());
   const [filas, setFilas] = useState(
@@ -1199,7 +1236,7 @@ function DialogoEscala({
           cuotaMinor: aCentavos(fila.cuota),
         })),
       });
-      onListo("Escala del monotributo actualizada.");
+      await onListo("Escala del monotributo actualizada.");
     } catch (causa) {
       setError(mensaje(causa));
       setOcupado(false);

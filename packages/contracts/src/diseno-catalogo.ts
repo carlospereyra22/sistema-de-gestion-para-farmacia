@@ -586,6 +586,12 @@ export type AvisosDiseno = {
   tamano: "CHICO" | "NORMAL" | "GRANDE";
 };
 
+/**
+ * Contenido de ejemplo del diseño (SISTEMA-194): mientras la empresa no carga
+ * los suyos, el catálogo muestra banners y avisos listos, con sus colores.
+ */
+export type EjemplosDiseno = { banners: boolean; avisos: boolean };
+
 export type DisenoCatalogo = {
   version: 1;
   estilo: EstiloDiseno;
@@ -603,6 +609,8 @@ export type DisenoCatalogo = {
   pie?: PieDiseno;
   /** El botón redondo para volver arriba. */
   botonSubir?: boolean;
+  /** Los diseños de antes no lo tienen: sin él no hay ejemplos. */
+  ejemplos?: EjemplosDiseno;
 };
 
 /**
@@ -680,4 +688,5 @@ export type DisenoPublicoCatalogo = {
   };
   pie?: PiePublicoDiseno;
   botonSubir?: boolean;
+  ejemplos?: EjemplosDiseno;
 };

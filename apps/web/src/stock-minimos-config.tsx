@@ -37,7 +37,12 @@ import {
   type ReglaDeMinimo,
   type TipoDeMinimo,
 } from "./lib/stock-minimos-api";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { avisarMinimosGuardados } from "./use-minimos-de-stock";
+import { SinRespuesta } from "./sin-respuesta";
+import { useBorrador } from "./lib/use-borrador";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 
 type ReglaEditable = Omit<ReglaDeMinimo, "minimo"> & { texto: string };
 
@@ -86,7 +91,17 @@ const TIPOS: {
 const errorDe = (causa: unknown) =>
   causa instanceof Error ? causa.message : "No se pudo completar la operación.";
 
-function editables(config: ConfiguracionDeMinimos) {
+type MinimosEditables = { general: string; reglas: ReglaEditable[] };
+
+const SIN_REGLAS: ReglaEditable[] = [];
+
+const firmaDeMinimos = ({ general, reglas }: MinimosEditables) =>
+  `${general.trim()}/${reglas
+    .map((r) => `${r.tipo}|${r.destinoId}|${r.texto.trim()}`)
+    .sort()
+    .join(";")}`;
+
+function editables(config: ConfiguracionDeMinimos): MinimosEditables {
   return {
     general: config.general === null ? "" : String(config.general),
     reglas: config.reglas.map(({ minimo, ...regla }): ReglaEditable => ({
@@ -107,6 +122,7 @@ export function StockMinimosConfig({
   sucursales,
   sucursalInicial,
   puedeEditar,
+  recordar = false,
   onGuardado,
 }: {
   token: string;
@@ -114,39 +130,60 @@ export function StockMinimosConfig({
   sucursales: readonly { id: string; name: string }[];
   sucursalInicial?: string;
   puedeEditar: boolean;
+  /** En Organización: la sucursal y la pestaña siguen al ir a otra pantalla. */
+  recordar?: boolean;
   onGuardado?: (config: ConfiguracionDeMinimos) => void;
 }) {
   const t = useTextosDelRubro();
   // Al entrar directo a la pestaña las sucursales llegan después: mientras no
   // se elija otra, vale la inicial de ese momento.
-  const [elegida, setElegida] = useState("");
+  const [elegida, setElegida] = useEnPantalla(
+    recordar ? "minimos.sucursal" : undefined,
+    "",
+  );
   const branchId = elegida || sucursalInicial || sucursales[0]?.id || "";
-  const [cargada, setCargada] = useState<ConfiguracionDeMinimos>();
-  const [general, setGeneral] = useState("");
-  const [reglas, setReglas] = useState<ReglaEditable[]>([]);
-  const [tipo, setTipo] = useState<TipoDeMinimo>("CATEGORIA");
-  const [opciones, setOpciones] = useState<CatalogOptions>();
+  // Lo escrito sin guardar de cada sucursal sigue al ir a otra pantalla y
+  // volver (SISTEMA-194).
+  const {
+    leido: cargada,
+    borrador,
+    recibir,
+    guardado: usarGuardada,
+    cambiar,
+  } = useBorrador(`minimos.${branchId}`, editables, firmaDeMinimos);
+  const general = borrador?.general ?? "";
+  const reglas = borrador?.reglas ?? SIN_REGLAS;
+  const setGeneral = (nuevo: string) =>
+    cambiar((actual) => ({ ...actual, general: nuevo }));
+  const setReglas = (cambio: (actuales: ReglaEditable[]) => ReglaEditable[]) =>
+    cambiar((actual) => ({ ...actual, reglas: cambio(actual.reglas) }));
+  const [tipo, setTipo] = useEnPantalla<TipoDeMinimo>(
+    recordar ? "minimos.tipo" : undefined,
+    "CATEGORIA",
+  );
+  const pestanas = usePestanaALaVista(tipo);
+  const [opciones, setOpciones] = useRecordado<CatalogOptions>(
+    "opciones-de-minimos",
+  );
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
 
+  const [intento, setIntento] = useState(0);
+  const reintentar = () => setIntento((n) => n + 1);
   useEffect(() => {
     if (!branchId) return;
     const control = new AbortController();
-    setCargada(undefined);
     setError("");
     getStockMinimos(token, organizationId, branchId, control.signal)
       .then((config) => {
-        const inicial = editables(config);
-        setCargada(config);
-        setGeneral(inicial.general);
-        setReglas(inicial.reglas);
+        if (!control.signal.aborted) recibir(config);
       })
       .catch((causa: unknown) => {
         if (!control.signal.aborted) setError(errorDe(causa));
       });
     return () => control.abort();
-  }, [token, organizationId, branchId]);
+  }, [token, organizationId, branchId, intento, recibir]);
 
   useEffect(() => {
     let vigente = true;
@@ -156,7 +193,7 @@ export function StockMinimosConfig({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setOpciones]);
 
   const predeterminado = cargada?.predeterminado ?? 5;
   const minimoGeneral = general.trim() === "" ? null : leerMinimo(general);
@@ -164,18 +201,12 @@ export function StockMinimosConfig({
     (regla) => leerMinimo(regla.texto) === undefined,
   );
   const valido = minimoGeneral !== undefined && invalidas.length === 0;
-  const cambios = useMemo(() => {
-    if (!cargada) return false;
-    const antes = editables(cargada);
-    const clave = (lista: ReglaEditable[]) =>
-      lista
-        .map((r) => `${r.tipo}|${r.destinoId}|${r.texto.trim()}`)
-        .sort()
-        .join(";");
-    return (
-      antes.general !== general.trim() || clave(antes.reglas) !== clave(reglas)
-    );
-  }, [cargada, general, reglas]);
+  const cambios = useMemo(
+    () =>
+      Boolean(cargada && borrador) &&
+      firmaDeMinimos(editables(cargada!)) !== firmaDeMinimos(borrador!),
+    [cargada, borrador],
+  );
 
   const actual = TIPOS.find((x) => x.tipo === tipo) ?? TIPOS[0]!;
   const delTipo = reglas.filter((r) => r.tipo === tipo);
@@ -221,10 +252,7 @@ export function StockMinimosConfig({
           })),
         },
       );
-      const inicial = editables(guardada);
-      setCargada(guardada);
-      setGeneral(inicial.general);
-      setReglas(inicial.reglas);
+      usarGuardada(guardada);
       avisarMinimosGuardados({ branchId, config: guardada });
       onGuardado?.(guardada);
       setAviso("Mínimos guardados.");
@@ -307,6 +335,7 @@ export function StockMinimosConfig({
 
         <div className="min-w-0">
           <div
+            ref={pestanas}
             role="tablist"
             aria-label="Mínimos propios"
             className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"
@@ -345,6 +374,7 @@ export function StockMinimosConfig({
                   token={token}
                   organizationId={organizationId}
                   branchId={branchId}
+                  recordar={recordar ? "minimos.producto" : undefined}
                   onElegir={(id, nombre, detalle) => sumar(id, nombre, detalle)}
                 />
               ) : (
@@ -368,8 +398,12 @@ export function StockMinimosConfig({
 
           <div className="mt-4">
             {!cargada && !error ? (
-              <p className="flex items-center gap-2 text-sm text-slate-500">
+              <p className="aparece-si-tarda flex items-center gap-2 text-sm text-slate-500">
                 <Loader2 size={15} className="animate-spin" /> Cargando mínimos…
+              </p>
+            ) : !cargada ? (
+              <p className="py-6 text-center">
+                <SinRespuesta onReintentar={reintentar} />
               </p>
             ) : delTipo.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
@@ -462,10 +496,7 @@ export function StockMinimosConfig({
             icono={<RotateCcw size={15} />}
             disabled={!cambios || guardando}
             onClick={() => {
-              if (!cargada) return;
-              const inicial = editables(cargada);
-              setGeneral(inicial.general);
-              setReglas(inicial.reglas);
+              if (cargada) usarGuardada(cargada);
             }}
           >
             Descartar
@@ -500,17 +531,20 @@ export function BuscarProducto({
   token,
   organizationId,
   branchId,
+  recordar,
   onElegir,
 }: {
   token: string;
   organizationId: string;
   branchId?: string;
+  /** Con qué nombre queda lo buscado al ir a otra pantalla y volver. */
+  recordar?: string;
   onElegir: (id: string, nombre: string, detalle?: string | null) => void;
 }) {
-  const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<
+  const [texto, setTexto] = useEnPantalla(recordar && `${recordar}.texto`, "");
+  const [resultados, setResultados] = useEnPantalla<
     { id: string; nombre: string; detalle: string }[]
-  >([]);
+  >(recordar && `${recordar}.resultados`, []);
   const [buscando, setBuscando] = useState(false);
   useEffect(() => {
     const limpio = texto.trim();
@@ -552,7 +586,7 @@ export function BuscarProducto({
       control.abort();
       window.clearTimeout(espera);
     };
-  }, [token, organizationId, branchId, texto]);
+  }, [token, organizationId, branchId, texto, setResultados]);
   return (
     <div className="relative">
       <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 focus-within:ring-2 focus-within:ring-teal-500">

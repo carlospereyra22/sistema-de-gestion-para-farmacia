@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CatalogProduct } from "./lib/api";
 import { SaleCatalogTable } from "./sale-catalog-table";
+import { motivoSinProductos } from "./lib/motivo-sin-productos";
 
 const product = (
   id: string,
@@ -96,6 +97,24 @@ it("explains an empty search", () => {
   expect(html).toContain("No hay productos para esta búsqueda.");
 });
 
+it("sin haber buscado nada, la lista vacía dice por qué (SISTEMA-194)", () => {
+  const motivo = (
+    datos: Partial<Parameters<typeof motivoSinProductos>[0]> = {},
+  ) =>
+    motivoSinProductos({
+      busqueda: "",
+      conFiltro: false,
+      soloConStock: true,
+      ...datos,
+    });
+  expect(motivo()).toBe("No hay productos con stock en esta sucursal.");
+  expect(motivo({ soloConStock: false })).toBe(
+    "Todavía no hay productos cargados.",
+  );
+  expect(motivo({ busqueda: "ibu" })).toMatch(/esta búsqueda/);
+  expect(motivo({ conFiltro: true })).toMatch(/esta búsqueda/);
+});
+
 it("al revalidar muestra las filas anteriores sólo para la misma consulta y deshabilita su selección", () => {
   const filas = [
     { product: product("p1", "Vitamina de prueba"), available: 7, expired: 0 },
@@ -130,6 +149,24 @@ it("al revalidar muestra las filas anteriores sólo para la misma consulta y des
   expect(anterior).toContain("Actualizando");
   expect(tabla("nueva")).not.toContain("Vitamina de prueba");
   expect(tabla("nueva")).toContain("Buscando productos");
+  // El cartel ocupa su lugar pero sólo se ve si la respuesta tarda.
+  expect(tabla("nueva")).toContain("aparece-si-tarda");
+});
+
+it("si la búsqueda falló lo dice, en vez de «No hay productos»", () => {
+  const html = renderToStaticMarkup(
+    <SaleCatalogTable
+      token="t"
+      organizationId="o"
+      idPrefix="catalogo"
+      rows={[]}
+      sinResultados="No se pudo buscar. Probá de nuevo."
+      onSelect={() => {}}
+      onAdd={() => {}}
+    />,
+  );
+  expect(html).toContain("No se pudo buscar. Probá de nuevo.");
+  expect(html).not.toContain("No hay productos");
 });
 
 it("la primera página anticipada de Ventas sólo se muestra mientras espera y queda inhabilitada", () => {

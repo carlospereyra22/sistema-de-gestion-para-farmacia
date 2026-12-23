@@ -40,6 +40,8 @@ import {
   primary,
   secondary,
 } from "./supplier-payables/dialog";
+import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const pageSize = 10;
 const action =
@@ -98,12 +100,15 @@ export function SuppliersWorkspace({
   const noticeSequence = useRef(0);
   const loaded = useRef(!!memoria?.proveedores);
   const requestSequence = useRef(0);
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useEnPantalla(
+    "proveedores.archivados",
+    false,
+  );
   const [lifecycle, setLifecycle] = useState<Party>();
   const [selectedId, setSelectedId] = useState<string>();
-  const [query, setQuery] = useState(""),
-    [filter, setFilter] = useState("all"),
-    [page, setPage] = useState(1);
+  const [query, setQuery] = useEnPantalla("proveedores.buscar", ""),
+    [filter, setFilter] = useEnPantalla("proveedores.filtro", "all"),
+    [page, setPage] = useEnPantalla("proveedores.pagina", 1);
   const [editor, setEditor] = useState<{
     supplier?: Party;
     readOnly: boolean;
@@ -304,7 +309,12 @@ export function SuppliersWorkspace({
               aria-label="Filtrar por cuenta corriente"
             >
               {[
-                ["all", loading ? "Todos" : `Todos (${active.length})`],
+                [
+                  "all",
+                  loading || (!loaded.current && !items.length)
+                    ? "Todos"
+                    : `Todos (${active.length})`,
+                ],
                 ["account", "Con cuenta corriente"],
                 ["cash", "Sin cuenta corriente"],
               ].map(([value, label]) => (
@@ -513,6 +523,10 @@ export function SuppliersWorkspace({
                       </div>
                     ))}
                   </div>
+                ) : !loaded.current && !items.length ? (
+                  <div className="p-12 text-center">
+                    <SinRespuesta onReintentar={() => void load()} />
+                  </div>
                 ) : (
                   !filtered.length && (
                     <div className="p-12 text-center">
@@ -534,6 +548,7 @@ export function SuppliersWorkspace({
               {!loading && (
                 <Pagination
                   integrated
+                  sinDatos={!loaded.current && !items.length}
                   total={filtered.length}
                   currentPage={current}
                   totalPages={pages}

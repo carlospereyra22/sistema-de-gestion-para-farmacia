@@ -107,11 +107,15 @@ export function FiscalArcaGuide({
         clave fiscal.
       </p>
       <div role="status" aria-live="polite" className="mt-5">
-        {loading ? (
-          <p className="flex items-center gap-2 rounded-xl bg-teal-50 p-4 text-sm text-teal-800">
-            <RefreshCw size={18} className="animate-spin" />
-            Revisando configuración guardada…
-          </p>
+        {loading && !data && !error ? (
+          // Sólo la primera vez, con el lugar de los pasos guardado. Al volver
+          // a comprobar queda lo anterior y avisa el botón (SISTEMA-194).
+          <div className="min-h-80 sm:min-h-48">
+            <p className="aparece-si-tarda flex items-center gap-2 rounded-xl bg-teal-50 p-4 text-sm text-teal-800">
+              <RefreshCw size={18} className="animate-spin" />
+              Revisando configuración guardada…
+            </p>
+          </div>
         ) : error ? (
           <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
             {error}
@@ -121,7 +125,7 @@ export function FiscalArcaGuide({
         )}
       </div>
       <div className="mt-4 flex flex-wrap gap-3">
-        {!loading && !error && profile && !profile.ready && (
+        {!error && profile && !profile.ready && (
           <button
             type="button"
             onClick={onEditProfile}
@@ -136,12 +140,11 @@ export function FiscalArcaGuide({
           disabled={loading}
           onClick={() => {
             setLoading(true);
-            setError("");
             setRevision((value) => value + 1);
           }}
           className="inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm text-teal-800 disabled:opacity-50"
         >
-          <RefreshCw size={16} />
+          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           {error ? "Reintentar" : "Volver a comprobar"}
         </button>
       </div>

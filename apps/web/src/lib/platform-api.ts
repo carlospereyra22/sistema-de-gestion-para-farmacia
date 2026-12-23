@@ -1,6 +1,6 @@
 import type { ModuloDeGestion, Rubro } from "@gestion/contracts";
 import { apiBaseUrl, type SesionAbierta } from "./api";
-import { tokenVigente } from "./token-vigente";
+import { renovarTrasRechazo, tokenVigente } from "./token-vigente";
 
 /*
  * Token de plataforma de esta pestaña (SISTEMA-94). Lo entrega el servidor al
@@ -268,17 +268,24 @@ async function platformRequest<T>(
   body?: object,
   method = body ? "POST" : "GET",
 ): Promise<T> {
-  const response = await fetch(`${apiBaseUrl}/platform${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${tokenVigente(token)}`,
-      "Content-Type": "application/json",
-      ...encabezadoDePlataforma(),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  }).catch(() => {
-    throw new Error("No hubo respuesta del servidor. Revisá la conexión.");
-  });
+  const pedir = (headers: HeadersInit) =>
+    fetch(`${apiBaseUrl}/platform${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    }).catch(() => {
+      throw new Error("No hubo respuesta del servidor. Revisá la conexión.");
+    });
+  const headers = {
+    Authorization: `Bearer ${tokenVigente(token)}`,
+    "Content-Type": "application/json",
+    ...encabezadoDePlataforma(),
+  };
+  let response = await pedir(headers);
+  if (response.status === 401) {
+    const renovados = await renovarTrasRechazo(headers);
+    if (renovados) response = await pedir(renovados);
+  }
   if (response.ok)
     return response.status === 204
       ? (undefined as T)

@@ -20,6 +20,16 @@ export function filasRecordadas(clave: string): number {
   }
 }
 
+/** ¿Ya se supo alguna vez cuántas eran en esta PC? Cero también es saberlo. */
+export function filasSabidas(clave: string): boolean {
+  if (vistas.has(clave)) return true;
+  try {
+    return window.localStorage.getItem(PREFIJO + clave) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function recordarFilas(clave: string, total: number): void {
   const filas = enRango(total);
   if (vistas.get(clave) === filas) return;

@@ -1,4 +1,6 @@
 import { useMemo, useEffect, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { Check, RotateCcw, Search, TrendingUp, Undo2 } from "lucide-react";
 import { Boton } from "./boton";
 import { ListPriceInput } from "./list-price-input";
@@ -19,6 +21,8 @@ import {
   sinPrecioNuevo,
   textoAumento,
 } from "./lib/revision-precios";
+import { Espera } from "./espera";
+import { SinRespuesta } from "./sin-respuesta";
 
 const money = (value: string | null | undefined) =>
   value == null
@@ -38,6 +42,8 @@ const fecha = (iso: string) =>
 
 const POR_PAGINA = 10;
 
+const SIN_PRECIOS: PrecioParaRevisar[] = [];
+
 /**
  * Precios para revisar (SISTEMA-161, traído de DRO-8 de la droguería): una
  * compra más cara de un producto cuyo precio no sigue al PVP no cambia el
@@ -54,19 +60,28 @@ export function PreciosRevisarPanel({
   /** Después de revisar: recargar listas y la cantidad pendiente. */
   onCambio: () => void;
 }) {
-  const [filas, setFilas] = useState<PrecioParaRevisar[]>([]);
+  const [leidas, setFilas] = useRecordado<PrecioParaRevisar[]>(
+    "precios-para-revisar",
+  );
+  const filas = leidas ?? SIN_PRECIOS;
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState<{
     mensaje: string;
     variante: "success" | "error";
   }>();
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
-  const [seleccion, setSeleccion] = useState<string[]>([]);
+  const [query, setQuery] = useEnPantalla("revisar.buscar", "");
+  const [page, setPage] = useEnPantalla("revisar.pagina", 1);
+  const [seleccion, setSeleccion] = useEnPantalla<string[]>(
+    "revisar.elegidos",
+    [],
+  );
   // Como conjunto (SISTEMA-175): con miles de precios, elegir todos se trababa.
   const enSeleccion = useMemo(() => new Set(seleccion), [seleccion]);
-  const [montos, setMontos] = useState<Record<string, string | null>>({});
+  const [montos, setMontos] = useEnPantalla<Record<string, string | null>>(
+    "revisar.montos",
+    {},
+  );
   const [otrasListas, setOtrasListas] = useState(true);
   const [busy, setBusy] = useState(false);
   const enCurso = useRef(false);
@@ -191,8 +206,13 @@ export function PreciosRevisarPanel({
         </label>
         <Boton
           alto="h-12"
-          icono={<RotateCcw size={15} />}
-          disabled={cargando || busy}
+          icono={
+            <RotateCcw
+              size={15}
+              className={cargando ? "gira-si-tarda" : undefined}
+            />
+          }
+          disabled={busy}
           onClick={() => void cargar()}
         >
           Actualizar
@@ -248,11 +268,15 @@ export function PreciosRevisarPanel({
       )}
       {!rows.length && (
         <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          {cargando
-            ? "Consultando precios para revisar…"
-            : filas.length
-              ? "No hay precios para revisar con esta búsqueda."
-              : "No hay precios para revisar. Cuando una compra traiga un costo más alto de un producto que no toma el PVP, aparece acá."}
+          {cargando && !leidas ? (
+            <Espera>Consultando precios para revisar…</Espera>
+          ) : !leidas ? (
+            <SinRespuesta onReintentar={() => void cargar()} />
+          ) : filas.length ? (
+            "No hay precios para revisar con esta búsqueda."
+          ) : (
+            "No hay precios para revisar. Cuando una compra traiga un costo más alto de un producto que no toma el PVP, aparece acá."
+          )}
         </p>
       )}
       <ul className="space-y-3">

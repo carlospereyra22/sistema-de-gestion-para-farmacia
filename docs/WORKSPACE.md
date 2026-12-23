@@ -148,7 +148,7 @@ proveedores y sucursales, correos extensos y tablas con suficientes registros.
 
 ## Navegación y actualización visual
 
-- Cambiar de módulo o sección principal reinicia el scroll del documento antes de pintar la pantalla. Aplica a menú, accesos rápidos, alertas, historial y navegación atrás/adelante. Se desactiva la restauración automática del navegador mientras está montado el workspace; se restaura su configuración al salir.
+- La primera vez que se entra a un módulo o sección principal se ve desde arriba; al volver desde el menú o con Atrás, a la altura en la que se había quedado, con su página, filtros y pestaña (23/12/2026, SISTEMA-194: ver «Ir a otra pantalla y volver» en `RENDIMIENTO.md`). Antes el scroll se reiniciaba siempre. Se acomoda antes de pintar la pantalla. Un acceso que abre algo puntual (una compra, un chat) entra desde arriba. Se desactiva la restauración automática del navegador mientras está montado el workspace; se restaura su configuración al salir.
 - Renovar la sesión o recuperar foco no reinicia el scroll. Se conserva la renovación de credenciales y sus controles de expiración.
 - Inicio queda montado después de la primera visita, oculto al cambiar de apartado. Al volver revalida resumen y ventas sin borrar el contenido anterior. No se consulta desde Inicio oculto. El contexto organización/sucursal cambia la identidad y descarta su contenido anterior; no existe caché global ni persistente.
 - Reportes queda montado después de la primera visita, oculto al cambiar de apartado (01/11/2026). Oculto no consulta. Al volver revalida opciones y Resumen sin mostrar el esqueleto si los filtros son los mismos; con filtros distintos (por ejemplo, porque la URL de otro apartado no los arrastra) carga de nuevo. Los gráficos no se recrean. Cambiar de organización descarta el contenido anterior.
@@ -176,6 +176,24 @@ Se conserva el umbral existente de 1800 px CSS: al entrar, escritorio amplio exp
 La cabecera permanece visible. ResizeObserver mide su altura real (incluidas filas adicionales) y el lateral ocupa el resto de 100dvh, con desplazamiento propio, espacio al pie y acceso a los últimos botones. El tooltip se posiciona fuera del contenedor desplazable. No cambia rutas, permisos, selección de sucursal ni datos comerciales.
 
 Verificación en Edge headless con una página temporal usando los componentes reales: 1920×1080, 1366×768, 1024×600, 768×900 y 390×700; valores predeterminados, alternancia, altura al pie del viewport, acceso al último elemento y scroll de página. La página temporal fue retirada. Captura local: `.cache/sidebar-expanded.png`.
+
+### En el celular (23/12/2026, SISTEMA-194)
+
+Debajo de 768 px el menú no ocupa ancho: el botón de la izquierda de la barra de arriba lo
+abre encima del contenido (hasta 280 px) y se cierra al elegir una sección o tocar afuera.
+Entre 768 y 1439 px sigue el riel de íconos.
+
+- **Barra de arriba**: menú, título, avisos y cuenta en un renglón. Lo propio de cada
+  pantalla (caja, historial, pestañas) va en `.workspace-header-propio`, un segundo renglón
+  que sólo existe si hay algo para mostrar.
+- **«Volver a Preventa»** está en esa barra: flotando abajo tapaba Cobrar y el asistente.
+- **Venta actual**: con menos de 460 px de ancho cada producto va en dos renglones (nombre y
+  subtotal; cantidad, precio y descuento).
+- **Pestañas**: `pestanas-deslizables` las deja en un renglón que se desliza y
+  `usePestanaALaVista` mantiene a la vista la elegida.
+
+Prueba: `node scripts/probar-titileos.mjs --modo anchos` (1920 a 360 px) y
+`--modo adentro --ancho 390` (ventanas y pestañas con ancho de celular).
 
 ## Legibilidad de Listas de precios (06/11/2026)
 

@@ -18,7 +18,9 @@ import {
   UserPlus,
 } from "lucide-react";
 
+import { Espera } from "./espera";
 import { SinConexionError } from "./lib/api-fetch";
+import { useRecordado } from "./lib/recordado";
 import {
   preventaApi,
   type ClientePreventa,
@@ -50,7 +52,10 @@ import {
   pesosACentavos,
 } from "./lib/preventa";
 import { ProductThumbnail } from "./product-image";
-import { PreventaClienteEditor } from "./preventa-clientes";
+import {
+  PreventaClienteEditor,
+  type ClientesLeidos,
+} from "./preventa-clientes";
 import {
   Aviso,
   Hoja,
@@ -61,6 +66,7 @@ import {
   botonSecundario,
   campo,
 } from "./preventa-ui";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 type Renglon = RenglonBorrador;
 
@@ -128,59 +134,61 @@ export function PreventaNuevoPedido({
   onCancelarEdicion?: () => void;
 }) {
   const usuarioId = contexto.usuario.id;
-  const [cliente, setCliente] = useState<ClienteBorrador | null>(() =>
-    editando
-      ? {
-          id: editando.customerId,
-          name: editando.customerName,
-          address: editando.deliveryAddress,
-        }
-      : clienteInicial
-        ? null
-        : leerClienteActual(organizationId, usuarioId),
+  // Se decide antes del primer dibujo: desde Clientes → "Pedido" se veía por
+  // un instante la lista de clientes (SISTEMA-194).
+  const [arranque] = useState(
+    (): {
+      cliente: ClienteBorrador | null;
+      borrador: Borrador;
+      retomar: { cliente: ClienteBorrador; guardado: Borrador } | null;
+    } => {
+      if (editando)
+        return {
+          cliente: {
+            id: editando.customerId,
+            name: editando.customerName,
+            address: editando.deliveryAddress,
+          },
+          borrador: borradorDeEdicion(editando),
+          retomar: null,
+        };
+      const elegido = clienteInicial
+        ? {
+            id: clienteInicial.id,
+            name: clienteInicial.name,
+            address: clienteInicial.address,
+          }
+        : leerClienteActual(organizationId, usuarioId);
+      const guardado =
+        elegido && leerBorrador(organizationId, usuarioId, elegido.id);
+      // Desde el asistente, con el carrito que armó.
+      const preguntar =
+        elegido && guardado && clienteInicial && !avisosDelAsistente;
+      return {
+        cliente: elegido,
+        borrador: (!preguntar && guardado) || borradorVacio(),
+        retomar: preguntar ? { cliente: elegido, guardado } : null,
+      };
+    },
   );
-  const [borrador, setBorrador] = useState<Borrador>(() => {
-    if (editando) return borradorDeEdicion(editando);
-    const actual = clienteInicial
-      ? null
-      : leerClienteActual(organizationId, usuarioId);
-    return (
-      (actual && leerBorrador(organizationId, usuarioId, actual.id)) ??
-      borradorVacio()
-    );
-  });
+  const [cliente, setCliente] = useState(arranque.cliente);
+  const [borrador, setBorrador] = useState(arranque.borrador);
   // Mientras se decide si retomar un pedido guardado, no se pisa nada.
-  const [retomar, setRetomar] = useState<{
-    cliente: ClienteBorrador;
-    guardado: Borrador;
-  } | null>(null);
+  const [retomar, setRetomar] = useState(arranque.retomar);
   const [paso, setPaso] = useState<"cliente" | "productos" | "resumen">(
     cliente ? "productos" : "cliente",
   );
 
   const elegirCliente = useCallback(
-    (elegido: ClienteBorrador, directo = false) => {
+    (elegido: ClienteBorrador) => {
       const guardado = leerBorrador(organizationId, usuarioId, elegido.id);
       setCliente(elegido);
-      setBorrador(directo && guardado ? guardado : borradorVacio());
-      setRetomar(guardado && !directo ? { cliente: elegido, guardado } : null);
+      setBorrador(borradorVacio());
+      setRetomar(guardado ? { cliente: elegido, guardado } : null);
       setPaso("productos");
     },
     [organizationId, usuarioId],
   );
-
-  // Desde Clientes → "Pedido": arranca con ese cliente.
-  // Desde el asistente, con el carrito que armó.
-  const inicial = useRef(clienteInicial);
-  const delAsistente = useRef(Boolean(avisosDelAsistente));
-  useEffect(() => {
-    const c = inicial.current;
-    if (c && !editando)
-      elegirCliente(
-        { id: c.id, name: c.name, address: c.address },
-        delAsistente.current,
-      );
-  }, [elegirCliente, editando]);
 
   // Cada cambio queda guardado para ese cliente (salvo al editar un pedido).
   useEffect(() => {
@@ -545,29 +553,37 @@ function ElegirCliente({
   contexto: ContextoPreventa;
   onElegir: (cliente: ClientePreventa) => void;
 }) {
-  const [q, setQ] = useState("");
-  const [hoy, setHoy] = useState(false);
-  const [clientes, setClientes] = useState<ClientePreventa[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [q, setQ] = useEnPantalla("preventa.elegir-cliente", "");
+  const [hoy, setHoy] = useEnPantalla("preventa.elegir-cliente-hoy", false);
+  const [leidos, setLeidos] = useRecordado<ClientesLeidos>(
+    // La misma consulta que la pestaña Clientes: comparten lo recordado.
+    "clientes-de-preventa",
+    hoy ? "hoy" : "todos",
+  );
+  const clientes = leidos?.clientes;
   const [error, setError] = useState("");
   const [creando, setCreando] = useState(false);
   useEffect(() => {
     let vigente = true;
-    setCargando(true);
-    const espera = window.setTimeout(() => {
-      preventaApi
-        .clientes(token, organizationId, { hoy })
-        .then((lista) => vigente && (setClientes(lista), setError("")))
-        .catch((causa) => vigente && setError(mensajeDe(causa)))
-        .finally(() => vigente && setCargando(false));
-    }, 250);
+    preventaApi
+      .clientes(token, organizationId, { hoy })
+      .then((lista) => {
+        if (!vigente) return;
+        setLeidos({ vista: hoy ? "hoy" : "todos", clientes: lista });
+        setError("");
+      })
+      .catch((causa) => vigente && setError(mensajeDe(causa)));
     return () => {
       vigente = false;
-      window.clearTimeout(espera);
     };
-  }, [token, organizationId, hoy]);
+  }, [token, organizationId, hoy, setLeidos]);
+  // Para el pedido siguiente se busca de nuevo.
+  const elegir = (cliente: ClientePreventa) => {
+    setQ("");
+    onElegir(cliente);
+  };
   // Se busca en el teléfono: sin tildes, por nombre, dirección o teléfono.
-  const visibles = clientes.filter((c) => clienteCoincide(c, q));
+  const visibles = (clientes ?? []).filter((c) => clienteCoincide(c, q));
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-2">
@@ -605,14 +621,21 @@ function ElegirCliente({
         ]}
       />
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
-      {!cargando && !visibles.length ? (
+      {!clientes && !error ? (
+        <p className="p-4 text-center text-sm text-slate-500">
+          <Espera>Buscando clientes…</Espera>
+        </p>
+      ) : null}
+      {clientes && !visibles.length ? (
         <Vacio
           icono={<Store size={22} aria-hidden />}
           titulo={
-            hoy ? "Hoy no tenés visitas cargadas" : "No encontramos clientes"
+            leidos?.vista === "hoy"
+              ? "Hoy no tenés visitas cargadas"
+              : "No encontramos clientes"
           }
           detalle={
-            hoy
+            leidos?.vista === "hoy"
               ? "Cargá los días de visita de cada cliente en Clientes."
               : "Probá con otra búsqueda o cargá uno nuevo."
           }
@@ -623,7 +646,7 @@ function ElegirCliente({
           <li key={cliente.id}>
             <button
               type="button"
-              onClick={() => onElegir(cliente)}
+              onClick={() => elegir(cliente)}
               className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm hover:border-teal-300"
             >
               <span className="grid size-12 shrink-0 place-items-center rounded-full bg-violet-100 text-violet-700">
@@ -665,7 +688,7 @@ function ElegirCliente({
           onClose={() => setCreando(false)}
           onGuardado={(nuevo) => {
             setCreando(false);
-            if (nuevo) onElegir(nuevo);
+            if (nuevo) elegir(nuevo);
           }}
         />
       ) : null}
@@ -688,12 +711,18 @@ function ElegirProductos({
   renglones: Renglon[];
   onCantidad: (producto: ProductoPreventa, cantidad: number) => void;
 }) {
-  const [q, setQ] = useState("");
-  const [filtro, setFiltro] = useState<"todos" | "ofertas" | "stock">("todos");
-  const [items, setItems] = useState<ProductoPreventa[]>([]);
-  const [pagina, setPagina] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [cargando, setCargando] = useState(true);
+  const [q, setQ] = useEnPantalla(`preventa.elegir.${clienteId}`, "");
+  const [filtro, setFiltro] = useEnPantalla<"todos" | "ofertas" | "stock">(
+    `preventa.elegir-filtro.${clienteId}`,
+    "todos",
+  );
+  const [visto, setVisto] = useRecordado<{
+    items: ProductoPreventa[];
+    pagina: number;
+    total: number;
+  }>("preventa-elegir-productos", clienteId, q.trim(), filtro);
+  const { items, pagina, total } = visto ?? { items: [], pagina: 1, total: 0 };
+  const [trayendoMas, setTrayendoMas] = useState(false);
   const [error, setError] = useState("");
   const [oferta, setOferta] = useState<{
     producto: ProductoPreventa;
@@ -704,7 +733,7 @@ function ElegirProductos({
   const cargar = useCallback(
     async (numero: number) => {
       const id = ++pedidoActual.current;
-      setCargando(true);
+      setTrayendoMas(numero > 1);
       try {
         const datos = await preventaApi.productos(token, organizationId, {
           q: q.trim() || undefined,
@@ -714,25 +743,32 @@ function ElegirProductos({
           conStock: filtro === "stock",
         });
         if (id !== pedidoActual.current) return;
-        setItems((previos) =>
-          numero === 1 ? datos.items : [...previos, ...datos.items],
-        );
-        setTotal(datos.total);
-        setPagina(numero);
+        setVisto((previo) => ({
+          items:
+            numero === 1
+              ? datos.items
+              : [...(previo?.items ?? []), ...datos.items],
+          total: datos.total,
+          pagina: numero,
+        }));
         setError("");
       } catch (causa) {
         if (id === pedidoActual.current) setError(mensajeDe(causa));
       } finally {
-        if (id === pedidoActual.current) setCargando(false);
+        if (id === pedidoActual.current) setTrayendoMas(false);
       }
     },
-    [token, organizationId, q, clienteId, filtro],
+    [token, organizationId, q, clienteId, filtro, setVisto],
   );
 
+  const escrito = useRef(q);
   useEffect(() => {
-    const espera = window.setTimeout(() => void cargar(1), 250);
+    // Sólo se espera mientras se escribe: al entrar o filtrar va enseguida.
+    const demora = escrito.current === q ? 0 : 250;
+    escrito.current = q;
+    const espera = window.setTimeout(() => void cargar(1), demora);
     return () => window.clearTimeout(espera);
-  }, [cargar]);
+  }, [cargar, q]);
 
   const cantidades = useMemo(
     () => new Map(renglones.map((r) => [r.productId, r.quantity])),
@@ -768,7 +804,12 @@ function ElegirProductos({
         ]}
       />
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
-      {!cargando && !items.length && !error ? (
+      {!visto && !error ? (
+        <p className="p-4 text-center text-sm text-slate-500">
+          <Espera>Buscando productos…</Espera>
+        </p>
+      ) : null}
+      {visto && !items.length && !error ? (
         <Vacio
           icono={<PackageSearch size={22} aria-hidden />}
           titulo="No hay productos con esa búsqueda"
@@ -871,10 +912,10 @@ function ElegirProductos({
         <button
           type="button"
           className={botonSecundario}
-          disabled={cargando}
+          disabled={trayendoMas}
           onClick={() => void cargar(pagina + 1)}
         >
-          {cargando ? "Cargando…" : `Ver más (${total - items.length})`}
+          {trayendoMas ? "Cargando…" : `Ver más (${total - items.length})`}
         </button>
       ) : null}
       {oferta ? (

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import {
   AlarmClock,
   Bot,
@@ -152,12 +154,15 @@ export function SeguimientosWorkspace({
   clienteInicial?: { id: string; name: string } | undefined;
   onClienteUsado?: () => void;
 }) {
-  const [panel, setPanel] = useState<PanelDeSeguimientos>();
-  const [sugeridos, setSugeridos] = useState<Sugerido[]>();
+  const [panel, setPanel] = useRecordado<PanelDeSeguimientos>("seguimientos");
+  const [sugeridos, setSugeridos] = useRecordado<Sugerido[]>("sugeridos");
   const [clientes, setClientes] = useState<Party[]>(clientesDeLaPantalla ?? []);
   const [error, setError] = useState("");
-  const [pestana, setPestana] = useState<Pestana>("avisar");
-  const [busqueda, setBusqueda] = useState("");
+  const [pestana, setPestana] = useEnPantalla<Pestana>(
+    "seguimientos.pestana",
+    "avisar",
+  );
+  const [busqueda, setBusqueda] = useEnPantalla("seguimientos.buscar", "");
   const [cliente, setCliente] = useState(clienteInicial);
   const [edicion, setEdicion] = useState<Edicion>();
   const [avisando, setAvisando] = useState<Seguimiento>();
@@ -172,8 +177,11 @@ export function SeguimientosWorkspace({
     setCliente(clienteInicial);
     setPestana("todos");
     onClienteUsado?.();
-  }, [clienteInicial, onClienteUsado]);
+  }, [clienteInicial, onClienteUsado, setPestana]);
 
+  // Ya guardado: la ventana se va junto con la lista nueva (SISTEMA-194). Antes
+  // se cerraba primero y se veía un instante el seguimiento ya terminado.
+  const porCerrar = useRef<string>(undefined);
   useEffect(() => {
     let activo = true;
     setError("");
@@ -194,11 +202,21 @@ export function SeguimientosWorkspace({
           setError(
             causa instanceof Error ? causa.message : "No se pudo cargar.",
           );
+      })
+      .finally(() => {
+        const mensaje = porCerrar.current;
+        if (!activo || !mensaje) return;
+        porCerrar.current = undefined;
+        setEdicion(undefined);
+        setAvisando(undefined);
+        setTerminando(undefined);
+        setConfigurando(false);
+        setNota(mensaje);
       });
     return () => {
       activo = false;
     };
-  }, [token, organizationId, recarga]);
+  }, [token, organizationId, recarga, setPanel, setSugeridos]);
 
   useEffect(() => {
     if (!nota) return;
@@ -207,11 +225,7 @@ export function SeguimientosWorkspace({
   }, [nota]);
 
   const listo = useCallback((mensaje: string) => {
-    setEdicion(undefined);
-    setAvisando(undefined);
-    setTerminando(undefined);
-    setConfigurando(false);
-    setNota(mensaje);
+    porCerrar.current = mensaje;
     setRecarga((n) => n + 1);
   }, []);
 
@@ -240,7 +254,10 @@ export function SeguimientosWorkspace({
   const cuenta = {
     avisar: filtrarSeguimientos(todos, "avisar", "", cliente?.id).length,
     todos: filtrarSeguimientos(todos, "todos", "", cliente?.id).length,
-    sugeridos: filtrarSugeridos(sugeridos ?? [], "", cliente?.id).length,
+    // Un cero es una respuesta: hasta leerlos no se muestra ninguno.
+    sugeridos: sugeridos
+      ? filtrarSugeridos(sugeridos, "", cliente?.id).length
+      : "\u00a0",
   };
 
   if (error)
@@ -253,7 +270,11 @@ export function SeguimientosWorkspace({
       </p>
     );
   if (!panel)
-    return <p className="p-10 text-center text-sm text-slate-500">Cargando…</p>;
+    return (
+      <p className="aparece-si-tarda p-10 text-center text-sm text-slate-500">
+        Cargando…
+      </p>
+    );
 
   const whatsapp = panel.whatsapp;
   const general = {
@@ -335,7 +356,7 @@ export function SeguimientosWorkspace({
           <div
             role="tablist"
             aria-label="Qué ver"
-            className="flex gap-1 rounded-lg bg-slate-100 p-1"
+            className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-slate-100 p-1"
           >
             {(
               [
@@ -350,7 +371,7 @@ export function SeguimientosWorkspace({
                 role="tab"
                 aria-selected={pestana === valor}
                 onClick={() => setPestana(valor)}
-                className={`flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition ${pestana === valor ? "bg-white text-teal-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+                className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium transition max-sm:px-2 ${pestana === valor ? "bg-white text-teal-800 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
               >
                 {valor === "sugeridos" ? (
                   <Sparkles size={14} aria-hidden />

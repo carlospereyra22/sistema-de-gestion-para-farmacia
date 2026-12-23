@@ -37,6 +37,24 @@ const equivalent = (a: string, b: string) =>
 export const equivalentCategory = (a: string, b: string) =>
   equivalent(categoryKey(a), categoryKey(b));
 
+/**
+ * Las categorías que se llaman como `name`. «Higiene» y su subcategoría
+ * «Higiene personal» se toman por iguales: como una contiene a la otra, vale la
+ * que se llama justo así y, si no, la que contiene (SISTEMA-194). En ramas
+ * distintas se devuelven todas: es una duda de verdad.
+ */
+function matching(nodes: CategoryNode[], name: string) {
+  const all = nodes.filter((node) => equivalentCategory(node.name, name));
+  const top = all.filter(
+    (node) => !all.some((other) => other.id === node.parentId),
+  );
+  if (all.length < 2 || top.length !== 1) return all;
+  const exact = all.filter(
+    (node) => categoryKey(node.name) === categoryKey(name),
+  );
+  return exact.length === 1 ? exact : top;
+}
+
 const parentPreferences: Record<string, { parents: string[]; child: string }> =
   {
     "higiene corporal": { parents: ["Cuidado personal"], child: "Higiene" },
@@ -111,16 +129,12 @@ export function classifyExternalCategory(
     return null;
   const under = (parent: string, children: string[]) => {
     for (let index = children.length - 1; index >= 0; index--) {
-      const existing = anchors.filter((root) =>
-        equivalentCategory(root.name, children[index]!),
-      );
+      const existing = matching(anchors, children[index]!);
       if (existing.length > 1) return null;
       if (existing.length === 1)
         return planFor(existing[0]!, children.slice(index + 1));
     }
-    let matches = anchors.filter((root) =>
-      equivalentCategory(root.name, parent),
-    );
+    let matches = matching(anchors, parent);
     if (!matches.length && parent === "Higiene")
       matches = anchors.filter(
         (node) => !node.parentId && node.name === "Cuidado personal",
@@ -239,9 +253,7 @@ export function classifyExternalCategory(
       }
     }
   }
-  const scoped = anchors.filter((root) =>
-    equivalent(categoryKey(root.name), categoryKey(scope)),
-  );
+  const scoped = matching(anchors, scope);
   if (scoped.length === 1) {
     const anchor = route.findIndex((name) =>
       equivalent(categoryKey(scoped[0]!.name), categoryKey(name)),
@@ -250,9 +262,7 @@ export function classifyExternalCategory(
   }
   // Prefer the most specific existing root represented in the source breadcrumb.
   for (let index = route.length - 1; index >= 0; index--) {
-    const matches = anchors.filter((root) =>
-      equivalent(categoryKey(root.name), categoryKey(route[index]!)),
-    );
+    const matches = matching(anchors, route[index]!);
     if (matches.length > 1) return null;
     if (
       matches.length === 1 &&
@@ -276,9 +286,7 @@ export function classifyExternalCategory(
     )?.[1];
   if (fallback) {
     for (const parent of fallback.parents) {
-      const matches = anchors.filter((root) =>
-        equivalentCategory(root.name, parent),
-      );
+      const matches = matching(anchors, parent);
       if (matches.length > 1) return null;
       if (matches.length === 1) return planFor(matches[0]!, [fallback.child]);
     }

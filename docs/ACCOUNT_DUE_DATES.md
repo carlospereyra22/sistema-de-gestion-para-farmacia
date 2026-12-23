@@ -24,7 +24,7 @@ Cuentas corrientes no abre ninguna cuenta por su cuenta: el apartado Clientes em
 
 Si la búsqueda no encuentra a nadie y contiene letras, ofrece crear el cliente con ese nombre; un CUIT o teléfono no se propone como nombre. El alta usa el mismo modal que Clientes, con sus permisos y validaciones. Al guardar se habilita la cuenta corriente del cliente nuevo, con tope cero, y se abre en Configurar crédito para definir el límite. Si el cliente se crea pero la habilitación falla, por ejemplo sin ACCOUNT_MANAGE, la cuenta se abre igual y un aviso pide habilitarla desde ahí.
 
-Elegir un cliente abre su cuenta; Volver a clientes, o pulsar Clientes en la barra superior, regresa a la lista y descarta la selección de cobro, conservando búsqueda y filtros. Si el cliente abierto deja de existir, también se vuelve a la lista: nunca se salta a otro. Cambiar entre Clientes y Vencimientos conserva cliente y borrador. Salir de la pantalla por el menú principal cierra la cuenta abierta, para que nadie retome por error la que dejó otra persona en la misma caja.
+Elegir un cliente abre su cuenta; Volver a clientes, o pulsar Clientes en la barra superior, regresa a la lista y descarta la selección de cobro, conservando búsqueda y filtros. Si el cliente abierto deja de existir, también se vuelve a la lista: nunca se salta a otro. Cambiar entre Clientes y Vencimientos conserva cliente y borrador. Salir de la pantalla por el menú principal cierra la cuenta abierta, para que nadie retome por error la que dejó otra persona en la misma caja. La búsqueda, los filtros y la página de la lista sí quedan como estaban (23/12/2026, SISTEMA-194).
 
 Cobrar sin ventas pendientes, en un cliente sin crédito y sin deuda, ofrece ir a Configurar crédito.
 

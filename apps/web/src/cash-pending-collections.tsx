@@ -23,6 +23,7 @@ import type { PendingCollectionAction } from "./lib/cash-pending-confirmation";
 import { CashDialog } from "./cash-dialog";
 import { CashPendingConfirmation } from "./cash-pending-confirmation";
 import { SearchableSaleSelect } from "./searchable-sale-select";
+import { Espera } from "./espera";
 
 const money = (value: string) =>
   (Number(value) / 100).toLocaleString("es-AR", {
@@ -274,7 +275,11 @@ export function CashPendingCollections({
               abierta, podés incorporarlo. Hasta entonces podés quitar la caja.
             </p>
             <p role="status" className="mt-2 min-h-4 text-xs text-teal-700">
-              {loading && loaded ? "Actualizando cobros…" : notice}
+              {loading && loaded ? (
+                <Espera>Actualizando cobros…</Espera>
+              ) : (
+                notice
+              )}
             </p>
             {message && (
               <p
@@ -287,11 +292,11 @@ export function CashPendingCollections({
             {loading && !loaded ? (
               <p
                 role="status"
-                className="py-8 text-center text-sm text-slate-500"
+                className="aparece-si-tarda py-8 text-center text-sm text-slate-500"
               >
                 Consultando cobros…
               </p>
-            ) : !rows.length ? (
+            ) : !loaded ? null : !rows.length ? (
               <p className="my-6 rounded-xl bg-teal-50 p-5 text-center text-sm text-teal-700">
                 No hay cobros pendientes de caja.
               </p>

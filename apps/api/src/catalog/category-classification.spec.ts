@@ -162,6 +162,34 @@ it("rejects ambiguity and archived roots", () => {
     ),
   ).toBeNull();
 });
+it("con «Higiene» y adentro «Higiene personal» no duda: vale la que se llama justo así (SISTEMA-194)", () => {
+  const nodes = [
+    { id: "h", name: "Higiene", parentId: null, active: true },
+    { id: "hb", name: "Higiene del bebé", parentId: "h", active: true },
+    { id: "hp", name: "Higiene personal", parentId: "h", active: true },
+    { id: "c", name: "Cremas y óleos", parentId: null, active: true },
+    { id: "s", name: "Protección solar", parentId: "c", active: true },
+  ];
+  const clasificar = (camino: string[], grupo: string) =>
+    classifyExternalCategory(nodes, camino, grupo);
+  expect(clasificar(["Higiene"], "Higiene")).toEqual({
+    root: nodes[0],
+    children: [],
+  });
+  expect(clasificar(["Higiene personal", "Jabones"], "")).toEqual({
+    root: nodes[0],
+    children: ["Higiene personal", "Jabones"],
+  });
+  // Ninguna se llama «Higiene corporal»: va a la que contiene a las otras.
+  expect(clasificar(["Higiene corporal"], "")).toEqual({
+    root: nodes[0],
+    children: [],
+  });
+  expect(clasificar(["Solares"], "Protección solar")).toEqual({
+    root: nodes[3],
+    children: ["Protección solar"],
+  });
+});
 it("maps store terminology without selecting a same-named child in another branch", () => {
   expect(
     classifyExternalCategory(roots, ["Cuidado Oral", "Pastas"], ""),

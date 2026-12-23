@@ -189,7 +189,7 @@ export function SubscriptionDocuments({
       ) : sales ? (
         <SubscriptionInvoicesTable sales={invoices} onOpen={setOpened} />
       ) : (
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="aparece-si-tarda text-sm text-slate-500">
           Cargando facturas…
         </p>
       )}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Gift, Minus, Plus, Save, X } from "lucide-react";
 
 import { Boton } from "./boton";
@@ -11,6 +11,7 @@ import {
   type PuntosCliente,
 } from "./lib/puntos-api";
 import { detalleMovimiento } from "./lib/puntos-texto";
+import { Espera } from "./espera";
 
 const TIPO: Record<MovimientoPuntos["type"], string> = {
   EARN: "Sumó",
@@ -37,17 +38,21 @@ export function ClientePuntos({
   token,
   organizationId,
   customerId,
+  inicial,
   puedeAjustar,
   onAviso,
 }: {
   token: string;
   organizationId: string;
   customerId: string;
+  /** Lo que ya se leyó junto con la ficha: aparece todo de una vez. */
+  inicial?: PuntosCliente | undefined;
   /** ORGANIZATION_MANAGE. */
   puedeAjustar: boolean;
   onAviso: (mensaje: string) => void;
 }) {
-  const [datos, setDatos] = useState<PuntosCliente>();
+  const [datos, setDatos] = useState(inicial);
+  const yaLeidos = useRef(Boolean(inicial));
   const [pagina, setPagina] = useState(1);
   const [error, setError] = useState("");
   const [historial, setHistorial] = useState(false);
@@ -77,6 +82,10 @@ export function ClientePuntos({
   );
 
   useEffect(() => {
+    if (yaLeidos.current) {
+      yaLeidos.current = false;
+      return;
+    }
     setPagina(1);
     setHistorial(false);
     setAjuste(undefined);
@@ -122,7 +131,7 @@ export function ClientePuntos({
       </h3>
       {!datos ? (
         <p className={`mt-2 ${error ? "text-rose-700" : "text-slate-500"}`}>
-          {error || "Cargando…"}
+          {error || <Espera>Cargando…</Espera>}
         </p>
       ) : (
         <>

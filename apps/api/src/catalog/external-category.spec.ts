@@ -22,6 +22,7 @@ function fixture() {
   };
   const tx = {
     category,
+    organization: { findUnique: jest.fn(async () => ({ rubro: "FARMACIA" })) },
     $executeRaw: jest.fn(),
     auditLog: { create: jest.fn() },
   };

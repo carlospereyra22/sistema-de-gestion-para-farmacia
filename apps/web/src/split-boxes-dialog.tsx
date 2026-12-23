@@ -5,6 +5,7 @@ import {
   useProductosConocidos,
 } from "./lib/use-productos-conocidos";
 import { splitBaseName } from "./lib/split-link";
+import type { AlEscribir } from "./lib/buscar-al-escribir";
 import { chipAccion, chipTexto } from "./lib/chip-venta";
 import {
   ArrowRight,
@@ -65,6 +66,8 @@ export function SplitBoxesDialog({
   targets,
   catalog = [],
   lots,
+  esperando = false,
+  vinculado = false,
   initialLotId,
   online,
   onSubmit,
@@ -79,6 +82,10 @@ export function SplitBoxesDialog({
   catalog?: SplitTargetOption[];
   /** Lotes de la caja con stock vendible. */
   lots: StockLot[];
+  /** Los lotes están viniendo: el formulario guarda su lugar. */
+  esperando?: boolean;
+  /** La caja tiene vínculo: mientras viene no se pide elegir. */
+  vinculado?: boolean;
   initialLotId?: string;
   online: boolean;
   onSubmit: (input: SplitRequest) => Promise<void>;
@@ -86,7 +93,7 @@ export function SplitBoxesDialog({
   /** Ventas (SISTEMA-137): abrir en una presentación que todavía no existe. */
   onCrearOtra?: () => void;
   /** Lo que se escribe en "Abrir en", para buscar en el servidor. */
-  onQueryChange?: (texto: string) => void;
+  onQueryChange?: AlEscribir;
 }) {
   const [lotId, setLotId] = useState(initialLotId ?? lots[0]?.id ?? "");
   const [boxes, setBoxes] = useState(1);
@@ -143,8 +150,8 @@ export function SplitBoxesDialog({
           </button>
         </p>
       )}
-      {lots.length ? (
-        <>
+      {lots.length || esperando ? (
+        <div className={lots.length ? undefined : "invisible"}>
           <div className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_10rem]">
             <div className="text-sm text-slate-600">
               <span aria-hidden>Abrir en</span>
@@ -235,12 +242,14 @@ export function SplitBoxesDialog({
               </div>
             </label>
           </div>
-        </>
+        </div>
       ) : (
         <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           No hay cajas para abrir en esta sucursal (sin stock o vencidas).
         </p>
       )}
+      {/* El aviso y el resultado miden lo mismo: la ventana no crece. */}
+      {!lot && esperando ? <div className="mt-4 h-[3.625rem]" /> : null}
       {lot &&
         (valid && target ? (
           <SplitPreview
@@ -253,7 +262,7 @@ export function SplitBoxesDialog({
         ) : (
           <p
             aria-live="polite"
-            className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800"
+            className={`${vinculado && !targets.length ? "aparece-si-tarda" : ""} mt-4 flex min-h-[3.625rem] items-center rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800`}
           >
             {!target
               ? "Elegí en qué presentación abrir la caja."
@@ -459,7 +468,7 @@ export function ProductSplitDialog({
     if (base) buscar(base);
   }, [asegurar, buscar, product.splitTargetProductId, base]);
   const universo = conocidos.productos;
-  const lotes = useLotesDelProducto({
+  const { lotes, esperando } = useLotesDelProducto({
     token,
     organizationId,
     branchId,
@@ -484,6 +493,8 @@ export function ProductSplitDialog({
       targets={targets}
       catalog={catalog}
       lots={splittableLots(lotes, product.id)}
+      esperando={esperando}
+      vinculado={Boolean(product.splitTargetProductId)}
       initialLotId={initialLotId}
       online={typeof navigator === "undefined" || navigator.onLine}
       onClose={onClose}
@@ -543,7 +554,7 @@ export function AbrirEnNuevaDialog({
   onDone: (message: string, targetProductId: string) => void;
   onClose: () => void;
 }) {
-  const lotes = useLotesDelProducto({
+  const { lotes, esperando } = useLotesDelProducto({
     token,
     organizationId,
     branchId,
@@ -661,8 +672,8 @@ export function AbrirEnNuevaDialog({
           </>
         )}
       </p>
-      {lots.length ? (
-        <>
+      {lots.length || esperando ? (
+        <div className={lots.length ? undefined : "invisible"}>
           <div
             role="group"
             aria-label="Vender por"
@@ -864,7 +875,7 @@ export function AbrirEnNuevaDialog({
               factor={factor}
             />
           )}
-        </>
+        </div>
       ) : (
         <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           No hay cajas para abrir en esta sucursal (sin stock o vencidas).

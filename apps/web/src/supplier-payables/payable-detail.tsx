@@ -244,7 +244,7 @@ export function PayableDetail({
                 <PackageX size={20} />
               )}
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-40">
               <p className="font-semibold text-slate-900">
                 Faltaron {cuenta(unidadesFaltantes, "unidad", "unidades")} por{" "}
                 {ars(faltantes.totalMinor)}
@@ -372,7 +372,7 @@ export function PayableDetail({
                 key={nota.id}
                 className="flex flex-wrap items-center gap-3 p-3"
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <p
                     className={`flex flex-wrap items-center gap-2 font-medium ${nota.voidedAt ? "text-slate-400 line-through" : "text-slate-900"}`}
                   >
@@ -520,7 +520,7 @@ export function PayableDetail({
                 detail.purchaseId.slice(0, 8).toUpperCase()}
             </Boton>
           ) : null}
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 flex-1 basis-40 space-y-0.5">
             {detail.reference ? <p>Referencia: {detail.reference}</p> : null}
             {detail.notes ? <p>{detail.notes}</p> : null}
             {detail.differenceMinor && detail.differenceMinor !== "0" ? (

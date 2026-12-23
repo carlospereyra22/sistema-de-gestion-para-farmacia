@@ -110,18 +110,18 @@ function GrillaStickers({
 }) {
   if (stickers === null)
     return (
-      <p className="px-4 py-10 text-center text-sm text-slate-500">
-        Cargando stickers…
+      <p className="h-[min(22rem,55dvh)] px-4 py-10 text-center text-sm text-slate-500">
+        <span className="aparece-si-tarda">Cargando stickers…</span>
       </p>
     );
   if (stickers.length === 0)
     return (
-      <p className="px-4 py-10 text-center text-sm text-slate-500">
+      <p className="h-[min(22rem,55dvh)] px-4 py-10 text-center text-sm text-slate-500">
         Todavía no hay stickers.
       </p>
     );
   return (
-    <div className="grid max-h-[22rem] grid-cols-3 gap-1 overflow-y-auto p-2">
+    <div className="grid h-[min(22rem,55dvh)] auto-rows-max grid-cols-3 gap-1 overflow-y-auto p-2">
       {stickers.map((sticker) => (
         <button
           key={sticker.id}
@@ -209,9 +209,13 @@ function PanelEmojis({ onElegir }: { onElegir: (emoji: string) => void }) {
   }, []);
 
   return (
-    <div ref={lugar} className="min-h-[22rem] [&>em-emoji-picker]:w-full">
+    // Alto fijo: el panel no crece al cargar ni al pasar a Stickers.
+    <div
+      ref={lugar}
+      className="h-[min(22rem,55dvh)] [&>em-emoji-picker]:h-full [&>em-emoji-picker]:min-h-0 [&>em-emoji-picker]:w-full"
+    >
       {estado === "cargando" ? (
-        <p className="px-4 py-10 text-center text-sm text-slate-500">
+        <p className="aparece-si-tarda px-4 py-10 text-center text-sm text-slate-500">
           Cargando emojis…
         </p>
       ) : estado === "error" ? (

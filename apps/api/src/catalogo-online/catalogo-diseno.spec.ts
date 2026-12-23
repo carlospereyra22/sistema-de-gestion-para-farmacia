@@ -43,6 +43,27 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
     expect(normalizarDiseno(diseno)).toEqual(diseno);
   });
 
+  it("un diseño nuevo trae ejemplos; uno de antes sigue sin ellos (SISTEMA-194)", () => {
+    const nuevo = disenoInicial(nuevoId);
+    expect(nuevo.ejemplos).toEqual({ banners: true, avisos: true });
+    expect(disenoPublico(nuevo, contexto()).ejemplos).toEqual({
+      banners: true,
+      avisos: true,
+    });
+
+    // Lo ya publicado no cambia solo: sin la clave no se agrega nada.
+    const viejo = normalizarDiseno({ secciones: [] });
+    expect(viejo.ejemplos).toBeUndefined();
+    expect(disenoPublico(viejo, contexto()).ejemplos).toBeUndefined();
+
+    expect(
+      normalizarDiseno({
+        secciones: [],
+        ejemplos: { banners: false, avisos: true },
+      }).ejemplos,
+    ).toEqual({ banners: false, avisos: true });
+  });
+
   it("completa lo que falta con lo de siempre y limpia los textos", () => {
     const diseno = normalizarDiseno({
       secciones: [

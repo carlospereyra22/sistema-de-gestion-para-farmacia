@@ -164,3 +164,26 @@ it("muestra la tabla con la escala grande", () => {
   expect(html).toContain("mt-0.5 block text-sm text-slate-500");
   expect(html).not.toContain("text-xs");
 });
+
+it("mientras llega la página muestra filas grises; «no hay» sólo confirmado", () => {
+  const tabla = (extra: { esperando?: number; vacio?: string }) =>
+    renderToStaticMarkup(
+      <InventoryStockTable
+        rows={[]}
+        lotQuery=""
+        token="fixture"
+        organizationId="org"
+        branchId="branch"
+        done={() => {}}
+        onAdjust={() => {}}
+        onReceive={() => {}}
+        onReturn={() => {}}
+        {...extra}
+      />,
+    );
+  const vacio = "No hay productos con estos filtros.";
+  const esperando = tabla({ esperando: 5, vacio });
+  expect(esperando).not.toContain(vacio);
+  expect(esperando.match(/<tr/g)!.length).toBeGreaterThanOrEqual(5);
+  expect(tabla({ vacio })).toContain(vacio);
+});

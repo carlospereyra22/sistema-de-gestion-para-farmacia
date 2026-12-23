@@ -194,7 +194,7 @@ export function ModeloDialog({
     >
       {!modelo || !borrador ? (
         !error && (
-          <p className="flex items-center gap-2 py-6 text-sm text-slate-500">
+          <p className="aparece-si-tarda flex items-center gap-2 py-6 text-sm text-slate-500">
             <Loader2 size={15} className="animate-spin" /> Cargando…
           </p>
         )

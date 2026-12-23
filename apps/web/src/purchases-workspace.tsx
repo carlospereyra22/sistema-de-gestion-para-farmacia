@@ -49,7 +49,14 @@ import {
 } from "./lib/api";
 import type { PurchasePack } from "./lib/purchase-pack";
 import { createProductsFromBase } from "./lib/purchase-bulk-products";
-import { useEffect, useRef, useState, type ReactNode, useMemo } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { PurchaseHelp, PurchaseExitDialog } from "./purchase-dialog-extras";
 import { purchaseCostLabel, purchaseTotalLabel } from "./lib/purchase-cost";
@@ -61,6 +68,7 @@ import {
   receiptDebtBody,
   type ReceiptDebtDraft,
 } from "./supplier-payables/receipt-debt-rules";
+import { DataTableEsperando } from "./data-table";
 import { PurchaseReceptionProgress } from "./purchase-reception-progress";
 import { PurchaseReceiptTable } from "./purchase-receipt-table";
 import { PurchaseRowActions } from "./purchase-row-actions";
@@ -127,7 +135,8 @@ import {
 } from "./lib/bandeja-ventas";
 import { SinConexionError } from "./lib/api-fetch";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
-import { conectividad, useConectividad } from "./lib/conectividad";
+import { conectividad } from "./lib/conectividad";
+import { useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import {
   comprasConPendientes,
   detalleConPendientes,
@@ -147,6 +156,13 @@ import {
   guardarBorradorCompra,
   type BorradorCompra,
 } from "./lib/borradores-compra";
+import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
+import {
+  useBuscarAlEscribir,
+  useEstadoDeBusqueda,
+} from "./lib/buscar-al-escribir";
+import { SinCoincidencias } from "./sin-coincidencias";
 
 /**
  * Anchos de la lista de compras (SISTEMA-158): con el menú abierto en una
@@ -329,30 +345,26 @@ export function PurchasesWorkspace({
   const [detail, setDetail] = useState<PurchaseDetail>();
   const [open, setOpen] = useState(false),
     [loading, setLoading] = useState(!inicio?.filas),
+    // Sin una respuesta del servidor no se sabe si hay compras (SISTEMA-194).
+    [leida, setLeida] = useState(Boolean(inicio?.filas)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   // El error de la ventana de compra no sigue en la página al cerrarla.
-  useEffect(() => {
+  // Antes de dibujar: si no, el error de la ventana empujaba la lista un
+  // instante al cerrarla (SISTEMA-194).
+  useLayoutEffect(() => {
     if (!open) setError("");
   }, [open]);
-  const [query, setQuery] = useState(""),
-    [status, setStatus] = useState(""),
-    [supplierFilter, setSupplierFilter] = useState(""),
-    [from, setFrom] = useState(""),
-    [to, setTo] = useState(""),
-    [page, setPage] = useState(1);
-  // Mientras se escribe en el buscador de renglones, se busca en el servidor.
-  const busquedaDeRenglon = useRef<number | undefined>(undefined);
-  const buscarEnServidor = (texto: string) => {
-    if (!comprasEnLinea) return;
-    window.clearTimeout(busquedaDeRenglon.current);
-    if (!texto.trim()) return;
-    busquedaDeRenglon.current = window.setTimeout(
-      () => void trabajo.buscar(texto).catch(() => {}),
-      200,
-    );
-  };
+  const [query, setQuery] = useEnPantalla("compras.buscar", ""),
+    [status, setStatus] = useEnPantalla("compras.estado", ""),
+    [supplierFilter, setSupplierFilter] = useEnPantalla(
+      "compras.proveedor",
+      "",
+    ),
+    [from, setFrom] = useEnPantalla("compras.desde", ""),
+    [to, setTo] = useEnPantalla("compras.hasta", ""),
+    [page, setPage] = useEnPantalla("compras.pagina", 1);
   const [search, setSearch] = useState(""),
     [receiptSearch, setReceiptSearch] = useState(""),
     [reviewed, setReviewed] = useState(false),
@@ -423,6 +435,7 @@ export function PurchasesWorkspace({
     if (inicio && !desde && !hasta)
       inicio.filas = comprasParaRecordar(purchases);
     setRows(purchases);
+    setLeida(true);
   };
   // Lo hecho sin conexión en esta PC se ve en la lista hasta que llega
   // (SISTEMA-69). Cuando se envía, la lista se vuelve a pedir.
@@ -457,7 +470,7 @@ export function PurchasesWorkspace({
   // catálogo entero; sólo lo que se busca, lo de la compra abierta, lo del
   // borrador y lo que reconoce la factura (también con IA). Sin conexión, lo
   // que tiene la PC, como antes.
-  const { enLinea: comprasEnLinea } = useConectividad();
+  const { pedir: comprasEnLinea, delServidor } = useOrigenDeDatos(token);
   const trabajo = useCatalogoDeTrabajo({
     token,
     organizationId,
@@ -465,7 +478,12 @@ export function PurchasesWorkspace({
     recarga: revisionDeDatos ?? productosCompletos,
     activo: comprasEnLinea,
   });
-  const products = comprasEnLinea ? trabajo.productos : productosCompletos;
+  // Mientras se escribe en el buscador de renglones, se busca en el servidor.
+  const buscarEnServidor = useBuscarAlEscribir(
+    comprasEnLinea ? (texto) => trabajo.buscar(texto) : undefined,
+  );
+  const renglones = useEstadoDeBusqueda();
+  const products = delServidor ? trabajo.productos : productosCompletos;
   const nombresDeCompras = useMemo(
     () =>
       new Map(
@@ -1407,7 +1425,7 @@ export function PurchasesWorkspace({
       {!receivingPage && (
         <section className="purchases-table-panel flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div
-            className="grid shrink-0 items-end gap-2 border-b border-slate-200 p-3 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]"
+            className="grid shrink-0 grid-cols-2 items-end gap-2 border-b border-slate-200 p-3 max-lg:*:first:col-span-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]"
             onChange={() => setPage(1)}
           >
             <label className="text-xs text-slate-500">
@@ -1496,6 +1514,7 @@ export function PurchasesWorkspace({
             {canBuy && (
               <Boton
                 variante="primario"
+                className="max-lg:col-span-2"
                 onClick={newPurchase}
                 icono={<Plus size={15} />}
               >
@@ -1509,8 +1528,8 @@ export function PurchasesWorkspace({
               días. Para ver anteriores, elegí las fechas.
             </p>
           )}
-          <div className="min-h-0 flex-1 overflow-auto">
-            <table className="w-full min-w-[860px] table-fixed text-left text-[15px]">
+          <div data-posicion="compras" className="min-h-0 flex-1 overflow-auto">
+            <table className="w-full min-w-[920px] table-fixed text-left text-[15px]">
               <thead className="sticky top-0 z-10 bg-slate-50 text-[13px] text-slate-500">
                 <tr>
                   {[
@@ -1604,20 +1623,38 @@ export function PurchasesWorkspace({
                     </td>
                   </tr>
                 ))}
-                {!filtered.length && (
+                {loading && !filtered.length ? (
+                  <DataTableEsperando filas={6} columnas={7} />
+                ) : !filtered.length ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-slate-500">
-                      {loading
-                        ? "Consultando compras…"
-                        : "No hay compras para estos filtros."}
+                      {leida ? (
+                        "No hay compras para estos filtros."
+                      ) : (
+                        <SinRespuesta
+                          onReintentar={() => {
+                            setError("");
+                            void latestLoad
+                              .current()
+                              .catch((e: unknown) =>
+                                setError(
+                                  e instanceof Error
+                                    ? e.message
+                                    : "No se pudo cargar Compras.",
+                                ),
+                              );
+                          }}
+                        />
+                      )}
                     </td>
                   </tr>
-                )}
+                ) : null}
               </tbody>
             </table>
           </div>
           <Pagination
             integrated
+            sinDatos={!leida}
             total={filtered.length}
             currentPage={current}
             totalPages={pages}
@@ -1661,6 +1698,7 @@ export function PurchasesWorkspace({
                 asegurarProductos={
                   comprasEnLinea ? trabajo.asegurar : undefined
                 }
+                buscarProductos={comprasEnLinea ? trabajo.buscar : undefined}
                 existingLines={draft.lines}
                 onCreateProduct={onCreateProduct}
                 onCreateProducts={(rows, onProgress) =>
@@ -1733,11 +1771,9 @@ export function PurchasesWorkspace({
                 <div className="flex flex-wrap gap-2">
                   {detail.canRegisterDebt !== false && (
                     <Boton
-                      onClick={() => {
-                        setDetail(undefined);
-                        setOpen(false);
-                        onRegisterDebt(detail.id);
-                      }}
+                      // Se va a otra pantalla con el detalle puesto: cerrarlo
+                      // antes dejaba ver la lista un instante (SISTEMA-194).
+                      onClick={() => onRegisterDebt(detail.id)}
                       icono={<FileText size={15} />}
                     >
                       Registrar deuda
@@ -2052,7 +2088,7 @@ export function PurchasesWorkspace({
                           value={search}
                           onChange={(e) => {
                             setSearch(e.target.value);
-                            buscarEnServidor(e.target.value);
+                            renglones.seguir(buscarEnServidor(e.target.value));
                           }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
@@ -2166,8 +2202,10 @@ export function PurchasesWorkspace({
                               (p) => availableProduct(p) && matches(p, search),
                             ) && (
                               <p className="px-3 py-5 text-center text-sm text-slate-500">
-                                No encontramos productos con ese nombre o
-                                código.
+                                <SinCoincidencias
+                                  estado={renglones.estado}
+                                  texto="No encontramos productos con ese nombre o código."
+                                />
                               </p>
                             )}
                           </div>

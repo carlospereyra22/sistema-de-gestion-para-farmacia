@@ -39,11 +39,13 @@ import {
   type Cotizacion,
   type PortadaCatalogo,
 } from "./lib/api";
+import { usePosicionAlVolver } from "./lib/al-volver";
 import {
   guardarCarrito,
   iniciales,
   leerCarrito,
   unidadesEnCarrito,
+  type EstadoDelCarrito,
   type RenglonCarrito,
 } from "./lib/carrito";
 import { fijarRubro } from "./lib/palabras";
@@ -51,12 +53,14 @@ import { aplicarPaleta, type Paleta } from "@gestion/tema";
 import type {
   DisenoPublicoCatalogo,
   EnlaceFijoDiseno,
+  EjemplosDiseno,
 } from "@gestion/contracts";
 
 import { ChatCatalogo } from "./chat-catalogo";
 import { AvisoSucursalCercana, BotonEntrega } from "./boton-entrega";
 import { PanelEntrega } from "./panel-entrega";
 import { useEntrega } from "./use-entrega";
+import { useEstadoDelCarrito } from "./use-estado-del-carrito";
 import type {
   EleccionDeEntrega,
   ModoDeEntrega,
@@ -73,6 +77,7 @@ import { BarraSuperior } from "./barra-superior";
 import { BotonSubir } from "./boton-subir";
 import { BolsaRellena } from "./icono-de-acceso";
 import { FranjaAvisos } from "./franja-avisos";
+import { avisosDelCatalogo } from "./lib/ejemplos";
 import { PieDelCatalogo } from "./pie-diseno";
 import { VentanaEntrada } from "./ventana-entrada";
 import { EstiloDeTarjeta, TARJETA_DE_SIEMPRE } from "./lib/tarjeta-diseno";
@@ -119,10 +124,14 @@ export type ContextoCatalogo = {
   /** Dónde está el catálogo con filtros: el inicio o /buscar. */
   rutaCatalogo: string;
   portada: PortadaCatalogo;
+  /** Banners y avisos de ejemplo del diseño (SISTEMA-194). */
+  ejemplos?: EjemplosDiseno;
   carrito: RenglonCarrito[];
   setCarrito: (carrito: RenglonCarrito[]) => void;
   /** Precios y ofertas del carrito según el servidor (null: sin carrito). */
   cotizacion: Cotizacion | null;
+  /** Stock, receta y disponibilidad de lo que hay en el carrito. */
+  estadoDelCarrito: EstadoDelCarrito;
   /** Volver a pedir la portada (después de ingresar o si venció la sesión). */
   recargar: () => Promise<void>;
   /** Varias sucursales (SISTEMA-173): lo que eligió el cliente. */
@@ -179,7 +188,8 @@ function CatalogoDeFarmacia() {
   const entrega = useEntrega(slug, portada, recargar);
   const sucursalElegida = entrega.eleccion?.sucursalId ?? "todas";
   // El carrito se cotiza en el servidor (ofertas incluidas) cada vez que
-  // cambia; espera un momento para no consultar en cada clic.
+  // cambia; espera un momento para no consultar en cada clic (la primera, no).
+  const cotizado = useRef(false);
   const claveCarrito = carrito
     .map((r) => `${r.productId}:${r.quantity}`)
     .join(",");
@@ -189,21 +199,25 @@ function CatalogoDeFarmacia() {
       return;
     }
     let vigente = true;
-    const espera = window.setTimeout(() => {
-      void cotizarCarrito(
-        slug,
-        claveCarrito.split(",").map((parte) => {
-          const [productId = "", cantidad = "0"] = parte.split(":");
-          return { productId, quantity: Number(cantidad) };
-        }),
-      )
-        .then((resultado) => {
-          if (vigente) setCotizacion(resultado);
-        })
-        .catch(() => {
-          if (vigente) setCotizacion(null);
-        });
-    }, 250);
+    const espera = window.setTimeout(
+      () => {
+        void cotizarCarrito(
+          slug,
+          claveCarrito.split(",").map((parte) => {
+            const [productId = "", cantidad = "0"] = parte.split(":");
+            return { productId, quantity: Number(cantidad) };
+          }),
+        )
+          .then((resultado) => {
+            if (vigente) setCotizacion(resultado);
+          })
+          .catch(() => {
+            if (vigente) setCotizacion(null);
+          });
+      },
+      cotizado.current ? 250 : 0,
+    );
+    cotizado.current = true;
     return () => {
       vigente = false;
       window.clearTimeout(espera);
@@ -373,15 +387,21 @@ function CatalogoDeFarmacia() {
     return () => window.removeEventListener("scroll", medir);
   }, [logoGrande, listo]);
 
-  // Cada página nueva arranca arriba (en el celular se nota mucho).
-  useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [pathname]);
+  // Cada página nueva arranca arriba (en el celular se nota mucho); al volver
+  // atrás, a la altura en la que se estaba (SISTEMA-194).
+  usePosicionAlVolver();
 
   const setCarrito = (nuevo: RenglonCarrito[]) => {
     setCarritoEstado(nuevo);
     guardarCarrito(slug, nuevo, almacen());
   };
+  const estadoDelCarrito = useEstadoDelCarrito({
+    slug,
+    carrito,
+    onVigente: setCarrito,
+    quien: `${portada?.user?.email ?? ""}|${sucursalElegida}`,
+    enElCarrito: pathname === `/${slug}/carrito`,
+  });
 
   if (falla && !portada) return <NoDisponible mensaje={falla} />;
   if (!portada) return <Cargando />;
@@ -395,9 +415,11 @@ function CatalogoDeFarmacia() {
     slug,
     rutaCatalogo,
     portada,
+    ejemplos: diseno?.ejemplos,
     carrito,
     setCarrito,
     cotizacion,
+    estadoDelCarrito,
     recargar,
     entrega: {
       modo: entrega.modo,
@@ -581,7 +603,7 @@ function CatalogoDeFarmacia() {
       f.clave !== "PEDIDOS" &&
       f.clave !== "CUENTA",
   );
-  const enlaces = (enBarraMarca = false, conCarrito = true) => (
+  const enlaces = (enBarraMarca = false) => (
     <>
       {fijos
         .filter((f) => !ocultos.has(f.clave))
@@ -596,16 +618,6 @@ function CatalogoDeFarmacia() {
             {f.texto}
           </EnlaceArriba>
         ))}
-      {conCarrito ? (
-        <EnlaceArriba
-          to={`${raiz}/carrito`}
-          icono={<ShoppingBag size={18} />}
-          cantidad={unidades}
-          enBarraMarca={enBarraMarca}
-        >
-          Carrito
-        </EnlaceArriba>
-      ) : null}
     </>
   );
   const iconosPlenos = buscador && Boolean(diseno?.encabezado.iconosPlenos);
@@ -670,7 +682,7 @@ function CatalogoDeFarmacia() {
     ? "transition-transform duration-200 md:group-data-[pegado=true]/cabecera:translate-y-6"
     : "";
   const contenido = (
-    <div className="min-h-dvh bg-(--fondo-catalogo) text-slate-900">
+    <div className="flex min-h-dvh flex-col bg-(--fondo-catalogo) text-slate-900">
       {diseno && !bloqueado ? (
         <BarraSuperior
           slug={slug}
@@ -768,7 +780,9 @@ function CatalogoDeFarmacia() {
             {!bloqueado ? (
               <nav
                 aria-label="Catálogo"
-                className="ml-auto hidden min-w-0 items-center gap-1 md:flex"
+                // Si no entran (tableta, muchos enlaces) se deslizan: antes
+                // el carrito quedaba tapado por la cuenta (SISTEMA-194).
+                className="sin-barra ml-auto hidden min-w-0 items-center overflow-x-auto md:flex lg:gap-1"
               >
                 {menuArriba && diseno ? (
                   <>
@@ -787,7 +801,19 @@ function CatalogoDeFarmacia() {
               </nav>
             ) : null}
 
-            <div className="ml-auto flex items-center gap-2 md:ml-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
+              {!bloqueado ? (
+                <span className="hidden md:inline-flex">
+                  <EnlaceArriba
+                    to={`${raiz}/carrito`}
+                    icono={<ShoppingBag size={18} aria-hidden />}
+                    cantidad={unidades}
+                    conIcono
+                  >
+                    <span className="max-lg:sr-only">Carrito</span>
+                  </EnlaceArriba>
+                </span>
+              ) : null}
               {cuenta}
             </div>
           </div>
@@ -812,10 +838,7 @@ function CatalogoDeFarmacia() {
           enlaces={
             buscador ? (
               <span className="hidden items-center gap-1 md:flex">
-                {enlaces(
-                  fondoDeMenu(diseno.encabezado.fondoMenu).oscuro,
-                  false,
-                )}
+                {enlaces(fondoDeMenu(diseno.encabezado.fondoMenu).oscuro)}
               </span>
             ) : undefined
           }
@@ -826,7 +849,7 @@ function CatalogoDeFarmacia() {
           Con diseño propio, la farmacia la apaga o le cambia el color. */}
       {!bloqueado && (diseno?.avisos?.visible ?? true) ? (
         <FranjaAvisos
-          avisos={portada.announcements ?? []}
+          avisos={avisosDelCatalogo(portada, diseno?.ejemplos)}
           separacion={portada.announcementSpacing}
           color={diseno?.avisos?.color}
           velocidad={diseno?.avisos?.velocidad}
@@ -839,8 +862,8 @@ function CatalogoDeFarmacia() {
         className={
           // El inicio con diseño va de lado a lado: cada sección pone su ancho.
           enInicioDisenado
-            ? "pb-8 md:pb-12"
-            : `mx-auto ${anchoDelContenido} px-4 pb-8 pt-4 md:pb-12 md:pt-6`
+            ? "flex-1 pb-8 md:pb-12"
+            : `mx-auto w-full flex-1 ${anchoDelContenido} px-4 pb-8 pt-4 md:pb-12 md:pt-6`
         }
       >
         {bloqueado ? (
@@ -948,7 +971,7 @@ function CatalogoDeFarmacia() {
         />
       ) : (
         <footer
-          className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex ${anchoMarco} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
+          className={`mx-auto mb-[calc(4rem+env(safe-area-inset-bottom))] flex w-full ${anchoMarco} flex-col gap-2 border-t border-slate-200 px-4 py-5 text-xs text-slate-500 md:mb-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:py-6`}
         >
           <DatosFarmacia portada={portada} />
         </footer>
@@ -1172,12 +1195,15 @@ function EnlaceArriba({
   icono,
   cantidad = 0,
   enBarraMarca = false,
+  conIcono = enBarraMarca,
   children,
 }: {
   to: string;
   end?: boolean;
   icono: ReactNode;
   cantidad?: number;
+  /** El ícono también en tabletas; si no, ahí queda sólo el texto. */
+  conIcono?: boolean;
   /** En la barra del menú con el color de la farmacia (SISTEMA-139). */
   enBarraMarca?: boolean;
   children: ReactNode;
@@ -1187,7 +1213,7 @@ function EnlaceArriba({
       to={to}
       end={end}
       className={({ isActive }) =>
-        `inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-colors ${
+        `inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-2 text-sm font-medium transition-colors lg:px-3 ${
           enBarraMarca
             ? isActive
               ? "bg-white/20 text-white"
@@ -1198,7 +1224,13 @@ function EnlaceArriba({
         }`
       }
     >
-      {icono}
+      {conIcono ? (
+        icono
+      ) : (
+        <span aria-hidden className="hidden lg:inline-flex">
+          {icono}
+        </span>
+      )}
       {children}
       <Contador cantidad={cantidad} />
     </NavLink>
@@ -1358,7 +1390,9 @@ function MenuCuenta({
 function Cargando() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-slate-50">
-      <span className="size-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+      <span className="aparece-si-tarda">
+        <span className="block size-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+      </span>
     </div>
   );
 }

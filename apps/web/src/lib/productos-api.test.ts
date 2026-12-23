@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parametrosDeBusqueda } from "./productos-api";
-import { cambioDeEscritura } from "./use-productos-paginados";
+import { cambioDeEscritura, filtrosDeLaClave } from "./use-productos-paginados";
 
 describe("productos buscados en el servidor (SISTEMA-177)", () => {
   it("manda sólo los filtros con valor, la sucursal y la página", () => {
@@ -43,5 +43,18 @@ describe("productos buscados en el servidor (SISTEMA-177)", () => {
         { texto: "ab", stock: "out" },
       ),
     ).toBe(false);
+  });
+});
+
+describe("filtrosDeLaClave (SISTEMA-194)", () => {
+  it("dice con qué filtros se contestó lo que se ve", () => {
+    const filtros = { lote: "ibup", stock: "out" as const };
+    expect(
+      filtrosDeLaClave(JSON.stringify([filtros, 1, 10, "sucursal", true, ""])),
+    ).toEqual(filtros);
+  });
+
+  it("sin respuesta todavía no inventa filtros", () => {
+    expect(filtrosDeLaClave("")).toBeNull();
   });
 });

@@ -56,17 +56,20 @@ export function InventoryScanField({
 export function InventoryFormActions({
   submitLabel,
   canClear,
+  enviando = false,
   onClear,
 }: {
   submitLabel: string;
   canClear: boolean;
+  /** Se está registrando: no se manda otra vez ni se limpia. */
+  enviando?: boolean;
   onClear: () => void;
 }): ReactElement {
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+    <div className="flex flex-wrap gap-2">
       <button
         type="button"
-        disabled={!canClear}
+        disabled={!canClear || enviando}
         onClick={onClear}
         className="h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 hover:border-teal-300 hover:bg-teal-50 disabled:cursor-default disabled:text-slate-400 disabled:hover:border-slate-200 disabled:hover:bg-white"
       >
@@ -74,7 +77,9 @@ export function InventoryFormActions({
       </button>
       <button
         type="submit"
-        className="h-10 rounded-lg bg-teal-700 px-3 text-sm font-medium text-white hover:bg-teal-800"
+        disabled={enviando}
+        aria-busy={enviando}
+        className="h-10 flex-1 whitespace-nowrap rounded-lg bg-teal-700 px-3 text-sm font-medium text-white hover:bg-teal-800"
       >
         {submitLabel}
       </button>

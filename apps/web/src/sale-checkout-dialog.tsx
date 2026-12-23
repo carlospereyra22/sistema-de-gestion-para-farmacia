@@ -741,7 +741,7 @@ export function SaleCheckoutDialog({
             <p className="w-28 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
               Comprobante
             </p>
-            <div className="min-w-0 flex-1">{documentChoice}</div>
+            <div className="min-w-0 flex-1 basis-40">{documentChoice}</div>
           </div>
 
           {errorMessage ? (

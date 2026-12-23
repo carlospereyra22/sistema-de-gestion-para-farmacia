@@ -24,6 +24,7 @@ import { useFichaPedida } from "./use-ficha-pedida";
 import { BarraCarrito } from "./barra-carrito";
 import { CarritoLateral } from "./carrito-lateral";
 import { CarruselBanners } from "./carrusel-banners";
+import { bannersDelCatalogo } from "./lib/ejemplos";
 import { DetalleProducto } from "./detalle-producto";
 import { FilaDeslizable } from "./fila-deslizable";
 import { IconoDeAcceso } from "./icono-de-acceso";
@@ -54,6 +55,7 @@ import {
   MEDIO_BANNERS,
   MEDIO_MOSAICO,
   ULTIMO_AL_MEDIO,
+  accesosEnTableta,
   ENCUADRE_IMAGEN,
   ESPACIO_SECCION,
   filtrosDeOrigen,
@@ -275,7 +277,7 @@ function SeccionDisenada({
       return (
         <Marco seccion={seccion} estilo={estilo}>
           <ul
-            className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] lg:gap-4 ${ULTIMO_AL_MEDIO.SM}`}
+            className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] lg:gap-4 ${ULTIMO_AL_MEDIO.SM} ${accesosEnTableta(seccion.items.length, seccion.estilo === "TARJETA")}`}
           >
             {seccion.items.map((item, i) => {
               return (
@@ -576,8 +578,12 @@ function Marco({
       data-seccion={seccion.id}
       data-etiqueta={marcada ? seccion.titulo || "Esta sección" : undefined}
       className={`relative w-full scroll-mt-20 ${fondo.clase} ${ESPACIO_SECCION[seccion.espacio]} ${
-        marcada ? "seccion-marcada" : ""
-      }`}
+        // Un banner de lado a lado al principio va pegado al menú o a la
+        // franja: con aire arriba quedaba una tira blanca (SISTEMA-194).
+        sinMargen && !conTitulo && seccion.espacio !== "AMPLIO"
+          ? "first:pt-0 md:first:pt-0"
+          : ""
+      } ${marcada ? "seccion-marcada" : ""}`}
       style={estiloDeFondo(seccion, slug)}
     >
       {conTitulo || accion ? (
@@ -882,11 +888,15 @@ function SeccionBanners({
         <ConDestino
           destino={item.destino}
           etiqueta={item.titulo}
-          className={`group block w-full overflow-hidden ${
+          // Sin foto crece con su texto y empareja a los de al lado: con la
+          // proporción fija, en la tableta se cortaba (SISTEMA-194).
+          className={`group w-full ${
             pegados ? "" : "rounded-2xl"
           } ${seccion.borde ? "border border-slate-300" : ""} ${
-            item.imagen ? "bg-slate-100" : pintura.clase
-          } ${PROPORCION_BANNER[seccion.proporcion]} ${conBoton && !item.imagen ? "max-sm:min-h-24" : ""}`}
+            item.imagen
+              ? `block overflow-hidden bg-slate-100 ${PROPORCION_BANNER[seccion.proporcion]}`
+              : `grid h-full grid-cols-[minmax(0,1fr)] ${pintura.clase} ${conBoton ? "max-sm:min-h-24" : ""}`
+          }`}
           style={item.imagen ? undefined : pintura.estilo}
         >
           {item.imagen ? (
@@ -897,20 +907,26 @@ function SeccionBanners({
               className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
           ) : (
-            <span
-              className={`flex size-full flex-col items-center justify-center gap-0.5 text-center ${
-                conBoton ? "px-4 sm:px-14" : "px-4"
-              } ${item.legal ? "pb-5" : ""}`}
-            >
-              <span className="titulo-diseno text-lg font-extrabold leading-tight md:text-xl">
-                {item.titulo}
-              </span>
-              {item.detalle ? (
-                <span className="text-xs leading-snug opacity-90 md:text-sm">
-                  {item.detalle}
+            <>
+              <span
+                aria-hidden
+                className={`w-full self-start [grid-area:1/1] ${PROPORCION_BANNER[seccion.proporcion]}`}
+              />
+              <span
+                className={`flex w-full flex-col items-center justify-center gap-0.5 py-2 [grid-area:1/1] text-center ${
+                  conBoton ? "px-4 sm:px-14" : "px-4"
+                } ${item.legal ? "pb-5" : ""}`}
+              >
+                <span className="titulo-diseno text-lg font-extrabold leading-tight md:text-xl">
+                  {item.titulo}
                 </span>
-              ) : null}
-            </span>
+                {item.detalle ? (
+                  <span className="text-xs leading-snug opacity-90 md:text-sm">
+                    {item.detalle}
+                  </span>
+                ) : null}
+              </span>
+            </>
           )}
         </ConDestino>
         {item.legal ? (
@@ -978,7 +994,7 @@ function SeccionCarrusel({
   contexto: ContextoCatalogo;
 }) {
   const abrir = useContext(AbrirDestino);
-  const banners = contexto.portada.banners ?? [];
+  const banners = bannersDelCatalogo(contexto.portada, contexto.ejemplos);
   if (!banners.length) return null;
   const completo = seccion.ancho === "COMPLETO";
   const abrirBanner = (banner: BannerCatalogo) => {
@@ -1060,7 +1076,8 @@ function SeccionProductos({
       })
       .catch((cause: unknown) => {
         if (cause instanceof IngresoRequeridoError) void recargar();
-        if (vigente) setProductos([]);
+        // Con algo ya a la vista, sigue: la sección no desaparece.
+        if (vigente) setProductos((antes) => antes ?? []);
       });
     return () => {
       vigente = false;

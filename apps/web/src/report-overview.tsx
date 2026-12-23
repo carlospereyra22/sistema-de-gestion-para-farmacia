@@ -74,6 +74,7 @@ export function ReportOverviewTab({
   const { from, to, branchId, comparison } = view;
   const memoria = useMemoriaDePantallas();
   const { data, error, actualizando, animar, load } = useReportResult({
+    nombre: "overview",
     active,
     organizationId,
     filtros: [from, to, branchId, comparison],

@@ -843,6 +843,9 @@ Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
   especiales (cerrado u horario especial), WhatsApp opcional, stickers propios y el
   asistente automático (prendido o no, «fuera de horario» o «siempre», y cuántos
   minutos se calla después de que escribe alguien del equipo).
+- **Sin la IA habilitada** (SISTEMA-194): si la plataforma no le habilitó la IA del
+  catálogo a la empresa, Mensajes no ofrece «Que conteste el asistente» ni «Enseñar
+  al asistente» (antes aparecían y daban error). La bandeja lo dice con `asistente`.
 - **Mensajes viejos** (SISTEMA-137, de DRO-48 de la droguería: «se van acumulando
   muchos mensajes»): en la configuración del chat se elige borrar los mensajes de
   más de 7, 15, 30 o 90 días, o Nunca (lo de siempre; `chatRetentionDays` null). Se
@@ -955,6 +958,9 @@ el diseño" (versión por `updatedAt`, 409) y trae lo guardado. Publicar y volve
 al de siempre quedan en auditoría (`CATALOG_DESIGN_PUBLISHED`,
 `CATALOG_DESIGN_DEACTIVATED`); los guardados del borrador no (son muchos y no
 cambian lo que ve el cliente).
+
+Con el catálogo todavía sin publicar no hay vista previa (el sitio no lo muestra a nadie): el
+editor lo explica y deja armar el diseño igual (SISTEMA-194).
 
 **Vista previa.** La gestión pide un código (`POST .../diseno/vista-previa`, dos
 horas; se guarda sólo su hash) y abre el catálogo con `?vista-previa=<código>`
@@ -1229,3 +1235,21 @@ tope por conexión y por mail. API de la gestión: `GET resumen`, `GET ?tipo&pag
 Código: API `catalogo-diseno-tienda.ts`, `catalogo-diseno-piezas.ts`, `catalogo-contactos.*`;
 catálogo `barra-superior.tsx`, `menu-desplegable.tsx`, `pie-diseno.tsx`, `ventana-entrada.tsx`;
 gestión `catalogo-diseno-marco.tsx`, `catalogo-contactos.tsx`.
+
+### Diseños con ejemplos (SISTEMA-194, 23/12/2026)
+
+Cada diseño de partida (Básico, Comercial, Moderno y Tienda) trae 2 o 3 banners de ejemplo y, si
+usa franjas de aviso, también de ejemplo, para que se vea terminado desde el primer momento.
+
+- El diseño guarda sólo `ejemplos: { banners, avisos }`; los arma el catálogo
+  (`apps/catalogo/src/lib/ejemplos.ts`) con dibujos en los colores de cada negocio. No se
+  cargan en la vitrina ni ocupan lugar.
+- Con el primer banner propio (o aviso propio) los de ejemplo dejan de verse. También se apagan
+  desde el editor.
+- Los textos dependen del rubro y de lo que el negocio tiene (ofertas, retiro, envíos). No
+  prometen descuentos, horarios ni envíos que no estén configurados.
+- El menú, los mosaicos y las marcas de la pañalera y del comercio son propios
+  (`apps/web/src/lib/catalogo-diseno-rubro.ts`).
+
+Lo que una sección necesita para verse está en la tarjeta **«Falta completar»** del editor, con el
+botón que lleva a cargarlo. Reemplaza al aviso amarillo «No se va a ver».

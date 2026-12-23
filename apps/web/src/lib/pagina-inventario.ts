@@ -1,5 +1,8 @@
 import type { CatalogProduct, StockLot } from "./api";
-import type { InventoryFilters } from "./inventory-products";
+import {
+  emptyInventoryFilters,
+  type InventoryFilters,
+} from "./inventory-products";
 import {
   buscarInventario,
   buscarProductos,
@@ -19,7 +22,27 @@ export type InicioInventario = {
     pagina: PaginaInventario;
     revision: string;
   };
+  /**
+   * Los filtros y la página que eligió la persona, aunque la API todavía no
+   * haya contestado: al ir a otra pantalla y volver siguen (SISTEMA-194).
+   */
+  elegido?: { filtros: InventoryFilters; numero: number };
 };
+
+/** Con qué filtros y página empieza Inventario al volver. */
+export function eleccionDeInventario(inicio: InicioInventario) {
+  return {
+    filtros:
+      inicio.elegido?.filtros ??
+      inicio.ultima?.filtros ??
+      emptyInventoryFilters,
+    numero: inicio.elegido?.numero ?? inicio.ultima?.numero ?? 1,
+  };
+}
+
+/** Distingue una página de otra: sus filtros y su número. */
+export const claveDePagina = (filtros: InventoryFilters, numero: number) =>
+  JSON.stringify([filtros, numero]);
 
 /** Sólo se recuerda una página confirmada. Una consulta pendiente no puede
  * asociar los filtros recién escritos con las filas anteriores. */

@@ -1,6 +1,7 @@
 import { productoPorId } from "./lib/indice-productos";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SearchableSaleSelect } from "./searchable-sale-select";
+import type { AlEscribir } from "./lib/buscar-al-escribir";
 import { Upload, ArrowLeft } from "lucide-react";
 import {
   medicineCandidates,
@@ -53,7 +54,7 @@ export function DistributionImportReview({
     recordados: string[],
   ) => Promise<CatalogProduct[]>;
   /** Lo que se escribe al elegir una coincidencia, para buscar en el servidor. */
-  onBuscar?: (texto: string) => void;
+  onBuscar?: AlEscribir;
 }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [raw, setRaw] = useState("");

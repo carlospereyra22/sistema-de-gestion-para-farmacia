@@ -10,7 +10,9 @@ vi.mock("./api-fetch", () => ({
 }));
 
 const {
+  claveDelRenglon,
   esFotoDeFactura,
+  hayRenglonesNuevos,
   reconocimientoDeCompras,
   repartirEnLaBase,
   textoReconocido,
@@ -133,5 +135,24 @@ describe("lo de la base que ya está en el catálogo (SISTEMA-158)", () => {
     expect(textoReconocido(yaCargados[0]!)).toBe(
       "Ya lo tenés cargado: revisalo",
     );
+  });
+});
+
+describe("cuándo se vuelve a preguntar (SISTEMA-194)", () => {
+  const renglon = (rowNumber: number, name = `Producto ${rowNumber}`) => ({
+    rowNumber,
+    code: "",
+    name,
+  });
+  const preguntados = new Set([renglon(2), renglon(3)].map(claveDelRenglon));
+
+  it("no, si algunos ya se reconocieron: lo que está en camino sigue valiendo", () => {
+    expect(hayRenglonesNuevos([renglon(3)], preguntados)).toBe(false);
+    expect(hayRenglonesNuevos([], preguntados)).toBe(false);
+  });
+
+  it("sí, con otro archivo u otra columna de nombre", () => {
+    expect(hayRenglonesNuevos([renglon(3, "Otro")], preguntados)).toBe(true);
+    expect(hayRenglonesNuevos([renglon(4)], preguntados)).toBe(true);
   });
 });

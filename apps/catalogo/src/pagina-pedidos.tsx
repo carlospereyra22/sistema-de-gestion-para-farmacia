@@ -24,6 +24,7 @@ import {
 import type { ContextoCatalogo } from "./catalogo";
 import { EstadoPedidoEtiqueta } from "./estado-pedido";
 import { FotoConFicha } from "./foto-con-ficha";
+import { useSeguirComprando } from "./lib/al-volver";
 import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 import { useRefresco } from "./use-refresco";
 import { PagoPorTransferencia } from "./pago-transferencia-pedido";
@@ -106,7 +107,10 @@ function Lista({ contexto }: { contexto: ContextoCatalogo }) {
   // El estado cambia cuando la farmacia confirma o entrega: se ve solo.
   useRefresco(() => cargar(true));
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+    <div
+      // Mientras carga, el pie queda fuera de la pantalla: no salta al llegar.
+      className={`mx-auto flex w-full max-w-3xl flex-col gap-4 ${pedidos || falla ? "" : "min-h-dvh"}`}
+    >
       <h1 className="text-xl font-bold sm:text-2xl">Mis pedidos</h1>
       {falla ? (
         <p className="rounded-2xl bg-rose-50 p-4 text-sm text-rose-800">
@@ -231,6 +235,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
   const [pedido, setPedido] = useState<Pedido>();
   const [falla, setFalla] = useState("");
   const [cancelando, setCancelando] = useState(false);
+  const seguir = useSeguirComprando(slug, contexto.rutaCatalogo);
 
   const cargar = useCallback(
     (silencioso = false) =>
@@ -313,7 +318,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
         // Una sola línea: el pago tiene que quedar a la vista (SISTEMA-179).
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 px-4 py-3 text-white shadow-lg shadow-teal-900/10">
           <CircleCheck size={24} className="shrink-0" aria-hidden />
-          <p className="min-w-0 flex-1 text-sm text-teal-50">
+          <p className="min-w-0 flex-1 basis-40 text-sm text-teal-50">
             {faltaPagar ? (
               <>
                 <span className="font-semibold text-white">Falta el pago.</span>{" "}
@@ -331,7 +336,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
             )}
           </p>
           <Link
-            to={contexto.rutaCatalogo}
+            {...seguir}
             className="inline-flex h-9 items-center rounded-xl bg-white px-3 text-sm font-semibold text-teal-800"
           >
             Seguir comprando

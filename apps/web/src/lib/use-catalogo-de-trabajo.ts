@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { CatalogProduct, StockLot } from "./api";
+import { useMemoriaDePantallas } from "./memoria-de-pantallas";
 import {
   buscarProductos,
   candidatosParaReconocer,
@@ -21,6 +22,12 @@ const enTandas = <T>(lista: readonly T[]) =>
   Array.from({ length: Math.ceil(lista.length / TANDA) }, (_, i) =>
     lista.slice(i * TANDA, (i + 1) * TANDA),
   );
+
+const RECORDADOS = 100;
+type Recordado = {
+  productos: (readonly [string, CatalogProduct])[];
+  lotes: (readonly [string, StockLot[]])[];
+};
 
 export type CatalogoDeTrabajo = {
   productos: CatalogProduct[];
@@ -61,6 +68,7 @@ export function useCatalogoDeTrabajo({
   recarga,
   inicial,
   activo,
+  recordar,
 }: {
   token: string;
   organizationId: string;
@@ -69,19 +77,46 @@ export function useCatalogoDeTrabajo({
   recarga: unknown;
   inicial?: { productos: CatalogProduct[]; lotes: StockLot[] };
   activo: boolean;
+  /**
+   * Nombre de la pantalla, para que al volver estén los productos de lo que se
+   * dejó a medio cargar (SISTEMA-194). Sus lotes se vuelven a pedir.
+   */
+  recordar?: string;
 }): CatalogoDeTrabajo {
+  const memoria = useMemoriaDePantallas();
+  const lugar = recordar ? `trabajo:${recordar}` : undefined;
+  const [previo] = useState(() =>
+    lugar ? (memoria?.vistas?.get(lugar) as Recordado | undefined) : undefined,
+  );
   const [productos, setProductos] = useState(
-    () => new Map(inicial?.productos.map((p) => [p.id, p])),
+    () =>
+      new Map([
+        ...(previo?.productos ?? []),
+        ...(inicial?.productos ?? []).map((p) => [p.id, p] as const),
+      ]),
   );
   const productosRef = useRef(productos);
   productosRef.current = productos;
   const [lotes, setLotes] = useState(() =>
     agruparLotes(
-      new Map(),
+      new Map(previo?.lotes),
       inicial?.productos.map((p) => p.id) ?? [],
       inicial?.lotes ?? [],
     ),
   );
+
+  useEffect(() => {
+    if (!memoria || !lugar) return;
+    // Los últimos: el resto se vuelve a buscar si hace falta.
+    const ultimos = [...productos].slice(-RECORDADOS);
+    (memoria.vistas ??= new Map()).set(lugar, {
+      productos: ultimos,
+      lotes: ultimos.flatMap(([id]) => {
+        const suyos = lotes.get(id);
+        return suyos ? [[id, suyos] as const] : [];
+      }),
+    } satisfies Recordado);
+  }, [memoria, lugar, productos, lotes]);
 
   const agregar = useCallback((nuevos: readonly CatalogProduct[]) => {
     if (!nuevos.length) return;

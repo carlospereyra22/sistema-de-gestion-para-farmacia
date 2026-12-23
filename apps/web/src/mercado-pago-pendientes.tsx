@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   ArrowLeft,
   Check,
@@ -83,7 +84,10 @@ export function MercadoPagoPendientes({
   onCerrar: () => void;
   onCambio: () => void;
 }) {
-  const [datos, setDatos] = useState<PendientesMp>();
+  const [datos, setDatos] = useRecordado<PendientesMp>(
+    "mercado-pago-pendientes",
+    branchId,
+  );
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -96,7 +100,7 @@ export function MercadoPagoPendientes({
         .pendientes(token, organizationId, branchId)
         .then(setDatos)
         .catch((causa: unknown) => setError(mensajeDe(causa))),
-    [token, organizationId, branchId],
+    [token, organizationId, branchId, setDatos],
   );
   useEffect(() => void cargar(), [cargar]);
 
@@ -217,7 +221,7 @@ export function MercadoPagoPendientes({
           error ? null : (
             <p
               role="status"
-              className="py-6 text-center text-sm text-slate-500"
+              className="aparece-si-tarda py-6 text-center text-sm text-slate-500"
             >
               Cargando…
             </p>
@@ -235,7 +239,7 @@ export function MercadoPagoPendientes({
                     key={cobro.id}
                     className="flex flex-wrap items-center gap-3 px-4 py-3"
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-40">
                       <p className="text-sm font-semibold tabular-nums text-slate-800">
                         {pesos(cobro.amountMinor)}
                         <span className="ml-2 text-xs font-normal text-slate-500">
@@ -294,7 +298,7 @@ export function MercadoPagoPendientes({
                       key={devolucion.id}
                       className="flex flex-wrap items-center gap-3 px-4 py-3"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-40">
                         <p className="text-sm font-semibold tabular-nums text-slate-800">
                           {pesos(devolucion.amountMinor)}
                           <span className="ml-2 text-xs font-normal text-slate-500">

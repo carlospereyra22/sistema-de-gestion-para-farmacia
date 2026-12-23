@@ -30,6 +30,9 @@ import {
   normalizedCustomerName,
 } from "./lib/customer-identity";
 import { focoVisible } from "./lib/foco-visible";
+import { Espera } from "./espera";
+import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const money = (value: number | string) =>
   (Number(value) / 100).toLocaleString("es-AR", {
@@ -44,6 +47,8 @@ export function AccountCustomerList({
   accounts,
   disabled,
   loading,
+  sinDatos,
+  onReintentar,
   query,
   onQuery,
   onSelect,
@@ -53,17 +58,35 @@ export function AccountCustomerList({
   accounts: CustomerAccount[];
   disabled: boolean;
   loading: boolean;
+  /** Ninguna consulta contestó todavía: no se sabe si hay clientes. */
+  sinDatos?: boolean;
+  onReintentar?: () => void;
   query: string;
   onQuery: (value: string) => void;
   onSelect: (id: string) => void;
   onCreate: (name?: string) => void;
   summary?: ReactNode;
 }) {
-  const [filter, setFilter] = useState<AccountBalanceFilter>("all");
-  const [creditFilter, setCreditFilter] = useState<AccountCreditFilter>("all");
-  const [creatorChoice, setCreatorChoice] = useState("all");
-  const [enablerChoice, setEnablerChoice] = useState("all");
-  const [pagination, setPagination] = useState({ scope: "", page: 1 });
+  const [filter, setFilter] = useEnPantalla<AccountBalanceFilter>(
+    "cuentas.saldo",
+    "all",
+  );
+  const [creditFilter, setCreditFilter] = useEnPantalla<AccountCreditFilter>(
+    "cuentas.credito",
+    "all",
+  );
+  const [creatorChoice, setCreatorChoice] = useEnPantalla(
+    "cuentas.creado-por",
+    "all",
+  );
+  const [enablerChoice, setEnablerChoice] = useEnPantalla(
+    "cuentas.habilitada-por",
+    "all",
+  );
+  const [pagination, setPagination] = useEnPantalla("cuentas.pagina", {
+    scope: "",
+    page: 1,
+  });
   const creatorOptions = actorFilterOptions(
     accounts.map((account) => account.createdBy),
     "Creado por",
@@ -112,6 +135,8 @@ export function AccountCustomerList({
     totalPages,
   );
   const pageItems = visible.slice((page - 1) * pageSize, page * pageSize);
+  // Con la lista ya leída (aunque esté vacía) no se vuelve a «Cargando…».
+  const esperando = loading && sinDatos !== false;
   // Una pasada por cambio de clientes (SISTEMA-180), no una por renglón.
   const repetidos = useMemo(() => nombresRepetidos(accounts), [accounts]);
   const changePage = (next: number) => setPagination({ scope, page: next });
@@ -122,7 +147,9 @@ export function AccountCustomerList({
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold text-slate-800">Clientes</h2>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm text-slate-500">
-              {loading && !accounts.length ? "—" : accounts.length}
+              {(sinDatos ?? loading) && !accounts.length
+                ? "—"
+                : accounts.length}
             </span>
           </div>
           <label className="relative block min-w-44 grow basis-full sm:basis-44">
@@ -306,41 +333,46 @@ export function AccountCustomerList({
           {!visible.length && (
             <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-slate-500">
               <p>
-                {loading
-                  ? "Cargando cuentas…"
-                  : !accounts.length
-                    ? "Todavía no hay clientes."
-                    : matches.length
-                      ? "No hay clientes con este filtro."
-                      : `No encontramos «${search}».`}
+                {esperando ? (
+                  <Espera>Cargando cuentas…</Espera>
+                ) : sinDatos ? (
+                  <SinRespuesta onReintentar={onReintentar} />
+                ) : !accounts.length ? (
+                  "Todavía no hay clientes."
+                ) : matches.length ? (
+                  "No hay clientes con este filtro."
+                ) : (
+                  `No encontramos «${search}».`
+                )}
               </p>
-              {!loading && (!accounts.length || suggestedName) && (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onCreate(suggestedName)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-700 disabled:opacity-50"
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  {suggestedName
-                    ? `Crear «${suggestedName}»`
-                    : "Crear el primer cliente"}
-                </button>
-              )}
+              {!esperando &&
+                !sinDatos &&
+                (!accounts.length || suggestedName) && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onCreate(suggestedName)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-700 disabled:opacity-50"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    {suggestedName
+                      ? `Crear «${suggestedName}»`
+                      : "Crear el primer cliente"}
+                  </button>
+                )}
             </div>
           )}
         </div>
-        {(!loading || accounts.length > 0) && (
-          <Pagination
-            integrated
-            total={visible.length}
-            currentPage={page}
-            totalPages={totalPages}
-            noun="clientes"
-            label="Páginas de clientes"
-            onChange={changePage}
-          />
-        )}
+        <Pagination
+          integrated
+          sinDatos={sinDatos || esperando}
+          total={visible.length}
+          currentPage={page}
+          totalPages={totalPages}
+          noun="clientes"
+          label="Páginas de clientes"
+          onChange={changePage}
+        />
       </section>
     </>
   );

@@ -18,6 +18,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -138,7 +139,7 @@ export function DialogoAsiento({
   alcance: AlcanceFinanzas;
   plan: CuentaContable[];
   onClose: () => void;
-  onListo: (texto: string) => void;
+  onListo: (texto: string) => Promise<void> | void;
 }) {
   const [fecha, setFecha] = useState(hoyArgentina());
   const [descripcion, setDescripcion] = useState("");
@@ -204,7 +205,7 @@ export function DialogoAsiento({
           ...(linea.detalle.trim() ? { detalle: linea.detalle.trim() } : {}),
         })),
       });
-      onListo(`Asiento N.º ${resultado.numero} registrado.`);
+      await onListo(`Asiento N.º ${resultado.numero} registrado.`);
     } catch (causa) {
       if (causa instanceof FinanzasError && causa.status < 500)
         solicitud.current = crypto.randomUUID();
@@ -421,7 +422,7 @@ export function DialogoAnular({
   alcance: AlcanceFinanzas;
   asiento: Asiento;
   onClose: () => void;
-  onListo: (texto: string) => void;
+  onListo: (texto: string) => Promise<void> | void;
 }) {
   const [motivo, setMotivo] = useState("");
   const [error, setError] = useState("");
@@ -434,7 +435,7 @@ export function DialogoAnular({
     setOcupado(true);
     try {
       const resultado = await anularAsiento(alcance, asiento.id, motivo.trim());
-      onListo(
+      await onListo(
         `Asiento N.º ${asiento.numero} anulado con el N.º ${resultado.numero}.`,
       );
     } catch (causa) {
@@ -492,7 +493,7 @@ export function DialogoGenerar({
   alcance: AlcanceFinanzas;
   periodoInicial?: string;
   onClose: () => void;
-  onListo: (texto: string) => void;
+  onListo: (texto: string) => Promise<void> | void;
 }) {
   const [periodo, setPeriodo] = useState(
     periodoInicial ?? hoyArgentina().slice(0, 7),
@@ -525,7 +526,7 @@ export function DialogoGenerar({
         partes.push(
           `${resultado.desbalanceados} documentos no balanceaban y quedaron afuera.`,
         );
-      onListo(partes.join(" "));
+      await onListo(partes.join(" "));
     } catch (causa) {
       setError(mensaje(causa));
       setOcupado(false);
@@ -643,7 +644,11 @@ export function DialogoPeriodos({
         {ultimosPeriodos(hoy, 12).map((periodo) => {
           const cerrado = cerrados?.find((item) => item.periodo === periodo);
           return (
-            <li key={periodo} className="flex items-center gap-3 px-4 py-2.5">
+            <li
+              key={periodo}
+              // El alto con su botón, que llega un instante después.
+              className={`flex items-center gap-3 px-4 py-2.5 ${puedeOperar ? "min-h-[3.8125rem]" : ""}`}
+            >
               <span className="flex-1">
                 <span className="block text-sm font-medium text-slate-800">
                   {periodoLargo(periodo)}
@@ -927,7 +932,7 @@ export function DialogoCuentaContable({
   cuenta?: CuentaContable;
   padreInicial?: string;
   onClose: () => void;
-  onListo: (texto: string) => void;
+  onListo: (texto: string) => Promise<void> | void;
 }) {
   // Puede tener hijas una cuenta propia (no del sistema), activa y sin asientos.
   const padres = plan.filter(
@@ -962,14 +967,14 @@ export function DialogoCuentaContable({
         await editarCuentaContable(alcance, cuenta.id, {
           nombre: nombre.trim(),
         });
-        onListo(`Cuenta ${cuenta.codigo} renombrada.`);
+        await onListo(`Cuenta ${cuenta.codigo} renombrada.`);
       } else {
         await crearCuentaContable(alcance, {
           codigo: codigo.trim(),
           nombre: nombre.trim(),
           ...(codigoDelPadre ? {} : { tipo }),
         });
-        onListo(`Cuenta ${codigo.trim()} ${nombre.trim()} creada.`);
+        await onListo(`Cuenta ${codigo.trim()} ${nombre.trim()} creada.`);
       }
     } catch (causa) {
       setError(mensaje(causa));
@@ -1108,13 +1113,19 @@ export function DialogoMayor({
   const [desde, setDesde] = useState(inicial.desde);
   const [hasta, setHasta] = useState(hoyArgentina());
   const [mayor, setMayor] = useState<Mayor>();
+  const [al, setAl] = useState(hasta);
   const [error, setError] = useState("");
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
-    setMayor(undefined);
+    // Al cambiar las fechas queda lo anterior hasta que llega lo nuevo.
     obtenerMayor({ token, organizationId }, cuenta.id, { desde, hasta })
-      .then((datos) => vigente && setMayor(datos))
+      .then((datos) => {
+        if (!vigente) return;
+        setMayor(datos);
+        setAl(hasta);
+        setError("");
+      })
       .catch((causa: unknown) => vigente && setError(mensaje(causa)));
     return () => {
       vigente = false;
@@ -1153,7 +1164,7 @@ export function DialogoMayor({
           />
         </div>
         <p className="ml-auto text-sm text-slate-500">
-          Saldo al {fechaCorta(hasta)}{" "}
+          Saldo al {fechaCorta(al)}{" "}
           <strong className="ml-1 text-lg tabular-nums text-teal-800">
             {pesos(saldoFinal)}
           </strong>
@@ -1210,7 +1221,7 @@ export function DialogoMayor({
           </DataTableRow>
         )}
         {!mayor ? (
-          <DataTableEmpty colSpan={6}>Consultando…</DataTableEmpty>
+          <DataTableEsperando filas={6} columnas={6} alto="h-12" />
         ) : !mayor.lineas.length ? (
           <DataTableEmpty colSpan={6}>
             Sin movimientos en estas fechas.

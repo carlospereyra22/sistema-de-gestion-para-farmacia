@@ -33,6 +33,7 @@ export function ReportTabLoader<K extends keyof ReportTabResponses>({
   const { from, to, branchId, comparison } = view;
   const [granularity, setGranularity] = useState<ReportTrendUnit>();
   const { data, error, actualizando, animar, load } = useReportResult({
+    nombre: tab,
     active,
     organizationId,
     filtros: [tab, from, to, branchId, comparison, granularity],

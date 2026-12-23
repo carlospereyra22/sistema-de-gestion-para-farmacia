@@ -28,6 +28,8 @@ import {
   type InvitacionPendiente,
 } from "./contador-api";
 import { Aviso, Dialogo } from "./piezas";
+import { Espera } from "../espera";
+import { useRecordado } from "../lib/recordado";
 
 /**
  * El contador de la farmacia (SISTEMA-151): un link para pasarle, y la
@@ -53,6 +55,11 @@ const detalleAcceso = (acceso: AccesoContador, conTesoreria: boolean) =>
 const nombreCompleto = (acceso: AccesoContador, conTesoreria: boolean) =>
   `${NOMBRE_ACCESO[acceso]} · ${conTesoreria ? "con Tesorería" : "sólo Contabilidad"}`;
 
+type Contadores = {
+  contadores: Contador[];
+  invitaciones: InvitacionPendiente[];
+};
+
 /** Botón de la barra de Tesorería y Contabilidad; sólo con USER_MANAGE. */
 export function BotonContador({
   alcance,
@@ -65,7 +72,23 @@ export function BotonContador({
   soloIcono?: { boton: string; texto: string };
 }) {
   const [abierto, setAbierto] = useState(false);
-  if (!permissionCodes.includes("USER_MANAGE")) return null;
+  const puede = permissionCodes.includes("USER_MANAGE");
+  // La lista se pide de antemano: si no, la ventana se abría chica y crecía al
+  // llegar (SISTEMA-194). Si falla, la ventana la vuelve a pedir y avisa.
+  const [leidos, setLeidos] = useRecordado<Contadores>("contadores");
+  const falta = puede && !leidos;
+  const { token, organizationId } = alcance;
+  useEffect(() => {
+    if (!falta) return;
+    let vigente = true;
+    obtenerContadores({ token, organizationId })
+      .then((lista) => vigente && setLeidos(lista))
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [falta, token, organizationId, setLeidos]);
+  if (!puede) return null;
   return (
     <>
       <Boton
@@ -90,10 +113,7 @@ export function DialogoContador({
   alcance: AlcanceFinanzas;
   onClose: () => void;
 }) {
-  const [datos, setDatos] = useState<{
-    contadores: Contador[];
-    invitaciones: InvitacionPendiente[];
-  }>();
+  const [datos, setDatos] = useRecordado<Contadores>("contadores");
   const [acceso, setAcceso] = useState<AccesoContador>("VER");
   // El dueño decide si ve Tesorería (SISTEMA-160); como antes, arranca en sí.
   const [conTesoreria, setConTesoreria] = useState(true);
@@ -105,7 +125,6 @@ export function DialogoContador({
   const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [revision, setRevision] = useState(0);
   const [aQuitar, setAQuitar] = useState<string>();
   const { token, organizationId } = alcance;
   useEffect(() => {
@@ -116,13 +135,19 @@ export function DialogoContador({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, revision]);
+  }, [token, organizationId, setDatos]);
+  /** Lo que devuelve `accion` se muestra junto con la lista al día: así la
+   * ventana crece una sola vez (SISTEMA-194). */
   const hacer = async (accion: () => Promise<unknown>) => {
     setOcupado(true);
     setError("");
     try {
-      await accion();
-      setRevision((valor) => valor + 1);
+      const mostrar = await accion();
+      const lista = await obtenerContadores({ token, organizationId }).catch(
+        () => undefined,
+      );
+      if (lista) setDatos(lista);
+      if (typeof mostrar === "function") mostrar();
     } catch (causa) {
       setError(mensaje(causa));
     } finally {
@@ -132,12 +157,14 @@ export function DialogoContador({
   const generar = () =>
     hacer(async () => {
       const invitacion = await invitarContador(alcance, acceso, conTesoreria);
-      setLink({
-        url: linkDeInvitacion(invitacion.codigo),
-        acceso,
-        conTesoreria,
-      });
-      setCopiado(false);
+      return () => {
+        setLink({
+          url: linkDeInvitacion(invitacion.codigo),
+          acceso,
+          conTesoreria,
+        });
+        setCopiado(false);
+      };
     });
   const copiar = async () => {
     if (!link) return;
@@ -299,7 +326,14 @@ export function DialogoContador({
           </Ayuda>
         </h3>
         {!datos ? (
-          <p className="text-sm text-slate-500">Consultando…</p>
+          // El lugar de un renglón: la ventana no se corre al llegar.
+          <p className="min-h-[46px] py-3 text-sm text-slate-500">
+            {error ? (
+              "No se pudo traer la información."
+            ) : (
+              <Espera>Consultando…</Espera>
+            )}
+          </p>
         ) : !datos.contadores.length ? (
           <p className="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500">
             Todavía no hay contadores. Generá un link y pasáselo.
@@ -311,7 +345,7 @@ export function DialogoContador({
                 key={contador.userId}
                 className="flex flex-wrap items-center gap-3 px-4 py-2.5"
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-40">
                   <span className="block truncate text-sm font-medium text-slate-800">
                     {contador.nombre || contador.email}
                   </span>
@@ -443,7 +477,7 @@ export function DialogoContador({
                 key={invitacion.id}
                 className="flex flex-wrap items-center gap-3 px-4 py-2.5"
               >
-                <span className="min-w-0 flex-1 text-sm text-slate-700">
+                <span className="min-w-0 flex-1 basis-40 text-sm text-slate-700">
                   {nombreCompleto(invitacion.acceso, invitacion.conTesoreria)}
                   <span className="block text-xs text-slate-500">
                     Lo generó {invitacion.creadoPor} · vence el{" "}

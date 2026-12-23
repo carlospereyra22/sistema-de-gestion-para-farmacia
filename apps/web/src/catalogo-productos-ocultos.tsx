@@ -44,6 +44,10 @@ import {
   type ReglasDeOcultos,
 } from "./lib/catalogo-ocultos";
 import { ProductThumbnail } from "./product-image";
+import { Espera } from "./espera";
+import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { useTextosDelRubro } from "./lib/empresas";
 
 type Lista = "productos" | "categorias" | "laboratorios";
@@ -191,60 +195,82 @@ export function CatalogoProductosOcultos({
   onGuardado: (mensaje: string) => void;
 }) {
   const t = useTextosDelRubro();
-  const [guardados, setGuardados] = useState<ProductosOcultosCatalogo>();
-  const [elegidos, setElegidos] = useState<ElegidosOcultos>();
-  const [abierto, setAbierto] = useState(false);
+  const [guardados, setGuardados] =
+    useRecordado<ProductosOcultosCatalogo>("productos-ocultos");
+  // Al ir a otra pantalla y volver sigue lo elegido sin guardar (SISTEMA-194).
+  const [elegidos, setElegidos] = useEnPantalla<ElegidosOcultos | undefined>(
+    "ocultos.elegidos",
+    guardados && (() => elegidosDe(guardados)),
+  );
+  const [alEntrar] = useState(guardados);
+  const [abierto, setAbierto] = useEnPantalla("ocultos.abierto", false);
   const [guardando, setGuardando] = useState(false);
-  const [opciones, setOpciones] = useState<CatalogOptions>();
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  const [intento, setIntento] = useState(0);
+  const [opciones, setOpciones] =
+    useRecordado<CatalogOptions>("ocultos.opciones");
   /** Productos por categoría (sin las subcategorías) y por laboratorio. */
   const [conteos, setConteos] =
-    useState<NonNullable<PaginaParaOcultar["conteos"]>>();
+    useRecordado<NonNullable<PaginaParaOcultar["conteos"]>>("ocultos.conteos");
+  const [pestana, setPestana] = useEnPantalla<Lista>(
+    "ocultos.pestana",
+    "productos",
+  );
+  const [busqueda, setBusqueda] = useEnPantalla("ocultos.buscar", "");
+  const [soloOcultos, setSoloOcultos] = useEnPantalla("ocultos.solo", false);
+  const [desplegada, setDesplegada] = useEnPantalla<string | undefined>(
+    "ocultos.desplegada",
+    undefined,
+  );
+  /** "Ver todos en Productos" desde una categoría o un laboratorio. */
+  const [filtro, setFiltro] = useEnPantalla<
+    | { tipo: "categoria" | "laboratorio"; id: string; nombre: string }
+    | undefined
+  >("ocultos.filtro", undefined);
   /** La lista de la pestaña Productos. */
-  const [pagina, setPagina] = useState<PaginaParaOcultar>();
+  const [pagina, setPagina] = useRecordado<
+    PaginaParaOcultar & {
+      /** Se pidió sólo lo oculto: de ahí sale el cartel de vacío. */
+      soloOcultos: boolean;
+    }
+  >("ocultos.pagina", busqueda.trim(), filtro?.tipo, filtro?.id, soloOcultos);
   /** Los productos de la categoría o el laboratorio desplegado. */
-  const [dentro, setDentro] = useState<{
+  const [dentro, setDentro] = useRecordado<{
     clave: string;
     pagina: PaginaParaOcultar;
-  }>();
-  const [pestana, setPestana] = useState<Lista>("productos");
-  const [busqueda, setBusqueda] = useState("");
-  const [soloOcultos, setSoloOcultos] = useState(false);
-  const [desplegada, setDesplegada] = useState<string>();
-  /** "Ver todos en Productos" desde una categoría o un laboratorio. */
-  const [filtro, setFiltro] = useState<{
-    tipo: "categoria" | "laboratorio";
-    id: string;
-    nombre: string;
-  }>();
+  }>("ocultos.dentro", pestana, desplegada);
 
   useEffect(() => {
     void getProductosOcultosCatalogo(token, organizationId)
       .then((leidos) => {
         setGuardados(leidos);
-        setElegidos(elegidosDe(leidos));
+        setElegidos((actual) =>
+          actual &&
+          alEntrar &&
+          firmaDeOcultos(actual) !== firmaDeOcultos(elegidosDe(alEntrar))
+            ? actual
+            : elegidosDe(leidos),
+        );
       })
       .catch((cause: unknown) =>
         onError(cause instanceof Error ? cause.message : String(cause)),
       );
-  }, [token, organizationId, onError]);
+  }, [token, organizationId, onError, alEntrar, setGuardados, setElegidos]);
 
   // Las listas para elegir, sólo cuando se abre.
   useEffect(() => {
-    if (!abierto || opciones) return;
+    if (!abierto) return;
     void getCatalogOptions(token, organizationId)
       .then(setOpciones)
-      .catch((cause: unknown) =>
-        onError(cause instanceof Error ? cause.message : String(cause)),
-      );
-  }, [abierto, opciones, token, organizationId, onError]);
+      .catch((cause: unknown) => {
+        setSinRespuesta(true);
+        onError(cause instanceof Error ? cause.message : String(cause));
+      });
+  }, [abierto, token, organizationId, onError, intento, setOpciones]);
 
   // Los conteos, cada vez que se abre (así quedan al día).
   useEffect(() => {
-    if (!abierto) {
-      setConteos(undefined);
-      return;
-    }
-    if (!guardados) return;
+    if (!abierto || !guardados) return;
     const control = new AbortController();
     void buscarParaOcultarCatalogo(
       token,
@@ -266,11 +292,12 @@ export function CatalogoProductosOcultos({
           setConteos(leidos ?? { categorias: {}, laboratorios: {} });
       })
       .catch((cause: unknown) => {
-        if (!control.signal.aborted)
-          onError(cause instanceof Error ? cause.message : String(cause));
+        if (control.signal.aborted) return;
+        setSinRespuesta(true);
+        onError(cause instanceof Error ? cause.message : String(cause));
       });
     return () => control.abort();
-  }, [abierto, guardados, token, organizationId, onError]);
+  }, [abierto, guardados, token, organizationId, onError, intento, setConteos]);
 
   const categorias = useMemo(() => opciones?.categories ?? [], [opciones]);
   const ocultosDirectos = useMemo(
@@ -320,7 +347,7 @@ export function CatalogoProductosOcultos({
           control.signal,
         )
           .then((leida) => {
-            if (!control.signal.aborted) setPagina(leida);
+            if (!control.signal.aborted) setPagina({ ...leida, soloOcultos });
           })
           .catch((cause: unknown) => {
             if (!control.signal.aborted)
@@ -344,6 +371,7 @@ export function CatalogoProductosOcultos({
     token,
     organizationId,
     onError,
+    setPagina,
   ]);
 
   // Los productos de la categoría o el laboratorio desplegado.
@@ -382,6 +410,7 @@ export function CatalogoProductosOcultos({
     token,
     organizationId,
     onError,
+    setDentro,
   ]);
 
   /** Los blísteres de cajas abiertas entre los productos a la vista. */
@@ -499,7 +528,11 @@ export function CatalogoProductosOcultos({
     nombre: string,
   ) => {
     if (dentro?.clave !== id)
-      return <p className="px-4 pb-3 text-xs text-slate-500">Buscando…</p>;
+      return (
+        <p className="aparece-si-tarda px-4 pb-3 text-xs text-slate-500">
+          Buscando…
+        </p>
+      );
     const { productos: deAdentro, total } = dentro.pagina;
     if (!total)
       return (
@@ -596,16 +629,16 @@ export function CatalogoProductosOcultos({
         encontrar el resto.
       </p>
     ) : null;
-  const vacio = (texto: string) => (
+  const vacio = (texto: ReactNode) => (
     <p className="px-4 py-8 text-center text-sm text-slate-500">{texto}</p>
   );
 
   const listaProductos = () => {
-    if (!pagina) return vacio("Buscando…");
+    if (!pagina) return vacio(<Espera>Buscando…</Espera>);
     const { productos: encontrados, total } = pagina;
     if (!encontrados.length)
       return vacio(
-        soloOcultos
+        pagina.soloOcultos
           ? "No hay productos ocultos."
           : "No hay productos con esa búsqueda.",
       );
@@ -848,7 +881,7 @@ export function CatalogoProductosOcultos({
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
           <EyeOff size={20} aria-hidden />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm font-medium text-slate-800">
             Productos del catálogo
           </p>
@@ -900,7 +933,23 @@ export function CatalogoProductosOcultos({
             }
           />
           {!opciones || !conteos ? (
-            <p className="py-4 text-sm text-slate-500">Cargando el catálogo…</p>
+            // El alto de la lista desde el principio: los botones no saltan.
+            <div className="mt-3 h-[calc(min(32rem,60dvh)+7rem)]">
+              {sinRespuesta ? (
+                <p className="py-10 text-center">
+                  <SinRespuesta
+                    onReintentar={() => {
+                      setSinRespuesta(false);
+                      setIntento((n) => n + 1);
+                    }}
+                  />
+                </p>
+              ) : (
+                <p className="aparece-si-tarda py-4 text-sm text-slate-500">
+                  Cargando el catálogo…
+                </p>
+              )}
+            </div>
           ) : (
             <div className="mt-3">
               <div
@@ -991,7 +1040,10 @@ export function CatalogoProductosOcultos({
                 </p>
               ) : null}
 
-              <div className="mt-3 max-h-[32rem] overflow-y-auto rounded-xl border border-slate-200">
+              <div
+                data-posicion="productos-ocultos"
+                className="mt-3 h-[32rem] max-h-[60dvh] overflow-y-auto rounded-xl border border-slate-200"
+              >
                 {pestana === "productos"
                   ? listaProductos()
                   : pestana === "categorias"

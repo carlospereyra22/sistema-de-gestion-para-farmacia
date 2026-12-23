@@ -54,6 +54,20 @@ export class ContadorService {
   }
 
   /**
+   * El contador es externo y no ocupa lugar en el plan (SISTEMA-152): con el
+   * cupo lleno igual entra (SISTEMA-194). Quien además vuelve con sus roles de
+   * empleado sí necesita lugar.
+   */
+  private async exigirLugar(
+    tx: Tx,
+    organizationId: string,
+    roles: readonly { role: { code: string } }[],
+  ) {
+    if (roles.some(({ role }) => !CODIGOS_ROL_CONTADOR.includes(role.code)))
+      await assertQuotaAvailable(tx, organizationId, "users");
+  }
+
+  /**
    * El rol del contador para un acceso, con o sin Tesorería (SISTEMA-160),
    * creado la primera vez que hace falta y siempre con los permisos de su
    * definición: sólo Finanzas.
@@ -164,8 +178,6 @@ export class ContadorService {
     const actor = await this.gestionar(actorId, organizationId);
     const codigo = nuevoCodigo();
     return this.prisma.$transaction(async (tx) => {
-      // Sin lugar en el plan el contador no podría entrar: se avisa ahora.
-      await assertQuotaAvailable(tx, organizationId, "users");
       const invitacion = await tx.invitacionContador.create({
         data: {
           organizationId,
@@ -279,7 +291,7 @@ export class ContadorService {
           },
         });
         if (!miembro.active) {
-          await assertQuotaAvailable(tx, organizationId, "users");
+          await this.exigirLugar(tx, organizationId, miembro.roles);
           await tx.userOrganization.update({
             where: { id: miembro.id },
             data: { active: true },
@@ -496,7 +508,8 @@ export class ContadorService {
           throw new ConflictException(
             "Ese usuario ya trabaja en el local con otro rol. Pedile al dueño que le sume el rol de contador desde Usuarios.",
           );
-      } else await assertQuotaAvailable(tx, organizationId, "users");
+      } else if (miembro)
+        await this.exigirLugar(tx, organizationId, miembro.roles);
       const membresia = miembro
         ? await tx.userOrganization.update({
             where: { id: miembro.id },

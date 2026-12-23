@@ -274,9 +274,13 @@ export async function aplicarAjuste(
   ).catch(sinConexionParaAjustar);
 }
 
+/**
+ * Un importe escrito, en centavos. Con la coma recién puesta ("12,") ya vale 12:
+ * es un decimal a medio escribir, no un error (SISTEMA-194).
+ */
 export function parsePrice(value: string): string | null {
   const normalized = value.trim().replace(",", ".");
-  if (!/^\d{1,10}(\.\d{1,2})?$/.test(normalized)) return null;
+  if (!/^\d{1,10}(\.\d{0,2})?$/.test(normalized)) return null;
   const [whole = "0", decimal = ""] = normalized.split(".");
   const result = BigInt(whole) * 100n + BigInt(decimal.padEnd(2, "0"));
   return result <= 999999999999n ? result.toString() : null;

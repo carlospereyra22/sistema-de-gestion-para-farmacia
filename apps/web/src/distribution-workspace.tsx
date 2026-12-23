@@ -1,7 +1,7 @@
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { productoPorId } from "./lib/indice-productos";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useConectividad } from "./lib/conectividad";
+import { useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import { candidatosParaReconocer, productosPorIds } from "./lib/productos-api";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import { distributionPrint } from "./lib/distribution-print";
@@ -18,6 +18,10 @@ import {
   type StockLot,
 } from "./lib/api";
 import { printTicketFrame } from "./lib/browser-ticket-print";
+import {
+  useBuscarAlEscribir,
+  useEstadoDeBusqueda,
+} from "./lib/buscar-al-escribir";
 
 type Draft = {
   destination: string;
@@ -86,7 +90,7 @@ export function DistributionWorkspace({
 }) {
   // Catálogo de trabajo (SISTEMA-180): con conexión sólo lo que se busca,
   // escanea o reconoce, con sus lotes. Sin conexión, lo de la PC.
-  const { enLinea } = useConectividad();
+  const { pedir: enLinea, delServidor } = useOrigenDeDatos(token);
   const trabajo = useCatalogoDeTrabajo({
     token,
     organizationId,
@@ -94,23 +98,21 @@ export function DistributionWorkspace({
     recarga: revisionDeDatos ?? stockCompleto,
     activo: enLinea,
   });
-  const products = enLinea ? trabajo.productos : productosCompletos;
-  const stock = enLinea ? trabajo.lotes : stockCompleto;
+  const products = delServidor ? trabajo.productos : productosCompletos;
+  const stock = delServidor ? trabajo.lotes : stockCompleto;
   const { asegurar, buscar, porCodigo, agregar } = trabajo;
-  const busqueda = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(busqueda.current), []);
   // Lo que se escribe en el buscador: nombre o código, en el servidor.
-  const buscarEnServidor = (texto: string) => {
-    window.clearTimeout(busqueda.current);
-    const limpio = texto.trim();
-    if (!enLinea || !limpio) return;
-    busqueda.current = window.setTimeout(() => {
-      const pedido = /^\d{8,}$/.test(limpio)
-        ? porCodigo(limpio)
-        : buscar(limpio, { stock: "available" });
-      void pedido.catch(() => {});
-    }, 200);
-  };
+  const buscarEnServidor = useBuscarAlEscribir(
+    enLinea
+      ? (texto): Promise<unknown> => {
+          const limpio = texto.trim();
+          return /^\d{8,}$/.test(limpio)
+            ? porCodigo(limpio)
+            : buscar(limpio, { stock: "available" });
+        }
+      : undefined,
+  );
+  const busqueda = useEstadoDeBusqueda();
   // Los nombres del PDF y lo recordado, buscados en el servidor.
   const reconocer = useCallback(
     async (nombres: string[], recordados: string[]) => {
@@ -517,10 +519,11 @@ export function DistributionWorkspace({
               <DistributionProductSearch
                 products={products}
                 query={query}
+                estado={busqueda.estado}
                 inputRef={scanner}
                 onChange={(value) => {
                   setQuery(value);
-                  buscarEnServidor(value);
+                  busqueda.seguir(buscarEnServidor(value));
                   setProductId("");
                   setLotId("");
                 }}
@@ -712,7 +715,10 @@ export function DistributionWorkspace({
             </p>
             <div className="mt-3 max-h-48 overflow-auto">
               {!history && !message && (
-                <p role="status" className="p-3 text-sm text-slate-500">
+                <p
+                  role="status"
+                  className="aparece-si-tarda p-3 text-sm text-slate-500"
+                >
                   Consultando salidas…
                 </p>
               )}

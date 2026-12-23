@@ -312,6 +312,9 @@ describe("purchase receipts on an isolated synthetic schema", () => {
     });
     const detail = await f.services[0]!.detail(...f.args, p.id);
     expect(detail.hasRegisteredDebt).toBe(true);
+    // El nombre viaja con el detalle: al recibir no se ve «Producto histórico».
+    expect(detail.items.length).toBeGreaterThan(0);
+    expect(detail.items.every((item) => Boolean(item.productName))).toBe(true);
     expect(
       (await f.services[0]!.list(...f.args)).find((row) => row.id === p.id)
         ?.hasRegisteredDebt,

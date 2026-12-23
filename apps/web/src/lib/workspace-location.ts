@@ -61,6 +61,24 @@ export function readWorkspaceLocation(params: URLSearchParams) {
   };
 }
 
+/**
+ * La dirección con la que se dejó una pantalla (la pestaña y los filtros de
+ * Reportes, la pestaña de Organización), para volver a ella (SISTEMA-194).
+ */
+export function comoSeDejo(
+  destino: URLSearchParams,
+  anterior: URLSearchParams | undefined,
+) {
+  if (!anterior || anterior.get("pagina") !== destino.get("pagina"))
+    return destino;
+  for (const clave of ["seccion", ...reportSearchKeys]) {
+    const valor = anterior.get(clave);
+    if (valor === null) destino.delete(clave);
+    else destino.set(clave, valor);
+  }
+  return destino;
+}
+
 export function workspaceLocation(
   params: URLSearchParams,
   view: WorkspaceView,

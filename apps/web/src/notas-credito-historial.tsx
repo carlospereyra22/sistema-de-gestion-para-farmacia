@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { createPortal } from "react-dom";
 import {
   FileMinus2,
@@ -13,6 +15,7 @@ import { Boton } from "./boton";
 import { Pagination } from "./pagination";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SelectorFecha } from "./selector-fecha";
+import { SinRespuesta } from "./sin-respuesta";
 import { useImpresionNota } from "./nota-credito-impresion";
 import {
   enviarNotaCredito,
@@ -56,12 +59,17 @@ export function NotasCreditoHistorial({
   /** Opciones del filtro de cliente (ver `opcionesClientes`). */
   clientes: { value: string; label: string }[];
 }) {
-  const [filtro, setFiltro] = useState<FiltroNotasCredito>({});
-  const [page, setPage] = useState(1);
-  const [datos, setDatos] = useState<{
+  const [filtro, setFiltro] = useEnPantalla<FiltroNotasCredito>(
+    "notas-credito.filtro",
+    {},
+  );
+  const [page, setPage] = useEnPantalla("notas-credito.pagina", 1);
+  const [datos, setDatos] = useRecordado<{
     items: NotaCreditoListada[];
     total: number;
-  }>();
+    /** Se pidió con algún filtro: lo dice el cartel hasta que llega lo nuevo. */
+    conFiltros?: boolean;
+  }>("notas-de-credito", branchId, filtro, page);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [abierta, setAbierta] = useState<string>();
@@ -78,7 +86,10 @@ export function NotasCreditoHistorial({
     void listarNotasCredito(token, organizationId, branchId, filtro, page)
       .then((valor) => {
         if (!activo) return;
-        setDatos(valor);
+        setDatos({
+          ...valor,
+          conFiltros: Object.values(filtro).some(Boolean),
+        });
         setError("");
       })
       .catch((cause: unknown) => {
@@ -95,7 +106,7 @@ export function NotasCreditoHistorial({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, branchId, filtro, page, recarga]);
+  }, [token, organizationId, branchId, filtro, page, recarga, setDatos]);
 
   const notas = datos?.items ?? [];
   const total = datos?.total ?? 0;
@@ -164,7 +175,7 @@ export function NotasCreditoHistorial({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <p role="status">
             {datos
-              ? `${total} nota${total === 1 ? "" : "s"} de crédito${hayFiltros ? " con estos filtros" : ""}`
+              ? `${total} nota${total === 1 ? "" : "s"} de crédito${datos.conFiltros ? " con estos filtros" : ""}`
               : " "}
           </p>
           {hayFiltros && (
@@ -277,15 +288,21 @@ export function NotasCreditoHistorial({
                   </tr>
                 );
               })}
-              {!notas.length && !cargando ? (
+              {!notas.length && (datos || !cargando) ? (
                 <tr>
                   <td
                     colSpan={8}
                     className="px-4 py-12 text-center text-slate-500"
                   >
-                    {hayFiltros
-                      ? "No hay notas de crédito para estos filtros."
-                      : "Todavía no hay notas de crédito. Se hacen desde el detalle de una venta."}
+                    {!datos ? (
+                      <SinRespuesta
+                        onReintentar={() => setRecarga((n) => n + 1)}
+                      />
+                    ) : datos.conFiltros ? (
+                      "No hay notas de crédito para estos filtros."
+                    ) : (
+                      "Todavía no hay notas de crédito. Se hacen desde el detalle de una venta."
+                    )}
                   </td>
                 </tr>
               ) : null}
@@ -294,6 +311,7 @@ export function NotasCreditoHistorial({
         </div>
       </section>
       <Pagination
+        sinDatos={!datos}
         total={total}
         currentPage={Math.min(page, totalPages)}
         totalPages={totalPages}

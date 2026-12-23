@@ -260,6 +260,7 @@ function HistorialCompleto({
   proveedor,
   pagos,
   inicial,
+  primeras,
   conCompras,
   onCompra,
   onDeuda,
@@ -270,6 +271,8 @@ function HistorialCompleto({
   proveedor: Party;
   pagos: Pago[] | null;
   inicial: "compras" | "pagos";
+  /** La primera página ya la trajo la ficha: el diálogo abre completo. */
+  primeras: NonNullable<FichaProveedor["compras"]>["lista"] | undefined;
   conCompras: boolean;
   onCompra: ((id: string) => void) | undefined;
   onDeuda: ((id: string) => void) | undefined;
@@ -277,8 +280,7 @@ function HistorialCompleto({
 }) {
   const [vista, setVista] = useState<FiltroDeMovimientos>(inicial);
   const [pagina, setPagina] = useState(1);
-  const [lista, setLista] =
-    useState<NonNullable<FichaProveedor["compras"]>["lista"]>();
+  const [lista, setLista] = useState(primeras);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!conCompras) return;
@@ -346,7 +348,9 @@ function HistorialCompleto({
           </ul>
         )
       ) : !lista ? (
-        <p className="p-6 text-sm text-slate-500">Cargando las compras…</p>
+        <p className="aparece-si-tarda p-6 text-sm text-slate-500">
+          Cargando las compras…
+        </p>
       ) : !lista.items.length ? (
         <Vacio>Todavía no le compraste.</Vacio>
       ) : (
@@ -571,11 +575,11 @@ export function FichaProveedorVista({
           >
             {proveedor.name.trim().slice(0, 1).toLocaleUpperCase("es") || "P"}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 max-sm:min-w-[11rem]">
             <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-slate-900">
               {proveedor.name}
               <span
-                className={`rounded-md px-2 py-0.5 text-xs font-medium ${proveedor.accountEnabled ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-500"}`}
+                className={`whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ${proveedor.accountEnabled ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-500"}`}
               >
                 {proveedor.accountEnabled
                   ? "Cuenta corriente"
@@ -585,7 +589,9 @@ export function FichaProveedorVista({
             <p className="mt-0.5 text-sm text-slate-500">
               {resumen?.primeraCompra
                 ? `Le compro desde el ${fechaCorta(resumen.primeraCompra)}`
-                : "Todavía sin compras recibidas"}
+                : ficha
+                  ? "Todavía sin compras recibidas"
+                  : "\u00a0"}
             </p>
           </div>
           {whatsapp ? (
@@ -687,7 +693,7 @@ export function FichaProveedorVista({
         </p>
       ) : null}
       {!ficha && !error ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+        <p className="aparece-si-tarda rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
           Cargando la ficha…
         </p>
       ) : null}
@@ -968,6 +974,7 @@ export function FichaProveedorVista({
           proveedor={proveedor}
           pagos={cuenta?.pagos ?? null}
           inicial={filtroEfectivo === "pagos" ? "pagos" : "compras"}
+          primeras={compras?.lista}
           conCompras={Boolean(compras)}
           onCompra={onCompra}
           onDeuda={onDeuda}

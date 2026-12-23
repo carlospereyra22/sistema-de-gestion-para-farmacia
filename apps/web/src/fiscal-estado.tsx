@@ -14,6 +14,7 @@ import {
   type EstadoDelPaso,
 } from "./lib/estado-facturacion";
 import type { FiscalStep } from "./lib/fiscal-wizard";
+import { SinRespuesta } from "./sin-respuesta";
 
 const iconos: Record<EstadoDelPaso, ReactElement> = {
   completo: <CheckCircle2 size={18} aria-hidden="true" />,
@@ -59,24 +60,33 @@ export function ModoPrueba(): ReactElement {
  */
 export function EstadoFacturacion({
   setup,
+  fallo = false,
   vatCondition,
   onAbrir,
 }: {
   setup?: FiscalSetup;
+  /** No se pudo leer: se reintenta abajo, con «Reintentar carga». */
+  fallo?: boolean;
   vatCondition?: string;
   /** Abre el asistente en ese paso. */
   onAbrir: (paso: FiscalStep) => void;
 }): ReactElement {
+  if (!setup && fallo)
+    return (
+      <section className="mt-5 rounded-xl border border-slate-200 p-8 text-center">
+        <SinRespuesta />
+      </section>
+    );
   if (!setup)
     return (
       <section
         aria-busy="true"
         className="mt-5 rounded-xl border border-slate-200 p-5"
       >
-        <p className="text-sm text-slate-500">
+        <p className="aparece-si-tarda text-sm text-slate-500">
           Revisando el estado de la facturación…
         </p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-5">
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
           {[0, 1, 2, 3, 4].map((indice) => (
             <div
               key={indice}
@@ -94,7 +104,7 @@ export function EstadoFacturacion({
       <h3 className="text-lg font-semibold text-slate-900">{estado.titulo}</h3>
       <ol
         aria-label="Pasos de la facturación"
-        className="mt-4 grid gap-2 sm:grid-cols-5"
+        className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5"
       >
         {estado.pasos.map((paso) => (
           <li key={paso.paso}>

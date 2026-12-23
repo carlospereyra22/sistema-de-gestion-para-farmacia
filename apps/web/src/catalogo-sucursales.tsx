@@ -21,7 +21,10 @@ import {
   type DireccionEncontrada,
   type ModoSucursales,
   type SucursalDelCatalogo,
+  type SucursalesDelCatalogo,
 } from "./lib/catalogo-online-api";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import {
   leerKm,
   sinLaCiudad,
@@ -29,6 +32,7 @@ import {
   resumenDeLaSucursal,
 } from "./lib/catalogo-sucursales";
 import { VentanaPopup } from "./ventana-popup";
+import { Espera } from "./espera";
 
 // Con el mapa y Leaflet: se baja sólo al marcar una sucursal.
 const Mapa = lazy(() => import("./preventa-mapa"));
@@ -60,6 +64,8 @@ const firma = (modo: ModoSucursales, sucursales: SucursalDelCatalogo[]) =>
  * todo (como siempre) o varias, donde cada cliente ve el stock de su sucursal
  * (la más cercana) y le pide a ella. Se guarda aparte de la configuración.
  */
+export const CLAVE_SUCURSALES = "sucursales-del-catalogo";
+
 export function CatalogoSucursales({
   token,
   organizationId,
@@ -71,18 +77,37 @@ export function CatalogoSucursales({
   onError: (mensaje: string) => void;
   onGuardado: (mensaje: string) => void;
 }) {
-  const [modo, setModo] = useState<ModoSucursales>("UNICA");
-  const [sucursales, setSucursales] = useState<SucursalDelCatalogo[]>([]);
-  const [guardada, setGuardada] = useState("");
-  const [cargando, setCargando] = useState(true);
+  // La configuración ya las pidió al abrirse: están en el primer dibujo y no
+  // empujan lo de abajo (SISTEMA-194).
+  const [vistas, recordar] =
+    useRecordado<SucursalesDelCatalogo>(CLAVE_SUCURSALES);
+  // Lo cambiado sin guardar sigue al ir a otra pantalla y volver.
+  const [modo, setModo] = useEnPantalla<ModoSucursales>(
+    "sucursales-catalogo.modo",
+    vistas?.modo ?? "UNICA",
+  );
+  const [sucursales, setSucursales] = useEnPantalla<SucursalDelCatalogo[]>(
+    "sucursales-catalogo.lista",
+    vistas?.sucursales ?? [],
+  );
+  const [guardada, setGuardada] = useEnPantalla(
+    "sucursales-catalogo.guardada",
+    vistas ? firma(vistas.modo, vistas.sucursales) : "",
+  );
+  const [cargando, setCargando] = useState(!vistas);
   const [guardando, setGuardando] = useState(false);
   const [ubicando, setUbicando] = useState<SucursalDelCatalogo | null>(null);
+
+  const tocada = useRef(false);
 
   useEffect(() => {
     let activo = true;
     void getSucursalesCatalogo(token, organizationId)
       .then((datos) => {
         if (!activo) return;
+        recordar(datos);
+        // Si ya se tocó algo, lo recién leído no lo pisa.
+        if (tocada.current) return;
         setModo(datos.modo);
         setSucursales(datos.sucursales);
         setGuardada(firma(datos.modo, datos.sucursales));
@@ -97,9 +122,18 @@ export function CatalogoSucursales({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, onError]);
+  }, [
+    token,
+    organizationId,
+    onError,
+    recordar,
+    setModo,
+    setSucursales,
+    setGuardada,
+  ]);
 
   const cambiada = !cargando && firma(modo, sucursales) !== guardada;
+  tocada.current = cambiada;
   const problema = problemaDeSucursales(modo, sucursales);
   const cambiar = (branchId: string, cambio: Partial<SucursalDelCatalogo>) =>
     setSucursales((todas) =>
@@ -129,6 +163,7 @@ export function CatalogoSucursales({
           },
         })),
       });
+      recordar(datos);
       setModo(datos.modo);
       setSucursales(datos.sucursales);
       setGuardada(firma(datos.modo, datos.sucursales));
@@ -575,7 +610,7 @@ function UbicacionDeLaSucursal({
             void buscar();
           }}
         >
-          <label className="min-w-0 flex-1 text-sm">
+          <label className="min-w-0 flex-1 basis-40 text-sm">
             Buscar en el mapa
             <input
               className={`${campo} mt-1`}
@@ -648,13 +683,15 @@ function UbicacionDeLaSucursal({
           </ul>
         ) : null}
         <p className="text-sm text-slate-600">
-          {completando
-            ? "Buscando la dirección de ese punto…"
-            : "Si el punto no está justo en la puerta, tocá el mapa donde está la sucursal: la dirección de ese lugar aparece en el buscador."}
+          {completando ? (
+            <Espera>Buscando la dirección de ese punto…</Espera>
+          ) : (
+            "Si el punto no está justo en la puerta, tocá el mapa donde está la sucursal: la dirección de ese lugar aparece en el buscador."
+          )}
         </p>
         <Suspense
           fallback={
-            <p className="grid h-72 place-items-center rounded-xl border border-slate-200 text-sm text-slate-500">
+            <p className="aparece-si-tarda grid h-72 place-items-center rounded-xl border border-slate-200 text-sm text-slate-500">
               Cargando el mapa…
             </p>
           }

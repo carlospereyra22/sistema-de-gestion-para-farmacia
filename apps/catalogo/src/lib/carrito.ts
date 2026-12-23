@@ -187,6 +187,65 @@ export function actualizarPrecios(
   );
 }
 
+/** Lo que se avisa de cada producto del carrito. */
+export type EstadoDelCarrito = {
+  /** Ya no están en el catálogo. */
+  noDisponibles: ReadonlySet<string>;
+  sinStock: ReadonlySet<string>;
+  /** Venta bajo receta (SISTEMA-127): se piden y se avisa que lleve la receta. */
+  conReceta: ReadonlySet<string>;
+  /**
+   * Hasta cuánto se puede pedir de cada uno (SISTEMA-127; vacío si se deja pedir
+   * sin stock).
+   */
+  maximos: ReadonlyMap<string, number>;
+};
+
+type ProductoVigente = {
+  id: string;
+  priceMinor: string | null;
+  inStock: boolean;
+  receta?: boolean;
+  disponible?: number | null;
+  hasImage: boolean;
+  imageVersion?: string | null;
+};
+
+/** `pedidos`: los que se consultaron; el que no volvió ya no está. */
+export function estadoDelCarrito(
+  pedidos: readonly string[],
+  items: readonly ProductoVigente[],
+): EstadoDelCarrito {
+  const vigentes = new Set(items.map((p) => p.id));
+  return {
+    noDisponibles: new Set(pedidos.filter((id) => !vigentes.has(id))),
+    sinStock: new Set(items.filter((p) => !p.inStock).map((p) => p.id)),
+    conReceta: new Set(items.filter((p) => p.receta).map((p) => p.id)),
+    maximos: new Map(
+      items.flatMap((p) =>
+        p.disponible != null ? [[p.id, p.disponible] as const] : [],
+      ),
+    ),
+  };
+}
+
+/** El carrito con los precios y las fotos de ahora. */
+export function conLoVigente(
+  carrito: readonly RenglonCarrito[],
+  items: readonly ProductoVigente[],
+): RenglonCarrito[] {
+  const vigentes = new Map(items.map((p) => [p.id, p]));
+  return actualizarPrecios(
+    carrito,
+    new Map(items.map((p) => [p.id, p.priceMinor])),
+  ).map((r) => {
+    const vigente = vigentes.get(r.productId);
+    return vigente
+      ? { ...r, hasImage: vigente.hasImage, imageVersion: vigente.imageVersion }
+      : r;
+  });
+}
+
 const claveCarrito = (slug: string) => `catalogo-carrito:${slug}`;
 
 function esRenglon(valor: unknown): valor is RenglonCarrito {

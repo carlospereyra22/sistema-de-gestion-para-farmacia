@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -60,6 +61,7 @@ import { pesos, textoMedios, type TipoOferta } from "./lib/ofertas-motor";
 import { PreciosOferta } from "./oferta-precios";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
+import { useBuscarAlEscribir } from "./lib/buscar-al-escribir";
 import { primary, secondary } from "./supplier-payables/dialog";
 import { useModulo, useTextosDelRubro } from "./lib/empresas";
 
@@ -169,7 +171,8 @@ export function OfertaEditor({
   const [listas, setListas] = useState<PriceList[]>([]);
   const [codigo, setCodigo] = useState("");
   const [precioEjemplo, setPrecioEjemplo] = useState("10000");
-  useEffect(() => {
+  // Antes de dibujar: desde Productos se veía un instante la lista de atrás.
+  useLayoutEffect(() => {
     dialog.current?.showModal();
     void getCatalogOptions(token, organizationId)
       .then(setOpciones)
@@ -192,17 +195,7 @@ export function OfertaEditor({
     if (asegurar && idsDeProductos)
       void asegurar(idsDeProductos.split(",")).catch(() => {});
   }, [asegurar, idsDeProductos]);
-  const busquedaDeProducto = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(busquedaDeProducto.current), []);
-  const buscarProducto = (texto: string) => {
-    const buscar = servidor?.buscar;
-    window.clearTimeout(busquedaDeProducto.current);
-    if (!buscar || !texto.trim()) return;
-    busquedaDeProducto.current = window.setTimeout(
-      () => void buscar(texto).catch(() => {}),
-      200,
-    );
-  };
+  const buscarProducto = useBuscarAlEscribir(servidor?.buscar);
   const productosPorId = useMemo(
     () => new Map(products.map((producto) => [producto.id, producto])),
     [products],
@@ -368,7 +361,8 @@ export function OfertaEditor({
       className="m-auto w-[min(1080px,calc(100vw-2rem))] overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-velo/40 backdrop:backdrop-blur-[2px]"
     >
       <form
-        className="flex max-h-[92dvh] flex-col"
+        // Alto fijo: entre un paso y otro los botones no cambian de lugar.
+        className="flex h-[92dvh] max-h-[54rem] flex-col"
         onSubmit={(event) => {
           event.preventDefault();
           if (paso === "resumen") void guardar(!oferta);
@@ -422,10 +416,13 @@ export function OfertaEditor({
                     className={`block h-1.5 rounded-full ${actual || hecho ? "bg-white" : "bg-white/25"}`}
                   />
                   <span
-                    className={`mt-1.5 flex items-center gap-1.5 truncate text-xs ${actual ? "font-semibold text-white" : hecho ? "text-teal-50" : "text-teal-100/70"}`}
+                    className={`mt-1.5 flex items-center gap-1.5 text-xs whitespace-nowrap sm:truncate ${actual ? "font-semibold text-white" : hecho ? "text-teal-50" : "text-teal-100/70"}`}
                   >
                     {hecho ? <Check size={12} /> : `${posicion + 1}.`}{" "}
-                    {item.titulo}
+                    {/* En el celular no entran los cinco: sólo el actual. */}
+                    <span className={actual ? "" : "max-sm:sr-only"}>
+                      {item.titulo}
+                    </span>
                   </span>
                 </button>
               );
@@ -810,7 +807,7 @@ export function OfertaEditor({
                         return <Icono size={19} />;
                       })()}
                     </span>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-40">
                       <p className="truncate text-xl font-semibold text-slate-900">
                         {formulario.name || "Sin nombre"}
                       </p>

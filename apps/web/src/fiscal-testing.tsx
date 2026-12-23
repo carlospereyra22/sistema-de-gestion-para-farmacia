@@ -17,6 +17,7 @@ import { OperationConfirmDialog } from "./operation-confirm-dialog";
 import { StatusToast } from "./status-toast";
 import { formatearPunto } from "./lib/puntos-de-venta";
 import { formatearCuit } from "./lib/cuit";
+import { useRecordado } from "./lib/recordado";
 
 /** "0001-00000003". */
 const numeroDeFactura = (trial: Pick<FiscalTrial, "point" | "number">) =>
@@ -52,7 +53,8 @@ export function FiscalTesting({
 }) {
   const conPrueba = modo !== "conexion";
   const [connection, setConnection] = useState<FiscalConnection>();
-  const [trials, setTrials] = useState<FiscalTrial[]>([]);
+  const [leidas, setTrials] = useRecordado<FiscalTrial[]>("facturas-de-prueba");
+  const trials = leidas ?? [];
   const [point, setPoint] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,7 @@ export function FiscalTesting({
     return () => {
       active = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setTrials]);
   async function run(fn: () => Promise<void>) {
     if (pending.current) return;
     pending.current = true;
@@ -114,7 +116,10 @@ export function FiscalTesting({
         confirmHomologation: true,
       },
     );
-    setTrials((values) => [trial, ...values.filter((t) => t.id !== trial.id)]);
+    setTrials((values = []) => [
+      trial,
+      ...values.filter((t) => t.id !== trial.id),
+    ]);
     if (trial.status === "AUTHORIZED" || trial.status === "REJECTED")
       requestId.current = undefined;
     onTrial?.();
@@ -351,7 +356,7 @@ export function FiscalTesting({
                     confirmHomologation: true,
                   },
                 );
-                setTrials((values) => [
+                setTrials((values = []) => [
                   trial,
                   ...values.filter((t) => t.id !== trial.id),
                 ]);

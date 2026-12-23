@@ -474,6 +474,11 @@ modo sin internet con el servidor nuevo.
 Sin verificar: `scripts/probar-sin-conexion.mjs` contra la API en contenedores.
 Correrlo en el pase a test, antes de producción.
 
+## Cortes de pocos segundos (SISTEMA-194)
+
+Un microcorte ya no pasa la pantalla a la copia de la PC: se espera hasta 4 s y la conexión se
+vuelve a probar al segundo. Ver «Sin titileos» en `RENDIMIENTO.md`.
+
 ## Estado de la primera copia (SISTEMA-181)
 
 Al entrar con conexión, la copia se actualiza en segundo plano sin mostrar

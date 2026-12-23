@@ -22,6 +22,8 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { primary } from "./supplier-payables/dialog";
 
 import { filterCustomers } from "./lib/customer-directory";
+import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla } from "./lib/en-pantalla";
 const rowAction =
   "inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-500 hover:bg-slate-100 hover:text-teal-700";
 function State({ active }: { active: boolean }) {
@@ -77,14 +79,15 @@ export function CustomersWorkspace({
     [lists, setLists] = useState<PriceList[]>(memoria?.listasClientes ?? []),
     [loading, setLoading] = useState(!memoria?.clientes),
     [error, setError] = useState("");
-  const [query, setQuery] = useState(""),
-    [listFilter, setListFilter] = useState("all"),
-    [archived, setArchived] = useState(false),
-    [page, setPage] = useState(1),
+  const [query, setQuery] = useEnPantalla("clientes.buscar", ""),
+    [listFilter, setListFilter] = useEnPantalla("clientes.lista", "all"),
+    [archived, setArchived] = useEnPantalla("clientes.archivados", false),
+    [page, setPage] = useEnPantalla("clientes.pagina", 1),
     [selectedId, setSelectedId] = useState<string>();
   // Pestaña Seguimientos (SISTEMA-163); desde la ficha, filtrada por el cliente.
   const conSeguimientos = useModulo("SEGUIMIENTOS");
-  const [pestana, setPestana] = useState<"clientes" | "seguimientos">(
+  const [pestana, setPestana] = useEnPantalla<"clientes" | "seguimientos">(
+      "clientes.pestana",
       "clientes",
     ),
     [seguimientosDe, setSeguimientosDe] = useState<{
@@ -390,7 +393,7 @@ export function CustomersWorkspace({
                     onClick={() => setSelectedId(c.id)}
                     className={`cursor-pointer transition-colors ${selectedId === c.id ? "bg-teal-50/60 shadow-[inset_3px_0_0_var(--color-marca-600)]" : "hover:bg-slate-50/70"}`}
                   >
-                    <td className="px-5 py-2.5">
+                    <td className="min-w-56 px-5 py-2.5">
                       <button
                         aria-label={`Abrir la ficha de ${c.name}`}
                         className="flex items-center gap-3 text-left font-semibold text-slate-800 hover:text-teal-700"
@@ -465,11 +468,16 @@ export function CustomersWorkspace({
             {/* Al recargar con la lista ya en pantalla (sesión renovada) se
                 actualiza en silencio: sin "Cargando" que la haga titilar. */}
             {loading && !items.length ? (
-              <p className="p-12 text-center text-sm text-slate-400">
+              <p className="aparece-si-tarda p-12 text-center text-sm text-slate-400">
                 Cargando clientes…
               </p>
             ) : (
-              !filtered.length && (
+              !filtered.length &&
+              (error && !items.length ? (
+                <div className="p-12 text-center">
+                  <SinRespuesta onReintentar={() => void load()} />
+                </div>
+              ) : (
                 <div className="p-12 text-center">
                   <Users size={28} className="mx-auto mb-3 text-teal-300" />
                   <p className="text-sm text-slate-500">
@@ -478,12 +486,13 @@ export function CustomersWorkspace({
                       : "Todavía no hay clientes cargados."}
                   </p>
                 </div>
-              )
+              ))
             )}
           </div>
           {(!loading || items.length > 0) && (
             <Pagination
               integrated
+              sinDatos={Boolean(error) && !items.length}
               total={filtered.length}
               currentPage={current}
               totalPages={pages}

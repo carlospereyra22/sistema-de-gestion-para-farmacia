@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogProduct, StockLot } from "./api";
+import { useBuscarAlEscribir } from "./buscar-al-escribir";
 import { useConectividad } from "./conectividad";
 import { productoPorCodigoEn } from "./equivalent-barcodes";
 import { productoPorId } from "./indice-productos";
@@ -20,7 +21,7 @@ export type ProductosConocidos = {
   productos: readonly CatalogProduct[];
   enLinea: boolean;
   /** Busca en el servidor lo escrito (con una pausa entre letras). */
-  buscar: (texto: string) => void;
+  buscar: (texto: string) => Promise<unknown> | undefined;
   /** Trae del servidor los que falten de esos ids. */
   asegurar: (ids: readonly (string | null | undefined)[]) => void;
   /** El producto con ese código: primero en lo conocido, después en el servidor. */
@@ -57,26 +58,18 @@ export function useProductosConocidos({
   }, [locales, traidos]);
   const ultimos = useRef(productos);
   ultimos.current = productos;
-  const pausa = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(pausa.current), []);
-  const buscar = useCallback(
-    (texto: string) => {
-      window.clearTimeout(pausa.current);
-      if (!enLinea || !texto.trim()) return;
-      pausa.current = window.setTimeout(() => {
-        void buscarProductos(
-          token,
-          organizationId,
-          branchId,
-          { texto },
-          1,
-          porPagina,
-        )
-          .then((pagina) => sumar(pagina.items))
-          .catch(() => {});
-      }, 200);
-    },
-    [enLinea, token, organizationId, branchId, porPagina, sumar],
+  const buscar = useBuscarAlEscribir(
+    enLinea
+      ? (texto) =>
+          buscarProductos(
+            token,
+            organizationId,
+            branchId,
+            { texto },
+            1,
+            porPagina,
+          ).then((pagina) => sumar(pagina.items))
+      : undefined,
   );
   const asegurar = useCallback(
     (ids: readonly (string | null | undefined)[]) => {
@@ -118,7 +111,8 @@ export function useProductosConocidos({
 /**
  * Lotes de un producto (SISTEMA-180): con conexión, los del servidor (la
  * pantalla ya no tiene el stock entero); mientras llegan o sin conexión, los
- * que tenga la pantalla.
+ * que tenga la pantalla. `esperando`: no hay ninguno a la vista y el servidor
+ * todavía no contestó; no se dice «no hay» (SISTEMA-194).
  */
 export function useLotesDelProducto({
   token,
@@ -132,23 +126,36 @@ export function useLotesDelProducto({
   branchId: string;
   productId: string;
   locales: readonly StockLot[];
-}): readonly StockLot[] {
+}): { lotes: readonly StockLot[]; esperando: boolean } {
   const { enLinea } = useConectividad();
   const [delServidor, setDelServidor] = useState<{
     id: string;
     lotes: StockLot[];
   }>();
+  const [sinRespuesta, setSinRespuesta] = useState(false);
   useEffect(() => {
     if (!enLinea || !productId) return;
     let vigente = true;
+    setSinRespuesta(false);
     void stockDeProductos(token, organizationId, branchId, [productId])
       .then((lotes) => {
         if (vigente) setDelServidor({ id: productId, lotes });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (vigente) setSinRespuesta(true);
+      });
     return () => {
       vigente = false;
     };
   }, [enLinea, token, organizationId, branchId, productId]);
-  return enLinea && delServidor?.id === productId ? delServidor.lotes : locales;
+  if (enLinea && delServidor?.id === productId)
+    return { lotes: delServidor.lotes, esperando: false };
+  return {
+    lotes: locales,
+    esperando:
+      enLinea &&
+      Boolean(productId) &&
+      !sinRespuesta &&
+      !locales.some((lote) => lote.productId === productId),
+  };
 }

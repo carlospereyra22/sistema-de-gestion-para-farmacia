@@ -1,13 +1,11 @@
-import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
 import {
-  Fragment,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "../lib/en-pantalla";
+import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
+import { useRecordado } from "../lib/recordado";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   BookOpenText,
@@ -29,12 +27,14 @@ import {
   Undo2,
 } from "lucide-react";
 import { Boton } from "../boton";
+import { cargaDiferida } from "../carga-diferida";
 import {
   CellText,
   DataTable,
   DataTableCell,
   DataTableDetailRow,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -93,6 +93,16 @@ import {
   DialogoPeriodos,
 } from "./contabilidad-dialogos";
 import { PestanaImpuestos } from "./impuestos";
+import { SinRespuesta } from "../sin-respuesta";
+import {
+  filasRecordadas,
+  filasSabidas,
+  recordarFilas,
+} from "../lib/filas-de-espera";
+import {
+  useCerrarConDatos,
+  type AvisarConsulta,
+} from "../lib/use-cerrar-con-datos";
 
 /** Contabilidad (SISTEMA-151): libro diario, sumas y saldos, plan de cuentas e impuestos. */
 
@@ -110,9 +120,11 @@ const ICONO_SI_ES_ANGOSTO = {
 
 type Pestana = "diario" | "sumas" | "plan" | "impuestos" | "guia";
 
-// Se descarga recién al abrirla; si falla (se publicó otra versión), avisa.
-const GuiaContabilidad = lazy(() =>
-  import("./guia-contabilidad").catch(() => ({ default: GuiaNoDisponible })),
+// Se descarga aparte, apenas se entra; si falla (se publicó otra versión), avisa.
+const GuiaContabilidad = cargaDiferida(
+  () =>
+    import("./guia-contabilidad").catch(() => ({ default: GuiaNoDisponible })),
+  <AbriendoGuia />,
 );
 
 type Ventana =
@@ -145,10 +157,24 @@ export function ContabilidadWorkspace({
 }) {
   const alcance: AlcanceFinanzas = { token, organizationId };
   const puedeOperar = permissionCodes.includes("ACCOUNTING_MANAGE");
-  const [pestana, setPestana] = useState<Pestana>("diario");
-  const [plan, setPlan] = useState<CuentaContable[]>();
+  const [pestana, setPestana] = useEnPantalla<Pestana>(
+    "contabilidad.pestana",
+    "diario",
+  );
+  const [plan, setPlan] = useRecordado<CuentaContable[]>("plan-de-cuentas");
   const memoria = useMemoriaDePantallas();
-  const [pendientesConfirmados, setPendientesConfirmados] = useState(false);
+  // Con lo de la última vez a la vista el botón ya se puede usar: generar no
+  // duplica, y apagado un instante titilaba (SISTEMA-194).
+  const [pendientesConfirmados, setPendientesConfirmados] = useState(
+    Boolean(memoria?.pendientes),
+  );
+  // Si la última vez había documentos sin asiento, el aviso guarda su lugar
+  // hasta la respuesta: si no, el libro bajaba de golpe (SISTEMA-194).
+  const claveDePendientes = `sin-asiento:${organizationId}`;
+  const [esperandoPendientes, setEsperandoPendientes] = useState(true);
+  // La primera vez en esta PC no se sabe si va el aviso: aparece junto con el
+  // libro, que si no se mostraba arriba y bajaba.
+  const [sinSaber] = useState(() => !filasSabidas(claveDePendientes));
   const [pendientes, setPendientes] = useState<PeriodoPendiente[]>(
     memoria?.pendientes ?? [],
   );
@@ -157,39 +183,71 @@ export function ContabilidadWorkspace({
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
 
+  // La ventana se cierra con los importes nuevos ya a la vista (SISTEMA-194).
+  const { consulta, alDia } = useCerrarConDatos();
+  const listo = useCallback(
+    async (texto: string) => {
+      await alDia(() => setRevision((valor) => valor + 1));
+      setVentana(undefined);
+      setAviso(texto);
+    },
+    [alDia],
+  );
+
+  useEffect(() => GuiaContabilidad.precargar(), []);
   useEffect(() => {
     let vigente = true;
+    const terminaPlan = consulta();
+    const terminaPendientes = consulta();
     obtenerPlan({ token, organizationId })
       .then((datos) => {
         if (!vigente) return;
         setPlan([...datos].sort((a, b) => compararCodigos(a.codigo, b.codigo)));
         setError("");
       })
-      .catch((causa: unknown) => vigente && setError(mensaje(causa)));
-    setPendientesConfirmados(false);
+      .catch((causa: unknown) => vigente && setError(mensaje(causa)))
+      .finally(terminaPlan);
     obtenerPendientes({ token, organizationId })
       .then((datos) => {
         if (vigente) {
           if (memoria) memoria.pendientes = datos.periodos;
           setPendientes(datos.periodos);
           setPendientesConfirmados(true);
+          recordarFilas(
+            claveDePendientes,
+            datos.periodos.filter((item) => !item.cerrado && item.cantidad > 0)
+              .length,
+          );
         }
       })
-      .catch(() => vigente && setPendientes([]));
+      // Si falla, siguen los que se sabían.
+      .catch(() => {})
+      .finally(() => {
+        if (vigente) setEsperandoPendientes(false);
+        terminaPendientes();
+      });
     return () => {
       vigente = false;
+      terminaPlan();
+      terminaPendientes();
     };
-  }, [token, organizationId, revision, memoria]);
-
-  const listo = useCallback((texto: string) => {
-    setVentana(undefined);
-    setAviso(texto);
-    setRevision((valor) => valor + 1);
-  }, []);
+  }, [
+    token,
+    organizationId,
+    revision,
+    memoria,
+    setPlan,
+    claveDePendientes,
+    consulta,
+  ]);
 
   const conPendientes = pendientes.filter(
     (item) => !item.cerrado && item.cantidad > 0,
   );
+  const lugarDelAviso =
+    !conPendientes.length &&
+    esperandoPendientes &&
+    filasRecordadas(claveDePendientes) > 0;
 
   return (
     <div className="space-y-4">
@@ -311,53 +369,63 @@ export function ContabilidadWorkspace({
         )}
       </BarraDeSeccion>
       {error && pestana !== "guia" && <Aviso>{error}</Aviso>}
-      {pestana === "guia" && (
-        <Suspense fallback={<AbriendoGuia />}>
-          <GuiaContabilidad onIr={setPestana} />
-        </Suspense>
-      )}
-      {pestana === "diario" && conPendientes.length > 0 && (
-        <Aviso
-          tono="atencion"
-          titulo="Hay documentos sin asiento"
-          acciones={
-            puedeOperar && (
-              <Boton
-                variante="suave"
-                disabled={!pendientesConfirmados}
-                icono={<Sparkles size={14} />}
-                ayuda="Arma los asientos que faltan del último mes con documentos pendientes."
-                onClick={() =>
-                  setVentana({
-                    tipo: "generar",
-                    periodo: conPendientes.at(-1)?.periodo,
-                  })
+      {pestana === "guia" && <GuiaContabilidad onIr={setPestana} />}
+      {pestana === "diario" && (
+        <div
+          className={`space-y-4 ${sinSaber && esperandoPendientes ? "invisible" : ""}`}
+        >
+          {(conPendientes.length > 0 || lugarDelAviso) && (
+            <div
+              className={lugarDelAviso ? "invisible" : undefined}
+              aria-hidden={lugarDelAviso || undefined}
+            >
+              <Aviso
+                tono="atencion"
+                titulo="Hay documentos sin asiento"
+                acciones={
+                  puedeOperar && (
+                    <Boton
+                      variante="suave"
+                      disabled={!pendientesConfirmados}
+                      icono={<Sparkles size={14} />}
+                      ayuda="Arma los asientos que faltan del último mes con documentos pendientes."
+                      onClick={() =>
+                        setVentana({
+                          tipo: "generar",
+                          periodo: conPendientes.at(-1)?.periodo,
+                        })
+                      }
+                    >
+                      Generar asientos
+                    </Boton>
+                  )
                 }
               >
-                Generar asientos
-              </Boton>
-            )
-          }
-        >
-          {conPendientes
-            .map((item) => `${item.cantidad} en ${periodoLargo(item.periodo)}`)
-            .join(", ")}
-          . Son ventas, cobros, compras o pagos que todavía no están en el libro
-          diario; generarlos no duplica nada.
-        </Aviso>
-      )}
-      {pestana === "diario" && (
-        <PestanaDiario
-          alcance={alcance}
-          revision={revision}
-          puedeOperar={puedeOperar}
-          onAnular={(asiento) => setVentana({ tipo: "anular", asiento })}
-        />
+                {conPendientes
+                  .map(
+                    (item) =>
+                      `${item.cantidad} en ${periodoLargo(item.periodo)}`,
+                  )
+                  .join(", ")}
+                . Son ventas, cobros, compras o pagos que todavía no están en el
+                libro diario; generarlos no duplica nada.
+              </Aviso>
+            </div>
+          )}
+          <PestanaDiario
+            alcance={alcance}
+            revision={revision}
+            consulta={consulta}
+            puedeOperar={puedeOperar}
+            onAnular={(asiento) => setVentana({ tipo: "anular", asiento })}
+          />
+        </div>
       )}
       {pestana === "sumas" && (
         <PestanaSumas
           alcance={alcance}
           revision={revision}
+          consulta={consulta}
           plan={plan}
           onMayor={(cuenta) => setVentana({ tipo: "mayor", cuenta })}
         />
@@ -365,6 +433,7 @@ export function ContabilidadWorkspace({
       {pestana === "plan" && (
         <PestanaPlan
           plan={plan}
+          fallo={!!error}
           puedeOperar={puedeOperar}
           onMayor={(cuenta) => setVentana({ tipo: "mayor", cuenta })}
           onRenombrar={(cuenta) => setVentana({ tipo: "cuenta", cuenta })}
@@ -451,27 +520,40 @@ export function ContabilidadWorkspace({
 function PestanaDiario({
   alcance,
   revision,
+  consulta,
   puedeOperar,
   onAnular,
 }: {
   alcance: AlcanceFinanzas;
   revision: number;
+  consulta: AvisarConsulta;
   puedeOperar: boolean;
   onAnular: (asiento: Asiento) => void;
 }) {
-  const [filtros, setFiltros] = useState(FILTROS_DIARIO);
+  const [filtros, setFiltros] = useEnPantalla(
+    "contabilidad.diario",
+    FILTROS_DIARIO,
+  );
   const memoria = useMemoriaDePantallas();
   const [datos, setDatos] = useState<Pagina<Asiento, "asientos"> | undefined>(
-    () => memoria?.diario,
+    () =>
+      filtros === FILTROS_DIARIO
+        ? memoria?.diario
+        : (ultimaRespuesta(memoria, "diario", JSON.stringify(filtros)) ??
+          memoria?.diario),
   );
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
-  const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(new Set());
+  const [abiertos, setAbiertos] = useEnPantalla<ReadonlySet<string>>(
+    "contabilidad.abiertos",
+    () => new Set(),
+  );
   const [exportando, setExportando] = useState(false);
   const [errorExportacion, setErrorExportacion] = useState("");
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
+    const termina = consulta();
     setCargando(true);
     setErrorExportacion("");
     const espera = window.setTimeout(
@@ -479,21 +561,31 @@ function PestanaDiario({
         obtenerDiario({ token, organizationId }, filtros)
           .then((resultado) => {
             if (!vigente) return;
-            if (memoria && filtros === FILTROS_DIARIO)
-              memoria.diario = resultado;
+            if (filtros !== FILTROS_DIARIO)
+              recordarRespuesta(
+                memoria,
+                "diario",
+                JSON.stringify(filtros),
+                resultado,
+              );
+            else if (memoria) memoria.diario = resultado;
             setDatos(resultado);
             setError("");
           })
           .catch((causa: unknown) => vigente && setError(mensaje(causa)))
-          .finally(() => vigente && setCargando(false));
+          .finally(() => {
+            if (vigente) setCargando(false);
+            termina();
+          });
       },
       filtros.buscar.trim() ? 250 : 0,
     );
     return () => {
       vigente = false;
       window.clearTimeout(espera);
+      termina();
     };
-  }, [token, organizationId, filtros, revision, memoria]);
+  }, [token, organizationId, filtros, revision, memoria, consulta]);
   const cambiar = (cambio: Partial<FiltrosDiario>) =>
     setFiltros({ ...filtros, pagina: 1, ...cambio });
   const alternar = (id: string) =>
@@ -595,7 +687,7 @@ function PestanaDiario({
         <Boton
           alto="h-12"
           icono={<Download size={15} />}
-          disabled={cargando || !!error || exportando || !datos?.total}
+          disabled={!!error || exportando || !datos?.total}
           onClick={() => void exportar()}
         >
           {exportando ? "Exportando…" : "Exportar"}
@@ -648,11 +740,16 @@ function PestanaDiario({
           ) : null
         }
       >
-        {!datos?.asientos.length ? (
+        {!datos && cargando ? (
+          <DataTableEsperando filas={10} columnas={7} alto="h-13" />
+        ) : !datos ? (
           <DataTableEmpty colSpan={7}>
-            {cargando && !datos
-              ? "Consultando asientos…"
-              : "No hay asientos con estos filtros. Los de ventas, cobros y pagos se arman con Generar asientos."}
+            <SinRespuesta />
+          </DataTableEmpty>
+        ) : !datos.asientos.length ? (
+          <DataTableEmpty colSpan={7}>
+            No hay asientos con estos filtros. Los de ventas, cobros y pagos se
+            arman con Generar asientos.
           </DataTableEmpty>
         ) : (
           datos.asientos.map((asiento) => {
@@ -705,8 +802,6 @@ function PestanaDiario({
                   </DataTableCell>
                   <DataTableCell align="right">
                     {puedeOperar &&
-                      !cargando &&
-                      !error &&
                       asiento.origenTipo === "MANUAL" &&
                       asiento.anuladoPorNumero === null && (
                         <MenuAcciones
@@ -779,24 +874,44 @@ type VistaSumas = "sumas" | "resultados" | "patrimonial";
 function PestanaSumas({
   alcance,
   revision,
+  consulta,
   plan,
   onMayor,
 }: {
   alcance: AlcanceFinanzas;
   revision: number;
+  consulta: AvisarConsulta;
   plan?: CuentaContable[];
   onMayor: (cuenta: CuentaContable) => void;
 }) {
   const hoy = hoyArgentina();
-  const [vista, setVista] = useState<VistaSumas>("sumas");
-  const [desde, setDesde] = useState(`${hoy.slice(0, 4)}-01-01`);
-  const [hasta, setHasta] = useState(hoy);
-  const [soloConMovimiento, setSoloConMovimiento] = useState(true);
-  const [datos, setDatos] = useState<SumasYSaldos>();
+  const [vista, setVista] = useEnPantalla<VistaSumas>(
+    "contabilidad.vista",
+    "sumas",
+  );
+  // Sin elegir, el año hasta hoy: que no quede fijo el día en que se entró.
+  const [desde = `${hoy.slice(0, 4)}-01-01`, setDesde] = useEnPantalla<
+    string | undefined
+  >("contabilidad.desde", undefined);
+  const [hasta = hoy, setHasta] = useEnPantalla<string | undefined>(
+    "contabilidad.hasta",
+    undefined,
+  );
+  const [soloConMovimiento, setSoloConMovimiento] = useEnPantalla(
+    "contabilidad.con-movimiento",
+    true,
+  );
+  const [datos, setDatos] = useRecordado<SumasYSaldos>(
+    "sumas-y-saldos",
+    desde,
+    hasta,
+    soloConMovimiento,
+  );
   const [error, setError] = useState("");
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
+    const termina = consulta();
     obtenerSumasYSaldos(
       { token, organizationId },
       { desde, hasta, soloConMovimiento },
@@ -806,11 +921,22 @@ function PestanaSumas({
         setDatos(resultado);
         setError("");
       })
-      .catch((causa: unknown) => vigente && setError(mensaje(causa)));
+      .catch((causa: unknown) => vigente && setError(mensaje(causa)))
+      .finally(termina);
     return () => {
       vigente = false;
+      termina();
     };
-  }, [token, organizationId, desde, hasta, soloConMovimiento, revision]);
+  }, [
+    token,
+    organizationId,
+    desde,
+    hasta,
+    soloConMovimiento,
+    revision,
+    setDatos,
+    consulta,
+  ]);
   const resultados = useMemo(
     () => estadoDeResultados(datos?.cuentas ?? []),
     [datos],
@@ -916,13 +1042,13 @@ function PestanaSumas({
       <div className="grid gap-3 sm:grid-cols-3">
         <TarjetaDato
           etiqueta="Activo"
-          valor={pesos(patrimonial.activo.total)}
+          valor={datos ? pesos(patrimonial.activo.total) : "—"}
           ayuda="Lo que tiene la empresa: plata en caja y bancos, mercaderías, lo que te deben los clientes."
           icono={<Scale size={14} />}
         />
         <TarjetaDato
           etiqueta="Pasivo"
-          valor={pesos(patrimonial.pasivo.total)}
+          valor={datos ? pesos(patrimonial.pasivo.total) : "—"}
           ayuda="Lo que debe la empresa: proveedores, impuestos y otras deudas."
           icono={<Scale size={14} />}
         />
@@ -930,7 +1056,7 @@ function PestanaSumas({
           etiqueta={
             resultado < 0n ? "Pérdida del período" : "Ganancia del período"
           }
-          valor={pesos(resultado < 0n ? -resultado : resultado)}
+          valor={datos ? pesos(resultado < 0n ? -resultado : resultado) : "—"}
           ayuda="Ingresos menos gastos (incluido el costo de lo vendido) entre las fechas elegidas."
           icono={<Sparkles size={14} />}
           tono={resultado < 0n ? "salida" : "entrada"}
@@ -947,7 +1073,7 @@ function PestanaSumas({
       )}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 max-sm:w-[calc(100%-2.5rem)]">
             {(
               [
                 ["sumas", "Sumas y saldos"],
@@ -960,9 +1086,11 @@ function PestanaSumas({
                 type="button"
                 aria-pressed={vista === valor}
                 onClick={() => setVista(valor)}
-                className={`h-10 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${vista === valor ? "bg-white text-marca-535 shadow-sm" : "text-slate-600"}`}
+                className={`h-10 min-w-0 rounded-lg px-1 leading-4 sm:px-3 sm:whitespace-nowrap ${vista === valor ? "bg-white text-marca-535 shadow-sm" : "text-slate-600"}`}
               >
-                {texto}
+                <span className="block text-xs leading-4 font-semibold sm:text-sm">
+                  {texto}
+                </span>
               </button>
             ))}
           </div>
@@ -1001,19 +1129,21 @@ function PestanaSumas({
               onChange={setHasta}
             />
           </div>
-          {datos && (
-            <Boton
-              alto="h-12"
-              icono={<CalendarDays size={15} />}
-              ayuda="Pone las fechas desde el inicio del ejercicio actual hasta hoy."
-              onClick={() => {
-                setDesde(inicioDeEjercicio(hoy, datos.mesCierreEjercicio));
-                setHasta(hoy);
-              }}
-            >
-              Ejercicio en curso
-            </Boton>
-          )}
+          {/* Siempre en su lugar: si aparecía al llegar los datos, los botones
+              de al lado bajaban a otro renglón (SISTEMA-194). */}
+          <Boton
+            alto="h-12"
+            icono={<CalendarDays size={15} />}
+            ayuda="Pone las fechas desde el inicio del ejercicio actual hasta hoy."
+            disabled={!datos}
+            onClick={() => {
+              if (!datos) return;
+              setDesde(inicioDeEjercicio(hoy, datos.mesCierreEjercicio));
+              setHasta(hoy);
+            }}
+          >
+            Ejercicio en curso
+          </Boton>
           {vista === "sumas" && (
             <label className="flex h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 shadow-sm">
               <input
@@ -1043,9 +1173,15 @@ function PestanaSumas({
           </div>
         )}
         {vista === "sumas" ? (
-          <TablaSumas datos={datos} onMayor={abrirMayor} />
+          <TablaSumas datos={datos} fallo={!!error} onMayor={abrirMayor} />
+        ) : !datos && error ? (
+          <p className="p-6 text-center">
+            <SinRespuesta />
+          </p>
         ) : !datos ? (
-          <p className="p-6 text-center text-sm text-slate-500">Consultando…</p>
+          <p className="aparece-si-tarda p-6 text-center text-sm text-slate-500">
+            Consultando…
+          </p>
         ) : vista === "resultados" ? (
           <div className="p-4">
             <p className="mb-3 text-sm text-slate-500">
@@ -1128,9 +1264,11 @@ function PestanaSumas({
 
 function TablaSumas({
   datos,
+  fallo,
   onMayor,
 }: {
   datos?: SumasYSaldos;
+  fallo: boolean;
   onMayor: (id: string) => void;
 }) {
   return (
@@ -1200,9 +1338,15 @@ function TablaSumas({
         ) : null
       }
     >
-      {!datos?.cuentas.length ? (
+      {!datos && fallo ? (
         <DataTableEmpty colSpan={6}>
-          {datos ? "No hay asientos hasta esa fecha." : "Consultando…"}
+          <SinRespuesta />
+        </DataTableEmpty>
+      ) : !datos ? (
+        <DataTableEsperando filas={10} columnas={6} alto="h-12" />
+      ) : !datos.cuentas.length ? (
+        <DataTableEmpty colSpan={6}>
+          No hay asientos hasta esa fecha.
         </DataTableEmpty>
       ) : (
         datos.cuentas.map((fila) => (
@@ -1346,6 +1490,7 @@ function TotalDeEstado({ texto, importe }: { texto: string; importe: bigint }) {
 
 function PestanaPlan({
   plan,
+  fallo,
   puedeOperar,
   onMayor,
   onRenombrar,
@@ -1353,15 +1498,19 @@ function PestanaPlan({
   onActivar,
 }: {
   plan?: CuentaContable[];
+  fallo: boolean;
   puedeOperar: boolean;
   onMayor: (cuenta: CuentaContable) => void;
   onRenombrar: (cuenta: CuentaContable) => void;
   onSubcuenta: (padre: CuentaContable) => void;
   onActivar: (cuenta: CuentaContable, activa: boolean) => void;
 }) {
-  const [buscar, setBuscar] = useState("");
-  const [tipo, setTipo] = useState("");
-  const [verInactivas, setVerInactivas] = useState(false);
+  const [buscar, setBuscar] = useEnPantalla("plan.buscar", "");
+  const [tipo, setTipo] = useEnPantalla("plan.tipo", "");
+  const [verInactivas, setVerInactivas] = useEnPantalla(
+    "plan.inactivas",
+    false,
+  );
   const visibles = useMemo(() => {
     if (!plan) return [];
     const texto = buscar.trim().toLowerCase();
@@ -1431,10 +1580,12 @@ function PestanaPlan({
           { label: "", align: "right" },
         ]}
       >
-        {!plan ? (
+        {!plan && fallo ? (
           <DataTableEmpty colSpan={4}>
-            Consultando el plan de cuentas…
+            <SinRespuesta />
           </DataTableEmpty>
+        ) : !plan ? (
+          <DataTableEsperando filas={10} columnas={4} alto="h-12" />
         ) : !visibles.length ? (
           <DataTableEmpty colSpan={4}>
             No hay cuentas con estos filtros.

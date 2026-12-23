@@ -7,6 +7,8 @@ import {
   type EfectoEntrega,
   type MiembroEquipo,
 } from "./lib/preventa-api";
+import { useRecordado } from "./lib/recordado";
+import { useBorrador } from "./lib/use-borrador";
 import { EFECTOS, bpsATexto, mensajeDe, porcentajeABps } from "./lib/preventa";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
@@ -19,6 +21,10 @@ import {
   botonSecundario,
   campo,
 } from "./preventa-ui";
+
+const SIN_EQUIPO: MiembroEquipo[] = [];
+
+const comoEsta = (leida: ConfiguracionPreventa) => leida;
 
 /**
  * Configuración de la preventa (SISTEMA-108): qué hace la entrega (nada,
@@ -35,8 +41,16 @@ export function PreventaConfiguracion({
   branches: { id: string; name: string }[];
   onGuardada: () => void;
 }) {
-  const [datos, setDatos] = useState<ConfiguracionPreventa | null>(null);
-  const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
+  // Lo cambiado sin guardar sigue al ir a otra pantalla y volver (SISTEMA-194).
+  const {
+    borrador: datos,
+    recibir,
+    guardado: usarGuardada,
+    cambiar: setDatos,
+  } = useBorrador("configuracion-de-preventa", comoEsta);
+  const [leidasEquipo, setEquipo] =
+    useRecordado<MiembroEquipo[]>("equipo-de-preventa");
+  const equipo = leidasEquipo ?? SIN_EQUIPO;
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -47,11 +61,11 @@ export function PreventaConfiguracion({
       preventaApi.equipo(token, organizationId),
     ])
       .then(([configuracion, miembros]) => {
-        setDatos(configuracion);
+        recibir(configuracion);
         setEquipo(miembros);
       })
       .catch((causa) => setError(mensajeDe(causa)));
-  }, [token, organizationId]);
+  }, [token, organizationId, recibir, setEquipo]);
 
   if (!datos) return error ? <Aviso tipo="error">{error}</Aviso> : null;
 
@@ -60,7 +74,7 @@ export function PreventaConfiguracion({
     valor: ConfiguracionPreventa[K],
   ) => {
     setAviso("");
-    setDatos((d) => (d ? { ...d, [clave]: valor } : d));
+    setDatos((d) => ({ ...d, [clave]: valor }));
   };
 
   const guardar = async () => {
@@ -81,7 +95,7 @@ export function PreventaConfiguracion({
           receiptNote: datos.receiptNote,
         },
       );
-      setDatos(guardada);
+      usarGuardada(guardada);
       setAviso("Configuración guardada.");
       onGuardada();
     } catch (causa) {
@@ -248,7 +262,7 @@ export function PreventaConfiguracion({
                   bps,
                 );
                 setEquipo((lista) =>
-                  lista.map((m) =>
+                  lista?.map((m) =>
                     m.userId === miembro.userId
                       ? { ...m, commissionRateBps: r.commissionRateBps }
                       : m,

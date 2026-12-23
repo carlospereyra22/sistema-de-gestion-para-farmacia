@@ -56,6 +56,21 @@ pnpm build
   traba: `--perfil "Nombre de la pantalla"` (o `--perfil "*"`).
   Los cálculos sobre listas grandes también llevan su prueba de tiempo en
   `apps/web/src/lib/volumen.test.ts`.
+- **Titileos y anchos** (SISTEMA-194): cualquier cambio en una pantalla. Con el entorno de
+  prueba andando, que nada aparezca y se vaya ni se salga en celular:
+  ```powershell
+  node scripts/fluidez/entorno.mjs                                   # en otra terminal
+  node scripts/probar-titileos.mjs --modo entrar --pantallas "Productos"
+  node scripts/probar-titileos.mjs --modo adentro --pantallas "Productos"
+  node scripts/probar-titileos.mjs --modo escribir --pantallas "Productos" # los buscadores
+  node scripts/probar-titileos.mjs --modo vuelta --pantallas "Productos"  # ir a otra y volver
+  node scripts/probar-titileos.mjs --modo anchos --pantallas "Productos"
+  node scripts/probar-titileos.mjs --modo falla --pantallas "Productos"   # con la API caída
+  node scripts/probar-titileos-catalogo.mjs --modo titileos          # catálogo público
+  node scripts/probar-titileos-catalogo.mjs --modo vuelta            # ir al carrito y volver
+  ```
+- Tipos de `apps/web`, `apps/catalogo` y `apps/landing`: `pnpm typecheck` (`tsc -b`).
+  `tsc --noEmit -p .` ahí no revisa ningún archivo: su `tsconfig.json` sólo tiene referencias.
 - Lint usa `--max-warnings=0`: un warning es un error.
 - TypeScript estricto, sin `any`. No silenciar errores con `// @ts-ignore` ni
   `eslint-disable` salvo justificacion.

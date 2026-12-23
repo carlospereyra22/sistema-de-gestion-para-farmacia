@@ -190,6 +190,32 @@ export const ULTIMO_AL_MEDIO = {
   LG: "max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 max-lg:[&>*:last-child:nth-child(odd)]:justify-self-center max-md:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.375rem)] md:max-lg:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.5rem)]",
 } as const;
 
+const ACCESOS_POR_FILA = {
+  2: "sm:max-lg:*:w-[calc((100%-0.75rem)/2)]",
+  3: "sm:max-lg:*:w-[calc((100%-1.5rem)/3)]",
+  4: "sm:max-lg:*:w-[calc((100%-2.25rem)/4)]",
+  5: "sm:max-lg:*:w-[calc((100%-3rem)/5)]",
+} as const;
+
+/**
+ * Accesos en la tableta (SISTEMA-194): los que entran cómodos por fila y, si
+ * la última queda incompleta, al medio. Antes cinco accesos eran tres y dos
+ * corridos a la izquierda. En tarjeta llevan el texto al costado y necesitan
+ * más ancho.
+ */
+export function accesosEnTableta(cuantos: number, enTarjeta: boolean): string {
+  const porFila = enTarjeta
+    ? cuantos === 2 || cuantos === 4
+      ? 2
+      : 3
+    : cuantos === 5 || cuantos > 8
+      ? 5
+      : cuantos === 4 || cuantos > 6
+        ? 4
+        : 3;
+  return `sm:max-lg:flex sm:max-lg:flex-wrap sm:max-lg:justify-center ${ACCESOS_POR_FILA[porFila]}`;
+}
+
 /** El último al medio según las columnas del mosaico (ver arriba). */
 export const MEDIO_MOSAICO: Record<number, string> = {
   2: ULTIMO_AL_MEDIO.SIEMPRE,

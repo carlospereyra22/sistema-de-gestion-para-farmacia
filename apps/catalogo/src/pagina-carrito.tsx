@@ -19,7 +19,9 @@ import {
   WalletCards,
 } from "lucide-react";
 
+import { useQueda, useSeguirComprando } from "./lib/al-volver";
 import { conAviso } from "./lib/aviso";
+import { claveDeRecuerdo } from "./lib/recuerdo";
 import { BarraMinimo } from "./barra-minimo";
 import { CarritoPuntos } from "./carrito-puntos";
 import type { ContextoCatalogo } from "./catalogo";
@@ -27,7 +29,6 @@ import { FotoConFicha } from "./foto-con-ficha";
 import {
   cotizarCarrito,
   enviarPedido,
-  getProductosCatalogo,
   IngresoRequeridoError,
   type Entrega,
   type FormaDePago,
@@ -43,7 +44,6 @@ import {
   opcionesDePago,
 } from "./lib/formas-de-pago";
 import {
-  actualizarPrecios,
   avanceAlMinimo,
   minimoParaEntrega,
   cambiarCantidad,
@@ -76,14 +76,23 @@ export function CatalogoPublicoCarrito({
 }) {
   const { slug, portada, carrito, setCarrito, recargar, cotizacion } = contexto;
   const navigate = useNavigate();
-  const [entregaPropia, setEntregaPropia] = useState<Entrega | "">(
-    portada.pickupEnabled && !portada.deliveryEnabled
-      ? "PICKUP"
-      : !portada.pickupEnabled && portada.deliveryEnabled
-        ? "DELIVERY"
-        : "",
+  const seguir = useSeguirComprando(slug, contexto.rutaCatalogo);
+  // Lo que se fue eligiendo y escribiendo sigue al ir a mirar otro producto y
+  // volver (SISTEMA-194).
+  const mio = (dato: string) =>
+    claveDeRecuerdo(slug, portada.user?.email, "carrito", dato);
+  const [entregaElegida, setEntregaPropia] = useQueda<Entrega | "">(
+    mio("entrega"),
+    "",
   );
-  const [direccionPropia, setDireccion] = useState("");
+  // Con una sola forma de entrega, ya está elegida.
+  const entregaPropia =
+    portada.pickupEnabled !== portada.deliveryEnabled
+      ? portada.pickupEnabled
+        ? "PICKUP"
+        : "DELIVERY"
+      : entregaElegida;
+  const [direccionPropia, setDireccion] = useQueda(mio("direccion"), "");
   // Varias sucursales (SISTEMA-173): retiro o envío y la dirección salen de
   // lo que eligió en "¿Cómo querés recibir tu pedido?".
   const variasSucursales = contexto.entrega.modo === "VARIAS";
@@ -96,7 +105,7 @@ export function CatalogoPublicoCarrito({
     : direccionPropia;
   const setEntrega = (valor: Entrega) =>
     variasSucursales ? contexto.entrega.abrir(valor) : setEntregaPropia(valor);
-  const [notas, setNotas] = useState("");
+  const [notas, setNotas] = useQueda(mio("notas"), "");
   // Cómo paga (SISTEMA-129): con eso la farmacia registra la venta al
   // entregarlo. Cuenta corriente, sólo si la tiene habilitada. Las demás,
   // sólo las que acepta la farmacia (SISTEMA-179); con una sola, ya elegida.
@@ -107,7 +116,10 @@ export function CatalogoPublicoCarrito({
     entrega,
     portada.formasDePago?.efectivo,
   );
-  const [formaElegida, setFormaDePago] = useState<FormaDePago | "">("");
+  const [formaElegida, setFormaDePago] = useQueda<FormaDePago | "">(
+    mio("pago"),
+    "",
+  );
   const formaDePago =
     formaElegida && opciones.includes(formaElegida)
       ? formaElegida
@@ -115,62 +127,17 @@ export function CatalogoPublicoCarrito({
   // Las cuentas para transferir se muestran al confirmar, en el pedido
   // (pedido del usuario: acá alargaban demasiado el carrito).
   const cuentas = portada.formasDePago?.cuentas ?? [];
-  const [sinStock, setSinStock] = useState<Set<string>>(new Set());
-  // Venta bajo receta (SISTEMA-127): se piden y se avisa que lleve la receta.
-  const [conReceta, setConReceta] = useState<Set<string>>(new Set());
+  const { sinStock, conReceta, noDisponibles, maximos } =
+    contexto.estadoDelCarrito;
   // Con algo bajo receta y sin envío para ellos, sólo retiro (SISTEMA-127).
   const recetaSinEnvio =
     portada.recetaConEnvio === false &&
     carrito.some((r) => conReceta.has(r.productId));
-  const [noDisponibles, setNoDisponibles] = useState<Set<string>>(new Set());
-  // Hasta cuánto se puede pedir de cada uno (SISTEMA-127; vacío si se deja pedir
-  // sin stock).
-  const [maximos, setMaximos] = useState<Map<string, number>>(new Map());
   const [enviando, setEnviando] = useState(false);
   const [vaciando, setVaciando] = useState(false);
   const [falla, setFalla] = useState("");
   // Un mismo intento conserva su id: si se corta la red, reenviar no duplica.
   const intento = useRef<{ id: string; firma: string } | undefined>(undefined);
-
-  // Precios y disponibilidad del momento, desde la API.
-  const ids = carrito.map((r) => r.productId).join(",");
-  useEffect(() => {
-    if (!ids) return;
-    void getProductosCatalogo(slug, { ids: ids.split(",") })
-      .then(({ items }) => {
-        const vigentes = new Map(items.map((p) => [p.id, p]));
-        setNoDisponibles(
-          new Set(ids.split(",").filter((id) => !vigentes.has(id))),
-        );
-        setSinStock(new Set(items.filter((p) => !p.inStock).map((p) => p.id)));
-        setConReceta(new Set(items.filter((p) => p.receta).map((p) => p.id)));
-        setMaximos(
-          new Map(
-            items.flatMap((p) =>
-              p.disponible != null ? [[p.id, p.disponible] as const] : [],
-            ),
-          ),
-        );
-        setCarrito(
-          actualizarPrecios(
-            carrito,
-            new Map(items.map((p) => [p.id, p.priceMinor])),
-          ).map((r) => {
-            const vigente = vigentes.get(r.productId);
-            return vigente
-              ? {
-                  ...r,
-                  hasImage: vigente.hasImage,
-                  imageVersion: vigente.imageVersion,
-                }
-              : r;
-          }),
-        );
-      })
-      .catch(() => undefined);
-    // Sólo cuando cambia qué productos hay, no la cantidad.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, ids, portada.user]);
 
   // Con ofertas, el total y cada renglón los calcula el servidor.
   const total = cotizacion?.totalMinor ?? totalEstimado(carrito);
@@ -179,8 +146,11 @@ export function CatalogoPublicoCarrito({
   const ahorro = cotizacion?.ahorroMinor ?? "0";
   // Puntos (SISTEMA-129): con puntos a usar, el servidor recalcula cuánto
   // descuentan y cuántos suma la compra.
-  const [usarPuntos, setUsarPuntos] = useState(0);
-  const [conCanje, setConCanje] = useState<PuntosDelCarrito | null>(null);
+  const [usarPuntos, setUsarPuntos] = useQueda(mio("puntos"), 0);
+  const [conCanje, setConCanje] = useQueda<PuntosDelCarrito | null>(
+    mio("canje"),
+    null,
+  );
   const claveCanje = `${usarPuntos}|${carrito
     .map((r) => `${r.productId}:${r.quantity}`)
     .join(",")}`;
@@ -208,11 +178,28 @@ export function CatalogoPublicoCarrito({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, claveCanje, Boolean(cotizacion?.puntos)]);
   const puntos = conCanje ?? cotizacion?.puntos ?? null;
+  // Enviado o vaciado: el próximo pedido arranca limpio.
+  const vacio = !carrito.length;
+  useEffect(() => {
+    if (!vacio) return;
+    setDireccion("");
+    setNotas("");
+    setFormaDePago("");
+    setUsarPuntos(0);
+    setConCanje(null);
+  }, [
+    vacio,
+    setDireccion,
+    setNotas,
+    setFormaDePago,
+    setUsarPuntos,
+    setConCanje,
+  ]);
   // Si el carrito bajó y ya no alcanza, se ajusta a lo que se puede usar.
   useEffect(() => {
     if (cotizacion?.puntos && usarPuntos > cotizacion.puntos.maximo)
       setUsarPuntos(cotizacion.puntos.maximo);
-  }, [cotizacion?.puntos, usarPuntos]);
+  }, [cotizacion?.puntos, usarPuntos, setUsarPuntos]);
   const descuentoPuntos =
     usarPuntos && puntos?.canje ? puntos.canje.descuentoMinor : null;
   const aPagar =
@@ -246,7 +233,7 @@ export function CatalogoPublicoCarrito({
           Agregá productos desde el catálogo.
         </p>
         <Link
-          to={contexto.rutaCatalogo}
+          {...seguir}
           className="mt-2 inline-flex h-11 items-center rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800"
         >
           Ver el catálogo
@@ -412,13 +399,13 @@ export function CatalogoPublicoCarrito({
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 pb-28 lg:pb-0">
       <div className="flex flex-wrap items-center gap-3">
         <Link
-          to={contexto.rutaCatalogo}
+          {...seguir}
           aria-label="Seguir comprando"
           className="flex size-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
         >
           <ArrowLeft size={18} aria-hidden />
         </Link>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-xl font-bold sm:text-2xl">Tu carrito</h1>
           <p className="text-xs text-slate-500">
             {unidades === 1 ? "1 unidad" : `${unidades} unidades`} ·{" "}
@@ -428,7 +415,7 @@ export function CatalogoPublicoCarrito({
           </p>
         </div>
         <Link
-          to={contexto.rutaCatalogo}
+          {...seguir}
           className="hidden h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:inline-flex"
         >
           <Store size={16} aria-hidden /> Seguir comprando
@@ -437,9 +424,10 @@ export function CatalogoPublicoCarrito({
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] xl:gap-6">
         <div className="flex min-w-0 flex-col gap-3">
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            {/* Encabezado de columnas: sólo en pantallas anchas. */}
-            <div className="hidden grid-cols-[minmax(0,1fr)_8rem_8.5rem_8.5rem_2.5rem] items-center gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid">
+          <section className="@container overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            {/* En columnas sólo si entran: con el resumen al costado, en una
+                tablet el nombre y los avisos quedaban en 56 px (SISTEMA-194). */}
+            <div className="hidden grid-cols-[minmax(0,1fr)_8rem_8.5rem_8.5rem_2.5rem] items-center gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500 @3xl:grid">
               <span>Producto</span>
               <span className="text-right">Precio unitario</span>
               <span className="text-center">Cantidad</span>
@@ -460,20 +448,20 @@ export function CatalogoPublicoCarrito({
                 return (
                   <li
                     key={r.productId}
-                    className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 p-3 sm:p-4 md:grid-cols-[minmax(0,1fr)_8rem_8.5rem_8.5rem_2.5rem] md:items-center md:gap-4 md:px-5"
+                    className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 p-3 sm:p-4 @3xl:grid-cols-[minmax(0,1fr)_8rem_8.5rem_8.5rem_2.5rem] @3xl:items-center @3xl:gap-4 @3xl:px-5"
                   >
-                    <div className="contents md:flex md:min-w-0 md:items-center md:gap-4">
+                    <div className="contents @3xl:flex @3xl:min-w-0 @3xl:items-center @3xl:gap-4">
                       <FotoConFicha
                         contexto={contexto}
                         productId={r.productId}
                         name={r.name}
                         hasImage={r.hasImage}
                         version={r.imageVersion}
-                        className="row-span-2 size-[4.5rem] shrink-0 overflow-hidden rounded-xl border border-slate-100 md:row-span-1 md:size-20"
+                        className="row-span-2 size-[4.5rem] shrink-0 overflow-hidden rounded-xl border border-slate-100 @3xl:row-span-1 @3xl:size-20"
                       />
                       <div className="flex min-w-0 flex-col gap-1">
                         <div className="flex items-start gap-2">
-                          <p className="line-clamp-2 flex-1 text-sm font-medium leading-snug text-slate-800 md:text-[15px]">
+                          <p className="line-clamp-2 flex-1 text-sm font-medium leading-snug text-slate-800 @3xl:text-[15px]">
                             {r.name}
                           </p>
                           <button
@@ -484,7 +472,7 @@ export function CatalogoPublicoCarrito({
                                 cambiarCantidad(carrito, r.productId, 0),
                               )
                             }
-                            className="-mr-1 -mt-1 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700 md:hidden"
+                            className="-mr-1 -mt-1 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700 @3xl:hidden"
                           >
                             <Trash2 size={16} aria-hidden />
                           </button>
@@ -495,7 +483,7 @@ export function CatalogoPublicoCarrito({
                           </p>
                         ) : null}
                         {r.priceMinor !== null ? (
-                          <p className="text-xs text-slate-500 md:hidden">
+                          <p className="text-xs text-slate-500 @3xl:hidden">
                             {pesos(r.priceMinor)} c/u
                           </p>
                         ) : null}
@@ -528,11 +516,11 @@ export function CatalogoPublicoCarrito({
                       </div>
                     </div>
 
-                    <p className="hidden text-right text-sm tabular-nums text-slate-600 md:block">
+                    <p className="hidden text-right text-sm tabular-nums text-slate-600 @3xl:block">
                       {r.priceMinor !== null ? pesos(r.priceMinor) : "—"}
                     </p>
 
-                    <div className="col-start-2 flex items-center justify-between gap-2 md:col-start-auto md:justify-center">
+                    <div className="col-start-2 flex items-center justify-between gap-2 @3xl:col-start-auto @3xl:justify-center">
                       <div className="flex h-9 items-center rounded-xl bg-slate-100">
                         <button
                           type="button"
@@ -575,7 +563,7 @@ export function CatalogoPublicoCarrito({
                         </button>
                       </div>
                       {/* En el celular el subtotal va al lado de la cantidad. */}
-                      <p className="text-right tabular-nums md:hidden">
+                      <p className="text-right tabular-nums @3xl:hidden">
                         {conDescuento ? (
                           <span className="block text-xs text-slate-400 line-through">
                             {pesos(
@@ -588,7 +576,7 @@ export function CatalogoPublicoCarrito({
                       </p>
                     </div>
 
-                    <p className="hidden text-right tabular-nums md:block">
+                    <p className="hidden text-right tabular-nums @3xl:block">
                       {conDescuento ? (
                         <span className="block text-xs text-slate-400 line-through">
                           {pesos(
@@ -608,7 +596,7 @@ export function CatalogoPublicoCarrito({
                       onClick={() =>
                         setCarrito(cambiarCantidad(carrito, r.productId, 0))
                       }
-                      className="hidden size-9 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-700 md:flex"
+                      className="hidden size-9 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-700 @3xl:flex"
                     >
                       <Trash2 size={17} aria-hidden />
                     </button>
@@ -618,7 +606,7 @@ export function CatalogoPublicoCarrito({
             </ul>
             <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 sm:px-5">
               <Link
-                to={contexto.rutaCatalogo}
+                {...seguir}
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800"
               >
                 <ArrowLeft size={15} aria-hidden /> Agregar más productos
@@ -884,8 +872,9 @@ export function CatalogoPublicoCarrito({
         </aside>
       </div>
 
-      {/* En el celular el botón queda siempre a mano, sobre la barra de abajo. */}
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur-md lg:hidden">
+      {/* En el celular el botón queda siempre a mano, sobre la barra de abajo;
+          en la tableta esa barra no está y va pegado al borde (SISTEMA-194). */}
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 md:bottom-0 border-t border-slate-200 bg-white/95 p-3 backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-md flex-col gap-2">
           {faltaMinimo ? (
             <BarraMinimo

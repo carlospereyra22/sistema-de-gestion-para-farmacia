@@ -202,7 +202,7 @@ export function HojaFiltros({
             onClick={onCerrar}
             className="flex h-12 w-full items-center justify-center rounded-2xl bg-teal-600 text-base font-semibold text-white shadow-sm hover:bg-teal-700"
           >
-            {cargando
+            {cargando && !total
               ? "Buscando…"
               : total === 1
                 ? "Ver 1 producto"

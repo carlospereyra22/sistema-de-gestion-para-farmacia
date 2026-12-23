@@ -30,13 +30,11 @@ import { DetalleProducto } from "./detalle-producto";
 import { BotonFiltros, HojaFiltros } from "./hoja-filtros";
 import { FotoProducto } from "./foto-producto";
 import { Paginador } from "./pagina-productos";
+import { useOpcionesDeFiltro } from "./lib/usar-opciones-de-filtro";
 import { SelectorCategoria } from "./selector-categoria";
 import { SelectorFiltro } from "./selector-filtro";
 import { SemaforoStock } from "./semaforo-stock";
 import {
-  getCategoriasCatalogo,
-  getLaboratoriosCatalogo,
-  getOfertasCatalogo,
   getProductosCatalogo,
   IngresoRequeridoError,
   marcarFavorito,
@@ -59,6 +57,7 @@ import {
   type Filtros,
 } from "./lib/filtros";
 import { textoHasta } from "./lib/lista";
+import { usePuestoDeProductos } from "./lib/al-volver";
 import { PRODUCTOS_POR_PAGINA, totalDePaginas } from "./lib/paginas";
 import { cortaParaTarjeta } from "./lib/oferta-corta";
 
@@ -91,6 +90,20 @@ export function CatalogoPublicoLista({
   // Los mismos filtros en la dirección que el Catálogo (SISTEMA-124).
   const [params, setParams] = useSearchParams();
   const filtros = useMemo(() => leerFiltros(params), [params]);
+  // La página y los interruptores: al volver de otra página siguen como se los
+  // dejó; con otros filtros se vuelve a la primera (SISTEMA-194).
+  const [{ pagina, conStock, conOferta, soloFavoritos }, cambiarPuesto] =
+    usePuestoDeProductos(
+      `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}`,
+      { pagina: 1, conStock: false, conOferta: false, soloFavoritos: false },
+    );
+  const setConStock = (nuevo: boolean) =>
+    cambiarPuesto(() => ({ conStock: nuevo, pagina: 1 }));
+  const setConOferta = (nuevo: boolean) =>
+    cambiarPuesto(() => ({ conOferta: nuevo, pagina: 1 }));
+  const setSoloFavoritos = (nuevo: boolean) =>
+    cambiarPuesto(() => ({ soloFavoritos: nuevo, pagina: 1 }));
+  const conUsuario = Boolean(portada.user);
   // Lo último que se vio con estos filtros (SISTEMA-133): al volver, sin esqueletos.
   const usuario = portada.user?.email;
   const inicial = recordado<RespuestaProductos>(
@@ -103,27 +116,17 @@ export function CatalogoPublicoLista({
       filtros.laboratorio,
       filtros.oferta,
       filtros.productos,
-      1,
-      false,
-      false,
-      false,
+      pagina,
+      conStock,
+      conOferta,
+      soloFavoritos && conUsuario,
     ),
   );
   const [busqueda, setBusqueda] = useState(filtros.q);
-  const [conStock, setConStock] = useState(false);
-  const [conOferta, setConOferta] = useState(false);
-  const [soloFavoritos, setSoloFavoritos] = useState(false);
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const cerrarFiltros = useCallback(() => setFiltrosAbiertos(false), []);
-  const [categorias, setCategorias] = useState<{ id: string; name: string }[]>(
-    () => recordado(claveDeRecuerdo(slug, usuario, "categorias")) ?? [],
-  );
-  const [laboratorios, setLaboratorios] = useState<
-    { id: string; name: string; productos: number }[]
-  >(() => recordado(claveDeRecuerdo(slug, usuario, "laboratorios")) ?? []);
-  const [ofertas, setOfertas] = useState<{ id: string; name: string }[]>(
-    () => recordado(claveDeRecuerdo(slug, usuario, "ofertas")) ?? [],
-  );
+  const { categorias, laboratorios, ofertas, esperandoOpciones } =
+    useOpcionesDeFiltro(slug, usuario);
   const [productos, setProductos] = useState<ProductoCatalogo[]>(
     () => inicial?.items ?? [],
   );
@@ -133,12 +136,18 @@ export function CatalogoPublicoLista({
   const [porPagina, setPorPagina] = useState(
     () => inicial?.porPagina ?? PRODUCTOS_POR_PAGINA,
   );
-  const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(() => !inicial);
+  // De qué búsqueda y página es lo que se está viendo: el texto de arriba
+  // cambia junto con los productos, no antes (SISTEMA-194).
+  // Sin otro filtro, una lista de favoritos vacía es que no marcó ninguno.
+  const sinFavoritos =
+    soloFavoritos && !conStock && !conOferta && !hayFiltros(filtros);
+  const [visto, setVisto] = useState(() =>
+    inicial ? { q: filtros.q, pagina, sinFavoritos } : undefined,
+  );
   const [falla, setFalla] = useState("");
   const [ampliado, setAmpliado] = useState<ProductoCatalogo>();
   const [carritoAbierto, setCarritoAbierto] = useState(false);
-  const conUsuario = Boolean(portada.user);
   // "Con stock" sólo si la farmacia muestra también lo que no tiene: si no,
   // todo lo que se ve ya tiene stock.
   const filtroDeStock = Boolean(portada.showOutOfStock);
@@ -165,29 +174,6 @@ export function CatalogoPublicoLista({
     return () => window.clearTimeout(espera);
   }, [busqueda, filtros, cambiarFiltros]);
 
-  const claveFiltros = `${filtros.q}|${filtros.categoria}|${filtros.laboratorio}|${filtros.oferta}|${filtros.productos}|${conStock}|${conOferta}|${soloFavoritos}`;
-  useEffect(() => {
-    setPagina(1);
-  }, [claveFiltros]);
-
-  useEffect(() => {
-    const guardar =
-      <T,>(nombre: string, poner: (valor: T) => void) =>
-      (valor: T) => {
-        recordar(claveDeRecuerdo(slug, usuario, nombre), valor);
-        poner(valor);
-      };
-    void getCategoriasCatalogo(slug)
-      .then(guardar("categorias", setCategorias))
-      .catch(() => setCategorias([]));
-    void getLaboratoriosCatalogo(slug)
-      .then(guardar("laboratorios", setLaboratorios))
-      .catch(() => setLaboratorios([]));
-    void getOfertasCatalogo(slug)
-      .then(guardar("ofertas", setOfertas))
-      .catch(() => setOfertas([]));
-  }, [slug, usuario]);
-
   useEffect(() => {
     let vigente = true;
     const clave = claveDeRecuerdo(
@@ -210,6 +196,7 @@ export function CatalogoPublicoLista({
       setProductos(previa.items);
       setTotal(previa.total);
       setPorPagina(previa.porPagina);
+      setVisto({ q: filtros.q, pagina, sinFavoritos });
     } else setCargando(true);
     void getProductosCatalogo(slug, {
       q: filtros.q,
@@ -229,6 +216,7 @@ export function CatalogoPublicoLista({
         setFavoritos({});
         setTotal(datos.total);
         setPorPagina(datos.porPagina);
+        setVisto({ q: filtros.q, pagina, sinFavoritos });
         setFalla("");
       })
       .catch((cause: unknown) => {
@@ -254,12 +242,13 @@ export function CatalogoPublicoLista({
     conStock,
     conOferta,
     soloFavoritos,
+    sinFavoritos,
     conUsuario,
     recargar,
   ]);
 
   const irA = (nueva: number) => {
-    setPagina(nueva);
+    cambiarPuesto(() => ({ pagina: nueva }));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const cantidadDe = (id: string) =>
@@ -319,11 +308,17 @@ export function CatalogoPublicoLista({
           className="whitespace-nowrap text-sm leading-5 tabular-nums text-slate-500"
           aria-live="polite"
         >
-          {cargando && !total
-            ? "Buscando…"
-            : total === 1
-              ? "1 producto"
-              : `${total.toLocaleString("es-AR")} productos`}
+          {!visto ? (
+            cargando ? (
+              <span className="aparece-si-tarda">Buscando…</span>
+            ) : (
+              "\u00a0"
+            )
+          ) : total === 1 ? (
+            "1 producto"
+          ) : (
+            `${total.toLocaleString("es-AR")} productos`
+          )}
         </p>
       </div>
     </div>
@@ -372,6 +367,16 @@ export function CatalogoPublicoLista({
             className="md:hidden"
           />
           <div className="relative hidden md:contents">
+            {/* Su lugar mientras llegan: el buscador no cambia de ancho. */}
+            {esperandoOpciones
+              ? Array.from({ length: portada.hayOfertas ? 3 : 2 }, (_, i) => (
+                  <span
+                    key={i}
+                    aria-hidden
+                    className={`${CLASE_SELECTOR} h-12 animate-pulse rounded-2xl border border-slate-200 bg-white`}
+                  />
+                ))
+              : null}
             {categorias.length ? (
               <SelectorCategoria
                 className={CLASE_SELECTOR}
@@ -466,7 +471,7 @@ export function CatalogoPublicoLista({
 
       <div
         className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-opacity ${
-          cargando && productos.length ? "opacity-50" : ""
+          cargando && productos.length ? "opacity-50 delay-500" : ""
         }`}
       >
         <div
@@ -489,7 +494,7 @@ export function CatalogoPublicoLista({
           <span className="text-center">Cantidad</span>
         </div>
         <ul className="divide-y divide-slate-100">
-          {cargando && !productos.length
+          {cargando && !visto
             ? Array.from({ length: 8 }, (_, i) => <RenglonCargando key={i} />)
             : productos.map((producto) => (
                 <Renglon
@@ -505,22 +510,22 @@ export function CatalogoPublicoLista({
                 />
               ))}
         </ul>
-        {!cargando && !productos.length && !falla ? (
+        {visto && !productos.length && !falla ? (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-              {soloFavoritos ? (
+              {visto.sinFavoritos ? (
                 <Heart size={22} aria-hidden />
               ) : (
                 <Search size={22} aria-hidden />
               )}
             </span>
             <p className="font-medium text-slate-700">
-              {soloFavoritos && !filtros.q
+              {visto.sinFavoritos
                 ? "Todavía no marcaste favoritos."
-                : `No encontramos productos${filtros.q ? ` para “${filtros.q}”` : ""}.`}
+                : `No encontramos productos${visto.q ? ` para “${visto.q}”` : ""}.`}
             </p>
             <p className="text-sm text-slate-500">
-              {soloFavoritos && !filtros.q
+              {visto.sinFavoritos
                 ? "Tocá el corazón de un producto para tenerlo a mano."
                 : "Probá con otra palabra o quitá algún filtro."}
             </p>
@@ -529,12 +534,7 @@ export function CatalogoPublicoLista({
       </div>
 
       {paginas > 1 ? (
-        <Paginador
-          pagina={pagina}
-          paginas={paginas}
-          deshabilitado={cargando}
-          onPagina={irA}
-        />
+        <Paginador pagina={pagina} paginas={paginas} onPagina={irA} />
       ) : null}
 
       {unidades ? <div className="h-[var(--barra-carrito)]" /> : null}

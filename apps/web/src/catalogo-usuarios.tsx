@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   Plus,
   RotateCcw,
@@ -29,6 +30,10 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 import { VentanaPopup } from "./ventana-popup";
 import { origenDelUsuario } from "./lib/catalogo-registro";
+import { SinRespuesta } from "./sin-respuesta";
+import { useReintento } from "./lib/use-reintento";
+
+const SIN_GRUPOS: GrupoDeClientes[] = [];
 
 const pesos = (minor: string) =>
   new Intl.NumberFormat("es-AR", {
@@ -62,7 +67,10 @@ export function CatalogoUsuarios({
   organizationId: string;
   onError: (message: string) => void;
 }) {
-  const [usuarios, setUsuarios] = useState<UsuarioPortal[]>([]);
+  const [leidos, setUsuarios] = useRecordado<UsuarioPortal[]>(
+    "usuarios-del-portal",
+  );
+  const usuarios = leidos ?? [];
   const [clientes, setClientes] = useState<Party[]>([]);
   const [creando, setCreando] = useState(false);
   const [claveDe, setClaveDe] = useState<string>();
@@ -70,7 +78,9 @@ export function CatalogoUsuarios({
   const [minimoDe, setMinimoDe] = useState<UsuarioPortal>();
   const [guardado, setGuardado] = useState("");
   // Grupos de clientes (SISTEMA-127): se arman acá y dirigen banners.
-  const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
+  const [leidasGrupos, setGrupos] =
+    useRecordado<GrupoDeClientes[]>("grupos-de-clientes");
+  const grupos = leidasGrupos ?? SIN_GRUPOS;
   const [viendoGrupos, setViendoGrupos] = useState(false);
   const falla = useCallback(
     (cause: unknown) =>
@@ -81,7 +91,7 @@ export function CatalogoUsuarios({
   const cargarGrupos = useCallback(
     () =>
       getGruposDeClientes(token, organizationId).then(setGrupos).catch(falla),
-    [token, organizationId, falla],
+    [token, organizationId, falla, setGrupos],
   );
   useEffect(() => {
     void cargarGrupos();
@@ -98,7 +108,7 @@ export function CatalogoUsuarios({
         grupo?.id ?? null,
       );
       setUsuarios((lista) =>
-        lista.map((u) =>
+        lista?.map((u) =>
           u.customerId === usuario.customerId
             ? {
                 ...u,
@@ -119,17 +129,21 @@ export function CatalogoUsuarios({
     }
   };
 
+  const { fallo, setFallo, intento, reintentar } = useReintento();
   useEffect(() => {
     void getUsuariosPortal(token, organizationId)
       .then(setUsuarios)
-      .catch(falla);
+      .catch((cause: unknown) => {
+        setFallo(true);
+        falla(cause);
+      });
     void getParties(token, organizationId, "customers")
       .then((lista) => setClientes(lista.filter((c) => c.active !== false)))
       .catch(falla);
-  }, [token, organizationId, falla]);
+  }, [token, organizationId, falla, setUsuarios, intento, setFallo]);
 
   const reemplazar = (nuevo: UsuarioPortal) =>
-    setUsuarios((lista) => {
+    setUsuarios((lista = []) => {
       const existe = lista.some(({ id }) => id === nuevo.id);
       return existe
         ? lista.map((u) => (u.id === nuevo.id ? nuevo : u))
@@ -138,8 +152,8 @@ export function CatalogoUsuarios({
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 basis-72 text-sm text-slate-600">
           Cada usuario queda atado a un cliente: pide con la lista de precios de
           ese cliente y sus pedidos aparecen a su nombre.
         </p>
@@ -175,7 +189,10 @@ export function CatalogoUsuarios({
           }}
         />
       ) : null}
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white">
+      <div
+        data-posicion="usuarios-del-portal"
+        className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white"
+      >
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
             <tr>
@@ -273,14 +290,14 @@ export function CatalogoUsuarios({
                       <button
                         type="button"
                         onClick={() => setMinimoDe(usuario)}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
+                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
                       >
                         Pedido mínimo
                       </button>
                       <button
                         type="button"
                         onClick={() => setClaveDe(usuario.id)}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
+                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
                       >
                         Cambiar contraseña
                       </button>
@@ -296,7 +313,7 @@ export function CatalogoUsuarios({
                             .then(reemplazar)
                             .catch(falla)
                         }
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
+                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
                       >
                         {usuario.active ? "Desactivar" : "Activar"}
                       </button>
@@ -307,7 +324,12 @@ export function CatalogoUsuarios({
             ))}
           </tbody>
         </table>
-        {!usuarios.length ? (
+        {!leidos && fallo ? (
+          <p className="p-10 text-center">
+            <SinRespuesta onReintentar={reintentar} />
+          </p>
+        ) : null}
+        {leidos && !usuarios.length ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-slate-500">
             <UserRound size={28} aria-hidden />
             Todavía no hay usuarios del portal. Agregá uno para que un cliente

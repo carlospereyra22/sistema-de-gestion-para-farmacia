@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  ChevronRight,
   CloudUpload,
   Copy,
   Eye,
@@ -15,6 +16,7 @@ import {
   Palette,
   PanelBottom,
   PanelTop,
+  Pencil,
   Plus,
   RotateCcw,
   Rocket,
@@ -50,6 +52,7 @@ import {
   Grupo,
   ListaDeElementos,
   Llave,
+  LlaveBannersDeEjemplo,
   Rotulo,
   Segmentos,
 } from "./catalogo-diseno-piezas";
@@ -67,11 +70,14 @@ import { MisDisenos } from "./catalogo-diseno-guardados";
 import { AvisosCatalogo, BannersCatalogo } from "./catalogo-vitrina";
 import {
   opcionesDeDestino,
+  OPCIONES_SIN_LEER,
   useProductosDeDestino,
   type Opciones,
 } from "./lib/opciones-destino";
 import {
   avisosDelDiseno,
+  conEjemplos,
+  type AvisoDelDiseno,
   disenoDeBase,
   enlacesOcultosDe,
   ENLACES_FIJOS,
@@ -106,7 +112,8 @@ import {
   type ContextoEditor,
 } from "./lib/editor-diseno-contexto";
 import { ProductFilterSelect } from "./product-filter-select";
-import { useTextosDelRubro } from "./lib/empresas";
+import { useEmpresas, useTextosDelRubro } from "./lib/empresas";
+import { Espera } from "./espera";
 
 type Pestana = "secciones" | "catalogo" | "estilo" | "encabezado" | "pie";
 /** La parte de la pestaña Encabezado que se toca (se remarca en la vista). */
@@ -133,6 +140,8 @@ export function EditorDisenoCatalogo({
   organizationId,
   slug,
   sitio,
+  enLinea,
+  enUso,
   onCerrar,
 }: {
   token: string;
@@ -140,10 +149,18 @@ export function EditorDisenoCatalogo({
   slug: string;
   /** Sitio del catálogo; null si el ambiente no lo tiene publicado. */
   sitio: string | null;
+  /**
+   * La farmacia tiene su catálogo publicado (SISTEMA-194). Antes de eso el
+   * sitio no lo muestra a nadie, tampoco en la vista previa.
+   */
+  enLinea: boolean;
+  /** Si el diseño ya está en uso, según la configuración: mientras se lee. */
+  enUso?: boolean;
   /** `publicado`: se cerró solo después de publicar. */
   onCerrar: (publicado?: boolean) => void;
 }) {
   const [estado, setEstado] = useState<EstadoDisenoCatalogo>();
+  const { rubro } = useEmpresas();
   const [diseno, setDiseno] = useState<DisenoCatalogo>();
   const [falla, setFalla] = useState("");
   const [guardado, setGuardado] = useState<Guardado>("listo");
@@ -156,13 +173,9 @@ export function EditorDisenoCatalogo({
     useState<ParteEncabezado>("encabezado");
   const [partePie, setPartePie] = useState<PartePie>("pie");
   const [celular, setCelular] = useState(false);
+  const [viendo, setViendo] = useState(false);
   const [codigo, setCodigo] = useState<string>();
-  const [opciones, setOpciones] = useState<Opciones>({
-    OFFER: [],
-    LABORATORY: [],
-    CATEGORY: [],
-    PRODUCT: [],
-  });
+  const [opciones, setOpciones] = useState<Opciones>(OPCIONES_SIN_LEER);
   // Los productos de destino se buscan en el servidor (SISTEMA-180).
   const productosDeDestino = useProductosDeDestino(token, organizationId);
   const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
@@ -334,6 +347,7 @@ export function EditorDisenoCatalogo({
     return () => window.clearTimeout(espera);
   }, [diseno, conflicto, guardar]);
 
+  const conBannersDeEjemplo = diseno?.ejemplos?.banners ?? false;
   const contexto = useMemo<ContextoEditor>(
     () => ({
       opciones: { ...opciones, PRODUCT: productosDeDestino.opciones },
@@ -345,8 +359,23 @@ export function EditorDisenoCatalogo({
         const { id } = await subirImagenDiseno(token, organizationId, dataUrl);
         return id;
       },
+      bannersDeEjemplo: {
+        valor: conBannersDeEjemplo,
+        cambiar: (banners) =>
+          setDiseno((actual) =>
+            actual ? conEjemplos(actual, { banners }) : actual,
+          ),
+      },
     }),
-    [opciones, productosDeDestino, grupos, slug, token, organizationId],
+    [
+      opciones,
+      productosDeDestino,
+      grupos,
+      slug,
+      token,
+      organizationId,
+      conBannersDeEjemplo,
+    ],
   );
 
   const cerrar = async () => {
@@ -402,7 +431,7 @@ export function EditorDisenoCatalogo({
    */
   const cargarBase = (base: BaseDisenoCatalogo) => {
     if (!diseno) return;
-    setDiseno(disenoDeBase(base, diseno, nuevoId));
+    setDiseno(disenoDeBase(base, diseno, nuevoId, rubro));
     setAbierta(null);
     setEligiendoBase(false);
     setAviso(
@@ -428,7 +457,7 @@ export function EditorDisenoCatalogo({
         setAviso("Tus clientes ven otra vez el catálogo de siempre.");
         return;
       }
-      const nuevo = disenoDeBase(base, diseno, nuevoId);
+      const nuevo = disenoDeBase(base, diseno, nuevoId, rubro);
       setDiseno(nuevo);
       setAbierta(null);
       await guardar(nuevo);
@@ -453,7 +482,11 @@ export function EditorDisenoCatalogo({
             }
           : e,
       );
-      setAviso(`Tus clientes ya ven el diseño ${NOMBRE_DE_BASE[base]}.`);
+      setAviso(
+        enLinea
+          ? `Tus clientes ya ven el diseño ${NOMBRE_DE_BASE[base]}.`
+          : `Diseño ${NOMBRE_DE_BASE[base]} listo: se va a ver cuando publiques el catálogo.`,
+      );
     } catch (cause) {
       if (cause instanceof DisenoCambiadoError) setConflicto(true);
       setAviso(cause instanceof Error ? cause.message : String(cause));
@@ -484,7 +517,7 @@ export function EditorDisenoCatalogo({
     Boolean(diseno) &&
     !diseno?.secciones.some((s) => s.tipo === "CATALOGO" && s.visible);
   const direccion =
-    sitio && codigo
+    sitio && codigo && enLinea
       ? `${direccionDelCatalogo(sitio, slug)}${verCatalogo ? "/buscar" : ""}?vista-previa=${encodeURIComponent(codigo)}`
       : "";
 
@@ -498,26 +531,57 @@ export function EditorDisenoCatalogo({
           saliendo ? "editor-diseno-sale" : ""
         }`}
       >
-        {celebrando ? <Publicado /> : null}
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
-          <span className="grid size-9 place-items-center rounded-xl bg-marca-970 text-marca-535">
+        {celebrando ? <Publicado enLinea={enLinea} /> : null}
+        <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-3 py-2 md:flex-nowrap md:px-4">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
             <LayoutTemplate size={19} aria-hidden />
           </span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-800">
+          <div className="min-w-0 flex-1 xl:flex-initial">
+            <p className="truncate text-sm font-semibold text-slate-800">
               Diseño del catálogo
             </p>
             <EstadoDelDiseno
               estado={estado}
+              enLinea={enLinea}
               guardado={guardado}
               error={errorGuardado}
             />
           </div>
 
+          {/* Sin lugar para las dos cosas (celular, tableta) se ve una por
+              vez: lo que se edita o cómo queda (SISTEMA-194). */}
+          <div
+            role="radiogroup"
+            aria-label="Qué se ve"
+            className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 lg:hidden"
+          >
+            {(
+              [
+                [false, "Editar", <Pencil key="e" size={15} aria-hidden />],
+                [true, "Ver", <Eye key="v" size={16} aria-hidden />],
+              ] as const
+            ).map(([valor, texto, icono]) => (
+              <button
+                key={texto}
+                type="button"
+                role="radio"
+                aria-checked={viendo === valor}
+                onClick={() => setViendo(valor)}
+                className={`flex h-8 items-center gap-1.5 rounded-lg px-2.5 ${
+                  viendo === valor
+                    ? "bg-white text-marca-535 shadow-sm ring-1 ring-slate-200"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {icono}
+                <span className="text-xs font-semibold">{texto}</span>
+              </button>
+            ))}
+          </div>
           <div
             role="radiogroup"
             aria-label="Ver como"
-            className="mx-auto hidden items-center gap-1 rounded-xl bg-slate-100 p-1 md:flex"
+            className="mx-auto hidden items-center gap-1 rounded-xl bg-slate-100 p-1 lg:flex"
           >
             {(
               [
@@ -547,9 +611,10 @@ export function EditorDisenoCatalogo({
             ))}
           </div>
 
-          <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <div className="flex items-center gap-2 max-md:w-full max-md:justify-end">
             <Boton
               variante="peligro"
+              soloIcono={SOLO_ICONO}
               icono={<Undo2 size={15} />}
               title={
                 estado
@@ -568,13 +633,20 @@ export function EditorDisenoCatalogo({
               {volviendo ? "Volviendo…" : "Volver al de siempre"}
             </Boton>
             <Boton
+              soloIcono={SOLO_ICONO}
+              title="Mis diseños"
               icono={<FolderOpen size={15} />}
               disabled={!diseno || conflicto}
               onClick={() => setMisDisenos(true)}
             >
               Mis diseños
             </Boton>
-            <Boton icono={<X size={15} />} onClick={() => void cerrar()}>
+            <Boton
+              soloIcono={SOLO_ICONO}
+              title="Cerrar"
+              icono={<X size={15} />}
+              onClick={() => void cerrar()}
+            >
               Cerrar
             </Boton>
             <Boton
@@ -585,7 +657,7 @@ export function EditorDisenoCatalogo({
             >
               {publicando
                 ? "Publicando…"
-                : estado?.activo
+                : (estado?.activo ?? enUso)
                   ? "Publicar cambios"
                   : "Publicar diseño"}
             </Boton>
@@ -623,7 +695,9 @@ export function EditorDisenoCatalogo({
         ) : null}
 
         <div className="flex min-h-0 flex-1">
-          <aside className="flex w-[25rem] shrink-0 flex-col border-r border-slate-200 bg-white xl:w-[28rem]">
+          <aside
+            className={`flex w-full shrink-0 flex-col border-r border-slate-200 bg-white lg:w-[25rem] xl:w-[28rem] ${viendo ? "max-lg:hidden" : ""}`}
+          >
             <nav
               aria-label="Partes del diseño"
               className="grid shrink-0 grid-cols-5 gap-1 border-b border-slate-200 p-2"
@@ -679,7 +753,9 @@ export function EditorDisenoCatalogo({
                   {falla}
                 </p>
               ) : !diseno ? (
-                <p className="text-sm text-slate-500">Cargando el diseño…</p>
+                <p className="aparece-si-tarda text-sm text-slate-500">
+                  Cargando el diseño…
+                </p>
               ) : pestana === "secciones" ? (
                 <PanelSecciones
                   abierta={abierta}
@@ -723,22 +799,19 @@ export function EditorDisenoCatalogo({
               ) : null}
             </div>
             {avisos.length ? (
-              <div className="max-h-32 shrink-0 overflow-y-auto border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-                <p className="flex items-center gap-1.5 font-semibold">
-                  <TriangleAlert size={14} aria-hidden /> No se va a ver
-                </p>
-                <ul className="mt-1 list-disc pl-5">
-                  {avisos.map((texto) => (
-                    <li key={texto}>{texto}</li>
-                  ))}
-                </ul>
-              </div>
+              <FaltaCompletar
+                avisos={avisos}
+                onIr={(aviso) => {
+                  setPestana(aviso.seccionId ? "secciones" : "encabezado");
+                  if (aviso.seccionId) setAbierta(aviso.seccionId);
+                }}
+              />
             ) : null}
           </aside>
 
           <section
             aria-label="Vista previa"
-            className="flex min-w-0 flex-1 items-stretch justify-center overflow-hidden bg-slate-200/70 p-4"
+            className={`flex min-w-0 flex-1 items-stretch justify-center overflow-hidden bg-slate-200/70 p-2 sm:p-4 ${viendo ? "" : "max-lg:hidden"}`}
           >
             {direccion ? (
               <iframe
@@ -748,14 +821,30 @@ export function EditorDisenoCatalogo({
                 onLoad={() => window.setTimeout(avisarMarcada, 600)}
                 src={direccion}
                 className={`h-full rounded-xl bg-white shadow-xl ring-1 ring-slate-300 transition-[width] duration-300 ${
-                  celular ? "w-[390px]" : "w-full"
+                  celular ? "w-[390px] max-w-full" : "w-full"
                 }`}
               />
+            ) : sitio && !enLinea ? (
+              <div className="flex max-w-md flex-col items-center gap-2 self-center rounded-2xl bg-white px-8 py-7 text-center shadow-sm ring-1 ring-slate-200">
+                <span className="grid size-12 place-items-center rounded-2xl bg-marca-970 text-marca-535">
+                  <Store size={24} aria-hidden />
+                </span>
+                <p className="text-base font-semibold text-slate-800">
+                  Tu catálogo todavía no está publicado
+                </p>
+                <p className="text-sm leading-6 text-slate-600">
+                  Podés armar el diseño igual: se guarda solo. Para verlo acá,
+                  prendé «Catálogo publicado» en Configuración → General y
+                  guardá.
+                </p>
+              </div>
             ) : (
               <p className="self-center text-sm text-slate-600">
-                {sitio
-                  ? "Preparando la vista previa…"
-                  : "El sitio del catálogo todavía no está publicado en este ambiente: no se puede ver la vista previa."}
+                {sitio ? (
+                  <Espera>Preparando la vista previa…</Espera>
+                ) : (
+                  "El sitio del catálogo todavía no está publicado en este ambiente: no se puede ver la vista previa."
+                )}
               </p>
             )}
           </section>
@@ -799,8 +888,69 @@ export function EditorDisenoCatalogo({
   );
 }
 
+/**
+ * Lo que falta completar para que el cliente lo vea (SISTEMA-194): una tarjeta
+ * al pie del panel; cada renglón lleva a donde se completa.
+ */
+function FaltaCompletar({
+  avisos,
+  onIr,
+}: {
+  avisos: AvisoDelDiseno[];
+  onIr: (aviso: AvisoDelDiseno) => void;
+}) {
+  return (
+    <div className="shrink-0 border-t border-slate-100 p-3">
+      <section
+        aria-label="Falta completar"
+        className="overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm"
+      >
+        <header className="flex items-center gap-2.5 px-3 pb-1.5 pt-2.5">
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700">
+            <TriangleAlert size={15} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-[13px] font-semibold leading-tight text-slate-800">
+              Falta completar
+            </h3>
+            <p className="text-xs text-slate-500">
+              Tus clientes no lo ven hasta que lo termines.
+            </p>
+          </div>
+        </header>
+        <ul className="max-h-36 overflow-y-auto p-1.5">
+          {avisos.map((aviso) => (
+            <li key={`${aviso.seccionId}-${aviso.titulo}-${aviso.detalle}`}>
+              <button
+                type="button"
+                onClick={() => onIr(aviso)}
+                className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50"
+              >
+                <span className="min-w-0 flex-1 text-xs">
+                  <span className="block truncate font-semibold text-slate-700">
+                    {aviso.titulo}
+                  </span>
+                  <span className="block text-slate-500">{aviso.detalle}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-0.5 text-xs font-semibold text-marca-535">
+                  Completar
+                  <ChevronRight
+                    size={14}
+                    aria-hidden
+                    className="transition-transform group-hover:translate-x-0.5"
+                  />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
 /** Aviso grande al publicar: un tilde que aparece y una onda. */
-function Publicado() {
+function Publicado({ enLinea }: { enLinea: boolean }) {
   return (
     <div
       role="status"
@@ -816,21 +966,33 @@ function Publicado() {
             <Check size={34} strokeWidth={3} aria-hidden />
           </span>
         </span>
-        <p className="text-lg font-semibold text-slate-800">¡Publicado!</p>
+        <p className="text-lg font-semibold text-slate-800">
+          {enLinea ? "¡Publicado!" : "¡Diseño listo!"}
+        </p>
         <p className="text-sm text-slate-500">
-          Tus clientes ya ven el diseño nuevo.
+          {enLinea
+            ? "Tus clientes ya ven el diseño nuevo."
+            : "Se va a ver cuando publiques el catálogo."}
         </p>
       </div>
     </div>
   );
 }
 
+/** Botones de arriba con poco lugar: queda el ícono en su recuadro. */
+const SOLO_ICONO = {
+  boton: "max-xl:w-10 max-xl:justify-center max-xl:px-0!",
+  texto: "max-xl:sr-only",
+};
+
 function EstadoDelDiseno({
   estado,
+  enLinea,
   guardado,
   error,
 }: {
   estado?: EstadoDisenoCatalogo;
+  enLinea: boolean;
   guardado: Guardado;
   error: string;
 }) {
@@ -850,18 +1012,29 @@ function EstadoDelDiseno({
     ? ""
     : estado.activo
       ? estado.cambiosSinPublicar
-        ? " · Publicado, con cambios sin publicar"
-        : " · Publicado"
-      : " · Sin publicar: tus clientes ven el de siempre";
+        ? enLinea
+          ? " · Publicado, con cambios sin publicar"
+          : " · Con cambios sin publicar"
+        : enLinea
+          ? " · Publicado"
+          : " · Listo para cuando publiques el catálogo"
+      : enLinea
+        ? " · Sin publicar: tus clientes ven el de siempre"
+        : " · Sin publicar";
   return (
-    <p className="flex items-center gap-1.5 text-xs text-slate-500">
+    <p
+      className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500"
+      title={`${cambios}${publicado}`}
+    >
       {guardado === "guardando" ? (
-        <CloudUpload size={13} aria-hidden />
+        <CloudUpload size={13} aria-hidden className="shrink-0" />
       ) : (
-        <Check size={13} aria-hidden className="text-emerald-600" />
+        <Check size={13} aria-hidden className="shrink-0 text-emerald-600" />
       )}
-      {cambios}
-      {publicado}
+      <span className="truncate">
+        {cambios}
+        {publicado}
+      </span>
     </p>
   );
 }
@@ -913,6 +1086,13 @@ function PanelSecciones({
       <ol className="flex flex-col gap-2">
         {secciones.map((seccion, i) => {
           const abierto = abierta === seccion.id;
+          // Sin título propio, el nombre ya dice qué es: no se repite.
+          const detalle = [
+            seccion.titulo && NOMBRE_DE_SECCION[seccion.tipo],
+            seccion.grupos.length && "Sólo algunos clientes",
+          ]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <li
               key={seccion.id}
@@ -930,14 +1110,17 @@ function PanelSecciones({
                   <span className="grid size-6 shrink-0 place-items-center rounded-md bg-slate-100 text-[11px] font-semibold tabular-nums text-slate-600">
                     {i + 1}
                   </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-slate-800">
+                  <span className="flex min-h-9 min-w-0 flex-col justify-center">
+                    <span
+                      className={`text-sm font-semibold text-slate-800 ${detalle ? "truncate" : "line-clamp-2 leading-tight"}`}
+                    >
                       {seccion.titulo || NOMBRE_DE_SECCION[seccion.tipo]}
                     </span>
-                    <span className="block truncate text-xs text-slate-500">
-                      {NOMBRE_DE_SECCION[seccion.tipo]}
-                      {seccion.grupos.length ? " · Sólo algunos clientes" : ""}
-                    </span>
+                    {detalle ? (
+                      <span className="truncate text-xs text-slate-500">
+                        {detalle}
+                      </span>
+                    ) : null}
                   </span>
                   <ChevronDown
                     size={16}
@@ -1550,6 +1733,13 @@ function GrupoFranjaAvisos({
             ]}
             onCambiar={(tamano) => cambiarAvisos({ tamano })}
           />
+          <Llave
+            etiqueta="Avisos de ejemplo"
+            ayuda="Se ven sólo hasta que escribas el primero tuyo."
+            explica="Avisos listos, según tus ofertas y tus formas de entrega, para que la franja no quede vacía. Apagados y sin avisos propios, la franja no se ve."
+            valor={diseno.ejemplos?.avisos ?? false}
+            onCambiar={(avisos) => onCambiar(conEjemplos(diseno, { avisos }))}
+          />
           <AlMomento />
           <AvisosCatalogo
             compacto
@@ -1634,6 +1824,12 @@ function PanelCatalogo({
                 { value: "ALTO", label: "Alto" },
               ]}
               onCambiar={(altoCarrusel) => cambiar({ altoCarrusel })}
+            />
+            <LlaveBannersDeEjemplo
+              valor={diseno.ejemplos?.banners ?? false}
+              onCambiar={(banners) =>
+                onCambiar(conEjemplos(diseno, { banners }))
+              }
             />
             <AlMomento />
             <BannersCatalogo

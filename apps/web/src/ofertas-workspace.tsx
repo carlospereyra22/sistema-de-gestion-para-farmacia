@@ -32,8 +32,7 @@ import {
   type InicioOfertas,
 } from "./lib/listado-ofertas";
 import { SinConexionError } from "./lib/api-fetch";
-import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
-import { useConectividad } from "./lib/conectividad";
+import { useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import {
   accionOferta,
@@ -63,6 +62,11 @@ import { accionesDe, ESTADOS_OFERTA } from "./lib/ofertas-estados";
 import { ProductFilterSelect } from "./product-filter-select";
 import { secondary, primary } from "./supplier-payables/dialog";
 import type { OfertaDelAsistente } from "./asistente-gestion";
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "./lib/en-pantalla";
 
 const COLOR_ESTADO: Record<EstadoOferta, string> = {
   ACTIVA: "bg-emerald-100 text-emerald-800",
@@ -117,6 +121,20 @@ const ACCION: Record<
 
 const SIN_OFERTAS: Oferta[] = [];
 
+export type ProductoParaOferta = Pick<
+  CatalogProduct,
+  "id" | "name" | "presentation"
+>;
+const destinoDeProducto = (
+  producto: ProductoParaOferta,
+): DestinoFormulario => ({
+  kind: "PRODUCT",
+  id: producto.id,
+  name: [producto.name, producto.presentation].filter(Boolean).join(" · "),
+  exclude: false,
+  quantity: "",
+});
+
 /** Apartado Ofertas (SISTEMA-103): listado, alta, edición, acciones y detalle. */
 export function OfertasWorkspace({
   revisionDeDatos,
@@ -147,8 +165,8 @@ export function OfertasWorkspace({
   stock: StockLot[];
   canManage: boolean;
   canSeeCosts: boolean;
-  /** "Crear oferta para este producto" desde Productos. */
-  crearPara?: string;
+  /** "Crear oferta para este producto" desde Productos: el alta ya abre con él. */
+  crearPara?: ProductoParaOferta;
   onCrearParaUsado?: () => void;
   /** Oferta nueva que armó el asistente (DRO-46): se abre el alta con eso. */
   ofertaNueva?: OfertaDelAsistente;
@@ -159,8 +177,8 @@ export function OfertasWorkspace({
 }) {
   // Sin internet se ven las ofertas guardadas en la PC (Ventas las sigue
   // aplicando), pero crear, editar o cambiar el estado necesita el servidor.
-  const { enLinea } = useConectividad();
-  const sinConexion = !enLinea || token === TOKEN_SIN_CONEXION;
+  const { pedir, delServidor } = useOrigenDeDatos(token);
+  const sinConexion = !pedir;
   const canManage = puedeGestionar && !sinConexion;
   // Catálogo de trabajo (SISTEMA-180): con conexión sólo los productos que
   // aparecen (el de "Crear oferta", los de la oferta y lo que se busca), con
@@ -172,22 +190,19 @@ export function OfertasWorkspace({
     recarga: revisionDeDatos ?? stockCompleto,
     activo: !sinConexion,
   });
-  const products = sinConexion ? productosCompletos : trabajo.productos;
-  const stock = sinConexion ? stockCompleto : trabajo.lotes;
+  const products = delServidor ? trabajo.productos : productosCompletos;
+  const stock = delServidor ? trabajo.lotes : stockCompleto;
   const { asegurar, buscar, porCodigo } = trabajo;
   const servidor = useMemo(
     () => (sinConexion ? undefined : { asegurar, buscar, porCodigo }),
     [sinConexion, asegurar, buscar, porCodigo],
   );
-  useEffect(() => {
-    if (crearPara && !sinConexion) void asegurar([crearPara]).catch(() => {});
-  }, [crearPara, sinConexion, asegurar]);
-  const [filtros, setFiltros] = useState<{
+  const [filtros, setFiltros] = useEnPantalla<{
     q: string;
     estado: EstadoOferta | "";
     tipo: TipoOferta | "";
     branchId: string;
-  }>({ q: "", estado: "", tipo: "", branchId: "" });
+  }>("ofertas.filtros", { q: "", estado: "", tipo: "", branchId: "" });
   const memoria = useMemoriaDePantallas();
   const inicio = useMemo<InicioOfertas>(
     () => memoria?.ofertas ?? {},
@@ -196,12 +211,21 @@ export function OfertasWorkspace({
     [memoria, token, organizationId, branchId],
   );
   const cantidadFiltros = Object.values(filtros).filter(Boolean).length;
-  const [resultado, setResultado] = useState<{
-    inicio: InicioOfertas;
-    filtros: typeof filtros;
-    datos?: Oferta[];
-    error?: string;
-  }>();
+  const [resultado, setResultado] = useState<
+    | {
+        inicio: InicioOfertas;
+        filtros: typeof filtros;
+        datos?: Oferta[];
+        error?: string;
+      }
+    | undefined
+  >(() => {
+    // Con filtros, al volver se ve lo último que se encontró con ellos.
+    const datos = cantidadFiltros
+      ? ultimaRespuesta<Oferta[]>(memoria, "ofertas", JSON.stringify(filtros))
+      : undefined;
+    return datos && { inicio, filtros, datos };
+  });
   const actual =
     resultado?.inicio === inicio && resultado.filtros === filtros
       ? resultado
@@ -230,7 +254,13 @@ export function OfertasWorkspace({
         inicial?: { name?: string; porcentaje?: string };
       }
     | undefined
-  >();
+  >(() =>
+    // Desde Productos se abre de una vez, sin mostrar antes el listado
+    // (SISTEMA-194). El editor pide los datos del producto.
+    crearPara && canManage
+      ? { destinos: [destinoDeProducto(crearPara)] }
+      : undefined,
+  );
   const [detalle, setDetalle] = useState<DetalleOferta>();
   const pedido = useRef(0);
   const cargar = useCallback(async () => {
@@ -239,7 +269,10 @@ export function OfertasWorkspace({
       const datos = await (cantidadFiltros
         ? getOfertas(token, organizationId, filtros)
         : consultarOfertas(inicio, token, organizationId));
-      if (turno === pedido.current) setResultado({ inicio, filtros, datos });
+      if (turno !== pedido.current) return;
+      if (cantidadFiltros)
+        recordarRespuesta(memoria, "ofertas", JSON.stringify(filtros), datos);
+      setResultado({ inicio, filtros, datos });
     } catch (cause) {
       if (turno !== pedido.current) return;
       const error =
@@ -257,7 +290,15 @@ export function OfertasWorkspace({
       }));
       if (!(cause instanceof SinConexionError)) onError(error);
     }
-  }, [token, organizationId, filtros, cantidadFiltros, inicio, onError]);
+  }, [
+    token,
+    organizationId,
+    filtros,
+    cantidadFiltros,
+    inicio,
+    memoria,
+    onError,
+  ]);
   useEffect(() => {
     // Sólo la escritura en el buscador necesita una pausa.
     const espera = filtros.q
@@ -272,23 +313,11 @@ export function OfertasWorkspace({
   // Desde Productos: el alta abre con el producto ya elegido.
   useEffect(() => {
     if (!crearPara || !canManage) return;
-    const producto = products.find((item) => item.id === crearPara);
-    if (!producto) return;
-    setEditor({
-      destinos: [
-        {
-          kind: "PRODUCT",
-          id: producto.id,
-          name: [producto.name, producto.presentation]
-            .filter(Boolean)
-            .join(" · "),
-          exclude: false,
-          quantity: "",
-        },
-      ],
-    });
+    setEditor(
+      (abierto) => abierto ?? { destinos: [destinoDeProducto(crearPara)] },
+    );
     onCrearParaUsado?.();
-  }, [crearPara, canManage, products, onCrearParaUsado]);
+  }, [crearPara, canManage, onCrearParaUsado]);
   // Desde el asistente (DRO-46): el alta abre con lo que armó.
   useEffect(() => {
     if (!ofertaNueva || !canManage) return;
@@ -376,7 +405,7 @@ export function OfertasWorkspace({
         </p>
       )}
       <div className="rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 p-4 shadow-[0_8px_20px_-18px_color-mix(in_oklab,var(--color-marca-386)_30%,transparent)]">
-        <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto_auto]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto_auto]">
           <label className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500">
             <Search size={17} className="shrink-0 text-teal-600" />
             <input
@@ -594,7 +623,10 @@ export function OfertasWorkspace({
                   {Array.from({ length: 10 }, (_, columna) => (
                     <td key={columna} className="px-3">
                       {!fila && !columna && (
-                        <span role="status" className="sr-only">
+                        <span
+                          role="status"
+                          className="aparece-si-tarda sr-only"
+                        >
                           Cargando ofertas…
                         </span>
                       )}
@@ -738,8 +770,8 @@ export function OfertaDetalle({
             <X size={20} />
           </button>
         </header>
-        <div className="min-h-0 space-y-5 overflow-y-auto bg-slate-50/70 p-6">
-          <dl className="grid gap-3 sm:grid-cols-4">
+        <div className="min-h-0 space-y-5 overflow-y-auto bg-slate-50/70 p-4 sm:p-6">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
               ["Ventas", String(oferta.stats.ventas)],
               ["Unidades", String(oferta.stats.unidades)],

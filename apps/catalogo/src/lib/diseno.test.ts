@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  accesosEnTableta,
   accionDeDestino,
   colorDeTarjeta,
   COLUMNAS_PRODUCTOS,
@@ -221,5 +222,23 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
         enlacesOcultos: ["PEDIDOS", "CUENTA"],
       }),
     ]).toEqual(["PEDIDOS", "CUENTA"]);
+  });
+});
+
+describe("accesos en la tableta (SISTEMA-194)", () => {
+  const porFila = (cuantos: number, enTarjeta: boolean) =>
+    Number(/\/(\d)\)\]$/.exec(accesosEnTableta(cuantos, enTarjeta))?.[1]);
+
+  it("cinco íconos entran en una fila; en tarjeta, de a tres y centrados", () => {
+    expect(porFila(5, false)).toBe(5);
+    expect(porFila(5, true)).toBe(3);
+    expect(accesosEnTableta(5, true)).toContain("justify-center");
+  });
+
+  it("cuatro no dejan uno solo abajo", () => {
+    expect(porFila(4, false)).toBe(4);
+    expect(porFila(4, true)).toBe(2);
+    expect(porFila(8, false)).toBe(4);
+    expect(porFila(6, false)).toBe(3);
   });
 });

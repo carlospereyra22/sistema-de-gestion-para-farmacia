@@ -11,6 +11,7 @@ import { AuditService } from "../src/audit/audit.service";
 import { AuthService } from "../src/auth/auth.service";
 import { CatalogService } from "../src/catalog/catalog.service";
 import { EquivalentesController } from "../src/catalog/equivalentes.controller";
+import { ExternalCatalogService } from "../src/catalog/external-catalog.service";
 import { MedicineReferenceController } from "../src/catalog/medicine-reference.controller";
 import { ModelosService } from "../src/catalog/modelos.service";
 import { PreciosParaRevisarController } from "../src/catalog/precios-para-revisar.controller";
@@ -139,6 +140,36 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
     };
   }
 
+  /** Las activas, cada una con las que tiene adentro. */
+  async function arbol(organizationId: string) {
+    const todas = await db.category.findMany({
+      where: { organizationId, active: true },
+      select: { id: true, name: true, parentId: true },
+      orderBy: { name: "asc" },
+    });
+    return Object.fromEntries(
+      todas
+        .filter((c) => !c.parentId)
+        .map((c) => [
+          c.name,
+          todas.filter((h) => h.parentId === c.id).map((h) => h.name),
+        ]),
+    );
+  }
+  // SISTEMA-194: pocas principales y lo parecido adentro.
+  const DE_PANALERA = {
+    "Cremas y óleos": ["Protección solar"],
+    Higiene: ["Higiene del bebé", "Higiene personal"],
+    "Juguetes y accesorios": [],
+    "Leches y alimentación": [],
+    "Mamaderas y chupetes": [],
+    "Mamá y maternidad": [],
+    Pañales: ["Pañales para adultos", "Pañales para bebé"],
+    Perfumería: [],
+    "Ropa de bebé": [],
+    "Toallitas húmedas": [],
+  };
+
   const DE_LA_BASE = [
     MedicineReferenceController,
     EquivalentesController,
@@ -164,8 +195,64 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
       ]),
     );
     expect(f.categorias).not.toContain("Medicamentos");
+    expect(await arbol(f.id)).toEqual(DE_PANALERA);
     // Talles y colores sin prender nada.
     expect((await f.crearTalles()).productos).toHaveLength(2);
+  }, 60_000);
+
+  it("una pañalera que ya tenía las doce sueltas las acomoda sola y no pierde productos", async () => {
+    const f = await empresaNueva("PANALERA");
+    // Como habían salido las primeras: doce principales y la Higiene de
+    // farmacia archivada.
+    await db.category.deleteMany({
+      where: { organizationId: f.id, parentId: { not: null } },
+    });
+    await db.category.updateMany({
+      where: { organizationId: f.id, name: "Higiene" },
+      data: { active: false },
+    });
+    await db.category.createMany({
+      data: [
+        "Higiene del bebé",
+        "Higiene personal",
+        "Pañales para adultos",
+      ].map((name) => ({ organizationId: f.id, name })),
+    });
+    const personal = await db.category.findFirstOrThrow({
+      where: { organizationId: f.id, name: "Higiene personal" },
+    });
+    const jabon = await db.product.create({
+      data: {
+        organizationId: f.id,
+        name: "Jabón",
+        saleUnit: "UNIT",
+        categoryId: personal.id,
+      },
+    });
+    // Dos pantallas a la vez: se acomoda una sola vez.
+    await Promise.all(
+      [1, 2].map(() => f.catalogo.ensureDefaultCategories(f.duenio, f.id)),
+    );
+    expect(await arbol(f.id)).toEqual(DE_PANALERA);
+    expect(
+      await db.product.findUniqueOrThrow({
+        where: { id: jabon.id },
+        select: { category: { select: { id: true, parent: true } } },
+      }),
+    ).toMatchObject({
+      category: { id: personal.id, parent: { name: "Higiene", active: true } },
+    });
+    // Una vez acomodadas, lo que cambie la pañalera queda como lo dejó.
+    await db.category.update({
+      where: { id: personal.id },
+      data: { parentId: null },
+    });
+    await f.catalogo.ensureDefaultCategories(f.duenio, f.id);
+    expect(await arbol(f.id)).toEqual({
+      ...DE_PANALERA,
+      Higiene: ["Higiene del bebé"],
+      "Higiene personal": [],
+    });
   }, 60_000);
 
   it("la pañalera vende productos con el PVP de la base y revisa sus precios", async () => {
@@ -216,6 +303,74 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
       expect(await f.entra(controlador)).toBe(true);
     expect(f.categorias).toContain("Medicamentos");
     await expect(f.crearTalles()).rejects.toThrow("no venden medicamentos");
+  }, 60_000);
+
+  it("toda farmacia y pañalera nueva queda conectada sola a la base de perfumería y maquillaje", async () => {
+    const antes = { ...process.env };
+    try {
+      process.env.EXTERNAL_CATALOG_PREVIEW = "true";
+      delete process.env.EXTERNAL_CATALOG_ORGANIZATION_ID;
+      // Con una dirección inválida se ve quién pasa el control, sin otra base.
+      process.env.EXTERNAL_CATALOG_DATABASE_URL = "mal";
+      const externo = new ExternalCatalogService(db);
+      const buscar = async (rubro: Rubro) =>
+        externo.lookup("7500435211895", (await empresaNueva(rubro)).id);
+      await expect(buscar("PANALERA")).rejects.toThrow("base independiente");
+      await expect(buscar("FARMACIA")).rejects.toThrow("base independiente");
+      await expect(buscar("COMERCIO")).rejects.toThrow("desactivado");
+    } finally {
+      for (const clave of [
+        "EXTERNAL_CATALOG_PREVIEW",
+        "EXTERNAL_CATALOG_ORGANIZATION_ID",
+        "EXTERNAL_CATALOG_DATABASE_URL",
+      ])
+        if (antes[clave] === undefined) delete process.env[clave];
+        else process.env[clave] = antes[clave];
+    }
+  }, 60_000);
+
+  it("elegir productos de la base no llena la pañalera de categorías", async () => {
+    const f = await empresaNueva("PANALERA");
+    const elegir = async (grupo: string, name: string, ruta: string[] = []) => {
+      const { categoryId } = await f.catalogo.resolveExternalCategory(
+        f.duenio,
+        f.id,
+        ruta,
+        grupo,
+        { name },
+      );
+      const categoria = await db.category.findUniqueOrThrow({
+        where: { id: categoryId! },
+        include: { parent: true },
+      });
+      return [categoria.parent?.name, categoria.name]
+        .filter(Boolean)
+        .join(" › ");
+    };
+    // Las rutas de las tiendas (importado, premium, cofres…) no se copian.
+    expect(
+      await elegir("Perfumería", "Police To Be Edt", [
+        "Fragancias",
+        "Hombre Importado",
+      ]),
+    ).toBe("Perfumería");
+    expect(
+      await elegir("Bebés y maternidad", "Pañales Pampers Pants x30", [
+        "Universo Bebé",
+        "Pañales",
+        "Pants",
+      ]),
+    ).toBe("Pañales › Pañales para bebé");
+    expect(await arbol(f.id)).toEqual(DE_PANALERA);
+    // Lo que no tenía lugar suma una subcategoría, una sola vez.
+    for (const nombre of ["Esmalte Vogue", "Base de Maquillaje en Polvo"])
+      expect(await elegir("Maquillaje y uñas", nombre, ["Uñas"])).toBe(
+        "Perfumería › Maquillaje y uñas",
+      );
+    expect(await arbol(f.id)).toEqual({
+      ...DE_PANALERA,
+      Perfumería: ["Maquillaje y uñas"],
+    });
   }, 60_000);
 
   it("un comercio sale sin la base ni sus precios", async () => {

@@ -673,6 +673,8 @@ Traído de la droguería (DRO-36) y adaptado. Se midió antes y después en Edge
 - **Avisos flotantes que quedaban abiertos:** un aviso que se abre al enfocar sólo se muestra si el foco es de teclado (`:focus-visible`, `lib/foco-visible.ts`); al cerrar un popup el navegador devuelve el foco al botón y el aviso quedaba pegado. También se cierran cuando la ventana pierde el foco.
 - En el catálogo online, lo mismo por página (`apps/catalogo/src/lib/recuerdo.ts`): Catálogo, Ofertas, Productos, Mis pedidos, Mi cuenta, Puntos y Juegos no vuelven a los esqueletos de carga. La clave lleva la farmacia y el usuario.
 - Reportes no se tocó: cambia al volver porque recalcula con el rango elegido.
+- **La sesión se cortaba a los 15 minutos después de pasar por Inventario (23/12/2026, SISTEMA-194; estaba desde la v2.0.0).** Inventario prepara textos en los ratos libres del navegador y al salir cancelaba su tarea también con `clearTimeout`. Son numeraciones distintas: mataba el reloj con el mismo número, que era el de la renovación, y a los 15 minutos todas las pantallas decían «Tu sesión venció». Ahora el trabajo de fondo se pide y se cancela sólo con `enRatosLibres` (`lib/ratos-libres.ts`; una prueba impide usar las funciones del navegador a mano).
+- **Segunda defensa:** si la API contesta 401 con la sesión abierta (PC suspendida, renovación que no llegó), `apiFetch` y el panel de plataforma renuevan y repiten el pedido una sola vez (`renovarTrasRechazo`). El 401 lo da la entrada de la API antes de hacer nada: repetir una venta no la duplica. Si la sesión se cerró de verdad, va al ingreso en el momento en vez de mostrar errores hasta la próxima renovación.
 
 ## IA del chat del catálogo y de la gestión (SISTEMA-135, 09/12/2026)
 

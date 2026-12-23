@@ -23,7 +23,7 @@ it("deja sólo el aviso de actualización en el encabezado y las métricas sobre
 });
 
 it("mantiene el detalle de la base disponible con el mouse y con el teclado", () => {
-  const html = renderToStaticMarkup(<CatalogUpdateStatusView />);
+  const html = renderToStaticMarkup(<CatalogUpdateStatusView status={null} />);
   expect(html).toContain('role="tooltip"');
   expect(html).toContain('tabindex="0"');
   expect(html).toContain("group-focus-within:visible");

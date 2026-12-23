@@ -49,12 +49,18 @@ export function SaleCashStatus({
   openSessions,
   session,
   allowWithoutSession,
+  leida = true,
   onChange,
 }: {
   registers: CashRegister[];
   openSessions: OpenSession[];
   session?: OpenSession;
   allowWithoutSession: boolean;
+  /**
+   * Si la caja de la sucursal contestó. Sin eso no se dice «Sin caja abierta»
+   * (SISTEMA-194). El valor por omisión es para quien ya la tiene.
+   */
+  leida?: boolean;
   onChange: (registerId: string) => void;
 }) {
   const name = (registerId: string) =>
@@ -80,6 +86,20 @@ export function SaleCashStatus({
             if (registerId) onChange(registerId);
           }}
         />
+      </div>
+    );
+  if (!session && !leida)
+    return (
+      <div className="flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white pl-1.5 pr-3.5 shadow-sm">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500">
+          <CashRegisterIcon size={17} aria-hidden />
+        </span>
+        <span className="min-w-0 leading-tight">
+          <span className="block text-[11px] font-medium text-slate-500">
+            Caja para cobrar
+          </span>
+          <span className="block text-sm font-semibold text-slate-500">—</span>
+        </span>
       </div>
     );
   // Una sola caja: tarjeta como la de la cuenta y la sucursal del

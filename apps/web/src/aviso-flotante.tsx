@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Globito } from "./globito";
 import { focoVisible } from "./lib/foco-visible";
 
 /**
@@ -53,17 +54,9 @@ export function useAvisoFlotante() {
     aviso: (contenido: ReactNode) =>
       posicion
         ? createPortal(
-            <div
-              role="tooltip"
-              style={{ left: posicion.left, top: posicion.top }}
-              className="pointer-events-none fixed z-[100] w-max max-w-72 -translate-x-1/2 -translate-y-full rounded-[9px] border border-marca-907 bg-white px-3 py-2 text-left shadow-[0_4px_16px_rgb(15_23_42_/_12%)]"
-            >
+            <Globito left={posicion.left} top={posicion.top}>
               {contenido}
-              <span
-                aria-hidden
-                className="absolute left-1/2 top-full size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border-b border-r border-marca-907 bg-white"
-              />
-            </div>,
+            </Globito>,
             posicion.donde,
           )
         : null,

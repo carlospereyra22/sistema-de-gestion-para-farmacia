@@ -1,5 +1,7 @@
+import { useEnPantalla } from "../lib/en-pantalla";
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useRecordado } from "../lib/recordado";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -25,12 +27,14 @@ import {
   X,
 } from "lucide-react";
 import { Boton } from "../boton";
+import { cargaDiferida } from "../carga-diferida";
 import { CashRegisterIcon } from "../cash-register-icon";
 import {
   CellText,
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -87,6 +91,11 @@ import {
   DialogoRetiro,
 } from "./tesoreria-dialogos";
 import { PestanaMercadoPago } from "./tesoreria-mercado-pago";
+import { SinRespuesta } from "../sin-respuesta";
+import {
+  useCerrarConDatos,
+  type AvisarConsulta,
+} from "../lib/use-cerrar-con-datos";
 
 /** Tesorería (SISTEMA-151): cuentas, movimientos y cierres de caja. */
 
@@ -98,9 +107,10 @@ const ICONO_SI_NO_ENTRA = {
 
 type Pestana = "cuentas" | "movimientos" | "cierres" | "mercado-pago" | "guia";
 
-// Se descarga recién al abrirla; si falla (se publicó otra versión), avisa.
-const GuiaTesoreria = lazy(() =>
-  import("./guia-tesoreria").catch(() => ({ default: GuiaNoDisponible })),
+// Se descarga aparte, apenas se entra; si falla (se publicó otra versión), avisa.
+const GuiaTesoreria = cargaDiferida(
+  () => import("./guia-tesoreria").catch(() => ({ default: GuiaNoDisponible })),
+  <AbriendoGuia />,
 );
 
 type Ventana =
@@ -157,22 +167,47 @@ export function TesoreriaWorkspace({
 }) {
   const alcance: AlcanceFinanzas = { token, organizationId };
   const puedeOperar = permissionCodes.includes("TREASURY_MANAGE");
-  const [pestana, setPestana] = useState<Pestana>("cuentas");
+  const [pestana, setPestana] = useEnPantalla<Pestana>(
+    "tesoreria.pestana",
+    "cuentas",
+  );
   const memoria = useMemoriaDePantallas();
   const [resumen, setResumen] = useState<ResumenTesoreria | undefined>(
     () => memoria?.tesoreria,
   );
-  const [confirmado, setConfirmado] = useState(false);
+  // Ya contestó una vez en esta sesión: al volver a consultar, o a entrar, los
+  // botones siguen; antes desaparecían un instante (SISTEMA-194). Lo que se
+  // registra lo valida la API y las cuentas se actualizan por detrás.
+  const [confirmado, setConfirmado] = useState(() =>
+    Boolean(memoria?.tesoreria),
+  );
+  const [consultando, setConsultando] = useState(true);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [revision, setRevision] = useState(0);
   const [ventana, setVentana] = useState<Ventana>();
   const [plan, setPlan] = useState<CuentaContable[] | null>(null);
-  const [filtrosMov, setFiltrosMov] = useState(FILTROS_MOVIMIENTOS);
+  const [filtrosMov, setFiltrosMov] = useEnPantalla(
+    "tesoreria.movimientos",
+    FILTROS_MOVIMIENTOS,
+  );
 
+  // La ventana se cierra con los importes nuevos ya a la vista (SISTEMA-194).
+  const { consulta, alDia } = useCerrarConDatos();
+  const listo = useCallback(
+    async (texto: string) => {
+      await alDia(() => setRevision((valor) => valor + 1));
+      setVentana(undefined);
+      setAviso(texto);
+    },
+    [alDia],
+  );
+
+  useEffect(() => GuiaTesoreria.precargar(), []);
   useEffect(() => {
     let vigente = true;
-    setConfirmado(false);
+    const termina = consulta();
+    setConsultando(true);
     obtenerCuentas({ token, organizationId })
       .then((datos) => {
         if (!vigente) return;
@@ -181,11 +216,16 @@ export function TesoreriaWorkspace({
         setConfirmado(true);
         setError("");
       })
-      .catch((causa: unknown) => vigente && setError(mensaje(causa)));
+      .catch((causa: unknown) => vigente && setError(mensaje(causa)))
+      .finally(() => {
+        if (vigente) setConsultando(false);
+        termina();
+      });
     return () => {
       vigente = false;
+      termina();
     };
-  }, [token, organizationId, revision, memoria]);
+  }, [token, organizationId, revision, memoria, consulta]);
 
   // Las cuentas contables sólo hacen falta al registrar: se piden una vez.
   useEffect(() => {
@@ -194,12 +234,6 @@ export function TesoreriaWorkspace({
       .then(setPlan)
       .catch(() => setPlan([]));
   }, [ventana, plan, token, organizationId]);
-
-  const listo = useCallback((texto: string) => {
-    setVentana(undefined);
-    setAviso(texto);
-    setRevision((valor) => valor + 1);
-  }, []);
 
   const cuentas = resumen?.cuentas ?? [];
   const abrirOperacion = (operacion: TipoOperacion, cuentaId?: string) =>
@@ -261,14 +295,19 @@ export function TesoreriaWorkspace({
         />
         {pestana !== "guia" && (
           <Boton
-            icono={<RefreshCw size={15} />}
+            icono={
+              <RefreshCw
+                size={15}
+                className={consultando && resumen ? "gira-si-tarda" : undefined}
+              />
+            }
             soloIcono={ICONO_SI_NO_ENTRA}
             ayuda={
               "Vuelve a consultar los saldos y movimientos, por si alguien cargó algo en otra computadora."
             }
             onClick={() => setRevision((valor) => valor + 1)}
           >
-            {!confirmado && resumen && !error ? "Actualizando…" : "Actualizar"}
+            Actualizar
           </Boton>
         )}
         {puedeOperar && pestana === "cuentas" && (
@@ -299,11 +338,7 @@ export function TesoreriaWorkspace({
         )}
       </BarraDeSeccion>
       {error && pestana !== "guia" && <Aviso>{error}</Aviso>}
-      {pestana === "guia" && (
-        <Suspense fallback={<AbriendoGuia />}>
-          <GuiaTesoreria onIr={setPestana} />
-        </Suspense>
-      )}
+      {pestana === "guia" && <GuiaTesoreria onIr={setPestana} />}
       {pestana === "cuentas" && (
         <fieldset
           disabled={!confirmado}
@@ -312,6 +347,7 @@ export function TesoreriaWorkspace({
         >
           <PestanaCuentas
             resumen={resumen}
+            fallo={!!error}
             puedeOperar={puedeOperar}
             onOperacion={abrirOperacion}
             onEditar={(cuenta) => setVentana({ tipo: "cuenta", cuenta })}
@@ -343,6 +379,7 @@ export function TesoreriaWorkspace({
           onFiltros={setFiltrosMov}
           puedeOperar={puedeOperar && confirmado}
           revision={revision}
+          consulta={consulta}
         />
       )}
       {pestana === "cierres" && (
@@ -351,6 +388,7 @@ export function TesoreriaWorkspace({
           cuentas={cuentas}
           puedeOperar={puedeOperar && confirmado}
           revision={revision}
+          consulta={consulta}
           onIrACaja={onIrACaja}
           onRetiro={(cierre) => setVentana({ tipo: "retiro", cierre })}
         />
@@ -412,7 +450,7 @@ function ConfirmarDesactivar({
   alcance: AlcanceFinanzas;
   cuenta: CuentaTesoreria;
   onClose: () => void;
-  onListo: (texto: string) => void;
+  onListo: (texto: string) => Promise<void> | void;
 }) {
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -464,6 +502,7 @@ function ConfirmarDesactivar({
 
 function PestanaCuentas({
   resumen,
+  fallo,
   puedeOperar,
   onOperacion,
   onEditar,
@@ -473,6 +512,7 @@ function PestanaCuentas({
   onSinPlata,
 }: {
   resumen?: ResumenTesoreria;
+  fallo: boolean;
   puedeOperar: boolean;
   onOperacion: (operacion: TipoOperacion, cuentaId?: string) => void;
   onEditar: (cuenta: CuentaTesoreria) => void;
@@ -481,10 +521,20 @@ function PestanaCuentas({
   onMovimientos: (cuenta: CuentaTesoreria) => void;
   onSinPlata: (cuenta: CuentaTesoreria) => void;
 }) {
-  const [verInactivas, setVerInactivas] = useState(false);
+  const [verInactivas, setVerInactivas] = useEnPantalla(
+    "tesoreria.inactivas",
+    false,
+  );
+  // Se reintenta con «Actualizar», arriba.
+  if (!resumen && fallo)
+    return (
+      <p className="py-10 text-center">
+        <SinRespuesta />
+      </p>
+    );
   if (!resumen)
     return (
-      <p className="py-10 text-center text-sm text-slate-500">
+      <p className="aparece-si-tarda py-10 text-center text-sm text-slate-500">
         Consultando cuentas…
       </p>
     );
@@ -780,6 +830,7 @@ function PestanaMovimientos({
   onFiltros,
   puedeOperar,
   revision,
+  consulta,
 }: {
   alcance: AlcanceFinanzas;
   cuentas: CuentaTesoreria[];
@@ -787,15 +838,18 @@ function PestanaMovimientos({
   onFiltros: (filtros: FiltrosMovimientos) => void;
   puedeOperar: boolean;
   revision: number;
+  consulta: AvisarConsulta;
 }) {
-  const [datos, setDatos] =
-    useState<Pagina<MovimientoTesoreria, "movimientos">>();
+  const [datos, setDatos] = useRecordado<
+    Pagina<MovimientoTesoreria, "movimientos">
+  >("movimientos-de-tesoreria", filtros);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [exportando, setExportando] = useState(false);
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
+    const termina = consulta();
     setCargando(true);
     const espera = window.setTimeout(
       () => {
@@ -806,15 +860,19 @@ function PestanaMovimientos({
             setError("");
           })
           .catch((causa: unknown) => vigente && setError(mensaje(causa)))
-          .finally(() => vigente && setCargando(false));
+          .finally(() => {
+            if (vigente) setCargando(false);
+            termina();
+          });
       },
       filtros.buscar.trim() ? 250 : 0,
     );
     return () => {
       vigente = false;
       window.clearTimeout(espera);
+      termina();
     };
-  }, [token, organizationId, filtros, revision]);
+  }, [token, organizationId, filtros, revision, setDatos, consulta]);
 
   const cambiar = (cambio: Partial<FiltrosMovimientos>) =>
     onFiltros({ ...filtros, pagina: 1, ...cambio });
@@ -1021,11 +1079,15 @@ function PestanaMovimientos({
           ) : null
         }
       >
-        {!datos?.movimientos.length ? (
+        {!datos && cargando ? (
+          <DataTableEsperando filas={10} columnas={7} alto="h-13" />
+        ) : !datos ? (
           <DataTableEmpty colSpan={7}>
-            {cargando
-              ? "Consultando movimientos…"
-              : "No hay movimientos con estos filtros."}
+            <SinRespuesta />
+          </DataTableEmpty>
+        ) : !datos.movimientos.length ? (
+          <DataTableEmpty colSpan={7}>
+            No hay movimientos con estos filtros.
           </DataTableEmpty>
         ) : (
           datos.movimientos.map((movimiento) => (
@@ -1087,6 +1149,7 @@ function PestanaCierres({
   cuentas,
   puedeOperar,
   revision,
+  consulta,
   onIrACaja,
   onRetiro,
 }: {
@@ -1094,16 +1157,24 @@ function PestanaCierres({
   cuentas: CuentaTesoreria[];
   puedeOperar: boolean;
   revision: number;
+  consulta: AvisarConsulta;
   onIrACaja?: () => void;
   onRetiro: (cierre: CierreDeCaja) => void;
 }) {
-  const [filtros, setFiltros] = useState(FILTROS_CIERRES);
-  const [datos, setDatos] = useState<Pagina<CierreDeCaja, "cierres">>();
+  const [filtros, setFiltros] = useEnPantalla(
+    "tesoreria.cierres",
+    FILTROS_CIERRES,
+  );
+  const [datos, setDatos] = useRecordado<Pagina<CierreDeCaja, "cierres">>(
+    "cierres-de-caja",
+    filtros,
+  );
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
+    const termina = consulta();
     setCargando(true);
     const espera = window.setTimeout(
       () => {
@@ -1114,15 +1185,19 @@ function PestanaCierres({
             setError("");
           })
           .catch((causa: unknown) => vigente && setError(mensaje(causa)))
-          .finally(() => vigente && setCargando(false));
+          .finally(() => {
+            if (vigente) setCargando(false);
+            termina();
+          });
       },
       filtros.buscar.trim() ? 250 : 0,
     );
     return () => {
       vigente = false;
       window.clearTimeout(espera);
+      termina();
     };
-  }, [token, organizationId, filtros, revision]);
+  }, [token, organizationId, filtros, revision, setDatos, consulta]);
   const cambiar = (cambio: Partial<FiltrosCierres>) =>
     setFiltros({ ...filtros, pagina: 1, ...cambio });
   const cajas = cuentas.filter((cuenta) => cuenta.tipo === "CAJA");
@@ -1235,11 +1310,15 @@ function PestanaCierres({
           ) : null
         }
       >
-        {!datos?.cierres.length ? (
+        {!datos && cargando ? (
+          <DataTableEsperando filas={10} columnas={7} alto="h-13" />
+        ) : !datos ? (
           <DataTableEmpty colSpan={7}>
-            {cargando
-              ? "Consultando cierres…"
-              : "No hay cierres con estos filtros."}
+            <SinRespuesta />
+          </DataTableEmpty>
+        ) : !datos.cierres.length ? (
+          <DataTableEmpty colSpan={7}>
+            No hay cierres con estos filtros.
           </DataTableEmpty>
         ) : (
           datos.cierres.map((cierre) => {

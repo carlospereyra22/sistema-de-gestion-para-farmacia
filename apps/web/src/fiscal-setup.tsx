@@ -19,6 +19,7 @@ import {
 import { ProductFilterSelect } from "./product-filter-select";
 import { ResultadoConexionArca } from "./resultado-conexion-arca";
 import { StatusToast } from "./status-toast";
+import { useRecordado } from "./lib/recordado";
 
 export function FiscalSetupPanel({
   token,
@@ -33,7 +34,7 @@ export function FiscalSetupPanel({
   onLoaded?: (data: FiscalSetup) => void;
   pointsOnly?: boolean;
 }) {
-  const [data, setData] = useState<FiscalSetup>();
+  const [data, setData] = useRecordado<FiscalSetup>("puntos-de-facturacion");
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -63,7 +64,7 @@ export function FiscalSetupPanel({
     return () => {
       active = false;
     };
-  }, [token, organizationId, revision, refresh, onLoaded]);
+  }, [token, organizationId, revision, refresh, onLoaded, setData]);
   async function save(
     input:
       { branchId: string; number: number } | { id: string; active: boolean },
@@ -136,7 +137,9 @@ export function FiscalSetupPanel({
         </button>
       </div>
       {!data && !message && (
-        <p className="mt-4 text-sm">Cargando preparación fiscal…</p>
+        <p className="aparece-si-tarda mt-4 text-sm">
+          Cargando preparación fiscal…
+        </p>
       )}
       {data && (
         <>

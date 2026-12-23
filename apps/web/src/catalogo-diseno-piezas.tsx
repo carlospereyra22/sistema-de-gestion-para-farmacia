@@ -23,6 +23,7 @@ import { ICONOS_DISENO, LIMITES_DISENO } from "@gestion/contracts";
 
 import { Boton } from "./boton";
 import { ElegirVarios, ListaParaMarcar } from "./catalogo-vitrina";
+import { confirmadoVacio } from "./lib/opciones-destino";
 import { ICONO_DISENO } from "./iconos-diseno";
 import { alternarElegido } from "./lib/catalogo-banners";
 import {
@@ -277,6 +278,25 @@ export function Llave({
         />
       </button>
     </div>
+  );
+}
+
+/** Los banners listos que trae cada diseño (SISTEMA-194). */
+export function LlaveBannersDeEjemplo({
+  valor,
+  onCambiar,
+}: {
+  valor: boolean;
+  onCambiar: (valor: boolean) => void;
+}) {
+  return (
+    <Llave
+      etiqueta="Banners de ejemplo"
+      ayuda="Se ven sólo hasta que cargues el primero tuyo."
+      explica="Tres banners listos, dibujados con los colores de tu empresa, para que el catálogo luzca completo desde el principio. Apagados y sin banners propios, el carrusel no se ve."
+      valor={valor}
+      onCambiar={onCambiar}
+    />
   );
 }
 
@@ -735,7 +755,8 @@ export function EditorDestino({
       {destino?.tipo === "LABORATORY" ||
       destino?.tipo === "CATEGORY" ||
       destino?.tipo === "PRODUCT" ? (
-        destino.tipo === "PRODUCT" || opciones[destino.tipo].length ? (
+        destino.tipo === "PRODUCT" ||
+        !confirmadoVacio(opciones[destino.tipo]) ? (
           <ElegirVarios
             buscador={destino.tipo === "PRODUCT" ? productos : undefined}
             etiqueta={t(NOMBRE_DESTINO[destino.tipo])}

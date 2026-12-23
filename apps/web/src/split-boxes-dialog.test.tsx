@@ -43,6 +43,24 @@ it("abre por defecto en el vínculo y muestra el resultado", () => {
   expect(html).toContain("Abrir 1 caja");
 });
 
+it("mientras viene la presentación vinculada no pide elegirla (SISTEMA-194)", () => {
+  const ver = (conVinculo: boolean) =>
+    renderToStaticMarkup(
+      <SplitBoxesDialog
+        boxName="Buscapina x100"
+        targets={[]}
+        lots={[lote]}
+        vinculado={conVinculo}
+        online
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+  expect(ver(true)).toContain("aparece-si-tarda");
+  expect(ver(false)).not.toContain("aparece-si-tarda");
+  expect(ver(false)).toContain("Elegí en qué presentación abrir la caja.");
+});
+
 it("avisa cuando no hay cajas para abrir", () => {
   expect(render([])).toContain("No hay cajas para abrir");
 });

@@ -1,3 +1,5 @@
+import { useRecordado } from "./lib/recordado";
+import { useEnPantalla } from "./lib/en-pantalla";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
@@ -44,7 +46,11 @@ import { PreventaReparto } from "./preventa-reparto";
 import { PreventaResumen } from "./preventa-resumen";
 import { PreventaMenuLateral } from "./preventa-menu-lateral";
 import { Aviso } from "./preventa-ui";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { PreventaMovilContexto } from "./lib/preventa-movil";
+import { SinRespuesta } from "./sin-respuesta";
+
+const SIN_EQUIPO: MiembroEquipo[] = [];
 
 const ICONOS: Record<SeccionPreventa, typeof Store> = {
   nuevo: ShoppingCart,
@@ -112,17 +118,31 @@ export function PreventaWorkspace({
     () => memoria?.preventa ?? null,
   );
   const [error, setError] = useState("");
+  // La sección en la que se estaba (SISTEMA-194). Una edición a medias no: al
+  // salir se deja.
+  const [ultima, setUltima] = useEnPantalla<SeccionPreventa | null>(
+    movil ? undefined : "preventa.seccion",
+    null,
+  );
   const [seccion, setSeccion] = useState<SeccionPreventa | null>(() => {
     if (editarAlAbrir) return "nuevo";
     const guardado = memoria?.preventa;
-    return guardado
-      ? seccionInicial(guardado.permisos, { sinPedidos: ocultarPedidos })
-      : null;
+    if (!guardado) return null;
+    const opciones = { sinPedidos: ocultarPedidos };
+    return ultima &&
+      seccionesVisibles(guardado.permisos, opciones).includes(ultima)
+      ? ultima
+      : seccionInicial(guardado.permisos, opciones);
   });
-  const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
+  const [leidasEquipo, setEquipo] =
+    useRecordado<MiembroEquipo[]>("equipo-de-preventa");
+  const equipo = leidasEquipo ?? SIN_EQUIPO;
   const [editando, setEditando] = useState<PedidoPreventa | null>(
     editarAlAbrir,
   );
+  useEffect(() => {
+    if (!editando) setUltima(seccion);
+  }, [seccion, editando, setUltima]);
   const [clienteParaPedido, setClienteParaPedido] =
     useState<ClientePreventa | null>(null);
   const [aviso, setAviso] = useState("");
@@ -168,7 +188,7 @@ export function PreventaWorkspace({
       .equipo(token, organizationId)
       .then(setEquipo)
       .catch(() => setEquipo([]));
-  }, [token, organizationId, contexto?.permisos.administrar]);
+  }, [token, organizationId, contexto?.permisos.administrar, setEquipo]);
 
   // Bandeja de salida: lo tomado sin señal se manda solo al volver.
   const usuarioId = contexto?.usuario.id;
@@ -212,15 +232,19 @@ export function PreventaWorkspace({
     };
   }, [usuarioId, organizationId, token, enLinea, bandeja.length]);
 
+  const pestanas = usePestanaALaVista(`${seccion}:${!!contexto}`);
   if (error && !contexto)
     return (
       <div className="p-4 sm:p-6">
         <Aviso tipo="error">{error}</Aviso>
+        <p className="py-10 text-center">
+          <SinRespuesta onReintentar={cargarContexto} />
+        </p>
       </div>
     );
   if (!contexto || !seccion)
     return (
-      <div className="grid flex-1 place-items-center p-10 text-sm text-slate-500">
+      <div className="aparece-si-tarda grid flex-1 place-items-center p-10 text-sm text-slate-500">
         Cargando la preventa…
       </div>
     );
@@ -374,7 +398,7 @@ export function PreventaWorkspace({
   if (movil)
     return (
       <PreventaMovilContexto.Provider value>
-        <div className="flex min-h-dvh flex-col bg-fondo text-slate-900">
+        <div className="preventa-movil flex min-h-dvh flex-col bg-fondo text-slate-900">
           <header className="sticky top-0 z-30 bg-teal-700 text-white shadow-md">
             <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-2">
               <button
@@ -420,13 +444,14 @@ export function PreventaWorkspace({
 
   return (
     <div
-      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "p-4 sm:p-6"}`}
+      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "max-md:pt-1 md:p-6"}`}
     >
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200">
         <div
           role="tablist"
           aria-label="Secciones de la preventa"
-          className="flex flex-wrap gap-5"
+          ref={pestanas}
+          className="pestanas-deslizables flex flex-wrap gap-5"
         >
           {visibles.map((s) => {
             const Icono = ICONOS[s];

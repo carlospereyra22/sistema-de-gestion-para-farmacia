@@ -258,7 +258,7 @@ export function AsientoDeEjemplo({
     >
       <table
         aria-label={titulo}
-        className="w-full min-w-80 table-fixed text-sm leading-5 tabular-nums"
+        className="w-full min-w-72 table-fixed text-sm leading-5 tabular-nums"
       >
         {!compacto && (
           <caption className="border-b border-slate-100 px-4 py-2.5 text-left font-semibold text-slate-900">
@@ -270,10 +270,16 @@ export function AsientoDeEjemplo({
             <th scope="col" className="px-4 pt-2 text-left font-medium">
               Cuenta
             </th>
-            <th scope="col" className="w-25 px-2 pt-2 text-right font-medium">
+            <th
+              scope="col"
+              className="w-25 px-2 pt-2 text-right font-medium max-sm:w-21 max-sm:px-1.5"
+            >
               Debe
             </th>
-            <th scope="col" className="w-27 px-4 pt-2 text-right font-medium">
+            <th
+              scope="col"
+              className="w-27 px-4 pt-2 text-right font-medium max-sm:w-23 max-sm:pr-3 max-sm:pl-1.5"
+            >
               Haber
             </th>
           </tr>
@@ -282,14 +288,14 @@ export function AsientoDeEjemplo({
           {lineas.map((linea) => (
             <tr key={linea.cuenta}>
               <td
-                className={`py-1.5 pr-2 text-slate-800 ${linea.haber > 0n ? "pl-9" : "pl-4"}`}
+                className={`py-1.5 pr-2 text-slate-800 ${linea.haber > 0n ? "pl-9 max-sm:pl-7" : "pl-4"}`}
               >
                 {CUENTAS_DE_LA_GUIA[linea.cuenta].nombre}
               </td>
-              <td className="whitespace-nowrap px-2 py-1.5 text-right">
+              <td className="whitespace-nowrap px-2 py-1.5 text-right max-sm:px-1.5">
                 {linea.debe > 0n ? enPesos(linea.debe) : ""}
               </td>
-              <td className="whitespace-nowrap px-4 py-1.5 text-right">
+              <td className="whitespace-nowrap px-4 py-1.5 text-right max-sm:pr-3 max-sm:pl-1.5">
                 {linea.haber > 0n ? enPesos(linea.haber) : ""}
               </td>
             </tr>
@@ -300,10 +306,10 @@ export function AsientoDeEjemplo({
             <td className="px-4 py-2">
               {compacto ? "Total" : "Los dos lados suman lo mismo"}
             </td>
-            <td className="whitespace-nowrap px-2 py-2 text-right">
+            <td className="whitespace-nowrap px-2 py-2 text-right max-sm:px-1.5">
               {enPesos(total.debe)}
             </td>
-            <td className="whitespace-nowrap px-4 py-2 text-right">
+            <td className="whitespace-nowrap px-4 py-2 text-right max-sm:pr-3 max-sm:pl-1.5">
               {enPesos(total.haber)}
             </td>
           </tr>

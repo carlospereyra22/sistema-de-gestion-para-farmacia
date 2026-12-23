@@ -57,14 +57,20 @@ describe("workspace panel identity", () => {
     );
     expect(source).toContain("key={`${email}:${organizationId}:${branchId}`}");
   });
-  it("resets navigation scroll before paint without reacting to token refresh", () => {
+  it("acomoda la posición antes de pintar, por pantalla y sin depender del token", () => {
     expect(source).toContain('window.history.scrollRestoration = "manual"');
-    expect(source).toContain(
-      'window.scrollTo({ top: 0, left: 0, behavior: "instant" })',
+    // La pantalla en la que se está; el token no: renovarlo no mueve nada.
+    expect(source).toMatch(
+      /usePosicionDePantalla\(\s*`\$\{organizationId\}:\$\{branchId\}`,\s*\[view, administrationTab, organizationTab, salesScreen\]\.join\(":"\),?\s*\)/,
     );
-    expect(source).toContain(
-      "[view, administrationTab, organizationTab, salesScreen]",
+    const posicion = readFileSync(
+      new URL("./posicion-de-pantalla.ts", import.meta.url),
+      "utf8",
     );
+    expect(posicion).toContain(
+      "useLayoutEffect(() => posiciones.entrar(lugar), [posiciones, lugar])",
+    );
+    expect(posicion).toContain('behavior: "instant"');
   });
   it("retains recent rows and history during same-scope background updates", () => {
     const recent = readFileSync(

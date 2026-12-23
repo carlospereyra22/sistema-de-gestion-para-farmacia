@@ -33,6 +33,7 @@ import {
 } from "./lib/price-lists-api";
 import { downloadPriceListPdf } from "./lib/price-list-pdf";
 import { defaultPriceListTitle } from "./lib/default-price-list-title";
+import { Espera } from "./espera";
 import { Pagination } from "./pagination";
 import { PriceAdjustmentControls } from "./price-adjustment-controls";
 import { ProductFilterSelect } from "./product-filter-select";
@@ -46,8 +47,10 @@ import {
   renglonesDelPdf,
 } from "./lib/productos-api";
 import { enFondo } from "./lib/pedidos-de-pantalla";
+import { SIN_COPIA_EN_LA_PC, useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import { useProductosDeLista } from "./lib/use-productos-paginados";
 import { PreciosRevisarPanel } from "./precios-revisar-panel";
+import { SinRespuesta } from "./sin-respuesta";
 import {
   alcanceDelAjuste,
   filtrosDeLaLista,
@@ -60,6 +63,7 @@ import {
   getCantidadParaRevisar,
 } from "./lib/precios-revisar-api";
 import { useModulo, useTextosDelRubro } from "./lib/empresas";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 const money = (value: string | null | undefined) =>
   value == null
@@ -164,15 +168,22 @@ export function PriceListsWorkspace({
   const conBase = useModulo("BASE_PVP");
   const [lists, setLists] = useState<PriceList[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const [laboratory, setLaboratory] = useState("");
+  const [query, setQuery] = useEnPantalla("listas.buscar", "");
+  const [category, setCategory] = useEnPantalla("listas.categoria", "");
+  const [laboratory, setLaboratory] = useEnPantalla("listas.laboratorio", "");
   // Con PVP: medicamentos vinculados al padrón; sin PVP: precio con margen.
-  const [tipoPrecio, setTipoPrecio] = useState<"" | "CON_PVP" | "SIN_PVP">("");
-  const [page, setPage] = useState(1);
+  const [tipoPrecio, setTipoPrecio] = useEnPantalla<"" | "CON_PVP" | "SIN_PVP">(
+    "listas.tipo",
+    "",
+  );
+  const [page, setPage] = useEnPantalla("listas.pagina", 1);
   const [selection, setSelection] = useState<string[]>([]);
   const [draft, setDraft] = useState<Record<string, PriceChange>>({});
-  const [busy, setBusy] = useState(false);
+  const [ocupado, setBusy] = useState(false);
+  // Lo guardado sigue en el borrador hasta que llega la página nueva: si se
+  // soltaba antes, volvía a verse un momento el precio viejo (SISTEMA-194).
+  const [porSoltar, setPorSoltar] = useState<{ pagina: unknown }>();
+  const busy = ocupado || porSoltar !== undefined;
   // Guardado en lotes (SISTEMA-175): cuántos productos van guardados.
   const [avance, setAvance] = useState<{ hechos: number; total: number }>();
   const pending = useRef(false);
@@ -206,14 +217,17 @@ export function PriceListsWorkspace({
   useEffect(() => {
     if (!active || modal !== "increase" || !alcance) return;
     let current = true;
-    setPreview(null);
     setPreviewError("");
     if (valorDelAjuste === null || valorDelAjuste === 0) {
+      setPreview(null);
       setPreviewLoading(false);
       if (valorDelAjuste === null)
         setPreviewError("Ingresá un ajuste válido con hasta dos decimales.");
       return;
     }
+    // La cuenta anterior queda a la vista hasta que llega la nueva: vaciarla
+    // con cada tecla hacía titilar la tabla (SISTEMA-194). Mientras tanto no se
+    // puede guardar.
     setPreviewLoading(true);
     const timer = window.setTimeout(() => {
       void vistaPreviaDelAjuste(
@@ -231,12 +245,13 @@ export function PriceListsWorkspace({
           ajusteId.current = crypto.randomUUID();
         })
         .catch((error: unknown) => {
-          if (current)
-            setPreviewError(
-              error instanceof Error
-                ? error.message
-                : "No se pudo calcular la vista previa.",
-            );
+          if (!current) return;
+          setPreview(null);
+          setPreviewError(
+            error instanceof Error
+              ? error.message
+              : "No se pudo calcular la vista previa.",
+          );
         })
         .finally(() => {
           if (current) setPreviewLoading(false);
@@ -287,6 +302,7 @@ export function PriceListsWorkspace({
     }
   }, [active]);
   const selected = lists.find((list) => list.id === selectedId);
+  const origen = useOrigenDeDatos(token);
   // Con 500.000 productos (SISTEMA-177) la página de la lista sale del
   // servidor; sin conexión se calcula con lo que tiene la PC, como antes.
   const [recargaLista, setRecargaLista] = useState(0);
@@ -313,10 +329,29 @@ export function PriceListsWorkspace({
     pagina: page,
     porPagina: 10,
     recarga,
-    activo: active,
-    precargar,
+    activo: active && origen.pedir,
+    precargar: precargar && origen.pedir,
+    onPagina: setPage,
   });
-  const enServidor = !servidor.sinConexion;
+  // Durante un corte sigue la última página hasta tener la copia de la PC,
+  // también los precios de las listas, que llegan después que los productos.
+  const usarCopia = !origen.delServidor || (origen.conCopia && !servidor.alDia);
+  const [listasConPrecios, setListasConPrecios] = useState(false);
+  useEffect(() => {
+    if (!origen.conCopia) setListasConPrecios(false);
+  }, [origen.conCopia]);
+  const listasRef = useRef(lists);
+  listasRef.current = lists;
+  const enServidor = !usarCopia || (!listasConPrecios && !!servidor.pagina);
+  if (
+    porSoltar &&
+    (!enServidor || servidor.pagina !== porSoltar.pagina || servidor.error)
+  ) {
+    setPorSoltar(undefined);
+    setDraft({});
+  }
+  const paginaRef = useRef(servidor.pagina);
+  paginaRef.current = servidor.pagina;
   // Productos y precios ya vistos (páginas, Agregar): para el guardado, los
   // avisos y los agregados que todavía no se guardaron.
   const [vistos, setVistos] = useState(() => new Map<string, CatalogProduct>());
@@ -346,24 +381,33 @@ export function PriceListsWorkspace({
   useEffect(() => {
     if (!active || modal !== "add" || !enServidor || !selectedId) return;
     const controlador = new AbortController();
-    const temporizador = window.setTimeout(() => {
-      void productosDeLista(
-        token,
-        organizationId,
-        selectedId,
-        { texto: addQuery },
-        1,
-        50,
-        true,
-        controlador.signal,
-      )
-        .then((resultado) => {
-          if (controlador.signal.aborted) return;
-          setParaAgregar(resultado.items);
-          anotarVistos(resultado.items);
-        })
-        .catch(() => {});
-    }, 250);
+    const temporizador = window.setTimeout(
+      () => {
+        void productosDeLista(
+          token,
+          organizationId,
+          selectedId,
+          { texto: addQuery },
+          1,
+          50,
+          true,
+          controlador.signal,
+        )
+          .then((resultado) => {
+            if (controlador.signal.aborted) return;
+            setParaAgregar(resultado.items);
+            setBuscado(addQuery);
+            setErrorAlBuscar("");
+            anotarVistos(resultado.items);
+          })
+          .catch(() => {
+            if (!controlador.signal.aborted)
+              setErrorAlBuscar("No se pudo buscar. Probá de nuevo.");
+          });
+        // Al abrir se busca enseguida; la pausa es sólo mientras se escribe.
+      },
+      addQuery ? 250 : 0,
+    );
     return () => {
       window.clearTimeout(temporizador);
       controlador.abort();
@@ -374,19 +418,26 @@ export function PriceListsWorkspace({
   // Precios de la lista por producto (SISTEMA-175): buscarlos recorriendo la
   // lista por cada producto era lento con miles de productos.
   const elegidosParaAgregar = useMemo(() => new Set(addIds), [addIds]);
-  const [paraAgregar, setParaAgregar] = useState<CatalogProduct[]>([]);
+  // Sin definir hasta que contesta: «no hay» es una respuesta.
+  const [paraAgregar, setParaAgregar] = useState<CatalogProduct[]>();
+  /** Lo que se buscó para traer `paraAgregar`: de ahí sale el cartel de vacío. */
+  const [buscado, setBuscado] = useState("");
+  const [errorAlBuscar, setErrorAlBuscar] = useState("");
   // La selección como conjunto (SISTEMA-175): con 60.000 productos,
   // "seleccionar todos" preguntaba por cada uno recorriendo la lista entera.
   const seleccionados = useMemo(() => new Set(selection), [selection]);
-  const preciosDeLaLista = useMemo(
-    () =>
-      enServidor
-        ? preciosVistos.lista === selectedId
-          ? preciosVistos.precios
-          : new Map<string, string>()
-        : indiceDePrecios(selected?.prices ?? []),
-    [enServidor, preciosVistos, selectedId, selected],
-  );
+  const paginaDeLaLista = servidor.pagina;
+  const preciosDeLaLista = useMemo(() => {
+    if (!enServidor) return indiceDePrecios(selected?.prices ?? []);
+    const precios = new Map(
+      preciosVistos.lista === selectedId ? preciosVistos.precios : undefined,
+    );
+    // Los de la página que se dibuja, en el mismo dibujo: sin esto la fila
+    // salía un instante con «Sin precio» (SISTEMA-194).
+    for (const precio of paginaDeLaLista?.precios ?? [])
+      precios.set(precio.productId, precio.amountMinor);
+    return precios;
+  }, [enServidor, preciosVistos, selectedId, selected, paginaDeLaLista]);
   // El Precio general también se ajusta acá (SISTEMA-161); lo que no se
   // hace en él es agregar o quitar productos, porque todos lo usan.
   const esGeneral = selected?.name === "Precio general";
@@ -401,14 +452,29 @@ export function PriceListsWorkspace({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [changes.length]);
-  const cargarListas = () =>
-    listasResumidas(token, organizationId).catch((causa: unknown) =>
-      causa instanceof SinConexionError
-        ? getPriceLists(token, organizationId)
-        : Promise.reject(causa),
-    );
+  const cargarListas = async () => {
+    try {
+      const resumidas = await listasResumidas(token, organizationId);
+      // Recién volvió internet y todavía se ve la copia: siguen sus precios
+      // hasta que llega la página del servidor.
+      return resumidas.map((lista) => ({
+        ...lista,
+        prices: lista.prices?.length
+          ? lista.prices
+          : (listasRef.current.find((l) => l.id === lista.id)?.prices ?? []),
+      }));
+    } catch (causa) {
+      if (!(causa instanceof SinConexionError)) throw causa;
+      const completas = await getPriceLists(token, organizationId);
+      setListasConPrecios(true);
+      return completas;
+    }
+  };
+  // Sin las listas no hay página que pedir: se dice y se ofrece reintentar.
+  const [listasFallaron, setListasFallaron] = useState(false);
   const load = async () => {
     const next = await cargarListas();
+    setListasFallaron(false);
     setPreciosVistos({ lista: "", precios: new Map() });
     setRecargaLista((n) => n + 1);
     setLists(next);
@@ -439,20 +505,26 @@ export function PriceListsWorkspace({
     void cargarListas()
       .then((next) => {
         if (current) {
+          setListasFallaron(false);
           setLists(next);
           setSelectedId((id) => preservePriceListSelection(next, id));
         }
       })
       .catch((error) => {
-        if (current) onError(String(error.message));
+        if (!current) return;
+        setListasFallaron(true);
+        onError(String(error.message));
       });
     return () => {
       current = false;
     };
-  }, [active, token, organizationId, products, enServidor, revisionDeDatos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, token, organizationId, products, usarCopia, revisionDeDatos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pestaña "Para revisar" (SISTEMA-161): compras más caras de productos que
   // no toman el PVP. Sin conexión no se cuenta; queda el último número.
-  const [pestana, setPestana] = useState<"listas" | "revisar">("listas");
+  const [pestana, setPestana] = useEnPantalla<"listas" | "revisar">(
+    "listas.pestana",
+    "listas",
+  );
   const [paraRevisar, setParaRevisar] = useState(0);
   const contarParaRevisar = () =>
     getCantidadParaRevisar(token, organizationId)
@@ -465,7 +537,7 @@ export function PriceListsWorkspace({
     const abrir = () => setPestana("revisar");
     window.addEventListener(EVENTO_ABRIR_PARA_REVISAR, abrir);
     return () => window.removeEventListener(EVENTO_ABRIR_PARA_REVISAR, abrir);
-  }, []);
+  }, [setPestana]);
   const execute = async (action: () => Promise<void>) => {
     if (pending.current) return;
     pending.current = true;
@@ -535,6 +607,13 @@ export function PriceListsWorkspace({
   }, [products, enServidor, opciones]);
   const matches = (product: CatalogProduct, text: string) =>
     !text || textoDeBusqueda(product).includes(text.toLocaleLowerCase());
+  // Lo que se puede sumar a la lista: sólo se arma con la ventana abierta.
+  const candidatos =
+    modal === "add"
+      ? (enServidor ? paraAgregar : products)?.filter(
+          (p) => amount(p.id) === null && (enServidor || matches(p, addQuery)),
+        )
+      : undefined;
   const busqueda = useDeferredValue(query);
   const visible = useMemo(
     () =>
@@ -571,6 +650,10 @@ export function PriceListsWorkspace({
   const totalVisible = enServidor
     ? (servidor.pagina?.total ?? 0) + agregados.length
     : visible.length;
+  // Todavía no llegó la página: no se dice que la lista está vacía.
+  const sinLista = enServidor
+    ? !servidor.pagina
+    : origen.armando || origen.sinDatos || !listasConPrecios;
   const pages = Math.max(1, Math.ceil(totalVisible / 10));
   const currentPage =
     enServidor && servidor.cargando ? page : Math.min(page, pages);
@@ -720,10 +803,14 @@ export function PriceListsWorkspace({
       ).finally(() => setAvance(undefined));
       // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
       onPreciosCambiados?.();
-      setDraft({});
+      setPorSoltar({ pagina: paginaRef.current });
       requestId.current = crypto.randomUUID();
       setSelection([]);
-      await load();
+      await load().catch((causa: unknown) => {
+        setPorSoltar(undefined);
+        setDraft({});
+        throw causa;
+      });
       setGuardado("Cambios guardados.");
     });
   if (!active) return null;
@@ -836,7 +923,7 @@ export function PriceListsWorkspace({
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-teal-100 text-teal-700">
                   <Tags size={20} />
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-lg font-semibold break-words">
                       {list.name}
@@ -957,7 +1044,7 @@ export function PriceListsWorkspace({
           onClick={() => {
             setAddIds([]);
             setAddQuery("");
-            setParaAgregar([]);
+            setParaAgregar(undefined);
             setModal("add");
           }}
         >
@@ -1149,7 +1236,28 @@ export function PriceListsWorkspace({
               ))}
             </tbody>
           </table>
-          {!rows.length && !(enServidor && servidor.cargando) && (
+          {!rows.length && sinLista ? (
+            <p className="p-8 text-center text-base text-slate-500">
+              {origen.sinDatos ? (
+                SIN_COPIA_EN_LA_PC
+              ) : listasFallaron || servidor.error ? (
+                <SinRespuesta
+                  onReintentar={() =>
+                    void load().catch((causa: unknown) =>
+                      onError(
+                        causa instanceof Error
+                          ? causa.message
+                          : "No se pudieron cargar las listas.",
+                      ),
+                    )
+                  }
+                />
+              ) : (
+                "\u00a0"
+              )}
+            </p>
+          ) : null}
+          {!rows.length && !sinLista && (
             <p className="p-8 text-center text-base text-slate-500">
               No hay productos en esta selección.
               {!readOnly && " Agregá productos a la lista."}
@@ -1157,6 +1265,7 @@ export function PriceListsWorkspace({
           )}
           <Pagination
             integrated
+            sinDatos={!rows.length && sinLista}
             total={totalVisible}
             currentPage={currentPage}
             totalPages={pages}
@@ -1170,7 +1279,9 @@ export function PriceListsWorkspace({
           <p className="text-sm text-slate-500">
             Productos visibles{" "}
             <strong className="block text-2xl text-slate-800">
-              {totalVisible.toLocaleString("es-AR")}
+              {!rows.length && sinLista
+                ? "—"
+                : totalVisible.toLocaleString("es-AR")}
             </strong>
           </p>
           <p className="text-sm text-slate-500">
@@ -1428,13 +1539,8 @@ export function PriceListsWorkspace({
                 className={`${secondary} my-3`}
                 onClick={() =>
                   setAddIds(
-                    (enServidor ? paraAgregar : products)
-                      .filter(
-                        (p) =>
-                          amount(p.id) === null &&
-                          p.prices[0] &&
-                          (enServidor || matches(p, addQuery)),
-                      )
+                    (candidatos ?? [])
+                      .filter((p) => p.prices[0])
                       .map((p) => p.id),
                   )
                 }
@@ -1443,37 +1549,51 @@ export function PriceListsWorkspace({
                   ? "Seleccionar los que se ven"
                   : "Seleccionar filtrados"}
               </button>
-              <div className="max-h-80 overflow-auto">
+              {/* Alto fijo: la ventana no salta al llegar o al buscar. */}
+              <div className="h-80 max-h-[45dvh] overflow-auto">
                 {/* Hasta 200 a la vista (SISTEMA-175): dibujar miles de renglones
                     trababa la ventana. Buscar acota el resto. */}
-                {(enServidor ? paraAgregar : products)
-                  .filter(
-                    (p) =>
-                      amount(p.id) === null &&
-                      (enServidor || matches(p, addQuery)),
-                  )
-                  .slice(0, RENGLONES_A_LA_VISTA)
-                  .map((product) => (
-                    <label
-                      key={product.id}
-                      className="flex items-center gap-3 border-t py-3 text-base"
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={!product.prices[0]}
-                        checked={elegidosParaAgregar.has(product.id)}
-                        onChange={(e) =>
-                          setAddIds((ids) =>
-                            e.target.checked
-                              ? [...ids, product.id]
-                              : ids.filter((id) => id !== product.id),
-                          )
-                        }
-                      />
-                      <span className="flex-1">{product.name}</span>
-                      {money(product.prices[0]?.amountMinor)}
-                    </label>
-                  ))}
+                {errorAlBuscar ? (
+                  <p
+                    role="alert"
+                    className="py-6 text-center text-sm text-red-700"
+                  >
+                    {errorAlBuscar}
+                  </p>
+                ) : null}
+                {!candidatos && !errorAlBuscar ? (
+                  <p className="py-6 text-center text-sm text-slate-500">
+                    <Espera>Buscando productos…</Espera>
+                  </p>
+                ) : null}
+                {candidatos && !candidatos.length && !errorAlBuscar ? (
+                  <p className="py-6 text-center text-sm text-slate-500">
+                    {(enServidor ? buscado : addQuery).trim()
+                      ? "No hay productos para agregar con esa búsqueda."
+                      : "Todos los productos ya están en esta lista."}
+                  </p>
+                ) : null}
+                {candidatos?.slice(0, RENGLONES_A_LA_VISTA).map((product) => (
+                  <label
+                    key={product.id}
+                    className="flex items-center gap-3 border-t py-3 text-base"
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={!product.prices[0]}
+                      checked={elegidosParaAgregar.has(product.id)}
+                      onChange={(e) =>
+                        setAddIds((ids) =>
+                          e.target.checked
+                            ? [...ids, product.id]
+                            : ids.filter((id) => id !== product.id),
+                        )
+                      }
+                    />
+                    <span className="flex-1">{product.name}</span>
+                    {money(product.prices[0]?.amountMinor)}
+                  </label>
+                ))}
               </div>
               <button
                 disabled={!addIds.length}
@@ -1518,13 +1638,13 @@ export function PriceListsWorkspace({
                 >
                   Vista previa
                   {previewLoading ? (
-                    <span className="ml-2 font-normal text-slate-500">
+                    <span className="aparece-si-tarda ml-2 font-normal text-slate-500">
                       Calculando…
                     </span>
                   ) : null}
                 </p>
                 <span
-                  className={`rounded-full px-3 py-1 text-sm font-medium ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
+                  className={`${preview ? "" : "invisible"} rounded-full px-3 py-1 text-sm font-medium ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
                 >
                   {(preview?.cambian ?? 0).toLocaleString("es-AR")} precios a{" "}
                   {direction === "DOWN" ? "bajar" : "aumentar"}
@@ -1542,7 +1662,10 @@ export function PriceListsWorkspace({
                     : `${preview.pasanAMano.toLocaleString("es-AR")} productos con PVP o fraccionados quedan con precio a mano: dejan de actualizarse solos.`}
                 </p>
               )}
-              <div className="my-4 max-h-72 overflow-auto rounded-xl border border-slate-200">
+              <div
+                aria-busy={previewLoading}
+                className={`my-4 max-h-72 overflow-auto rounded-xl border border-slate-200 transition-opacity ${previewLoading && preview ? "opacity-60 delay-500" : ""}`}
+              >
                 <table className="w-full text-base tabular-nums">
                   <thead className="sticky top-0 z-10 bg-slate-100 text-sm text-slate-600">
                     <tr className="text-left">
@@ -1581,9 +1704,11 @@ export function PriceListsWorkspace({
                           colSpan={3}
                           className="px-4 py-6 text-center text-sm text-slate-500"
                         >
-                          {previewLoading
-                            ? "Calculando la vista previa…"
-                            : "Ingresá cuánto ajustar para ver cómo quedan los precios."}
+                          {previewLoading ? (
+                            <Espera>Calculando la vista previa…</Espera>
+                          ) : (
+                            "Ingresá cuánto ajustar para ver cómo quedan los precios."
+                          )}
                         </td>
                       </tr>
                     )}
@@ -1620,7 +1745,9 @@ export function PriceListsWorkspace({
                 >
                   {busy
                     ? "Guardando…"
-                    : `Guardar ajuste (${(preview?.cambian ?? 0).toLocaleString("es-AR")} precios)`}
+                    : preview
+                      ? `Guardar ajuste (${preview.cambian.toLocaleString("es-AR")} precios)`
+                      : "Guardar ajuste"}
                 </button>
               </div>
             </>

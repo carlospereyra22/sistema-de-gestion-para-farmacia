@@ -10,11 +10,14 @@ import { incluye } from "./lib/filtros";
 export function EncabezadoOfertas({
   nombre,
   ofertas,
+  lugares = 0,
   elegida,
   onElegir,
 }: {
   nombre: string;
   ofertas: { id: string; name: string }[];
+  /** Mientras no llegan, cuántas guardarles el lugar (SISTEMA-194). */
+  lugares?: number;
   elegida: string;
   onElegir: (id: string) => void;
 }) {
@@ -45,6 +48,19 @@ export function EncabezadoOfertas({
           </div>
         </div>
       </div>
+      {lugares > 1 ? (
+        <div
+          aria-hidden
+          className="hidden gap-2 p-4 sm:grid sm:grid-cols-2 xl:grid-cols-4"
+        >
+          {Array.from({ length: lugares + 1 }, (_, i) => (
+            <span
+              key={i}
+              className="h-[62px] animate-pulse rounded-2xl border border-slate-200 bg-slate-50"
+            />
+          ))}
+        </div>
+      ) : null}
       {ofertas.length > 1 ? (
         <div className="hidden gap-2 p-4 sm:grid sm:grid-cols-2 xl:grid-cols-4">
           <TarjetaOferta

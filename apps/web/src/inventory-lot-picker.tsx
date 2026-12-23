@@ -6,6 +6,7 @@ import {
   type InventoryOption,
 } from "./lib/inventory-search";
 import { visibleProductLots } from "./lib/product-lots";
+import type { AlEscribir } from "./lib/buscar-al-escribir";
 
 // Producto y lote por separado: productos homónimos o con varios lotes se
 // distinguen eligiendo primero el producto y después uno de sus lotes.
@@ -28,7 +29,7 @@ export function InventoryLotPicker({
   onLotChange: (id: string) => void;
   lotInputRef: RefObject<HTMLInputElement | null>;
   /** Lo que se escribe en Producto, para buscar en el servidor (SISTEMA-177). */
-  onProductQueryChange?: (query: string) => void;
+  onProductQueryChange?: AlEscribir;
 }) {
   const lots = visibleProductLots(stock, productId, "");
   return (

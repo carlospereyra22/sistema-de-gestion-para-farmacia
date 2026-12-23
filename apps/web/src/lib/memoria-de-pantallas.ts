@@ -43,6 +43,10 @@ export type MemoriaDePantallas = {
     clave: string;
     datos: import("./pedidos-api").ListaPedidosUnificados;
   };
+  /** Lo último de cada consulta con `useRecordado` (SISTEMA-194). */
+  vistas?: Map<string, unknown>;
+  /** Lo último de cada pestaña de Reportes y sus filtros (SISTEMA-194). */
+  pestanasDeReporte?: Map<string, object>;
   resumenReporte?: {
     clave: string;
     datos: Awaited<

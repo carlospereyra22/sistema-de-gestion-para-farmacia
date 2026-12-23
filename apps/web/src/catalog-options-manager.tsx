@@ -74,6 +74,8 @@ import {
   type CatalogOptions,
   type CatalogNamedOption,
 } from "./lib/api";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { opcionesDelRubro } from "./lib/opciones-del-rubro";
 
 const colorTones: Record<Exclude<CategoryColor, "auto">, string> = {
   teal: "bg-teal-50 text-teal-600",
@@ -437,12 +439,15 @@ export function CatalogOptionsManager({
   token,
   organizationId,
   branchId,
+  puedeAdministrar = false,
   onError,
 }: {
   token: string;
   organizationId: string;
   /** Sin conexión, los cambios quedan en la PC (SISTEMA-80). */
   branchId?: string;
+  /** Quien administra el catálogo deja creadas las iniciales del rubro. */
+  puedeAdministrar?: boolean;
   onError: (message: string) => void;
 }) {
   const t = useTextosDelRubro();
@@ -453,16 +458,40 @@ export function CatalogOptionsManager({
   useEffect(() => {
     if (memoria && options) memoria.opciones = options;
   }, [memoria, options]);
-  const [tab, setTab] = useState<Kind>("categories");
-  const [parentId, setParentId] = useState("");
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [tab, setTab] = useEnPantalla<Kind>("categorias.pestana", "categories");
+  // La que se está por crear y las ramas abiertas siguen al ir y volver.
+  const [padreElegido, setParentId] = useEnPantalla(
+    "categorias.adentro-de",
+    "",
+  );
+  // Si mientras tanto se eliminó, la nueva va como principal.
+  const parentId =
+    !options || options.categories.some(({ id }) => id === padreElegido)
+      ? padreElegido
+      : "";
+  const [expanded, setExpanded] = useEnPantalla<Set<string>>(
+    "categorias.abiertas",
+    () => new Set(),
+  );
   const creationInput = useRef<HTMLInputElement>(null);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
-  const [categoryIcon, setCategoryIcon] = useState<CategoryIcon>("auto");
-  const [categoryColor, setCategoryColor] = useState<CategoryColor>("auto");
-  const [names, setNames] = useState({ categories: "", laboratories: "" });
-  const [search, setSearch] = useState({ categories: "", laboratories: "" });
+  const [categoryIcon, setCategoryIcon] = useEnPantalla<CategoryIcon>(
+    "categorias.icono",
+    "auto",
+  );
+  const [categoryColor, setCategoryColor] = useEnPantalla<CategoryColor>(
+    "categorias.color",
+    "auto",
+  );
+  const [names, setNames] = useEnPantalla("categorias.nueva", {
+    categories: "",
+    laboratories: "",
+  });
+  const [search, setSearch] = useEnPantalla("categorias.buscar", {
+    categories: "",
+    laboratories: "",
+  });
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [action, setAction] = useState<{
@@ -476,7 +505,7 @@ export function CatalogOptionsManager({
     setOptions(await getCatalogOptions(token, organizationId));
   useEffect(() => {
     let active = true;
-    void getCatalogOptions(token, organizationId)
+    void opcionesDelRubro(token, organizationId, puedeAdministrar)
       .then((result) => {
         if (active) {
           setOptions(result);
@@ -494,7 +523,7 @@ export function CatalogOptionsManager({
     return () => {
       active = false;
     };
-  }, [token, organizationId, reload]);
+  }, [token, organizationId, puedeAdministrar, reload]);
   async function create(type: Kind) {
     if (lock.current) return;
     lock.current = true;
@@ -528,7 +557,7 @@ export function CatalogOptionsManager({
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm">
       <nav
         aria-label="Administrar catálogo"
-        className="mx-5 flex gap-6 border-b border-slate-200 pt-5"
+        className="mx-3 flex gap-3 overflow-x-auto border-b border-slate-200 pt-5 sm:mx-5 sm:gap-6"
         role="tablist"
       >
         {(["categories", "laboratories"] as const).map((key) => (
@@ -540,7 +569,7 @@ export function CatalogOptionsManager({
             aria-controls={`catalog-${key}`}
             id={`catalog-tab-${key}`}
             onClick={() => setTab(key)}
-            className={`flex items-center gap-2 border-b-2 px-1 pb-3 text-sm ${tab === key ? "border-teal-600 font-semibold text-teal-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+            className={`flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm ${tab === key ? "border-teal-600 font-semibold text-teal-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
           >
             {key === "categories" ? (
               <FolderTree size={17} />
@@ -781,7 +810,10 @@ export function CatalogOptionsManager({
                 className="h-9 w-full min-w-0 border-0 bg-transparent text-xs shadow-none outline-none"
               />
             </label>
-            <ul className="product-filter-options max-h-[65vh] min-h-64 space-y-2 overflow-y-auto pr-1">
+            <ul
+              data-posicion="categorias"
+              className="product-filter-options max-h-[65vh] min-h-64 space-y-2 overflow-y-auto pr-1"
+            >
               {visible?.map((item) => (
                 <li
                   key={item.id}
@@ -928,11 +960,11 @@ export function CatalogOptionsManager({
             {!options && !loadError ? (
               <p
                 role="status"
-                className="py-8 text-center text-sm text-slate-500"
+                className="aparece-si-tarda py-8 text-center text-sm text-slate-500"
               >
                 Cargando…
               </p>
-            ) : !visible?.length ? (
+            ) : options && !visible?.length ? (
               <div className="py-8 text-center text-sm text-slate-500">
                 <Box size={24} className="mx-auto mb-2 text-slate-300" />
                 {items?.length
@@ -942,9 +974,11 @@ export function CatalogOptionsManager({
             ) : null}
             <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
               <span>
-                {category && primaryCount !== undefined
-                  ? `${primaryCount} categorías principales · ${(items?.length ?? 0) - primaryCount} subcategorías`
-                  : `Mostrando ${visible?.length ?? 0} de ${items?.length ?? 0}`}
+                {!options
+                  ? "\u00a0"
+                  : category && primaryCount !== undefined
+                    ? `${primaryCount} categorías principales · ${(items?.length ?? 0) - primaryCount} subcategorías`
+                    : `Mostrando ${visible?.length ?? 0} de ${items?.length ?? 0}`}
               </span>
             </footer>
           </section>

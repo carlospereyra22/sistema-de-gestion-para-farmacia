@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import {
   CircleDollarSign,
   ClipboardList,
@@ -16,6 +18,17 @@ type Periodo = "hoy" | "semana" | "mes";
 const DESDE: Record<Periodo, number> = { hoy: 0, semana: 6, mes: 29 };
 
 /**
+ * Lo que ocupa «Ventas por día»: siempre lo mismo, con ventas, sin ventas y
+ * mientras llega. Antes la tarjeta desaparecía si no había y lo de abajo subía
+ * (SISTEMA-194).
+ */
+const ALTO_DE_DIAS: Record<Periodo, string> = {
+  hoy: "h-6",
+  semana: "h-40",
+  mes: "h-80",
+};
+
+/**
  * Resumen de la preventa (SISTEMA-108): pedidos, ventas, ticket promedio,
  * cobranza, ranking de preventistas y productos más pedidos. El preventista
  * ve sólo lo suyo.
@@ -29,19 +42,30 @@ export function PreventaResumen({
   organizationId: string;
   administra: boolean;
 }) {
-  const [periodo, setPeriodo] = useState<Periodo>("semana");
-  const [datos, setDatos] = useState<ResumenPreventa | null>(null);
+  const [periodo, setPeriodo] = useEnPantalla<Periodo>(
+    "preventa.resumen",
+    "semana",
+  );
+  const [leido, setLeido] = useRecordado<{
+    periodo: Periodo;
+    datos: ResumenPreventa;
+  }>("resumen-de-preventa", periodo);
+  const datos = leido?.datos;
   const [error, setError] = useState("");
   useEffect(() => {
     let vigente = true;
     preventaApi
       .resumen(token, organizationId, diaLocal(DESDE[periodo]), diaLocal(0))
-      .then((r) => vigente && (setDatos(r), setError("")))
+      .then((r) => {
+        if (!vigente) return;
+        setLeido({ periodo, datos: r });
+        setError("");
+      })
       .catch((causa) => vigente && setError(mensajeDe(causa)));
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, periodo]);
+  }, [token, organizationId, periodo, setLeido]);
 
   const maximo = Math.max(
     1,
@@ -65,36 +89,41 @@ export function PreventaResumen({
         <Indicador
           titulo="Ventas"
           icono={<CircleDollarSign size={14} aria-hidden />}
-          valor={pesos(datos?.totalMinor ?? "0")}
-          detalle={`${datos?.pedidos ?? 0} pedidos`}
+          valor={datos ? pesos(datos.totalMinor) : "—"}
+          detalle={datos ? `${datos.pedidos} pedidos` : "\u00a0"}
           tono="bien"
         />
         <Indicador
           titulo="Ticket promedio"
           icono={<Receipt size={14} aria-hidden />}
-          valor={pesos(datos?.promedioMinor ?? "0")}
+          valor={datos ? pesos(datos.promedioMinor) : "—"}
           tono="marca"
         />
         <Indicador
           titulo="Clientes"
           icono={<Store size={14} aria-hidden />}
-          valor={String(datos?.clientes ?? 0)}
+          valor={datos ? String(datos.clientes) : "—"}
           detalle="con al menos un pedido"
         />
         <Indicador
           titulo="Por cobrar"
           icono={<ClipboardList size={14} aria-hidden />}
-          valor={pesos(datos?.porCobrarMinor ?? "0")}
-          detalle={`Cobrado ${pesos(datos?.cobradoMinor ?? "0")}`}
+          valor={datos ? pesos(datos.porCobrarMinor) : "—"}
+          detalle={datos ? `Cobrado ${pesos(datos.cobradoMinor)}` : "\u00a0"}
           tono="aviso"
         />
       </div>
 
-      {datos?.porDia.length ? (
-        <Tarjeta>
-          <h3 className="text-sm font-bold text-slate-800">Ventas por día</h3>
-          <ul className="mt-3 grid gap-1.5">
-            {datos.porDia.map((d) => (
+      <Tarjeta>
+        <h3 className="text-sm font-bold text-slate-800">Ventas por día</h3>
+        <div
+          className={`mt-3 overflow-y-auto ${ALTO_DE_DIAS[leido?.periodo ?? periodo]}`}
+        >
+          {datos && !datos.porDia.length ? (
+            <p className="text-sm text-slate-500">Sin pedidos en el período.</p>
+          ) : null}
+          <ul className="grid gap-1.5">
+            {datos?.porDia.map((d) => (
               <li
                 key={d.dia}
                 className="grid grid-cols-[3.5rem_1fr_auto] items-center gap-2 text-xs"
@@ -116,8 +145,8 @@ export function PreventaResumen({
               </li>
             ))}
           </ul>
-        </Tarjeta>
-      ) : null}
+        </div>
+      </Tarjeta>
 
       <div className="grid gap-3 lg:grid-cols-2">
         {administra ? (
@@ -151,7 +180,7 @@ export function PreventaResumen({
               </ol>
             ) : (
               <p className="mt-2 text-sm text-slate-500">
-                Sin pedidos en el período.
+                {datos ? "Sin pedidos en el período." : "\u00a0"}
               </p>
             )}
           </Tarjeta>
@@ -181,7 +210,7 @@ export function PreventaResumen({
             </ol>
           ) : (
             <p className="mt-2 text-sm text-slate-500">
-              Sin pedidos en el período.
+              {datos ? "Sin pedidos en el período." : "\u00a0"}
             </p>
           )}
         </Tarjeta>

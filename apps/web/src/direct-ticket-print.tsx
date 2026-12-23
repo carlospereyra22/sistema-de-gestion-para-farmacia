@@ -5,6 +5,7 @@ import { Printer, X } from "lucide-react";
 import { directTicketPrint } from "./lib/direct-ticket-print";
 import { ThermalAgentUnavailable } from "./lib/thermal-agent";
 import { ThermalSetupInstructions } from "./thermal-setup-instructions";
+import { Espera } from "./espera";
 
 export function DirectTicketPrint({
   load,
@@ -97,13 +98,15 @@ export function DirectTicketPrint({
         <Printer size={21} className="shrink-0 text-teal-700" />
         <div className="flex-1">
           <p className="font-semibold">
-            {busy
-              ? "Preparando impresión…"
-              : sent
-                ? "Enviado"
-                : unavailable
-                  ? "Conectar impresora térmica"
-                  : "Revisar impresión"}
+            {busy ? (
+              <Espera>Preparando impresión…</Espera>
+            ) : sent ? (
+              "Enviado"
+            ) : unavailable ? (
+              "Conectar impresora térmica"
+            ) : (
+              "Revisar impresión"
+            )}
           </p>
           <p className="mt-1 text-slate-600">{message}</p>
         </div>

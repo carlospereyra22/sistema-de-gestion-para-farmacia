@@ -8,6 +8,7 @@ import {
 import {
   conectividad,
   esFallaDeConexion,
+  esperarServidor,
   marcarEnLinea,
   marcarSinConexion,
   servidorResponde,
@@ -31,7 +32,7 @@ function conTiempoMaximo(senal?: AbortSignal | null) {
 }
 import { sesionDeCopias, verificarSesionDeCopias } from "./sesion-de-copias";
 import { empiezaPedido } from "./pedidos-de-pantalla";
-import { conTokenVigente } from "./token-vigente";
+import { conTokenVigente, renovarTrasRechazo } from "./token-vigente";
 import { registrarHoraServidor } from "./venta-sin-conexion";
 import { frenaPedido, PestanaPausadaError } from "./sesion-entre-pestanas";
 
@@ -154,16 +155,18 @@ export async function apiFetch(
   // Pestaña pausada por la sesión de otro usuario (SISTEMA-92): no sale nada.
   if (frenaPedido(url)) throw new PestanaPausadaError();
   // Sin conexión conocida no se sale a la red: se responde con la copia de
-  // la PC. Cuando vuelve, lo detecta el sondeo de /health (cada 15 s).
+  // la PC. Cuando vuelve, lo detecta el sondeo de /health (al segundo y
+  // cada vez más espaciado, hasta 15 s).
   const sinConexion =
     trabajaSinConexion(init) ||
     (!opciones.probarRed && !conectividad().enLinea);
   let response: Response | undefined;
-  if (!sinConexion) {
+  let vencido = false;
+  const salir = async () => {
     // Mientras la pantalla espera algo, las copias de fondo no piden.
     const termina = empiezaPedido(url);
     try {
-      response = await globalThis.fetch(input, {
+      return await globalThis.fetch(input, {
         ...init,
         signal: conTiempoMaximo(init?.signal),
       });
@@ -171,8 +174,34 @@ export async function apiFetch(
       // Si canceló quien llamó (cambió de pantalla), no es falta de conexión.
       if (init?.signal?.aborted) throw error;
       if (!esErrorDeRed(error)) throw error;
+      vencido = error instanceof DOMException;
+      return undefined;
     } finally {
       termina();
+    }
+  };
+  if (!sinConexion) response = await salir();
+  // Un corte de un instante (SISTEMA-194): se espera a que vuelva y se repite
+  // la consulta, sin que la pantalla se entere. Sólo las lecturas: una venta no
+  // se manda dos veces sola. Un pedido que venció ya esperó bastante.
+  if (
+    !sinConexion &&
+    metodo === "GET" &&
+    !vencido &&
+    esFallaDeConexion(response) &&
+    (await esperarServidor())
+  ) {
+    init?.signal?.throwIfAborted();
+    response = await salir();
+  }
+  // El permiso venció con la sesión abierta (SISTEMA-194): se renueva y el
+  // pedido se repite una vez, sin que la pantalla muestre un error.
+  if (response?.status === 401) {
+    const renovados = await renovarTrasRechazo(init?.headers);
+    if (renovados) {
+      init?.signal?.throwIfAborted();
+      init = { ...init, headers: renovados };
+      response = await salir();
     }
   }
   if (metodo === "GET") verificarSesionDeCopias(sesion);

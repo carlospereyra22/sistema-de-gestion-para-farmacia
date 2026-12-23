@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import {
   CalendarDays,
   Crosshair,
@@ -45,7 +47,20 @@ import {
   campo,
 } from "./preventa-ui";
 
+const SIN_EQUIPO: MiembroEquipo[] = [];
+
 const PreventaMapa = lazy(() => import("./preventa-mapa"));
+
+const SIN_CLIENTES: ClientePreventa[] = [];
+
+/**
+ * Los clientes y de qué vista son: al cambiar de vista quedan los anteriores
+ * hasta que llegan los nuevos, y el cartel de «no hay» es el de esos.
+ */
+export type ClientesLeidos = {
+  vista: "todos" | "hoy" | "mios";
+  clientes: ClientePreventa[];
+};
 
 /**
  * Cartera de clientes de la preventa (SISTEMA-108): dirección de entrega,
@@ -63,11 +78,19 @@ export function PreventaClientes({
   contexto: ContextoPreventa;
   onNuevoPedido?: (cliente: ClientePreventa) => void;
 }) {
-  const [q, setQ] = useState("");
-  const [vista, setVista] = useState<"todos" | "hoy" | "mios">("todos");
-  const [clientes, setClientes] = useState<ClientePreventa[]>([]);
-  const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [q, setQ] = useEnPantalla("preventa.clientes.buscar", "");
+  const [vista, setVista] = useEnPantalla<"todos" | "hoy" | "mios">(
+    "preventa.clientes.vista",
+    "todos",
+  );
+  const [leidos, setLeidos] = useRecordado<ClientesLeidos>(
+    "clientes-de-preventa",
+    vista,
+  );
+  const clientes = leidos?.clientes ?? SIN_CLIENTES;
+  const [leidasEquipo, setEquipo] =
+    useRecordado<MiembroEquipo[]>("equipo-de-preventa");
+  const equipo = leidasEquipo ?? SIN_EQUIPO;
   const [error, setError] = useState("");
   const [editando, setEditando] = useState<ClientePreventa | "nuevo" | null>(
     null,
@@ -80,26 +103,25 @@ export function PreventaClientes({
       .equipo(token, organizationId)
       .then(setEquipo)
       .catch(() => setEquipo([]));
-  }, [token, organizationId, contexto.permisos.administrar]);
+  }, [token, organizationId, contexto.permisos.administrar, setEquipo]);
 
   useEffect(() => {
     let vigente = true;
-    setCargando(true);
-    const espera = window.setTimeout(() => {
-      preventaApi
-        .clientes(token, organizationId, {
-          hoy: vista === "hoy",
-          vendedor: vista === "mios" ? contexto.usuario.id : undefined,
-        })
-        .then((lista) => vigente && (setClientes(lista), setError("")))
-        .catch((causa) => vigente && setError(mensajeDe(causa)))
-        .finally(() => vigente && setCargando(false));
-    }, 250);
+    preventaApi
+      .clientes(token, organizationId, {
+        hoy: vista === "hoy",
+        vendedor: vista === "mios" ? contexto.usuario.id : undefined,
+      })
+      .then((lista) => {
+        if (!vigente) return;
+        setLeidos({ vista, clientes: lista });
+        setError("");
+      })
+      .catch((causa) => vigente && setError(mensajeDe(causa)));
     return () => {
       vigente = false;
-      window.clearTimeout(espera);
     };
-  }, [token, organizationId, vista, recarga, contexto.usuario.id]);
+  }, [token, organizationId, vista, recarga, contexto.usuario.id, setLeidos]);
   // Se busca en el teléfono: sin tildes, por nombre, dirección o teléfono.
   const visibles = clientes.filter((c) => clienteCoincide(c, q));
 
@@ -150,12 +172,12 @@ export function PreventaClientes({
         ]}
       />
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
-      {!cargando && !visibles.length ? (
+      {leidos && !visibles.length ? (
         <Vacio
           icono={<Store size={22} aria-hidden />}
           titulo="No hay clientes para mostrar"
           detalle={
-            vista === "hoy"
+            leidos?.vista === "hoy"
               ? "Cargá los días de visita de cada cliente para armar tu recorrido del día."
               : undefined
           }

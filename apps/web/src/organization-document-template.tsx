@@ -24,6 +24,8 @@ import {
 import { StatusToast } from "./status-toast";
 import { HojaA4EnChico } from "./vista-previa-comprobante";
 import { prepareProductImage } from "./lib/prepare-product-image";
+import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla, useMarcaEnPantalla } from "./lib/en-pantalla";
 
 const ACCENTS = [
   "#087f70",
@@ -50,15 +52,23 @@ export function OrganizationDocumentTemplate({
   organizationId: string;
 }) {
   const formId = useId();
-  const [draft, setDraft] = useState<Draft>();
-  const [store, setStore] = useState<ThermalTicket["store"]>({ name: "" });
+  // Lo cambiado sin guardar sigue al ir a otra pantalla y volver (SISTEMA-194).
+  const dirty = useMarcaEnPantalla("plantilla-a4.tocada");
+  const [draft, setDraft] = useEnPantalla<Draft | undefined>(
+    "plantilla-a4",
+    undefined,
+  );
+  const [store, setStore] = useEnPantalla<ThermalTicket["store"]>(
+    "plantilla-a4.comercio",
+    { name: "" },
+  );
   const [message, setMessage] = useState("");
+  const [intento, setIntento] = useState(0);
   const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const [fullPreview, setFullPreview] = useState(false);
   const [fecha] = useState(() => new Date().toISOString());
   const pending = useRef(false);
-  const dirty = useRef(false);
   useEffect(() => {
     let active = true;
     void Promise.all([
@@ -86,7 +96,7 @@ export function OrganizationDocumentTemplate({
     return () => {
       active = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, intento, dirty, setDraft, setStore]);
   const change = (next: Partial<Draft>) => {
     dirty.current = true;
     setMessage("");
@@ -122,7 +132,14 @@ export function OrganizationDocumentTemplate({
     ? a4DocumentHtml(comprobanteDeEjemplo(store, fecha), draft)
     : "";
   return (
-    <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    // Mientras llega se guarda su lugar, como en los tickets (SISTEMA-194).
+    <section
+      className={`mt-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 ${
+        draft || message
+          ? ""
+          : "min-h-[81rem] sm:min-h-[89rem] lg:min-h-[57rem]"
+      }`}
+    >
       <header className="flex items-start gap-3 border-b border-slate-100 pb-5">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
           <FileText size={21} />
@@ -157,7 +174,7 @@ export function OrganizationDocumentTemplate({
                   <ImageOff size={22} className="text-slate-300" />
                 )}
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 basis-36">
                 <span className="font-semibold text-slate-700">
                   Logo a color
                 </span>
@@ -303,8 +320,17 @@ export function OrganizationDocumentTemplate({
             </button>
           </div>
         </div>
+      ) : message ? (
+        <p className="mt-6 text-center">
+          <SinRespuesta
+            onReintentar={() => {
+              setMessage("");
+              setIntento((n) => n + 1);
+            }}
+          />
+        </p>
       ) : (
-        <p className="mt-4 text-sm">Cargando plantilla…</p>
+        <p className="aparece-si-tarda mt-4 text-sm">Cargando plantilla…</p>
       )}
       {message && (
         <p role="alert" className="mt-3 text-sm text-rose-700">

@@ -19,6 +19,8 @@ import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 import { TicketDeMuestra } from "./vista-previa-comprobante";
+import { SinRespuesta } from "./sin-respuesta";
+import { useEnPantalla, useMarcaEnPantalla } from "./lib/en-pantalla";
 
 // Lo que acepta la Xprinter XP-80; 4 es la de fábrica.
 const DENSIDADES = [1, 2, 3, 4, 5, 6, 7, 8].map((nivel) => ({
@@ -69,16 +71,21 @@ export function OrganizationTicketSettings({
   onSaved?: (data: TicketHeaderSettings) => void;
 }) {
   const memoria = useMemoriaDePantallas();
-  const [data, setData] = useState<TicketHeaderSettings | undefined>(
+  // Lo escrito sin guardar sigue al ir a otra pantalla y volver (SISTEMA-194).
+  const dirty = useMarcaEnPantalla("organizacion.encabezado-tocado");
+  const [data, setData] = useEnPantalla<TicketHeaderSettings | undefined>(
+    "organizacion.encabezado",
     memoria?.encabezado,
   );
-  const [confirmado, setConfirmado] = useState(false);
+  // Al volver ya se puede escribir: lo que llega después no pisa lo tocado, y
+  // los campos apagados un instante titilaban.
+  const [confirmado, setConfirmado] = useState(Boolean(memoria?.encabezado));
   const formId = useId();
   const [message, setMessage] = useState("");
+  const [intento, setIntento] = useState(0);
   const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const [fecha] = useState(() => new Date().toISOString());
-  const dirty = useRef(false);
   const pending = useRef(false);
   useEffect(() => {
     let active = true;
@@ -98,7 +105,7 @@ export function OrganizationTicketSettings({
     return () => {
       active = false;
     };
-  }, [token, organizationId, memoria]);
+  }, [token, organizationId, memoria, intento, dirty, setData]);
   const save = async () => {
     if (!data || !confirmado || pending.current) return;
     pending.current = true;
@@ -124,7 +131,16 @@ export function OrganizationTicketSettings({
   };
   const comercio = data && comercioDelEncabezado(data);
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 xl:col-span-2">
+    // Mientras llega se guarda su lugar: lo de abajo no baja de golpe (SISTEMA-194).
+    <section
+      className={`rounded-xl border border-slate-200 bg-white p-5 sm:p-6 xl:col-span-2 ${
+        data || message
+          ? ""
+          : variant === "general"
+            ? "min-h-[84rem] sm:min-h-[62rem] lg:min-h-[37rem]"
+            : "min-h-[127rem] sm:min-h-[107rem] lg:min-h-[67.5rem]"
+      }`}
+    >
       <header className="flex items-start gap-3 border-b border-slate-100 pb-5">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
           <Building2 size={21} />
@@ -163,7 +179,9 @@ export function OrganizationTicketSettings({
                   className="size-full object-contain"
                 />
               </span>
-              <span className="min-w-0 flex-1">
+              {/* Con ancho propio: en el celular el botón baja en vez de
+                  aplastar el texto. */}
+              <span className="min-w-0 flex-1 basis-36">
                 <span className="font-semibold text-slate-700">
                   {variant === "general"
                     ? "Logo de la organización"
@@ -366,8 +384,17 @@ export function OrganizationTicketSettings({
             </button>
           </div>
         </div>
+      ) : message ? (
+        <p className="mt-6 text-center">
+          <SinRespuesta
+            onReintentar={() => {
+              setMessage("");
+              setIntento((n) => n + 1);
+            }}
+          />
+        </p>
       ) : (
-        <p className="mt-4 text-sm">Cargando configuración…</p>
+        <p className="aparece-si-tarda mt-4 text-sm">Cargando configuración…</p>
       )}
       {message && (
         <p role="alert" className="mt-3 text-sm text-rose-700">

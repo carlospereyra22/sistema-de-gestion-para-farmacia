@@ -54,6 +54,7 @@ export function ReportEmpresasTab({
   const { from, to, comparison, tab } = view;
   const resumen = tab === "summary";
   const { data, error, actualizando, animar, load } = useReportResult({
+    nombre: "empresas",
     active: active && resumen,
     organizationId: "todas",
     filtros: [from, to, comparison],

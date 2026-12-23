@@ -53,7 +53,17 @@ export const DASHBOARD_CASH_ROWS = 2;
 function cashMetric(
   registers: CashRegisterStatus[] | undefined,
   session: Pick<CashSession, "expectedAmountMinor"> | undefined,
+  leida: boolean,
 ): DashboardMetric {
+  // Nadie contestó todavía: no se dice que está cerrada (SISTEMA-194).
+  if (!registers && !session && !leida)
+    return {
+      key: "cash",
+      label: "Caja",
+      value: "—",
+      note: "Sin información",
+      tone: "slate",
+    };
   if (!registers)
     return {
       key: "cash",
@@ -73,7 +83,9 @@ function cashMetric(
     const register = registers[0];
     return {
       key: "cash",
-      label: register ? register.name : "Caja",
+      // El título no cambia al contestar: el nombre va en el renglón de abajo
+      // (SISTEMA-194).
+      label: "Caja",
       value: !register
         ? "Sin cajas"
         : register.open
@@ -82,8 +94,8 @@ function cashMetric(
       note: !register
         ? "La sucursal no tiene cajas activas"
         : register.open
-          ? "Abierta · efectivo esperado"
-          : "Abrí una sesión para cobrar en efectivo",
+          ? `${register.name}: abierta · efectivo esperado`
+          : `${register.name}: abrí una sesión para cobrar en efectivo`,
       tone: open.length ? "emerald" : "slate",
     };
   }
@@ -92,7 +104,7 @@ function cashMetric(
   const hidden = ordered.length - DASHBOARD_CASH_ROWS;
   return {
     key: "cash",
-    label: "Cajas",
+    label: "Caja",
     value: `${open.length} de ${registers.length} abiertas`,
     note: open.length
       ? `${cashMoney(expected)} esperado en total${hidden > 0 ? ` · ${plural(hidden, "caja más", "cajas más")}` : ""}`
@@ -154,6 +166,7 @@ const shortDate = (date: string) => {
 export function dashboardMetrics(
   summary: ReportSummary | undefined,
   session: Pick<CashSession, "expectedAmountMinor"> | undefined,
+  cajaLeida = true,
 ): DashboardMetric[] {
   const receivables = summary?.customerReceivables;
   const debt = summary?.supplierDebt;
@@ -175,7 +188,9 @@ export function dashboardMetrics(
         : "—",
       note: summary?.salesTodayCount
         ? "Importe por venta de hoy"
-        : "Sin ventas hoy",
+        : summary
+          ? "Sin ventas hoy"
+          : "Actualizando actividad",
       tone: "blue",
     },
     {
@@ -189,7 +204,7 @@ export function dashboardMetrics(
           : "Ningún cliente debe",
       tone: "indigo",
     },
-    cashMetric(summary?.cashRegisters, session),
+    cashMetric(summary?.cashRegisters, session, cajaLeida),
     debtMetric(debt),
     {
       key: "purchases",

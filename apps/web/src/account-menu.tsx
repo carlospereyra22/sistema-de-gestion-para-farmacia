@@ -131,7 +131,7 @@ export function AccountMenu({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className={`workspace-account-trigger flex items-center gap-3 rounded-xl border px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 sm:w-60 sm:px-3 ${open ? "border-teal-100 bg-teal-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}
+        className={`workspace-account-trigger flex items-center gap-3 rounded-xl border px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 lg:w-44 lg:px-3 xl:w-60 ${open ? "border-teal-100 bg-teal-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}
       >
         <span
           aria-hidden="true"
@@ -143,7 +143,7 @@ export function AccountMenu({
             botón no cambia de tamaño. El círculo y el nombre arrancan en el
             borde, alineados con el menú, y la flecha queda fija a la derecha.
             Un nombre largo se corta con «…». */}
-        <span className="workspace-account-label hidden min-w-0 flex-1 sm:block">
+        <span className="workspace-account-label hidden min-w-0 flex-1 lg:block">
           <span
             className="block truncate text-[13px] font-semibold leading-5 text-slate-800"
             title={label}

@@ -130,6 +130,36 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
 - Números con `tabular-nums`; importes con la moneda de `es-AR`.
 - Anchos de pantalla: respetar los cortes de `docs/WORKSPACE.md`
   (1800/1600/1440/1200/1024/768) y que no haya desplazamiento horizontal.
+  También en el celular (390 y 360 px): pestañas con `pestanas-deslizables`,
+  filtros en una o dos columnas, nada flotando sobre los botones.
+- Un texto al lado de botones en un `flex-wrap` lleva `min-w-0 flex-1 basis-40`: sin
+  `basis` se aplasta en una columna angosta en vez de mandar los botones abajo. Los
+  botones cortos, `whitespace-nowrap`.
+
+### Esperas: nada titila (SISTEMA-194)
+
+- Un solo cambio por acción: lo anterior queda hasta que llega lo nuevo.
+- «No hay…» y «$ 0,00» sólo con la respuesta confirmada; antes, filas grises. El texto y el
+  contador salen del filtro con que se pidió (guardado con la respuesta), no del recién tocado.
+- Una lista por páginas usa `paginaALaQueIr`: si se achicó, va a la última que existe.
+- Si la consulta falla y no hay nada anterior, `<SinRespuesta onReintentar={…}>` (con
+  `useReintento`): ni «No hay…», ni un cero, ni un «Cargando…» para siempre. En
+  `Pagination`, `sinDatos`.
+- Un buscador propio que pregunta al servidor: `useBuscarAlEscribir`, `useEstadoDeBusqueda` y
+  `<SinCoincidencias>`. Una falla nunca se convierte en una lista vacía (`.catch(() => set([]))`).
+- «Cargando…» dentro de `<Espera>` (o con `aparece-si-tarda`): se ve sólo si tarda.
+- Lo que contesta el servidor va en `useRecordado`, no en `useState`, para que al
+  volver a una pestaña ya esté. Lo que se edita, no.
+- La página, lo buscado, los filtros, la pestaña y lo escrito sin guardar van en
+  `useEnPantalla("pantalla.dato", inicial)`, no en `useState`: al ir a otra pantalla y
+  volver siguen. Las ventanas abiertas y los avisos, no. Ver `docs/RENDIMIENTO.md`.
+- Botones y campos no se apagan mientras se vuelve a consultar: sólo si no hay nada anterior o
+  mientras se guarda. «Actualizar» queda siempre firme; su ícono lleva `gira-si-tarda`.
+- Lo que llega después tiene su lugar guardado.
+- Ubicar la pantalla (scroll de un chat, opción elegida de una lista) va en
+  `useLayoutEffect`, no en `useEffect`.
+- Lo que se manda se dibuja igual que ya mandado: al confirmarse no cambia de tamaño.
+- La ventana de confirmar se cierra junto con los datos nuevos: `await done()` antes de cerrar (con varias consultas a la vez, `useCerrarConDatos`).
 
 ## 4. Textos
 

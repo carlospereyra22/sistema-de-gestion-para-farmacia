@@ -1,8 +1,15 @@
+import type { PrismaService } from "../prisma/prisma.service";
 import { canonicalGtin } from "./external-gtin";
 import {
   catalogAuthorized,
   ExternalCatalogService,
 } from "./external-catalog.service";
+
+/** Base de mentira: si la empresa se conecta sola por su rubro. */
+const conPrisma = (conectada: boolean) =>
+  new ExternalCatalogService({
+    organization: { count: () => Promise.resolve(conectada ? 1 : 0) },
+  } as unknown as PrismaService);
 
 describe("farmacias autorizadas al catálogo externo", () => {
   it("sigue aceptando una sola farmacia, como en producción", () => {
@@ -35,7 +42,7 @@ describe("external catalogue safety", () => {
       process.env.EXTERNAL_CATALOG_PREVIEW = "true";
       process.env.EXTERNAL_CATALOG_ORGANIZATION_ID = "owner";
       await expect(
-        new ExternalCatalogService().lookup("7500435211895", "other"),
+        conPrisma(false).lookup("7500435211895", "other"),
       ).rejects.toThrow("desactivado");
     } finally {
       if (preview === undefined) delete process.env.EXTERNAL_CATALOG_PREVIEW;
@@ -68,7 +75,7 @@ describe("external catalogue safety", () => {
     try {
       delete process.env.EXTERNAL_CATALOG_PREVIEW;
       delete process.env.EXTERNAL_CATALOG_ENABLED;
-      const service = new ExternalCatalogService();
+      const service = conPrisma(true);
       await expect(service.lookup("7500435211895")).rejects.toThrow(
         "desactivado",
       );
@@ -78,9 +85,9 @@ describe("external catalogue safety", () => {
       );
       process.env.EXTERNAL_CATALOG_ENABLED = "true";
       process.env.EXTERNAL_CATALOG_ORGANIZATION_ID = "other";
-      await expect(service.lookup("7500435211895", "owner")).rejects.toThrow(
-        "desactivado",
-      );
+      await expect(
+        conPrisma(false).lookup("7500435211895", "owner"),
+      ).rejects.toThrow("desactivado");
     } finally {
       if (previous === undefined) delete process.env.EXTERNAL_CATALOG_PREVIEW;
       else process.env.EXTERNAL_CATALOG_PREVIEW = previous;

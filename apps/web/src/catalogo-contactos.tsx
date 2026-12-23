@@ -18,8 +18,12 @@ import {
   marcarContactoAtendido,
   type ResumenDeContactos,
 } from "./lib/catalogo-online-api";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { fechaDeContacto, mailsEnCsv } from "./lib/contactos-catalogo";
 import { descargar } from "./lib/finanzas";
+import { Espera } from "./espera";
+import { SinRespuesta } from "./sin-respuesta";
 import { Pagination } from "./pagination";
 
 /**
@@ -41,17 +45,20 @@ export function CatalogoContactos({
   onCambio: () => void;
   onError: (message: string) => void;
 }) {
-  const [tipo, setTipo] = useState<TipoDeContacto>(
+  const [tipo, setTipo] = useEnPantalla<TipoDeContacto>(
+    "contactos.tipo",
     resumen.pendientes || !resumen.novedades ? "ARREPENTIMIENTO" : "NOVEDADES",
   );
-  const [pagina, setPagina] = useState(1);
-  const [lista, setLista] = useState<{
+  const [pagina, setPagina] = useEnPantalla("contactos.pagina", 1);
+  const [lista, setLista] = useRecordado<{
     tipo: TipoDeContacto;
     total: number;
     porPagina: number;
     items: ContactoDelCatalogo[];
-  }>();
+  }>("contactos", tipo, pagina);
   const [ocupado, setOcupado] = useState<string>();
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  const [intento, setIntento] = useState(0);
   const falla = useCallback(
     (cause: unknown) =>
       onError(cause instanceof Error ? cause.message : "Ocurrió un error."),
@@ -61,12 +68,20 @@ export function CatalogoContactos({
   useEffect(() => {
     let vigente = true;
     getContactosDelCatalogo(token, organizationId, tipo, pagina)
-      .then((datos) => vigente && setLista({ ...datos, tipo }))
-      .catch((cause) => vigente && falla(cause));
+      .then((datos) => {
+        if (!vigente) return;
+        setLista({ ...datos, tipo });
+        setSinRespuesta(false);
+      })
+      .catch((cause: unknown) => {
+        if (!vigente) return;
+        setSinRespuesta(true);
+        falla(cause);
+      });
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, tipo, pagina, falla]);
+  }, [token, organizationId, tipo, pagina, falla, setLista, intento]);
 
   const marcar = async (contacto: ContactoDelCatalogo) => {
     setOcupado(contacto.id);
@@ -110,7 +125,16 @@ export function CatalogoContactos({
   // Mientras llega el otro tipo no se muestran las filas del anterior.
   const actual = lista?.tipo === tipo ? lista : undefined;
   const novedades = tipo === "NOVEDADES";
-  const vacio = !lista || !actual ? "Cargando…" : null;
+  const vacio = actual ? null : sinRespuesta ? (
+    <SinRespuesta
+      onReintentar={() => {
+        setSinRespuesta(false);
+        setIntento((n) => n + 1);
+      }}
+    />
+  ) : (
+    <Espera>Cargando…</Espera>
+  );
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">

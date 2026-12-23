@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Ban,
@@ -13,6 +13,12 @@ import {
 import { Boton } from "./boton";
 import { ProductFilterSelect } from "./product-filter-select";
 import { ResolverRevision } from "./resolver-revision";
+import {
+  recordarRespuesta,
+  ultimaRespuesta,
+  useEnPantalla,
+} from "./lib/en-pantalla";
+import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { linkDelMapa } from "./lib/catalogo-sucursales";
 import {
   PagoPorTransferenciaFarmacia,
@@ -49,6 +55,7 @@ import {
   comoSePago,
   etiquetaDelCobro,
 } from "./lib/cobro-online";
+import { SinRespuesta } from "./sin-respuesta";
 
 const FILTROS: { id: EstadoPedido | ""; label: string }[] = [
   { id: "", label: "Todos" },
@@ -119,14 +126,40 @@ export function CatalogoPedidos({
   pedidoInicial?: string;
   onError: (message: string) => void;
 }) {
-  const [filtro, setFiltro] = useState<EstadoPedido | "">("");
-  const [sucursal, setSucursal] = useState("");
+  const memoria = useMemoriaDePantallas();
+  const [filtro, setFiltro] = useEnPantalla<EstadoPedido | "">(
+    "pedidos-catalogo.estado",
+    "",
+  );
+  const [sucursal, setSucursal] = useEnPantalla(
+    "pedidos-catalogo.sucursal",
+    "",
+  );
+  const consulta = JSON.stringify([filtro, sucursal]);
+  const [anterior] = useState(() =>
+    ultimaRespuesta<Awaited<ReturnType<typeof getPedidosCatalogo>>>(
+      memoria,
+      "pedidos-catalogo",
+      consulta,
+    ),
+  );
   const variasSucursales = branches.length > 1;
-  const [pedidos, setPedidos] = useState<PedidoDeLaFarmacia[]>([]);
-  const [recibidos, setRecibidos] = useState(0);
-  const [elegido, setElegido] = useState<string | undefined>(pedidoInicial);
+  const [pedidos, setPedidos] = useState<PedidoDeLaFarmacia[]>(
+    anterior?.items ?? [],
+  );
+  const [recibidos, setRecibidos] = useState(anterior?.recibidos ?? 0);
+  const [elegido, setElegido] = useEnPantalla<string | undefined>(
+    pedidoInicial ? undefined : "pedidos-catalogo.elegido",
+    pedidoInicial,
+  );
   const [cargando, setCargando] = useState(true);
-  const [descuentaStock, setDescuentaStock] = useState(false);
+  // Con qué filtro se trajo lo que se ve: «No hay pedidos» queda quieto
+  // mientras se actualiza o se cambia de filtro (SISTEMA-194).
+  const [traidos, setTraidos] = useState(anterior ? filtro : undefined);
+  const turno = useRef(0);
+  const [descuentaStock, setDescuentaStock] = useState(
+    anterior?.descuentaStock ?? false,
+  );
   // Pedidos sin ver (SISTEMA-132, como DRO-12 de la droguería): entrar los
   // marca como vistos y los que llegaron desde la visita anterior se ven un
   // momento como "Nuevo".
@@ -146,6 +179,8 @@ export function CatalogoPedidos({
   // En segundo plano no muestra "cargando": sólo trae lo nuevo.
   const cargar = useCallback(
     async (silencioso = false) => {
+      // Si se cambia de filtro antes de que conteste, vale lo último pedido.
+      const solicitud = ++turno.current;
       if (!silencioso) setCargando(true);
       try {
         const datos = await getPedidosCatalogo(
@@ -154,17 +189,20 @@ export function CatalogoPedidos({
           filtro || undefined,
           sucursal || undefined,
         );
+        if (turno.current !== solicitud) return;
+        recordarRespuesta(memoria, "pedidos-catalogo", consulta, datos);
         setPedidos(datos.items);
+        setTraidos(filtro);
         setRecibidos(datos.recibidos);
         setDescuentaStock(datos.descuentaStock);
       } catch (cause) {
-        if (!silencioso)
+        if (!silencioso && turno.current === solicitud)
           onError(cause instanceof Error ? cause.message : String(cause));
       } finally {
-        setCargando(false);
+        if (turno.current === solicitud) setCargando(false);
       }
     },
-    [token, organizationId, filtro, sucursal, onError],
+    [token, organizationId, filtro, sucursal, onError, memoria, consulta],
   );
 
   useEffect(() => {
@@ -238,7 +276,10 @@ export function CatalogoPedidos({
             <RefreshCw size={15} aria-hidden /> Actualizar
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white">
+        <div
+          data-posicion="pedidos-del-catalogo"
+          className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white"
+        >
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
               <tr>
@@ -298,9 +339,14 @@ export function CatalogoPedidos({
               ))}
             </tbody>
           </table>
-          {!pedidos.length && !cargando ? (
+          {!pedidos.length && traidos === undefined && !cargando ? (
+            <p className="p-8 text-center">
+              <SinRespuesta onReintentar={() => void cargar()} />
+            </p>
+          ) : null}
+          {!pedidos.length && traidos !== undefined ? (
             <p className="p-8 text-center text-sm text-slate-500">
-              {filtro === "RECEIVED"
+              {traidos === "RECEIVED"
                 ? "No hay pedidos por confirmar."
                 : "No hay pedidos para mostrar."}
             </p>
@@ -337,8 +383,12 @@ export function CatalogoPedidos({
           }}
         />
       ) : (
-        <aside className="hidden items-center justify-center rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 xl:flex">
-          Elegí un pedido para ver el detalle.
+        <aside className="hidden rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 xl:block">
+          {/* A media pantalla: centrado en el recuadro, que es tan alto como la
+              lista, no se veía. */}
+          <p className="sticky top-[40vh]">
+            Elegí un pedido para ver el detalle.
+          </p>
         </aside>
       )}
     </div>

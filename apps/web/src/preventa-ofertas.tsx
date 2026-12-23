@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import { BadgePercent, CalendarClock, Check, Sparkles } from "lucide-react";
 
 import { preventaApi, type OfertaVigente } from "./lib/preventa-api";
@@ -17,22 +18,23 @@ export function PreventaOfertas({
   token: string;
   organizationId: string;
 }) {
-  const [ofertas, setOfertas] = useState<OfertaVigente[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [leidas, setOfertas] = useRecordado<OfertaVigente[]>(
+    "ofertas-de-preventa",
+  );
+  const ofertas = leidas ?? [];
   const [error, setError] = useState("");
   const [abierta, setAbierta] = useState<OfertaVigente | null>(null);
   useEffect(() => {
     preventaApi
       .ofertas(token, organizationId)
       .then((lista) => (setOfertas(lista), setError("")))
-      .catch((causa) => setError(mensajeDe(causa)))
-      .finally(() => setCargando(false));
-  }, [token, organizationId]);
+      .catch((causa) => setError(mensajeDe(causa)));
+  }, [token, organizationId, setOfertas]);
 
   return (
     <div className="grid gap-3">
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
-      {!cargando && !ofertas.length && !error ? (
+      {leidas && !leidas.length ? (
         <Vacio
           icono={<BadgePercent size={22} aria-hidden />}
           titulo="No hay ofertas vigentes"

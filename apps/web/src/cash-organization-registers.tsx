@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactElement } from "react";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 import { Filter, Store } from "lucide-react";
 import {
   getCashOrganizationRegisters,
@@ -10,6 +12,7 @@ import {
   type RegisterStateFilter,
 } from "./lib/cash-organization-registers";
 import { ProductFilterSelect } from "./product-filter-select";
+import { Espera } from "./espera";
 
 /** Estado de las cajas de la organización, sin cambiar de sucursal. */
 export function CashOrganizationRegisters({
@@ -22,11 +25,16 @@ export function CashOrganizationRegisters({
   /** Al cambiar, vuelve a consultar. */
   refreshKey: unknown;
 }): ReactElement {
-  const [data, setData] = useState<CashOrganizationOverview>();
+  const [data, setData] = useRecordado<CashOrganizationOverview>(
+    "cajas-de-la-organizacion",
+  );
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [branchId, setBranchId] = useState("");
-  const [state, setState] = useState<RegisterStateFilter>("");
+  const [branchId, setBranchId] = useEnPantalla("cajas.sucursal", "");
+  const [state, setState] = useEnPantalla<RegisterStateFilter>(
+    "cajas.estado",
+    "",
+  );
   useEffect(() => {
     const controller = new AbortController();
     void getCashOrganizationRegisters(token, organizationId, controller.signal)
@@ -38,7 +46,7 @@ export function CashOrganizationRegisters({
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [token, organizationId, refreshKey, attempt]);
+  }, [token, organizationId, refreshKey, attempt, setData]);
   return (
     <CashOrganizationTable
       data={data}
@@ -179,7 +187,11 @@ export function CashOrganizationTable({
         ) : (
           !failed && (
             <p className="py-10 text-center text-sm text-slate-400">
-              {data ? "No hay cajas con estos filtros." : "Consultando cajas…"}
+              {data ? (
+                "No hay cajas con estos filtros."
+              ) : (
+                <Espera>Consultando cajas…</Espera>
+              )}
             </p>
           )
         )}

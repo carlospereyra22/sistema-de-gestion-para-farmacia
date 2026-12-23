@@ -11,6 +11,7 @@ import { FeriadosDelChat } from "./catalogo-chat-feriados";
 import { FranjasDelDia } from "./catalogo-chat-franjas";
 import { DIAS_SEMANA } from "./lib/mensajes";
 import { PhoneInput } from "./phone-input";
+import { useEnPantalla } from "./lib/en-pantalla";
 
 /** Topes de la API (catalogo-chat-reglas.ts). */
 const MAX_CONSULTAS = 4;
@@ -389,7 +390,7 @@ function SilencioPorElEquipo({
           onCambiar({ chatBotStaffSilenceMinutes: activo ? 15 : 0 })
         }
       />
-      <span className="min-w-0 flex-1 text-sm text-slate-700">
+      <span className="min-w-0 flex-1 basis-40 text-sm text-slate-700">
         {minutos > 0
           ? "Si alguien del equipo contesta, el asistente deja de contestar en esa conversación durante"
           : "El asistente sigue contestando aunque conteste alguien del equipo."}
@@ -448,7 +449,7 @@ function ConsultasRapidas({
   consultas: string[];
   onCambiar: (consultas: string[]) => void;
 }) {
-  const [nueva, setNueva] = useState("");
+  const [nueva, setNueva] = useEnPantalla("chat-config.consulta", "");
   const llenas = consultas.length >= MAX_CONSULTAS;
   const agregar = () => {
     const texto = nueva.trim().replace(/\s+/g, " ");

@@ -1,11 +1,20 @@
 import { useTextosDelRubro } from "./lib/empresas";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { ChevronDown } from "lucide-react";
 import {
   filterInventoryOptions,
   inventoryEnterOption,
   type InventoryOption,
 } from "./lib/inventory-search";
+import { useEstadoDeBusqueda, type AlEscribir } from "./lib/buscar-al-escribir";
+import { SinCoincidencias } from "./sin-coincidencias";
 
 export function InventorySearchSelect({
   label,
@@ -28,7 +37,7 @@ export function InventorySearchSelect({
   placeholder?: string;
   disabled?: boolean;
   /** Lo que se escribe, para buscar en el servidor (SISTEMA-177). */
-  onQueryChange?: (query: string) => void;
+  onQueryChange?: AlEscribir;
 }) {
   const t = useTextosDelRubro();
   const placeholder = propio ?? t("Nombre, laboratorio o código…");
@@ -39,6 +48,7 @@ export function InventorySearchSelect({
   const [open, setOpen] = useState(false);
   const [above, setAbove] = useState(false);
   const [query, setQuery] = useState("");
+  const { estado, seguir } = useEstadoDeBusqueda();
   const [active, setActive] = useState(-1);
   const matches = filterInventoryOptions(options, query);
   const results = matches.slice(0, 30);
@@ -63,7 +73,7 @@ export function InventorySearchSelect({
       selected ? "" : "Seleccioná una opción de los resultados.",
     );
   }, [selected, input]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const item = list.current?.children[active] as HTMLElement | undefined;
     if (!item || !list.current) return;
     if (item.offsetTop < list.current.scrollTop)
@@ -126,7 +136,7 @@ export function InventorySearchSelect({
           }}
           onChange={(event) => {
             setQuery(event.target.value);
-            onQueryChange?.(event.target.value);
+            seguir(onQueryChange?.(event.target.value));
             setOpen(true);
             setActive(-1);
             if (value) onChange("");
@@ -200,7 +210,12 @@ export function InventorySearchSelect({
             </ul>
             {!results.length && (
               <p role="status" className="px-3 py-3 text-sm text-slate-500">
-                Sin coincidencias.
+                <SinCoincidencias
+                  estado={estado}
+                  {...(onQueryChange && !query.trim()
+                    ? { texto: "Escribí para buscar." }
+                    : {})}
+                />
               </p>
             )}
             {matches.length > 30 && (

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { getCatalogOptions, type CatalogProduct } from "./api";
+import { useBuscarAlEscribir } from "./buscar-al-escribir";
 import { ofertasParaBanner } from "./catalogo-banners";
 import { getOfertas } from "./ofertas-api";
 import { buscarProductos, productosPorIds } from "./productos-api";
@@ -10,6 +11,20 @@ export type Opciones = Record<
   "OFFER" | "LABORATORY" | "CATEGORY" | "PRODUCT",
   Opcion[]
 >;
+
+/**
+ * Todavía no se sabe qué hay: es otra cosa que «no hay ninguno», y no se
+ * avisa que falta cargar algo hasta confirmarlo (SISTEMA-194).
+ */
+const SIN_LEER: Opcion[] = [];
+export const OPCIONES_SIN_LEER: Opciones = {
+  OFFER: SIN_LEER,
+  LABORATORY: SIN_LEER,
+  CATEGORY: SIN_LEER,
+  PRODUCT: SIN_LEER,
+};
+export const confirmadoVacio = (opciones: Opcion[]) =>
+  opciones !== SIN_LEER && !opciones.length;
 
 const orden = (a: Opcion, b: Opcion) => a.label.localeCompare(b.label, "es");
 
@@ -52,7 +67,7 @@ export async function opcionesDeDestino(
 export type ProductosDeDestino = {
   opciones: Opcion[];
   /** Busca en el servidor lo escrito (con una pausa entre letras). */
-  buscar: (texto: string) => void;
+  buscar: (texto: string) => Promise<unknown> | undefined;
   /** Trae el nombre de los ya elegidos que todavía no se conocen. */
   asegurar: (ids: readonly string[]) => void;
 };
@@ -85,8 +100,6 @@ export function useProductosDeDestino(
   );
   // Los ya pedidos, para no repetir el pedido mientras llega.
   const pedidos = useRef(new Set<string>());
-  const pausa = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(pausa.current), []);
   const sumar = useCallback(
     (productos: readonly CatalogProduct[], soloActivos: boolean) => {
       const nuevos = productos.filter((p) => !soloActivos || p.active);
@@ -100,24 +113,15 @@ export function useProductosDeDestino(
     },
     [],
   );
-  const buscar = useCallback(
-    (texto: string) => {
-      window.clearTimeout(pausa.current);
-      if (!texto.trim()) return;
-      pausa.current = window.setTimeout(() => {
-        void buscarProductos(
-          token,
-          organizationId,
-          undefined,
-          { texto, estado: "active" },
-          1,
-          50,
-        )
-          .then((pagina) => sumar(pagina.items, true))
-          .catch(() => {});
-      }, 200);
-    },
-    [token, organizationId, sumar],
+  const buscar = useBuscarAlEscribir((texto) =>
+    buscarProductos(
+      token,
+      organizationId,
+      undefined,
+      { texto, estado: "active" },
+      1,
+      50,
+    ).then((pagina) => sumar(pagina.items, true)),
   );
   const asegurar = useCallback(
     (ids: readonly string[]) => {

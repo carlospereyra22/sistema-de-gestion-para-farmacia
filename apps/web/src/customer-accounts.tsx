@@ -114,6 +114,8 @@ export function CustomerAccounts({
   const [accounts, setAccounts] = useState<CustomerAccount[]>(
     memoria?.cuentas ?? [],
   );
+  // Sin una respuesta no se sabe si hay clientes (SISTEMA-194).
+  const [leidas, setLeidas] = useState(Boolean(memoria?.cuentas));
   const [statementOpen, setStatementOpen] = useState(false);
   const [summaryTarget, setSummaryTarget] = useState<HTMLDivElement | null>(
     null,
@@ -164,9 +166,9 @@ export function CustomerAccounts({
   const [method, setMethod] = useState<"CASH" | "CARD" | "TRANSFER">(
     "TRANSFER",
   );
-  const [sessions, setSessions] = useState<(CashSession & { label: string })[]>(
-    [],
-  );
+  const [sessions, setSessions] = useState<
+    (CashSession & { label: string })[] | "fallo"
+  >();
   const [mixedPayment, setMixedPayment] = useState(false);
   const [mixedDraft, setMixedDraft] = useState<MixedDraft>({
     CASH: "",
@@ -268,6 +270,7 @@ export function CustomerAccounts({
     if (turno !== turnoCuentas.current) return;
     if (memoria) memoria.cuentas = items;
     setAccounts(items);
+    setLeidas(true);
     setSelectedId((id) => keepAccountSelection(items, id));
   };
   const openCustomerEditor = (name?: string) => {
@@ -306,8 +309,7 @@ export function CustomerAccounts({
   // Una caja abierta (o cerrada) sin conexión cambia la bandeja: recargar cajas.
   const [versionBandeja, setVersionBandeja] = useState(0);
   useEffect(() => suscribirBandeja(() => setVersionBandeja((v) => v + 1)), []);
-  useEffect(() => {
-    if (!active) return;
+  const cargarCuentas = () => {
     setLoading(true);
     void load()
       .catch((cause: unknown) =>
@@ -318,6 +320,9 @@ export function CustomerAccounts({
         ),
       )
       .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    if (active) cargarCuentas();
   }, [token, organizationId, branchId, active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Cajas para el cobro, con lo pendiente de la PC aplicado; se recalcula
   // cuando cambia la bandeja (apertura o cierre sin conexión).
@@ -354,8 +359,8 @@ export function CustomerAccounts({
       })
       .catch(() => {
         if (!vigente) return;
-        setSessions([]);
-        setSessionId("");
+        // Las que ya se sabían siguen: un corte no las cierra.
+        setSessions((antes) => (Array.isArray(antes) ? antes : "fallo"));
       });
     return () => {
       vigente = false;
@@ -684,6 +689,7 @@ export function CustomerAccounts({
               disabled={
                 busy ||
                 !selectionValid ||
+                (!assignmentId && !sessions) ||
                 (!assignmentId && !allowWithoutSession && !sessionId) ||
                 (!assignmentId && mixedPayment && !mixedValid)
               }
@@ -825,15 +831,14 @@ export function CustomerAccounts({
           screen === "clients" ? "account-client-panel min-w-0" : "hidden"
         }
       >
-        {/* La lista queda montada para conservar búsqueda y filtros al volver de una cuenta; se reinicia al salir de la pantalla. */}
-        <div
-          key={active ? "visible" : "oculta"}
-          className={selected ? "hidden" : "flex min-w-0 flex-1 flex-col"}
-        >
+        {/* La lista queda montada para conservar búsqueda, filtros y página al volver de una cuenta o de otra pantalla (SISTEMA-194). */}
+        <div className={selected ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
           <AccountCustomerHome
             accounts={accounts}
             disabled={busy}
             loading={loading}
+            sinDatos={!leidas}
+            onReintentar={cargarCuentas}
             onSelect={(id) => {
               setDueSelection(undefined);
               setSelectedId(id);
@@ -1254,7 +1259,7 @@ export function CustomerAccounts({
                         </tbody>
                       </table>
                       {!delCliente && (
-                        <p className="py-10 text-center text-sm text-slate-500">
+                        <p className="aparece-si-tarda py-10 text-center text-sm text-slate-500">
                           Cargando movimientos…
                         </p>
                       )}
@@ -1452,7 +1457,7 @@ function PurchaseDetail({
     );
   if (!detail)
     return (
-      <p role="status" className="text-sm text-slate-500">
+      <p role="status" className="aparece-si-tarda text-sm text-slate-500">
         Cargando detalle de la compra...
       </p>
     );

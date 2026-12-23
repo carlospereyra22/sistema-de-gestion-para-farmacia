@@ -35,7 +35,10 @@ import {
   type BranchListItem,
   type UserListItem,
 } from "./lib/api";
+import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import type { OrganizationTab } from "./lib/workspace-location";
+import { useEnPantalla } from "./lib/en-pantalla";
+import { useRecordado } from "./lib/recordado";
 
 const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm";
 const secondary =
@@ -106,11 +109,13 @@ export function OrganizationWorkspace({
     puedeEditar: boolean;
   };
 }) {
+  const pestanas = usePestanaALaVista<HTMLElement>(tab);
   return (
     // El título va en la barra de arriba, como en los demás módulos
     // (SISTEMA-110): la página empieza por las pestañas.
     <div className="min-w-0">
       <nav
+        ref={pestanas}
         aria-label="Secciones de organización"
         className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"
       >
@@ -180,6 +185,7 @@ export function OrganizationWorkspace({
           <OrganizationPrintFormat
             token={token}
             organizationId={organizationId}
+            sucursales={stockMinimo?.sucursales.length}
           />
         )}
         <OrganizationTicketSettings
@@ -226,6 +232,7 @@ export function OrganizationWorkspace({
           sucursales={stockMinimo.sucursales}
           sucursalInicial={stockMinimo.sucursalActual}
           puedeEditar={stockMinimo.puedeEditar}
+          recordar
         />
       )}
       {tab === "redondeo" && redondeo && (
@@ -309,10 +316,20 @@ function OrganizationBranches({
   organizationId: string;
   onChange: (branches: BranchListItem[]) => void;
 }) {
-  const [branches, setBranches] = useState<BranchListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<BranchInput>(emptyBranch);
-  const [editing, setEditing] = useState<string>();
+  const [leidas, setBranches] = useRecordado<BranchListItem[]>(
+    "sucursales-de-la-organizacion",
+  );
+  const branches = leidas ?? [];
+  const [loading, setLoading] = useState(!leidas);
+  // La sucursal a medio cargar queda al ir a otra pantalla (SISTEMA-194).
+  const [data, setData] = useEnPantalla<BranchInput>(
+    "sucursal.datos",
+    emptyBranch,
+  );
+  const [editing, setEditing] = useEnPantalla<string | undefined>(
+    "sucursal.cual",
+    undefined,
+  );
   const [message, setMessage] = useState("");
   const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
@@ -328,7 +345,7 @@ function OrganizationBranches({
     const result = await getBranches(token, organizationId);
     setBranches(result);
     callback.current(result);
-  }, [token, organizationId]);
+  }, [token, organizationId, setBranches]);
   useEffect(() => {
     let current = true;
     void getBranches(token, organizationId)
@@ -347,7 +364,7 @@ function OrganizationBranches({
     return () => {
       current = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setBranches]);
   const reset = () => {
     setEditing(undefined);
     setData(emptyBranch);
@@ -419,7 +436,9 @@ function OrganizationBranches({
             Locales de tu organización.
           </p>
           {loading ? (
-            <p className="py-6 text-sm text-slate-500">Cargando sucursales…</p>
+            <p className="aparece-si-tarda py-6 text-sm text-slate-500">
+              Cargando sucursales…
+            </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="w-full text-left text-sm">
@@ -759,7 +778,10 @@ function TicketAttendants({
   organizationId: string;
   onUsers: () => void;
 }) {
-  const [users, setUsers] = useState<UserListItem[]>([]);
+  const [leidos, setUsers] = useRecordado<UserListItem[]>(
+    "nombres-para-el-ticket",
+  );
+  const users = leidos ?? [];
   const [editing, setEditing] = useState<UserListItem>();
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
@@ -778,7 +800,7 @@ function TicketAttendants({
     return () => {
       active = false;
     };
-  }, [token, organizationId, version]);
+  }, [token, organizationId, version, setUsers]);
   return (
     <section className={`${card} mt-5`}>
       <div className="flex flex-wrap items-center justify-between gap-3">

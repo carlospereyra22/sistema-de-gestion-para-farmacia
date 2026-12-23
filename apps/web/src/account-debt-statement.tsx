@@ -13,6 +13,7 @@ import {
   getAccountStatement,
   type AccountStatementCustomer,
 } from "./lib/account-statement";
+import { Espera } from "./espera";
 
 export function AccountDebtStatement({
   token,
@@ -358,11 +359,13 @@ export function AccountDebtStatement({
                 role="status"
                 className="absolute inset-x-0 top-0 z-10 bg-slate-100/95 px-4 py-2 text-center text-xs text-slate-600"
               >
-                {invalidRange
-                  ? "Elegí el período para actualizar la vista previa."
-                  : error
-                    ? "No se pudo actualizar la vista previa."
-                    : "Preparando resumen…"}
+                {invalidRange ? (
+                  "Elegí el período para actualizar la vista previa."
+                ) : error ? (
+                  "No se pudo actualizar la vista previa."
+                ) : (
+                  <Espera>Preparando resumen…</Espera>
+                )}
               </div>
             )}
             <iframe
