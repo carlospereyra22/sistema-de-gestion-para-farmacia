@@ -37,6 +37,31 @@ it("separa el precio de la ficha del efectivo, conserva el orden de códigos rep
   expect(local.codigos.get("a1")).toEqual(["p", "otro"]);
   expect(producto.prices[0]?.amountMinor).toBe("500");
 });
+it("redondea el precio de Ventas sin tocar el del producto (SISTEMA-184)", () => {
+  const generales: boolean[] = [];
+  const { productos, importes } = productosDeVenta(
+    [producto, { ...producto, id: "q" }, { ...producto, id: "sin-precio" }],
+    {
+      listName: "Mayorista",
+      prices: [
+        { productId: "p", amountMinor: "700100", source: "Precio general" },
+        { productId: "q", amountMinor: "612300", source: "Mayorista" },
+      ],
+    },
+    (_, precio, general) => {
+      generales.push(general);
+      return general ? "700000" : precio;
+    },
+  );
+  expect(productos.map((p) => p.prices[0]?.amountMinor)).toEqual([
+    "700000",
+    "612300",
+    undefined,
+  ]);
+  expect(importes?.get("p")).toBe("700000");
+  expect(generales).toEqual([true, false]);
+  expect(producto.prices[0]?.amountMinor).toBe("500");
+});
 it("una vuelta cancelada no publica importes parciales", async () => {
   const ctrl = new AbortController();
   ctrl.abort();

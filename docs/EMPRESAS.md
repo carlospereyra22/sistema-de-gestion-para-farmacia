@@ -15,20 +15,21 @@ con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus s
 
 `RUBROS` y `MODULOS_DE_GESTION` están en `packages/contracts/src/index.ts`.
 
-| Rubro            | Arranca sin                |
-| ---------------- | -------------------------- |
-| Farmacia         | (tiene todo)               |
-| Pañalera         | Medicamentos, Seguimientos |
-| Comercio general | Medicamentos, Seguimientos |
+| Rubro            | Arranca sin                                            |
+| ---------------- | ------------------------------------------------------ |
+| Farmacia         | (tiene todo)                                           |
+| Pañalera         | Medicamentos, Seguimientos                             |
+| Comercio general | Medicamentos, Base de medicamentos y PVP, Seguimientos |
 
-| Módulo         | Qué incluye                                                                        |
-| -------------- | ---------------------------------------------------------------------------------- |
-| Medicamentos   | Base de medicamentos, receta, droga, laboratorio, precio automático y para revisar |
-| Seguimientos   | Seguimientos de clientes                                                           |
-| Ofertas        | Ofertas y promociones                                                              |
-| Compras        | Compras, proveedores y lo que se les debe                                          |
-| Transferencias | Mercadería entre sucursales                                                        |
-| Finanzas       | Tesorería y Contabilidad                                                           |
+| Módulo                     | Qué incluye                                                                 |
+| -------------------------- | --------------------------------------------------------------------------- |
+| Medicamentos               | Receta, droga, laboratorio, genéricos y precios para revisar                |
+| Base de medicamentos y PVP | Buscar en la base (Inicio y alta de productos) y vincular para tomar el PVP |
+| Seguimientos               | Seguimientos de clientes                                                    |
+| Ofertas                    | Ofertas y promociones                                                       |
+| Compras                    | Compras, proveedores y lo que se les debe                                   |
+| Transferencias             | Mercadería entre sucursales                                                 |
+| Finanzas                   | Tesorería y Contabilidad                                                    |
 
 - El rubro sólo decide con qué **arranca** la empresa. Después el superadmin prende o apaga cada módulo
   en el detalle de la empresa; cambiar el rubro no toca los módulos.
@@ -54,6 +55,26 @@ con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus s
 - Los textos comunes a todos dicen "empresa" o "local", no "farmacia".
 - La IA (asistente de la gestión y chat del catálogo) se presenta según el rubro con
   `instruccionesDelRubro()`. Una farmacia recibe las instrucciones de siempre, sin cambiar una coma.
+
+### Inicio
+
+Con la base de medicamentos y PVP, Inicio lleva el mismo buscador que la farmacia. Sin ella, uno de los
+productos propios (SISTEMA-184). Ver
+`DASHBOARD_OVERVIEW.md`.
+
+### Base de medicamentos y PVP sin el resto de Medicamentos
+
+SISTEMA-184 (22/12/2026, pedido del usuario): una pañalera vende productos que tienen PVP (leches,
+cremas). El módulo `BASE_PVP` se separó de Medicamentos y queda prendido en farmacias y pañaleras; en un
+comercio nuevo arranca apagado. Con él:
+
+- Inicio lleva el mismo buscador que la farmacia (AlfaBeta, FEB, Vademécum y nuestra base).
+- El alta y la edición de productos buscan en la base por nombre o código y vinculan. Lo vinculado se guarda
+  como medicamento (la API lo exige) y toma el PVP de las 09:00 y las 17:00, con las reglas de siempre: lleva
+  lote. En el formulario el interruptor se llama «Con PVP de la base»; apagarlo quita el vínculo.
+- Fuera de la farmacia lo vinculado no pasa a la categoría Medicamentos y se vende por unidad salvo que se
+  cambie.
+- Compras no busca en la base al importar una factura si Medicamentos está apagado.
 
 ### Agregar un rubro
 

@@ -15,6 +15,7 @@ import {
 
 import { Boton } from "./boton";
 import { DataTable, DataTableCell, DataTableRow, CellText } from "./data-table";
+import { ConAyuda } from "./finanzas/piezas";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import { StatusToast } from "./status-toast";
@@ -109,9 +110,10 @@ export function StockMinimosConfig({
   onGuardado?: (config: ConfiguracionDeMinimos) => void;
 }) {
   const t = useTextosDelRubro();
-  const [branchId, setBranchId] = useState(
-    sucursalInicial || sucursales[0]?.id || "",
-  );
+  // Al entrar directo a la pestaña las sucursales llegan después: mientras no
+  // se elija otra, vale la inicial de ese momento.
+  const [elegida, setElegida] = useState("");
+  const branchId = elegida || sucursalInicial || sucursales[0]?.id || "";
   const [cargada, setCargada] = useState<ConfiguracionDeMinimos>();
   const [general, setGeneral] = useState("");
   const [reglas, setReglas] = useState<ReglaEditable[]>([]);
@@ -227,12 +229,17 @@ export function StockMinimosConfig({
   };
 
   return (
-    <section className="max-w-5xl rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="@container rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <header className="flex items-start gap-3">
         <PackageMinus className="size-10 shrink-0 rounded-xl bg-marca-970 p-2.5 text-marca-535" />
         <div className="min-w-0">
           <h2 className="font-semibold text-slate-900">
-            Mínimo para volver a pedir
+            <ConAyuda
+              titulo="Mínimo para volver a pedir"
+              ayuda="Sirve para que el sistema te avise antes de quedarte sin mercadería. Con un mínimo de 5, el producto pasa a «Stock bajo» cuando quedan 5 o menos."
+            >
+              Mínimo para volver a pedir
+            </ConAyuda>
           </h2>
           <p className="mt-1 text-sm text-slate-500">
             {t(
@@ -242,174 +249,192 @@ export function StockMinimosConfig({
         </div>
       </header>
 
-      <div className="mt-5 flex flex-wrap items-end gap-4">
-        {sucursales.length > 1 && (
-          <div className="w-64 text-sm">
-            <p className="text-slate-600">Sucursal</p>
-            <div className="mt-1">
-              <ProductFilterSelect
-                compact
-                label="Sucursal"
-                icon={<Store size={16} />}
-                value={branchId}
-                onChange={setBranchId}
-                options={sucursales.map((s) => ({
-                  value: s.id,
-                  label: s.name,
-                }))}
-              />
+      {/* Según el ancho del panel, no el de la ventana: en el diálogo de
+        Imprimir queda en una columna. */}
+      <div className="mt-5 grid items-start gap-6 @5xl:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="flex flex-wrap items-end gap-4 @5xl:flex-col @5xl:items-stretch @5xl:rounded-xl @5xl:border @5xl:border-slate-200 @5xl:p-4">
+          {sucursales.length > 1 && (
+            <div className="w-64 text-sm @5xl:w-full">
+              <p className="text-slate-600">Sucursal</p>
+              <div className="mt-1">
+                <ProductFilterSelect
+                  compact
+                  label="Sucursal"
+                  icon={<Store size={16} />}
+                  value={branchId}
+                  onChange={setElegida}
+                  options={sucursales.map((s) => ({
+                    value: s.id,
+                    label: s.name,
+                  }))}
+                />
+              </div>
             </div>
-          </div>
-        )}
-        <label className="text-sm">
-          <span className="text-slate-600">Mínimo general</span>
-          <span className="mt-1 flex items-center gap-2">
-            <input
-              aria-label="Mínimo general"
-              inputMode="numeric"
-              value={general}
-              disabled={!puedeEditar || !cargada}
-              onChange={(e) => setGeneral(e.target.value)}
-              placeholder={String(predeterminado)}
-              aria-invalid={minimoGeneral === undefined || undefined}
-              className={`h-10 w-24 rounded-lg border px-3 text-right tabular-nums ${minimoGeneral === undefined ? "border-rose-300 bg-rose-50" : "border-slate-200"}`}
-            />
-            <span className="text-slate-500">
-              unidades · vacío: {predeterminado}
-            </span>
-          </span>
-        </label>
-      </div>
-
-      <div
-        role="tablist"
-        aria-label="Mínimos propios"
-        className="mt-6 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"
-      >
-        {TIPOS.map(({ tipo: id, plural, icono: Icono }) => {
-          const cuantas = reglas.filter((r) => r.tipo === id).length;
-          const activa = tipo === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activa}
-              onClick={() => setTipo(id)}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 transition-colors ${activa ? "bg-white text-marca-535 shadow-sm" : "text-slate-500 hover:bg-white/60 hover:text-marca-535"}`}
-            >
-              <Icono size={16} />
-              <span className={`text-sm ${activa ? "font-semibold" : ""}`}>
-                {t(plural)}
-              </span>
-              <span
-                className={`min-w-6 rounded-md px-1.5 text-xs tabular-nums ${activa ? "bg-marca-970 text-marca-535" : "bg-white/70 text-slate-500"}`}
-              >
-                {cuantas}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <p className="mt-2 text-xs text-slate-500">{t(actual.ayuda)}</p>
-
-      {puedeEditar && (
-        <div className="mt-3">
-          {tipo === "PRODUCTO" ? (
-            <BuscarProducto
-              token={token}
-              organizationId={organizationId}
-              branchId={branchId}
-              onElegir={(id, nombre, detalle) => sumar(id, nombre, detalle)}
-            />
-          ) : (
-            <SearchableSaleSelect
-              compact
-              floatingOptions
-              label={t(`Agregar ${actual.singular.toLowerCase()}`)}
-              placeholder={t(actual.buscar)}
-              value=""
-              options={opcionesDelTipo.filter((o) => !yaElegidos.has(o.value))}
-              onChange={(id) => {
-                const opcion = opcionesDelTipo.find((o) => o.value === id);
-                if (opcion) sumar(id, opcion.label);
-              }}
-            />
           )}
+          <div className="text-sm">
+            <span className="text-slate-600">
+              <ConAyuda
+                titulo="Mínimo general"
+                ayuda="Vale para todos los productos de la sucursal que no tengan un mínimo propio, de su laboratorio o de su categoría. Con 0 no avisa."
+              >
+                Mínimo general
+              </ConAyuda>
+            </span>
+            <span className="mt-1 flex items-center gap-2">
+              <input
+                aria-label="Mínimo general"
+                inputMode="numeric"
+                value={general}
+                disabled={!puedeEditar || !cargada}
+                onChange={(e) => setGeneral(e.target.value)}
+                placeholder={String(predeterminado)}
+                aria-invalid={minimoGeneral === undefined || undefined}
+                className={`h-10 w-24 rounded-lg border px-3 text-right tabular-nums ${minimoGeneral === undefined ? "border-rose-300 bg-rose-50" : "border-slate-200"}`}
+              />
+              <span className="text-slate-500">
+                unidades · vacío: {predeterminado}
+              </span>
+            </span>
+          </div>
         </div>
-      )}
 
-      <div className="mt-4">
-        {!cargada && !error ? (
-          <p className="flex items-center gap-2 text-sm text-slate-500">
-            <Loader2 size={15} className="animate-spin" /> Cargando mínimos…
-          </p>
-        ) : delTipo.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-            {t(actual.vacio)} Usan el general ({minimoGeneral ?? predeterminado}
-            ).
-          </p>
-        ) : (
-          <DataTable
-            label={t(`Mínimos por ${actual.singular.toLowerCase()}`)}
-            maxHeightClass="max-h-[28rem]"
-            columns={[
-              { label: t(actual.singular) },
-              { label: "Mínimo", align: "right" },
-              {
-                label: <span className="sr-only">Quitar</span>,
-                align: "right",
-              },
-            ]}
+        <div className="min-w-0">
+          <div
+            role="tablist"
+            aria-label="Mínimos propios"
+            className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/50 p-1.5"
           >
-            {delTipo.map((regla) => {
-              const malo = leerMinimo(regla.texto) === undefined;
+            {TIPOS.map(({ tipo: id, plural, icono: Icono }) => {
+              const cuantas = reglas.filter((r) => r.tipo === id).length;
+              const activa = tipo === id;
               return (
-                <DataTableRow key={`${regla.tipo}:${regla.destinoId}`}>
-                  <DataTableCell>
-                    <CellText
-                      primary={regla.nombre}
-                      secondary={regla.detalle}
-                    />
-                  </DataTableCell>
-                  <DataTableCell align="right" className="w-32">
-                    <input
-                      aria-label={`Mínimo de ${regla.nombre}`}
-                      inputMode="numeric"
-                      value={regla.texto}
-                      disabled={!puedeEditar}
-                      aria-invalid={malo || undefined}
-                      onChange={(e) =>
-                        setReglas((actuales) =>
-                          actuales.map((r) =>
-                            r === regla ? { ...r, texto: e.target.value } : r,
-                          ),
-                        )
-                      }
-                      className={`h-9 w-20 rounded-lg border px-2 text-right tabular-nums ${malo ? "border-rose-300 bg-rose-50" : "border-slate-200"}`}
-                    />
-                  </DataTableCell>
-                  <DataTableCell align="right" className="w-14">
-                    {puedeEditar && (
-                      <button
-                        type="button"
-                        aria-label={`Quitar ${regla.nombre}`}
-                        onClick={() =>
-                          setReglas((actuales) =>
-                            actuales.filter((r) => r !== regla),
-                          )
-                        }
-                        className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </DataTableCell>
-                </DataTableRow>
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activa}
+                  onClick={() => setTipo(id)}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 transition-colors ${activa ? "bg-white text-marca-535 shadow-sm" : "text-slate-500 hover:bg-white/60 hover:text-marca-535"}`}
+                >
+                  <Icono size={16} />
+                  <span className={`text-sm ${activa ? "font-semibold" : ""}`}>
+                    {t(plural)}
+                  </span>
+                  <span
+                    className={`min-w-6 rounded-md px-1.5 text-xs tabular-nums ${activa ? "bg-marca-970 text-marca-535" : "bg-white/70 text-slate-500"}`}
+                  >
+                    {cuantas}
+                  </span>
+                </button>
               );
             })}
-          </DataTable>
-        )}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">{t(actual.ayuda)}</p>
+
+          {puedeEditar && (
+            <div className="mt-3">
+              {tipo === "PRODUCTO" ? (
+                <BuscarProducto
+                  token={token}
+                  organizationId={organizationId}
+                  branchId={branchId}
+                  onElegir={(id, nombre, detalle) => sumar(id, nombre, detalle)}
+                />
+              ) : (
+                <SearchableSaleSelect
+                  compact
+                  floatingOptions
+                  label={t(`Agregar ${actual.singular.toLowerCase()}`)}
+                  placeholder={t(actual.buscar)}
+                  value=""
+                  options={opcionesDelTipo.filter(
+                    (o) => !yaElegidos.has(o.value),
+                  )}
+                  onChange={(id) => {
+                    const opcion = opcionesDelTipo.find((o) => o.value === id);
+                    if (opcion) sumar(id, opcion.label);
+                  }}
+                />
+              )}
+            </div>
+          )}
+
+          <div className="mt-4">
+            {!cargada && !error ? (
+              <p className="flex items-center gap-2 text-sm text-slate-500">
+                <Loader2 size={15} className="animate-spin" /> Cargando mínimos…
+              </p>
+            ) : delTipo.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                {t(actual.vacio)} Usan el general (
+                {minimoGeneral ?? predeterminado}
+                ).
+              </p>
+            ) : (
+              <DataTable
+                label={t(`Mínimos por ${actual.singular.toLowerCase()}`)}
+                maxHeightClass="max-h-[28rem]"
+                columns={[
+                  { label: t(actual.singular) },
+                  { label: "Mínimo", align: "right" },
+                  {
+                    label: <span className="sr-only">Quitar</span>,
+                    align: "right",
+                  },
+                ]}
+              >
+                {delTipo.map((regla) => {
+                  const malo = leerMinimo(regla.texto) === undefined;
+                  return (
+                    <DataTableRow key={`${regla.tipo}:${regla.destinoId}`}>
+                      <DataTableCell>
+                        <CellText
+                          primary={regla.nombre}
+                          secondary={regla.detalle}
+                        />
+                      </DataTableCell>
+                      <DataTableCell align="right" className="w-32">
+                        <input
+                          aria-label={`Mínimo de ${regla.nombre}`}
+                          inputMode="numeric"
+                          value={regla.texto}
+                          disabled={!puedeEditar}
+                          aria-invalid={malo || undefined}
+                          onChange={(e) =>
+                            setReglas((actuales) =>
+                              actuales.map((r) =>
+                                r === regla
+                                  ? { ...r, texto: e.target.value }
+                                  : r,
+                              ),
+                            )
+                          }
+                          className={`h-9 w-20 rounded-lg border px-2 text-right tabular-nums ${malo ? "border-rose-300 bg-rose-50" : "border-slate-200"}`}
+                        />
+                      </DataTableCell>
+                      <DataTableCell align="right" className="w-14">
+                        {puedeEditar && (
+                          <button
+                            type="button"
+                            aria-label={`Quitar ${regla.nombre}`}
+                            onClick={() =>
+                              setReglas((actuales) =>
+                                actuales.filter((r) => r !== regla),
+                              )
+                            }
+                            className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </DataTableCell>
+                    </DataTableRow>
+                  );
+                })}
+              </DataTable>
+            )}
+          </div>
+        </div>
       </div>
 
       {error && (
@@ -463,8 +488,8 @@ export function StockMinimosConfig({
   );
 }
 
-/** Buscar un producto en el servidor para darle un mínimo propio. */
-function BuscarProducto({
+/** Buscar un producto en el servidor para darle una regla propia. */
+export function BuscarProducto({
   token,
   organizationId,
   branchId,
@@ -472,7 +497,7 @@ function BuscarProducto({
 }: {
   token: string;
   organizationId: string;
-  branchId: string;
+  branchId?: string;
   onElegir: (id: string, nombre: string, detalle?: string | null) => void;
 }) {
   const [texto, setTexto] = useState("");

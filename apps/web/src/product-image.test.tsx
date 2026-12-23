@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
+  FotosDialog,
   ImagePreview,
   ProductImageEditor,
   ProductImageDialog,
@@ -13,24 +14,33 @@ import { productImageCache, productImageKey } from "./lib/product-image-cache";
 const props = { token: "test", organizationId: "org", name: "ACTRON" };
 describe("manual product images", () => {
   it("offers inline upload and preserves a draft preview without a second dialog", () => {
-    const render = (value: string | null | undefined) =>
+    const render = (fotos?: string[]) =>
       renderToStaticMarkup(
         <ProductFormImage
           {...props}
-          value={value}
+          value={
+            fotos && {
+              lista: fotos.map((dataUrl) => ({ dataUrl })),
+              todas: true,
+            }
+          }
           onChange={() => undefined}
           onBusy={() => undefined}
           disabled={false}
         />,
       );
-    expect(render(undefined)).toContain("Subir foto");
-    expect(render(undefined)).toContain('type="file"');
-    const preview = render("data:image/jpeg;base64,draft");
+    expect(render()).toContain("Subir foto");
+    expect(render()).toContain('type="file"');
+    const preview = render([
+      "data:image/jpeg;base64,draft",
+      "data:image/jpeg;base64,otra",
+    ]);
     expect(preview).toContain('src="data:image/jpeg;base64,draft"');
-    expect(preview).toContain("Cambiar foto");
-    expect(preview).toContain("Quitar");
+    expect(preview).toContain('src="data:image/jpeg;base64,otra"');
+    expect(preview).toContain("Agregar fotos");
+    expect(preview).toContain("Ordenar o quitar");
     expect(preview).not.toContain("<dialog");
-    expect(render(null)).not.toContain("<img");
+    expect(render([])).not.toContain("<img");
   });
   it("renders compact suggestion photos without a nested button", async () => {
     const key = productImageKey("test", "org", "suggestion-photo", "v1", false);
@@ -91,6 +101,30 @@ describe("manual product images", () => {
     expect(isOutsideDialog({ clientX: 200, clientY: 200 }, bounds)).toBe(false);
     expect(isOutsideDialog({ clientX: 100, clientY: 100 }, bounds)).toBe(false);
   });
+  it("con varias fotos marca la principal y deja pasarlas y ordenarlas", () => {
+    const dibujar = (fotos: string[]) =>
+      renderToStaticMarkup(
+        <FotosDialog
+          name="Body"
+          iniciales={fotos.map((dataUrl) => ({ dataUrl }))}
+          immediate
+          onClose={() => undefined}
+          onCommit={() => undefined}
+        />,
+      );
+    const varias = dibujar(["data:a", "data:b"]);
+    for (const texto of [
+      'aria-label="Foto 1, principal"',
+      'aria-label="Foto 2"',
+      'aria-label="Foto siguiente"',
+      "1 de 2",
+      "Es la principal",
+      "Mover después",
+    ])
+      expect(varias).toContain(texto);
+    expect(dibujar(["data:a"])).not.toContain("Foto siguiente");
+    expect(dibujar([])).toContain("Subir fotos");
+  });
   it("offers upload without automatic image lookup", () => {
     const html = renderToStaticMarkup(
       <ProductImageDialog
@@ -128,12 +162,7 @@ describe("manual product images", () => {
   });
   it("keeps editing actions out of the product form until the photo is opened", () => {
     const html = renderToStaticMarkup(
-      <ProductImageEditor
-        {...props}
-        value={undefined}
-        onChange={() => undefined}
-        onBusy={() => undefined}
-      />,
+      <ProductImageEditor {...props} fotos={[]} onChange={() => undefined} />,
     );
     expect(html).toContain('aria-label="Gestionar foto de ACTRON"');
     expect(html).not.toContain("Quitar foto");

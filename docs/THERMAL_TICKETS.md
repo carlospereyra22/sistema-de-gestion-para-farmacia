@@ -79,3 +79,7 @@ En el ticket del navegador (vista previa e impresión por navegador), los renglo
 ## Puntos en el ticket (SISTEMA-129, 30/11/2026)
 
 El contrato `ThermalTicket` suma `pointsDiscountMinor` (parte del descuento que vino de puntos canjeados) y `points` (`earned`, `redeemed`, `balance`). ESC/POS y el ticket del navegador imprimen "PUNTOS CANJEADOS (N) − $X" aparte del DESCUENTO y, al pie, "SUMASTE N PUNTOS" con el saldo. El recibo de cuenta corriente también dice cuántos sumó el cobro. Un agente anterior ignora los campos nuevos e imprime los puntos dentro de DESCUENTO, con las mismas cuentas. El saldo del ticket es el del momento de la venta (instantánea de la auditoría). Ver `PUNTOS.md`.
+
+## Descuento por producto en el ticket (SISTEMA-184, 22/12/2026)
+
+Un precio rebajado en el renglón se imprimía ya rebajado, sin decir que hubo descuento. Ahora el renglón sale al precio de lista y la rebaja se suma a DESCUENTO y a USTED AHORRÓ. Un precio aumentado sale sólo como precio final. El contrato `ThermalTicket` no cambia, así que no hace falta actualizar el componente de impresión. Ver `SALE_UNIT_PRICE.md`.

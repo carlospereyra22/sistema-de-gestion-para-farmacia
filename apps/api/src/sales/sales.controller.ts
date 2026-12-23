@@ -58,6 +58,12 @@ class SaleLineDto {
   @Min(0)
   requestedUnitPriceMinor?: number;
   @IsOptional() @IsString() expectedUnitPriceMinor?: string;
+  // Aumento general de la venta repartido por unidad (SISTEMA-184), en centavos.
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  surchargeUnitMinor?: number;
   // Ahorro por ofertas que vio la cajera (SISTEMA-103), en centavos.
   @IsOptional()
   @IsString()

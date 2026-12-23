@@ -759,6 +759,11 @@ export type CatalogProduct = {
   /** No lleva número de lote / no vence (SISTEMA-183). */
   sinLote?: boolean;
   sinVencimiento?: boolean;
+  /** Talle y color de un modelo (SISTEMA-184). */
+  modeloId?: string | null;
+  talle?: string | null;
+  color?: string | null;
+  modelo?: { nombre: string } | null;
   branchStateUpdatedAt?: string | null;
   branchStatus?: "ACTIVE" | "ARCHIVED" | "DELETED";
   priceDivisor?: number | null;
@@ -3508,6 +3513,8 @@ export type Sale = {
     discountMinor?: string;
     /** Parte del descuento que viene de ofertas (SISTEMA-103). */
     offerDiscountMinor?: string;
+    /** Precio de lista, si la cajera lo cambió en la venta (SISTEMA-184). */
+    listUnitPriceMinor?: string | null;
   }[];
   payments: {
     method: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER" | "MERCADO_PAGO";
@@ -3903,6 +3910,8 @@ export async function createSale(
       discountMinor?: number;
       expectedUnitPriceMinor?: string;
       requestedUnitPriceMinor?: number;
+      /** Aumento general repartido por unidad (SISTEMA-184). */
+      surchargeUnitMinor?: number;
       /** Ahorro por ofertas que vio la cajera (SISTEMA-103). */
       expectedOfferDiscountMinor?: string;
       /** La cajera eligió no aplicar ofertas a este producto. */

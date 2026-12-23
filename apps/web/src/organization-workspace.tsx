@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Building2,
+  Coins,
   MoreHorizontal,
   PackageMinus,
   Pencil,
@@ -21,6 +22,7 @@ import { UserTicketNameDialog } from "./user-ticket-names";
 import { OrganizacionVistaPedidos } from "./organizacion-vista-pedidos";
 import { MercadoPagoConfiguracion } from "./mercado-pago-configuracion";
 import { OrganizacionPuntos } from "./organizacion-puntos";
+import { RedondeoConfig } from "./redondeo-config";
 import { StatusToast } from "./status-toast";
 import { StockMinimosConfig } from "./stock-minimos-config";
 import {
@@ -71,6 +73,7 @@ export function OrganizationWorkspace({
   puedeFacturacion = true,
   puedeMercadoPago = true,
   stockMinimo,
+  redondeo,
 }: {
   token: string;
   organizationId: string;
@@ -97,6 +100,11 @@ export function OrganizationWorkspace({
     sucursalActual?: string;
     puedeEditar: boolean;
   };
+  /** Reglas de redondeo de precios (SISTEMA-184). */
+  redondeo?: {
+    sucursalActual?: string;
+    puedeEditar: boolean;
+  };
 }) {
   return (
     // El título va en la barra de arriba, como en los demás módulos
@@ -114,13 +122,15 @@ export function OrganizationWorkspace({
             ["branches", "Sucursales"],
             ["tickets", "Tickets y comprobantes"],
             ["stock", "Stock mínimo"],
+            ["redondeo", "Redondeo"],
           ] as const
         )
           .filter(
             ([id]) =>
               (id !== "fiscal" || puedeFacturacion) &&
               (id !== "mercadopago" || puedeMercadoPago) &&
-              (id !== "stock" || stockMinimo),
+              (id !== "stock" || stockMinimo) &&
+              (id !== "redondeo" || redondeo),
           )
           .map(([id, label]) => (
             <button
@@ -137,7 +147,14 @@ export function OrganizationWorkspace({
               ) : id === "stock" ? (
                 <PackageMinus
                   size={20}
-                  className="-my-0.5 shrink-0 text-teal-600"
+                  strokeWidth={1.5}
+                  className="-my-0.5 shrink-0"
+                />
+              ) : id === "redondeo" ? (
+                <Coins
+                  size={20}
+                  strokeWidth={1.5}
+                  className="-my-0.5 shrink-0"
                 />
               ) : (
                 <IconoImagen
@@ -155,7 +172,8 @@ export function OrganizationWorkspace({
           tab === "branches" ||
           tab === "fiscal" ||
           tab === "mercadopago" ||
-          tab === "stock"
+          tab === "stock" ||
+          tab === "redondeo"
         }
       >
         {tab === "tickets" && (
@@ -208,6 +226,14 @@ export function OrganizationWorkspace({
           sucursales={stockMinimo.sucursales}
           sucursalInicial={stockMinimo.sucursalActual}
           puedeEditar={stockMinimo.puedeEditar}
+        />
+      )}
+      {tab === "redondeo" && redondeo && (
+        <RedondeoConfig
+          token={token}
+          organizationId={organizationId}
+          branchId={redondeo.sucursalActual}
+          puedeEditar={redondeo.puedeEditar}
         />
       )}
       {/* Cobro con QR (SISTEMA-136): cada farmacia lo conecta sola. */}

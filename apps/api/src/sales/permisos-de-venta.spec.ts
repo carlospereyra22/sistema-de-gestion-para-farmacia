@@ -58,6 +58,15 @@ describe("permisos detallados de una venta (SISTEMA-152)", () => {
     ).toEqual([]);
   });
 
+  it("el aumento general de la venta pide cambiar el precio (SISTEMA-184)", () => {
+    expect(
+      codigos({
+        items: [{ ...producto, surchargeUnitMinor: 100 }],
+        payments: efectivo,
+      }),
+    ).toEqual(["SALE_PRICE_OVERRIDE"]);
+  });
+
   it("un concepto manual y el fiado piden los suyos", () => {
     expect(
       codigos({

@@ -1,0 +1,99 @@
+import type { CatalogProduct } from "./api";
+import { buscarProductos } from "./productos-api";
+
+// Etiquetas de códigos internos de varios productos (SISTEMA-184). Con conexión
+// los pide el servidor (sólo los que tienen código interno); sin conexión salen
+// de lo guardado en la PC.
+
+export type ProductoConEtiqueta = {
+  id: string;
+  nombre: string;
+  detalle: string;
+  codigo: string;
+};
+export type CargaDeEtiquetas = {
+  productos: ProductoConEtiqueta[];
+  /** Cuántos hay en total: puede ser más que los traídos. */
+  total: number;
+};
+
+/** Los que se listan para elegir; no entran más en una impresión. */
+export const MAXIMO_DE_PRODUCTOS = 2000;
+const POR_PAGINA = 100;
+
+export function productoConEtiqueta(
+  producto: CatalogProduct,
+): ProductoConEtiqueta | undefined {
+  const codigo = producto.barcodes.find(
+    ({ kind, code }) => kind === "INTERNAL" && /^SG\d{12}$/.test(code),
+  )?.code;
+  if (!codigo) return undefined;
+  return {
+    id: producto.id,
+    nombre: producto.name,
+    detalle: [producto.presentation, producto.laboratory?.name]
+      .filter(Boolean)
+      .join(" · "),
+    codigo,
+  };
+}
+
+const conEtiqueta = (productos: readonly CatalogProduct[]) =>
+  productos.flatMap((producto) => productoConEtiqueta(producto) ?? []);
+
+export async function etiquetasDelServidor(opciones: {
+  token: string;
+  organizationId: string;
+  branchId: string;
+}): Promise<CargaDeEtiquetas> {
+  const productos: ProductoConEtiqueta[] = [];
+  for (let pagina = 1; ; pagina++) {
+    const { items, total } = await buscarProductos(
+      opciones.token,
+      opciones.organizationId,
+      opciones.branchId,
+      { codigo: "internal", estado: "active" },
+      pagina,
+      POR_PAGINA,
+    );
+    productos.push(...conEtiqueta(items));
+    const pedidos = pagina * POR_PAGINA;
+    if (
+      items.length < POR_PAGINA ||
+      pedidos >= total ||
+      pedidos >= MAXIMO_DE_PRODUCTOS
+    )
+      return { productos, total };
+  }
+}
+
+export function etiquetasDeLaPc(
+  catalogo: readonly CatalogProduct[],
+): CargaDeEtiquetas {
+  const todos = conEtiqueta(catalogo.filter(({ active }) => active)).sort(
+    (a, b) => a.nombre.localeCompare(b.nombre, "es"),
+  );
+  return {
+    productos: todos.slice(0, MAXIMO_DE_PRODUCTOS),
+    total: todos.length,
+  };
+}
+
+const normal = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es");
+
+/** Todas las palabras, en cualquier orden, en el nombre, detalle o código. */
+export function filtrarEtiquetas(
+  productos: readonly ProductoConEtiqueta[],
+  texto: string,
+) {
+  const palabras = normal(texto).split(/\s+/).filter(Boolean);
+  if (!palabras.length) return [...productos];
+  return productos.filter((p) => {
+    const donde = normal(`${p.nombre} ${p.detalle} ${p.codigo}`);
+    return palabras.every((palabra) => donde.includes(palabra));
+  });
+}

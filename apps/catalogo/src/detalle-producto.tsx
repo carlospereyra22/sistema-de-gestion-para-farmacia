@@ -2,7 +2,7 @@ import { conMedicamentos, palabra } from "./lib/palabras";
 import { useEffect } from "react";
 import { Minus, Plus, Sparkles, X } from "lucide-react";
 
-import { FotoProducto } from "./foto-producto";
+import { GaleriaProducto } from "./galeria-producto";
 import { conAviso } from "./lib/aviso";
 import { PildoraOferta, PrecioConOferta } from "./oferta-ui";
 import { SemaforoStock } from "./semaforo-stock";
@@ -19,10 +19,13 @@ function datosDeLaFicha(producto: ProductoCatalogo) {
       ["Presentación", producto.presentation],
       [palabra("Laboratorio"), f?.laboratorio],
       ["Categoría", f?.categoria],
+      ["Talle", f?.talle],
+      ["Color", f?.color],
       ["Concentración", f?.concentracion],
       ["Forma farmacéutica", f?.forma],
       ["Principio activo", f?.droga],
       ["Código de barras", f?.codigo],
+      ["Código", f?.codigoInterno],
     ] as const
   ).flatMap(([etiqueta, valor]) =>
     valor?.trim() ? [{ etiqueta, valor: valor.trim() }] : [],
@@ -120,12 +123,9 @@ export function DetalleProducto({
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:grid sm:grid-cols-2 sm:overflow-hidden">
           <div className="relative shrink-0 border-b border-slate-100 sm:border-b-0 sm:border-r">
-            <FotoProducto
+            <GaleriaProducto
               slug={slug}
-              productId={producto.id}
-              name={producto.name}
-              hasImage={producto.hasImage}
-              version={producto.imageVersion}
+              producto={producto}
               className={`w-full sm:aspect-square sm:h-full sm:max-h-none ${
                 // Sin foto, en el celular el lugar vacío es más bajo (SISTEMA-133).
                 producto.hasImage

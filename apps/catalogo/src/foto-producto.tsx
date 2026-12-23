@@ -14,6 +14,7 @@ export function FotoProducto({
   name,
   hasImage,
   version,
+  foto,
   className,
   chica = false,
 }: {
@@ -22,6 +23,8 @@ export function FotoProducto({
   name: string;
   hasImage: boolean;
   version?: string | null;
+  /** Otra de sus fotos, en vez de la principal (SISTEMA-184). */
+  foto?: string;
   className: string;
   chica?: boolean;
 }) {
@@ -55,7 +58,7 @@ export function FotoProducto({
   return (
     <div className={`${className} bg-white`}>
       <img
-        src={imagenDeProducto(slug, productId, version)}
+        src={imagenDeProducto(slug, productId, version, foto)}
         alt=""
         loading="lazy"
         onError={() => setRota(true)}

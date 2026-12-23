@@ -60,13 +60,17 @@ export function filterSaleCatalog<T extends SaleCatalogProduct>(
   stockOf: (productId: string) => SaleCatalogStock,
   filters: SaleCatalogFilters,
 ): T[] {
-  const term = textoBuscable(filters.query.trim());
+  // Cada palabra en cualquier orden, como el servidor: «body rosa».
+  const palabras = textoBuscable(filters.query.trim())
+    .split(/\s+/)
+    .filter(Boolean);
   return products.filter(
     (product) =>
       (!filters.categoryId || product.category?.id === filters.categoryId) &&
       (!filters.inStockOnly || stockOf(product.id).available > 0) &&
       (!filters.genericOnly || product.isGeneric === true) &&
-      (!term || textoDeVenta(product).includes(term)),
+      (!palabras.length ||
+        palabras.every((palabra) => textoDeVenta(product).includes(palabra))),
   );
 }
 

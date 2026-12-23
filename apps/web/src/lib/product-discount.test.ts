@@ -16,6 +16,15 @@ describe("product discount as a unit price", () => {
       expect(discountedUnitPrice(100, text, "percent")).toBeUndefined();
     expect(discountedUnitPrice(100, "1,01", "amount")).toBeUndefined();
   });
+  it("aumenta sobre el precio de lista con el signo + (SISTEMA-184)", () => {
+    expect(discountedUnitPrice(952500, "10", "percent", "+")).toBe(1047750);
+    expect(discountedUnitPrice(952500, "500", "amount", "+")).toBe(1002500);
+    expect(discountedUnitPrice(952500, "150", "percent", "+")).toBe(2381250);
+    expect(discountedUnitPrice(952500, "", "percent", "+")).toBe(952500);
+    expect(discountedUnitPrice(952500, "1001", "percent", "+")).toBeUndefined();
+    expect(productDiscountDraft(952500, 1047750, "percent")).toBe("10");
+    expect(productDiscountDraft(952500, 1002500, "amount")).toBe("500");
+  });
   it("reflects manual price changes without applying another discount", () => {
     expect(productDiscountDraft(405500, 364950, "percent")).toBe("10");
     expect(productDiscountDraft(405500, 355500, "amount")).toBe("500");

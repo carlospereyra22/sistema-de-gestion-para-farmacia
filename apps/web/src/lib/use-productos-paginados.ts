@@ -4,6 +4,7 @@ import { useMemoriaDePantallas } from "./memoria-de-pantallas";
 import { useEffect, useRef, useState } from "react";
 
 import type { CatalogProduct, InventoryCosts, StockLot } from "./api";
+import type { GrupoDeModelo } from "./modelos";
 import { enFondo } from "./pedidos-de-pantalla";
 import { SinConexionError } from "./api-fetch";
 import {
@@ -336,10 +337,13 @@ export type BusquedaDeVenta = {
   ids: string[] | null;
   /** Los productos encontrados, completos (SISTEMA-177). */
   productos: CatalogProduct[];
+  /** Modelos con talles y colores, un renglón cada uno (SISTEMA-184). */
+  grupos: GrupoDeModelo[];
   total: number;
   sinConexion: boolean;
 };
 
+const SIN_GRUPOS: GrupoDeModelo[] = [];
 /** Productos que muestra la búsqueda de Ventas como máximo. */
 export const RESULTADOS_DE_VENTA = 100;
 
@@ -357,6 +361,7 @@ export function useBusquedaDeVenta({
   categoryId,
   soloConStock,
   soloGenericos,
+  porModelo = false,
   activo,
 }: {
   token: string;
@@ -366,6 +371,8 @@ export function useBusquedaDeVenta({
   categoryId: string;
   soloConStock: boolean;
   soloGenericos: boolean;
+  /** Sólo en empresas sin medicamentos: una farmacia no tiene modelos. */
+  porModelo?: boolean;
   activo: boolean;
 }): BusquedaDeVenta {
   const clave = JSON.stringify([
@@ -381,6 +388,7 @@ export function useBusquedaDeVenta({
   >({
     ids: null,
     productos: [],
+    grupos: SIN_GRUPOS,
     total: 0,
     sinConexion: false,
   });
@@ -404,6 +412,7 @@ export function useBusquedaDeVenta({
           categoryId,
           stock: soloConStock ? "available" : undefined,
           generico: soloGenericos,
+          agrupar: porModelo,
         },
         1,
         RESULTADOS_DE_VENTA,
@@ -415,6 +424,7 @@ export function useBusquedaDeVenta({
               clave,
               ids: resultado.items.map((producto) => producto.id),
               productos: resultado.items,
+              grupos: resultado.grupos ?? SIN_GRUPOS,
               total: resultado.total,
               sinConexion: false,
             });
@@ -425,6 +435,7 @@ export function useBusquedaDeVenta({
               clave,
               ids: [],
               productos: [],
+              grupos: SIN_GRUPOS,
               total: 0,
               sinConexion: causa instanceof SinConexionError,
             });
@@ -442,6 +453,7 @@ export function useBusquedaDeVenta({
     categoryId,
     soloConStock,
     soloGenericos,
+    porModelo,
     activo,
     clave,
   ]);

@@ -27,6 +27,7 @@ model PrintGateway {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   printers Printer[]
+
   @@unique([id, organizationId, branchId])
   @@index([organizationId, branchId])
 }
@@ -47,6 +48,7 @@ model Printer {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   gateway PrintGateway @relation(fields: [gatewayId, organizationId, branchId], references: [id, organizationId, branchId], onDelete: Restrict)
   jobs PrintJob[]
+
   @@unique([id, organizationId, branchId, gatewayId])
   @@index([organizationId, branchId])
 }
@@ -77,6 +79,7 @@ model PrintJob {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   printer Printer @relation(fields: [printerId, organizationId, branchId, gatewayId], references: [id, organizationId, branchId, gatewayId], onDelete: Restrict)
+
   @@unique([organizationId, requestId])
   @@index([gatewayId, status, createdAt])
   @@index([organizationId, branchId, documentType, documentId])
@@ -89,6 +92,8 @@ enum Rubro {
 }
 
 model Organization {
+  reglasRedondeo             ReglaRedondeo[]
+  modelosDeProducto          ProductoModelo[]
   preciosParaRevisar PrecioParaRevisar[]
   preventaSettings PreventaSettings?
   catalogSettings CatalogSettings?
@@ -193,12 +198,12 @@ model FiscalCredential {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
   @@unique([organizationId, environment])
 }
 
 model FiscalTrial {
   sourceSaleId String? @unique @db.Uuid
-  @@unique([sourceSaleId, organizationId])
   sourceSale Sale? @relation(fields: [sourceSaleId, organizationId], references: [id, organizationId], onDelete: Restrict)
   saleSnapshot Json?
   docType Int @default(99)
@@ -233,6 +238,8 @@ model FiscalTrial {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([sourceSaleId, organizationId])
   @@unique([organizationId, requestId])
   @@index([organizationId, status])
   @@index([creditSaleId])
@@ -251,6 +258,7 @@ model AuditLog {
   after Json?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
   @@index([organizationId, createdAt])
   @@index([entityType, entityId])
 }
@@ -274,6 +282,7 @@ model Category {
   offerTargets   OfferTarget[]
 
   stockMinimos StockMinimo[]
+  reglasRedondeo ReglaRedondeoDestino[]
 
   @@unique([id, organizationId])
   @@index([organizationId, parentId])
@@ -292,6 +301,7 @@ model Laboratory {
   products       Product[]
   offerTargets   OfferTarget[]
   stockMinimos   StockMinimo[]
+  reglasRedondeo ReglaRedondeoDestino[]
 
   @@unique([organizationId, name])
   @@unique([id, organizationId])
@@ -310,6 +320,12 @@ model Product {
   /// No lleva número de lote / no vence (SISTEMA-183). Nunca en un medicamento.
   sinLote        Boolean         @default(false)
   sinVencimiento Boolean         @default(false)
+  /// Talles y colores (SISTEMA-184): la combinación es un producto común de su
+  /// modelo. Su nombre lo arma el sistema: «Body · Talle 1 · Rosa».
+  modeloId                      String?                @db.Uuid
+  talle                         String?                @db.VarChar(40)
+  color                         String?                @db.VarChar(40)
+  modelo                        ProductoModelo?        @relation(fields: [modeloId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: NoAction)
   id             String          @id @default(uuid()) @db.Uuid
   organizationId String          @db.Uuid
   categoryId     String?         @db.Uuid
@@ -360,6 +376,7 @@ model Product {
   barcodes       ProductBarcode[]
   prices         ProductPrice[]
   image          ProductImage?
+  masFotos                      ProductoFoto[]
   branchStates   ProductBranchState[]
   splitTarget    Product?        @relation("ProductSplit", fields: [splitTargetProductId, organizationId], references: [id, organizationId], onDelete: Restrict)
   splitSources   Product[]       @relation("ProductSplit")
@@ -367,14 +384,33 @@ model Product {
   followUps      CustomerFollowUp[]
 
   stockMinimos StockMinimo[]
+  reglasRedondeo ReglaRedondeoDestino[]
 
   @@unique([id, organizationId])
   @@index([organizationId, name])
   @@index([externalReferenceSource])
+  @@index([modeloId])
   /// Productos que apuntan al mismo remedio: actualización de PVP (SISTEMA-138).
   @@index([externalReferenceName, externalReferencePresentation])
   /// Búsqueda por texto con trigramas, por organización (SISTEMA-177).
   @@index([organizationId(ops: raw("uuid_ops")), textoBusqueda(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_organizationId_textoBusqueda_idx")
+}
+
+/// Modelo con talles y colores (SISTEMA-184). Los únicos de cada combinación
+/// (modelo + talle + color) y los CHECK están en la migración.
+model ProductoModelo {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  nombre         String       @db.VarChar(120)
+  /// Resumen del alta, para reconocer un reintento con el mismo id.
+  huella         String       @db.VarChar(64)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  productos      Product[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId])
 }
 
 model ProductBranchState {
@@ -385,6 +421,7 @@ model ProductBranchState {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
   @@id([branchId, productId])
   @@index([organizationId, branchId, status])
 }
@@ -781,6 +818,21 @@ model PlatformAuditLog {
   @@index([organizationId, createdAt])
 }
 
+/// Las fotos que siguen a la principal (ProductImage), en orden (SISTEMA-184).
+model ProductoFoto {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  productId      String   @db.Uuid
+  /// 1 es la que sigue a la principal.
+  orden          Int
+  content        Bytes
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  product        Product  @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([productId, orden])
+  @@index([organizationId])
+}
+
 model ProductImage {
   productId      String   @id @db.Uuid
   organizationId String   @db.Uuid
@@ -807,10 +859,9 @@ model PriceList {
   fallbackFor PriceList[] @relation("PriceListFallback")
   offerPriceLists OfferPriceList[]
 
-  @@index([fallbackPriceListId])
-
   @@unique([organizationId, name])
   @@unique([id, organizationId])
+  @@index([fallbackPriceListId])
 }
 
 model ProductPrice {
@@ -887,6 +938,7 @@ model FiscalPoint {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
   @@unique([organizationId, environment, number])
   @@index([organizationId, branchId])
 }
@@ -931,6 +983,7 @@ model OfflineDeviceKey {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@unique([userId, deviceId])
 }
 
@@ -1048,6 +1101,7 @@ enum PurchaseStatus {
   RECEIVED
   CANCELLED
 }
+
 enum InventoryMovementType {
   PURCHASE_RECEIPT
   SALE
@@ -1060,9 +1114,11 @@ enum InventoryMovementType {
   TRANSFER_OUT
   EXPIRED
 }
+
 enum CustomerReturnStatus {
   RECEIVED_NOT_RESTOCKED
 }
+
 enum TransferStatus {
   DRAFT
   PREPARED
@@ -1070,11 +1126,13 @@ enum TransferStatus {
   RECEIVED
   CANCELLED
 }
+
 enum SaleStatus {
   DRAFT
   COMPLETED
   CANCELLED
 }
+
 enum PaymentMethod {
   CASH
   CARD
@@ -1084,10 +1142,12 @@ enum PaymentMethod {
   /// Cobro con QR verificado contra Mercado Pago (SISTEMA-136).
   MERCADO_PAGO
 }
+
 enum CustomerAccountMovementType {
   DEBIT
   CREDIT
 }
+
 enum CashMovementType {
   IN
   OUT
@@ -1125,6 +1185,7 @@ model Supplier {
   active Boolean @default(true)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
   @@unique([organizationId, name])
   @@unique([id, organizationId])
 }
@@ -1147,9 +1208,10 @@ model Purchase {
   closedReason String? @db.VarChar(300)
   items PurchaseItem[]
   receipts PurchaseReceipt[]
+
   @@unique([organizationId, branchId, clientOperationId])
-  @@index([organizationId, branchId, status])
   @@unique([id, organizationId, branchId, supplierId])
+  @@index([organizationId, branchId, status])
 }
 
 model SupplierPayableInvoice {
@@ -1181,6 +1243,7 @@ model SupplierPayableInvoice {
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
   dues SupplierPayableDue[]
   creditNotes    SupplierCreditNote[]
+
   @@unique([organizationId, operationId])
   @@unique([id, organizationId, branchId])
   @@unique([organizationId, supplierId, documentType, documentKey], map: "PayableInvoice_document_key")
@@ -1248,6 +1311,7 @@ model SupplierPayableDue {
   dueOn DateTime? @db.Date
   amountMinor BigInt
   invoice SupplierPayableInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
   @@unique([invoiceId, sequence])
   @@unique([id, invoiceId])
   @@index([dueOn])
@@ -1277,6 +1341,7 @@ model SupplierPayablePayment {
   cuentaTesoreria CuentaTesoreria? @relation(fields: [cuentaTesoreriaId], references: [id], onDelete: Restrict)
   invoice SupplierPayableInvoice @relation(fields: [invoiceId, organizationId, branchId], references: [id, organizationId, branchId], onDelete: Restrict)
   allocations SupplierPayableAllocation[]
+
   @@unique([organizationId, operationId])
   @@unique([id, invoiceId])
   @@index([invoiceId, createdAt])
@@ -1290,6 +1355,7 @@ model SupplierPayableAllocation {
   amountMinor BigInt
   payment SupplierPayablePayment @relation(fields: [paymentId, invoiceId], references: [id, invoiceId], onDelete: Restrict)
   due SupplierPayableDue @relation(fields: [dueId, invoiceId], references: [id, invoiceId], onDelete: Restrict)
+
   @@unique([paymentId, dueId])
 }
 
@@ -1304,6 +1370,7 @@ model PurchaseItem {
   // Vino en exhibidor de N unidades (SISTEMA-26).
   packFactor Int?
   purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+
   @@index([purchaseId])
 }
 
@@ -1321,6 +1388,7 @@ model PurchaseReceipt {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
   items PurchaseReceiptItem[]
+
   @@unique([organizationId, branchId, operationId])
   @@unique([id, purchaseId, organizationId, branchId])
   @@index([purchaseId, createdAt])
@@ -1339,6 +1407,7 @@ model PurchaseReceiptItem {
   unitCostMinor BigInt
   movementId String @unique @db.Uuid
   receipt PurchaseReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+
   @@index([purchaseItemId])
 }
 
@@ -1384,6 +1453,7 @@ model Customer {
   juegoJugadas JuegoJugada[]
   juegoTickets JuegoTicketMovimiento[]
   followUps CustomerFollowUp[]
+
   @@index([organizationId, name])
   @@index([priceListId])
   @@index([groupId])
@@ -1416,6 +1486,7 @@ model CustomerFollowUp {
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   product Product @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
   notices CustomerFollowUpNotice[]
+
   @@index([organizationId, customerId])
 }
 
@@ -1442,6 +1513,7 @@ model CustomerFollowUpNotice {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   sentAt DateTime? @db.Timestamptz(6)
   followUp CustomerFollowUp @relation(fields: [followUpId], references: [id], onDelete: Restrict)
+
   @@index([followUpId, dueOn])
   @@index([organizationId, status])
 }
@@ -1454,6 +1526,7 @@ model CustomerFollowUpDismissal {
   productId String @db.Uuid
   createdById String @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+
   @@unique([customerId, productId])
   @@index([organizationId])
 }
@@ -1487,6 +1560,7 @@ model CustomerGroup {
   active Boolean @default(true)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   customers Customer[]
+
   @@unique([organizationId, name])
 }
 
@@ -1507,9 +1581,10 @@ model CustomerAccountMovement {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   sale Sale? @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, clientOperationId])
   @@index([organizationId, customerId, createdAt])
   @@index([saleId])
-  @@unique([organizationId, clientOperationId])
   /// Cobros de una sesión de caja; sin él se recorren los de todas las farmacias (SISTEMA-138).
   @@index([cashSessionId])
 }
@@ -1528,6 +1603,7 @@ model ProductLot {
   packFactor Int?
   packCount Int @default(0)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+
   @@unique([branchId, productId, number])
   @@index([organizationId, expiresAt])
 }
@@ -1551,6 +1627,7 @@ model InventoryMovement {
   // las unidades de cada proveedor en el lote.
   supplierId String? @db.Uuid
   supplier Supplier? @relation(fields: [supplierId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
   @@index([organizationId, branchId, productId, occurredAt])
   @@index([lotId, occurredAt])
 }
@@ -1572,6 +1649,7 @@ model StockSplit {
   actorId String @db.Uuid
   purchaseReceiptId String? @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+
   @@unique([organizationId, requestId])
   @@index([organizationId, branchId, createdAt])
   @@index([sourceLotId])
@@ -1591,6 +1669,7 @@ model DistributionDispatch {
   reversedAt DateTime? @db.Timestamptz(6)
   reversalReason String?
   items DistributionDispatchItem[]
+
   @@unique([organizationId, branchId, requestId])
   @@index([organizationId, branchId, createdAt])
 }
@@ -1605,6 +1684,7 @@ model DistributionDispatchItem {
   expiresAt DateTime? @db.Date
   quantity Int
   dispatch DistributionDispatch @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
+
   @@unique([dispatchId, lotId])
 }
 
@@ -1620,8 +1700,9 @@ model Transfer {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   items TransferItem[]
-  @@index([organizationId, status])
+
   @@unique([organizationId, clientOperationId])
+  @@index([organizationId, status])
 }
 
 model TransferItem {
@@ -1632,6 +1713,7 @@ model TransferItem {
   quantity Int
   receivedQuantity Int @default(0)
   transfer Transfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+
   @@index([transferId])
 }
 
@@ -1644,6 +1726,7 @@ model CashRegister {
   branchId String @db.Uuid
   name String
   active Boolean @default(true)
+
   @@unique([branchId, name])
   @@unique([branchId, code])
   @@unique([id, branchId])
@@ -1686,6 +1769,7 @@ model CashPendingCollection {
   voidedAt DateTime? @db.Timestamptz(6)
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: NoAction, map: "CashPendingCollection_scope_fkey")
   assignedSession CashSession? @relation(fields: [assignedSessionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "CashPendingCollection_session_fkey")
+
   @@unique([organizationId, sourceType, sourceId])
   @@index([organizationId, branchId, assignedAt, collectedAt], map: "CashPendingCollection_scope_pending_idx")
 }
@@ -1701,6 +1785,7 @@ model CashSession {
   openingAmountMinor BigInt
   closingAmountMinor BigInt?
   movements CashMovement[]
+
   @@index([cashRegisterId, closedAt])
 }
 
@@ -1713,6 +1798,7 @@ model CashMovement {
   actorId String @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   cashSession CashSession @relation(fields: [cashSessionId], references: [id], onDelete: Restrict)
+
   @@index([cashSessionId, createdAt])
 }
 
@@ -1743,16 +1829,17 @@ model Sale {
   /// Descuento por los puntos canjeados; ya está dentro de discountMinor de los renglones.
   pointsDiscountMinor BigInt @default(0)
   /// Pedido del catálogo que se vendió con esta venta (sus puntos reservados).
-  catalogOrderId String? @db.Uuid @unique
+  catalogOrderId      String?                   @unique @db.Uuid
   items SaleItem[]
   payments SalePayment[]
   customerReturns CustomerReturn[]
   accountMovements CustomerAccountMovement[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, clientOperationId])
   @@index([organizationId, branchId, createdAt])
   /// "Todos mis movimientos" del catálogo (SISTEMA-139): las compras de un cliente.
   @@index([organizationId, customerId, completedAt])
-  @@unique([id, organizationId])
-  @@unique([organizationId, clientOperationId])
 }
 
 model FiscalProductionConfiguration {
@@ -1769,6 +1856,7 @@ model FiscalProductionConfiguration {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
   @@unique([organizationId, point])
   @@unique([issuerCuit, point])
   @@unique([branchId, organizationId])
@@ -1814,6 +1902,7 @@ model FiscalDocument {
   sourceSale Sale @relation(fields: [sourceSaleId, organizationId], references: [id, organizationId], onDelete: Restrict)
   original FiscalDocument? @relation("CreditOriginal", fields: [originalId, organizationId], references: [id, organizationId], onDelete: Restrict)
   credits FiscalDocument[] @relation("CreditOriginal")
+
   @@unique([id, organizationId])
   @@unique([organizationId, requestId])
   @@index([organizationId, status])
@@ -1837,6 +1926,7 @@ model OfflineOperation {
   entityId String? @db.Uuid
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
   issues OfflineSyncIssue[]
+
   @@unique([id, organizationId])
   @@index([organizationId, branchId, receivedAt])
 }
@@ -1859,6 +1949,7 @@ model OfflineSyncIssue {
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
   operation OfflineOperation @relation(fields: [operationId, organizationId], references: [id, organizationId], onDelete: Restrict)
   sale Sale? @relation(fields: [saleId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
   @@index([organizationId, branchId, status, createdAt])
   @@index([saleId])
 }
@@ -1876,9 +1967,12 @@ model SaleItem {
   offerDiscountMinor BigInt @default(0)
   /// Parte de discountMinor que viene de puntos canjeados (SISTEMA-129).
   pointsDiscountMinor BigInt @default(0)
+  /// Precio de lista cuando la cajera lo cambió en la venta (SISTEMA-184). Null: sin cambio.
+  listUnitPriceMinor  BigInt?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
   customerReturnItems CustomerReturnItem[]
+
   @@index([saleId])
   @@index([productId])
 }
@@ -1908,6 +2002,7 @@ model CustomerReturn {
   cashSessionId String? @db.Uuid
   sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
   items CustomerReturnItem[]
+
   @@unique([organizationId, requestId])
   @@index([organizationId, branchId, createdAt])
   @@index([saleId])
@@ -1924,6 +2019,7 @@ model CustomerReturnItem {
   restocked Boolean @default(false)
   customerReturn CustomerReturn @relation(fields: [customerReturnId], references: [id], onDelete: Restrict)
   saleItem SaleItem @relation(fields: [saleItemId], references: [id], onDelete: Restrict)
+
   @@index([customerReturnId])
   @@index([saleItemId])
 }
@@ -1940,6 +2036,7 @@ model SupplierReturn {
   reason String
   actorId String @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+
   @@index([organizationId, branchId, createdAt])
   @@index([supplierId])
   @@index([lotId])
@@ -1983,6 +2080,7 @@ model MercadoPagoAutorizacion {
   usedAt DateTime? @db.Timestamptz(6)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
   @@index([organizationId])
 }
 
@@ -1999,6 +2097,7 @@ model MercadoPagoCaja {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
   @@unique([branchId, organizationId])
 }
 
@@ -2034,6 +2133,7 @@ model MercadoPagoCobro {
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
   sale Sale? @relation(fields: [saleId, organizationId], references: [id, organizationId], onDelete: Restrict)
   devoluciones MercadoPagoDevolucion[]
+
   @@unique([id, organizationId])
   @@unique([saleId, organizationId])
   @@unique([organizationId, requestId])
@@ -2119,6 +2219,7 @@ model MercadoPagoDevolucion {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   cobro MercadoPagoCobro @relation(fields: [cobroId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
   @@index([cobroId])
   @@index([estado, proximoIntentoAt])
   @@index([organizationId, branchId, estado])
@@ -2132,6 +2233,7 @@ model SalePayment {
   cashSessionId String? @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
   @@index([saleId])
   @@index([cashSessionId])
 }
@@ -4086,4 +4188,66 @@ model StockMinimo {
   @@unique([branchId, laboratoryId])
   @@unique([branchId, categoryId])
   @@index([organizationId, branchId])
+}
+
+// ── Reglas de redondeo de precios (SISTEMA-184) ──
+// Se aplican al guardar un precio (catalog/reglas-redondeo.ts). Son
+// configuración, no historial: se pueden borrar.
+
+enum AlcanceRedondeo {
+  TODO
+  CATEGORIAS
+  LABORATORIOS
+  PRODUCTOS
+}
+
+/// Qué hace la regla con los productos vinculados a un PVP.
+enum RedondeoConPvp {
+  NO
+  FRACCIONADOS
+  TODOS
+}
+
+/// Además de los índices de acá, una sola con alcance TODO por empresa (índice
+/// parcial en la migración).
+model ReglaRedondeo {
+  id             String                 @id @default(uuid()) @db.Uuid
+  organizationId String                 @db.Uuid
+  nombre         String                 @db.VarChar(80)
+  activa         Boolean                @default(true)
+  alcance        AlcanceRedondeo
+  /// false: excepción, estos productos no se redondean.
+  redondea       Boolean                @default(true)
+  /// De menor a mayor: [{ hasta, paso, modo, terminacion }] en centavos.
+  tramos         Json
+  conPvp         RedondeoConPvp         @default(NO)
+  /// false: sólo el Precio general.
+  todasLasListas Boolean                @default(true)
+  createdAt      DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime               @updatedAt @db.Timestamptz(6)
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  destinos       ReglaRedondeoDestino[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId])
+}
+
+/// Una categoría, un laboratorio o un producto de la regla (exactamente uno;
+/// CHECK en la migración). Cada uno está en una sola regla.
+model ReglaRedondeoDestino {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  reglaId        String        @db.Uuid
+  categoryId     String?       @db.Uuid
+  laboratoryId   String?       @db.Uuid
+  productId      String?       @db.Uuid
+  regla          ReglaRedondeo @relation(fields: [reglaId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  category       Category?     @relation(fields: [categoryId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+  laboratory     Laboratory?   @relation(fields: [laboratoryId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+  product        Product?      @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([organizationId, categoryId])
+  @@unique([organizationId, laboratoryId])
+  @@unique([organizationId, productId])
+  @@index([reglaId])
 }

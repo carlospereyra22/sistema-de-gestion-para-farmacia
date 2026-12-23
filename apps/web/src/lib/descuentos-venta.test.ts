@@ -17,6 +17,16 @@ describe("descuentos de una venta registrada", () => {
     });
   });
 
+  it("el precio que bajó la cajera es descuento; el que subió no se informa", () => {
+    const renglon = { quantity: 2, unitPriceMinor: "900", discountMinor: "0" };
+    expect(
+      descuentosDeRenglon({ ...renglon, listUnitPriceMinor: "1000" }),
+    ).toEqual({ subtotalMinor: 2000, ofertasMinor: 0, descuentoMinor: 200 });
+    expect(
+      descuentosDeRenglon({ ...renglon, listUnitPriceMinor: "800" }),
+    ).toEqual({ subtotalMinor: 1800, ofertasMinor: 0, descuentoMinor: 0 });
+  });
+
   it("suma los renglones y tolera ventas viejas sin datos de ofertas", () => {
     expect(
       descuentosDeVenta([

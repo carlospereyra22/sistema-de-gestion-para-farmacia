@@ -1,6 +1,6 @@
 # Precio unitario especial en Ventas
 
-La celda Precio unit. admite edición directa para productos del catálogo. Al entrar se selecciona el importe sin separador de miles; Enter o salir del campo confirma, Esc cancela. Acepta pesos y centavos. El precio se presenta centrado, con tamaño y peso equivalentes al subtotal; el borde aparece al pasar el cursor o editar. Escribir el precio de lista restablece el valor original. No se habilitan aumentos sobre la lista desde este circuito de descuentos.
+La celda Precio unit. admite edición directa para productos del catálogo. Al entrar se selecciona el importe sin separador de miles; Enter o salir del campo confirma, Esc cancela. Acepta pesos y centavos. El precio se presenta centrado, con tamaño y peso equivalentes al subtotal; el borde aparece al pasar el cursor o editar. Escribir el precio de lista restablece el valor original. También se puede escribir un precio mayor que el de lista (SISTEMA-184), con el permiso SALE_PRICE_OVERRIDE.
 
 Al pasar el cursor o enfocar se muestra una tarjeta con el costo registrado por unidad de stock de los lotes vendibles de la sucursal, identificando cada lote. No se calcula un costo promedio ni se convierte el costo por el divisor comercial de precio. Si no hay lotes disponibles se informa que no hay costo disponible (un costo guardado en cero sí se muestra). Se muestran hasta cuatro lotes y se informa si hay más para consultar en Inventario. Es una referencia del stock consultado, no una asignación definitiva de los lotes de la venta. La tarjeta se renderiza fuera del área desplazable para evitar recortes y se cierra al desplazar, desenfocar o retirar el cursor.
 
@@ -23,3 +23,13 @@ Pruebas: límites/precio obsoleto en servidor; venta descontada repartida en dos
 La columna Descuento permite ingresar porcentaje (0–100, hasta dos decimales) o pesos por unidad sobre el precio original de la lista. Convierte la entrada al precio especial existente; no suma una segunda rebaja. Cambiar de unidad sólo cambia la presentación. Precio unitario sigue siendo editable y ambos campos se sincronizan. El precio original aparece tachado cuando hay rebaja.
 
 Se confirma al salir del campo o con Enter; Escape descarta la edición. Vacío o cero restaura el precio original. Se mantienen las validaciones transaccionales del precio especial, los pagos y el descuento general posterior. Los conceptos manuales no incorporan este control. El porcentaje se redondea a centavos sobre el precio final; no se guarda un porcentaje adicional ni se modifica el catálogo.
+
+# Descuento o aumento: el signo − / + (SISTEMA-184, 22/12/2026)
+
+La columna Descuento y el Descuento general tienen a la izquierda un signo que arranca en **−** (descuento). Con **+** lo escrito, en % o en $, aumenta el precio sólo en esa venta. El + aparece con el permiso SALE_PRICE_OVERRIDE y el − con SALE_DISCOUNT. Un aumento en porcentaje admite hasta 1000 %. El signo va dentro del campo, en el renglón y en el general: aparte ensanchaba el pie y mandaba el total y Cobrar a otra fila en notebooks.
+
+- **Por producto**: usa el precio especial de siempre (`requestedUnitPriceMinor`), ahora también por encima de la lista. Como todo precio manual, reemplaza la oferta de ese producto.
+- **General**: `lib/recargo-general.ts` reparte el aumento entre los renglones y lo manda por unidad en `surchargeUnitMinor`. La API lo suma al precio después de calcular las ofertas. En un concepto manual sube directamente su importe.
+- **Centavos**: el aumento va adentro del precio unitario, que es entero en centavos. Si ningún producto tiene cantidad 1 puede quedar unos centavos por debajo ($ 100 en 3 unidades suma $ 99,99). La pantalla muestra lo que realmente se cobra.
+- **Ticket y factura**: `SaleItem.listUnitPriceMinor` guarda el precio de lista cuando la cajera lo cambió. `sales/renglon-impreso.ts` (y su par en `lib/descuentos-venta.ts`, para el ticket sin conexión y el historial) muestra la rebaja como descuento y el aumento sólo como precio final. La instantánea fiscal guarda lo mismo; el importe de cada renglón y el total no cambian. Las ventas anteriores no tienen el dato y se siguen imprimiendo como antes.
+- En pantalla la cajera sí ve cuánto aumentó, en el carrito y en el pie.

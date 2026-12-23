@@ -5,6 +5,7 @@ import {
   RUTA_ARCHIVOS_CHAT,
   RUTA_COMPROBANTES_PEDIDO,
   RUTA_CAMBIOS_DE_PRECIOS,
+  RUTA_FOTOS_PRODUCTO,
   RUTA_STICKERS,
 } from "./rutas-con-cuerpo-grande";
 
@@ -99,5 +100,19 @@ describe("comprobantes de transferencia (SISTEMA-179)", () => {
     expect(
       RUTA_COMPROBANTES_PEDIDO.test(`/api/v1/catalogo/juncos-prueba/pedidos`),
     ).toBe(false);
+  });
+});
+
+describe("fotos de un producto (SISTEMA-184)", () => {
+  it("las fotos y el alta o edición de talles aceptan 1 MB; el resto no", () => {
+    const base = `/api/v1/organizations/${ID}/catalog`;
+    for (const ruta of [
+      `${base}/products/${ID}/fotos`,
+      `${base}/modelos`,
+      `${base}/modelos/${ID}`,
+    ])
+      expect(RUTA_FOTOS_PRODUCTO.test(ruta)).toBe(true);
+    for (const ruta of [`${base}/products/${ID}`, `${base}/modelos/codigos`])
+      expect(RUTA_FOTOS_PRODUCTO.test(ruta)).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowLeft,
   Filter,
   Loader2,
   PackageMinus,
@@ -14,15 +15,19 @@ import { A4PreviewDialog } from "./a4-preview-dialog";
 import { Boton } from "./boton";
 import { botonTexto } from "./lib/botones";
 import { getDocumentTemplate } from "./lib/document-template-api";
-import { useEmpresas, useTextosDelRubro } from "./lib/empresas";
+import { useEmpresas, useModulo, useTextosDelRubro } from "./lib/empresas";
+import type { SearchOption } from "./lib/search-options";
+import { SearchableSaleSelect } from "./searchable-sale-select";
 import {
   pedidoDeCotizacionHtml,
   type RenglonDeCotizacion,
 } from "./lib/pedido-cotizacion";
 import {
   MAXIMO_A_IMPRIMIR,
+  SIN_FILTRO,
   unirRenglones,
   type CargaParaImprimir,
+  type FiltroDeImpresion,
   type FuenteDeImpresion,
 } from "./lib/productos-para-imprimir";
 import type { Plantilla } from "@gestion/documentos";
@@ -44,11 +49,17 @@ export function ImprimirProductosDialog({
   branchName,
   conteos,
   cargar,
+  contar,
   buscar,
+  categorias = [],
+  filtroInicial = SIN_FILTRO,
   inicial = [],
   onCambiarMinimos,
+  onVolver,
   onClose,
 }: {
+  /** Vuelve a elegir qué se imprime (SISTEMA-184). */
+  onVolver?: () => void;
   /** Abre los mínimos para volver a pedir (con permiso de inventario). */
   onCambiarMinimos?: () => void;
   token: string;
@@ -57,13 +68,33 @@ export function ImprimirProductosDialog({
   branchName: string;
   /** Lo que muestran los indicadores y la tabla; undefined mientras llegan. */
   conteos: { out?: number; low?: number; vista?: number };
-  cargar: (fuente: FuenteDeImpresion) => Promise<CargaParaImprimir>;
+  cargar: (
+    fuente: FuenteDeImpresion,
+    filtro: FiltroDeImpresion,
+  ) => Promise<CargaParaImprimir>;
+  /** Cuántos hay de una opción con el filtro de la ventana (SISTEMA-184). */
+  contar?: (
+    fuente: FuenteDeImpresion,
+    filtro: FiltroDeImpresion,
+  ) => Promise<number>;
+  /** Categorías para filtrar, con «Todas» primero. */
+  categorias?: SearchOption[];
+  /** Los filtros que ya tiene la pantalla. */
+  filtroInicial?: FiltroDeImpresion;
   buscar: (texto: string) => Promise<RenglonDeCotizacion[]>;
   /** Opciones prendidas al abrir (para las pruebas; la pantalla abre sin ninguna). */
   inicial?: readonly FuenteDeImpresion[];
   onClose: () => void;
 }) {
   const t = useTextosDelRubro();
+  const conMedicamentos = useModulo("MEDICAMENTOS");
+  const [filtro, setFiltro] = useState(filtroInicial);
+  // Lo que llega de un filtro anterior se descarta.
+  const filtroVigente = useRef(filtro);
+  const filtrado = Boolean(filtro.categoryId || filtro.tipo);
+  const [cuentas, setCuentas] = useState<
+    Partial<Record<FuenteDeImpresion, number>>
+  >({});
   const { empresas, actualId } = useEmpresas();
   const empresa =
     empresas.find((e) => e.id === actualId)?.nombre ??
@@ -125,14 +156,18 @@ export function ImprimirProductosDialog({
       return despues;
     });
   const traer = (fuente: FuenteDeImpresion) => {
+    const pedido = filtroVigente.current;
+    const vigente = () => filtroVigente.current === pedido;
     setCargando((antes) => new Set(antes).add(fuente));
     setError("");
-    void cargar(fuente)
+    void cargar(fuente, pedido)
       .then((carga) => {
+        if (!vigente()) return;
         setCargas((antes) => ({ ...antes, [fuente]: carga }));
         remarcar(carga);
       })
       .catch((causa: unknown) => {
+        if (!vigente()) return;
         setActivas((antes) => {
           const despues = new Set(antes);
           despues.delete(fuente);
@@ -144,14 +179,26 @@ export function ImprimirProductosDialog({
             : "No se pudieron traer los productos.",
         );
       })
-      .finally(() =>
+      .finally(() => {
+        if (!vigente()) return;
         setCargando((antes) => {
           const despues = new Set(antes);
           despues.delete(fuente);
           return despues;
-        }),
-      );
+        });
+      });
   };
+  const filtrar = (cambio: Partial<FiltroDeImpresion>) => {
+    const nuevo = { ...filtro, ...cambio };
+    filtroVigente.current = nuevo;
+    setFiltro(nuevo);
+    setCargas({});
+    setCargando(new Set());
+    for (const fuente of activas) traer(fuente);
+  };
+  // Con un filtro puesto, los números de la izquierda son los filtrados.
+  const contarActual = useRef(contar);
+  contarActual.current = contar;
   // Las que vienen prendidas al abrir.
   useEffect(() => {
     for (const fuente of inicial) traer(fuente);
@@ -192,6 +239,22 @@ export function ImprimirProductosDialog({
     // Sólo al guardar mínimos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minimosCambiados]);
+
+  useEffect(() => {
+    setCuentas({});
+    if (!filtrado || !contarActual.current) return;
+    let vigente = true;
+    for (const fuente of ["out", "low", "vista"] as const)
+      void contarActual
+        .current(fuente, filtro)
+        .then((total) => {
+          if (vigente) setCuentas((antes) => ({ ...antes, [fuente]: total }));
+        })
+        .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [filtro, filtrado, minimosCambiados]);
 
   // Lo agregado a mano primero; después lo de las opciones prendidas, por nombre.
   const renglones = useMemo(() => {
@@ -263,21 +326,21 @@ export function ImprimirProductosDialog({
       titulo: "Sin stock",
       ayuda: "Los que no tienen unidades",
       icono: <PackageX size={17} />,
-      cuenta: conteos.out,
+      cuenta: filtrado ? cuentas.out : conteos.out,
     },
     {
       clave: "low",
       titulo: "Quedando sin stock",
       ayuda: "Con su mínimo para volver a pedir o menos",
       icono: <PackageMinus size={17} />,
-      cuenta: conteos.low,
+      cuenta: filtrado ? cuentas.low : conteos.low,
     },
     {
       clave: "vista",
       titulo: "Lo que estoy viendo",
       ayuda: "Con los filtros y la búsqueda de la pantalla",
       icono: <Filter size={17} />,
-      cuenta: conteos.vista,
+      cuenta: filtrado ? cuentas.vista : conteos.vista,
     },
   ];
 
@@ -321,6 +384,56 @@ export function ImprimirProductosDialog({
         </header>
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[320px_minmax(0,1fr)] md:overflow-hidden">
           <aside className="space-y-5 border-slate-100 p-5 md:overflow-y-auto md:border-r">
+            {(categorias.length > 0 || conMedicamentos) && (
+              <section className="space-y-3">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Filtrar
+                </h3>
+                {categorias.length > 0 && (
+                  <div className="text-sm text-slate-600">
+                    <p>Categoría</p>
+                    <SearchableSaleSelect
+                      label="Categoría"
+                      floatingOptions
+                      options={categorias}
+                      value={filtro.categoryId}
+                      onChange={(categoryId) => filtrar({ categoryId })}
+                    />
+                  </div>
+                )}
+                {conMedicamentos && (
+                  <div
+                    role="group"
+                    aria-label="Medicamentos"
+                    className="flex h-10 rounded-lg bg-slate-100 p-1"
+                  >
+                    {(
+                      [
+                        ["", "Todos"],
+                        ["medicine", "Medicamentos"],
+                        ["other", "No medic."],
+                      ] as const
+                    ).map(([tipo, texto]) => (
+                      <button
+                        key={texto}
+                        type="button"
+                        data-tipo={tipo || "todos"}
+                        aria-pressed={filtro.tipo === tipo}
+                        aria-label={
+                          tipo === "other"
+                            ? "Lo que no es medicamento"
+                            : undefined
+                        }
+                        onClick={() => filtrar({ tipo })}
+                        className={`flex-1 whitespace-nowrap rounded-md px-1 ${filtro.tipo === tipo ? "bg-white text-marca-535 shadow-sm" : "text-slate-600"}`}
+                      >
+                        <span className="text-sm font-semibold">{texto}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
             <section>
               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 Qué productos
@@ -463,8 +576,9 @@ export function ImprimirProductosDialog({
                     .join(" y ")}{" "}
                   se traen los primeros{" "}
                   {MAXIMO_A_IMPRIMIR.toLocaleString("es-AR")} por nombre. Para
-                  otros, filtrá la pantalla (categoría, {t("laboratorio")}…) y
-                  elegí «Lo que estoy viendo».
+                  achicar la lista elegí una categoría, o filtrá la pantalla
+                  (por ejemplo, por {t("laboratorio")}) y usá «Lo que estoy
+                  viendo».
                 </p>
               )}
             </div>
@@ -551,6 +665,11 @@ export function ImprimirProductosDialog({
             Poné en cada producto cuánto necesitás; sin cantidad, sale en
             blanco.
           </p>
+          {onVolver && (
+            <Boton icono={<ArrowLeft size={15} />} onClick={onVolver}>
+              Volver
+            </Boton>
+          )}
           <Boton icono={<X size={15} />} tecla="Esc" onClick={onClose}>
             Cancelar
           </Boton>

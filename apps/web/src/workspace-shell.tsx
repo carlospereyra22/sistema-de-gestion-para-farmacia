@@ -11,7 +11,11 @@ import {
   productoPorCodigo,
   type FiltrosDeProductos,
 } from "./lib/productos-api";
-import { ImprimirProductosDialog } from "./imprimir-productos-dialog";
+import { ImprimirDeProductos } from "./imprimir-de-productos";
+import {
+  etiquetasDeLaPc,
+  etiquetasDelServidor,
+} from "./lib/etiquetas-internas";
 import {
   Contexto,
   type MemoriaDePantallas,
@@ -29,6 +33,9 @@ import { StockMinimosDialog } from "./stock-minimos-config";
 import {
   cargarDeLaPc,
   cargarDelServidor,
+  contarDelServidor,
+  type FiltroDeImpresion,
+  type FuenteDeImpresion,
   renglonDeProducto,
 } from "./lib/productos-para-imprimir";
 import { prepararMostrador, stockDeVenta } from "./lib/primera-venta";
@@ -105,7 +112,7 @@ import {
   compatibleRetailMedicineReferences,
   retailMedicineNameQuery,
 } from "./lib/retail-medicine-link";
-import { categoryBranch } from "./lib/category-tree";
+import { categoryBranch, categoryPath } from "./lib/category-tree";
 import { SuppliersWorkspace } from "./suppliers-workspace";
 import { CustomersWorkspace } from "./customers-workspace";
 import { InventoryPendingPurchase } from "./inventory-pending-purchase";
@@ -317,6 +324,7 @@ import {
 } from "./lib/workspace-location";
 import { CustomerAccounts } from "./customer-accounts";
 import { DashboardMedicineSearch } from "./dashboard-medicine-search";
+import { DashboardProductSearch } from "./dashboard-product-search";
 import {
   DashboardInventoryAlerts,
   DashboardOverview,
@@ -552,6 +560,8 @@ import {
 import { ProductReferenceSource } from "./product-reference-source";
 import { AlfaBetaMedicineCard } from "./alfabeta-medicine-card";
 import { distributeSaleDiscount } from "./lib/sale-discount";
+import { repartirRecargo } from "./lib/recargo-general";
+import type { SignoDeAjuste } from "./lib/product-discount";
 import { prepareAccountPayment } from "./lib/account-payment";
 import { withStockAvailability } from "./lib/stock-availability";
 import type {
@@ -605,6 +615,7 @@ import {
   Users,
   Building2,
   Truck,
+  Shirt,
 } from "lucide-react";
 
 import {
@@ -696,6 +707,7 @@ function AccionesDelProducto({
   activo,
   onAbrirCajas,
   onCrearOferta,
+  onTalles,
   onEditar,
   onArchivar,
   onEliminar,
@@ -704,6 +716,8 @@ function AccionesDelProducto({
   activo: boolean;
   onAbrirCajas?: () => void;
   onCrearOferta?: () => void;
+  /** Talles y colores de su modelo (SISTEMA-184). */
+  onTalles?: () => void;
   onEditar: () => void;
   onArchivar: () => void;
   onEliminar: () => void;
@@ -745,6 +759,16 @@ function AccionesDelProducto({
             <BadgePercent size={16} />
           </RowIconAction>
         ) : null}
+        {onTalles ? (
+          <RowIconAction
+            tone="neutral"
+            label={`Talles y colores de ${nombre}`}
+            title="Talles y colores"
+            onClick={onTalles}
+          >
+            <Shirt size={16} />
+          </RowIconAction>
+        ) : null}
         {editar}
         <RowIconAction
           tone="neutral"
@@ -779,6 +803,12 @@ function AccionesDelProducto({
               icono: <BadgePercent size={16} />,
               onClick: () => onCrearOferta?.(),
               oculta: !onCrearOferta,
+            },
+            {
+              label: "Talles y colores",
+              icono: <Shirt size={16} />,
+              onClick: () => onTalles?.(),
+              oculta: !onTalles,
             },
             {
               label: archivar,
@@ -953,6 +983,7 @@ export function WorkspaceShell({
   const empresas = useEmpresas();
   // Sin medicamentos (una pañalera) no hay padrón, recetas ni laboratorios.
   const conMedicamentos = useModulo("MEDICAMENTOS");
+  const conBase = useModulo("BASE_PVP");
   const nombreDeVista = (nombre: View) =>
     textoDelRubro(nombre, conMedicamentos);
   const puedeVer = (nombre: View) =>
@@ -2211,7 +2242,7 @@ export function WorkspaceShell({
       !accessToken ||
       !organizationId ||
       esSoloFinanzas ||
-      !conMedicamentos
+      !conBase
     )
       return;
     const actualizar = () =>
@@ -2232,7 +2263,7 @@ export function WorkspaceShell({
     accessToken,
     organizationId,
     esSoloFinanzas,
-    conMedicamentos,
+    conBase,
   ]);
   // Ventas cobradas sin conexión: se mandan solas y, al llegar, se actualiza
   // el stock (SISTEMA-64).
@@ -2478,7 +2509,7 @@ export function WorkspaceShell({
                 branches={branches}
               />
             )}
-            {ready && view === "Productos" && conMedicamentos && (
+            {ready && view === "Productos" && conBase && (
               <CatalogUpdateStatus
                 token={accessToken!}
                 organizationId={organizationId!}
@@ -2927,6 +2958,22 @@ export function WorkspaceShell({
                     revisionDeStock={revisionDeStock}
                     session={openSessions[0]}
                     onNavigate={setPage}
+                    canReadCatalog={permissionCodes.includes("CATALOG_READ")}
+                    onVender={
+                      permissionCodes.includes("SALE_MANAGE") &&
+                      puedeVer("Ventas")
+                        ? (productId) => {
+                            // Se suma a la venta en curso, como el asistente.
+                            setVentaDelAsistente({
+                              clienteId: null,
+                              renglones: [{ productId, quantity: 1 }],
+                              avisos: [],
+                            });
+                            setSalesScreen("pos");
+                            setPage("Ventas");
+                          }
+                        : undefined
+                    }
                   />
                 </PantallaDeFondo>
               </div>
@@ -2951,6 +2998,7 @@ export function WorkspaceShell({
                   "INVENTORY_MANAGE",
                 )}
                 puedeCargarStock={permissionCodes.includes("INVENTORY_MANAGE")}
+                puedeCambiarPrecios={permissionCodes.includes("CATALOG_PRICE")}
                 onCreateOffer={
                   permissionCodes.includes("OFFER_MANAGE")
                     ? (productId) => {
@@ -3147,6 +3195,7 @@ export function WorkspaceShell({
                   key={`sales:${organizationId}:${branchId}`}
                   permisosVenta={{
                     descuento: permissionCodes.includes("SALE_DISCOUNT"),
+                    aumento: permissionCodes.includes("SALE_PRICE_OVERRIDE"),
                     concepto: permissionCodes.includes("SALE_MANUAL_ITEM"),
                     fiado: permissionCodes.includes("SALE_ACCOUNT"),
                     anular: permissionCodes.includes("SALE_CANCEL"),
@@ -3348,6 +3397,14 @@ export function WorkspaceShell({
                         sucursalActual: branchId,
                         puedeEditar:
                           permissionCodes.includes("INVENTORY_MANAGE"),
+                      }
+                    : undefined
+                }
+                redondeo={
+                  permissionCodes.includes("CATALOG_READ")
+                    ? {
+                        sucursalActual: branchId,
+                        puedeEditar: permissionCodes.includes("CATALOG_PRICE"),
                       }
                     : undefined
                 }
@@ -3575,9 +3632,14 @@ function Home({
   revisionDeStock = 0,
   session,
   onNavigate,
+  canReadCatalog,
+  onVender,
 }: {
   active: boolean;
   canReadReports: boolean;
+  canReadCatalog: boolean;
+  /** Lleva un producto del buscador a Ventas; sin él no puede vender. */
+  onVender?: (productId: string) => void;
   branchName: string;
   onOpenSalesHistory: () => void;
   token: string;
@@ -3591,6 +3653,7 @@ function Home({
   onNavigate: (view: View) => void;
 }): ReactElement {
   const conMedicamentos = useModulo("MEDICAMENTOS");
+  const conBase = useModulo("BASE_PVP");
   // Sólo quien puede verlo (otro usuario puede entrar en la misma pestaña).
   const memoria = useMemoriaDePantallas();
   const [ultimo, setUltimo] = useState<{
@@ -3777,11 +3840,32 @@ function Home({
           <div className="absolute right-0 top-0 z-20">
             <DashboardDate />
           </div>
-          <DashboardWelcome branchName={branchName} />
+          <DashboardWelcome
+            branchName={branchName}
+            conMedicamentos={conMedicamentos}
+          />
         </div>
         {/* Por encima de las tarjetas de abajo: el menú de "Fuente" se abre
             sobre ellas (la entrada animada arma capas separadas). */}
-        {conMedicamentos && (
+        {!conMedicamentos && !conBase && canReadCatalog && (
+          <div
+            className="dashboard-entrada relative z-30"
+            style={{ "--orden": 1 } as CSSProperties}
+          >
+            <DashboardProductSearch
+              key={organizationId}
+              active={active}
+              token={token}
+              organizationId={organizationId}
+              branchId={branchId}
+              products={products}
+              stock={stock}
+              revisionDeStock={revisionDeStock}
+              onVender={onVender}
+            />
+          </div>
+        )}
+        {(conMedicamentos || conBase) && (
           <div
             className="dashboard-entrada relative z-30"
             style={{ "--orden": 1 } as CSSProperties}
@@ -3961,6 +4045,7 @@ function Products({
   canSeeCosts = true,
   puedeCambiarMinimos = false,
   puedeCargarStock = false,
+  puedeCambiarPrecios = false,
   onCreateOffer,
 }: {
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
@@ -3969,6 +4054,8 @@ function Products({
   puedeCambiarMinimos?: boolean;
   /** Ofrece Stock inicial en un producto nuevo (SISTEMA-183). */
   puedeCargarStock?: boolean;
+  /** Precios de los talles de un modelo ya cargado (SISTEMA-184). */
+  puedeCambiarPrecios?: boolean;
   /** "Crear oferta para este producto": abre el alta con el producto elegido. */
   onCreateOffer?: (productId: string) => void;
   token: string;
@@ -4015,6 +4102,7 @@ function Products({
   const [brand, setBrand] = useState("");
   const externalBrand = useRef<string | null>(null);
   const conMedicamentos = useModulo("MEDICAMENTOS");
+  const conBase = useModulo("BASE_PVP");
   const [marcadoMedicamento, setIsMedication] = useState(false);
   const [isGeneric, setIsGeneric] = useState(false);
   const [sinLote, setSinLote] = useState(false);
@@ -4025,11 +4113,12 @@ function Products({
   >("auto");
   const [description, setDescription] = useState("");
   const [editingProduct, setEditingProduct] = useState<CatalogProduct>();
-  // Sin el módulo nada nuevo es medicamento; lo que ya lo era sigue igual, así
+  // Con la base (SISTEMA-184), lo vinculado se guarda como medicamento: así toma
+  // el PVP. Sin ninguna de las dos nada nuevo lo es; lo que ya lo era sigue igual, así
   // guardar un producto no le borra su vinculación (SISTEMA-178).
   const isMedication =
     marcadoMedicamento &&
-    (conMedicamentos || Boolean(editingProduct?.isMedication));
+    (conMedicamentos || conBase || Boolean(editingProduct?.isMedication));
   // Sólo al crear: el que ya existe se carga en Inventario, y desde Compras el
   // stock entra con la compra.
   const conStockInicial =
@@ -4037,6 +4126,21 @@ function Products({
     !editingProduct &&
     !initialProduct &&
     !initialNewProduct;
+  // Talles y colores (SISTEMA-184): se cargan todos juntos. Desde Compras no,
+  // porque el renglón espera un solo producto.
+  const [tieneTalles, setTieneTalles] = useState(false);
+  const [tallesNuevos, setTallesNuevos] = useState(MODELO_VACIO);
+  const [costoDeTalles, setCostoDeTalles] = useState("");
+  // Uno por formulario: reintentar el mismo guardado no carga dos veces.
+  const idDeModelo = useRef("");
+  const [modeloAbierto, setModeloAbierto] = useState("");
+  const puedeTenerTalles =
+    !conMedicamentos &&
+    !isMedication &&
+    !editingProduct &&
+    !initialProduct &&
+    !initialNewProduct;
+  const conTalles = puedeTenerTalles && tieneTalles;
   const reglasDelNuevo = {
     sinLote: !isMedication && sinLote,
     sinVencimiento: !isMedication && sinVencimiento,
@@ -4093,7 +4197,9 @@ function Products({
   const ivaElegido: AlicuotaIva = vatRate || ivaPredeterminado(isMedication);
   const [fractionMarkup, setFractionMarkup] = useState("0");
   const [fractionBase, setFractionBase] = useState("");
-  const [productImage, setProductImage] = useState<string | null | undefined>();
+  // Undefined: las que ya tiene, sin cambios. La primera es la principal.
+  const [fotosDelProducto, setFotosDelProducto] = useState<FotosElegidas>();
+  const fotoPrincipal = fotosDelProducto?.lista[0]?.dataUrl;
   const externalImage = useRef<string | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [options, setOptions] = useState<CatalogOptions | undefined>(
@@ -4259,7 +4365,7 @@ function Products({
   const scheduleReferenceSearch = (source: FuenteDeBusqueda, query: string) => {
     window.clearTimeout(referenceTypingTimer.current);
     referenceTypingTimer.current = undefined;
-    if (!conMedicamentos || query.trim().length < 3) return;
+    if (!conBase || query.trim().length < 3) return;
     referenceTypingTimer.current = window.setTimeout(() => {
       referenceTypingTimer.current = undefined;
       void searchReferences(source, undefined, query);
@@ -4313,6 +4419,7 @@ function Products({
     productSaveLock.current = true;
     setProductSaving(true);
     let savedId: string | undefined;
+    let fotosSinSubir = 0;
     try {
       if (!initialProduct && fractionEnabled && fractionResult === null)
         throw new Error(
@@ -4357,7 +4464,59 @@ function Products({
         throw new Error("Revisá el costo: un importe con hasta dos decimales.");
       const manualCostMinor =
         costoTipeado === null ? null : Number(costoTipeado);
-      if (editingProduct) {
+      if (conTalles) {
+        const combinaciones = armarCombinaciones(tallesNuevos);
+        if (!combinaciones.length)
+          throw new Error("Elegí los talles o los colores del producto.");
+        // El de «Todas»; si cada una tiene el suyo, no hace falta.
+        const precioMinor =
+          precioEscrito(tallesNuevos.comun.precio, "«Todas»") ??
+          (combinaciones.every((c) => c.priceMinor !== undefined)
+            ? combinaciones[0]!.priceMinor
+            : undefined);
+        if (precioMinor === undefined)
+          throw new Error("Falta el precio de venta, en la fila «Todas».");
+        const unitCostMinor = canSeeCosts
+          ? (precioEscrito(tallesNuevos.comun.costo, "«Todas»", "costo") ??
+            null)
+          : costoDeTalles.trim()
+            ? Number(typedCostMinor(costoDeTalles))
+            : null;
+        if (
+          unitCostMinor === null &&
+          combinaciones.some(
+            ({ quantity, costMinor }) => quantity && costMinor === undefined,
+          )
+        )
+          throw new Error("Para cargar unidades falta el costo.");
+        idDeModelo.current ||= crypto.randomUUID();
+        const { productos } = await crearModelo(token, organizationId, {
+          id: idDeModelo.current,
+          nombre: name,
+          categoryId: categoryId || undefined,
+          laboratoryId: laboratoryId || undefined,
+          priceMinor: precioMinor,
+          ...(canSeeCosts && unitCostMinor !== null
+            ? { manualCostMinor: unitCostMinor }
+            : {}),
+          vatRate: ivaElegido,
+          // Una prenda se vende siempre por unidad.
+          saleUnit: "UNIT",
+          imageDataUrl: fotoPrincipal,
+          branchId,
+          ...(unitCostMinor === null ? {} : { unitCostMinor }),
+          generarCodigos: tallesNuevos.generarCodigos,
+          combinaciones,
+        });
+        fotosSinSubir = await subirFotos(
+          token,
+          organizationId,
+          productos,
+          tallesNuevos,
+          fotosDelProducto?.lista,
+        );
+        savedId = productos[0]?.id;
+      } else if (editingProduct) {
         if (linkImported)
           await addEquivalentBarcode(
             token,
@@ -4392,7 +4551,11 @@ function Products({
             ...(ivaElegido !== editingProduct.vatRate
               ? { vatRate: ivaElegido }
               : {}),
-            imageDataUrl: productImage,
+            // Con todas a la vista se guardan aparte, en su orden.
+            imageDataUrl:
+              fotosDelProducto && !fotosDelProducto.todas
+                ? (fotoPrincipal ?? null)
+                : undefined,
             name,
             // Desde Listas de precios también se cambia el Precio general
             // (SISTEMA-161), como en Productos.
@@ -4423,6 +4586,13 @@ function Products({
           },
           branchId,
         );
+        if (fotosDelProducto?.todas)
+          await guardarFotos(
+            token,
+            organizationId,
+            editingProduct.id,
+            fotosDelProducto.lista,
+          );
       } else {
         const inicial = conStockInicial
           ? armarStockInicial(stockInicial, {
@@ -4458,7 +4628,7 @@ function Products({
               ? { manualCostMinor }
               : {}),
             vatRate: ivaElegido,
-            imageDataUrl: productImage ?? undefined,
+            imageDataUrl: fotoPrincipal,
             name,
             priceMinor: fractionEnabled
               ? Number(fractionResult)
@@ -4499,10 +4669,18 @@ function Products({
           },
           branchId,
         ));
+        // La principal fue con el alta; las demás van aparte.
+        const [, ...otras] = fotosDelProducto?.lista ?? [];
+        if (savedId && otras.length)
+          await guardarFotos(token, organizationId, savedId, [
+            { id: PRINCIPAL, dataUrl: "" },
+            ...otras,
+          ]).catch(() => fotosSinSubir++);
       }
       if (savedId) onSaved?.(savedId);
       clearForm();
       done();
+      if (fotosSinSubir) error(avisoDeFotos(fotosSinSubir));
     } catch (cause) {
       setProductSaveError(
         cause instanceof Error
@@ -4680,7 +4858,7 @@ function Products({
     setBarcode("");
     setMedicationMode("medicine");
     setIsMedication(true);
-    if (!saleUnitEdited.current) setSaleUnit("BOX");
+    if (!saleUnitEdited.current) setSaleUnit(unidadDeLaBase);
     // El buscador queda libre para buscar el nacional por nombre.
     setSearchCode("");
     setReferenceQuery("");
@@ -4723,7 +4901,7 @@ function Products({
     setFractionMarkup("0");
     setFractionBase("");
     if (!keepOpen) onEditorClose?.();
-    setProductImage(undefined);
+    setFotosDelProducto(undefined);
     externalImage.current = null;
     setImageBusy(false);
     setProductSaveError("");
@@ -4758,6 +4936,10 @@ function Products({
     setSinLote(false);
     setSinVencimiento(false);
     setStockInicial(STOCK_INICIAL_VACIO);
+    setTieneTalles(false);
+    setTallesNuevos(MODELO_VACIO);
+    setCostoDeTalles("");
+    idDeModelo.current = "";
     setMedicationMode("auto");
     setDescription("");
     cancelReferenceSearch();
@@ -4787,7 +4969,7 @@ function Products({
     referenceRequest.current?.abort();
     // Sin el módulo no hay base de medicamentos: se busca en el catálogo
     // propio y por código de barras (SISTEMA-178).
-    if (!conMedicamentos) return;
+    if (!conBase) return;
     const controller = new AbortController();
     referenceRequest.current = controller;
     setAlfaReferenceResults([]);
@@ -4892,6 +5074,9 @@ function Products({
     setReferenceQuery(query);
     applyReference(reference, false, true);
   };
+  // Fuera de la farmacia lo de la base también se vende por unidad: una lata,
+  // un pote (SISTEMA-184).
+  const unidadDeLaBase: SaleUnit = conMedicamentos ? "BOX" : "UNIT";
   const applyReference = (
     reference: MedicineReference,
     fromScan = false,
@@ -4933,7 +5118,8 @@ function Products({
     // cierre todavía lo ve hasta el próximo render).
     const editing = fresh ? undefined : editingProduct;
     setIsMedication(true);
-    if (!editing && (fresh || !saleUnitEdited.current)) setSaleUnit("BOX");
+    if (!editing && (fresh || !saleUnitEdited.current))
+      setSaleUnit(unidadDeLaBase);
     setSelectedReference(reference);
     if (!editing) setName(reference.name);
     if (reference.priceMinor !== null)
@@ -4970,7 +5156,9 @@ function Products({
     if (reference.prescriptionRequired !== undefined)
       setPrescriptionRequired(reference.prescriptionRequired);
     else if (previous?.prescriptionRequired) setPrescriptionRequired(false);
-    const medicationCategory = findMedicationCategory(options?.categories);
+    const medicationCategory = conMedicamentos
+      ? findMedicationCategory(options?.categories)
+      : undefined;
     if (medicationCategory) setCategoryId(medicationCategory.id);
     const matchedLaboratory = options?.laboratories.find(
       (laboratory) =>
@@ -5003,8 +5191,10 @@ function Products({
     );
     void searchReferences("official", reference.name);
     externalBrand.current = reference.brand || null;
-    if (!saleUnitEdited.current) setSaleUnit("BOX");
-    const medicationCategory = findMedicationCategory(options?.categories);
+    if (!saleUnitEdited.current) setSaleUnit(unidadDeLaBase);
+    const medicationCategory = conMedicamentos
+      ? findMedicationCategory(options?.categories)
+      : undefined;
     if (medicationCategory) setCategoryId(medicationCategory.id);
   };
   const clearMismatchedReference = (value: string) => {
@@ -5065,7 +5255,7 @@ function Products({
           100,
       ),
     );
-    setProductImage(undefined);
+    setFotosDelProducto(undefined);
     setImageBusy(false);
     referenceRequest.current?.abort();
     // Precios de Remedios ya no se consulta: sus fichas están en la base
@@ -5560,7 +5750,12 @@ function Products({
           />
         )}
         {imprimiendo && (
-          <ImprimirProductosDialog
+          <ImprimirDeProductos
+            cargarEtiquetas={() =>
+              enServidor
+                ? etiquetasDelServidor({ token, organizationId, branchId })
+                : Promise.resolve(etiquetasDeLaPc(products))
+            }
             token={token}
             organizationId={organizationId}
             branchId={branchId}
@@ -5576,25 +5771,61 @@ function Products({
                   enServidor && servidor.cargando ? undefined : totalProducts,
               };
             })()}
-            cargar={(fuente) =>
-              enServidor
-                ? cargarDelServidor({
-                    token,
-                    organizationId,
-                    branchId,
-                    fuente,
-                    vista: filtrosDeLaVista,
-                  })
-                : Promise.resolve(
-                    cargarDeLaPc({
-                      fuente,
-                      productos: products,
-                      vista: filteredProducts,
-                      stockDe: stockForProduct,
-                      tonoDe: stockToneForProduct,
-                    }),
-                  )
-            }
+            categorias={[
+              { value: "", label: "Todas las categorías" },
+              ...(options?.categories ?? [])
+                .map((c) => ({
+                  value: c.id,
+                  label: categoryPath(c, options?.categories ?? []),
+                }))
+                .sort((a, b) => a.label.localeCompare(b.label, "es-AR")),
+            ]}
+            filtroInicial={{
+              categoryId: categoryFilter,
+              tipo: filtrosDeLaVista.tipo ?? "",
+            }}
+            {...(() => {
+              const deLaPc = (
+                fuente: FuenteDeImpresion,
+                filtro: FiltroDeImpresion,
+              ) =>
+                cargarDeLaPc({
+                  fuente,
+                  filtro,
+                  categorias: filtro.categoryId
+                    ? categoryBranch(
+                        options?.categories ?? [],
+                        filtro.categoryId,
+                      )
+                    : undefined,
+                  productos: products,
+                  vista: filteredProducts,
+                  stockDe: stockForProduct,
+                  tonoDe: stockToneForProduct,
+                });
+              const delServidor = {
+                token,
+                organizationId,
+                branchId,
+                vista: filtrosDeLaVista,
+              };
+              return {
+                cargar: async (
+                  fuente: FuenteDeImpresion,
+                  filtro: FiltroDeImpresion,
+                ) =>
+                  enServidor
+                    ? cargarDelServidor({ ...delServidor, fuente, filtro })
+                    : deLaPc(fuente, filtro),
+                contar: async (
+                  fuente: FuenteDeImpresion,
+                  filtro: FiltroDeImpresion,
+                ) =>
+                  enServidor
+                    ? contarDelServidor({ ...delServidor, fuente, filtro })
+                    : deLaPc(fuente, filtro).total,
+              };
+            })()}
             buscar={async (texto) => {
               if (enServidor) {
                 const pagina = await buscarProductos(
@@ -5874,19 +6105,16 @@ function Products({
                           name={product.name}
                           version={product.image?.updatedAt}
                           ficha={fichaDeProducto(product)}
-                          value={undefined}
-                          onChange={() => undefined}
-                          onBusy={() => undefined}
-                          onSave={async (image) => {
-                            await updateCatalogProductImage(
+                          onSave={(image) =>
+                            updateCatalogProductImage(
                               token,
                               organizationId,
                               product.id,
                               image,
                               branchId,
-                            );
-                            done();
-                          }}
+                            )
+                          }
+                          onGuardadas={done}
                         />
                       </DataTableCell>
                       <DataTableCell>
@@ -6061,6 +6289,11 @@ function Products({
                                 ? () => onCreateOffer(product.id)
                                 : undefined
                             }
+                            onTalles={
+                              product.modeloId
+                                ? () => setModeloAbierto(product.modeloId!)
+                                : undefined
+                            }
                             onEditar={() => edit(product)}
                             onArchivar={() => toggleProductActive(product)}
                             onEliminar={() => remove(product)}
@@ -6138,6 +6371,25 @@ function Products({
             }}
           />
         )}
+        {modeloAbierto && (
+          <ModeloDialog
+            token={token}
+            organizationId={organizationId}
+            branchId={branchId}
+            sucursal={branchName}
+            modeloId={modeloAbierto}
+            puedeCargarStock={puedeCargarStock}
+            puedeCambiarPrecios={puedeCambiarPrecios}
+            onClose={() => setModeloAbierto("")}
+            onGuardado={(aviso) => {
+              setModeloAbierto("");
+              // La ficha abierta quedó con el nombre y el precio de antes.
+              if (formOpen) clearForm();
+              done();
+              if (aviso) error(aviso);
+            }}
+          />
+        )}
         {formOpen ? (
           <dialog
             ref={productEditorDialog}
@@ -6153,7 +6405,7 @@ function Products({
               )
                 clearForm();
             }}
-            className="m-auto w-[min(960px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-velo/35"
+            className={`m-auto ${conTalles ? "w-[min(1180px,calc(100vw-2rem))]" : "w-[min(960px,calc(100vw-2rem))]"} max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-velo/35`}
             onPointerDown={(event) => {
               backdropPress.current =
                 event.target === event.currentTarget && event.button === 0;
@@ -6183,7 +6435,7 @@ function Products({
           >
             <form
               onSubmit={(event) => void save(event)}
-              className="flex max-h-[calc(100dvh-2rem)] w-full flex-col bg-white"
+              className="flex max-h-[calc(100dvh-2rem-2px)] w-full flex-col bg-white"
             >
               <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-7 sm:py-5">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -6197,20 +6449,22 @@ function Products({
                     >
                       {editingProduct ? "Editar producto" : "Nuevo producto"}
                     </h2>
-                    <ProductInternalBarcode
-                      key={editingProduct?.id ?? "new"}
-                      token={token}
-                      organizationId={organizationId}
-                      productId={editingProduct?.id}
-                      draftName={name}
-                      draftSaleUnit={saleUnit}
-                      pending={generateInternalBarcode}
-                      propuesta={codigoPropuesto}
-                      onPendingChange={(pendiente, propuesta) => {
-                        setGenerateInternalBarcode(pendiente);
-                        setCodigoPropuesto(propuesta);
-                      }}
-                    />
+                    {!conTalles && (
+                      <ProductInternalBarcode
+                        key={editingProduct?.id ?? "new"}
+                        token={token}
+                        organizationId={organizationId}
+                        productId={editingProduct?.id}
+                        draftName={name}
+                        draftSaleUnit={saleUnit}
+                        pending={generateInternalBarcode}
+                        propuesta={codigoPropuesto}
+                        onPendingChange={(pendiente, propuesta) => {
+                          setGenerateInternalBarcode(pendiente);
+                          setCodigoPropuesto(propuesta);
+                        }}
+                      />
+                    )}
                   </div>
                   <p className="mt-1 hidden text-sm text-slate-500 sm:block">
                     {initialProduct
@@ -6223,12 +6477,18 @@ function Products({
                 {(conMedicamentos || isMedication) && (
                   <label className="flex shrink-0 cursor-pointer flex-col items-end gap-1 pt-0.5 sm:flex-row sm:items-center sm:gap-2 sm:pt-1.5">
                     <span className="text-[11px] font-medium text-slate-600 sm:text-xs">
-                      Es medicamento
+                      {conMedicamentos
+                        ? "Es medicamento"
+                        : "Con PVP de la base"}
                     </span>
                     <input
                       type="checkbox"
                       role="switch"
-                      aria-label="Es medicamento"
+                      aria-label={
+                        conMedicamentos
+                          ? "Es medicamento"
+                          : "Con PVP de la base"
+                      }
                       checked={isMedication}
                       disabled={productSaving || optionCreating}
                       className="peer sr-only"
@@ -6237,7 +6497,7 @@ function Products({
                         setMedicationMode(checked ? "medicine" : "other");
                         setIsMedication(checked);
                         if (!editingProduct && !saleUnitEdited.current)
-                          setSaleUnit(checked ? "BOX" : "UNIT");
+                          setSaleUnit(checked ? unidadDeLaBase : "UNIT");
                         referenceRequest.current?.abort();
                         setReferenceLoading(false);
                         if (!checked) {
@@ -6282,7 +6542,7 @@ function Products({
               </div>
               <div
                 data-product-editor-body
-                className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-slate-50/30 px-4 py-5 sm:px-7 sm:py-6"
+                className="relative min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-slate-50/30 px-4 py-5 sm:px-7 sm:py-6"
               >
                 {!isMedication && editingProduct?.externalReferenceSource && (
                   <p className="px-1 text-xs text-slate-500">
@@ -6455,7 +6715,9 @@ function Products({
                               ? "Ej. Actron 400…"
                               : conMedicamentos
                                 ? "Nombre, laboratorio, droga o código de barras…"
-                                : "Nombre o código de barras…"
+                                : conBase
+                                  ? "Nombre, marca o código de barras…"
+                                  : "Nombre o código de barras…"
                         }
                         className="col-span-2 h-10 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 !text-sm placeholder:text-slate-400"
                       />
@@ -6475,7 +6737,7 @@ function Products({
                       >
                         {referenceLoading ? "Buscando..." : "Buscar"}
                       </button>
-                      {conMedicamentos && (
+                      {conBase && (
                         <ProductReferenceSource
                           value={referenceSource}
                           onChange={(source) => {
@@ -6507,14 +6769,12 @@ function Products({
                     )}
                     <ExternalProductLookup
                       searchInput={productSearchInput}
-                      medicationMode={
-                        conMedicamentos ? medicationMode : "other"
-                      }
+                      medicationMode={conBase ? medicationMode : "other"}
                       onKindConfirmed={(value) => {
                         setMedicationMode(value ? "medicine" : "other");
                         setIsMedication(value);
                         if (!editingProduct && !saleUnitEdited.current)
-                          setSaleUnit(value ? "BOX" : "UNIT");
+                          setSaleUnit(value ? unidadDeLaBase : "UNIT");
                       }}
                       knownMedication={
                         externalGtin(searchCode)
@@ -6525,7 +6785,7 @@ function Products({
                       onKindDetected={(value) => {
                         setIsMedication(value);
                         if (!saleUnitEdited.current)
-                          setSaleUnit(value ? "BOX" : "UNIT");
+                          setSaleUnit(value ? unidadDeLaBase : "UNIT");
                       }}
                       token={token}
                       organizationId={organizationId}
@@ -6551,11 +6811,14 @@ function Products({
                         // foto elegida, quitada o ya guardada.
                         if (
                           reference.foto &&
-                          productImage === undefined &&
+                          !fotosDelProducto &&
                           !editingProduct?.image
                         ) {
                           externalImage.current = reference.foto;
-                          setProductImage(reference.foto);
+                          setFotosDelProducto({
+                            lista: [{ dataUrl: reference.foto }],
+                            todas: true,
+                          });
                         }
                       }}
                       onRetailMedicine={applyRetailMedicine}
@@ -6594,7 +6857,7 @@ function Products({
                           const fields = externalProductFields(
                             candidate,
                             options?.categories ?? [],
-                            { includeImage: productImage === undefined },
+                            { includeImage: !fotosDelProducto },
                           );
                           fields.categoryId = classification?.categoryId ?? "";
                           const unit = externalSaleUnit(candidate);
@@ -6629,12 +6892,12 @@ function Products({
                           setDescription(
                             (value) => value || fields.description,
                           );
-                          if (
-                            productImage === undefined &&
-                            candidate.image?.data_url
-                          ) {
+                          if (!fotosDelProducto && candidate.image?.data_url) {
                             externalImage.current = candidate.image.data_url;
-                            setProductImage(candidate.image.data_url);
+                            setFotosDelProducto({
+                              lista: [{ dataUrl: candidate.image.data_url }],
+                              todas: true,
+                            });
                           }
                           return true;
                         } finally {
@@ -6799,17 +7062,53 @@ function Products({
                       />
                       Datos del producto
                     </h3>
+                    {puedeTenerTalles && (
+                      <InterruptorDeModelo
+                        etiqueta="Tiene talles o colores"
+                        checked={tieneTalles}
+                        disabled={productSaving || optionCreating}
+                        onChange={(prendido) => {
+                          setTieneTalles(prendido);
+                          // No van con talles y se revisan al guardar. Lo
+                          // demás queda escrito, por si lo vuelve a apagar.
+                          if (!prendido) return;
+                          const costoMinor = importeACentavos(manualCost);
+                          const precioMinor = importeACentavos(price);
+                          setTallesNuevos((antes) => ({
+                            ...antes,
+                            comun: {
+                              costo:
+                                antes.comun.costo ||
+                                (costoMinor ? aTextoDeImporte(costoMinor) : ""),
+                              precio:
+                                antes.comun.precio ||
+                                (precioMinor
+                                  ? aTextoDeImporte(precioMinor)
+                                  : ""),
+                            },
+                          }));
+                          setFractionEnabled(false);
+                          setSplitEnabled(false);
+                        }}
+                      />
+                    )}
                   </div>
+                  {editingProduct?.modeloId && (
+                    <AvisoDeModelo
+                      modelo={editingProduct.modelo?.nombre ?? "un modelo"}
+                      onVer={() => setModeloAbierto(editingProduct.modeloId!)}
+                    />
+                  )}
                   <ProductFormImage
                     token={token}
                     organizationId={organizationId}
                     productId={editingProduct?.id}
                     version={editingProduct?.image?.updatedAt}
                     name={name || "Nuevo producto"}
-                    value={productImage}
+                    value={fotosDelProducto}
                     onChange={(value) => {
                       externalImage.current = null;
-                      setProductImage(value);
+                      setFotosDelProducto(value);
                     }}
                     onBusy={setImageBusy}
                     disabled={productSaving || imageBusy || optionCreating}
@@ -6817,26 +7116,31 @@ function Products({
                   <div className="mt-1 grid gap-x-6 gap-y-2 sm:grid-cols-2">
                     <Input
                       label="Nombre del producto *"
+                      disabled={Boolean(editingProduct?.modeloId)}
                       value={name}
                       onChange={setName}
-                      placeholder="Ej. Actron 600"
-                      labelClassName="mt-3 text-xs font-semibold text-slate-600"
+                      placeholder={
+                        conTalles ? "Ej. Body manga larga" : "Ej. Actron 600"
+                      }
+                      labelClassName={`mt-3 text-xs font-semibold text-slate-600 ${conTalles ? "sm:col-span-2" : ""}`}
                       className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
                     />
                     {/* Código guardado del producto: se corrige a mano y nunca
                         busca ni cambia de producto (eso lo hace el buscador). */}
-                    <Input
-                      label="Código de barras"
-                      value={barcode}
-                      onChange={(value) => {
-                        clearMismatchedReference(value);
-                        setBarcode(value);
-                      }}
-                      placeholder="Ej. 7791234567890"
-                      required={false}
-                      labelClassName="mt-3 text-xs font-semibold text-slate-600"
-                      className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
-                    />
+                    {!conTalles && (
+                      <Input
+                        label="Código de barras"
+                        value={barcode}
+                        onChange={(value) => {
+                          clearMismatchedReference(value);
+                          setBarcode(value);
+                        }}
+                        placeholder="Ej. 7791234567890"
+                        required={false}
+                        labelClassName="mt-3 text-xs font-semibold text-slate-600"
+                        className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
+                      />
+                    )}
                     {referenceBarcodeWarning && (
                       <p
                         className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
@@ -6868,7 +7172,8 @@ function Products({
                         }}
                       />
                     ) : (
-                      !importedBarcode && (
+                      !importedBarcode &&
+                      !conTalles && (
                         <ProductEquivalentBarcodes
                           key={`nuevo-${newFormRevision}`}
                           token={token}
@@ -6930,7 +7235,7 @@ function Products({
                         }
                       />
                     )}
-                    {!isMedication && (
+                    {!isMedication && !conTalles && (
                       <ProductSinLoteSwitches
                         sinLote={sinLote}
                         sinVencimiento={sinVencimiento}
@@ -6941,224 +7246,272 @@ function Products({
                     )}
                   </div>
                 </section>
-                <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-                  <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
-                    <CreditCard
-                      size={17}
-                      className="text-teal-700"
-                      aria-hidden
-                    />
-                    Precio y venta
-                  </h3>
-                  {(() => {
-                    const fractionProps = {
-                      enabled: fractionEnabled,
-                      linked: fractionLinked,
-                      base: fractionLinked
-                        ? fractionReferenceMinor === null
-                          ? ""
-                          : String(Number(fractionReferenceMinor) / 100)
-                        : fractionBase,
-                      divisor: fractionDivisor,
-                      markup: fractionMarkup,
-                      result: fractionResult,
-                      disabled: !!initialProduct,
-                      onEnabled: (enabled: boolean) => {
-                        const draft = toggleFractionalPrice({
-                          enabled,
-                          linked: fractionLinked,
-                          box: saleUnit === "BOX",
-                          referenceMinor: fractionReferenceMinor,
-                          price,
-                          base: fractionBase,
-                        });
-                        setFractionBase(draft.base);
-                        setPrice(draft.price);
-                        setFractionEnabled(enabled);
-                      },
-                      onBase: setFractionBase,
-                      onDivisor: setFractionDivisor,
-                      onMarkup: setFractionMarkup,
-                    };
-                    const splitProps = {
-                      enabled: splitEnabled,
-                      product: {
-                        id: editingProduct?.id ?? "",
-                        name,
-                        presentation,
-                        laboratory: laboratoryId
-                          ? { id: laboratoryId, name: "" }
-                          : null,
-                        active: true,
-                      },
-                      products: catalogoConocido,
-                      ...(conocidos.enLinea
-                        ? { onBuscar: buscarConocidos }
-                        : {}),
-                      targetId: splitTargetId,
-                      factor: splitFactor,
-                      disabled: !!initialProduct,
-                      onEnabled: setSplitEnabled,
-                      onTarget: setSplitTargetId,
-                      onFactor: setSplitFactor,
-                    };
-                    // Las dos opciones lado a lado; sus campos, debajo.
-                    return (
-                      <div className="mt-3 space-y-3">
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <FractionalPriceToggle {...fractionProps} />
-                          <SplitLinkToggle {...splitProps} />
+                {!conTalles && (
+                  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                    <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
+                      <CreditCard
+                        size={17}
+                        className="text-teal-700"
+                        aria-hidden
+                      />
+                      Precio y venta
+                    </h3>
+                    {(() => {
+                      const fractionProps = {
+                        enabled: fractionEnabled,
+                        linked: fractionLinked,
+                        base: fractionLinked
+                          ? fractionReferenceMinor === null
+                            ? ""
+                            : String(Number(fractionReferenceMinor) / 100)
+                          : fractionBase,
+                        divisor: fractionDivisor,
+                        markup: fractionMarkup,
+                        result: fractionResult,
+                        disabled: !!initialProduct,
+                        onEnabled: (enabled: boolean) => {
+                          const draft = toggleFractionalPrice({
+                            enabled,
+                            linked: fractionLinked,
+                            box: saleUnit === "BOX",
+                            referenceMinor: fractionReferenceMinor,
+                            price,
+                            base: fractionBase,
+                          });
+                          setFractionBase(draft.base);
+                          setPrice(draft.price);
+                          setFractionEnabled(enabled);
+                        },
+                        onBase: setFractionBase,
+                        onDivisor: setFractionDivisor,
+                        onMarkup: setFractionMarkup,
+                      };
+                      const splitProps = {
+                        enabled: splitEnabled,
+                        product: {
+                          id: editingProduct?.id ?? "",
+                          name,
+                          presentation,
+                          laboratory: laboratoryId
+                            ? { id: laboratoryId, name: "" }
+                            : null,
+                          active: true,
+                        },
+                        products: catalogoConocido,
+                        ...(conocidos.enLinea
+                          ? { onBuscar: buscarConocidos }
+                          : {}),
+                        targetId: splitTargetId,
+                        factor: splitFactor,
+                        disabled: !!initialProduct,
+                        onEnabled: setSplitEnabled,
+                        onTarget: setSplitTargetId,
+                        onFactor: setSplitFactor,
+                      };
+                      // Las dos opciones lado a lado; sus campos, debajo.
+                      return (
+                        <div className="mt-3 space-y-3">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <FractionalPriceToggle {...fractionProps} />
+                            <SplitLinkToggle {...splitProps} />
+                          </div>
+                          <FractionalPriceOptions {...fractionProps} />
+                          <SplitLinkOptions {...splitProps} />
                         </div>
-                        <FractionalPriceOptions {...fractionProps} />
-                        <SplitLinkOptions {...splitProps} />
+                      );
+                    })()}
+                    <div className="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div>
+                        <Input
+                          label="Precio de venta"
+                          prefix="$"
+                          disabled={fractionEnabled}
+                          type="number"
+                          value={
+                            fractionEnabled
+                              ? fractionResult === null
+                                ? ""
+                                : (Number(fractionResult) / 100).toFixed(2)
+                              : price
+                          }
+                          onChange={(value) => {
+                            setPrice(value);
+                            // Cambiarlo en un vinculado lo deja fijo a mano.
+                            if (priceLocked) setPriceManual(true);
+                          }}
+                          placeholder="Ej. 9900"
+                          labelClassName="mt-0 text-xs font-semibold text-slate-600"
+                          className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
+                        />
+                        {priceSynced && !fractionEnabled && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            {priceFrozen ? (
+                              "No se actualiza solo: no está en el padrón oficial. Cargá el precio cuando cambie."
+                            ) : priceManual ? (
+                              <>
+                                Precio manual: no se actualiza solo.{" "}
+                                <button
+                                  type="button"
+                                  className="font-medium text-teal-700 underline-offset-2 hover:underline"
+                                  onClick={() => {
+                                    setPriceManual(false);
+                                    if (referencePriceMinor != null)
+                                      setPrice(
+                                        String(
+                                          Number(referencePriceMinor) / 100,
+                                        ),
+                                      );
+                                  }}
+                                >
+                                  Volver al automático
+                                </button>
+                              </>
+                            ) : (
+                              "Se actualiza solo con el padrón. Si lo cambiás, queda fijo."
+                            )}
+                          </p>
+                        )}
                       </div>
-                    );
-                  })()}
-                  <div className="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <div>
-                      <Input
-                        label="Precio de venta"
-                        prefix="$"
-                        disabled={fractionEnabled}
-                        type="number"
-                        value={
-                          fractionEnabled
-                            ? fractionResult === null
-                              ? ""
-                              : (Number(fractionResult) / 100).toFixed(2)
-                            : price
-                        }
-                        onChange={(value) => {
-                          setPrice(value);
-                          // Cambiarlo en un vinculado lo deja fijo a mano.
-                          if (priceLocked) setPriceManual(true);
-                        }}
-                        placeholder="Ej. 9900"
-                        labelClassName="mt-0 text-xs font-semibold text-slate-600"
-                        className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
-                      />
-                      {priceSynced && !fractionEnabled && (
-                        <p className="mt-1 text-xs text-slate-500">
-                          {priceFrozen ? (
-                            "No se actualiza solo: no está en el padrón oficial. Cargá el precio cuando cambie."
-                          ) : priceManual ? (
-                            <>
-                              Precio manual: no se actualiza solo.{" "}
-                              <button
-                                type="button"
-                                className="font-medium text-teal-700 underline-offset-2 hover:underline"
-                                onClick={() => {
-                                  setPriceManual(false);
-                                  if (referencePriceMinor != null)
-                                    setPrice(
-                                      String(Number(referencePriceMinor) / 100),
-                                    );
-                                }}
-                              >
-                                Volver al automático
-                              </button>
-                            </>
-                          ) : (
-                            "Se actualiza solo con el padrón. Si lo cambiás, queda fijo."
-                          )}
-                        </p>
+                      {canSeeCosts && (
+                        <ProductoCosto
+                          precioMinor={
+                            fractionEnabled
+                              ? fractionResult === null
+                                ? null
+                                : BigInt(fractionResult)
+                              : importeACentavos(price)
+                          }
+                          costoUltimaCompra={
+                            editingProduct
+                              ? (lastCosts.get(editingProduct.id) ?? null)
+                              : null
+                          }
+                          costoManual={manualCost}
+                          onCostoManual={setManualCost}
+                          onPrecio={(value) => {
+                            setPrice(value);
+                            // Como escribir el precio: en un vinculado queda fijo.
+                            if (priceLocked) setPriceManual(true);
+                          }}
+                          margenEditable={!fractionEnabled}
+                        />
                       )}
-                    </div>
-                    {canSeeCosts && (
-                      <ProductoCosto
-                        precioMinor={
-                          fractionEnabled
-                            ? fractionResult === null
-                              ? null
-                              : BigInt(fractionResult)
-                            : importeACentavos(price)
-                        }
-                        costoUltimaCompra={
-                          editingProduct
-                            ? (lastCosts.get(editingProduct.id) ?? null)
-                            : null
-                        }
-                        costoManual={manualCost}
-                        onCostoManual={setManualCost}
-                        onPrecio={(value) => {
-                          setPrice(value);
-                          // Como escribir el precio: en un vinculado queda fijo.
-                          if (priceLocked) setPriceManual(true);
-                        }}
-                        margenEditable={!fractionEnabled}
-                      />
-                    )}
-                    <div className="mt-0 block text-xs font-semibold text-slate-600">
-                      <span className="mb-1 block">Se vende por</span>
-                      <ProductFilterSelect
-                        label="Se vende por"
-                        value={saleUnit}
-                        compact
-                        icon={<Package size={16} />}
-                        options={
-                          isMedication
-                            ? [
-                                { value: "BOX", label: "Caja" },
-                                { value: "BLISTER", label: "Blíster" },
-                                { value: "UNIT", label: "Unidad" },
-                              ]
-                            : [
-                                {
-                                  value: "UNIT",
-                                  label: "Unidad / envase completo",
-                                },
-                                { value: "BOX", label: "Caja / pack completo" },
-                                ...(saleUnit === "BLISTER"
-                                  ? [
-                                      {
-                                        value: "BLISTER",
-                                        label: "Blíster (unidad guardada)",
-                                      },
-                                    ]
-                                  : []),
-                              ]
-                        }
-                        onChange={(value) => {
-                          saleUnitEdited.current = true;
-                          setSaleUnit(value as SaleUnit);
-                        }}
-                      />
-                      <span className="mt-1 block text-[11px] font-normal text-slate-500">
-                        {saleUnit === "UNIT"
-                          ? "Un artículo o envase completo: frasco, pote, pomo…"
-                          : "Cómo se descuenta del stock al vender."}
-                      </span>
-                    </div>
-                    <ProductoIva iva={ivaElegido} onIva={setVatRate} />
-                    {isMedication && (
-                      <label className="mt-0 block text-xs font-semibold text-slate-600">
-                        Requiere receta
-                        <span className="mt-1 flex h-10 items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 text-sm font-normal text-slate-700 transition hover:border-marca-686">
-                          {prescriptionRequired
-                            ? "Sí, requiere receta"
-                            : "No requiere receta"}
-                          <input
-                            type="checkbox"
-                            checked={prescriptionRequired}
-                            onChange={(event) =>
-                              setPrescriptionRequired(event.target.checked)
-                            }
-                            className="peer sr-only"
-                          />
-                          <span
-                            aria-hidden="true"
-                            className="relative h-6 w-11 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:h-4 before:w-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-550 peer-checked:before:translate-x-5"
-                          />
+                      <div className="mt-0 block text-xs font-semibold text-slate-600">
+                        <span className="mb-1 block">Se vende por</span>
+                        <ProductFilterSelect
+                          label="Se vende por"
+                          value={saleUnit}
+                          compact
+                          icon={<Package size={16} />}
+                          options={
+                            isMedication
+                              ? [
+                                  { value: "BOX", label: "Caja" },
+                                  { value: "BLISTER", label: "Blíster" },
+                                  { value: "UNIT", label: "Unidad" },
+                                ]
+                              : [
+                                  {
+                                    value: "UNIT",
+                                    label: "Unidad / envase completo",
+                                  },
+                                  {
+                                    value: "BOX",
+                                    label: "Caja / pack completo",
+                                  },
+                                  ...(saleUnit === "BLISTER"
+                                    ? [
+                                        {
+                                          value: "BLISTER",
+                                          label: "Blíster (unidad guardada)",
+                                        },
+                                      ]
+                                    : []),
+                                ]
+                          }
+                          onChange={(value) => {
+                            saleUnitEdited.current = true;
+                            setSaleUnit(value as SaleUnit);
+                          }}
+                        />
+                        <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                          {saleUnit === "UNIT"
+                            ? "Un artículo o envase completo: frasco, pote, pomo…"
+                            : "Cómo se descuenta del stock al vender."}
                         </span>
-                      </label>
-                    )}
-                    <div className="hidden rounded-md border border-marca-908 bg-marca-971 p-3 text-xs leading-5 text-slate-600">
-                      Se crea activo. Podés desactivarlo después sin perder
-                      historial.
+                      </div>
+                      <ProductoIva iva={ivaElegido} onIva={setVatRate} />
+                      {isMedication && (
+                        <label className="mt-0 block text-xs font-semibold text-slate-600">
+                          Requiere receta
+                          <span className="mt-1 flex h-10 items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 text-sm font-normal text-slate-700 transition hover:border-marca-686">
+                            {prescriptionRequired
+                              ? "Sí, requiere receta"
+                              : "No requiere receta"}
+                            <input
+                              type="checkbox"
+                              checked={prescriptionRequired}
+                              onChange={(event) =>
+                                setPrescriptionRequired(event.target.checked)
+                              }
+                              className="peer sr-only"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="relative h-6 w-11 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:h-4 before:w-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-550 peer-checked:before:translate-x-5"
+                            />
+                          </span>
+                        </label>
+                      )}
+                      <div className="hidden rounded-md border border-marca-908 bg-marca-971 p-3 text-xs leading-5 text-slate-600">
+                        Se crea activo. Podés desactivarlo después sin perder
+                        historial.
+                      </div>
                     </div>
-                  </div>
-                </section>
-                {conStockInicial && (
+                  </section>
+                )}
+                {conTalles && (
+                  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                    <h3 className="mb-4 flex items-center gap-2.5 text-sm font-semibold text-slate-700">
+                      <Shirt size={17} className="text-teal-700" aria-hidden />
+                      Talles y colores
+                    </h3>
+                    <TallesYColores
+                      valor={tallesNuevos}
+                      onChange={setTallesNuevos}
+                      pedirCodigos={(cantidad, signal) =>
+                        pedirCodigosInternos(
+                          token,
+                          organizationId,
+                          cantidad,
+                          signal,
+                        )
+                      }
+                      onCodigos={(codigos) =>
+                        setTallesNuevos((antes) =>
+                          conPropuestas(antes, codigos),
+                        )
+                      }
+                      iva={ivaElegido}
+                      onIva={setVatRate}
+                      conCosto={canSeeCosts}
+                      fotosComunes={fotosDelProducto?.lista}
+                      pideUnidades={puedeCargarStock}
+                      sucursal={branchName}
+                      costo={
+                        !canSeeCosts && (
+                          <MoneyInput
+                            label="Costo de cada unidad"
+                            labelClassName="mt-3 block w-56 text-sm text-slate-600"
+                            value={costoDeTalles}
+                            onChange={setCostoDeTalles}
+                          />
+                        )
+                      }
+                    />
+                  </section>
+                )}
+                {conStockInicial && !conTalles && (
                   <ProductStockInicial
                     key={newFormRevision}
                     token={token}
@@ -7175,7 +7528,7 @@ function Products({
                     }
                   />
                 )}
-                <div className="space-y-4">
+                <div className={conTalles ? "hidden" : "space-y-4"}>
                   <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
                     <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
                       <HeartPulse
@@ -7290,7 +7643,16 @@ function Products({
                     : editingProduct
                       ? "Guardar cambios"
                       : textoDeGuardar(
-                          conStockInicial ? stockInicial.cantidad : "",
+                          conTalles
+                            ? String(
+                                unidadesDe(
+                                  combinacionesNuevas(tallesNuevos),
+                                  tallesNuevos,
+                                ) || "",
+                              )
+                            : conStockInicial
+                              ? stockInicial.cantidad
+                              : "",
                         )}
                 </button>
               </div>
@@ -8657,6 +9019,8 @@ const cashChoiceNotice =
 /** Permisos detallados de la venta que cambian la pantalla (SISTEMA-152). */
 type PermisosDeVenta = {
   descuento: boolean;
+  /** Vender por encima del precio de lista (SISTEMA-184). */
+  aumento: boolean;
   concepto: boolean;
   fiado: boolean;
   anular: boolean;
@@ -8664,6 +9028,7 @@ type PermisosDeVenta = {
 };
 const TODOS_LOS_PERMISOS_DE_VENTA: PermisosDeVenta = {
   descuento: true,
+  aumento: true,
   concepto: true,
   fiado: true,
   anular: true,
@@ -9046,13 +9411,54 @@ function Sales({
   const errorDePrecios = conCatalogoDeTrabajo
     ? catalogoDeVenta.error
     : pricingError;
+  // Reglas de redondeo (SISTEMA-184): el precio del producto queda exacto y se
+  // redondea sólo acá. La API hace la misma cuenta al cobrar.
+  const [reglasDeRedondeo, setReglasDeRedondeo] = useState(() =>
+    reglasRecordadas(organizationId),
+  );
+  const [versionDeReglas, setVersionDeReglas] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    getReglasParaVentas(token, organizationId)
+      .then((reglas) => current && setReglasDeRedondeo(reglas))
+      // Sin reglas a mano se muestra el precio exacto; la API revisa al cobrar.
+      .catch(() => current && setReglasDeRedondeo((antes) => antes ?? []));
+    return () => {
+      current = false;
+    };
+  }, [active, token, organizationId, versionDeReglas]);
+  useEffect(
+    () =>
+      active
+        ? subscribeSalesDataRefresh(() =>
+            setVersionDeReglas((version) => version + 1),
+          )
+        : undefined,
+    [active],
+  );
+  const redondeo = useMemo(
+    () => redondeadorDe(reglasDeRedondeo ?? []),
+    [reglasDeRedondeo],
+  );
   const preparacion = useMemo(
     () => ({
+      redondeo,
       catalogo: catalogProducts,
-      precios: pricingEnUso?.key === pricingKey ? pricingEnUso.data : undefined,
+      precios:
+        reglasDeRedondeo && pricingEnUso?.key === pricingKey
+          ? pricingEnUso.data
+          : undefined,
       enTandas: !conCatalogoDeTrabajo && catalogProducts.length > 4000,
     }),
-    [catalogProducts, pricingEnUso, pricingKey, conCatalogoDeTrabajo],
+    [
+      catalogProducts,
+      pricingEnUso,
+      pricingKey,
+      conCatalogoDeTrabajo,
+      reglasDeRedondeo,
+      redondeo,
+    ],
   );
   const [preparados, setPreparados] = useState<{
     origen: typeof preparacion;
@@ -9068,6 +9474,7 @@ function Sales({
       preparacion.catalogo,
       preparacion.precios,
       ctrl.signal,
+      preparacion.redondeo,
     )
       .then((resultado) => {
         if (!ctrl.signal.aborted)
@@ -9081,19 +9488,25 @@ function Sales({
   }, [preparacion]);
   const esperandoProductos =
     preparacion.enTandas && preparados?.origen !== preparacion;
-  const pricingReady = conCatalogoDeTrabajo
-    ? catalogoDeVenta.preciosListos && !catalogoDeVenta.error
-    : !esperandoProductos &&
-      !pricingLoading &&
-      !pricingError &&
-      pricing?.key === pricingKey;
+  const pricingReady =
+    reglasDeRedondeo !== undefined &&
+    (conCatalogoDeTrabajo
+      ? catalogoDeVenta.preciosListos && !catalogoDeVenta.error
+      : !esperandoProductos &&
+        !pricingLoading &&
+        !pricingError &&
+        pricing?.key === pricingKey);
   const {
     productos: products,
     importes: preciosPorProducto,
     codigos: productosPorCodigo,
   } = useMemo(() => {
     if (!preparacion.enTandas)
-      return productosDeVenta(preparacion.catalogo, preparacion.precios);
+      return productosDeVenta(
+        preparacion.catalogo,
+        preparacion.precios,
+        preparacion.redondeo,
+      );
     if (
       preparados?.origen === preparacion ||
       (preparados &&
@@ -9191,7 +9604,12 @@ function Sales({
   }, [active]);
   const listPriceOf = (productId: string) =>
     Number(productoPorId(products, productId)?.prices[0]?.amountMinor ?? 0);
-  const subtotal = lines.reduce(
+  // Aumento general pedido (SISTEMA-184), excluyente con el descuento general.
+  const [recargoGeneral, setRecargoGeneral] = useState(0);
+  useEffect(() => {
+    if (!lines.length) setRecargoGeneral(0);
+  }, [lines.length]);
+  const subtotalSinRecargo = lines.reduce(
     (sum, line) =>
       sum +
       Number(
@@ -9229,6 +9647,44 @@ function Sales({
     catalogProducts,
     ofertasVenta,
     contextoOfertas,
+  );
+  // El aumento va adentro del precio de cada producto, después de las ofertas:
+  // el ticket muestra sólo el precio final.
+  const recargosPorUnidad = new Map(
+    repartirRecargo(
+      lines.map((line) => ({
+        cantidad: line.quantity,
+        netoMinor:
+          Number(
+            line.requestedUnitPriceMinor ??
+              line.unitPriceMinor ??
+              listPriceOf(line.productId),
+          ) *
+            line.quantity -
+          (line.description
+            ? 0
+            : (ofertasBase.porProducto.get(line.productId)?.ahorroMinor ?? 0)),
+      })),
+      recargoGeneral,
+    ).map((recargo, indice) => [lines[indice]!.productId, recargo]),
+  );
+  const recargoUnitario = (id: string) => recargosPorUnidad.get(id) ?? 0;
+  const recargoMinor = lines.reduce(
+    (suma, line) => suma + recargoUnitario(line.productId) * line.quantity,
+    0,
+  );
+  const subtotal = subtotalSinRecargo + recargoMinor;
+  // Lo que la cajera bajó o subió en Precio unit. o en la columna Descuento.
+  const cambioDePrecio = (line: (typeof lines)[number]) =>
+    line.description || line.requestedUnitPriceMinor == null
+      ? 0
+      : (line.requestedUnitPriceMinor +
+          recargoUnitario(line.productId) -
+          listPriceOf(line.productId)) *
+        line.quantity;
+  const rebajasMinor = lines.reduce(
+    (suma, line) => suma + Math.max(-cambioDePrecio(line), 0),
+    0,
   );
   // Puntos de clientes (SISTEMA-129): sólo con un cliente cargado (nunca
   // Público general) y con conexión. Se usan como descuento después de las
@@ -9609,7 +10065,8 @@ function Sales({
     const totales = stockDeVenta(mostrador.lotes, pendientesLocales);
     return mostrador.productos.flatMap((product) => {
       const cantidades = totales.get(product.id);
-      if (!cantidades?.available) return [];
+      // Los talles y colores aparecen ya agrupados, con la búsqueda.
+      if (!cantidades?.available || product.modeloId) return [];
       const oferta = ofertasDelProducto(
         product,
         memoriaVenta?.productos.ofertas ?? [],
@@ -9665,6 +10122,7 @@ function Sales({
     categoryId: catalogCategoryId,
     soloConStock: catalogInStockOnly,
     soloGenericos: catalogGenericOnly,
+    porModelo: !conMedicamentos,
     activo: active && conCatalogoDeTrabajo,
   });
   const ventaEnServidor = conCatalogoDeTrabajo && !busquedaVenta.sinConexion;
@@ -9768,12 +10226,41 @@ function Sales({
   useEffect(() => {
     if (conCatalogoDeTrabajo) agregarAlCatalogo(busquedaVenta.productos);
   }, [conCatalogoDeTrabajo, busquedaVenta.productos, agregarAlCatalogo]);
+  // Talles y colores (SISTEMA-184): un renglón por modelo. Con conexión los
+  // junta el servidor; sin ella, acá, con lo que tiene la PC.
+  const { filas: encontradosPorModelo, grupos: gruposDeVenta } = useMemo(
+    () =>
+      ventaEnServidor
+        ? { filas: catalogMatches, grupos: busquedaVenta.grupos }
+        : agruparPorModelo(
+            catalogMatches,
+            products,
+            (id) => stockByProduct.get(id)?.available ?? 0,
+          ),
+    [
+      ventaEnServidor,
+      catalogMatches,
+      busquedaVenta.grupos,
+      products,
+      stockByProduct,
+    ],
+  );
+  const grupoDe = (id: string | undefined) =>
+    gruposDeVenta.find((grupo) => grupo.productId === id);
+  // Una combinación elegida a propósito (tocada en la venta) no es el modelo.
+  const [combinacionElegida, setCombinacionElegida] = useState("");
+  const [eligiendoTalle, setEligiendoTalle] = useState<{
+    modeloId: string;
+    nombre: string;
+    ids?: string[];
+    error?: string;
+  }>();
   // El código del exhibidor no es de ningún producto: se muestra su envase base.
   const catalogRows = !resultadoVigente
     ? []
     : (packSale && !catalogMatches.length
         ? [packSale.product]
-        : catalogMatches
+        : encontradosPorModelo
       ).slice(0, SALE_CATALOG_ROW_LIMIT);
   // Mientras se escribe, el primer resultado vendible queda elegido para Enter.
   const selectedCatalogProduct =
@@ -9781,8 +10268,16 @@ function Sales({
     (searchTerm
       ? (exactBarcodeProduct ??
         packSale?.product ??
-        catalogRows.find((item) => available(item.id) > 0))
+        catalogRows.find(
+          (item) => (grupoDe(item.id)?.disponible ?? available(item.id)) > 0,
+        ))
       : undefined);
+  const grupoElegido =
+    selectedCatalogProduct &&
+    selectedCatalogProduct.id !== exactBarcodeProduct?.id &&
+    selectedCatalogProduct.id !== combinacionElegida
+      ? grupoDe(selectedCatalogProduct.id)
+      : undefined;
   // Con el código de un exhibidor la cantidad es su factor: no depende de la
   // selección de la fila, que vuelve la cantidad a 1.
   const saleDetailQuantity =
@@ -9837,8 +10332,51 @@ function Sales({
     window.requestAnimationFrame(() => productSearchRef.current?.focus());
   const selectCatalogProduct = (id: string | undefined) => {
     if (!id) return;
+    setCombinacionElegida("");
     setProductId(id);
     setDetailQuantity(1);
+  };
+  // Abre la grilla de talles y colores y trae todas las combinaciones con su
+  // stock y su precio; sin conexión ya están en la PC.
+  const elegirTalle = (modelo: { modeloId: string; nombre: string }) => {
+    const { modeloId, nombre } = modelo;
+    setEligiendoTalle({ modeloId, nombre });
+    if (!conCatalogoDeTrabajo) {
+      setEligiendoTalle({
+        modeloId,
+        nombre,
+        ids: products
+          .filter((p) => p.modeloId === modeloId && p.active)
+          .map((p) => p.id),
+      });
+      return;
+    }
+    const mismo = (actual: typeof eligiendoTalle) =>
+      actual?.modeloId === modeloId;
+    getModelo(token, organizationId, modeloId, branchId)
+      .then(async ({ combinaciones }) => {
+        const ids = combinaciones
+          .filter((c) => c.activo)
+          .map((c) => c.productId);
+        await asegurarProductos(ids);
+        setEligiendoTalle((actual) =>
+          mismo(actual) ? { modeloId, nombre, ids } : actual,
+        );
+      })
+      .catch((causa: unknown) =>
+        setEligiendoTalle((actual) =>
+          mismo(actual)
+            ? {
+                modeloId,
+                nombre,
+                error:
+                  causa instanceof Error
+                    ? causa.message
+                    : "No se pudieron cargar los talles.",
+              }
+            : actual,
+        ),
+      );
   };
   // Elegir un equivalente o tocar un producto de la venta: el buscador pasa a
   // ese producto (con sus otras presentaciones) y queda marcado en la lista.
@@ -9848,6 +10386,7 @@ function Sales({
     setProductQuery(producto.name);
     setCatalogCategoryId("");
     selectCatalogProduct(id);
+    setCombinacionElegida(id);
     focusProductSearch();
   };
   useEffect(() => {
@@ -9922,7 +10461,9 @@ function Sales({
     setUltimoEnCuadroId(selectedProductId);
     return true;
   };
-  // Lo que armó el asistente (SISTEMA-135): al carrito, una sola vez.
+  // Lo que armó el asistente (SISTEMA-135) o se eligió en el buscador de
+  // Inicio (SISTEMA-184): al carrito, una sola vez.
+  const ventaYaCargada = useRef<VentaDelAsistente>(undefined);
   const agregarDelAsistente = useRef(addProductToSale);
   agregarDelAsistente.current = addProductToSale;
   const conCatalogoRef = useRef(conCatalogoDeTrabajo);
@@ -9934,7 +10475,10 @@ function Sales({
     void quantity;
   });
   useEffect(() => {
-    if (!ventaDelAsistente) return;
+    if (!ventaDelAsistente || ventaYaCargada.current === ventaDelAsistente)
+      return;
+    // En desarrollo React repite el efecto al abrir Ventas: sin esto, doble.
+    ventaYaCargada.current = ventaDelAsistente;
     for (const renglon of ventaDelAsistente.renglones)
       if (conCatalogoRef.current) {
         // Lo que armó el asistente se pide y se agrega cuando llega.
@@ -10050,6 +10594,7 @@ function Sales({
     if (accion === "esperar")
       return error("Esperá el resultado de la búsqueda para agregarlo.");
     if (!selectedCatalogProduct) return;
+    if (grupoElegido) return elegirTalle(grupoElegido);
     addCatalogProduct(selectedCatalogProduct.id, saleDetailQuantity);
   };
   const updateLineQuantity = (
@@ -10085,16 +10630,20 @@ function Sales({
       ),
     );
   };
-  const applyDiscount = (nextDiscountMinor: number) => {
+  /** Descuento (−) o aumento (+) general: uno reemplaza al otro. */
+  const applyDiscount = (minor: number, signo: SignoDeAjuste) => {
+    const nextDiscountMinor = signo === "-" ? minor : 0;
+    const nextRecargoMinor = signo === "+" ? minor : 0;
     if (
-      !Number.isSafeInteger(nextDiscountMinor) ||
-      nextDiscountMinor < 0 ||
-      nextDiscountMinor > subtotal - offerSavings
+      !Number.isSafeInteger(minor) ||
+      minor < 0 ||
+      nextDiscountMinor > subtotalSinRecargo - offerSavings
     ) {
       error("Indicá un descuento válido que no supere el subtotal.");
-      return;
+      return false;
     }
-    const nextTotal = subtotal - offerSavings - nextDiscountMinor;
+    const nextTotal =
+      subtotalSinRecargo - offerSavings - nextDiscountMinor + nextRecargoMinor;
     let nextPayments: typeof payments;
     try {
       nextPayments = paymentsAfterDiscount(nextTotal, payments);
@@ -10104,8 +10653,9 @@ function Sales({
           ? cause.message
           : "Revisá los pagos antes de aplicar el descuento.",
       );
-      return;
+      return false;
     }
+    setRecargoGeneral(nextRecargoMinor);
     setLines((current) =>
       distributeSaleDiscount(
         current,
@@ -10123,6 +10673,7 @@ function Sales({
       ),
     );
     setPayments(nextPayments);
+    return true;
   };
   const paid = payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
   // Aplicar o no las ofertas de un producto. Cambia el total: los pagos ya
@@ -10528,12 +11079,14 @@ function Sales({
       lineas: lines.map((line, indice) => ({
         nombre: line.description ?? nombre(line.productId),
         cantidad: line.quantity,
-        unitarioMinor: Number(
-          line.requestedUnitPriceMinor ??
-            line.unitPriceMinor ??
-            productoPorId(products, line.productId)?.prices[0]?.amountMinor ??
-            0,
-        ),
+        unitarioMinor:
+          Number(
+            line.requestedUnitPriceMinor ??
+              line.unitPriceMinor ??
+              productoPorId(products, line.productId)?.prices[0]?.amountMinor ??
+              0,
+          ) + recargoUnitario(line.productId),
+        listaMinor: line.description ? undefined : listPriceOf(line.productId),
         // Descuento general repartido más el ahorro por ofertas.
         descuentoMinor:
           (cuerpo.items[indice]?.discountMinor ?? 0) +
@@ -10744,12 +11297,16 @@ function Sales({
           line.description
             ? {
                 description: line.description,
-                unitPriceMinor: line.unitPriceMinor,
+                unitPriceMinor:
+                  (line.unitPriceMinor ?? 0) + recargoUnitario(line.productId),
                 quantity: line.quantity,
                 discountMinor: line.discountMinor,
               }
             : {
                 ...line,
+                ...(recargoUnitario(line.productId)
+                  ? { surchargeUnitMinor: recargoUnitario(line.productId) }
+                  : {}),
                 // Si después bajaron la cantidad, no puede quedar de más.
                 packQuantity: Math.min(line.packQuantity ?? 0, line.quantity),
                 expectedUnitPriceMinor: productoPorId(products, line.productId)!
@@ -10841,6 +11398,8 @@ function Sales({
       }
       await terminarVenta(completedSale, finalPayments);
     } catch (cause) {
+      // Un precio distinto puede ser por una regla de redondeo nueva.
+      setVersionDeReglas((version) => version + 1);
       // Las ofertas cambiaron (empezó, venció o se modificó una): se
       // actualizan y el carrito muestra el total nuevo para reconfirmar.
       if (cause instanceof OfertasCambiaronError) {
@@ -10879,12 +11438,13 @@ function Sales({
           productoPorId(products, line.productId)?.name ??
           "Producto",
         quantity: line.quantity,
-        unitPriceMinor: Number(
-          line.requestedUnitPriceMinor ??
-            line.unitPriceMinor ??
-            productoPorId(products, line.productId)?.prices[0]?.amountMinor ??
-            0,
-        ),
+        unitPriceMinor:
+          Number(
+            line.requestedUnitPriceMinor ??
+              line.unitPriceMinor ??
+              productoPorId(products, line.productId)?.prices[0]?.amountMinor ??
+              0,
+          ) + recargoUnitario(line.productId),
         discountMinor:
           line.discountMinor +
           (line.description
@@ -10894,6 +11454,7 @@ function Sales({
       subtotalMinor: subtotal,
       discountMinor:
         discountMinor +
+        rebajasMinor +
         ofertasEnvio.totalMinor +
         premioSobre(ofertasEnvio.totalMinor) +
         pointsDiscountMinor,
@@ -11354,6 +11915,12 @@ function Sales({
               product: item,
               ...productStock(item.id),
               ...(() => {
+                const grupo = grupoDe(item.id);
+                return grupo && item.id !== exactBarcodeProduct?.id
+                  ? { grupo, available: grupo.disponible }
+                  : {};
+              })(),
+              ...(() => {
                 const oferta = ofertasActivasDe(item)[0];
                 return oferta
                   ? {
@@ -11384,174 +11951,243 @@ function Sales({
               selectCatalogProduct(id);
               focusProductSearch();
             }}
-            onAdd={(id) => addCatalogProduct(id, 1)}
+            onAdd={(id) => {
+              const grupo = grupoDe(id);
+              if (grupo && id !== exactBarcodeProduct?.id) elegirTalle(grupo);
+              else addCatalogProduct(id, 1);
+            }}
           />
-          <SaleProductDetail
-            token={token}
-            organizationId={organizationId}
-            product={productoEnCuadro}
-            available={productoEnCuadro ? available(productoEnCuadro.id) : 0}
-            quantity={saleDetailQuantity}
-            onQuantityChange={(quantity) => {
-              setDetailQuantity(quantity);
-              focusProductSearch();
-            }}
-            onAdd={() => {
-              if (productoEnCuadro)
-                addCatalogProduct(productoEnCuadro.id, saleDetailQuantity);
-            }}
-            onClear={() => {
-              setUltimoEnCuadroId("");
-              clearCatalogSelection();
-            }}
-            enVenta={
-              lines.find((line) => line.productId === productoEnCuadro?.id)
-                ?.quantity ?? 0
-            }
-            onFinished={focusProductSearch}
-            onInvalid={error}
-            ofertas={productoEnCuadro ? ofertasActivasDe(productoEnCuadro) : []}
-            junto={
-              <>
-                {productoEnCuadro?.isMedication ? (
-                  <>
-                    <ProspectoPastilla
-                      token={token}
-                      organizationId={organizationId}
-                      producto={productoEnCuadro}
+          {eligiendoTalle && (
+            <ElegirCombinacionDialog
+              nombre={eligiendoTalle.nombre}
+              productos={(eligiendoTalle.ids ?? []).flatMap(
+                (id) => productoPorId(products, id) ?? [],
+              )}
+              cargando={
+                !eligiendoTalle.ids ||
+                (conCatalogoDeTrabajo &&
+                  !eligiendoTalle.ids.every((id) => catalogoDeVenta.listo(id)))
+              }
+              error={
+                eligiendoTalle.error ?? (catalogoDeVenta.error || undefined)
+              }
+              disponible={available}
+              enVenta={(id) =>
+                lines.find((line) => line.productId === id)?.quantity ?? 0
+              }
+              onElegir={(id) => {
+                setEligiendoTalle(undefined);
+                addCatalogProduct(id, 1);
+              }}
+              onClose={() => {
+                setEligiendoTalle(undefined);
+                focusProductSearch();
+              }}
+            />
+          )}
+          {grupoElegido && selectedCatalogProduct ? (
+            <SaleModeloDetail
+              grupo={grupoElegido}
+              precio={selectedCatalogProduct.prices[0]?.amountMinor}
+              foto={
+                <ProductThumbnail
+                  token={token}
+                  organizationId={organizationId}
+                  productId={selectedCatalogProduct.id}
+                  name={grupoElegido.nombre}
+                  version={selectedCatalogProduct.image?.updatedAt}
+                  large
+                />
+              }
+              onElegir={() => elegirTalle(grupoElegido)}
+              onLimpiar={clearCatalogSelection}
+            />
+          ) : (
+            <SaleProductDetail
+              token={token}
+              organizationId={organizationId}
+              product={productoEnCuadro}
+              available={productoEnCuadro ? available(productoEnCuadro.id) : 0}
+              quantity={saleDetailQuantity}
+              onQuantityChange={(quantity) => {
+                setDetailQuantity(quantity);
+                focusProductSearch();
+              }}
+              onAdd={() => {
+                if (productoEnCuadro)
+                  addCatalogProduct(productoEnCuadro.id, saleDetailQuantity);
+              }}
+              onClear={() => {
+                setUltimoEnCuadroId("");
+                clearCatalogSelection();
+              }}
+              enVenta={
+                lines.find((line) => line.productId === productoEnCuadro?.id)
+                  ?.quantity ?? 0
+              }
+              onFinished={focusProductSearch}
+              onInvalid={error}
+              ofertas={
+                productoEnCuadro ? ofertasActivasDe(productoEnCuadro) : []
+              }
+              junto={
+                <>
+                  {productoEnCuadro?.modeloId && (
+                    <OtroTallePastilla
+                      onClick={() =>
+                        elegirTalle({
+                          modeloId: productoEnCuadro.modeloId!,
+                          nombre:
+                            productoEnCuadro.modelo?.nombre ??
+                            productoEnCuadro.name,
+                        })
+                      }
                     />
-                    <EquivalentesPastilla
-                      token={token}
-                      organizationId={organizationId}
-                      branchId={branchId}
-                      nombre={productoEnCuadro.name}
-                      actual={{
-                        presentacion: productoEnCuadro.presentation,
-                        laboratorio: productoEnCuadro.laboratory?.name,
-                        precioMinor: productoEnCuadro.prices[0]?.amountMinor,
-                        disponibles: available(productoEnCuadro.id),
-                      }}
-                      consulta={consultaEquivalentes(productoEnCuadro)}
-                      onElegir={mostrarEnBuscador}
-                    />
-                  </>
-                ) : null}
-                {/* Vender por blíster o unidad (SISTEMA-137). La pastilla de
+                  )}
+                  {productoEnCuadro?.isMedication ? (
+                    <>
+                      <ProspectoPastilla
+                        token={token}
+                        organizationId={organizationId}
+                        producto={productoEnCuadro}
+                      />
+                      <EquivalentesPastilla
+                        token={token}
+                        organizationId={organizationId}
+                        branchId={branchId}
+                        nombre={productoEnCuadro.name}
+                        actual={{
+                          presentacion: productoEnCuadro.presentation,
+                          laboratorio: productoEnCuadro.laboratory?.name,
+                          precioMinor: productoEnCuadro.prices[0]?.amountMinor,
+                          disponibles: available(productoEnCuadro.id),
+                        }}
+                        consulta={consultaEquivalentes(productoEnCuadro)}
+                        onElegir={mostrarEnBuscador}
+                      />
+                    </>
+                  ) : null}
+                  {/* Vender por blíster o unidad (SISTEMA-137). La pastilla de
                     la presentación pasa a venderla (si no hay, abre una caja);
                     «Abrir caja» abre cualquier caja con lotes: en su vínculo, o
                     creando el blíster o la unidad en el momento. */}
-                {(() => {
-                  if (!productoEnCuadro) return null;
-                  const caja = productoEnCuadro;
-                  const vinculo = splitTarget(caja, products);
-                  const hayCajas =
-                    canOpenBoxes && splittableLots(stock, caja.id).length > 0;
-                  const destino = vinculo?.target;
-                  const conStock = destino ? available(destino.id) > 0 : false;
-                  const etiqueta = destino
-                    ? destino.saleUnit === "BLISTER"
-                      ? "Blíster"
-                      : destino.saleUnit === "UNIT"
-                        ? "Unidad"
-                        : (destino.presentation ?? destino.name)
-                    : "";
-                  const precio = destino
-                    ? money(destino.prices[0]?.amountMinor ?? 0)
-                    : "";
-                  const vender = () =>
-                    destino && conStock
-                      ? mostrarEnBuscador(destino.id)
-                      : setAbriendoCaja(caja);
-                  const verVender = !!destino && (conStock || hayCajas);
-                  // Cajas y blísteres (el blíster se abre en unidades).
-                  const verAbrir =
-                    hayCajas &&
-                    (!!destino ||
-                      (canCreateProducts &&
-                        (caja.saleUnit === "BOX" ||
-                          caja.saleUnit === "BLISTER") &&
-                        // Medicamentos que dicen cuántas traen: ni un
-                        // acondicionador de 500 ml ni un suplemento x 90.
-                        caja.isMedication === true &&
-                        seAbreEnUnidades(caja)));
-                  const textoAbrir =
-                    caja.saleUnit === "BLISTER"
-                      ? "Cortar blíster"
-                      : "Abrir caja";
-                  const abrir = () =>
-                    destino ? setAbriendoCaja(caja) : setAbriendoEnNueva(caja);
-                  const opciones: OpcionSuelto[] = [
-                    ...(verVender
-                      ? [
-                          {
-                            clave: "vender",
-                            etiqueta: `${etiqueta} ${precio}`,
-                            detalle: conStock
-                              ? `Vender por ${etiqueta.toLowerCase()}`
-                              : "Sin stock: abre una caja primero",
-                            onClick: vender,
-                          },
-                        ]
-                      : []),
-                    ...(verAbrir
-                      ? [
-                          {
-                            clave: "abrir",
-                            etiqueta: textoAbrir,
-                            detalle: destino
-                              ? `En ${destino.name} · ${destino.presentation ?? ""}`
-                              : caja.saleUnit === "BLISTER"
-                                ? "Crear la unidad y cortar"
-                                : "Crear el blíster o la unidad y abrir",
-                            onClick: abrir,
-                          },
-                        ]
-                      : []),
-                  ];
-                  if (!opciones.length) return null;
-                  return (
-                    <>
-                      {/* Ancha: pastillas sueltas. Angosta: un solo «Suelto». */}
-                      {/* Separa lo que se consulta de lo que se hace. */}
-                      <span
-                        aria-hidden
-                        // Sin nada antes (ni prospecto ni relacionados) no va.
-                        className="mx-0.5 h-4 w-px bg-slate-200 first:hidden"
-                      />
-                      <span className="contents @max-[52rem]/detalle:hidden">
-                        {verVender && (
-                          <PresentacionPastilla
-                            etiqueta={etiqueta}
-                            precio={precio}
-                            onClick={vender}
-                          />
-                        )}
-                        {verAbrir && (
-                          <AbrirCajaPastilla
-                            destino={destino?.name ?? "blíster o unidad"}
-                            texto={textoAbrir}
-                            cortar={caja.saleUnit === "BLISTER"}
-                            onClick={abrir}
-                          />
-                        )}
-                      </span>
-                      <VenderSueltoMenu
-                        className="hidden @max-[52rem]/detalle:inline-flex"
-                        opciones={opciones}
-                      />
-                    </>
-                  );
-                })()}
-              </>
-            }
-            onAddCombo={(componentes) => {
-              // Cada producto del combo con su cantidad; el stock lo revisa
-              // el mismo circuito de agregar.
-              for (const { productId, cantidad } of componentes)
-                if (!addProductToSale(productId, cantidad)) return;
-              clearCatalogSelection();
-            }}
-          />
+                  {(() => {
+                    if (!productoEnCuadro) return null;
+                    const caja = productoEnCuadro;
+                    const vinculo = splitTarget(caja, products);
+                    const hayCajas =
+                      canOpenBoxes && splittableLots(stock, caja.id).length > 0;
+                    const destino = vinculo?.target;
+                    const conStock = destino
+                      ? available(destino.id) > 0
+                      : false;
+                    const etiqueta = destino
+                      ? destino.saleUnit === "BLISTER"
+                        ? "Blíster"
+                        : destino.saleUnit === "UNIT"
+                          ? "Unidad"
+                          : (destino.presentation ?? destino.name)
+                      : "";
+                    const precio = destino
+                      ? money(destino.prices[0]?.amountMinor ?? 0)
+                      : "";
+                    const vender = () =>
+                      destino && conStock
+                        ? mostrarEnBuscador(destino.id)
+                        : setAbriendoCaja(caja);
+                    const verVender = !!destino && (conStock || hayCajas);
+                    // Cajas y blísteres (el blíster se abre en unidades).
+                    const verAbrir =
+                      hayCajas &&
+                      (!!destino ||
+                        (canCreateProducts &&
+                          (caja.saleUnit === "BOX" ||
+                            caja.saleUnit === "BLISTER") &&
+                          // Medicamentos que dicen cuántas traen: ni un
+                          // acondicionador de 500 ml ni un suplemento x 90.
+                          caja.isMedication === true &&
+                          seAbreEnUnidades(caja)));
+                    const textoAbrir =
+                      caja.saleUnit === "BLISTER"
+                        ? "Cortar blíster"
+                        : "Abrir caja";
+                    const abrir = () =>
+                      destino
+                        ? setAbriendoCaja(caja)
+                        : setAbriendoEnNueva(caja);
+                    const opciones: OpcionSuelto[] = [
+                      ...(verVender
+                        ? [
+                            {
+                              clave: "vender",
+                              etiqueta: `${etiqueta} ${precio}`,
+                              detalle: conStock
+                                ? `Vender por ${etiqueta.toLowerCase()}`
+                                : "Sin stock: abre una caja primero",
+                              onClick: vender,
+                            },
+                          ]
+                        : []),
+                      ...(verAbrir
+                        ? [
+                            {
+                              clave: "abrir",
+                              etiqueta: textoAbrir,
+                              detalle: destino
+                                ? `En ${destino.name} · ${destino.presentation ?? ""}`
+                                : caja.saleUnit === "BLISTER"
+                                  ? "Crear la unidad y cortar"
+                                  : "Crear el blíster o la unidad y abrir",
+                              onClick: abrir,
+                            },
+                          ]
+                        : []),
+                    ];
+                    if (!opciones.length) return null;
+                    return (
+                      <>
+                        {/* Ancha: pastillas sueltas. Angosta: un solo «Suelto». */}
+                        {/* Separa lo que se consulta de lo que se hace. */}
+                        <span
+                          aria-hidden
+                          // Sin nada antes (ni prospecto ni relacionados) no va.
+                          className="mx-0.5 h-4 w-px bg-slate-200 first:hidden"
+                        />
+                        <span className="contents @max-[52rem]/detalle:hidden">
+                          {verVender && (
+                            <PresentacionPastilla
+                              etiqueta={etiqueta}
+                              precio={precio}
+                              onClick={vender}
+                            />
+                          )}
+                          {verAbrir && (
+                            <AbrirCajaPastilla
+                              destino={destino?.name ?? "blíster o unidad"}
+                              texto={textoAbrir}
+                              cortar={caja.saleUnit === "BLISTER"}
+                              onClick={abrir}
+                            />
+                          )}
+                        </span>
+                        <VenderSueltoMenu
+                          className="hidden @max-[52rem]/detalle:inline-flex"
+                          opciones={opciones}
+                        />
+                      </>
+                    );
+                  })()}
+                </>
+              }
+              onAddCombo={(componentes) => {
+                // Cada producto del combo con su cantidad; el stock lo revisa
+                // el mismo circuito de agregar.
+                for (const { productId, cantidad } of componentes)
+                  if (!addProductToSale(productId, cantidad)) return;
+                clearCatalogSelection();
+              }}
+            />
+          )}
         </form>
       </section>
 
@@ -11638,26 +12274,44 @@ function Sales({
           ) : undefined
         }
         discount={
-          !permisosVenta.descuento ? null : (
+          !permisosVenta.descuento && !permisosVenta.aumento ? null : (
             <SaleGeneralDiscount
-              subtotalMinor={subtotal - offerSavings}
+              subtotalMinor={subtotalSinRecargo - offerSavings}
               discountMinor={discountMinor}
+              surchargeMinor={recargoGeneral}
+              puedeDescontar={permisosVenta.descuento}
+              puedeAumentar={permisosVenta.aumento}
+              // Descuento por producto: precio de lista menos el precio rebajado.
+              // Sin restarle el aumento general, que se muestra aparte.
               totalDiscountMinor={
                 discountMinor +
-                // Descuento por producto: precio de lista menos el precio rebajado.
-                lines.reduce((sum, line) => {
-                  if (line.description || line.requestedUnitPriceMinor == null)
-                    return sum;
-                  const list = Number(
-                    productoPorId(products, line.productId)?.prices[0]
-                      ?.amountMinor ?? 0,
-                  );
-                  return (
-                    sum +
-                    Math.max(list - line.requestedUnitPriceMinor, 0) *
-                      line.quantity
-                  );
-                }, 0)
+                lines.reduce(
+                  (suma, line) =>
+                    suma +
+                    (line.description || line.requestedUnitPriceMinor == null
+                      ? 0
+                      : Math.max(
+                          listPriceOf(line.productId) -
+                            line.requestedUnitPriceMinor,
+                          0,
+                        ) * line.quantity),
+                  0,
+                )
+              }
+              totalSurchargeMinor={
+                recargoMinor +
+                lines.reduce(
+                  (suma, line) =>
+                    suma +
+                    (line.description || line.requestedUnitPriceMinor == null
+                      ? 0
+                      : Math.max(
+                          line.requestedUnitPriceMinor -
+                            listPriceOf(line.productId),
+                          0,
+                        ) * line.quantity),
+                  0,
+                )
               }
               disabled={!lines.length || submitting}
               onApply={applyDiscount}
@@ -11901,7 +12555,7 @@ function Sales({
                                 </span>
                               )}
                               {line.productId === lastAddedId && (
-                                <span className="shrink-0 whitespace-nowrap rounded-full bg-teal-100/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                                <span className="max-w-full truncate rounded-full bg-teal-100/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
                                   Recién agregado
                                 </span>
                               )}
@@ -11976,7 +12630,8 @@ function Sales({
                           <Plus size={15} />
                         </button>
                       </div>
-                      {line.description || !permisosVenta.descuento ? (
+                      {line.description ||
+                      (!permisosVenta.descuento && !permisosVenta.aumento) ? (
                         <>
                           <p className="text-right text-xs font-medium text-slate-600">
                             {money(unitPrice)}
@@ -11991,6 +12646,8 @@ function Sales({
                             (lot) => lot.sellableQuantity > 0,
                           )}
                           showCosts={canSeeCosts}
+                          puedeDescontar={permisosVenta.descuento}
+                          puedeAumentar={permisosVenta.aumento}
                           price={unitPrice}
                           maximum={Number(product?.prices[0]?.amountMinor ?? 0)}
                           name={product?.name ?? "Producto"}
@@ -12050,7 +12707,8 @@ function Sales({
                         ) : null}
                         <p>
                           {money(
-                            unitPrice * line.quantity -
+                            (unitPrice + recargoUnitario(line.productId)) *
+                              line.quantity -
                               line.discountMinor -
                               (line.description
                                 ? 0
@@ -12065,6 +12723,17 @@ function Sales({
                         {line.discountMinor ? (
                           <p className="text-[10px] font-medium text-teal-700">
                             Dto. {money(line.discountMinor)}
+                          </p>
+                        ) : null}
+                        {recargoUnitario(line.productId) ? (
+                          <p
+                            className="text-[10px] font-medium text-amber-700"
+                            title="Parte del aumento general. No sale en el ticket."
+                          >
+                            Aum.{" "}
+                            {money(
+                              recargoUnitario(line.productId) * line.quantity,
+                            )}
                           </p>
                         ) : null}
                       </div>
@@ -14013,12 +14682,50 @@ import {
   textoDelContador,
 } from "./lib/pedidos-catalogo-sin-ver";
 import { usePedidosCatalogoSinVer } from "./use-pedidos-catalogo-sin-ver";
+import { redondeadorDe } from "./lib/redondeo";
+import {
+  agruparPorModelo,
+  armarCombinaciones,
+  combinacionesNuevas,
+  conPropuestas,
+  precioEscrito,
+  MODELO_VACIO,
+  unidadesDe,
+} from "./lib/modelos";
+import {
+  avisoDeFotos,
+  crearModelo,
+  subirFotos,
+  pedirCodigosInternos,
+  getModelo,
+} from "./lib/modelos-api";
+import { ModeloDialog } from "./modelo-dialog";
+import {
+  ElegirCombinacionDialog,
+  OtroTallePastilla,
+  SaleModeloDetail,
+} from "./sale-modelo";
+import {
+  AvisoDeModelo,
+  InterruptorDeModelo,
+  TallesYColores,
+} from "./talles-y-colores";
+import {
+  getReglasParaVentas,
+  reglasRecordadas,
+} from "./lib/reglas-redondeo-api";
 import { ProductoCosto, ProductoIva } from "./producto-costo-iva";
 import {
   costoManualParaRecibir,
   importeACentavos,
   ivaPredeterminado,
 } from "./lib/costo-producto";
+import { aTextoDeImporte } from "./lib/finanzas";
+import {
+  guardarFotos,
+  PRINCIPAL,
+  type FotosElegidas,
+} from "./lib/fotos-del-producto";
 import {
   customerIdentityDetail,
   nombresRepetidos,

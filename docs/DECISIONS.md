@@ -2,6 +2,16 @@
 
 ## DECIDED
 
+- 22/12/2026 (SISTEMA-184): cada talle y color es un producto común agrupado bajo un
+  modelo, en vez de una tabla de variantes con su propio stock. Así ventas, compras, stock,
+  códigos y reportes no cambian. El nombre completo lo arma el sistema, porque tickets y
+  reportes muestran sólo el nombre. Ver `TALLES_Y_COLORES.md`.
+
+- 22/12/2026 (SISTEMA-184): las reglas de redondeo se aplican al vender en Ventas y no al
+  guardar el precio. La primera versión pisaba el precio guardado y apagar la regla no lo
+  devolvía (lo rechazó el usuario). La cuenta está en la web (también sin conexión) y en la
+  API, que manda al cobrar. Ver `REDONDEO.md`.
+
 - 22/12/2026 (SISTEMA-183): los productos sin lote usan un `ProductLot` interno por
   costo (y por vencimiento, si vencen), en vez de stock sin lote. Ventas, transferencias, catálogo y reportes
   siguen igual, y la ganancia histórica no cambia: los reportes usan el costo actual del
