@@ -11,8 +11,9 @@ it("starts movements as income and restores income only after a successful save"
     source.indexOf("await createCashMovement("),
     source.indexOf('"No se pudo registrar el movimiento de caja."'),
   );
+  // Primero los totales nuevos: el importe no se borra antes (SISTEMA-194).
   expect(save).toMatch(
-    /movementRequest.current = null;\s+setMovementType\("IN"\);/,
+    /movementRequest.current = null;[^;]*await done\(\);\s+setMovementType\("IN"\);/,
   );
   // Vuelve a "Ingreso" sólo si se guardó (con o sin conexión), nunca en el
   // error final.

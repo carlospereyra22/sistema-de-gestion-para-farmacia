@@ -71,7 +71,7 @@ export function InventoryStockTable({
   /** Filas grises mientras llega la primera página (SISTEMA-194). */
   esperando?: number;
   /** Qué decir si no hay filas y no se está esperando nada. */
-  vacio?: string;
+  vacio?: ReactNode;
   lotQuery: string;
   token: string;
   organizationId: string;

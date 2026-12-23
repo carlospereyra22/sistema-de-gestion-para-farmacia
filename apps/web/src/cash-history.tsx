@@ -5,12 +5,14 @@ import { cashResponsibleLabel } from "./lib/cash-responsible";
 import { cashDifferenceView, cashMoney } from "./lib/cash-session-view";
 import { Espera } from "./espera";
 import { ProductFilterSelect } from "./product-filter-select";
+import { SinRespuesta } from "./sin-respuesta";
 
 const dateField =
   "mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700";
 
 export function CashHistory({
   closures,
+  onReintentar,
   registers,
   from,
   to,
@@ -27,6 +29,8 @@ export function CashHistory({
 }: {
   /** Sin definir: todavía no llegaron. */
   closures?: CashClosure[];
+  /** Si la consulta falló sin nada anterior que mostrar. */
+  onReintentar?: () => void;
   registers: Pick<CashRegister, "id" | "name">[];
   from: string;
   to: string;
@@ -186,6 +190,10 @@ export function CashHistory({
           <p className="py-5 text-sm text-slate-500">
             {closures ? (
               "No hay cierres para el período seleccionado."
+            ) : onReintentar ? (
+              <span className="block py-5 text-center">
+                <SinRespuesta onReintentar={onReintentar} />
+              </span>
             ) : (
               <Espera>Consultando cierres…</Espera>
             )}

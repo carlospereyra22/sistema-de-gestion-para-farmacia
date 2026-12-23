@@ -370,7 +370,8 @@ export function OfertaEditor({
       className="m-auto w-[min(1080px,calc(100vw-2rem))] overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-velo/40 backdrop:backdrop-blur-[2px]"
     >
       <form
-        className="flex max-h-[92dvh] flex-col"
+        // Alto fijo: entre un paso y otro los botones no cambian de lugar.
+        className="flex h-[92dvh] max-h-[54rem] flex-col"
         onSubmit={(event) => {
           event.preventDefault();
           if (paso === "resumen") void guardar(!oferta);

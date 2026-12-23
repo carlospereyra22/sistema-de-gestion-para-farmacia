@@ -287,7 +287,8 @@ import {
 } from "./lib/cache-local";
 import { firmarVenta } from "./lib/firma-ventas";
 import { aplicarCajaLocal, ultimoCierreLocal } from "./lib/caja-sin-conexion";
-import { conectividad } from "./lib/conectividad";
+import { conectividad, esperaDelSondeo } from "./lib/conectividad";
+import { SinRespuesta } from "./sin-respuesta";
 import {
   copiaDeTrabajo,
   marcarCopiaDeTrabajo,
@@ -1371,6 +1372,9 @@ export function WorkspaceShell({
   );
   const [allowWithoutSession, setAllowWithoutSession] = useState(true);
   const [registers, setRegisters] = useState<CashRegister[]>([]);
+  // De qué sucursal se consultó la caja y si contestó: sin eso no se dice que
+  // no hay cajas (SISTEMA-194).
+  const [cajaLeida, setCajaLeida] = useState<{ de: string; bien: boolean }>();
   const activeRegisterId = resolveCashRegister({
     registers,
     openSessions,
@@ -1420,6 +1424,23 @@ export function WorkspaceShell({
     [memoria, copiaPermitida],
   );
   const refreshCashRevision = useRef(0);
+  const aplicarCaja = (cash: Awaited<ReturnType<typeof getCash>>) => {
+    setRegisters(cash.registers);
+    setOpenSessions(cash.sessions.filter((item) => !item.closedAt));
+    setDefaultRegisterId(cash.settings?.defaultRegisterId ?? null);
+    setAllowWithoutSession(cash.settings?.allowWithoutSession ?? true);
+    setCajaLeida({ de: `${organizationId}:${branchId}`, bien: true });
+  };
+  const cajaSinRespuesta = () => {
+    const de = `${organizationId}:${branchId}`;
+    setCajaLeida((antes) =>
+      antes?.de === de && antes.bien ? antes : { de, bien: false },
+    );
+  };
+  const cajaConfirmada =
+    cajaLeida?.de === `${organizationId}:${branchId}`
+      ? cajaLeida.bien
+      : undefined;
   const refreshRevision = useRef(0);
   const soltarCopia = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(soltarCopia.current), []);
@@ -1454,17 +1475,19 @@ export function WorkspaceShell({
       );
       copiarEnLaPc(veCatalogo, veStock);
       const cash = permissionCodes.includes("CASH_READ")
-        ? await getCash(accessToken, organizationId, branchId)
+        ? await getCash(accessToken, organizationId, branchId).catch(
+            (causa: unknown) => {
+              cajaSinRespuesta();
+              throw causa;
+            },
+          )
         : { registers: [], sessions: [], settings: undefined };
       if (
         revision !== refreshRevision.current ||
         revisionCaja !== refreshCashRevision.current
       )
         return;
-      setRegisters(cash.registers);
-      setOpenSessions(cash.sessions.filter((item) => !item.closedAt));
-      setDefaultRegisterId(cash.settings?.defaultRegisterId ?? null);
-      setAllowWithoutSession(cash.settings?.allowWithoutSession ?? true);
+      aplicarCaja(cash);
       return;
     }
     const [catalog, lots, cash] = await Promise.allSettled([
@@ -1498,15 +1521,12 @@ export function WorkspaceShell({
           faltan.join(", ") +
           "). Volvé a conectarte para terminarla.",
       );
-    if (
-      cash.status === "rejected" ||
-      revisionCaja !== refreshCashRevision.current
-    )
+    if (cash.status === "rejected") {
+      cajaSinRespuesta();
       return;
-    setRegisters(cash.value.registers);
-    setOpenSessions(cash.value.sessions.filter((item) => !item.closedAt));
-    setDefaultRegisterId(cash.value.settings?.defaultRegisterId ?? null);
-    setAllowWithoutSession(cash.value.settings?.allowWithoutSession ?? true);
+    }
+    if (revisionCaja !== refreshCashRevision.current) return;
+    aplicarCaja(cash.value);
   };
   // Las copias de la PC (SISTEMA-180). La primera de cada sucursal espera unos
   // segundos: entrar y moverse por la gestión va primero. El stock (chico)
@@ -1560,18 +1580,34 @@ export function WorkspaceShell({
     const revision = ++refreshCashRevision.current;
     const cash = await getCash(accessToken, organizationId, branchId);
     if (revision !== refreshCashRevision.current) return;
-    setRegisters(cash.registers);
-    setOpenSessions(cash.sessions.filter((item) => !item.closedAt));
-    setDefaultRegisterId(cash.settings?.defaultRegisterId ?? null);
-    setAllowWithoutSession(cash.settings?.allowWithoutSession ?? true);
+    aplicarCaja(cash);
   };
+  // Sin las sucursales no se puede entrar a ninguna pantalla. Si la API está
+  // reiniciando justo ahora, se prueba de nuevo sola (SISTEMA-194): antes
+  // quedaba en «Cargando permisos…» hasta recargar la página.
+  const [fallaDeEntrada, setFallaDeEntrada] = useState(false);
   useEffect(() => {
-    if (accessToken && organizationId)
+    if (!accessToken || !organizationId) return;
+    let activo = true;
+    let reloj: number | undefined;
+    let intentos = 0;
+    const pedir = () =>
       void getBranches(accessToken, organizationId)
         .then((items) => {
+          if (!activo) return;
+          setFallaDeEntrada(false);
           applyBranches(items);
         })
-        .catch(() => setMessage("No se pudieron cargar las sucursales."));
+        .catch(() => {
+          if (!activo) return;
+          setFallaDeEntrada(true);
+          reloj = window.setTimeout(pedir, esperaDelSondeo(intentos++));
+        });
+    pedir();
+    return () => {
+      activo = false;
+      window.clearTimeout(reloj);
+    };
   }, [accessToken, organizationId]);
   useEffect(() => {
     window.clearTimeout(soltarCopia.current);
@@ -2552,6 +2588,7 @@ export function WorkspaceShell({
                     openSessions={openSessions}
                     session={saleSession}
                     allowWithoutSession={allowWithoutSession}
+                    leida={Boolean(cajaConfirmada)}
                     onChange={chooseRegister}
                   />
                   {salesScreen === "pos" ? (
@@ -2951,9 +2988,15 @@ export function WorkspaceShell({
                 }
               />
             ) : null}
-            {!ready ? (
-              <p className="aparece-si-tarda mt-8 bg-white p-5">
-                Cargando permisos de operación…
+            {/* Sin sucursal asignada ya lo dice el aviso de arriba. */}
+            {!ready && !branches.length ? (
+              <p
+                role="status"
+                className={`mt-8 rounded-xl bg-white p-5 ${fallaDeEntrada ? "" : "aparece-si-tarda"}`}
+              >
+                {fallaDeEntrada
+                  ? "No pudimos conectar con el servidor. Estamos probando de nuevo; no hace falta que recargues."
+                  : "Cargando permisos de operación…"}
               </p>
             ) : null}
             {ready && (view === "Inicio" || homeVisited) ? (
@@ -2981,6 +3024,7 @@ export function WorkspaceShell({
                     stock={stock}
                     revisionDeStock={revisionDeStock}
                     session={openSessions[0]}
+                    cajaLeida={Boolean(cajaConfirmada)}
                     onNavigate={setPage}
                     canReadCatalog={permissionCodes.includes("CATALOG_READ")}
                     onVender={
@@ -3306,7 +3350,8 @@ export function WorkspaceShell({
                         venta.branchId === branchId,
                     ).length
                   }
-                  done={() => void refreshCash().catch(() => {})}
+                  leida={cajaConfirmada}
+                  done={() => refreshCash().catch(cajaSinRespuesta)}
                   error={setMessage}
                 />
               </PantallaDeFondo>
@@ -3656,6 +3701,7 @@ function Home({
   stock,
   revisionDeStock = 0,
   session,
+  cajaLeida,
   onNavigate,
   canReadCatalog,
   onVender,
@@ -3675,6 +3721,8 @@ function Home({
   /** Sube al recargar el stock: las alertas se vuelven a pedir. */
   revisionDeStock?: number;
   session?: CashSession;
+  /** Si la caja de la sucursal contestó. */
+  cajaLeida: boolean;
   onNavigate: (view: View) => void;
 }): ReactElement {
   const conMedicamentos = useModulo("MEDICAMENTOS");
@@ -3917,7 +3965,7 @@ function Home({
           </div>
         )}
         <DashboardOverview
-          metrics={dashboardMetrics(summary, session)}
+          metrics={dashboardMetrics(summary, session, cajaLeida)}
           salesTrend={summary?.salesTrend}
           loading={summaryLoading}
         />
@@ -4194,11 +4242,12 @@ function Products({
   const [cambiandoMinimos, setCambiandoMinimos] = useState(false);
   // Al guardar mínimos se vuelven a pedir los indicadores y la página.
   const minimosGuardados = useMinimosGuardados();
+  const [reintentos, setReintentos] = useState(0);
   // Estable entre dibujos: un arreglo nuevo en cada uno volvía a pedir la
   // página y los indicadores sin parar (miles de pedidos por minuto).
   const recargaDeProductos = useMemo(
-    () => [products, minimosGuardados, revisionDeDatos],
-    [products, minimosGuardados, revisionDeDatos],
+    () => [products, minimosGuardados, revisionDeDatos, reintentos],
+    [products, minimosGuardados, revisionDeDatos, reintentos],
   );
   useEffect(() => {
     let current = true;
@@ -6412,7 +6461,10 @@ function Products({
               })}
               {pageProducts.length ? null : enServidor && servidor.error ? (
                 <DataTableEmpty colSpan={productColumns}>
-                  {servidor.error}
+                  <SinRespuesta
+                    motivo={servidor.error}
+                    onReintentar={() => setReintentos((n) => n + 1)}
+                  />
                 </DataTableEmpty>
               ) : origen.sinDatos && sinNadaQueMostrar ? (
                 <DataTableEmpty colSpan={productColumns}>
@@ -7987,6 +8039,7 @@ function Inventory({
   const { agregarConLotes } = trabajo;
   const filtrosAnteriores = useRef<InventoryFilters | undefined>(undefined);
   const [errorPagina, setErrorPagina] = useState("");
+  const [reintentos, setReintentos] = useState(0);
   useEffect(() => {
     if (!origen.pedir) return;
     const controlador = new AbortController();
@@ -8050,6 +8103,7 @@ function Inventory({
     revisionDeDatos,
     agregarConLotes,
     inicio,
+    reintentos,
   ]);
   // Mientras se escribe en un selector de producto, se busca en el servidor
   // y lo encontrado entra al catálogo de trabajo (y a las opciones).
@@ -8773,9 +8827,15 @@ function Inventory({
               )
             }
             vacio={
-              origen.sinDatos
-                ? SIN_COPIA_EN_LA_PC
-                : "No hay productos que coincidan con los filtros."
+              origen.sinDatos ? (
+                SIN_COPIA_EN_LA_PC
+              ) : inventarioSinDatos ? (
+                <SinRespuesta
+                  onReintentar={() => setReintentos((n) => n + 1)}
+                />
+              ) : (
+                "No hay productos que coincidan con los filtros."
+              )
             }
             footer={
               <div
@@ -10270,6 +10330,7 @@ function Sales({
   const busquedaDiferida = useDeferredValue(productQuery);
   // Con conexión busca el servidor (SISTEMA-177): no se filtra el catálogo
   // entero en cada letra. Sin conexión, lo que tiene la PC, como antes.
+  const [reintentosDeBusqueda, setReintentosDeBusqueda] = useState(0);
   const busquedaVenta = useBusquedaDeVenta({
     token,
     organizationId,
@@ -10279,6 +10340,7 @@ function Sales({
     soloConStock: catalogInStockOnly,
     soloGenericos: catalogGenericOnly,
     porModelo: !conMedicamentos,
+    recarga: reintentosDeBusqueda,
     activo: active && origenDeVenta.pedir,
   });
   const ventaEnServidor = conCatalogoDeTrabajo;
@@ -12066,11 +12128,14 @@ function Sales({
                   busquedaVenta.ids.some((id) => !catalogoDeVenta.listo(id))))
             }
             sinResultados={
-              origenDeVenta.sinDatos && !catalogRows.length
-                ? SIN_COPIA_EN_LA_PC
-                : ventaEnServidor && busquedaVenta.error
-                  ? busquedaVenta.error
-                  : undefined
+              origenDeVenta.sinDatos && !catalogRows.length ? (
+                SIN_COPIA_EN_LA_PC
+              ) : ventaEnServidor && busquedaVenta.error ? (
+                <SinRespuesta
+                  motivo={busquedaVenta.error}
+                  onReintentar={() => setReintentosDeBusqueda((n) => n + 1)}
+                />
+              ) : undefined
             }
             token={token}
             organizationId={organizationId}
@@ -14261,6 +14326,10 @@ function Transfers({
   const [transfers, setTransfers] = useState<Transfer[]>(
     () => memoria?.transferencias ?? [],
   );
+  // Sin una respuesta no se dice que no hay transferencias (SISTEMA-194).
+  const [estadoDeLaLista, setEstadoDeLaLista] = useState<
+    "esperando" | "falla" | "leidas"
+  >(memoria?.transferencias ? "leidas" : "esperando");
   const pedidoTransferencias = useRef(0);
   const [advancingId, setAdvancingId] = useState<string | null>(null);
   const [guardadaEnPc, setGuardadaEnPc] = useState("");
@@ -14391,10 +14460,12 @@ function Transfers({
       const filas = await getTransfers(token, organizationId, branchId);
       if (turno !== pedidoTransferencias.current) return;
       setTransfers(filas);
+      setEstadoDeLaLista("leidas");
       if (memoria)
         memoria.transferencias = filas.length <= 500 ? filas : undefined;
     } catch (cause) {
       if (turno !== pedidoTransferencias.current) return;
+      setEstadoDeLaLista((antes) => (antes === "leidas" ? antes : "falla"));
       onError(
         cause instanceof Error
           ? cause.message
@@ -14496,6 +14567,8 @@ function Transfers({
       )}
       <TransferList
         transfers={transfers}
+        estado={estadoDeLaLista}
+        onReintentar={() => void load()}
         branchId={branchId}
         branches={branches}
         products={sharedProducts}
@@ -14758,12 +14831,16 @@ function Administration({
           </button>
         ))}
       </div>
-      {!options && actualizando ? (
-        <p role="status" className="aparece-si-tarda p-4 text-sm">
-          Cargando administración…
+      {!options ? (
+        <p className="px-4 py-12 text-center text-sm text-slate-500">
+          {actualizando ? (
+            <Espera>Cargando administración…</Espera>
+          ) : (
+            <SinRespuesta onReintentar={() => void load()} />
+          )}
         </p>
       ) : null}
-      {tab === "users" && (options || !actualizando) ? (
+      {tab === "users" && options ? (
         <UsersPanel
           token={token}
           organizationId={organizationId}
@@ -14774,7 +14851,7 @@ function Administration({
           onError={onError}
         />
       ) : null}
-      {tab === "roles" && (options || !actualizando) ? (
+      {tab === "roles" && options ? (
         <RolesPanel
           token={token}
           organizationId={organizationId}

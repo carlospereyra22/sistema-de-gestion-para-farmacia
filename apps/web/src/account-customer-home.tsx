@@ -7,12 +7,16 @@ export function AccountCustomerHome({
   accounts,
   disabled,
   loading,
+  sinDatos,
+  onReintentar,
   onSelect,
   onCreate,
 }: {
   accounts: CustomerAccount[];
   disabled: boolean;
   loading: boolean;
+  sinDatos?: boolean;
+  onReintentar?: () => void;
   onSelect: (id: string) => void;
   onCreate: (name?: string) => void;
 }) {
@@ -23,13 +27,15 @@ export function AccountCustomerHome({
         accounts={accounts}
         disabled={disabled}
         loading={loading}
+        sinDatos={sinDatos}
+        onReintentar={onReintentar}
         query={query}
         onQuery={setQuery}
         onSelect={onSelect}
         onCreate={onCreate}
         summary={
           <AccountSummary
-            pendiente={loading && !accounts.length}
+            pendiente={(loading || sinDatos) && !accounts.length}
             debtMinor={accounts.reduce(
               (sum, account) => sum + Math.max(Number(account.balanceMinor), 0),
               0,

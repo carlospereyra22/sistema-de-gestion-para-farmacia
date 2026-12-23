@@ -63,8 +63,11 @@ pnpm build
   node scripts/probar-titileos.mjs --modo entrar --pantallas "Productos"
   node scripts/probar-titileos.mjs --modo adentro --pantallas "Productos"
   node scripts/probar-titileos.mjs --modo anchos --pantallas "Productos"
+  node scripts/probar-titileos.mjs --modo falla --pantallas "Productos"   # con la API caída
   node scripts/probar-titileos-catalogo.mjs --modo titileos          # catálogo público
   ```
+- Tipos de `apps/web`, `apps/catalogo` y `apps/landing`: `pnpm typecheck` (`tsc -b`).
+  `tsc --noEmit -p .` ahí no revisa ningún archivo: su `tsconfig.json` sólo tiene referencias.
 - Lint usa `--max-warnings=0`: un warning es un error.
 - TypeScript estricto, sin `any`. No silenciar errores con `// @ts-ignore` ni
   `eslint-disable` salvo justificacion.

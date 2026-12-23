@@ -140,6 +140,7 @@ export function EditorDisenoCatalogo({
   organizationId,
   slug,
   sitio,
+  enLinea,
   onCerrar,
 }: {
   token: string;
@@ -147,6 +148,11 @@ export function EditorDisenoCatalogo({
   slug: string;
   /** Sitio del catálogo; null si el ambiente no lo tiene publicado. */
   sitio: string | null;
+  /**
+   * La farmacia tiene su catálogo publicado (SISTEMA-194). Antes de eso el
+   * sitio no lo muestra a nadie, tampoco en la vista previa.
+   */
+  enLinea: boolean;
   /** `publicado`: se cerró solo después de publicar. */
   onCerrar: (publicado?: boolean) => void;
 }) {
@@ -473,7 +479,11 @@ export function EditorDisenoCatalogo({
             }
           : e,
       );
-      setAviso(`Tus clientes ya ven el diseño ${NOMBRE_DE_BASE[base]}.`);
+      setAviso(
+        enLinea
+          ? `Tus clientes ya ven el diseño ${NOMBRE_DE_BASE[base]}.`
+          : `Diseño ${NOMBRE_DE_BASE[base]} listo: se va a ver cuando publiques el catálogo.`,
+      );
     } catch (cause) {
       if (cause instanceof DisenoCambiadoError) setConflicto(true);
       setAviso(cause instanceof Error ? cause.message : String(cause));
@@ -504,7 +514,7 @@ export function EditorDisenoCatalogo({
     Boolean(diseno) &&
     !diseno?.secciones.some((s) => s.tipo === "CATALOGO" && s.visible);
   const direccion =
-    sitio && codigo
+    sitio && codigo && enLinea
       ? `${direccionDelCatalogo(sitio, slug)}${verCatalogo ? "/buscar" : ""}?vista-previa=${encodeURIComponent(codigo)}`
       : "";
 
@@ -518,7 +528,7 @@ export function EditorDisenoCatalogo({
           saliendo ? "editor-diseno-sale" : ""
         }`}
       >
-        {celebrando ? <Publicado /> : null}
+        {celebrando ? <Publicado enLinea={enLinea} /> : null}
         <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-3 py-2 md:flex-nowrap md:px-4">
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
             <LayoutTemplate size={19} aria-hidden />
@@ -529,6 +539,7 @@ export function EditorDisenoCatalogo({
             </p>
             <EstadoDelDiseno
               estado={estado}
+              enLinea={enLinea}
               guardado={guardado}
               error={errorGuardado}
             />
@@ -810,6 +821,20 @@ export function EditorDisenoCatalogo({
                   celular ? "w-[390px] max-w-full" : "w-full"
                 }`}
               />
+            ) : sitio && !enLinea ? (
+              <div className="flex max-w-md flex-col items-center gap-2 self-center rounded-2xl bg-white px-8 py-7 text-center shadow-sm ring-1 ring-slate-200">
+                <span className="grid size-12 place-items-center rounded-2xl bg-marca-970 text-marca-535">
+                  <Store size={24} aria-hidden />
+                </span>
+                <p className="text-base font-semibold text-slate-800">
+                  Tu catálogo todavía no está publicado
+                </p>
+                <p className="text-sm leading-6 text-slate-600">
+                  Podés armar el diseño igual: se guarda solo. Para verlo acá,
+                  prendé «Catálogo publicado» en Configuración → General y
+                  guardá.
+                </p>
+              </div>
             ) : (
               <p className="self-center text-sm text-slate-600">
                 {sitio ? (
@@ -922,7 +947,7 @@ function FaltaCompletar({
 }
 
 /** Aviso grande al publicar: un tilde que aparece y una onda. */
-function Publicado() {
+function Publicado({ enLinea }: { enLinea: boolean }) {
   return (
     <div
       role="status"
@@ -938,9 +963,13 @@ function Publicado() {
             <Check size={34} strokeWidth={3} aria-hidden />
           </span>
         </span>
-        <p className="text-lg font-semibold text-slate-800">¡Publicado!</p>
+        <p className="text-lg font-semibold text-slate-800">
+          {enLinea ? "¡Publicado!" : "¡Diseño listo!"}
+        </p>
         <p className="text-sm text-slate-500">
-          Tus clientes ya ven el diseño nuevo.
+          {enLinea
+            ? "Tus clientes ya ven el diseño nuevo."
+            : "Se va a ver cuando publiques el catálogo."}
         </p>
       </div>
     </div>
@@ -955,10 +984,12 @@ const SOLO_ICONO = {
 
 function EstadoDelDiseno({
   estado,
+  enLinea,
   guardado,
   error,
 }: {
   estado?: EstadoDisenoCatalogo;
+  enLinea: boolean;
   guardado: Guardado;
   error: string;
 }) {
@@ -978,9 +1009,15 @@ function EstadoDelDiseno({
     ? ""
     : estado.activo
       ? estado.cambiosSinPublicar
-        ? " · Publicado, con cambios sin publicar"
-        : " · Publicado"
-      : " · Sin publicar: tus clientes ven el de siempre";
+        ? enLinea
+          ? " · Publicado, con cambios sin publicar"
+          : " · Con cambios sin publicar"
+        : enLinea
+          ? " · Publicado"
+          : " · Listo para cuando publiques el catálogo"
+      : enLinea
+        ? " · Sin publicar: tus clientes ven el de siempre"
+        : " · Sin publicar";
   return (
     <p
       className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500"
@@ -1046,6 +1083,13 @@ function PanelSecciones({
       <ol className="flex flex-col gap-2">
         {secciones.map((seccion, i) => {
           const abierto = abierta === seccion.id;
+          // Sin título propio, el nombre ya dice qué es: no se repite.
+          const detalle = [
+            seccion.titulo && NOMBRE_DE_SECCION[seccion.tipo],
+            seccion.grupos.length && "Sólo algunos clientes",
+          ]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <li
               key={seccion.id}
@@ -1063,14 +1107,17 @@ function PanelSecciones({
                   <span className="grid size-6 shrink-0 place-items-center rounded-md bg-slate-100 text-[11px] font-semibold tabular-nums text-slate-600">
                     {i + 1}
                   </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-slate-800">
+                  <span className="flex min-h-9 min-w-0 flex-col justify-center">
+                    <span
+                      className={`text-sm font-semibold text-slate-800 ${detalle ? "truncate" : "line-clamp-2 leading-tight"}`}
+                    >
                       {seccion.titulo || NOMBRE_DE_SECCION[seccion.tipo]}
                     </span>
-                    <span className="block truncate text-xs text-slate-500">
-                      {NOMBRE_DE_SECCION[seccion.tipo]}
-                      {seccion.grupos.length ? " · Sólo algunos clientes" : ""}
-                    </span>
+                    {detalle ? (
+                      <span className="truncate text-xs text-slate-500">
+                        {detalle}
+                      </span>
+                    ) : null}
                   </span>
                   <ChevronDown
                     size={16}

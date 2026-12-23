@@ -49,6 +49,7 @@ import {
   comoSePago,
   etiquetaDelCobro,
 } from "./lib/cobro-online";
+import { SinRespuesta } from "./sin-respuesta";
 
 const FILTROS: { id: EstadoPedido | ""; label: string }[] = [
   { id: "", label: "Todos" },
@@ -301,7 +302,12 @@ export function CatalogoPedidos({
               ))}
             </tbody>
           </table>
-          {!pedidos.length && (traidos || !cargando) ? (
+          {!pedidos.length && !traidos && !cargando ? (
+            <p className="p-8 text-center">
+              <SinRespuesta onReintentar={() => void cargar()} />
+            </p>
+          ) : null}
+          {!pedidos.length && traidos ? (
             <p className="p-8 text-center text-sm text-slate-500">
               {filtro === "RECEIVED"
                 ? "No hay pedidos por confirmar."

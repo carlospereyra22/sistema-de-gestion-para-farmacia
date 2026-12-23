@@ -22,6 +22,7 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { primary } from "./supplier-payables/dialog";
 
 import { filterCustomers } from "./lib/customer-directory";
+import { SinRespuesta } from "./sin-respuesta";
 const rowAction =
   "inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-500 hover:bg-slate-100 hover:text-teal-700";
 function State({ active }: { active: boolean }) {
@@ -469,7 +470,12 @@ export function CustomersWorkspace({
                 Cargando clientes…
               </p>
             ) : (
-              !filtered.length && (
+              !filtered.length &&
+              (error && !items.length ? (
+                <div className="p-12 text-center">
+                  <SinRespuesta onReintentar={() => void load()} />
+                </div>
+              ) : (
                 <div className="p-12 text-center">
                   <Users size={28} className="mx-auto mb-3 text-teal-300" />
                   <p className="text-sm text-slate-500">
@@ -478,12 +484,13 @@ export function CustomersWorkspace({
                       : "Todavía no hay clientes cargados."}
                   </p>
                 </div>
-              )
+              ))
             )}
           </div>
           {(!loading || items.length > 0) && (
             <Pagination
               integrated
+              sinDatos={Boolean(error) && !items.length}
               total={filtered.length}
               currentPage={current}
               totalPages={pages}

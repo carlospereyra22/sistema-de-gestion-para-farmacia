@@ -470,6 +470,20 @@ export function RolesPanel({
                 modulos={modulos}
               />
             ))}
+            {/* La última página trae menos: sin este lugar, los botones para
+                cambiar de página se corrían al tocarlos (SISTEMA-194). */}
+            {roles.length > ROLES_POR_PAGINA
+              ? Array.from(
+                  { length: ROLES_POR_PAGINA - pagina.visible.length },
+                  (_, i) => (
+                    <div
+                      key={i}
+                      aria-hidden
+                      className="h-[122px] max-lg:hidden"
+                    />
+                  ),
+                )
+              : null}
             {roles.length === 0 && (
               <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
                 Todavía no hay roles cargados.

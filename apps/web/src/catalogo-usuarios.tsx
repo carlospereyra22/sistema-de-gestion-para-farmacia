@@ -30,6 +30,8 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 import { VentanaPopup } from "./ventana-popup";
 import { origenDelUsuario } from "./lib/catalogo-registro";
+import { SinRespuesta } from "./sin-respuesta";
+import { useReintento } from "./lib/use-reintento";
 
 const pesos = (minor: string) =>
   new Intl.NumberFormat("es-AR", {
@@ -123,14 +125,18 @@ export function CatalogoUsuarios({
     }
   };
 
+  const { fallo, setFallo, intento, reintentar } = useReintento();
   useEffect(() => {
     void getUsuariosPortal(token, organizationId)
       .then(setUsuarios)
-      .catch(falla);
+      .catch((cause: unknown) => {
+        setFallo(true);
+        falla(cause);
+      });
     void getParties(token, organizationId, "customers")
       .then((lista) => setClientes(lista.filter((c) => c.active !== false)))
       .catch(falla);
-  }, [token, organizationId, falla, setUsuarios]);
+  }, [token, organizationId, falla, setUsuarios, intento, setFallo]);
 
   const reemplazar = (nuevo: UsuarioPortal) =>
     setUsuarios((lista = []) => {
@@ -311,6 +317,11 @@ export function CatalogoUsuarios({
             ))}
           </tbody>
         </table>
+        {!leidos && fallo ? (
+          <p className="p-10 text-center">
+            <SinRespuesta onReintentar={reintentar} />
+          </p>
+        ) : null}
         {leidos && !usuarios.length ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-slate-500">
             <UserRound size={28} aria-hidden />

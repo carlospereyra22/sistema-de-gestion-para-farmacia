@@ -52,6 +52,8 @@ import { SinConexionError } from "./lib/api-fetch";
 import { MoneyInput } from "./money-input";
 import { ClosureVisibility, RegisterManager } from "./record-maintenance";
 import { Espera } from "./espera";
+import { SinRespuesta } from "./sin-respuesta";
+import { useReintento } from "./lib/use-reintento";
 
 const fallback = (cause: unknown, message: string) =>
   cause instanceof Error ? cause.message : message;
@@ -63,6 +65,7 @@ export function CashWorkspace({
   token,
   organizationId,
   branchId,
+  leida,
   registers,
   openSessions,
   registerId,
@@ -79,6 +82,8 @@ export function CashWorkspace({
   token: string;
   organizationId: string;
   branchId: string;
+  /** Sin valor: esperando. Falso: falló y no se sabe si hay cajas. */
+  leida?: boolean;
   registers: CashRegister[];
   openSessions: CashSession[];
   registerId: string;
@@ -88,7 +93,8 @@ export function CashWorkspace({
   ventasSinEnviar?: number;
   /** Último cierre hecho sin conexión que todavía no llegó (SISTEMA-67). */
   cierreLocal?: CashClosure;
-  done: () => void;
+  /** Vuelve a pedir la caja; termina cuando lo nuevo ya está a la vista. */
+  done: () => Promise<void>;
   error: (value: string) => void;
 }): ReactElement {
   const { enLinea } = useConectividad();
@@ -118,6 +124,7 @@ export function CashWorkspace({
     archived,
     range,
   );
+  const cierresSinRespuesta = useReintento();
   const [historyRegisterId, setHistoryRegisterId] = useState("");
   const memoria = useMemoriaDePantallas();
   const [pendingRows, setPendingRows] = useState<CashPendingCollection[]>();
@@ -133,7 +140,7 @@ export function CashWorkspace({
   const closureRequest = useRef(0);
   const rangeInvalid = Boolean(range.from && range.to && range.from > range.to);
   useEffect(() => {
-    if (active) done();
+    if (active) void done();
     else setPendingOpen(false);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadClosures = async () => {
@@ -210,10 +217,21 @@ export function CashWorkspace({
   }, [token, organizationId, branchId, registers, active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!active) return;
-    void loadClosures().catch((cause: unknown) =>
-      error(fallback(cause, "No se pudieron cargar los cierres.")),
-    );
-  }, [branchId, organizationId, token, archived, active, range]); // eslint-disable-line react-hooks/exhaustive-deps
+    cierresSinRespuesta.setFallo(false);
+    void loadClosures().catch((cause: unknown) => {
+      cierresSinRespuesta.setFallo(true);
+      error(fallback(cause, "No se pudieron cargar los cierres."));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    branchId,
+    organizationId,
+    token,
+    archived,
+    active,
+    range,
+    cierresSinRespuesta.intento,
+  ]);
   const open = async (event: FormEvent) => {
     event.preventDefault();
     if (cashPending.current) return;
@@ -236,9 +254,9 @@ export function CashWorkspace({
         cashRegisterId: registerId,
         openingAmountMinor: openingMinor,
       });
-      setOpening("");
       onRegisterChange(registerId);
-      done();
+      await done();
+      setOpening("");
     };
     try {
       if (sinConexion) {
@@ -258,9 +276,10 @@ export function CashWorkspace({
         await abrirSinConexion();
         return;
       }
-      setOpening("");
       onRegisterChange(registerId);
-      done();
+      // Primero la caja abierta: el formulario no se vacía antes (SISTEMA-194).
+      await done();
+      setOpening("");
       // La caja ya abrió: si falla esta consulta, sólo no se ofrece el diálogo.
       const rows = await getCashPendingCollections(
         token,
@@ -345,10 +364,11 @@ export function CashWorkspace({
           await moverSinConexion();
         }
       movementRequest.current = null;
+      // El importe se borra junto con los totales nuevos, no antes.
+      await done();
       setMovementType("IN");
       setMovementAmount("");
       setMovementReason("");
-      done();
     } catch (cause) {
       error(fallback(cause, "No se pudo registrar el movimiento de caja."));
     } finally {
@@ -378,13 +398,14 @@ export function CashWorkspace({
             organizationId={organizationId}
             branchId={branchId}
             registers={management.registers}
-            done={done}
+            done={() => void done()}
             abrirAhora={pedirCaja}
           />,
           toolbarTarget,
         )}
       <CashStatusBar
         session={session}
+        leida={Boolean(leida) || registers.length > 0}
         registerName={register?.name}
         responsibleName={register?.responsibleName}
         pending={cobrosVisibles && pendingCollectionsSummary(cobrosVisibles)}
@@ -428,6 +449,11 @@ export function CashWorkspace({
       ) : tab === "history" ? (
         <CashHistory
           closures={closures}
+          onReintentar={
+            cierresSinRespuesta.fallo
+              ? cierresSinRespuesta.reintentar
+              : undefined
+          }
           registers={management?.registers ?? registers}
           from={range.from}
           to={range.to}
@@ -464,6 +490,14 @@ export function CashWorkspace({
             )
           }
         />
+      ) : !leida && !registers.length && !session ? (
+        <section className="cash-card grid min-h-72 place-items-center px-6 py-16 text-center text-sm text-slate-500">
+          {leida === false ? (
+            <SinRespuesta onReintentar={() => void done()} />
+          ) : (
+            <Espera>Consultando las cajas…</Espera>
+          )}
+        </section>
       ) : !registers.length && !session ? (
         // Sin cajas no hay nada que abrir: en vez del hueco y de Abrir caja,
         // cómo crear la primera (SISTEMA-160).
@@ -632,15 +666,15 @@ export function CashWorkspace({
                     (row) => row.destinationRegisterId === registerId,
                   ).length
                 }
-                onRejected={done}
+                onRejected={() => void done()}
                 onClosed={() => {
                   onRegisterChange(registerId);
-                  done();
                   void loadClosures().catch(() =>
                     error(
                       "El cierre se guardó, pero no se pudo actualizar el historial.",
                     ),
                   );
+                  return done();
                 }}
               />
             ) : (
@@ -692,7 +726,7 @@ export function CashWorkspace({
         onClose={() => setPendingOpen(false)}
         onAssigned={() => {
           loadPending();
-          done();
+          void done();
         }}
       />
       {active && closureDetailId && (

@@ -58,7 +58,8 @@ function Header(): ReactElement {
             <span className="block text-lg font-bold text-slate-900">
               {site.name}
             </span>
-            <span className="block text-[11px] text-slate-500">
+            {/* En el celular no entra en un renglón y tocaba el borde. */}
+            <span className="hidden text-[11px] text-slate-500 min-[480px]:block">
               {site.tagline}
             </span>
           </span>

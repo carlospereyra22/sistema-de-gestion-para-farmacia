@@ -956,6 +956,9 @@ al de siempre quedan en auditoría (`CATALOG_DESIGN_PUBLISHED`,
 `CATALOG_DESIGN_DEACTIVATED`); los guardados del borrador no (son muchos y no
 cambian lo que ve el cliente).
 
+Con el catálogo todavía sin publicar no hay vista previa (el sitio no lo muestra a nadie): el
+editor lo explica y deja armar el diseño igual (SISTEMA-194).
+
 **Vista previa.** La gestión pide un código (`POST .../diseno/vista-previa`, dos
 horas; se guarda sólo su hash) y abre el catálogo con `?vista-previa=<código>`
 en un marco. El catálogo trae el borrador con `GET

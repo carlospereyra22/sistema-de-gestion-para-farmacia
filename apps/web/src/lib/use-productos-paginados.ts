@@ -383,6 +383,7 @@ export function useBusquedaDeVenta({
   soloConStock,
   soloGenericos,
   porModelo = false,
+  recarga = 0,
   activo,
 }: {
   token: string;
@@ -394,6 +395,8 @@ export function useBusquedaDeVenta({
   soloGenericos: boolean;
   /** Sólo en empresas sin medicamentos: una farmacia no tiene modelos. */
   porModelo?: boolean;
+  /** Cambia para volver a buscar lo mismo, después de una falla. */
+  recarga?: number;
   activo: boolean;
 }): BusquedaDeVenta {
   const clave = JSON.stringify([
@@ -424,6 +427,10 @@ export function useBusquedaDeVenta({
         ? 150
         : 0;
     ultimoTexto.current = texto;
+    // Después de una falla se vuelve a esperar: el error viejo ya no vale.
+    setEstado((actual) =>
+      actual.error ? { ...actual, ids: null, error: "" } : actual,
+    );
     const temporizador = window.setTimeout(() => {
       buscarProductos(
         token,
@@ -485,6 +492,7 @@ export function useBusquedaDeVenta({
     soloConStock,
     soloGenericos,
     porModelo,
+    recarga,
     activo,
     clave,
   ]);

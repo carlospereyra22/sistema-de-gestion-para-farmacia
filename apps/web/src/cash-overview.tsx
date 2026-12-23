@@ -12,6 +12,7 @@ export function CashStatusBar({
   registerName,
   registerPicker,
   responsibleName,
+  leida = true,
   pending,
   onPending,
 }: {
@@ -19,6 +20,8 @@ export function CashStatusBar({
   registerName?: string;
   registerPicker?: ReactNode;
   responsibleName?: string | null;
+  /** Si la sucursal contestó: sin eso no se dice que está cerrada. */
+  leida?: boolean;
   /** Sin dato si la consulta falló: el acceso sigue disponible. */
   pending?: { count: number; totalMinor: bigint };
   onPending: () => void;
@@ -28,14 +31,14 @@ export function CashStatusBar({
       <div className="cash-bar-register">
         {registerPicker ?? (
           <p className="cash-register-name">
-            {registerName ?? "Sin caja seleccionada"}
+            {registerName ?? (leida ? "Sin caja seleccionada" : "Caja")}
           </p>
         )}
       </div>
       <span className={`cash-state ${session ? "is-open" : ""}`}>
-        {session ? "Abierta" : "Cerrada"}
+        {session ? "Abierta" : leida ? "Cerrada" : "—"}
       </span>
-      <p className="cash-bar-detail">
+      <p className={`cash-bar-detail ${session || leida ? "" : "invisible"}`}>
         <CalendarDays size={14} aria-hidden="true" />
         <span>
           {session

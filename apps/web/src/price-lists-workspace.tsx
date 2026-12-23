@@ -50,6 +50,7 @@ import { enFondo } from "./lib/pedidos-de-pantalla";
 import { SIN_COPIA_EN_LA_PC, useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import { useProductosDeLista } from "./lib/use-productos-paginados";
 import { PreciosRevisarPanel } from "./precios-revisar-panel";
+import { SinRespuesta } from "./sin-respuesta";
 import {
   alcanceDelAjuste,
   filtrosDeLaLista,
@@ -461,8 +462,11 @@ export function PriceListsWorkspace({
       return completas;
     }
   };
+  // Sin las listas no hay página que pedir: se dice y se ofrece reintentar.
+  const [listasFallaron, setListasFallaron] = useState(false);
   const load = async () => {
     const next = await cargarListas();
+    setListasFallaron(false);
     setPreciosVistos({ lista: "", precios: new Map() });
     setRecargaLista((n) => n + 1);
     setLists(next);
@@ -493,12 +497,15 @@ export function PriceListsWorkspace({
     void cargarListas()
       .then((next) => {
         if (current) {
+          setListasFallaron(false);
           setLists(next);
           setSelectedId((id) => preservePriceListSelection(next, id));
         }
       })
       .catch((error) => {
-        if (current) onError(String(error.message));
+        if (!current) return;
+        setListasFallaron(true);
+        onError(String(error.message));
       });
     return () => {
       current = false;
@@ -1220,9 +1227,23 @@ export function PriceListsWorkspace({
           </table>
           {!rows.length && sinLista ? (
             <p className="p-8 text-center text-base text-slate-500">
-              {origen.sinDatos
-                ? SIN_COPIA_EN_LA_PC
-                : servidor.error || "\u00a0"}
+              {origen.sinDatos ? (
+                SIN_COPIA_EN_LA_PC
+              ) : listasFallaron || servidor.error ? (
+                <SinRespuesta
+                  onReintentar={() =>
+                    void load().catch((causa: unknown) =>
+                      onError(
+                        causa instanceof Error
+                          ? causa.message
+                          : "No se pudieron cargar las listas.",
+                      ),
+                    )
+                  }
+                />
+              ) : (
+                "\u00a0"
+              )}
             </p>
           ) : null}
           {!rows.length && !sinLista && (
@@ -1233,6 +1254,7 @@ export function PriceListsWorkspace({
           )}
           <Pagination
             integrated
+            sinDatos={!rows.length && sinLista}
             total={totalVisible}
             currentPage={currentPage}
             totalPages={pages}
@@ -1246,7 +1268,9 @@ export function PriceListsWorkspace({
           <p className="text-sm text-slate-500">
             Productos visibles{" "}
             <strong className="block text-2xl text-slate-800">
-              {totalVisible.toLocaleString("es-AR")}
+              {!rows.length && sinLista
+                ? "—"
+                : totalVisible.toLocaleString("es-AR")}
             </strong>
           </p>
           <p className="text-sm text-slate-500">

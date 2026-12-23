@@ -477,6 +477,9 @@ seleccionados… cuidar eso en todos los módulos". La regla es **un solo cambio
 - Lo que estaba queda hasta que llega lo nuevo (cambiar de página, de filtro o volver a una
   pestaña). La tabla se arma con los filtros con los que se pidió, no con los recién tocados.
 - «No hay…» y «$ 0,00» sólo cuando la respuesta lo confirma. Antes, filas grises sin texto.
+- **Si la consulta falla** y no hay nada anterior, tampoco se sabe: va `<SinRespuesta>` («No se
+  pudo traer la información.» con «Reintentar»), nunca «No hay…», «Caja cerrada», un contador en
+  cero ni un «Cargando…» que no se va más. `useReintento` guarda el intento.
 - Un «Cargando…» se ve sólo si tarda más de 600 ms: `<Espera>` o la clase `aparece-si-tarda`.
 - Lo ya visto se recuerda (`useRecordado`, en memoria, por sesión, empresa y sucursal) y se
   actualiza por detrás. No va para lo que se está editando.
@@ -485,6 +488,8 @@ seleccionados… cuidar eso en todos los módulos". La regla es **un solo cambio
   va en `useLayoutEffect`: con `useEffect` se dibuja un cuadro en el lugar equivocado.
 - Un número a medio escribir («12,») no es un error: la vista previa queda como estaba.
 - Lo que se está mandando se dibuja igual que ya mandado; el reloj aparece sólo si tarda.
+- Una ventana de confirmar se cierra junto con los datos nuevos (se espera la recarga), no antes.
+- Listas que arman una misma parte de la pantalla llegan juntas (los filtros del catálogo).
 
 **Ventas actualiza sin vaciarse.** Después de cobrar, al volver de otra pantalla o cuando vende
 otra caja, Ventas vuelve a pedir stock y precios. Antes borraba los que se veían y un producto con
@@ -509,11 +514,13 @@ aparecen y se van, textos que parpadean y lo que salta de lugar.
 | `--modo entrar`  | Cada pantalla del menú, dos veces                                                  |
 | `--modo adentro` | Pestañas, filtros, páginas, botones y ventanas (`--ancho 390`: como en un celular) |
 | `--modo anchos`  | Que nada se salga entre 1920 y 360 px, con cada pestaña y las de adentro           |
+| `--modo falla`   | La API contesta error: nada afirma «No hay…» ni «$ 0,00», ni queda cargando        |
 
 `--usuario panalera` o `plataforma` cambian la empresa y `node scripts/probar-titileos-catalogo.mjs`
-hace lo mismo en el catálogo público. El modo anchos avisa además de textos «aplastados» (muchos
-renglones en una columna angosta) y de botones partidos en dos renglones. Una pestaña que comparte textos con otra puede salir como
-«PARPADEA» la primera vez que se abre: no es una falla si es un solo cambio.
+hace lo mismo en el catálogo público (`--sin-entrar`: como visitante). El modo anchos avisa además
+de textos «aplastados» (muchos renglones en una columna angosta) y de botones partidos en dos
+renglones. Una pestaña que comparte textos con otra puede salir como «PARPADEA» la primera vez que
+se abre: no es una falla si es un solo cambio.
 
 ## Pendiente
 

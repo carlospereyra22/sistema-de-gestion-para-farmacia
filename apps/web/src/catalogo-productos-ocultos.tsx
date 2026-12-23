@@ -905,9 +905,12 @@ export function CatalogoProductosOcultos({
             }
           />
           {!opciones || !conteos ? (
-            <p className="aparece-si-tarda py-4 text-sm text-slate-500">
-              Cargando el catálogo…
-            </p>
+            // El alto de la lista desde el principio: los botones no saltan.
+            <div className="mt-3 h-[calc(min(32rem,60dvh)+7rem)]">
+              <p className="aparece-si-tarda py-4 text-sm text-slate-500">
+                Cargando el catálogo…
+              </p>
+            </div>
           ) : (
             <div className="mt-3">
               <div

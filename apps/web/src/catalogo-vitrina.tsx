@@ -76,6 +76,8 @@ import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import { StatusToast } from "./status-toast";
 import { SeccionVentana, VentanaPopup } from "./ventana-popup";
+import { SinRespuesta } from "./sin-respuesta";
+import { useReintento } from "./lib/use-reintento";
 
 /** Destinos que se buscan y suman de a uno (SISTEMA-125). */
 type DestinoConBuscador = "LABORATORY" | "CATEGORY" | "PRODUCT";
@@ -153,6 +155,7 @@ export function AvisosCatalogo({
   );
   const [ocupado, setOcupado] = useState(false);
   const [listo, setListo] = useState("");
+  const { fallo, setFallo, intento, reintentar } = useReintento();
 
   useEffect(() => {
     void getConfiguracionCatalogo(token, organizationId)
@@ -172,10 +175,11 @@ export function AvisosCatalogo({
             : elegida,
         );
       })
-      .catch((cause: unknown) =>
-        onError(cause instanceof Error ? cause.message : String(cause)),
-      );
-  }, [token, organizationId, onError, inicial, setConfig]);
+      .catch((cause: unknown) => {
+        setFallo(true);
+        onError(cause instanceof Error ? cause.message : String(cause));
+      });
+  }, [token, organizationId, onError, inicial, setConfig, intento, setFallo]);
 
   if (!config)
     return (
@@ -187,9 +191,15 @@ export function AvisosCatalogo({
             : "min-h-56 rounded-xl border border-slate-200 bg-white p-4"
         }
       >
-        <p className="aparece-si-tarda p-2 text-sm text-slate-500">
-          Cargando avisos…
-        </p>
+        {fallo ? (
+          <p className="p-6 text-center">
+            <SinRespuesta onReintentar={reintentar} />
+          </p>
+        ) : (
+          <p className="aparece-si-tarda p-2 text-sm text-slate-500">
+            Cargando avisos…
+          </p>
+        )}
       </div>
     );
   if (!config.exists)
@@ -430,13 +440,17 @@ export function BannersCatalogo({
 
   const falla = (cause: unknown) =>
     onError(cause instanceof Error ? cause.message : String(cause));
+  const { fallo, setFallo, intento, reintentar } = useReintento();
 
   useEffect(() => {
     const fallar = (cause: unknown) =>
       onError(cause instanceof Error ? cause.message : String(cause));
     void getBannersCatalogo(token, organizationId)
       .then(setBanners)
-      .catch(fallar);
+      .catch((cause: unknown) => {
+        setFallo(true);
+        fallar(cause);
+      });
     // Sin grupos (o sin poder verlos) el banner va a todos.
     void getGruposDeClientes(token, organizationId)
       .then(setGrupos)
@@ -444,7 +458,7 @@ export function BannersCatalogo({
     void opcionesDeDestino(token, organizationId)
       .then(setOpciones)
       .catch(fallar);
-  }, [token, organizationId, onError, setBanners]);
+  }, [token, organizationId, onError, setBanners, intento, setFallo]);
 
   // Los productos se buscan en el servidor (SISTEMA-180); de los banners
   // guardados sólo hace falta el nombre.
@@ -475,6 +489,12 @@ export function BannersCatalogo({
     [conProductos],
   );
 
+  if (!banners && fallo)
+    return (
+      <p className="p-6 text-center">
+        <SinRespuesta onReintentar={reintentar} />
+      </p>
+    );
   if (!banners)
     return (
       <p className="aparece-si-tarda p-2 text-sm text-slate-500">

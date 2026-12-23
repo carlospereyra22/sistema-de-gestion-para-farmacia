@@ -21,6 +21,7 @@ import {
   textoAumento,
 } from "./lib/revision-precios";
 import { Espera } from "./espera";
+import { SinRespuesta } from "./sin-respuesta";
 
 const money = (value: string | null | undefined) =>
   value == null
@@ -257,6 +258,8 @@ export function PreciosRevisarPanel({
         <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           {cargando ? (
             <Espera>Consultando precios para revisar…</Espera>
+          ) : !leidas ? (
+            <SinRespuesta onReintentar={() => void cargar()} />
           ) : filas.length ? (
             "No hay precios para revisar con esta búsqueda."
           ) : (

@@ -296,7 +296,7 @@ export function CashPendingCollections({
               >
                 Consultando cobros…
               </p>
-            ) : !rows.length ? (
+            ) : !loaded ? null : !rows.length ? (
               <p className="my-6 rounded-xl bg-teal-50 p-5 text-center text-sm text-teal-700">
                 No hay cobros pendientes de caja.
               </p>

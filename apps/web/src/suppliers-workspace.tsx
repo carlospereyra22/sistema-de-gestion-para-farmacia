@@ -40,6 +40,7 @@ import {
   primary,
   secondary,
 } from "./supplier-payables/dialog";
+import { SinRespuesta } from "./sin-respuesta";
 
 const pageSize = 10;
 const action =
@@ -304,7 +305,12 @@ export function SuppliersWorkspace({
               aria-label="Filtrar por cuenta corriente"
             >
               {[
-                ["all", loading ? "Todos" : `Todos (${active.length})`],
+                [
+                  "all",
+                  loading || (!loaded.current && !items.length)
+                    ? "Todos"
+                    : `Todos (${active.length})`,
+                ],
                 ["account", "Con cuenta corriente"],
                 ["cash", "Sin cuenta corriente"],
               ].map(([value, label]) => (
@@ -513,6 +519,10 @@ export function SuppliersWorkspace({
                       </div>
                     ))}
                   </div>
+                ) : !loaded.current && !items.length ? (
+                  <div className="p-12 text-center">
+                    <SinRespuesta onReintentar={() => void load()} />
+                  </div>
                 ) : (
                   !filtered.length && (
                     <div className="p-12 text-center">
@@ -534,6 +544,7 @@ export function SuppliersWorkspace({
               {!loading && (
                 <Pagination
                   integrated
+                  sinDatos={!loaded.current && !items.length}
                   total={filtered.length}
                   currentPage={current}
                   totalPages={pages}

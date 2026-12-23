@@ -10,6 +10,7 @@ import {
   type ProductoCatalogo,
 } from "./lib/api";
 import { pesos } from "./lib/carrito";
+import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
 
 /** Una por fila: se reparten el alto de la pantalla. Siempre las 4 (SISTEMA-127, de DRO-29 de la droguería). */
 const CUANTAS = 4;
@@ -34,21 +35,26 @@ export function OfertasDestacadas({
   onAgregar: (producto: ProductoCatalogo) => void;
   onAmpliar: (producto: ProductoCatalogo) => void;
 }) {
-  const [productos, setProductos] = useState<ProductoCatalogo[]>();
+  // Lo de la última vez, para que no desaparezca al cambiar de página.
+  const clave = claveDeRecuerdo(slug, usuario, "destacadas");
+  const [productos, setProductos] = useState<ProductoCatalogo[] | undefined>(
+    () => recordado(clave),
+  );
 
   useEffect(() => {
     let vigente = true;
     void getProductosCatalogo(slug, { soloOfertas: true, soloConStock: true })
       .then((datos) => {
-        if (vigente) setProductos(datos.items.slice(0, CUANTAS));
+        const primeras = datos.items.slice(0, CUANTAS);
+        recordar(clave, primeras);
+        if (vigente) setProductos(primeras);
       })
-      .catch(() => {
-        if (vigente) setProductos([]);
-      });
+      // Si falla quedan las que se veían; sin ninguna, la columna no se dibuja.
+      .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [slug, usuario]);
+  }, [slug, clave]);
 
   if (!productos?.length) return null;
 

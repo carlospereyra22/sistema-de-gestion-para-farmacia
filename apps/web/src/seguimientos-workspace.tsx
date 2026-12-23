@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRecordado } from "./lib/recordado";
 import {
   AlarmClock,
@@ -175,6 +175,9 @@ export function SeguimientosWorkspace({
     onClienteUsado?.();
   }, [clienteInicial, onClienteUsado]);
 
+  // Ya guardado: la ventana se va junto con la lista nueva (SISTEMA-194). Antes
+  // se cerraba primero y se veía un instante el seguimiento ya terminado.
+  const porCerrar = useRef<string>(undefined);
   useEffect(() => {
     let activo = true;
     setError("");
@@ -195,6 +198,16 @@ export function SeguimientosWorkspace({
           setError(
             causa instanceof Error ? causa.message : "No se pudo cargar.",
           );
+      })
+      .finally(() => {
+        const mensaje = porCerrar.current;
+        if (!activo || !mensaje) return;
+        porCerrar.current = undefined;
+        setEdicion(undefined);
+        setAvisando(undefined);
+        setTerminando(undefined);
+        setConfigurando(false);
+        setNota(mensaje);
       });
     return () => {
       activo = false;
@@ -208,11 +221,7 @@ export function SeguimientosWorkspace({
   }, [nota]);
 
   const listo = useCallback((mensaje: string) => {
-    setEdicion(undefined);
-    setAvisando(undefined);
-    setTerminando(undefined);
-    setConfigurando(false);
-    setNota(mensaje);
+    porCerrar.current = mensaje;
     setRecarga((n) => n + 1);
   }, []);
 

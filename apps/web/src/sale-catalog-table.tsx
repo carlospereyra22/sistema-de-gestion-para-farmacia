@@ -1,5 +1,5 @@
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import type { CatalogProduct } from "./lib/api";
 import { useAvisoFlotante } from "./aviso-flotante";
 import { ContenidoAviso } from "./contenido-aviso";
@@ -58,7 +58,7 @@ export function SaleCatalogTable({
   clave?: string;
   esperando?: boolean;
   /** Por qué no hay filas, si no es que la búsqueda no encontró nada. */
-  sinResultados?: string;
+  sinResultados?: ReactNode;
   selectedId?: string;
   hiddenCount?: number;
   onSelect: (productId: string) => void;

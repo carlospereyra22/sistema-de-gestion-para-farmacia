@@ -140,6 +140,9 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
 
 - Un solo cambio por acción: lo anterior queda hasta que llega lo nuevo.
 - «No hay…» y «$ 0,00» sólo con la respuesta confirmada; antes, filas grises.
+- Si la consulta falla y no hay nada anterior, `<SinRespuesta onReintentar={…}>` (con
+  `useReintento`): ni «No hay…», ni un cero, ni un «Cargando…» para siempre. En
+  `Pagination`, `sinDatos`.
 - «Cargando…» dentro de `<Espera>` (o con `aparece-si-tarda`): se ve sólo si tarda.
 - Lo que contesta el servidor va en `useRecordado`, no en `useState`, para que al
   volver a una pestaña ya esté. Lo que se edita, no.
@@ -147,6 +150,7 @@ Enter" en Ventas). Un botón con un ícono suelto al lado del texto se ve genér
 - Ubicar la pantalla (scroll de un chat, opción elegida de una lista) va en
   `useLayoutEffect`, no en `useEffect`.
 - Lo que se manda se dibuja igual que ya mandado: al confirmarse no cambia de tamaño.
+- La ventana de confirmar se cierra junto con los datos nuevos: `await done()` antes de cerrar.
 
 ## 4. Textos
 

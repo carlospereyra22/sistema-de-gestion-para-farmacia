@@ -78,6 +78,7 @@ import {
 import { Aviso, Hoja } from "./preventa-ui";
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { SelectorFecha } from "./selector-fecha";
+import { SinRespuesta } from "./sin-respuesta";
 
 type Filtro = {
   grupo: GrupoPedidos | "";
@@ -716,6 +717,10 @@ export function PedidosWorkspace({
         })}
         {cargando && !datos ? (
           <DataTableEsperando filas={8} columnas={columnas} />
+        ) : !datos ? (
+          <DataTableEmpty colSpan={columnas}>
+            <SinRespuesta />
+          </DataTableEmpty>
         ) : !visibles.length ? (
           <DataTableEmpty colSpan={columnas}>
             <span className="inline-flex flex-col items-center gap-2">

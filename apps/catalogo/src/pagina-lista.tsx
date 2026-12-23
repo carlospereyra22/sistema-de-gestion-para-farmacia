@@ -30,13 +30,11 @@ import { DetalleProducto } from "./detalle-producto";
 import { BotonFiltros, HojaFiltros } from "./hoja-filtros";
 import { FotoProducto } from "./foto-producto";
 import { Paginador } from "./pagina-productos";
+import { useOpcionesDeFiltro } from "./lib/usar-opciones-de-filtro";
 import { SelectorCategoria } from "./selector-categoria";
 import { SelectorFiltro } from "./selector-filtro";
 import { SemaforoStock } from "./semaforo-stock";
 import {
-  getCategoriasCatalogo,
-  getLaboratoriosCatalogo,
-  getOfertasCatalogo,
   getProductosCatalogo,
   IngresoRequeridoError,
   marcarFavorito,
@@ -115,15 +113,8 @@ export function CatalogoPublicoLista({
   const [soloFavoritos, setSoloFavoritos] = useState(false);
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const cerrarFiltros = useCallback(() => setFiltrosAbiertos(false), []);
-  const [categorias, setCategorias] = useState<{ id: string; name: string }[]>(
-    () => recordado(claveDeRecuerdo(slug, usuario, "categorias")) ?? [],
-  );
-  const [laboratorios, setLaboratorios] = useState<
-    { id: string; name: string; productos: number }[]
-  >(() => recordado(claveDeRecuerdo(slug, usuario, "laboratorios")) ?? []);
-  const [ofertas, setOfertas] = useState<{ id: string; name: string }[]>(
-    () => recordado(claveDeRecuerdo(slug, usuario, "ofertas")) ?? [],
-  );
+  const { categorias, laboratorios, ofertas, esperandoOpciones } =
+    useOpcionesDeFiltro(slug, usuario);
   const [productos, setProductos] = useState<ProductoCatalogo[]>(
     () => inicial?.items ?? [],
   );
@@ -174,24 +165,6 @@ export function CatalogoPublicoLista({
   useEffect(() => {
     setPagina(1);
   }, [claveFiltros]);
-
-  useEffect(() => {
-    const guardar =
-      <T,>(nombre: string, poner: (valor: T) => void) =>
-      (valor: T) => {
-        recordar(claveDeRecuerdo(slug, usuario, nombre), valor);
-        poner(valor);
-      };
-    void getCategoriasCatalogo(slug)
-      .then(guardar("categorias", setCategorias))
-      .catch(() => setCategorias([]));
-    void getLaboratoriosCatalogo(slug)
-      .then(guardar("laboratorios", setLaboratorios))
-      .catch(() => setLaboratorios([]));
-    void getOfertasCatalogo(slug)
-      .then(guardar("ofertas", setOfertas))
-      .catch(() => setOfertas([]));
-  }, [slug, usuario]);
 
   useEffect(() => {
     let vigente = true;
@@ -385,6 +358,16 @@ export function CatalogoPublicoLista({
             className="md:hidden"
           />
           <div className="relative hidden md:contents">
+            {/* Su lugar mientras llegan: el buscador no cambia de ancho. */}
+            {esperandoOpciones
+              ? Array.from({ length: portada.hayOfertas ? 3 : 2 }, (_, i) => (
+                  <span
+                    key={i}
+                    aria-hidden
+                    className={`${CLASE_SELECTOR} h-12 animate-pulse rounded-2xl border border-slate-200 bg-white`}
+                  />
+                ))
+              : null}
             {categorias.length ? (
               <SelectorCategoria
                 className={CLASE_SELECTOR}

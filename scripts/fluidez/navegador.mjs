@@ -194,7 +194,13 @@ function instalarGrabador() {
           ancho: Math.round(angosto),
           renglones,
         });
-      else if (enBoton && renglones >= 2 && texto.length <= 24)
+      else if (
+        enBoton &&
+        renglones >= 2 &&
+        texto.length <= 24 &&
+        // El nombre de un producto ocupa dos renglones a propósito.
+        !enBoton.matches("[class*=line-clamp]")
+      )
         problemas.push({
           tipo: "botón partido",
           que: describir(enBoton),

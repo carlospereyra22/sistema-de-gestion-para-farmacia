@@ -49,7 +49,14 @@ import {
 } from "./lib/api";
 import type { PurchasePack } from "./lib/purchase-pack";
 import { createProductsFromBase } from "./lib/purchase-bulk-products";
-import { useEffect, useRef, useState, type ReactNode, useMemo } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { PurchaseHelp, PurchaseExitDialog } from "./purchase-dialog-extras";
 import { purchaseCostLabel, purchaseTotalLabel } from "./lib/purchase-cost";
@@ -149,6 +156,7 @@ import {
   guardarBorradorCompra,
   type BorradorCompra,
 } from "./lib/borradores-compra";
+import { SinRespuesta } from "./sin-respuesta";
 
 /**
  * Anchos de la lista de compras (SISTEMA-158): con el menú abierto en una
@@ -331,11 +339,15 @@ export function PurchasesWorkspace({
   const [detail, setDetail] = useState<PurchaseDetail>();
   const [open, setOpen] = useState(false),
     [loading, setLoading] = useState(!inicio?.filas),
+    // Sin una respuesta del servidor no se sabe si hay compras (SISTEMA-194).
+    [leida, setLeida] = useState(Boolean(inicio?.filas)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   // El error de la ventana de compra no sigue en la página al cerrarla.
-  useEffect(() => {
+  // Antes de dibujar: si no, el error de la ventana empujaba la lista un
+  // instante al cerrarla (SISTEMA-194).
+  useLayoutEffect(() => {
     if (!open) setError("");
   }, [open]);
   const [query, setQuery] = useState(""),
@@ -425,6 +437,7 @@ export function PurchasesWorkspace({
     if (inicio && !desde && !hasta)
       inicio.filas = comprasParaRecordar(purchases);
     setRows(purchases);
+    setLeida(true);
   };
   // Lo hecho sin conexión en esta PC se ve en la lista hasta que llega
   // (SISTEMA-69). Cuando se envía, la lista se vuelve a pedir.
@@ -1612,7 +1625,24 @@ export function PurchasesWorkspace({
                 ) : !filtered.length ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-slate-500">
-                      No hay compras para estos filtros.
+                      {leida ? (
+                        "No hay compras para estos filtros."
+                      ) : (
+                        <SinRespuesta
+                          onReintentar={() => {
+                            setError("");
+                            void latestLoad
+                              .current()
+                              .catch((e: unknown) =>
+                                setError(
+                                  e instanceof Error
+                                    ? e.message
+                                    : "No se pudo cargar Compras.",
+                                ),
+                              );
+                          }}
+                        />
+                      )}
                     </td>
                   </tr>
                 ) : null}
@@ -1621,6 +1651,7 @@ export function PurchasesWorkspace({
           </div>
           <Pagination
             integrated
+            sinDatos={!leida}
             total={filtered.length}
             currentPage={current}
             totalPages={pages}
@@ -1736,11 +1767,9 @@ export function PurchasesWorkspace({
                 <div className="flex flex-wrap gap-2">
                   {detail.canRegisterDebt !== false && (
                     <Boton
-                      onClick={() => {
-                        setDetail(undefined);
-                        setOpen(false);
-                        onRegisterDebt(detail.id);
-                      }}
+                      // Se va a otra pantalla con el detalle puesto: cerrarlo
+                      // antes dejaba ver la lista un instante (SISTEMA-194).
+                      onClick={() => onRegisterDebt(detail.id)}
                       icono={<FileText size={15} />}
                     >
                       Registrar deuda

@@ -53,7 +53,17 @@ export const DASHBOARD_CASH_ROWS = 2;
 function cashMetric(
   registers: CashRegisterStatus[] | undefined,
   session: Pick<CashSession, "expectedAmountMinor"> | undefined,
+  leida: boolean,
 ): DashboardMetric {
+  // Nadie contestó todavía: no se dice que está cerrada (SISTEMA-194).
+  if (!registers && !session && !leida)
+    return {
+      key: "cash",
+      label: "Caja",
+      value: "—",
+      note: "Sin información",
+      tone: "slate",
+    };
   if (!registers)
     return {
       key: "cash",
@@ -154,6 +164,7 @@ const shortDate = (date: string) => {
 export function dashboardMetrics(
   summary: ReportSummary | undefined,
   session: Pick<CashSession, "expectedAmountMinor"> | undefined,
+  cajaLeida = true,
 ): DashboardMetric[] {
   const receivables = summary?.customerReceivables;
   const debt = summary?.supplierDebt;
@@ -175,7 +186,9 @@ export function dashboardMetrics(
         : "—",
       note: summary?.salesTodayCount
         ? "Importe por venta de hoy"
-        : "Sin ventas hoy",
+        : summary
+          ? "Sin ventas hoy"
+          : "Actualizando actividad",
       tone: "blue",
     },
     {
@@ -189,7 +202,7 @@ export function dashboardMetrics(
           : "Ningún cliente debe",
       tone: "indigo",
     },
-    cashMetric(summary?.cashRegisters, session),
+    cashMetric(summary?.cashRegisters, session, cajaLeida),
     debtMetric(debt),
     {
       key: "purchases",

@@ -7,8 +7,11 @@
 // Necesita el entorno andando: node scripts/fluidez/entorno.mjs
 //
 //   node scripts/probar-titileos.mjs [--usuario panalera] [--pantallas "Productos,Caja"]
-//        [--modo entrar|adentro|anchos] [--demora 350] [--capturas]
+//        [--modo entrar|adentro|anchos|falla] [--demora 350] [--capturas]
 //        [--ancho 390] (recorre por dentro con ese ancho, como un celular)
+//
+// «falla»: la API contesta error y ninguna pantalla puede quedar cargando,
+// afirmar «No hay…» ni «$ 0,00», porque no lo sabe.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { abrirNavegador, dormir, entrar } from "./fluidez/navegador.mjs";
@@ -29,13 +32,24 @@ const pedidas = opcion("pantallas", "")
   ?.split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-// Los anchos no usan la demora: así pueden correr junto con otro recorrido.
+// Los anchos y las fallas no usan la demora: así pueden correr junto con otro
+// recorrido.
+const conDemora = modo === "entrar" || modo === "adentro";
 const control = async (q) =>
-  modo === "anchos" ? undefined : fetch(`http://127.0.0.1:4180/__control?${q}`);
+  conDemora ? fetch(`http://127.0.0.1:4180/__control?${q}`) : undefined;
 // Un cartel de vacío que se va solo es siempre una falla. «Cargando…» sólo si
 // se ve menos de lo que se llega a leer.
 const VACIO =
-  /^(no hay|no se encontr|no tenés|sin (resultados|datos|productos|ventas|movimientos|pedidos|stock|clientes)|todavía no|aún no|ningun|0 [a-zá]+)/i;
+  /^(no hay|no se encontr|no tenés|sin (resultados|datos|productos|ventas|movimientos|pedidos|stock|clientes)|todavía no|aún no|ning[uú]n|0 [a-zá]+)/i;
+
+// Lo que eligió la persona y todavía es cero (carrito, seleccionados, cambios
+// sin guardar) y los textos de las guías no dependen de la API.
+const PROPIOS = [
+  "^seleccionados",
+  "^cambios pendientes",
+  "^sin datos\\s+mercado pago todavía",
+  "^no tenés que saber",
+];
 
 const nav = await abrirNavegador({ puerto });
 const informe = [];
@@ -273,7 +287,7 @@ const profundidadInicial = Number(opcion("profundidad", 1));
 
 try {
   await control("");
-  if (modo !== "anchos") await control(`demora=${demora}`);
+  await control(`demora=${demora}`);
   await entrar(nav, `${usuario}@fluidez.local`, CLAVE);
   await nav.esperar(`${MENU}.length > 3`, 15000);
   menu = (
@@ -304,6 +318,60 @@ try {
         await entrarDeNuevo();
       }
     }
+  } else if (modo === "falla") {
+    // Con la sucursal ya elegida, todo lo que se pide falla en este navegador
+    // (antes de eso no hay pantalla que mirar).
+    await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
+      source: `{const real=window.fetch;window.fetch=(pedido,opciones)=>{
+        const url=String(pedido?.url??pedido);
+        return url.includes("/api/v1/")&&!url.includes("/auth/")&&!/[/]branches$/.test(url)
+          ? Promise.resolve(new Response('{"message":"Falla de prueba"}',{status:500,headers:{"content-type":"application/json"}}))
+          : real(pedido,opciones);
+      }}`,
+    });
+    // Lo que se afirma: textos sueltos fuera de botones, filtros y etiquetas.
+    const AFIRMA = `(()=>{
+      const zona=document.querySelector(".workspace-content")??document.querySelector("main")??document.body;
+      const vacio=${VACIO};
+      const vistos=new Set();
+      const w=document.createTreeWalker(zona,NodeFilter.SHOW_TEXT);
+      while(w.nextNode()){
+        const t=w.currentNode.textContent.replace(/\\s+/g," ").trim();
+        const e=w.currentNode.parentElement;
+        if(!t||e.closest("button,label,option,select,[role=tab],[role=option],[aria-hidden=true]")) continue;
+        // Con todo contestado, un «Cargando…» ya no se va nunca.
+        if(!(vacio.test(t)||/^[$]\\s?0,00$|^0$|^cerrada$|^(cargando|consultando|buscando)/i.test(t))) continue;
+        if(${JSON.stringify(PROPIOS)}.some(p=>[t,e.parentElement?.innerText??""].some(x=>new RegExp(p,"i").test(x)))) continue;
+        if(e.checkVisibility({opacityProperty:true,visibilityProperty:true})) vistos.add(t.slice(0,90));
+      }
+      if([...zona.querySelectorAll(".animate-pulse,tr[aria-hidden=true]")].some(e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true})))
+        vistos.add("(partes en gris que quedan esperando)");
+      return [...vistos];
+    })()`;
+    for (const pantalla of pantallas) {
+      await entrarDeNuevo(false);
+      await abrir(pantalla);
+      const mirar = async (donde) => {
+        await dormir(1500);
+        const dice = (await nav.evaluar(AFIRMA)).filter(
+          // El carrito recién abierto está en cero de verdad.
+          (t) => donde !== "Ventas" || !/^[$]?\s?0(,00)?$/.test(t),
+        );
+        informe.push({ donde, dice });
+        if (process.argv.includes("--capturas"))
+          await nav.captura(
+            join(
+              salida,
+              "falla",
+              `${usuario}-${donde.replace(/[^\p{L}\p{N}]+/gu, "-")}.jpg`,
+            ),
+          );
+        if (!dice.length) return;
+        fallas++;
+        console.log(`\n${donde}\n  ${dice.join("\n  ")}`);
+      };
+      await conSusPestanas(pantalla, mirar);
+    }
   } else {
     const anchos = opcion("anchos", "1920,1440,1280,1024,768,414,360")
       .split(",")
@@ -329,40 +397,7 @@ try {
           );
       }
     };
-    // Cada pestaña de la pantalla también se mira en todos los anchos.
-    const NOMBRE = `(b)=>(b.getAttribute('aria-label')||b.innerText).replace(/[0-9]+/g,'').replace(/\\s+/g,' ').trim()`;
-    const PESTANAS = `[...document.querySelectorAll('.workspace-content [role=tab], main [role=tab], .workspace-content nav[aria-label]:not([aria-label*="agina" i]) button')].filter(b=>!b.disabled&&b.checkVisibility()&&!/^[‹›0-9]*$/.test((${NOMBRE})(b)))`;
-    const elegir = (nombre) =>
-      nav.evaluar(
-        `(()=>{const n=${NOMBRE};const b=${PESTANAS}.find(b=>n(b)===${JSON.stringify(nombre)});b?.click();return !!b})()`,
-      );
-    for (const pantalla of pantallas) {
-      // También las de adentro de otra (Configuración del catálogo, Redondeo).
-      const vistas = new Set();
-      const recorrer = async (camino) => {
-        await nav.medidas(1600, 900);
-        await abrir(menu.find((otra) => otra !== pantalla) ?? pantalla);
-        await dormir(150);
-        await abrir(pantalla);
-        await dormir(400);
-        await nav.quieto();
-        for (const paso of camino) {
-          if (!(await elegir(paso))) return;
-          await dormir(300);
-          await nav.quieto();
-        }
-        const nuevas = [
-          ...new Set(await nav.evaluar(`${PESTANAS}.map(${NOMBRE})`)),
-        ].filter((nombre) => !vistas.has(nombre));
-        for (const nombre of nuevas) vistas.add(nombre);
-        await medir([pantalla, ...camino].join(" › "));
-        // La primera de cada grupo ya está a la vista.
-        if (camino.length < 3)
-          for (const otra of nuevas.slice(camino.length ? 0 : 1))
-            await recorrer([...camino, otra]);
-      };
-      await recorrer([]);
-    }
+    for (const pantalla of pantallas) await conSusPestanas(pantalla, medir);
   }
 } catch (error) {
   fallas++;
@@ -376,10 +411,46 @@ try {
   );
   await nav.cerrar();
 }
-async function entrarDeNuevo() {
+/**
+ * La pantalla y cada una de sus pestañas, también las de adentro de otra
+ * (Configuración del catálogo, Redondeo): `mirar` recibe el camino.
+ */
+async function conSusPestanas(pantalla, mirar) {
+  const NOMBRE = `(b)=>(b.getAttribute('aria-label')||b.innerText).replace(/[0-9]+/g,'').replace(/\\s+/g,' ').trim()`;
+  const PESTANAS = `[...document.querySelectorAll('.workspace-content [role=tab], main [role=tab], .workspace-content nav[aria-label]:not([aria-label*="agina" i]) button')].filter(b=>!b.disabled&&b.checkVisibility()&&!/^[‹›0-9]*$/.test((${NOMBRE})(b)))`;
+  const elegir = (nombre) =>
+    nav.evaluar(
+      `(()=>{const n=${NOMBRE};const b=${PESTANAS}.find(b=>n(b)===${JSON.stringify(nombre)});b?.click();return !!b})()`,
+    );
+  const vistas = new Set();
+  const recorrer = async (camino) => {
+    await nav.medidas(1600, 900);
+    await abrir(menu.find((otra) => otra !== pantalla) ?? pantalla);
+    await dormir(150);
+    await abrir(pantalla);
+    await dormir(400);
+    await nav.quieto();
+    for (const paso of camino) {
+      if (!(await elegir(paso))) return;
+      await dormir(300);
+      await nav.quieto();
+    }
+    const nuevas = [
+      ...new Set(await nav.evaluar(`${PESTANAS}.map(${NOMBRE})`)),
+    ].filter((nombre) => !vistas.has(nombre));
+    for (const nombre of nuevas) vistas.add(nombre);
+    await mirar([pantalla, ...camino].join(" › "));
+    // La primera de cada grupo ya está a la vista.
+    if (camino.length < 3)
+      for (const otra of nuevas.slice(camino.length ? 0 : 1))
+        await recorrer([...camino, otra]);
+  };
+  await recorrer([]);
+}
+async function entrarDeNuevo(calma = true) {
   await nav.ir("http://127.0.0.1:4180/");
   await nav.esperar(`${MENU}.length > 3`, 15000);
-  await nav.quieto();
+  if (calma) await nav.quieto();
 }
 if (toques) console.log(`\n${toques} toques.`);
 if (sinEncontrar.length)

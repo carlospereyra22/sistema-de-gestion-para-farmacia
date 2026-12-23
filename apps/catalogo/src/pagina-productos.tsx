@@ -30,11 +30,12 @@ import { CarritoLateral } from "./carrito-lateral";
 import { ColumnaFiltros } from "./columna-filtros";
 import { DetalleProducto } from "./detalle-producto";
 import { BotonFiltros, HojaFiltros } from "./hoja-filtros";
+import {
+  ofertasDeLaUltimaVez,
+  useOpcionesDeFiltro,
+} from "./lib/usar-opciones-de-filtro";
 import { OfertasDestacadas } from "./ofertas-destacadas";
 import {
-  getCategoriasCatalogo,
-  getLaboratoriosCatalogo,
-  getOfertasCatalogo,
   getProductosCatalogo,
   IngresoRequeridoError,
   type BannerCatalogo,
@@ -129,15 +130,8 @@ export function CatalogoPublicoProductos({
   // Hoja de filtros del celular (SISTEMA-133).
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const cerrarFiltros = useCallback(() => setFiltrosAbiertos(false), []);
-  const [categorias, setCategorias] = useState<{ id: string; name: string }[]>(
-    () => recordado(claveDeRecuerdo(slug, usuario, "categorias")) ?? [],
-  );
-  const [laboratorios, setLaboratorios] = useState<
-    { id: string; name: string; productos: number }[]
-  >(() => recordado(claveDeRecuerdo(slug, usuario, "laboratorios")) ?? []);
-  const [ofertas, setOfertas] = useState<{ id: string; name: string }[]>(
-    () => recordado(claveDeRecuerdo(slug, usuario, "ofertas")) ?? [],
-  );
+  const { categorias, laboratorios, ofertas, esperandoOpciones } =
+    useOpcionesDeFiltro(slug, usuario);
   const [productos, setProductos] = useState<ProductoCatalogo[]>(
     () => inicial?.items ?? [],
   );
@@ -195,24 +189,6 @@ export function CatalogoPublicoProductos({
   useEffect(() => {
     setPagina(1);
   }, [claveFiltros]);
-
-  useEffect(() => {
-    const guardar =
-      <T,>(nombre: string, poner: (valor: T) => void) =>
-      (valor: T) => {
-        recordar(claveDeRecuerdo(slug, usuario, nombre), valor);
-        poner(valor);
-      };
-    void getCategoriasCatalogo(slug)
-      .then(guardar("categorias", setCategorias))
-      .catch(() => setCategorias([]));
-    void getLaboratoriosCatalogo(slug)
-      .then(guardar("laboratorios", setLaboratorios))
-      .catch(() => setLaboratorios([]));
-    void getOfertasCatalogo(slug)
-      .then(guardar("ofertas", setOfertas))
-      .catch(() => setOfertas([]));
-  }, [slug, usuario]);
 
   useEffect(() => {
     let vigente = true;
@@ -409,6 +385,7 @@ export function CatalogoPublicoProductos({
         <EncabezadoOfertas
           nombre={portada.name}
           ofertas={ofertas}
+          lugares={esperandoOpciones ? ofertasDeLaUltimaVez(slug) : 0}
           elegida={filtros.oferta}
           onElegir={(id) => cambiarFiltros({ ...filtros, oferta: id })}
         />

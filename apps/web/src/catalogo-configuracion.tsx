@@ -50,6 +50,8 @@ import { MoneyInput } from "./money-input";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
 import { ayudaDelRegistro } from "./lib/catalogo-registro";
+import { SinRespuesta } from "./sin-respuesta";
+import { useReintento } from "./lib/use-reintento";
 
 const campo =
   "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm";
@@ -136,6 +138,8 @@ export function CatalogoConfiguracion({
 }) {
   const conMedicamentos = useModulo("MEDICAMENTOS");
   const [datos, setDatos] = useState<ConfiguracionCatalogo>();
+  // Publicado de verdad: `datos` cambia con el interruptor, antes de guardar.
+  const [enLinea, setEnLinea] = useState(false);
   const [listas, setListas] = useState<PriceList[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
@@ -145,18 +149,24 @@ export function CatalogoConfiguracion({
   // Secciones de la configuración, como pestañas (SISTEMA-179).
   const [pestana, setPestana] = useState<PestanaConfiguracion>("general");
 
+  const { fallo, setFallo, intento, reintentar } = useReintento();
+
   useEffect(() => {
     const falla = (cause: unknown) =>
       onError(cause instanceof Error ? cause.message : String(cause));
     void getConfiguracionCatalogo(token, organizationId)
       .then((leidos) => {
         setDatos(leidos);
+        setEnLinea(leidos.published);
         setMinimo(minimoParaEscribir(leidos.minimumOrderMinor));
         setConMinimo(leidos.minimumOrderMinor !== null);
       })
-      .catch(falla);
+      .catch((cause: unknown) => {
+        setFallo(true);
+        falla(cause);
+      });
     void getNombresDeListas(token, organizationId).then(setListas).catch(falla);
-  }, [token, organizationId, onError]);
+  }, [token, organizationId, onError, intento, setFallo]);
   // Para «Sucursales y entrega»: si falla, esa pestaña las pide y avisa.
   const [, recordarSucursales] =
     useRecordado<SucursalesDelCatalogo>(CLAVE_SUCURSALES);
@@ -166,6 +176,12 @@ export function CatalogoConfiguracion({
       .catch(() => undefined);
   }, [token, organizationId, recordarSucursales]);
 
+  if (!datos && fallo)
+    return (
+      <p className="p-10 text-center">
+        <SinRespuesta onReintentar={reintentar} />
+      </p>
+    );
   if (!datos)
     return (
       <p className="aparece-si-tarda p-6 text-sm text-slate-500">
@@ -268,6 +284,7 @@ export function CatalogoConfiguracion({
         },
       );
       setDatos(guardada);
+      setEnLinea(guardada.published);
       setMinimo(minimoParaEscribir(guardada.minimumOrderMinor));
       setConMinimo(guardada.minimumOrderMinor !== null);
       setAviso("Configuración guardada.");
@@ -670,6 +687,7 @@ export function CatalogoConfiguracion({
             organizationId={organizationId}
             slug={datos.slug}
             sitio={sitio}
+            enLinea={enLinea}
             onPublicado={setAviso}
           />
           {/* Qué productos se muestran (SISTEMA-163): se guarda aparte. */}
@@ -717,12 +735,14 @@ function OpcionesAvanzadas({
   organizationId,
   slug,
   sitio,
+  enLinea,
   onPublicado,
 }: {
   token: string;
   organizationId: string;
   slug: string;
   sitio: string | null;
+  enLinea: boolean;
   onPublicado: (mensaje: string) => void;
 }) {
   const [abierto, setAbierto] = useState(false);
@@ -786,11 +806,16 @@ function OpcionesAvanzadas({
           organizationId={organizationId}
           slug={slug}
           sitio={sitio}
+          enLinea={enLinea}
           onCerrar={(publicado) => {
             setAbierto(false);
             if (!publicado) return;
             setBrillo((n) => n + 1);
-            onPublicado("Diseño publicado: tus clientes ya lo ven.");
+            onPublicado(
+              enLinea
+                ? "Diseño publicado: tus clientes ya lo ven."
+                : "Diseño listo: se va a ver cuando publiques el catálogo.",
+            );
           }}
         />
       ) : null}

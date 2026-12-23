@@ -49,11 +49,31 @@ const lista = paginas.length
     : [...PUBLICAS, "ingresar", "registrarme", "olvide"];
 
 const VACIO =
-  /^(no hay|no se encontr|no tenés|sin (resultados|datos|productos|pedidos|stock)|todavía no|aún no|ningun|0 [a-zá]+|tu carrito está vacío)/i;
+  /^(no hay|no se encontr|no tenés|sin (resultados|datos|productos|pedidos|stock)|todavía no|aún no|ning[uú]n|0 [a-zá]+|tu carrito está vacío)/i;
 const BASE = `http://127.0.0.1:4181/${slug}`;
 const nav = await abrirNavegador({ puerto: Number(opcion("puerto", 9260)) });
 let fallas = 0;
 const control = (q) => fetch(`http://127.0.0.1:4181/__control?${q}`);
+
+/** Recarga la página y mira desde su primer dibujo. */
+async function recargando(pagina) {
+  const errores = nav.red.errores.length;
+  const avisos = nav.consola.length;
+  const t = Date.now();
+  await nav.ir(`${BASE}/${pagina}`);
+  await dormir(700);
+  while (
+    Date.now() - t < 9000 &&
+    (await nav.evaluar("window.__quieto?.() ?? 0")) < 900
+  )
+    await dormir(60);
+  return {
+    ...(await nav.evaluar("window.__terminar()")),
+    ms: Date.now() - t,
+    errores: nav.red.errores.slice(errores),
+    consola: nav.consola.slice(avisos),
+  };
+}
 
 /** Cambia de página sin recargar, como al tocar un enlace. */
 const ir = (pagina) =>
@@ -62,11 +82,19 @@ const ir = (pagina) =>
   );
 const nombre = (pagina) => pagina || "inicio";
 
-function anotar(donde, r) {
+/**
+ * `porEnlace`: al pasar de una página a otra el ancho del contenido puede ser
+ * otro (eso no es un salto). `primeraVez`: lo que está en las dos páginas deja
+ * de verse mientras llegan los datos de la nueva; al volver ya no puede pasar.
+ */
+function anotar(donde, r, { porEnlace = false, primeraVez = false } = {}) {
   const vacios = r.fugaces.filter((f) => VACIO.test(f.texto));
   const otros = r.fugaces.filter((f) => !VACIO.test(f.texto) && f.duro < 1200);
-  const saltos = r.saltos.filter((s) => s.valor > 0.03);
-  const parpadeos = r.parpadeos.filter((p) => p.sinVerse > 0);
+  const saltos = r.saltos.filter(
+    (s) =>
+      s.valor > 0.03 && !(porEnlace && String(s.que?.[0]).startsWith("main.")),
+  );
+  const parpadeos = primeraVez ? [] : r.parpadeos.filter((p) => p.sinVerse > 0);
   if (
     !vacios.length &&
     !otros.length &&
@@ -126,6 +154,10 @@ try {
     await dormir(400);
   }
   if (demora) await control(`demora=${demora}`);
+  if (modo === "titileos")
+    await nav.enviar("Page.addScriptToEvaluateOnNewDocument", {
+      source: "addEventListener('DOMContentLoaded',()=>window.__grabar?.())",
+    });
   for (const ancho of anchos) {
     await nav.medidas(ancho, ancho < 800 ? 800 : 900, ancho < 800);
     if (modo === "titileos") {
@@ -133,23 +165,15 @@ try {
       for (const pagina of lista)
         anotar(
           `${nombre(pagina)} a ${ancho} px (recargando)`,
-          await nav
-            .grabando(() => nav.ir(`${BASE}/${pagina}`), {
-              minimo: 700,
-            })
-            .catch(() => ({
-              fugaces: [],
-              saltos: [],
-              parpadeos: [],
-              errores: [],
-              consola: [],
-            })),
+          await recargando(pagina),
         );
-      for (const pagina of lista)
-        anotar(
-          `${nombre(pagina)} a ${ancho} px`,
-          await nav.grabando(() => ir(pagina), { minimo: 600 }),
-        );
+      for (const primeraVez of [true, false])
+        for (const pagina of lista)
+          anotar(
+            `${nombre(pagina)} a ${ancho} px${primeraVez ? "" : " (al volver)"}`,
+            await nav.grabando(() => ir(pagina), { minimo: 600 }),
+            { porEnlace: true, primeraVez },
+          );
       continue;
     }
     for (const pagina of lista) {

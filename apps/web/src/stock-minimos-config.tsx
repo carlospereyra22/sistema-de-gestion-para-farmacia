@@ -39,6 +39,7 @@ import {
 } from "./lib/stock-minimos-api";
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { avisarMinimosGuardados } from "./use-minimos-de-stock";
+import { SinRespuesta } from "./sin-respuesta";
 
 type ReglaEditable = Omit<ReglaDeMinimo, "minimo"> & { texto: string };
 
@@ -132,6 +133,8 @@ export function StockMinimosConfig({
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
 
+  const [intento, setIntento] = useState(0);
+  const reintentar = () => setIntento((n) => n + 1);
   useEffect(() => {
     if (!branchId) return;
     const control = new AbortController();
@@ -148,7 +151,7 @@ export function StockMinimosConfig({
         if (!control.signal.aborted) setError(errorDe(causa));
       });
     return () => control.abort();
-  }, [token, organizationId, branchId]);
+  }, [token, organizationId, branchId, intento]);
 
   useEffect(() => {
     let vigente = true;
@@ -373,6 +376,10 @@ export function StockMinimosConfig({
             {!cargada && !error ? (
               <p className="aparece-si-tarda flex items-center gap-2 text-sm text-slate-500">
                 <Loader2 size={15} className="animate-spin" /> Cargando mínimos…
+              </p>
+            ) : !cargada ? (
+              <p className="py-6 text-center">
+                <SinRespuesta onReintentar={reintentar} />
               </p>
             ) : delTipo.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">

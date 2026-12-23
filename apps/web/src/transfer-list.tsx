@@ -10,6 +10,8 @@ import { useRef, useState } from "react";
 import type { BranchListItem, CatalogProduct, Transfer } from "./lib/api";
 import { usePage } from "./lib/use-page";
 import { Pagination } from "./pagination";
+import { SinRespuesta } from "./sin-respuesta";
+import { Espera } from "./espera";
 
 /** Transferencias por página: cada una es una fila compacta. */
 export const TRANSFERENCIAS_POR_PAGINA = 8;
@@ -49,6 +51,8 @@ const statusStyle = {
 
 export function TransferList({
   transfers,
+  estado = "leidas",
+  onReintentar,
   branchId,
   branches,
   products,
@@ -56,6 +60,9 @@ export function TransferList({
   onAdvance,
 }: {
   transfers: Transfer[];
+  /** Sin respuesta todavía (o con un error) no se dice que no hay. */
+  estado?: "esperando" | "falla" | "leidas";
+  onReintentar?: () => void;
   branchId: string;
   branches: BranchListItem[];
   /** Sólo para lo hecho sin conexión: el servidor ya manda el nombre. */
@@ -104,7 +111,7 @@ export function TransferList({
           </p>
         </div>
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium tabular-nums text-slate-600">
-          {transfers.length}
+          {estado === "leidas" ? transfers.length : "—"}
         </span>
       </header>
       {transfers.length ? (
@@ -244,6 +251,14 @@ export function TransferList({
               </article>
             );
           })}
+        </div>
+      ) : estado !== "leidas" ? (
+        <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center text-sm text-slate-500">
+          {estado === "falla" ? (
+            <SinRespuesta onReintentar={onReintentar} />
+          ) : (
+            <Espera>Consultando transferencias…</Espera>
+          )}
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">

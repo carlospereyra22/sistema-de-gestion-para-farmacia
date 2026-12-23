@@ -436,7 +436,7 @@ export function AccountDueDates({
                             </td>
                           </tr>
                         ))}
-                      {!filtered.length && (
+                      {data && !filtered.length && (
                         <tr>
                           <td
                             colSpan={customerId ? 5 : 6}

@@ -88,6 +88,7 @@ import {
   DialogoPeriodos,
 } from "./contabilidad-dialogos";
 import { PestanaImpuestos } from "./impuestos";
+import { SinRespuesta } from "../sin-respuesta";
 
 /** Contabilidad (SISTEMA-151): libro diario, sumas y saldos, plan de cuentas e impuestos. */
 
@@ -359,6 +360,7 @@ export function ContabilidadWorkspace({
       {pestana === "plan" && (
         <PestanaPlan
           plan={plan}
+          fallo={!!error}
           puedeOperar={puedeOperar}
           onMayor={(cuenta) => setVentana({ tipo: "mayor", cuenta })}
           onRenombrar={(cuenta) => setVentana({ tipo: "cuenta", cuenta })}
@@ -644,7 +646,11 @@ function PestanaDiario({
       >
         {!datos && cargando ? (
           <DataTableEsperando filas={10} columnas={7} alto="h-13" />
-        ) : !datos?.asientos.length ? (
+        ) : !datos ? (
+          <DataTableEmpty colSpan={7}>
+            <SinRespuesta />
+          </DataTableEmpty>
+        ) : !datos.asientos.length ? (
           <DataTableEmpty colSpan={7}>
             No hay asientos con estos filtros. Los de ventas, cobros y pagos se
             arman con Generar asientos.
@@ -700,8 +706,6 @@ function PestanaDiario({
                   </DataTableCell>
                   <DataTableCell align="right">
                     {puedeOperar &&
-                      !cargando &&
-                      !error &&
                       asiento.origenTipo === "MANUAL" &&
                       asiento.anuladoPorNumero === null && (
                         <MenuAcciones
@@ -1055,7 +1059,11 @@ function PestanaSumas({
           </div>
         )}
         {vista === "sumas" ? (
-          <TablaSumas datos={datos} onMayor={abrirMayor} />
+          <TablaSumas datos={datos} fallo={!!error} onMayor={abrirMayor} />
+        ) : !datos && error ? (
+          <p className="p-6 text-center">
+            <SinRespuesta />
+          </p>
         ) : !datos ? (
           <p className="aparece-si-tarda p-6 text-center text-sm text-slate-500">
             Consultando…
@@ -1142,9 +1150,11 @@ function PestanaSumas({
 
 function TablaSumas({
   datos,
+  fallo,
   onMayor,
 }: {
   datos?: SumasYSaldos;
+  fallo: boolean;
   onMayor: (id: string) => void;
 }) {
   return (
@@ -1214,7 +1224,11 @@ function TablaSumas({
         ) : null
       }
     >
-      {!datos ? (
+      {!datos && fallo ? (
+        <DataTableEmpty colSpan={6}>
+          <SinRespuesta />
+        </DataTableEmpty>
+      ) : !datos ? (
         <DataTableEsperando filas={10} columnas={6} alto="h-12" />
       ) : !datos.cuentas.length ? (
         <DataTableEmpty colSpan={6}>
@@ -1362,6 +1376,7 @@ function TotalDeEstado({ texto, importe }: { texto: string; importe: bigint }) {
 
 function PestanaPlan({
   plan,
+  fallo,
   puedeOperar,
   onMayor,
   onRenombrar,
@@ -1369,6 +1384,7 @@ function PestanaPlan({
   onActivar,
 }: {
   plan?: CuentaContable[];
+  fallo: boolean;
   puedeOperar: boolean;
   onMayor: (cuenta: CuentaContable) => void;
   onRenombrar: (cuenta: CuentaContable) => void;
@@ -1447,7 +1463,11 @@ function PestanaPlan({
           { label: "", align: "right" },
         ]}
       >
-        {!plan ? (
+        {!plan && fallo ? (
+          <DataTableEmpty colSpan={4}>
+            <SinRespuesta />
+          </DataTableEmpty>
+        ) : !plan ? (
           <DataTableEsperando filas={10} columnas={4} alto="h-12" />
         ) : !visibles.length ? (
           <DataTableEmpty colSpan={4}>

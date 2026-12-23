@@ -118,6 +118,7 @@ function FiscalSettingsContent({
         <>
           <EstadoFacturacion
             setup={setup}
+            fallo={!profile && !!message}
             vatCondition={profile?.vatCondition}
             onAbrir={(paso) => {
               // Con datos sin guardar se vuelve al primer paso.

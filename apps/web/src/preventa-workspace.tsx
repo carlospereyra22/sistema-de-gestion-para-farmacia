@@ -46,6 +46,7 @@ import { PreventaMenuLateral } from "./preventa-menu-lateral";
 import { Aviso } from "./preventa-ui";
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { PreventaMovilContexto } from "./lib/preventa-movil";
+import { SinRespuesta } from "./sin-respuesta";
 
 const ICONOS: Record<SeccionPreventa, typeof Store> = {
   nuevo: ShoppingCart,
@@ -218,6 +219,9 @@ export function PreventaWorkspace({
     return (
       <div className="p-4 sm:p-6">
         <Aviso tipo="error">{error}</Aviso>
+        <p className="py-10 text-center">
+          <SinRespuesta onReintentar={cargarContexto} />
+        </p>
       </div>
     );
   if (!contexto || !seccion)

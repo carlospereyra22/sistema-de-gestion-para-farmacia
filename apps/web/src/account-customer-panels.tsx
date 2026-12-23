@@ -31,6 +31,7 @@ import {
 } from "./lib/customer-identity";
 import { focoVisible } from "./lib/foco-visible";
 import { Espera } from "./espera";
+import { SinRespuesta } from "./sin-respuesta";
 
 const money = (value: number | string) =>
   (Number(value) / 100).toLocaleString("es-AR", {
@@ -45,6 +46,8 @@ export function AccountCustomerList({
   accounts,
   disabled,
   loading,
+  sinDatos = false,
+  onReintentar,
   query,
   onQuery,
   onSelect,
@@ -54,6 +57,9 @@ export function AccountCustomerList({
   accounts: CustomerAccount[];
   disabled: boolean;
   loading: boolean;
+  /** Ninguna consulta contestó todavía: no se sabe si hay clientes. */
+  sinDatos?: boolean;
+  onReintentar?: () => void;
   query: string;
   onQuery: (value: string) => void;
   onSelect: (id: string) => void;
@@ -123,7 +129,9 @@ export function AccountCustomerList({
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold text-slate-800">Clientes</h2>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm text-slate-500">
-              {loading && !accounts.length ? "—" : accounts.length}
+              {(loading || sinDatos) && !accounts.length
+                ? "—"
+                : accounts.length}
             </span>
           </div>
           <label className="relative block min-w-44 grow basis-full sm:basis-44">
@@ -309,6 +317,8 @@ export function AccountCustomerList({
               <p>
                 {loading ? (
                   <Espera>Cargando cuentas…</Espera>
+                ) : sinDatos ? (
+                  <SinRespuesta onReintentar={onReintentar} />
                 ) : !accounts.length ? (
                   "Todavía no hay clientes."
                 ) : matches.length ? (
@@ -317,7 +327,7 @@ export function AccountCustomerList({
                   `No encontramos «${search}».`
                 )}
               </p>
-              {!loading && (!accounts.length || suggestedName) && (
+              {!loading && !sinDatos && (!accounts.length || suggestedName) && (
                 <button
                   type="button"
                   disabled={disabled}
@@ -336,6 +346,7 @@ export function AccountCustomerList({
         {(!loading || accounts.length > 0) && (
           <Pagination
             integrated
+            sinDatos={sinDatos}
             total={visible.length}
             currentPage={page}
             totalPages={totalPages}

@@ -90,6 +90,7 @@ import {
   DialogoRetiro,
 } from "./tesoreria-dialogos";
 import { PestanaMercadoPago } from "./tesoreria-mercado-pago";
+import { SinRespuesta } from "../sin-respuesta";
 
 /** Tesorería (SISTEMA-151): cuentas, movimientos y cierres de caja. */
 
@@ -320,6 +321,7 @@ export function TesoreriaWorkspace({
         >
           <PestanaCuentas
             resumen={resumen}
+            fallo={!!error}
             puedeOperar={puedeOperar}
             onOperacion={abrirOperacion}
             onEditar={(cuenta) => setVentana({ tipo: "cuenta", cuenta })}
@@ -472,6 +474,7 @@ function ConfirmarDesactivar({
 
 function PestanaCuentas({
   resumen,
+  fallo,
   puedeOperar,
   onOperacion,
   onEditar,
@@ -481,6 +484,7 @@ function PestanaCuentas({
   onSinPlata,
 }: {
   resumen?: ResumenTesoreria;
+  fallo: boolean;
   puedeOperar: boolean;
   onOperacion: (operacion: TipoOperacion, cuentaId?: string) => void;
   onEditar: (cuenta: CuentaTesoreria) => void;
@@ -490,6 +494,13 @@ function PestanaCuentas({
   onSinPlata: (cuenta: CuentaTesoreria) => void;
 }) {
   const [verInactivas, setVerInactivas] = useState(false);
+  // Se reintenta con «Actualizar», arriba.
+  if (!resumen && fallo)
+    return (
+      <p className="py-10 text-center">
+        <SinRespuesta />
+      </p>
+    );
   if (!resumen)
     return (
       <p className="aparece-si-tarda py-10 text-center text-sm text-slate-500">
@@ -1032,7 +1043,11 @@ function PestanaMovimientos({
       >
         {!datos && cargando ? (
           <DataTableEsperando filas={10} columnas={7} alto="h-13" />
-        ) : !datos?.movimientos.length ? (
+        ) : !datos ? (
+          <DataTableEmpty colSpan={7}>
+            <SinRespuesta />
+          </DataTableEmpty>
+        ) : !datos.movimientos.length ? (
           <DataTableEmpty colSpan={7}>
             No hay movimientos con estos filtros.
           </DataTableEmpty>
@@ -1249,7 +1264,11 @@ function PestanaCierres({
       >
         {!datos && cargando ? (
           <DataTableEsperando filas={10} columnas={7} alto="h-13" />
-        ) : !datos?.cierres.length ? (
+        ) : !datos ? (
+          <DataTableEmpty colSpan={7}>
+            <SinRespuesta />
+          </DataTableEmpty>
+        ) : !datos.cierres.length ? (
           <DataTableEmpty colSpan={7}>
             No hay cierres con estos filtros.
           </DataTableEmpty>

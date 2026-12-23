@@ -39,7 +39,8 @@ export function CashCloseForm({
   ventasSinEnviar?: number;
   /** Sin conexión el cierre se guarda en la PC y se confirma al volver (SISTEMA-67). */
   sinConexion?: boolean;
-  onClosed: () => void;
+  /** Termina cuando la caja ya figura cerrada. */
+  onClosed: () => void | Promise<void>;
   onRejected?: () => void;
 }) {
   // Una venta sin enviar es plata que ya está en el cajón pero todavía no en
@@ -84,8 +85,8 @@ export function CashCloseForm({
             ? { reason: snapshot.reason }
             : {}),
         });
+        await onClosed();
         setConfirmation(undefined);
-        onClosed();
         return;
       }
       await closeCashSession(
@@ -97,8 +98,10 @@ export function CashCloseForm({
         snapshot.minor !== snapshot.expected ? snapshot.reason : undefined,
         snapshot.expected,
       );
+      // La ventana se va junto con el formulario (SISTEMA-194): cerrarla antes
+      // dejaba ver la caja todavía abierta hasta que llegaban los datos.
+      await onClosed();
       setConfirmation(undefined);
-      onClosed();
     } catch (cause) {
       // Se vuelve al conteo con la sesión actualizada: lo contado se conserva.
       if (cause instanceof CashCloseRejected) {

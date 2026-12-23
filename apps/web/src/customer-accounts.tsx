@@ -114,6 +114,8 @@ export function CustomerAccounts({
   const [accounts, setAccounts] = useState<CustomerAccount[]>(
     memoria?.cuentas ?? [],
   );
+  // Sin una respuesta no se sabe si hay clientes (SISTEMA-194).
+  const [leidas, setLeidas] = useState(Boolean(memoria?.cuentas));
   const [statementOpen, setStatementOpen] = useState(false);
   const [summaryTarget, setSummaryTarget] = useState<HTMLDivElement | null>(
     null,
@@ -268,6 +270,7 @@ export function CustomerAccounts({
     if (turno !== turnoCuentas.current) return;
     if (memoria) memoria.cuentas = items;
     setAccounts(items);
+    setLeidas(true);
     setSelectedId((id) => keepAccountSelection(items, id));
   };
   const openCustomerEditor = (name?: string) => {
@@ -306,8 +309,7 @@ export function CustomerAccounts({
   // Una caja abierta (o cerrada) sin conexión cambia la bandeja: recargar cajas.
   const [versionBandeja, setVersionBandeja] = useState(0);
   useEffect(() => suscribirBandeja(() => setVersionBandeja((v) => v + 1)), []);
-  useEffect(() => {
-    if (!active) return;
+  const cargarCuentas = () => {
     setLoading(true);
     void load()
       .catch((cause: unknown) =>
@@ -318,6 +320,9 @@ export function CustomerAccounts({
         ),
       )
       .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    if (active) cargarCuentas();
   }, [token, organizationId, branchId, active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Cajas para el cobro, con lo pendiente de la PC aplicado; se recalcula
   // cuando cambia la bandeja (apertura o cierre sin conexión).
@@ -834,6 +839,8 @@ export function CustomerAccounts({
             accounts={accounts}
             disabled={busy}
             loading={loading}
+            sinDatos={!leidas}
+            onReintentar={cargarCuentas}
             onSelect={(id) => {
               setDueSelection(undefined);
               setSelectedId(id);

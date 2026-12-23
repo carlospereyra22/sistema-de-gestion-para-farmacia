@@ -35,6 +35,7 @@ import {
   type LiquidacionesMp,
 } from "./api";
 import { Aviso, Paginador, TarjetaDato } from "./piezas";
+import { SinRespuesta } from "../sin-respuesta";
 
 /**
  * Tesorería → Mercado Pago (SISTEMA-179): lo que cobró cada venta por
@@ -232,7 +233,11 @@ export function PestanaMercadoPago({
         >
           {!datos && cargando ? (
             <DataTableEsperando filas={6} columnas={6} alto="h-13" />
-          ) : !datos?.cobros.length ? (
+          ) : !datos ? (
+            <DataTableEmpty colSpan={6}>
+              <SinRespuesta />
+            </DataTableEmpty>
+          ) : !datos.cobros.length ? (
             <DataTableEmpty colSpan={6}>
               No hay cobros de Mercado Pago en estas fechas.
             </DataTableEmpty>

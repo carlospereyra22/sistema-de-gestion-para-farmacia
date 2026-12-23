@@ -73,3 +73,18 @@ it("sin cajas abiertas conserva los avisos de cobro pendiente", () => {
   expect(status([])).toContain("Sin caja · el cobro queda pendiente");
   expect(status([], undefined, false)).toContain("Sin caja abierta");
 });
+
+it("si la caja no contestó no afirma que no hay una abierta (SISTEMA-194)", () => {
+  const html = renderToStaticMarkup(
+    <SaleCashStatus
+      registers={[]}
+      openSessions={[]}
+      allowWithoutSession
+      leida={false}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(html).toContain("Caja para cobrar");
+  expect(html).not.toMatch(/Sin caja|cobro queda pendiente/);
+  expect(status([])).toContain("Sin caja abierta");
+});

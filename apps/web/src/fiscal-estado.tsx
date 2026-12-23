@@ -14,6 +14,7 @@ import {
   type EstadoDelPaso,
 } from "./lib/estado-facturacion";
 import type { FiscalStep } from "./lib/fiscal-wizard";
+import { SinRespuesta } from "./sin-respuesta";
 
 const iconos: Record<EstadoDelPaso, ReactElement> = {
   completo: <CheckCircle2 size={18} aria-hidden="true" />,
@@ -59,14 +60,23 @@ export function ModoPrueba(): ReactElement {
  */
 export function EstadoFacturacion({
   setup,
+  fallo = false,
   vatCondition,
   onAbrir,
 }: {
   setup?: FiscalSetup;
+  /** No se pudo leer: se reintenta abajo, con «Reintentar carga». */
+  fallo?: boolean;
   vatCondition?: string;
   /** Abre el asistente en ese paso. */
   onAbrir: (paso: FiscalStep) => void;
 }): ReactElement {
+  if (!setup && fallo)
+    return (
+      <section className="mt-5 rounded-xl border border-slate-200 p-8 text-center">
+        <SinRespuesta />
+      </section>
+    );
   if (!setup)
     return (
       <section
