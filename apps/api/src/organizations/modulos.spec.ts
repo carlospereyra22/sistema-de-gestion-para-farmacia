@@ -18,6 +18,9 @@ describe("módulos por rubro (SISTEMA-178)", () => {
     // Algunos de sus productos tienen PVP: la base queda prendida (SISTEMA-184).
     expect(apagadosDelRubro("PANALERA")).not.toContain("BASE_PVP");
     expect(apagadosDelRubro("COMERCIO")).toContain("BASE_PVP");
+    // El seguimiento de clientes va en todos los rubros (SISTEMA-189).
+    for (const rubro of ["FARMACIA", "PANALERA", "COMERCIO"] as const)
+      expect(apagadosDelRubro(rubro)).not.toContain("SEGUIMIENTOS");
   });
 
   it("guarda sin repetidos ni desconocidos", () => {

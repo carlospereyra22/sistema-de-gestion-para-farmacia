@@ -29,6 +29,7 @@ import {
 } from "./lib/seguimientos";
 import { whatsappLink } from "./lib/whatsapp-link";
 import { useConectividad } from "./lib/conectividad";
+import { useTextosDelRubro } from "./lib/empresas";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import { buscarProductos } from "./lib/productos-api";
 import { ProductThumbnail } from "./product-image";
@@ -316,6 +317,7 @@ export function EditorDeSeguimiento({
   onCerrar: () => void;
   onGuardado: (mensaje: string) => void;
 }) {
+  const t = useTextosDelRubro();
   const actual = edicion.tipo === "cambio" ? edicion.seguimiento : undefined;
   const clienteFijo = actual
     ? {
@@ -612,7 +614,7 @@ export function EditorDeSeguimiento({
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
             <div>
               <label htmlFor="seguimiento-cada" className={etiqueta}>
-                Cada cuántos días lo toma
+                {t("Cada cuántos días lo toma")}
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
                 <input
@@ -681,7 +683,9 @@ export function EditorDeSeguimiento({
               id="seguimiento-notas"
               maxLength={300}
               rows={2}
-              placeholder="Ej.: tratamiento de presión, receta del Dr. Gómez"
+              placeholder={t(
+                "Ej.: tratamiento de presión, receta del Dr. Gómez",
+              )}
               value={notas}
               onChange={(e) => setNotas(e.target.value)}
               className={`${field} h-auto py-2`}
@@ -933,6 +937,7 @@ export function TerminarSeguimiento({
   onCerrar: () => void;
   onTerminado: (mensaje: string) => void;
 }) {
+  const t = useTextosDelRubro();
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
   return (
@@ -940,7 +945,7 @@ export function TerminarSeguimiento({
       <p className="text-sm text-slate-600">
         ¿Terminar el seguimiento de <strong>{seguimiento.name}</strong> de{" "}
         <strong>{seguimiento.customer.name}</strong>? Deja de aparecer y no se
-        le avisa más; si lo vuelve a tomar, lo cargás de nuevo.
+        le avisa más; {t("si lo vuelve a tomar, lo cargás de nuevo.")}
       </p>
       {error ? (
         <p role="alert" className="mt-3 text-sm text-rose-700">

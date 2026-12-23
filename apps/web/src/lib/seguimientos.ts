@@ -151,6 +151,7 @@ export function textoDelAviso(aviso: Seguimiento["ultimoAviso"]): {
 export const PLANTILLA_SUGERIDA = {
   nombre: "aviso_seguimiento",
   categoria: "Utilidad",
-  cuerpo:
-    "Te escribimos por tu tratamiento:\n\n{{1}}\n\nRespondé este mensaje si querés que te lo separemos.",
+  /** Cambia con el rubro: ver `textoDelRubro`. */
+  saludo: "Te escribimos por tu tratamiento:",
+  resto: "\n\n{{1}}\n\nRespondé este mensaje si querés que te lo separemos.",
 };

@@ -101,4 +101,24 @@ describe("palabras del rubro", () => {
     ] as const)
       expect(textoDelRubro(texto, false)).toBe(esperado);
   });
+
+  it("los ejemplos y el seguimiento son del rubro, aun con Medicamentos prendido", () => {
+    for (const conMedicamentos of [true, false]) {
+      const t = (texto: string) =>
+        textoDelRubro(texto, conMedicamentos, "PANALERA");
+      expect(t("Ej.: Actron, ibuprofeno 400…")).toBe(
+        "Ej.: Sancor Bebé 1, Calcusan bebé…",
+      );
+      expect(t("Buscador de medicamentos")).toBe("Buscador de productos");
+      expect(t("Cada cuántos días lo toma")).toBe(
+        "Cada cuántos días lo repone",
+      );
+    }
+    expect(textoDelRubro("Ej. Actron 600", false, "COMERCIO")).toBe(
+      "Ej. Yerba mate 1 kg",
+    );
+    expect(textoDelRubro("Ej. Actron 600", true, "FARMACIA")).toBe(
+      "Ej. Actron 600",
+    );
+  });
 });

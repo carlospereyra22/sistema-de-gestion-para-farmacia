@@ -11,6 +11,7 @@ import {
 import { AlfaBetaMedicineCard } from "./alfabeta-medicine-card";
 import { SinConexionError } from "./lib/api-fetch";
 import { conectividad, useConectividad } from "./lib/conectividad";
+import { useTextosDelRubro } from "./lib/empresas";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import {
   buscarMedicamentosEnLaPc,
@@ -131,6 +132,7 @@ export function DashboardMedicineSearch({
   organizationId: string;
   branchId?: string;
 }) {
+  const t = useTextosDelRubro();
   const [query, setQuery] = useState("");
   // "pc": nuestra base de medicamentos guardada en la PC (SISTEMA-86).
   const [source, setSource] = useState<FuenteDelBuscador>("alfabeta");
@@ -257,9 +259,9 @@ export function DashboardMedicineSearch({
             <Search size={20} aria-hidden="true" />
           </span>
           <div>
-            <h2 id="medicine-search-title">Buscador de medicamentos</h2>
+            <h2 id="medicine-search-title">{t("Buscador de medicamentos")}</h2>
             <p className="text-xs text-slate-500">
-              Consultá precios, presentaciones y laboratorios.
+              {t("Consultá precios, presentaciones y laboratorios.")}
             </p>
           </div>
         </div>
@@ -271,7 +273,7 @@ export function DashboardMedicineSearch({
             htmlFor="medicine-query"
             className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500"
           >
-            <span className="sr-only">Nombre del medicamento</span>
+            <span className="sr-only">{t("Nombre del medicamento")}</span>
             <Search
               size={17}
               aria-hidden="true"
@@ -286,7 +288,7 @@ export function DashboardMedicineSearch({
                 resetResults();
                 setQuery(event.target.value);
               }}
-              placeholder="Ej.: Actron, ibuprofeno 400…"
+              placeholder={t("Ej.: Actron, ibuprofeno 400…")}
               className="h-12 w-full min-w-0 border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
             />
           </label>
@@ -361,7 +363,7 @@ export function DashboardMedicineSearch({
             {enLinea
               ? ""
               : `Sin conexión: ${source === "feb" ? "FEB" : "AlfaBeta"} necesita internet. `}
-            Resultados de nuestra base de medicamentos guardada en la PC
+            {t("Resultados de nuestra base de medicamentos guardada en la PC")}
             {baseDeLaPc
               ? ` (precios al ${new Date(baseDeLaPc).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })})`
               : ""}
@@ -393,8 +395,9 @@ export function DashboardMedicineSearch({
         )}
         {alfaResults.length >= 30 && (
           <p className="mt-3 text-xs text-slate-500">
-            Se muestran hasta 30 medicamentos. Precisá el nombre para reducir
-            los resultados.
+            {t(
+              "Se muestran hasta 30 medicamentos. Precisá el nombre para reducir los resultados.",
+            )}
           </p>
         )}
         {results.length >= 30 && (

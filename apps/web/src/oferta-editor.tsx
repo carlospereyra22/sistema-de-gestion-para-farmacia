@@ -521,7 +521,7 @@ export function OfertaEditor({
                             {item.descripcion}
                           </span>
                           <span className="mt-2 text-xs font-medium text-teal-700">
-                            Ej.: {item.ejemplo}
+                            Ej.: {t(item.ejemplo)}
                           </span>
                         </button>
                       );

@@ -6729,9 +6729,9 @@ function Products({
                         aria-label="Buscar producto por nombre o código de barras"
                         placeholder={
                           importedBarcode
-                            ? "Buscá el medicamento nacional por nombre…"
+                            ? t("Buscá el medicamento nacional por nombre…")
                             : referenceSource === "alfabeta"
-                              ? "Ej. Actron 400…"
+                              ? t("Ej. Actron 400…")
                               : conMedicamentos
                                 ? "Nombre, laboratorio, droga o código de barras…"
                                 : conBase
@@ -7139,7 +7139,7 @@ function Products({
                       value={name}
                       onChange={setName}
                       placeholder={
-                        conTalles ? "Ej. Body manga larga" : "Ej. Actron 600"
+                        conTalles ? "Ej. Body manga larga" : t("Ej. Actron 600")
                       }
                       labelClassName={`mt-3 text-xs font-semibold text-slate-600 ${conTalles ? "sm:col-span-2" : ""}`}
                       className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"

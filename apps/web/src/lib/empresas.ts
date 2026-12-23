@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext } from "react";
-import type { ModuloDeGestion } from "@gestion/contracts";
+import type { ModuloDeGestion, Rubro } from "@gestion/contracts";
 import type { CurrentUserProfile } from "./api";
 import type { WorkspaceView } from "./workspace-location";
 
@@ -16,6 +16,7 @@ export type EmpresaDelUsuario = {
   veReportes: boolean;
   /** Para ver sus reportes con sus palabras sin pasarse a ella. */
   modulosApagados: readonly string[];
+  rubro?: Rubro;
 };
 
 /** Las empresas donde sigue activo; si no quedó ninguna, las que haya. */
@@ -43,6 +44,7 @@ export function empresasDelPerfil(
       nombre: nombreDeEmpresa(membresia) ?? "Empresa",
       veReportes: permisosDe(membresia).includes("REPORT_READ"),
       modulosApagados: membresia.organization?.modulosApagados ?? [],
+      rubro: membresia.organization?.rubro,
     }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es-AR"));
 }
@@ -138,6 +140,8 @@ export type ContextoDeEmpresas = {
   empresas: readonly EmpresaDelUsuario[];
   actualId?: string;
   modulosApagados: readonly string[];
+  /** Rubro de la empresa en la que se trabaja; sin él, farmacia. */
+  rubro?: Rubro;
   cambiar: (empresaId: string) => void;
 };
 
@@ -175,16 +179,70 @@ const PALABRAS: readonly (readonly [RegExp, string])[] = [
   [/\bdroga, /g, ""],
 ];
 
-export const textoDelRubro = (texto: string, conMedicamentos: boolean) =>
-  conMedicamentos
+/**
+ * Textos de cada rubro (SISTEMA-189): los ejemplos y el seguimiento de clientes
+ * no dependen de si Medicamentos está prendido. La farmacia tiene los del código.
+ */
+const TEXTOS_COMUNES: Readonly<Record<string, string>> = {
+  "Buscador de medicamentos": "Buscador de productos",
+  "Nombre del medicamento": "Nombre del producto",
+  "Resultados de nuestra base de medicamentos guardada en la PC":
+    "Resultados de nuestra base de productos guardada en la PC",
+  "Se muestran hasta 30 medicamentos. Precisá el nombre para reducir los resultados.":
+    "Se muestran hasta 30 productos. Precisá el nombre para reducir los resultados.",
+  "Buscá el medicamento nacional por nombre…":
+    "Buscá el producto nacional por nombre…",
+  "Cada cuántos días lo toma": "Cada cuántos días lo compra",
+  "si lo vuelve a tomar, lo cargás de nuevo.":
+    "si lo vuelve a comprar, lo cargás de nuevo.",
+  "Te escribimos por tu tratamiento:": "Te escribimos por tu próxima compra:",
+};
+const TEXTOS_DEL_RUBRO: Readonly<
+  Record<Exclude<Rubro, "FARMACIA">, Readonly<Record<string, string>>>
+> = {
+  PANALERA: {
+    ...TEXTOS_COMUNES,
+    "Ej.: Actron, ibuprofeno 400…": "Ej.: Sancor Bebé 1, Calcusan bebé…",
+    "Ej. Actron 400…": "Ej. Sancor Bebé 1…",
+    "Ej. Actron 600": "Ej. Pañales talle M x 40",
+    "Ibuprofeno x20 de $6.800 se vende a $5.000.":
+      "Pañales x20 de $6.800 se venden a $5.000.",
+    "Cada cuántos días lo toma": "Cada cuántos días lo repone",
+    "Ej.: tratamiento de presión, receta del Dr. Gómez":
+      "Ej.: usa talle M, en marzo pasa a G",
+    "Te escribimos por tu tratamiento:": "Te escribimos por lo de tu bebé:",
+  },
+  COMERCIO: {
+    ...TEXTOS_COMUNES,
+    "Ej.: Actron, ibuprofeno 400…": "Nombre del producto…",
+    "Ej. Actron 400…": "Nombre del producto…",
+    "Ej. Actron 600": "Ej. Yerba mate 1 kg",
+    "Ibuprofeno x20 de $6.800 se vende a $5.000.":
+      "Un producto de $6.800 se vende a $5.000.",
+    "Ej.: tratamiento de presión, receta del Dr. Gómez":
+      "Ej.: lo pasa a buscar los viernes",
+  },
+};
+
+export const textoDelRubro = (
+  texto: string,
+  conMedicamentos: boolean,
+  rubro: Rubro = "FARMACIA",
+) => {
+  const propio =
+    rubro === "FARMACIA" ? undefined : TEXTOS_DEL_RUBRO[rubro][texto];
+  if (propio) return propio;
+  return conMedicamentos
     ? texto
     : PALABRAS.reduce((hasta, [de, a]) => hasta.replace(de, a), texto);
+};
 
 /** `t("Ventas por laboratorio")` con las palabras de la empresa actual. */
 export const useTextosDelRubro = () => {
   const conMedicamentos = useModulo("MEDICAMENTOS");
+  const { rubro } = useContext(EmpresasContext);
   return useCallback(
-    (texto: string) => textoDelRubro(texto, conMedicamentos),
-    [conMedicamentos],
+    (texto: string) => textoDelRubro(texto, conMedicamentos, rubro),
+    [conMedicamentos, rubro],
   );
 };

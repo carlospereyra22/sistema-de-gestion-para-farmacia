@@ -15,11 +15,11 @@ con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus s
 
 `RUBROS` y `MODULOS_DE_GESTION` están en `packages/contracts/src/index.ts`.
 
-| Rubro            | Arranca sin                                            |
-| ---------------- | ------------------------------------------------------ |
-| Farmacia         | (tiene todo)                                           |
-| Pañalera         | Medicamentos, Seguimientos                             |
-| Comercio general | Medicamentos, Base de medicamentos y PVP, Seguimientos |
+| Rubro            | Arranca sin                              |
+| ---------------- | ---------------------------------------- |
+| Farmacia         | (tiene todo)                             |
+| Pañalera         | Medicamentos                             |
+| Comercio general | Medicamentos, Base de medicamentos y PVP |
 
 | Módulo                     | Qué incluye                                                                 |
 | -------------------------- | --------------------------------------------------------------------------- |
@@ -60,6 +60,8 @@ mínimos o cambios, no se toca nada.
 
 - Sin Medicamentos, el laboratorio de un producto se llama **Marca** en la gestión
   (`useTextosDelRubro()`) y en el catálogo online (`palabra()`). Es el mismo dato.
+- Los ejemplos («Ej.: Sancor Bebé 1…») y los textos del seguimiento de clientes salen del **rubro**, aunque
+  Medicamentos esté prendido: `TEXTOS_DEL_RUBRO` en `apps/web/src/lib/empresas.ts` (SISTEMA-189).
 - Los textos comunes a todos dicen "empresa" o "local", no "farmacia".
 - La IA (asistente de la gestión y chat del catálogo) se presenta según el rubro con
   `instruccionesDelRubro()`. Una farmacia recibe las instrucciones de siempre, sin cambiar una coma.

@@ -403,14 +403,15 @@ export const RUBROS = [
     codigo: "PANALERA",
     nombre: "Pañalera",
     detalle:
-      "Ventas, caja, stock y compras, con el PVP de la base y sin recetas ni drogas.",
-    apagados: ["MEDICAMENTOS", "SEGUIMIENTOS"],
+      "Con la base de productos y su PVP y el seguimiento de clientes, sin recetas ni drogas.",
+    // La base y el seguimiento arrancan prendidos (SISTEMA-189).
+    apagados: ["MEDICAMENTOS"],
   },
   {
     codigo: "COMERCIO",
     nombre: "Comercio general",
     detalle: "Para cualquier otro negocio, sin lo propio de medicamentos.",
-    apagados: ["MEDICAMENTOS", "BASE_PVP", "SEGUIMIENTOS"],
+    apagados: ["MEDICAMENTOS", "BASE_PVP"],
   },
 ] as const satisfies readonly {
   codigo: string;
