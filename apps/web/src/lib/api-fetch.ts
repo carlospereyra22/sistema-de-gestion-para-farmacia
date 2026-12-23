@@ -8,6 +8,7 @@ import {
 import {
   conectividad,
   esFallaDeConexion,
+  esperarServidor,
   marcarEnLinea,
   marcarSinConexion,
   servidorResponde,
@@ -159,11 +160,12 @@ export async function apiFetch(
     trabajaSinConexion(init) ||
     (!opciones.probarRed && !conectividad().enLinea);
   let response: Response | undefined;
-  if (!sinConexion) {
+  let vencido = false;
+  const salir = async () => {
     // Mientras la pantalla espera algo, las copias de fondo no piden.
     const termina = empiezaPedido(url);
     try {
-      response = await globalThis.fetch(input, {
+      return await globalThis.fetch(input, {
         ...init,
         signal: conTiempoMaximo(init?.signal),
       });
@@ -171,9 +173,25 @@ export async function apiFetch(
       // Si canceló quien llamó (cambió de pantalla), no es falta de conexión.
       if (init?.signal?.aborted) throw error;
       if (!esErrorDeRed(error)) throw error;
+      vencido = error instanceof DOMException;
+      return undefined;
     } finally {
       termina();
     }
+  };
+  if (!sinConexion) response = await salir();
+  // Un corte de un instante (SISTEMA-194): se espera a que vuelva y se repite
+  // la consulta, sin que la pantalla se entere. Sólo las lecturas: una venta no
+  // se manda dos veces sola. Un pedido que venció ya esperó bastante.
+  if (
+    !sinConexion &&
+    metodo === "GET" &&
+    !vencido &&
+    esFallaDeConexion(response) &&
+    (await esperarServidor())
+  ) {
+    init?.signal?.throwIfAborted();
+    response = await salir();
   }
   if (metodo === "GET") verificarSesionDeCopias(sesion);
   if (response && !esFallaDeConexion(response)) {

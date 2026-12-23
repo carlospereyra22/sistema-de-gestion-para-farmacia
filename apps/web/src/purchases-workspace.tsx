@@ -61,6 +61,7 @@ import {
   receiptDebtBody,
   type ReceiptDebtDraft,
 } from "./supplier-payables/receipt-debt-rules";
+import { DataTableEsperando } from "./data-table";
 import { PurchaseReceptionProgress } from "./purchase-reception-progress";
 import { PurchaseReceiptTable } from "./purchase-receipt-table";
 import { PurchaseRowActions } from "./purchase-row-actions";
@@ -127,7 +128,8 @@ import {
 } from "./lib/bandeja-ventas";
 import { SinConexionError } from "./lib/api-fetch";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
-import { conectividad, useConectividad } from "./lib/conectividad";
+import { conectividad } from "./lib/conectividad";
+import { useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import {
   comprasConPendientes,
   detalleConPendientes,
@@ -457,7 +459,7 @@ export function PurchasesWorkspace({
   // catálogo entero; sólo lo que se busca, lo de la compra abierta, lo del
   // borrador y lo que reconoce la factura (también con IA). Sin conexión, lo
   // que tiene la PC, como antes.
-  const { enLinea: comprasEnLinea } = useConectividad();
+  const { pedir: comprasEnLinea, delServidor } = useOrigenDeDatos(token);
   const trabajo = useCatalogoDeTrabajo({
     token,
     organizationId,
@@ -465,7 +467,7 @@ export function PurchasesWorkspace({
     recarga: revisionDeDatos ?? productosCompletos,
     activo: comprasEnLinea,
   });
-  const products = comprasEnLinea ? trabajo.productos : productosCompletos;
+  const products = delServidor ? trabajo.productos : productosCompletos;
   const nombresDeCompras = useMemo(
     () =>
       new Map(
@@ -1604,15 +1606,15 @@ export function PurchasesWorkspace({
                     </td>
                   </tr>
                 ))}
-                {!filtered.length && (
+                {loading && !filtered.length ? (
+                  <DataTableEsperando filas={6} columnas={7} />
+                ) : !filtered.length ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-slate-500">
-                      {loading
-                        ? "Consultando compras…"
-                        : "No hay compras para estos filtros."}
+                      No hay compras para estos filtros.
                     </td>
                   </tr>
-                )}
+                ) : null}
               </tbody>
             </table>
           </div>

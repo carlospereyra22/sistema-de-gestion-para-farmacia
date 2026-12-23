@@ -51,6 +51,7 @@ import { aplicarPaleta, type Paleta } from "@gestion/tema";
 import type {
   DisenoPublicoCatalogo,
   EnlaceFijoDiseno,
+  EjemplosDiseno,
 } from "@gestion/contracts";
 
 import { ChatCatalogo } from "./chat-catalogo";
@@ -73,6 +74,7 @@ import { BarraSuperior } from "./barra-superior";
 import { BotonSubir } from "./boton-subir";
 import { BolsaRellena } from "./icono-de-acceso";
 import { FranjaAvisos } from "./franja-avisos";
+import { avisosDelCatalogo } from "./lib/ejemplos";
 import { PieDelCatalogo } from "./pie-diseno";
 import { VentanaEntrada } from "./ventana-entrada";
 import { EstiloDeTarjeta, TARJETA_DE_SIEMPRE } from "./lib/tarjeta-diseno";
@@ -119,6 +121,8 @@ export type ContextoCatalogo = {
   /** Dónde está el catálogo con filtros: el inicio o /buscar. */
   rutaCatalogo: string;
   portada: PortadaCatalogo;
+  /** Banners y avisos de ejemplo del diseño (SISTEMA-194). */
+  ejemplos?: EjemplosDiseno;
   carrito: RenglonCarrito[];
   setCarrito: (carrito: RenglonCarrito[]) => void;
   /** Precios y ofertas del carrito según el servidor (null: sin carrito). */
@@ -395,6 +399,7 @@ function CatalogoDeFarmacia() {
     slug,
     rutaCatalogo,
     portada,
+    ejemplos: diseno?.ejemplos,
     carrito,
     setCarrito,
     cotizacion,
@@ -826,7 +831,7 @@ function CatalogoDeFarmacia() {
           Con diseño propio, la farmacia la apaga o le cambia el color. */}
       {!bloqueado && (diseno?.avisos?.visible ?? true) ? (
         <FranjaAvisos
-          avisos={portada.announcements ?? []}
+          avisos={avisosDelCatalogo(portada, diseno?.ejemplos)}
           separacion={portada.announcementSpacing}
           color={diseno?.avisos?.color}
           velocidad={diseno?.avisos?.velocidad}

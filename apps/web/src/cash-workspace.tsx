@@ -1,4 +1,5 @@
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
+import { useRecordado } from "./lib/recordado";
 import {
   useCallback,
   useEffect,
@@ -50,6 +51,7 @@ import { guardarOperacionCaja } from "./lib/caja-sin-conexion";
 import { SinConexionError } from "./lib/api-fetch";
 import { MoneyInput } from "./money-input";
 import { ClosureVisibility, RegisterManager } from "./record-maintenance";
+import { Espera } from "./espera";
 
 const fallback = (cause: unknown, message: string) =>
   cause instanceof Error ? cause.message : message;
@@ -103,13 +105,19 @@ export function CashWorkspace({
   const [movementType, setMovementType] = useState<"IN" | "OUT">("IN");
   const [movementAmount, setMovementAmount] = useState("");
   const [movementReason, setMovementReason] = useState("");
-  const [closures, setClosures] = useState<CashClosure[]>([]);
   const [lastClosure, setLastClosure] = useState<CashClosure | null>(null);
   const [closureDetailId, setClosureDetailId] = useState<string>();
   const [management, setManagement] = useState<CashManagement>();
   const [rules, setRules] = useState<CashSettings>();
   const [archived, setArchived] = useState(false);
   const [range, setRange] = useState(() => defaultClosureRange(new Date()));
+  // Sin definir hasta la primera respuesta: vacío es que no hay.
+  const [closures, setClosures] = useRecordado<CashClosure[]>(
+    "cierres",
+    branchId,
+    archived,
+    range,
+  );
   const [historyRegisterId, setHistoryRegisterId] = useState("");
   const memoria = useMemoriaDePantallas();
   const [pendingRows, setPendingRows] = useState<CashPendingCollection[]>();
@@ -431,7 +439,7 @@ export function CashWorkspace({
           onTo={(to) => setRange((value) => ({ ...value, to }))}
           onRegister={setHistoryRegisterId}
           onArchived={(value) => {
-            setClosures([]);
+            setClosures(undefined);
             setArchived(value);
           }}
           onView={setClosureDetailId}
@@ -464,7 +472,7 @@ export function CashWorkspace({
             <CashRegisterIcon size={30} />
           </span>
           <h2 className="mt-5 text-lg font-semibold text-slate-900">
-            {management?.registers.some((r) => !r.active)
+            {gestionVisible?.registers.some((r) => !r.active)
               ? "No hay cajas habilitadas en esta sucursal"
               : "Todavía no hay cajas en esta sucursal"}
           </h2>
@@ -472,14 +480,17 @@ export function CashWorkspace({
             Con una caja abrís la sesión del día, cobrás en efectivo y hacés el
             arqueo al cerrar.
           </p>
-          {management?.canManage ? (
+          {!gestionVisible ? (
+            // Todavía no se sabe qué puede hacer: se guarda el lugar.
+            <span aria-hidden className="mt-6 h-11" />
+          ) : gestionVisible.canManage ? (
             <button
               type="button"
               onClick={() => setPedirCaja((n) => n + 1)}
               className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800"
             >
               <CashRegisterIcon size={18} />
-              {management.registers.some((r) => !r.active)
+              {gestionVisible.registers.some((r) => !r.active)
                 ? "Crear o restaurar una caja"
                 : "Crear caja"}
             </button>
@@ -588,11 +599,13 @@ export function CashWorkspace({
                 <h2>Movimiento manual</h2>
               </div>
               <p className="py-8 text-sm text-slate-500">
-                {!gestionVisible
-                  ? "Consultando permisos de caja…"
-                  : reglasVisibles?.allowManualMovements === false
-                    ? "Los movimientos manuales están deshabilitados en esta sucursal."
-                    : "No tenés permiso para registrar movimientos de caja."}
+                {!gestionVisible ? (
+                  <Espera>Consultando permisos de caja…</Espera>
+                ) : reglasVisibles?.allowManualMovements === false ? (
+                  "Los movimientos manuales están deshabilitados en esta sucursal."
+                ) : (
+                  "No tenés permiso para registrar movimientos de caja."
+                )}
               </p>
             </section>
           ) : null}

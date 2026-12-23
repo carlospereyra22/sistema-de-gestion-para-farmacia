@@ -20,6 +20,7 @@ import {
 } from "./lib/catalogo-online-api";
 import { fechaDeContacto, mailsEnCsv } from "./lib/contactos-catalogo";
 import { descargar } from "./lib/finanzas";
+import { Espera } from "./espera";
 import { Pagination } from "./pagination";
 
 /**
@@ -110,7 +111,7 @@ export function CatalogoContactos({
   // Mientras llega el otro tipo no se muestran las filas del anterior.
   const actual = lista?.tipo === tipo ? lista : undefined;
   const novedades = tipo === "NOVEDADES";
-  const vacio = !lista || !actual ? "Cargando…" : null;
+  const vacio = !lista || !actual ? <Espera>Cargando…</Espera> : null;
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">

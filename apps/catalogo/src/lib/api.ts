@@ -7,6 +7,7 @@ import type { ComprobanteParaImprimir } from "@gestion/documentos";
  */
 
 import type { MensajeChat } from "./chat";
+import type { EjemploDeBanner } from "./ejemplos";
 import { PRODUCTOS_POR_PAGINA } from "./paginas";
 import {
   sucursalParaLaApi,
@@ -201,6 +202,8 @@ export type PortadaCatalogo = {
   registro?: OpcionesDeRegistro;
   /** El negocio vende medicamentos (SISTEMA-178); sin el dato, sí. */
   conMedicamentos?: boolean;
+  /** Para los banners de ejemplo del diseño (SISTEMA-194). */
+  rubro?: string;
   /** Colores de la farmacia (SISTEMA-124); null = los de siempre. */
   paleta?: unknown;
   slug: string;
@@ -333,6 +336,8 @@ export type BannerCatalogo = {
   encuadreCelular?: "IZQUIERDA" | "CENTRO" | "DERECHA" | "ENTERA";
   /** Null: el banner no lleva a ningún lado. */
   destino: DestinoBanner | null;
+  /** De ejemplo: se dibuja, no tiene imagen (SISTEMA-194). */
+  ejemplo?: EjemploDeBanner;
 };
 
 /** Semáforo de stock (SISTEMA-133): el público ve el nivel, no las unidades. */

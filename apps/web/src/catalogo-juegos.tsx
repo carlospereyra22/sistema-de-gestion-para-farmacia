@@ -5,6 +5,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   Egg,
   Gamepad2,
@@ -113,7 +114,7 @@ export function CatalogoJuegos({
   canConfigure: boolean;
   onError: (message: string) => void;
 }) {
-  const [panel, setPanel] = useState<PanelJuegos>();
+  const [panel, setPanel] = useRecordado<PanelJuegos>("juegos");
   const [aviso, setAviso] = useState("");
   const [vista, setVista] = useState<"juegos" | "jugadas">("juegos");
   const [editando, setEditando] = useState<{
@@ -128,14 +129,18 @@ export function CatalogoJuegos({
         .catch((causa: unknown) =>
           onError(causa instanceof Error ? causa.message : String(causa)),
         ),
-    [token, organizationId, onError],
+    [token, organizationId, onError, setPanel],
   );
   useEffect(() => {
     void cargar();
   }, [cargar]);
 
   if (!panel)
-    return <p className="text-sm text-slate-500">Cargando los juegos…</p>;
+    return (
+      <p className="aparece-si-tarda text-sm text-slate-500">
+        Cargando los juegos…
+      </p>
+    );
 
   if (editando)
     return (

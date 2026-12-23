@@ -1,4 +1,5 @@
 import { useMemo, useEffect, useRef, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import { Check, RotateCcw, Search, TrendingUp, Undo2 } from "lucide-react";
 import { Boton } from "./boton";
 import { ListPriceInput } from "./list-price-input";
@@ -19,6 +20,7 @@ import {
   sinPrecioNuevo,
   textoAumento,
 } from "./lib/revision-precios";
+import { Espera } from "./espera";
 
 const money = (value: string | null | undefined) =>
   value == null
@@ -38,6 +40,8 @@ const fecha = (iso: string) =>
 
 const POR_PAGINA = 10;
 
+const SIN_PRECIOS: PrecioParaRevisar[] = [];
+
 /**
  * Precios para revisar (SISTEMA-161, traído de DRO-8 de la droguería): una
  * compra más cara de un producto cuyo precio no sigue al PVP no cambia el
@@ -54,7 +58,10 @@ export function PreciosRevisarPanel({
   /** Después de revisar: recargar listas y la cantidad pendiente. */
   onCambio: () => void;
 }) {
-  const [filas, setFilas] = useState<PrecioParaRevisar[]>([]);
+  const [leidas, setFilas] = useRecordado<PrecioParaRevisar[]>(
+    "precios-para-revisar",
+  );
+  const filas = leidas ?? SIN_PRECIOS;
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState<{
@@ -248,11 +255,13 @@ export function PreciosRevisarPanel({
       )}
       {!rows.length && (
         <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          {cargando
-            ? "Consultando precios para revisar…"
-            : filas.length
-              ? "No hay precios para revisar con esta búsqueda."
-              : "No hay precios para revisar. Cuando una compra traiga un costo más alto de un producto que no toma el PVP, aparece acá."}
+          {cargando ? (
+            <Espera>Consultando precios para revisar…</Espera>
+          ) : filas.length ? (
+            "No hay precios para revisar con esta búsqueda."
+          ) : (
+            "No hay precios para revisar. Cuando una compra traiga un costo más alto de un producto que no toma el PVP, aparece acá."
+          )}
         </p>
       )}
       <ul className="space-y-3">

@@ -1,5 +1,5 @@
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { CatalogProduct } from "./lib/api";
 import { useAvisoFlotante } from "./aviso-flotante";
 import { ContenidoAviso } from "./contenido-aviso";
@@ -10,6 +10,7 @@ import { useMinimoDe } from "./lib/stock-minimos";
 import { ProductThumbnail } from "./product-image";
 import { useTextosDelRubro } from "./lib/empresas";
 import { fichaDeProducto } from "./lib/ficha-producto";
+import { Espera } from "./espera";
 
 const money = (minor: string | number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(
@@ -43,6 +44,7 @@ export function SaleCatalogTable({
   iniciales,
   clave,
   esperando = false,
+  sinResultados,
   selectedId,
   hiddenCount = 0,
   onSelect,
@@ -55,6 +57,8 @@ export function SaleCatalogTable({
   iniciales?: SaleCatalogRow[];
   clave?: string;
   esperando?: boolean;
+  /** Por qué no hay filas, si no es que la búsqueda no encontró nada. */
+  sinResultados?: string;
   selectedId?: string;
   hiddenCount?: number;
   onSelect: (productId: string) => void;
@@ -72,12 +76,30 @@ export function SaleCatalogTable({
       memoria.mostrador = undefined;
     }
   }, [memoria, clave, esperando, rows]);
-  const visibles =
-    esperando && clave && memoria?.ventas?.clave === clave
+  // Mientras llega otra búsqueda, otro filtro u otra lista de precios quedan
+  // las filas anteriores, sin poder elegirlas: la lista cambia una sola vez y
+  // no se vacía en el medio (SISTEMA-194).
+  const ultimasRef = useRef<{ rows: SaleCatalogRow[]; hiddenCount: number }>(
+    undefined,
+  );
+  useEffect(() => {
+    if (!esperando) ultimasRef.current = { rows, hiddenCount };
+  }, [esperando, rows, hiddenCount]);
+  const ultimas = ultimasRef.current;
+  const visibles = !esperando
+    ? rows
+    : clave && memoria?.ventas?.clave === clave
       ? memoria.ventas.filas
-      : esperando && !memoria?.ventas && iniciales?.length
-        ? iniciales
-        : rows;
+      : ultimas?.rows.length
+        ? ultimas.rows
+        : !memoria?.ventas && iniciales?.length
+          ? iniciales
+          : rows;
+  const masFilas = esperando
+    ? visibles === ultimas?.rows
+      ? ultimas.hiddenCount
+      : 0
+    : hiddenCount;
   useEffect(() => {
     if (!selectedId) return;
     document
@@ -99,7 +121,10 @@ export function SaleCatalogTable({
             <th className="px-3 py-2.5 text-left">
               Producto
               {esperando && !!visibles.length && (
-                <span className="ml-2 font-normal normal-case" role="status">
+                <span
+                  className="aparece-si-tarda ml-2 font-normal normal-case"
+                  role="status"
+                >
                   Actualizando…
                 </span>
               )}
@@ -231,14 +256,17 @@ export function SaleCatalogTable({
       </table>
       {!visibles.length && (
         <p className="px-3 py-8 text-center text-sm text-slate-500">
-          {esperando
-            ? "Buscando productos…"
-            : "No hay productos para esta búsqueda."}
+          {sinResultados ??
+            (esperando ? (
+              <Espera>Buscando productos…</Espera>
+            ) : (
+              "No hay productos para esta búsqueda."
+            ))}
         </p>
       )}
-      {!esperando && hiddenCount > 0 && (
+      {masFilas > 0 && (
         <p className="border-t border-slate-100 px-3 py-2 text-center text-xs text-slate-500">
-          Hay {hiddenCount} productos más. Escribí para acotar la búsqueda.
+          Hay {masFilas} productos más. Escribí para acotar la búsqueda.
         </p>
       )}
     </div>

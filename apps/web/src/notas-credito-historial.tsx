@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import { createPortal } from "react-dom";
 import {
   FileMinus2,
@@ -58,10 +59,10 @@ export function NotasCreditoHistorial({
 }) {
   const [filtro, setFiltro] = useState<FiltroNotasCredito>({});
   const [page, setPage] = useState(1);
-  const [datos, setDatos] = useState<{
+  const [datos, setDatos] = useRecordado<{
     items: NotaCreditoListada[];
     total: number;
-  }>();
+  }>("notas-de-credito", branchId, filtro, page);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [abierta, setAbierta] = useState<string>();
@@ -95,7 +96,7 @@ export function NotasCreditoHistorial({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, branchId, filtro, page, recarga]);
+  }, [token, organizationId, branchId, filtro, page, recarga, setDatos]);
 
   const notas = datos?.items ?? [];
   const total = datos?.total ?? 0;

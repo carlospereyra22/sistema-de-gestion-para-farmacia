@@ -365,7 +365,10 @@ function HistoryDialog({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5 [scrollbar-gutter:stable]">
           {loading ? (
-            <p role="status" className="p-6 text-center text-sm text-slate-500">
+            <p
+              role="status"
+              className="aparece-si-tarda p-6 text-center text-sm text-slate-500"
+            >
               Cargando historial…
             </p>
           ) : error ? (

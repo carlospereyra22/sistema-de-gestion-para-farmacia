@@ -98,7 +98,11 @@ export function StickersDelChat({
   };
 
   if (stickers === null)
-    return <p className="text-sm text-slate-500">Cargando stickers…</p>;
+    return (
+      <p className="aparece-si-tarda text-sm text-slate-500">
+        Cargando stickers…
+      </p>
+    );
 
   return (
     <div className="flex flex-col gap-4">

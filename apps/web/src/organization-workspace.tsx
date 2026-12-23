@@ -419,7 +419,9 @@ function OrganizationBranches({
             Locales de tu organización.
           </p>
           {loading ? (
-            <p className="py-6 text-sm text-slate-500">Cargando sucursales…</p>
+            <p className="aparece-si-tarda py-6 text-sm text-slate-500">
+              Cargando sucursales…
+            </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="w-full text-left text-sm">

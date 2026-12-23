@@ -3,6 +3,7 @@ import { Eye, Filter, History, Store } from "lucide-react";
 import type { CashClosure, CashRegister } from "./lib/api";
 import { cashResponsibleLabel } from "./lib/cash-responsible";
 import { cashDifferenceView, cashMoney } from "./lib/cash-session-view";
+import { Espera } from "./espera";
 import { ProductFilterSelect } from "./product-filter-select";
 
 const dateField =
@@ -24,7 +25,8 @@ export function CashHistory({
   onView,
   actions,
 }: {
-  closures: CashClosure[];
+  /** Sin definir: todavía no llegaron. */
+  closures?: CashClosure[];
   registers: Pick<CashRegister, "id" | "name">[];
   from: string;
   to: string;
@@ -40,7 +42,7 @@ export function CashHistory({
   actions: (closure: CashClosure) => ReactNode;
 }) {
   const rows = registerId
-    ? closures.filter((closure) => closure.cashRegisterId === registerId)
+    ? closures?.filter((closure) => closure.cashRegisterId === registerId)
     : closures;
   return (
     <section className="cash-card cash-closures">
@@ -114,7 +116,7 @@ export function CashHistory({
         </p>
       )}
       <div className="mt-5 overflow-x-auto">
-        {rows.length ? (
+        {rows?.length ? (
           <table className="w-full min-w-[680px] text-left text-sm">
             <thead className="border-y text-xs uppercase text-slate-500">
               <tr>
@@ -182,7 +184,11 @@ export function CashHistory({
           </table>
         ) : (
           <p className="py-5 text-sm text-slate-500">
-            No hay cierres para el período seleccionado.
+            {closures ? (
+              "No hay cierres para el período seleccionado."
+            ) : (
+              <Espera>Consultando cierres…</Espera>
+            )}
           </p>
         )}
       </div>

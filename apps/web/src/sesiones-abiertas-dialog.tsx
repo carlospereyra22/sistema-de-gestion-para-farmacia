@@ -137,7 +137,11 @@ export function SesionesAbiertasDialog({
           onCerrar={(sesion) => setConfirmar({ tipo: "una", ...sesion })}
         />
       ) : (
-        !error && <p className="text-sm text-slate-500">Cargando sesiones…</p>
+        !error && (
+          <p className="aparece-si-tarda text-sm text-slate-500">
+            Cargando sesiones…
+          </p>
+        )
       )}
       <footer className="mt-5 flex flex-wrap justify-end gap-2">
         <button type="button" className={secondary} onClick={onClose}>

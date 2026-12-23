@@ -113,7 +113,10 @@ export function CashRulesSettings({
     >
       <h3 className="text-sm font-semibold">Reglas de esta sucursal</h3>
       {!draft && !error && (
-        <p role="status" className="py-5 text-sm text-slate-500">
+        <p
+          role="status"
+          className="aparece-si-tarda py-5 text-sm text-slate-500"
+        >
           Cargando reglas…
         </p>
       )}

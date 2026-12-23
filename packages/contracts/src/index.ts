@@ -234,6 +234,7 @@ export type {
   AvanceDiseno,
   PasaSolaDiseno,
   DisenoGuardado,
+  EjemplosDiseno,
   EstiloDiseno,
   FondoSeccionDiseno,
   IconoDiseno,

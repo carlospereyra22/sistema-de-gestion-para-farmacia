@@ -192,7 +192,7 @@ export function AprendizajeDelAsistente({
 
   if (datos === null)
     return (
-      <p className="text-sm text-slate-500">
+      <p className="aparece-si-tarda text-sm text-slate-500">
         Cargando lo que aprendió el asistente…
       </p>
     );

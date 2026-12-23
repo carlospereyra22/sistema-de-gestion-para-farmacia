@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   ArrowDown,
   ArrowUp,
@@ -137,10 +138,17 @@ export function AvisosCatalogo({
   compacto = false,
   onGuardado,
 }: PropsParte) {
-  const [config, setConfig] = useState<ConfiguracionCatalogo>();
+  const [config, setConfig] = useRecordado<ConfiguracionCatalogo>(
+    "configuracion-del-catalogo",
+  );
+  const [inicial] = useState(config);
   // Siempre al menos un campo para escribir.
-  const [avisos, setAvisos] = useState<string[]>([""]);
-  const [separacion, setSeparacion] = useState<SeparacionAvisos>("NORMAL");
+  const [avisos, setAvisos] = useState<string[]>(() =>
+    inicial?.announcements.length ? inicial.announcements : [""],
+  );
+  const [separacion, setSeparacion] = useState<SeparacionAvisos>(
+    inicial?.announcementSpacing ?? "NORMAL",
+  );
   const [ocupado, setOcupado] = useState(false);
   const [listo, setListo] = useState("");
 
@@ -148,16 +156,40 @@ export function AvisosCatalogo({
     void getConfiguracionCatalogo(token, organizationId)
       .then((datos) => {
         setConfig(datos);
-        setAvisos(datos.announcements.length ? datos.announcements : [""]);
-        setSeparacion(datos.announcementSpacing);
+        // Lo que ya se empezó a escribir no se pisa con la respuesta.
+        setAvisos((escritos) =>
+          avisosCambiaron(escritos, inicial?.announcements ?? [])
+            ? escritos
+            : datos.announcements.length
+              ? datos.announcements
+              : [""],
+        );
+        setSeparacion((elegida) =>
+          elegida === (inicial?.announcementSpacing ?? "NORMAL")
+            ? datos.announcementSpacing
+            : elegida,
+        );
       })
       .catch((cause: unknown) =>
         onError(cause instanceof Error ? cause.message : String(cause)),
       );
-  }, [token, organizationId, onError]);
+  }, [token, organizationId, onError, inicial, setConfig]);
 
   if (!config)
-    return <p className="p-2 text-sm text-slate-500">Cargando avisos…</p>;
+    return (
+      // En la pantalla guarda el lugar: los banners de abajo no saltan.
+      <div
+        className={
+          compacto
+            ? undefined
+            : "min-h-56 rounded-xl border border-slate-200 bg-white p-4"
+        }
+      >
+        <p className="aparece-si-tarda p-2 text-sm text-slate-500">
+          Cargando avisos…
+        </p>
+      </div>
+    );
   if (!config.exists)
     return (
       <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -385,7 +417,7 @@ export function BannersCatalogo({
   onGuardado,
 }: PropsParte) {
   const t = useTextosDelRubro();
-  const [banners, setBanners] = useState<BannerCatalogo[]>();
+  const [banners, setBanners] = useRecordado<BannerCatalogo[]>("banners");
   const [opciones, setOpciones] = useState<Opciones>({
     OFFER: [],
     LABORATORY: [],
@@ -415,7 +447,7 @@ export function BannersCatalogo({
     void opcionesDeDestino(token, organizationId)
       .then(setOpciones)
       .catch(fallar);
-  }, [token, organizationId, onError]);
+  }, [token, organizationId, onError, setBanners]);
 
   // Los productos se buscan en el servidor (SISTEMA-180); de los banners
   // guardados sólo hace falta el nombre.
@@ -447,7 +479,11 @@ export function BannersCatalogo({
   );
 
   if (!banners)
-    return <p className="p-2 text-sm text-slate-500">Cargando banners…</p>;
+    return (
+      <p className="aparece-si-tarda p-2 text-sm text-slate-500">
+        Cargando banners…
+      </p>
+    );
 
   const mover = async (indice: number, paso: -1 | 1) => {
     const nuevo = moverBanner(banners, indice, paso);

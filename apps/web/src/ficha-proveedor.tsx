@@ -346,7 +346,9 @@ function HistorialCompleto({
           </ul>
         )
       ) : !lista ? (
-        <p className="p-6 text-sm text-slate-500">Cargando las compras…</p>
+        <p className="aparece-si-tarda p-6 text-sm text-slate-500">
+          Cargando las compras…
+        </p>
       ) : !lista.items.length ? (
         <Vacio>Todavía no le compraste.</Vacio>
       ) : (
@@ -687,7 +689,7 @@ export function FichaProveedorVista({
         </p>
       ) : null}
       {!ficha && !error ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+        <p className="aparece-si-tarda rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
           Cargando la ficha…
         </p>
       ) : null}

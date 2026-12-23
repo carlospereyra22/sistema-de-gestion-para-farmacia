@@ -1914,7 +1914,7 @@ export function PurchaseExcelReview({
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-4">
         <p className="text-sm text-slate-600" aria-live="polite">
           {buscandoConIa && (
-            <span className="mr-2 font-medium text-teal-700">
+            <span className="aparece-si-tarda mr-2 font-medium text-teal-700">
               Buscando con IA los productos que no se reconocieron…
             </span>
           )}

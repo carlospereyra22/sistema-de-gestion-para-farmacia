@@ -1,4 +1,5 @@
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
+import { useRecordado } from "../lib/recordado";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   ArrowDownLeft,
@@ -31,6 +32,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -261,14 +263,21 @@ export function TesoreriaWorkspace({
         />
         {pestana !== "guia" && (
           <Boton
-            icono={<RefreshCw size={15} />}
+            icono={
+              <RefreshCw
+                size={15}
+                className={
+                  !confirmado && resumen && !error ? "gira-si-tarda" : undefined
+                }
+              />
+            }
             soloIcono={ICONO_SI_NO_ENTRA}
             ayuda={
               "Vuelve a consultar los saldos y movimientos, por si alguien cargó algo en otra computadora."
             }
             onClick={() => setRevision((valor) => valor + 1)}
           >
-            {!confirmado && resumen && !error ? "Actualizando…" : "Actualizar"}
+            Actualizar
           </Boton>
         )}
         {puedeOperar && pestana === "cuentas" && (
@@ -484,7 +493,7 @@ function PestanaCuentas({
   const [verInactivas, setVerInactivas] = useState(false);
   if (!resumen)
     return (
-      <p className="py-10 text-center text-sm text-slate-500">
+      <p className="aparece-si-tarda py-10 text-center text-sm text-slate-500">
         Consultando cuentas…
       </p>
     );
@@ -788,8 +797,9 @@ function PestanaMovimientos({
   puedeOperar: boolean;
   revision: number;
 }) {
-  const [datos, setDatos] =
-    useState<Pagina<MovimientoTesoreria, "movimientos">>();
+  const [datos, setDatos] = useRecordado<
+    Pagina<MovimientoTesoreria, "movimientos">
+  >("movimientos-de-tesoreria", filtros);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [exportando, setExportando] = useState(false);
@@ -814,7 +824,7 @@ function PestanaMovimientos({
       vigente = false;
       window.clearTimeout(espera);
     };
-  }, [token, organizationId, filtros, revision]);
+  }, [token, organizationId, filtros, revision, setDatos]);
 
   const cambiar = (cambio: Partial<FiltrosMovimientos>) =>
     onFiltros({ ...filtros, pagina: 1, ...cambio });
@@ -1021,11 +1031,11 @@ function PestanaMovimientos({
           ) : null
         }
       >
-        {!datos?.movimientos.length ? (
+        {!datos && cargando ? (
+          <DataTableEsperando filas={10} columnas={7} alto="h-13" />
+        ) : !datos?.movimientos.length ? (
           <DataTableEmpty colSpan={7}>
-            {cargando
-              ? "Consultando movimientos…"
-              : "No hay movimientos con estos filtros."}
+            No hay movimientos con estos filtros.
           </DataTableEmpty>
         ) : (
           datos.movimientos.map((movimiento) => (
@@ -1098,7 +1108,10 @@ function PestanaCierres({
   onRetiro: (cierre: CierreDeCaja) => void;
 }) {
   const [filtros, setFiltros] = useState(FILTROS_CIERRES);
-  const [datos, setDatos] = useState<Pagina<CierreDeCaja, "cierres">>();
+  const [datos, setDatos] = useRecordado<Pagina<CierreDeCaja, "cierres">>(
+    "cierres-de-caja",
+    filtros,
+  );
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const { token, organizationId } = alcance;
@@ -1122,7 +1135,7 @@ function PestanaCierres({
       vigente = false;
       window.clearTimeout(espera);
     };
-  }, [token, organizationId, filtros, revision]);
+  }, [token, organizationId, filtros, revision, setDatos]);
   const cambiar = (cambio: Partial<FiltrosCierres>) =>
     setFiltros({ ...filtros, pagina: 1, ...cambio });
   const cajas = cuentas.filter((cuenta) => cuenta.tipo === "CAJA");
@@ -1235,11 +1248,11 @@ function PestanaCierres({
           ) : null
         }
       >
-        {!datos?.cierres.length ? (
+        {!datos && cargando ? (
+          <DataTableEsperando filas={10} columnas={7} alto="h-13" />
+        ) : !datos?.cierres.length ? (
           <DataTableEmpty colSpan={7}>
-            {cargando
-              ? "Consultando cierres…"
-              : "No hay cierres con estos filtros."}
+            No hay cierres con estos filtros.
           </DataTableEmpty>
         ) : (
           datos.cierres.map((cierre) => {

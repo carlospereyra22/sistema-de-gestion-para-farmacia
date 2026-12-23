@@ -18,7 +18,8 @@ export function PurchasePackPicker({
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [factor, setFactor] = useState(String(initialFactor));
-  const [results, setResults] = useState<MedicineReference[]>([]);
+  // Sin definir mientras no contestó: «Sin resultados» es una respuesta.
+  const [results, setResults] = useState<MedicineReference[]>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -73,7 +74,7 @@ export function PurchasePackPicker({
         </button>
       </div>
       <ul className="max-h-48 overflow-y-auto rounded-lg border border-slate-200">
-        {results.map((reference) => (
+        {results?.map((reference) => (
           <li key={`${reference.barcode}-${reference.presentation}`}>
             <button
               type="button"
@@ -99,7 +100,7 @@ export function PurchasePackPicker({
             </button>
           </li>
         ))}
-        {!results.length && (
+        {results && !results.length && (
           <li className="px-2 py-1.5 text-xs text-slate-500">
             Sin resultados. Probá con menos palabras.
           </li>

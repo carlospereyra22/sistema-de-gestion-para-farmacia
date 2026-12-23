@@ -92,7 +92,7 @@ export function ThermalTicketDialog({
             className="min-h-0 w-full flex-1 border-0"
           />
         ) : (
-          <p className="flex-1 p-6">Cargando comprobante…</p>
+          <p className="aparece-si-tarda flex-1 p-6">Cargando comprobante…</p>
         )}
         <footer className="shrink-0 space-y-3 border-t border-slate-100 p-4">
           <p className="text-xs text-slate-500">

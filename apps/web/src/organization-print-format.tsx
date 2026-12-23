@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { filasRecordadas, recordarFilas } from "./lib/filas-de-espera";
+import { useRecordado } from "./lib/recordado";
 import { FileText, Printer, Receipt } from "lucide-react";
 import {
   getBranchPrintFormats,
@@ -39,9 +41,19 @@ export function OrganizationPrintFormat({
   token: string;
   organizationId: string;
 }) {
-  const [format, setFormat] = useState<PrintFormat>();
-  const [branches, setBranches] = useState<BranchPrintFormat[]>([]);
   const [message, setMessage] = useState("");
+  const [format, setFormat] = useRecordado<PrintFormat>("formato-de-impresion");
+  const [leidas, setBranches] = useRecordado<BranchPrintFormat[]>(
+    "formato-por-sucursal",
+  );
+  const branches = leidas ?? [];
+  // Antes de la respuesta se guarda el lugar de cada sucursal: si no, lo de
+  // abajo baja de golpe cuando llegan (SISTEMA-194).
+  const clave = `formatos:${organizationId}`;
+  const lugares = leidas || message ? 0 : filasRecordadas(clave) || 1;
+  useEffect(() => {
+    if (leidas) recordarFilas(clave, leidas.length);
+  }, [clave, leidas]);
   const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -65,7 +77,7 @@ export function OrganizationPrintFormat({
     return () => {
       active = false;
     };
-  }, [token, organizationId]);
+  }, [token, organizationId, setFormat, setBranches]);
   const choose = async (value: PrintFormat) => {
     if (pending.current || value === format) return;
     pending.current = true;
@@ -99,7 +111,7 @@ export function OrganizationPrintFormat({
     setMessage("");
     const previous = branches;
     setBranches((current) =>
-      current.map((branch) =>
+      current?.map((branch) =>
         branch.id === branchId ? { ...branch, printFormat: value } : branch,
       ),
     );
@@ -165,7 +177,7 @@ export function OrganizationPrintFormat({
           );
         })}
       </div>
-      {branches.length > 0 && (
+      {(branches.length > 0 || lugares > 0) && (
         <div className="mt-5 border-t border-slate-100 pt-4">
           <h3 className="text-xs font-semibold tracking-wide text-teal-800">
             Por sucursal
@@ -175,6 +187,16 @@ export function OrganizationPrintFormat({
             según la impresora que tenga.
           </p>
           <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {Array.from({ length: lugares }, (_, i) => (
+              <li
+                key={`lugar-${i}`}
+                aria-hidden
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+              >
+                <span className="h-4 w-32 rounded bg-slate-100" />
+                <span className="h-10 w-full rounded-lg bg-slate-50 sm:w-88" />
+              </li>
+            ))}
             {branches.map((branch) => (
               <li
                 key={branch.id}

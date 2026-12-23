@@ -1,7 +1,7 @@
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { productoPorId } from "./lib/indice-productos";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useConectividad } from "./lib/conectividad";
+import { useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import { candidatosParaReconocer, productosPorIds } from "./lib/productos-api";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import { distributionPrint } from "./lib/distribution-print";
@@ -86,7 +86,7 @@ export function DistributionWorkspace({
 }) {
   // Catálogo de trabajo (SISTEMA-180): con conexión sólo lo que se busca,
   // escanea o reconoce, con sus lotes. Sin conexión, lo de la PC.
-  const { enLinea } = useConectividad();
+  const { pedir: enLinea, delServidor } = useOrigenDeDatos(token);
   const trabajo = useCatalogoDeTrabajo({
     token,
     organizationId,
@@ -94,8 +94,8 @@ export function DistributionWorkspace({
     recarga: revisionDeDatos ?? stockCompleto,
     activo: enLinea,
   });
-  const products = enLinea ? trabajo.productos : productosCompletos;
-  const stock = enLinea ? trabajo.lotes : stockCompleto;
+  const products = delServidor ? trabajo.productos : productosCompletos;
+  const stock = delServidor ? trabajo.lotes : stockCompleto;
   const { asegurar, buscar, porCodigo, agregar } = trabajo;
   const busqueda = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(busqueda.current), []);
@@ -712,7 +712,10 @@ export function DistributionWorkspace({
             </p>
             <div className="mt-3 max-h-48 overflow-auto">
               {!history && !message && (
-                <p role="status" className="p-3 text-sm text-slate-500">
+                <p
+                  role="status"
+                  className="aparece-si-tarda p-3 text-sm text-slate-500"
+                >
                   Consultando salidas…
                 </p>
               )}

@@ -44,6 +44,7 @@ import {
   type ReglasDeOcultos,
 } from "./lib/catalogo-ocultos";
 import { ProductThumbnail } from "./product-image";
+import { Espera } from "./espera";
 import { useTextosDelRubro } from "./lib/empresas";
 
 type Lista = "productos" | "categorias" | "laboratorios";
@@ -499,7 +500,11 @@ export function CatalogoProductosOcultos({
     nombre: string,
   ) => {
     if (dentro?.clave !== id)
-      return <p className="px-4 pb-3 text-xs text-slate-500">Buscando…</p>;
+      return (
+        <p className="aparece-si-tarda px-4 pb-3 text-xs text-slate-500">
+          Buscando…
+        </p>
+      );
     const { productos: deAdentro, total } = dentro.pagina;
     if (!total)
       return (
@@ -596,12 +601,12 @@ export function CatalogoProductosOcultos({
         encontrar el resto.
       </p>
     ) : null;
-  const vacio = (texto: string) => (
+  const vacio = (texto: ReactNode) => (
     <p className="px-4 py-8 text-center text-sm text-slate-500">{texto}</p>
   );
 
   const listaProductos = () => {
-    if (!pagina) return vacio("Buscando…");
+    if (!pagina) return vacio(<Espera>Buscando…</Espera>);
     const { productos: encontrados, total } = pagina;
     if (!encontrados.length)
       return vacio(
@@ -900,7 +905,9 @@ export function CatalogoProductosOcultos({
             }
           />
           {!opciones || !conteos ? (
-            <p className="py-4 text-sm text-slate-500">Cargando el catálogo…</p>
+            <p className="aparece-si-tarda py-4 text-sm text-slate-500">
+              Cargando el catálogo…
+            </p>
           ) : (
             <div className="mt-3">
               <div

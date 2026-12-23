@@ -164,7 +164,8 @@ export function DashboardInventoryAlerts({
   counts,
   onNavigate,
 }: {
-  counts: Record<CatalogMetricKey, number>;
+  /** Sin definir: todavía no contestó nadie. */
+  counts?: Record<CatalogMetricKey, number>;
   onNavigate: (view: WorkspaceView) => void;
 }) {
   return (
@@ -185,7 +186,7 @@ export function DashboardInventoryAlerts({
       </div>
       <ul className="mt-3 flex flex-1 flex-col gap-2">
         {inventoryRows.map(({ key, label, icon: Icon, tone }) => {
-          const count = counts[key];
+          const count = counts?.[key];
           const color = tones[count ? tone : "slate"];
           return (
             <li key={key}>
@@ -207,7 +208,9 @@ export function DashboardInventoryAlerts({
                   <span className="block text-xs text-slate-500">
                     {count
                       ? `${count} ${count === 1 ? "producto" : "productos"}`
-                      : "Sin productos"}
+                      : count === 0
+                        ? "Sin productos"
+                        : "\u00a0"}
                   </span>
                 </span>
                 <span
@@ -216,7 +219,7 @@ export function DashboardInventoryAlerts({
                     color: count ? color.ink : "var(--color-niebla-711)",
                   }}
                 >
-                  {count.toLocaleString("es-AR")}
+                  {count?.toLocaleString("es-AR") ?? "—"}
                 </span>
                 <ChevronRight
                   size={16}

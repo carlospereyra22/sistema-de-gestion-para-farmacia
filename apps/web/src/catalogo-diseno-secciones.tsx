@@ -20,6 +20,7 @@ import {
   Llave,
   ListaDeElementos,
   OtroColor,
+  LlaveBannersDeEjemplo,
   Segmentos,
 } from "./catalogo-diseno-piezas";
 import { ElegirGrupos } from "./elegir-grupos";
@@ -173,6 +174,7 @@ function Cuerpo({
   onCambiar: (seccion: SeccionDiseno) => void;
 }) {
   const t = useTextosDelRubro();
+  const { bannersDeEjemplo } = useContext(EditorContexto);
   switch (seccion.tipo) {
     case "CARRUSEL":
       return (
@@ -181,6 +183,12 @@ function Cuerpo({
             Muestra los banners de la pestaña Vitrina. Ahí los cargás, los
             ordenás y elegís a dónde lleva cada uno.
           </p>
+          {bannersDeEjemplo ? (
+            <LlaveBannersDeEjemplo
+              valor={bannersDeEjemplo.valor}
+              onCambiar={bannersDeEjemplo.cambiar}
+            />
+          ) : null}
           <Segmentos
             etiqueta="Alto"
             explica="Qué tan alto se ve. En el carrusel, la forma de los banners (más bajo = más apaisado); en un espacio, cuánto aire deja."

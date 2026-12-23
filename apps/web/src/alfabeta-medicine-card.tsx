@@ -163,7 +163,10 @@ export function AlfaBetaMedicineCard({
           aria-busy={loading}
         >
           {loading && (
-            <p role="status" className="pt-4 text-sm text-slate-500">
+            <p
+              role="status"
+              className="aparece-si-tarda pt-4 text-sm text-slate-500"
+            >
               Consultando presentaciones…
             </p>
           )}

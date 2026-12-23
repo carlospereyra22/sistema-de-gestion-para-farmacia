@@ -30,6 +30,7 @@ import {
   normalizedCustomerName,
 } from "./lib/customer-identity";
 import { focoVisible } from "./lib/foco-visible";
+import { Espera } from "./espera";
 
 const money = (value: number | string) =>
   (Number(value) / 100).toLocaleString("es-AR", {
@@ -306,13 +307,15 @@ export function AccountCustomerList({
           {!visible.length && (
             <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-slate-500">
               <p>
-                {loading
-                  ? "Cargando cuentas…"
-                  : !accounts.length
-                    ? "Todavía no hay clientes."
-                    : matches.length
-                      ? "No hay clientes con este filtro."
-                      : `No encontramos «${search}».`}
+                {loading ? (
+                  <Espera>Cargando cuentas…</Espera>
+                ) : !accounts.length ? (
+                  "Todavía no hay clientes."
+                ) : matches.length ? (
+                  "No hay clientes con este filtro."
+                ) : (
+                  `No encontramos «${search}».`
+                )}
               </p>
               {!loading && (!accounts.length || suggestedName) && (
                 <button

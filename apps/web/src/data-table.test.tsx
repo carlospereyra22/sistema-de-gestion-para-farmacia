@@ -5,6 +5,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   RowIconAction,
   StatusLabel,
@@ -135,5 +136,18 @@ describe("tabla compartida", () => {
       </table>,
     );
     expect(html).toContain('colSpan="9"');
+  });
+
+  it("mientras espera muestra filas grises, sin ningún texto", () => {
+    const html = renderToStaticMarkup(
+      <table>
+        <tbody>
+          <DataTableEsperando filas={4} columnas={3} conFoto />
+        </tbody>
+      </table>,
+    );
+    expect(html.match(/<tr/g)).toHaveLength(4);
+    expect(html.match(/<td/g)).toHaveLength(12);
+    expect(html.replace(/<[^>]*>/g, "")).toBe("");
   });
 });

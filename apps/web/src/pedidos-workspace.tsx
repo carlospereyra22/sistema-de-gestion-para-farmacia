@@ -32,6 +32,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "./data-table";
@@ -710,27 +711,25 @@ export function PedidosWorkspace({
             </DataTableRow>
           );
         })}
-        {!visibles.length ? (
+        {cargando && !datos ? (
+          <DataTableEsperando filas={8} columnas={columnas} />
+        ) : !visibles.length ? (
           <DataTableEmpty colSpan={columnas}>
-            {cargando && !datos ? (
-              "Cargando pedidos…"
-            ) : (
-              <span className="inline-flex flex-col items-center gap-2">
-                <span className="grid size-11 place-items-center rounded-xl bg-marca-970 text-marca-535">
-                  <ClipboardList size={20} aria-hidden />
-                </span>
-                <span className="font-medium text-slate-700">
-                  {filtro.grupo === "por-atender"
-                    ? "No hay pedidos por atender."
-                    : "No hay pedidos con estos filtros."}
-                </span>
-                {filtro.grupo !== "por-atender" ? (
-                  <span className="text-xs">
-                    Cambiá las fechas, el estado o la búsqueda para ver otros.
-                  </span>
-                ) : null}
+            <span className="inline-flex flex-col items-center gap-2">
+              <span className="grid size-11 place-items-center rounded-xl bg-marca-970 text-marca-535">
+                <ClipboardList size={20} aria-hidden />
               </span>
-            )}
+              <span className="font-medium text-slate-700">
+                {filtro.grupo === "por-atender"
+                  ? "No hay pedidos por atender."
+                  : "No hay pedidos con estos filtros."}
+              </span>
+              {filtro.grupo !== "por-atender" ? (
+                <span className="text-xs">
+                  Cambiá las fechas, el estado o la búsqueda para ver otros.
+                </span>
+              ) : null}
+            </span>
           </DataTableEmpty>
         ) : null}
       </DataTable>

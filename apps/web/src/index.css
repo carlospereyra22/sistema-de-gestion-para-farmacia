@@ -2237,6 +2237,27 @@ textarea:focus {
   }
 }
 
+/* Carteles de espera (SISTEMA-194): "Cargando…" se ve sólo si la respuesta
+   tarda, con cualquier preferencia de movimiento. Ocupa su lugar desde el
+   principio, así nada se corre cuando aparece. */
+.aparece-si-tarda {
+  animation: aparece-si-tarda 240ms ease-out 600ms backwards;
+}
+/* El ícono de Actualizar gira sólo si la consulta tarda: el texto no cambia. */
+.gira-si-tarda {
+  animation: spin 1s linear 600ms infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gira-si-tarda {
+    animation: none;
+  }
+}
+@keyframes aparece-si-tarda {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Filas que se deslizan sin mostrar la barrita de scroll (Preventa, SISTEMA-108). */
 .sin-barra {
   scrollbar-width: none;

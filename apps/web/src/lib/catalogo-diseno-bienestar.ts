@@ -18,6 +18,8 @@ export const DISENO_BIENESTAR: Omit<DisenoCatalogo, "secciones"> & {
   secciones: SinId<SeccionDiseno>[];
 } = {
   version: 1,
+  // Banners y avisos listos hasta que la empresa cargue los suyos (SISTEMA-194).
+  ejemplos: { banners: true, avisos: true },
   avisos: {
     visible: true,
     color: "OSCURO",
@@ -73,6 +75,8 @@ export const DISENO_BIENESTAR: Omit<DisenoCatalogo, "secciones"> & {
     alineacionMenu: "CENTRO",
     lugarMenu: "BARRA",
     enlacesDeSiempre: true,
+    // Ofertas ya está en el menú del diseño, destacado.
+    enlacesOcultos: ["OFERTAS"],
   },
   secciones: [
     {

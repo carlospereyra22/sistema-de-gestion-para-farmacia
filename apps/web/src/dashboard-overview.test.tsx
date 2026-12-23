@@ -115,6 +115,14 @@ describe("alertas de inventario de Inicio", () => {
       expect(html).toContain(text);
   });
 
+  it("sin respuesta todavía no dice «Sin productos»", () => {
+    const html = renderToStaticMarkup(
+      <DashboardInventoryAlerts onNavigate={vi.fn()} />,
+    );
+    expect(html).not.toContain("Sin productos");
+    expect(html).toContain("—");
+  });
+
   it("cada fila lleva a Inventario", () => {
     const onNavigate = vi.fn();
     function clickButtons(node: ReactNode) {

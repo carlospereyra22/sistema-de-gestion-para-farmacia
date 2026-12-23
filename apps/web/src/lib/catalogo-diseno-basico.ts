@@ -55,6 +55,8 @@ export const DISENO_BASICO: Omit<DisenoCatalogo, "secciones"> & {
     textoBuscador: "",
     tarjetas: "NORMALES",
   },
+  // Banners y avisos listos hasta que la empresa cargue los suyos (SISTEMA-194).
+  ejemplos: { banners: true, avisos: true },
   avisos: {
     visible: true,
     color: "MARCA",

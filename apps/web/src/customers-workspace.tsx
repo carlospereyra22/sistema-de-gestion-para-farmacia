@@ -465,7 +465,7 @@ export function CustomersWorkspace({
             {/* Al recargar con la lista ya en pantalla (sesión renovada) se
                 actualiza en silencio: sin "Cargando" que la haga titilar. */}
             {loading && !items.length ? (
-              <p className="p-12 text-center text-sm text-slate-400">
+              <p className="aparece-si-tarda p-12 text-center text-sm text-slate-400">
                 Cargando clientes…
               </p>
             ) : (

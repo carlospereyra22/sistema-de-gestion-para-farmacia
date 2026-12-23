@@ -220,7 +220,7 @@ export function PreventaWorkspace({
     );
   if (!contexto || !seccion)
     return (
-      <div className="grid flex-1 place-items-center p-10 text-sm text-slate-500">
+      <div className="aparece-si-tarda grid flex-1 place-items-center p-10 text-sm text-slate-500">
         Cargando la preventa…
       </div>
     );

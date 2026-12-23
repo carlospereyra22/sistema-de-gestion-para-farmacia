@@ -52,6 +52,7 @@ import {
 } from "./lib/archivos-chat";
 import { SelectorChat } from "./selector-chat";
 import { esSticker, insertarEmoji } from "./lib/emojis";
+import { Espera } from "./espera";
 
 /** Cada cuánto se consulta la conversación abierta y la bandeja. */
 const CONVERSACION_MS = 4_000;
@@ -656,7 +657,7 @@ function ConversacionAbierta({
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-slate-800">
-            {farmacia || "Cargando…"}
+            {farmacia || <Espera>Cargando…</Espera>}
           </p>
           <p className="text-xs text-slate-500">Chat del catálogo online</p>
         </div>
@@ -1081,7 +1082,7 @@ function ArchivoAdjunto({
       </a>
     ) : (
       <span className="grid h-40 w-56 place-items-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-500">
-        {falla || "Cargando foto…"}
+        {falla || <Espera>Cargando foto…</Espera>}
       </span>
     );
   return (

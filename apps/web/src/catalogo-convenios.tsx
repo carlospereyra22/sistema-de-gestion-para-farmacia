@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   BadgePercent,
   Eye,
@@ -72,7 +73,7 @@ export function CatalogoConvenios({
   onError: (mensaje: string) => void;
   onGuardado: (mensaje: string) => void;
 }) {
-  const [convenios, setConvenios] = useState<Convenio[]>();
+  const [convenios, setConvenios] = useRecordado<Convenio[]>("convenios");
   const [editando, setEditando] = useState<Convenio | "nuevo">();
   const [activando, setActivando] = useState<Convenio>();
   const [previa, setPrevia] = useState(false);
@@ -85,7 +86,7 @@ export function CatalogoConvenios({
         .catch((causa: unknown) =>
           onError(causa instanceof Error ? causa.message : String(causa)),
         ),
-    [token, organizationId, onError],
+    [token, organizationId, onError, setConvenios],
   );
   useEffect(() => {
     void cargar();

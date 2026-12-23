@@ -1,0 +1,487 @@
+// Edge sin ventana manejado por CDP, con un grabador de titileos adentro de la
+// página (SISTEMA-194). Lo usan probar-titileos.mjs y las revisiones a mano.
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+const raiz = resolve(import.meta.dirname, "../..");
+export const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Corre adentro de la página. Compara los textos visibles en cada cuadro. */
+function instalarGrabador() {
+  window.print = () => {};
+  window.open = () => null;
+  const visible = (nodo) => {
+    const e = nodo.parentElement;
+    if (
+      !e?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    )
+      return false;
+    const c = e.getBoundingClientRect();
+    // Los avisos para lectores de pantalla (1 × 1) no se ven.
+    return c.width > 2 && c.height > 2 && c.bottom > 0 && c.top < innerHeight;
+  };
+  const textos = () => {
+    const mapa = new Map();
+    const raiz =
+      [...document.querySelectorAll("dialog[open], [aria-modal=true]")].at(
+        -1,
+      ) ?? document.body;
+    const paseo = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    for (let n = paseo.nextNode(); n; n = paseo.nextNode()) {
+      const t = n.data.replace(/\s+/g, " ").trim();
+      if (t.length > 2 && !mapa.has(t) && visible(n)) mapa.set(t, true);
+    }
+    return mapa;
+  };
+  const describir = (n) => {
+    const e = n?.nodeType === 1 ? n : n?.parentElement;
+    if (!e) return "?";
+    return `${e.tagName.toLowerCase()}${e.getAttribute("aria-label") ? `[${e.getAttribute("aria-label")}]` : ""}.${String(e.className?.baseVal ?? e.className).slice(0, 60)}`;
+  };
+  window.__grabar = () => {
+    const inicio = performance.now();
+    const estado = {
+      cambios: [],
+      saltos: [],
+      efectos: new Set(),
+      cuadros: 0,
+      sigue: true,
+    };
+    let previo = textos();
+    estado.primero = previo;
+    const observador = new PerformanceObserver((lista) => {
+      for (const e of lista.getEntries())
+        if (e.startTime >= inicio)
+          estado.saltos.push({
+            valor: +e.value.toFixed(3),
+            ms: Math.round(e.startTime - inicio),
+            que: e.sources
+              .slice(0, 3)
+              .map(
+                (s) =>
+                  `${describir(s.node)} ${Math.round(s.previousRect.top)}→${Math.round(s.currentRect.top)}`,
+              ),
+          });
+    });
+    observador.observe({ type: "layout-shift" });
+    const cuadro = () => {
+      if (!estado.sigue) return;
+      estado.cuadros++;
+      const ahora = textos();
+      const mas = [...ahora.keys()].filter((t) => !previo.has(t));
+      const menos = [...previo.keys()].filter((t) => !ahora.has(t));
+      if (mas.length || menos.length)
+        estado.cambios.push({
+          ms: Math.round(performance.now() - inicio),
+          mas,
+          menos,
+        });
+      previo = ahora;
+      for (const a of document.getAnimations())
+        if (
+          a.effect?.target?.closest?.("main, dialog, [aria-modal=true]") &&
+          a.playState === "running"
+        )
+          estado.efectos.add(a.animationName ?? a.transitionProperty);
+      requestAnimationFrame(cuadro);
+    };
+    requestAnimationFrame(cuadro);
+    window.__quieto = () =>
+      performance.now() - inicio - (estado.cambios.at(-1)?.ms ?? 0);
+    window.__terminar = () => {
+      estado.sigue = false;
+      observador.disconnect();
+      const fugaces = [];
+      const parpadeos = [];
+      const desde = new Map();
+      const falta = new Map();
+      for (const { ms, mas, menos } of estado.cambios) {
+        for (const t of mas) {
+          if (falta.has(t))
+            parpadeos.push({
+              texto: t.slice(0, 90),
+              sinVerse: ms - falta.get(t),
+            });
+          falta.delete(t);
+          desde.set(t, ms);
+        }
+        for (const t of menos) {
+          if (desde.has(t) && !estado.primero.has(t))
+            fugaces.push({
+              texto: t.slice(0, 90),
+              desde: desde.get(t),
+              duro: ms - desde.get(t),
+            });
+          else falta.set(t, ms);
+          desde.delete(t);
+        }
+      }
+      const final = [...previo.keys()];
+      return {
+        cuadros: estado.cuadros,
+        // Lo que apareció y se fue antes de terminar.
+        fugaces: fugaces.filter((f) => !previo.has(f.texto)),
+        // Lo que estaba, se fue y volvió.
+        parpadeos: parpadeos.filter((p) => previo.has(p.texto)),
+        saltos: estado.saltos.filter((s) => s.valor > 0.01),
+        efectos: [...estado.efectos],
+        ultimoCambio: estado.cambios.at(-1)?.ms ?? 0,
+        final: final.slice(0, 400),
+      };
+    };
+  };
+  /** Lo que no entra en el ancho de la pantalla, o queda cortado sin aviso. */
+  window.__desbordes = () => {
+    const ancho = document.documentElement.clientWidth;
+    const problemas = [];
+    if (document.documentElement.scrollWidth > ancho + 1)
+      problemas.push({
+        tipo: "página",
+        sobra: document.documentElement.scrollWidth - ancho,
+      });
+    const conDesplazamiento = (e) => {
+      for (let p = e.parentElement; p; p = p.parentElement) {
+        const c = getComputedStyle(p);
+        if (
+          /(auto|scroll)/.test(c.overflowX) &&
+          p.scrollWidth > p.clientWidth + 1
+        )
+          return "desplaza";
+        if (/(hidden|clip)/.test(c.overflowX)) {
+          const r = p.getBoundingClientRect();
+          if (r.right <= ancho + 1 && r.left >= -1) return "recorta";
+        }
+      }
+      return "";
+    };
+    const raiz =
+      [...document.querySelectorAll("dialog[open], [aria-modal=true]")].at(
+        -1,
+      ) ?? document.body;
+    for (const e of raiz.querySelectorAll(
+      "button, a, input, select, textarea, h1, h2, h3, h4, p, label, td, th, img, [role=button], [role=tab]",
+    )) {
+      if (
+        !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      )
+        continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < 3 || r.height < 3) continue;
+      if (r.right > ancho + 1 || r.left < -1) {
+        const c = conDesplazamiento(e);
+        if (c === "desplaza") continue;
+        problemas.push({
+          tipo: c || "afuera",
+          que: describir(e),
+          texto: (e.innerText ?? "").slice(0, 40),
+          izq: Math.round(r.left),
+          der: Math.round(r.right),
+        });
+        continue;
+      }
+      // Un control cortado por un contenedor que no desplaza.
+      if (/^(BUTTON|A|INPUT|SELECT)$/.test(e.tagName))
+        for (
+          let p = e.parentElement;
+          p && p !== document.body;
+          p = p.parentElement
+        ) {
+          const c = getComputedStyle(p);
+          if (/(auto|scroll)/.test(c.overflowX)) break;
+          if (/(hidden|clip)/.test(c.overflowX)) {
+            const caja = p.getBoundingClientRect();
+            if (r.right > caja.right + 2 || r.left < caja.left - 2) {
+              problemas.push({
+                tipo: "cortado",
+                que: describir(e),
+                texto: (e.innerText ?? "").slice(0, 40),
+                sobra: Math.round(
+                  Math.max(r.right - caja.right, caja.left - r.left),
+                ),
+              });
+              break;
+            }
+          }
+        }
+      // Texto que se sale de su propio botón o etiqueta.
+      if (
+        /^(BUTTON|A|TD|TH|H1|H2|H3)$/.test(e.tagName) &&
+        e.scrollWidth > e.clientWidth + 2 &&
+        e.clientWidth > 0
+      ) {
+        const c = getComputedStyle(e);
+        // Un globito con número (posición absoluta) asoma a propósito.
+        const asoma = [...e.querySelectorAll("*")].some(
+          (h) =>
+            getComputedStyle(h).position === "absolute" &&
+            h.getBoundingClientRect().right > r.right,
+        );
+        if (c.overflowX === "visible" && c.display !== "inline" && !asoma)
+          problemas.push({
+            tipo: "texto",
+            que: describir(e),
+            texto: (e.innerText ?? "").slice(0, 40),
+            sobra: e.scrollWidth - e.clientWidth,
+          });
+      }
+    }
+    const vistos = new Set();
+    return problemas
+      .filter((p) => {
+        const clave = p.tipo + p.que;
+        return !vistos.has(clave) && vistos.add(clave);
+      })
+      .slice(0, 25);
+  };
+}
+
+export async function abrirNavegador({
+  puerto = 9250,
+  ancho = 1600,
+  alto = 900,
+} = {}) {
+  const ejecutable = [
+    "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+    "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  ].find((c) => existsSync(c));
+  if (!ejecutable) throw new Error("No encontré Edge ni Chrome.");
+  const perfil = join(
+    raiz,
+    ".cache/titileos",
+    `perfil-${puerto}-${process.pid}`,
+  );
+  const proceso = spawn(
+    ejecutable,
+    [
+      "--headless=new",
+      `--remote-debugging-port=${puerto}`,
+      `--user-data-dir=${perfil}`,
+      "--no-first-run",
+      "--mute-audio",
+      `--window-size=${ancho},${alto}`,
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+  let objetivo;
+  for (let i = 0; i < 60 && !objetivo; i++) {
+    objetivo = await fetch(`http://127.0.0.1:${puerto}/json`)
+      .then((r) => r.json())
+      .then((l) => l.find((t) => t.type === "page"))
+      .catch(() => undefined);
+    if (!objetivo) await dormir(300);
+  }
+  const ws = new WebSocket(objetivo.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let siguiente = 0;
+  const pendientes = new Map();
+  const red = { enCurso: new Map(), ultimo: Date.now(), errores: [] };
+  const consola = [];
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id) {
+      const p = pendientes.get(d.id);
+      pendientes.delete(d.id);
+      return d.error
+        ? p?.reject(new Error(d.error.message))
+        : p?.resolve(d.result);
+    }
+    const p = d.params;
+    if (
+      d.method === "Network.requestWillBeSent" &&
+      p.request.url.includes("/api/v1/")
+    ) {
+      red.enCurso.set(p.requestId, p.request.method + " " + p.request.url);
+      red.ultimo = Date.now();
+    }
+    if (d.method === "Network.responseReceived" && p.response.status >= 400)
+      red.errores.push(
+        `${p.response.status} ${red.enCurso.get(p.requestId) ?? p.response.url}`,
+      );
+    if (
+      d.method === "Network.loadingFinished" ||
+      d.method === "Network.loadingFailed"
+    ) {
+      if (red.enCurso.delete(p.requestId)) red.ultimo = Date.now();
+    }
+    if (d.method === "Runtime.exceptionThrown")
+      consola.push(
+        "EXCEPCIÓN " +
+          (
+            p.exceptionDetails.exception?.description ?? p.exceptionDetails.text
+          ).slice(0, 400),
+      );
+    if (
+      d.method === "Runtime.consoleAPICalled" &&
+      ["error", "warning"].includes(p.type)
+    )
+      consola.push(
+        p.type +
+          " " +
+          p.args
+            .map((a) => a.value ?? a.description ?? "")
+            .join(" ")
+            .slice(0, 400),
+      );
+    if (d.method === "Page.javascriptDialogOpening")
+      void enviar("Page.handleJavaScriptDialog", { accept: true });
+  };
+  const enviar = (method, params = {}) => {
+    const id = ++siguiente;
+    ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((ok, mal) =>
+      pendientes.set(id, { resolve: ok, reject: mal }),
+    );
+  };
+  const evaluar = async (expresion) => {
+    const r = await enviar("Runtime.evaluate", {
+      expression: expresion,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (r.exceptionDetails)
+      throw new Error(
+        r.exceptionDetails.exception?.description ?? "error en la página",
+      );
+    return r.result.value;
+  };
+  for (const d of ["Page", "Network", "Runtime"]) await enviar(`${d}.enable`);
+  await enviar("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(${instalarGrabador.toString()})();`,
+  });
+  const nav = {
+    red,
+    consola,
+    enviar,
+    evaluar,
+    async ir(url) {
+      await enviar("Page.navigate", { url });
+      await dormir(200);
+    },
+    async medidas(w, h, movil = false) {
+      await enviar("Emulation.setDeviceMetricsOverride", {
+        width: w,
+        height: h,
+        deviceScaleFactor: 1,
+        mobile: movil,
+      });
+      await enviar("Emulation.setTouchEmulationEnabled", { enabled: movil });
+      await dormir(120);
+    },
+    async quieto(calma = 250, tope = 6000) {
+      const t = Date.now();
+      while (
+        Date.now() - t < tope &&
+        (red.enCurso.size || Date.now() - red.ultimo < calma)
+      )
+        await dormir(40);
+    },
+    async esperar(expresion, tope = 10000) {
+      const t = Date.now();
+      while (Date.now() - t < tope) {
+        if (await evaluar(`!!(${expresion})`).catch(() => false)) return true;
+        await dormir(80);
+      }
+      return false;
+    },
+    async captura(archivo, completa = false) {
+      const { data } = await enviar("Page.captureScreenshot", {
+        format: "jpeg",
+        quality: 72,
+        captureBeyondViewport: completa,
+      });
+      mkdirSync(dirname(archivo), { recursive: true });
+      writeFileSync(archivo, Buffer.from(data, "base64"));
+    },
+    /** Un clic de verdad (mouse), para que cuenten foco, hover y arrastre. */
+    async clic(x, y) {
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
+        await enviar("Input.dispatchMouseEvent", {
+          type,
+          x,
+          y,
+          button: "left",
+          clickCount: 1,
+        });
+    },
+    async tecla(key, code = key, vk = 0) {
+      for (const type of ["keyDown", "keyUp"])
+        await enviar("Input.dispatchKeyEvent", {
+          type,
+          key,
+          code,
+          windowsVirtualKeyCode: vk,
+        });
+    },
+    /** Graba mientras corre `accion` y hasta que lo que se ve queda quieto
+     * (la red no sirve de medida: las precargas de fondo la usan siempre). */
+    async grabando(accion, { minimo = 500, calma = 900, tope = 5000 } = {}) {
+      const errores = red.errores.length;
+      const avisos = consola.length;
+      const t = Date.now();
+      await evaluar("window.__grabar()");
+      await accion();
+      await dormir(minimo);
+      while (
+        Date.now() - t < tope &&
+        (await evaluar("window.__quieto?.() ?? 0")) < calma
+      )
+        await dormir(60);
+      const r = await evaluar("window.__terminar()");
+      return {
+        ...r,
+        ms: Date.now() - t,
+        errores: red.errores.slice(errores),
+        consola: consola.slice(avisos),
+      };
+    },
+    async cerrar() {
+      ws.close();
+      try {
+        execFileSync("taskkill", ["/PID", String(proceso.pid), "/T", "/F"], {
+          stdio: "ignore",
+        });
+      } catch {}
+      await dormir(400);
+      rmSync(perfil, {
+        recursive: true,
+        force: true,
+        maxRetries: 20,
+        retryDelay: 250,
+      });
+    },
+  };
+  return nav;
+}
+
+const PONER = `const poner=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));};`;
+export async function entrar(
+  nav,
+  usuario,
+  clave,
+  base = "http://127.0.0.1:4180/",
+) {
+  await nav.ir(base);
+  if (
+    !(await nav.esperar(
+      "document.querySelector('input[autocomplete=username]')",
+      20000,
+    ))
+  )
+    throw new Error("No apareció el ingreso");
+  await nav.evaluar(
+    `(()=>{${PONER}poner(document.querySelector('input[autocomplete=username]'),${JSON.stringify(usuario)});const c=document.querySelector('input[type=password]');poner(c,${JSON.stringify(clave)});c.form.requestSubmit();})()`,
+  );
+  if (
+    !(await nav.esperar(
+      "!document.querySelector('input[type=password]') && document.querySelector('nav button, nav a')",
+      20000,
+    ))
+  )
+    throw new Error(
+      "No se pudo entrar: " +
+        (await nav.evaluar("document.body.innerText.slice(0,300)")),
+    );
+}

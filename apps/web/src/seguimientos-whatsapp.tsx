@@ -31,6 +31,7 @@ import {
   VistaPrevia,
 } from "./seguimientos-cliente";
 import { PayableDialog, field } from "./supplier-payables/dialog";
+import { Espera } from "./espera";
 
 const DIAS_ANTES = [
   [0, "El mismo día"],
@@ -264,7 +265,7 @@ export function ConfiguracionDeWhatsapp({
     >
       {!config ? (
         <p className="py-10 text-center text-sm text-slate-500">
-          {aviso?.texto ?? "Cargando…"}
+          {aviso?.texto ?? <Espera>Cargando…</Espera>}
         </p>
       ) : (
         <>

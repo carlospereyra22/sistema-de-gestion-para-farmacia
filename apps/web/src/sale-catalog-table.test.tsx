@@ -130,6 +130,24 @@ it("al revalidar muestra las filas anteriores sólo para la misma consulta y des
   expect(anterior).toContain("Actualizando");
   expect(tabla("nueva")).not.toContain("Vitamina de prueba");
   expect(tabla("nueva")).toContain("Buscando productos");
+  // El cartel ocupa su lugar pero sólo se ve si la respuesta tarda.
+  expect(tabla("nueva")).toContain("aparece-si-tarda");
+});
+
+it("si la búsqueda falló lo dice, en vez de «No hay productos»", () => {
+  const html = renderToStaticMarkup(
+    <SaleCatalogTable
+      token="t"
+      organizationId="o"
+      idPrefix="catalogo"
+      rows={[]}
+      sinResultados="No se pudo buscar. Probá de nuevo."
+      onSelect={() => {}}
+      onAdd={() => {}}
+    />,
+  );
+  expect(html).toContain("No se pudo buscar. Probá de nuevo.");
+  expect(html).not.toContain("No hay productos");
 });
 
 it("la primera página anticipada de Ventas sólo se muestra mientras espera y queda inhabilitada", () => {

@@ -5,6 +5,8 @@ import {
   DataTable,
   DataTableCell,
   DataTableDetailRow,
+  DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
   type DataTableColumn,
@@ -62,8 +64,14 @@ export function InventoryStockTable({
   canSplit,
   onReceiveProduct,
   footer,
+  esperando = 0,
+  vacio = "",
 }: {
   rows: InventoryRow[];
+  /** Filas grises mientras llega la primera página (SISTEMA-194). */
+  esperando?: number;
+  /** Qué decir si no hay filas y no se está esperando nada. */
+  vacio?: string;
   lotQuery: string;
   token: string;
   organizationId: string;
@@ -100,6 +108,12 @@ export function InventoryStockTable({
       large
       footer={footer}
     >
+      {esperando && !rows.length ? (
+        <DataTableEsperando filas={esperando} columnas={columns.length} />
+      ) : null}
+      {vacio && !esperando && !rows.length ? (
+        <DataTableEmpty colSpan={columns.length}>{vacio}</DataTableEmpty>
+      ) : null}
       {rows.map((row) => {
         const canExpand = row.lots.length > 0;
         const open =

@@ -148,7 +148,9 @@ export function ProspectoPastilla({
           </header>
           <div className="space-y-3 overflow-y-auto px-6 py-4 text-sm">
             {estado.tipo === "cargando" && (
-              <p className="text-slate-500">Buscando la ficha…</p>
+              <p className="aparece-si-tarda text-slate-500">
+                Buscando la ficha…
+              </p>
             )}
             {estado.tipo === "error" && (
               <p className="text-red-700">{estado.mensaje}</p>

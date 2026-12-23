@@ -257,7 +257,7 @@ function UsuariosDeFarmacia({
             />
           ))}
         </div>
-        <p role="status" className="sr-only">
+        <p role="status" className="aparece-si-tarda sr-only">
           Cargando usuarios…
         </p>
       </PlatformPanel>

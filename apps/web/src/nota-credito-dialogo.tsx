@@ -286,7 +286,7 @@ function NotaCreditoDialogo({
       {!datos && !error && (
         <p
           role="status"
-          className="px-5 py-8 text-center text-sm text-slate-500"
+          className="aparece-si-tarda px-5 py-8 text-center text-sm text-slate-500"
         >
           Cargando la venta…
         </p>

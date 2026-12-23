@@ -128,7 +128,7 @@ export function PurchaseReceiptTable({
     const product = productoPorId(products, item.productId);
     return (
       !search ||
-      `${product?.name ?? "Producto histórico"} ${product?.barcodes.map((barcode) => barcode.code).join(" ") ?? ""}`
+      `${product?.name ?? item.productName ?? "Producto histórico"} ${product?.barcodes.map((barcode) => barcode.code).join(" ") ?? ""}`
         .toLocaleLowerCase("es-AR")
         .includes(search.trim().toLocaleLowerCase("es-AR"))
     );
@@ -174,7 +174,9 @@ export function PurchaseReceiptTable({
         <tbody>
           {visible.map((item) => {
             const product = productoPorId(products, item.productId);
-            const name = product?.name ?? "Producto histórico";
+            // El nombre viene con la compra: no espera al catálogo (SISTEMA-194).
+            const name =
+              product?.name ?? item.productName ?? "Producto histórico";
             // Abrir cajas al recibir (SISTEMA-103); sin conexión también: la
             // PC lo muestra ya abierto y el servidor lo aplica al llegar.
             const split = product ? splitTarget(product, products) : null;

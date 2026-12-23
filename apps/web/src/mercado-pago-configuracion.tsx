@@ -1,3 +1,4 @@
+import { Espera } from "./espera";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -302,7 +303,9 @@ export function MercadoPagoConfiguracion({
         <p role="status" className="mt-5 text-sm text-slate-600">
           {datos
             ? "Tu empresa todavía no tiene habilitado el cobro con Mercado Pago. Pedíselo a Farmatec y vas a poder conectarlo desde acá."
-            : sinAcceso || "Revisando la conexión con Mercado Pago…"}
+            : sinAcceso || (
+                <Espera>Revisando la conexión con Mercado Pago…</Espera>
+              )}
         </p>
       </section>
     );
@@ -851,7 +854,7 @@ function AltaDeSucursal({
         </div>
         <Suspense
           fallback={
-            <p className="grid h-72 place-items-center rounded-xl border border-slate-200 text-sm text-slate-500">
+            <p className="aparece-si-tarda grid h-72 place-items-center rounded-xl border border-slate-200 text-sm text-slate-500">
               Cargando el mapa…
             </p>
           }

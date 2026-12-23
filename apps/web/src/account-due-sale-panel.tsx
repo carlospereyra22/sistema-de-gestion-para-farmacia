@@ -4,6 +4,7 @@ import { getDueSaleDetail, type DueSaleDetail } from "./lib/account-due-sale";
 import { AccountSaleTimeline } from "./account-sale-timeline";
 import { AccountSaleArticles } from "./account-sale-articles";
 import { accountInitials } from "./lib/account-initials";
+import { Espera } from "./espera";
 
 const money = (value: string) =>
   (Number(value) / 100).toLocaleString("es-AR", {
@@ -120,7 +121,8 @@ export function AccountDueSalePanel({
             Venta {saleId.slice(0, 8).toUpperCase()}
           </h2>
           <p className="mt-1 text-[11px] text-slate-500">
-            Comprobante · {data?.branchName ?? "Consultando venta"}
+            Comprobante ·{" "}
+            {data?.branchName ?? <Espera>Consultando venta</Espera>}
           </p>
         </div>
         <button
@@ -145,7 +147,10 @@ export function AccountDueSalePanel({
         </div>
       )}
       {!data ? (
-        <p role="status" className="p-8 text-center text-sm text-slate-500">
+        <p
+          role="status"
+          className="aparece-si-tarda p-8 text-center text-sm text-slate-500"
+        >
           Cargando venta…
         </p>
       ) : (

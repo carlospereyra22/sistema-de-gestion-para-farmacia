@@ -136,7 +136,9 @@ export function FiscalSetupPanel({
         </button>
       </div>
       {!data && !message && (
-        <p className="mt-4 text-sm">Cargando preparación fiscal…</p>
+        <p className="aparece-si-tarda mt-4 text-sm">
+          Cargando preparación fiscal…
+        </p>
       )}
       {data && (
         <>

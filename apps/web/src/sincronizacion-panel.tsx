@@ -26,6 +26,7 @@ import { operacionCatalogoTexto } from "./lib/catalogo-sin-conexion";
 import { operacionInventarioTexto } from "./lib/inventario-sin-conexion";
 import { operacionPagarTexto } from "./lib/pagar-sin-conexion";
 import { useConectividad } from "./lib/conectividad";
+import { Espera } from "./espera";
 
 /** Qué operación de caja es (SISTEMA-67). */
 const operacionDeCaja = (venta: VentaPendiente) => {
@@ -278,7 +279,11 @@ export function SincronizacionPanel({
               </p>
             ) : !avisos.length ? (
               <p className="mt-2 text-sm text-slate-500">
-                {cargando ? "Consultando…" : "No hay nada para revisar."}
+                {cargando ? (
+                  <Espera>Consultando…</Espera>
+                ) : (
+                  "No hay nada para revisar."
+                )}
               </p>
             ) : (
               <ul className="mt-2 space-y-2">

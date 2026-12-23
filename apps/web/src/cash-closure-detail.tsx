@@ -214,7 +214,10 @@ export function CashClosureDetail({
       ) : detail ? (
         <CashClosureContent detail={detail} />
       ) : (
-        <p role="status" className="py-8 text-center text-sm text-slate-500">
+        <p
+          role="status"
+          className="aparece-si-tarda py-8 text-center text-sm text-slate-500"
+        >
           Consultando cierre…
         </p>
       )}

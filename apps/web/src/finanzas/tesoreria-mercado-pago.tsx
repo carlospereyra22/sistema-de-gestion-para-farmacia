@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRecordado } from "../lib/recordado";
 import {
   CalendarDays,
   CircleDollarSign,
@@ -14,6 +15,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -59,7 +61,10 @@ export function PestanaMercadoPago({
   onAviso: (texto: string) => void;
 }) {
   const [filtros, setFiltros] = useState(FILTROS);
-  const [datos, setDatos] = useState<LiquidacionesMp>();
+  const [datos, setDatos] = useRecordado<LiquidacionesMp>(
+    "liquidaciones-de-mercado-pago",
+    filtros,
+  );
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
   const [vuelta, setVuelta] = useState(0);
@@ -80,7 +85,7 @@ export function PestanaMercadoPago({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, filtros, revision, vuelta]);
+  }, [token, organizationId, filtros, revision, vuelta, setDatos]);
 
   const cambiar = (cambio: Partial<FiltrosLiquidacionesMp>) =>
     setFiltros({ ...filtros, pagina: 1, ...cambio });
@@ -225,11 +230,11 @@ export function PestanaMercadoPago({
             ) : null
           }
         >
-          {!datos?.cobros.length ? (
+          {!datos && cargando ? (
+            <DataTableEsperando filas={6} columnas={6} alto="h-13" />
+          ) : !datos?.cobros.length ? (
             <DataTableEmpty colSpan={6}>
-              {cargando
-                ? "Consultando cobros…"
-                : "No hay cobros de Mercado Pago en estas fechas."}
+              No hay cobros de Mercado Pago en estas fechas.
             </DataTableEmpty>
           ) : (
             datos.cobros.map((cobro) => (
@@ -333,7 +338,9 @@ function Tarifario({ datos }: { datos?: LiquidacionesMp }) {
       </p>
       {!planes.length ? (
         <p className="mt-3 text-sm text-slate-500">
-          Todavía no hay cobros con datos de Mercado Pago para calcularlo.
+          {datos
+            ? "Todavía no hay cobros con datos de Mercado Pago para calcularlo."
+            : "\u00a0"}
         </p>
       ) : (
         <div className="mt-3 max-w-2xl">

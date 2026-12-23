@@ -166,7 +166,7 @@ export function PlatformLoading({ children }: { children: ReactNode }) {
   return (
     <p
       role="status"
-      className={`${reportCardClass} flex items-center gap-2.5 px-4 py-6 text-sm text-slate-500`}
+      className={`${reportCardClass} aparece-si-tarda flex items-center gap-2.5 px-4 py-6 text-sm text-slate-500`}
     >
       <LoaderCircle
         size={18}

@@ -296,7 +296,9 @@ export function FiscalCertificateSetup({
         completás la autorización en el portal oficial de ARCA.
       </p>
       {!status && !message && (
-        <p className="mt-3 text-sm">Cargando configuración segura…</p>
+        <p className="aparece-si-tarda mt-3 text-sm">
+          Cargando configuración segura…
+        </p>
       )}
       {!status && message && (
         <button

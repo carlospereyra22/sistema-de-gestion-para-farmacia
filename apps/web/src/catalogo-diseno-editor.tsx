@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  ChevronRight,
   CloudUpload,
   Copy,
   Eye,
@@ -50,6 +51,7 @@ import {
   Grupo,
   ListaDeElementos,
   Llave,
+  LlaveBannersDeEjemplo,
   Rotulo,
   Segmentos,
 } from "./catalogo-diseno-piezas";
@@ -72,6 +74,8 @@ import {
 } from "./lib/opciones-destino";
 import {
   avisosDelDiseno,
+  conEjemplos,
+  type AvisoDelDiseno,
   disenoDeBase,
   enlacesOcultosDe,
   ENLACES_FIJOS,
@@ -106,7 +110,8 @@ import {
   type ContextoEditor,
 } from "./lib/editor-diseno-contexto";
 import { ProductFilterSelect } from "./product-filter-select";
-import { useTextosDelRubro } from "./lib/empresas";
+import { useEmpresas, useTextosDelRubro } from "./lib/empresas";
+import { Espera } from "./espera";
 
 type Pestana = "secciones" | "catalogo" | "estilo" | "encabezado" | "pie";
 /** La parte de la pestaña Encabezado que se toca (se remarca en la vista). */
@@ -144,6 +149,7 @@ export function EditorDisenoCatalogo({
   onCerrar: (publicado?: boolean) => void;
 }) {
   const [estado, setEstado] = useState<EstadoDisenoCatalogo>();
+  const { rubro } = useEmpresas();
   const [diseno, setDiseno] = useState<DisenoCatalogo>();
   const [falla, setFalla] = useState("");
   const [guardado, setGuardado] = useState<Guardado>("listo");
@@ -334,6 +340,7 @@ export function EditorDisenoCatalogo({
     return () => window.clearTimeout(espera);
   }, [diseno, conflicto, guardar]);
 
+  const conBannersDeEjemplo = diseno?.ejemplos?.banners ?? false;
   const contexto = useMemo<ContextoEditor>(
     () => ({
       opciones: { ...opciones, PRODUCT: productosDeDestino.opciones },
@@ -345,8 +352,23 @@ export function EditorDisenoCatalogo({
         const { id } = await subirImagenDiseno(token, organizationId, dataUrl);
         return id;
       },
+      bannersDeEjemplo: {
+        valor: conBannersDeEjemplo,
+        cambiar: (banners) =>
+          setDiseno((actual) =>
+            actual ? conEjemplos(actual, { banners }) : actual,
+          ),
+      },
     }),
-    [opciones, productosDeDestino, grupos, slug, token, organizationId],
+    [
+      opciones,
+      productosDeDestino,
+      grupos,
+      slug,
+      token,
+      organizationId,
+      conBannersDeEjemplo,
+    ],
   );
 
   const cerrar = async () => {
@@ -402,7 +424,7 @@ export function EditorDisenoCatalogo({
    */
   const cargarBase = (base: BaseDisenoCatalogo) => {
     if (!diseno) return;
-    setDiseno(disenoDeBase(base, diseno, nuevoId));
+    setDiseno(disenoDeBase(base, diseno, nuevoId, rubro));
     setAbierta(null);
     setEligiendoBase(false);
     setAviso(
@@ -428,7 +450,7 @@ export function EditorDisenoCatalogo({
         setAviso("Tus clientes ven otra vez el catálogo de siempre.");
         return;
       }
-      const nuevo = disenoDeBase(base, diseno, nuevoId);
+      const nuevo = disenoDeBase(base, diseno, nuevoId, rubro);
       setDiseno(nuevo);
       setAbierta(null);
       await guardar(nuevo);
@@ -679,7 +701,9 @@ export function EditorDisenoCatalogo({
                   {falla}
                 </p>
               ) : !diseno ? (
-                <p className="text-sm text-slate-500">Cargando el diseño…</p>
+                <p className="aparece-si-tarda text-sm text-slate-500">
+                  Cargando el diseño…
+                </p>
               ) : pestana === "secciones" ? (
                 <PanelSecciones
                   abierta={abierta}
@@ -723,16 +747,13 @@ export function EditorDisenoCatalogo({
               ) : null}
             </div>
             {avisos.length ? (
-              <div className="max-h-32 shrink-0 overflow-y-auto border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-                <p className="flex items-center gap-1.5 font-semibold">
-                  <TriangleAlert size={14} aria-hidden /> No se va a ver
-                </p>
-                <ul className="mt-1 list-disc pl-5">
-                  {avisos.map((texto) => (
-                    <li key={texto}>{texto}</li>
-                  ))}
-                </ul>
-              </div>
+              <FaltaCompletar
+                avisos={avisos}
+                onIr={(aviso) => {
+                  setPestana(aviso.seccionId ? "secciones" : "encabezado");
+                  if (aviso.seccionId) setAbierta(aviso.seccionId);
+                }}
+              />
             ) : null}
           </aside>
 
@@ -753,9 +774,11 @@ export function EditorDisenoCatalogo({
               />
             ) : (
               <p className="self-center text-sm text-slate-600">
-                {sitio
-                  ? "Preparando la vista previa…"
-                  : "El sitio del catálogo todavía no está publicado en este ambiente: no se puede ver la vista previa."}
+                {sitio ? (
+                  <Espera>Preparando la vista previa…</Espera>
+                ) : (
+                  "El sitio del catálogo todavía no está publicado en este ambiente: no se puede ver la vista previa."
+                )}
               </p>
             )}
           </section>
@@ -796,6 +819,67 @@ export function EditorDisenoCatalogo({
       ) : null}
     </EditorContexto.Provider>,
     document.body,
+  );
+}
+
+/**
+ * Lo que falta completar para que el cliente lo vea (SISTEMA-194): una tarjeta
+ * al pie del panel; cada renglón lleva a donde se completa.
+ */
+function FaltaCompletar({
+  avisos,
+  onIr,
+}: {
+  avisos: AvisoDelDiseno[];
+  onIr: (aviso: AvisoDelDiseno) => void;
+}) {
+  return (
+    <div className="shrink-0 border-t border-slate-100 p-3">
+      <section
+        aria-label="Falta completar"
+        className="overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm"
+      >
+        <header className="flex items-center gap-2.5 px-3 pb-1.5 pt-2.5">
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700">
+            <TriangleAlert size={15} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-[13px] font-semibold leading-tight text-slate-800">
+              Falta completar
+            </h3>
+            <p className="text-xs text-slate-500">
+              Tus clientes no lo ven hasta que lo termines.
+            </p>
+          </div>
+        </header>
+        <ul className="max-h-36 overflow-y-auto p-1.5">
+          {avisos.map((aviso) => (
+            <li key={`${aviso.seccionId}-${aviso.titulo}-${aviso.detalle}`}>
+              <button
+                type="button"
+                onClick={() => onIr(aviso)}
+                className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50"
+              >
+                <span className="min-w-0 flex-1 text-xs">
+                  <span className="block truncate font-semibold text-slate-700">
+                    {aviso.titulo}
+                  </span>
+                  <span className="block text-slate-500">{aviso.detalle}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-0.5 text-xs font-semibold text-marca-535">
+                  Completar
+                  <ChevronRight
+                    size={14}
+                    aria-hidden
+                    className="transition-transform group-hover:translate-x-0.5"
+                  />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }
 
@@ -1550,6 +1634,13 @@ function GrupoFranjaAvisos({
             ]}
             onCambiar={(tamano) => cambiarAvisos({ tamano })}
           />
+          <Llave
+            etiqueta="Avisos de ejemplo"
+            ayuda="Se ven sólo hasta que escribas el primero tuyo."
+            explica="Avisos listos, según tus ofertas y tus formas de entrega, para que la franja no quede vacía. Apagados y sin avisos propios, la franja no se ve."
+            valor={diseno.ejemplos?.avisos ?? false}
+            onCambiar={(avisos) => onCambiar(conEjemplos(diseno, { avisos }))}
+          />
           <AlMomento />
           <AvisosCatalogo
             compacto
@@ -1634,6 +1725,12 @@ function PanelCatalogo({
                 { value: "ALTO", label: "Alto" },
               ]}
               onCambiar={(altoCarrusel) => cambiar({ altoCarrusel })}
+            />
+            <LlaveBannersDeEjemplo
+              valor={diseno.ejemplos?.banners ?? false}
+              onCambiar={(banners) =>
+                onCambiar(conEjemplos(diseno, { banners }))
+              }
             />
             <AlMomento />
             <BannersCatalogo

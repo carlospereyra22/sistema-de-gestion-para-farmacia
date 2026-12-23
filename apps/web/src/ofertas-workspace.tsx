@@ -32,8 +32,7 @@ import {
   type InicioOfertas,
 } from "./lib/listado-ofertas";
 import { SinConexionError } from "./lib/api-fetch";
-import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
-import { useConectividad } from "./lib/conectividad";
+import { useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import {
   accionOferta,
@@ -117,6 +116,20 @@ const ACCION: Record<
 
 const SIN_OFERTAS: Oferta[] = [];
 
+export type ProductoParaOferta = Pick<
+  CatalogProduct,
+  "id" | "name" | "presentation"
+>;
+const destinoDeProducto = (
+  producto: ProductoParaOferta,
+): DestinoFormulario => ({
+  kind: "PRODUCT",
+  id: producto.id,
+  name: [producto.name, producto.presentation].filter(Boolean).join(" · "),
+  exclude: false,
+  quantity: "",
+});
+
 /** Apartado Ofertas (SISTEMA-103): listado, alta, edición, acciones y detalle. */
 export function OfertasWorkspace({
   revisionDeDatos,
@@ -147,8 +160,8 @@ export function OfertasWorkspace({
   stock: StockLot[];
   canManage: boolean;
   canSeeCosts: boolean;
-  /** "Crear oferta para este producto" desde Productos. */
-  crearPara?: string;
+  /** "Crear oferta para este producto" desde Productos: el alta ya abre con él. */
+  crearPara?: ProductoParaOferta;
   onCrearParaUsado?: () => void;
   /** Oferta nueva que armó el asistente (DRO-46): se abre el alta con eso. */
   ofertaNueva?: OfertaDelAsistente;
@@ -159,8 +172,8 @@ export function OfertasWorkspace({
 }) {
   // Sin internet se ven las ofertas guardadas en la PC (Ventas las sigue
   // aplicando), pero crear, editar o cambiar el estado necesita el servidor.
-  const { enLinea } = useConectividad();
-  const sinConexion = !enLinea || token === TOKEN_SIN_CONEXION;
+  const { pedir, delServidor } = useOrigenDeDatos(token);
+  const sinConexion = !pedir;
   const canManage = puedeGestionar && !sinConexion;
   // Catálogo de trabajo (SISTEMA-180): con conexión sólo los productos que
   // aparecen (el de "Crear oferta", los de la oferta y lo que se busca), con
@@ -172,16 +185,13 @@ export function OfertasWorkspace({
     recarga: revisionDeDatos ?? stockCompleto,
     activo: !sinConexion,
   });
-  const products = sinConexion ? productosCompletos : trabajo.productos;
-  const stock = sinConexion ? stockCompleto : trabajo.lotes;
+  const products = delServidor ? trabajo.productos : productosCompletos;
+  const stock = delServidor ? trabajo.lotes : stockCompleto;
   const { asegurar, buscar, porCodigo } = trabajo;
   const servidor = useMemo(
     () => (sinConexion ? undefined : { asegurar, buscar, porCodigo }),
     [sinConexion, asegurar, buscar, porCodigo],
   );
-  useEffect(() => {
-    if (crearPara && !sinConexion) void asegurar([crearPara]).catch(() => {});
-  }, [crearPara, sinConexion, asegurar]);
   const [filtros, setFiltros] = useState<{
     q: string;
     estado: EstadoOferta | "";
@@ -230,7 +240,13 @@ export function OfertasWorkspace({
         inicial?: { name?: string; porcentaje?: string };
       }
     | undefined
-  >();
+  >(() =>
+    // Desde Productos se abre de una vez, sin mostrar antes el listado
+    // (SISTEMA-194). El editor pide los datos del producto.
+    crearPara && canManage
+      ? { destinos: [destinoDeProducto(crearPara)] }
+      : undefined,
+  );
   const [detalle, setDetalle] = useState<DetalleOferta>();
   const pedido = useRef(0);
   const cargar = useCallback(async () => {
@@ -272,23 +288,11 @@ export function OfertasWorkspace({
   // Desde Productos: el alta abre con el producto ya elegido.
   useEffect(() => {
     if (!crearPara || !canManage) return;
-    const producto = products.find((item) => item.id === crearPara);
-    if (!producto) return;
-    setEditor({
-      destinos: [
-        {
-          kind: "PRODUCT",
-          id: producto.id,
-          name: [producto.name, producto.presentation]
-            .filter(Boolean)
-            .join(" · "),
-          exclude: false,
-          quantity: "",
-        },
-      ],
-    });
+    setEditor(
+      (abierto) => abierto ?? { destinos: [destinoDeProducto(crearPara)] },
+    );
     onCrearParaUsado?.();
-  }, [crearPara, canManage, products, onCrearParaUsado]);
+  }, [crearPara, canManage, onCrearParaUsado]);
   // Desde el asistente (DRO-46): el alta abre con lo que armó.
   useEffect(() => {
     if (!ofertaNueva || !canManage) return;
@@ -594,7 +598,10 @@ export function OfertasWorkspace({
                   {Array.from({ length: 10 }, (_, columna) => (
                     <td key={columna} className="px-3">
                       {!fila && !columna && (
-                        <span role="status" className="sr-only">
+                        <span
+                          role="status"
+                          className="aparece-si-tarda sr-only"
+                        >
                           Cargando ofertas…
                         </span>
                       )}

@@ -352,7 +352,11 @@ export function AccountItemSelector({
       </p>
     );
   if (!data)
-    return <p className="mt-3 text-sm text-slate-500">Cargando artículos...</p>;
+    return (
+      <p className="aparece-si-tarda mt-3 text-sm text-slate-500">
+        Cargando artículos...
+      </p>
+    );
   return (
     <>
       {confirmAmount && (
@@ -481,7 +485,7 @@ export function AccountItemSelector({
         className="account-sale-selection min-w-0 space-y-3"
       >
         {updating && (
-          <p role="status" className="sr-only">
+          <p role="status" className="aparece-si-tarda sr-only">
             Actualizando precios…
           </p>
         )}

@@ -11,6 +11,7 @@ import {
   type PuntosCliente,
 } from "./lib/puntos-api";
 import { detalleMovimiento } from "./lib/puntos-texto";
+import { Espera } from "./espera";
 
 const TIPO: Record<MovimientoPuntos["type"], string> = {
   EARN: "Sumó",
@@ -122,7 +123,7 @@ export function ClientePuntos({
       </h3>
       {!datos ? (
         <p className={`mt-2 ${error ? "text-rose-700" : "text-slate-500"}`}>
-          {error || "Cargando…"}
+          {error || <Espera>Cargando…</Espera>}
         </p>
       ) : (
         <>

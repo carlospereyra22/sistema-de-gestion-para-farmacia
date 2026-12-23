@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   Plus,
   RotateCcw,
@@ -62,7 +63,10 @@ export function CatalogoUsuarios({
   organizationId: string;
   onError: (message: string) => void;
 }) {
-  const [usuarios, setUsuarios] = useState<UsuarioPortal[]>([]);
+  const [leidos, setUsuarios] = useRecordado<UsuarioPortal[]>(
+    "usuarios-del-portal",
+  );
+  const usuarios = leidos ?? [];
   const [clientes, setClientes] = useState<Party[]>([]);
   const [creando, setCreando] = useState(false);
   const [claveDe, setClaveDe] = useState<string>();
@@ -98,7 +102,7 @@ export function CatalogoUsuarios({
         grupo?.id ?? null,
       );
       setUsuarios((lista) =>
-        lista.map((u) =>
+        lista?.map((u) =>
           u.customerId === usuario.customerId
             ? {
                 ...u,
@@ -126,10 +130,10 @@ export function CatalogoUsuarios({
     void getParties(token, organizationId, "customers")
       .then((lista) => setClientes(lista.filter((c) => c.active !== false)))
       .catch(falla);
-  }, [token, organizationId, falla]);
+  }, [token, organizationId, falla, setUsuarios]);
 
   const reemplazar = (nuevo: UsuarioPortal) =>
-    setUsuarios((lista) => {
+    setUsuarios((lista = []) => {
       const existe = lista.some(({ id }) => id === nuevo.id);
       return existe
         ? lista.map((u) => (u.id === nuevo.id ? nuevo : u))
@@ -307,7 +311,7 @@ export function CatalogoUsuarios({
             ))}
           </tbody>
         </table>
-        {!usuarios.length ? (
+        {leidos && !usuarios.length ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-slate-500">
             <UserRound size={28} aria-hidden />
             Todavía no hay usuarios del portal. Agregá uno para que un cliente

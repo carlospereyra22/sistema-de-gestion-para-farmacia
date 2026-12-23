@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   AlertCircle,
   ChevronDown,
@@ -46,7 +47,7 @@ export function PreventaComisiones({
   organizationId: string;
   contexto: ContextoPreventa;
 }) {
-  const [datos, setDatos] = useState<ComisionesPreventa | null>(null);
+  const [datos, setDatos] = useRecordado<ComisionesPreventa>("comisiones");
   const [vista, setVista] = useState<"pendientes" | "pagadas" | "todas">(
     "pendientes",
   );
@@ -69,7 +70,7 @@ export function PreventaComisiones({
     } catch (causa) {
       setError(mensajeDe(causa));
     }
-  }, [token, organizationId]);
+  }, [token, organizationId, setDatos]);
 
   useEffect(() => {
     void cargar();
@@ -83,13 +84,17 @@ export function PreventaComisiones({
       <div className="grid grid-cols-2 gap-2">
         <Indicador
           titulo="Pendiente de pago"
-          valor={pesos(datos?.pendienteMinor ?? "0")}
-          detalle={`${datos?.vendedores.filter((v) => BigInt(v.pendienteMinor) > 0n).length ?? 0} con saldo`}
+          valor={datos ? pesos(datos.pendienteMinor) : "—"}
+          detalle={
+            datos
+              ? `${datos.vendedores.filter((v) => BigInt(v.pendienteMinor) > 0n).length} con saldo`
+              : "\u00a0"
+          }
           tono="bien"
         />
         <Indicador
           titulo="Comisiones pagadas"
-          valor={pesos(datos?.pagadoMinor ?? "0")}
+          valor={datos ? pesos(datos.pagadoMinor) : "—"}
           detalle="No suman al pendiente"
           tono="marca"
         />

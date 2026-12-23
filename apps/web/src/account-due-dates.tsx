@@ -303,7 +303,7 @@ export function AccountDueDates({
             {loading && !data ? (
               <p
                 role="status"
-                className="py-8 text-center text-sm text-slate-500"
+                className="aparece-si-tarda py-8 text-center text-sm text-slate-500"
               >
                 Cargando vencimientos…
               </p>

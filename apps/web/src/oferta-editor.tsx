@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -169,7 +170,8 @@ export function OfertaEditor({
   const [listas, setListas] = useState<PriceList[]>([]);
   const [codigo, setCodigo] = useState("");
   const [precioEjemplo, setPrecioEjemplo] = useState("10000");
-  useEffect(() => {
+  // Antes de dibujar: desde Productos se veía un instante la lista de atrás.
+  useLayoutEffect(() => {
     dialog.current?.showModal();
     void getCatalogOptions(token, organizationId)
       .then(setOpciones)

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import { BadgePercent, CalendarClock, Check, Sparkles } from "lucide-react";
 
 import { preventaApi, type OfertaVigente } from "./lib/preventa-api";
@@ -17,7 +18,10 @@ export function PreventaOfertas({
   token: string;
   organizationId: string;
 }) {
-  const [ofertas, setOfertas] = useState<OfertaVigente[]>([]);
+  const [leidas, setOfertas] = useRecordado<OfertaVigente[]>(
+    "ofertas-de-preventa",
+  );
+  const ofertas = leidas ?? [];
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [abierta, setAbierta] = useState<OfertaVigente | null>(null);
@@ -27,7 +31,7 @@ export function PreventaOfertas({
       .then((lista) => (setOfertas(lista), setError("")))
       .catch((causa) => setError(mensajeDe(causa)))
       .finally(() => setCargando(false));
-  }, [token, organizationId]);
+  }, [token, organizationId, setOfertas]);
 
   return (
     <div className="grid gap-3">

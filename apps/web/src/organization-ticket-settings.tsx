@@ -367,7 +367,7 @@ export function OrganizationTicketSettings({
           </div>
         </div>
       ) : (
-        <p className="mt-4 text-sm">Cargando configuración…</p>
+        <p className="aparece-si-tarda mt-4 text-sm">Cargando configuración…</p>
       )}
       {message && (
         <p role="alert" className="mt-3 text-sm text-rose-700">

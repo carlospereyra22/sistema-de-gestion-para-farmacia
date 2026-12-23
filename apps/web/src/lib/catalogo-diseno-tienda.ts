@@ -60,6 +60,8 @@ export const DISENO_TIENDA: Omit<DisenoCatalogo, "secciones"> & {
   secciones: SinId<SeccionDiseno>[];
 } = {
   version: 1,
+  // Banners y avisos listos hasta que la empresa cargue los suyos (SISTEMA-194).
+  ejemplos: { banners: true, avisos: true },
   avisos: {
     visible: false,
     color: "OSCURO",

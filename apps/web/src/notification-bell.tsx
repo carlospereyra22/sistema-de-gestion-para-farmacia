@@ -51,6 +51,7 @@ import {
   recentAlertHistory,
 } from "./lib/alert-history";
 import type { WorkspaceAlert } from "./lib/workspace-alerts";
+import { Espera } from "./espera";
 
 export function NotificationBell({
   token,
@@ -548,13 +549,15 @@ export function NotificationBell({
             {!displayed.length && (
               <div className="px-4 py-7 text-center text-xs text-slate-500">
                 <CheckCheck size={25} className="mx-auto mb-2 text-teal-600" />
-                {view === "history"
-                  ? "No hay notificaciones vistas en los últimos 7 días para este filtro."
-                  : loading
-                    ? "Consultando alertas…"
-                    : errors.length
-                      ? "No hay avisos en los datos disponibles."
-                      : "Estás al día. No hay notificaciones nuevas."}
+                {view === "history" ? (
+                  "No hay notificaciones vistas en los últimos 7 días para este filtro."
+                ) : loading ? (
+                  <Espera>Consultando alertas…</Espera>
+                ) : errors.length ? (
+                  "No hay avisos en los datos disponibles."
+                ) : (
+                  "Estás al día. No hay notificaciones nuevas."
+                )}
               </div>
             )}
             {displayed.map((alert) => {

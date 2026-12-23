@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRecordado } from "../lib/recordado";
 import {
   CalendarDays,
   Gauge,
@@ -16,6 +17,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -74,14 +76,13 @@ export function PestanaImpuestos({
   revision: number;
   onAviso: (texto: string) => void;
 }) {
-  const [datos, setDatos] = useState<ResumenImpuestos>();
+  const [datos, setDatos] = useRecordado<ResumenImpuestos>("impuestos");
   const [error, setError] = useState("");
   const [propia, setPropia] = useState(0);
   const [editarEscala, setEditarEscala] = useState(false);
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
-    setDatos(undefined);
     obtenerImpuestos({ token, organizationId })
       .then((resultado) => {
         if (!vigente) return;
@@ -92,7 +93,7 @@ export function PestanaImpuestos({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, revision, propia]);
+  }, [token, organizationId, revision, propia, setDatos]);
   const recargar = (texto: string) => {
     onAviso(texto);
     setPropia((valor) => valor + 1);
@@ -100,7 +101,7 @@ export function PestanaImpuestos({
   if (error) return <Aviso>{error}</Aviso>;
   if (!datos)
     return (
-      <p className="py-10 text-center text-sm text-slate-500">
+      <p className="aparece-si-tarda py-10 text-center text-sm text-slate-500">
         Calculando los impuestos de los últimos 12 meses…
       </p>
     );
@@ -791,21 +792,23 @@ function LibroIvaCompras({
   onAviso: (texto: string) => void;
 }) {
   const [periodo, setPeriodo] = useState(hoyArgentina().slice(0, 7));
-  const [facturas, setFacturas] = useState<FacturaIvaCompra[]>();
+  const [facturas, setFacturas] = useRecordado<FacturaIvaCompra[]>(
+    "iva-compras",
+    periodo,
+  );
   const [error, setError] = useState("");
   const [editando, setEditando] = useState<FacturaIvaCompra>();
   const [revision, setRevision] = useState(0);
   const { token, organizationId } = alcance;
   useEffect(() => {
     let vigente = true;
-    setFacturas(undefined);
     obtenerIvaCompras({ token, organizationId }, periodo)
       .then((lista) => vigente && setFacturas(lista))
       .catch((causa: unknown) => vigente && setError(mensaje(causa)));
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, periodo, revision]);
+  }, [token, organizationId, periodo, revision, setFacturas]);
   const suma = (
     campo:
       | "ivaMinor"
@@ -894,11 +897,11 @@ function LibroIvaCompras({
           ) : null
         }
       >
-        {!facturas?.length ? (
+        {!facturas ? (
+          <DataTableEsperando filas={6} columnas={7} alto="h-13" />
+        ) : !facturas.length ? (
           <DataTableEmpty colSpan={7}>
-            {facturas
-              ? "No hay facturas de proveedor en este mes."
-              : "Consultando…"}
+            No hay facturas de proveedor en este mes.
           </DataTableEmpty>
         ) : (
           facturas.map((factura) => (

@@ -389,7 +389,11 @@ export function EquivalentesPanel({
 }) {
   if (!estado) return null;
   if (estado.tipo === "cargando")
-    return <p className="text-sm text-slate-500">Buscando equivalentes…</p>;
+    return (
+      <p className="aparece-si-tarda text-sm text-slate-500">
+        Buscando equivalentes…
+      </p>
+    );
   if (estado.tipo === "error")
     return <p className="text-sm text-red-700">{estado.mensaje}</p>;
   return <ListaEquivalentes datos={estado.datos} />;

@@ -1254,7 +1254,7 @@ export function CustomerAccounts({
                         </tbody>
                       </table>
                       {!delCliente && (
-                        <p className="py-10 text-center text-sm text-slate-500">
+                        <p className="aparece-si-tarda py-10 text-center text-sm text-slate-500">
                           Cargando movimientos…
                         </p>
                       )}
@@ -1452,7 +1452,7 @@ function PurchaseDetail({
     );
   if (!detail)
     return (
-      <p role="status" className="text-sm text-slate-500">
+      <p role="status" className="aparece-si-tarda text-sm text-slate-500">
         Cargando detalle de la compra...
       </p>
     );

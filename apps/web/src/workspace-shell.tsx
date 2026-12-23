@@ -163,7 +163,8 @@ import {
 } from "./lib/sale-catalog";
 import { ResumeSaleDialog } from "./resume-sale-dialog";
 import { PriceListsWorkspace } from "./price-lists-workspace";
-import { OfertasWorkspace } from "./ofertas-workspace";
+import { OfertasWorkspace, type ProductoParaOferta } from "./ofertas-workspace";
+import { Espera } from "./espera";
 import { CatalogoOnlineWorkspace } from "./catalogo-online-workspace";
 import { PreventaWorkspace } from "./preventa-workspace";
 import { PedidosModulo } from "./pedidos-modulo";
@@ -288,6 +289,13 @@ import { firmarVenta } from "./lib/firma-ventas";
 import { aplicarCajaLocal, ultimoCierreLocal } from "./lib/caja-sin-conexion";
 import { conectividad } from "./lib/conectividad";
 import {
+  copiaDeTrabajo,
+  marcarCopiaDeTrabajo,
+  useCopiaDeTrabajo,
+  SIN_COPIA_EN_LA_PC,
+  useOrigenDeDatos,
+} from "./lib/copia-de-trabajo";
+import {
   guardarVentaPendiente,
   unidadesPendientes,
   useBandejaVentas,
@@ -361,6 +369,7 @@ import {
   DataTableCell,
   DataTableDetailRow,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   RowIconAction,
   StatusLabel,
@@ -1188,7 +1197,8 @@ export function WorkspaceShell({
     | null
   >(null);
   // "Crear oferta para este producto" desde Productos (SISTEMA-103).
-  const [ofertaParaProducto, setOfertaParaProducto] = useState<string>();
+  const [ofertaParaProducto, setOfertaParaProducto] =
+    useState<ProductoParaOferta>();
   const limpiarOfertaParaProducto = useCallback(
     () => setOfertaParaProducto(undefined),
     [],
@@ -1411,6 +1421,8 @@ export function WorkspaceShell({
   );
   const refreshCashRevision = useRef(0);
   const refreshRevision = useRef(0);
+  const soltarCopia = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(soltarCopia.current), []);
   const refresh = async (trasCambio = true) => {
     if (!accessToken || !organizationId || !branchId) return;
     const revision = ++refreshRevision.current;
@@ -1427,9 +1439,19 @@ export function WorkspaceShell({
     // al entrar trababa la gestión con decenas de miles de productos. Sólo se
     // dejan al día en la PC, en segundo plano, para cuando se corte.
     if (accessToken !== TOKEN_SIN_CONEXION && conectividad().enLinea) {
-      setProducts((actual) => (actual.length ? [] : actual));
-      setStock((actual) => (actual.length ? [] : actual));
-      ultimoStock.current = null;
+      // Al volver internet la copia armada queda unos segundos: cada pantalla
+      // la muestra hasta que llega su página del servidor (SISTEMA-194).
+      window.clearTimeout(soltarCopia.current);
+      soltarCopia.current = window.setTimeout(
+        () => {
+          if (!conectividad().enLinea) return;
+          marcarCopiaDeTrabajo("armando");
+          setProducts((actual) => (actual.length ? [] : actual));
+          setStock((actual) => (actual.length ? [] : actual));
+          ultimoStock.current = null;
+        },
+        copiaDeTrabajo() === "lista" ? 6000 : 0,
+      );
       copiarEnLaPc(veCatalogo, veStock);
       const cash = permissionCodes.includes("CASH_READ")
         ? await getCash(accessToken, organizationId, branchId)
@@ -1455,6 +1477,9 @@ export function WorkspaceShell({
         : { registers: [], sessions: [], settings: undefined },
     ]);
     if (revision !== refreshRevision.current) return;
+    // Recién con el catálogo armado las pantallas dejan lo último que trajo el
+    // servidor y pasan a la copia de la PC (SISTEMA-194).
+    marcarCopiaDeTrabajo(catalog.status === "fulfilled" ? "lista" : "falta");
     if (catalog.status === "fulfilled") setProducts(catalog.value);
     if (lots.status === "fulfilled") {
       if (ultimoStock.current && ultimoStock.current !== lots.value)
@@ -1549,6 +1574,8 @@ export function WorkspaceShell({
         .catch(() => setMessage("No se pudieron cargar las sucursales."));
   }, [accessToken, organizationId]);
   useEffect(() => {
+    window.clearTimeout(soltarCopia.current);
+    marcarCopiaDeTrabajo("armando");
     setProducts([]);
     setStock([]);
     ultimoStock.current = null;
@@ -2381,8 +2408,9 @@ export function WorkspaceShell({
               <div className="workspace-brand-text">
                 <p className="font-semibold">Sistema de Gestión</p>
                 <p className="text-xs text-slate-500">
-                  {branches.find((item) => item.id === branchId)?.name ??
-                    "Cargando…"}
+                  {branches.find((item) => item.id === branchId)?.name ?? (
+                    <Espera>Cargando…</Espera>
+                  )}
                 </p>
               </div>
               <SidebarToggle
@@ -2916,7 +2944,7 @@ export function WorkspaceShell({
               />
             ) : null}
             {!ready ? (
-              <p className="mt-8 bg-white p-5">
+              <p className="aparece-si-tarda mt-8 bg-white p-5">
                 Cargando permisos de operación…
               </p>
             ) : null}
@@ -2989,8 +3017,8 @@ export function WorkspaceShell({
                 puedeCambiarPrecios={permissionCodes.includes("CATALOG_PRICE")}
                 onCreateOffer={
                   permissionCodes.includes("OFFER_MANAGE")
-                    ? (productId) => {
-                        setOfertaParaProducto(productId);
+                    ? (producto) => {
+                        setOfertaParaProducto(producto);
                         setPage("Ofertas");
                       }
                     : undefined
@@ -3737,9 +3765,16 @@ function Home({
     };
   }, [active, token, organizationId, branchId, revisionDeStock, memoria]);
   const minimoDe = useMinimoDe();
+  // Sin respuesta ni copia armada todavía no se sabe: "—" y no "Sin productos"
+  // (SISTEMA-194).
+  const copiaArmada = useCopiaDeTrabajo() === "lista";
   const alertasDeInventario = useMemo(
-    () => metricasDelServidor ?? catalogMetricCounts(products, stock, minimoDe),
-    [metricasDelServidor, products, stock, minimoDe],
+    () =>
+      metricasDelServidor ??
+      (copiaArmada || products.length
+        ? catalogMetricCounts(products, stock, minimoDe)
+        : undefined),
+    [metricasDelServidor, copiaArmada, products, stock, minimoDe],
   );
   // Memorizado (SISTEMA-180): Inicio queda montado aunque no se vea y esto
   // creaba dos fechas por lote en cada dibujo de cualquier pantalla.
@@ -3797,7 +3832,7 @@ function Home({
         data-resumen={
           summary ? (summary.preliminar ? "previo" : "confirmado") : "pendiente"
         }
-        className={`dashboard-home space-y-3 pb-2 ${enLinea && !entradaHecha ? "dashboard-animado" : ""}`}
+        className={`dashboard-home relative space-y-3 pb-2 ${enLinea && !entradaHecha ? "dashboard-animado" : ""}`}
       >
         {summaryError && (
           <p role="status" className="text-xs text-amber-700">
@@ -3805,7 +3840,11 @@ function Home({
           </p>
         )}
         {summary?.preliminar && (
-          <p role="status" className="text-xs text-slate-600">
+          // Flota sobre el margen: al irse no corre las tarjetas.
+          <p
+            role="status"
+            className="aparece-si-tarda pointer-events-none absolute -top-2.5 right-3 z-10 rounded-full border border-marca-908 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-marca-535 shadow-sm"
+          >
             Actualizando el resumen guardado a las{" "}
             {new Date(summary.preliminar).toLocaleTimeString("es-AR", {
               hour: "2-digit",
@@ -4048,7 +4087,7 @@ function Products({
   /** Precios de los talles de un modelo ya cargado (SISTEMA-184). */
   puedeCambiarPrecios?: boolean;
   /** "Crear oferta para este producto": abre el alta con el producto elegido. */
-  onCreateOffer?: (productId: string) => void;
+  onCreateOffer?: (producto: ProductoParaOferta) => void;
   token: string;
   organizationId: string;
   products: CatalogProduct[];
@@ -5442,8 +5481,7 @@ function Products({
   // Con 500.000 productos (SISTEMA-177) la página sale del servidor: busca,
   // filtra, cuenta y ordena la base. Sin conexión se filtra lo que tiene la PC.
   const listado = !initialProduct && !initialNewProduct;
-  const { enLinea } = useConectividad();
-  const consultarServidor = listado && enLinea && token !== TOKEN_SIN_CONEXION;
+  const origen = useOrigenDeDatos(token);
   // Los filtros de la pantalla: la tabla y "Lo que estoy viendo" al imprimir.
   const filtrosDeLaVista: FiltrosDeProductos = {
     texto: query,
@@ -5491,7 +5529,7 @@ function Products({
     revision: minimosGuardados
       ? `${revisionDeDatos}:minimos:${minimosGuardados}`
       : revisionDeDatos,
-    activo: consultarServidor,
+    activo: listado && origen.pedir,
     recordar:
       listado &&
       requestedProductPage === 1 &&
@@ -5506,7 +5544,10 @@ function Products({
       !soloConOferta &&
       additionalFilters === emptyCatalogAdditionalFilters,
   });
-  const enServidor = consultarServidor && !servidor.sinConexion;
+  // Durante un corte sigue la última página del servidor hasta que la copia de
+  // la PC está armada (SISTEMA-194).
+  const enServidor =
+    listado && origen.delServidor && (servidor.alDia || !origen.conCopia);
   // El costo y sus lotes se dibujan en la misma pasada que la fila.
   const costs = enServidor ? servidor.costos : costosLocales;
   // Una compra en $0 (stock de muestra o inicial) no es un costo
@@ -5691,7 +5732,14 @@ function Products({
     : filteredProducts.length;
   const productTotalPages = Math.max(1, Math.ceil(totalProducts / 10));
   // Mientras llega la página del servidor no se corrige el número de página.
-  const paginaConfirmada = enServidor ? !servidor.cargando : !filtrandoLocal;
+  const paginaConfirmada = enServidor
+    ? !servidor.cargando && servidor.pagina !== null
+    : !filtrandoLocal && !origen.armando;
+  // Lo último que se vio queda hasta que llega lo nuevo, también si era una
+  // lista vacía: «No hay productos» no aparece y desaparece (SISTEMA-194).
+  const sinNadaQueMostrar = enServidor
+    ? servidor.pagina === null
+    : !paginaConfirmada;
   // Mientras carga se dibujan tantas filas como tuvo la última vez: una empresa
   // sin productos veía una tabla enorme que después se achicaba (SISTEMA-189).
   const claveDeFilas = `${organizationId}:${branchId}`;
@@ -5709,6 +5757,10 @@ function Products({
       laboratoryFilter ||
       stockFilter
     );
+  const hayFiltros =
+    !listaCompleta ||
+    additionalFilters !== emptyCatalogAdditionalFilters ||
+    Boolean(query.trim() || lotQuery.trim());
   useEffect(() => {
     if (paginaConfirmada && listaCompleta && !conErrorDeCarga)
       recordarFilas(claveDeFilas, totalProducts);
@@ -6035,16 +6087,14 @@ function Products({
                   : []),
               ]}
               footer={
-                !conErrorDeCarga || pageProducts.length > 0 ? (
+                pageProducts.length > 0 ||
+                (sinNadaQueMostrar && filasDeEspera > 0 && !conErrorDeCarga) ? (
                   // Mientras carga guarda su lugar sin verse: si aparece al
-                  // final, la tabla se estira de golpe (SISTEMA-192).
+                  // final, la tabla se estira de golpe (SISTEMA-192). Sin
+                  // productos no hay páginas para elegir.
                   <div
-                    className={
-                      pageProducts.length || paginaConfirmada
-                        ? undefined
-                        : "invisible"
-                    }
-                    aria-hidden={!(pageProducts.length || paginaConfirmada)}
+                    className={pageProducts.length ? undefined : "invisible"}
+                    aria-hidden={!pageProducts.length}
                   >
                     <Pagination
                       integrated
@@ -6314,7 +6364,7 @@ function Products({
                             }
                             onCrearOferta={
                               onCreateOffer
-                                ? () => onCreateOffer(product.id)
+                                ? () => onCreateOffer(product)
                                 : undefined
                             }
                             onTalles={
@@ -6352,34 +6402,27 @@ function Products({
                   </Fragment>
                 );
               })}
-              {!pageProducts.length && !paginaConfirmada && !filasDeEspera ? (
+              {pageProducts.length ? null : enServidor && servidor.error ? (
                 <DataTableEmpty colSpan={productColumns}>
-                  Cargando productos…
+                  {servidor.error}
                 </DataTableEmpty>
-              ) : null}
-              {!pageProducts.length &&
-                !paginaConfirmada &&
-                Array.from({ length: filasDeEspera }, (_, fila) => (
-                  <tr key={fila} className="h-[73px]" aria-hidden>
-                    {Array.from({ length: productColumns }, (_, columna) => (
-                      <td key={columna} className="px-4">
-                        <div
-                          className={
-                            columna === 0
-                              ? "size-12 rounded-xl bg-slate-100"
-                              : "h-3 rounded bg-slate-100"
-                          }
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              {!pageProducts.length && paginaConfirmada ? (
+              ) : origen.sinDatos && sinNadaQueMostrar ? (
                 <DataTableEmpty colSpan={productColumns}>
-                  {(enServidor && servidor.error) ||
-                    "No hay productos para los filtros seleccionados."}
+                  {SIN_COPIA_EN_LA_PC}
                 </DataTableEmpty>
-              ) : null}
+              ) : sinNadaQueMostrar ? (
+                <DataTableEsperando
+                  filas={filasDeEspera || 1}
+                  columnas={productColumns}
+                  conFoto
+                />
+              ) : (
+                <DataTableEmpty colSpan={productColumns}>
+                  {hayFiltros
+                    ? "No hay productos para los filtros seleccionados."
+                    : "Todavía no cargaste ningún producto. Empezá con «Nuevo producto»."}
+                </DataTableEmpty>
+              )}
             </DataTable>
           </>
         )}
@@ -6999,7 +7042,7 @@ function Products({
                             {referenceError}
                           </p>
                         ) : referenceLoading ? (
-                          <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600">
+                          <p className="aparece-si-tarda rounded-lg bg-white px-3 py-2 text-xs text-slate-600">
                             Consultando referencias de medicamentos...
                           </p>
                         ) : alfaReferenceResults.length ? (
@@ -7883,33 +7926,61 @@ function Inventory({
   // Catálogo de trabajo (SISTEMA-177): con conexión, Inventario no usa el
   // catálogo ni el stock enteros; la tabla viene paginada del servidor y los
   // formularios buscan en él. Sin conexión, lo que tiene la PC, como antes.
-  const inventarioEnLinea =
-    useConectividad().enLinea && token !== TOKEN_SIN_CONEXION;
-  const inicial = inventarioEnLinea ? inicio.ultima?.pagina : undefined;
+  const origen = useOrigenDeDatos(token);
+  const [inicial] = useState(() =>
+    origen.delServidor ? inicio.ultima?.pagina : undefined,
+  );
   const trabajo = useCatalogoDeTrabajo({
     token,
     organizationId,
     branchId,
     recarga: revisionDeDatos ?? stockCompleto,
-    activo: inventarioEnLinea,
+    activo: origen.pedir,
     inicial,
   });
-  const products = inventarioEnLinea ? trabajo.productos : productosCompletos;
-  const stock = inventarioEnLinea ? trabajo.lotes : stockCompleto;
-  const filtrosDelServidor = useDeferredValue(inventoryFilters);
+  const minimoDe = useMinimoDe();
+  const [local, setLocal] = useState<{
+    products: CatalogProduct[];
+    stock: StockLot[];
+    minimoDe: ReturnType<typeof useMinimoDe>;
+    datos: ReturnType<typeof prepararInventario>;
+  }>();
+  const localListo =
+    local?.products === productosCompletos &&
+    local.stock === stockCompleto &&
+    local.minimoDe === minimoDe;
   const [paginaDelServidor, setPaginaDelServidor] = useState<{
     ids: string[];
     total: number;
+    clave: string;
+    /** Con qué se pidió: la página anterior no se filtra con lo nuevo. */
+    filtros: InventoryFilters;
   } | null>(() =>
     inicial
-      ? { ids: inicial.productos.map((p) => p.id), total: inicial.total }
+      ? {
+          ids: inicial.productos.map((p) => p.id),
+          total: inicial.total,
+          filtros: inventoryFilters,
+          clave: JSON.stringify([inventoryFilters, stockPageNumber]),
+        }
       : null,
   );
+  const paginaAlDia =
+    paginaDelServidor?.clave ===
+    JSON.stringify([inventoryFilters, stockPageNumber]);
+  // Al cortarse internet sigue la página del servidor hasta que la copia de la
+  // PC está armada y ordenada: la tabla no se vacía en el medio (SISTEMA-194).
+  const inventarioEnLinea = localListo
+    ? origen.delServidor && paginaAlDia
+    : origen.delServidor || paginaDelServidor !== null;
+  const products = inventarioEnLinea ? trabajo.productos : productosCompletos;
+  const stock = inventarioEnLinea ? trabajo.lotes : stockCompleto;
+  const filtrosDelServidor = useDeferredValue(inventoryFilters);
   const { agregarConLotes } = trabajo;
   const filtrosAnteriores = useRef<InventoryFilters | undefined>(undefined);
   const [errorPagina, setErrorPagina] = useState("");
   useEffect(() => {
-    if (!inventarioEnLinea) return;
+    if (!origen.pedir) return;
     const controlador = new AbortController();
     const filtros = filtrosDelServidor;
     const demora = demoraInventario(filtrosAnteriores.current, filtros);
@@ -7942,10 +8013,16 @@ function Inventory({
           setPaginaDelServidor({
             ids: pagina.productos.map((p) => p.id),
             total: pagina.total,
+            clave: JSON.stringify([filtros, stockPageNumber]),
+            filtros,
           });
         })
-        .catch(() => {
-          if (!controlador.signal.aborted)
+        .catch((causa: unknown) => {
+          // Un corte ya lo avisa el cartel de conexión: se sigue con lo último.
+          if (
+            !controlador.signal.aborted &&
+            !(causa instanceof SinConexionError)
+          )
             setErrorPagina("No se pudo actualizar el inventario. Reintentá.");
         });
     };
@@ -7956,7 +8033,7 @@ function Inventory({
       controlador.abort();
     };
   }, [
-    inventarioEnLinea,
+    origen.pedir,
     filtrosDelServidor,
     stockPageNumber,
     token,
@@ -7970,7 +8047,7 @@ function Inventory({
   // y lo encontrado entra al catálogo de trabajo (y a las opciones).
   const busquedaDeSelector = useRef<number | undefined>(undefined);
   const buscarParaSelector = (texto: string, conStock: boolean) => {
-    if (!inventarioEnLinea) return;
+    if (!origen.pedir) return;
     window.clearTimeout(busquedaDeSelector.current);
     if (!texto.trim()) return;
     busquedaDeSelector.current = window.setTimeout(
@@ -7983,39 +8060,43 @@ function Inventory({
   };
   // Las mismas opciones que la tabla (SISTEMA-180): armarlas tres veces era
   // la mitad de lo que tardaba abrir Inventario sin internet.
-  const minimoDe = useMinimoDe();
   const vacio = useMemo(() => prepararInventario([], []), []);
-  const [local, setLocal] = useState<{
-    products: CatalogProduct[];
-    stock: StockLot[];
-    minimoDe: typeof minimoDe;
-    datos: ReturnType<typeof prepararInventario>;
-  }>();
   useEffect(() => {
-    if (inventarioEnLinea) {
-      setLocal(undefined);
+    if (origen.delServidor) {
+      if (!origen.conCopia) setLocal(undefined);
       return;
     }
     setErrorPagina("");
     const controlador = new AbortController();
-    void prepararInventarioLocal(products, stock, minimoDe, controlador.signal)
+    void prepararInventarioLocal(
+      productosCompletos,
+      stockCompleto,
+      minimoDe,
+      controlador.signal,
+    )
       .then((datos) => {
         if (!controlador.signal.aborted)
-          setLocal({ products, stock, minimoDe, datos });
+          setLocal({
+            products: productosCompletos,
+            stock: stockCompleto,
+            minimoDe,
+            datos,
+          });
       })
       .catch(() => {
         if (!controlador.signal.aborted)
           setErrorPagina("No se pudo preparar el inventario de la PC.");
       });
     return () => controlador.abort();
-  }, [inventarioEnLinea, products, stock, minimoDe]);
+  }, [
+    origen.delServidor,
+    origen.conCopia,
+    productosCompletos,
+    stockCompleto,
+    minimoDe,
+  ]);
   const inventarioPreparado =
-    !inventarioEnLinea &&
-    local?.products === products &&
-    local.stock === stock &&
-    local.minimoDe === minimoDe
-      ? local.datos
-      : vacio;
+    !inventarioEnLinea && local && localListo ? local.datos : vacio;
   const preparando = !inventarioEnLinea && inventarioPreparado === vacio;
   const productOptions = useMemo(
     () => (preparando ? [] : products.map(opcionDeProducto)),
@@ -8089,13 +8170,13 @@ function Inventory({
         undefined,
         minimoDe,
       ),
-      filtrosDiferidos,
+      paginaDelServidor.filtros,
     ).sort(
       (a, b) => (orden.get(a.productId) ?? 0) - (orden.get(b.productId) ?? 0),
     );
     filasAnteriores.current = filas;
     return filas;
-  }, [paginaDelServidor, trabajo, products, stock, filtrosDiferidos, minimoDe]);
+  }, [paginaDelServidor, trabajo, products, stock, minimoDe]);
   const stockPage = inventarioEnLinea
     ? {
         total: paginaDelServidor?.total ?? 0,
@@ -8111,6 +8192,15 @@ function Inventory({
         rows: filasDelServidor,
       }
     : inventoryPage(stockRows, stockPageNumber);
+  // Todavía no llegó nada: se guarda el lugar, sin decir que está vacío.
+  const inventarioSinDatos = inventarioEnLinea
+    ? !paginaDelServidor
+    : preparando || origen.sinDatos;
+  const claveDeFilas = `inventario:${organizationId}:${branchId}`;
+  useEffect(() => {
+    if (!inventarioSinDatos && !Object.values(inventoryFilters).some(Boolean))
+      recordarFilas(claveDeFilas, stockPage.total);
+  }, [claveDeFilas, inventarioSinDatos, inventoryFilters, stockPage.total]);
   const filterInventory = (filters: InventoryFilters) => {
     setInventoryFilters(filters);
     setStockPageNumber(1);
@@ -8642,7 +8732,7 @@ function Inventory({
         )}
         <InventoryToolbar
           filters={inventoryFilters}
-          products={stockPage.total}
+          products={inventarioSinDatos ? undefined : stockPage.total}
           lots={inventarioEnLinea ? undefined : stockPage.lots}
           onChange={filterInventory}
         />
@@ -8651,9 +8741,14 @@ function Inventory({
             {errorPagina}
           </p>
         )}
-        {stockPage.total > 0 ? (
+        {stockPage.total > 0 || inventarioSinDatos ? (
           <InventoryStockTable
             rows={stockPage.rows}
+            esperando={
+              inventarioSinDatos && !origen.sinDatos && !errorPagina
+                ? filasRecordadas(claveDeFilas) || 3
+                : 0
+            }
             lotQuery={inventoryFilters.lot}
             token={token}
             organizationId={organizationId}
@@ -8669,16 +8764,26 @@ function Inventory({
                 productoPorId(products, lot.productId)?.splitTargetProductId,
               )
             }
+            vacio={
+              origen.sinDatos
+                ? SIN_COPIA_EN_LA_PC
+                : "No hay productos que coincidan con los filtros."
+            }
             footer={
-              <Pagination
-                integrated
-                total={stockPage.total}
-                currentPage={stockPage.currentPage}
-                totalPages={stockPage.totalPages}
-                noun="productos"
-                label="Páginas de inventario"
-                onChange={setStockPageNumber}
-              />
+              <div
+                className={inventarioSinDatos ? "invisible" : undefined}
+                aria-hidden={inventarioSinDatos}
+              >
+                <Pagination
+                  integrated
+                  total={stockPage.total}
+                  currentPage={stockPage.currentPage}
+                  totalPages={stockPage.totalPages}
+                  noun="productos"
+                  label="Páginas de inventario"
+                  onChange={setStockPageNumber}
+                />
+              </div>
             }
           />
         ) : (
@@ -8686,13 +8791,9 @@ function Inventory({
             role="status"
             className="rounded-xl border bg-white px-5 py-10 text-center text-sm text-slate-500"
           >
-            {preparando || (inventarioEnLinea && !paginaDelServidor)
-              ? errorPagina
-                ? "Sin datos actualizados."
-                : "Cargando inventario…"
-              : Object.values(inventoryFilters).some(Boolean)
-                ? "No hay productos que coincidan con los filtros."
-                : "No hay productos en esta sucursal."}
+            {Object.values(inventoryFilters).some(Boolean)
+              ? "No hay productos que coincidan con los filtros."
+              : "No hay productos en esta sucursal."}
           </p>
         )}
       </div>
@@ -9335,8 +9436,14 @@ function Sales({
   // el stock ni los precios de todos los productos; sólo los de lo que aparece
   // en pantalla (búsqueda, carrito, códigos), pedidos al servidor. Sin conexión,
   // lo que tiene la PC, como antes.
-  const { enLinea: ventaEnLinea } = useConectividad();
-  const conCatalogoDeTrabajo = ventaEnLinea && token !== TOKEN_SIN_CONEXION;
+  // Durante un corte sigue lo último del servidor hasta que la copia de la PC
+  // está armada: ni la lista ni la venta en curso se vacían (SISTEMA-194).
+  const origenDeVenta = useOrigenDeDatos(token);
+  // Los precios de la PC llegan un instante después que los productos: hasta
+  // tenerlos no se cambia, así no se ven filas sin precio.
+  const ventaDeLaPc = !origenDeVenta.delServidor;
+  const conCatalogoDeTrabajo =
+    !ventaDeLaPc || (token !== TOKEN_SIN_CONEXION && !pricing && !pricingError);
   const idsDelCarrito = useMemo(
     () =>
       lines.flatMap((line) =>
@@ -9354,6 +9461,7 @@ function Sales({
     idsNecesarios: idsDelCarrito,
     recarga: revisionDeDatos ?? stockCompleto,
     activo: active && conCatalogoDeTrabajo,
+    enPausa: !origenDeVenta.pedir,
   });
   const catalogProducts = conCatalogoDeTrabajo
     ? catalogoDeVenta.productos
@@ -9363,9 +9471,9 @@ function Sales({
   // de trabajo, con su stock y su precio.
   const asegurarProductos = catalogoDeVenta.asegurar;
   useEffect(() => {
-    if (conCatalogoDeTrabajo && idsDelCarrito.length)
+    if (origenDeVenta.pedir && idsDelCarrito.length)
       void asegurarProductos(idsDelCarrito).catch(() => {});
-  }, [conCatalogoDeTrabajo, idsDelCarrito, asegurarProductos]);
+  }, [origenDeVenta.pedir, idsDelCarrito, asegurarProductos]);
   // Al cambiar de cliente o de lista, los precios son otros: el cobro se arma
   // de nuevo (como cuando llegan precios distintos sin conexión).
   const claveDePrecios = useRef(pricingKey);
@@ -9383,9 +9491,16 @@ function Sales({
       current.map((line) => ({ ...line, requestedUnitPriceMinor: undefined })),
     );
   }, [conCatalogoDeTrabajo, pricingKey, submitting, cobroMp]);
+  // Sólo cuenta el catálogo de la PC: el de trabajo pide sus precios aparte.
+  const catalogoDeLaPc = ventaDeLaPc ? catalogoCompleto : undefined;
   useEffect(() => {
     // Con el catálogo de trabajo los precios los pide `useCatalogoDeVenta`.
-    if (!active || conCatalogoDeTrabajo) return;
+    if (!active) return;
+    if (!ventaDeLaPc) {
+      setPricing(undefined);
+      setPricingError("");
+      return;
+    }
     let current = true;
     setPricingLoading(true);
     setPricingError("");
@@ -9437,8 +9552,8 @@ function Sales({
     salePriceListId,
     activeSaleListId,
     pricingVersion,
-    catalogProducts,
-    conCatalogoDeTrabajo,
+    catalogoDeLaPc,
+    ventaDeLaPc,
   ]);
   const pricingEnUso = conCatalogoDeTrabajo ? catalogoDeVenta.pricing : pricing;
   const errorDePrecios = conCatalogoDeTrabajo
@@ -10156,9 +10271,9 @@ function Sales({
     soloConStock: catalogInStockOnly,
     soloGenericos: catalogGenericOnly,
     porModelo: !conMedicamentos,
-    activo: active && conCatalogoDeTrabajo,
+    activo: active && origenDeVenta.pedir,
   });
-  const ventaEnServidor = conCatalogoDeTrabajo && !busquedaVenta.sinConexion;
+  const ventaEnServidor = conCatalogoDeTrabajo;
   // El catálogo de trabajo se renueva con cada render. Sin conexión
   // separar el filtro local evita repetirlo al dibujar la letra.
   const consultaLocal = useMemo(
@@ -10226,7 +10341,8 @@ function Sales({
   }, [ventaEnServidor, posVisible, porTandas, consultaLocal, resultadoLocal]);
   const resultadoVigente = conCatalogoDeTrabajo
     ? busquedaVenta.vigente
-    : busquedaDiferida === productQuery &&
+    : !origenDeVenta.armando &&
+      busquedaDiferida === productQuery &&
       (!porTandas || resultadoLocal?.consulta === consultaLocal);
   const catalogMatches = useMemo(
     () =>
@@ -10332,7 +10448,7 @@ function Sales({
   const [categoriasDeVenta, setCategoriasDeVenta] =
     useState<{ id: string; name: string; _count?: { products: number } }[]>();
   useEffect(() => {
-    if (!active || !conCatalogoDeTrabajo) return;
+    if (!active || !origenDeVenta.pedir) return;
     let vigente = true;
     void getCatalogOptions(token, organizationId)
       .then((opciones) => {
@@ -10342,7 +10458,7 @@ function Sales({
     return () => {
       vigente = false;
     };
-  }, [active, conCatalogoDeTrabajo, token, organizationId]);
+  }, [active, origenDeVenta.pedir, token, organizationId]);
   const opcionesDeCategoria = useMemo(
     () =>
       conCatalogoDeTrabajo && categoriasDeVenta
@@ -11940,6 +12056,13 @@ function Sales({
                 !catalogoDeVenta.error &&
                 (!busquedaVenta.ids ||
                   busquedaVenta.ids.some((id) => !catalogoDeVenta.listo(id))))
+            }
+            sinResultados={
+              origenDeVenta.sinDatos && !catalogRows.length
+                ? SIN_COPIA_EN_LA_PC
+                : ventaEnServidor && busquedaVenta.error
+                  ? busquedaVenta.error
+                  : undefined
             }
             token={token}
             organizationId={organizationId}
@@ -14089,7 +14212,7 @@ function Transfers({
   // Catálogo de trabajo (SISTEMA-180): con conexión, Transferencias no usa el
   // catálogo ni el stock enteros; el selector y el código buscan en el
   // servidor sólo productos con stock. Sin conexión, lo de la PC, como antes.
-  const { enLinea } = useConectividad();
+  const { pedir: enLinea, delServidor } = useOrigenDeDatos(token);
   const trabajo = useCatalogoDeTrabajo({
     token,
     organizationId,
@@ -14097,8 +14220,8 @@ function Transfers({
     recarga: revisionDeDatos ?? stockCompleto,
     activo: enLinea,
   });
-  const products = enLinea ? trabajo.productos : productosCompletos;
-  const stock = enLinea ? trabajo.lotes : stockCompleto;
+  const products = delServidor ? trabajo.productos : productosCompletos;
+  const stock = delServidor ? trabajo.lotes : stockCompleto;
   const buscarEnTrabajo = trabajo.buscar;
   // Para que el selector no arranque vacío: la primera tanda con stock.
   useEffect(() => {
@@ -14147,7 +14270,7 @@ function Transfers({
       ),
     [stock, bandeja.deLaPc, organizationId, branchId],
   );
-  const porTandas = !enLinea && products.length > 4000;
+  const porTandas = !delServidor && products.length > 4000;
   const [preparada, setPreparada] = useState<{
     products: CatalogProduct[];
     availableLots: StockLot[];
@@ -14618,7 +14741,7 @@ function Administration({
         ))}
       </div>
       {!options && actualizando ? (
-        <p role="status" className="p-4 text-sm">
+        <p role="status" className="aparece-si-tarda p-4 text-sm">
           Cargando administración…
         </p>
       ) : null}

@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   CheckCircle2,
   Crosshair,
@@ -49,6 +50,8 @@ import {
 
 const PreventaMapa = lazy(() => import("./preventa-mapa"));
 
+const SIN_PEDIDOS: PedidoPreventa[] = [];
+
 /**
  * Reparto (SISTEMA-108): lo que tengo que entregar hoy, en el mapa y en un
  * recorrido sugerido desde donde estoy. También los pendientes sin
@@ -70,7 +73,12 @@ export function PreventaReparto({
   const administra = contexto.permisos.administrar;
   const [vista, setVista] = useState<"mias" | "libres">("mias");
   const [repartidor, setRepartidor] = useState(contexto.usuario.id);
-  const [pedidos, setPedidos] = useState<PedidoPreventa[]>([]);
+  const [leidos, setPedidos] = useRecordado<PedidoPreventa[]>(
+    "reparto",
+    vista,
+    repartidor,
+  );
+  const pedidos = leidos ?? SIN_PEDIDOS;
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -112,6 +120,7 @@ export function PreventaReparto({
     repartidor,
     administra,
     contexto.usuario.id,
+    setPedidos,
   ]);
 
   useEffect(() => {
@@ -373,10 +382,10 @@ export function PreventaReparto({
             setAviso(mensaje);
             if (nuevo.status === "IN_DELIVERY" && vista === "mias")
               setPedidos((lista) =>
-                lista.map((p) => (p.id === nuevo.id ? nuevo : p)),
+                lista?.map((p) => (p.id === nuevo.id ? nuevo : p)),
               );
             else {
-              setPedidos((lista) => lista.filter((p) => p.id !== nuevo.id));
+              setPedidos((lista) => lista?.filter((p) => p.id !== nuevo.id));
               setAbierto(null);
             }
           }}

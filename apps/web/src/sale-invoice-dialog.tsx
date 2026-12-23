@@ -153,7 +153,11 @@ export function SaleInvoiceDialog({
               Facturada después · venta del {fechaVenta(trial.ticket.date)}
             </p>
           )}
-        {!trial && !error && <p role="status">Consultando comprobante…</p>}
+        {!trial && !error && (
+          <p role="status" className="aparece-si-tarda">
+            Consultando comprobante…
+          </p>
+        )}
         {error && (
           <p role="alert" className="my-3 text-red-700">
             {error}

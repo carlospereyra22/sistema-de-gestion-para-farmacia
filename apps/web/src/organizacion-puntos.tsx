@@ -139,7 +139,9 @@ export function OrganizacionPuntos({
             pagan.
           </p>
           {cargando ? (
-            <p className="mt-4 text-sm text-slate-500">Cargando…</p>
+            <p className="aparece-si-tarda mt-4 text-sm text-slate-500">
+              Cargando…
+            </p>
           ) : !formulario ? (
             <p role="alert" className="mt-4 text-sm text-rose-700">
               {error}

@@ -66,7 +66,15 @@ export function useConectividad(): EstadoConexion {
   );
 }
 
-const SONDEO_MS = 15_000;
+/**
+ * Cada cuánto se pregunta si volvió el servidor. Casi todos los cortes duran
+ * segundos (la API que se reinicia al publicar, un microcorte de Wi-Fi):
+ * se pregunta seguido al principio y después cada 15 s. Con 15 s fijos, un
+ * corte de un instante dejaba la gestión sin datos un buen rato (SISTEMA-194).
+ */
+const SONDEO_MS = [1000, 1500, 2000, 3000, 5000, 8000, 15_000] as const;
+export const esperaDelSondeo = (intento: number) =>
+  SONDEO_MS[Math.min(intento, SONDEO_MS.length - 1)]!;
 
 // URL de /health de la API: la deja iniciarSondeo al arrancar la app.
 let urlSaludActual: string | undefined;
@@ -101,16 +109,53 @@ export function servidorResponde(ahora = Date.now()): Promise<boolean> {
   return confirmacion;
 }
 
+/** Cuánto se espera a que vuelva el servidor antes de pasar a "Sin conexión". */
+export const GRACIA_MS = 4000;
+let regreso: Promise<boolean> | undefined;
+
+/**
+ * Espera un momento a que vuelva el servidor (SISTEMA-194). La API que se
+ * reinicia o un microcorte duran un par de segundos: mientras tanto la
+ * pantalla sigue con lo último que tenía, en vez de vaciarse y volver. Todos
+ * los pedidos que fallan juntos comparten la espera. Si el navegador ya
+ * sabe que no hay red, no se espera nada.
+ */
+export function esperarServidor(gracia = GRACIA_MS): Promise<boolean> {
+  if (!urlSaludActual || !estado.enLinea) return Promise.resolve(false);
+  regreso ??= (async () => {
+    const limite = Date.now() + gracia;
+    for (const pausa of [0, 300, 600, 1000, 1000, 1000]) {
+      if (globalThis.navigator?.onLine === false) return false;
+      if (Date.now() + pausa >= limite) return false;
+      if (pausa) await new Promise((listo) => setTimeout(listo, pausa));
+      // Lo que falte de la gracia: un servidor que no contesta no la estira.
+      const vivo = await Promise.race([
+        servidorResponde(),
+        new Promise<boolean>((listo) =>
+          setTimeout(() => listo(false), Math.max(0, limite - Date.now())),
+        ),
+      ]);
+      if (vivo) return true;
+    }
+    return false;
+  })().finally(() => {
+    regreso = undefined;
+  });
+  return regreso;
+}
+
 /** Sólo para pruebas: qué URL de salud usar (o ninguna). */
 export function configurarSalud(url: string | undefined) {
   urlSaludActual = url;
   confirmacion = undefined;
+  regreso = undefined;
   confirmadoHasta = 0;
 }
 
 /**
- * Mientras no hay conexión, pregunta al servidor cada 15 segundos (y apenas el
- * navegador avisa que volvió la red) para detectar que volvió.
+ * Mientras no hay conexión, pregunta al servidor (seguido al principio, después
+ * cada 15 segundos, y apenas el navegador avisa que volvió la red) para
+ * detectar que volvió.
  */
 export function iniciarSondeo(urlSalud: string) {
   if (typeof window === "undefined") return () => {};
@@ -127,11 +172,20 @@ export function iniciarSondeo(urlSalud: string) {
       /* sigue sin conexión */
     }
   };
-  const programar = () => {
-    window.clearInterval(timer);
+  let intento = 0;
+  let terminado = false;
+  const siguiente = () => {
+    window.clearTimeout(timer);
     timer = undefined;
-    if (!estado.enLinea)
-      timer = window.setInterval(() => void probar(), SONDEO_MS);
+    if (terminado || estado.enLinea) return;
+    timer = window.setTimeout(
+      () => void probar().then(siguiente),
+      esperaDelSondeo(intento++),
+    );
+  };
+  const programar = () => {
+    intento = 0;
+    siguiente();
   };
   const alVolverLaRed = () => void probar();
   const alPerderLaRed = () => marcarSinConexion();
@@ -141,7 +195,8 @@ export function iniciarSondeo(urlSalud: string) {
   programar();
   return () => {
     dejar();
-    window.clearInterval(timer);
+    terminado = true;
+    window.clearTimeout(timer);
     window.removeEventListener("online", alVolverLaRed);
     window.removeEventListener("offline", alPerderLaRed);
   };

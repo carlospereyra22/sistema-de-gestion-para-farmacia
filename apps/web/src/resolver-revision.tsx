@@ -192,7 +192,9 @@ export function ResolverRevision({
                 ) : null}
               </dl>
             ) : falla ? null : (
-              <p className="text-slate-500">Consultando a Mercado Pago…</p>
+              <p className="aparece-si-tarda text-slate-500">
+                Consultando a Mercado Pago…
+              </p>
             )}
             <div>
               <p className="font-medium text-slate-800">

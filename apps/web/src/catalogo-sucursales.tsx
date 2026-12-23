@@ -29,6 +29,7 @@ import {
   resumenDeLaSucursal,
 } from "./lib/catalogo-sucursales";
 import { VentanaPopup } from "./ventana-popup";
+import { Espera } from "./espera";
 
 // Con el mapa y Leaflet: se baja sólo al marcar una sucursal.
 const Mapa = lazy(() => import("./preventa-mapa"));
@@ -648,13 +649,15 @@ function UbicacionDeLaSucursal({
           </ul>
         ) : null}
         <p className="text-sm text-slate-600">
-          {completando
-            ? "Buscando la dirección de ese punto…"
-            : "Si el punto no está justo en la puerta, tocá el mapa donde está la sucursal: la dirección de ese lugar aparece en el buscador."}
+          {completando ? (
+            <Espera>Buscando la dirección de ese punto…</Espera>
+          ) : (
+            "Si el punto no está justo en la puerta, tocá el mapa donde está la sucursal: la dirección de ese lugar aparece en el buscador."
+          )}
         </p>
         <Suspense
           fallback={
-            <p className="grid h-72 place-items-center rounded-xl border border-slate-200 text-sm text-slate-500">
+            <p className="aparece-si-tarda grid h-72 place-items-center rounded-xl border border-slate-200 text-sm text-slate-500">
               Cargando el mapa…
             </p>
           }

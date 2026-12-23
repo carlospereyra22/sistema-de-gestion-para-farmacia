@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   CircleDollarSign,
   ClipboardList,
@@ -20,6 +21,9 @@ const DESDE: Record<Periodo, number> = { hoy: 0, semana: 6, mes: 29 };
  * cobranza, ranking de preventistas y productos más pedidos. El preventista
  * ve sólo lo suyo.
  */
+/** Renglones grises mientras llega «Ventas por día». */
+const DIAS_EN_ESPERA: Record<Periodo, number> = { hoy: 1, semana: 7, mes: 14 };
+
 export function PreventaResumen({
   token,
   organizationId,
@@ -30,7 +34,10 @@ export function PreventaResumen({
   administra: boolean;
 }) {
   const [periodo, setPeriodo] = useState<Periodo>("semana");
-  const [datos, setDatos] = useState<ResumenPreventa | null>(null);
+  const [datos, setDatos] = useRecordado<ResumenPreventa>(
+    "resumen-de-preventa",
+    periodo,
+  );
   const [error, setError] = useState("");
   useEffect(() => {
     let vigente = true;
@@ -41,7 +48,7 @@ export function PreventaResumen({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, periodo]);
+  }, [token, organizationId, periodo, setDatos]);
 
   const maximo = Math.max(
     1,
@@ -65,31 +72,44 @@ export function PreventaResumen({
         <Indicador
           titulo="Ventas"
           icono={<CircleDollarSign size={14} aria-hidden />}
-          valor={pesos(datos?.totalMinor ?? "0")}
-          detalle={`${datos?.pedidos ?? 0} pedidos`}
+          valor={datos ? pesos(datos.totalMinor) : "—"}
+          detalle={datos ? `${datos.pedidos} pedidos` : "\u00a0"}
           tono="bien"
         />
         <Indicador
           titulo="Ticket promedio"
           icono={<Receipt size={14} aria-hidden />}
-          valor={pesos(datos?.promedioMinor ?? "0")}
+          valor={datos ? pesos(datos.promedioMinor) : "—"}
           tono="marca"
         />
         <Indicador
           titulo="Clientes"
           icono={<Store size={14} aria-hidden />}
-          valor={String(datos?.clientes ?? 0)}
+          valor={datos ? String(datos.clientes) : "—"}
           detalle="con al menos un pedido"
         />
         <Indicador
           titulo="Por cobrar"
           icono={<ClipboardList size={14} aria-hidden />}
-          valor={pesos(datos?.porCobrarMinor ?? "0")}
-          detalle={`Cobrado ${pesos(datos?.cobradoMinor ?? "0")}`}
+          valor={datos ? pesos(datos.porCobrarMinor) : "—"}
+          detalle={datos ? `Cobrado ${pesos(datos.cobradoMinor)}` : "\u00a0"}
           tono="aviso"
         />
       </div>
 
+      {!datos && !error ? (
+        // Guarda el lugar: lo de abajo no baja de golpe al llegar los días.
+        <Tarjeta>
+          <h3 className="text-sm font-bold text-slate-800">Ventas por día</h3>
+          <div aria-hidden className="mt-3 grid gap-1.5">
+            {Array.from({ length: DIAS_EN_ESPERA[periodo] }, (_, i) => (
+              <span key={i} className="flex h-4 items-center">
+                <span className="h-3 w-full rounded-full bg-slate-100" />
+              </span>
+            ))}
+          </div>
+        </Tarjeta>
+      ) : null}
       {datos?.porDia.length ? (
         <Tarjeta>
           <h3 className="text-sm font-bold text-slate-800">Ventas por día</h3>
@@ -151,7 +171,7 @@ export function PreventaResumen({
               </ol>
             ) : (
               <p className="mt-2 text-sm text-slate-500">
-                Sin pedidos en el período.
+                {datos ? "Sin pedidos en el período." : "\u00a0"}
               </p>
             )}
           </Tarjeta>
@@ -181,7 +201,7 @@ export function PreventaResumen({
             </ol>
           ) : (
             <p className="mt-2 text-sm text-slate-500">
-              Sin pedidos en el período.
+              {datos ? "Sin pedidos en el período." : "\u00a0"}
             </p>
           )}
         </Tarjeta>

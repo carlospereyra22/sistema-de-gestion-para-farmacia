@@ -14,6 +14,8 @@ export type ContextoEditor = {
   /** Prepara y sube una imagen; devuelve su id. */
   subirImagen: (archivo: File) => Promise<string>;
   urlImagen: (id: string) => string;
+  /** Banners de ejemplo mientras no hay propios (SISTEMA-194). */
+  bannersDeEjemplo?: { valor: boolean; cambiar: (valor: boolean) => void };
 };
 
 export const EditorContexto = createContext<ContextoEditor>({

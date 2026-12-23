@@ -41,6 +41,7 @@ import { isOutsideDialog } from "./lib/dialog-bounds";
 import { productImageCache, productImageKey } from "./lib/product-image-cache";
 import { useContext } from "react";
 import { ImageCacheContext } from "./lib/image-cache-context";
+import { Espera } from "./espera";
 import type { DatoFicha } from "./lib/ficha-producto";
 
 type ImageProps = {
@@ -102,7 +103,7 @@ export function ImagePreview({
   /** A la derecha de la foto: la ficha del producto (SISTEMA-127). */
   lado?: ReactNode;
   busy?: boolean;
-  emptyMessage?: string;
+  emptyMessage?: ReactNode;
   /** Con varias fotos: tocar la foto, las flechas o el teclado la pasan. */
   navegar?: { indice: number; total: number; ir: (indice: number) => void };
 }) {
@@ -830,7 +831,7 @@ export function FotosDialog({
       name={name}
       onClose={onClose}
       busy={ocupado}
-      emptyMessage={cargando ? "Cargando fotos…" : undefined}
+      emptyMessage={cargando ? <Espera>Cargando fotos…</Espera> : undefined}
       lado={ficha?.length ? <FichaAlLado datos={ficha} /> : undefined}
       navegar={{ indice, total: fotos.length, ir: setElegida }}
     >

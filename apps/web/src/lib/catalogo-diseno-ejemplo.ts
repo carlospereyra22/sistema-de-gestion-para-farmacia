@@ -15,6 +15,8 @@ type SinId<T> = T extends unknown ? Omit<T, "id"> : never;
 export const DISENO_DE_EJEMPLO: Omit<DisenoCatalogo, "secciones"> & {
   secciones: SinId<SeccionDiseno>[];
 } = {
+  // Banners y avisos listos hasta que la empresa cargue los suyos (SISTEMA-194).
+  ejemplos: { banners: true, avisos: true },
   avisos: {
     color: "MARCA",
     tamano: "NORMAL",
@@ -483,6 +485,8 @@ export const DISENO_DE_EJEMPLO: Omit<DisenoCatalogo, "secciones"> & {
     alineacionMenu: "DERECHA",
     lugarMenu: "BARRA",
     enlacesDeSiempre: true,
+    // Ofertas ya está en el menú del diseño, destacado.
+    enlacesOcultos: ["OFERTAS"],
   },
   paginaCatalogo: {
     titulo: "",

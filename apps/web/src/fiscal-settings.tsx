@@ -185,7 +185,7 @@ function FiscalSettingsContent({
         )}
       </div>
       {!profile && !message && (
-        <p className="mt-4 text-sm">Cargando configuración…</p>
+        <p className="aparece-si-tarda mt-4 text-sm">Cargando configuración…</p>
       )}
       {message && (
         <p role="status" className="mt-4 rounded-lg border p-3 text-sm">

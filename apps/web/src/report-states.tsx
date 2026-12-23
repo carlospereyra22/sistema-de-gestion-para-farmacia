@@ -143,7 +143,11 @@ export function ReportSkeleton({
   cards?: number;
 }): ReactElement {
   return (
-    <div aria-busy="true" aria-label="Cargando reportes" className="space-y-4">
+    <div
+      aria-busy="true"
+      aria-label="Cargando reportes"
+      className="aparece-si-tarda space-y-4 [animation-delay:200ms]"
+    >
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: cards }, (_, index) => (
           <div key={index} className={`${reportCardClass} h-[104px] p-4`}>

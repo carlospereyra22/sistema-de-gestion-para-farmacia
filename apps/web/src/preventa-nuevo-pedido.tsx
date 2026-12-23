@@ -18,7 +18,9 @@ import {
   UserPlus,
 } from "lucide-react";
 
+import { Espera } from "./espera";
 import { SinConexionError } from "./lib/api-fetch";
+import { useRecordado } from "./lib/recordado";
 import {
   preventaApi,
   type ClientePreventa,
@@ -547,27 +549,25 @@ function ElegirCliente({
 }) {
   const [q, setQ] = useState("");
   const [hoy, setHoy] = useState(false);
-  const [clientes, setClientes] = useState<ClientePreventa[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [clientes, setClientes] = useRecordado<ClientePreventa[]>(
+    // La misma consulta que la pestaña Clientes: comparten lo recordado.
+    "clientes-de-preventa",
+    hoy ? "hoy" : "todos",
+  );
   const [error, setError] = useState("");
   const [creando, setCreando] = useState(false);
   useEffect(() => {
     let vigente = true;
-    setCargando(true);
-    const espera = window.setTimeout(() => {
-      preventaApi
-        .clientes(token, organizationId, { hoy })
-        .then((lista) => vigente && (setClientes(lista), setError("")))
-        .catch((causa) => vigente && setError(mensajeDe(causa)))
-        .finally(() => vigente && setCargando(false));
-    }, 250);
+    preventaApi
+      .clientes(token, organizationId, { hoy })
+      .then((lista) => vigente && (setClientes(lista), setError("")))
+      .catch((causa) => vigente && setError(mensajeDe(causa)));
     return () => {
       vigente = false;
-      window.clearTimeout(espera);
     };
-  }, [token, organizationId, hoy]);
+  }, [token, organizationId, hoy, setClientes]);
   // Se busca en el teléfono: sin tildes, por nombre, dirección o teléfono.
-  const visibles = clientes.filter((c) => clienteCoincide(c, q));
+  const visibles = (clientes ?? []).filter((c) => clienteCoincide(c, q));
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-2">
@@ -605,7 +605,12 @@ function ElegirCliente({
         ]}
       />
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
-      {!cargando && !visibles.length ? (
+      {!clientes && !error ? (
+        <p className="p-4 text-center text-sm text-slate-500">
+          <Espera>Buscando clientes…</Espera>
+        </p>
+      ) : null}
+      {clientes && !visibles.length ? (
         <Vacio
           icono={<Store size={22} aria-hidden />}
           titulo={
@@ -690,10 +695,13 @@ function ElegirProductos({
 }) {
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState<"todos" | "ofertas" | "stock">("todos");
-  const [items, setItems] = useState<ProductoPreventa[]>([]);
-  const [pagina, setPagina] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [cargando, setCargando] = useState(true);
+  const [visto, setVisto] = useRecordado<{
+    items: ProductoPreventa[];
+    pagina: number;
+    total: number;
+  }>("preventa-elegir-productos", clienteId, q.trim(), filtro);
+  const { items, pagina, total } = visto ?? { items: [], pagina: 1, total: 0 };
+  const [trayendoMas, setTrayendoMas] = useState(false);
   const [error, setError] = useState("");
   const [oferta, setOferta] = useState<{
     producto: ProductoPreventa;
@@ -704,7 +712,7 @@ function ElegirProductos({
   const cargar = useCallback(
     async (numero: number) => {
       const id = ++pedidoActual.current;
-      setCargando(true);
+      setTrayendoMas(numero > 1);
       try {
         const datos = await preventaApi.productos(token, organizationId, {
           q: q.trim() || undefined,
@@ -714,25 +722,32 @@ function ElegirProductos({
           conStock: filtro === "stock",
         });
         if (id !== pedidoActual.current) return;
-        setItems((previos) =>
-          numero === 1 ? datos.items : [...previos, ...datos.items],
-        );
-        setTotal(datos.total);
-        setPagina(numero);
+        setVisto((previo) => ({
+          items:
+            numero === 1
+              ? datos.items
+              : [...(previo?.items ?? []), ...datos.items],
+          total: datos.total,
+          pagina: numero,
+        }));
         setError("");
       } catch (causa) {
         if (id === pedidoActual.current) setError(mensajeDe(causa));
       } finally {
-        if (id === pedidoActual.current) setCargando(false);
+        if (id === pedidoActual.current) setTrayendoMas(false);
       }
     },
-    [token, organizationId, q, clienteId, filtro],
+    [token, organizationId, q, clienteId, filtro, setVisto],
   );
 
+  const escrito = useRef(q);
   useEffect(() => {
-    const espera = window.setTimeout(() => void cargar(1), 250);
+    // Sólo se espera mientras se escribe: al entrar o filtrar va enseguida.
+    const demora = escrito.current === q ? 0 : 250;
+    escrito.current = q;
+    const espera = window.setTimeout(() => void cargar(1), demora);
     return () => window.clearTimeout(espera);
-  }, [cargar]);
+  }, [cargar, q]);
 
   const cantidades = useMemo(
     () => new Map(renglones.map((r) => [r.productId, r.quantity])),
@@ -768,7 +783,12 @@ function ElegirProductos({
         ]}
       />
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
-      {!cargando && !items.length && !error ? (
+      {!visto && !error ? (
+        <p className="p-4 text-center text-sm text-slate-500">
+          <Espera>Buscando productos…</Espera>
+        </p>
+      ) : null}
+      {visto && !items.length && !error ? (
         <Vacio
           icono={<PackageSearch size={22} aria-hidden />}
           titulo="No hay productos con esa búsqueda"
@@ -871,10 +891,10 @@ function ElegirProductos({
         <button
           type="button"
           className={botonSecundario}
-          disabled={cargando}
+          disabled={trayendoMas}
           onClick={() => void cargar(pagina + 1)}
         >
-          {cargando ? "Cargando…" : `Ver más (${total - items.length})`}
+          {trayendoMas ? "Cargando…" : `Ver más (${total - items.length})`}
         </button>
       ) : null}
       {oferta ? (

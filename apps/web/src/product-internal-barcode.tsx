@@ -194,7 +194,7 @@ export function ProductInternalBarcode({
           </p>
         )}
         {busy && (
-          <p role="status" className="text-sm">
+          <p role="status" className="aparece-si-tarda text-sm">
             Preparando código…
           </p>
         )}

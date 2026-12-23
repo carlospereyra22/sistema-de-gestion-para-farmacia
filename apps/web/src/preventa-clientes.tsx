@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   CalendarDays,
   Crosshair,
@@ -47,6 +48,8 @@ import {
 
 const PreventaMapa = lazy(() => import("./preventa-mapa"));
 
+const SIN_CLIENTES: ClientePreventa[] = [];
+
 /**
  * Cartera de clientes de la preventa (SISTEMA-108): dirección de entrega,
  * ubicación en el mapa, días de visita y preventista asignado. El alta y la
@@ -65,7 +68,11 @@ export function PreventaClientes({
 }) {
   const [q, setQ] = useState("");
   const [vista, setVista] = useState<"todos" | "hoy" | "mios">("todos");
-  const [clientes, setClientes] = useState<ClientePreventa[]>([]);
+  const [leidos, setClientes] = useRecordado<ClientePreventa[]>(
+    "clientes-de-preventa",
+    vista,
+  );
+  const clientes = leidos ?? SIN_CLIENTES;
   const [equipo, setEquipo] = useState<MiembroEquipo[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -85,21 +92,18 @@ export function PreventaClientes({
   useEffect(() => {
     let vigente = true;
     setCargando(true);
-    const espera = window.setTimeout(() => {
-      preventaApi
-        .clientes(token, organizationId, {
-          hoy: vista === "hoy",
-          vendedor: vista === "mios" ? contexto.usuario.id : undefined,
-        })
-        .then((lista) => vigente && (setClientes(lista), setError("")))
-        .catch((causa) => vigente && setError(mensajeDe(causa)))
-        .finally(() => vigente && setCargando(false));
-    }, 250);
+    preventaApi
+      .clientes(token, organizationId, {
+        hoy: vista === "hoy",
+        vendedor: vista === "mios" ? contexto.usuario.id : undefined,
+      })
+      .then((lista) => vigente && (setClientes(lista), setError("")))
+      .catch((causa) => vigente && setError(mensajeDe(causa)))
+      .finally(() => vigente && setCargando(false));
     return () => {
       vigente = false;
-      window.clearTimeout(espera);
     };
-  }, [token, organizationId, vista, recarga, contexto.usuario.id]);
+  }, [token, organizationId, vista, recarga, contexto.usuario.id, setClientes]);
   // Se busca en el teléfono: sin tildes, por nombre, dirección o teléfono.
   const visibles = clientes.filter((c) => clienteCoincide(c, q));
 

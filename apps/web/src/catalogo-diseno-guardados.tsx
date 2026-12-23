@@ -219,7 +219,7 @@ export function MisDisenos({
             Guardados · {lista.length} de {LIMITES_DISENO.guardados}
           </p>
           {!guardados ? (
-            <p className="text-sm text-slate-500">Cargando…</p>
+            <p className="aparece-si-tarda text-sm text-slate-500">Cargando…</p>
           ) : !lista.length ? (
             <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
               Todavía no guardaste ningún diseño.

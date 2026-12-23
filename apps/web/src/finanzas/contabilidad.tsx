@@ -1,4 +1,5 @@
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
+import { useRecordado } from "../lib/recordado";
 import {
   Fragment,
   lazy,
@@ -35,6 +36,7 @@ import {
   DataTableCell,
   DataTableDetailRow,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -146,7 +148,7 @@ export function ContabilidadWorkspace({
   const alcance: AlcanceFinanzas = { token, organizationId };
   const puedeOperar = permissionCodes.includes("ACCOUNTING_MANAGE");
   const [pestana, setPestana] = useState<Pestana>("diario");
-  const [plan, setPlan] = useState<CuentaContable[]>();
+  const [plan, setPlan] = useRecordado<CuentaContable[]>("plan-de-cuentas");
   const memoria = useMemoriaDePantallas();
   const [pendientesConfirmados, setPendientesConfirmados] = useState(false);
   const [pendientes, setPendientes] = useState<PeriodoPendiente[]>(
@@ -179,7 +181,7 @@ export function ContabilidadWorkspace({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, revision, memoria]);
+  }, [token, organizationId, revision, memoria, setPlan]);
 
   const listo = useCallback((texto: string) => {
     setVentana(undefined);
@@ -648,11 +650,12 @@ function PestanaDiario({
           ) : null
         }
       >
-        {!datos?.asientos.length ? (
+        {!datos && cargando ? (
+          <DataTableEsperando filas={10} columnas={7} alto="h-13" />
+        ) : !datos?.asientos.length ? (
           <DataTableEmpty colSpan={7}>
-            {cargando && !datos
-              ? "Consultando asientos…"
-              : "No hay asientos con estos filtros. Los de ventas, cobros y pagos se arman con Generar asientos."}
+            No hay asientos con estos filtros. Los de ventas, cobros y pagos se
+            arman con Generar asientos.
           </DataTableEmpty>
         ) : (
           datos.asientos.map((asiento) => {
@@ -792,7 +795,12 @@ function PestanaSumas({
   const [desde, setDesde] = useState(`${hoy.slice(0, 4)}-01-01`);
   const [hasta, setHasta] = useState(hoy);
   const [soloConMovimiento, setSoloConMovimiento] = useState(true);
-  const [datos, setDatos] = useState<SumasYSaldos>();
+  const [datos, setDatos] = useRecordado<SumasYSaldos>(
+    "sumas-y-saldos",
+    desde,
+    hasta,
+    soloConMovimiento,
+  );
   const [error, setError] = useState("");
   const { token, organizationId } = alcance;
   useEffect(() => {
@@ -810,7 +818,15 @@ function PestanaSumas({
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, desde, hasta, soloConMovimiento, revision]);
+  }, [
+    token,
+    organizationId,
+    desde,
+    hasta,
+    soloConMovimiento,
+    revision,
+    setDatos,
+  ]);
   const resultados = useMemo(
     () => estadoDeResultados(datos?.cuentas ?? []),
     [datos],
@@ -916,13 +932,13 @@ function PestanaSumas({
       <div className="grid gap-3 sm:grid-cols-3">
         <TarjetaDato
           etiqueta="Activo"
-          valor={pesos(patrimonial.activo.total)}
+          valor={datos ? pesos(patrimonial.activo.total) : "—"}
           ayuda="Lo que tiene la empresa: plata en caja y bancos, mercaderías, lo que te deben los clientes."
           icono={<Scale size={14} />}
         />
         <TarjetaDato
           etiqueta="Pasivo"
-          valor={pesos(patrimonial.pasivo.total)}
+          valor={datos ? pesos(patrimonial.pasivo.total) : "—"}
           ayuda="Lo que debe la empresa: proveedores, impuestos y otras deudas."
           icono={<Scale size={14} />}
         />
@@ -930,7 +946,7 @@ function PestanaSumas({
           etiqueta={
             resultado < 0n ? "Pérdida del período" : "Ganancia del período"
           }
-          valor={pesos(resultado < 0n ? -resultado : resultado)}
+          valor={datos ? pesos(resultado < 0n ? -resultado : resultado) : "—"}
           ayuda="Ingresos menos gastos (incluido el costo de lo vendido) entre las fechas elegidas."
           icono={<Sparkles size={14} />}
           tono={resultado < 0n ? "salida" : "entrada"}
@@ -1001,19 +1017,21 @@ function PestanaSumas({
               onChange={setHasta}
             />
           </div>
-          {datos && (
-            <Boton
-              alto="h-12"
-              icono={<CalendarDays size={15} />}
-              ayuda="Pone las fechas desde el inicio del ejercicio actual hasta hoy."
-              onClick={() => {
-                setDesde(inicioDeEjercicio(hoy, datos.mesCierreEjercicio));
-                setHasta(hoy);
-              }}
-            >
-              Ejercicio en curso
-            </Boton>
-          )}
+          {/* Siempre en su lugar: si aparecía al llegar los datos, los botones
+              de al lado bajaban a otro renglón (SISTEMA-194). */}
+          <Boton
+            alto="h-12"
+            icono={<CalendarDays size={15} />}
+            ayuda="Pone las fechas desde el inicio del ejercicio actual hasta hoy."
+            disabled={!datos}
+            onClick={() => {
+              if (!datos) return;
+              setDesde(inicioDeEjercicio(hoy, datos.mesCierreEjercicio));
+              setHasta(hoy);
+            }}
+          >
+            Ejercicio en curso
+          </Boton>
           {vista === "sumas" && (
             <label className="flex h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 shadow-sm">
               <input
@@ -1045,7 +1063,9 @@ function PestanaSumas({
         {vista === "sumas" ? (
           <TablaSumas datos={datos} onMayor={abrirMayor} />
         ) : !datos ? (
-          <p className="p-6 text-center text-sm text-slate-500">Consultando…</p>
+          <p className="aparece-si-tarda p-6 text-center text-sm text-slate-500">
+            Consultando…
+          </p>
         ) : vista === "resultados" ? (
           <div className="p-4">
             <p className="mb-3 text-sm text-slate-500">
@@ -1200,9 +1220,11 @@ function TablaSumas({
         ) : null
       }
     >
-      {!datos?.cuentas.length ? (
+      {!datos ? (
+        <DataTableEsperando filas={10} columnas={6} alto="h-12" />
+      ) : !datos.cuentas.length ? (
         <DataTableEmpty colSpan={6}>
-          {datos ? "No hay asientos hasta esa fecha." : "Consultando…"}
+          No hay asientos hasta esa fecha.
         </DataTableEmpty>
       ) : (
         datos.cuentas.map((fila) => (
@@ -1432,9 +1454,7 @@ function PestanaPlan({
         ]}
       >
         {!plan ? (
-          <DataTableEmpty colSpan={4}>
-            Consultando el plan de cuentas…
-          </DataTableEmpty>
+          <DataTableEsperando filas={10} columnas={4} alto="h-12" />
         ) : !visibles.length ? (
           <DataTableEmpty colSpan={4}>
             No hay cuentas con estos filtros.

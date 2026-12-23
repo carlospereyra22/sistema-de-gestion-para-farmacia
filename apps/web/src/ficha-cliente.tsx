@@ -391,7 +391,9 @@ function HistorialCompleto({
           {error}
         </p>
       ) : !ventas ? (
-        <p className="p-6 text-sm text-slate-500">Cargando el historial…</p>
+        <p className="aparece-si-tarda p-6 text-sm text-slate-500">
+          Cargando el historial…
+        </p>
       ) : (
         <>
           <ListaDeCompras
@@ -666,7 +668,7 @@ export function FichaClienteVista({
         </p>
       ) : null}
       {!ficha && !error ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+        <p className="aparece-si-tarda rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
           Cargando la ficha…
         </p>
       ) : null}

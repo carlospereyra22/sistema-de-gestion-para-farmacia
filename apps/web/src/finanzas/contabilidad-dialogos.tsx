@@ -18,6 +18,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableEmpty,
+  DataTableEsperando,
   DataTableRow,
   StatusLabel,
 } from "../data-table";
@@ -1210,7 +1211,7 @@ export function DialogoMayor({
           </DataTableRow>
         )}
         {!mayor ? (
-          <DataTableEmpty colSpan={6}>Consultando…</DataTableEmpty>
+          <DataTableEsperando filas={6} columnas={6} alto="h-12" />
         ) : !mayor.lineas.length ? (
           <DataTableEmpty colSpan={6}>
             Sin movimientos en estas fechas.

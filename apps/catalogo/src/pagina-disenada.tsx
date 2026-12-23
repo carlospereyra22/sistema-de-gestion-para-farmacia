@@ -24,6 +24,7 @@ import { useFichaPedida } from "./use-ficha-pedida";
 import { BarraCarrito } from "./barra-carrito";
 import { CarritoLateral } from "./carrito-lateral";
 import { CarruselBanners } from "./carrusel-banners";
+import { bannersDelCatalogo } from "./lib/ejemplos";
 import { DetalleProducto } from "./detalle-producto";
 import { FilaDeslizable } from "./fila-deslizable";
 import { IconoDeAcceso } from "./icono-de-acceso";
@@ -576,8 +577,12 @@ function Marco({
       data-seccion={seccion.id}
       data-etiqueta={marcada ? seccion.titulo || "Esta sección" : undefined}
       className={`relative w-full scroll-mt-20 ${fondo.clase} ${ESPACIO_SECCION[seccion.espacio]} ${
-        marcada ? "seccion-marcada" : ""
-      }`}
+        // Un banner de lado a lado al principio va pegado al menú o a la
+        // franja: con aire arriba quedaba una tira blanca (SISTEMA-194).
+        sinMargen && !conTitulo && seccion.espacio !== "AMPLIO"
+          ? "first:pt-0 md:first:pt-0"
+          : ""
+      } ${marcada ? "seccion-marcada" : ""}`}
       style={estiloDeFondo(seccion, slug)}
     >
       {conTitulo || accion ? (
@@ -978,7 +983,7 @@ function SeccionCarrusel({
   contexto: ContextoCatalogo;
 }) {
   const abrir = useContext(AbrirDestino);
-  const banners = contexto.portada.banners ?? [];
+  const banners = bannersDelCatalogo(contexto.portada, contexto.ejemplos);
   if (!banners.length) return null;
   const completo = seccion.ancho === "COMPLETO";
   const abrirBanner = (banner: BannerCatalogo) => {

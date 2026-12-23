@@ -46,6 +46,7 @@ import {
   renglonesDelPdf,
 } from "./lib/productos-api";
 import { enFondo } from "./lib/pedidos-de-pantalla";
+import { SIN_COPIA_EN_LA_PC, useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import { useProductosDeLista } from "./lib/use-productos-paginados";
 import { PreciosRevisarPanel } from "./precios-revisar-panel";
 import {
@@ -172,7 +173,11 @@ export function PriceListsWorkspace({
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState<string[]>([]);
   const [draft, setDraft] = useState<Record<string, PriceChange>>({});
-  const [busy, setBusy] = useState(false);
+  const [ocupado, setBusy] = useState(false);
+  // Lo guardado sigue en el borrador hasta que llega la página nueva: si se
+  // soltaba antes, volvía a verse un momento el precio viejo (SISTEMA-194).
+  const [porSoltar, setPorSoltar] = useState<{ pagina: unknown }>();
+  const busy = ocupado || porSoltar !== undefined;
   // Guardado en lotes (SISTEMA-175): cuántos productos van guardados.
   const [avance, setAvance] = useState<{ hechos: number; total: number }>();
   const pending = useRef(false);
@@ -287,6 +292,7 @@ export function PriceListsWorkspace({
     }
   }, [active]);
   const selected = lists.find((list) => list.id === selectedId);
+  const origen = useOrigenDeDatos(token);
   // Con 500.000 productos (SISTEMA-177) la página de la lista sale del
   // servidor; sin conexión se calcula con lo que tiene la PC, como antes.
   const [recargaLista, setRecargaLista] = useState(0);
@@ -313,10 +319,28 @@ export function PriceListsWorkspace({
     pagina: page,
     porPagina: 10,
     recarga,
-    activo: active,
-    precargar,
+    activo: active && origen.pedir,
+    precargar: precargar && origen.pedir,
   });
-  const enServidor = !servidor.sinConexion;
+  // Durante un corte sigue la última página hasta tener la copia de la PC,
+  // también los precios de las listas, que llegan después que los productos.
+  const usarCopia = !origen.delServidor || (origen.conCopia && !servidor.alDia);
+  const [listasConPrecios, setListasConPrecios] = useState(false);
+  useEffect(() => {
+    if (!origen.conCopia) setListasConPrecios(false);
+  }, [origen.conCopia]);
+  const listasRef = useRef(lists);
+  listasRef.current = lists;
+  const enServidor = !usarCopia || (!listasConPrecios && !!servidor.pagina);
+  if (
+    porSoltar &&
+    (!enServidor || servidor.pagina !== porSoltar.pagina || servidor.error)
+  ) {
+    setPorSoltar(undefined);
+    setDraft({});
+  }
+  const paginaRef = useRef(servidor.pagina);
+  paginaRef.current = servidor.pagina;
   // Productos y precios ya vistos (páginas, Agregar): para el guardado, los
   // avisos y los agregados que todavía no se guardaron.
   const [vistos, setVistos] = useState(() => new Map<string, CatalogProduct>());
@@ -378,15 +402,18 @@ export function PriceListsWorkspace({
   // La selección como conjunto (SISTEMA-175): con 60.000 productos,
   // "seleccionar todos" preguntaba por cada uno recorriendo la lista entera.
   const seleccionados = useMemo(() => new Set(selection), [selection]);
-  const preciosDeLaLista = useMemo(
-    () =>
-      enServidor
-        ? preciosVistos.lista === selectedId
-          ? preciosVistos.precios
-          : new Map<string, string>()
-        : indiceDePrecios(selected?.prices ?? []),
-    [enServidor, preciosVistos, selectedId, selected],
-  );
+  const paginaDeLaLista = servidor.pagina;
+  const preciosDeLaLista = useMemo(() => {
+    if (!enServidor) return indiceDePrecios(selected?.prices ?? []);
+    const precios = new Map(
+      preciosVistos.lista === selectedId ? preciosVistos.precios : undefined,
+    );
+    // Los de la página que se dibuja, en el mismo dibujo: sin esto la fila
+    // salía un instante con «Sin precio» (SISTEMA-194).
+    for (const precio of paginaDeLaLista?.precios ?? [])
+      precios.set(precio.productId, precio.amountMinor);
+    return precios;
+  }, [enServidor, preciosVistos, selectedId, selected, paginaDeLaLista]);
   // El Precio general también se ajusta acá (SISTEMA-161); lo que no se
   // hace en él es agregar o quitar productos, porque todos lo usan.
   const esGeneral = selected?.name === "Precio general";
@@ -401,12 +428,24 @@ export function PriceListsWorkspace({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [changes.length]);
-  const cargarListas = () =>
-    listasResumidas(token, organizationId).catch((causa: unknown) =>
-      causa instanceof SinConexionError
-        ? getPriceLists(token, organizationId)
-        : Promise.reject(causa),
-    );
+  const cargarListas = async () => {
+    try {
+      const resumidas = await listasResumidas(token, organizationId);
+      // Recién volvió internet y todavía se ve la copia: siguen sus precios
+      // hasta que llega la página del servidor.
+      return resumidas.map((lista) => ({
+        ...lista,
+        prices: lista.prices?.length
+          ? lista.prices
+          : (listasRef.current.find((l) => l.id === lista.id)?.prices ?? []),
+      }));
+    } catch (causa) {
+      if (!(causa instanceof SinConexionError)) throw causa;
+      const completas = await getPriceLists(token, organizationId);
+      setListasConPrecios(true);
+      return completas;
+    }
+  };
   const load = async () => {
     const next = await cargarListas();
     setPreciosVistos({ lista: "", precios: new Map() });
@@ -449,7 +488,7 @@ export function PriceListsWorkspace({
     return () => {
       current = false;
     };
-  }, [active, token, organizationId, products, enServidor, revisionDeDatos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, token, organizationId, products, usarCopia, revisionDeDatos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pestaña "Para revisar" (SISTEMA-161): compras más caras de productos que
   // no toman el PVP. Sin conexión no se cuenta; queda el último número.
   const [pestana, setPestana] = useState<"listas" | "revisar">("listas");
@@ -571,6 +610,10 @@ export function PriceListsWorkspace({
   const totalVisible = enServidor
     ? (servidor.pagina?.total ?? 0) + agregados.length
     : visible.length;
+  // Todavía no llegó la página: no se dice que la lista está vacía.
+  const sinLista = enServidor
+    ? !servidor.pagina
+    : origen.armando || origen.sinDatos || !listasConPrecios;
   const pages = Math.max(1, Math.ceil(totalVisible / 10));
   const currentPage =
     enServidor && servidor.cargando ? page : Math.min(page, pages);
@@ -720,10 +763,14 @@ export function PriceListsWorkspace({
       ).finally(() => setAvance(undefined));
       // Un vinculado pudo quedar a mano: el catálogo de la pantalla se recarga.
       onPreciosCambiados?.();
-      setDraft({});
+      setPorSoltar({ pagina: paginaRef.current });
       requestId.current = crypto.randomUUID();
       setSelection([]);
-      await load();
+      await load().catch((causa: unknown) => {
+        setPorSoltar(undefined);
+        setDraft({});
+        throw causa;
+      });
       setGuardado("Cambios guardados.");
     });
   if (!active) return null;
@@ -1149,7 +1196,14 @@ export function PriceListsWorkspace({
               ))}
             </tbody>
           </table>
-          {!rows.length && !(enServidor && servidor.cargando) && (
+          {!rows.length && sinLista ? (
+            <p className="p-8 text-center text-base text-slate-500">
+              {origen.sinDatos
+                ? SIN_COPIA_EN_LA_PC
+                : servidor.error || "\u00a0"}
+            </p>
+          ) : null}
+          {!rows.length && !sinLista && (
             <p className="p-8 text-center text-base text-slate-500">
               No hay productos en esta selección.
               {!readOnly && " Agregá productos a la lista."}

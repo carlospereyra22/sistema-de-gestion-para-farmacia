@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRecordado } from "./lib/recordado";
 import {
   AlarmClock,
   Bot,
@@ -152,8 +153,8 @@ export function SeguimientosWorkspace({
   clienteInicial?: { id: string; name: string } | undefined;
   onClienteUsado?: () => void;
 }) {
-  const [panel, setPanel] = useState<PanelDeSeguimientos>();
-  const [sugeridos, setSugeridos] = useState<Sugerido[]>();
+  const [panel, setPanel] = useRecordado<PanelDeSeguimientos>("seguimientos");
+  const [sugeridos, setSugeridos] = useRecordado<Sugerido[]>("sugeridos");
   const [clientes, setClientes] = useState<Party[]>(clientesDeLaPantalla ?? []);
   const [error, setError] = useState("");
   const [pestana, setPestana] = useState<Pestana>("avisar");
@@ -198,7 +199,7 @@ export function SeguimientosWorkspace({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, recarga]);
+  }, [token, organizationId, recarga, setPanel, setSugeridos]);
 
   useEffect(() => {
     if (!nota) return;
@@ -253,7 +254,11 @@ export function SeguimientosWorkspace({
       </p>
     );
   if (!panel)
-    return <p className="p-10 text-center text-sm text-slate-500">Cargando…</p>;
+    return (
+      <p className="aparece-si-tarda p-10 text-center text-sm text-slate-500">
+        Cargando…
+      </p>
+    );
 
   const whatsapp = panel.whatsapp;
   const general = {

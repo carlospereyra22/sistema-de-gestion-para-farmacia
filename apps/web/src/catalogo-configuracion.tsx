@@ -157,7 +157,9 @@ export function CatalogoConfiguracion({
 
   if (!datos)
     return (
-      <p className="p-6 text-sm text-slate-500">Cargando configuración…</p>
+      <p className="aparece-si-tarda p-6 text-sm text-slate-500">
+        Cargando configuración…
+      </p>
     );
 
   const cambiar = <K extends keyof ConfiguracionCatalogo>(

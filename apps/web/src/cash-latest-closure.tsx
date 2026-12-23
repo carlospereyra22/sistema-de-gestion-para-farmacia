@@ -86,7 +86,7 @@ export function CashLatestClosure({
             </button>
           </p>
         ) : closure === undefined ? (
-          <p role="status" className="cash-metric-note">
+          <p role="status" className="aparece-si-tarda cash-metric-note">
             Consultando último cierre…
           </p>
         ) : closure === null ? (

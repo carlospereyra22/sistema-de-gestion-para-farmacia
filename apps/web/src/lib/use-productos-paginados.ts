@@ -35,6 +35,8 @@ export type ProductosPaginados = {
   /** Sin conexión: la pantalla filtra lo que tiene la PC. */
   sinConexion: boolean;
   error: string;
+  /** Lo que hay es de estos filtros y de esta página (SISTEMA-194). */
+  alDia: boolean;
 };
 
 /** Si cambió sólo lo que se escribe (texto o lote): conviene esperar. */
@@ -93,7 +95,8 @@ export function useProductosPaginados({
     recordar && pagina === 1 && porPagina === 10 && !priceListId
       ? inicio?.pagina
       : undefined;
-  const inicial = (): ProductosPaginados => ({
+  const inicial = (): EstadoDePagina => ({
+    clave: base?.datos ? clave : "",
     pagina: null,
     lotes: [],
     costos: undefined,
@@ -104,7 +107,7 @@ export function useProductosPaginados({
     sinConexion: false,
     error: "",
   });
-  const [estado, setEstado] = useState<ProductosPaginados>(inicial);
+  const [estado, setEstado] = useState<EstadoDePagina>(inicial);
   const [alcance, setAlcance] = useState(inicio);
   if (alcance !== inicio) {
     setAlcance(inicio);
@@ -122,7 +125,7 @@ export function useProductosPaginados({
     ultimosFiltros.current = filtros;
     setEstado((actual) => ({
       ...actual,
-      ...base?.datos,
+      ...(base?.datos ? { ...base.datos, clave } : undefined),
       cargando: true,
       error: "",
     }));
@@ -147,23 +150,29 @@ export function useProductosPaginados({
         setEstado((actual) => ({
           ...actual,
           ...datos,
+          clave,
           cargando: false,
           sinConexion: false,
           error: "",
         }));
       } catch (causa) {
         if (signal.aborted) return;
-        setEstado((actual) => ({
-          ...actual,
-          cargando: false,
-          sinConexion: causa instanceof SinConexionError,
-          error:
-            causa instanceof SinConexionError
-              ? ""
-              : causa instanceof Error
-                ? causa.message
-                : "No se pudieron buscar los productos.",
-        }));
+        // Con un corte queda esperando con la página que había (SISTEMA-194):
+        // se vuelve a pedir sola cuando vuelve, o la pantalla pasa a la copia
+        // de la PC.
+        setEstado((actual) =>
+          causa instanceof SinConexionError
+            ? { ...actual, sinConexion: true }
+            : {
+                ...actual,
+                cargando: false,
+                sinConexion: false,
+                error:
+                  causa instanceof Error
+                    ? causa.message
+                    : "No se pudieron buscar los productos.",
+              },
+        );
       }
     };
     const temporizador = espera
@@ -208,10 +217,14 @@ export function useProductosPaginados({
     return () => controlador.abort();
   }, [token, organizationId, branchId, recarga, activo, inicio, revision]);
 
-  return estado;
+  return { ...estado, alDia: estado.clave === clave };
 }
 
+type EstadoDePagina = Omit<ProductosPaginados, "alDia"> & { clave: string };
+
 export type ProductosDeLista = {
+  /** La página es de estos filtros, este número y esta lista. */
+  alDia: boolean;
   pagina: PaginaDeLista | null;
   cargando: boolean;
   sinConexion: boolean;
@@ -244,7 +257,10 @@ export function useProductosDeLista({
   recarga: unknown;
   activo?: boolean;
 }): ProductosDeLista {
-  const [estado, setEstado] = useState<ProductosDeLista>({
+  const [estado, setEstado] = useState<
+    Omit<ProductosDeLista, "alDia"> & { clave: string }
+  >({
+    clave: "",
     pagina: null,
     cargando: true,
     sinConexion: false,
@@ -299,6 +315,7 @@ export function useProductosDeLista({
           if (controlador.signal.aborted) return;
           preparada.current = true;
           setEstado({
+            clave,
             pagina: resultado,
             cargando: false,
             sinConexion: false,
@@ -307,17 +324,19 @@ export function useProductosDeLista({
         })
         .catch((causa: unknown) => {
           if (controlador.signal.aborted) return;
-          setEstado((actual) => ({
-            ...actual,
-            cargando: false,
-            sinConexion: causa instanceof SinConexionError,
-            error:
-              causa instanceof SinConexionError
-                ? ""
-                : causa instanceof Error
-                  ? causa.message
-                  : "No se pudieron cargar los productos de la lista.",
-          }));
+          setEstado((actual) =>
+            causa instanceof SinConexionError
+              ? { ...actual, sinConexion: true }
+              : {
+                  ...actual,
+                  cargando: false,
+                  sinConexion: false,
+                  error:
+                    causa instanceof Error
+                      ? causa.message
+                      : "No se pudieron cargar los productos de la lista.",
+                },
+          );
         });
     }, espera);
     return () => {
@@ -327,7 +346,7 @@ export function useProductosDeLista({
     // La clave resume filtros, página y lista.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave, token, organizationId, recarga, activo, precargar]);
-  return estado;
+  return { ...estado, alDia: estado.clave === clave };
 }
 
 export type BusquedaDeVenta = {
@@ -341,6 +360,8 @@ export type BusquedaDeVenta = {
   grupos: GrupoDeModelo[];
   total: number;
   sinConexion: boolean;
+  /** La búsqueda falló: no es lo mismo que no encontrar nada (SISTEMA-194). */
+  error: string;
 };
 
 const SIN_GRUPOS: GrupoDeModelo[] = [];
@@ -391,6 +412,7 @@ export function useBusquedaDeVenta({
     grupos: SIN_GRUPOS,
     total: 0,
     sinConexion: false,
+    error: "",
   });
   const ultimoTexto = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -427,17 +449,26 @@ export function useBusquedaDeVenta({
               grupos: resultado.grupos ?? SIN_GRUPOS,
               total: resultado.total,
               sinConexion: false,
+              error: "",
             });
         })
         .catch((causa: unknown) => {
-          if (!controlador.signal.aborted)
+          if (controlador.signal.aborted) return;
+          // Con un corte queda lo que había; al volver se busca de nuevo.
+          if (causa instanceof SinConexionError)
+            setEstado((actual) => ({ ...actual, sinConexion: true }));
+          else
             setEstado({
               clave,
               ids: [],
               productos: [],
               grupos: SIN_GRUPOS,
               total: 0,
-              sinConexion: causa instanceof SinConexionError,
+              sinConexion: false,
+              error:
+                causa instanceof Error
+                  ? causa.message
+                  : "No se pudo buscar. Probá de nuevo.",
             });
         });
     }, espera);

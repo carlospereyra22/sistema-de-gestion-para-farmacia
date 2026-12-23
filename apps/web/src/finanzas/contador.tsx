@@ -299,7 +299,9 @@ export function DialogoContador({
           </Ayuda>
         </h3>
         {!datos ? (
-          <p className="text-sm text-slate-500">Consultando…</p>
+          <p className="aparece-si-tarda text-sm text-slate-500">
+            Consultando…
+          </p>
         ) : !datos.contadores.length ? (
           <p className="rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500">
             Todavía no hay contadores. Generá un link y pasáselo.

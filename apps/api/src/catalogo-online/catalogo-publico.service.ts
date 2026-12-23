@@ -764,6 +764,8 @@ export class CatalogoPublicoService {
       conMedicamentos: !modulosQueNoTiene(catalogo.organization).includes(
         "MEDICAMENTOS",
       ),
+      // Los banners de ejemplo del diseño hablan de lo que vende (SISTEMA-194).
+      rubro: catalogo.organization.rubro,
       // Registro de clientes y Google (SISTEMA-172): qué ofrece la pantalla
       // de ingreso.
       registro: this.opcionesDeRegistro(catalogo),

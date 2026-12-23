@@ -545,7 +545,9 @@ export function SupplierPayablesWorkspace({
               ))}
             </tbody>
           </table>
-          {loading && !data && <p className="sr-only">Consultando facturas…</p>}
+          {loading && !data && (
+            <p className="aparece-si-tarda sr-only">Consultando facturas…</p>
+          )}
           {/* Sin facturas: el aviso queda mientras se vuelve a consultar,
               no desaparece y vuelve (SISTEMA-133). */}
           {data && !data.items.length && !avisoError && (

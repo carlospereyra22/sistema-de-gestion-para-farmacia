@@ -280,6 +280,25 @@ export function Llave({
   );
 }
 
+/** Los banners listos que trae cada diseño (SISTEMA-194). */
+export function LlaveBannersDeEjemplo({
+  valor,
+  onCambiar,
+}: {
+  valor: boolean;
+  onCambiar: (valor: boolean) => void;
+}) {
+  return (
+    <Llave
+      etiqueta="Banners de ejemplo"
+      ayuda="Se ven sólo hasta que cargues el primero tuyo."
+      explica="Tres banners listos, dibujados con los colores de tu empresa, para que el catálogo luzca completo desde el principio. Apagados y sin banners propios, el carrusel no se ve."
+      valor={valor}
+      onCambiar={onCambiar}
+    />
+  );
+}
+
 /** Imagen subida para el diseño: la muestra y deja cambiarla o sacarla. */
 export function ElegirImagen({
   etiqueta,

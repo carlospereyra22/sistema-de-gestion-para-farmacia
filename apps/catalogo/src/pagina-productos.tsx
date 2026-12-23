@@ -25,6 +25,7 @@ import { compraDe } from "./lib/compra";
 import { Tarjeta, TarjetaCargando } from "./tarjeta-producto";
 import { BarraCarrito } from "./barra-carrito";
 import { CarruselBanners } from "./carrusel-banners";
+import { bannersDelCatalogo } from "./lib/ejemplos";
 import { CarritoLateral } from "./carrito-lateral";
 import { ColumnaFiltros } from "./columna-filtros";
 import { DetalleProducto } from "./detalle-producto";
@@ -329,7 +330,7 @@ export function CatalogoPublicoProductos({
     Boolean(portada.minimumOrderMinor),
   );
 
-  const banners = portada.banners ?? [];
+  const banners = bannersDelCatalogo(portada, contexto.ejemplos);
   const conCarrusel =
     !soloOfertas &&
     !incrustado &&

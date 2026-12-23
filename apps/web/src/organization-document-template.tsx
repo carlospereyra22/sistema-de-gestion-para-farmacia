@@ -304,7 +304,7 @@ export function OrganizationDocumentTemplate({
           </div>
         </div>
       ) : (
-        <p className="mt-4 text-sm">Cargando plantilla…</p>
+        <p className="aparece-si-tarda mt-4 text-sm">Cargando plantilla…</p>
       )}
       {message && (
         <p role="alert" className="mt-3 text-sm text-rose-700">

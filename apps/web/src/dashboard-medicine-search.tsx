@@ -28,6 +28,7 @@ import {
   MedicinePresentationHeader,
   MedicinePresentationRow,
 } from "./medicine-presentation-row";
+import { Espera } from "./espera";
 
 export function MedicineSearchResults({
   results,
@@ -343,17 +344,21 @@ export function DashboardMedicineSearch({
           role="status"
           className={loading || searched ? "text-sm text-slate-600" : "sr-only"}
         >
-          {loading
-            ? "Consultando la fuente. Puede demorar unos segundos…"
-            : searched
-              ? (
-                  source === "alfabeta" && baseDeLaPc === undefined
-                    ? alfaResults.length
-                    : results.length
-                )
-                ? ""
-                : `No se encontraron resultados para “${searched}”. Probá otro nombre o cambiá la fuente.`
-              : ""}
+          {loading ? (
+            <Espera>Consultando la fuente. Puede demorar unos segundos…</Espera>
+          ) : searched ? (
+            (
+              source === "alfabeta" && baseDeLaPc === undefined
+                ? alfaResults.length
+                : results.length
+            ) ? (
+              ""
+            ) : (
+              `No se encontraron resultados para “${searched}”. Probá otro nombre o cambiá la fuente.`
+            )
+          ) : (
+            ""
+          )}
         </p>
         {baseDeLaPc !== undefined && searched && (
           <p

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { CatalogProduct, StockLot } from "./api";
+import { SinConexionError } from "./api-fetch";
 import {
   preciosEfectivosDe,
   productosPorIds,
@@ -57,6 +58,7 @@ export function useCatalogoDeVenta({
   idsNecesarios,
   recarga,
   activo,
+  enPausa = false,
 }: {
   token: string;
   organizationId: string;
@@ -69,6 +71,11 @@ export function useCatalogoDeVenta({
   /** Cambia cuando el shell actualiza (después de vender): stock de nuevo. */
   recarga: unknown;
   activo: boolean;
+  /**
+   * Un corte, mientras se arma la copia de la PC (SISTEMA-194): no se pide
+   * nada y sigue valiendo lo que ya había. Al volver se revalida todo.
+   */
+  enPausa?: boolean;
 }): CatalogoDeVenta {
   const [productos, setProductos] = useState(
     () => new Map<string, CatalogProduct>(),
@@ -135,7 +142,11 @@ export function useCatalogoDeVenta({
     return () => controlador.abort();
   }, [activo, vueltaActual, pricingKey]);
   useEffect(() => {
-    if (!activo || !enCurso.current) return;
+    if (!enPausa) return;
+    return () => setVuelta((n) => n + 1);
+  }, [enPausa]);
+  useEffect(() => {
+    if (!activo || enPausa || !enCurso.current) return;
     const { pedidos, signal } = enCurso.current;
     const faltan = [...productos.keys()].filter((id) => !pedidos.has(id));
     for (const id of faltan) pedidos.add(id);
@@ -171,6 +182,11 @@ export function useCatalogoDeVenta({
         })
         .catch((causa: unknown) => {
           if (signal.aborted) return;
+          // Un corte no es un error de precios: al volver se piden de nuevo.
+          if (causa instanceof SinConexionError) {
+            for (const id of tanda) pedidos.delete(id);
+            return;
+          }
           setError(
             causa instanceof Error
               ? causa.message
@@ -180,6 +196,7 @@ export function useCatalogoDeVenta({
     }
   }, [
     activo,
+    enPausa,
     productos,
     vueltaActual,
     token,

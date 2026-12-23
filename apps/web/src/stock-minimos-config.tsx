@@ -368,7 +368,7 @@ export function StockMinimosConfig({
 
           <div className="mt-4">
             {!cargada && !error ? (
-              <p className="flex items-center gap-2 text-sm text-slate-500">
+              <p className="aparece-si-tarda flex items-center gap-2 text-sm text-slate-500">
                 <Loader2 size={15} className="animate-spin" /> Cargando mínimos…
               </p>
             ) : delTipo.length === 0 ? (
