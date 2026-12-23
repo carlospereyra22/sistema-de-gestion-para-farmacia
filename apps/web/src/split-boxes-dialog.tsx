@@ -67,6 +67,7 @@ export function SplitBoxesDialog({
   catalog = [],
   lots,
   esperando = false,
+  vinculado = false,
   initialLotId,
   online,
   onSubmit,
@@ -83,6 +84,8 @@ export function SplitBoxesDialog({
   lots: StockLot[];
   /** Los lotes están viniendo: el formulario guarda su lugar. */
   esperando?: boolean;
+  /** La caja tiene vínculo: mientras viene no se pide elegir. */
+  vinculado?: boolean;
   initialLotId?: string;
   online: boolean;
   onSubmit: (input: SplitRequest) => Promise<void>;
@@ -245,7 +248,8 @@ export function SplitBoxesDialog({
           No hay cajas para abrir en esta sucursal (sin stock o vencidas).
         </p>
       )}
-      {!lot && esperando ? <div className="mt-4 h-9" /> : null}
+      {/* El aviso y el resultado miden lo mismo: la ventana no crece. */}
+      {!lot && esperando ? <div className="mt-4 h-[3.625rem]" /> : null}
       {lot &&
         (valid && target ? (
           <SplitPreview
@@ -258,7 +262,7 @@ export function SplitBoxesDialog({
         ) : (
           <p
             aria-live="polite"
-            className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800"
+            className={`${vinculado && !targets.length ? "aparece-si-tarda" : ""} mt-4 flex min-h-[3.625rem] items-center rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800`}
           >
             {!target
               ? "Elegí en qué presentación abrir la caja."
@@ -490,6 +494,7 @@ export function ProductSplitDialog({
       catalog={catalog}
       lots={splittableLots(lotes, product.id)}
       esperando={esperando}
+      vinculado={Boolean(product.splitTargetProductId)}
       initialLotId={initialLotId}
       online={typeof navigator === "undefined" || navigator.onLine}
       onClose={onClose}

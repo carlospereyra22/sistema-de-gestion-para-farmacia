@@ -95,9 +95,15 @@ export function PestanaImpuestos({
       vigente = false;
     };
   }, [token, organizationId, revision, propia, setDatos]);
-  const recargar = (texto: string) => {
+  // El que guardó espera los datos nuevos: si no, la ventana se cerraba y se
+  // veía un momento lo anterior (SISTEMA-194).
+  const recargar = async (texto: string) => {
+    try {
+      setDatos(await obtenerImpuestos({ token, organizationId }));
+    } catch {
+      setPropia((valor) => valor + 1);
+    }
     onAviso(texto);
-    setPropia((valor) => valor + 1);
   };
   if (error) return <Aviso>{error}</Aviso>;
   if (!datos)
@@ -143,9 +149,9 @@ export function PestanaImpuestos({
           alcance={alcance}
           datos={datos}
           onClose={() => setEditarEscala(false)}
-          onListo={(texto) => {
+          onListo={async (texto) => {
+            await recargar(texto);
             setEditarEscala(false);
-            recargar(texto);
           }}
         />
       )}
@@ -162,7 +168,7 @@ export function CondicionFiscalCard({
   alcance: AlcanceFinanzas;
   datos: ResumenImpuestos;
   puedeOperar: boolean;
-  onGuardado: (texto: string) => void;
+  onGuardado: (texto: string) => void | Promise<void>;
 }) {
   // Sin tocar, lo guardado; lo cambiado sin guardar sigue al ir a otra pantalla
   // y volver (SISTEMA-194).
@@ -216,7 +222,7 @@ export function CondicionFiscalCard({
           : {}),
         ...(alicuota !== null ? { alicuotaIibbBp: alicuota } : {}),
       });
-      onGuardado("Condición fiscal guardada.");
+      await onGuardado("Condición fiscal guardada.");
     } catch (causa) {
       setError(mensaje(causa));
     } finally {
@@ -982,9 +988,15 @@ function LibroIvaCompras({
           alcance={alcance}
           factura={editando}
           onClose={() => setEditando(undefined)}
-          onListo={() => {
+          onListo={async () => {
+            try {
+              setFacturas(
+                await obtenerIvaCompras({ token, organizationId }, periodo),
+              );
+            } catch {
+              setRevision((valor) => valor + 1);
+            }
             setEditando(undefined);
-            setRevision((valor) => valor + 1);
             onAviso(`IVA de ${editando.proveedor} guardado.`);
           }}
         />
@@ -1002,7 +1014,7 @@ function DialogoIvaCompra({
   alcance: AlcanceFinanzas;
   factura: FacturaIvaCompra;
   onClose: () => void;
-  onListo: () => void;
+  onListo: () => void | Promise<void>;
 }) {
   const inicial = (valor?: string) =>
     valor && valor !== "0" ? aTextoDeImporte(valor) : "";
@@ -1043,7 +1055,7 @@ function DialogoIvaCompra({
         percepcionIibbMinor: centavos(percepcionIibb).toString(),
         noGravadoMinor: centavos(noGravado).toString(),
       });
-      onListo();
+      await onListo();
     } catch (causa) {
       setError(mensaje(causa));
       setOcupado(false);
@@ -1187,7 +1199,7 @@ function DialogoEscala({
   alcance: AlcanceFinanzas;
   datos: ResumenImpuestos;
   onClose: () => void;
-  onListo: (texto: string) => void;
+  onListo: (texto: string) => void | Promise<void>;
 }) {
   const [desde, setDesde] = useState(hoyArgentina());
   const [filas, setFilas] = useState(
@@ -1224,7 +1236,7 @@ function DialogoEscala({
           cuotaMinor: aCentavos(fila.cuota),
         })),
       });
-      onListo("Escala del monotributo actualizada.");
+      await onListo("Escala del monotributo actualizada.");
     } catch (causa) {
       setError(mensaje(causa));
       setOcupado(false);
