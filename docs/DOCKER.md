@@ -3,10 +3,10 @@
 Una sola imagen de la API que corre en varios roles. El porqué está en
 `ESCALABILIDAD.md`; la instalación de Docker en cada equipo, en `INSTALACION.md`.
 
-**Estado (23/12/2026, SISTEMA-188)**: sólo las PCs usan Docker. Test y producción
-siguen en systemd y el servidor todavía no tiene Docker instalado. El pase
-completo se probó en una PC que imita al servidor (abajo, "Probado"); falta
-hacerlo en el real, con autorización.
+**Estado (23/12/2026)**: las PCs, test (preprod) y **producción usan Docker**. El
+pase se hizo el 23/12/2026 con autorización del usuario: dos copias de la API y el
+worker en cada ambiente, nginx repartiendo entre las dos. PostgreSQL y nginx siguen
+nativos. El servicio de systemd quedó apagado y deshabilitado, sólo como vuelta atrás.
 
 ## Archivos
 
@@ -246,6 +246,15 @@ activa de cada ambiente, la anterior y las 3 más nuevas), deja el caché de
 compilación en 5 GB y conserva 5 carpetas de versión y 5 respaldos previos a
 publicar, además de la carpeta del servicio systemd (vuelta atrás). Si la limpieza
 falla, avisa con `AVISO:` sin deshacer la publicación.
+
+**Revisión diaria** (`gestion-disco.timer`, 04:30; SISTEMA-189): aunque sobre lugar,
+deja 5 versiones y 5 respaldos previos a publicar de **cada** proyecto del servidor
+(`/home/ubuntu/<proyecto>-releases`, también la demo de droguería, cuyo publicador no
+limpia), logs hasta 300 MB, caché de Docker hasta 5 GB y borra descargas de apt y
+paquetes de pnpm sin uso. Falla y dice qué ocupa más si el disco pasa el 80 % o crece
+más de 15 GB en una semana. No toca bases ni respaldos diarios. `sudo gestion-disco
+--ver` muestra qué borraría; un proyecto escrito en `/etc/gestion-disco.sin-limpiar`
+no se toca.
 
 **Prioridades**: como en systemd (SISTEMA-151), con slices: producción pesa 1000 y
 no tiene tope de memoria; test pesa 50 y sus tres procesos suman 2 GB como mucho;

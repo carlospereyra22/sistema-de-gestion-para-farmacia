@@ -167,14 +167,12 @@ Nunca editar una migracion ya aplicada en cualquier ambiente (skill
 
 ## API en Docker (SISTEMA-106)
 
-La API puede correr en contenedores (dos copias, worker y migraciones) en lugar del
-servicio de systemd. Los archivos estan en `deploy/docker/` pero **ningun ambiente
-se paso todavia**: test y produccion siguen publicandose como dice la tabla de
-arriba. Los publicadores ya sirven para los dos modos: en el servidor,
+Desde el 23/12/2026 **test y produccion corren en contenedores** (dos copias de la
+API y worker), no en el servicio de systemd. Se publica con los mismos publicadores
+de la tabla de arriba, que sirven para los dos modos: en el servidor,
 `deploy/oracle/publicar-version.sh` usa Docker si existe `/etc/<ambiente>/modo-docker`
 (SISTEMA-188). El pase (`deploy/docker/actualizar.sh ... --pase`) y la vuelta atras
-estan en `docs/DOCKER.md` y la skill `docker-api`. Orden obligatorio: primero test,
-despues produccion, con autorizacion y fuera del horario de cobros.
+estan en `docs/DOCKER.md` y la skill `docker-api`.
 
 ## Disco: nada crece sin límite (SISTEMA-148/149)
 
@@ -191,7 +189,8 @@ alguien corra algo a mano. Hoy:
   llaman a `deploy/oracle/limpiar-versiones.cjs` y `pnpm store prune`.
 - Servidor (Docker): `deploy/docker/actualizar.sh` borra imágenes viejas y caché.
 - Alarma (SISTEMA-150): cada publicación instala `gestion-disco.timer`
-  (`deploy/oracle/disco/`), que revisa el disco a diario y limpia si pasa el 80 %;
+  (`deploy/oracle/disco/`), que limpia a diario lo de
+  todos los proyectos del servidor y avisa si crece de golpe (SISTEMA-189);
   el panel de plataforma muestra un aviso desde el 80 %. `Iniciar Gestion -
 Docker.cmd` pone solo el tope de Docker en una PC nueva (`deploy/docker/daemon.json`).
 

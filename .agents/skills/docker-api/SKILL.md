@@ -68,7 +68,7 @@ Documentos que mandan: `docs/DOCKER.md` (operacion), `docs/ESCALABILIDAD.md`
   o cambia un contexto, actualizar ese script; si no, ARCA deja de andar en la prueba.
 - `compose.fiscal-produccion.yaml` es solo de produccion con emision real. No usarlo
   en test ni en una PC, ni activarlo por cuenta propia.
-- No borrar `deploy/oracle/`: es el modo systemd vigente y la vuelta atras.
+- No borrar `deploy/oracle/`: es la vuelta atras (systemd).
 
 ## Probar
 
@@ -125,7 +125,8 @@ alguien corra algo a mano. Hoy:
   llaman a `deploy/oracle/limpiar-versiones.cjs` y `pnpm store prune`.
 - Servidor (Docker): `deploy/docker/actualizar.sh` borra imágenes viejas y caché.
 - Alarma (SISTEMA-150): cada publicación instala `gestion-disco.timer`
-  (`deploy/oracle/disco/`), que revisa el disco a diario y limpia si pasa el 80 %;
+  (`deploy/oracle/disco/`), que limpia a diario lo de
+  todos los proyectos del servidor y avisa si crece de golpe (SISTEMA-189);
   el panel de plataforma muestra un aviso desde el 80 %. `Iniciar Gestion -
 Docker.cmd` pone solo el tope de Docker en una PC nueva (`deploy/docker/daemon.json`).
 

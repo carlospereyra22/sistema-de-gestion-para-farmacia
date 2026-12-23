@@ -11,6 +11,8 @@
 // Se conservan las CONSERVAR versiones y respaldos más nuevos y, siempre, la
 // versión activa, la anterior (para la vuelta atrás), la que apunta `current` y
 // las rutas protegidas extra (ej. la carpeta de systemd tras el pase a Docker).
+// Con --ver al final dice qué borraría, sin borrar. También la usa la revisión
+// diaria del disco (disco/vigilar-disco.sh) con todos los proyectos del servidor.
 // Los respaldos diarios y semanales tienen su propia retención (backups/retention.cjs).
 const fs = require("node:fs");
 const path = require("node:path");
@@ -86,6 +88,7 @@ function limpiar(
   activa,
   conservar = CONSERVAR,
   extras = [],
+  ver = false,
 ) {
   if (!VERSION.test(activa))
     throw new Error(`Versión activa inválida: ${activa}`);
@@ -96,11 +99,12 @@ function limpiar(
     .filter((entrada) => entrada.isDirectory() && !entrada.isSymbolicLink())
     .map((entrada) => entrada.name);
   for (const nombre of versionesABorrar(carpetas, protegidas, conservar)) {
-    fs.rmSync(path.join(carpetaVersiones, nombre), {
-      recursive: true,
-      force: true,
-    });
-    console.log(`Versión vieja eliminada: ${nombre}`);
+    if (!ver)
+      fs.rmSync(path.join(carpetaVersiones, nombre), {
+        recursive: true,
+        force: true,
+      });
+    console.log(`Versión vieja ${ver ? "que sobra" : "eliminada"}: ${nombre}`);
   }
 
   if (fs.existsSync(carpetaRespaldos)) {
@@ -109,8 +113,10 @@ function limpiar(
       .filter((entrada) => entrada.isFile())
       .map((entrada) => entrada.name);
     for (const nombre of respaldosABorrar(archivos, protegidas, conservar)) {
-      fs.unlinkSync(path.join(carpetaRespaldos, nombre));
-      console.log(`Respaldo previo a publicar eliminado: ${nombre}`);
+      if (!ver) fs.unlinkSync(path.join(carpetaRespaldos, nombre));
+      console.log(
+        `Respaldo previo a publicar ${ver ? "que sobra" : "eliminado"}: ${nombre}`,
+      );
     }
   }
 }
@@ -124,13 +130,21 @@ module.exports = {
 };
 
 if (require.main === module) {
-  const [carpetaVersiones, carpetaRespaldos, activa, ...extras] =
-    process.argv.slice(2);
+  const [carpetaVersiones, carpetaRespaldos, activa, ...extras] = process.argv
+    .slice(2)
+    .filter((opcion) => opcion !== "--ver");
   if (!carpetaVersiones || !carpetaRespaldos || !activa) {
     console.error(
       "Uso: node limpiar-versiones.cjs <carpeta de versiones> <carpeta de respaldos> <versión activa> [rutas protegidas...]",
     );
     process.exit(2);
   }
-  limpiar(carpetaVersiones, carpetaRespaldos, activa, CONSERVAR, extras);
+  limpiar(
+    carpetaVersiones,
+    carpetaRespaldos,
+    activa,
+    CONSERVAR,
+    extras,
+    process.argv.includes("--ver"),
+  );
 }

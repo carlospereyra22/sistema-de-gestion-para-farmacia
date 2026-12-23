@@ -985,3 +985,13 @@ editor. Todo es opcional en el documento del diseño, para que los que ya están
 cambien. Los contactos del pie se guardan en una tabla propia y no crean clientes ni notas de
 crédito: los escribe cualquiera desde una página pública. WhatsApp queda afuera hasta que se
 implemente. Ver [Catálogo online](CATALOGO_ONLINE.md).
+
+## Test y producción en Docker, y limpieza diaria de todo el servidor (23/12/2026, SISTEMA-189)
+
+El usuario pidió pasar los dos ambientes juntos, aprovechando que nadie los usaba, en lugar de
+esperar unos días entre uno y otro. Se usó la versión ya activa, sin migraciones; la emisión
+fiscal de producción quedó igual que antes.
+
+La limpieza dependía de cada publicación: lo que publica otro proyecto en el mismo servidor (la
+demo de droguería) se acumulaba sin límite. Ahora la revisión diaria del disco limpia siempre y para
+todos los proyectos, y avisa si el uso crece más de 15 GB en una semana. Ver [Docker](DOCKER.md).

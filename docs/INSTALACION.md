@@ -229,7 +229,8 @@ Vive en el mismo VPS que producción, aislado: base `gestion_preprod`, servicio
 
 ## 5. Servidor: producción
 
-Estado actual: Ubuntu en Oracle, systemd + nginx + PostgreSQL 18 nativos.
+Estado actual: Ubuntu en Oracle, API en Docker (desde el 23/12/2026) y nginx +
+PostgreSQL 18 nativos.
 
 | Paso                                 | Documento                                             |
 | ------------------------------------ | ----------------------------------------------------- |
@@ -246,9 +247,9 @@ Nada de producción se ejecuta sin autorización explícita del responsable.
 **Disco (SISTEMA-149/150)**: no hay que instalar ni correr nada a mano. Cada
 publicación borra sola las versiones, respaldos previos e imágenes viejas, e
 instala o actualiza la revisión diaria del disco (`deploy/oracle/disco/`,
-`gestion-disco.timer`, 04:30). Si el disco pasa el 80 %, esa revisión limpia lo
-que se puede regenerar; si igual sigue alto, queda en `systemctl --failed` y el
-panel de plataforma muestra un aviso arriba de todo.
+`gestion-disco.timer`, 04:30), que limpia todos los días lo que se puede regenerar
+y lo viejo de cada proyecto (detalle en `DOCKER.md`). Si igual el disco pasa el 80 %,
+queda en `systemctl --failed` y el panel de plataforma muestra un aviso arriba de todo.
 
 ### Instalar Docker en el servidor (Ubuntu)
 

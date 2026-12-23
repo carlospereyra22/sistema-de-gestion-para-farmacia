@@ -92,3 +92,35 @@ test("las copias viejas del catálogo se borran sólo si el vigente está sano",
   assert.ok(disco.includes("^catalogo_juncos_external_prev_([0-9]{8})$"));
   assert.equal(disco.match(/DROP DATABASE/g).length, 1);
 });
+
+test("la limpieza diaria corre siempre, no sólo con el disco lleno", () => {
+  const disco = leer("disco/vigilar-disco.sh");
+  const siempre = disco.slice(0, disco.indexOf("antes=$(uso)"));
+  for (const paso of [
+    "journalctl --vacuum-size=300M",
+    "apt-get clean",
+    "docker builder prune -f --max-used-space 5gb",
+    "store prune",
+    "limpiar_versiones; fi",
+  ])
+    assert.ok(siempre.includes(paso), paso);
+  // Con --ver no se llega a borrar nada de eso.
+  assert.ok(
+    disco.indexOf('[ "$ver" = no ] || exit 0') <
+      disco.indexOf("journalctl --vacuum-size=300M"),
+  );
+  assert.match(disco, /opcion=\(--ver\)/);
+});
+
+test("no toca las versiones de un proyecto si no sabe cuál está en uso", () => {
+  const disco = leer("disco/vigilar-disco.sh");
+  const control = disco.indexOf('if [ -z "$activa" ]');
+  assert.ok(control > 0 && control < disco.indexOf('node "$limpiador"'));
+  assert.match(disco.slice(control, control + 200), /continue/);
+});
+
+test("avisa si el disco crece mucho en una semana", () => {
+  const disco = leer("disco/vigilar-disco.sh");
+  assert.match(disco, /^crecimiento_maximo=15360$/m);
+  assert.match(disco, /-ge "\$crecimiento_maximo"/);
+});

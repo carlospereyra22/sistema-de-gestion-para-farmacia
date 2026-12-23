@@ -9,6 +9,10 @@ origen="${1:?carpeta de la versión requerida}/deploy/oracle/disco"
 sed 's/\r$//' "$origen/vigilar-disco.sh" > /usr/local/sbin/gestion-disco.nuevo
 chmod 750 /usr/local/sbin/gestion-disco.nuevo
 mv -T /usr/local/sbin/gestion-disco.nuevo /usr/local/sbin/gestion-disco
+# El mismo limpiador de versiones que usan las publicaciones, para la revisión diaria.
+install -d -m 755 /usr/local/lib/gestion
+sed 's/\r$//' "$origen/../limpiar-versiones.cjs" > /usr/local/lib/gestion/limpiar-versiones.nuevo
+mv -T /usr/local/lib/gestion/limpiar-versiones.nuevo /usr/local/lib/gestion/limpiar-versiones.cjs
 for unidad in gestion-disco.service gestion-disco.timer; do
   sed 's/\r$//' "$origen/$unidad" > "/etc/systemd/system/$unidad"
   chmod 644 "/etc/systemd/system/$unidad"
