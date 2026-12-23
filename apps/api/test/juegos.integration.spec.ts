@@ -6,6 +6,7 @@ import { AccountsService } from "../src/accounts/accounts.service";
 import { JuegosTicketsService } from "../src/accounts/juegos-tickets.service";
 import { AppModule } from "../src/app.module";
 import { AuditService } from "../src/audit/audit.service";
+import { CatalogoFormasPagoService } from "../src/catalogo-online/catalogo-formas-pago.service";
 import { CatalogoOnlineService } from "../src/catalogo-online/catalogo-online.service";
 import { CatalogoPublicoService } from "../src/catalogo-online/catalogo-publico.service";
 import { JuegosService } from "../src/catalogo-online/juegos.service";
@@ -23,6 +24,7 @@ describe("juegos del catálogo", () => {
 
   let app: TestingModule, db: PrismaService;
   let gestion: CatalogoOnlineService, publico: CatalogoPublicoService;
+  let formasDePago: CatalogoFormasPagoService;
   let tickets: JuegosTicketsService, juegos: JuegosService;
   const schema = `juegos_${randomUUID().replaceAll("-", "")}`;
 
@@ -54,6 +56,7 @@ describe("juegos del catálogo", () => {
     } as EnvironmentService);
     await db.$connect();
     gestion = new CatalogoOnlineService(db);
+    formasDePago = new CatalogoFormasPagoService(db, gestion);
     publico = new CatalogoPublicoService(
       db,
       new AccountsService(db, new AuditService(db)),
@@ -128,10 +131,10 @@ describe("juegos del catálogo", () => {
     const cliente = await db.customer.create({
       data: { organizationId: org.id, name: "Ana Pérez" },
     });
-    await gestion.guardarConfiguracion(user.id, org.id, {
+    const configuracion = {
       slug,
       branchId: branch.id,
-      published: true,
+      published: false,
       displayName: "Farmacia " + slug,
       requireLogin: false,
       showPricesPublic: true,
@@ -141,6 +144,20 @@ describe("juegos del catálogo", () => {
       deliveryEnabled: false,
       deductStockOnDelivery: false,
       showPrescription: false,
+    };
+    // Sin una forma de pago no se publica (SISTEMA-179): se guarda, se prende
+    // el efectivo y recién ahí se publica (SISTEMA-186, como el del catálogo).
+    await gestion.guardarConfiguracion(user.id, org.id, configuracion);
+    await formasDePago.guardar(user.id, org.id, {
+      cashEnabled: true,
+      transferEnabled: false,
+      cardEnabled: false,
+      mercadoPagoEnabled: false,
+      cuentas: [],
+    });
+    await gestion.guardarConfiguracion(user.id, org.id, {
+      ...configuracion,
+      published: true,
     });
     await gestion.crearUsuario(user.id, org.id, {
       customerId: cliente.id,

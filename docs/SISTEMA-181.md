@@ -23,11 +23,12 @@ La rama de pagos SISTEMA-179 queda aparte. Los cambios de esta revisión siguen 
 
 ### Trabajo independiente · pruebas generales
 
-- [ ] **7. Resolver cuatro fallos previos de la API.** Reproducidos también con las fuentes de `ad6c6d7`. Contrastar cada expectativa con la regla vigente antes de modificar código o pruebas. Repetir los archivos afectados y luego la suite completa.
-  - [ ] Catálogo online. Revisar el límite de tamaño para un banner de 2400 × 600.
-  - [ ] Asistente. Verificar que se rechace el acceso a Reportes y revisar el texto esperado.
-  - [ ] Asistente. Aislar el caso que alcanza el límite de mensajes por minuto.
-  - [ ] Cuentas corrientes. Revisar por qué se consultan 14 permisos y se esperan 5.
+- [x] **7. Resolver cuatro fallos previos de la API.** Resuelto en SISTEMA-186 (22/12/2026). Ninguno era un error de la API: las cuatro pruebas habían quedado viejas. No se tocó código de `src/` ni se aflojaron permisos, límites o validaciones. Reproducido y verificado en PostgreSQL 18 descartable, migrado y con el seed, como `gestion_dev`.
+  - [x] Catálogo online. El tope del banner es 2400 × 1200 desde SISTEMA-143 (antes 2000). La prueba ahora manda 2600 × 600 y espera el mensaje vigente.
+  - [x] Asistente. El vendedor sin `REPORT_READ` sigue sin ver reportes; sólo cambió el texto («No puedo ver los reportes: tu usuario no tiene permiso para eso.», de `herramientas.ts`). La prueba controla el texto exacto.
+  - [x] Asistente. El tope de 20 mensajes por minuto vive en memoria del servicio y la prueba reutiliza la instancia, así que el dueño acumulaba mensajes entre casos. Cada caso arranca con el contador en cero. El tope de la API no cambió.
+  - [x] Cuentas corrientes. Los 14 permisos existen (los base salen del seed y los detallados de `20261214180000_permisos_detallados`); el 5 era de octubre. Además la prueba armaba `new SalesService(scoped, audit)` sin `AccountsService`, así que la venta no frenaba por deuda vencida (SISTEMA-137). En la API real `SalesModule` importa `AccountsModule` y el freno funciona. La prueba ahora le pasa las cuentas, como el módulo.
+  - [x] Además, la suite completa (663 pruebas, 22/12/2026 de noche) mostró otras dos que tampoco eran errores de la API. `juegos.integration.spec.ts` publicaba el catálogo sin forma de pago, que se exige desde SISTEMA-179: ahora prende el efectivo antes, como la prueba del catálogo. `platform-planes-farmatec.integration.spec.ts` armaba la fecha del pago en UTC y, de 21 a 24 h de Argentina, el servidor la rechazaba por futura: ahora usa `commercialToday`, igual que el servidor.
 
 ### Cómo cerrar cada punto
 

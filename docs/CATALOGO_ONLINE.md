@@ -424,15 +424,20 @@ con `_redirects` que sólo reenvía `/api/v1/catalogo/*` a la API de test. Se su
 a mano a ese sitio de Netlify (nunca al de la gestión). Con el proxy, las llamadas
 son del mismo origen y no hace falta `CATALOGO_ORIGIN`.
 
-Para publicar en producción (pendiente, requiere autorización):
+**Producción (preparado en SISTEMA-186, falta publicar con autorización):** gestión
+`sistema-de-gestion22.netlify.app` → catálogo `catalogo-sistema-de-gestion.netlify.app`
+(ya está en `SITIOS_DEL_CATALOGO`, no hace falta `VITE_CATALOGO_URL`). `Publicar
+Produccion` compila y prueba `apps/catalogo` en su copia aislada y deja
+`SUBIR-A-NETLIFY-CATALOGO`, con el `_redirects` de `apps/catalogo/public` (sólo
+`/api/v1/catalogo/*` a la API de producción). Falta, en este orden:
 
-- Crear un sitio de Netlify nuevo para `apps/catalogo/dist`, compilado con
-  `VITE_API_URL=/api/v1`.
-- Compilar la web de la gestión con `VITE_CATALOGO_URL=<dirección de ese sitio>`.
-- Cargar `CATALOGO_ORIGIN=<dirección de ese sitio>` en `/etc/gestion-api/environment` y
-  `/etc/gestion-preprod/environment` (con el proxy de Netlify las llamadas son del
-  mismo origen, pero queda declarado).
-- Aplicar la migración `20261115120000_catalogo_online`.
+- Crear en Netlify el sitio `catalogo-sistema-de-gestion` y subirle esa carpeta.
+- Cargar `CATALOGO_ORIGIN=https://catalogo-sistema-de-gestion.netlify.app` en
+  `/etc/gestion-api/environment` con `scripts/sincronizar-entorno.ps1` (los links de los
+  correos se arman con él).
+- Las migraciones del catálogo viajan con la publicación (producción está en v1.0.0).
+- Correo, Google y Mercado Pago: cuando haya credenciales (ver arriba y
+  `docs/PUBLICAR_PRODUCCION.md`).
 
 ## Pendiente
 
