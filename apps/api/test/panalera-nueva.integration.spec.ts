@@ -139,6 +139,36 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
     };
   }
 
+  /** Las activas, cada una con las que tiene adentro. */
+  async function arbol(organizationId: string) {
+    const todas = await db.category.findMany({
+      where: { organizationId, active: true },
+      select: { id: true, name: true, parentId: true },
+      orderBy: { name: "asc" },
+    });
+    return Object.fromEntries(
+      todas
+        .filter((c) => !c.parentId)
+        .map((c) => [
+          c.name,
+          todas.filter((h) => h.parentId === c.id).map((h) => h.name),
+        ]),
+    );
+  }
+  // SISTEMA-194: pocas principales y lo parecido adentro.
+  const DE_PANALERA = {
+    "Cremas y óleos": ["Protección solar"],
+    Higiene: ["Higiene del bebé", "Higiene personal"],
+    "Juguetes y accesorios": [],
+    "Leches y alimentación": [],
+    "Mamaderas y chupetes": [],
+    "Mamá y maternidad": [],
+    Pañales: ["Pañales para adultos", "Pañales para bebé"],
+    Perfumería: [],
+    "Ropa de bebé": [],
+    "Toallitas húmedas": [],
+  };
+
   const DE_LA_BASE = [
     MedicineReferenceController,
     EquivalentesController,
@@ -164,8 +194,64 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
       ]),
     );
     expect(f.categorias).not.toContain("Medicamentos");
+    expect(await arbol(f.id)).toEqual(DE_PANALERA);
     // Talles y colores sin prender nada.
     expect((await f.crearTalles()).productos).toHaveLength(2);
+  }, 60_000);
+
+  it("una pañalera que ya tenía las doce sueltas las acomoda sola y no pierde productos", async () => {
+    const f = await empresaNueva("PANALERA");
+    // Como habían salido las primeras: doce principales y la Higiene de
+    // farmacia archivada.
+    await db.category.deleteMany({
+      where: { organizationId: f.id, parentId: { not: null } },
+    });
+    await db.category.updateMany({
+      where: { organizationId: f.id, name: "Higiene" },
+      data: { active: false },
+    });
+    await db.category.createMany({
+      data: [
+        "Higiene del bebé",
+        "Higiene personal",
+        "Pañales para adultos",
+      ].map((name) => ({ organizationId: f.id, name })),
+    });
+    const personal = await db.category.findFirstOrThrow({
+      where: { organizationId: f.id, name: "Higiene personal" },
+    });
+    const jabon = await db.product.create({
+      data: {
+        organizationId: f.id,
+        name: "Jabón",
+        saleUnit: "UNIT",
+        categoryId: personal.id,
+      },
+    });
+    // Dos pantallas a la vez: se acomoda una sola vez.
+    await Promise.all(
+      [1, 2].map(() => f.catalogo.ensureDefaultCategories(f.duenio, f.id)),
+    );
+    expect(await arbol(f.id)).toEqual(DE_PANALERA);
+    expect(
+      await db.product.findUniqueOrThrow({
+        where: { id: jabon.id },
+        select: { category: { select: { id: true, parent: true } } },
+      }),
+    ).toMatchObject({
+      category: { id: personal.id, parent: { name: "Higiene", active: true } },
+    });
+    // Una vez acomodadas, lo que cambie la pañalera queda como lo dejó.
+    await db.category.update({
+      where: { id: personal.id },
+      data: { parentId: null },
+    });
+    await f.catalogo.ensureDefaultCategories(f.duenio, f.id);
+    expect(await arbol(f.id)).toEqual({
+      ...DE_PANALERA,
+      Higiene: ["Higiene del bebé"],
+      "Higiene personal": [],
+    });
   }, 60_000);
 
   it("la pañalera vende productos con el PVP de la base y revisa sus precios", async () => {

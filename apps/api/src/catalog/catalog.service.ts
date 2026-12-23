@@ -17,6 +17,9 @@ import { automaticCategory } from "./automatic-category";
 import {
   CATEGORIAS_DE_FARMACIA,
   categoriasIniciales,
+  sePuedenAgrupar,
+  tieneLasDePanaleraSinAgrupar,
+  type CategoriaInicial,
   sonLasDeFarmaciaSinUsar,
 } from "./categorias-iniciales";
 import {
@@ -1291,7 +1294,8 @@ export class CatalogService {
       CATEGORIAS_DE_FARMACIA.every((nombre) =>
         existing.some((item) => item.active && item.name === nombre),
       );
-    if (existing.length && !deFarmacia)
+    const sinAgrupar = tieneLasDePanaleraSinAgrupar(existing);
+    if (existing.length && !deFarmacia && !sinAgrupar)
       return { categories: activas(existing) };
     const empresa = await this.prisma.organization.findUniqueOrThrow({
       where: { id: organizationId },
@@ -1301,7 +1305,9 @@ export class CatalogService {
     const sirven = new Set(iniciales.map(({ name }) => name));
     if (
       existing.length &&
-      CATEGORIAS_DE_FARMACIA.every((nombre) => sirven.has(nombre))
+      (sinAgrupar
+        ? empresa.rubro !== "PANALERA"
+        : CATEGORIAS_DE_FARMACIA.every((nombre) => sirven.has(nombre)))
     )
       return { categories: activas(existing) };
     const categories = await this.prisma.$transaction(async (tx) => {
@@ -1310,6 +1316,14 @@ export class CatalogService {
         where: { organizationId },
         select: CATEGORIA_CON_USO,
       });
+      if (sinAgrupar && sePuedenAgrupar(current))
+        return this.sembrarCategorias(
+          tx,
+          actorId,
+          organizationId,
+          iniciales,
+          current,
+        );
       if (current.length && !sonLasDeFarmaciaSinUsar(current))
         return activas(current);
       // Las que no son de su rubro se archivan (nunca se borran) y las que
@@ -1320,20 +1334,81 @@ export class CatalogService {
           where: { organizationId, id: { in: sobran.map(({ id }) => id) } },
           data: { active: false },
         });
-      const quedan = current.filter(({ name }) => sirven.has(name));
-      const nuevas = await Promise.all(
-        iniciales
-          .filter(({ name }) => !quedan.some((c) => c.name === name))
-          .map((categoria) =>
-            tx.category.create({
-              data: { organizationId, ...categoria },
-              select: { id: true, name: true },
-            }),
-          ),
+      return this.sembrarCategorias(
+        tx,
+        actorId,
+        organizationId,
+        iniciales,
+        current.filter(({ name }) => sirven.has(name)),
       );
-      return [...quedan.map(({ id, name }) => ({ id, name })), ...nuevas];
     });
     return { categories };
+  }
+
+  /**
+   * Deja las iniciales con sus subcategorías. Usa las que ya están (las cambia
+   * de lugar o las reactiva, con su id y sus productos) y crea las que faltan.
+   */
+  private async sembrarCategorias(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    organizationId: string,
+    iniciales: readonly CategoriaInicial[],
+    existentes: readonly {
+      id: string;
+      name: string;
+      active: boolean;
+      parentId: string | null;
+    }[],
+    parentId: string | null = null,
+  ): Promise<{ id: string; name: string }[]> {
+    const hechas: { id: string; name: string }[] = [];
+    for (const { subcategorias = [], ...categoria } of iniciales) {
+      const iguales = existentes.filter((c) => c.name === categoria.name);
+      // Una archivada sólo si estaba en ese mismo lugar (el nombre es único).
+      const actual =
+        iguales.find((c) => c.active) ??
+        iguales.find((c) => c.parentId === parentId);
+      let id = actual?.id;
+      if (!actual)
+        ({ id } = await tx.category.create({
+          data: { organizationId, ...categoria, parentId },
+          select: { id: true },
+        }));
+      else if (!actual.active || actual.parentId !== parentId) {
+        await tx.category.update({
+          where: { id: actual.id },
+          data: { parentId, ...(actual.active ? {} : categoria), active: true },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            organizationId,
+            entityType: "CATEGORY",
+            entityId: actual.id,
+            action: "MOVED",
+            before: {
+              name: actual.name,
+              parentId: actual.parentId,
+              active: actual.active,
+            },
+            after: { name: actual.name, parentId, active: true },
+          },
+        });
+      }
+      hechas.push(
+        { id: id!, name: categoria.name },
+        ...(await this.sembrarCategorias(
+          tx,
+          actorId,
+          organizationId,
+          subcategorias,
+          existentes,
+          id!,
+        )),
+      );
+    }
+    return hechas;
   }
   async priceLists(
     actorId: string,
