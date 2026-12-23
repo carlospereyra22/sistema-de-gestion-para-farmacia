@@ -5,6 +5,7 @@ import { createHmac } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -387,6 +388,33 @@ function instalarGrabador() {
   };
 }
 
+const sigueAbierto = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+
+/**
+ * Un robot cortado por la mitad no llega a borrar su perfil, y cada uno pesa
+ * unos 300 MB (37 en un día fueron 11 GB): el siguiente borra los de procesos
+ * que ya no están.
+ */
+export function borrarPerfilesSueltos(carpeta) {
+  if (!existsSync(carpeta)) return;
+  for (const nombre of readdirSync(carpeta)) {
+    const pid = Number(/^perfil-\d+-(\d+)$/.exec(nombre)?.[1]);
+    if (!pid || sigueAbierto(pid)) continue;
+    try {
+      rmSync(join(carpeta, nombre), { recursive: true, force: true });
+    } catch {
+      // Todavía lo usa el navegador: queda para la próxima.
+    }
+  }
+}
+
 export async function abrirNavegador({
   puerto = 9250,
   ancho = 1600,
@@ -398,11 +426,9 @@ export async function abrirNavegador({
     "C:/Program Files/Google/Chrome/Application/chrome.exe",
   ].find((c) => existsSync(c));
   if (!ejecutable) throw new Error("No encontré Edge ni Chrome.");
-  const perfil = join(
-    raiz,
-    ".cache/titileos",
-    `perfil-${puerto}-${process.pid}`,
-  );
+  const carpeta = join(raiz, ".cache/titileos");
+  borrarPerfilesSueltos(carpeta);
+  const perfil = join(carpeta, `perfil-${puerto}-${process.pid}`);
   const proceso = spawn(
     ejecutable,
     [
