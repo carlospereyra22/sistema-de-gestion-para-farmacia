@@ -216,7 +216,7 @@ function CatalogoDeFarmacia() {
     ? undefined
     : portada.hasLogo && slug
       ? logoDelCatalogo(slug, portada.logoVersion)
-      : "/icons/app-192.png";
+      : "/icons/pestana.png";
   useEffect(() => {
     if (!iconoDePestana) return;
     for (const enlace of document.querySelectorAll<HTMLLinkElement>(

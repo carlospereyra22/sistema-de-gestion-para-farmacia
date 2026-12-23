@@ -230,7 +230,7 @@ class ConfiguracionDto {
 }
 
 class LogoDto {
-  // JPEG en data URL, como la foto de un producto (hasta 60 KB).
+  // JPEG, PNG o WebP en data URL, hasta 60 KB (SISTEMA-189).
   @IsOptional() @IsString() @MaxLength(82_000) dataUrl?: string | null;
 }
 

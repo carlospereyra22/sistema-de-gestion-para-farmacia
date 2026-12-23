@@ -608,12 +608,19 @@ export class CatalogoPublicoController {
   @Get("logo")
   async logo(
     @Param("slug") slug: string,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const contenido = await this.catalogo.logo(slugDe(slug));
+    const { contenido, tipo } = await this.catalogo.logo(slugDe(slug));
     response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-    response.setHeader("Cache-Control", "public, max-age=300");
-    return new StreamableFile(contenido, { type: "image/jpeg" });
+    // Con versión (?v=) el logo no cambia en esa dirección (SISTEMA-189).
+    response.setHeader(
+      "Cache-Control",
+      typeof request.query.v === "string"
+        ? "public, max-age=86400"
+        : "public, max-age=300",
+    );
+    return new StreamableFile(contenido, { type: tipo });
   }
 
   @Post("ingresar")

@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][ValidateSet('test', 'produccion')][string]$Ambiente,
     # Archivos .env locales (fuera de git) cuyas variables se copian al servidor.
-    [string[]]$Archivos = @('.cache\docker-local\asistente-ia.env'),
+    # Sin indicarlos, los de la IA: test usa los de la PC; produccion, los suyos.
+    [string[]]$Archivos,
     [switch]$SoloComparar,
     [switch]$Reiniciar,
     [switch]$NonInteractive
@@ -24,6 +25,11 @@ $destino = @{
     test       = @{ archivo = '/etc/gestion-preprod/environment'; servicio = 'gestion-preprod-api'; puerto = 3001; docker = 'preprod' }
     produccion = @{ archivo = '/etc/gestion-api/environment'; servicio = 'gestion-api'; puerto = 3000; docker = 'produccion' }
 }[$Ambiente]
+# Produccion tiene claves de IA propias (23/12/2026): nunca las de la PC, que son
+# las de test.
+if (-not $Archivos) {
+    $Archivos = @(if ($Ambiente -eq 'produccion') { '.cache\produccion\ia-produccion.env' } else { '.cache\docker-local\asistente-ia.env' })
+}
 $familias = @('CHAT_IA_', 'VISION_IA_', 'GESTION_IA_', 'SMTP_', 'MP_')
 
 function Get-Huella([string]$Nombre, [string]$Valor) {

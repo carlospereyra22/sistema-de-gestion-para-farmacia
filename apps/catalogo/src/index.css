@@ -157,7 +157,26 @@ body {
 .velo-carrito {
   animation: velo-entra 0.2s ease-out;
 }
+/* Ficha del producto (SISTEMA-189): sólo se mueve, sin fundidos ni sombras, que
+   son lo que trababa la primera apertura. */
+.ficha-producto {
+  animation: hoja-sube 0.2s ease-out;
+}
+@media (min-width: 640px) {
+  .ficha-producto {
+    animation: ficha-aparece 0.14s ease-out;
+  }
+}
+@keyframes ficha-aparece {
+  from {
+    transform: translateY(12px);
+  }
+  to {
+    transform: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .ficha-producto,
   .carrito-lateral,
   .hoja-filtros,
   .velo-carrito {

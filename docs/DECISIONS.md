@@ -949,3 +949,19 @@ cortaba la API mientras compilaba. Ahora un archivo, `/etc/<ambiente>/modo-docke
 ambiente está en Docker y con qué versión; publicadores y herramientas lo miran, así cada ambiente
 se pasa por separado. El pase usa la versión ya activa, sin migraciones, y vuelve solo a systemd si
 falla. Las prioridades de SISTEMA-151 pasan a slices de systemd. Ver [Docker](DOCKER.md).
+
+## Catálogo: imágenes guardadas en el navegador y logo con transparencia (23/12/2026, SISTEMA-189)
+
+La API respondía `no-store` a todo por una regla de nginx, así que cada foto del catálogo se
+bajaba entera cada vez. Ahora nginx respeta el permiso de la API sólo en las imágenes públicas
+del catálogo; precios, stock y datos de clientes siguen sin guardarse nunca. El logo se sirve con
+su tipo real (JPEG, PNG o WebP) para conservar la transparencia. La ficha del producto resigna
+desenfoque, sombra y degradados a cambio de abrir sin tirones. Ver
+[Catálogo online](CATALOGO_ONLINE.md).
+
+## Producción con claves de IA propias (23/12/2026)
+
+Los modelos son los mismos en todos los ambientes, pero producción usa sus propias cuentas (tres
+de Groq y tres de Gemini) para el chat del catálogo, el asistente de la gestión y Compras. Antes
+compartía claves, y por lo tanto cupos, con la PC y con test. Z.ai y OpenRouter quedan sólo en la
+PC y en test. Reemplaza lo dicho en SISTEMA-186 sobre copiar la IA de la PC a producción.

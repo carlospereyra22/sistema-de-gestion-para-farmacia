@@ -1212,7 +1212,7 @@ export function VentanaTexto({
       aria-modal="true"
       aria-label={titulo}
       onClick={onCerrar}
-      className="velo-carrito fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-6"
+      className="velo-carrito fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-6"
     >
       <div
         onClick={(event) => event.stopPropagation()}

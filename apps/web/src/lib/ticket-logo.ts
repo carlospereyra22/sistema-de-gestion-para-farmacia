@@ -102,10 +102,13 @@ export async function prepareTicketLogo(file: File): Promise<string> {
  * para la cabecera y la pestaña (SISTEMA-110). Conserva la transparencia. Se
  * achica hasta pesar menos de 60 KB, para que entre en el pedido a la API.
  */
-export async function prepararLogoImagen(file: File): Promise<string> {
+export async function prepararLogoImagen(
+  file: File,
+  lados: readonly number[] = [192, 160, 128, 96],
+): Promise<string> {
   const bitmap = await leerImagen(file);
   try {
-    for (const lado of [192, 160, 128, 96]) {
+    for (const lado of lados) {
       const escala = Math.min(1, lado / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(bitmap.width * escala));

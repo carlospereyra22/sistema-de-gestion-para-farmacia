@@ -359,15 +359,29 @@ Gestión (`JwtAccessGuard`), bajo `organizations/:organizationId/catalogo-online
 `PUT banners/orden`, `PUT|DELETE banners/:id`, `GET|PUT logo` (SISTEMA-125).
 
 **Logo del catálogo** (SISTEMA-125): Configuración → "Logo del catálogo". Por
-defecto el catálogo usa el logo de la farmacia (el del Comprobante A4); se puede
-elegir uno propio (JPEG, como la foto de un producto: hasta 60 KB). El botón
-**Usar el de la farmacia** está siempre (SISTEMA-133): copia como logo del
-catálogo el de Organización → Datos generales (`ticketHeader.logoImage`, pasado a
-JPEG en el navegador) o, si no hay, el del Comprobante A4; sin ninguno avisa que
-se cargue en Organización. Se guarda en la tabla `CatalogLogo` (aparte de `CatalogSettings`,
+defecto el catálogo usa el logo de la farmacia: el de Organización → Datos generales
+(`ticketHeader.logoImage`, con su transparencia) o, si no hay, el del Comprobante A4; se
+puede elegir uno propio (JPEG, PNG o WebP, hasta 60 KB). Hasta SISTEMA-189 todo pasaba a
+JPEG, que no tiene transparencia, y el mismo logo salía con fondo en el catálogo. El botón
+**Usar el de la empresa** está siempre (SISTEMA-133): saca el propio y el catálogo sigue al
+logo de la gestión, también cuando se cambia; si la empresa no tiene logo, avisa que se cargue
+en Organización. Antes de SISTEMA-189 ese botón guardaba una copia en JPEG: donde haya quedado
+una, hay que tocarlo una vez más. El propio se guarda en la tabla `CatalogLogo` (aparte de `CatalogSettings`,
 para que los bytes no viajen en cada lectura de la configuración) y queda en la
 auditoría (`CATALOG_LOGO_UPDATED` / `CATALOG_LOGO_REMOVED`). La portada manda
 `logoVersion`, que cambia la dirección de `GET logo` al reemplazarlo.
+
+**Imágenes que el navegador guarda** (SISTEMA-189): las fotos, banners, stickers, imágenes del
+diseño y el logo se guardan un día (`max-age=86400`) cuando la dirección trae su versión
+(`?v=`), que cambia al reemplazar la imagen. nginx respeta ese permiso sólo para esas
+direcciones; el resto de la API sigue en `no-store` (ver
+[Publicar producción](PUBLICAR_PRODUCCION.md)).
+
+**Ficha del producto sin tirones** (SISTEMA-189): la primera apertura se trababa por los
+efectos que el navegador prepara recién al mostrarlos. La ficha no lleva desenfoque, sombra
+grande, degradados ni fundidos, y en el celular no recorta las esquinas (`overflow-hidden` con
+`rounded-*`): las redondea la cabecera. Sin freno de CPU, el peor cuadro pasó de 217-267 ms a
+17-33 ms en tamaño celular y de 167-183 ms a 34-50 ms en compu.
 
 **Pedido mínimo por usuario** (SISTEMA-125): Usuarios del portal → "Pedido
 mínimo". Cada usuario del catálogo puede tener su propio monto, que reemplaza al

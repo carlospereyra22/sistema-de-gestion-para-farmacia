@@ -103,6 +103,11 @@ import type {
   ComprobanteParaElAsistente,
   RenglonDelComprobante,
 } from "./catalogo-chat-asistente";
+import {
+  logoDeLaGestion,
+  tipoDeImagen,
+  type ImagenDeLogo,
+} from "./logo-catalogo";
 import { readDocumentTemplate } from "../organizations/document-template";
 import {
   comprobanteDeTransferencia,
@@ -1678,26 +1683,35 @@ export class CatalogoPublicoService {
     return Buffer.from(imagen.content);
   }
 
-  async logo(slug: string) {
+  async logo(slug: string): Promise<ImagenDeLogo> {
     const catalogo = await this.catalogo(slug);
-    // El propio del catálogo (SISTEMA-125) o el de la farmacia.
+    const conTipo = (bytes: Uint8Array) => ({
+      contenido: Buffer.from(bytes),
+      tipo: tipoDeImagen(bytes),
+    });
+    // El propio del catálogo (SISTEMA-125); si no, el mismo que muestra la
+    // gestión (SISTEMA-189) y, por último, el del Comprobante A4.
     const propio = await this.prisma.catalogLogo.findUnique({
       where: { organizationId: catalogo.organizationId },
       select: { content: true },
     });
-    if (propio) return Buffer.from(propio.content);
+    if (propio) return conTipo(propio.content);
     const organizacion = await this.prisma.organization.findUnique({
       where: { id: catalogo.organizationId },
-      select: { documentLogo: true },
+      select: { documentLogo: true, ticketHeader: true },
     });
-    if (!organizacion?.documentLogo)
-      throw new NotFoundException("El local no tiene logo.");
-    return Buffer.from(organizacion.documentLogo);
+    const deLaFarmacia =
+      logoDeLaGestion(organizacion?.ticketHeader) ?? organizacion?.documentLogo;
+    if (!deLaFarmacia) throw new NotFoundException("El local no tiene logo.");
+    return conTipo(deLaFarmacia);
   }
 
-  /** Si hay logo para mostrar y su versión (sin leer los bytes). */
+  /**
+   * Si hay logo para mostrar y su versión (sin leer los bytes). El de la gestión
+   * no guarda fecha: su versión es la huella que calcula PostgreSQL.
+   */
   private async datosDelLogo(organizationId: string) {
-    const [propio, organizacion] = await Promise.all([
+    const [propio, organizacion, [gestion]] = await Promise.all([
       this.prisma.catalogLogo.findUnique({
         where: { organizationId },
         select: { updatedAt: true },
@@ -1706,7 +1720,12 @@ export class CatalogoPublicoService {
         where: { id: organizationId, documentLogo: { not: null } },
         select: { documentLogoUpdatedAt: true },
       }),
+      this.prisma.$queryRaw<{ huella: string | null }[]>`
+        SELECT left(md5(nullif("ticketHeader"->>'logoImage', '')), 12) AS huella
+        FROM "Organization" WHERE id = ${organizationId}::uuid`,
     ]);
+    if (!propio && gestion?.huella)
+      return { hasLogo: true, logoVersion: gestion.huella };
     const fecha = propio?.updatedAt ?? organizacion?.documentLogoUpdatedAt;
     return {
       hasLogo: Boolean(propio || organizacion),

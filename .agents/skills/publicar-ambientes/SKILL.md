@@ -24,8 +24,9 @@ subir una carpeta del catalogo al sitio de la gestion ni al reves.
 
 Entorno de cada servidor (IA, y despues correo, Google, Mercado Pago):
 `scripts/sincronizar-entorno.ps1 -Ambiente test|produccion` copia desde la PC y compara por
-huella sin mostrar valores (`-SoloComparar` no escribe). La IA tiene que ser la misma en
-todos los ambientes. El pase pendiente de v1.0.0 a la version nueva esta detallado al
+huella sin mostrar valores (`-SoloComparar` no escribe). Los modelos de IA son
+los mismos en todos los ambientes, pero produccion tiene claves propias
+(`.cache\produccion\ia-produccion.env`, lo que copia por defecto). El pase pendiente de v1.0.0 a la version nueva esta detallado al
 principio de `docs/PUBLICAR_PRODUCCION.md`.
 
 **Ojo con el nombre:** el ambiente que en scripts, servicio, base y docs se llama
@@ -137,7 +138,7 @@ Checklist antes de produccion:
 - [ ] El tag es exactamente el commit que se probo en test. Desde SISTEMA-186 el
       publicador lo exige solo (tag, arbol limpio y mismo commit que test);
       `-SinVerificarTest` saltea el ultimo control y requiere autorizacion.
-- [ ] Entorno igual a la PC: `scripts/sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar`
+- [ ] IA de produccion cargada: `scripts/sincronizar-entorno.ps1 -Ambiente produccion -SoloComparar`
       (si faltan variables, copiarlas antes de publicar: la publicacion reinicia la API).
 - [ ] Arbol limpio y `git describe --tags --exact-match` devuelve el tag.
 - [ ] Migraciones nuevas desde la version anterior revisadas:

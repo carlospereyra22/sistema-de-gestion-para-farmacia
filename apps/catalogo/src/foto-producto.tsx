@@ -16,6 +16,7 @@ export function FotoProducto({
   version,
   className,
   chica = false,
+  enFicha = false,
 }: {
   slug: string;
   productId: string;
@@ -24,6 +25,8 @@ export function FotoProducto({
   version?: string | null;
   className: string;
   chica?: boolean;
+  /** En la ficha se pide ya mismo, antes que las demás. */
+  enFicha?: boolean;
 }) {
   const [rota, setRota] = useState(false);
   // Sin foto (SISTEMA-124): un ícono chico sobre fondo suave, en vez de iniciales
@@ -57,7 +60,9 @@ export function FotoProducto({
       <img
         src={imagenDeProducto(slug, productId, version)}
         alt=""
-        loading="lazy"
+        loading={enFicha ? "eager" : "lazy"}
+        fetchPriority={enFicha ? "high" : undefined}
+        decoding="async"
         onError={() => setRota(true)}
         className={`size-full object-contain ${chica ? "p-1" : "p-3"}`}
       />
