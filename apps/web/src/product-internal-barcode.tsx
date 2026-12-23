@@ -194,7 +194,11 @@ export function ProductInternalBarcode({
           </p>
         )}
         {busy && (
-          <p role="status" className="aparece-si-tarda text-sm">
+          // Con el alto de lo que viene: la ventana no crece al llegar.
+          <p
+            role="status"
+            className={`aparece-si-tarda text-sm ${data ? "" : "min-h-[14.125rem]"}`}
+          >
             Preparando código…
           </p>
         )}

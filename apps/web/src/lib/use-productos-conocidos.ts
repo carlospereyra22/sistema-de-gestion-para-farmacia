@@ -118,7 +118,8 @@ export function useProductosConocidos({
 /**
  * Lotes de un producto (SISTEMA-180): con conexión, los del servidor (la
  * pantalla ya no tiene el stock entero); mientras llegan o sin conexión, los
- * que tenga la pantalla.
+ * que tenga la pantalla. `esperando`: no hay ninguno a la vista y el servidor
+ * todavía no contestó; no se dice «no hay» (SISTEMA-194).
  */
 export function useLotesDelProducto({
   token,
@@ -132,23 +133,36 @@ export function useLotesDelProducto({
   branchId: string;
   productId: string;
   locales: readonly StockLot[];
-}): readonly StockLot[] {
+}): { lotes: readonly StockLot[]; esperando: boolean } {
   const { enLinea } = useConectividad();
   const [delServidor, setDelServidor] = useState<{
     id: string;
     lotes: StockLot[];
   }>();
+  const [sinRespuesta, setSinRespuesta] = useState(false);
   useEffect(() => {
     if (!enLinea || !productId) return;
     let vigente = true;
+    setSinRespuesta(false);
     void stockDeProductos(token, organizationId, branchId, [productId])
       .then((lotes) => {
         if (vigente) setDelServidor({ id: productId, lotes });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (vigente) setSinRespuesta(true);
+      });
     return () => {
       vigente = false;
     };
   }, [enLinea, token, organizationId, branchId, productId]);
-  return enLinea && delServidor?.id === productId ? delServidor.lotes : locales;
+  if (enLinea && delServidor?.id === productId)
+    return { lotes: delServidor.lotes, esperando: false };
+  return {
+    lotes: locales,
+    esperando:
+      enLinea &&
+      Boolean(productId) &&
+      !sinRespuesta &&
+      !locales.some((lote) => lote.productId === productId),
+  };
 }

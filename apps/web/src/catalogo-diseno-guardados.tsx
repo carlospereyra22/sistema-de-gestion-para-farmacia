@@ -24,6 +24,7 @@ import {
   usarDisenoGuardado,
 } from "./lib/catalogo-online-api";
 import { VentanaPopup } from "./ventana-popup";
+import { SinRespuesta } from "./sin-respuesta";
 
 const campo =
   "h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100";
@@ -66,6 +67,8 @@ export function MisDisenos({
   const [nombre, setNombre] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState("");
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  const [intento, setIntento] = useState(0);
   const [listo, setListo] = useState("");
   const [confirmar, setConfirmar] = useState<Confirmar>();
   const [renombrando, setRenombrando] = useState<{
@@ -75,11 +78,12 @@ export function MisDisenos({
 
   useEffect(() => {
     void getDisenosGuardados(token, organizationId)
-      .then(setGuardados)
-      .catch((cause: unknown) =>
-        setFalla(cause instanceof Error ? cause.message : String(cause)),
-      );
-  }, [token, organizationId]);
+      .then((leidos) => {
+        setGuardados(leidos);
+        setSinRespuesta(false);
+      })
+      .catch(() => setSinRespuesta(true));
+  }, [token, organizationId, intento]);
 
   /** Corre una acción mostrando el error o el aviso de listo. */
   const hacer = async (accion: () => Promise<string>) => {
@@ -103,7 +107,9 @@ export function MisDisenos({
     hacer(async () => {
       await onAntesDeCopiar();
       const nuevo = await guardarDisenoComo(token, organizationId, nombre);
-      setGuardados([nuevo, ...lista]);
+      // Sin haber leído los demás, no se arma una lista con uno solo.
+      if (guardados) setGuardados([nuevo, ...lista]);
+      else setIntento((n) => n + 1);
       setNombre("");
       return `Guardaste “${nuevo.nombre}”.`;
     });
@@ -216,9 +222,21 @@ export function MisDisenos({
 
         <section>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Guardados · {lista.length} de {LIMITES_DISENO.guardados}
+            Guardados
+            {guardados
+              ? ` · ${lista.length} de ${LIMITES_DISENO.guardados}`
+              : null}
           </p>
-          {!guardados ? (
+          {!guardados && sinRespuesta ? (
+            <p className="py-4 text-center">
+              <SinRespuesta
+                onReintentar={() => {
+                  setSinRespuesta(false);
+                  setIntento((n) => n + 1);
+                }}
+              />
+            </p>
+          ) : !guardados ? (
             <p className="aparece-si-tarda text-sm text-slate-500">Cargando…</p>
           ) : !lista.length ? (
             <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">

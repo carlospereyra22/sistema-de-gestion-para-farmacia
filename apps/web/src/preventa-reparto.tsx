@@ -80,12 +80,15 @@ export function PreventaReparto({
     "preventa.repartidor",
     contexto.usuario.id,
   );
-  const [leidos, setPedidos] = useRecordado<PedidoPreventa[]>(
-    "reparto",
-    vista,
-    repartidor,
-  );
-  const pedidos = leidos ?? SIN_PEDIDOS;
+  const [leidos, setLeidos] = useRecordado<{
+    vista: "mias" | "libres";
+    pedidos: PedidoPreventa[];
+  }>("reparto", vista, repartidor);
+  const pedidos = leidos?.pedidos ?? SIN_PEDIDOS;
+  // Al cambiar de pestaña queda lo anterior hasta que llega lo nuevo: los
+  // botones y el cartel son los de esos pedidos, no los de la pestaña recién
+  // tocada (decía «No hay pedidos sin repartidor» por un momento).
+  const mostrada = leidos?.vista ?? vista;
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [yo, setYo] = useState<Punto | null>(null);
@@ -107,13 +110,16 @@ export function PreventaReparto({
               estado: "PENDING",
               repartir: true,
             });
-      setPedidos(
-        vista === "libres"
-          ? datos.items.filter((p) => !p.delivererId)
-          : datos.items,
-      );
+      setLeidos({
+        vista,
+        pedidos:
+          vista === "libres"
+            ? datos.items.filter((p) => !p.delivererId)
+            : datos.items,
+      });
       setError("");
     } catch (causa) {
+      setLeidos((antes) => (antes?.vista === vista ? antes : undefined));
       setError(mensajeDe(causa));
     }
   }, [
@@ -123,7 +129,7 @@ export function PreventaReparto({
     repartidor,
     administra,
     contexto.usuario.id,
-    setPedidos,
+    setLeidos,
   ]);
 
   useEffect(() => {
@@ -173,7 +179,7 @@ export function PreventaReparto({
           { id: "libres", label: "Sin repartidor" },
         ]}
       />
-      {administra && vista === "mias" ? (
+      {administra && mostrada === "mias" ? (
         <ProductFilterSelect
           label="Repartidor"
           value={repartidor}
@@ -209,7 +215,7 @@ export function PreventaReparto({
         />
       </div>
 
-      {vista === "mias" && pedidos.length ? (
+      {mostrada === "mias" && pedidos.length ? (
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <button
             type="button"
@@ -242,7 +248,7 @@ export function PreventaReparto({
       {aviso ? <Aviso tipo="bien">{aviso}</Aviso> : null}
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
 
-      {verMapa && vista === "mias" ? (
+      {verMapa && mostrada === "mias" ? (
         <Suspense
           fallback={
             <div className="h-72 animate-pulse rounded-2xl bg-slate-100" />
@@ -264,16 +270,16 @@ export function PreventaReparto({
         </Suspense>
       ) : null}
 
-      {leidos && !leidos.length ? (
+      {leidos && !pedidos.length ? (
         <Vacio
           icono={<Truck size={22} aria-hidden />}
           titulo={
-            vista === "mias"
+            mostrada === "mias"
               ? "No tenés entregas pendientes"
               : "No hay pedidos sin repartidor"
           }
           detalle={
-            vista === "mias"
+            mostrada === "mias"
               ? 'Tomá pedidos de "Sin repartidor" o esperá a que te asignen.'
               : undefined
           }
@@ -340,7 +346,7 @@ export function PreventaReparto({
                     <Phone size={16} aria-hidden />
                   </a>
                 ) : null}
-                {vista === "libres" ? (
+                {mostrada === "libres" ? (
                   <button
                     type="button"
                     className={`${botonPrimario} min-h-10 flex-1`}
@@ -390,14 +396,17 @@ export function PreventaReparto({
           equipo={equipo}
           onCambio={(nuevo, mensaje) => {
             setAviso(mensaje);
-            if (nuevo.status === "IN_DELIVERY" && vista === "mias")
-              setPedidos((lista) =>
-                lista?.map((p) => (p.id === nuevo.id ? nuevo : p)),
-              );
-            else {
-              setPedidos((lista) => lista?.filter((p) => p.id !== nuevo.id));
-              setAbierto(null);
-            }
+            const sigue = nuevo.status === "IN_DELIVERY" && mostrada === "mias";
+            setLeidos(
+              (antes) =>
+                antes && {
+                  ...antes,
+                  pedidos: sigue
+                    ? antes.pedidos.map((p) => (p.id === nuevo.id ? nuevo : p))
+                    : antes.pedidos.filter((p) => p.id !== nuevo.id),
+                },
+            );
+            if (!sigue) setAbierto(null);
           }}
           onEditar={() => setAbierto(null)}
           onClose={() => setAbierto(null)}

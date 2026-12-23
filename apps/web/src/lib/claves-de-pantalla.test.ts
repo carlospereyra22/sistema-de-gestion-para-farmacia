@@ -28,3 +28,30 @@ it("cada clave de useEnPantalla es de una sola pantalla", () => {
     [...usos].filter(([, archivos]) => archivos.size > 1).map(([uso]) => uso),
   ).toEqual([]);
 });
+
+/**
+ * Lo que contestó el servidor sí se comparte entre pantallas con la misma clave,
+ * pero tiene que ser lo mismo: con otra forma, una leería lo de la otra mal.
+ */
+it("una clave de useRecordado guarda siempre lo mismo", () => {
+  const raiz = join(import.meta.dirname, "..");
+  const tipos = new Map<string, Set<string>>();
+  for (const archivo of readdirSync(raiz, {
+    recursive: true,
+    encoding: "utf8",
+  })) {
+    if (!/\.tsx$/.test(archivo) || archivo.includes(".test.")) continue;
+    const fuente = readFileSync(join(raiz, archivo), "utf8");
+    for (const [, tipo = "", clave = ""] of fuente.matchAll(
+      /\buseRecordado<((?:[^<>]|<[^<>]*>)*)>\(\s*(?:\/\/[^\n]*\s*)*"([^"]+)"/g,
+    ))
+      tipos.set(
+        clave,
+        (tipos.get(clave) ?? new Set()).add(tipo.replace(/\s+/g, " ").trim()),
+      );
+  }
+  expect(tipos.size).toBeGreaterThan(40);
+  expect(
+    [...tipos].filter(([, distintos]) => distintos.size > 1).map(([c]) => c),
+  ).toEqual([]);
+});

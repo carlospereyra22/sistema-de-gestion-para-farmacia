@@ -18,13 +18,21 @@ type Periodo = "hoy" | "semana" | "mes";
 const DESDE: Record<Periodo, number> = { hoy: 0, semana: 6, mes: 29 };
 
 /**
+ * Lo que ocupa «Ventas por día»: siempre lo mismo, con ventas, sin ventas y
+ * mientras llega. Antes la tarjeta desaparecía si no había y lo de abajo subía
+ * (SISTEMA-194).
+ */
+const ALTO_DE_DIAS: Record<Periodo, string> = {
+  hoy: "h-6",
+  semana: "h-40",
+  mes: "h-80",
+};
+
+/**
  * Resumen de la preventa (SISTEMA-108): pedidos, ventas, ticket promedio,
  * cobranza, ranking de preventistas y productos más pedidos. El preventista
  * ve sólo lo suyo.
  */
-/** Renglones grises mientras llega «Ventas por día». */
-const DIAS_EN_ESPERA: Record<Periodo, number> = { hoy: 1, semana: 7, mes: 14 };
-
 export function PreventaResumen({
   token,
   organizationId,
@@ -38,21 +46,26 @@ export function PreventaResumen({
     "preventa.resumen",
     "semana",
   );
-  const [datos, setDatos] = useRecordado<ResumenPreventa>(
-    "resumen-de-preventa",
-    periodo,
-  );
+  const [leido, setLeido] = useRecordado<{
+    periodo: Periodo;
+    datos: ResumenPreventa;
+  }>("resumen-de-preventa", periodo);
+  const datos = leido?.datos;
   const [error, setError] = useState("");
   useEffect(() => {
     let vigente = true;
     preventaApi
       .resumen(token, organizationId, diaLocal(DESDE[periodo]), diaLocal(0))
-      .then((r) => vigente && (setDatos(r), setError("")))
+      .then((r) => {
+        if (!vigente) return;
+        setLeido({ periodo, datos: r });
+        setError("");
+      })
       .catch((causa) => vigente && setError(mensajeDe(causa)));
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, periodo, setDatos]);
+  }, [token, organizationId, periodo, setLeido]);
 
   const maximo = Math.max(
     1,
@@ -101,24 +114,16 @@ export function PreventaResumen({
         />
       </div>
 
-      {!datos && !error ? (
-        // Guarda el lugar: lo de abajo no baja de golpe al llegar los días.
-        <Tarjeta>
-          <h3 className="text-sm font-bold text-slate-800">Ventas por día</h3>
-          <div aria-hidden className="mt-3 grid gap-1.5">
-            {Array.from({ length: DIAS_EN_ESPERA[periodo] }, (_, i) => (
-              <span key={i} className="flex h-4 items-center">
-                <span className="h-3 w-full rounded-full bg-slate-100" />
-              </span>
-            ))}
-          </div>
-        </Tarjeta>
-      ) : null}
-      {datos?.porDia.length ? (
-        <Tarjeta>
-          <h3 className="text-sm font-bold text-slate-800">Ventas por día</h3>
-          <ul className="mt-3 grid gap-1.5">
-            {datos.porDia.map((d) => (
+      <Tarjeta>
+        <h3 className="text-sm font-bold text-slate-800">Ventas por día</h3>
+        <div
+          className={`mt-3 overflow-y-auto ${ALTO_DE_DIAS[leido?.periodo ?? periodo]}`}
+        >
+          {datos && !datos.porDia.length ? (
+            <p className="text-sm text-slate-500">Sin pedidos en el período.</p>
+          ) : null}
+          <ul className="grid gap-1.5">
+            {datos?.porDia.map((d) => (
               <li
                 key={d.dia}
                 className="grid grid-cols-[3.5rem_1fr_auto] items-center gap-2 text-xs"
@@ -140,8 +145,8 @@ export function PreventaResumen({
               </li>
             ))}
           </ul>
-        </Tarjeta>
-      ) : null}
+        </div>
+      </Tarjeta>
 
       <div className="grid gap-3 lg:grid-cols-2">
         {administra ? (

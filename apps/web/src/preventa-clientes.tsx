@@ -54,6 +54,15 @@ const PreventaMapa = lazy(() => import("./preventa-mapa"));
 const SIN_CLIENTES: ClientePreventa[] = [];
 
 /**
+ * Los clientes y de qué vista son: al cambiar de vista quedan los anteriores
+ * hasta que llegan los nuevos, y el cartel de «no hay» es el de esos.
+ */
+export type ClientesLeidos = {
+  vista: "todos" | "hoy" | "mios";
+  clientes: ClientePreventa[];
+};
+
+/**
  * Cartera de clientes de la preventa (SISTEMA-108): dirección de entrega,
  * ubicación en el mapa, días de visita y preventista asignado. El alta y la
  * cuenta corriente completa siguen en Clientes.
@@ -74,11 +83,11 @@ export function PreventaClientes({
     "preventa.clientes.vista",
     "todos",
   );
-  const [leidos, setClientes] = useRecordado<ClientePreventa[]>(
+  const [leidos, setLeidos] = useRecordado<ClientesLeidos>(
     "clientes-de-preventa",
     vista,
   );
-  const clientes = leidos ?? SIN_CLIENTES;
+  const clientes = leidos?.clientes ?? SIN_CLIENTES;
   const [leidasEquipo, setEquipo] =
     useRecordado<MiembroEquipo[]>("equipo-de-preventa");
   const equipo = leidasEquipo ?? SIN_EQUIPO;
@@ -103,12 +112,16 @@ export function PreventaClientes({
         hoy: vista === "hoy",
         vendedor: vista === "mios" ? contexto.usuario.id : undefined,
       })
-      .then((lista) => vigente && (setClientes(lista), setError("")))
+      .then((lista) => {
+        if (!vigente) return;
+        setLeidos({ vista, clientes: lista });
+        setError("");
+      })
       .catch((causa) => vigente && setError(mensajeDe(causa)));
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, vista, recarga, contexto.usuario.id, setClientes]);
+  }, [token, organizationId, vista, recarga, contexto.usuario.id, setLeidos]);
   // Se busca en el teléfono: sin tildes, por nombre, dirección o teléfono.
   const visibles = clientes.filter((c) => clienteCoincide(c, q));
 
@@ -164,7 +177,7 @@ export function PreventaClientes({
           icono={<Store size={22} aria-hidden />}
           titulo="No hay clientes para mostrar"
           detalle={
-            vista === "hoy"
+            leidos?.vista === "hoy"
               ? "Cargá los días de visita de cada cliente para armar tu recorrido del día."
               : undefined
           }

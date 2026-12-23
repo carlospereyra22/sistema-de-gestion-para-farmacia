@@ -59,6 +59,8 @@ export function DataTable({
           una pantalla ancha, y entonces la tabla se quedaba con la ruedita del
           mouse y la página no bajaba. */}
       <div
+        // Con desplazamiento propio: al volver a la pantalla sigue donde estaba.
+        data-posicion={maxHeightClass ? `tabla:${label}` : undefined}
         className={
           maxHeightClass ? `overflow-auto ${maxHeightClass}` : "overflow-x-auto"
         }

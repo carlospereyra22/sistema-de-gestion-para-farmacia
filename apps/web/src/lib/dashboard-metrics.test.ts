@@ -115,7 +115,7 @@ describe("dashboardMetrics", () => {
         { expectedAmountMinor: "99999" },
       ),
     );
-    expect(metrics.cash?.label).toBe("Cajas");
+    expect(metrics.cash?.label).toBe("Caja");
     expect(metrics.cash?.value).toBe("2 de 3 abiertas");
     expect(metrics.cash?.note).toContain("250,00 esperado en total");
     expect(metrics.cash?.note).toContain("1 caja más");
@@ -125,7 +125,7 @@ describe("dashboardMetrics", () => {
     ]);
   });
 
-  it("con una sola caja usa su nombre y su efectivo esperado", () => {
+  it("con una sola caja dice su nombre y su efectivo esperado", () => {
     const metrics = byKey(
       dashboardMetrics(
         {
@@ -142,7 +142,9 @@ describe("dashboardMetrics", () => {
         undefined,
       ),
     );
-    expect(metrics.cash?.label).toBe("Mostrador");
+    // El título es el mismo antes y después de contestar (SISTEMA-194).
+    expect(metrics.cash?.label).toBe("Caja");
+    expect(metrics.cash?.note).toBe("Mostrador: abierta · efectivo esperado");
     expect(metrics.cash?.value).toContain("70,00");
     expect(metrics.cash?.rows).toBeUndefined();
   });

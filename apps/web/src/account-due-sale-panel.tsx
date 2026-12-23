@@ -147,12 +147,14 @@ export function AccountDueSalePanel({
         </div>
       )}
       {!data ? (
-        <p
-          role="status"
-          className="aparece-si-tarda p-8 text-center text-sm text-slate-500"
-        >
-          Cargando venta…
-        </p>
+        error ? null : (
+          <p
+            role="status"
+            className="aparece-si-tarda p-8 text-center text-sm text-slate-500"
+          >
+            Cargando venta…
+          </p>
+        )
       ) : (
         <>
           <div className="flex shrink-0 items-center gap-3 px-4 pb-4">

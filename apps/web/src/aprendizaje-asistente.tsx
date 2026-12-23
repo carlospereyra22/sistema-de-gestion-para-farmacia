@@ -10,6 +10,7 @@ import {
 
 import { Boton } from "./boton";
 import { mensajesApi } from "./lib/mensajes-api";
+import { SinRespuesta } from "./sin-respuesta";
 
 /** Topes de la API (catalogo-chat-asistente.ts). */
 const LARGO_PREGUNTA = 300;
@@ -125,25 +126,27 @@ export function AprendizajeDelAsistente({
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState("");
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     let vivo = true;
     fuente
       .leer()
       .then((leido) => {
-        if (vivo) setDatos(leido);
+        if (!vivo) return;
+        setDatos(leido);
+        setFalla("");
       })
       .catch((cause: unknown) => {
-        if (!vivo) return;
-        setDatos({ respuestas: [], sinResponder: [] });
-        setFalla(
-          textoDeError(cause, "No se pudo ver lo que aprendió el asistente."),
-        );
+        if (vivo)
+          setFalla(
+            textoDeError(cause, "No se pudo ver lo que aprendió el asistente."),
+          );
       });
     return () => {
       vivo = false;
     };
-  }, [fuente]);
+  }, [fuente, intento]);
 
   const hacer = async (accion: () => Promise<unknown>, fallback: string) => {
     setOcupado(true);
@@ -191,7 +194,15 @@ export function AprendizajeDelAsistente({
     );
 
   if (datos === null)
-    return (
+    return falla ? (
+      <SinRespuesta
+        motivo={falla}
+        onReintentar={() => {
+          setFalla("");
+          setIntento((n) => n + 1);
+        }}
+      />
+    ) : (
       <p className="aparece-si-tarda text-sm text-slate-500">
         Cargando lo que aprendió el asistente…
       </p>

@@ -52,7 +52,10 @@ import {
   pesosACentavos,
 } from "./lib/preventa";
 import { ProductThumbnail } from "./product-image";
-import { PreventaClienteEditor } from "./preventa-clientes";
+import {
+  PreventaClienteEditor,
+  type ClientesLeidos,
+} from "./preventa-clientes";
 import {
   Aviso,
   Hoja,
@@ -552,23 +555,28 @@ function ElegirCliente({
 }) {
   const [q, setQ] = useEnPantalla("preventa.elegir-cliente", "");
   const [hoy, setHoy] = useEnPantalla("preventa.elegir-cliente-hoy", false);
-  const [clientes, setClientes] = useRecordado<ClientePreventa[]>(
+  const [leidos, setLeidos] = useRecordado<ClientesLeidos>(
     // La misma consulta que la pestaña Clientes: comparten lo recordado.
     "clientes-de-preventa",
     hoy ? "hoy" : "todos",
   );
+  const clientes = leidos?.clientes;
   const [error, setError] = useState("");
   const [creando, setCreando] = useState(false);
   useEffect(() => {
     let vigente = true;
     preventaApi
       .clientes(token, organizationId, { hoy })
-      .then((lista) => vigente && (setClientes(lista), setError("")))
+      .then((lista) => {
+        if (!vigente) return;
+        setLeidos({ vista: hoy ? "hoy" : "todos", clientes: lista });
+        setError("");
+      })
       .catch((causa) => vigente && setError(mensajeDe(causa)));
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, hoy, setClientes]);
+  }, [token, organizationId, hoy, setLeidos]);
   // Para el pedido siguiente se busca de nuevo.
   const elegir = (cliente: ClientePreventa) => {
     setQ("");
@@ -622,10 +630,12 @@ function ElegirCliente({
         <Vacio
           icono={<Store size={22} aria-hidden />}
           titulo={
-            hoy ? "Hoy no tenés visitas cargadas" : "No encontramos clientes"
+            leidos?.vista === "hoy"
+              ? "Hoy no tenés visitas cargadas"
+              : "No encontramos clientes"
           }
           detalle={
-            hoy
+            leidos?.vista === "hoy"
               ? "Cargá los días de visita de cada cliente en Clientes."
               : "Probá con otra búsqueda o cargá uno nuevo."
           }

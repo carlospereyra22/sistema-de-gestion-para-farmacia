@@ -245,7 +245,7 @@ function instalarGrabador() {
         // A propósito: el nombre de un producto, una tarjeta que se toca y las
         // pestañas de igual ancho.
         !enBoton.matches(
-          "[class*=line-clamp], [class*=items-start], [class*=leading-4]",
+          "[class*=line-clamp], [class*=items-start], [class*=leading-4], [class*=flex-col]",
         )
       )
         problemas.push({

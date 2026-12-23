@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
+import { SinRespuesta } from "./sin-respuesta";
 import { useBorrador } from "./lib/use-borrador";
 import {
   Egg,
@@ -117,6 +118,7 @@ export function CatalogoJuegos({
   onError: (message: string) => void;
 }) {
   const [panel, setPanel] = useRecordado<PanelJuegos>("juegos");
+  const [fallo, setFallo] = useState(false);
   const [aviso, setAviso] = useState("");
   const [vista, setVista] = useEnPantalla<"juegos" | "jugadas">(
     "juegos.vista",
@@ -130,10 +132,14 @@ export function CatalogoJuegos({
   const cargar = useCallback(
     () =>
       getPanelJuegos(token, organizationId)
-        .then(setPanel)
-        .catch((causa: unknown) =>
-          onError(causa instanceof Error ? causa.message : String(causa)),
-        ),
+        .then((leido) => {
+          setPanel(leido);
+          setFallo(false);
+        })
+        .catch((causa: unknown) => {
+          setFallo(true);
+          onError(causa instanceof Error ? causa.message : String(causa));
+        }),
     [token, organizationId, onError, setPanel],
   );
   useEffect(() => {
@@ -141,7 +147,16 @@ export function CatalogoJuegos({
   }, [cargar]);
 
   if (!panel)
-    return (
+    return fallo ? (
+      <p className="py-10 text-center">
+        <SinRespuesta
+          onReintentar={() => {
+            setFallo(false);
+            void cargar();
+          }}
+        />
+      </p>
+    ) : (
       <p className="aparece-si-tarda text-sm text-slate-500">
         Cargando los juegos…
       </p>
@@ -161,9 +176,11 @@ export function CatalogoJuegos({
               expectedUpdatedAt: editando.updatedAt,
             });
           else await crearJuego(token, organizationId, datos);
+          // Se cierra con el juego ya en la lista: al guardar el primero se
+          // veía «Todavía no hay juegos» un momento (SISTEMA-194).
+          await cargar();
           setEditando(undefined);
           setAviso("Juego guardado.");
-          await cargar();
         }}
       />
     );

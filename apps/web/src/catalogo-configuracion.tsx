@@ -797,7 +797,7 @@ function OpcionesAvanzadas({
     // Sólo para mostrar si está en uso; sin permiso o sin datos, no se dice.
     void getDisenoCatalogo(token, organizationId)
       .then((estado) => setActivo(estado.activo))
-      .catch(() => setActivo(undefined));
+      .catch(() => undefined);
   }, [token, organizationId, abierto, setActivo]);
   return (
     <section
@@ -853,6 +853,8 @@ function OpcionesAvanzadas({
           onCerrar={(publicado) => {
             setAbierto(false);
             if (!publicado) return;
+            // Sin esperar la respuesta: decía «Sin usar» y cambiaba.
+            setActivo(true);
             setBrillo((n) => n + 1);
             onPublicado(
               enLinea

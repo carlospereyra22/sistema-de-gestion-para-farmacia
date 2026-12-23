@@ -94,7 +94,11 @@ import {
 } from "./contabilidad-dialogos";
 import { PestanaImpuestos } from "./impuestos";
 import { SinRespuesta } from "../sin-respuesta";
-import { filasRecordadas, recordarFilas } from "../lib/filas-de-espera";
+import {
+  filasRecordadas,
+  filasSabidas,
+  recordarFilas,
+} from "../lib/filas-de-espera";
 import {
   useCerrarConDatos,
   type AvisarConsulta,
@@ -164,6 +168,9 @@ export function ContabilidadWorkspace({
   // hasta la respuesta: si no, el libro bajaba de golpe (SISTEMA-194).
   const claveDePendientes = `sin-asiento:${organizationId}`;
   const [esperandoPendientes, setEsperandoPendientes] = useState(true);
+  // La primera vez en esta PC no se sabe si va el aviso: aparece junto con el
+  // libro, que si no se mostraba arriba y bajaba.
+  const [sinSaber] = useState(() => !filasSabidas(claveDePendientes));
   const [pendientes, setPendientes] = useState<PeriodoPendiente[]>(
     memoria?.pendientes ?? [],
   );
@@ -358,51 +365,56 @@ export function ContabilidadWorkspace({
       </BarraDeSeccion>
       {error && pestana !== "guia" && <Aviso>{error}</Aviso>}
       {pestana === "guia" && <GuiaContabilidad onIr={setPestana} />}
-      {pestana === "diario" && (conPendientes.length > 0 || lugarDelAviso) && (
-        <div
-          className={lugarDelAviso ? "invisible" : undefined}
-          aria-hidden={lugarDelAviso || undefined}
-        >
-          <Aviso
-            tono="atencion"
-            titulo="Hay documentos sin asiento"
-            acciones={
-              puedeOperar && (
-                <Boton
-                  variante="suave"
-                  disabled={!pendientesConfirmados}
-                  icono={<Sparkles size={14} />}
-                  ayuda="Arma los asientos que faltan del último mes con documentos pendientes."
-                  onClick={() =>
-                    setVentana({
-                      tipo: "generar",
-                      periodo: conPendientes.at(-1)?.periodo,
-                    })
-                  }
-                >
-                  Generar asientos
-                </Boton>
-              )
-            }
-          >
-            {conPendientes
-              .map(
-                (item) => `${item.cantidad} en ${periodoLargo(item.periodo)}`,
-              )
-              .join(", ")}
-            . Son ventas, cobros, compras o pagos que todavía no están en el
-            libro diario; generarlos no duplica nada.
-          </Aviso>
-        </div>
-      )}
       {pestana === "diario" && (
-        <PestanaDiario
-          alcance={alcance}
-          revision={revision}
-          consulta={consulta}
-          puedeOperar={puedeOperar}
-          onAnular={(asiento) => setVentana({ tipo: "anular", asiento })}
-        />
+        <div
+          className={`space-y-4 ${sinSaber && esperandoPendientes ? "invisible" : ""}`}
+        >
+          {(conPendientes.length > 0 || lugarDelAviso) && (
+            <div
+              className={lugarDelAviso ? "invisible" : undefined}
+              aria-hidden={lugarDelAviso || undefined}
+            >
+              <Aviso
+                tono="atencion"
+                titulo="Hay documentos sin asiento"
+                acciones={
+                  puedeOperar && (
+                    <Boton
+                      variante="suave"
+                      disabled={!pendientesConfirmados}
+                      icono={<Sparkles size={14} />}
+                      ayuda="Arma los asientos que faltan del último mes con documentos pendientes."
+                      onClick={() =>
+                        setVentana({
+                          tipo: "generar",
+                          periodo: conPendientes.at(-1)?.periodo,
+                        })
+                      }
+                    >
+                      Generar asientos
+                    </Boton>
+                  )
+                }
+              >
+                {conPendientes
+                  .map(
+                    (item) =>
+                      `${item.cantidad} en ${periodoLargo(item.periodo)}`,
+                  )
+                  .join(", ")}
+                . Son ventas, cobros, compras o pagos que todavía no están en el
+                libro diario; generarlos no duplica nada.
+              </Aviso>
+            </div>
+          )}
+          <PestanaDiario
+            alcance={alcance}
+            revision={revision}
+            consulta={consulta}
+            puedeOperar={puedeOperar}
+            onAnular={(asiento) => setVentana({ tipo: "anular", asiento })}
+          />
+        </div>
       )}
       {pestana === "sumas" && (
         <PestanaSumas

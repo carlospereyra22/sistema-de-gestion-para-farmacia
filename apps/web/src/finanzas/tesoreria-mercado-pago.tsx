@@ -272,7 +272,8 @@ export function PestanaMercadoPago({
         </DataTable>
       </section>
 
-      <Tarifario datos={datos} />
+      {/* Con la respuesta: la tabla de arriba cambia de alto al llegar. */}
+      {datos || !cargando ? <Tarifario datos={datos} /> : null}
     </div>
   );
 }

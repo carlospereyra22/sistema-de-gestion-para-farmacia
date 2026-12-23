@@ -83,7 +83,9 @@ function cashMetric(
     const register = registers[0];
     return {
       key: "cash",
-      label: register ? register.name : "Caja",
+      // El título no cambia al contestar: el nombre va en el renglón de abajo
+      // (SISTEMA-194).
+      label: "Caja",
       value: !register
         ? "Sin cajas"
         : register.open
@@ -92,8 +94,8 @@ function cashMetric(
       note: !register
         ? "La sucursal no tiene cajas activas"
         : register.open
-          ? "Abierta · efectivo esperado"
-          : "Abrí una sesión para cobrar en efectivo",
+          ? `${register.name}: abierta · efectivo esperado`
+          : `${register.name}: abrí una sesión para cobrar en efectivo`,
       tone: open.length ? "emerald" : "slate",
     };
   }
@@ -102,7 +104,7 @@ function cashMetric(
   const hidden = ordered.length - DASHBOARD_CASH_ROWS;
   return {
     key: "cash",
-    label: "Cajas",
+    label: "Caja",
     value: `${open.length} de ${registers.length} abiertas`,
     note: open.length
       ? `${cashMoney(expected)} esperado en total${hidden > 0 ? ` · ${plural(hidden, "caja más", "cajas más")}` : ""}`

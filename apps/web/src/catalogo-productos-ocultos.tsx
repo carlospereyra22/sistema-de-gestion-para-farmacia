@@ -45,6 +45,7 @@ import {
 } from "./lib/catalogo-ocultos";
 import { ProductThumbnail } from "./product-image";
 import { Espera } from "./espera";
+import { SinRespuesta } from "./sin-respuesta";
 import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
 import { useTextosDelRubro } from "./lib/empresas";
@@ -204,6 +205,8 @@ export function CatalogoProductosOcultos({
   const [alEntrar] = useState(guardados);
   const [abierto, setAbierto] = useEnPantalla("ocultos.abierto", false);
   const [guardando, setGuardando] = useState(false);
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  const [intento, setIntento] = useState(0);
   const [opciones, setOpciones] = useState<CatalogOptions>();
   /** Productos por categoría (sin las subcategorías) y por laboratorio. */
   const [conteos, setConteos] =
@@ -253,10 +256,11 @@ export function CatalogoProductosOcultos({
     if (!abierto || opciones) return;
     void getCatalogOptions(token, organizationId)
       .then(setOpciones)
-      .catch((cause: unknown) =>
-        onError(cause instanceof Error ? cause.message : String(cause)),
-      );
-  }, [abierto, opciones, token, organizationId, onError]);
+      .catch((cause: unknown) => {
+        setSinRespuesta(true);
+        onError(cause instanceof Error ? cause.message : String(cause));
+      });
+  }, [abierto, opciones, token, organizationId, onError, intento]);
 
   // Los conteos, cada vez que se abre (así quedan al día).
   useEffect(() => {
@@ -286,11 +290,12 @@ export function CatalogoProductosOcultos({
           setConteos(leidos ?? { categorias: {}, laboratorios: {} });
       })
       .catch((cause: unknown) => {
-        if (!control.signal.aborted)
-          onError(cause instanceof Error ? cause.message : String(cause));
+        if (control.signal.aborted) return;
+        setSinRespuesta(true);
+        onError(cause instanceof Error ? cause.message : String(cause));
       });
     return () => control.abort();
-  }, [abierto, guardados, token, organizationId, onError]);
+  }, [abierto, guardados, token, organizationId, onError, intento]);
 
   const categorias = useMemo(() => opciones?.categories ?? [], [opciones]);
   const ocultosDirectos = useMemo(
@@ -926,9 +931,20 @@ export function CatalogoProductosOcultos({
           {!opciones || !conteos ? (
             // El alto de la lista desde el principio: los botones no saltan.
             <div className="mt-3 h-[calc(min(32rem,60dvh)+7rem)]">
-              <p className="aparece-si-tarda py-4 text-sm text-slate-500">
-                Cargando el catálogo…
-              </p>
+              {sinRespuesta ? (
+                <p className="py-10 text-center">
+                  <SinRespuesta
+                    onReintentar={() => {
+                      setSinRespuesta(false);
+                      setIntento((n) => n + 1);
+                    }}
+                  />
+                </p>
+              ) : (
+                <p className="aparece-si-tarda py-4 text-sm text-slate-500">
+                  Cargando el catálogo…
+                </p>
+              )}
             </div>
           ) : (
             <div className="mt-3">

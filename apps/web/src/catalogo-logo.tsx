@@ -35,14 +35,20 @@ export function CatalogoLogo({
   const archivo = useRef<HTMLInputElement>(null);
   const [logos, setLogos] = useRecordado<LogosCatalogo>("logo-del-catalogo");
   const [ocupado, setOcupado] = useState(false);
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     void getLogoCatalogo(token, organizationId)
-      .then(setLogos)
-      .catch((cause: unknown) =>
-        onError(cause instanceof Error ? cause.message : String(cause)),
-      );
-  }, [token, organizationId, onError, setLogos]);
+      .then((leidos) => {
+        setLogos(leidos);
+        setSinRespuesta(false);
+      })
+      .catch((cause: unknown) => {
+        setSinRespuesta(true);
+        onError(cause instanceof Error ? cause.message : String(cause));
+      });
+  }, [token, organizationId, onError, setLogos, intento]);
 
   const guardar = async (dataUrl: string | null, mensaje: string) => {
     setOcupado(true);
@@ -86,15 +92,30 @@ export function CatalogoLogo({
   };
 
   const actual = logos?.propio ?? logos?.deLaFarmacia ?? null;
-  const origen = !logos ? (
-    <Espera>Cargando…</Espera>
-  ) : logos.propio ? (
-    "Logo propio del catálogo."
-  ) : logos.deLaFarmacia ? (
-    "Es el logo de la empresa."
-  ) : (
-    "La empresa no tiene logo: se ve un ícono con sus colores."
-  );
+  const origen =
+    !logos && sinRespuesta ? (
+      <>
+        No se pudo ver cuál está puesto.{" "}
+        <button
+          type="button"
+          className="font-medium text-teal-700 underline"
+          onClick={() => {
+            setSinRespuesta(false);
+            setIntento((n) => n + 1);
+          }}
+        >
+          Reintentar
+        </button>
+      </>
+    ) : !logos ? (
+      <Espera>Cargando…</Espera>
+    ) : logos.propio ? (
+      "Logo propio del catálogo."
+    ) : logos.deLaFarmacia ? (
+      "Es el logo de la empresa."
+    ) : (
+      "La empresa no tiene logo: se ve un ícono con sus colores."
+    );
 
   return (
     <section className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4">

@@ -295,9 +295,9 @@ export function PedidosWorkspace({
     );
   const elegibles = visibles.filter(paraReparto);
   const marcaReparto = administraPreventa && elegibles.length > 0;
-  // La columna de tildes va desde el principio, sin correr la tabla cuando
-  // llegan los permisos (SISTEMA-194). Hasta entonces no se pueden tocar.
-  const columnaReparto = mostrarFiltro && (!datos || elegibles.length > 0);
+  // La columna de tildes está siempre, vacía si no hay nada para pasar a
+  // reparto: la tabla no se corre cuando llegan los pedidos (SISTEMA-194).
+  const columnaReparto = mostrarFiltro;
   const columnas = 6 + Number(columnaReparto) + Number(ambos);
 
   const cambiar = (cambios: Partial<Filtro>) => {
@@ -602,15 +602,17 @@ export function PedidosWorkspace({
 
       <DataTable
         label="Pedidos"
-        minWidthClass="min-w-[52rem]"
+        minWidthClass="min-w-[56rem] table-fixed"
         columns={[
           ...(columnaReparto
             ? [
                 {
-                  label: (
+                  label: !elegibles.length ? (
+                    ""
+                  ) : (
                     <input
                       type="checkbox"
-                      className="size-4 accent-teal-700"
+                      className="block size-4 accent-teal-700"
                       aria-label="Elegir todos los pendientes de preventa"
                       disabled={!administraPreventa}
                       checked={
@@ -634,7 +636,7 @@ export function PedidosWorkspace({
           ...(ambos ? [{ label: "Origen", className: "w-36" }] : []),
           { label: "Cliente" },
           { label: "Estado", className: "w-44" },
-          { label: "Fecha", className: "w-32" },
+          { label: "Fecha", className: "w-40" },
           { label: "Total", align: "right" as const, className: "w-36" },
           // Sin texto: cada botón ya dice qué pedido abre. Un sr-only acá
           // escaparía del desplazamiento de la tabla y movería la página.

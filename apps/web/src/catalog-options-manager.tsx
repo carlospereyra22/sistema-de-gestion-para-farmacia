@@ -810,7 +810,10 @@ export function CatalogOptionsManager({
                 className="h-9 w-full min-w-0 border-0 bg-transparent text-xs shadow-none outline-none"
               />
             </label>
-            <ul className="product-filter-options max-h-[65vh] min-h-64 space-y-2 overflow-y-auto pr-1">
+            <ul
+              data-posicion="categorias"
+              className="product-filter-options max-h-[65vh] min-h-64 space-y-2 overflow-y-auto pr-1"
+            >
               {visible?.map((item) => (
                 <li
                   key={item.id}
