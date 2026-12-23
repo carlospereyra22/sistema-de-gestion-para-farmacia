@@ -150,6 +150,7 @@ import { ProductInternalBarcode } from "./product-internal-barcode";
 import { canDismissProductBackdrop } from "./lib/product-backdrop";
 import { SaleQuantityInput } from "./sale-quantity-input";
 import { SaleCatalogTable } from "./sale-catalog-table";
+import { motivoSinProductos } from "./lib/motivo-sin-productos";
 import { SaleProductDetail } from "./sale-product-detail";
 import { SaleStockSwitch } from "./sale-stock-switch";
 import { ProductGenericSwitch } from "./product-generic-switch";
@@ -350,6 +351,7 @@ import {
 } from "./lib/pedidos-de-pantalla";
 import { ReportsWorkspace } from "./reports-workspace";
 import { useEnPantalla } from "./lib/en-pantalla";
+import { opcionesDelRubro } from "./lib/opciones-del-rubro";
 import { usePosicionDePantalla } from "./lib/posicion-de-pantalla";
 import { useBusquedaDe } from "./lib/use-busqueda-de";
 import { DashboardRecentSales } from "./dashboard-recent-sales";
@@ -649,7 +651,6 @@ import {
   getInventoryCosts,
   type InventoryCosts,
   getCatalogOptions,
-  ensureDefaultCatalogCategories,
   searchMedicineReferences,
   type FuenteDeBusqueda,
   addEquivalentBarcode,
@@ -1901,6 +1902,7 @@ export function WorkspaceShell({
     canOpenView("Categorías y laboratorios", permissionCodes) ||
     canOpenView("Listas de precios", permissionCodes);
   const veListas = canOpenView("Listas de precios", permissionCodes);
+  const administraCatalogo = permissionCodes.includes("CATALOG_MANAGE");
   useEffect(() => {
     if (
       !enLinea ||
@@ -1915,11 +1917,13 @@ export function WorkspaceShell({
         Promise.all([
           ...(veProductos
             ? [
-                getCatalogOptions(accessToken, organizationId).then(
-                  (opciones) => {
-                    memoria.opciones ??= opciones;
-                  },
-                ),
+                opcionesDelRubro(
+                  accessToken,
+                  organizationId,
+                  administraCatalogo,
+                ).then((opciones) => {
+                  memoria.opciones ??= opciones;
+                }),
                 getParties(accessToken, organizationId, "suppliers"),
               ]
             : []),
@@ -1942,6 +1946,7 @@ export function WorkspaceShell({
     sesionReal,
     veProductos,
     veListas,
+    administraCatalogo,
     accessToken,
     organizationId,
     memoria,
@@ -2710,10 +2715,10 @@ export function WorkspaceShell({
                 onClick={abrirPreventa}
                 aria-label="Volver a Preventa"
                 title="Volver a Preventa"
-                className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 text-sm font-semibold whitespace-nowrap text-white shadow-sm hover:bg-teal-800 max-lg:w-10 lg:px-3.5 ${volverAPreventaSiempre ? "" : "md:hidden"}`}
+                className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 text-sm font-semibold whitespace-nowrap text-white shadow-sm hover:bg-teal-800 max-xl:w-10 xl:px-3.5 ${volverAPreventaSiempre ? "" : "md:hidden"}`}
               >
                 <Smartphone size={18} aria-hidden />
-                <span className="hidden lg:inline">Volver a Preventa</span>
+                <span className="hidden xl:inline">Volver a Preventa</span>
               </button>
             ) : null}
             {accessToken && organizationId && branchId && (
@@ -3106,7 +3111,7 @@ export function WorkspaceShell({
                 products={products}
                 revisionDeDatos={revisionDeDatos}
                 stock={stock}
-                canManage={permissionCodes.includes("CATALOG_MANAGE")}
+                canManage={administraCatalogo}
                 canSeeCosts={permissionCodes.includes("COST_READ")}
                 puedeCambiarMinimos={permissionCodes.includes(
                   "INVENTORY_MANAGE",
@@ -3236,6 +3241,7 @@ export function WorkspaceShell({
                 token={accessToken!}
                 organizationId={organizationId!}
                 branchId={branchId}
+                puedeAdministrar={administraCatalogo}
                 onError={setMessage}
               />
             ) : null}
@@ -3332,7 +3338,7 @@ export function WorkspaceShell({
                   onSalesScreenChange={setSalesScreen}
                   canSeeCosts={permissionCodes.includes("COST_READ")}
                   canOpenBoxes={permissionCodes.includes("INVENTORY_MANAGE")}
-                  canCreateProducts={permissionCodes.includes("CATALOG_MANAGE")}
+                  canCreateProducts={administraCatalogo}
                   done={() => void refresh()}
                   error={setMessage}
                   cajero={displayName}
@@ -4542,18 +4548,7 @@ function Products({
   useEffect(() => {
     // Preparar las categorías por defecto es administrar el catálogo: quien solo
     // consulta carga las opciones existentes.
-    void (
-      canManage
-        ? ensureDefaultCatalogCategories(token, organizationId).catch(
-            (cause: unknown) => {
-              // Sin conexión no se preparan (ya están en la copia de la PC):
-              // no es un error de lo que está haciendo el usuario (SISTEMA-81).
-              if (!(cause instanceof SinConexionError)) throw cause;
-            },
-          )
-        : Promise.resolve()
-    )
-      .then(() => getCatalogOptions(token, organizationId))
+    void opcionesDelRubro(token, organizationId, canManage)
       .then(setOptions)
       .catch((cause: unknown) =>
         error(
@@ -12298,6 +12293,11 @@ function Sales({
                 />
               ) : undefined
             }
+            vacio={motivoSinProductos({
+              busqueda: productQuery,
+              conFiltro: Boolean(catalogCategoryId) || catalogGenericOnly,
+              soloConStock: catalogInStockOnly,
+            })}
             token={token}
             organizationId={organizationId}
             idPrefix={catalogId}

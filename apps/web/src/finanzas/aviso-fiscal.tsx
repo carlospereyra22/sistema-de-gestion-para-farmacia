@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Landmark } from "lucide-react";
 import { Boton } from "../boton";
+import { useRecordado } from "../lib/recordado";
 import { obtenerAvisoFiscal, type NivelMonotributo } from "./api";
 import { Aviso } from "./piezas";
 
@@ -25,10 +26,11 @@ export function AvisoFiscal({
   enLinea: boolean;
   onVer?: () => void;
 }) {
-  const [aviso, setAviso] = useState<{
+  // Recordado: al volver a Inicio ya está puesto y no empuja la pantalla.
+  const [aviso, setAviso] = useRecordado<{
     nivel: NivelMonotributo;
     mensaje: string;
-  }>();
+  } | null>("aviso-fiscal");
   const [cerrado, setCerrado] = useState(
     () => sessionStorage.getItem(CLAVE) === organizationId,
   );
@@ -44,15 +46,16 @@ export function AvisoFiscal({
         setAviso(
           datos.nivel !== "OK" && datos.mensaje
             ? { nivel: datos.nivel, mensaje: datos.mensaje }
-            : undefined,
+            : null,
         );
       })
-      // Un aviso que no se pudo consultar no debe molestar al vender.
-      .catch(() => vigente && setAviso(undefined));
+      // Un aviso que no se pudo consultar no debe molestar al vender: queda el
+      // que estaba, si había.
+      .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [puedeVer, enLinea, token, organizationId]);
+  }, [puedeVer, enLinea, token, organizationId, setAviso]);
   if (!aviso || cerrado) return null;
   return (
     <div className="mb-3">

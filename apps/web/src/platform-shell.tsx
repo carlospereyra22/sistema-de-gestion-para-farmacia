@@ -29,6 +29,7 @@ import {
   type PlatformSession,
 } from "./lib/platform-api";
 import { Contexto, useNuevaMemoria } from "./lib/memoria-de-pantallas";
+import { usePosicionDePantalla } from "./lib/posicion-de-pantalla";
 import { BUSQUEDA_ARCA } from "./lib/funciones-ocultas";
 import {
   guardarSeccion,
@@ -220,6 +221,7 @@ function PanelVerificado({
   // Lo ya visto queda a mano al volver a una sección (SISTEMA-194).
   const memoria = useNuevaMemoria(token, email, null, "", SIN_PERMISOS);
   const [vistas] = useState(() => new Set<string>());
+  usePosicionDePantalla("plataforma", section);
   const cargarSesiones = useCallback(
     () => listarSesionesDelPanel(token),
     [token],

@@ -35,7 +35,8 @@ export function AccountCustomerHome({
         onCreate={onCreate}
         summary={
           <AccountSummary
-            pendiente={(loading || sinDatos) && !accounts.length}
+            // Sin clientes ya se sabe que es $ 0,00: no desaparece al actualizar.
+            pendiente={(sinDatos ?? loading) && !accounts.length}
             debtMinor={accounts.reduce(
               (sum, account) => sum + Math.max(Number(account.balanceMinor), 0),
               0,

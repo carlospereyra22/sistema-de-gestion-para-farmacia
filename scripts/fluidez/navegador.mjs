@@ -178,6 +178,32 @@ function instalarGrabador() {
     // botón corto partido en dos renglones.
     const textos = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
     const rango = document.createRange();
+    const escritos = [];
+    // Lo que se dibuja encima a propósito (menú, globito, encabezado pegado) y
+    // hasta dónde se ve lo que recorta un contenedor.
+    const estilos = new Map();
+    const donde = (e) => {
+      if (!e || !raiz.contains(e))
+        return { encima: null, caja: [-1e6, -1e6, 1e6, 1e6] };
+      if (estilos.has(e)) return estilos.get(e);
+      const arriba = donde(e.parentElement);
+      const c = getComputedStyle(e);
+      const d = {
+        encima: /absolute|fixed|sticky/.test(c.position) ? e : arriba.encima,
+        caja: arriba.caja,
+      };
+      if (c.overflowX !== "visible" || c.overflowY !== "visible") {
+        const r = e.getBoundingClientRect();
+        d.caja = [
+          Math.max(d.caja[0], r.left),
+          Math.max(d.caja[1], r.top),
+          Math.min(d.caja[2], r.right),
+          Math.min(d.caja[3], r.bottom),
+        ];
+      }
+      estilos.set(e, d);
+      return d;
+    };
     for (let n = textos.nextNode(); n; n = textos.nextNode()) {
       const texto = n.data.replace(/\s+/g, " ").trim();
       const e = n.parentElement;
@@ -189,6 +215,18 @@ function instalarGrabador() {
         continue;
       rango.selectNodeContents(n);
       const cajas = [...rango.getClientRects()].filter((c) => c.width > 1);
+      const { encima, caja } = donde(e);
+      // Una etiqueta inclinada de un gráfico ocupa un recuadro más grande que
+      // lo escrito: no se puede saber si pisa a la de al lado.
+      const inclinado = Math.abs(e.getCTM?.()?.b ?? 0) > 0.01;
+      for (const c of inclinado ? [] : cajas) {
+        const izq = Math.max(c.left, caja[0]);
+        const arr = Math.max(c.top, caja[1]);
+        const der = Math.min(c.right, caja[2]);
+        const aba = Math.min(c.bottom, caja[3]);
+        if (der - izq > 2 && aba - arr > 4)
+          escritos.push({ e, texto, encima, izq, arr, der, aba });
+      }
       const renglones = new Set(cajas.map((c) => Math.round(c.top))).size;
       const enBoton = e.closest("button, [role=tab]");
       const angosto = Math.max(0, ...cajas.map((c) => c.width));
@@ -204,8 +242,11 @@ function instalarGrabador() {
         enBoton &&
         renglones >= 2 &&
         texto.length <= 24 &&
-        // El nombre de un producto ocupa dos renglones a propósito.
-        !enBoton.matches("[class*=line-clamp]")
+        // A propósito: el nombre de un producto, una tarjeta que se toca y las
+        // pestañas de igual ancho.
+        !enBoton.matches(
+          "[class*=line-clamp], [class*=items-start], [class*=leading-4]",
+        )
       )
         problemas.push({
           tipo: "botón partido",
@@ -213,6 +254,26 @@ function instalarGrabador() {
           texto: texto.slice(0, 40),
         });
     }
+    // Dos textos uno arriba del otro: no se lee ninguno.
+    escritos.sort((a, b) => a.arr - b.arr);
+    escritos.forEach((a, i) => {
+      for (let j = i + 1; j < escritos.length; j++) {
+        const b = escritos[j];
+        const alto = Math.min(a.aba, b.aba) - b.arr;
+        if (alto < 5) {
+          if (b.arr >= a.aba) break;
+          continue;
+        }
+        const largo = Math.min(a.der, b.der) - Math.max(a.izq, b.izq);
+        if (largo < 5 || a.encima !== b.encima || a.e === b.e) continue;
+        problemas.push({
+          tipo: "encimado",
+          que: describir(b.e),
+          texto: `${a.texto.slice(0, 30)} / ${b.texto.slice(0, 30)}`,
+          sobra: Math.round(largo),
+        });
+      }
+    });
     for (const e of raiz.querySelectorAll(
       "button, a, input, select, textarea, h1, h2, h3, h4, p, label, td, th, img, [role=button], [role=tab]",
     )) {
@@ -553,7 +614,7 @@ function codigoDe(clave) {
  * como lo haría una persona y la clave, que sólo sirve en la base de prueba,
  * queda en .cache para los ingresos siguientes.
  */
-async function pasarCodigo(nav) {
+export async function pasarCodigo(nav) {
   const PIDE = "document.querySelector('input[autocomplete=one-time-code]')";
   await nav.esperar(
     `${PIDE} || [...document.querySelectorAll('button')].some(b=>b.innerText.trim()==='Empezar') || document.querySelector('nav button')`,

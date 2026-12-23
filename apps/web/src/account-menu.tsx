@@ -131,7 +131,7 @@ export function AccountMenu({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className={`workspace-account-trigger flex items-center gap-3 rounded-xl border px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 lg:w-60 lg:px-3 ${open ? "border-teal-100 bg-teal-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}
+        className={`workspace-account-trigger flex items-center gap-3 rounded-xl border px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 lg:w-44 lg:px-3 xl:w-60 ${open ? "border-teal-100 bg-teal-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}
       >
         <span
           aria-hidden="true"

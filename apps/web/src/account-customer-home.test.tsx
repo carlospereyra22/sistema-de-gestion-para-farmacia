@@ -59,6 +59,7 @@ it("no inventa un saldo cero y conserva el saldo al revalidar", () => {
   );
   expect(leida).toContain("Todavía no hay clientes.");
   expect(leida).toContain("0 clientes");
+  expect(leida).toContain("0,00");
   expect(leida).not.toContain("Cargando cuentas…");
   expect(ver([account])).toContain("8.200,00");
   expect(ver([account])).toContain(account.name);

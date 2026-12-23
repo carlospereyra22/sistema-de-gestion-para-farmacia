@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CatalogProduct } from "./lib/api";
 import { SaleCatalogTable } from "./sale-catalog-table";
+import { motivoSinProductos } from "./lib/motivo-sin-productos";
 
 const product = (
   id: string,
@@ -94,6 +95,24 @@ it("explains an empty search", () => {
     />,
   );
   expect(html).toContain("No hay productos para esta búsqueda.");
+});
+
+it("sin haber buscado nada, la lista vacía dice por qué (SISTEMA-194)", () => {
+  const motivo = (
+    datos: Partial<Parameters<typeof motivoSinProductos>[0]> = {},
+  ) =>
+    motivoSinProductos({
+      busqueda: "",
+      conFiltro: false,
+      soloConStock: true,
+      ...datos,
+    });
+  expect(motivo()).toBe("No hay productos con stock en esta sucursal.");
+  expect(motivo({ soloConStock: false })).toBe(
+    "Todavía no hay productos cargados.",
+  );
+  expect(motivo({ busqueda: "ibu" })).toMatch(/esta búsqueda/);
+  expect(motivo({ conFiltro: true })).toMatch(/esta búsqueda/);
 });
 
 it("al revalidar muestra las filas anteriores sólo para la misma consulta y deshabilita su selección", () => {

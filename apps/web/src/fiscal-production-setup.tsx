@@ -63,9 +63,9 @@ export function FiscalProductionSetup({
       .then((items) => {
         if (active) setBranches(items);
       })
-      .catch(() => {
-        if (active) setBranches((antes) => antes ?? []);
-      });
+      // Sin respuesta no se anota nada: Organización usa la misma lista y diría
+      // que no hay sucursales.
+      .catch(() => undefined);
     return () => {
       active = false;
     };

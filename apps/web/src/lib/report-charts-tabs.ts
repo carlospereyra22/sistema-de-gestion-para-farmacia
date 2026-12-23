@@ -355,6 +355,8 @@ export function stockTrendOption(
     },
     yAxis: {
       type: "value",
+      // Las unidades son enteras: sin esto la escala marcaba «0,2».
+      minInterval: showsValue ? undefined : 1,
       axisLabel: {
         formatter: (value: number) =>
           showsValue ? axisMoney(value) : value.toLocaleString("es-AR"),
@@ -527,7 +529,7 @@ export function frequencyOption(
     xAxis: {
       type: "category",
       data: items.map((item) => item.name),
-      axisLabel: { interval: 0, fontSize: 10, width: 70, overflow: "break" },
+      axisLabel: { interval: 0, fontSize: 10 },
     },
     yAxis: { type: "value", minInterval: 1 },
     series: [
@@ -671,6 +673,7 @@ export function calendarOption(
     },
     yAxis: {
       type: "value",
+      minInterval: format === "money" ? undefined : 1,
       axisLabel: {
         formatter: (value: number) =>
           format === "money" ? axisMoney(value) : value.toLocaleString("es-AR"),
@@ -729,6 +732,7 @@ export function divergingOption(
     },
     xAxis: {
       type: "value",
+      minInterval: format === "money" ? undefined : 1,
       axisLabel: {
         formatter: (value: number) =>
           format === "money" ? axisMoney(value) : value.toLocaleString("es-AR"),
@@ -794,7 +798,7 @@ export function simpleColumnsOption(
     xAxis: {
       type: "category",
       data: items.map((item) => item.name),
-      axisLabel: { interval: 0, fontSize: 10, width: 76, overflow: "break" },
+      axisLabel: { interval: 0, fontSize: 10 },
     },
     yAxis: {
       type: "value",

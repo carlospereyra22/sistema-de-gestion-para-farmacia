@@ -550,8 +550,8 @@ function ElegirCliente({
   contexto: ContextoPreventa;
   onElegir: (cliente: ClientePreventa) => void;
 }) {
-  const [q, setQ] = useState("");
-  const [hoy, setHoy] = useState(false);
+  const [q, setQ] = useEnPantalla("preventa.elegir-cliente", "");
+  const [hoy, setHoy] = useEnPantalla("preventa.elegir-cliente-hoy", false);
   const [clientes, setClientes] = useRecordado<ClientePreventa[]>(
     // La misma consulta que la pestaña Clientes: comparten lo recordado.
     "clientes-de-preventa",
@@ -569,6 +569,11 @@ function ElegirCliente({
       vigente = false;
     };
   }, [token, organizationId, hoy, setClientes]);
+  // Para el pedido siguiente se busca de nuevo.
+  const elegir = (cliente: ClientePreventa) => {
+    setQ("");
+    onElegir(cliente);
+  };
   // Se busca en el teléfono: sin tildes, por nombre, dirección o teléfono.
   const visibles = (clientes ?? []).filter((c) => clienteCoincide(c, q));
   return (
@@ -631,7 +636,7 @@ function ElegirCliente({
           <li key={cliente.id}>
             <button
               type="button"
-              onClick={() => onElegir(cliente)}
+              onClick={() => elegir(cliente)}
               className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm hover:border-teal-300"
             >
               <span className="grid size-12 shrink-0 place-items-center rounded-full bg-violet-100 text-violet-700">
@@ -673,7 +678,7 @@ function ElegirCliente({
           onClose={() => setCreando(false)}
           onGuardado={(nuevo) => {
             setCreando(false);
-            if (nuevo) onElegir(nuevo);
+            if (nuevo) elegir(nuevo);
           }}
         />
       ) : null}

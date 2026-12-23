@@ -6,6 +6,8 @@ import {
   avanceAlMinimo,
   minimoParaEntrega,
   cambiarCantidad,
+  conLoVigente,
+  estadoDelCarrito,
   guardarCarrito,
   iniciales,
   leerCarrito,
@@ -118,5 +120,51 @@ describe("pedido mínimo (SISTEMA-124)", () => {
       alcanzado: true,
     });
     expect(avanceAlMinimo("9000000", "5000000")?.alcanzado).toBe(true);
+  });
+});
+
+describe("lo que se avisa de cada producto del carrito (SISTEMA-194)", () => {
+  const vigente = (id: string, datos: object = {}) => ({
+    id,
+    priceMinor: "150000",
+    inStock: true,
+    hasImage: true,
+    imageVersion: "2",
+    ...datos,
+  });
+
+  it("separa los que ya no están, sin stock, con receta y con tope", () => {
+    const estado = estadoDelCarrito(
+      ["a", "b", "c", "d"],
+      [
+        vigente("a"),
+        vigente("b", { inStock: false, disponible: 0 }),
+        vigente("c", { receta: true, disponible: 4 }),
+      ],
+    );
+    expect([...estado.noDisponibles]).toEqual(["d"]);
+    expect([...estado.sinStock]).toEqual(["b"]);
+    expect([...estado.conReceta]).toEqual(["c"]);
+    expect([...estado.maximos]).toEqual([
+      ["b", 0],
+      ["c", 4],
+    ]);
+  });
+
+  it("pone el precio y la foto de ahora, sin tocar la cantidad", () => {
+    const renglon = {
+      productId: "a",
+      name: "Pañales",
+      priceMinor: "100000",
+      quantity: 3,
+      hasImage: false,
+      presentation: null,
+    };
+    expect(
+      conLoVigente([renglon, { ...renglon, productId: "z" }], [vigente("a")]),
+    ).toEqual([
+      { ...renglon, priceMinor: "150000", hasImage: true, imageVersion: "2" },
+      { ...renglon, productId: "z" },
+    ]);
   });
 });

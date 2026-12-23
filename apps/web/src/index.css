@@ -1923,6 +1923,56 @@ textarea:focus {
     margin-left: 0;
   }
 }
+/* Donde el menú abierto flota sobre el contenido, su parte de arriba también
+   flota sobre la barra: antes empujaba el título y, en una tablet, los botones
+   quedaban fuera de la pantalla (SISTEMA-194). */
+@media (min-width: 768px) and (max-width: 1439px) {
+  .workspace-header[data-sidebar="expanded"] .workspace-header-brand {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    margin-left: 0;
+  }
+  .workspace-header[data-sidebar="expanded"]
+    .workspace-header-brand
+    + .workspace-sales-title {
+    margin-left: 80px;
+  }
+  .workspace-header {
+    gap: 12px;
+  }
+  .workspace-header > div:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .workspace-sales-title {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+/* Tablet (SISTEMA-194): todo en un renglón, más junto. Si algo no entra, se
+   acorta el título y no se corre nada fuera de la pantalla. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .workspace-header {
+    padding-inline: 16px;
+  }
+  .workspace-header-brand {
+    margin-left: -16px;
+  }
+  .workspace-header > .workspace-header-actions,
+  .workspace-sales-actions {
+    gap: 8px;
+  }
+  .workspace-sales-title {
+    display: block;
+    text-overflow: ellipsis;
+  }
+  .workspace-sales-title > * {
+    display: none;
+  }
+}
 .workspace-shell > .workspace-header {
   position: sticky;
   top: 0;

@@ -45,6 +45,7 @@ import {
   iniciales,
   leerCarrito,
   unidadesEnCarrito,
+  type EstadoDelCarrito,
   type RenglonCarrito,
 } from "./lib/carrito";
 import { fijarRubro } from "./lib/palabras";
@@ -59,6 +60,7 @@ import { ChatCatalogo } from "./chat-catalogo";
 import { AvisoSucursalCercana, BotonEntrega } from "./boton-entrega";
 import { PanelEntrega } from "./panel-entrega";
 import { useEntrega } from "./use-entrega";
+import { useEstadoDelCarrito } from "./use-estado-del-carrito";
 import type {
   EleccionDeEntrega,
   ModoDeEntrega,
@@ -128,6 +130,8 @@ export type ContextoCatalogo = {
   setCarrito: (carrito: RenglonCarrito[]) => void;
   /** Precios y ofertas del carrito según el servidor (null: sin carrito). */
   cotizacion: Cotizacion | null;
+  /** Stock, receta y disponibilidad de lo que hay en el carrito. */
+  estadoDelCarrito: EstadoDelCarrito;
   /** Volver a pedir la portada (después de ingresar o si venció la sesión). */
   recargar: () => Promise<void>;
   /** Varias sucursales (SISTEMA-173): lo que eligió el cliente. */
@@ -184,7 +188,8 @@ function CatalogoDeFarmacia() {
   const entrega = useEntrega(slug, portada, recargar);
   const sucursalElegida = entrega.eleccion?.sucursalId ?? "todas";
   // El carrito se cotiza en el servidor (ofertas incluidas) cada vez que
-  // cambia; espera un momento para no consultar en cada clic.
+  // cambia; espera un momento para no consultar en cada clic (la primera, no).
+  const cotizado = useRef(false);
   const claveCarrito = carrito
     .map((r) => `${r.productId}:${r.quantity}`)
     .join(",");
@@ -194,21 +199,25 @@ function CatalogoDeFarmacia() {
       return;
     }
     let vigente = true;
-    const espera = window.setTimeout(() => {
-      void cotizarCarrito(
-        slug,
-        claveCarrito.split(",").map((parte) => {
-          const [productId = "", cantidad = "0"] = parte.split(":");
-          return { productId, quantity: Number(cantidad) };
-        }),
-      )
-        .then((resultado) => {
-          if (vigente) setCotizacion(resultado);
-        })
-        .catch(() => {
-          if (vigente) setCotizacion(null);
-        });
-    }, 250);
+    const espera = window.setTimeout(
+      () => {
+        void cotizarCarrito(
+          slug,
+          claveCarrito.split(",").map((parte) => {
+            const [productId = "", cantidad = "0"] = parte.split(":");
+            return { productId, quantity: Number(cantidad) };
+          }),
+        )
+          .then((resultado) => {
+            if (vigente) setCotizacion(resultado);
+          })
+          .catch(() => {
+            if (vigente) setCotizacion(null);
+          });
+      },
+      cotizado.current ? 250 : 0,
+    );
+    cotizado.current = true;
     return () => {
       vigente = false;
       window.clearTimeout(espera);
@@ -386,6 +395,13 @@ function CatalogoDeFarmacia() {
     setCarritoEstado(nuevo);
     guardarCarrito(slug, nuevo, almacen());
   };
+  const estadoDelCarrito = useEstadoDelCarrito({
+    slug,
+    carrito,
+    onVigente: setCarrito,
+    quien: `${portada?.user?.email ?? ""}|${sucursalElegida}`,
+    enElCarrito: pathname === `/${slug}/carrito`,
+  });
 
   if (falla && !portada) return <NoDisponible mensaje={falla} />;
   if (!portada) return <Cargando />;
@@ -403,6 +419,7 @@ function CatalogoDeFarmacia() {
     carrito,
     setCarrito,
     cotizacion,
+    estadoDelCarrito,
     recargar,
     entrega: {
       modo: entrega.modo,

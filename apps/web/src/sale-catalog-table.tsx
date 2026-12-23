@@ -45,6 +45,7 @@ export function SaleCatalogTable({
   clave,
   esperando = false,
   sinResultados,
+  vacio = "No hay productos para esta búsqueda.",
   selectedId,
   hiddenCount = 0,
   onSelect,
@@ -59,6 +60,8 @@ export function SaleCatalogTable({
   esperando?: boolean;
   /** Por qué no hay filas, si no es que la búsqueda no encontró nada. */
   sinResultados?: ReactNode;
+  /** Qué decir si contestó y no hay ninguno (`motivoSinProductos`). */
+  vacio?: string;
   selectedId?: string;
   hiddenCount?: number;
   onSelect: (productId: string) => void;
@@ -262,11 +265,7 @@ export function SaleCatalogTable({
       {!visibles.length && (
         <p className="px-3 py-8 text-center text-sm text-slate-500">
           {sinResultados ??
-            (esperando ? (
-              <Espera>Buscando productos…</Espera>
-            ) : (
-              "No hay productos para esta búsqueda."
-            ))}
+            (esperando ? <Espera>Buscando productos…</Espera> : vacio)}
         </p>
       )}
       {masFilas > 0 && (

@@ -147,7 +147,7 @@ export function AccountCustomerList({
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold text-slate-800">Clientes</h2>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm text-slate-500">
-              {(loading || sinDatos) && !accounts.length
+              {(sinDatos ?? loading) && !accounts.length
                 ? "—"
                 : accounts.length}
             </span>

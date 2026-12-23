@@ -1302,6 +1302,8 @@ export function AsistenteGestion({
         }
         sobre="Asistente"
         titulo={abierto ? "Cerrar" : "Con IA"}
+        title="Asistente con IA"
+        soloIconoSiNoEntra
       />
       {ventanita}
     </>

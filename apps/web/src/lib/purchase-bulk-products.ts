@@ -1,12 +1,12 @@
 import { purchaseCodeKey, type ImportRow } from "./purchase-excel";
 import {
   createCatalogProduct,
-  getCatalogOptions,
   lookupMedicineBarcode,
   type MedicineReference,
 } from "./api";
 import { importeACentavos } from "./costo-producto";
 import { externalGtin } from "./external-product";
+import { opcionesDelRubro } from "./opciones-del-rubro";
 import { findMedicationCategory } from "./medication-category";
 import { precioFraccionado } from "./split-boxes";
 
@@ -365,7 +365,7 @@ export async function createProductsFromBase(
   branchId?: string,
   fueraDeFarmacia = false,
 ) {
-  const options = await getCatalogOptions(token, organizationId);
+  const options = await opcionesDelRubro(token, organizationId, true);
   return createRows(
     rows,
     async (row) => {

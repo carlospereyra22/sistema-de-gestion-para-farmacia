@@ -95,7 +95,9 @@ function anotar(donde, r, { porEnlace = false, primeraVez = false } = {}) {
   const otros = r.fugaces.filter((f) => !VACIO.test(f.texto) && f.duro < 1200);
   const saltos = r.saltos.filter(
     (s) =>
-      s.valor > 0.03 && !(porEnlace && String(s.que?.[0]).startsWith("main.")),
+      s.valor > 0.03 &&
+      // El cambio de página en sí: otro ancho, otro largo y el pie en otro lado.
+      !(porEnlace && s.ms < 150 && /^(main|footer)\./.test(String(s.que?.[0]))),
   );
   const parpadeos = primeraVez ? [] : r.parpadeos.filter((p) => p.sinVerse > 0);
   if (
@@ -117,7 +119,7 @@ function anotar(donde, r, { porEnlace = false, primeraVez = false } = {}) {
     console.log(`  fugaz «${v.texto}» ${v.desde}+${v.duro} ms`);
   for (const s of saltos.slice(0, 3))
     console.log(
-      `  salto ${s.valor.toFixed(3)} a los ${s.cuando ?? s.desde ?? "?"} ms: ${(s.que ?? []).slice(0, 2).join(" | ")}`,
+      `  salto ${s.valor.toFixed(3)} a los ${s.ms} ms: ${(s.que ?? []).slice(0, 2).join(" | ")}`,
     );
   for (const e of new Set(r.errores)) console.log("  API", e);
   for (const e of new Set(r.consola)) console.log("  consola", e);

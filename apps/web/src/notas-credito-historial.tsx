@@ -15,6 +15,7 @@ import { Boton } from "./boton";
 import { Pagination } from "./pagination";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SelectorFecha } from "./selector-fecha";
+import { SinRespuesta } from "./sin-respuesta";
 import { useImpresionNota } from "./nota-credito-impresion";
 import {
   enviarNotaCredito,
@@ -282,15 +283,21 @@ export function NotasCreditoHistorial({
                   </tr>
                 );
               })}
-              {!notas.length && !cargando ? (
+              {!notas.length && (datos || !cargando) ? (
                 <tr>
                   <td
                     colSpan={8}
                     className="px-4 py-12 text-center text-slate-500"
                   >
-                    {hayFiltros
-                      ? "No hay notas de crédito para estos filtros."
-                      : "Todavía no hay notas de crédito. Se hacen desde el detalle de una venta."}
+                    {!datos ? (
+                      <SinRespuesta
+                        onReintentar={() => setRecarga((n) => n + 1)}
+                      />
+                    ) : hayFiltros ? (
+                      "No hay notas de crédito para estos filtros."
+                    ) : (
+                      "Todavía no hay notas de crédito. Se hacen desde el detalle de una venta."
+                    )}
                   </td>
                 </tr>
               ) : null}
@@ -299,6 +306,7 @@ export function NotasCreditoHistorial({
         </div>
       </section>
       <Pagination
+        sinDatos={!datos}
         total={total}
         currentPage={Math.min(page, totalPages)}
         totalPages={totalPages}

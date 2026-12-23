@@ -51,6 +51,11 @@ empresa ya creada que tiene las de farmacia **sin usar ni cambiar** pasa sola a 
 Productos o Categorías: las que sobran se archivan, no se borran. Si alguna tiene productos, ofertas,
 mínimos o cambios, no se toca nada.
 
+Las crea la API la primera vez que las pide alguien que administra el catálogo. En la web las pide
+`opcionesDelRubro` (`lib/opciones-del-rubro.ts`), que usan Productos, Categorías y la carga de productos
+desde una compra: antes lo hacía sólo Productos, y quien entraba directo a Categorías en una empresa nueva
+veía «Todavía no hay categorías».
+
 **Pocas principales y lo parecido adentro** (SISTEMA-194, pedido del usuario): como mucho diez principales
 por rubro. Antes de sumar una, ver si entra en otra como subcategoría. La pañalera sale con Pañales
 (Pañales para bebé, Pañales para adultos), Toallitas húmedas, Higiene (Higiene del bebé, Higiene personal),

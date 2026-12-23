@@ -1056,7 +1056,7 @@ function PestanaSumas({
       )}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 max-sm:w-full">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 max-sm:w-[calc(100%-2.5rem)]">
             {(
               [
                 ["sumas", "Sumas y saldos"],

@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
+import { useBorrador } from "./lib/use-borrador";
 import {
   Egg,
   Gamepad2,
@@ -515,6 +516,13 @@ function ListaDeJuegos({
   );
 }
 
+const ticketsParaEditar = (guardada: PanelJuegos["configuracion"]) => ({
+  activos: guardada.ticketsActivos,
+  cada: pesos(guardada.ticketCadaMinor),
+  farmacia: guardada.ticketsEnFarmacia,
+  catalogo: guardada.ticketsEnCatalogo,
+});
+
 function ComoSeGananTickets({
   inicial,
   onGuardar,
@@ -522,10 +530,16 @@ function ComoSeGananTickets({
   inicial: PanelJuegos["configuracion"];
   onGuardar: (datos: ConfiguracionTickets) => Promise<void>;
 }) {
-  const [activos, setActivos] = useState(inicial.ticketsActivos);
-  const [cada, setCada] = useState(pesos(inicial.ticketCadaMinor));
-  const [farmacia, setFarmacia] = useState(inicial.ticketsEnFarmacia);
-  const [catalogo, setCatalogo] = useState(inicial.ticketsEnCatalogo);
+  // Lo cambiado sin guardar sigue al ir a otra pantalla y volver.
+  const { borrador, recibir, cambiar } = useBorrador(
+    "tickets-de-juegos",
+    ticketsParaEditar,
+  );
+  useEffect(() => recibir(inicial), [inicial, recibir]);
+  const { activos, cada, farmacia, catalogo } =
+    borrador ?? ticketsParaEditar(inicial);
+  const poner = (cambio: Partial<ReturnType<typeof ticketsParaEditar>>) =>
+    cambiar((actual) => ({ ...actual, ...cambio }));
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const enviar = async (event: FormEvent) => {
@@ -564,7 +578,7 @@ function ComoSeGananTickets({
         ayuda="Con un cliente cargado en la venta, cada compra le suma tickets para jugar. Apagado, nadie suma; los tickets que ya tienen se pueden seguir usando."
         hint="Apagado, nadie suma; los que ya tienen se pueden usar."
         checked={activos}
-        onChange={setActivos}
+        onChange={(valor) => poner({ activos: valor })}
       />
       <p className="mt-2 flex items-center gap-1.5 text-sm text-slate-700">
         Un ticket cada
@@ -578,7 +592,7 @@ function ComoSeGananTickets({
         label=""
         ariaLabel="Un ticket cada"
         value={cada}
-        onChange={setCada}
+        onChange={(valor) => poner({ cada: valor })}
         required={false}
         labelClassName="mt-2 block text-sm text-slate-700"
       />
@@ -587,14 +601,14 @@ function ComoSeGananTickets({
         ayuda="Las ventas del mostrador (Ventas) con un cliente cargado suman tickets."
         hint="Ventas del mostrador con cliente."
         checked={farmacia}
-        onChange={setFarmacia}
+        onChange={(valor) => poner({ farmacia: valor })}
       />
       <Interruptor
         label="Pedidos del catálogo"
         ayuda="Los pedidos del catálogo online suman tickets cuando se entregan y se registra su venta."
         hint="Cuando el pedido se entrega y se registra la venta."
         checked={catalogo}
-        onChange={setCatalogo}
+        onChange={(valor) => poner({ catalogo: valor })}
       />
       {error ? (
         <p role="alert" className="mt-2 text-sm text-rose-700">
@@ -626,7 +640,7 @@ function CanjeDePremio({
   branchId?: string;
   onCanjeado: () => void;
 }) {
-  const [codigo, setCodigo] = useState("");
+  const [codigo, setCodigo] = useEnPantalla("juegos.codigo-del-premio", "");
   const [encontrado, setEncontrado] = useState<JugadaGestion>();
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);

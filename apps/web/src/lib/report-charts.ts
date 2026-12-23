@@ -16,7 +16,11 @@ const compact = new Intl.NumberFormat("es-AR", {
   maximumFractionDigits: 1,
 });
 /** Eje en pesos abreviados: 125000000 centavos -> "1,3 M". */
-export const axisMoney = (minor: number) => compact.format(minor / 100);
+export const axisMoney = (minor: number) => {
+  const texto = compact.format(minor / 100);
+  // Sin movimientos la escala va de 0 a 1 centavo y repetía «0» en cada marca.
+  return minor !== 0 && /^-?0$/.test(texto) ? "" : texto;
+};
 export const tooltipMoney = (minor: number) => formatMoneyMinor(String(minor));
 
 /** Etiqueta del eje X: "05/10" por dia, "sem 05/10" por semana, "oct 26" por mes. */

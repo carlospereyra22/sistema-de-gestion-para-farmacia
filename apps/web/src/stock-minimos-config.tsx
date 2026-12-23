@@ -374,6 +374,7 @@ export function StockMinimosConfig({
                   token={token}
                   organizationId={organizationId}
                   branchId={branchId}
+                  recordar={recordar ? "minimos.producto" : undefined}
                   onElegir={(id, nombre, detalle) => sumar(id, nombre, detalle)}
                 />
               ) : (
@@ -530,17 +531,20 @@ export function BuscarProducto({
   token,
   organizationId,
   branchId,
+  recordar,
   onElegir,
 }: {
   token: string;
   organizationId: string;
   branchId?: string;
+  /** Con qué nombre queda lo buscado al ir a otra pantalla y volver. */
+  recordar?: string;
   onElegir: (id: string, nombre: string, detalle?: string | null) => void;
 }) {
-  const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<
+  const [texto, setTexto] = useEnPantalla(recordar && `${recordar}.texto`, "");
+  const [resultados, setResultados] = useEnPantalla<
     { id: string; nombre: string; detalle: string }[]
-  >([]);
+  >(recordar && `${recordar}.resultados`, []);
   const [buscando, setBuscando] = useState(false);
   useEffect(() => {
     const limpio = texto.trim();
@@ -582,7 +586,7 @@ export function BuscarProducto({
       control.abort();
       window.clearTimeout(espera);
     };
-  }, [token, organizationId, branchId, texto]);
+  }, [token, organizationId, branchId, texto, setResultados]);
   return (
     <div className="relative">
       <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 focus-within:ring-2 focus-within:ring-teal-500">

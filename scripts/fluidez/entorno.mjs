@@ -4,7 +4,11 @@
 // Queda andando hasta cortarlo (Ctrl+C) y al salir borra todo lo que levantó.
 //
 //   pnpm --filter @gestion/api build
-//   node scripts/fluidez/entorno.mjs [--productos 600] [--sin-compilar]
+//   node scripts/fluidez/entorno.mjs [--productos 600] [--sin-compilar] [--todo]
+//
+// --todo prende en las dos empresas los módulos que habilita la plataforma
+// (puntos, juegos, IA, Mercado Pago, catálogo y preventa) y, en la pañalera, la
+// pantalla única de Pedidos.
 //
 // Gestión http://127.0.0.1:4180 · Catálogo http://127.0.0.1:4181/prueba-central
 // Usuarios (clave: la constante CLAVE de este archivo):
@@ -139,6 +143,14 @@ async function prepararBase() {
     [join(import.meta.dirname, "crear-cuentas.cjs"), apiDir, CLAVE],
     { cwd: apiDir, env },
   );
+  if (process.argv.includes("--todo"))
+    correr(
+      "wsl.exe",
+      `docker exec -i ${CONTENEDOR} psql -q -U postgres -d gestion_dev`.split(
+        " ",
+      ),
+      { input: readFileSync(join(import.meta.dirname, "todo.sql"), "utf8") },
+    );
 }
 
 const procesos = [];

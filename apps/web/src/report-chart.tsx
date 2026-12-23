@@ -32,6 +32,10 @@ import {
   prefiereMenosMovimiento,
   type TipoAnimacionGrafico,
 } from "./lib/animacion-reportes";
+import {
+  conEtiquetasQueEntran,
+  etiquetasQueEntran,
+} from "./lib/etiquetas-de-grafico";
 
 // Solo los graficos y componentes que usan los reportes, para no cargar ECharts entero.
 echarts.use([
@@ -82,6 +86,8 @@ export default function ReportChart({
   const entrada = useRef(animarEntrada);
   const conTransicion = useRef(Boolean(animacion));
   conTransicion.current = Boolean(animacion) && !prefiereMenosMovimiento();
+  const actual = useRef(option);
+  actual.current = option;
   // ECharts fija el tema al crear el gráfico: al cambiarlo se vuelve a crear.
   const tema = useTema();
 
@@ -113,6 +119,10 @@ export default function ReportChart({
       );
       medida = ajuste.medida;
       if (ajuste.accion === "nada") return;
+      // Las etiquetas de abajo, con el ancho nuevo y en el mismo redibujado.
+      const axisLabel = etiquetasQueEntran(actual.current, medida.ancho);
+      if (axisLabel && dibujado.current)
+        instance.setOption({ xAxis: { axisLabel } }, { lazyUpdate: true });
       instance.resize(
         conTransicion.current && ajuste.accion === "animado"
           ? {
@@ -145,9 +155,12 @@ export default function ReportChart({
           : "sin";
     // Con la paleta de la farmacia (SISTEMA-124), sus colores; después, el tema.
     const paleta = paletaActiva();
-    const opcion = adaptarOpcionAlTema(
-      paleta ? opcionConPaleta(option, paleta, tema) : option,
-      tema,
+    const opcion = conEtiquetasQueEntran(
+      adaptarOpcionAlTema(
+        paleta ? opcionConPaleta(option, paleta, tema) : option,
+        tema,
+      ),
+      instance.getWidth(),
     );
     instance.setOption(
       animacion ? opcionAnimada(opcion, animacion, fase) : opcion,

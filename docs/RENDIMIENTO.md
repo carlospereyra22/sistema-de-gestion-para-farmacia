@@ -515,7 +515,8 @@ compra desde Inventario, un chat desde el aviso) se entra desde arriba. Un rango
 tocar no se guarda como fecha: al día siguiente sería el de ayer. Dos cuidados al escribirlo: un
 efecto que vuelve a la página 1 «al cambiar el filtro» también corre al montar y borra lo
 recordado (que lo haga quien cambia el filtro), y lo que llega del servidor no pisa lo que quedó
-sin guardar.
+sin guardar. Y una lista que ya se sabe vacía sigue diciendo que está vacía mientras se vuelve a
+consultar: se pregunta por «¿ya contestó alguna vez?», no por «¿está cargando?».
 
 **Ventas actualiza sin vaciarse.** Después de cobrar, al volver de otra pantalla o cuando vende
 otra caja, Ventas vuelve a pedir stock y precios. Antes borraba los que se veían y un producto con
@@ -532,7 +533,8 @@ dar la conexión por perdida, y `/health` se consulta al segundo y cada vez más
 pantalla lo último del servidor.
 
 **Prueba permanente.** Con `node scripts/fluidez/entorno.mjs` andando (base propia, se borra al
-terminar), `node scripts/probar-titileos.mjs` demora la red y mira cuadro por cuadro: carteles que
+terminar; `--todo` prende también puntos, juegos, IA, Mercado Pago y la pantalla única de Pedidos),
+`node scripts/probar-titileos.mjs` demora la red y mira cuadro por cuadro: carteles que
 aparecen y se van, textos que parpadean y lo que salta de lugar.
 
 | Modo             | Qué recorre                                                                        |
@@ -546,7 +548,7 @@ aparecen y se van, textos que parpadean y lo que salta de lugar.
 `--usuario panalera` o `plataforma` cambian la empresa y `node scripts/probar-titileos-catalogo.mjs`
 hace lo mismo en el catálogo público (`--sin-entrar`: como visitante; `--modo vuelta`: ir al carrito
 y volver). `--pestana "Configuración › Cobros|Vitrina"` mide sólo esas pestañas de `--pantallas`. El modo anchos avisa además
-de textos «aplastados» (muchos renglones en una columna angosta) y de botones partidos en dos
+de textos «aplastados» (muchos renglones en una columna angosta), de textos «encimados» (uno arriba del otro) y de botones partidos en dos
 renglones. Una pestaña que comparte textos con otra puede salir como «PARPADEA» la primera vez que
 se abre: no es una falla si es un solo cambio.
 

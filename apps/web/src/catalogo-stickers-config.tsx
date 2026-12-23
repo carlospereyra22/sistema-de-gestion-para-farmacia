@@ -8,6 +8,7 @@ import {
   prepareStickerImage,
 } from "./lib/prepare-sticker-image";
 import { useRecordado } from "./lib/recordado";
+import { SinRespuesta } from "./sin-respuesta";
 
 /** Tope de la API (catalogo-stickers.ts). */
 const MAX_STICKERS_PROPIOS = 30;
@@ -32,6 +33,7 @@ export function StickersDelChat({
     useRecordado<StickerDeLaGestion[]>("stickers-del-chat");
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState("");
+  const [intento, setIntento] = useState(0);
   const archivo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -39,17 +41,18 @@ export function StickersDelChat({
     mensajesApi
       .stickers(token, organizationId)
       .then((lista) => {
-        if (vivo) setStickers(lista);
+        if (!vivo) return;
+        setStickers(lista);
+        setFalla("");
       })
       .catch((cause: unknown) => {
-        if (!vivo) return;
-        setStickers((antes) => antes ?? []);
-        setFalla(textoDeError(cause, "No se pudieron ver los stickers."));
+        if (vivo)
+          setFalla(textoDeError(cause, "No se pudieron ver los stickers."));
       });
     return () => {
       vivo = false;
     };
-  }, [token, organizationId, setStickers]);
+  }, [token, organizationId, setStickers, intento]);
 
   const recargar = async () =>
     setStickers(await mensajesApi.stickers(token, organizationId));
@@ -99,8 +102,13 @@ export function StickersDelChat({
     }
   };
 
-  if (stickers === null)
-    return (
+  if (!stickers)
+    return falla ? (
+      <SinRespuesta
+        motivo={falla}
+        onReintentar={() => setIntento((n) => n + 1)}
+      />
+    ) : (
       <p className="aparece-si-tarda text-sm text-slate-500">
         Cargando stickers…
       </p>

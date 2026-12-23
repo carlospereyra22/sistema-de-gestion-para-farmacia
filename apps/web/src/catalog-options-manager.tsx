@@ -75,6 +75,7 @@ import {
   type CatalogNamedOption,
 } from "./lib/api";
 import { useEnPantalla } from "./lib/en-pantalla";
+import { opcionesDelRubro } from "./lib/opciones-del-rubro";
 
 const colorTones: Record<Exclude<CategoryColor, "auto">, string> = {
   teal: "bg-teal-50 text-teal-600",
@@ -438,12 +439,15 @@ export function CatalogOptionsManager({
   token,
   organizationId,
   branchId,
+  puedeAdministrar = false,
   onError,
 }: {
   token: string;
   organizationId: string;
   /** Sin conexión, los cambios quedan en la PC (SISTEMA-80). */
   branchId?: string;
+  /** Quien administra el catálogo deja creadas las iniciales del rubro. */
+  puedeAdministrar?: boolean;
   onError: (message: string) => void;
 }) {
   const t = useTextosDelRubro();
@@ -455,14 +459,35 @@ export function CatalogOptionsManager({
     if (memoria && options) memoria.opciones = options;
   }, [memoria, options]);
   const [tab, setTab] = useEnPantalla<Kind>("categorias.pestana", "categories");
-  const [parentId, setParentId] = useState("");
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // La que se está por crear y las ramas abiertas siguen al ir y volver.
+  const [padreElegido, setParentId] = useEnPantalla(
+    "categorias.adentro-de",
+    "",
+  );
+  // Si mientras tanto se eliminó, la nueva va como principal.
+  const parentId =
+    !options || options.categories.some(({ id }) => id === padreElegido)
+      ? padreElegido
+      : "";
+  const [expanded, setExpanded] = useEnPantalla<Set<string>>(
+    "categorias.abiertas",
+    () => new Set(),
+  );
   const creationInput = useRef<HTMLInputElement>(null);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
-  const [categoryIcon, setCategoryIcon] = useState<CategoryIcon>("auto");
-  const [categoryColor, setCategoryColor] = useState<CategoryColor>("auto");
-  const [names, setNames] = useState({ categories: "", laboratories: "" });
+  const [categoryIcon, setCategoryIcon] = useEnPantalla<CategoryIcon>(
+    "categorias.icono",
+    "auto",
+  );
+  const [categoryColor, setCategoryColor] = useEnPantalla<CategoryColor>(
+    "categorias.color",
+    "auto",
+  );
+  const [names, setNames] = useEnPantalla("categorias.nueva", {
+    categories: "",
+    laboratories: "",
+  });
   const [search, setSearch] = useEnPantalla("categorias.buscar", {
     categories: "",
     laboratories: "",
@@ -480,7 +505,7 @@ export function CatalogOptionsManager({
     setOptions(await getCatalogOptions(token, organizationId));
   useEffect(() => {
     let active = true;
-    void getCatalogOptions(token, organizationId)
+    void opcionesDelRubro(token, organizationId, puedeAdministrar)
       .then((result) => {
         if (active) {
           setOptions(result);
@@ -498,7 +523,7 @@ export function CatalogOptionsManager({
     return () => {
       active = false;
     };
-  }, [token, organizationId, reload]);
+  }, [token, organizationId, puedeAdministrar, reload]);
   async function create(type: Kind) {
     if (lock.current) return;
     lock.current = true;

@@ -1,4 +1,10 @@
-import { useCallback, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Building2,
   Calculator,
@@ -45,6 +51,7 @@ import { StatusToast } from "./status-toast";
 import { ars } from "./supplier-payables/api";
 import { PayableDialog } from "./supplier-payables/dialog";
 import { useEnPantalla } from "./lib/en-pantalla";
+import { useBorrador } from "./lib/use-borrador";
 
 const typed = (minor: string) => formatAmountTyping(lotCostInput(minor));
 const plural = (n: number, uno: string, varios: string) =>
@@ -307,6 +314,16 @@ type PreciosEscritos = {
   usersPerExtraBranch: number;
 };
 
+const preciosDe = (plan: PlatformPlan): PreciosEscritos => ({
+  base: typed(plan.baseMinor),
+  segunda: typed(plan.secondBranchMinor ?? "0"),
+  extraBranch: typed(plan.extraBranchMinor),
+  extraUser: typed(plan.extraUserMinor),
+  includedUsers: plan.includedUsers,
+  usersPerExtraBranch: plan.usersPerExtraBranch ?? 0,
+});
+const promocionDe = (promocion: PlatformPromocion) => promocion;
+
 function PlanForm({
   token,
   plan,
@@ -319,32 +336,30 @@ function PlanForm({
   onSaved: () => void;
 }) {
   const conSegunda = plan.secondBranchMinor != null;
-  const inicial: PreciosEscritos = {
-    base: typed(plan.baseMinor),
-    segunda: typed(plan.secondBranchMinor ?? "0"),
-    extraBranch: typed(plan.extraBranchMinor),
-    extraUser: typed(plan.extraUserMinor),
-    includedUsers: plan.includedUsers,
-    usersPerExtraBranch: plan.usersPerExtraBranch ?? 0,
-  };
-  const [precios, setPrecios] = useState(inicial);
-  // Lo recién guardado, hasta que llega el plan nuevo: sin esto se veía un
-  // instante "Hay cambios sin guardar" después de guardar (SISTEMA-194).
-  const [guardado, setGuardado] = useState<PreciosEscritos>();
-  const [sucursales, setSucursales] = useState(3);
-  const [usuarios, setUsuarios] = useState(10);
+  // Lo escrito sin guardar sigue al ir a otra sección y volver (SISTEMA-194).
+  // Al guardar queda enseguida lo guardado, sin esperar el plan nuevo: si no, se
+  // veía un instante "Hay cambios sin guardar".
+  const { leido, borrador, recibir, guardado, cambiar } = useBorrador<
+    PlatformPlan,
+    PreciosEscritos
+  >(`plan.${plan.id}`, preciosDe);
+  useEffect(() => recibir(plan), [plan, recibir]);
+  const inicial = preciosDe(leido ?? plan);
+  const precios = borrador ?? inicial;
+  const [sucursales, setSucursales] = useEnPantalla("planes.sucursales", 3);
+  const [usuarios, setUsuarios] = useEnPantalla("planes.usuarios", 10);
   const [confirmar, setConfirmar] = useState<
     Parameters<typeof updatePlatformPlan>[2] | undefined
   >();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const cambio = (clave: keyof PreciosEscritos) =>
-    precios[clave] !== (guardado ?? inicial)[clave];
+    precios[clave] !== inicial[clave];
   const hayCambios = (Object.keys(inicial) as (keyof PreciosEscritos)[]).some(
     cambio,
   );
   const poner = (cambios: Partial<PreciosEscritos>) =>
-    setPrecios((actual) => ({ ...actual, ...cambios }));
+    cambiar((actual) => ({ ...actual, ...cambios }));
   const leer = () => ({
     baseMinor: typedCostMinor(precios.base),
     extraUserMinor: typedCostMinor(precios.extraUser),
@@ -367,7 +382,7 @@ function PlanForm({
     setBusy(true);
     try {
       await updatePlatformPlan(token, plan.id, confirmar);
-      setGuardado(precios);
+      guardado({ ...plan, ...confirmar });
       setConfirmar(undefined);
       onSaved();
     } catch (cause) {
@@ -530,7 +545,7 @@ function PlanForm({
               icono={<RotateCcw size={15} />}
               disabled={!hayCambios}
               onClick={() => {
-                setPrecios(guardado ?? inicial);
+                cambiar(inicial);
                 setError("");
               }}
             >
@@ -600,8 +615,17 @@ function PromocionForm({
   ejemploMinor?: string;
   onSaved: () => void;
 }) {
-  const [valores, setValores] = useState(promocion);
-  const [guardada, setGuardada] = useState(promocion);
+  const {
+    leido: guardada = promocion,
+    borrador: valores = promocion,
+    recibir,
+    guardado,
+    cambiar,
+  } = useBorrador<PlatformPromocion, PlatformPromocion>(
+    "promocion-de-alta",
+    promocionDe,
+  );
+  useEffect(() => recibir(promocion), [promocion, recibir]);
   const [confirmar, setConfirmar] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -613,7 +637,7 @@ function PromocionForm({
     setBusy(true);
     try {
       await updatePlatformPromocion(token, valores);
-      setGuardada(valores);
+      guardado(valores);
       setConfirmar(false);
       onSaved();
     } catch (cause) {
@@ -654,7 +678,7 @@ function PromocionForm({
                 max={max}
                 ariaLabel={etiqueta}
                 onChange={(valor) =>
-                  setValores((actual) => ({ ...actual, [clave]: valor }))
+                  cambiar((actual) => ({ ...actual, [clave]: valor }))
                 }
               />
             </span>
@@ -681,7 +705,7 @@ function PromocionForm({
         <Boton
           icono={<RotateCcw size={15} />}
           disabled={!hayCambios}
-          onClick={() => setValores(guardada)}
+          onClick={() => cambiar(guardada)}
         >
           Descartar
         </Boton>
@@ -742,7 +766,6 @@ export function PlatformPlans({
   const { data, error, reload } = usePlatformData(
     load,
     onVerificationExpired,
-    // Los formularios llevan los precios en su clave: si cambiaron, se rearman.
     "planes",
   );
   const [notice, setNotice] = useState("");
@@ -768,7 +791,7 @@ export function PlatformPlans({
             onElegir={setElegido}
           />
           <PlanForm
-            key={`${plan.id}:${plan.baseMinor}:${plan.secondBranchMinor}:${plan.extraUserMinor}:${plan.extraBranchMinor}:${plan.includedUsers}:${plan.usersPerExtraBranch}`}
+            key={plan.id}
             token={token}
             plan={plan}
             uso={usoDelPlan(data[1], plan.id)}
@@ -778,7 +801,6 @@ export function PlatformPlans({
             }}
           />
           <PromocionForm
-            key={JSON.stringify(data[2])}
             token={token}
             promocion={data[2]}
             ejemploMinor={

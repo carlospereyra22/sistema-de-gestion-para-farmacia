@@ -17,7 +17,12 @@
 // afirmar «No hay…» ni «$ 0,00», porque no lo sabe.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { abrirNavegador, dormir, entrar } from "./fluidez/navegador.mjs";
+import {
+  abrirNavegador,
+  dormir,
+  entrar,
+  pasarCodigo,
+} from "./fluidez/navegador.mjs";
 
 const raiz = resolve(import.meta.dirname, "..");
 const salida = join(raiz, ".cache/titileos");
@@ -481,7 +486,7 @@ async function comoEsta() {
     const zona=document.querySelector(".workspace-content")??document.querySelector("main")??document.body;
     const ve=(e)=>e.checkVisibility({opacityProperty:true,visibilityProperty:true});
     const nombre=(e)=>(e.getAttribute("aria-label")||e.placeholder||e.closest("label")?.innerText||e.innerText||"").replace(/\\s+/g," ").trim().slice(0,50);
-    const desplazado=[document.scrollingElement,...zona.querySelectorAll("*")].filter(e=>e&&e.scrollTop>4).map(e=>(e.tagName+"."+String(e.className).slice(0,30))+" "+Math.round(e.scrollTop));
+    const desplazado=[document.scrollingElement,...zona.querySelectorAll("*")].filter(e=>e&&e.scrollTop>4&&!e.matches('[role=listbox]')).map(e=>(e.tagName+"."+String(e.className).slice(0,30))+" "+Math.round(e.scrollTop));
     return {
       campos:[...zona.querySelectorAll("input:not([type=file]),textarea,select")].filter(ve).map(e=>nombre(e)+" = "+(/checkbox|radio/.test(e.type)?e.checked:e.value)),
       elegidos:[...zona.querySelectorAll('[aria-selected=true],[aria-pressed=true],[aria-current],[aria-checked=true]')].filter(ve).map(nombre),
@@ -551,6 +556,8 @@ async function idaYVuelta(pantalla, donde) {
 }
 async function entrarDeNuevo(calma = true) {
   await nav.ir("http://127.0.0.1:4180/");
+  // La plataforma pide el código de nuevo al recargar: es a propósito.
+  if (usuario === "plataforma") await pasarCodigo(nav);
   await nav.esperar(`${MENU}.length > 3`, 15000);
   if (calma) await nav.quieto();
 }
