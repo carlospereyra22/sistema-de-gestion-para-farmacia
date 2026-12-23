@@ -11,6 +11,7 @@ import { AuditService } from "../src/audit/audit.service";
 import { AuthService } from "../src/auth/auth.service";
 import { CatalogService } from "../src/catalog/catalog.service";
 import { EquivalentesController } from "../src/catalog/equivalentes.controller";
+import { ExternalCatalogService } from "../src/catalog/external-catalog.service";
 import { MedicineReferenceController } from "../src/catalog/medicine-reference.controller";
 import { ModelosService } from "../src/catalog/modelos.service";
 import { PreciosParaRevisarController } from "../src/catalog/precios-para-revisar.controller";
@@ -302,6 +303,74 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
       expect(await f.entra(controlador)).toBe(true);
     expect(f.categorias).toContain("Medicamentos");
     await expect(f.crearTalles()).rejects.toThrow("no venden medicamentos");
+  }, 60_000);
+
+  it("toda farmacia y pañalera nueva queda conectada sola a la base de perfumería y maquillaje", async () => {
+    const antes = { ...process.env };
+    try {
+      process.env.EXTERNAL_CATALOG_PREVIEW = "true";
+      delete process.env.EXTERNAL_CATALOG_ORGANIZATION_ID;
+      // Con una dirección inválida se ve quién pasa el control, sin otra base.
+      process.env.EXTERNAL_CATALOG_DATABASE_URL = "mal";
+      const externo = new ExternalCatalogService(db);
+      const buscar = async (rubro: Rubro) =>
+        externo.lookup("7500435211895", (await empresaNueva(rubro)).id);
+      await expect(buscar("PANALERA")).rejects.toThrow("base independiente");
+      await expect(buscar("FARMACIA")).rejects.toThrow("base independiente");
+      await expect(buscar("COMERCIO")).rejects.toThrow("desactivado");
+    } finally {
+      for (const clave of [
+        "EXTERNAL_CATALOG_PREVIEW",
+        "EXTERNAL_CATALOG_ORGANIZATION_ID",
+        "EXTERNAL_CATALOG_DATABASE_URL",
+      ])
+        if (antes[clave] === undefined) delete process.env[clave];
+        else process.env[clave] = antes[clave];
+    }
+  }, 60_000);
+
+  it("elegir productos de la base no llena la pañalera de categorías", async () => {
+    const f = await empresaNueva("PANALERA");
+    const elegir = async (grupo: string, name: string, ruta: string[] = []) => {
+      const { categoryId } = await f.catalogo.resolveExternalCategory(
+        f.duenio,
+        f.id,
+        ruta,
+        grupo,
+        { name },
+      );
+      const categoria = await db.category.findUniqueOrThrow({
+        where: { id: categoryId! },
+        include: { parent: true },
+      });
+      return [categoria.parent?.name, categoria.name]
+        .filter(Boolean)
+        .join(" › ");
+    };
+    // Las rutas de las tiendas (importado, premium, cofres…) no se copian.
+    expect(
+      await elegir("Perfumería", "Police To Be Edt", [
+        "Fragancias",
+        "Hombre Importado",
+      ]),
+    ).toBe("Perfumería");
+    expect(
+      await elegir("Bebés y maternidad", "Pañales Pampers Pants x30", [
+        "Universo Bebé",
+        "Pañales",
+        "Pants",
+      ]),
+    ).toBe("Pañales › Pañales para bebé");
+    expect(await arbol(f.id)).toEqual(DE_PANALERA);
+    // Lo que no tenía lugar suma una subcategoría, una sola vez.
+    for (const nombre of ["Esmalte Vogue", "Base de Maquillaje en Polvo"])
+      expect(await elegir("Maquillaje y uñas", nombre, ["Uñas"])).toBe(
+        "Perfumería › Maquillaje y uñas",
+      );
+    expect(await arbol(f.id)).toEqual({
+      ...DE_PANALERA,
+      Perfumería: ["Maquillaje y uñas"],
+    });
   }, 60_000);
 
   it("un comercio sale sin la base ni sus precios", async () => {

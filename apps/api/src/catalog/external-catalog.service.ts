@@ -5,6 +5,8 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { CONECTADAS_A_LA_BASE } from "../organizations/modulos";
+import { PrismaService } from "../prisma/prisma.service";
 import { canonicalGtin } from "./external-gtin";
 import type { CategoryEvidence } from "./category-classification";
 import {
@@ -56,7 +58,10 @@ type Candidate = {
   };
 };
 
-/** La variable admite varias farmacias separadas por coma. */
+/**
+ * Empresas sumadas a mano, separadas por coma: además de las farmacias y
+ * pañaleras, que se conectan solas (SISTEMA-194).
+ */
 export const catalogAuthorized = (organizationId: string, configured = "") =>
   !!organizationId &&
   configured
@@ -67,18 +72,33 @@ export const catalogAuthorized = (organizationId: string, configured = "") =>
 @Injectable()
 export class ExternalCatalogService implements OnModuleDestroy {
   private client?: PrismaClient;
-  private connection(organizationId: string): PrismaClient {
-    const production = process.env.NODE_ENV === "production";
-    const enabled = production
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Si este ambiente tiene prendida la base externa. */
+  habilitado(): boolean {
+    return process.env.NODE_ENV === "production"
       ? process.env.EXTERNAL_CATALOG_ENABLED === "true"
       : process.env.EXTERNAL_CATALOG_PREVIEW === "true";
+  }
+
+  private async autorizada(organizationId: string): Promise<boolean> {
+    if (!organizationId) return false;
     if (
-      !enabled ||
-      !catalogAuthorized(
+      catalogAuthorized(
         organizationId,
         process.env.EXTERNAL_CATALOG_ORGANIZATION_ID,
       )
     )
+      return true;
+    return (
+      (await this.prisma.organization.count({
+        where: { id: organizationId, ...CONECTADAS_A_LA_BASE },
+      })) > 0
+    );
+  }
+
+  private async connection(organizationId: string): Promise<PrismaClient> {
+    if (!this.habilitado() || !(await this.autorizada(organizationId)))
       throw new NotFoundException("Catálogo externo desactivado.");
     const raw = externalCatalogUrl(
       process.env.EXTERNAL_CATALOG_DATABASE_URL,
@@ -108,7 +128,7 @@ export class ExternalCatalogService implements OnModuleDestroy {
 
   async lookup(code: string, organizationId = "") {
     const gtin14 = canonicalGtin(code);
-    const client = this.connection(organizationId);
+    const client = await this.connection(organizationId);
     try {
       const groups = await client.$transaction(
         async (tx) => {
@@ -193,7 +213,9 @@ export class ExternalCatalogService implements OnModuleDestroy {
 
   async medicineFallback(code: string, organizationId: string) {
     const gtin14 = canonicalGtin(code);
-    const rows = await this.connection(organizationId).$transaction(
+    const rows = await (
+      await this.connection(organizationId)
+    ).$transaction(
       async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         await tx.$executeRaw`SET LOCAL statement_timeout = '3000ms'`;
@@ -216,7 +238,7 @@ export class ExternalCatalogService implements OnModuleDestroy {
   ): Promise<FotoMedicamento[]> {
     const codigos = [...new Set(gtins.map((gtin) => canonicalGtin(gtin)))];
     if (!codigos.length) return [];
-    return this.connection(organizationId).$transaction(
+    return (await this.connection(organizationId)).$transaction(
       async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         await tx.$executeRaw`SET LOCAL statement_timeout = '5000ms'`;
@@ -240,7 +262,7 @@ export class ExternalCatalogService implements OnModuleDestroy {
       source === "openbeauty"
         ? Prisma.raw("beauty_odbl.product")
         : Prisma.raw("reference_catalog.product");
-    return this.connection(organizationId).$transaction(
+    return (await this.connection(organizationId)).$transaction(
       async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         await tx.$executeRaw`SET LOCAL statement_timeout = '3000ms'`;

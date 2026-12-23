@@ -43,7 +43,9 @@ describe("fotos de medicamentos desde las tiendas (base local, rollback)", () =>
     await prisma.$connect();
   });
   afterAll(async () => {
-    process.env.EXTERNAL_CATALOG_ORGANIZATION_ID = anterior;
+    if (anterior === undefined)
+      delete process.env.EXTERNAL_CATALOG_ORGANIZATION_ID;
+    else process.env.EXTERNAL_CATALOG_ORGANIZATION_ID = anterior;
     await app?.close();
   });
 
@@ -56,7 +58,11 @@ describe("fotos de medicamentos desde las tiendas (base local, rollback)", () =>
             data: { name: "Fotos medicamentos" },
           });
           const otraOrg = await tx.organization.create({
-            data: { name: "Sin catálogo externo" },
+            data: {
+              name: "Sin catálogo externo",
+              rubro: "COMERCIO",
+              modulosApagados: ["BASE_PVP"],
+            },
           });
           const [codIbu, codOtro, codSinBase] = [ean(), ean(), ean()];
           const gtin = (code: string) => code.padStart(14, "0");
@@ -139,6 +145,7 @@ describe("fotos de medicamentos desde las tiendas (base local, rollback)", () =>
 
           const pedidos: string[][] = [];
           const externo = {
+            habilitado: () => true,
             fotosDeMedicamentos: (
               _organizationId: string,
               gtins: string[],
@@ -158,6 +165,20 @@ describe("fotos de medicamentos desde las tiendas (base local, rollback)", () =>
           } as unknown as ExternalCatalogService;
           const scoped = new Proxy(tx, {
             get(target, key) {
+              // Sólo las de esta prueba: la base local puede tener otras.
+              if (key === "organization")
+                return {
+                  findMany: (args: Prisma.OrganizationFindManyArgs) =>
+                    tx.organization.findMany({
+                      ...args,
+                      where: {
+                        AND: [
+                          args.where ?? {},
+                          { id: { in: [org.id, otraOrg.id] } },
+                        ],
+                      },
+                    }),
+                };
               return key === "$transaction"
                 ? (
                     fn: (client: Prisma.TransactionClient) => Promise<unknown>,
@@ -165,7 +186,8 @@ describe("fotos de medicamentos desde las tiendas (base local, rollback)", () =>
                 : Reflect.get(target, key);
             },
           }) as unknown as PrismaService;
-          process.env.EXTERNAL_CATALOG_ORGANIZATION_ID = org.id;
+          // La farmacia entra sola, sin estar en ninguna lista (SISTEMA-194).
+          delete process.env.EXTERNAL_CATALOG_ORGANIZATION_ID;
           const servicio = new FotosMedicamentosService(scoped, externo);
 
           const primera = await servicio.completar();

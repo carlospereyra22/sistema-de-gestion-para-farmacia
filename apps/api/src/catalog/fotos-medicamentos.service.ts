@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
+import { CONECTADAS_A_LA_BASE } from "../organizations/modulos";
 import { PrismaService } from "../prisma/prisma.service";
 import { ExternalCatalogService } from "./external-catalog.service";
 import {
@@ -19,7 +20,7 @@ const POR_TANDA = 200;
 const TANDAS_POR_PASADA = 50;
 const DESDE_EL_PRINCIPIO = "00000000-0000-0000-0000-000000000000";
 
-/** Farmacias habilitadas para el catálogo externo (misma variable que la API). */
+/** Las sumadas a mano al catálogo externo (misma variable que la API). */
 export function farmaciasHabilitadas(valor = ""): string[] {
   return valor
     .split(",")
@@ -83,9 +84,9 @@ export class FotosMedicamentosService implements OnModuleInit, OnModuleDestroy {
   async completar(
     desde = DESDE_EL_PRINCIPIO,
   ): Promise<{ puestas: number; siguiente: string | null }> {
-    const farmacias = farmaciasHabilitadas(
-      process.env.EXTERNAL_CATALOG_ORGANIZATION_ID,
-    );
+    if (!this.catalogoExterno.habilitado())
+      return { puestas: 0, siguiente: null };
+    const farmacias = await this.empresasConectadas();
     if (!farmacias.length) return { puestas: 0, siguiente: null };
     const productos = await this.productosSinFoto(farmacias, desde);
     if (!productos.length) return { puestas: 0, siguiente: null };
@@ -123,6 +124,20 @@ export class FotosMedicamentosService implements OnModuleInit, OnModuleDestroy {
       puestas,
       siguiente: productos.length === POR_TANDA ? productos.at(-1)!.id : null,
     };
+  }
+
+  /** Toda farmacia y pañalera activa, más las sumadas a mano (SISTEMA-194). */
+  private async empresasConectadas(): Promise<string[]> {
+    const conectadas = await this.prisma.organization.findMany({
+      where: { active: true, ...CONECTADAS_A_LA_BASE },
+      select: { id: true },
+    });
+    return [
+      ...new Set([
+        ...conectadas.map(({ id }) => id),
+        ...farmaciasHabilitadas(process.env.EXTERNAL_CATALOG_ORGANIZATION_ID),
+      ]),
+    ];
   }
 
   /**

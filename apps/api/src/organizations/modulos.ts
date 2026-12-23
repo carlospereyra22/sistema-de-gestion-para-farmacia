@@ -60,6 +60,20 @@ export const modulosQueNoTiene = (empresa: {
     ? [...empresa.modulosApagados]
     : ordenarModulos([...empresa.modulosApagados, ...MODULOS_DE_FARMACIA]);
 
+/**
+ * Las empresas conectadas a la base externa de productos (perfumería,
+ * maquillaje, higiene, bebés: nombre, foto y categoría por código). Toda
+ * farmacia y toda pañalera, también las que se creen después, sin anotarlas en
+ * ningún lado (SISTEMA-194, pedido del usuario); otro comercio, si le
+ * prendieron la base.
+ */
+export const CONECTADAS_A_LA_BASE = {
+  OR: [
+    { rubro: { in: ["FARMACIA", "PANALERA"] } },
+    { NOT: { modulosApagados: { has: "BASE_PVP" } } },
+  ],
+} satisfies Prisma.OrganizationWhereInput;
+
 type Cliente = Pick<Prisma.TransactionClient, "organization">;
 
 export async function moduloApagado(

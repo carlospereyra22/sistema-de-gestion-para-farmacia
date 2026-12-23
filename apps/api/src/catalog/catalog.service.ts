@@ -12,8 +12,13 @@ import {
   permisosDelUsuario,
 } from "../roles/permisos-del-usuario";
 import { Prisma } from "@prisma/client";
-import { categoryPaths, validateCategoryPlacement } from "./category-tree";
+import {
+  categoryPaths,
+  validateCategoryPlacement,
+  type CategoryNode,
+} from "./category-tree";
 import { automaticCategory } from "./automatic-category";
+import { destinoEnPanalera, ubicarEnPanalera } from "./categoria-de-panalera";
 import {
   CATEGORIAS_DE_FARMACIA,
   categoriasIniciales,
@@ -2529,6 +2534,16 @@ export class CatalogService {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 146))`;
       const nodes = await tx.category.findMany({ where: { organizationId } });
+      const empresa = await tx.organization.findUnique({
+        where: { id: organizationId },
+        select: { rubro: true },
+      });
+      if (empresa?.rubro === "PANALERA")
+        return this.categoriaDePanalera(tx, actorId, organizationId, nodes, {
+          ...details,
+          category_path: path,
+          scope_group: scope,
+        });
       const plan = classifyCategoryEvidence(
         nodes,
         { ...details, category_path: path, scope_group: scope },
@@ -2576,6 +2591,47 @@ export class CatalogService {
       }
       return { categoryId: parentId, created };
     });
+  }
+
+  /** Usa las que ya tiene y crea lo mínimo: ver `categoria-de-panalera`. */
+  private async categoriaDePanalera(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    organizationId: string,
+    nodes: CategoryNode[],
+    evidencia: CategoryEvidence,
+  ) {
+    const destino = destinoEnPanalera(evidencia);
+    const lugar = destino && ubicarEnPanalera(nodes, destino);
+    if (!lugar) {
+      // Sin regla: sólo si coincide con una propia. Nunca crea.
+      const { categoryId } = automaticCategory(nodes, evidencia, null);
+      return { categoryId, created: 0 };
+    }
+    if ("id" in lugar) return { categoryId: lugar.id, created: 0 };
+    const creada = await tx.category.create({
+      data: {
+        organizationId,
+        parentId: lugar.parentId,
+        name: lugar.crear,
+        icon: "auto",
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        organizationId,
+        entityType: "CATEGORY",
+        entityId: creada.id,
+        action: "CREATED",
+        after: {
+          name: lugar.crear,
+          parentId: lugar.parentId,
+          origin: "EXTERNAL_PRODUCT_SELECTION",
+        },
+      },
+    });
+    return { categoryId: creada.id, created: 1 };
   }
 
   private async mutateCategory(
