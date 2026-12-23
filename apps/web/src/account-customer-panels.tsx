@@ -46,7 +46,7 @@ export function AccountCustomerList({
   accounts,
   disabled,
   loading,
-  sinDatos = false,
+  sinDatos,
   onReintentar,
   query,
   onQuery,
@@ -119,6 +119,8 @@ export function AccountCustomerList({
     totalPages,
   );
   const pageItems = visible.slice((page - 1) * pageSize, page * pageSize);
+  // Con la lista ya leída (aunque esté vacía) no se vuelve a «Cargando…».
+  const esperando = loading && sinDatos !== false;
   // Una pasada por cambio de clientes (SISTEMA-180), no una por renglón.
   const repetidos = useMemo(() => nombresRepetidos(accounts), [accounts]);
   const changePage = (next: number) => setPagination({ scope, page: next });
@@ -315,7 +317,7 @@ export function AccountCustomerList({
           {!visible.length && (
             <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-slate-500">
               <p>
-                {loading ? (
+                {esperando ? (
                   <Espera>Cargando cuentas…</Espera>
                 ) : sinDatos ? (
                   <SinRespuesta onReintentar={onReintentar} />
@@ -327,34 +329,34 @@ export function AccountCustomerList({
                   `No encontramos «${search}».`
                 )}
               </p>
-              {!loading && !sinDatos && (!accounts.length || suggestedName) && (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onCreate(suggestedName)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-700 disabled:opacity-50"
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  {suggestedName
-                    ? `Crear «${suggestedName}»`
-                    : "Crear el primer cliente"}
-                </button>
-              )}
+              {!esperando &&
+                !sinDatos &&
+                (!accounts.length || suggestedName) && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onCreate(suggestedName)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-700 disabled:opacity-50"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    {suggestedName
+                      ? `Crear «${suggestedName}»`
+                      : "Crear el primer cliente"}
+                  </button>
+                )}
             </div>
           )}
         </div>
-        {(!loading || accounts.length > 0) && (
-          <Pagination
-            integrated
-            sinDatos={sinDatos}
-            total={visible.length}
-            currentPage={page}
-            totalPages={totalPages}
-            noun="clientes"
-            label="Páginas de clientes"
-            onChange={changePage}
-          />
-        )}
+        <Pagination
+          integrated
+          sinDatos={sinDatos || esperando}
+          total={visible.length}
+          currentPage={page}
+          totalPages={totalPages}
+          noun="clientes"
+          label="Páginas de clientes"
+          onChange={changePage}
+        />
       </section>
     </>
   );

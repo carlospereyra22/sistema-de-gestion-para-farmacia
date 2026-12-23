@@ -1035,7 +1035,7 @@ function PestanaSumas({
                 onClick={() => setVista(valor)}
                 className={`h-10 min-w-0 rounded-lg px-1 leading-4 sm:px-3 sm:whitespace-nowrap ${vista === valor ? "bg-white text-marca-535 shadow-sm" : "text-slate-600"}`}
               >
-                <span className="text-xs font-semibold sm:text-sm">
+                <span className="block text-xs leading-4 font-semibold sm:text-sm">
                   {texto}
                 </span>
               </button>
