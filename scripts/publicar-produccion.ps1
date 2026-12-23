@@ -62,7 +62,7 @@ try {
         if ($tags.Count -ne 1) { throw 'Produccion se publica desde un tag vX.Y.Z: git fetch --tags; git checkout vX.Y.Z. El commit actual no tiene uno (o tiene varios).' }
         $version = $tags[0]
         if (-not $SinVerificarTest) {
-            $testRevision = (& ssh.exe @sshArgs $remote 'release=$(systemctl show gestion-preprod-api -p WorkingDirectory --value); cat ${release%/apps/api}/SOURCE_REVISION 2>/dev/null || true' | Out-String).Trim()
+            $testRevision = (& ssh.exe @sshArgs $remote 'if sudo -n test -f /etc/gestion-preprod/modo-docker; then release=/home/ubuntu/gestion-preprod-releases/$(sudo -n cat /etc/gestion-preprod/modo-docker); else release=$(systemctl show gestion-preprod-api -p WorkingDirectory --value); fi; cat ${release%/apps/api}/SOURCE_REVISION 2>/dev/null || true' | Out-String).Trim()
             if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar que commit esta en test.' }
             if ($testRevision -ne $revision) {
                 $enTest = if ($testRevision) { $testRevision.Substring(0, [Math]::Min(8, $testRevision.Length)) } else { 'ninguno' }
@@ -93,7 +93,7 @@ try {
     $transcribing = $true
     Write-Host "PREPARANDO $releaseId"
     # Lista cerrada: nunca copiar .env, node_modules, bases locales ni claves.
-    foreach ($file in @('package.json','pnpm-lock.yaml','pnpm-workspace.yaml','.prettierignore','.gitignore','.editorconfig')) {
+    foreach ($file in @('package.json','pnpm-lock.yaml','pnpm-workspace.yaml','.prettierignore','.gitignore','.editorconfig','.dockerignore')) {
         Copy-Item -LiteralPath (Join-Path $project $file) -Destination (Join-Path $source $file)
     }
     # Que commit y que version lleva el paquete (SISTEMA-186): queda en la carpeta
@@ -105,14 +105,14 @@ try {
     foreach ($app in @('apps\api','apps\web','apps\catalogo','packages\contracts','packages\tema','packages\documentos')) {
         New-Item -ItemType Directory -Path (Join-Path $source $app) -Force | Out-Null
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $project $app) -File) {
-            if ($file.Name -eq 'package.json' -or $file.Name -like 'tsconfig*.json' -or $file.Name -in @('eslint.config.mjs','eslint.config.js','jest.config.cjs','nest-cli.json','vite.config.ts','index.html','components.json')) {
+            if ($file.Name -eq 'package.json' -or $file.Name -like 'tsconfig*.json' -or $file.Name -in @('eslint.config.mjs','eslint.config.js','jest.config.cjs','nest-cli.json','vite.config.ts','index.html','components.json','Dockerfile')) {
                 Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $source $app)
             }
         }
         Copy-SourceTree ($app + '\src')
     }
     # Los tests de src/ leen archivos de ejemplo de test/fixtures (SISTEMA-135).
-    foreach ($tree in @('docs','apps\api\prisma\migrations','apps\api\test\fixtures','apps\web\public','apps\catalogo\public','scripts\thermal-agent','scripts\print-box','scripts\agent-installer','deploy\oracle')) { Copy-SourceTree $tree }
+    foreach ($tree in @('docs','apps\api\prisma\migrations','apps\api\test\fixtures','apps\web\public','apps\catalogo\public','scripts\thermal-agent','scripts\print-box','scripts\agent-installer','deploy\oracle','deploy\docker')) { Copy-SourceTree $tree }
     # config.json del agente se excluye: es propio de la PC, no de produccion.
     # Configuracion de pruebas sin secretos; los tests sustituyen el envio RAW.
     Copy-Item -LiteralPath (Join-Path $source 'deploy\oracle\agent-test-config.json') -Destination (Join-Path $source 'scripts\thermal-agent\config.json')
@@ -151,7 +151,7 @@ try {
         $catalogReady = Join-Path $stage 'netlify-catalogo-ready'
         Copy-Item -LiteralPath $catalog -Destination $catalogReady -Recurse
         $archive = Join-Path $stage 'backend.tar.gz'
-        Run $tar @('-czf',$archive,'--exclude=node_modules','--exclude=dist','--exclude=*.tsbuildinfo','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','SOURCE_REVISION','VERSION','apps/api','packages/contracts','deploy/oracle')
+        Run $tar @('-czf',$archive,'--exclude=node_modules','--exclude=dist','--exclude=*.tsbuildinfo','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','SOURCE_REVISION','VERSION','.dockerignore','apps/api','packages/contracts','deploy/oracle','deploy/docker')
     } finally { Pop-Location }
     if ($PrepareOnly) {
         Write-Host "PREPARACION OK: $frontend"
@@ -163,7 +163,7 @@ try {
     Run 'scp.exe' ($sshArgs + @($archive,($remote + ':' + $remoteRelease + '/backend.tar.gz')))
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host 'Actualizando VPS. Puede tardar varios minutos. El proceso remoto continua aunque se corte SSH.'
-    Run 'ssh.exe' ($sshArgs + @($remote,"set -eu; cd '$remoteRelease'; echo '$hash  backend.tar.gz' | sha256sum -c -; tar -xzf backend.tar.gz; sed -i 's/\r$//' deploy/oracle/update-release.sh; sudo -n systemd-run --unit=gestion-deploy-$releaseId --wait --collect --property=Type=oneshot /bin/bash '$remoteRelease/deploy/oracle/update-release.sh' '$releaseId' || { sudo -n journalctl -u gestion-deploy-$releaseId --no-pager -n 100; exit 1; }; sudo -n journalctl -u gestion-deploy-$releaseId --no-pager -n 100; test -f '$remoteRelease/DEPLOYED_OK'"))
+    Run 'ssh.exe' ($sshArgs + @($remote,"set -eu; cd '$remoteRelease'; echo '$hash  backend.tar.gz' | sha256sum -c -; tar -xzf backend.tar.gz; find deploy -name '*.sh' -exec sed -i 's/\r$//' {} +; sudo -n systemd-run --unit=gestion-deploy-$releaseId --wait --collect --property=Type=oneshot /bin/bash '$remoteRelease/deploy/oracle/publicar-version.sh' produccion '$releaseId' || { sudo -n journalctl -u gestion-deploy-$releaseId --no-pager -n 100; exit 1; }; sudo -n journalctl -u gestion-deploy-$releaseId --no-pager -n 100; test -f '$remoteRelease/DEPLOYED_OK'"))
     $health = Invoke-RestMethod -Uri 'https://163.176.241.51/api/v1/health' -TimeoutSec 20
     if ($health.status -ne 'ok' -or $health.database -ne 'ok') { throw 'El backend no paso la comprobacion HTTPS externa.' }
     # Solo despues de verificar el backend reemplazamos la carpeta publica.

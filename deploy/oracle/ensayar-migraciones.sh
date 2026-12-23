@@ -17,7 +17,11 @@ test "$EUID" -eq 0
 release=$(readlink -f "${1:?release requerida}")
 [[ "$release" == /home/ubuntu/gestion-preprod-releases/* || "$release" == /home/ubuntu/gestion-releases/* ]]
 test -d "$release/apps/api/prisma/migrations"
-test -d "$release/node_modules"
+# En Docker (SISTEMA-188) la versión no se compila en su carpeta: va en la imagen.
+imagen="gestion-api:$(basename "$release")"
+if test ! -d "$release/node_modules"; then
+  docker image inspect "$imagen" >/dev/null || { echo "Falta la imagen $imagen."; exit 1; }
+fi
 dump=$(readlink -f /var/backups/gestion/latest.dump)
 test -s "$dump"
 
@@ -56,8 +60,13 @@ export DATABASE_URL="postgresql://$rol:$clave@127.0.0.1:$puerto/$base?schema=pub
 inicio=$(date +%s)
 cd "$release"
 # Prioridad baja: produccion sigue atendiendo en el mismo servidor (2 procesadores).
-nice -n 15 ionice -c 2 -n 7 runuser -u ubuntu --whitelist-environment=DATABASE_URL -- \
-  /usr/local/bin/pnpm --filter @gestion/api exec prisma migrate deploy
+if test -d "$release/node_modules"; then
+  nice -n 15 ionice -c 2 -n 7 runuser -u ubuntu --whitelist-environment=DATABASE_URL -- \
+    /usr/local/bin/pnpm --filter @gestion/api exec prisma migrate deploy
+else
+  docker run --rm --network host --cgroup-parent system-gestioncompilacion.slice \
+    -e DATABASE_URL -e CHECKPOINT_DISABLE=1 "$imagen" node node_modules/prisma/build/index.js migrate deploy
+fi
 unset DATABASE_URL
 despues=$(conteos)
 echo "Despues: $despues"

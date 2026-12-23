@@ -940,3 +940,12 @@ aislada (`SUBIR-A-NETLIFY-CATALOGO`, sitio de `e-commerce.cosmostec.com.ar`) y t
 compilado. El entorno de cada servidor (IA y después correo, Google y Mercado Pago) se copia
 desde la PC con `scripts/sincronizar-entorno.ps1`, que compara por huella sin mostrar valores:
 la IA tiene que ser igual en todos los ambientes. Ver [Publicar producción](PUBLICAR_PRODUCCION.md).
+
+## Pase a Docker del servidor: listo para hacerse, con vuelta atrás sola (23/12/2026, SISTEMA-188)
+
+Test y producción siguen en systemd. Lo preparado en SISTEMA-106 no funcionaba en el servidor
+(faltaban archivos en el paquete, usuario equivocado para la clave fiscal, test sin su clave) y
+cortaba la API mientras compilaba. Ahora un archivo, `/etc/<ambiente>/modo-docker`, dice si el
+ambiente está en Docker y con qué versión; publicadores y herramientas lo miran, así cada ambiente
+se pasa por separado. El pase usa la versión ya activa, sin migraciones, y vuelve solo a systemd si
+falla. Las prioridades de SISTEMA-151 pasan a slices de systemd. Ver [Docker](DOCKER.md).

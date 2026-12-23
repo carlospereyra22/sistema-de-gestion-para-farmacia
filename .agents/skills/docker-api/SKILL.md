@@ -37,7 +37,7 @@ Documentos que mandan: `docs/DOCKER.md` (operacion), `docs/ESCALABILIDAD.md`
 5. **Variable de entorno nueva**: agregarla a `apps/api/.env.example`, a la tabla de
    `docs/DOCKER.md` si cambia segun el rol, y avisar que hay que cargarla en
    `/etc/gestion-api/environment` y `/etc/gestion-preprod/environment`. Nunca un
-   secreto en el Dockerfile, el compose ni `entorno.ejemplo.env`.
+   secreto en el Dockerfile, el compose ni `entorno.<ambiente>.env`.
 6. **Comando de servidor nuevo** (`*.cli.ts`): se ejecuta con
    `consola node /app/entrada/<archivo>.js`; agregarlo a la tabla de operacion.
 7. **Dependencia nativa nueva**: confirmar que tenga binarios para Linux x64 y
@@ -60,8 +60,8 @@ Documentos que mandan: `docs/DOCKER.md` (operacion), `docs/ESCALABILIDAD.md`
   Dockerfile). Un `.sh` con CRLF falla en el servidor.
 - Lo que no debe entrar a la imagen va en `.dockerignore` (secretos, `data/`,
   respaldos, la web).
-- `compose.custodio-fiscal.yaml` (clave maestra de las credenciales de ARCA) va
-  siempre en produccion; sin el, la API no abre los certificados. En la PC, las
+- `compose.custodio-fiscal.yaml` (clave maestra de las credenciales) va siempre, cada
+  ambiente con su clave; sin el, la API no abre los certificados. En la PC, las
   credenciales de `gestion_dev` estan cifradas con DPAPI de Windows y `copiar-datos`
   las convierte para Docker con `scripts/docker-local-recifrar.cjs`, farmacia por
   farmacia (`docs/DOCKER.md`). Si se agrega una columna cifrada con `CredentialVault`
@@ -99,7 +99,11 @@ Ademas, como en cualquier cambio de la API: skill `cerrar-tarea`.
 
 ## Servidor
 
-- Publicar: `sudo bash <version>/deploy/docker/actualizar.sh <produccion|preprod> <id>`.
+- Publicar: los publicadores de siempre; en el servidor eligen el modo solos.
+- Operar: `sudo gestion-docker <produccion|preprod> <comando>`, nunca `docker compose` a
+  mano (faltarian la clave fiscal y las prioridades). `reiniciar` va de a una copia.
+- Un script del servidor que use `systemctl show gestion-api` tiene que contemplar
+  tambien `/etc/<ambiente>/modo-docker` (SISTEMA-188).
   Primero test (hoy llamado preprod), despues produccion.
 - Un agente **no** ejecuta nada en el servidor, ni el pase de systemd a Docker, ni
   cambios de nginx, sin autorizacion explicita del usuario (`AGENTS.md`).

@@ -21,8 +21,8 @@ $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $key = if ($env:GESTION_PREPROD_SSH_KEY) { [IO.Path]::GetFullPath($env:GESTION_PREPROD_SSH_KEY) } else { Join-Path $env:USERPROFILE '.ssh\oracle-gestion.key' }
 $remote = 'ubuntu@163.176.241.51'
 $destino = @{
-    test       = @{ archivo = '/etc/gestion-preprod/environment'; servicio = 'gestion-preprod-api'; puerto = 3001 }
-    produccion = @{ archivo = '/etc/gestion-api/environment'; servicio = 'gestion-api'; puerto = 3000 }
+    test       = @{ archivo = '/etc/gestion-preprod/environment'; servicio = 'gestion-preprod-api'; puerto = 3001; docker = 'preprod' }
+    produccion = @{ archivo = '/etc/gestion-api/environment'; servicio = 'gestion-api'; puerto = 3000; docker = 'produccion' }
 }[$Ambiente]
 $familias = @('CHAT_IA_', 'VISION_IA_', 'GESTION_IA_', 'SMTP_', 'MP_')
 
@@ -138,7 +138,9 @@ if (-not $Reiniciar) {
     Write-Host "Guardado. $($destino.servicio) lo toma en la proxima publicacion o reinicio (-Reiniciar)."
     exit 0
 }
-$reinicio = "sudo -n systemctl restart $($destino.servicio); for i in `$(seq 1 30); do curl -fsS --max-time 5 http://127.0.0.1:$($destino.puerto)/api/v1/health | grep -q database...ok && exit 0; sleep 2; done; exit 1"
+# En Docker (SISTEMA-188) se recrean los contenedores, de a una copia: un simple
+# "restart" no vuelve a leer el entorno.
+$reinicio = "if sudo -n test -f $(Split-Path $destino.archivo -Parent | ForEach-Object { $_.Replace('\', '/') })/modo-docker; then sudo -n /usr/local/sbin/gestion-docker $($destino.docker) reiniciar; exit; fi; sudo -n systemctl restart $($destino.servicio); for i in `$(seq 1 30); do curl -fsS --max-time 5 http://127.0.0.1:$($destino.puerto)/api/v1/health | grep -q database...ok && exit 0; sleep 2; done; exit 1"
 & ssh.exe @sshArgs $remote $reinicio
-if ($LASTEXITCODE -ne 0) { throw "$($destino.servicio) no paso la salud despues de reiniciar. Revisar: sudo journalctl -u $($destino.servicio) -n 100" }
+if ($LASTEXITCODE -ne 0) { throw "$($destino.servicio) no paso la salud despues de reiniciar. Revisar: sudo journalctl -u $($destino.servicio) -n 100 (en Docker: sudo gestion-docker $($destino.docker) logs --tail 100)" }
 Write-Host "$($destino.servicio) reiniciado y sano."

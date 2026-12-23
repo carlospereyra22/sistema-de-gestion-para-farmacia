@@ -286,12 +286,13 @@ Para mudarse de Oracle o levantar un segundo servidor. Orden:
 2. PostgreSQL 18 (o una base administrada), rol y base del ambiente.
 3. nginx y certbot; con dominio propio, certificado del dominio en vez de la IP.
 4. Docker (arriba).
-5. `/etc/gestion-api/environment` con los secretos y `/etc/gestion-api/docker.env`
-   desde `deploy/docker/entorno.ejemplo.env`.
+5. `/etc/gestion-api/environment` con los secretos (`docker.env` lo crea
+   solo `actualizar.sh`).
 6. Restaurar el último respaldo (`deploy/oracle/backups/README.md`) y, si hay
    facturación, la clave fiscal desde su copia externa
    (`deploy/oracle/backups/PORTABLE_FISCAL_BACKUP.md`).
-7. `deploy/docker/actualizar.sh` con la versión a publicar.
+7. `deploy/docker/actualizar.sh` con la versión a publicar. El pase (`--pase`) parte
+   de un servicio systemd sano: en un servidor vacío, publicar primero con systemd.
 8. Respaldos programados en el servidor nuevo y prueba de restauración.
 9. Cambiar el DNS (o el proxy de Netlify) hacia el servidor nuevo y comprobar
    sesión, ventas, impresión y estado fiscal.
