@@ -1,16 +1,16 @@
-# Clave maestra de las credenciales fiscales (SISTEMA-106). Sólo producción.
-# Reemplaza al drop-in de systemd 40-fiscal-vault.conf que instala
-# deploy/oracle/prepare-fiscal-vault.sh: monta la clave de sólo lectura y le
-# dice a la API dónde está. Sin esto la API no puede abrir los certificados de
-# ARCA guardados ("No se pudo abrir la clave técnica protegida"), ni en
-# homologación ni en producción, aunque la emisión real esté apagada.
-# `actualizar.sh produccion` lo suma siempre. Test (preprod) no tiene clave.
+# Clave maestra de las credenciales cifradas (SISTEMA-106). Reemplaza a los
+# drop-ins de systemd 40-fiscal-vault.conf y 40-preprod-vault.conf: monta la clave
+# de sólo lectura y le dice a la API dónde está. Sin esto la API no puede abrir
+# los certificados de ARCA guardados ("No se pudo abrir la clave técnica
+# protegida"), los tokens de Mercado Pago ni el código de los superadmin.
+# gestion-docker.sh lo suma siempre. Cada ambiente tiene su clave, y va sin valor
+# por defecto para que test nunca termine usando la de producción.
 
 x-custodio: &custodio
-  FISCAL_VAULT_KEY_FILE: ${GESTION_CLAVE_FISCAL:-/etc/gestion-fiscal/vault.key}
+  FISCAL_VAULT_KEY_FILE: ${GESTION_CLAVE_FISCAL:?definir GESTION_CLAVE_FISCAL}
 
 x-clave: &clave
-  - ${GESTION_CLAVE_FISCAL:-/etc/gestion-fiscal/vault.key}:${GESTION_CLAVE_FISCAL:-/etc/gestion-fiscal/vault.key}:ro
+  - ${GESTION_CLAVE_FISCAL:?definir GESTION_CLAVE_FISCAL}:${GESTION_CLAVE_FISCAL:?definir GESTION_CLAVE_FISCAL}:ro
 
 services:
   api-1:

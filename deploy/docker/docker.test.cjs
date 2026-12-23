@@ -1,0 +1,162 @@
+// Archivos de Docker del servidor (SISTEMA-188): lo que hacía fallar el pase.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const raiz = path.resolve(__dirname, "../..");
+const leer = (archivo) =>
+  fs.readFileSync(path.join(raiz, archivo), "utf8").replace(/\r\n/g, "\n");
+const variables = (archivo) =>
+  Object.fromEntries(
+    leer(archivo)
+      .split("\n")
+      .filter((linea) => /^[A-Z]/.test(linea))
+      .map((linea) => {
+        const corte = linea.indexOf("=");
+        return [linea.slice(0, corte), linea.slice(corte + 1)];
+      }),
+  );
+const megas = (valor) => {
+  const [, numero, unidad] = /^(\d+)([mg]?)$/i.exec(valor);
+  return Number(numero) * (unidad.toLowerCase() === "g" ? 1024 : 1);
+};
+const produccion = variables("deploy/docker/entorno.produccion.env");
+const prueba = variables("deploy/docker/entorno.preprod.env");
+const compose = leer("deploy/docker/compose.prod.yaml");
+const actualizar = leer("deploy/docker/actualizar.sh");
+
+test("los scripts del servidor no llevan rutas de Windows", () => {
+  for (const archivo of [
+    "deploy/docker/actualizar.sh",
+    "deploy/docker/gestion-docker.sh",
+    "deploy/oracle/publicar-version.sh",
+  ])
+    assert.doesNotMatch(leer(archivo), /[A-Z]:[\\/]/, archivo);
+});
+
+test("cada ambiente define todo lo que el compose exige", () => {
+  const deScript = ["GESTION_IMAGEN", "GESTION_UID", "GESTION_GID"];
+  const usadas = new Set(
+    [
+      ...(
+        compose + leer("deploy/docker/compose.custodio-fiscal.yaml")
+      ).matchAll(/\$\{(GESTION_[A-Z0-9_]+)/g),
+    ].map((encontrada) => encontrada[1]),
+  );
+  for (const nombre of deScript) {
+    assert.ok(usadas.delete(nombre), nombre);
+    // Del servidor: a mano se cargaba 1000 y en Oracle `ubuntu` es 1001.
+    assert.ok(!(nombre in produccion) && !(nombre in prueba), nombre);
+  }
+  for (const entorno of [produccion, prueba])
+    assert.deepEqual(Object.keys(entorno).sort(), [...usadas].sort());
+});
+
+test("test y producción no comparten clave, puertos, secretos ni proyecto", () => {
+  for (const nombre of [
+    "GESTION_PROYECTO",
+    "GESTION_ENTORNO",
+    "GESTION_CLAVE_FISCAL",
+    "GESTION_SLICE",
+  ])
+    assert.notEqual(produccion[nombre], prueba[nombre], nombre);
+  const puertos = [produccion, prueba].flatMap((entorno) => [
+    entorno.GESTION_PUERTO_1,
+    entorno.GESTION_PUERTO_2,
+  ]);
+  assert.equal(new Set(puertos).size, 4);
+});
+
+test("la clave maestra no tiene valor por defecto y se monta siempre", () => {
+  const custodio = leer("deploy/docker/compose.custodio-fiscal.yaml");
+  assert.doesNotMatch(custodio, /GESTION_CLAVE_FISCAL:-/);
+  assert.match(
+    leer("deploy/docker/gestion-docker.sh"),
+    /archivos=\(.*compose\.custodio-fiscal\.yaml"\)/,
+  );
+});
+
+test("producción no tiene tope de memoria; Node de test limpia antes del suyo", () => {
+  assert.equal(produccion.GESTION_MEMORIA_API, "0");
+  assert.equal(produccion.GESTION_MEMORIA_WORKER, "0");
+  const heap = Number(/=(\d+)$/.exec(prueba.GESTION_NODE_OPTIONS)[1]);
+  assert.ok(heap < megas(prueba.GESTION_MEMORIA_API));
+  assert.ok(heap < megas(prueba.GESTION_MEMORIA_WORKER));
+  assert.ok(Number(produccion.GESTION_OOM) < Number(prueba.GESTION_OOM));
+});
+
+test("cada slice existe y producción pesa más que test y que compilar", () => {
+  const peso = (slice) =>
+    Number(
+      /^CPUWeight=(\d+)$/m.exec(leer(`deploy/oracle/recursos/${slice}`))[1],
+    );
+  assert.ok(peso(produccion.GESTION_SLICE) > peso(prueba.GESTION_SLICE));
+  assert.ok(
+    peso(prueba.GESTION_SLICE) > peso("system-gestioncompilacion.slice"),
+  );
+  assert.doesNotMatch(
+    leer(`deploy/oracle/recursos/${produccion.GESTION_SLICE}`),
+    /^Memory/m,
+  );
+});
+
+test("toda tarea programada de la API está apagada en las copias y en la consola", () => {
+  const fuentes = fs
+    .readdirSync(path.join(raiz, "apps/api/src"), { recursive: true })
+    .filter((archivo) => /\.ts$/.test(archivo) && !/\.spec\.ts$/.test(archivo));
+  const tareas = new Set(
+    fuentes.flatMap((archivo) =>
+      [
+        ...leer(path.join("apps/api/src", archivo)).matchAll(
+          /\b[A-Z]+(?:_[A-Z]+)*_(?:SCHEDULER|WORKER)\b/g,
+        ),
+      ].map((encontrada) => encontrada[0]),
+    ),
+  );
+  assert.ok(tareas.size >= 9);
+  for (const tarea of tareas)
+    assert.equal(compose.split(`${tarea}: "off"`).length - 1, 2, tarea);
+});
+
+test("el pase compila y comprueba antes de cortar, y si falla vuelve a systemd", () => {
+  const corte = actualizar.indexOf('systemctl stop "$servicio"');
+  assert.ok(corte > 0);
+  for (const antes of ["docker build", "migrate status", "fase=respaldo"])
+    assert.ok(actualizar.indexOf(antes) < corte, antes);
+  // El servicio se deshabilita recién con los contenedores sanos.
+  assert.ok(
+    actualizar.indexOf("gestion sanas") <
+      actualizar.indexOf('systemctl disable "$servicio"'),
+  );
+  assert.match(actualizar, /gestion down[^\n]*\n\s+if systemctl start/);
+});
+
+test("la imagen se compila con la prioridad baja del slice activo", () => {
+  const activa = actualizar.indexOf(
+    "systemctl start system-gestioncompilacion.slice",
+  );
+  const compila = actualizar.indexOf(
+    "docker build --cgroup-parent /system.slice/system-gestioncompilacion.slice ",
+  );
+  assert.ok(activa > 0 && activa < compila);
+});
+
+test("los publicadores suben lo que necesita Docker y eligen el modo", (t) => {
+  const archivo = path.join(raiz, "scripts/publicar-produccion.ps1");
+  // La copia aislada del publicador no se incluye a sí misma.
+  if (!fs.existsSync(archivo)) return t.skip("sin publicadores en esta copia");
+  const publicador = leer("scripts/publicar-produccion.ps1");
+  for (const parte of [
+    "'.dockerignore','apps/api'",
+    "'deploy/docker')",
+    "'deploy\\docker')",
+    "'Dockerfile')",
+    "publicar-version.sh' produccion",
+  ])
+    assert.ok(publicador.includes(parte), parte);
+  assert.match(
+    leer("scripts/publicar-preproduccion.ps1"),
+    /publicar-version\.sh' preprod/,
+  );
+});

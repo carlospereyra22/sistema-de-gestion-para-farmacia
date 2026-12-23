@@ -4,6 +4,7 @@
 # reiniciar cada servicio (producción y test se reinician al publicar; el
 # respaldo, en su próxima corrida).
 #   bash instalar.sh <carpeta de la versión> [servicio...]
+# Con Docker (SISTEMA-188) se pasan los slices: system-gestion<ambiente>.slice.
 # Sin servicios, los de producción (API y respaldo); la publicación de test
 # pasa sólo el suyo, así una prueba nunca cambia lo de producción.
 set -euo pipefail
@@ -15,6 +16,13 @@ unidades=("$@")
 instaladas=""
 for unidad in "${unidades[@]}"; do
   case "$unidad" in
+    system-gestionproduccion.slice | system-gestionpreprod.slice | system-gestioncompilacion.slice)
+      sed 's/\r$//' "$origen/$unidad" > "/etc/systemd/system/$unidad.nuevo"
+      chmod 644 "/etc/systemd/system/$unidad.nuevo"
+      mv -T "/etc/systemd/system/$unidad.nuevo" "/etc/systemd/system/$unidad"
+      instaladas="$instaladas $unidad"
+      continue
+      ;;
     gestion-api | gestion-preprod-api | gestion-backup) ;;
     *) echo "Servicio desconocido: $unidad" >&2; exit 1 ;;
   esac

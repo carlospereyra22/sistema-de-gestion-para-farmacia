@@ -9,6 +9,10 @@ release_id=${1:?release id required}
 release="/home/ubuntu/gestion-preprod-releases/$release_id"
 test "$(readlink -f "$release")" = "$release"
 test -f "$release/apps/api/package.json"
+if [ -f /etc/gestion-preprod/modo-docker ]; then
+  echo 'Este ambiente corre en Docker: publicar con deploy/oracle/publicar-version.sh.'
+  exit 1
+fi
 test -r /etc/gestion-preprod/environment
 test -f /etc/systemd/system/gestion-preprod-api.service
 

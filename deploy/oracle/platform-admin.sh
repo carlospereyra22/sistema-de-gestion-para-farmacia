@@ -8,19 +8,25 @@ set -euo pipefail
 test "$EUID" -eq 0
 
 case "${1:-}" in
-  preprod) service=gestion-preprod-api; environment=/etc/gestion-preprod/environment ;;
-  prod) service=gestion-api; environment=/etc/gestion-api/environment ;;
+  preprod) ambiente=preprod; service=gestion-preprod-api; environment=/etc/gestion-preprod/environment ;;
+  prod) ambiente=produccion; service=gestion-api; environment=/etc/gestion-api/environment ;;
   *) echo 'Uso: platform-admin.sh <preprod|prod> <comando> [correo]'; exit 1 ;;
 esac
 shift
 test -r "$environment"
 
-api=$(systemctl show "$service" -p WorkingDirectory --value)
-test -f "$api/package.json"
-cli=$(find "$api/dist" -name platform-admin.cli.js -not -path '*/node_modules/*' | head -n 1)
-test -n "$cli" || { echo 'El release activo no tiene el comando: publicá primero.'; exit 1; }
+if [ -f "${environment%/*}/modo-docker" ]; then
+  # En Docker (SISTEMA-188) el comando corre dentro de la imagen activa.
+  run() { /usr/local/sbin/gestion-docker "$ambiente" run --rm --no-deps -T consola node /app/entrada/platform/platform-admin.cli.js "$@"; }
+else
+  api=$(systemctl show "$service" -p WorkingDirectory --value)
+  test -f "$api/package.json"
+  cli=$(find "$api/dist" -name platform-admin.cli.js -not -path '*/node_modules/*' | head -n 1)
+  test -n "$cli" || { echo 'El release activo no tiene el comando: publicá primero.'; exit 1; }
+  run() { run_systemd "$@"; }
+fi
 
-run() {
+run_systemd() {
   systemd-run --quiet --wait --pipe --collect --uid=ubuntu \
     --property="WorkingDirectory=$api" \
     --property=EnvironmentFile="$environment" \

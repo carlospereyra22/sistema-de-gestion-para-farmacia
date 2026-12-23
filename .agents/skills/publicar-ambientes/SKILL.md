@@ -170,7 +170,9 @@ Nunca editar una migracion ya aplicada en cualquier ambiente (skill
 La API puede correr en contenedores (dos copias, worker y migraciones) en lugar del
 servicio de systemd. Los archivos estan en `deploy/docker/` pero **ningun ambiente
 se paso todavia**: test y produccion siguen publicandose como dice la tabla de
-arriba. El pase, la publicacion con `deploy/docker/actualizar.sh` y la vuelta atras
+arriba. Los publicadores ya sirven para los dos modos: en el servidor,
+`deploy/oracle/publicar-version.sh` usa Docker si existe `/etc/<ambiente>/modo-docker`
+(SISTEMA-188). El pase (`deploy/docker/actualizar.sh ... --pase`) y la vuelta atras
 estan en `docs/DOCKER.md` y la skill `docker-api`. Orden obligatorio: primero test,
 despues produccion, con autorizacion y fuera del horario de cobros.
 

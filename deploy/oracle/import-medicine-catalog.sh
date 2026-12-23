@@ -9,20 +9,32 @@ set -euo pipefail
 test "$EUID" -eq 0
 
 case "${1:-}" in
-  preprod) service=gestion-preprod-api; environment=/etc/gestion-preprod/environment ;;
-  prod) service=gestion-api; environment=/etc/gestion-api/environment ;;
+  preprod) ambiente=preprod; service=gestion-preprod-api; environment=/etc/gestion-preprod/environment ;;
+  prod) ambiente=produccion; service=gestion-api; environment=/etc/gestion-api/environment ;;
   *) echo 'Uso: import-medicine-catalog.sh <preprod|prod> <archivo.jsonl>'; exit 1 ;;
 esac
 file=$(readlink -f "${2:?Falta el archivo .jsonl}")
 test -r "$file"
 test -r "$environment"
 
-api=$(systemctl show "$service" -p WorkingDirectory --value)
-test -f "$api/package.json"
-cli=$(find "$api/dist" -name medicine-catalog.cli.js -not -path '*/node_modules/*' | head -n 1)
-test -n "$cli" || { echo 'El release activo no tiene el comando: publicá primero.'; exit 1; }
+if [ -f "${environment%/*}/modo-docker" ]; then
+  # En Docker (SISTEMA-188) el comando corre dentro de la imagen activa, que ve
+  # el archivo montado de sólo lectura.
+  origen=$file
+  file=/datos/importar
+  run() {
+    /usr/local/sbin/gestion-docker "$ambiente" run --rm --no-deps -T -v "$origen:$file:ro" \
+      consola sh -c 'exec node "$(find /app/entrada/ -name medicine-catalog.cli.js | head -n 1)" "$@"' sh "$@"
+  }
+else
+  api=$(systemctl show "$service" -p WorkingDirectory --value)
+  test -f "$api/package.json"
+  cli=$(find "$api/dist" -name medicine-catalog.cli.js -not -path '*/node_modules/*' | head -n 1)
+  test -n "$cli" || { echo 'El release activo no tiene el comando: publicá primero.'; exit 1; }
+  run() { run_systemd "$@"; }
+fi
 
-run() {
+run_systemd() {
   systemd-run --quiet --wait --pipe --collect --uid=ubuntu \
     --property="WorkingDirectory=$api" \
     --property=EnvironmentFile="$environment" \

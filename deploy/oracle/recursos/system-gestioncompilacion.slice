@@ -1,0 +1,8 @@
+# Compilar la imagen al publicar (SISTEMA-188): usa el procesador que sobre. En
+# Docker `nice` no sirve, porque compila el servicio de Docker y no el script.
+[Unit]
+Description=Gestion: compilacion de imagenes
+
+[Slice]
+CPUWeight=15
+IOWeight=15
