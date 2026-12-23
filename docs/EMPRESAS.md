@@ -38,6 +38,14 @@ con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus s
 - Los módulos que se contratan aparte (Catálogo online, Preventa, Puntos, Juegos, IA, Mercado Pago)
   siguen igual, ver `PLATFORM.md`.
 
+### Categorías con las que arranca (SISTEMA-189)
+
+Cada rubro arranca con sus categorías (`apps/api/src/catalog/categorias-iniciales.ts`): la pañalera con
+Pañales, Toallitas húmedas, Ropa de bebé, etc.; la farmacia y el comercio general con las de siempre. Una
+empresa ya creada que tiene las de farmacia **sin usar ni cambiar** pasa sola a las de su rubro al entrar a
+Productos o Categorías: las que sobran se archivan, no se borran. Si alguna tiene productos, ofertas,
+mínimos o cambios, no se toca nada.
+
 ### Cómo corta un módulo apagado
 
 - En la API, `@RequiereModulo("OFERTAS")` marca las rutas que **empiezan** algo nuevo y

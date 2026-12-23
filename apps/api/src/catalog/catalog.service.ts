@@ -15,6 +15,11 @@ import { Prisma } from "@prisma/client";
 import { categoryPaths, validateCategoryPlacement } from "./category-tree";
 import { automaticCategory } from "./automatic-category";
 import {
+  CATEGORIAS_DE_FARMACIA,
+  categoriasIniciales,
+  sonLasDeFarmaciaSinUsar,
+} from "./categorias-iniciales";
+import {
   equivalentCategory,
   classifyCategoryEvidence,
   type CategoryEvidence,
@@ -128,14 +133,26 @@ const CATALOG_PRODUCT_FIELDS = {
   active: true,
 } satisfies Prisma.ProductSelect;
 
-export const DEFAULT_CATALOG_CATEGORIES = [
-  "Medicamentos",
-  "Dermocosmética",
-  "Perfumería",
-  "Accesorios",
-  "Suplementos",
-  "Higiene",
-] as const;
+/** Lo que hace falta para saber si una categoría se usó alguna vez. */
+const CATEGORIA_CON_USO = {
+  id: true,
+  name: true,
+  active: true,
+  icon: true,
+  color: true,
+  parentId: true,
+  matchingTerms: true,
+  matchingEnabled: true,
+  _count: {
+    select: {
+      products: true,
+      children: true,
+      offerTargets: true,
+      stockMinimos: true,
+      reglasRedondeo: true,
+    },
+  },
+} satisfies Prisma.CategorySelect;
 
 @Injectable()
 export class CatalogService {
@@ -1265,30 +1282,56 @@ export class CatalogService {
       where: { organizationId },
       select: { id: true, name: true, active: true },
     });
-    if (existing.length)
-      return {
-        categories: existing
-          .filter((item) => item.active)
-          .map(({ id, name }) => ({ id, name })),
-      };
+    const activas = (lista: { id: string; name: string; active: boolean }[]) =>
+      lista.filter((item) => item.active).map(({ id, name }) => ({ id, name }));
+    // Las de farmacia, justo esas seis: puede ser una empresa de otro rubro
+    // creada antes de SISTEMA-189. Cualquier otra cosa no se toca.
+    const deFarmacia =
+      existing.length === CATEGORIAS_DE_FARMACIA.length &&
+      CATEGORIAS_DE_FARMACIA.every((nombre) =>
+        existing.some((item) => item.active && item.name === nombre),
+      );
+    if (existing.length && !deFarmacia)
+      return { categories: activas(existing) };
+    const empresa = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { rubro: true },
+    });
+    const iniciales = categoriasIniciales(empresa.rubro);
+    const sirven = new Set(iniciales.map(({ name }) => name));
+    if (
+      existing.length &&
+      CATEGORIAS_DE_FARMACIA.every((nombre) => sirven.has(nombre))
+    )
+      return { categories: activas(existing) };
     const categories = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 146))`;
       const current = await tx.category.findMany({
         where: { organizationId },
-        select: { id: true, name: true, active: true },
+        select: CATEGORIA_CON_USO,
       });
-      if (current.length)
-        return current
-          .filter((item) => item.active)
-          .map(({ id, name }) => ({ id, name }));
-      return Promise.all(
-        DEFAULT_CATALOG_CATEGORIES.map((name) =>
-          tx.category.create({
-            data: { organizationId, name },
-            select: { id: true, name: true },
-          }),
-        ),
+      if (current.length && !sonLasDeFarmaciaSinUsar(current))
+        return activas(current);
+      // Las que no son de su rubro se archivan (nunca se borran) y las que
+      // coinciden quedan como están.
+      const sobran = current.filter(({ name }) => !sirven.has(name));
+      if (sobran.length)
+        await tx.category.updateMany({
+          where: { organizationId, id: { in: sobran.map(({ id }) => id) } },
+          data: { active: false },
+        });
+      const quedan = current.filter(({ name }) => sirven.has(name));
+      const nuevas = await Promise.all(
+        iniciales
+          .filter(({ name }) => !quedan.some((c) => c.name === name))
+          .map((categoria) =>
+            tx.category.create({
+              data: { organizationId, ...categoria },
+              select: { id: true, name: true },
+            }),
+          ),
       );
+      return [...quedan.map(({ id, name }) => ({ id, name })), ...nuevas];
     });
     return { categories };
   }

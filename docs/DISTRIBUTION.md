@@ -1,6 +1,10 @@
 # Distribución externa
 
-Acceso: **Inventario → Distribuir**, junto al historial y selector de sucursal. La pantalla permite escaneo o búsqueda por nombre, cantidad por teclado y selección de lote (sugerido por vencimiento, sin sustituir la selección física). Se agregan hasta 200 lotes, se pueden editar cantidades o descartar el borrador, y se confirma toda la lista con destino y motivo.
+> **Sin acceso desde la gestión (SISTEMA-189, 23/12/2026).** El usuario pidió sacar el botón
+> «Distribuir» para todas las empresas. Las salidas ya registradas, sus movimientos de stock y la
+> API se conservan; `distribution-workspace.tsx` queda en el repo sin uso.
+
+Acceso anterior: **Inventario → Distribuir**, junto al historial y selector de sucursal. La pantalla permite escaneo o búsqueda por nombre, cantidad por teclado y selección de lote (sugerido por vencimiento, sin sustituir la selección física). Se agregan hasta 200 lotes, se pueden editar cantidades o descartar el borrador, y se confirma toda la lista con destino y motivo.
 
 No genera venta, factura, deuda, caja ni cobro. El comprobante imprimible es interno, no fiscal. No reemplaza la gestión comercial de la distribución que se realiza por separado.
 
