@@ -519,249 +519,255 @@ export function UsersPanel({
         aria-label="Datos del usuario"
         className="side-config-panel rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
       >
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="text-lg font-semibold text-slate-900">
             {editing ? "Editar usuario" : "Nuevo usuario"}
           </h2>
           {editing && (
-            <span className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium break-all text-teal-800">
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium break-all text-teal-800">
               <Pencil size={13} aria-hidden="true" />
               Editando: {editing.displayName || editing.user.email}
             </span>
           )}
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div>
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Documento <span className="text-red-600">*</span>
-            </p>
-            <input
-              aria-label="Documento del usuario"
-              className={field}
-              value={documentNumber}
-              inputMode="numeric"
-              maxLength={20}
-              placeholder="Sin puntos"
-              onChange={(event) => setDocumentNumber(event.target.value)}
-            />
-          </div>
-          <div>
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Usuario <span className="text-red-600">*</span>
-            </p>
-            <input
-              aria-label="Usuario para entrar"
-              className={field}
-              value={username}
-              maxLength={40}
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="Ej. jperez"
-              onChange={(event) => setUsername(event.target.value)}
-            />
-          </div>
-          <div>
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Nombre <span className="text-red-600">*</span>
-            </p>
-            <input
-              aria-label="Nombre"
-              className={field}
-              value={firstName}
-              maxLength={80}
-              onChange={(event) => setFirstName(event.target.value)}
-            />
-          </div>
-          <div>
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Apellido <span className="text-red-600">*</span>
-            </p>
-            <input
-              aria-label="Apellido"
-              className={field}
-              value={lastName}
-              maxLength={80}
-              onChange={(event) => setLastName(event.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Correo <span className="text-red-600">*</span>
-            </p>
-            <input
-              aria-label="Email del usuario"
-              type="email"
-              required
-              className={field}
-              value={email}
-              disabled={Boolean(editing)}
-              title={editing ? "El correo no se cambia." : undefined}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </div>
-        </div>
-        {!editing && (
-          <div className="mt-3">
-            <p className="mb-1 text-sm font-medium text-slate-700">
-              Contraseña <span className="text-red-600">*</span>
-            </p>
-            <input
-              aria-label="Contraseña del usuario"
-              type="password"
-              autoComplete="new-password"
-              className={field}
-              value={password}
-              placeholder={`Al menos ${minPasswordLength} caracteres`}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </div>
-        )}
-        {editing && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2">
-            <label
-              className={`flex items-center gap-2.5 text-sm font-medium text-slate-700 ${accessLocked ? "" : "cursor-pointer"}`}
-            >
+        {/* Se desplaza todo el formulario y no sólo los roles (SISTEMA-191): con
+            los datos fijos arriba, a los roles les quedaba un renglón a la vista. */}
+        <div className="side-config-scroll mt-3 lg:-ml-1 lg:pl-1">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Documento <span className="text-red-600">*</span>
+              </p>
               <input
-                type="checkbox"
-                role="switch"
-                className="size-4 accent-teal-700"
-                checked={active}
-                disabled={accessLocked}
-                onChange={(event) => setActive(event.target.checked)}
+                aria-label="Documento del usuario"
+                className={field}
+                value={documentNumber}
+                inputMode="numeric"
+                maxLength={20}
+                placeholder="Sin puntos"
+                onChange={(event) => setDocumentNumber(event.target.value)}
               />
-              {active ? "Usuario activo" : "Usuario desactivado"}
-            </label>
-            {!accessLocked && (
-              <button
-                type="button"
-                onClick={() => setPasswordUser(editing)}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900"
-              >
-                <KeyRound size={15} aria-hidden="true" />
-                Restablecer contraseña
-              </button>
-            )}
-            {!ownAccess && (
-              <button
-                type="button"
-                onClick={() => setSesionesDe(editing)}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900"
-              >
-                <MonitorSmartphone size={15} aria-hidden="true" />
-                Sesiones abiertas
-              </button>
-            )}
-          </div>
-        )}
-        {ownAccess && (
-          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Es tu usuario: podés cambiar tu nombre, pero tus roles y sucursales
-            los cambia otro administrador.
-          </p>
-        )}
-        {!ownAccess && accesoBloqueado && (
-          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Es un dueño de la empresa: podés cambiarle el nombre, pero sus
-            roles, sucursales, estado y contraseña los cambia otro dueño.
-          </p>
-        )}
-        <div className="side-config-scroll mt-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-slate-900">Roles</h3>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
-              <Check size={13} aria-hidden="true" />
-              {roleIds.length} de {roles.length}
-            </span>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {roles.map((role) => (
-              <CheckOption
-                key={role.id}
-                title={role.name}
-                detail={role.code}
-                checked={roleIds.includes(role.id)}
-                disabled={
-                  accessLocked || (rolDuenoBloqueado && role.code === "OWNER")
-                }
-                onChange={(enabled) => {
-                  setRoleIds((current) => toggle(current, role.id, enabled));
-                }}
+            </div>
+            <div>
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Usuario <span className="text-red-600">*</span>
+              </p>
+              <input
+                aria-label="Usuario para entrar"
+                className={field}
+                value={username}
+                maxLength={40}
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Ej. jperez"
+                onChange={(event) => setUsername(event.target.value)}
               />
-            ))}
+            </div>
+            <div>
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Nombre <span className="text-red-600">*</span>
+              </p>
+              <input
+                aria-label="Nombre"
+                className={field}
+                value={firstName}
+                maxLength={80}
+                onChange={(event) => setFirstName(event.target.value)}
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Apellido <span className="text-red-600">*</span>
+              </p>
+              <input
+                aria-label="Apellido"
+                className={field}
+                value={lastName}
+                maxLength={80}
+                onChange={(event) => setLastName(event.target.value)}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Correo <span className="text-red-600">*</span>
+              </p>
+              <input
+                aria-label="Email del usuario"
+                type="email"
+                required
+                className={field}
+                value={email}
+                disabled={Boolean(editing)}
+                title={editing ? "El correo no se cambia." : undefined}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </div>
           </div>
-          {puedeAjustar && rolElegido && editing && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-marca-908 bg-marca-971 px-4 py-3">
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-slate-900">
-                  Permisos de esta persona
-                </span>
-                <span className="block text-xs text-slate-600">
-                  {mismoRolQueAntes
-                    ? `Sigue siendo ${rolElegido.name}: ${textoDeAjustes(ajustesActuales).toLowerCase()}.`
-                    : "Guardá primero el cambio de rol y después ajustá sus permisos."}
-                </span>
-              </span>
-              <button
-                type="button"
-                className={secondary}
-                disabled={!mismoRolQueAntes}
-                onClick={() => setAjustandoPermisos(true)}
-              >
-                <SlidersHorizontal size={15} aria-hidden="true" />
-                Ajustar permisos
-              </button>
+          {!editing && (
+            <div className="mt-3">
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Contraseña <span className="text-red-600">*</span>
+              </p>
+              <input
+                aria-label="Contraseña del usuario"
+                type="password"
+                autoComplete="new-password"
+                className={field}
+                value={password}
+                placeholder={`Al menos ${minPasswordLength} caracteres`}
+                onChange={(event) => setPassword(event.target.value)}
+              />
             </div>
           )}
-          {ajustandoPermisos && editing && rolElegido && (
-            <PermisosPersonaDialog
-              nombre={nombreCompleto || editing.user.email}
-              rol={rolElegido.name}
-              codigosDelRol={codigosDelRol}
-              inicial={permisosActuales}
-              modulos={modulos}
-              onClose={() => setAjustandoPermisos(false)}
-              onGuardar={async (codigos) => {
-                await ajustarPermisosDeUsuario(
-                  token,
-                  organizationId,
-                  editing.user.id,
-                  codigos,
-                );
-                setAjustandoPermisos(false);
-                setNotice(
-                  codigos
-                    ? `Guardaste los permisos de ${nombreCompleto || editing.user.email}.`
-                    : `${nombreCompleto || editing.user.email} volvió a los permisos de ${rolElegido.name}.`,
-                );
-                onDone();
-              }}
-            />
+          {editing && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-slate-200 px-3 py-2">
+              <label
+                className={`flex items-center gap-2.5 text-sm font-medium text-slate-700 ${accessLocked ? "" : "cursor-pointer"}`}
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="size-4 accent-teal-700"
+                  checked={active}
+                  disabled={accessLocked}
+                  onChange={(event) => setActive(event.target.checked)}
+                />
+                {active ? "Usuario activo" : "Usuario desactivado"}
+              </label>
+              {!accessLocked && (
+                <button
+                  type="button"
+                  onClick={() => setPasswordUser(editing)}
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900"
+                >
+                  <KeyRound size={15} aria-hidden="true" />
+                  <span className="text-sm">Restablecer contraseña</span>
+                </button>
+              )}
+              {!ownAccess && (
+                <button
+                  type="button"
+                  onClick={() => setSesionesDe(editing)}
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900"
+                >
+                  <MonitorSmartphone size={15} aria-hidden="true" />
+                  <span className="text-sm">Sesiones abiertas</span>
+                </button>
+              )}
+            </div>
           )}
-          <div className="mt-4 mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-slate-900">
-              Sucursales
-            </h3>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
-              <Check size={13} aria-hidden="true" />
-              {branchIds.length} de {branches.length}
-            </span>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {branches.map((branch) => (
-              <CheckOption
-                key={branch.id}
-                title={branch.name}
-                detail={branch.code}
-                checked={branchIds.includes(branch.id)}
-                disabled={accessLocked}
-                onChange={(enabled) =>
-                  setBranchIds((current) => toggle(current, branch.id, enabled))
-                }
+          {ownAccess && (
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Es tu usuario: podés cambiar tu nombre, pero tus roles y
+              sucursales los cambia otro administrador.
+            </p>
+          )}
+          {!ownAccess && accesoBloqueado && (
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Es un dueño de la empresa: podés cambiarle el nombre, pero sus
+              roles, sucursales, estado y contraseña los cambia otro dueño.
+            </p>
+          )}
+          <div className="mt-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-slate-900">Roles</h3>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
+                <Check size={13} aria-hidden="true" />
+                {roleIds.length} de {roles.length}
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {roles.map((role) => (
+                <CheckOption
+                  key={role.id}
+                  title={role.name}
+                  detail={role.code}
+                  checked={roleIds.includes(role.id)}
+                  disabled={
+                    accessLocked || (rolDuenoBloqueado && role.code === "OWNER")
+                  }
+                  onChange={(enabled) => {
+                    setRoleIds((current) => toggle(current, role.id, enabled));
+                  }}
+                />
+              ))}
+            </div>
+            {puedeAjustar && rolElegido && editing && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-marca-908 bg-marca-971 px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900">
+                    Permisos de esta persona
+                  </span>
+                  <span className="block text-xs text-slate-600">
+                    {mismoRolQueAntes
+                      ? `Sigue siendo ${rolElegido.name}: ${textoDeAjustes(ajustesActuales).toLowerCase()}.`
+                      : "Guardá primero el cambio de rol y después ajustá sus permisos."}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className={secondary}
+                  disabled={!mismoRolQueAntes}
+                  onClick={() => setAjustandoPermisos(true)}
+                >
+                  <SlidersHorizontal size={15} aria-hidden="true" />
+                  Ajustar permisos
+                </button>
+              </div>
+            )}
+            {ajustandoPermisos && editing && rolElegido && (
+              <PermisosPersonaDialog
+                nombre={nombreCompleto || editing.user.email}
+                rol={rolElegido.name}
+                codigosDelRol={codigosDelRol}
+                inicial={permisosActuales}
+                modulos={modulos}
+                onClose={() => setAjustandoPermisos(false)}
+                onGuardar={async (codigos) => {
+                  await ajustarPermisosDeUsuario(
+                    token,
+                    organizationId,
+                    editing.user.id,
+                    codigos,
+                  );
+                  setAjustandoPermisos(false);
+                  setNotice(
+                    codigos
+                      ? `Guardaste los permisos de ${nombreCompleto || editing.user.email}.`
+                      : `${nombreCompleto || editing.user.email} volvió a los permisos de ${rolElegido.name}.`,
+                  );
+                  onDone();
+                }}
               />
-            ))}
+            )}
+            <div className="mt-4 mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-slate-900">
+                Sucursales
+              </h3>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
+                <Check size={13} aria-hidden="true" />
+                {branchIds.length} de {branches.length}
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {branches.map((branch) => (
+                <CheckOption
+                  key={branch.id}
+                  title={branch.name}
+                  detail={branch.code}
+                  checked={branchIds.includes(branch.id)}
+                  disabled={accessLocked}
+                  onChange={(enabled) =>
+                    setBranchIds((current) =>
+                      toggle(current, branch.id, enabled),
+                    )
+                  }
+                />
+              ))}
+            </div>
           </div>
         </div>
-        <div className="mt-3 flex shrink-0 justify-end gap-3 border-t border-slate-100 pt-3">
+        <div className="flex shrink-0 justify-end gap-3 border-t border-slate-100 pt-3">
           <button type="button" onClick={startNew} className={secondary}>
             Cancelar
           </button>

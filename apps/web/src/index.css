@@ -215,10 +215,10 @@ html {
 }
 /* Acciones de un lote: mismo tamaño en el lote y en cada proveedor. */
 .lot-action {
-  min-width: 76px;
   height: 36px;
-  padding: 0 14px;
+  padding: 0 11px;
   font-size: 14px;
+  white-space: nowrap;
 }
 /* El tamaño va acá: la regla global de button pisa las utilidades de Tailwind. */
 .cash-opening-suggestion {
@@ -732,23 +732,25 @@ html {
 .inventory-filters input {
   height: 48px;
 }
-/* Inventario comparte la pantalla con el formulario: los filtros entran en una
-   sola fila recién en pantallas anchas. */
+/* Inventario comparte la pantalla con el formulario: los filtros se acomodan al
+   ancho de su panel y no al de la ventana (SISTEMA-191). De a dos por fila y, si
+   entran, los cuatro en una; en el celular el buscador va solo arriba. */
 .inventory-filters {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.inventory-filters-search,
-.inventory-filters-lot {
-  grid-column: span 2;
-}
-@media (min-width: 1500px) {
-  .inventory-filters {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
+@container (max-width: 25rem) {
+  .inventory-filters-search,
   .inventory-filters-lot {
-    grid-column: span 1;
+    grid-column: span 2;
+  }
+}
+@container (min-width: 43rem) {
+  .inventory-filters {
+    grid-template-columns:
+      minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, 1fr)
+      minmax(0, 1.2fr);
   }
 }
 .product-catalog-toolbar select {

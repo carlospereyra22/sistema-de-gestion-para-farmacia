@@ -57,9 +57,12 @@ const nombreCompleto = (acceso: AccesoContador, conTesoreria: boolean) =>
 export function BotonContador({
   alcance,
   permissionCodes,
+  soloIcono,
 }: {
   alcance: AlcanceFinanzas;
   permissionCodes: readonly string[];
+  /** Cuándo queda sólo el ícono, según el lugar que haya en la barra. */
+  soloIcono?: { boton: string; texto: string };
 }) {
   const [abierto, setAbierto] = useState(false);
   if (!permissionCodes.includes("USER_MANAGE")) return null;
@@ -67,6 +70,7 @@ export function BotonContador({
     <>
       <Boton
         icono={<UserRoundPen size={15} />}
+        soloIcono={soloIcono}
         onClick={() => setAbierto(true)}
         ayuda="Genera un link para tu contador: entra con su usuario y ve sólo Finanzas. Vos decidís si sólo mira o también puede registrar."
       >

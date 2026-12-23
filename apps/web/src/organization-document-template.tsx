@@ -13,11 +13,16 @@ import { A4PreviewDialog } from "./a4-preview-dialog";
 import { a4DocumentHtml } from "./lib/a4-document";
 import { getTicketHeader } from "./lib/api";
 import {
+  comercioDelEncabezado,
+  comprobanteDeEjemplo,
+} from "./lib/comprobante-de-ejemplo";
+import {
   getDocumentTemplate,
   saveDocumentLogo,
   saveDocumentTemplate,
 } from "./lib/document-template-api";
 import { StatusToast } from "./status-toast";
+import { HojaA4EnChico } from "./vista-previa-comprobante";
 import { prepareProductImage } from "./lib/prepare-product-image";
 
 const ACCENTS = [
@@ -29,8 +34,6 @@ const ACCENTS = [
   "#334155",
 ];
 const FOOTER_MAX = 600;
-// Hoja A4 a 96 dpi, mostrada a escala dentro de la vista previa.
-const PAGE = { width: 794, height: 1123, scale: 0.6 };
 
 type Draft = {
   accentColor: string;
@@ -38,37 +41,6 @@ type Draft = {
   logo: string | null;
   logoChanged: boolean;
 };
-
-function sampleTicket(store: ThermalTicket["store"]): ThermalTicket {
-  return {
-    kind: "sale",
-    id: "muestra",
-    number: "MUESTRA",
-    date: new Date().toISOString(),
-    store,
-    branch: "Casa Central",
-    cashier: "Vendedor",
-    customer: "Consumidor final",
-    items: [
-      {
-        name: "Producto de ejemplo 500 mg x 20 comp.",
-        quantity: 2,
-        unitPriceMinor: "450000",
-        amountMinor: "900000",
-      },
-      {
-        name: "Crema hidratante 200 ml",
-        quantity: 1,
-        unitPriceMinor: "690000",
-        amountMinor: "690000",
-      },
-    ],
-    subtotalMinor: "1590000",
-    discountMinor: "90000",
-    totalMinor: "1500000",
-    payments: [{ method: "CASH", amountMinor: "1500000" }],
-  };
-}
 
 export function OrganizationDocumentTemplate({
   token,
@@ -84,6 +56,7 @@ export function OrganizationDocumentTemplate({
   const [guardado, setGuardado] = useState("");
   const [busy, setBusy] = useState(false);
   const [fullPreview, setFullPreview] = useState(false);
+  const [fecha] = useState(() => new Date().toISOString());
   const pending = useRef(false);
   const dirty = useRef(false);
   useEffect(() => {
@@ -95,21 +68,7 @@ export function OrganizationDocumentTemplate({
       .then(([template, header]) => {
         if (!active) return;
         // El A4 toma nombre y datos del encabezado del ticket.
-        setStore({
-          name: header.name,
-          address: [
-            header.address,
-            [header.city, header.province].filter(Boolean).join(", "),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          contact: [
-            header.taxId ? `CUIT ${header.taxId}` : "",
-            header.phone ? `Tel. ${header.phone}` : "",
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        });
+        setStore(comercioDelEncabezado(header));
         if (!dirty.current)
           setDraft({
             accentColor: template.accentColor,
@@ -159,6 +118,9 @@ export function OrganizationDocumentTemplate({
       setBusy(false);
     }
   };
+  const muestra = draft
+    ? a4DocumentHtml(comprobanteDeEjemplo(store, fecha), draft)
+    : "";
   return (
     <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
       <header className="flex items-start gap-3 border-b border-slate-100 pb-5">
@@ -174,7 +136,7 @@ export function OrganizationDocumentTemplate({
         </div>
       </header>
       {draft ? (
-        <div className="mt-5 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_520px]">
+        <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px] 2xl:grid-cols-[minmax(0,1fr)_520px]">
           <form
             id={formId}
             className="space-y-6"
@@ -309,24 +271,10 @@ export function OrganizationDocumentTemplate({
                 Comprobante de ejemplo con tus datos. Los cambios se ven antes
                 de guardar.
               </p>
-              <div
-                className="mx-auto overflow-hidden rounded border border-slate-200 bg-white shadow-sm"
-                style={{
-                  width: PAGE.width * PAGE.scale,
-                  height: PAGE.height * PAGE.scale,
-                }}
-              >
-                <iframe
-                  title="Vista previa del comprobante A4"
-                  sandbox=""
-                  srcDoc={a4DocumentHtml(sampleTicket(store), draft)}
-                  style={{
-                    width: PAGE.width,
-                    height: PAGE.height,
-                    transform: `scale(${PAGE.scale})`,
-                    transformOrigin: "top left",
-                  }}
-                  className="border-0"
+              <div className="mx-auto max-w-[480px] overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
+                <HojaA4EnChico
+                  titulo="Vista previa del comprobante A4"
+                  html={muestra}
                 />
               </div>
               <button
@@ -340,7 +288,7 @@ export function OrganizationDocumentTemplate({
             {fullPreview && (
               <A4PreviewDialog
                 title="Comprobante A4 de ejemplo"
-                html={a4DocumentHtml(sampleTicket(store), draft)}
+                html={muestra}
                 onClose={() => setFullPreview(false)}
               />
             )}

@@ -16,6 +16,15 @@ import {
 import { withStockAvailability } from "./lib/stock-availability";
 import { ReportHelp } from "./report-states";
 
+// Con acciones (Inventario) el detalle se acomoda al ancho de la tabla
+// (SISTEMA-191): el estado va en su columna o, si no entra, abajo del lote; y en
+// un panel muy angosto los botones pasan a su propio renglón. Los botones nunca
+// quedan cortados.
+const FILA_ANGOSTA =
+  "@max-[42rem]:grid @max-[42rem]:grid-cols-[minmax(0,1fr)_5.75rem_5rem]";
+const ESTADO_APARTE = "@max-[56rem]:hidden";
+const ACCIONES = "@max-[42rem]:col-span-full @max-[42rem]:pl-0";
+
 // Lotes que se ven de entrada; el resto queda detrás de "Ver N más".
 const VISIBLE_LOTS = 5;
 
@@ -211,7 +220,7 @@ export function ProductLotsDetail<T extends DetailLot>({
   return (
     <div
       className={
-        receipts ? "w-full overflow-x-auto" : actions ? "max-w-5xl" : "max-w-xl"
+        receipts ? "w-full overflow-x-auto" : actions ? "w-full" : "max-w-xl"
       }
     >
       <table aria-label={`Lotes de ${productName}`} className="w-full text-sm">
@@ -241,7 +250,7 @@ export function ProductLotsDetail<T extends DetailLot>({
               </th>
             </tr>
           ) : (
-            <tr>
+            <tr className={actions ? FILA_ANGOSTA : undefined}>
               <th scope="col" className="py-1.5 pr-4 text-left">
                 Lote
               </th>
@@ -251,11 +260,17 @@ export function ProductLotsDetail<T extends DetailLot>({
               <th scope="col" className="py-1.5 pr-4 text-right">
                 Unidades
               </th>
-              <th scope="col" className="py-1.5 text-left">
+              <th
+                scope="col"
+                className={`py-1.5 text-left ${actions ? ESTADO_APARTE : ""}`}
+              >
                 Estado
               </th>
               {actions ? (
-                <th scope="col" className="py-1.5 pl-4 text-right">
+                <th
+                  scope="col"
+                  className="py-1.5 pl-4 text-right @max-[42rem]:hidden"
+                >
                   <span className="sr-only">Acciones</span>
                 </th>
               ) : null}
@@ -280,9 +295,16 @@ export function ProductLotsDetail<T extends DetailLot>({
               : [];
             return (
               <Fragment key={lot.id}>
-                <tr>
+                <tr className={actions ? FILA_ANGOSTA : undefined}>
                   <td className="py-2.5 pr-4 text-slate-700">
-                    {lot.number}
+                    <span className={actions ? "wrap-anywhere" : ""}>
+                      {lot.number}
+                    </span>
+                    {actions ? (
+                      <span className="mt-0.5 hidden @max-[56rem]:block">
+                        <LotStatus lot={lot} />
+                      </span>
+                    ) : null}
                     {summary && !originRows.length ? (
                       <span className="block text-[13px] text-slate-500">
                         {summary}
@@ -295,25 +317,32 @@ export function ProductLotsDetail<T extends DetailLot>({
                   <td className="py-2.5 pr-4 text-right font-medium tabular-nums text-slate-800">
                     {lot.quantity}
                   </td>
-                  <td className="py-2.5">
+                  <td className={`py-2.5 ${actions ? ESTADO_APARTE : ""}`}>
                     <LotStatus lot={lot} />
                   </td>
                   {actions ? (
-                    <td className="py-2.5 pl-4 text-right">
+                    <td
+                      className={`py-2.5 pl-4 text-right @max-[42rem]:pt-0 ${ACCIONES}`}
+                    >
                       {actions(original)}
                     </td>
                   ) : null}
                 </tr>
                 {originRows.map((origin) => (
-                  <tr key={origin.key} className="text-slate-600">
+                  <tr
+                    key={origin.key}
+                    className={`text-slate-600 ${actions ? FILA_ANGOSTA : ""}`}
+                  >
                     <td className="py-2 pl-3 pr-4">{origin.name}</td>
                     <td className="py-2 pr-4" />
                     <td className="py-2 pr-4 text-right tabular-nums">
                       {origin.quantity}
                     </td>
-                    <td className="py-2" />
+                    <td className={`py-2 ${actions ? ESTADO_APARTE : ""}`} />
                     {actions ? (
-                      <td className="py-2 pl-4 text-right">
+                      <td
+                        className={`py-2 pl-4 text-right @max-[42rem]:pt-0 ${ACCIONES}`}
+                      >
                         {supplierActions?.(original, origin.supplier)}
                       </td>
                     ) : null}

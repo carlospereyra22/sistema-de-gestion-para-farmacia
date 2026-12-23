@@ -27,7 +27,7 @@ export function InventoryToolbar({
   const update = (key: keyof InventoryFilters, value: string) =>
     onChange({ ...filters, [key]: value });
   return (
-    <div className="product-catalog-toolbar rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 p-4 shadow-[0_8px_20px_-18px_color-mix(in_oklab,var(--color-marca-386)_30%,transparent)]">
+    <div className="product-catalog-toolbar @container relative z-10 rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 p-4 shadow-[0_8px_20px_-18px_color-mix(in_oklab,var(--color-marca-386)_30%,transparent)]">
       <div className="inventory-filters">
         <label className="inventory-filters-search flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500">
           <Search size={17} className="shrink-0 text-teal-600" />
@@ -39,7 +39,7 @@ export function InventoryToolbar({
             placeholder={t(
               "Buscar por nombre, código de barras, laboratorio...",
             )}
-            className="h-12 w-full min-w-0 border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
+            className="h-12 w-full min-w-0 text-ellipsis border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
           />
         </label>
         <label className="inventory-filters-lot flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500">
@@ -49,8 +49,8 @@ export function InventoryToolbar({
             aria-label="Buscar por lote"
             value={filters.lot}
             onChange={(event) => update("lot", event.target.value)}
-            placeholder="Buscar por lote..."
-            className="h-12 w-full min-w-0 border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
+            placeholder="Buscar lote..."
+            className="h-12 w-full min-w-0 text-ellipsis border-0 bg-transparent p-0 !text-sm shadow-none outline-none"
           />
         </label>
         <ProductFilterSelect

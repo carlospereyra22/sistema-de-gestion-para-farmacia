@@ -356,6 +356,38 @@ huella (SHA-256); aceptar usa el mismo límite de intentos que el login, bloquea
 la invitación mientras se usa y respeta el cupo de usuarios del plan. Los roles
 del contador se crean solos la primera vez y no se editan desde Roles.
 
+## Guía para el usuario (SISTEMA-191)
+
+Tesorería y Contabilidad tienen cada una su pestaña **Guía**: la explicación de la
+pantalla para quien no es contador, con gráficos y ejemplos. La ve todo el que ve
+la pantalla, también el contador con «Sólo ver», en cualquier empresa con el
+módulo. No consulta la API: se lee aunque no haya datos.
+
+- **Si cambia Finanzas, se actualiza la guía** en el mismo cambio: un botón con
+  otro nombre, un campo nuevo, una regla distinta o un asiento automático nuevo.
+- **Orden:** «Primero, entenderla», «Cada pestaña» (en el orden de la pantalla) y
+  «Para consultar». Ninguna palabra se usa antes de explicarla, y cada sección
+  empieza con «En breve».
+- **Textos para cualquier rubro:** «empresa», «negocio» o «local», nunca
+  «farmacia» (hay una prueba). Los topes y cuotas de ARCA no se escriben: cambian,
+  y la guía manda a la escala de la pestaña Impuestos.
+- **El mes de ejemplo es uno solo** (`lib/guia-finanzas.ts`) y lo usan las dos
+  guías. Saldos, ganancia y totales se calculan desde ahí, no se escriben a mano;
+  las pruebas controlan que cada asiento balancee y que las cuentas existan en
+  `plan-de-cuentas.ts`.
+- **Ancho:** textos y tablas usan toda la pantalla. En el celular las tablas pasan
+  a fichas; no se desplazan de costado.
+- **Imprimir guía** arma las hojas A4 con el mismo contenido
+  (`lib/guia-impresion.ts`), siempre en claro y con las preguntas abiertas.
+- **Gráficos** (`finanzas/guia-graficos.tsx`): HTML con los colores del sistema,
+  sin librerías. La combinación de las barras (`teal-600`, `amber-600` e
+  `indigo-500`; `rose-500`, `violet-500` y `emerald-600`) se comprobó para
+  daltonismo en claro y en oscuro, y cada parte lleva su nombre e importe.
+
+Archivos: `finanzas/guia-tesoreria.tsx`, `guia-contabilidad.tsx` (contenido),
+`guia-piezas.tsx` (índice, secciones, tablas y notas). Se cargan sólo al abrir la
+pestaña.
+
 ## Límites conocidos
 
 - Anular una venta revierte en Tesorería todos sus cobros.

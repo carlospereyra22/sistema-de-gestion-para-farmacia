@@ -431,7 +431,7 @@ export function PanelMonotributo({
         />
         <TarjetaDato
           etiqueta="Cuota mensual"
-          ayuda="Lo que se paga por mes en la categoría que corresponde: impuesto, jubilación y obra social."
+          ayuda="Lo que se paga por mes en tu categoría actual: impuesto, jubilación y obra social."
           valor={pesos(porFacturado.cuotaMinor)}
           icono={<Receipt size={14} />}
         />
