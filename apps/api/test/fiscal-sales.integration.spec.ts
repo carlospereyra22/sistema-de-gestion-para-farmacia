@@ -479,8 +479,10 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
             expect(specialTrial.totalMinor).toBe(9000);
             expect(specialTrial.saleSnapshot).toMatchObject({
               items: [
+                // La rebaja se ve como descuento (SISTEMA-184).
                 expect.objectContaining({
-                  unitPriceMinor: "9000",
+                  unitPriceMinor: "10000",
+                  discountMinor: "1000",
                   amountMinor: "9000",
                 }),
               ],

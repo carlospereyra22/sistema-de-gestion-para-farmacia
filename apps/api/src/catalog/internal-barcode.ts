@@ -43,6 +43,31 @@ export async function proponerCodigoInterno(
   );
 }
 
+/** Lo mismo para muchos productos nuevos juntos: talles y colores (SISTEMA-184). */
+export async function proponerCodigosInternos(
+  db: Pick<Prisma.TransactionClient, "productBarcode">,
+  organizationId: string,
+  cantidad: number,
+) {
+  const propuestas = new Map<string, string>();
+  for (let intento = 0; intento < 5; intento++) {
+    while (propuestas.size < cantidad) {
+      const id = randomUUID();
+      propuestas.set(internalBarcodeCode(organizationId, id), id);
+    }
+    const usados = await db.productBarcode.findMany({
+      where: { organizationId, code: { in: [...propuestas.keys()] } },
+      select: { code: true },
+    });
+    if (!usados.length)
+      return [...propuestas].map(([code, productId]) => ({ productId, code }));
+    for (const { code } of usados) propuestas.delete(code);
+  }
+  throw new ConflictException(
+    "No se pudieron asignar los códigos internos. Contactá al administrador.",
+  );
+}
+
 export async function internalBarcode(
   tx: Prisma.TransactionClient,
   actorId: string,

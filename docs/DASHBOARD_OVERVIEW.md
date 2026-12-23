@@ -2,6 +2,17 @@
 
 El resumen operativo de Inicio usa `DashboardOverview`, un componente de presentación separado del contenedor que consulta los datos. Conserva los valores, cálculos y destinos de navegación existentes.
 
+## Empresas que no son farmacia (SISTEMA-184, 22/12/2026)
+
+Con el módulo `BASE_PVP` prendido (pañaleras), Inicio lleva **el mismo buscador de medicamentos que la farmacia**, sin ninguna diferencia. Con Medicamentos y `BASE_PVP` apagados (comercios), el lugar del buscador de medicamentos lo ocupa el **buscador de productos** (`DashboardProductSearch`), que busca en los productos de la propia empresa:
+
+- Busca mientras se escribe, desde dos caracteres, por nombre, marca o código (también con el lector). Muestra hasta 8 productos activos y cuántos hay en total. Esc o la cruz borran lo escrito.
+- Cada fila trae la foto con su ficha, el precio con el que se cobra sin cliente ni lista elegidos (`effective-prices`) y el stock vendible de la sucursal, sin lo vencido, con el color según el mínimo del producto.
+- **Vender** suma una unidad a la venta en curso y abre Ventas. Sólo aparece con `SALE_MANAGE` y queda deshabilitado sin stock o sin precio.
+- El buscador necesita `CATALOG_READ`; sin ese permiso no se muestra.
+- Sin conexión busca en el catálogo y el stock guardados en la PC, con el precio general, y lo avisa.
+- Sin Medicamentos, la ilustración de la bienvenida es una bolsa y una caja en lugar de la cruz y la pastilla.
+
 ## Rediseño SISTEMA-85 (10/11/2026)
 
 Esta sección reemplaza lo que se contradiga más abajo (accesos rápidos, KPI de inventario con minigráficos, alertas de caja y compras).

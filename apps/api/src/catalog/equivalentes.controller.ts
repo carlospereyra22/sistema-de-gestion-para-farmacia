@@ -39,7 +39,7 @@ class EquivalentesQueryDto {
   "organizations/:organizationId/branches/:branchId/catalog/equivalentes",
 )
 @UseGuards(JwtAccessGuard, BranchAccessGuard)
-@RequiereModulo("MEDICAMENTOS")
+@RequiereModulo("BASE_PVP")
 export class EquivalentesController {
   constructor(private readonly equivalentes: EquivalentesService) {}
 

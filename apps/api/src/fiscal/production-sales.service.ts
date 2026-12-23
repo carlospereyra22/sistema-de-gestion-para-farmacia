@@ -1,3 +1,4 @@
+import { renglonImpreso } from "../sales/renglon-impreso";
 import {
   Injectable,
   BadRequestException,
@@ -60,6 +61,7 @@ export class ProductionSalesService {
       quantity: number;
       unitPriceMinor: bigint;
       discountMinor: bigint;
+      listUnitPriceMinor?: bigint | null;
     }[],
     options?: SaleFiscalOptions,
     /** Venta hecha sin conexión: se encola aunque la emisión esté apagada. */
@@ -140,8 +142,10 @@ export class ProductionSalesService {
               item.productId ??
               "Concepto",
             quantity: item.quantity,
-            unitPriceMinor: String(item.unitPriceMinor),
-            discountMinor: String(item.discountMinor),
+            // Lo que rebajó la cajera se ve como descuento (SISTEMA-184);
+            // el importe del renglón es el mismo.
+            unitPriceMinor: renglonImpreso(item).unitPriceMinor.toString(),
+            discountMinor: renglonImpreso(item).discountMinor.toString(),
             amountMinor: String(
               item.unitPriceMinor * BigInt(item.quantity) - item.discountMinor,
             ),

@@ -1,6 +1,7 @@
 import { getSaleFiscalCapabilities } from "./api";
 import type { OfertaMotor } from "./ofertas-motor";
 import { getOfertasVigentes } from "./ofertas-api";
+import { getReglasParaVentas } from "./reglas-redondeo-api";
 
 /**
  * Con conexión se deja guardado en la PC lo que Ventas necesita para vender
@@ -22,5 +23,7 @@ export async function precargarVentas(
     getOfertasVigentes(token, organizationId)
       .then(alRecibirOfertas)
       .catch(() => {}),
+    // Redondeo de precios (SISTEMA-184), también para vender sin conexión.
+    getReglasParaVentas(token, organizationId).catch(() => {}),
   ]);
 }

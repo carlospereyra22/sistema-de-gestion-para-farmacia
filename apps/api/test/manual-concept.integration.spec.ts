@@ -337,10 +337,17 @@ describe("manual concepts (local DB, rollback fixtures)", () => {
           expect(discountedTicket.items).toEqual([
             expect.objectContaining({
               quantity: 11,
-              unitPriceMinor: "75",
-              amountMinor: "825",
+              unitPriceMinor: "100",
+              amountMinor: "1100",
             }),
           ]);
+          // La rebaja del renglón (11 × 25) y el descuento general (25) se
+          // imprimen como descuento (SISTEMA-184).
+          expect(discountedTicket).toMatchObject({
+            subtotalMinor: "1100",
+            discountMinor: "300",
+            totalMinor: "800",
+          });
           const audit = await tx.auditLog.findFirstOrThrow({
             where: { entityId: discounted.id, action: "COMPLETED" },
           });

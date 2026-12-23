@@ -76,6 +76,16 @@ Validación local: probar subir y guardar, recargar, abrir desde otra sesión au
 
 Actualización 24/10/2026: el popup de producto ofrece carga directa de foto dentro de Datos del producto, con miniatura, reemplazo y quitar. Se prepara como borrador y viaja en el mismo guardado transaccional existente; cancelar descarta la foto pendiente. No se requiere abrir otra ventana. La consulta por código conserva sus resultados al renovar la sesión al volver a la pestaña; un nuevo código o una búsqueda explícita sí vuelve a consultar.
 
+### Varias fotos por producto (23/12/2026, SISTEMA-184)
+
+- Cada producto lleva hasta 8 fotos. **La primera es la principal**: la que se ve en Productos, Ventas, Inventario y las tarjetas del catálogo online.
+- La misma ventana («Ver y gestionar fotos») agrega varias de una vez, las ordena con las flechas o arrastrando, hace principal a cualquiera y las quita. Al quitar la principal, la siguiente ocupa su lugar.
+- En un producto nuevo las fotos se guardan con el producto. Si alguna no se pudo subir, el producto queda guardado y la pantalla lo avisa.
+- En Ventas y en el catálogo online se pasan con las flechas; en el catálogo también tocando la foto o deslizando el dedo.
+- La principal sigue en `ProductImage`; las demás, en `ProductoFoto` con su orden. `GET` y `PUT .../catalog/products/:productId/fotos` leen y reemplazan la lista entera (`{ fotos: [{ id } | { imageDataUrl }] }`), con `CATALOG_READ` y `CATALOG_MANAGE`. Cada foto cumple los mismos límites que antes, así que ocho nuevas entran en un pedido de 1 MB.
+- `imageDataUrl` en crear y editar sigue cambiando sólo la principal.
+- Código: `fotos-producto.service.ts`, `fotos-producto.controller.ts`, `lib/fotos-del-producto.ts` y `product-image.tsx`.
+
 ## Categoría y laboratorio desde el producto
 
 Los formularios de alta/edición de Productos (incluido el editor abierto desde Listas de precios) permiten buscar categorías y laboratorios y crear una opción sin salir del borrador. El control conserva el tamaño del campo anterior. Muestra resultados acotados y una acción explícita «+ Crear “nombre”» cuando no existe un nombre equivalente entre las opciones cargadas. Enter selecciona una coincidencia o la opción recorrida con flechas, pero nunca crea ni envía el producto por accidente. Escape descarta la búsqueda; un texto pendiente sin elegir/crear bloquea la validación del formulario.
@@ -375,3 +385,20 @@ inyectable, óvulos, supositorios, sobres, jarabe, suspensión, gotas, colirio,
 inhalador, crema, gel y pomada (`catalog/forma-farmaceutica.ts`). Lo que no
 reconoce, incluidas las formas del padrón (`Cápsulas/Softgels`), se guarda como
 vino. Los productos ya guardados no se modificaron: se ordenan al editarlos.
+
+## Imprimir: cotización o códigos internos (SISTEMA-184, 22/12/2026)
+
+**Imprimir**, en Productos, pregunta primero qué se imprime. Es igual para todas las empresas.
+
+La lista de cotización se filtra desde la misma ventana por **categoría** (incluye las de adentro) y, con
+el módulo Medicamentos, por **Todos / Medicamentos / No medic.** El filtro arranca con el de la pantalla,
+vale para Sin stock, Quedando sin stock y Lo que estoy viendo, y cambia sus cantidades. Lo agregado a mano
+queda.
+
+- **Lista de cotización**: el pedido de siempre.
+- **Códigos internos**: etiquetas de varios productos juntas en hojas A4. Lista los productos activos que ya
+  tienen código interno (`products/buscar?codigo=internal`); se eligen todos o algunos, y cuántas etiquetas de
+  cada uno. No genera códigos nuevos.
+- Tamaños: Chica (80 por hoja, la que viene elegida), Mediana (44) y Grande (21). La chica es el límite: su barra
+  más fina mide 0,25 mm, y más angosta muchos lectores no la leen. Hay que imprimir al 100 %.
+- Hasta 2.000 etiquetas por vez. Sin conexión usa el catálogo guardado en la PC.

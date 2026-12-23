@@ -810,6 +810,9 @@ Traído de la droguería (DRO-34 y DRO-36) y adaptado a farmacias: **sin PVP ni 
 - La barra del carrito queda fija abajo (`barra-carrito.tsx`) y la página deja lugar para que no tape nada.
 - Sin `title` del navegador: los textos de ayuda usan los avisos propios (`aviso-flotante.tsx`, `lib/aviso.ts`).
 
+**Varias fotos (23/12/2026, SISTEMA-184):** la tarjeta muestra la foto principal y, si hay más, cuántas son. En la ficha, tocar la foto pasa a la siguiente; también con las flechas, las miniaturas, el teclado o deslizando el dedo (`galeria-producto.tsx`). Cada producto trae los ids de las demás en `fotos` y se piden con `GET productos/:id/imagen?foto=<id>` recién al abrir la ficha.
+La ficha suma talle, color y, si no hay código de barras, el código interno (`ficha.codigoInterno`). Los datos sin cargar no se muestran.
+
 **Módulo Productos (lista):**
 
 - Ruta `<slug>/productos` (`pagina-lista.tsx`). En pantallas anchas (≥ 1280 px) es una tabla: favorito, foto, producto con presentación (y la marca "Receta" si la pide), laboratorio, **Precio**, **Oferta** (etiqueta, precio con la oferta, hasta cuándo vale y los escalones), **Stock** y **Cantidad**. En pantallas angostas, cada producto es un renglón compacto con lo mismo.

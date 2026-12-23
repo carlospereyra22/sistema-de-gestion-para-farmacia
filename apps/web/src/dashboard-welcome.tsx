@@ -28,7 +28,14 @@ export function DashboardDate() {
   );
 }
 
-export function DashboardWelcome({ branchName }: { branchName: string }) {
+export function DashboardWelcome({
+  branchName,
+  conMedicamentos = true,
+}: {
+  branchName: string;
+  /** Sin medicamentos, el dibujo es de un comercio y no de una farmacia. */
+  conMedicamentos?: boolean;
+}) {
   const now = useDashboardClock();
   const hour = Number(
     new Intl.DateTimeFormat("en", {
@@ -98,33 +105,83 @@ export function DashboardWelcome({ branchName }: { branchName: string }) {
           d="M108 82Q68 77 74 55Q98 55 108 82M98 57Q72 40 86 21Q108 37 98 57M256 89Q267 56 291 60Q286 86 256 89M276 58Q271 29 293 18Q301 42 276 58"
           style={{ fill: "var(--color-teal-200)" }}
         />
-        <path
-          d="M164 28h27q7 0 7 7v19h19q7 0 7 7v26q0 7-7 7h-19v19h-41V94h-19q-7 0-7-7V61q0-7 7-7h19V35q0-7 7-7Z"
-          style={{ fill: "var(--color-teal-700)" }}
-          opacity=".2"
-          transform="translate(5 4)"
-        />
-        <path
-          d="M161 24h27q7 0 7 7v19h19q7 0 7 7v26q0 7-7 7h-19v23h-41V90h-19q-7 0-7-7V57q0-7 7-7h19V31q0-7 7-7Z"
-          fill="url(#home-cross)"
-        />
-        <g transform="translate(226 69) rotate(32)">
-          <rect
-            width="22"
-            height="64"
-            rx="11"
-            fill="white"
-            style={{ stroke: "var(--color-teal-200)" }}
-          />
-          <path d="M0 32V11a11 11 0 0 1 22 0v21Z" fill="url(#home-cross)" />
-          <path
-            d="M5 12v15"
-            stroke="white"
-            strokeOpacity=".6"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-        </g>
+        {conMedicamentos ? (
+          <>
+            <path
+              d="M164 28h27q7 0 7 7v19h19q7 0 7 7v26q0 7-7 7h-19v19h-41V94h-19q-7 0-7-7V61q0-7 7-7h19V35q0-7 7-7Z"
+              style={{ fill: "var(--color-teal-700)" }}
+              opacity=".2"
+              transform="translate(5 4)"
+            />
+            <path
+              d="M161 24h27q7 0 7 7v19h19q7 0 7 7v26q0 7-7 7h-19v23h-41V90h-19q-7 0-7-7V57q0-7 7-7h19V31q0-7 7-7Z"
+              fill="url(#home-cross)"
+            />
+            <g transform="translate(226 69) rotate(32)">
+              <rect
+                width="22"
+                height="64"
+                rx="11"
+                fill="white"
+                style={{ stroke: "var(--color-teal-200)" }}
+              />
+              <path d="M0 32V11a11 11 0 0 1 22 0v21Z" fill="url(#home-cross)" />
+              <path
+                d="M5 12v15"
+                stroke="white"
+                strokeOpacity=".6"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+            </g>
+          </>
+        ) : (
+          <>
+            {/* Bolsa de compras y caja. */}
+            <path
+              d="M150 46h64l7 66h-78Z"
+              style={{ fill: "var(--color-teal-700)" }}
+              opacity=".2"
+              transform="translate(5 3)"
+            />
+            <path
+              d="M166 52V38a16 16 0 0 1 32 0v14"
+              fill="none"
+              style={{ stroke: "var(--color-teal-700)" }}
+              strokeWidth="5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M153 44h58q5 0 5.5 5l5.5 57q.5 6-5.5 6h-69q-6 0-5.5-6l5.5-57q.5-5 5.5-5Z"
+              fill="url(#home-cross)"
+            />
+            <path
+              d="M168 60a14 14 0 0 0 28 0"
+              fill="none"
+              stroke="white"
+              strokeOpacity=".85"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+            <g transform="translate(212 78)">
+              <rect
+                width="38"
+                height="34"
+                rx="5"
+                fill="white"
+                style={{ stroke: "var(--color-teal-200)" }}
+              />
+              <path
+                d="M0 11V5a5 5 0 0 1 5-5h28a5 5 0 0 1 5 5v6Z"
+                fill="url(#home-cross)"
+              />
+              <path
+                d="M15 11h8v10l-4-3-4 3Z"
+                style={{ fill: "var(--color-teal-200)" }}
+              />
+            </g>
+          </>
+        )}
       </svg>
     </section>
   );

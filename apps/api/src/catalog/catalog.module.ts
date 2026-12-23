@@ -23,7 +23,13 @@ import { EquivalentesService } from "./equivalentes.service";
 import { ClavesDrogaService } from "./claves-droga.service";
 import { PreciosParaRevisarController } from "./precios-para-revisar.controller";
 import { PreciosParaRevisarService } from "./precios-para-revisar.service";
+import { FotosProductoController } from "./fotos-producto.controller";
+import { FotosProductoService } from "./fotos-producto.service";
+import { ModelosController } from "./modelos.controller";
+import { ModelosService } from "./modelos.service";
 import { CatalogoCambiosService } from "./catalogo-cambios";
+import { ReglasRedondeoController } from "./reglas-redondeo.controller";
+import { ReglasRedondeoService } from "./reglas-redondeo.service";
 
 @Module({
   imports: [AuthModule, AuditModule],
@@ -34,6 +40,9 @@ import { CatalogoCambiosService } from "./catalogo-cambios";
     CatalogOfflineController,
     EquivalentesController,
     PreciosParaRevisarController,
+    ReglasRedondeoController,
+    ModelosController,
+    FotosProductoController,
   ],
   providers: [
     ExternalCatalogService,
@@ -52,6 +61,9 @@ import { CatalogoCambiosService } from "./catalogo-cambios";
     EquivalentesService,
     ClavesDrogaService,
     PreciosParaRevisarService,
+    ReglasRedondeoService,
+    ModelosService,
+    FotosProductoService,
     CatalogoCambiosService,
   ],
   // El asistente del chat del catálogo contesta el prospecto (DRO-42).

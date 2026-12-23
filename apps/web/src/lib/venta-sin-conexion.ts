@@ -1,4 +1,5 @@
 import type { ThermalTicket } from "@gestion/contracts";
+import { renglonImpreso } from "./descuentos-venta";
 import { almacenLocal } from "./almacen-local";
 import { VIGENCIA_SIN_CONEXION_MS } from "./cache-local";
 
@@ -93,17 +94,32 @@ export function ticketProvisorio(datos: {
     cantidad: number;
     unitarioMinor: number;
     descuentoMinor: number;
+    /** Precio de lista, si la cajera lo cambió (SISTEMA-184). */
+    listaMinor?: number;
   }[];
   pagos: { method: string; amountMinor: number }[];
   factura: boolean;
   /** Ofertas aplicadas (SISTEMA-103); su ahorro ya está en `descuentoMinor`. */
   ofertas?: { label: string; name: string; amountMinor: number }[];
 }): ThermalTicket {
-  const subtotal = datos.lineas.reduce(
+  const lineas = datos.lineas.map((linea) => {
+    const impreso = renglonImpreso({
+      quantity: linea.cantidad,
+      unitPriceMinor: linea.unitarioMinor,
+      discountMinor: linea.descuentoMinor,
+      listUnitPriceMinor: linea.listaMinor,
+    });
+    return {
+      ...linea,
+      unitarioMinor: impreso.unitPriceMinor,
+      descuentoMinor: impreso.discountMinor,
+    };
+  });
+  const subtotal = lineas.reduce(
     (suma, linea) => suma + linea.unitarioMinor * linea.cantidad,
     0,
   );
-  const descuento = datos.lineas.reduce(
+  const descuento = lineas.reduce(
     (suma, linea) => suma + linea.descuentoMinor,
     0,
   );
@@ -126,7 +142,7 @@ export function ticketProvisorio(datos: {
     branch: datos.encabezado.branch,
     cashier: datos.cajero,
     customer: datos.cliente,
-    items: datos.lineas.map((linea) => ({
+    items: lineas.map((linea) => ({
       name: linea.nombre,
       quantity: linea.cantidad,
       unitPriceMinor: String(linea.unitarioMinor),

@@ -14,6 +14,14 @@ import type { RenglonDeCotizacion } from "./pedido-cotizacion";
  */
 export type FuenteDeImpresion = "out" | "low" | "vista";
 
+/** Lo que se achica desde la ventana (SISTEMA-184): vale para todas las opciones. */
+export type FiltroDeImpresion = {
+  categoryId: string;
+  /** Vacío: medicamentos y lo demás. */
+  tipo: "" | "medicine" | "other";
+};
+export const SIN_FILTRO: FiltroDeImpresion = { categoryId: "", tipo: "" };
+
 /** Unas 20 hojas A4: más que eso no sirve para pedir cotización. */
 export const MAXIMO_A_IMPRIMIR = 500;
 const POR_PAGINA = 100;
@@ -72,7 +80,35 @@ async function todosLosDe(pedir: Pedir, filtros: FiltrosDeProductos) {
 const filtrosDe = (
   fuente: FuenteDeImpresion,
   vista: FiltrosDeProductos,
-): FiltrosDeProductos => (fuente === "vista" ? vista : { stock: fuente });
+  filtro?: FiltroDeImpresion,
+): FiltrosDeProductos => ({
+  ...(fuente === "vista" ? vista : { stock: fuente }),
+  // La ventana arranca con los de la pantalla: acá manda lo que se ve en ella.
+  ...(filtro && {
+    categoryId: filtro.categoryId || undefined,
+    tipo: filtro.tipo || undefined,
+  }),
+});
+
+/** Cuántos hay de cada opción con el filtro de la ventana. */
+export async function contarDelServidor(opciones: {
+  token: string;
+  organizationId: string;
+  branchId: string;
+  fuente: FuenteDeImpresion;
+  vista: FiltrosDeProductos;
+  filtro: FiltroDeImpresion;
+}): Promise<number> {
+  const { total } = await buscarProductos(
+    opciones.token,
+    opciones.organizationId,
+    opciones.branchId,
+    filtrosDe(opciones.fuente, opciones.vista, opciones.filtro),
+    1,
+    1,
+  );
+  return total;
+}
 
 export async function cargarDelServidor(opciones: {
   token: string;
@@ -80,6 +116,7 @@ export async function cargarDelServidor(opciones: {
   branchId: string;
   fuente: FuenteDeImpresion;
   vista: FiltrosDeProductos;
+  filtro?: FiltroDeImpresion;
   signal?: AbortSignal;
 }): Promise<CargaParaImprimir> {
   const pedir: Pedir = (filtros, pagina) =>
@@ -92,7 +129,10 @@ export async function cargarDelServidor(opciones: {
       POR_PAGINA,
       opciones.signal,
     );
-  return todosLosDe(pedir, filtrosDe(opciones.fuente, opciones.vista));
+  return todosLosDe(
+    pedir,
+    filtrosDe(opciones.fuente, opciones.vista, opciones.filtro),
+  );
 }
 
 /** Sin conexión: lo que tiene la PC, con el mismo criterio de la pantalla. */
@@ -102,12 +142,22 @@ export function cargarDeLaPc(opciones: {
   vista: readonly CatalogProduct[];
   stockDe: (productId: string) => number;
   tonoDe: (productId: string) => string;
+  filtro?: FiltroDeImpresion;
+  /** La categoría elegida y las que tiene adentro. */
+  categorias?: ReadonlySet<string>;
 }): CargaParaImprimir {
   const { fuente, productos, stockDe, tonoDe } = opciones;
-  const elegidos =
+  const { filtro = SIN_FILTRO, categorias } = opciones;
+  const elegidos = (
     fuente === "vista"
       ? opciones.vista
-      : productos.filter((p) => p.active && tonoDe(p.id) === fuente);
+      : productos.filter((p) => p.active && tonoDe(p.id) === fuente)
+  ).filter(
+    (p) =>
+      (!filtro.categoryId || categorias?.has(p.category?.id ?? "")) &&
+      (!filtro.tipo ||
+        Boolean(p.isMedication) === (filtro.tipo === "medicine")),
+  );
   return {
     renglones: elegidos
       .slice(0, MAXIMO_A_IMPRIMIR)

@@ -10,6 +10,7 @@ vi.mock("./productos-api", () => ({
 const {
   cargarDeLaPc,
   cargarDelServidor,
+  contarDelServidor,
   renglonDeProducto,
   unirRenglones,
   MAXIMO_A_IMPRIMIR,
@@ -62,6 +63,56 @@ describe("productos para imprimir (SISTEMA-178)", () => {
     expect(
       renglonDeProducto(producto("b", "Pañal", { brand: "Huggies" }), 0).marca,
     ).toBe("Huggies");
+  });
+
+  it("el filtro de la ventana vale para todas las opciones (SISTEMA-184)", async () => {
+    buscarProductos.mockResolvedValue({ items: [], stock: [], total: 7 });
+    const base = {
+      token: "t",
+      organizationId: "o",
+      branchId: "b",
+      vista: { texto: "aceite", categoryId: "vieja" },
+      filtro: { categoryId: "c", tipo: "other" as const },
+    };
+    await cargarDelServidor({ ...base, fuente: "low" });
+    expect(buscarProductos.mock.lastCall![3]).toEqual({
+      stock: "low",
+      categoryId: "c",
+      tipo: "other",
+    });
+    expect(await contarDelServidor({ ...base, fuente: "vista" })).toBe(7);
+    expect(buscarProductos.mock.lastCall!.slice(3)).toEqual([
+      { texto: "aceite", categoryId: "c", tipo: "other" },
+      1,
+      1,
+    ]);
+  });
+
+  it("sin conexión también filtra por categoría y medicamento", () => {
+    const productos = [
+      producto("remedio", "A", {
+        isMedication: true,
+        category: { id: "hija", name: "Hija" },
+      } as Partial<CatalogProduct>),
+      producto("crema", "B", {
+        isMedication: false,
+        category: { id: "hija", name: "Hija" },
+      } as Partial<CatalogProduct>),
+      producto("suelto", "C", { isMedication: true, category: null }),
+    ];
+    const ids = (categoryId: string, tipo: "" | "medicine" | "other") =>
+      cargarDeLaPc({
+        fuente: "out",
+        productos,
+        vista: [],
+        stockDe: () => 0,
+        tonoDe: () => "out",
+        filtro: { categoryId, tipo },
+        categorias: new Set(["padre", "hija"]),
+      }).renglones.map((r) => r.id);
+    expect(ids("padre", "")).toEqual(["remedio", "crema"]);
+    expect(ids("", "medicine")).toEqual(["remedio", "suelto"]);
+    expect(ids("padre", "other")).toEqual(["crema"]);
   });
 
   it("sin conexión elige de la PC: sin stock, stock bajo o lo que se ve", () => {

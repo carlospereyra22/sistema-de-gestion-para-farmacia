@@ -15,6 +15,14 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 export const RUTA_CAMBIOS_DE_PRECIOS =
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/(catalog\/price-lists\/[0-9a-f-]{36}\/(changes|preview|ajuste(\/vista-previa)?)|branches\/[0-9a-f-]{36}\/catalog\/offline(\/firmada)?)$/i;
 
+/**
+ * Fotos de un producto (SISTEMA-184): hasta 8 de 60 KB en base64, unos 640 KB.
+ * También el alta y la edición de talles y colores: hasta 120 combinaciones y
+ * la foto principal en el mismo pedido.
+ */
+export const RUTA_FOTOS_PRODUCTO =
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/catalog\/(products\/[0-9a-f-]{36}\/fotos|modelos(\/[0-9a-f-]{36})?)$/i;
+
 /** Subir un sticker propio: PNG o WebP de hasta 150 KB en base64. */
 export const RUTA_STICKERS =
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/mensajes\/stickers$/i;

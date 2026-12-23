@@ -402,14 +402,15 @@ export const RUBROS = [
   {
     codigo: "PANALERA",
     nombre: "Pañalera",
-    detalle: "Ventas, caja, stock y compras, sin lo propio de medicamentos.",
+    detalle:
+      "Ventas, caja, stock y compras, con el PVP de la base y sin recetas ni drogas.",
     apagados: ["MEDICAMENTOS", "SEGUIMIENTOS"],
   },
   {
     codigo: "COMERCIO",
     nombre: "Comercio general",
     detalle: "Para cualquier otro negocio, sin lo propio de medicamentos.",
-    apagados: ["MEDICAMENTOS", "SEGUIMIENTOS"],
+    apagados: ["MEDICAMENTOS", "BASE_PVP", "SEGUIMIENTOS"],
   },
 ] as const satisfies readonly {
   codigo: string;
@@ -431,6 +432,9 @@ export const LOTE_INTERNO = "Sin lote";
  */
 export const MODULOS_DE_GESTION = [
   "MEDICAMENTOS",
+  // Buscar en la base de medicamentos y vincular productos para que tomen el
+  // PVP (SISTEMA-184): una pañalera la usa sin el resto de Medicamentos.
+  "BASE_PVP",
   "SEGUIMIENTOS",
   "OFERTAS",
   "COMPRAS",

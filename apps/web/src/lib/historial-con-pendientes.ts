@@ -21,6 +21,8 @@ type CuerpoGuardado = {
     discountMinor?: number | string;
     unitPriceMinor?: number | string;
     expectedUnitPriceMinor?: number | string;
+    requestedUnitPriceMinor?: number | string;
+    surchargeUnitMinor?: number | string;
   }[];
   payments?: {
     method: Sale["payments"][number]["method"];
@@ -45,8 +47,17 @@ export function comoVentaDelHistorial(
       description: item.description ?? null,
       quantity: item.quantity,
       unitPriceMinor: String(
-        item.expectedUnitPriceMinor ?? item.unitPriceMinor ?? "0",
+        Number(
+          item.requestedUnitPriceMinor ??
+            item.expectedUnitPriceMinor ??
+            item.unitPriceMinor ??
+            0,
+        ) + Number(item.surchargeUnitMinor ?? 0),
       ),
+      listUnitPriceMinor:
+        item.expectedUnitPriceMinor === undefined
+          ? null
+          : String(item.expectedUnitPriceMinor),
       discountMinor: String(item.discountMinor ?? 0),
     })),
     payments: (cuerpo.payments ?? []).map((pago) => ({

@@ -14,6 +14,10 @@ const dialogo = (modulosApagados: string[] = []) =>
         branchId="b"
         branchName="Casa Central"
         conteos={{ out: 34, low: 51, vista: 1234 }}
+        categorias={[
+          { value: "", label: "Todas las categorías" },
+          { value: "c", label: "Higiene" },
+        ]}
         cargar={() => Promise.resolve({ renglones: [], total: 0 })}
         buscar={() => Promise.resolve([])}
         onClose={() => {}}
@@ -35,9 +39,8 @@ describe("Imprimir productos (SISTEMA-178)", () => {
     expect(html).not.toContain("Sin stock y quedando sin stock");
     expect(html).not.toContain("Elegir uno por uno");
     expect(html).toContain("se pueden prender varias");
-    // Abre sin ninguna prendida.
-    expect(html).not.toContain('aria-pressed="true"');
-    expect(html.match(/aria-pressed="false"/g)).toHaveLength(3);
+    // Abre sin ninguna prendida (los otros son el filtro de medicamentos).
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(5);
     expect(html).toContain("Elegí a la izquierda qué productos");
     expect(html).toContain("Droguería (opcional)");
     expect(html).toContain("Agrupar por laboratorio");
@@ -45,6 +48,16 @@ describe("Imprimir productos (SISTEMA-178)", () => {
     // Sin productos marcados no se puede imprimir.
     expect(html).toMatch(/disabled=""[^>]*>.*?Ver e imprimir/);
     expect(html).not.toContain("<select");
+  });
+
+  it("filtra por categoría y, en farmacias, por medicamento (SISTEMA-184)", () => {
+    const farmacia = dialogo();
+    expect(farmacia).toContain('aria-label="Categoría"');
+    expect(farmacia).toMatch(/data-tipo="todos" aria-pressed="true"/);
+    expect(farmacia).toContain("Lo que no es medicamento");
+    const otra = dialogo(["MEDICAMENTOS"]);
+    expect(otra).toContain('aria-label="Categoría"');
+    expect(otra).not.toContain("Lo que no es medicamento");
   });
 
   it("sin Medicamentos habla de marcas", () => {

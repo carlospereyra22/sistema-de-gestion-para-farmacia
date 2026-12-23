@@ -1026,7 +1026,7 @@ html {
   }
 }
 .sales-cart-row {
-  grid-template-columns: minmax(0, 1fr) 92px 104px 96px 104px 28px;
+  grid-template-columns: minmax(0, 1fr) 92px 104px 112px 104px 28px;
   gap: 10px;
   padding-inline: 20px;
 }
@@ -1127,6 +1127,24 @@ html {
   color: var(--color-marca-511);
   font-size: 12px;
   font-weight: 600;
+}
+.sale-product-discount .sale-product-discount-sign {
+  width: 22px;
+  border-left: 0;
+  border-right: 1px solid var(--color-slate-200);
+  font-size: 15px;
+}
+.sale-general-discount-sign {
+  flex-shrink: 0;
+  width: 26px;
+  height: 24px;
+  border-right: 1px solid var(--color-slate-200);
+  color: var(--color-marca-511);
+  font-size: 16px;
+  font-weight: 600;
+}
+.sale-general-discount-sign:hover {
+  background: var(--color-marca-970);
 }
 .sale-product-discount button:hover {
   background: var(--color-marca-970);
@@ -1583,13 +1601,22 @@ textarea:focus {
   }
 
   .sales-cart-row {
-    grid-template-columns: minmax(0, 1fr) 84px 96px 88px 96px 28px;
+    grid-template-columns: minmax(0, 1fr) 84px 96px 104px 96px 28px;
     gap: 8px;
     padding-inline: 16px;
   }
 
   .sales-cart-row > * {
     min-width: 0;
+  }
+}
+
+/* Notebooks: el signo − / + del descuento no le saca lugar al producto. */
+@media (max-width: 1439px) {
+  .sales-cart-row {
+    grid-template-columns: minmax(0, 1fr) 76px 92px 104px 92px 24px;
+    gap: 6px;
+    padding-inline: 12px;
   }
 }
 
@@ -1999,9 +2026,9 @@ textarea:focus {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   }
   .sales-cart-row {
-    grid-template-columns: minmax(0, 1fr) 76px 88px 80px 88px 26px;
-    gap: 6px;
-    padding-inline: 12px;
+    grid-template-columns: minmax(0, 1fr) 74px 88px 98px 88px 22px;
+    gap: 4px;
+    padding-inline: 10px;
   }
 }
 /* Reuses the Clients collection form, outside its desktop page grid. */

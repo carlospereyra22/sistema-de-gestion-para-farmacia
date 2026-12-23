@@ -466,6 +466,54 @@ describe("ofertas (base local, transacción que se deshace)", () => {
           expect(
             await tx.saleOffer.count({ where: { saleId: manual.id } }),
           ).toBe(0);
+          // El ticket muestra la rebaja como descuento (SISTEMA-184).
+          expect(
+            await sales.ticket(e.cajera.id, e.org.id, e.branch.id, manual.id),
+          ).toMatchObject({
+            items: [{ unitPriceMinor: "2000", amountMinor: "2000" }],
+            subtotalMinor: "2000",
+            discountMinor: "500",
+            totalMinor: "1500",
+          });
+          // Un aumento en el renglón no se informa: sólo el precio final.
+          const aumentada = await sales.complete(
+            e.cajera.id,
+            e.org.id,
+            e.branch.id,
+            {
+              clientOperationId: randomUUID(),
+              items: [
+                {
+                  productId: protector.id,
+                  quantity: 1,
+                  expectedUnitPriceMinor: "2000",
+                  requestedUnitPriceMinor: 2500,
+                  expectedOfferDiscountMinor: "0",
+                },
+              ],
+              payments: pago(2500),
+            },
+          );
+          const ticketAumentada = await sales.ticket(
+            e.cajera.id,
+            e.org.id,
+            e.branch.id,
+            aumentada.id,
+          );
+          expect(ticketAumentada).toMatchObject({
+            items: [{ unitPriceMinor: "2500", amountMinor: "2500" }],
+            subtotalMinor: "2500",
+            discountMinor: "0",
+            totalMinor: "2500",
+          });
+          expect(ticketAumentada).not.toHaveProperty("savingsMinor");
+          // El catálogo no cambia: el aumento es sólo de esa venta.
+          expect(
+            await tx.productPrice.findFirst({
+              where: { productId: protector.id },
+              select: { amountMinor: true },
+            }),
+          ).toEqual({ amountMinor: 2000n });
           // La categoría padre incluye la subcategoría; tope total de 2.
           const primera = await sales.complete(
             e.cajera.id,
@@ -478,12 +526,22 @@ describe("ofertas (base local, transacción que se deshace)", () => {
                   productId: protector.id,
                   quantity: 2,
                   expectedOfferDiscountMinor: "400",
+                  // El aumento general va después de la oferta: no la saca.
+                  surchargeUnitMinor: 100,
                 },
               ],
-              payments: pago(3600),
+              payments: pago(3800),
             },
           );
-          expect(primera.totalMinor).toBe("3600");
+          expect(primera.totalMinor).toBe("3800");
+          expect(
+            await sales.ticket(e.cajera.id, e.org.id, e.branch.id, primera.id),
+          ).toMatchObject({
+            items: [{ unitPriceMinor: "2100", amountMinor: "4200" }],
+            discountMinor: "400",
+            offerDiscountMinor: "400",
+            totalMinor: "3800",
+          });
           // Tope agotado: la siguiente venta ya no lleva oferta.
           const segunda = await sales.complete(
             e.cajera.id,
