@@ -18,6 +18,13 @@ it("parses signed adjustments without allowing negative product prices", () => {
     expect(parsePriceAdjustment(value)).toBeNull();
   expect(parsePrice("-5")).toBeNull();
 });
+it("un decimal a medio escribir vale lo escrito: no es un error", () => {
+  expect(parsePrice("12,")).toBe("1200");
+  expect(parsePrice("12.")).toBe("1200");
+  expect(parsePrice(",")).toBeNull();
+  expect(parsePriceAdjustment("-5,")).toBe(-500);
+});
+
 it("manda el alcance y un porcentaje negativo a la vista previa del ajuste", async () => {
   const fetchMock = vi
     .fn()

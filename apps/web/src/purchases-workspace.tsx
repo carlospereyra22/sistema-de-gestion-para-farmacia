@@ -1513,7 +1513,7 @@ export function PurchasesWorkspace({
             </p>
           )}
           <div className="min-h-0 flex-1 overflow-auto">
-            <table className="w-full min-w-[860px] table-fixed text-left text-[15px]">
+            <table className="w-full min-w-[920px] table-fixed text-left text-[15px]">
               <thead className="sticky top-0 z-10 bg-slate-50 text-[13px] text-slate-500">
                 <tr>
                   {[
