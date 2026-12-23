@@ -942,9 +942,11 @@ export function CatalogOptionsManager({
             ) : null}
             <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
               <span>
-                {category && primaryCount !== undefined
-                  ? `${primaryCount} categorías principales · ${(items?.length ?? 0) - primaryCount} subcategorías`
-                  : `Mostrando ${visible?.length ?? 0} de ${items?.length ?? 0}`}
+                {!options
+                  ? "\u00a0"
+                  : category && primaryCount !== undefined
+                    ? `${primaryCount} categorías principales · ${(items?.length ?? 0) - primaryCount} subcategorías`
+                    : `Mostrando ${visible?.length ?? 0} de ${items?.length ?? 0}`}
               </span>
             </footer>
           </section>

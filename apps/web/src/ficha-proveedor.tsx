@@ -260,6 +260,7 @@ function HistorialCompleto({
   proveedor,
   pagos,
   inicial,
+  primeras,
   conCompras,
   onCompra,
   onDeuda,
@@ -270,6 +271,8 @@ function HistorialCompleto({
   proveedor: Party;
   pagos: Pago[] | null;
   inicial: "compras" | "pagos";
+  /** La primera página ya la trajo la ficha: el diálogo abre completo. */
+  primeras: NonNullable<FichaProveedor["compras"]>["lista"] | undefined;
   conCompras: boolean;
   onCompra: ((id: string) => void) | undefined;
   onDeuda: ((id: string) => void) | undefined;
@@ -277,8 +280,7 @@ function HistorialCompleto({
 }) {
   const [vista, setVista] = useState<FiltroDeMovimientos>(inicial);
   const [pagina, setPagina] = useState(1);
-  const [lista, setLista] =
-    useState<NonNullable<FichaProveedor["compras"]>["lista"]>();
+  const [lista, setLista] = useState(primeras);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!conCompras) return;
@@ -587,7 +589,9 @@ export function FichaProveedorVista({
             <p className="mt-0.5 text-sm text-slate-500">
               {resumen?.primeraCompra
                 ? `Le compro desde el ${fechaCorta(resumen.primeraCompra)}`
-                : "Todavía sin compras recibidas"}
+                : ficha
+                  ? "Todavía sin compras recibidas"
+                  : "\u00a0"}
             </p>
           </div>
           {whatsapp ? (
@@ -970,6 +974,7 @@ export function FichaProveedorVista({
           proveedor={proveedor}
           pagos={cuenta?.pagos ?? null}
           inicial={filtroEfectivo === "pagos" ? "pagos" : "compras"}
+          primeras={compras?.lista}
           conCompras={Boolean(compras)}
           onCompra={onCompra}
           onDeuda={onDeuda}

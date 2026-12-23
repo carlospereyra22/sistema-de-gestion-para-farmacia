@@ -1,10 +1,18 @@
 // Edge sin ventana manejado por CDP, con un grabador de titileos adentro de la
 // página (SISTEMA-194). Lo usan probar-titileos.mjs y las revisiones a mano.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHmac } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const raiz = resolve(import.meta.dirname, "../..");
+const CLAVE_DE_PLATAFORMA = join(raiz, ".cache/titileos/clave-plataforma.txt");
 const SIN_RESPUESTA = "El navegador no contestó";
 export const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -472,6 +480,58 @@ export async function abrirNavegador({
 }
 
 const PONER = `const poner=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));};`;
+/** Código de 6 dígitos de una clave de autenticación (RFC 6238). */
+function codigoDe(clave) {
+  const bits = [...clave.replace(/[^A-Z2-7]/gi, "").toUpperCase()]
+    .map((c) =>
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+        .indexOf(c)
+        .toString(2)
+        .padStart(5, "0"),
+    )
+    .join("");
+  const bytes = Buffer.from(
+    (bits.match(/.{8}/g) ?? []).map((b) => Number.parseInt(b, 2)),
+  );
+  const vuelta = Buffer.alloc(8);
+  vuelta.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const firma = createHmac("sha1", bytes).update(vuelta).digest();
+  const desde = firma[19] & 15;
+  return String((firma.readUInt32BE(desde) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    "0",
+  );
+}
+
+/**
+ * La cuenta de plataforma pide un segundo paso. La primera vez se da de alta
+ * como lo haría una persona y la clave, que sólo sirve en la base de prueba,
+ * queda en .cache para los ingresos siguientes.
+ */
+async function pasarCodigo(nav) {
+  const PIDE = "document.querySelector('input[autocomplete=one-time-code]')";
+  await nav.esperar(
+    `${PIDE} || [...document.querySelectorAll('button')].some(b=>b.innerText.trim()==='Empezar') || document.querySelector('nav button')`,
+    20000,
+  );
+  if (await nav.evaluar("!!document.querySelector('nav button')")) return;
+  if (!(await nav.evaluar(`!!${PIDE}`))) {
+    await nav.evaluar(
+      "[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Empezar').click()",
+    );
+    await nav.esperar(PIDE, 10000);
+    const clave = await nav.evaluar(
+      "document.querySelector('p.font-mono').innerText.trim()",
+    );
+    mkdirSync(dirname(CLAVE_DE_PLATAFORMA), { recursive: true });
+    writeFileSync(CLAVE_DE_PLATAFORMA, clave);
+  }
+  const codigo = codigoDe(readFileSync(CLAVE_DE_PLATAFORMA, "utf8"));
+  await nav.evaluar(
+    `(()=>{${PONER}const e=${PIDE};poner(e,'${codigo}');e.form.requestSubmit();})()`,
+  );
+}
+
 export async function entrar(
   nav,
   usuario,
@@ -489,6 +549,7 @@ export async function entrar(
   await nav.evaluar(
     `(()=>{${PONER}poner(document.querySelector('input[autocomplete=username]'),${JSON.stringify(usuario)});const c=document.querySelector('input[type=password]');poner(c,${JSON.stringify(clave)});c.form.requestSubmit();})()`,
   );
+  if (usuario.startsWith("plataforma@")) await pasarCodigo(nav);
   if (
     !(await nav.esperar(
       "!document.querySelector('input[type=password]') && document.querySelector('nav button, nav a')",

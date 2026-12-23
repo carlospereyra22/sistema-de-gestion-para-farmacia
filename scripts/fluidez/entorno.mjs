@@ -291,6 +291,9 @@ try {
         DATABASE_URL: URL_BASE,
         JWT_ACCESS_SECRET:
           "prueba-de-fluidez-con-una-clave-bastante-larga-1234",
+        // Sólo de esta base de prueba: sin ella no se puede dar de alta el
+        // código de la plataforma ni cargar un certificado.
+        FISCAL_VAULT_KEY: "0123456789abcdef".repeat(4),
         CORS_ORIGIN: `http://127.0.0.1:${PUERTO_WEB}`,
         CATALOGO_ORIGIN: `http://127.0.0.1:${PUERTO_CATALOGO}`,
       },

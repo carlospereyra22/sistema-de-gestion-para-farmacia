@@ -350,15 +350,18 @@ function HistorialCompleto({
   token,
   organizationId,
   cliente,
+  primeras,
   onCerrar,
 }: {
   token: string;
   organizationId: string;
   cliente: Party;
+  /** La primera página ya la trajo la ficha: el diálogo abre completo. */
+  primeras: FichaCliente["ventas"];
   onCerrar: () => void;
 }) {
   const [pagina, setPagina] = useState(1);
-  const [ventas, setVentas] = useState<FichaCliente["ventas"]>();
+  const [ventas, setVentas] = useState(primeras);
   const [error, setError] = useState("");
   useEffect(() => {
     let activo = true;
@@ -565,22 +568,31 @@ export function FichaClienteVista({
           <div className="min-w-0 flex-1">
             <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-slate-900">
               {cliente.name}
-              <span
-                className={`rounded-md px-2 py-0.5 text-xs font-medium ${cliente.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
-              >
-                {cliente.active ? "Activo" : "Eliminado"}
-              </span>
-              {ficha?.cuentaCorriente?.habilitada ? (
-                <span className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
-                  Cuenta corriente
+              {/* En el celular van en su renglón, y también lo de abajo en
+                  dos: al llegar la ficha nada baja (SISTEMA-194). */}
+              <span className="flex flex-wrap gap-2 max-sm:w-full">
+                <span
+                  className={`rounded-md px-2 py-0.5 text-xs font-medium ${cliente.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
+                >
+                  {cliente.active ? "Activo" : "Eliminado"}
                 </span>
-              ) : null}
+                {ficha?.cuentaCorriente?.habilitada ? (
+                  <span className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
+                    Cuenta corriente
+                  </span>
+                ) : null}
+              </span>
             </h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              {resumen?.primeraCompra
-                ? `Cliente desde el ${fechaCorta(resumen.primeraCompra)}`
-                : "Todavía sin compras"}{" "}
-              · Ficha {cliente.id.slice(0, 8)}
+              <span className="max-sm:block">
+                {resumen?.primeraCompra
+                  ? `Cliente desde el ${fechaCorta(resumen.primeraCompra)}`
+                  : ficha
+                    ? "Todavía sin compras"
+                    : "\u00a0"}
+              </span>
+              {resumen ? <span className="max-sm:hidden"> · </span> : null}
+              Ficha {cliente.id.slice(0, 8)}
             </p>
           </div>
           {whatsapp ? (
@@ -1009,6 +1021,7 @@ export function FichaClienteVista({
           token={token}
           organizationId={organizationId}
           cliente={cliente}
+          primeras={ficha?.ventas}
           onCerrar={() => setHistorial(false)}
         />
       ) : null}

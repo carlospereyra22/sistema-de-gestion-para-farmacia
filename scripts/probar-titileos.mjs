@@ -77,7 +77,7 @@ function anotar(donde, r) {
 // El nombre puede traer lo pendiente: «Catálogo online, 3 pedidos nuevos».
 const LLAMADO = (pantalla) =>
   `(b.getAttribute('aria-label')??'').split(",")[0]===${JSON.stringify(pantalla)}`;
-const MENU = `[...document.querySelectorAll('nav[aria-label="Operación"] button, nav[aria-label="Administración"] button')]`;
+const MENU = `[...document.querySelectorAll('nav[aria-label="Operación"] button, nav[aria-label="Administración"] button, nav[aria-label="Secciones de la plataforma"] button, nav[aria-label="Herramientas"] button')]`;
 async function abrir(pantalla) {
   if (["Tesorería", "Contabilidad"].includes(pantalla)) {
     await nav.evaluar(
@@ -129,6 +129,13 @@ const DIALOGOS = `document.querySelectorAll("dialog[open], [aria-modal=true]").l
 const NO_TOCAR =
   /cerrar sesión|imprimir|descargar|exportar|abrir (el )?catálogo|whatsapp|subir|adjuntar|examinar|importar archivo|pantalla completa|versión celular/i;
 
+const CIERRA = /^(cerrar|cancelar|volver|salir|descartar)/i;
+/** En «¿Salir sin guardar?», descarta. Dice si había algo que descartar. */
+const descartar = () =>
+  nav.evaluar(
+    `(()=>{const b=[...([...document.querySelectorAll("dialog[open], [aria-modal=true]")].at(-1)?.querySelectorAll("button")??[])].find(b=>b.checkVisibility()&&/^(descartar|salir sin)/i.test(b.innerText.trim()));b?.click();return !!b;})()`,
+  );
+
 /** Vuelve a dejar la pantalla como estaba: entra de nuevo y repite los toques. */
 async function rehacer(pantalla, pasos, recargar) {
   if (recargar || !(await nav.evaluar(`${MENU}.length > 3`)))
@@ -162,6 +169,9 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
       ({ clase }) => enVentana || !tocados.has(`${pantalla}|${clase}`),
     );
   const controles = await sinTocar();
+  // En una ventana, lo que la cierra va al final: si no, se pierde el resto.
+  const cierra = ({ nombre }) => CIERRA.test(nombre);
+  if (enVentana) controles.sort((a, b) => cierra(a) - cierra(b));
   if (!enVentana)
     for (const { clase } of controles) tocados.add(`${pantalla}|${clase}`);
   for (const { nombre, clase } of controles) {
@@ -213,7 +223,8 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
         );
       if (profundidad > 0) await explorar(pantalla, donde, profundidad - 1);
       for (let n = 0; n < 4 && (await nav.evaluar(DIALOGOS)) > antes; n++) {
-        await nav.tecla("Escape", "Escape", 27);
+        // Con algo escrito pregunta antes de salir: se descarta.
+        if (!(await descartar())) await nav.tecla("Escape", "Escape", 27);
         await dormir(250);
       }
       if ((await nav.evaluar(DIALOGOS)) > antes) {
@@ -223,11 +234,8 @@ async function explorar(pantalla, camino, profundidad, pasos = []) {
         );
         await dormir(300);
       }
-      // Con algo escrito pregunta antes de salir: se descarta.
-      for (let n = 0; n < 2 && (await nav.evaluar(DIALOGOS)) > antes; n++) {
-        await nav.evaluar(
-          `[...[...document.querySelectorAll("dialog[open], [aria-modal=true]")].at(-1).querySelectorAll("button")].find(b=>/descartar|salir|sin guardar/i.test(b.innerText))?.click()`,
-        );
+      if ((await nav.evaluar(DIALOGOS)) > antes) {
+        await descartar();
         await dormir(300);
       }
       if ((await nav.evaluar(DIALOGOS)) > antes) {
