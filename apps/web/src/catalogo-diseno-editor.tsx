@@ -56,6 +56,7 @@ import {
   Rotulo,
   Segmentos,
 } from "./catalogo-diseno-piezas";
+import { CatalogoSinPublicar } from "./catalogo-sin-publicar";
 import {
   GrupoBarraSuperior,
   GrupoRedes,
@@ -141,6 +142,8 @@ export function EditorDisenoCatalogo({
   slug,
   sitio,
   enLinea,
+  publicadoSinGuardar,
+  onGuardarConfiguracion,
   enUso,
   onCerrar,
 }: {
@@ -154,6 +157,10 @@ export function EditorDisenoCatalogo({
    * sitio no lo muestra a nadie, tampoco en la vista previa.
    */
   enLinea: boolean;
+  /** «Catálogo publicado» está prendido, pero sin guardar (SISTEMA-198). */
+  publicadoSinGuardar: boolean;
+  /** Guarda la configuración; devuelve el error, o null si quedó guardada. */
+  onGuardarConfiguracion: () => Promise<string | null>;
   /** Si el diseño ya está en uso, según la configuración: mientras se lee. */
   enUso?: boolean;
   /** `publicado`: se cerró solo después de publicar. */
@@ -825,19 +832,10 @@ export function EditorDisenoCatalogo({
                 }`}
               />
             ) : sitio && !enLinea ? (
-              <div className="flex max-w-md flex-col items-center gap-2 self-center rounded-2xl bg-white px-8 py-7 text-center shadow-sm ring-1 ring-slate-200">
-                <span className="grid size-12 place-items-center rounded-2xl bg-marca-970 text-marca-535">
-                  <Store size={24} aria-hidden />
-                </span>
-                <p className="text-base font-semibold text-slate-800">
-                  Tu catálogo todavía no está publicado
-                </p>
-                <p className="text-sm leading-6 text-slate-600">
-                  Podés armar el diseño igual: se guarda solo. Para verlo acá,
-                  prendé «Catálogo publicado» en Configuración → General y
-                  guardá.
-                </p>
-              </div>
+              <CatalogoSinPublicar
+                faltaGuardar={publicadoSinGuardar}
+                onGuardar={onGuardarConfiguracion}
+              />
             ) : (
               <p className="self-center text-sm text-slate-600">
                 {sitio ? (

@@ -247,8 +247,8 @@ export function CatalogoConfiguracion({
   // Sin sitio publicado no hay link que copiar ni abrir.
   const linkListo = datos.exists && Boolean(sitio);
 
-  const guardar = async (event: FormEvent) => {
-    event.preventDefault();
+  // Devuelve qué lo impidió, o null si quedó guardada.
+  const guardarDatos = async (): Promise<string | null> => {
     // Los cortes se ven y se guardan sólo con el semáforo prendido.
     if (
       datos.stockLevelsEnabled &&
@@ -256,26 +256,19 @@ export function CatalogoConfiguracion({
         datos.stockLowMax < 1 ||
         datos.stockMediumMax <= datos.stockLowMax)
     ) {
-      onError(
-        "Revisá el semáforo de stock: el stock bajo va desde 1 unidad y el medio tiene que ser mayor.",
-      );
-      return;
+      return "Revisá el semáforo de stock: el stock bajo va desde 1 unidad y el medio tiene que ser mayor.";
     }
     // El horario del chat se revisa acá también (SISTEMA-135; la API lo exige).
     const problemaHorario =
       problemaDelHorario(datos.chatHours) ??
       problemaDeLosFeriados(datos.chatHolidays, hoyEnArgentina());
     if (datos.chatEnabled && problemaHorario) {
-      onError(problemaHorario);
-      return;
+      return problemaHorario;
     }
     // Apagado, sin mínimo (aunque haya un monto escrito).
     const minimoMinor = conMinimo ? pesosAMinor(minimo) : null;
     if (conMinimo && !minimoMinor) {
-      onError(
-        "Escribí el monto del pedido mínimo en pesos (por ejemplo 50.000) o apagá el interruptor.",
-      );
-      return;
+      return "Escribí el monto del pedido mínimo en pesos (por ejemplo 50.000) o apagá el interruptor.";
     }
     setGuardando(true);
     try {
@@ -328,11 +321,17 @@ export function CatalogoConfiguracion({
       usar(nueva);
       setTocado(false);
       setAviso("Configuración guardada.");
+      return null;
     } catch (cause) {
-      onError(cause instanceof Error ? cause.message : String(cause));
+      return cause instanceof Error ? cause.message : String(cause);
     } finally {
       setGuardando(false);
     }
+  };
+  const guardar = async (event: FormEvent) => {
+    event.preventDefault();
+    const problema = await guardarDatos();
+    if (problema) onError(problema);
   };
 
   // Qué pestaña se ve. Lo que se guarda con «Guardar» vive en General,
@@ -393,6 +392,11 @@ export function CatalogoConfiguracion({
                 <p className="text-xs text-amber-700">
                   Guardá la configuración para crear el catálogo. Después prendé
                   una forma de pago en «Cobros» y recién ahí publicalo.
+                </p>
+              ) : !enLinea && datos.published ? (
+                <p className="text-xs font-semibold text-amber-700">
+                  Prendiste «Catálogo publicado», pero falta guardar: tus
+                  clientes todavía no lo ven.
                 </p>
               ) : !enLinea ? (
                 <p className="text-xs text-amber-700">
@@ -736,6 +740,8 @@ export function CatalogoConfiguracion({
             slug={datos.slug}
             sitio={sitio}
             enLinea={enLinea}
+            publicadoSinGuardar={datos.published && !enLinea}
+            onGuardarConfiguracion={guardarDatos}
             onPublicado={setAviso}
           />
           {/* Qué productos se muestran (SISTEMA-163): se guarda aparte. */}
@@ -784,6 +790,8 @@ function OpcionesAvanzadas({
   slug,
   sitio,
   enLinea,
+  publicadoSinGuardar,
+  onGuardarConfiguracion,
   onPublicado,
 }: {
   token: string;
@@ -791,6 +799,8 @@ function OpcionesAvanzadas({
   slug: string;
   sitio: string | null;
   enLinea: boolean;
+  publicadoSinGuardar: boolean;
+  onGuardarConfiguracion: () => Promise<string | null>;
   onPublicado: (mensaje: string) => void;
 }) {
   const [abierto, setAbierto] = useState(false);
@@ -855,6 +865,8 @@ function OpcionesAvanzadas({
           slug={slug}
           sitio={sitio}
           enLinea={enLinea}
+          publicadoSinGuardar={publicadoSinGuardar}
+          onGuardarConfiguracion={onGuardarConfiguracion}
           enUso={activo}
           onCerrar={(publicado) => {
             setAbierto(false);
