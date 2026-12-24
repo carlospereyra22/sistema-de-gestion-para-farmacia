@@ -67,3 +67,13 @@ export function duracionDeCinta(
   );
   return Math.max(8, Math.round(normal * FACTOR_VELOCIDAD[velocidad]));
 }
+
+/** Letra y alto de la cinta, según el tamaño que elige la farmacia. */
+export const TAMANO_CINTA: Record<
+  "CHICO" | "NORMAL" | "GRANDE",
+  { letra: string; alto: string }
+> = {
+  CHICO: { letra: "text-[12px]", alto: "py-1.5" },
+  NORMAL: { letra: "text-[13px]", alto: "py-2" },
+  GRANDE: { letra: "text-[15px]", alto: "py-2.5" },
+};

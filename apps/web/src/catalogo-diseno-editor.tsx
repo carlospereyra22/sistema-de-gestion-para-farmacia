@@ -60,6 +60,7 @@ import { CatalogoSinPublicar } from "./catalogo-sin-publicar";
 import {
   GrupoBarraSuperior,
   GrupoRedes,
+  OpcionesDeCinta,
   GrupoTarjeta,
   ListaDeEnlaces,
   OpcionesDeTienda,
@@ -77,6 +78,7 @@ import {
 } from "./lib/opciones-destino";
 import {
   avisosDelDiseno,
+  franjaEnLaBarra,
   conEjemplos,
   type AvisoDelDiseno,
   disenoDeBase,
@@ -1689,6 +1691,7 @@ function GrupoFranjaAvisos({
 }) {
   const cambiarAvisos = (cambio: Partial<DisenoCatalogo["avisos"]>) =>
     onCambiar({ ...diseno, avisos: { ...diseno.avisos, ...cambio } });
+  const juntas = franjaEnLaBarra(diseno);
   return (
     <Grupo
       titulo="Franja de avisos"
@@ -1703,34 +1706,41 @@ function GrupoFranjaAvisos({
       />
       {diseno.avisos.visible ? (
         <>
-          <ElegirColorMenu
-            etiqueta="Color de la franja"
-            explica="El color de la franja. Son los colores de tu empresa; con los oscuros, el texto va en blanco."
-            valor={diseno.avisos.color}
-            onCambiar={(color) => cambiarAvisos({ color })}
-          />
           <Segmentos
-            etiqueta="Velocidad"
-            explica="Qué tan rápido pasan los avisos. Lenta se lee más cómodo; rápida llama más la atención."
-            valor={diseno.avisos.velocidad}
+            etiqueta="Dónde va"
+            explica="Debajo del menú, como siempre, o arriba de todo. Arriba, si también mostrás la barra de arriba, las dos van juntas en una sola cinta."
+            valor={diseno.avisos.posicion ?? "MENU"}
             opciones={[
-              { value: "LENTA", label: "Lenta" },
-              { value: "NORMAL", label: "Normal" },
-              { value: "RAPIDA", label: "Rápida" },
+              { value: "MENU", label: "Debajo del menú" },
+              { value: "ARRIBA", label: "Arriba de todo" },
             ]}
-            onCambiar={(velocidad) => cambiarAvisos({ velocidad })}
+            onCambiar={(donde) =>
+              cambiarAvisos({
+                posicion: donde === "ARRIBA" ? "ARRIBA" : undefined,
+              })
+            }
           />
-          <Segmentos
-            etiqueta="Tamaño de la letra"
-            explica="El tamaño de los avisos; la franja se hace más alta o más baja con la letra."
-            valor={diseno.avisos.tamano}
-            opciones={[
-              { value: "CHICO", label: "Chica" },
-              { value: "NORMAL", label: "Normal" },
-              { value: "GRANDE", label: "Grande" },
-            ]}
-            onCambiar={(tamano) => cambiarAvisos({ tamano })}
-          />
+          {juntas ? (
+            <p className="rounded-lg bg-marca-970 px-3 py-2 text-xs text-marca-535">
+              Va junto con la barra de arriba, en una sola cinta: el color, la
+              velocidad, la separación y la letra se eligen ahí.
+            </p>
+          ) : (
+            <>
+              <ElegirColorMenu
+                etiqueta="Color de la franja"
+                explica="El color de la franja. Son los colores de tu empresa; con los oscuros, el texto va en blanco."
+                valor={diseno.avisos.color}
+                onCambiar={(color) => cambiarAvisos({ color })}
+              />
+              <OpcionesDeCinta
+                velocidad={diseno.avisos.velocidad}
+                onVelocidad={(velocidad) => cambiarAvisos({ velocidad })}
+                tamano={diseno.avisos.tamano}
+                onTamano={(tamano) => cambiarAvisos({ tamano })}
+              />
+            </>
+          )}
           <Llave
             etiqueta="Avisos de ejemplo"
             ayuda="Se ven sólo hasta que escribas el primero tuyo."
@@ -1741,6 +1751,7 @@ function GrupoFranjaAvisos({
           <AlMomento />
           <AvisosCatalogo
             compacto
+            sinSeparacion={juntas}
             token={token}
             organizationId={organizationId}
             onError={onError}

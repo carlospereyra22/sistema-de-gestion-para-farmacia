@@ -250,6 +250,16 @@ export const BARRA_INICIAL: BarraSuperiorDiseno = {
   destino: null,
   redes: true,
 };
+/**
+ * La franja de avisos «Arriba de todo» con la barra de arriba a la vista: van
+ * juntas en una sola cinta, con el aspecto de la barra (SISTEMA-200).
+ */
+export const franjaEnLaBarra = (
+  diseno: Pick<DisenoCatalogo, "avisos" | "barraSuperior">,
+): boolean =>
+  diseno.avisos.visible &&
+  diseno.avisos.posicion === "ARRIBA" &&
+  Boolean(diseno.barraSuperior?.visible);
 export const ENTRADA_INICIAL: VentanaEntradaDiseno = {
   visible: false,
   imagen: null,

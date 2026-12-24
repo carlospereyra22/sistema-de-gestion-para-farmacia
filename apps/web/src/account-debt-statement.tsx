@@ -14,6 +14,7 @@ import {
   type AccountStatementCustomer,
 } from "./lib/account-statement";
 import { Espera } from "./espera";
+import { cuentasALaVista } from "./lib/account-customer-selection";
 
 export function AccountDebtStatement({
   token,
@@ -278,7 +279,7 @@ export function AccountDebtStatement({
                   className={field}
                 >
                   <option value="">Todos los clientes</option>
-                  {accounts.map((account) => (
+                  {cuentasALaVista(accounts).map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.name} ·{" "}
                       {customerIdentityDetail(account) ||

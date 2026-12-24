@@ -5,6 +5,18 @@ export const keepAccountSelection = (
   selectedId: string,
 ) => (accounts.some((account) => account.id === selectedId) ? selectedId : "");
 
+// Un cliente eliminado no se ve en Cuentas corrientes (SISTEMA-200). Sólo se
+// puede eliminar con saldo cero; si después le quedara saldo (por ejemplo, por
+// una venta sin conexión que llegó tarde), vuelve a verse para no perderlo.
+export const cuentasALaVista = <
+  T extends { active?: boolean; balanceMinor: string },
+>(
+  accounts: readonly T[],
+): T[] =>
+  accounts.filter(
+    (account) => account.active !== false || Number(account.balanceMinor) !== 0,
+  );
+
 export type AccountCreditFilter = "all" | "with" | "without";
 export const matchesCreditFilter = (
   account: { creditEnabled: boolean },

@@ -5,15 +5,20 @@ import type { DisenoPublicoCatalogo } from "@gestion/contracts";
 
 import { BarraSuperior } from "./barra-superior";
 
-const ver = (barra: Partial<DisenoPublicoCatalogo["barraSuperior"]>) =>
+const ver = (
+  barra: Partial<DisenoPublicoCatalogo["barraSuperior"]>,
+  avisos?: string[],
+) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <BarraSuperior
         slug="prueba"
         ancho="max-w-6xl"
+        avisos={avisos}
         diseno={
           {
             conCatalogo: true,
+            avisos: { velocidad: "LENTA" },
             redes: { instagram: "https://www.instagram.com/prueba" },
             barraSuperior: {
               visible: true,
@@ -61,5 +66,37 @@ describe("barra de arriba en movimiento (SISTEMA-198)", () => {
     expect(ver({ texto: "", promo: "", movimiento: "NORMAL" })).not.toContain(
       "cinta-marcas",
     );
+  });
+});
+
+describe("la barra y la franja en una sola cinta (SISTEMA-200)", () => {
+  it("la separación y la letra se eligen; sin elegir, normales", () => {
+    expect(ver({ movimiento: "NORMAL" })).toContain("gap:3rem");
+    const html = ver({
+      movimiento: "NORMAL",
+      separacion: "EXTRA",
+      tamano: "GRANDE",
+    });
+    expect(html).toContain("gap:8rem");
+    expect(html).toContain("text-[15px]");
+  });
+
+  it("con avisos pasa todo junto y las redes quedan fijas", () => {
+    const html = ver({}, ["Envío gratis"]);
+    expect(html).toContain("cinta-marcas");
+    const copias = veces(html, "Envío gratis");
+    expect(copias).toBeGreaterThan(1);
+    expect(veces(html, "Mirá las ofertas")).toBe(copias);
+    expect(veces(html, "instagram.com/prueba")).toBe(1);
+  });
+
+  it("sin texto ni promo muestra igual los avisos", () => {
+    const html = ver({ texto: "", promo: "", destino: null, redes: false }, [
+      "Envío gratis",
+    ]);
+    expect(html).toContain("Envío gratis");
+    // Nada para tocar: no se frena con el mouse, como la franja.
+    expect(html).toContain("cinta-avisos");
+    expect(html).not.toContain("cinta-marcas");
   });
 });

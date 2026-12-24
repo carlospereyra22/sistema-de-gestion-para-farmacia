@@ -1003,6 +1003,17 @@ color (los mismos de la barra del menú; por defecto `MARCA`, el de siempre),
 la velocidad de la cinta (`velocidad`: lenta, normal o rápida) y el tamaño de
 la letra (`tamano`: chico, normal o grande).
 
+**La franja y la barra de arriba usan la misma cinta (SISTEMA-200)**,
+`apps/catalogo/src/cinta-corrida.tsx`, y los mismos controles en el editor
+(`OpcionesDeCinta`): velocidad, separación y tamaño de la letra. La barra guarda
+su `separacion` y su `tamano` en el diseño; la separación de la franja sigue en
+la Vitrina, con sus textos. La franja elige **Dónde va**: debajo del menú (lo de
+siempre) o **Arriba de todo** (`posicion: "ARRIBA"`). Arriba, si la barra
+también se ve, no se apilan: el texto, la promo y los avisos pasan en una sola
+cinta con el aspecto de la barra, y las redes quedan fijas. La cinta se frena
+con el mouse sólo si hay algo para tocar. El diseño Tienda trae la franja
+apagada y con «Arriba de todo»: al prenderla, los avisos entran en la barra.
+
 Las secciones Productos y Marcas en fila (`modo: CARRUSEL`) pueden **pasar
 solas** (`pasaSola`: no, lento, normal o rápido; por defecto no, como antes).
 Productos avanza de a una tarjeta y al final vuelve al principio; Marcas pasa

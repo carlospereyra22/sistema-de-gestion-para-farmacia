@@ -133,6 +133,8 @@ type PropsParte = {
   onError: (message: string) => void;
   /** Para el panel angosto del editor del diseño: sin el título de la tarjeta. */
   compacto?: boolean;
+  /** Los avisos van en la cinta de la barra de arriba, que tiene la suya. */
+  sinSeparacion?: boolean;
   /** Después de guardar algo (el editor refresca su vista previa). */
   onGuardado?: () => void;
 };
@@ -142,6 +144,7 @@ export function AvisosCatalogo({
   token,
   organizationId,
   onError,
+  sinSeparacion = false,
   compacto = false,
   onGuardado,
 }: PropsParte) {
@@ -355,20 +358,22 @@ export function AvisosCatalogo({
               ? `Hasta ${MAX_AVISOS} avisos`
               : `Agregar aviso (${escritos.length} de ${MAX_AVISOS})`}
           </Boton>
-          <div className="text-sm font-medium text-slate-700">
-            <p>Separación entre avisos</p>
-            <div className="mt-1">
-              <ProductFilterSelect
-                compact
-                flotante
-                label="Separación entre avisos"
-                value={separacion}
-                icon={<MoveHorizontal size={16} aria-hidden />}
-                options={SEPARACIONES_AVISO}
-                onChange={(valor) => setSeparacion(valor as SeparacionAvisos)}
-              />
+          {sinSeparacion ? null : (
+            <div className="text-sm font-medium text-slate-700">
+              <p>Separación entre avisos</p>
+              <div className="mt-1">
+                <ProductFilterSelect
+                  compact
+                  flotante
+                  label="Separación entre avisos"
+                  value={separacion}
+                  icon={<MoveHorizontal size={16} aria-hidden />}
+                  options={SEPARACIONES_AVISO}
+                  onChange={(valor) => setSeparacion(valor as SeparacionAvisos)}
+                />
+              </div>
             </div>
-          </div>
+          )}
           {avisoCambio ? (
             <Boton
               variante="primario"

@@ -67,6 +67,8 @@ export const DISENO_TIENDA: Omit<DisenoCatalogo, "secciones"> & {
     color: "OSCURO",
     velocidad: "NORMAL",
     tamano: "NORMAL",
+    // Al prenderla, los avisos pasan en la barra de arriba: una sola cinta.
+    posicion: "ARRIBA",
   },
   estilo: {
     esquinas: "SUAVES",

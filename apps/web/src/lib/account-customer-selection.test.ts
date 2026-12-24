@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   actorFilterOptions,
   actorName,
+  cuentasALaVista,
   keepAccountSelection,
   matchesActorFilter,
   matchesCreditFilter,
@@ -63,4 +64,19 @@ it("vuelve a todos si el usuario filtrado ya no está entre las opciones", () =>
 });
 it("habilita al cliente nuevo con tope cero, nunca sin límite", () => {
   expect(newCustomerCredit).toEqual({ enabled: true, creditLimitMinor: 0 });
+});
+it("un cliente eliminado no aparece, salvo que le quede saldo (SISTEMA-200)", () => {
+  const cuenta = (id: string, active: boolean, balanceMinor: string) => ({
+    id,
+    active,
+    balanceMinor,
+  });
+  expect(
+    cuentasALaVista([
+      cuenta("activo", true, "0"),
+      cuenta("eliminado", false, "0"),
+      cuenta("eliminado-con-deuda", false, "1500"),
+      cuenta("eliminado-a-favor", false, "-1500"),
+    ]).map(({ id }) => id),
+  ).toEqual(["activo", "eliminado-con-deuda", "eliminado-a-favor"]);
 });

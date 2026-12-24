@@ -613,6 +613,15 @@ function avisos(valor: unknown): AvisosDiseno {
       AVISOS_INICIAL.tamano,
       "el tamaño de la letra de la franja de avisos",
     ),
+    // Debajo del menú no se agrega nada: es lo de siempre.
+    ...(uno<"MENU" | "ARRIBA">(
+      a.posicion,
+      ["MENU", "ARRIBA"],
+      "MENU",
+      "dónde va la franja de avisos",
+    ) === "ARRIBA"
+      ? { posicion: "ARRIBA" as const }
+      : {}),
   };
 }
 

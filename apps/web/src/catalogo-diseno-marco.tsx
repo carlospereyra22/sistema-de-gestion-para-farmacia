@@ -1,4 +1,6 @@
 import type {
+  AvisosDiseno,
+  SeparacionCinta,
   DisenoCatalogo,
   EncabezadoDiseno,
   EnlaceDiseno,
@@ -6,6 +8,8 @@ import type {
   TarjetaProductoDiseno,
 } from "@gestion/contracts";
 import { LIMITES_DISENO } from "@gestion/contracts";
+
+import { SEPARACIONES_AVISO } from "./lib/catalogo-banners";
 
 import {
   AreaTexto,
@@ -20,6 +24,7 @@ import {
   Segmentos,
 } from "./catalogo-diseno-piezas";
 import {
+  franjaEnLaBarra,
   BARRA_INICIAL,
   ENTRADA_INICIAL,
   esDeLaRed,
@@ -178,6 +183,63 @@ export function GrupoTarjeta({
 
 // --- Encabezado -------------------------------------------------------------------
 
+/**
+ * Velocidad, separación y letra de lo que pasa en movimiento. Las usan la barra
+ * de arriba y la franja de avisos (SISTEMA-200): los mismos controles y nombres.
+ */
+export function OpcionesDeCinta({
+  velocidad,
+  onVelocidad,
+  separacion,
+  onSeparacion,
+  tamano,
+  onTamano,
+}: {
+  velocidad: AvisosDiseno["velocidad"];
+  onVelocidad: (valor: AvisosDiseno["velocidad"]) => void;
+  /** Sin él no se muestra: la de los avisos se guarda con sus textos. */
+  separacion?: SeparacionCinta;
+  onSeparacion?: (valor: SeparacionCinta) => void;
+  tamano: AvisosDiseno["tamano"];
+  onTamano: (valor: AvisosDiseno["tamano"]) => void;
+}) {
+  return (
+    <>
+      <Segmentos
+        etiqueta="Velocidad"
+        explica="Qué tan rápido pasa. Lenta se lee más cómodo; rápida llama más la atención."
+        valor={velocidad}
+        opciones={[
+          { value: "LENTA", label: "Lenta" },
+          { value: "NORMAL", label: "Normal" },
+          { value: "RAPIDA", label: "Rápida" },
+        ]}
+        onCambiar={onVelocidad}
+      />
+      {separacion && onSeparacion ? (
+        <Segmentos
+          etiqueta="Separación"
+          explica="El espacio entre un texto y el siguiente."
+          valor={separacion}
+          opciones={SEPARACIONES_AVISO}
+          onCambiar={onSeparacion}
+        />
+      ) : null}
+      <Segmentos
+        etiqueta="Tamaño de la letra"
+        explica="La cinta se hace más alta o más baja con la letra."
+        valor={tamano}
+        opciones={[
+          { value: "CHICO", label: "Chica" },
+          { value: "NORMAL", label: "Normal" },
+          { value: "GRANDE", label: "Grande" },
+        ]}
+        onCambiar={onTamano}
+      />
+    </>
+  );
+}
+
 export function GrupoBarraSuperior({
   diseno,
   onCambiar,
@@ -190,6 +252,7 @@ export function GrupoBarraSuperior({
   const barra = diseno.barraSuperior ?? BARRA_INICIAL;
   const cambiar = (cambio: Partial<typeof barra>) =>
     onCambiar({ ...diseno, barraSuperior: { ...barra, ...cambio } });
+  const conAvisos = franjaEnLaBarra(diseno);
   return (
     <Grupo
       titulo="Barra de arriba"
@@ -231,25 +294,29 @@ export function GrupoBarraSuperior({
               onCambiar={(destino) => cambiar({ destino })}
             />
           ) : null}
-          <Llave
-            etiqueta="En movimiento"
-            explica="El texto y la promo pasan de derecha a izquierda, como la franja de avisos. Tus redes quedan fijas a la derecha. Se frena al pasar el mouse, para poder tocar la promo."
-            valor={Boolean(barra.movimiento)}
-            onCambiar={(si) =>
-              cambiar({ movimiento: si ? "NORMAL" : undefined })
-            }
-          />
-          {barra.movimiento ? (
-            <Segmentos
-              etiqueta="Velocidad"
-              explica="Qué tan rápido pasa. Lenta se lee más cómodo; rápida llama más la atención."
-              valor={barra.movimiento}
-              opciones={[
-                { value: "LENTA", label: "Lenta" },
-                { value: "NORMAL", label: "Normal" },
-                { value: "RAPIDA", label: "Rápida" },
-              ]}
-              onCambiar={(movimiento) => cambiar({ movimiento })}
+          {conAvisos ? (
+            <p className="rounded-lg bg-marca-970 px-3 py-2 text-xs text-marca-535">
+              Tus avisos pasan en esta misma cinta, porque la franja de avisos
+              está «Arriba de todo».
+            </p>
+          ) : (
+            <Llave
+              etiqueta="En movimiento"
+              explica="El texto y la promo pasan de derecha a izquierda, como la franja de avisos. Tus redes quedan fijas a la derecha. Si la promo lleva a algún lado, se frena al pasar el mouse para poder tocarla."
+              valor={Boolean(barra.movimiento)}
+              onCambiar={(si) =>
+                cambiar({ movimiento: si ? "NORMAL" : undefined })
+              }
+            />
+          )}
+          {barra.movimiento || conAvisos ? (
+            <OpcionesDeCinta
+              velocidad={barra.movimiento ?? diseno.avisos.velocidad}
+              onVelocidad={(movimiento) => cambiar({ movimiento })}
+              separacion={barra.separacion ?? "NORMAL"}
+              onSeparacion={(separacion) => cambiar({ separacion })}
+              tamano={barra.tamano ?? "NORMAL"}
+              onTamano={(tamano) => cambiar({ tamano })}
             />
           ) : null}
           <Llave
