@@ -8,6 +8,7 @@ import {
   Check,
 } from "lucide-react";
 import { MedicineReferenceNote } from "./medicine-reference-note";
+import { buscarPrimeroConPrecio } from "./lib/complemento-de-la-base";
 import { medicineLookupLinked } from "./lib/medicine-lookup";
 import { useProductScanner } from "./use-product-scanner";
 import { resolveProductKind } from "./lib/product-kind";
@@ -225,16 +226,16 @@ export function ExternalProductLookup({
             return next;
           });
         };
-        const searchMedicine = (siNoEsta?: () => void) => {
-          void request<MedicineResult>(
+        // Contesta si el código está en la base con precios.
+        const searchMedicine = () =>
+          request<MedicineResult>(
             `medicine-references/barcode/${queryCode}`,
           ).then(
             (medicines) => {
-              if (controller.signal.aborted) return;
+              if (controller.signal.aborted) return true;
               const exact = medicines.matches.filter(
                 (item) => externalGtin(item.barcode) === canonical,
               );
-              if (!exact.length) siNoEsta?.();
               const single =
                 exact.length === 1 && medicines.automaticSelection
                   ? exact[0]
@@ -260,20 +261,20 @@ export function ExternalProductLookup({
                 medicineBusy: false,
                 ...(exact.length ? { externalBusy: false } : {}),
               });
+              return exact.length > 0;
             },
             () => {
-              siNoEsta?.();
               update(
                 { medicineBusy: false },
                 "No se pudo consultar el padrón de medicamentos.",
               );
+              return controller.signal.aborted;
             },
           );
-        };
         if (detected !== undefined)
           callbacks.current.onKindDetected?.(detected);
         if (detected === true) {
-          searchMedicine();
+          void searchMedicine();
           update({ externalBusy: false });
           return;
         }
@@ -307,12 +308,7 @@ export function ExternalProductLookup({
           searchExternal();
           return;
         }
-        // Primero la base con precios (SISTEMA-197): lo que está ahí se vincula
-        // y su precio se actualiza solo. La de perfumería y fotos no tiene
-        // precio: se ofrece sólo si el código no está en la primera.
-        searchMedicine(() => {
-          if (!controller.signal.aborted) searchExternal();
-        });
+        void buscarPrimeroConPrecio(searchMedicine, searchExternal);
       })();
     }, barcodeLookupDelay(trigger));
     return () => {

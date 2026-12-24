@@ -59,3 +59,16 @@ export async function complementoDeLaBase(
     ficha?.image?.data_url;
   return { ...(foto ? { foto } : {}), ...(ficha ? { ficha } : {}) };
 }
+
+/**
+ * Orden de búsqueda de un código (SISTEMA-197): primero la base con precios.
+ * La de perfumería y fotos no tiene precio, así que se consulta sólo si el
+ * producto no está en la primera o si ésta no contestó.
+ */
+export async function buscarPrimeroConPrecio(
+  /** Dice si el código está en la base con precios. */
+  conPrecio: () => Promise<boolean>,
+  sinPrecio: () => void,
+) {
+  if (!(await conPrecio().catch(() => false))) sinPrecio();
+}
