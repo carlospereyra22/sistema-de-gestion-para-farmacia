@@ -1,15 +1,13 @@
 import { useState } from "react";
 import { Boxes, Check, Pencil, X } from "lucide-react";
-import {
-  MODULOS_DE_FARMACIA,
-  MODULOS_DE_GESTION,
-  RUBROS,
-  type ModuloDeGestion,
-  type Rubro,
-} from "@gestion/contracts";
+import { RUBROS, type ModuloDeGestion, type Rubro } from "@gestion/contracts";
 import { Boton } from "./boton";
 import { updatePlatformGestion } from "./lib/platform-api";
-import { TEXTO_DEL_MODULO, nombreDelRubro } from "./lib/platform-rubro";
+import {
+  modulosQueExisten,
+  nombreDelRubro,
+  TEXTO_DEL_MODULO,
+} from "./lib/platform-rubro";
 import { PlatformPanel } from "./platform-ui";
 
 /**
@@ -131,11 +129,8 @@ export function PlatformGestion({
         )}
       </div>
       <ul className="grid gap-x-8 border-t border-slate-100 pt-2 lg:grid-cols-2">
-        {MODULOS_DE_GESTION.filter(
-          // En otro rubro no existen: no se ofrecen (SISTEMA-192).
-          (modulo) =>
-            rubro === "FARMACIA" || !MODULOS_DE_FARMACIA.includes(modulo),
-        ).map((modulo) => {
+        {/* Los de otro rubro no se ofrecen (SISTEMA-192). */}
+        {modulosQueExisten(rubro).map((modulo) => {
           const { nombre, detalle } = TEXTO_DEL_MODULO[modulo];
           const prendido = !apagados.includes(modulo);
           return (

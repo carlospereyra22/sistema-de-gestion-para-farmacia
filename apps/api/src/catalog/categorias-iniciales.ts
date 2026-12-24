@@ -58,6 +58,48 @@ export const CATEGORIAS_DE_PANALERA: readonly CategoriaInicial[] = [
   { name: "Perfumería", icon: "spray", color: "indigo" },
 ];
 
+/** Una veterinaria (SISTEMA-202), con el mismo criterio: pocas principales. */
+export const CATEGORIAS_DE_VETERINARIA: readonly CategoriaInicial[] = [
+  {
+    name: "Alimentos",
+    icon: "bag",
+    color: "orange",
+    subcategorias: [
+      { name: "Alimento para perros", icon: "bag", color: "orange" },
+      { name: "Alimento para gatos", icon: "bag", color: "amber" },
+      // La bolsa se abre en unidades de 1 kg (docs/BOX_SPLIT.md).
+      { name: "Alimento suelto", icon: "box", color: "brown" },
+      { name: "Aves, peces y roedores", icon: "leaf", color: "lime" },
+      { name: "Snacks y premios", icon: "heart", color: "rose" },
+    ],
+  },
+  {
+    name: "Farmacia veterinaria",
+    icon: "pill",
+    color: "teal",
+    subcategorias: [
+      { name: "Antiparasitarios", icon: "shield", color: "emerald" },
+      { name: "Vacunas", icon: "syringe", color: "blue" },
+      { name: "Medicamentos veterinarios", icon: "pill", color: "teal" },
+      { name: "Insumos y descartables", icon: "bandage", color: "slate" },
+    ],
+  },
+  { name: "Higiene y estética", icon: "drops", color: "cyan" },
+  { name: "Piedras y arena sanitaria", icon: "box", color: "brown" },
+  {
+    name: "Accesorios",
+    icon: "tag",
+    color: "violet",
+    subcategorias: [
+      { name: "Collares y correas", icon: "tag", color: "violet" },
+      { name: "Camas y transportadoras", icon: "box", color: "indigo" },
+      { name: "Comederos y bebederos", icon: "drops", color: "blue" },
+      { name: "Ropa para mascotas", icon: "bag", color: "fuchsia" },
+    ],
+  },
+  { name: "Juguetes", icon: "sparkles", color: "yellow" },
+];
+
 /** Las doce sueltas con las que salieron las pañaleras antes de SISTEMA-194. */
 const PANALERA_SIN_AGRUPAR = [
   "Pañales",
@@ -112,7 +154,9 @@ export const categoriasIniciales = (
 ): readonly CategoriaInicial[] =>
   rubro === "PANALERA"
     ? CATEGORIAS_DE_PANALERA
-    : CATEGORIAS_DE_FARMACIA.map((name) => ({ name }));
+    : rubro === "VETERINARIA"
+      ? CATEGORIAS_DE_VETERINARIA
+      : CATEGORIAS_DE_FARMACIA.map((name) => ({ name }));
 
 export type CategoriaExistente = {
   name: string;

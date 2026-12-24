@@ -14,6 +14,7 @@
 // Usuarios (clave: la constante CLAVE de este archivo):
 //   duenio@fluidez.local      farmacia con datos y varias páginas en cada listado
 //   panalera@fluidez.local    pañalera recién creada, sin nada cargado
+//   veterinaria@fluidez.local veterinaria con mascotas e historia clínica
 //   plataforma@fluidez.local  panel de plataforma
 //   portal@fluidez.local      cliente del catálogo
 //

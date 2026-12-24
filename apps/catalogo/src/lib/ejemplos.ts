@@ -9,11 +9,18 @@ import { conMedicamentos } from "./palabras";
 // aviso) propio dejan de verse. Los textos valen para cualquier negocio del
 // rubro: nada de descuentos, horarios ni envíos que no se sepa que tiene.
 
-type Rubro = "FARMACIA" | "PANALERA" | "COMERCIO";
+type Rubro = "FARMACIA" | "PANALERA" | "VETERINARIA" | "COMERCIO";
 
 /** Dibujo y colores de un banner de ejemplo. */
 export type EjemploDeBanner = {
-  dibujo: "REMEDIOS" | "BEBE" | "BOLSA" | "CELULAR" | "OFERTAS" | "CUIDADO";
+  dibujo:
+    | "REMEDIOS"
+    | "BEBE"
+    | "MASCOTA"
+    | "BOLSA"
+    | "CELULAR"
+    | "OFERTAS"
+    | "CUIDADO";
   /** DEGRADE y OFERTA van con letras blancas; SUAVE, con oscuras. */
   color: "DEGRADE" | "SUAVE" | "OFERTA";
   bajada: string;
@@ -25,7 +32,9 @@ type DatosDePortada = Pick<
 >;
 
 const rubroDe = (portada: DatosDePortada): Rubro =>
-  portada.rubro === "PANALERA" || portada.rubro === "COMERCIO"
+  portada.rubro === "PANALERA" ||
+  portada.rubro === "VETERINARIA" ||
+  portada.rubro === "COMERCIO"
     ? portada.rubro
     : portada.rubro === "FARMACIA" || conMedicamentos()
       ? "FARMACIA"
@@ -45,6 +54,11 @@ const PRESENTACION: Record<
     bajada: "Pañales, higiene, alimentación y accesorios",
     dibujo: "BEBE",
   },
+  VETERINARIA: {
+    titulo: "Todo para tu mascota, en un solo lugar",
+    bajada: "Alimentos, antiparasitarios, higiene y accesorios",
+    dibujo: "MASCOTA",
+  },
   COMERCIO: {
     titulo: "Todo lo que buscás, en un solo lugar",
     bajada: "Mirá los productos y armá tu pedido",
@@ -60,6 +74,10 @@ const CUIDADO: Record<Rubro, { titulo: string; bajada: string }> = {
   PANALERA: {
     titulo: "Cuidado suave para cada etapa",
     bajada: "Higiene y protección para su piel",
+  },
+  VETERINARIA: {
+    titulo: "Cuidalo todos los días",
+    bajada: "Higiene, protección y todo lo que necesita",
   },
   COMERCIO: {
     titulo: "Lo que necesitás, todos los días",

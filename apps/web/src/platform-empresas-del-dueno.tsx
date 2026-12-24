@@ -111,7 +111,8 @@ export function EmpresasDelDueno({
                 Sumar otra empresa
               </span>
               <span className="block text-xs text-slate-500">
-                Pañalera, comercio u otra farmacia, con esta misma cuenta
+                Farmacia, pañalera, veterinaria o comercio, con esta misma
+                cuenta
               </span>
             </span>
           </button>

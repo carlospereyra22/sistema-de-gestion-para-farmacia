@@ -10,7 +10,7 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import {
-  MODULOS_DE_FARMACIA,
+  MODULO_SOLO_DE,
   MODULOS_DE_GESTION,
   RUBROS,
   type ModuloDeGestion,
@@ -28,6 +28,7 @@ import { PrismaService } from "../prisma/prisma.service";
  */
 export const NOMBRE_DEL_MODULO: Record<ModuloDeGestion, string> = {
   MEDICAMENTOS: "Medicamentos",
+  MASCOTAS: "Mascotas",
   BASE_PVP: "Base de medicamentos y PVP",
   SEGUIMIENTOS: "Seguimientos",
   OFERTAS: "Ofertas",
@@ -48,6 +49,10 @@ export const apagadosDelRubro = (rubro: Rubro): ModuloDeGestion[] => [
 export const ordenarModulos = (valores: readonly string[]): ModuloDeGestion[] =>
   MODULOS_DE_GESTION.filter((modulo) => valores.includes(modulo));
 
+/** Si el módulo existe en ese rubro (SISTEMA-192). */
+export const existeEnElRubro = (modulo: ModuloDeGestion, rubro: Rubro) =>
+  (MODULO_SOLO_DE[modulo] ?? rubro) === rubro;
+
 /**
  * Los que de verdad no tiene la empresa: los que le apagaron y los que su rubro
  * no lleva (SISTEMA-192). Leer siempre por acá, no la columna sola.
@@ -56,9 +61,12 @@ export const modulosQueNoTiene = (empresa: {
   rubro: Rubro;
   modulosApagados: readonly string[];
 }): string[] =>
-  empresa.rubro === "FARMACIA"
-    ? [...empresa.modulosApagados]
-    : ordenarModulos([...empresa.modulosApagados, ...MODULOS_DE_FARMACIA]);
+  ordenarModulos([
+    ...empresa.modulosApagados,
+    ...MODULOS_DE_GESTION.filter(
+      (modulo) => !existeEnElRubro(modulo, empresa.rubro),
+    ),
+  ]);
 
 /**
  * Las empresas conectadas a la base externa de productos (perfumería,
@@ -100,15 +108,16 @@ export const RequiereModulo = (
 ) => SetMetadata(MODULO_REQUERIDO, modulos);
 
 /** Las empresas que no lo tienen: apagado o fuera de su rubro. */
-const sinElModulo = (modulo: ModuloDeGestion): Prisma.OrganizationWhereInput =>
-  MODULOS_DE_FARMACIA.includes(modulo)
+const sinElModulo = (
+  modulo: ModuloDeGestion,
+): Prisma.OrganizationWhereInput => {
+  const rubro = MODULO_SOLO_DE[modulo];
+  return rubro
     ? {
-        OR: [
-          { modulosApagados: { has: modulo } },
-          { rubro: { not: "FARMACIA" } },
-        ],
+        OR: [{ modulosApagados: { has: modulo } }, { rubro: { not: rubro } }],
       }
     : { modulosApagados: { has: modulo } };
+};
 
 /** 403 con código: la web no lo confunde con una falta de permiso. */
 export const moduloNoHabilitado = (modulo: ModuloDeGestion) =>
@@ -171,6 +180,8 @@ export class ModuloInterceptor implements NestInterceptor {
 const QUE_ES: Record<Exclude<Rubro, "FARMACIA">, string> = {
   PANALERA:
     "una pañalera argentina (vende pañales, higiene y artículos para bebés al público; no vende medicamentos)",
+  VETERINARIA:
+    "una veterinaria argentina (atiende mascotas y vende alimento, accesorios y productos veterinarios al público; por este medio no se diagnostica ni se indican medicamentos o dosis para un animal: eso lo decide el veterinario en la consulta)",
   COMERCIO:
     "un comercio argentino (vende sus productos al público; no vende medicamentos)",
 };

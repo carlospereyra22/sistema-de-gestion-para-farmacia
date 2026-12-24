@@ -249,6 +249,7 @@ import {
 } from "./account-branch-selector";
 import {
   textoDelRubro,
+  useConBase,
   useEmpresas,
   useModulo,
   useTextosDelRubro,
@@ -493,6 +494,7 @@ import { reservasDelCatalogo } from "./lib/catalogo-online-api";
 import { choquesConReservas, textoDelChoque } from "./lib/reservas-catalogo";
 import { StatusToast } from "./status-toast";
 import type { CompraDelAsistente } from "./lib/asistente-gestion";
+import { MascotasWorkspace } from "./mascotas-workspace";
 import { OperationHistory } from "./operation-history";
 import {
   canOpenAdministrationTab,
@@ -619,6 +621,7 @@ import {
   FileDown,
   Minus,
   Package,
+  PawPrint,
   Plus,
   ScanBarcode,
   Search,
@@ -897,6 +900,7 @@ const views: {
   { name: "Transferencias", icon: ArrowLeftRight },
   { name: "Reportes", icon: ChartNoAxesCombined },
   { name: "Clientes", icon: ContactRound },
+  { name: "Mascotas", icon: PawPrint },
   { name: "Cuentas corrientes", icon: NotebookTabs },
   { name: "Cuentas por pagar", icon: ReceiptText },
   { name: "Proveedores", icon: Truck },
@@ -1013,7 +1017,7 @@ export function WorkspaceShell({
     textoDelRubro(nombre, conMedicamentos);
   const puedeVer = (nombre: View) =>
     canOpenView(nombre, permissionCodes) &&
-    vistaHabilitada(nombre, empresas.modulosApagados) &&
+    vistaHabilitada(nombre, empresas.modulosApagados, empresas.rubro) &&
     (nombre !== "Catálogo online" || catalogoHabilitado) &&
     (nombre !== "Preventa" || preventaHabilitada) &&
     (nombre !== "Pedidos" || pedidosJuntos);
@@ -1045,6 +1049,12 @@ export function WorkspaceShell({
     pedidosJuntos && (nombre === "Catálogo online" || nombre === "Preventa");
   const enElMenu = (nombre: View) =>
     puedeVer(nombre) && !dentroDePedidos(nombre);
+  // De la ficha del cliente a la de su mascota (SISTEMA-202).
+  const [mascotaParaVer, setMascotaParaVer] = useState<string>();
+  const limpiarMascotaParaVer = useCallback(
+    () => setMascotaParaVer(undefined),
+    [],
+  );
   const [pestanaPedidos, setPestanaPedidos] = useState<PestanaPedidos>(() =>
     location.view === "Preventa"
       ? "preventa"
@@ -2485,7 +2495,7 @@ export function WorkspaceShell({
         <header
           ref={sidebar.header}
           data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
-          className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
+          className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Mascotas" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
         >
           <div className="flex h-full items-center gap-3">
             {/* La marca es la parte de arriba del menú lateral: mismo ancho y
@@ -2517,6 +2527,7 @@ export function WorkspaceShell({
               view === "Preventa" ||
               view === "Pedidos" ||
               view === "Clientes" ||
+              view === "Mascotas" ||
               view === "Proveedores" ||
               view === "Inventario" ||
               view === "Productos" ||
@@ -2553,6 +2564,8 @@ export function WorkspaceShell({
                   <Inbox size={22} aria-hidden />
                 ) : view === "Clientes" ? (
                   <ContactRound size={22} aria-hidden />
+                ) : view === "Mascotas" ? (
+                  <PawPrint size={22} aria-hidden />
                 ) : view === "Inventario" ? (
                   <Boxes size={22} aria-hidden />
                 ) : view === "Productos" ? (
@@ -2989,6 +3002,7 @@ export function WorkspaceShell({
               view !== "Inventario" &&
               view !== "Proveedores" &&
               view !== "Clientes" &&
+              view !== "Mascotas" &&
               view !== "Compras" &&
               view !== "Transferencias" &&
               view !== "Reportes" &&
@@ -3428,6 +3442,43 @@ export function WorkspaceShell({
                 altaDelAsistente={clienteDelAsistente}
                 onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
                 products={products}
+                {...(puedeVer("Mascotas")
+                  ? {
+                      onVerMascota: (id: string) => {
+                        setMascotaParaVer(id);
+                        setPage("Mascotas");
+                      },
+                    }
+                  : {})}
+              />
+            ) : null}
+            {ready && view === "Mascotas" ? (
+              <MascotasWorkspace
+                key={`mascotas:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                branchId={branchId}
+                {...(mascotaParaVer ? { mascotaInicial: mascotaParaVer } : {})}
+                onMascotaInicialUsada={limpiarMascotaParaVer}
+                empresa={
+                  savedOrganizationName?.organizationId === organizationId
+                    ? savedOrganizationName!.name
+                    : (organizationName ?? "")
+                }
+                {...(permissionCodes.includes("SALE_MANAGE") &&
+                puedeVer("Ventas")
+                  ? {
+                      onCobrar: (clienteId: string) => {
+                        setVentaDelAsistente({
+                          clienteId,
+                          renglones: [],
+                          avisos: [],
+                        });
+                        setSalesScreen("pos");
+                        setPage("Ventas");
+                      },
+                    }
+                  : {})}
               />
             ) : null}
             {ready &&
@@ -9553,11 +9604,14 @@ function Sales({
   const conMedicamentos = useModulo("MEDICAMENTOS");
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [salePacks, setSalePacks] = useState<PurchasePack[]>([]);
+  const conBase = useConBase();
   useEffect(() => {
+    // Sin la base de PVP la API lo rechaza: no hay nada que pedir.
+    if (!conBase) return setSalePacks([]);
     getMedicinePacks(token, organizationId).then(setSalePacks, () =>
       setSalePacks([]),
     );
-  }, [token, organizationId]);
+  }, [token, organizationId, conBase]);
   const catalogId = useId();
   const productSearchRef = useRef<HTMLInputElement>(null);
   const [paymentAmount, setPaymentAmount] = useState("");

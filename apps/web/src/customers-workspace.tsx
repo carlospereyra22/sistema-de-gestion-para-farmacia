@@ -55,6 +55,7 @@ export function CustomersWorkspace({
   products,
   altaDelAsistente,
   onAltaDelAsistenteUsada,
+  onVerMascota,
 }: {
   token: string;
   organizationId: string;
@@ -72,6 +73,8 @@ export function CustomersWorkspace({
     customerId?: string;
   };
   onAltaDelAsistenteUsada?: () => void;
+  /** Abre la ficha de una mascota (SISTEMA-202); sólo en una veterinaria. */
+  onVerMascota?: (id: string) => void;
 }) {
   const memoria = useMemoriaDePantallas();
   const pedido = useRef(0);
@@ -237,6 +240,7 @@ export function CustomersWorkspace({
           onEditar={() => setEditor({ customer: selected })}
           onAviso={notify}
           {...(products ? { productos: products } : {})}
+          {...(onVerMascota ? { onVerMascota } : {})}
           {...(conSeguimientos
             ? {
                 onVerSeguimientos: () => {

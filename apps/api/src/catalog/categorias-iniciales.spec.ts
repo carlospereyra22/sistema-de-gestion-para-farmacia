@@ -5,6 +5,7 @@ import { CatalogService } from "./catalog.service";
 import {
   CATEGORIAS_DE_FARMACIA,
   CATEGORIAS_DE_PANALERA,
+  CATEGORIAS_DE_VETERINARIA,
   categoriasIniciales,
 } from "./categorias-iniciales";
 
@@ -29,7 +30,7 @@ const deFarmacia = () =>
   }));
 
 function servicio(
-  rubro: "FARMACIA" | "PANALERA" | "COMERCIO",
+  rubro: "FARMACIA" | "PANALERA" | "VETERINARIA" | "COMERCIO",
   existentes: { name: string }[],
 ) {
   let n = 0;
@@ -102,8 +103,33 @@ describe("categorías iniciales por rubro (SISTEMA-189)", () => {
     ]);
   });
 
+  it("la veterinaria arranca con las suyas (SISTEMA-202)", async () => {
+    const suyas = CATEGORIAS_DE_VETERINARIA.flatMap((c) => [
+      c,
+      ...(c.subcategorias ?? []),
+    ]);
+    const nombres = suyas.map((c) => c.name);
+    expect(new Set(nombres).size).toBe(nombres.length);
+    for (const { icon, color } of suyas) {
+      expect(CATEGORY_ICONS).toContain(icon);
+      expect(CATEGORY_COLORS).toContain(color);
+    }
+    const { catalogo } = servicio("VETERINARIA", []);
+    const { categories } = await catalogo.ensureDefaultCategories("u", "o");
+    expect(categories.map((c) => c.name)).toEqual(nombres);
+    // Una que pasó de farmacia sin haber usado sus categorías también.
+    const cambiada = servicio("VETERINARIA", deFarmacia());
+    await cambiada.catalogo.ensureDefaultCategories("u", "o");
+    expect(cambiada.creadas.map((c) => c.name)).toContain("Alimentos");
+  });
+
   it("pocas principales: lo parecido va como subcategoría (SISTEMA-194)", () => {
-    for (const rubro of ["FARMACIA", "PANALERA", "COMERCIO"] as const)
+    for (const rubro of [
+      "FARMACIA",
+      "PANALERA",
+      "VETERINARIA",
+      "COMERCIO",
+    ] as const)
       expect(categoriasIniciales(rubro).length).toBeLessThanOrEqual(10);
     const adentro = (nombre: string) =>
       CATEGORIAS_DE_PANALERA.find((c) => c.name === nombre)?.subcategorias?.map(

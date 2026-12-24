@@ -30,6 +30,7 @@ it("el menú lateral tiene un ícono propio por sección", () => {
     "Transferencias",
     "Reportes",
     "Clientes",
+    "Mascotas",
     "Cuentas corrientes",
     "Cuentas por pagar",
     "Proveedores",

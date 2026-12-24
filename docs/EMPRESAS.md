@@ -19,6 +19,7 @@ con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus s
 | ---------------- | ---------------------------------------- |
 | Farmacia         | (tiene todo)                             |
 | Pañalera         | Medicamentos                             |
+| Veterinaria      | Medicamentos, Base de medicamentos y PVP |
 | Comercio general | Medicamentos, Base de medicamentos y PVP |
 
 | Módulo                     | Qué incluye                                                                          |
@@ -30,10 +31,13 @@ con el mismo correo y la misma clave a todas, y en cada una tiene su rol y sus s
 | Compras                    | Compras, proveedores y lo que se les debe                                            |
 | Transferencias             | Mercadería entre sucursales                                                          |
 | Finanzas                   | Tesorería y Contabilidad                                                             |
+| Mascotas                   | Ficha, historia clínica y avisos a los dueños (sólo veterinarias, ver `MASCOTAS.md`) |
 
 - El rubro decide con qué **arranca** la empresa. Después el superadmin prende o apaga cada módulo
   en el detalle de la empresa; cambiar el rubro no toca los módulos.
-- **Medicamentos existe sólo en Farmacia** (`MODULOS_DE_FARMACIA`, SISTEMA-192). En una pañalera o un comercio
+- **Mascotas existe sólo en Veterinaria** (SISTEMA-202), con la misma regla que Medicamentos: qué módulo es de un
+  solo rubro está en `MODULO_SOLO_DE` (`packages/contracts`).
+- **Medicamentos existe sólo en Farmacia** (SISTEMA-192). En una pañalera o un comercio
   cuenta siempre como apagado aunque la base lo tenga prendido, no se ofrece en el panel y la API rechaza
   prenderlo. Así nunca aparecen laboratorio, droga, receta ni «Es medicamento», y siempre están Marca y
   [Talles y colores](TALLES_Y_COLORES.md). La **Base de medicamentos y PVP** es otro módulo: la pañalera la usa
@@ -126,6 +130,14 @@ que la farmacia siga como siempre. Al ajustar algo de un rubro, sumarlo a esa pr
 1. Sumarlo a `RUBROS` con los módulos que arrancan apagados.
 2. Migración aditiva que agregue el valor al enum `Rubro`.
 3. Su frase en `QUE_ES` (`apps/api/src/organizations/modulos.ts`); TypeScript avisa si falta.
+4. Lo que TypeScript también exige: sus textos en `TEXTOS_DEL_RUBRO` (`apps/web/src/lib/empresas.ts`) y su ícono en
+   `platform-rubro.tsx`.
+5. Lo que **no** avisa y hay que mirar: categorías iniciales (`categorias-iniciales.ts`), dibujo de Inicio
+   (`dashboard-welcome.tsx`), diseños del catálogo (`LO_SUYO` en `lib/catalogo-diseno-rubro.ts`) y banners de ejemplo
+   (`apps/catalogo/src/lib/ejemplos.ts`). Sin eso sale como un comercio general.
+6. Si tiene un módulo propio, va en `MODULO_SOLO_DE`: como la base guarda sólo los apagados, uno nuevo queda prendido
+   para todos.
+7. Un caso en `apps/api/test/panalera-nueva.integration.spec.ts`.
 
 ## Varias empresas con la misma cuenta
 

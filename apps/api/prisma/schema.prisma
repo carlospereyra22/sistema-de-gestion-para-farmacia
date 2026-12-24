@@ -89,6 +89,7 @@ enum Rubro {
   FARMACIA
   PANALERA
   COMERCIO
+  VETERINARIA
 }
 
 model Organization {
@@ -127,7 +128,7 @@ model Organization {
   id              String             @id @default(uuid()) @db.Uuid
   name            String
   active          Boolean            @default(true)
-  /// Rubro de la empresa (SISTEMA-178): farmacia, pañalera o comercio general.
+  /// Rubro de la empresa (SISTEMA-178): farmacia, pañalera, veterinaria o comercio general.
   rubro                      Rubro                           @default(FARMACIA)
   /// Módulos de la gestión apagados (SISTEMA-178, MODULOS_DE_GESTION en
   /// @gestion/contracts). Vacío = tiene todos. Los cambia el panel de plataforma.
@@ -1454,6 +1455,7 @@ model Customer {
   juegoJugadas JuegoJugada[]
   juegoTickets JuegoTicketMovimiento[]
   followUps CustomerFollowUp[]
+  mascotas Mascota[]
 
   @@index([organizationId, name])
   @@index([priceListId])
@@ -1517,6 +1519,106 @@ model CustomerFollowUpNotice {
 
   @@index([followUpId, dueOn])
   @@index([organizationId, status])
+}
+
+/// Mascota de un cliente de una veterinaria (SISTEMA-202). Nunca se borra: se
+/// archiva (`active`) o se anota su fallecimiento, y su historia queda.
+model Mascota {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  customerId String @db.Uuid
+  name String @db.VarChar(80)
+  /// ESPECIES en @gestion/contracts.
+  especie String @db.VarChar(12)
+  raza String? @db.VarChar(80)
+  sexo String? @db.VarChar(8)
+  castrada Boolean?
+  nacimiento DateTime? @db.Date
+  color String? @db.VarChar(80)
+  microchip String? @db.VarChar(32)
+  alergias String? @db.VarChar(500)
+  notas String? @db.VarChar(1000)
+  fallecidaOn DateTime? @db.Date
+  active Boolean @default(true)
+  createdById String @db.Uuid
+  createdByName String @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  atenciones MascotaAtencion[]
+  turnos MascotaTurno[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, name])
+  @@index([customerId])
+}
+
+/// Un renglón de la historia clínica (SISTEMA-202). No se borra: se anula con
+/// su motivo. `proximaFecha` es lo que le toca después (refuerzo, control).
+model MascotaAtencion {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  mascotaId String @db.Uuid
+  /// TIPOS_DE_ATENCION en @gestion/contracts.
+  tipo String @db.VarChar(16)
+  fecha DateTime @db.Date
+  titulo String @db.VarChar(120)
+  detalle String? @db.VarChar(4000)
+  /// Lo que tiene que hacer el dueño en su casa.
+  indicaciones String? @db.VarChar(2000)
+  pesoGramos Int?
+  temperaturaDecimas Int?
+  lote String? @db.VarChar(60)
+  profesional String? @db.VarChar(120)
+  proximaFecha DateTime? @db.Date
+  /// La atención posterior con la que se cumplió la próxima fecha.
+  proximaCumplidaPorId String? @db.Uuid
+  /// La dieron por hecha a mano: no se avisa más.
+  proximaDescartadaEn DateTime? @db.Timestamptz(6)
+  /// Cuándo se le avisó al dueño por esa fecha.
+  avisadaEn DateTime? @db.Timestamptz(6)
+  anuladaEn DateTime? @db.Timestamptz(6)
+  anuladaById String? @db.Uuid
+  anuladaMotivo String? @db.VarChar(300)
+  createdById String @db.Uuid
+  createdByName String @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  mascota Mascota @relation(fields: [mascotaId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([mascotaId, fecha])
+  @@index([organizationId, proximaFecha])
+}
+
+/// Un turno de la agenda de una sucursal (SISTEMA-202). No se borra: se cancela.
+model MascotaTurno {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  mascotaId String @db.Uuid
+  fecha DateTime @db.Date
+  /// "HH:MM", hora de Argentina.
+  hora String @db.VarChar(5)
+  minutos Int
+  /// TIPOS_DE_ATENCION en @gestion/contracts.
+  tipo String @db.VarChar(16)
+  motivo String @db.VarChar(120)
+  profesional String? @db.VarChar(120)
+  notas String? @db.VarChar(500)
+  /// ESTADOS_DE_TURNO en @gestion/contracts.
+  estado String @default("PENDIENTE") @db.VarChar(12)
+  avisadoEn DateTime? @db.Timestamptz(6)
+  /// Lo que se cargó en la historia al atenderlo.
+  atencionId String? @db.Uuid
+  createdById String @db.Uuid
+  createdByName String @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  mascota Mascota @relation(fields: [mascotaId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([branchId, fecha])
+  @@index([mascotaId, fecha])
+  @@index([organizationId, fecha])
 }
 
 /// Sugerido que la farmacia no quiere seguir (SISTEMA-163): no vuelve a aparecer.

@@ -2,6 +2,12 @@
 
 ## DECIDED
 
+- 24/12/2026 (SISTEMA-202): la veterinaria es un rubro más del mismo sistema, con un
+  módulo propio (Mascotas) y no un sistema aparte. La mascota cuelga de un cliente y usa
+  los permisos de Clientes. Una vacuna, un control y un baño son el mismo registro
+  (`MascotaAtencion`) con una próxima fecha opcional, en vez de una tabla por cosa. Los
+  módulos de un solo rubro se declaran en `MODULO_SOLO_DE`. Ver `MASCOTAS.md`.
+
 - 22/12/2026 (SISTEMA-184): cada talle y color es un producto común agrupado bajo un
   modelo, en vez de una tabla de variantes con su propio stock. Así ventas, compras, stock,
   códigos y reportes no cambian. El nombre completo lo arma el sistema, porque tickets y

@@ -81,7 +81,9 @@ describe("ejemplos de los diseños", () => {
         .join(" ");
     expect(textos("PANALERA")).toContain("bebé");
     expect(textos("PANALERA")).not.toMatch(/medicamento|salud/i);
-    expect(textos("COMERCIO")).not.toMatch(/medicamento|salud|bebé/i);
+    expect(textos("VETERINARIA")).toContain("mascota");
+    expect(textos("VETERINARIA")).not.toMatch(/medicamento|salud|bebé/i);
+    expect(textos("COMERCIO")).not.toMatch(/medicamento|salud|bebé|mascota/i);
     // Una API de antes no manda el rubro: alcanza con saber si hay medicamentos.
     fijarRubro(false);
     expect(

@@ -1,4 +1,5 @@
 import {
+  MODULO_SOLO_DE,
   MODULOS_DE_GESTION,
   RUBROS,
   type ModuloDeGestion,
@@ -13,6 +14,11 @@ export const TEXTO_DEL_MODULO: Record<
   MEDICAMENTOS: {
     nombre: "Medicamentos",
     detalle: "Receta, droga, laboratorio, genéricos y precios para revisar.",
+  },
+  MASCOTAS: {
+    nombre: "Mascotas",
+    detalle:
+      "Turnos, ficha de cada mascota, historia clínica, vacunas y avisos a los dueños.",
   },
   BASE_PVP: {
     nombre: "Base de medicamentos y PVP",
@@ -49,8 +55,16 @@ const datosDelRubro = (codigo: Rubro | undefined) =>
 export const nombreDelRubro = (codigo: Rubro | undefined) =>
   datosDelRubro(codigo).nombre;
 
+/** Los módulos que existen en ese rubro: los demás no se ofrecen. */
+export const modulosQueExisten = (codigo: Rubro): ModuloDeGestion[] =>
+  MODULOS_DE_GESTION.filter(
+    (modulo) => (MODULO_SOLO_DE[modulo] ?? codigo) === codigo,
+  );
+
 /** Con qué módulos arranca una empresa de ese rubro. */
 export function modulosDelRubro(codigo: Rubro): ModuloDeGestion[] {
   const apagados: readonly ModuloDeGestion[] = datosDelRubro(codigo).apagados;
-  return MODULOS_DE_GESTION.filter((modulo) => !apagados.includes(modulo));
+  return modulosQueExisten(codigo).filter(
+    (modulo) => !apagados.includes(modulo),
+  );
 }

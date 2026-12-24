@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { EmpresasContext } from "./lib/empresas";
 import { Check, Percent, Plus, Shirt, X } from "lucide-react";
 
 import { Boton } from "./boton";
@@ -25,7 +32,7 @@ import {
   ejesDe,
   fotosDe,
   sinPropuesta,
-  TALLES_SUGERIDOS,
+  tallesSugeridos,
   textoDeCombinacion,
   unidadesDe,
   type BorradorDeModelo,
@@ -243,6 +250,7 @@ export function TallesYColores({
       });
     return () => control.abort();
   }, [faltan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { rubro } = useContext(EmpresasContext);
   const hayGrilla = valor.talles.length > 0 || valor.colores.length > 0;
   const fijos = (campo: "talle" | "color") =>
     new Set(guardadas.map((g) => (g[campo] ?? "").toLowerCase()));
@@ -255,7 +263,7 @@ export function TallesYColores({
         ayuda={AYUDA.talles}
         ejemplo="Otro talle"
         elegidas={valor.talles}
-        sugeridas={TALLES_SUGERIDOS}
+        sugeridas={tallesSugeridos(rubro)}
         fijas={fijos("talle")}
         onAgregar={(talle) => onChange(conTalle(valor, talle))}
         onQuitar={(talle) =>

@@ -1,10 +1,18 @@
-import { Baby, Check, Pill, ShoppingBag, type LucideIcon } from "lucide-react";
+import {
+  Baby,
+  Check,
+  PawPrint,
+  Pill,
+  ShoppingBag,
+  type LucideIcon,
+} from "lucide-react";
 import { RUBROS, type Rubro } from "@gestion/contracts";
 import { modulosDelRubro, TEXTO_DEL_MODULO } from "./lib/platform-rubro";
 
 const ICONO_DEL_RUBRO: Record<Rubro, LucideIcon> = {
   FARMACIA: Pill,
   PANALERA: Baby,
+  VETERINARIA: PawPrint,
   COMERCIO: ShoppingBag,
 };
 
@@ -33,7 +41,7 @@ export function ElegirRubro({
       <div
         role="radiogroup"
         aria-label="Rubro"
-        className="grid gap-3 sm:grid-cols-3"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
         {RUBROS.map(({ codigo, nombre, detalle }) => {
           const Icono = ICONO_DEL_RUBRO[codigo];

@@ -31,6 +31,8 @@ const viewPermissions: Partial<Record<WorkspaceView, readonly string[]>> = {
   Contabilidad: ["ACCOUNTING_READ", "ACCOUNTING_MANAGE"],
   Reportes: ["REPORT_READ"],
   Clientes: ["PARTY_READ"],
+  // Las mascotas son de los clientes (SISTEMA-202).
+  Mascotas: ["PARTY_READ"],
   "Cuentas corrientes": ["ACCOUNT_READ"],
   "Cuentas por pagar": ["PAYABLE_READ"],
   Proveedores: ["PARTY_READ"],

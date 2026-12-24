@@ -18,6 +18,7 @@ import { PreciosParaRevisarController } from "../src/catalog/precios-para-revisa
 import { PreciosParaRevisarService } from "../src/catalog/precios-para-revisar.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { InventoryService } from "../src/inventory/inventory.service";
+import { MascotasController } from "../src/mascotas/mascotas.controller";
 import { ModuloInterceptor } from "../src/organizations/modulos";
 import { PlatformBillingService } from "../src/platform/platform-billing.service";
 import { PlatformOrganizationsService } from "../src/platform/platform-organizations.service";
@@ -184,7 +185,7 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
   it("la pañalera sale con todo salvo lo propio de farmacia", async () => {
     const f = await empresaNueva("PANALERA");
     // Sólo Medicamentos (receta, droga, laboratorio): la base queda prendida.
-    expect(f.sinModulos).toEqual(["MEDICAMENTOS"]);
+    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "MASCOTAS"]);
     for (const controlador of [...DE_LA_BASE, ...DE_SEGUIMIENTO])
       expect([controlador.name, await f.entra(controlador)]).toEqual([
         controlador.name,
@@ -386,7 +387,9 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
 
   it("la farmacia sale como siempre: con todo y sin talles", async () => {
     const f = await empresaNueva("FARMACIA");
-    expect(f.sinModulos).toEqual([]);
+    // Mascotas existe sólo en una veterinaria (SISTEMA-202).
+    expect(f.sinModulos).toEqual(["MASCOTAS"]);
+    expect(await f.entra(MascotasController)).toBe(false);
     for (const controlador of [...DE_LA_BASE, ...DE_SEGUIMIENTO])
       expect(await f.entra(controlador)).toBe(true);
     expect(f.categorias).toContain("Medicamentos");
@@ -463,9 +466,44 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
 
   it("un comercio sale sin la base ni sus precios", async () => {
     const f = await empresaNueva("COMERCIO");
-    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "BASE_PVP"]);
+    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "MASCOTAS", "BASE_PVP"]);
     for (const controlador of DE_LA_BASE)
       expect(await f.entra(controlador)).toBe(false);
+    expect((await f.crearTalles()).productos).toHaveLength(2);
+  }, 60_000);
+
+  it("la veterinaria sale con mascotas y sus categorías, sin la base de remedios (SISTEMA-202)", async () => {
+    const f = await empresaNueva("VETERINARIA");
+    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "BASE_PVP"]);
+    for (const controlador of [MascotasController, ...DE_SEGUIMIENTO])
+      expect(await f.entra(controlador)).toBe(true);
+    for (const controlador of DE_LA_BASE)
+      expect(await f.entra(controlador)).toBe(false);
+    expect(await arbol(f.id)).toEqual({
+      Accesorios: [
+        "Camas y transportadoras",
+        "Collares y correas",
+        "Comederos y bebederos",
+        "Ropa para mascotas",
+      ],
+      Alimentos: [
+        "Alimento para gatos",
+        "Alimento para perros",
+        "Alimento suelto",
+        "Aves, peces y roedores",
+        "Snacks y premios",
+      ],
+      "Farmacia veterinaria": [
+        "Antiparasitarios",
+        "Insumos y descartables",
+        "Medicamentos veterinarios",
+        "Vacunas",
+      ],
+      "Higiene y estética": [],
+      Juguetes: [],
+      "Piedras y arena sanitaria": [],
+    });
+    // La ropa para mascotas también va por talle y color.
     expect((await f.crearTalles()).productos).toHaveLength(2);
   }, 60_000);
 });

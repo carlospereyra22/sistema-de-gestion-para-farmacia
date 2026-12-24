@@ -1,5 +1,9 @@
 import { createContext, useCallback, useContext } from "react";
-import type { ModuloDeGestion, Rubro } from "@gestion/contracts";
+import {
+  MODULO_SOLO_DE,
+  type ModuloDeGestion,
+  type Rubro,
+} from "@gestion/contracts";
 import type { CurrentUserProfile } from "./api";
 import type { WorkspaceView } from "./workspace-location";
 
@@ -112,15 +116,28 @@ export function permisosEnEmpresa(membresia: Membresia | undefined): string[] {
 const MODULO_DE_LA_VISTA: Partial<Record<WorkspaceView, ModuloDeGestion>> = {
   Transferencias: "TRANSFERENCIAS",
   Proveedores: "COMPRAS",
+  Mascotas: "MASCOTAS",
 };
 
 export const vistaHabilitada = (
   vista: WorkspaceView,
   apagados: readonly string[],
+  rubro?: Rubro,
 ) => {
   const modulo = MODULO_DE_LA_VISTA[vista];
-  return !modulo || !apagados.includes(modulo);
+  return !modulo || tieneModulo(modulo, apagados, rubro);
 };
+
+/**
+ * Prendido y de su rubro (SISTEMA-202). La API ya manda como apagado lo que no
+ * es del rubro, pero el perfil guardado en la PC puede ser anterior a que el
+ * módulo existiera: sin esto, una farmacia vería Mascotas al abrir sin internet.
+ */
+const tieneModulo = (
+  modulo: ModuloDeGestion,
+  apagados: readonly string[],
+  rubro: Rubro = "FARMACIA",
+) => !apagados.includes(modulo) && (MODULO_SOLO_DE[modulo] ?? rubro) === rubro;
 
 const clave = (correo: string) =>
   `empresa-activa:${correo.trim().toLowerCase()}`;
@@ -170,6 +187,12 @@ export const useEmpresas = () => useContext(EmpresasContext);
 /** El módulo está prendido en la empresa en la que se trabaja. */
 export const useModulo = (modulo: ModuloDeGestion) =>
   !useContext(EmpresasContext).modulosApagados.includes(modulo);
+
+/** Si lleva mascotas e historia clínica: sólo una veterinaria (SISTEMA-202). */
+export const useConMascotas = () => {
+  const { modulosApagados, rubro } = useContext(EmpresasContext);
+  return tieneModulo("MASCOTAS", modulosApagados, rubro);
+};
 
 /**
  * Las mismas palabras para otro rubro (SISTEMA-178): sin medicamentos, el
@@ -234,6 +257,18 @@ const TEXTOS_DEL_RUBRO: Readonly<
     "Ej.: tratamiento de presión, receta del Dr. Gómez":
       "Ej.: usa talle M, en marzo pasa a G",
     "Te escribimos por tu tratamiento:": "Te escribimos por lo de tu bebé:",
+  },
+  VETERINARIA: {
+    ...TEXTOS_COMUNES,
+    "Ej.: Actron, ibuprofeno 400…": "Ej.: alimento para gatos, pipeta…",
+    "Ej. Actron 400…": "Ej. Alimento para perros…",
+    "Ej. Actron 600": "Ej. Alimento perro adulto x 15 kg",
+    "Ibuprofeno x20 de $6.800 se vende a $5.000.":
+      "Una pipeta de $6.800 se vende a $5.000.",
+    "Cada cuántos días lo toma": "Cada cuántos días lo repone",
+    "Ej.: tratamiento de presión, receta del Dr. Gómez":
+      "Ej.: bolsa de 15 kg para Luna",
+    "Te escribimos por tu tratamiento:": "Te escribimos por tu mascota:",
   },
   COMERCIO: {
     ...TEXTOS_COMUNES,
