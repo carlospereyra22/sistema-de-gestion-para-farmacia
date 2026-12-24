@@ -117,7 +117,7 @@ export async function changeBranchProduct(
       );
     const lots = await tx.productLot.findMany({
       where: { organizationId, branchId, productId, quantity: { gt: 0 } },
-      orderBy: { id: "asc" },
+      select: { quantity: true },
     });
     quantity = lots.reduce((total, lot) => total + lot.quantity, 0);
     if (
@@ -127,25 +127,7 @@ export async function changeBranchProduct(
       throw new ConflictException(
         "Revisá el stock actual y confirmá expresamente su baja antes de eliminar el producto.",
       );
-    for (const lot of lots) {
-      await tx.productLot.update({
-        where: { id: lot.id },
-        data: { quantity: 0 },
-      });
-      await tx.inventoryMovement.create({
-        data: {
-          organizationId,
-          branchId,
-          productId,
-          lotId: lot.id,
-          type: "ADJUSTMENT_OUT",
-          quantity: -lot.quantity,
-          actorId,
-          referenceType: "BRANCH_PRODUCT_REMOVAL",
-          referenceId: productId,
-        },
-      });
-    }
+    await darDeBajaElStock(tx, actorId, organizationId, branchId, productId);
   }
   await tx.productBranchState.upsert({
     where: key,
@@ -177,6 +159,39 @@ export async function changeBranchProduct(
   return { id: productId, status: input.status };
 }
 
+/** Pone en cero los lotes de la sucursal, con un movimiento por lote. */
+export async function darDeBajaElStock(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  organizationId: string,
+  branchId: string,
+  productId: string,
+) {
+  const lots = await tx.productLot.findMany({
+    where: { organizationId, branchId, productId, quantity: { gt: 0 } },
+    orderBy: { id: "asc" },
+  });
+  for (const lot of lots) {
+    await tx.productLot.update({
+      where: { id: lot.id },
+      data: { quantity: 0 },
+    });
+    await tx.inventoryMovement.create({
+      data: {
+        organizationId,
+        branchId,
+        productId,
+        lotId: lot.id,
+        type: "ADJUSTMENT_OUT",
+        quantity: -lot.quantity,
+        actorId,
+        referenceType: "BRANCH_PRODUCT_REMOVAL",
+        referenceId: productId,
+      },
+    });
+  }
+}
+
 // Historic compensations must remain possible. Restored stock is visible in Archived,
 // never silently made sellable and never discarded to keep a deleted row hidden.
 export async function reopenForHistoricStock(
@@ -200,7 +215,23 @@ export async function reopenForHistoricStock(
       ),
     },
   });
-  if (result.count)
+  if (result.count) {
+    // Eliminado de toda la organización (SISTEMA-195): vuelve a existir, para
+    // poder restaurarlo desde Archivados. Sigue eliminado en las demás.
+    const eliminado = await tx.auditLog.findFirst({
+      where: {
+        organizationId,
+        entityType: "PRODUCT",
+        entityId: productId,
+        action: "PRODUCT_DELETED",
+      },
+      select: { id: true },
+    });
+    if (eliminado)
+      await tx.product.update({
+        where: { id: productId },
+        data: { active: true },
+      });
     await tx.auditLog.create({
       data: {
         organizationId,
@@ -217,4 +248,5 @@ export async function reopenForHistoricStock(
         },
       },
     });
+  }
 }

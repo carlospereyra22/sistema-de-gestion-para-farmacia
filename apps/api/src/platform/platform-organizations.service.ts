@@ -11,6 +11,7 @@ import {
 } from "@gestion/contracts";
 import { hash } from "@node-rs/argon2";
 import { sinContador } from "../finanzas/sin-contador";
+import { ocultarEliminadosEnSucursalNueva } from "../catalog/eliminar-producto";
 import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 
@@ -678,6 +679,7 @@ export class PlatformOrganizationsService {
           },
           select: { id: true, name: true, code: true },
         });
+        await ocultarEliminadosEnSucursalNueva(tx, organizationId, branch.id);
         const owners = await tx.userOrganization.findMany({
           where: {
             organizationId,

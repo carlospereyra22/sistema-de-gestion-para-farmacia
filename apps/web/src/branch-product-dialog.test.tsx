@@ -1,9 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { BranchProductDialog } from "./branch-product-dialog";
+import {
+  AvisoDeEliminacion,
+  BranchProductDialog,
+} from "./branch-product-dialog";
 import {
   changeBranchProduct,
-  deleteUnusedCatalogProduct,
+  eliminarProducto,
   getCatalogProducts,
   type CatalogProduct,
 } from "./lib/api";
@@ -61,7 +64,7 @@ it("archive preserves stock and does not request a stock write-off", () => {
   expect(html).toContain("Conserva el stock");
   expect(html).not.toContain('type="checkbox"');
 });
-it("warns that permanent deletion is organization-wide, requires no history, and never offers a stock write-off", async () => {
+it("eliminar definitivamente espera los datos del servidor y manda el stock confirmado", async () => {
   vi.stubGlobal("document", { body: {} });
   const html = renderToStaticMarkup(
     <BranchProductDialog
@@ -77,18 +80,55 @@ it("warns that permanent deletion is organization-wide, requires no history, and
     />,
   );
   expect(html).toContain("Eliminar definitivamente");
-  expect(html).toContain("catálogo compartido de la organización");
-  expect(html).toContain("en ninguna sucursal");
+  expect(html).toContain("todas las sucursales");
+  expect(html).toContain("Revisando stock e historial");
   expect(html).not.toContain("Sólo en Juncos");
-  expect(html).not.toContain('type="checkbox"');
-  expect(html).not.toContain("Stock a dar de baja");
+  expect(html).toMatch(/<button disabled=""[^>]*>Eliminar definitivamente/);
   const fetch = vi.fn().mockResolvedValue({ ok: true });
   vi.stubGlobal("fetch", fetch);
-  await deleteUnusedCatalogProduct("token", "org", "product");
+  await eliminarProducto("token", "org", "product", 13);
   expect(fetch.mock.calls[0]?.[0]).toContain(
-    "/organizations/org/catalog/products/product",
+    "/organizations/org/catalog/products/product?stockConfirmado=13",
   );
   expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: "DELETE" });
+});
+it("al eliminar muestra el stock de cada sucursal, lo que se conserva y lo pendiente", () => {
+  const aviso = (
+    resumen: Parameters<typeof AvisoDeEliminacion>[0]["resumen"],
+  ) =>
+    renderToStaticMarkup(
+      <AvisoDeEliminacion
+        resumen={resumen}
+        confirmado={false}
+        onConfirmar={() => {}}
+        disabled={false}
+      />,
+    );
+  const conStock = aviso({
+    stockTotal: 13,
+    sucursales: [
+      { nombre: "Centro", stock: 4 },
+      { nombre: "Norte", stock: 9 },
+    ],
+    conHistorial: true,
+    pendientes: 0,
+  });
+  expect(conStock).toContain("13 unidades");
+  expect(conStock).toContain("Norte: 9");
+  expect(conStock).toContain("ya hechos se conservan");
+  expect(conStock).toContain('type="checkbox"');
+  const sinUso = {
+    stockTotal: 0,
+    sucursales: [],
+    conHistorial: false,
+    pendientes: 0,
+  };
+  expect(aviso(sinUso)).not.toContain('type="checkbox"');
+  expect(aviso(sinUso)).not.toContain("se conservan");
+  expect(aviso({ ...sinUso, pendientes: 1 })).toContain(
+    "1 compra o transferencia sin terminar",
+  );
+  expect(aviso("SIN_CONEXION")).toContain("sólo si no tiene stock");
 });
 it("reads and changes only the requested branch and sends expected state and explicit confirmation", async () => {
   const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });

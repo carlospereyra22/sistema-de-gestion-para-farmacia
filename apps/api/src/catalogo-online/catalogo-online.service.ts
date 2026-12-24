@@ -268,9 +268,10 @@ export class CatalogoOnlineService {
 
   async configuracion(actorId: string, organizationId: string) {
     await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
-    const actual = await this.prisma.catalogSettings.findUnique({
-      where: { organizationId },
-    });
+    const actual =
+      (await this.prisma.catalogSettings.findUnique({
+        where: { organizationId },
+      })) ?? (await this.crearConfiguracionInicial(actorId, organizationId));
     const allowOutOfStock = await this.sePuedePedirSinStock(organizationId);
     // El superadmin habilita la IA del catálogo (DRO-46): sin eso el
     // asistente no contesta aunque esté prendido.
@@ -283,7 +284,7 @@ export class CatalogoOnlineService {
         allowOutOfStock,
         chatBotHabilitado,
       };
-    // Todavía no se configuró: se propone una con los datos de la farmacia.
+    // Sin sucursal activa no se puede crear: se propone con lo que hay.
     const [organizacion, sucursal] = await Promise.all([
       this.prisma.organization.findUniqueOrThrow({
         where: { id: organizationId },
@@ -339,6 +340,63 @@ export class CatalogoOnlineService {
       whatsappPhone: null,
       updatedAt: null,
     };
+  }
+
+  /**
+   * La primera vez que se abre la configuración se crea sola, sin publicar
+   * (SISTEMA-195): antes había que guardar para ver Cobros, Entrega, Chat y
+   * Vitrina. El resto queda con los valores iniciales de la base.
+   */
+  private async crearConfiguracionInicial(
+    actorId: string,
+    organizationId: string,
+  ) {
+    const [organizacion, sucursal] = await Promise.all([
+      this.prisma.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        select: { name: true },
+      }),
+      this.prisma.branch.findFirst({
+        where: { organizationId, active: true, deletedAt: null },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      }),
+    ]);
+    if (!sucursal) return null;
+    const base = slugDesdeNombre(organizacion.name);
+    // La dirección es única entre todas las empresas: si está usada, otra.
+    for (let n = 1; n <= 50; n++) {
+      const slug =
+        n === 1 ? base : `${base.slice(0, 56).replace(/-+$/, "")}-${n}`;
+      const creada = await this.prisma.$transaction(async (tx) => {
+        // Dos pestañas a la vez, o una dirección ya usada: no inserta nada.
+        const { count } = await tx.catalogSettings.createMany({
+          data: [
+            {
+              organizationId,
+              slug,
+              branchId: sucursal.id,
+              displayName: organizacion.name.slice(0, 80),
+            },
+          ],
+          skipDuplicates: true,
+        });
+        if (count)
+          await tx.auditLog.create({
+            data: {
+              organizationId,
+              actorId,
+              entityType: "CatalogSettings",
+              entityId: organizationId,
+              action: "CATALOG_SETTINGS_CREATED",
+              after: { slug, branchId: sucursal.id, automatica: true },
+            },
+          });
+        return tx.catalogSettings.findUnique({ where: { organizationId } });
+      });
+      if (creada) return creada;
+    }
+    return null;
   }
 
   /** Si el superadmin habilitó la IA del catálogo (SISTEMA-135). */

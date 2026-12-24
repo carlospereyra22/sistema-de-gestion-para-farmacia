@@ -10,6 +10,7 @@ import { fiscalReadiness } from "./fiscal-readiness";
 import type { FiscalPointDto } from "./fiscal-point.dto";
 
 import { PrismaService } from "../prisma/prisma.service";
+import { ocultarEliminadosEnSucursalNueva } from "../catalog/eliminar-producto";
 import { readTicketHeader, type TicketHeaderDto } from "./ticket-header";
 import {
   readDocumentTemplate,
@@ -551,6 +552,7 @@ export class OrganizationsService {
         await tx.userBranch.create({
           data: { userId: actorId, branchId: branch.id },
         });
+        await ocultarEliminadosEnSucursalNueva(tx, organizationId, branch.id);
         await tx.auditLog.create({
           data: {
             organizationId,

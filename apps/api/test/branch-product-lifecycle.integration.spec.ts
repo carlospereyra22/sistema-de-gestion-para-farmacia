@@ -8,6 +8,7 @@ import {
   changeBranchProduct,
   reopenForHistoricStock,
 } from "../src/catalog/branch-product-lifecycle";
+import { ocultarEliminadosEnSucursalNueva } from "../src/catalog/eliminar-producto";
 import { CatalogService } from "../src/catalog/catalog.service";
 import { SalesService } from "../src/sales/sales.service";
 import { AuditService } from "../src/audit/audit.service";
@@ -204,7 +205,7 @@ describe("branch product lifecycle (local rollback fixtures)", () => {
         const unused = await tx.product.create({
           data: { organizationId: f.org.id, name: "Unused" },
         });
-        await transactionalCatalog(tx).removeUnusedProduct(
+        await transactionalCatalog(tx).eliminarProducto(
           f.admin.id,
           f.org.id,
           unused.id,
@@ -252,7 +253,7 @@ describe("branch product lifecycle (local rollback fixtures)", () => {
           primary: true,
         },
       });
-      await transactionalCatalog(tx).removeUnusedProduct(
+      await transactionalCatalog(tx).eliminarProducto(
         f.admin.id,
         f.org.id,
         unused.id,
@@ -276,42 +277,145 @@ describe("branch product lifecycle (local rollback fixtures)", () => {
         await tx.product.findUnique({ where: { id: f.product.id } }),
       ).not.toBeNull();
     }));
-  it("refuses permanent deletion with history in any branch", () =>
+  it("elimina con stock e historial: baja en todas las sucursales y ventas intactas", () =>
     rollback(async (tx) => {
       const f = await fixture(tx);
-      await expect(
-        transactionalCatalog(tx).removeUnusedProduct(
-          f.admin.id,
-          f.org.id,
-          f.product.id,
-        ),
-      ).rejects.toThrow("Usá Archivar");
+      const catalog = transactionalCatalog(tx);
+      const codigo = randomUUID();
+      await tx.productBarcode.create({
+        data: {
+          organizationId: f.org.id,
+          productId: f.product.id,
+          code: codigo,
+          primary: true,
+        },
+      });
+      expect(
+        await catalog.resumenDeEliminacion(f.admin.id, f.org.id, f.product.id),
+      ).toEqual({
+        stockTotal: 13,
+        sucursales: [
+          { nombre: "A", stock: 4 },
+          { nombre: "B", stock: 9 },
+        ],
+        conHistorial: true,
+        pendientes: 0,
+      });
+      // Sin confirmar, o con una cantidad vieja, no se toca nada.
+      for (const visto of [undefined, 4])
+        await expect(
+          catalog.eliminarProducto(f.admin.id, f.org.id, f.product.id, visto),
+        ).rejects.toBeInstanceOf(ConflictException);
+      await catalog.eliminarProducto(f.admin.id, f.org.id, f.product.id, 13);
+      // Repetir el pedido no lo registra otra vez.
+      await catalog.eliminarProducto(f.admin.id, f.org.id, f.product.id, 13);
+      for (const branch of [f.a, f.b])
+        expect(
+          await f.catalog.list(f.admin.id, f.org.id, branch.id),
+        ).toHaveLength(0);
+      expect(await f.catalog.list(f.admin.id, f.org.id)).toHaveLength(0);
+      const moves = await tx.inventoryMovement.findMany({
+        where: { productId: f.product.id },
+        orderBy: { quantity: "desc" },
+      });
+      expect(moves.map((m) => [m.branchId, m.quantity, m.type])).toEqual([
+        [f.a.id, -4, "ADJUSTMENT_OUT"],
+        [f.b.id, -9, "ADJUSTMENT_OUT"],
+      ]);
       expect(
         await tx.sale.findUnique({
           where: { id: f.sale.id },
           include: { items: true, payments: true },
         }),
       ).toEqual(f.sale);
-      const product = await tx.product.create({
-        data: { organizationId: f.org.id, name: "Only other branch" },
+      expect(
+        await tx.auditLog.count({
+          where: { entityId: f.product.id, action: "PRODUCT_DELETED" },
+        }),
+      ).toBe(1);
+      expect(await tx.productBarcode.count({ where: { code: codigo } })).toBe(
+        0,
+      );
+      // Una sucursal que se crea después tampoco lo muestra.
+      const nueva = await tx.branch.create({
+        data: { organizationId: f.org.id, name: "C", code: "C" },
       });
-      await tx.productLot.create({
-        data: {
-          organizationId: f.org.id,
-          branchId: f.b.id,
-          productId: product.id,
-          number: "B",
-          quantity: 0,
-          unitCostMinor: 100n,
-        },
+      await tx.userBranch.create({
+        data: { userId: f.admin.id, branchId: nueva.id },
       });
-      await expect(
-        transactionalCatalog(tx).removeUnusedProduct(
+      await ocultarEliminadosEnSucursalNueva(tx, f.org.id, nueva.id);
+      expect(await f.catalog.list(f.admin.id, f.org.id, nueva.id)).toHaveLength(
+        0,
+      );
+    }));
+  it("si se anula una venta de un producto eliminado, vuelve a Archivados y se puede restaurar", () =>
+    rollback(async (tx) => {
+      const f = await fixture(tx);
+      await transactionalCatalog(tx).eliminarProducto(
+        f.admin.id,
+        f.org.id,
+        f.product.id,
+        13,
+      );
+      await reopenForHistoricStock(
+        tx,
+        f.admin.id,
+        f.org.id,
+        f.a.id,
+        f.product.id,
+        f.sale.id,
+      );
+      expect(
+        (await f.catalog.list(f.admin.id, f.org.id, f.a.id))[0],
+      ).toMatchObject({ active: false, branchStatus: "ARCHIVED" });
+      expect(await f.catalog.list(f.admin.id, f.org.id, f.b.id)).toHaveLength(
+        0,
+      );
+      await f.change("ACTIVE", "ARCHIVED");
+      expect(
+        (await f.catalog.list(f.admin.id, f.org.id, f.a.id))[0]?.active,
+      ).toBe(true);
+    }));
+  it("eliminar con stock pide administrador, acceso a cada sucursal y nada pendiente", () =>
+    rollback(async (tx) => {
+      const f = await fixture(tx);
+      const eliminar = () =>
+        transactionalCatalog(tx).eliminarProducto(
           f.admin.id,
           f.org.id,
-          product.id,
-        ),
-      ).rejects.toBeInstanceOf(ConflictException);
+          f.product.id,
+          13,
+        );
+      const acceso = { userId: f.admin.id, branchId: f.b.id };
+      await tx.userBranch.delete({ where: { userId_branchId: acceso } });
+      await expect(eliminar()).rejects.toBeInstanceOf(ForbiddenException);
+      await tx.userBranch.create({ data: acceso });
+      await tx.role.updateMany({
+        where: { organizationId: f.org.id },
+        data: { code: "CASHIER" },
+      });
+      await expect(eliminar()).rejects.toBeInstanceOf(ForbiddenException);
+      await tx.role.updateMany({
+        where: { organizationId: f.org.id },
+        data: { code: "ADMIN" },
+      });
+      await tx.transfer.create({
+        data: {
+          organizationId: f.org.id,
+          sourceBranchId: f.a.id,
+          destinationBranchId: f.b.id,
+          status: "IN_TRANSIT",
+          items: {
+            create: { productId: f.product.id, lotId: f.lot.id, quantity: 1 },
+          },
+        },
+      });
+      await expect(eliminar()).rejects.toThrow("sin terminar");
+      expect(
+        await tx.inventoryMovement.count({
+          where: { productId: f.product.id },
+        }),
+      ).toBe(0);
     }));
   it("requires archive, current quantity and explicit stock confirmation", () =>
     rollback(async (tx) => {
