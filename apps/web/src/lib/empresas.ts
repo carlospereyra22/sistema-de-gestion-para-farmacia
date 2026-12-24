@@ -61,6 +61,19 @@ export function membresiaElegida(
   );
 }
 
+/**
+ * Los módulos aparte que tiene prendidos la empresa, como los pide la pantalla.
+ * Los usan la sesión del usuario y la de soporte: antes el soporte no los
+ * pasaba y no veía Catálogo online, Preventa, Puntos ni Juegos (SISTEMA-199).
+ */
+export const modulosAparte = (membresia: Membresia | undefined) => ({
+  catalogoHabilitado: Boolean(membresia?.organization?.catalogEnabled),
+  preventaHabilitada: Boolean(membresia?.organization?.preventaEnabled),
+  pedidosUnificados: Boolean(membresia?.organization?.unifiedOrders),
+  puntosHabilitados: Boolean(membresia?.organization?.pointsEnabled),
+  juegosHabilitados: Boolean(membresia?.organization?.juegosEnabled),
+});
+
 /** Permisos que no tienen sentido con su módulo apagado. */
 const PERMISOS_DEL_MODULO: Partial<Record<ModuloDeGestion, readonly string[]>> =
   {

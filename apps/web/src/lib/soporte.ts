@@ -2,6 +2,7 @@ import { leerPaleta } from "@gestion/tema";
 import type { CurrentUserProfile } from "./api";
 import {
   membresiaElegida,
+  modulosAparte,
   nombreDeEmpresa,
   permisosEnEmpresa,
 } from "./empresas";
@@ -20,6 +21,8 @@ export function datosDelPerfil(
     permissionCodes: permisosEnEmpresa(membership),
     modulosApagados: membership?.organization?.modulosApagados ?? [],
     rubro: membership?.organization?.rubro,
+    // Catálogo online, Preventa, Puntos y Juegos, como los ve el usuario.
+    modulos: modulosAparte(membership),
     // Los colores de la farmacia (SISTEMA-125): el soporte la ve como ella.
     paleta: leerPaleta(membership?.organization?.paleta),
   };

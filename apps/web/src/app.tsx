@@ -81,6 +81,7 @@ import {
   empresasDelPerfil,
   EmpresasContext,
   membresiaElegida,
+  modulosAparte,
   nombreDeEmpresa,
   permisosEnEmpresa,
   recordarEmpresa,
@@ -365,12 +366,13 @@ export function App(): ReactElement {
     setPermissionCodes(permisosEnEmpresa(membership));
     setAccountName(membership?.displayName || undefined);
     setOrganizationName(nombreDeEmpresa(membership));
-    setCatalogoHabilitado(Boolean(membership?.organization?.catalogEnabled));
+    const modulos = modulosAparte(membership);
+    setCatalogoHabilitado(modulos.catalogoHabilitado);
     setPaleta(leerPaleta(membership?.organization?.paleta));
-    setPreventaHabilitada(Boolean(membership?.organization?.preventaEnabled));
-    setPedidosUnificados(Boolean(membership?.organization?.unifiedOrders));
-    setPuntosHabilitados(Boolean(membership?.organization?.pointsEnabled));
-    setJuegosHabilitados(Boolean(membership?.organization?.juegosEnabled));
+    setPreventaHabilitada(modulos.preventaHabilitada);
+    setPedidosUnificados(modulos.pedidosUnificados);
+    setPuntosHabilitados(modulos.puntosHabilitados);
+    setJuegosHabilitados(modulos.juegosHabilitados);
     setOrganizationId(membership?.organizationId);
   };
   /**

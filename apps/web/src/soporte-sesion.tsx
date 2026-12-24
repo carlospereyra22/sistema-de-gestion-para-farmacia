@@ -6,6 +6,8 @@ import { empresasDelPerfil, EmpresasContext } from "./lib/empresas";
 import { fijarPaletaActiva } from "./lib/paleta-activa";
 import type { SesionSoporte } from "./lib/platform-api";
 import { datosDelPerfil, msHastaVencer } from "./lib/soporte";
+import { abrePreventaMovil, type ModoPreventa } from "./lib/preventa-modo";
+import { PreventaApp } from "./preventa-app";
 import { ProductImageSession } from "./product-image-session";
 import { SessionStartup } from "./session-startup";
 import { SubscriptionGate } from "./subscription-gate";
@@ -46,6 +48,14 @@ export function SoporteSesion({
     [perfil, datos],
   );
   const [error, setError] = useState(false);
+  // Lo que se elige adentro vale para esta sesión de soporte: no se guarda como
+  // preferencia en la PC del superadmin.
+  const [modoPreventa, setModoPreventa] = useState<ModoPreventa | null>(null);
+  const [unificados, setUnificados] = useState<boolean>();
+  useEffect(() => {
+    setModoPreventa(null);
+    setUnificados(undefined);
+  }, [empresaId]);
 
   useEffect(() => {
     let activo = true;
@@ -112,6 +122,13 @@ export function SoporteSesion({
         {volver}
       </>
     );
+  const { modulos } = datos;
+  const preventaMovil = (preferencia: ModoPreventa | null) =>
+    abrePreventaMovil({
+      habilitada: modulos.preventaHabilitada,
+      permisos: datos.permissionCodes,
+      preferencia,
+    });
   return (
     <EmpresasContext.Provider value={empresas}>
       <ProductImageSession
@@ -123,15 +140,30 @@ export function SoporteSesion({
           email={datos.email}
           onLogout={onVolver}
         >
-          <WorkspaceShell
-            email={datos.email}
-            displayName={datos.displayName}
-            organizationName={datos.organizationName}
-            accessToken={sesion.accessToken}
-            organizationId={datos.organizationId}
-            permissionCodes={datos.permissionCodes}
-            onLogout={onVolver}
-          />
+          {preventaMovil(modoPreventa) ? (
+            <PreventaApp
+              token={sesion.accessToken}
+              organizationId={datos.organizationId}
+              organizationName={datos.organizationName}
+              onIrAGestion={() => setModoPreventa("gestion")}
+              onLogout={onVolver}
+            />
+          ) : (
+            <WorkspaceShell
+              email={datos.email}
+              displayName={datos.displayName}
+              organizationName={datos.organizationName}
+              accessToken={sesion.accessToken}
+              organizationId={datos.organizationId}
+              permissionCodes={datos.permissionCodes}
+              {...modulos}
+              pedidosUnificados={unificados ?? modulos.pedidosUnificados}
+              onPedidosUnificadosChange={setUnificados}
+              onAbrirPreventaMovil={() => setModoPreventa("movil")}
+              volverAPreventaSiempre={preventaMovil(null)}
+              onLogout={onVolver}
+            />
+          )}
         </SubscriptionGate>
       </ProductImageSession>
       {volver}

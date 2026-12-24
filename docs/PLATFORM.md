@@ -52,7 +52,8 @@ Sin motivo ni avisos: la farmacia no lo ve. La landing no cambia.
 - Sección **Soporte** del panel: un buscador elige la farmacia y otro, opcional, la sucursal
   (muestra solo a quienes tienen acceso a ella); cada usuario activo tiene "Entrar como". También
   está en cada usuario del detalle de una farmacia. La app se ve exactamente como la ve ese
-  usuario; un botón chico y oscuro abajo a la izquierda (que ve solo el superadmin) vuelve al
+  usuario, con sus mismos módulos (Catálogo online, Preventa, Puntos y Juegos; SISTEMA-199); un
+  botón chico y oscuro abajo a la izquierda (que ve solo el superadmin) vuelve al
   panel, a la misma sección y con la misma farmacia elegida.
 - `POST platform/organizations/:id/users/:userId/soporte` crea una sesión del usuario sin clave
   de renovación, que dura hasta volver al panel (tope técnico de 7 días; si se cierra la
