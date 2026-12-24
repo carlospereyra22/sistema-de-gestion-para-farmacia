@@ -225,7 +225,7 @@ export function ExternalProductLookup({
             return next;
           });
         };
-        const searchMedicine = () => {
+        const searchMedicine = (siNoEsta?: () => void) => {
           void request<MedicineResult>(
             `medicine-references/barcode/${queryCode}`,
           ).then(
@@ -234,6 +234,7 @@ export function ExternalProductLookup({
               const exact = medicines.matches.filter(
                 (item) => externalGtin(item.barcode) === canonical,
               );
+              if (!exact.length) siNoEsta?.();
               const single =
                 exact.length === 1 && medicines.automaticSelection
                   ? exact[0]
@@ -257,13 +258,16 @@ export function ExternalProductLookup({
                   canonical,
                 ),
                 medicineBusy: false,
+                ...(exact.length ? { externalBusy: false } : {}),
               });
             },
-            () =>
+            () => {
+              siNoEsta?.();
               update(
                 { medicineBusy: false },
                 "No se pudo consultar el padrón de medicamentos.",
-              ),
+              );
+            },
           );
         };
         if (detected !== undefined)
@@ -273,11 +277,12 @@ export function ExternalProductLookup({
           update({ externalBusy: false });
           return;
         }
-        void request<Result>(`external-products/barcode/${queryCode}`).then(
-          (result) => {
-            if (controller.signal.aborted) return;
-            update({ result, externalBusy: false });
-            if (detected === undefined) {
+        const searchExternal = () =>
+          void request<Result>(`external-products/barcode/${queryCode}`).then(
+            (result) => {
+              if (controller.signal.aborted) return;
+              update({ result, externalBusy: false });
+              if (detected !== undefined) return;
               const matches = [
                 ...result.reference,
                 ...result.openBeauty.candidates,
@@ -286,22 +291,28 @@ export function ExternalProductLookup({
                   externalGtin(item.code) === canonical ||
                   item.gtin14 === canonical,
               );
-              if (matches.length) {
-                if (matches.every((item) => !item.type_review_reason))
-                  callbacks.current.onKindDetected?.(false);
-                update({ medicineBusy: false });
-              } else searchMedicine();
-            }
-          },
-          () => {
-            update(
-              { externalBusy: false },
-              "Catálogo de perfumería no disponible.",
-            );
-            if (!controller.signal.aborted && detected === undefined)
-              searchMedicine();
-          },
-        );
+              if (
+                matches.length &&
+                matches.every((item) => !item.type_review_reason)
+              )
+                callbacks.current.onKindDetected?.(false);
+            },
+            () =>
+              update(
+                { externalBusy: false },
+                "Catálogo de perfumería no disponible.",
+              ),
+          );
+        if (detected === false) {
+          searchExternal();
+          return;
+        }
+        // Primero la base con precios (SISTEMA-197): lo que está ahí se vincula
+        // y su precio se actualiza solo. La de perfumería y fotos no tiene
+        // precio: se ofrece sólo si el código no está en la primera.
+        searchMedicine(() => {
+          if (!controller.signal.aborted) searchExternal();
+        });
       })();
     }, barcodeLookupDelay(trigger));
     return () => {
@@ -311,13 +322,18 @@ export function ExternalProductLookup({
   }, [canonical, key, organizationId, requestKey, detected]);
   const current = state.key === key ? state : undefined;
   const medicines = current?.medicines?.matches ?? [];
-  const retailMedicines = current?.medicines?.retailMatches ?? [];
   const groups = current?.result
     ? externalSuggestionGroups(
         current.result.reference,
         current.result.openBeauty.candidates,
       )
     : [];
+  // La ficha de perfumería (con foto y categoría) antes que la de una tienda;
+  // mientras se consulta no se muestra ninguna, para que la lista no cambie.
+  const retailMedicines =
+    current?.externalBusy || groups.some((group) => group.rows.length)
+      ? []
+      : (current?.medicines?.retailMatches ?? []);
   const count =
     medicines.length +
     retailMedicines.length +
