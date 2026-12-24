@@ -32,6 +32,13 @@ describe("sesión de soporte", () => {
       organizationName: "Farmacia Centro",
       permissionCodes: ["SALE_READ", "SALE_MANAGE"],
       modulosApagados: [],
+      modulos: {
+        catalogoHabilitado: false,
+        preventaHabilitada: false,
+        pedidosUnificados: false,
+        puntosHabilitados: false,
+        juegosHabilitados: false,
+      },
       paleta: null,
     });
   });
@@ -45,6 +52,32 @@ describe("sesión de soporte", () => {
       ],
     } as unknown as CurrentUserProfile;
     expect(datosDelPerfil(perfil).paleta).toEqual(paleta);
+  });
+
+  it("trae los módulos de la empresa: el soporte ve el mismo menú (SISTEMA-199)", () => {
+    const perfil = {
+      email: "ana@panalera.com",
+      organizations: [
+        {
+          organizationId: "o1",
+          organization: {
+            name: "Pañalera",
+            catalogEnabled: true,
+            preventaEnabled: true,
+            unifiedOrders: true,
+            pointsEnabled: true,
+            juegosEnabled: true,
+          },
+        },
+      ],
+    } as unknown as CurrentUserProfile;
+    expect(datosDelPerfil(perfil).modulos).toEqual({
+      catalogoHabilitado: true,
+      preventaHabilitada: true,
+      pedidosUnificados: true,
+      puntosHabilitados: true,
+      juegosHabilitados: true,
+    });
   });
 
   it("calcula cuánto falta para que venza, sin pasar a negativo", () => {
