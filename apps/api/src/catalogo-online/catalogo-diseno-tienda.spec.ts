@@ -152,6 +152,20 @@ describe("diseño de tienda (SISTEMA-189)", () => {
     ).toMatchObject({ etiqueta: "Pañales" });
   });
 
+  it("la barra de arriba se mueve sólo si se prende (SISTEMA-198)", () => {
+    const con = (movimiento?: string) =>
+      normalizarDiseno({
+        ...completo(),
+        barraSuperior: { visible: true, promo: "Ofertas", movimiento },
+      });
+    expect(con().barraSuperior).not.toHaveProperty("movimiento");
+    expect(con("LENTA").barraSuperior?.movimiento).toBe("LENTA");
+    expect(
+      disenoPublico(con("LENTA"), contexto).barraSuperior?.movimiento,
+    ).toBe("LENTA");
+    expect(() => con("LUZ")).toThrow("la velocidad de la barra de arriba");
+  });
+
   it("lo apagado no se manda", () => {
     const d = completo();
     d.pie.visible = false;

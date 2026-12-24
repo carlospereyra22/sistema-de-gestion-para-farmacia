@@ -303,6 +303,17 @@ function barraSuperior(b: Objeto): BarraSuperiorDiseno {
     promo: texto(b.promo, L.titulo, "la promo de la barra de arriba"),
     destino: destinoDiseno(b.destino, "la promo de la barra de arriba"),
     redes: siNo(b.redes, true),
+    // Sin movimiento no se agrega: los diseños de antes quedan igual.
+    ...(b.movimiento
+      ? {
+          movimiento: uno<NonNullable<BarraSuperiorDiseno["movimiento"]>>(
+            b.movimiento,
+            ["LENTA", "NORMAL", "RAPIDA"],
+            "NORMAL",
+            "la velocidad de la barra de arriba",
+          ),
+        }
+      : {}),
   };
 }
 

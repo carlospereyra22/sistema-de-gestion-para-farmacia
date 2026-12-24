@@ -194,7 +194,7 @@ export function GrupoBarraSuperior({
     <Grupo
       titulo="Barra de arriba"
       onActivar={onActivar}
-      explica="Una barra fina arriba de todo, con un texto, una promo al centro y tus redes. No se mueve, a diferencia de la franja de avisos."
+      explica="Una barra fina arriba de todo, con un texto, una promo al centro y tus redes. Quieta o en movimiento."
     >
       <Llave
         etiqueta="Mostrar la barra"
@@ -229,6 +229,27 @@ export function GrupoBarraSuperior({
               etiqueta="La promo lleva a"
               destino={barra.destino}
               onCambiar={(destino) => cambiar({ destino })}
+            />
+          ) : null}
+          <Llave
+            etiqueta="En movimiento"
+            explica="El texto y la promo pasan de derecha a izquierda, como la franja de avisos. Tus redes quedan fijas a la derecha. Se frena al pasar el mouse, para poder tocar la promo."
+            valor={Boolean(barra.movimiento)}
+            onCambiar={(si) =>
+              cambiar({ movimiento: si ? "NORMAL" : undefined })
+            }
+          />
+          {barra.movimiento ? (
+            <Segmentos
+              etiqueta="Velocidad"
+              explica="Qué tan rápido pasa. Lenta se lee más cómodo; rápida llama más la atención."
+              valor={barra.movimiento}
+              opciones={[
+                { value: "LENTA", label: "Lenta" },
+                { value: "NORMAL", label: "Normal" },
+                { value: "RAPIDA", label: "Rápida" },
+              ]}
+              onCambiar={(movimiento) => cambiar({ movimiento })}
             />
           ) : null}
           <Llave

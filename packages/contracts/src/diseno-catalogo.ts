@@ -308,8 +308,8 @@ export type RedesDiseno = {
 
 /**
  * La barra fina arriba de todo (SISTEMA-189): un texto a la izquierda, una
- * promo al centro y las redes a la derecha. No se mueve, como la franja de
- * avisos.
+ * promo al centro y las redes a la derecha. Quieta, salvo que se le prenda el
+ * movimiento.
  */
 export type BarraSuperiorDiseno = {
   visible: boolean;
@@ -319,6 +319,11 @@ export type BarraSuperiorDiseno = {
   /** A dónde lleva la promo. */
   destino: DestinoDiseno;
   redes: boolean;
+  /**
+   * El texto y la promo pasan en una cinta, a esta velocidad (SISTEMA-198). Sin
+   * él, la barra está quieta.
+   */
+  movimiento?: "LENTA" | "NORMAL" | "RAPIDA";
 };
 
 /** Una promo que sale al entrar al catálogo (SISTEMA-189). */
