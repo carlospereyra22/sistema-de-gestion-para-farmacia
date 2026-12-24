@@ -36,6 +36,7 @@ import type {
 import {
   PLAN_INICIAL,
   TIPOS_CUENTA_CONTABLE,
+  codigoLibre,
   codigoPadre,
   esImputable,
   saldoNatural,
@@ -108,8 +109,10 @@ export class ContabilidadService {
    * Un plan ya cargado recibe las cuentas que se agregaron después al plan
    * inicial (impuestos, amortizaciones, préstamos…): si el código está libre
    * y su madre existe y agrupa, se crea. Una cuenta de sistema cuyo código ya
-   * existe sin marca recibe la marca. Los códigos no se editan ni las cuentas
-   * se borran, así que un código libre es una cuenta que nunca existió.
+   * existe sin marca recibe la marca, salvo las que buscan lugar: ésas se crean
+   * en el siguiente código libre y la cuenta de la empresa queda como estaba.
+   * Los códigos no se editan ni las cuentas se borran, así que un código libre
+   * es una cuenta que nunca existió.
    */
   private static async completarCuentasDeSistema(
     tx: Tx,
@@ -127,24 +130,23 @@ export class ContabilidadService {
     );
     // El plan inicial lista cada madre antes que sus hijas.
     for (const cuenta of PLAN_INICIAL) {
-      const yaMarcada = Boolean(cuenta.sistema && marcas.has(cuenta.sistema));
+      if (cuenta.sistema && marcas.has(cuenta.sistema)) continue;
       const actual = porCodigo.get(cuenta.codigo);
-      if (actual) {
-        if (cuenta.sistema && !yaMarcada && !actual.sistema && actual.imputable)
+      if (actual && !cuenta.buscaLugar) {
+        if (cuenta.sistema && !actual.sistema && actual.imputable)
           await tx.cuentaContable.update({
             where: { id: actual.id },
             data: { sistema: cuenta.sistema },
           });
         continue;
       }
-      if (yaMarcada) continue;
       const padre = porCodigo.get(codigoPadre(cuenta.codigo) ?? "");
       if (!padre || padre.imputable) continue;
       const imputable = esImputable(cuenta.codigo, PLAN_INICIAL);
       const creada = await tx.cuentaContable.create({
         data: {
           organizationId,
-          codigo: cuenta.codigo,
+          codigo: codigoLibre(cuenta.codigo, porCodigo),
           nombre: cuenta.nombre,
           tipo: cuenta.tipo,
           imputable,

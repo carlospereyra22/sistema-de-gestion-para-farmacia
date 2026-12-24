@@ -1,7 +1,7 @@
 import { BotonEncabezado } from "./boton-encabezado";
 import { productoPorId } from "./lib/indice-productos";
 import { useEffect, useRef, useState } from "react";
-import { History, X, Search } from "lucide-react";
+import { History, ListFilter, X, Search } from "lucide-react";
 import {
   getInventoryHistory,
   getPurchases,
@@ -12,6 +12,9 @@ import {
 import { isOutsideDialog } from "./lib/dialog-bounds";
 import { filterHistory } from "./lib/filter-operation-history";
 import { purchaseCostLabel } from "./lib/purchase-cost";
+import { productoYLote, puntas } from "./lib/transferencias-entre-empresas";
+import { ProductFilterSelect } from "./product-filter-select";
+import { SelectorFecha } from "./selector-fecha";
 
 type Kind = "Compras" | "Transferencias" | "Inventario";
 type HistoryFilters = {
@@ -48,6 +51,12 @@ const labels: Record<string, string> = {
   STOCK_SPLIT_OUT: "Caja abierta",
   STOCK_SPLIT_IN: "Ingreso por apertura de caja",
 };
+
+/** Una transferencia se cancela; una compra se anula. */
+const nombreDelEstado = (kind: Kind, estado: string) =>
+  kind === "Transferencias" && estado === "CANCELLED"
+    ? "Cancelada"
+    : (labels[estado] ?? estado);
 
 export function OperationHistory(props: {
   compact?: boolean;
@@ -203,16 +212,27 @@ function HistoryDialog({
         }));
       }
       return (await getTransfers(token, organizationId, branchId)).map(
-        (item) => ({
-          id: item.id,
-          date: item.createdAt,
-          title: `${branchName(item.sourceBranchId)} → ${branchName(item.destinationBranchId)}`,
-          status: item.status,
-          detail: item.items.map(
-            (line) =>
-              `${line.productName ?? productName(line.productId)} · ${line.quantity} unidades · ${line.receivedQuantity} recibidas`,
-          ),
-        }),
+        (item) => {
+          const { origen, destino } = puntas(item, branchName);
+          return {
+            id: item.id,
+            date: item.createdAt,
+            title: `${origen} → ${destino}`,
+            status: item.status,
+            detail: [
+              ...item.items.map(
+                (line) =>
+                  `${productoYLote({ ...line, productName: line.productName ?? productName(line.productId) })} · ${line.quantity} unidades · ${line.receivedQuantity} recibidas`,
+              ),
+              ...(item.comprobante
+                ? [`Remito o factura: ${item.comprobante}`]
+                : []),
+              ...(item.cancelReason
+                ? [`Se canceló: ${item.cancelReason}`]
+                : []),
+            ],
+          };
+        },
       );
     }
     void load()
@@ -318,50 +338,51 @@ function HistoryDialog({
               }}
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-slate-500">
+          <div className="flex flex-col gap-1 text-xs text-slate-500">
             {kind === "Inventario" ? "Movimiento" : "Estado"}
-            <select
-              className={inputClass}
+            <ProductFilterSelect
+              compact
+              label={kind === "Inventario" ? "Movimiento" : "Estado"}
+              icon={<ListFilter size={16} aria-hidden />}
               value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
+              options={[
+                { value: "", label: "Todos" },
+                ...[...new Set(rows.map((item) => item.status))].map(
+                  (value) => ({ value, label: nombreDelEstado(kind, value) }),
+                ),
+              ]}
+              onChange={(value) => {
+                setStatus(value);
                 setPage(0);
               }}
-            >
-              <option value="">Todos</option>
-              {[...new Set(rows.map((item) => item.status))].map((value) => (
-                <option key={value} value={value}>
-                  {labels[value] ?? value}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-slate-500">
+            />
+          </div>
+          <div className="flex flex-col gap-1 text-xs text-slate-500">
             Desde
-            <input
-              type="date"
-              className={inputClass}
+            <SelectorFecha
+              compact
+              label="Desde"
               value={from}
               max={to || undefined}
-              onChange={(event) => {
-                setFrom(event.target.value);
+              onChange={(value) => {
+                setFrom(value);
                 setPage(0);
               }}
             />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-slate-500">
+          </div>
+          <div className="flex flex-col gap-1 text-xs text-slate-500">
             Hasta
-            <input
-              type="date"
-              className={inputClass}
+            <SelectorFecha
+              compact
+              label="Hasta"
               value={to}
               min={from || undefined}
-              onChange={(event) => {
-                setTo(event.target.value);
+              onChange={(value) => {
+                setTo(value);
                 setPage(0);
               }}
             />
-          </label>
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5 [scrollbar-gutter:stable]">
           {loading ? (
@@ -405,7 +426,7 @@ function HistoryDialog({
                         {row.title}
                       </span>
                       <span className="ml-3 inline-block rounded-full bg-teal-50 px-2 py-1 text-xs text-teal-700">
-                        {labels[row.status] ?? row.status}
+                        {nombreDelEstado(kind, row.status)}
                       </span>
                       <span className="mt-1 block pl-5 text-xs text-slate-500">
                         {new Date(row.date).toLocaleString("es-AR", {

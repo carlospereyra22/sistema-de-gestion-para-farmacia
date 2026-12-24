@@ -95,6 +95,7 @@ enum Rubro {
 model Organization {
   reglasRedondeo             ReglaRedondeo[]
   modelosDeProducto          ProductoModelo[]
+  transferenciasDeOtras      Transfer[]
   preciosParaRevisar PrecioParaRevisar[]
   preventaSettings PreventaSettings?
   catalogSettings CatalogSettings?
@@ -1796,16 +1797,28 @@ model Transfer {
   organizationId String @db.Uuid
   sourceBranchId String @db.Uuid
   destinationBranchId String @db.Uuid
+  /// Empresa que recibe, si no es la misma (SISTEMA-203): otra del mismo dueño.
+  /// Null = entre sucursales de la misma empresa, como siempre.
+  destinationOrganizationId String? @db.Uuid
+  destinationOrganization Organization? @relation(fields: [destinationOrganizationId], references: [id], onDelete: Restrict)
   status TransferStatus @default(DRAFT)
   // Clave de la PC (SISTEMA-71): la misma transferencia no se crea dos veces y
   // una preparada sin conexión se despacha nombrándola por esta clave.
   clientOperationId String? @db.Uuid
+  /// Remito o factura con que viaja, si quien envía lo anota (SISTEMA-203).
+  comprobante String? @db.VarChar(60)
+  /// Null en las anteriores a SISTEMA-203: la hora quedó en la auditoría.
+  dispatchedAt DateTime? @db.Timestamptz(6)
+  receivedAt DateTime? @db.Timestamptz(6)
+  cancelledAt DateTime? @db.Timestamptz(6)
+  cancelReason String? @db.VarChar(300)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   items TransferItem[]
 
   @@unique([organizationId, clientOperationId])
   @@index([organizationId, status])
+  @@index([destinationOrganizationId, destinationBranchId, status])
 }
 
 model TransferItem {
@@ -1815,9 +1828,17 @@ model TransferItem {
   lotId String @db.Uuid
   quantity Int
   receivedQuantity Int @default(0)
+  /// Costo por unidad del lote al despachar (SISTEMA-203): con él entra en la
+  /// otra empresa y se anota la plata en las dos.
+  unitCostMinor BigInt?
+  /// Producto de la empresa que recibe al que entró. Null dentro de la misma.
+  destinationProductId String? @db.Uuid
   transfer Transfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
 
   @@index([transferId])
+  /// Recordar a qué producto entró la vez anterior, en los dos sentidos.
+  @@index([productId])
+  @@index([destinationProductId])
 }
 
 model CashRegister {

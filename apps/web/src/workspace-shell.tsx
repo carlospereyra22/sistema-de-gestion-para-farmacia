@@ -134,14 +134,7 @@ import {
 } from "react";
 import { DirectTicketPrint } from "./direct-ticket-print";
 import { SearchableSaleSelect } from "./searchable-sale-select";
-import { TransferList } from "./transfer-list";
-import { TransferStockSummary } from "./transfer-stock-summary";
 import { PendingSaleConfirmDialog } from "./pending-sale-confirm-dialog";
-import {
-  findTransferProductsByBarcode,
-  prepararTransferenciaLocal,
-  singleAvailableTransferLotId,
-} from "./lib/transfer-product-lookup";
 import { NavigationRail } from "./navigation-rail";
 import { useMensajesSinLeer } from "./use-mensajes-sin-leer";
 import { SidebarToggle } from "./sidebar-toggle";
@@ -314,11 +307,10 @@ import {
   ticketProvisorio,
 } from "./lib/venta-sin-conexion";
 import { VENTAS_SINCRONIZADAS } from "./lib/sincronizacion-ventas";
-import { lotesConPendientes, lotesSinEnviar } from "./lib/compras-sin-conexion";
-import { lotesParaTransferir } from "./lib/transferencias-sin-conexion";
 import { useSincronizarVentas } from "./lib/use-sincronizar-ventas";
 import { NotaCreditoBoton } from "./nota-credito-dialogo";
 import { NotasCreditoHistorial } from "./notas-credito-historial";
+import { Transferencias } from "./transferencias";
 import { SelectorFecha } from "./selector-fecha";
 import { opcionesClientes } from "./lib/nota-credito";
 import { SaleDetailTotal, SalePaymentSummary } from "./sale-detail-summary";
@@ -489,6 +481,11 @@ import {
 import { enRatosLibres } from "./lib/ratos-libres";
 import { useBuscarAlEscribir } from "./lib/buscar-al-escribir";
 import { useUnaVez } from "./lib/una-vez";
+import {
+  CLAVE_DE_DESTINOS,
+  estaPendiente,
+} from "./lib/transferencias-entre-empresas";
+import { getEmpresasDestino } from "./lib/transferencias-entre-empresas-api";
 import { ProductFormSection } from "./product-form-section";
 import { reservasDelCatalogo } from "./lib/catalogo-online-api";
 import { choquesConReservas, textoDelChoque } from "./lib/reservas-catalogo";
@@ -647,10 +644,8 @@ import {
   createCatalogProduct,
   createSale,
   cancelSale,
-  createTransfer,
   createSupplierReturn,
   adjustStock,
-  dispatchTransfer,
   getBranches,
   getCash,
   getCustomerAccounts,
@@ -675,7 +670,6 @@ import {
   guardarStockEnLaPc,
   getTransfers,
   receiveStock,
-  receiveTransfer,
   updateCatalogProduct,
   type BranchListItem,
   type AlicuotaIva,
@@ -691,8 +685,6 @@ import {
   type RoleListItem,
   type Sale,
   type StockLot,
-  type Transfer,
-  type DondeQuedo,
   type UserCreateOptions,
   type UserListItem,
   actualizarBaseMedicamentos,
@@ -1015,9 +1007,13 @@ export function WorkspaceShell({
   const conBase = useModulo("BASE_PVP");
   const nombreDeVista = (nombre: View) =>
     textoDelRubro(nombre, conMedicamentos);
+  // Con el módulo apagado, Transferencias sigue a la vista mientras quede algo
+  // por recibir o cancelar (SISTEMA-203).
+  const [quedanTransferencias, setQuedanTransferencias] = useState(false);
   const puedeVer = (nombre: View) =>
     canOpenView(nombre, permissionCodes) &&
-    vistaHabilitada(nombre, empresas.modulosApagados, empresas.rubro) &&
+    (vistaHabilitada(nombre, empresas.modulosApagados, empresas.rubro) ||
+      (nombre === "Transferencias" && quedanTransferencias)) &&
     (nombre !== "Catálogo online" || catalogoHabilitado) &&
     (nombre !== "Preventa" || preventaHabilitada) &&
     (nombre !== "Pedidos" || pedidosJuntos);
@@ -1186,6 +1182,8 @@ export function WorkspaceShell({
     fijarSucursalActual(branchId);
   }, [branchId]);
   const [purchaseToolbarTarget, setPurchaseToolbarTarget] =
+    useState<HTMLDivElement | null>(null);
+  const [transferToolbarTarget, setTransferToolbarTarget] =
     useState<HTMLDivElement | null>(null);
   const [initialPurchaseId, setInitialPurchaseId] = useState<string>();
   const consumeInitialPurchase = useCallback(
@@ -2331,9 +2329,23 @@ export function WorkspaceShell({
       )
         .then((filas) => {
           if (filas.length <= 500) memoria.transferencias ??= filas;
+          setQuedanTransferencias(filas.some(estaPendiente));
         })
         .catch(() => {});
     precargar();
+    // Las otras empresas del dueño: así «Empresa destino» ya está al entrar.
+    void enFondo(
+      () =>
+        getEmpresasDestino({ token: accessToken, organizationId, branchId }),
+      "alta",
+      "Transferencias",
+    )
+      .then((leidas) => {
+        const vistas = (memoria.vistas ??= new Map());
+        const clave = JSON.stringify(CLAVE_DE_DESTINOS);
+        if (!vistas.has(clave)) vistas.set(clave, leidas);
+      })
+      .catch(() => {});
     const timer = window.setInterval(precargar, 10 * 60_000);
     return () => window.clearInterval(timer);
   }, [
@@ -2620,6 +2632,9 @@ export function WorkspaceShell({
                 />
               )}
               {ready && view === "Transferencias" && (
+                <div className="contents" ref={setTransferToolbarTarget} />
+              )}
+              {ready && view === "Transferencias" && (
                 <OperationHistory
                   key={`${view}-${organizationId}-${branchId}`}
                   kind={view}
@@ -2754,6 +2769,7 @@ export function WorkspaceShell({
                 onVerMensajes={() => verMensajes()}
                 onNavigate={setPage}
                 pendientesMp={mercadoPago.pendientes}
+                puedeRecibir={permissionCodes.includes("INVENTORY_MANAGE")}
                 puedeRevisarPrecios={
                   (conMedicamentos || conBase) &&
                   permissionCodes.includes("CATALOG_PRICE")
@@ -3718,7 +3734,8 @@ export function WorkspaceShell({
               />
             ) : null}
             {ready && view === "Transferencias" ? (
-              <Transfers
+              <Transferencias
+                toolbarTarget={transferToolbarTarget}
                 key={`transferencias:${organizationId}:${branchId}`}
                 token={accessToken!}
                 organizationId={organizationId!}
@@ -3729,6 +3746,12 @@ export function WorkspaceShell({
                 sharedProducts={organizationProducts}
                 stock={stock}
                 alcance={alcance}
+                sePuedePreparar={vistaHabilitada(
+                  "Transferencias",
+                  empresas.modulosApagados,
+                  empresas.rubro,
+                )}
+                veCostos={permissionCodes.includes("COST_READ")}
                 done={() => void refresh()}
                 onError={setMessage}
               />
@@ -4199,7 +4222,7 @@ function Home({
             <div className="rounded-xl border border-slate-100 p-4">
               <p className="font-medium">Transferencias</p>
               <p className="mt-1 text-sm text-slate-500">
-                Prepará y seguí los envíos entre sucursales.
+                Prepará y seguí los envíos entre sucursales y empresas.
               </p>
             </div>
           </div>
@@ -14538,514 +14561,6 @@ function SalesHistory({
           )}
         </div>
       </dialog>
-    </div>
-  );
-}
-
-function Transfers({
-  revisionDeDatos,
-  token,
-  organizationId,
-  branchId,
-  branches,
-  products: productosCompletos,
-  sharedProducts,
-  stock: stockCompleto,
-  alcance,
-  done,
-  onError,
-}: {
-  /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
-  revisionDeDatos?: string;
-  token: string;
-  organizationId: string;
-  branchId: string;
-  branches: BranchListItem[];
-  /** Sin conexión: el catálogo de la PC. Con conexión no se usa. */
-  products: CatalogProduct[];
-  sharedProducts: CatalogProduct[];
-  stock: StockLot[];
-  alcance: string | undefined;
-  done: () => void;
-  onError: (value: string) => void;
-}): ReactElement {
-  const t = useTextosDelRubro();
-  // Catálogo de trabajo (SISTEMA-180): con conexión, Transferencias no usa el
-  // catálogo ni el stock enteros; el selector y el código buscan en el
-  // servidor sólo productos con stock. Sin conexión, lo de la PC, como antes.
-  const { pedir: enLinea, delServidor } = useOrigenDeDatos(token);
-  const trabajo = useCatalogoDeTrabajo({
-    token,
-    organizationId,
-    branchId,
-    recarga: revisionDeDatos ?? stockCompleto,
-    activo: enLinea,
-    recordar: "transferencias",
-  });
-  const products = delServidor ? trabajo.productos : productosCompletos;
-  const stock = delServidor ? trabajo.lotes : stockCompleto;
-  const buscarEnTrabajo = trabajo.buscar;
-  // Para que el selector no arranque vacío: la primera tanda con stock.
-  useEffect(() => {
-    if (enLinea)
-      void buscarEnTrabajo("", { stock: "available" }).catch(() => {});
-  }, [enLinea, buscarEnTrabajo]);
-  const buscarParaSelector = useBuscarAlEscribir(
-    enLinea
-      ? (texto) => buscarEnTrabajo(texto, { stock: "available" })
-      : undefined,
-  );
-  const memoria = useMemoriaDePantallas();
-  const [transfers, setTransfers] = useState<Transfer[]>(
-    () => memoria?.transferencias ?? [],
-  );
-  // Sin una respuesta no se dice que no hay transferencias (SISTEMA-194).
-  const [estadoDeLaLista, setEstadoDeLaLista] = useState<
-    "esperando" | "falla" | "leidas"
-  >(memoria?.transferencias ? "leidas" : "esperando");
-  const pedidoTransferencias = useRef(0);
-  const [advancingId, setAdvancingId] = useState<string | null>(null);
-  const [guardadaEnPc, setGuardadaEnPc] = useState("");
-  // Sin conexión (SISTEMA-71): el stock que se ve resta lo despachado y lo
-  // vendido sin enviar, y suma los lotes recibidos en compras sin enviar.
-  const bandeja = useBandejaVentas(alcance);
-  // La transferencia a medio cargar queda al ir a otra pantalla (SISTEMA-194).
-  const [destinationBranchId, setDestinationBranchId] = useEnPantalla(
-    "transferencia.destino",
-    "",
-  );
-  const [barcode, setBarcode] = useEnPantalla("transferencia.codigo", "");
-  const [productId, setProductId] = useEnPantalla("transferencia.producto", "");
-  const [lotId, setLotId] = useEnPantalla("transferencia.lote", "");
-  const [quantity, setQuantity] = useEnPantalla("transferencia.cantidad", "1");
-  const asegurarEnTrabajo = trabajo.asegurar;
-  useEffect(() => {
-    if (enLinea && productId)
-      void asegurarEnTrabajo([productId]).catch(() => {});
-  }, [enLinea, productId, asegurarEnTrabajo]);
-  const availableLots = useMemo(
-    () =>
-      lotesParaTransferir(
-        lotesConPendientes(
-          stock,
-          lotesSinEnviar(bandeja.deLaPc, organizationId, branchId).map(
-            (lot) => ({ ...lot, unitCostMinor: "0" }) as StockLot,
-          ),
-        ),
-        stock,
-        bandeja.deLaPc,
-        organizationId,
-        branchId,
-      ),
-    [stock, bandeja.deLaPc, organizationId, branchId],
-  );
-  const porTandas = !delServidor && products.length > 4000;
-  const [preparada, setPreparada] = useState<{
-    products: CatalogProduct[];
-    availableLots: StockLot[];
-    datos: Awaited<ReturnType<typeof prepararTransferenciaLocal>>;
-  }>();
-  useEffect(() => {
-    setPreparada(undefined);
-    if (!porTandas) return;
-    const ctrl = new AbortController();
-    void prepararTransferenciaLocal(products, availableLots, ctrl.signal)
-      .then((datos) => {
-        if (!ctrl.signal.aborted)
-          setPreparada({ products, availableLots, datos });
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted)
-          onError("No se pudieron preparar los productos de la transferencia.");
-      });
-    return () => ctrl.abort();
-  }, [porTandas, products, availableLots, onError]);
-  const local =
-    preparada?.products === products &&
-    preparada.availableLots === availableLots
-      ? preparada.datos
-      : undefined;
-  const preparando = porTandas && !local;
-  const availableProducts = useMemo(() => {
-    if (porTandas) return [];
-    const conLotes = new Set(availableLots.map((lot) => lot.productId));
-    return products.filter((product) => conLotes.has(product.id));
-  }, [products, availableLots, porTandas]);
-  const buscarCodigo = useCallback(
-    (codigo: string) =>
-      porTandas
-        ? (local?.porCodigo.get(codigo.trim().toUpperCase()) ?? [])
-        : findTransferProductsByBarcode(
-            availableProducts,
-            availableLots,
-            codigo,
-          ),
-    [porTandas, local, availableProducts, availableLots],
-  );
-  const barcodeMatches = useMemo(
-    () => buscarCodigo(barcode),
-    [barcode, buscarCodigo],
-  );
-  const opcionesProducto = useMemo(
-    () =>
-      barcodeMatches.length > 1
-        ? barcodeMatches.map(opcionDeProducto)
-        : (local?.opciones ?? availableProducts.map(opcionDeProducto)),
-    [barcodeMatches, local, availableProducts],
-  );
-  const selectedLot = availableLots.find(
-    (lot) => lot.id === lotId && lot.productId === productId,
-  );
-  // Un código escaneado que no está en el catálogo de trabajo se busca en el
-  // servidor; se elige solo cuando llegan el producto y sus lotes.
-  const buscarPorCodigo = trabajo.porCodigo;
-  // Último código que el servidor ya contestó (para avisar que no está).
-  const [codigoConsultado, setCodigoConsultado] = useState("");
-  const sinCoincidencias = barcodeMatches.length === 0;
-  useEffect(() => {
-    const codigo = barcode.trim();
-    if (!enLinea || codigo.length < 8 || !sinCoincidencias) return;
-    const timer = window.setTimeout(() => {
-      void buscarPorCodigo(codigo)
-        .catch(() => null)
-        .then((encontrado) =>
-          encontrado
-            ? setCodigoEncontrado({ codigo, id: encontrado.id })
-            : setCodigoConsultado(codigo),
-        );
-    }, 200);
-    return () => window.clearTimeout(timer);
-  }, [enLinea, barcode, sinCoincidencias, buscarPorCodigo]);
-  // Encontrado: se da por consultado cuando también llegaron sus lotes.
-  const [codigoEncontrado, setCodigoEncontrado] = useState<{
-    codigo: string;
-    id: string;
-  }>();
-  const encontradoListo = codigoEncontrado
-    ? trabajo.listo(codigoEncontrado.id)
-    : false;
-  useEffect(() => {
-    if (!codigoEncontrado || !encontradoListo) return;
-    setCodigoConsultado(codigoEncontrado.codigo);
-    setCodigoEncontrado(undefined);
-  }, [codigoEncontrado, encontradoListo]);
-  const unicaCoincidencia =
-    barcodeMatches.length === 1 ? barcodeMatches[0]!.id : "";
-  useEffect(() => {
-    if (!unicaCoincidencia || productId) return;
-    setProductId(unicaCoincidencia);
-    setLotId(singleAvailableTransferLotId(availableLots, unicaCoincidencia));
-  }, [unicaCoincidencia]); // eslint-disable-line react-hooks/exhaustive-deps
-  const load = async () => {
-    const turno = ++pedidoTransferencias.current;
-    try {
-      const filas = await getTransfers(token, organizationId, branchId);
-      if (turno !== pedidoTransferencias.current) return;
-      setTransfers(filas);
-      setEstadoDeLaLista("leidas");
-      if (memoria)
-        memoria.transferencias = filas.length <= 500 ? filas : undefined;
-    } catch (cause) {
-      if (turno !== pedidoTransferencias.current) return;
-      setEstadoDeLaLista((antes) => (antes === "leidas" ? antes : "falla"));
-      onError(
-        cause instanceof Error
-          ? cause.message
-          : "No se pudieron cargar las transferencias.",
-      );
-    }
-  };
-  useEffect(() => {
-    void load();
-    return () => {
-      pedidoTransferencias.current += 1;
-    };
-  }, [branchId, bandeja.deLaPc]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Otro lote (o lo que quedó después de despachar): la cantidad no supera el máximo.
-  const maximoDelLote = selectedLot?.quantity;
-  useEffect(() => {
-    if (maximoDelLote !== undefined && Number(quantity) > maximoDelLote)
-      setQuantity(String(maximoDelLote));
-  }, [maximoDelLote]); // eslint-disable-line react-hooks/exhaustive-deps
-  const avisarSiQuedoEnPc = (donde: DondeQuedo, texto: string) => {
-    if (donde === "PC") setGuardadaEnPc(texto);
-  };
-  const { enviando, unaVez } = useUnaVez();
-  const create = async () => {
-    const destination = branches.find(
-      (branch) => branch.id === destinationBranchId && branch.active,
-    );
-    if (
-      !destination ||
-      destination.id === branchId ||
-      !selectedLot ||
-      !Number.isInteger(Number(quantity)) ||
-      Number(quantity) < 1 ||
-      Number(quantity) > selectedLot.quantity
-    )
-      return onError(
-        "Elegí una sucursal destino, un lote y una cantidad disponible para transferir.",
-      );
-    try {
-      avisarSiQuedoEnPc(
-        await createTransfer(token, organizationId, branchId, {
-          destinationBranchId,
-          items: [{ lotId, quantity: Number(quantity) }],
-        }),
-        "La transferencia quedó preparada en esta PC. Se envía sola cuando vuelva internet.",
-      );
-      setBarcode("");
-      setProductId("");
-      setLotId("");
-      setQuantity("1");
-      await load();
-    } catch (cause) {
-      onError(
-        cause instanceof Error
-          ? cause.message
-          : "No se pudo preparar la transferencia.",
-      );
-    }
-  };
-  const advance = async (transfer: Transfer) => {
-    if (advancingId !== null) return;
-    setAdvancingId(transfer.id);
-    try {
-      if (
-        transfer.status === "PREPARED" &&
-        transfer.sourceBranchId === branchId
-      )
-        avisarSiQuedoEnPc(
-          await dispatchTransfer(token, organizationId, branchId, transfer),
-          "La transferencia quedó despachada en esta PC y el stock ya se descontó. Se envía sola cuando vuelva internet.",
-        );
-      if (
-        transfer.status === "IN_TRANSIT" &&
-        transfer.destinationBranchId === branchId
-      )
-        avisarSiQuedoEnPc(
-          await receiveTransfer(token, organizationId, branchId, transfer),
-          "La transferencia quedó recibida en esta PC y el stock ya se sumó. Se envía sola cuando vuelva internet.",
-        );
-      await Promise.all([load(), Promise.resolve(done())]);
-    } catch (cause) {
-      onError(
-        cause instanceof Error
-          ? cause.message
-          : "No se pudo actualizar la transferencia.",
-      );
-    } finally {
-      setAdvancingId(null);
-    }
-  };
-  return (
-    <div className="workspace-split mt-1 grid flex-1 items-stretch gap-5">
-      {guardadaEnPc && (
-        <StatusToast
-          title="Sin conexión"
-          message={guardadaEnPc}
-          onClose={() => setGuardadaEnPc("")}
-        />
-      )}
-      <TransferList
-        transfers={transfers}
-        estado={estadoDeLaLista}
-        onReintentar={() => void load()}
-        branchId={branchId}
-        branches={branches}
-        products={sharedProducts}
-        busyId={advancingId}
-        onAdvance={(transfer) => void advance(transfer)}
-      />
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void unaVez(create);
-        }}
-        className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-      >
-        <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700">
-            <ArrowLeftRight size={19} aria-hidden />
-          </span>
-          <div>
-            <h2 className="text-sm font-semibold text-slate-800">
-              Nueva transferencia
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Elegí el destino y el lote que vas a enviar.
-            </p>
-          </div>
-        </div>
-        <div className="mt-4">
-          <label className="text-xs font-semibold text-slate-600">
-            Sucursal destino
-          </label>
-          <SearchableSaleSelect
-            label="Sucursal destino"
-            value={destinationBranchId}
-            onChange={setDestinationBranchId}
-            placeholder="Buscar sucursal…"
-            floatingOptions
-            options={branches
-              .filter((branch) => branch.active && branch.id !== branchId)
-              .map((branch) => ({ value: branch.id, label: branch.name }))}
-          />
-          {branches.find((branch) => branch.id === destinationBranchId)
-            ?.canAccess === false ? (
-            <p className="mt-1.5 text-xs leading-5 text-slate-500">
-              Podés enviar a esta sucursal. Para recibir, un administrador debe
-              asignarte acceso desde Usuarios.
-            </p>
-          ) : null}
-        </div>
-        <label className="mt-4 block">
-          <span className="text-xs font-semibold text-slate-600">
-            Código de barras
-          </span>
-          <span className="mt-1 flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:border-teal-500">
-            <ScanBarcode
-              size={18}
-              aria-hidden
-              className="shrink-0 text-teal-700"
-            />
-            <input
-              type="text"
-              value={barcode}
-              onChange={(event) => {
-                const code = event.target.value;
-                const matches = buscarCodigo(code);
-                const matchedProductId =
-                  matches.length === 1 ? matches[0].id : "";
-                setBarcode(code);
-                setProductId(matchedProductId);
-                setLotId(
-                  singleAvailableTransferLotId(availableLots, matchedProductId),
-                );
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.preventDefault();
-              }}
-              placeholder="Escaneá el código"
-              autoComplete="off"
-              className="h-full min-w-0 flex-1 bg-transparent text-sm font-normal text-slate-700 outline-none placeholder:text-slate-400"
-            />
-          </span>
-        </label>
-        {!preparando &&
-        barcode.trim() &&
-        barcodeMatches.length === 0 &&
-        barcode.trim().length >= 8 &&
-        (!enLinea || codigoConsultado === barcode.trim()) ? (
-          <p className="mt-1.5 text-xs text-amber-700">
-            No hay un producto con stock para ese código.
-          </p>
-        ) : null}
-        {barcodeMatches.length > 1 ? (
-          <p className="mt-1.5 text-xs text-slate-500">
-            El código coincide con varios productos. Elegí el correcto.
-          </p>
-        ) : null}
-        {/* Igual que Recibir de Inventario: nombre completo y, abajo,
-            laboratorio · presentación · unidad (SISTEMA-125). */}
-        <InventorySearchSelect
-          label="Nombre del producto"
-          labelClassName="block text-xs font-semibold text-slate-600"
-          value={productId}
-          onChange={(value) => {
-            setProductId(value);
-            if (!barcodeMatches.some((product) => product.id === value))
-              setBarcode("");
-            setLotId(singleAvailableTransferLotId(availableLots, value));
-          }}
-          placeholder={
-            preparando
-              ? "Preparando productos…"
-              : t("Nombre, laboratorio o código…")
-          }
-          onQueryChange={buscarParaSelector}
-          disabled={preparando}
-          options={opcionesProducto}
-        />
-        <div className="mt-4">
-          <label className="text-xs font-semibold text-slate-600">
-            Lote de origen
-          </label>
-          <SearchableSaleSelect
-            label="Lote de origen"
-            value={lotId}
-            onChange={setLotId}
-            placeholder={
-              productId ? "Elegir lote…" : "Primero elegí un producto"
-            }
-            floatingOptions
-            disabled={!productId}
-            // Sólo el lote y su vencimiento: las unidades se ven en Cantidad.
-            options={availableLots
-              .filter((lot) => lot.productId === productId)
-              .map((lot) => ({
-                value: lot.id,
-                label: `${nombreDelLote(lot.number)}${lot.expiresAt ? ` · vence ${new Date(`${lot.expiresAt.slice(0, 10)}T12:00:00`).toLocaleDateString("es-AR", { month: "2-digit", year: "numeric" })}` : ""}`,
-              }))}
-          />
-        </div>
-        <div className="mt-4">
-          <label
-            htmlFor="transfer-quantity"
-            className="text-xs font-semibold text-slate-600"
-          >
-            Cantidad a enviar
-          </label>
-          <div className="mt-1 flex gap-2">
-            <input
-              id="transfer-quantity"
-              type="number"
-              min={1}
-              max={selectedLot?.quantity}
-              step={1}
-              required
-              disabled={!selectedLot}
-              value={quantity}
-              onChange={(event) => {
-                const value = event.target.value;
-                // No se puede pedir más de lo que tiene el lote.
-                setQuantity(
-                  selectedLot && Number(value) > selectedLot.quantity
-                    ? String(selectedLot.quantity)
-                    : value,
-                );
-              }}
-              placeholder={selectedLot ? `Máx. ${selectedLot.quantity}` : ""}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal tabular-nums text-slate-800 outline-none focus:border-teal-500 disabled:bg-slate-50 disabled:text-slate-400"
-            />
-            <button
-              type="button"
-              disabled={!selectedLot}
-              onClick={() =>
-                selectedLot && setQuantity(String(selectedLot.quantity))
-              }
-              aria-label="Enviar todo el lote"
-              className="h-10 shrink-0 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-teal-700 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-white"
-            >
-              Todo
-            </button>
-          </div>
-          {selectedLot && (
-            <TransferStockSummary
-              available={selectedLot.quantity}
-              sending={Number(quantity) || 0}
-            />
-          )}
-        </div>
-        <div className="mt-auto pt-5">
-          <button
-            disabled={enviando}
-            className="h-10 w-full rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
-          >
-            Preparar transferencia
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

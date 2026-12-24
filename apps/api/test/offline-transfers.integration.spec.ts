@@ -5,6 +5,7 @@ import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { AuditService } from "../src/audit/audit.service";
+import { CatalogService } from "../src/catalog/catalog.service";
 import {
   TERMINADAS_EN_LISTA,
   TransfersService,
@@ -102,7 +103,7 @@ describe("transferencias sin conexión (esquema aislado)", () => {
       },
     });
     const audit = new AuditService(db);
-    const transfers = new TransfersService(db, audit);
+    const transfers = new TransfersService(db, audit, new CatalogService(db));
     const hace = (minutos: number) =>
       new Date(Date.now() - minutos * MINUTO).toISOString();
     type Cuerpo<T extends OperacionTransferenciaSinConexion["tipo"]> = Extract<
@@ -229,7 +230,7 @@ describe("transferencias sin conexión (esquema aislado)", () => {
     });
     await expect(
       f.transfers.dispatch(f.user.id, f.org.id, f.origen.id, t.id),
-    ).rejects.toThrow("Revisá el stock antes de despachar");
+    ).rejects.toThrow(/hay 2 y la transferencia lleva 5/);
     expect(await f.stockDe(f.origen.id)).toBe(2);
   });
 

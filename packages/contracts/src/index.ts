@@ -200,6 +200,7 @@ export type {
 // Los valores van acá y en los otros archivos sólo tipos: la API compilada carga
 // este archivo con Node, que no encuentra un "./mascotas" sin extensión.
 export type * from "./mascotas";
+export type * from "./transferencias";
 export const ESPECIES = [
   { codigo: "PERRO", nombre: "Perro" },
   { codigo: "GATO", nombre: "Gato" },

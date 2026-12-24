@@ -2,7 +2,7 @@ import { apiFetch as fetch, SinConexionError } from "./api-fetch";
 import { tokenVigente } from "./token-vigente";
 import { idDeEstaPc } from "./venta-sin-conexion";
 import type { PurchasePack } from "./purchase-pack";
-import type { HealthResponse, Rubro } from "@gestion/contracts";
+import type { EntreEmpresas, HealthResponse, Rubro } from "@gestion/contracts";
 import { categoryPath } from "./category-tree";
 import type {
   SaleFiscalOptions,
@@ -4426,13 +4426,22 @@ export type Transfer = {
   destinationBranchId: string;
   status: "DRAFT" | "PREPARED" | "IN_TRANSIT" | "RECEIVED" | "CANCELLED";
   createdAt: string;
+  /** Va a otra empresa del mismo dueño, o viene de una (SISTEMA-203). */
+  entreEmpresas?: EntreEmpresas | null;
+  /** Remito o factura que se anotó al mandarla a otra empresa. */
+  comprobante?: string | null;
+  /** Cuándo salió, se recibió o se canceló. Las anteriores no lo tienen. */
+  dispatchedAt?: string | null;
+  receivedAt?: string | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
   /** Hecha o cambiada sin conexión y todavía no enviada (SISTEMA-71). */
   porEnviar?: boolean;
   items: {
     id: string;
     productId: string;
     lotId: string;
-    /** Sólo en las preparadas sin conexión, que la PC conoce por número. */
+    /** Del que sale. Lo manda el servidor (SISTEMA-203) o lo pone la PC. */
     lotNumber?: string;
     /** Lo manda el servidor (SISTEMA-180); sin conexión, del catálogo de la PC. */
     productName?: string | null;

@@ -9,6 +9,7 @@ import {
   asientoDePagoProveedor,
   asientoDeRefundicion,
   asientoDeVenta,
+  asientoEntreEmpresas,
   balanceado,
   consolidar,
   debe,
@@ -142,6 +143,20 @@ describe("asientos automáticos", () => {
       "CAJA D80",
       "DIFERENCIAS_CAJA H80",
     ]);
+  });
+
+  it("mercadería entre empresas: al costo, sin ganancia y lo mismo en las dos", () => {
+    const envia = asientoEntreEmpresas("ENVIA", 4000n);
+    const recibe = asientoEntreEmpresas("RECIBE", 4000n);
+    expect(resumen(envia)).toEqual([
+      "CREDITOS_EMPRESAS D4000",
+      "MERCADERIAS H4000",
+    ]);
+    expect(resumen(recibe)).toEqual([
+      "MERCADERIAS D4000",
+      "DEUDAS_EMPRESAS H4000",
+    ]);
+    expect([envia, recibe].every(balanceado)).toBe(true);
   });
 
   it("liquidación de tarjetas: neto al banco, comisión y retenciones", () => {

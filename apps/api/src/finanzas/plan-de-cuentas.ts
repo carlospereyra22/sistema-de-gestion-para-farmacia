@@ -45,13 +45,21 @@ export type CuentaSistema =
   | "IIBB"
   | "MONOTRIBUTO"
   // Costo de las cuotas sin interés que paga el local (SISTEMA-179).
-  | "COSTO_CUOTAS";
+  | "COSTO_CUOTAS"
+  // Mercadería que pasa entre empresas del mismo dueño (SISTEMA-203).
+  | "CREDITOS_EMPRESAS"
+  | "DEUDAS_EMPRESAS";
 
 export type CuentaDelPlan = {
   codigo: string;
   nombre: string;
   tipo: TipoCuentaContable;
   sistema?: CuentaSistema;
+  /**
+   * Se sumó después, en un código que la empresa pudo haber usado para otra
+   * cosa: si está ocupado, va al siguiente libre y no toca la cuenta propia.
+   */
+  buscaLugar?: true;
 };
 
 const A = "ACTIVO";
@@ -92,6 +100,13 @@ export const PLAN_INICIAL: readonly CuentaDelPlan[] = [
     sistema: "TARJETAS",
   },
   { codigo: "1.1.02.03", nombre: "Ventas de mostrador a cobrar", tipo: A },
+  {
+    codigo: "1.1.02.04",
+    nombre: "Créditos con otras empresas del dueño",
+    tipo: A,
+    sistema: "CREDITOS_EMPRESAS",
+    buscaLugar: true,
+  },
   { codigo: "1.1.03", nombre: "Créditos fiscales", tipo: A },
   {
     codigo: "1.1.03.01",
@@ -146,6 +161,13 @@ export const PLAN_INICIAL: readonly CuentaDelPlan[] = [
     nombre: "Proveedores",
     tipo: P,
     sistema: "PROVEEDORES",
+  },
+  {
+    codigo: "2.1.01.02",
+    nombre: "Deudas con otras empresas del dueño",
+    tipo: P,
+    sistema: "DEUDAS_EMPRESAS",
+    buscaLugar: true,
   },
   { codigo: "2.1.02", nombre: "Deudas fiscales", tipo: P },
   {
@@ -303,6 +325,19 @@ export function esImputable(
   plan: readonly { codigo: string }[],
 ): boolean {
   return !plan.some((cuenta) => codigoPadre(cuenta.codigo) === codigo);
+}
+
+/** El mismo código o, si está ocupado, el siguiente libre entre sus hermanas. */
+export function codigoLibre(
+  codigo: string,
+  ocupados: { has(codigo: string): boolean },
+): string {
+  const inicio = codigo.lastIndexOf(".") + 1;
+  const ancho = codigo.length - inicio;
+  let libre = codigo;
+  for (let n = Number(codigo.slice(inicio)) + 1; ocupados.has(libre); n += 1)
+    libre = codigo.slice(0, inicio) + String(n).padStart(ancho, "0");
+  return libre;
 }
 
 /** Código de una cuenta nueva: números separados por puntos, hija del padre. */

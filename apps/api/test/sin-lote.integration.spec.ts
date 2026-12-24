@@ -283,7 +283,7 @@ describe("productos sin lote o sin vencimiento (esquema aislado)", () => {
     // En Norte «Sin lote» tiene otro costo.
     await f.recibir(900, 3, { branchId: f.norte.id });
     const lote = await f.recibir(1000, 10);
-    const transfers = new TransfersService(db, f.audit);
+    const transfers = new TransfersService(db, f.audit, f.catalog);
     const { id } = await transfers.create(f.user.id, f.org.id, f.branch.id, {
       destinationBranchId: f.norte.id,
       items: [{ lotId: lote.id, quantity: 4 }],

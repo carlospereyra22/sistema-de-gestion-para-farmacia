@@ -102,6 +102,8 @@ Fase 2 incorpora `Category`, `Laboratory`, `Product`, `ProductBarcode`, `PriceLi
 
 `20261224180000_veterinaria_mascotas` (SISTEMA-202): valor `VETERINARIA` en `Rubro`; `Mascota` (de un `Customer`, FK compuesta con la organización; se archiva con `active=false`) y `MascotaAtencion` (historia clínica: tipo, fecha, peso en gramos, temperatura en décimas, lote, próxima fecha y si ya se cumplió o se avisó; se anula con motivo, no se borra) y `MascotaTurno` (agenda por sucursal: fecha, hora de Argentina, duración, profesional, estado y la atención con la que se cumplió). Aditiva. Ver MASCOTAS.md.
 
+`20261224220000_transferencias_entre_empresas` (24/12/2026, SISTEMA-203): `Transfer` suma `destinationOrganizationId` (la empresa que recibe si no es la misma; vacía dentro de una empresa, y un CHECK impide que repita la de origen), `comprobante` (remito o factura que anota quien envía), `dispatchedAt`, `receivedAt`, `cancelledAt` y `cancelReason`. `TransferItem` suma `unitCostMinor` (costo por unidad al despachar, CHECK no negativo: con él entra allá y se anota la plata) y `destinationProductId` (el producto al que entró). Índices para listar lo que llega y para recordar a qué producto entró antes. Las que ya existían no cambian: sus fechas quedan vacías porque la hora está en `AuditLog`. Aditiva. Ver EMPRESAS.md.
+
 ## Operational MVP
 
 La migración aditiva `20261027000000_product_brand_kind` incorpora `Product.brand` opcional (120 caracteres) y `Product.isMedication` booleano. Conserva como medicinales los registros previamente vinculados, con receta o categoría Medicamentos; no modifica precios ni historial. Marca se normaliza por espacios al guardar y se mantiene separada de Laboratory.

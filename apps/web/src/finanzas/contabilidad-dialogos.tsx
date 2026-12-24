@@ -572,8 +572,9 @@ export function DialogoGenerar({
       <div className="mt-3 space-y-2">
         <Aviso tono="info">
           Arma un asiento por cada venta, cobro, nota de crédito, factura y pago
-          a proveedor, movimiento de caja y de tesorería del mes que todavía no
-          lo tenga. Lo ya registrado no se duplica.
+          a proveedor, transferencia entre empresas, movimiento de caja y de
+          tesorería del mes que todavía no lo tenga. Lo ya registrado no se
+          duplica.
         </Aviso>
         {pendiente &&
           (pendiente.cerrado ? (

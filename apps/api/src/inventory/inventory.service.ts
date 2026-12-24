@@ -51,7 +51,12 @@ import {
 } from "./lot-suppliers";
 import { stockAvailability } from "./stock-availability";
 import { abrirCajasEnTx, splitPayload, type SplitInput } from "./stock-split";
-import { inventoryCosts, lotAdjustments, lotReturns } from "./lot-costs";
+import {
+  inventoryCosts,
+  lotAdjustments,
+  lotReturns,
+  RECEPCION_CON_COSTO,
+} from "./lot-costs";
 
 function lotSupplierStock(
   stock: ReturnType<typeof lotReturnableStock>,
@@ -178,7 +183,7 @@ export class InventoryService {
           unitCostMinor !== before.unitCostMinor
         ) {
           const receipt = await tx.inventoryMovement.findFirst({
-            where: { lotId: id, type: "PURCHASE_RECEIPT" },
+            where: { lotId: id, ...RECEPCION_CON_COSTO },
             orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
             select: { id: true },
           });
@@ -548,7 +553,7 @@ export class InventoryService {
           FROM "InventoryMovement"
           WHERE "organizationId" = ${organizationId}::uuid AND "branchId" = ${branchId}::uuid
             AND "lotId" IS NOT NULL
-            AND (type = 'PURCHASE_RECEIPT' OR (type = 'ADJUSTMENT_IN' AND "unitCostMinor" IS NOT NULL))
+            AND (type = 'PURCHASE_RECEIPT' OR (type IN ('ADJUSTMENT_IN', 'TRANSFER_IN') AND "unitCostMinor" IS NOT NULL))
           GROUP BY 1
         ), ajustes AS (
           SELECT substr(l."productId"::text, 1, 2) AS parte,
@@ -607,7 +612,10 @@ export class InventoryService {
           lotId: { not: null },
           OR: [
             { type: "PURCHASE_RECEIPT" },
-            { type: "ADJUSTMENT_IN", unitCostMinor: { not: null } },
+            {
+              type: { in: ["ADJUSTMENT_IN", "TRANSFER_IN"] },
+              unitCostMinor: { not: null },
+            },
           ],
           ...(rangos || productIds ? { AND: [porProducto] } : {}),
         },
@@ -1658,7 +1666,7 @@ export class InventoryService {
     // Como con conexión: corregir el costo corrige la última recepción.
     if (unitCostMinor !== undefined && unitCostMinor !== lote.unitCostMinor) {
       const receipt = await tx.inventoryMovement.findFirst({
-        where: { lotId: lote.id, type: "PURCHASE_RECEIPT" },
+        where: { lotId: lote.id, ...RECEPCION_CON_COSTO },
         orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
         select: { id: true },
       });

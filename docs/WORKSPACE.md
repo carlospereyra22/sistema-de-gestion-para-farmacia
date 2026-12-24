@@ -112,20 +112,33 @@ monitor. No se aplica `zoom` ni se bloquea la ampliación del navegador.
   los campos no exceden sus contenedores y las tablas con desplazamiento lo
   conservan dentro de su panel. Esto incluye Inicio, Categorías y laboratorios,
   Caja y Reportes, además de Productos, Ventas y Listas.
-- Inventario, Compras, Transferencias, Clientes, Proveedores, Usuarios, Roles
-  y Organización comparten `workspace-split`: listado flexible y formulario
-  lateral de al menos 280 px desde 1024 px; en escritorio amplio el lateral
-  ocupa 360 px. Por debajo se apilan sin ocultar controles.
-- En Transferencias, el código de barras, el nombre del producto y el lote de
-  origen tienen controles separados. Un código con una sola coincidencia y stock
-  selecciona el producto; cuando coincide con varios, se elige el producto antes
-  del lote. Si el producto tiene un único lote con unidades disponibles, se
-  selecciona automáticamente; si tiene varios, se elige el lote. En escritorio,
-  el listado y el formulario ocupan el alto disponible del área de trabajo.
-  El listado muestra estado, fecha, origen, destino y productos de cada operación
-  usando el catálogo compartido. El selector de sucursal activa sólo ofrece las
-  sucursales asignadas al usuario; el destino de una transferencia puede ser otra
-  sucursal activa, aunque quien prepara el envío no tenga acceso para recibir allí.
+- Inventario, Compras, Clientes, Proveedores, Usuarios, Roles y Organización
+  comparten `workspace-split`: listado flexible y formulario lateral de al menos
+  280 px desde 1024 px; en escritorio amplio el lateral ocupa 360 px. Por debajo
+  se apilan sin ocultar controles. Transferencias lo usa sólo al armar una.
+- **Transferencias** (rehecha en SISTEMA-203, pedido del usuario: varios productos
+  en una y que se entienda):
+  - **La lista** va a todo el ancho, con columnas tituladas: fecha, con quién, qué
+    lleva y estado. Dice sólo la otra punta («Para…» o «De…»), porque la sucursal
+    en la que se trabaja ya se sabe, y lo que falta con palabras («Falta
+    despacharla», «Lista para recibir»). Lo que no se terminó va primero. Al tocar
+    una se ven todos los productos, su lote y qué le fue pasando. Sin lugar para
+    las columnas, cada una es una tarjeta.
+  - **«Nueva transferencia»** abre la pantalla para armarla. A la izquierda, un
+    solo buscador para escanear o buscar por nombre, y un renglón por producto con
+    lote, cuánto hay, cuánto se manda y cuánto queda. A la derecha, a dónde va y
+    los totales. Escanear otra vez suma uno; el lote que se propone es el que vence
+    antes, y un producto se puede repartir en varios lotes. Hasta 200 renglones.
+  - Lo que se está armando queda al ir a otra pantalla: la lista dice «Seguir
+    armando · 4 productos». «Descartar» pide confirmación.
+  - Despachar a otra empresa y cancelar confirman con un resumen. «Recibir» lo que
+    manda otra empresa abre una ventana donde se elige a qué producto entra cada uno:
+    resumidos, y abiertos sólo los que piden una decisión.
+  - «Cuánto se pasaron», arriba junto a Historial, está sólo si el dueño tiene más
+    de una empresa y la persona ve costos.
+  - El selector de sucursal activa sólo ofrece las sucursales asignadas al usuario;
+    el destino puede ser otra sucursal activa, aunque quien prepara el envío no
+    tenga acceso para recibir allí.
 - Si hay una venta pendiente, cambiar de sucursal o cerrar sesión pide confirmación
   en un diálogo del sistema. Cancelar conserva el carrito y la sucursal; confirmar
   descarta el borrador y completa la acción elegida.

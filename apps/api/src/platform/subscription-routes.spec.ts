@@ -147,6 +147,8 @@ const EXCEPTIONS = [
   `READ_ONLY POST ${sales}/offline-issues/:issueId/resolve`,
   `READ_ONLY POST organizations/:organizationId/branches/:branchId/printing/jobs/:id/retry`,
   `READ_ONLY POST organizations/:organizationId/branches/:branchId/transfers/:id/receive`,
+  // Cancelar devuelve al stock lo que quedó en camino (SISTEMA-203).
+  `READ_ONLY POST organizations/:organizationId/branches/:branchId/transfers/:id/cancel`,
   `READ_ONLY POST organizations/:organizationId/catalog/default-categories`,
   `READ_ONLY POST organizations/:organizationId/catalog/price-lists/:priceListId/preview`,
   // Reconocer renglones de una factura (SISTEMA-177): sólo busca, no guarda.

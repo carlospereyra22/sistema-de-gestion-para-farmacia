@@ -213,7 +213,10 @@ const permissionModules: readonly PermissionModule[] = [
     title: "Transferencias",
     icon: ArrowLeftRight,
     permissions: [
-      { code: "INVENTORY_MANAGE", label: "Preparar y recibir transferencias" },
+      {
+        code: "INVENTORY_MANAGE",
+        label: "Preparar, recibir y cancelar transferencias",
+      },
     ],
   },
   {

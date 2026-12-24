@@ -181,6 +181,14 @@ agrupa); los códigos no se editan y las cuentas no se borran, así que nada se
 duplica. En los estados, las cuentas que restan (amortización acumulada,
 retiros) aparecen en negativo dentro de su grupo.
 
+Para la mercadería que pasa entre empresas del mismo dueño (SISTEMA-203) hay dos
+cuentas de Sistema: **Créditos con otras empresas del dueño** (1.1.02.04) y
+**Deudas con otras empresas del dueño** (2.1.01.02). Son los números que sugería el
+alta de cuentas, así que una empresa pudo haberlos usado para otra cosa: en ese
+caso van al siguiente libre y la cuenta propia no se toca. Una cuenta de Sistema
+que se sume a un código así lleva `buscaLugar` en `plan-de-cuentas.ts`; sin eso,
+la cuenta que ya esté en ese código recibe la marca.
+
 ### Libro diario y generación por período
 
 Los asientos de la operación **no se escriben al vender**: se generan por mes.
@@ -201,9 +209,17 @@ meses y el botón **Generar**. Generar arma, para cada documento sin asiento:
 | Operación de Tesorería       | Las cuentas de las cuentas de Tesorería y la contrapartida elegida                                                     |
 | Cobro de preventa            | Medio a Ventas                                                                                                         |
 | Liquidación de Mercado Pago  | Comisiones de tarjetas, Costo de cuotas sin interés y Retenciones a la cuenta de Mercado Pago; un ajuste, a Comisiones |
+| Mercadería a otra empresa    | En la que envía, Créditos con otras empresas a Mercaderías; en la que recibe, Mercaderías a Deudas con otras empresas  |
 
 - Una venta cuyos lotes no tienen costo **no inventa** el costo: el asiento
   sale sin esa parte y el resultado lo informa («N ventas sin costo de lote»).
+- La mercadería que pasa a otra empresa del mismo dueño (SISTEMA-203) va al
+  **costo con que salió**, con la fecha en que se recibió: lo que está en camino o
+  se canceló no lleva asiento. Las dos anotan el mismo importe, cada una cuando
+  genera su mes. No es una venta ni deja ganancia. Si después se la pagan, se carga
+  en Tesorería como ingreso en una y egreso en la otra, eligiendo como cuenta
+  contable la de créditos o la de deudas. Lo que no tenía costo cargado no se
+  inventa: queda sin asiento.
 - Un documento que no balancea queda afuera y se informa.
 - Un asiento por documento (único por origen): generar dos veces no duplica.
 - Numeración correlativa por farmacia, con bloqueo.

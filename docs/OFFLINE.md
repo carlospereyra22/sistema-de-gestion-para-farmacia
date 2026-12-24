@@ -301,6 +301,7 @@ Decisión del usuario (09/11/2026): sin conexión se puede enviar (preparar y de
   - cada operación es una sola transacción, con auditoría (`origen: SIN_CONEXION`), avisos y la marca "sincronizada por otro": si algo falla se deshace entera;
   - avisos nuevos: `TRANSFERENCIA_YA_DESPACHADA` y `TRANSFERENCIA_YA_RECIBIDA` (además de `STOCK_FALTANTE`).
 - Lo recibido sin conexión suma al stock del producto, pero no se puede volver a transferir hasta que llegue al servidor: la PC no conoce todavía su lote en destino.
+- **Entre empresas hace falta internet** (24/12/2026, SISTEMA-203): a qué producto entra y con qué precio sólo vale recién consultado, así que esas consultas no se guardan en la PC (`RUTAS_NO_GUARDADAS` de `lib/cache-local.ts`) y el servidor rechaza lo que llegue por la bandeja. Lo ya bajado se ve igual en la lista. Cancelar también pide internet, dentro de una misma empresa o entre dos.
 - Migración `20261109160000_offline_transfers`: clave de la PC en `Transfer` y tipos de operación y de aviso.
 
 ## Todo listo sin conexión desde la primera visita (SISTEMA-72)

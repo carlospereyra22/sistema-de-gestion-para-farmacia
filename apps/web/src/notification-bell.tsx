@@ -15,6 +15,7 @@ import {
   MessagesSquare,
   RefreshCw,
   TrendingUp,
+  Truck,
   X,
 } from "lucide-react";
 import {
@@ -22,6 +23,10 @@ import {
   EVENTO_PRECIOS_REVISADOS,
   getCantidadParaRevisar,
 } from "./lib/precios-revisar-api";
+import {
+  EVENTO_MERCADERIA_RECIBIDA,
+  getPorRecibir,
+} from "./lib/transferencias-entre-empresas-api";
 import { AvisoPadronAtrasado } from "./aviso-padron-atrasado";
 import { IconoMercadoPago } from "./icono-mercado-pago";
 import { getOfflineIssues } from "./lib/api";
@@ -65,6 +70,7 @@ export function NotificationBell({
   onVerMensajes,
   pendientesMp = 0,
   puedeRevisarPrecios = false,
+  puedeRecibir = false,
 }: {
   token: string;
   organizationId: string;
@@ -86,6 +92,8 @@ export function NotificationBell({
   pendientesMp?: number;
   /** Cambia precios (CATALOG_PRICE): ve los precios para revisar (SISTEMA-161). */
   puedeRevisarPrecios?: boolean;
+  /** Mueve inventario: ve lo que mandó otra empresa y falta recibir (SISTEMA-203). */
+  puedeRecibir?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const storageKey = `seen-alerts:${encodeURIComponent(userKey)}:${organizationId}:${branchId}`;
@@ -140,11 +148,13 @@ export function NotificationBell({
   const [preciosParaRevisar, setPreciosParaRevisar] = useState(0);
   // Los precios oficiales no se actualizan hace más de un día (SISTEMA-165).
   const [padronAtrasado, setPadronAtrasado] = useState<string | null>(null);
+  const [porRecibir, setPorRecibir] = useState(0);
   const avisosFijos =
     sinConexionTotal +
     mensajesSinLeer +
     pendientesMp +
     preciosParaRevisar +
+    porRecibir +
     (padronAtrasado ? 1 : 0);
   const [filter, setFilter] = useState<"all" | "accounts" | "stock">("all");
   const container = useRef<HTMLDivElement>(null);
@@ -157,21 +167,26 @@ export function NotificationBell({
     pending.current = true;
     setLoading(true);
     try {
-      const [due, offlineIssues, paraRevisar] = await Promise.allSettled([
-        getAccountDueDates(token, organizationId, branchId),
-        token === TOKEN_SIN_CONEXION
-          ? Promise.reject(new Error("Sin conexión"))
-          : getOfflineIssues(token, organizationId, branchId),
-        token === TOKEN_SIN_CONEXION || !puedeRevisarPrecios
-          ? Promise.reject(new Error("Sin conexión o sin permiso"))
-          : getCantidadParaRevisar(token, organizationId),
-      ]);
+      const [due, offlineIssues, paraRevisar, llegan] =
+        await Promise.allSettled([
+          getAccountDueDates(token, organizationId, branchId),
+          token === TOKEN_SIN_CONEXION
+            ? Promise.reject(new Error("Sin conexión"))
+            : getOfflineIssues(token, organizationId, branchId),
+          token === TOKEN_SIN_CONEXION || !puedeRevisarPrecios
+            ? Promise.reject(new Error("Sin conexión o sin permiso"))
+            : getCantidadParaRevisar(token, organizationId),
+          token === TOKEN_SIN_CONEXION || !puedeRecibir
+            ? Promise.reject(new Error("Sin conexión o sin permiso"))
+            : getPorRecibir({ token, organizationId, branchId }),
+        ]);
       if (!mounted.current) return;
       if (paraRevisar.status === "fulfilled") {
         setPreciosParaRevisar(paraRevisar.value.cantidad);
         setPadronAtrasado(paraRevisar.value.padronAtrasadoDesde ?? null);
       }
       // Sin conexión o sin permiso se conserva el último número conocido.
+      if (llegan.status === "fulfilled") setPorRecibir(llegan.value);
       if (offlineIssues.status === "fulfilled")
         setAvisosAbiertos(offlineIssues.value.length);
       const failed: string[] = [];
@@ -188,12 +203,17 @@ export function NotificationBell({
       pending.current = false;
       if (mounted.current) setLoading(false);
     }
-  }, [token, organizationId, branchId, puedeRevisarPrecios]);
+  }, [token, organizationId, branchId, puedeRevisarPrecios, puedeRecibir]);
   useEffect(() => {
-    // Revisados en Listas de precios: el número se actualiza enseguida.
+    // Revisados en Listas de precios o recibida en Transferencias: el número se
+    // actualiza enseguida.
     const contar = () => void refresh();
     window.addEventListener(EVENTO_PRECIOS_REVISADOS, contar);
-    return () => window.removeEventListener(EVENTO_PRECIOS_REVISADOS, contar);
+    window.addEventListener(EVENTO_MERCADERIA_RECIBIDA, contar);
+    return () => {
+      window.removeEventListener(EVENTO_PRECIOS_REVISADOS, contar);
+      window.removeEventListener(EVENTO_MERCADERIA_RECIBIDA, contar);
+    };
   }, [refresh]);
   useEffect(() => {
     mounted.current = true;
@@ -478,6 +498,30 @@ export function NotificationBell({
                     {preciosParaRevisar === 1
                       ? "1 producto: elegí si mantenés el margen o dejás el precio"
                       : `${preciosParaRevisar} productos: elegí si mantenés el margen o dejás el precio`}
+                  </span>
+                </span>
+              </button>
+            )}
+            {porRecibir > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate("Transferencias");
+                }}
+                className="mb-2 flex w-full items-start gap-3 rounded-xl border border-teal-100 bg-teal-50/60 p-3 text-left hover:bg-teal-50"
+              >
+                <span className="mt-0.5 rounded-lg bg-white p-2 text-teal-700">
+                  <Truck size={17} aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-xs font-semibold text-slate-700">
+                    Mercadería por recibir
+                  </strong>
+                  <span className="mt-1 block text-[11px] leading-5 text-slate-600">
+                    {porRecibir === 1
+                      ? "1 envío de otra empresa espera que lo recibas"
+                      : `${porRecibir} envíos de otras empresas esperan que los recibas`}
                   </span>
                 </span>
               </button>

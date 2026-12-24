@@ -41,6 +41,8 @@ export const ORIGENES_ASIENTO = [
   "MONOTRIBUTO",
   // Comisión, cuotas y retenciones de Mercado Pago (SISTEMA-179).
   "LIQUIDACION_MP",
+  // Mercadería que pasa a otra empresa del mismo dueño (SISTEMA-203).
+  "TRANSFERENCIA_EMPRESAS",
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -69,6 +71,7 @@ export const NOMBRE_ORIGEN: Record<OrigenAsiento, string> = {
   IIBB: "Ingresos brutos",
   MONOTRIBUTO: "Monotributo",
   LIQUIDACION_MP: "Liquidación de Mercado Pago",
+  TRANSFERENCIA_EMPRESAS: "Transferencia entre empresas",
 };
 
 /** Asientos del cierre de ejercicio: no son operación del período. */
@@ -248,6 +251,25 @@ export const asientoDeFacturaProveedor = (totalMinor: bigint) => [
   debe(sis("MERCADERIAS"), totalMinor),
   haber(sis("PROVEEDORES"), totalMinor),
 ];
+
+/**
+ * Mercadería que pasa a otra empresa del mismo dueño (SISTEMA-203), al costo:
+ * no es una venta ni deja ganancia. A la que envía le queda un crédito y a la
+ * que recibe, una deuda, las dos por el mismo importe.
+ */
+export const asientoEntreEmpresas = (
+  punta: "ENVIA" | "RECIBE",
+  costoMinor: bigint,
+): LineaAsiento[] =>
+  punta === "ENVIA"
+    ? [
+        debe(sis("CREDITOS_EMPRESAS"), costoMinor),
+        haber(sis("MERCADERIAS"), costoMinor),
+      ]
+    : [
+        debe(sis("MERCADERIAS"), costoMinor),
+        haber(sis("DEUDAS_EMPRESAS"), costoMinor),
+      ];
 
 /** Pago a proveedor: baja la deuda y sale la plata de su cuenta. */
 export const asientoDePagoProveedor = (
