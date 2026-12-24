@@ -2,9 +2,85 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   changeBranchProduct,
-  deleteUnusedCatalogProduct,
+  eliminarProducto,
+  getResumenEliminacion,
   type CatalogProduct,
+  type ResumenEliminacion,
 } from "./lib/api";
+import { SinConexionError } from "./lib/api-fetch";
+
+/** Qué se pierde y qué se conserva al eliminar, con los datos del servidor. */
+export function AvisoDeEliminacion({
+  resumen,
+  confirmado,
+  onConfirmar,
+  disabled,
+}: {
+  /** Sin dato: todavía no contestó. */
+  resumen: ResumenEliminacion | "SIN_CONEXION" | undefined;
+  confirmado: boolean;
+  onConfirmar: (confirmado: boolean) => void;
+  disabled: boolean;
+}) {
+  if (!resumen)
+    return (
+      <p className="mt-3 text-sm text-slate-500">
+        Revisando stock e historial…
+      </p>
+    );
+  if (resumen === "SIN_CONEXION")
+    return (
+      <p className="mt-3 text-sm">
+        Sin internet no se puede revisar el stock de todas las sucursales. Se
+        eliminará al volver la conexión, sólo si no tiene stock.
+      </p>
+    );
+  if (resumen.pendientes > 0)
+    return (
+      <p role="alert" className="mt-3 text-sm text-rose-700">
+        Hay {resumen.pendientes}{" "}
+        {resumen.pendientes === 1
+          ? "compra o transferencia sin terminar"
+          : "compras o transferencias sin terminar"}{" "}
+        con este producto. Terminalas o cancelalas y volvé a eliminarlo.
+      </p>
+    );
+  return (
+    <>
+      <p className="mt-3 text-sm">
+        Desaparecerá de todas las sucursales y su código quedará libre. Esta
+        acción no se puede deshacer.
+        {resumen.conHistorial
+          ? " Las ventas, compras y comprobantes ya hechos se conservan."
+          : ""}
+      </p>
+      {resumen.stockTotal > 0 && (
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <p>
+            Stock a dar de baja: <strong>{resumen.stockTotal} unidades</strong>,
+            incluidos los lotes vencidos.
+          </p>
+          <ul className="mt-1">
+            {resumen.sucursales.map(({ nombre, stock }) => (
+              <li key={nombre}>
+                {nombre}: {stock}
+              </li>
+            ))}
+          </ul>
+          <label className="mt-3 flex items-start gap-2">
+            <input
+              type="checkbox"
+              checked={confirmado}
+              onChange={(event) => onConfirmar(event.target.checked)}
+              disabled={disabled}
+            />
+            Confirmo la baja de estas existencias.
+          </label>
+        </div>
+      )}
+    </>
+  );
+}
 
 export function BranchProductDialog({
   token,
@@ -43,6 +119,41 @@ export function BranchProductDialog({
       : status === "ARCHIVED"
         ? "Archivar"
         : "Restaurar";
+  const [resumen, setResumen] = useState<ResumenEliminacion | "SIN_CONEXION">();
+  const [bajaConfirmada, setBajaConfirmada] = useState(false);
+  const stockTotal =
+    resumen && resumen !== "SIN_CONEXION" ? resumen.stockTotal : 0;
+  const puedeEliminar =
+    resumen === "SIN_CONEXION" ||
+    (resumen !== undefined &&
+      resumen.pendientes === 0 &&
+      (stockTotal === 0 || bajaConfirmada));
+  useEffect(() => {
+    if (!permanent) return;
+    let vigente = true;
+    // Un producto que todavía está sólo en la PC no existe en el servidor.
+    const consulta = product.porEnviar
+      ? Promise.reject(new SinConexionError())
+      : getResumenEliminacion(token, organizationId, product.id);
+    consulta.then(
+      (dato) => {
+        if (vigente) setResumen(dato);
+      },
+      (cause: unknown) => {
+        if (!vigente) return;
+        if (cause instanceof SinConexionError) setResumen("SIN_CONEXION");
+        else
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "No se pudo consultar el producto.",
+          );
+      },
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [permanent, token, organizationId, product.id, product.porEnviar]);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -55,10 +166,11 @@ export function BranchProductDialog({
     setError("");
     try {
       if (permanent)
-        await deleteUnusedCatalogProduct(
+        await eliminarProducto(
           token,
           organizationId,
           product.id,
+          stockTotal,
           branchId,
         );
       else
@@ -102,18 +214,27 @@ export function BranchProductDialog({
         <p className="mt-3 font-medium">{product.name}</p>
         <p className="mt-1 text-sm text-slate-500">
           {permanent
-            ? "Se eliminará del catálogo compartido de la organización."
+            ? "Se eliminará de todas las sucursales."
             : `Sólo en ${branchName}. Las demás sucursales no cambian.`}
         </p>
-        <p className="mt-3 text-sm">
-          {permanent
-            ? "Sólo se permite si no tiene ventas, stock ni movimientos históricos en ninguna sucursal. Esta acción no se puede deshacer. Si tiene historial, usá Archivar."
-            : deleting
+        {permanent ? (
+          resumen || !error ? (
+            <AvisoDeEliminacion
+              resumen={resumen}
+              confirmado={bajaConfirmada}
+              onConfirmar={setBajaConfirmada}
+              disabled={busy}
+            />
+          ) : null
+        ) : (
+          <p className="mt-3 text-sm">
+            {deleting
               ? "Desaparecerá del catálogo de esta sucursal. Se conservan las ventas, comprobantes y movimientos históricos."
               : status === "ARCHIVED"
                 ? "Dejará de ofrecerse en ventas. Conserva el stock y podrás restaurarlo desde Archivados."
                 : "Volverá a estar disponible en esta sucursal. No repone stock dado de baja."}
-        </p>
+          </p>
+        )}
         {deleting && (
           <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
             <p>
@@ -168,6 +289,7 @@ export function BranchProductDialog({
           <button
             disabled={
               busy ||
+              (permanent && !puedeEliminar) ||
               (!permanent && reason.trim().length < 3) ||
               (deleting && stock > 0 && !confirmed)
             }

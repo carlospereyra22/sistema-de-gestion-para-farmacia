@@ -242,6 +242,41 @@ describe("catálogo online", () => {
     return { org, branch, user, cliente, conStock, sinStock, receta, cookie };
   }
 
+  it("la configuración se crea sola al abrirla, sin publicar (SISTEMA-195)", async () => {
+    const f = await farmacia("inicial-" + randomUUID().slice(0, 8));
+    // Una empresa nueva, que nunca abrió la configuración.
+    await db.catalogSettings.deleteMany({
+      where: { organizationId: f.org.id },
+    });
+    const primera = await gestion.configuracion(f.user.id, f.org.id);
+    expect(primera).toMatchObject({ exists: true, published: false });
+    expect(await gestion.configuracion(f.user.id, f.org.id)).toEqual(primera);
+    expect(
+      await db.auditLog.count({
+        where: {
+          organizationId: f.org.id,
+          action: "CATALOG_SETTINGS_CREATED",
+          after: { path: ["automatica"], equals: true },
+        },
+      }),
+    ).toBe(1);
+    // Otra empresa con el mismo nombre recibe otra dirección.
+    const g = await farmacia("igual-" + randomUUID().slice(0, 8));
+    await db.catalogSettings.deleteMany({
+      where: { organizationId: g.org.id },
+    });
+    await db.organization.update({
+      where: { id: g.org.id },
+      data: { name: f.org.name },
+    });
+    // Dos pestañas a la vez no fallan ni crean dos.
+    const [una, dos] = await Promise.all([
+      gestion.configuracion(g.user.id, g.org.id),
+      gestion.configuracion(g.user.id, g.org.id),
+    ]);
+    expect(una.slug).toBe(`${primera.slug}-2`);
+    expect(dos.slug).toBe(una.slug);
+  });
   it("muestra lo vendible, también lo de receta (SISTEMA-127), y respeta el switch de stock", async () => {
     const f = await farmacia(`stock-${randomUUID().slice(0, 8)}`);
     const slug = (await gestion.configuracion(f.user.id, f.org.id)).slug;

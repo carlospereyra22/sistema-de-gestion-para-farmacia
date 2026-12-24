@@ -74,6 +74,14 @@ class AbrirEnPresentacionNuevaDto {
   // Recargo sobre el precio repartido, en puntos básicos (1000 = 10 %).
   @IsInt() @Min(0) @Max(1000000) markupBps!: number;
 }
+class EliminarProductoQuery {
+  /** Unidades que el usuario aceptó dar de baja al eliminar (SISTEMA-195). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  stockConfirmado?: number;
+}
 class EquivalentBarcodeDto {
   @IsString() @MinLength(8) @MaxLength(14) code!: string;
 }
@@ -756,12 +764,25 @@ export class CatalogController {
   ) {
     return this.catalog.updateProduct(request.auth!.sub, id, productId, body);
   }
-  @Delete("products/:productId") removeProduct(
-    @Param("organizationId") id: string,
-    @Param("productId") productId: string,
+  @Get("products/:productId/eliminacion") resumenDeEliminacion(
+    @Param("organizationId", ParseUUIDPipe) id: string,
+    @Param("productId", ParseUUIDPipe) productId: string,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.catalog.removeUnusedProduct(request.auth!.sub, id, productId);
+    return this.catalog.resumenDeEliminacion(request.auth!.sub, id, productId);
+  }
+  @Delete("products/:productId") removeProduct(
+    @Param("organizationId", ParseUUIDPipe) id: string,
+    @Param("productId", ParseUUIDPipe) productId: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: EliminarProductoQuery,
+  ) {
+    return this.catalog.eliminarProducto(
+      request.auth!.sub,
+      id,
+      productId,
+      query.stockConfirmado,
+    );
   }
   @Post("categories") createCategory(
     @Param("organizationId") id: string,

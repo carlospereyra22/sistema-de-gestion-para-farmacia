@@ -394,6 +394,11 @@ export function CatalogoConfiguracion({
                   Guardá la configuración para crear el catálogo. Después prendé
                   una forma de pago en «Cobros» y recién ahí publicalo.
                 </p>
+              ) : !enLinea ? (
+                <p className="text-xs text-amber-700">
+                  Todavía no está publicado. Prendé una forma de pago en
+                  «Cobros» y después prendé «Catálogo publicado».
+                </p>
               ) : null}
             </div>
             <div className="flex gap-2">

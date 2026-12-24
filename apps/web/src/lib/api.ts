@@ -1466,13 +1466,37 @@ async function updateCatalogProductEnLinea(
     throw await responseError(response, "No se pudo editar el producto.");
 }
 
-async function deleteUnusedCatalogProductEnLinea(
+/** Qué pasa si se elimina un producto (SISTEMA-195). */
+export type ResumenEliminacion = {
+  stockTotal: number;
+  sucursales: { nombre: string; stock: number }[];
+  conHistorial: boolean;
+  pendientes: number;
+};
+
+export async function getResumenEliminacion(
   token: string,
   organizationId: string,
   productId: string,
+): Promise<ResumenEliminacion> {
+  if (token === TOKEN_SIN_CONEXION) throw new SinConexionError();
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/catalog/products/${productId}/eliminacion`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok)
+    throw await responseError(response, "No se pudo consultar el producto.");
+  return (await response.json()) as ResumenEliminacion;
+}
+
+async function eliminarProductoEnLinea(
+  token: string,
+  organizationId: string,
+  productId: string,
+  stockConfirmado: number,
 ): Promise<void> {
   const response = await fetch(
-    `${apiBaseUrl}/organizations/${organizationId}/catalog/products/${productId}`,
+    `${apiBaseUrl}/organizations/${organizationId}/catalog/products/${productId}?stockConfirmado=${stockConfirmado}`,
     { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
   );
   if (!response.ok)
@@ -6026,14 +6050,16 @@ export async function removeEquivalentBarcode(
   );
 }
 
-export async function deleteUnusedCatalogProduct(
+export async function eliminarProducto(
   token: string,
   organizationId: string,
   productId: string,
+  /** Unidades que el usuario vio y aceptó dar de baja. */
+  stockConfirmado: number,
   branchId?: string,
 ): Promise<void> {
   const enLinea = () =>
-    deleteUnusedCatalogProductEnLinea(token, organizationId, productId);
+    eliminarProductoEnLinea(token, organizationId, productId, stockConfirmado);
   if (!branchId) return enLinea();
   return conRespaldoEnLaPc(
     token,
@@ -6041,6 +6067,8 @@ export async function deleteUnusedCatalogProduct(
     await catalogoEnEspera(organizationId, productId),
     enLinea,
     async () => {
+      // La baja de mercadería se confirma con el stock real del servidor.
+      if (stockConfirmado > 0) throw new SinConexionError();
       await guardarOperacionCatalogo(organizationId, branchId, {
         tipo: "ELIMINAR",
         productId,

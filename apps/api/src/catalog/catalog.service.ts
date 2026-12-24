@@ -48,6 +48,7 @@ import {
   changeBranchProduct,
   type BranchProductChange,
 } from "./branch-product-lifecycle";
+import { eliminarProducto, resumenDeEliminacion } from "./eliminar-producto";
 import { decodeProductImage, saveProductImage } from "./product-image";
 import { recibirStockEnTx } from "../inventory/recibir-stock";
 import { abrirCajasEnTx } from "../inventory/stock-split";
@@ -2336,86 +2337,34 @@ export class CatalogService {
       await internalBarcode(tx, actorId, organizationId, productId, true);
   }
 
-  async removeUnusedProduct(
+  /** Stock, historial y pendientes que ve el usuario antes de eliminar. */
+  async resumenDeEliminacion(
     actorId: string,
     organizationId: string,
     productId: string,
   ) {
     await this.assert(actorId, organizationId, "CATALOG_MANAGE");
-    return this.prisma.$transaction((tx) =>
-      this.eliminarEnTx(tx, actorId, organizationId, productId),
-    );
+    return resumenDeEliminacion(this.prisma, organizationId, productId);
   }
 
-  /** Elimina un producto sin uso dentro de una transacción (SISTEMA-79). */
-  async eliminarEnTx(
-    tx: Prisma.TransactionClient,
+  async eliminarProducto(
     actorId: string,
     organizationId: string,
     productId: string,
+    stockConfirmado?: number,
   ) {
-    await tx.$queryRaw`SELECT id FROM "Product" WHERE id=${productId}::uuid AND "organizationId"=${organizationId}::uuid FOR UPDATE`;
-    const product = await tx.product.findFirst({
-      where: { id: productId, organizationId },
-      select: { id: true, name: true },
-    });
-    if (!product)
-      throw new NotFoundException("El producto ya no está disponible.");
-    const [
-      purchaseItems,
-      lots,
-      movements,
-      saleItems,
-      supplierReturns,
-      transferItems,
-    ] = await Promise.all([
-      tx.purchaseItem.count({ where: { productId } }),
-      tx.productLot.count({ where: { productId, organizationId } }),
-      tx.inventoryMovement.count({ where: { productId, organizationId } }),
-      tx.saleItem.count({ where: { productId } }),
-      tx.supplierReturn.count({ where: { productId, organizationId } }),
-      tx.transferItem.count({ where: { productId } }),
-    ]);
-    if (
-      purchaseItems +
-        lots +
-        movements +
-        saleItems +
-        supplierReturns +
-        transferItems >
-      0
-    ) {
-      throw new ConflictException(
-        "No se puede eliminar definitivamente un producto con ventas, stock o historial. Usá Archivar para conservar la trazabilidad.",
-      );
-    }
-    await tx.productPrice.deleteMany({ where: { productId } });
-    await tx.productBarcode.deleteMany({ where: { productId } });
-    const branchStates = await tx.productBranchState.findMany({
-      where: { productId, organizationId },
-      select: { branchId: true, status: true },
-    });
-    await tx.auditLog.create({
-      data: {
-        actorId,
-        organizationId,
-        entityType: "PRODUCT",
-        entityId: productId,
-        action: "UNUSED_PRODUCT_DELETED",
-        before: { name: product.name, branchStates },
-        after: { deleted: true },
-      },
-    });
-    await tx.productBranchState.deleteMany({
-      where: { productId, organizationId },
-    });
-    // Las cajas que se abrían en este producto quedan sin vínculo.
-    await tx.product.updateMany({
-      where: { organizationId, splitTargetProductId: productId },
-      data: { splitTargetProductId: null, splitFactor: null },
-    });
-    await tx.product.delete({ where: { id: productId } });
-    return { id: productId, deleted: true };
+    await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    return this.prisma.$transaction(
+      (tx) =>
+        eliminarProducto(
+          tx,
+          actorId,
+          organizationId,
+          productId,
+          stockConfirmado,
+        ),
+      { timeout: 20000 },
+    );
   }
 
   async changeNamedItem(

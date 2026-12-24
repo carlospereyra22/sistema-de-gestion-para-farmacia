@@ -4,6 +4,18 @@
 
 En Productos, los botones visibles **Activos / Archivados** cambian el listado y respetan los demás filtros de búsqueda. Gestionar muestra las acciones breves Archivar o Restaurar; Eliminar de esta sucursal sólo aparece para archivados. La confirmación se centra en pantalla y limita su altura para permitir desplazamiento en pantallas pequeñas.
 
+## Eliminar definitivamente (23/12/2026, SISTEMA-195)
+
+Un producto activo se elimina de toda la organización aunque tenga stock o historial (antes la API lo rechazaba). `catalog/eliminar-producto.ts`:
+
+- `GET …/catalog/products/:id/eliminacion` devuelve el stock por sucursal, si hay historial y cuántas compras o transferencias están sin terminar. El diálogo lo muestra y pide aceptar la baja del stock.
+- `DELETE …/catalog/products/:id?stockConfirmado=N` revalida la cantidad con el producto bloqueado. Con stock exige administrador y acceso a cada sucursal que lo tiene.
+- Con historial: lotes en cero con ADJUSTMENT_OUT, estado DELETED en todas las sucursales, producto inactivo, códigos liberados y auditoría `PRODUCT_DELETED` (guarda los códigos). La ficha y el precio quedan para ventas, reportes y deudas. Sin historial: borrado físico, `UNUSED_PRODUCT_DELETED`.
+- Una sucursal creada después hereda el estado DELETED, así no aparece en sus Archivados.
+- Si se anula una venta vieja que repone unidades, el producto vuelve a Archivados de esa sucursal y se puede restaurar (los códigos hay que cargarlos de nuevo).
+
+## Hasta SISTEMA-195
+
 Desde el 10/10/2026, Gestionar recupera las tres filas centradas del diseño anterior, con la acción destructiva separada en rojo. Para activos se ofrece nuevamente **Eliminar definitivamente**, sin archivo previo: sólo productos sin ventas, lotes (incluso en cero), compras, transferencias ni movimientos en ninguna sucursal. El diálogo aclara que afecta al catálogo compartido. La API bloquea el producto, verifica todo el historial y registra la eliminación con nombre y estados locales en auditoría antes de retirar precios, códigos y configuración local. No borra auditorías. Una migración adicional impide nuevas referencias a un producto eliminado durante una operación concurrente. Para archivados se mantiene la baja local con advertencia de stock.
 
 - El catálogo maestro y los precios siguen perteneciendo a la organización. Un administrador (rol OWNER o ADMIN) con CATALOG_MANAGE y acceso a la sucursal puede archivar, restaurar o eliminar de esa sucursal, con motivo obligatorio.

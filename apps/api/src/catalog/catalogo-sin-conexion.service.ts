@@ -20,6 +20,7 @@ import { verificarOperacionDeOtro } from "../sales/operacion-firmada";
 import { camposPisados } from "../parties/proveedor-sin-conexion";
 import { CatalogService } from "./catalog.service";
 import { changeBranchProduct } from "./branch-product-lifecycle";
+import { eliminarProducto } from "./eliminar-producto";
 import { validateCategoryPlacement } from "./category-tree";
 import {
   addEquivalentBarcode,
@@ -399,20 +400,15 @@ export class CatalogOfflineService {
         return op.productId;
       }
       case "ELIMINAR": {
-        // Ya eliminado: no hay nada que hacer. Si se usó mientras tanto, se
-        // rechaza (no se puede eliminar un producto con historial).
+        // Ya eliminado: no hay nada que hacer. Si tiene stock se rechaza: sin
+        // conexión nadie vio ni confirmó esa baja de mercadería.
         if (
           await tx.product.findFirst({
             where: { id: op.productId, organizationId },
             select: { id: true },
           })
         )
-          await this.catalog.eliminarEnTx(
-            tx,
-            actorId,
-            organizationId,
-            op.productId,
-          );
+          await eliminarProducto(tx, actorId, organizationId, op.productId);
         return op.productId;
       }
       case "OPCION":
