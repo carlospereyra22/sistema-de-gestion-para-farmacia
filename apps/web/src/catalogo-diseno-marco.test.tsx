@@ -42,6 +42,21 @@ describe("editor del diseño: lo que rodea a la página (SISTEMA-189)", () => {
     expect(html).not.toContain("Texto de las cuotas");
   });
 
+  it("la velocidad de la barra aparece con el movimiento prendido (SISTEMA-198)", () => {
+    const barra = tienda.barraSuperior!;
+    const ver = (movimiento?: "LENTA") =>
+      renderToStaticMarkup(
+        <GrupoBarraSuperior
+          diseno={{ ...tienda, barraSuperior: { ...barra, movimiento } }}
+          onCambiar={nada}
+          onActivar={nada}
+        />,
+      );
+    expect(ver()).toContain("En movimiento");
+    expect(ver()).not.toContain("Velocidad");
+    expect(ver("LENTA")).toContain("Velocidad");
+  });
+
   it("con Tienda muestra las partes del pie", () => {
     const html = renderToStaticMarkup(
       <PanelPie diseno={tienda} onCambiar={nada} onParte={nada} />,

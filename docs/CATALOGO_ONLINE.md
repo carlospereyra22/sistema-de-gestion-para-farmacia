@@ -46,7 +46,9 @@ Configuración:
   minúsculas, números y guiones y es único entre todas las farmacias.
 - **Sucursal**: de ella sale el stock que se muestra y a ella llegan los pedidos. Con varias
   sucursales (SISTEMA-173) es la principal: ver "Varias sucursales".
-- **Catálogo publicado**: apagado, la dirección dice que no está disponible.
+- **Catálogo publicado**: apagado, la dirección dice que no está disponible. Si está prendido
+  pero sin guardar, Configuración y el editor del diseño lo avisan, y desde el editor se puede
+  guardar (SISTEMA-198).
   También deja de estar disponible si la farmacia no tiene la suscripción al día
   (solo lectura o bloqueada).
 - **Mostrar productos sin stock**: apagado, sólo se ven los que tienen stock en la
@@ -1205,7 +1207,8 @@ Una tienda online completa, como las de las cadenas grandes. Todo lo que usa se 
 en cualquier diseño. Son datos opcionales: si un diseño no los tiene, la API no los agrega y
 el catálogo se ve como antes.
 
-- **Encabezado**: barra fina arriba (texto, promo y redes), logo grande que se achica al bajar,
+- **Encabezado**: barra fina arriba (texto, promo y redes; quieta o en movimiento, con tres
+  velocidades y las redes siempre fijas, SISTEMA-198), logo grande que se achica al bajar,
   buscador con botón, pestaña con todas las categorías, enlaces que abren una lista (hasta 12),
   mayúsculas, "De punta a punta" (barra, menú y pie con todo el ancho, aunque el contenido sea
   más angosto) y la cuenta y el carrito como íconos.

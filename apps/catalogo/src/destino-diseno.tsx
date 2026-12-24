@@ -7,12 +7,15 @@ export function EnlaceDeDestino({
   onAbrir,
   className,
   style,
+  tabIndex,
   children,
 }: {
   destino: DestinoPublicoDiseno;
   onAbrir: (destino: DestinoPublicoDiseno) => void;
   className: string;
   style?: CSSProperties;
+  /** -1 en las copias de una cinta: el teclado pasa una sola vez. */
+  tabIndex?: number;
   children: ReactNode;
 }) {
   if (destino?.tipo === "ENLACE")
@@ -23,6 +26,7 @@ export function EnlaceDeDestino({
         rel="noopener noreferrer"
         className={className}
         style={style}
+        tabIndex={tabIndex}
       >
         {children}
       </a>
@@ -39,6 +43,7 @@ export function EnlaceDeDestino({
       onClick={() => onAbrir(destino)}
       className={className}
       style={style}
+      tabIndex={tabIndex}
     >
       {children}
     </button>
