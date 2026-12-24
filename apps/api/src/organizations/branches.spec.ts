@@ -37,6 +37,7 @@ function fixture() {
       create: jest.fn().mockResolvedValue(branch),
     },
     userBranch: { create: jest.fn().mockResolvedValue({}) },
+    $executeRaw: jest.fn().mockResolvedValue(0),
     auditLog: { create: jest.fn().mockResolvedValue({}) },
     cashRegister: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -291,6 +292,8 @@ it("creates a branch with contact data and audit in the same transaction", async
   expect(f.tx.userBranch.create).toHaveBeenCalledWith({
     data: { userId: "actor", branchId: "branch" },
   });
+  // Los productos ya eliminados no aparecen en la sucursal nueva (SISTEMA-195).
+  expect(f.tx.$executeRaw).toHaveBeenCalledTimes(1);
 });
 it("reports duplicate branch codes without bypassing organization uniqueness", async () => {
   const f = fixture();
