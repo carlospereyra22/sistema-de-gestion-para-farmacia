@@ -43,6 +43,7 @@ import {
   PanelMargenPorReceta,
 } from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
+import { PanelMargenDeTienda } from "./report-tienda";
 import {
   ReportInsightList,
   ReportPanel,
@@ -53,7 +54,7 @@ import {
   type ReportColumn,
   type ReportInsightItem,
 } from "./report-panel";
-import { ReportEmptyState, reportCardClass } from "./report-states";
+import { ReportEmptyState, ReportSinVentas } from "./report-states";
 import { ReportTabLoader } from "./report-tab-loader";
 
 export function ReportProfitabilityTab(props: {
@@ -287,15 +288,8 @@ export function ReportProfitabilityContent({
     detail: "El resto no entra en el margen",
   });
 
-  if (kpis.costOfSales.value === "0" && kpis.grossProfit.value === "0")
-    return (
-      <div className={reportCardClass}>
-        <ReportEmptyState
-          title="Sin ventas con costo en el período"
-          description="La rentabilidad se calcula con el costo de los lotes vendidos."
-        />
-      </div>
-    );
+  const vacio =
+    kpis.costOfSales.value === "0" && kpis.grossProfit.value === "0";
 
   return (
     <div className="space-y-4">
@@ -335,6 +329,9 @@ export function ReportProfitabilityContent({
         />
       </div>
       <ReportWarnings warnings={meta.dataQuality.warnings} />
+      {vacio ? (
+        <ReportSinVentas title="Sin ventas con costo en el período" />
+      ) : null}
 
       <ReportPanel
         animar={animar}
@@ -566,7 +563,15 @@ export function ReportProfitabilityContent({
         />
       </ReportPanel>
 
-      {charts.laboratories?.length ? (
+      {charts.families ? (
+        <PanelMargenDeTienda
+          families={charts.families}
+          variants={charts.variants ?? []}
+          target={tables.marginTargetPct}
+          animar={animar}
+        />
+      ) : null}
+      {charts.laboratories ? (
         <PanelMargenPorLaboratorio
           rows={charts.laboratories}
           target={tables.marginTargetPct}

@@ -452,6 +452,27 @@ function Cuerpo({
               onCambiar={(cambio) => onCambiar({ ...seccion, ...cambio })}
             />
           ) : null}
+          {enFila ? (
+            <Segmentos
+              etiqueta="En el celular se pasa sola"
+              explica="En el celular no entran todos: la fila avanza de a uno y vuelve a empezar. El cliente la puede mover con el dedo o frenarla con el botón de pausa. Elegí «No» para dejarla quieta."
+              valor={
+                seccion.pasaSolaCelular ??
+                (!seccion.pasaSola || seccion.pasaSola === "NO"
+                  ? "NORMAL"
+                  : seccion.pasaSola)
+              }
+              opciones={[
+                { value: "NO", label: "No" },
+                { value: "LENTO", label: "6 seg" },
+                { value: "NORMAL", label: "4 seg" },
+                { value: "RAPIDO", label: "2,5 seg" },
+              ]}
+              onCambiar={(pasaSolaCelular) =>
+                onCambiar({ ...seccion, pasaSolaCelular })
+              }
+            />
+          ) : null}
           <Columnas
             valor={seccion.columnas}
             onCambiar={(columnas) => onCambiar({ ...seccion, columnas })}

@@ -303,6 +303,13 @@ export function GrupoBarraSuperior({
             <Llave
               etiqueta="En movimiento"
               explica="El texto y la promo pasan de derecha a izquierda, como la franja de avisos. Tus redes quedan fijas a la derecha. Si la promo lleva a algún lado, se frena al pasar el mouse para poder tocarla."
+              // Apagada, sus opciones no están: que no parezca que faltan
+              // (SISTEMA-201).
+              ayuda={
+                barra.movimiento
+                  ? undefined
+                  : "Prendela para elegir la velocidad, la separación y el tamaño de la letra."
+              }
               valor={Boolean(barra.movimiento)}
               onCambiar={(si) =>
                 cambiar({ movimiento: si ? "NORMAL" : undefined })

@@ -161,3 +161,24 @@ export function ReportSkeleton({
     </div>
   );
 }
+
+/**
+ * Sin ventas, los gráficos se ven igual, en cero (SISTEMA-201, pedido del
+ * usuario): antes un cartel los tapaba y parecía que a la empresa le faltaban.
+ */
+export function ReportSinVentas({ title }: { title: string }): ReactElement {
+  return (
+    <p
+      role="status"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-marca-908 bg-marca-970 px-4 py-3 text-sm text-slate-600"
+    >
+      <ChartNoAxesCombined
+        size={16}
+        aria-hidden
+        className="shrink-0 text-marca-535"
+      />
+      <span className="font-semibold text-slate-800">{title}.</span>
+      Los gráficos se van completando solos con cada venta.
+    </p>
+  );
+}

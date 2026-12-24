@@ -140,7 +140,7 @@ export function PieDelCatalogo({
                 <button
                   type="button"
                   onClick={() => setArrepentido(true)}
-                  className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-oferta-600 px-4 py-2 text-left text-sm font-semibold text-white hover:bg-oferta-700"
+                  className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-oferta-600 px-4 py-2 text-left text-sm md:max-lg:px-3 md:max-lg:text-xs font-semibold text-white hover:bg-oferta-700"
                 >
                   <RotateCcw size={16} aria-hidden className="shrink-0" />
                   Botón de arrepentimiento

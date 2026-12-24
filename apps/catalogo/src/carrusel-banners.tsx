@@ -3,10 +3,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { BannerEjemplo } from "./banner-ejemplo";
 import { imagenDeBanner, type BannerCatalogo } from "./lib/api";
+import { useEsCelular } from "./use-es-celular";
 
 const ESPERA_MS = 6000;
-
-const CELULAR = "(max-width: 767px)";
 
 /** Qué parte de la apaisada queda a la vista en el celular. */
 const POSICION = {
@@ -15,23 +14,6 @@ const POSICION = {
   DERECHA: "object-right",
   ENTERA: "object-center",
 } as const;
-
-/** Si la pantalla es de celular; cambia al girar o achicar la ventana. */
-function useEsCelular() {
-  const [celular, setCelular] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      Boolean(window.matchMedia?.(CELULAR).matches),
-  );
-  useEffect(() => {
-    const consulta = window.matchMedia?.(CELULAR);
-    if (!consulta) return;
-    const cambio = () => setCelular(consulta.matches);
-    consulta.addEventListener("change", cambio);
-    return () => consulta.removeEventListener("change", cambio);
-  }, []);
-  return celular;
-}
 
 /**
  * Carrusel de banners arriba del catálogo (SISTEMA-124). Cambia con un fundido

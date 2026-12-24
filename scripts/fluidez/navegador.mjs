@@ -321,6 +321,8 @@ function instalarGrabador() {
       const r = e.getBoundingClientRect();
       if (r.width < 3 || r.height < 3) continue;
       if (r.right > ancho + 1 || r.left < -1) {
+        // Una cinta corrida entra y sale de la pantalla a propósito.
+        if (e.closest("[class*=cinta-marcas], [class*=cinta-avisos]")) continue;
         const c = conDesplazamiento(e);
         if (c === "desplaza") continue;
         problemas.push({

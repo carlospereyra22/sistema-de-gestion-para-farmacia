@@ -13,6 +13,11 @@ describe("fila que pasa de a una tanda (SISTEMA-189)", () => {
     expect(tandaSiguiente(6, 6, 12)).toEqual({ indice: 12, vuelta: true });
   });
 
+  it("de a una llega hasta la última y sigue de largo (SISTEMA-201)", () => {
+    expect(tandaSiguiente(0, 2, 5, 1)).toEqual({ indice: 1, vuelta: false });
+    expect(tandaSiguiente(3, 2, 5, 1)).toEqual({ indice: 5, vuelta: true });
+  });
+
   it("si entran todas no se mueve", () => {
     expect(tandaSiguiente(0, 5, 5)).toBeNull();
     expect(tandaSiguiente(0, 6, 4)).toBeNull();

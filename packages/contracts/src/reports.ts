@@ -291,6 +291,10 @@ export type ReportSales = ReportResponse<
     }[];
     /** Bajo receta y venta libre (SISTEMA-137). */
     prescription?: ReportPrescriptionSplit[];
+    /** Cada familia y lo que arrastra (SISTEMA-201). */
+    families?: ReportFamilySales[];
+    /** Talles de pañal, talles y colores (SISTEMA-201). */
+    variants?: ReportVariantGroup<ReportVariantSales>[];
   },
   {
     branches: ReportSalesBranchRow[];
@@ -372,6 +376,10 @@ export type ReportProfitability = ReportResponse<
     laboratories?: ReportProfitRow[];
     /** Ganancia y margen de bajo receta y venta libre (SISTEMA-137). */
     prescription?: ReportProfitRow[];
+    /** Ganancia por familia (SISTEMA-201). */
+    families?: ReportProfitRow[];
+    /** Ganancia por talle y color (SISTEMA-201). */
+    variants?: ReportVariantGroup<ReportProfitRow>[];
   },
   {
     /** Cada sucursal con su margen y la variación en puntos porcentuales. */
@@ -993,6 +1001,46 @@ export type ReportPrescriptionSplit = {
   tickets: number;
   sharePct: number | null;
   previousAmountMinor: MoneyMinor | null;
+  changePct: number | null;
+};
+
+/**
+ * Una familia es la categoría principal con sus subcategorías (SISTEMA-201).
+ */
+export type ReportFamilySales = {
+  id: string | null;
+  name: string;
+  /** Venta neta de devoluciones. */
+  amountMinor: MoneyMinor;
+  units: number;
+  /** Tickets que llevan algo de la familia. */
+  tickets: number;
+  /** De esos, los que llevan también algo de otra familia. */
+  withOthersPct: number | null;
+  /** Importe promedio de esos tickets, enteros. */
+  averageTicketMinor: MoneyMinor | null;
+  sharePct: number | null;
+  previousAmountMinor: MoneyMinor | null;
+  changePct: number | null;
+};
+
+export type ReportVariantGroupId = "DIAPER" | "ADULT_DIAPER" | "SIZE" | "COLOR";
+
+export type ReportVariantGroup<Row> = {
+  id: ReportVariantGroupId;
+  name: string;
+  rows: Row[];
+};
+
+export type ReportVariantSales = {
+  id: string;
+  name: string;
+  units: number;
+  amountMinor: MoneyMinor;
+  /** Parte de las unidades de su grupo. */
+  sharePct: number | null;
+  previousUnits: number | null;
+  /** Variación de las unidades. */
   changePct: number | null;
 };
 

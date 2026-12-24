@@ -99,6 +99,10 @@ export const DISENO_TIENDA: Omit<DisenoCatalogo, "secciones"> & {
     promo: "Mirá las ofertas de la semana",
     destino: OFERTAS,
     redes: true,
+    // Con sus opciones (velocidad, separación, letra) a la vista en todos los
+    // rubros (SISTEMA-201).
+    movimiento: "NORMAL",
+    separacion: "EXTRA",
   },
   encabezado: {
     disposicion: "BUSCADOR",
@@ -237,6 +241,8 @@ export const DISENO_TIENDA: Omit<DisenoCatalogo, "secciones"> & {
       proporcion: "TARJETA",
       modo: "CARRUSEL",
       pasaSola: "NO",
+      // En el celular no entran todos: pasan solos (SISTEMA-201).
+      pasaSolaCelular: "NORMAL",
       borde: true,
       espacio: "COMPACTO",
       items: [

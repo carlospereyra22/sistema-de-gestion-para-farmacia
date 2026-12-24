@@ -153,7 +153,7 @@ describe("report overview", () => {
     expect(html).not.toContain("vencidos con existencia");
   });
 
-  it("sin ventas explica en vez de dibujar ceros", () => {
+  it("sin ventas avisa y deja los gráficos a la vista (SISTEMA-201)", () => {
     const html = render(
       overview({
         netSales: money("0"),
@@ -161,7 +161,7 @@ describe("report overview", () => {
       }),
     );
     expect(html).toContain("Sin ventas para el período");
-    expect(html).not.toContain("Evolución de ventas");
+    expect(html).toContain("Evolución de ventas");
   });
 });
 

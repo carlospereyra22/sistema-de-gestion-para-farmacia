@@ -1692,17 +1692,28 @@ function GrupoFranjaAvisos({
   const cambiarAvisos = (cambio: Partial<DisenoCatalogo["avisos"]>) =>
     onCambiar({ ...diseno, avisos: { ...diseno.avisos, ...cambio } });
   const juntas = franjaEnLaBarra(diseno);
+  // Con la barra de arriba a la vista, los avisos van en ella: llamarlos
+  // «franja» parecía otra cinta más (SISTEMA-201).
+  const conBarra =
+    Boolean(diseno.barraSuperior?.visible) &&
+    (juntas || !diseno.avisos.visible);
   return (
     <Grupo
-      titulo="Franja de avisos"
+      titulo={conBarra ? "Avisos en la barra de arriba" : "Franja de avisos"}
       onActivar={onActivar}
       explica="La cinta que pasa arriba de todas las páginas del catálogo, con tus avisos: “Envío gratis los lunes”, “Abierto las 24 horas”."
     >
       <Llave
-        etiqueta="Mostrar la franja"
+        etiqueta={
+          conBarra ? "Pasar mis avisos en la barra" : "Mostrar la franja"
+        }
         explica="Apagada, tus clientes no ven la franja aunque tenga avisos escritos (quedan guardados para cuando la prendas)."
         valor={diseno.avisos.visible}
-        onCambiar={(visible) => cambiarAvisos({ visible })}
+        onCambiar={(visible) =>
+          cambiarAvisos(
+            conBarra && visible ? { visible, posicion: "ARRIBA" } : { visible },
+          )
+        }
       />
       {diseno.avisos.visible ? (
         <>

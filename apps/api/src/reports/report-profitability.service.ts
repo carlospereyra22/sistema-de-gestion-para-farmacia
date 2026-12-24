@@ -32,6 +32,7 @@ import {
 } from "./report-tab-helpers";
 import { LAB_KEY, ReportDetalleData } from "./report-detalle-data";
 import { TIPOS_DE_VENTA } from "./report-farmacia";
+import { gananciaDeTienda } from "./report-tienda";
 
 /** Margen objetivo: por debajo, el producto aparece en las alertas. */
 export const MARGIN_TARGET_PCT = 20;
@@ -165,6 +166,11 @@ export class ReportProfitabilityService {
       this.detalle.farmacia.impactoDeDescuentos(sales(period)),
     ]);
     const [categoryNames, branches] = names;
+    const { tienda } = this.detalle;
+    const deTienda = gananciaDeTienda(
+      await tienda.productos(organizationId, products.keys()),
+      products,
+    );
     const productNames = new Map(
       (
         await this.prisma.product.findMany({
@@ -315,6 +321,7 @@ export class ReportProfitabilityService {
         prescription: TIPOS_DE_VENTA.filter((tipo) => receta.has(tipo.id)).map(
           (tipo) => profitRow(tipo.id, tipo.name, receta.get(tipo.id)!),
         ),
+        ...deTienda,
       },
       tables: {
         branches: branches.map((branch) => {

@@ -22,6 +22,10 @@ import { ModuloInterceptor } from "../src/organizations/modulos";
 import { PlatformBillingService } from "../src/platform/platform-billing.service";
 import { PlatformOrganizationsService } from "../src/platform/platform-organizations.service";
 import { PrismaService } from "../src/prisma/prisma.service";
+import { ReportAccessService } from "../src/reports/report-access.service";
+import { ReportDetalleData } from "../src/reports/report-detalle-data";
+import { ReportSalesData } from "../src/reports/report-sales-data";
+import { ReportSalesService } from "../src/reports/report-sales.service";
 import { SeguimientosPanelController } from "../src/seguimientos/panel.controller";
 import { SeguimientosController } from "../src/seguimientos/seguimientos.controller";
 
@@ -198,6 +202,90 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
     expect(await arbol(f.id)).toEqual(DE_PANALERA);
     // Talles y colores sin prender nada.
     expect((await f.crearTalles()).productos).toHaveLength(2);
+  }, 60_000);
+
+  it("Ventas agrupa por familia y por talle de pañal, también vacía (SISTEMA-201)", async () => {
+    const f = await empresaNueva("PANALERA");
+    const reporte = () =>
+      new ReportSalesService(
+        db,
+        new ReportAccessService(db),
+        new ReportSalesData(db),
+        new ReportDetalleData(db),
+      ).sales(
+        f.duenio,
+        f.id,
+        {
+          from: "2026-12-01",
+          to: "2026-12-24",
+          comparison: "none",
+        } as never,
+        new Date("2026-12-24T15:00:00Z"),
+      );
+    const vacio = await reporte();
+    expect(vacio.charts.families).toEqual([]);
+    expect(vacio.charts.trend.length).toBeGreaterThan(0);
+
+    const categoria = async (name: string) =>
+      (
+        await db.category.findFirstOrThrow({
+          where: { organizationId: f.id, name },
+        })
+      ).id;
+    const crear = async (name: string, de: string) =>
+      (
+        await db.product.create({
+          data: {
+            organizationId: f.id,
+            name,
+            saleUnit: "UNIT",
+            categoryId: await categoria(de),
+          },
+        })
+      ).id;
+    const panal = await crear("Pampers XG x 48", "Pañales para bebé");
+    const suelto = await crear("Pañales Estrella XG x 20", "Pañales");
+    const toallita = await crear("Toallitas x 80", "Toallitas húmedas");
+    const vender = (total: bigint, items: [string, number][]) =>
+      db.sale.create({
+        data: {
+          organizationId: f.id,
+          branchId: f.branchId,
+          status: "COMPLETED",
+          totalMinor: total,
+          completedAt: new Date("2026-12-10T15:00:00Z"),
+          items: {
+            create: items.map(([productId, quantity]) => ({
+              productId,
+              quantity,
+              unitPriceMinor: 1000n,
+            })),
+          },
+        },
+      });
+    // Dos pañales de la misma familia en un ticket: cuenta uno solo.
+    await vender(4000n, [
+      [panal, 2],
+      [suelto, 1],
+      [toallita, 1],
+    ]);
+    await vender(1000n, [[panal, 1]]);
+    const { charts } = await reporte();
+    expect(charts.families).toMatchObject([
+      {
+        name: "Pañales",
+        amountMinor: "4000",
+        units: 4,
+        tickets: 2,
+        withOthersPct: 50,
+        averageTicketMinor: "2500",
+        sharePct: 80,
+      },
+      { name: "Toallitas húmedas", tickets: 1, withOthersPct: 100 },
+    ]);
+    expect(charts.variants).toMatchObject([
+      { id: "DIAPER", rows: [{ name: "XG", units: 4, amountMinor: "4000" }] },
+    ]);
   }, 60_000);
 
   it("una pañalera que ya tenía las doce sueltas las acomoda sola y no pierde productos", async () => {

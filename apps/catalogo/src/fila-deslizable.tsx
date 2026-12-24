@@ -9,10 +9,11 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import type { AvanceDiseno, PasaSolaDiseno } from "@gestion/contracts";
 
 import { cuantasEntran, tandaSiguiente } from "./lib/tandas";
+import { useEsCelular } from "./use-es-celular";
 
 /** Cada cuánto avanza sola una fila, según la velocidad elegida. */
 const ESPERA_PASA_SOLA: Record<PasaSolaDiseno, number> = {
@@ -37,17 +38,22 @@ const PAUSA_AL_TOCAR_MS = 6000;
  * Fila que se desliza con el dedo, con flechas en la compu. Si la farmacia
  * quiere (SISTEMA-139), avanza sola de a una tarjeta y al final vuelve al
  * principio; se frena con el mouse encima, con el foco adentro, un rato
- * después de tocarla o con la pestaña oculta.
+ * después de tocarla o con la pestaña oculta. En el celular puede tener su
+ * propia velocidad: ahí va de a una, sigue de largo al terminar y, con los
+ * puntitos, tiene un botón para frenarla (SISTEMA-201).
  */
 export function FilaDeslizable({
   clase,
-  pasaSola = "NO",
+  pasaSola: enLaCompu = "NO",
+  pasaSolaCelular,
   avance = "UNO",
   puntos = false,
   children,
 }: {
   clase: string;
   pasaSola?: PasaSolaDiseno;
+  /** En el celular; sin el dato, igual que en la compu. */
+  pasaSolaCelular?: PasaSolaDiseno;
   /** Sola, de a una tarjeta o la pantalla entera (SISTEMA-189). */
   avance?: AvanceDiseno;
   /** Puntitos abajo, uno por pantalla de la fila (SISTEMA-189). */
@@ -55,6 +61,9 @@ export function FilaDeslizable({
   children: ReactNode;
 }) {
   const fila = useRef<HTMLUListElement>(null);
+  const propiaDelCelular = useEsCelular() && pasaSolaCelular !== undefined;
+  const pasaSola = propiaDelCelular ? pasaSolaCelular : enLaCompu;
+  const [frenada, setFrenada] = useState(false);
   const [encima, setEncima] = useState(false);
   const [tocada, setTocada] = useState(false);
   const reloj = useRef<number>(undefined);
@@ -69,7 +78,7 @@ export function FilaDeslizable({
       window.clearTimeout(reloj.current);
     };
   }, []);
-  const porTandas = avance === "PANTALLA";
+  const porTandas = avance === "PANTALLA" && !propiaDelCelular;
   const espera = (porTandas ? ESPERA_DE_TANDA : ESPERA_PASA_SOLA)[pasaSola];
   // Para seguir de largo al terminar: por un momento, las primeras se repiten
   // al final de la fila. Quieta, la fila tiene sólo las suyas.
@@ -78,7 +87,7 @@ export function FilaDeslizable({
   const enMovimiento = useRef(false);
   const medirAhora = useRef<() => void>(() => undefined);
   useEffect(() => () => cancelAnimationFrame(cuadro.current), []);
-  const pasarTanda = useCallback((sentido: 1 | -1) => {
+  const pasarTanda = useCallback((sentido: 1 | -1, deAUna = false) => {
     const el = fila.current;
     if (!el || enMovimiento.current) return;
     const tarjetas = Array.from(el.children) as HTMLElement[];
@@ -98,7 +107,7 @@ export function FilaDeslizable({
         : Math.round(el.scrollLeft / paso);
     const destino =
       sentido === 1
-        ? tandaSiguiente(indice, visibles, total)
+        ? tandaSiguiente(indice, visibles, total, deAUna ? 1 : visibles)
         : { indice: Math.max(0, indice - visibles), vuelta: false };
     if (!destino) return;
     if (destino.vuelta) flushSync(() => setRepetidas(visibles + 1));
@@ -133,12 +142,12 @@ export function FilaDeslizable({
   useEffect(() => {
     // Anda aunque el sistema pida menos animaciones (como la franja de
     // avisos, SISTEMA-137): la farmacia eligió que pase sola.
-    if (!espera || encima || tocada || !pestanaVisible) return;
+    if (!espera || encima || tocada || frenada || !pestanaVisible) return;
     const vuelta = window.setInterval(() => {
       const el = fila.current;
       if (!el) return;
-      if (porTandas) {
-        pasarTanda(1);
+      if (porTandas || propiaDelCelular) {
+        pasarTanda(1, propiaDelCelular);
         return;
       }
       if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 4) {
@@ -154,7 +163,16 @@ export function FilaDeslizable({
       el.scrollBy({ left: paso, behavior: "smooth" });
     }, espera);
     return () => window.clearInterval(vuelta);
-  }, [espera, porTandas, pasarTanda, encima, tocada, pestanaVisible]);
+  }, [
+    espera,
+    porTandas,
+    propiaDelCelular,
+    pasarTanda,
+    encima,
+    tocada,
+    frenada,
+    pestanaVisible,
+  ]);
   const alTocar = () => {
     if (!espera) return;
     setTocada(true);
@@ -218,9 +236,15 @@ export function FilaDeslizable({
   return (
     <div
       className="relative"
-      onMouseEnter={() => setEncima(true)}
-      onMouseLeave={() => setEncima(false)}
-      onFocusCapture={() => setEncima(true)}
+      // Sólo con mouse o teclado: en el celular, un toque dejaba el foco adentro
+      // y la fila no volvía a arrancar (SISTEMA-201).
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setEncima(true);
+      }}
+      onPointerLeave={() => setEncima(false)}
+      onFocusCapture={(e) => {
+        if (e.target.matches(":focus-visible")) setEncima(true);
+      }}
       onBlurCapture={() => setEncima(false)}
       onTouchStart={alTocar}
     >
@@ -261,7 +285,7 @@ export function FilaDeslizable({
         </button>
       ) : null}
       {puntos && bordes.pantallas > 1 ? (
-        <div className="mt-3 flex justify-center">
+        <div className="mt-3 flex items-center justify-center">
           {Array.from({ length: bordes.pantallas }, (_, i) => (
             <button
               key={i}
@@ -283,6 +307,20 @@ export function FilaDeslizable({
               />
             </button>
           ))}
+          {propiaDelCelular && espera ? (
+            <button
+              type="button"
+              aria-label={frenada ? "Seguir pasando" : "Frenar"}
+              onClick={() => setFrenada(!frenada)}
+              className="ml-1 flex size-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
+            >
+              {frenada ? (
+                <Play size={14} aria-hidden />
+              ) : (
+                <Pause size={14} aria-hidden />
+              )}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

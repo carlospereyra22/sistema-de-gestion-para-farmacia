@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ReportKpi, ReportSales } from "@gestion/contracts";
+import type {
+  ModuloDeGestion,
+  ReportKpi,
+  ReportSales,
+} from "@gestion/contracts";
+import { EmpresasContext } from "./lib/empresas";
 import { ReportSalesContent } from "./report-sales";
 import {
   heatmapOption,
@@ -141,13 +146,17 @@ const sales = (branches = 2): ReportSales => ({
   },
 });
 
-const render = (data: ReportSales) =>
+const render = (data: ReportSales, modulosApagados: ModuloDeGestion[] = []) =>
   renderToStaticMarkup(
-    <ReportSalesContent
-      data={data}
-      comparison="previous"
-      onGranularity={() => undefined}
-    />,
+    <EmpresasContext.Provider
+      value={{ empresas: [], modulosApagados, cambiar: () => {} }}
+    >
+      <ReportSalesContent
+        data={data}
+        comparison="previous"
+        onGranularity={() => undefined}
+      />
+    </EmpresasContext.Provider>,
   );
 
 describe("pestaña Ventas (SISTEMA-115)", () => {
@@ -196,12 +205,30 @@ describe("pestaña Ventas (SISTEMA-115)", () => {
     expect(html).not.toContain("Sucursal que más vende");
   });
 
-  it("sin ventas muestra el estado vacío y no los gráficos", () => {
+  it("sin ventas avisa y muestra igual los gráficos (SISTEMA-201)", () => {
     const data = sales();
     data.kpis.tickets = kpi("count", "0");
+    // Como lo manda la API de una empresa que todavía no vendió.
+    data.charts.families = [];
+    data.charts.variants = [];
+    data.charts.topProducts = [];
+    data.charts.categories = [];
+    data.charts.paymentMethods = [];
+    data.charts.heatmap = [];
     const html = render(data);
     expect(html).toContain("Sin ventas para el período");
-    expect(html).not.toContain("Lectura rápida");
+    for (const panel of [
+      "Lectura rápida",
+      "Evolución de ventas",
+      "¿Cuándo se vende?",
+      "Ventas por familia",
+    ])
+      expect(html).toContain(panel);
+    // Los talles, vacíos, sólo donde se venden siempre: no en una farmacia.
+    expect(html).not.toContain("Qué talles y colores se venden");
+    expect(render(data, ["MEDICAMENTOS"])).toContain(
+      "Qué talles y colores se venden",
+    );
   });
 });
 

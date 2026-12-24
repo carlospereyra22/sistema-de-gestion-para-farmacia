@@ -205,6 +205,16 @@ export function bannersDeTienda(s: Objeto, nombre: string) {
             "si la fila se pasa sola",
           ),
         }),
+    ...(s.pasaSolaCelular === undefined
+      ? {}
+      : {
+          pasaSolaCelular: uno<PasaSolaDiseno>(
+            s.pasaSolaCelular,
+            ["NO", "LENTO", "NORMAL", "RAPIDO"],
+            "NORMAL",
+            "si la fila se pasa sola en el celular",
+          ),
+        }),
     ...(s.separacion === undefined
       ? {}
       : {
