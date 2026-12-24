@@ -48,6 +48,7 @@ import {
 } from "./report-detalle";
 import { PanelCanales, PanelPromociones, PanelReceta } from "./report-farmacia";
 import { ReportKpiCard } from "./report-kpi";
+import { PanelFamilias, PanelTallesYColores } from "./report-tienda";
 import {
   ReportPanel,
   ReportPanelChart,
@@ -62,8 +63,8 @@ import { useReportResult } from "./lib/use-report-result";
 import {
   ReportEmptyState,
   ReportErrorState,
+  ReportSinVentas,
   ReportSkeleton,
-  reportCardClass,
 } from "./report-states";
 
 const unidades: readonly { id: ReportSalesTrendUnit; label: string }[] = [
@@ -266,270 +267,274 @@ export function ReportSalesContent({
       </div>
       <ReportWarnings warnings={meta.dataQuality.warnings} />
 
-      {empty ? (
-        <div className={reportCardClass}>
-          <ReportEmptyState
-            title="Sin ventas para el período"
-            description="Probá con otro rango de fechas o sucursal."
-          />
-        </div>
-      ) : (
-        <>
-          <ReportPanel
-            animar={animar}
-            orden={0}
-            title="Lectura rápida"
-            icon={<Flame size={16} aria-hidden />}
-            hint="Lo que más conviene mirar del período, en una línea."
-          >
-            <SalesInsights data={data} />
-          </ReportPanel>
+      {empty ? <ReportSinVentas title="Sin ventas para el período" /> : null}
+      <ReportPanel
+        animar={animar}
+        orden={0}
+        title="Lectura rápida"
+        icon={<Flame size={16} aria-hidden />}
+        hint="Lo que más conviene mirar del período, en una línea."
+      >
+        <SalesInsights data={data} />
+      </ReportPanel>
 
-          <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-            <ReportPanel
-              animar={animar}
-              orden={0}
-              title="Evolución de ventas"
-              icon={<TrendingUp size={16} aria-hidden />}
-              hint={
-                showBranchLines
-                  ? "Ventas netas de cada sucursal."
-                  : "Ventas netas; en el detalle, los tickets de cada tramo."
-              }
-              action={
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {severalBranches ? (
-                    <ReportSegmented
-                      label="Ver la evolución"
-                      value={trendView}
-                      options={[
-                        { id: "total", label: "Total" },
-                        { id: "branches", label: "Por sucursal" },
-                      ]}
-                      onChange={setTrendView}
-                    />
-                  ) : null}
-                  <ReportSegmented
-                    label="Agrupar la evolución por"
-                    value={charts.trendUnit}
-                    options={unidades}
-                    onChange={onGranularity}
-                  />
-                </div>
-              }
-            >
-              <ReportPanelChart
-                tipo="linea"
-                option={options.trend}
-                label="Evolución de ventas netas"
-                height={300}
-              />
-            </ReportPanel>
-            <ReportPanel
-              animar={animar}
-              orden={1}
-              title="Productos más vendidos"
-              icon={<Trophy size={16} aria-hidden />}
-              hint={
-                productMetric === "units"
-                  ? "Unidades netas de devoluciones."
-                  : "Ventas netas de cada producto y su parte del total."
-              }
-              action={
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+        <ReportPanel
+          animar={animar}
+          orden={0}
+          title="Evolución de ventas"
+          icon={<TrendingUp size={16} aria-hidden />}
+          hint={
+            showBranchLines
+              ? "Ventas netas de cada sucursal."
+              : "Ventas netas; en el detalle, los tickets de cada tramo."
+          }
+          action={
+            <div className="flex flex-wrap items-center gap-1.5">
+              {severalBranches ? (
                 <ReportSegmented
-                  label="Ordenar productos por"
-                  value={productMetric}
+                  label="Ver la evolución"
+                  value={trendView}
                   options={[
-                    { id: "units", label: "Unidades" },
-                    { id: "amount", label: "Facturación" },
+                    { id: "total", label: "Total" },
+                    { id: "branches", label: "Por sucursal" },
                   ]}
-                  onChange={setProductMetric}
+                  onChange={setTrendView}
                 />
-              }
-            >
-              {charts.topProducts.length ? (
-                <ReportPanelChart
-                  tipo="barras"
-                  option={options.products}
-                  label="Productos más vendidos"
-                  height={300}
-                />
-              ) : (
-                <ReportEmptyState title="Sin productos vendidos en el período" />
-              )}
-            </ReportPanel>
-          </div>
-
-          <ReportPanel
-            animar={animar}
-            title="¿Cuándo se vende?"
-            icon={<CalendarDays size={16} aria-hidden />}
-            hint="Facturado por día de la semana y hora. Para armar turnos, reponer antes del pico y elegir cuándo lanzar una oferta."
-          >
-            <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
-              <ReportPanelChart
-                tipo="mapa"
-                option={options.heatmap}
-                label="Mapa de calor de ventas por día y hora"
-                height={300}
+              ) : null}
+              <ReportSegmented
+                label="Agrupar la evolución por"
+                value={charts.trendUnit}
+                options={unidades}
+                onChange={onGranularity}
               />
-              <div>
-                <p className="mb-1 text-xs font-semibold text-slate-700">
-                  Por hora
-                  {comparisonLabel ? ", contra el período comparado" : ""}
-                </p>
-                <ReportPanelChart
-                  tipo="barras"
-                  option={options.hours}
-                  label="Ventas por hora"
-                  height={280}
-                />
-              </div>
             </div>
-          </ReportPanel>
+          }
+        >
+          <ReportPanelChart
+            tipo="linea"
+            option={options.trend}
+            label="Evolución de ventas netas"
+            height={300}
+          />
+        </ReportPanel>
+        <ReportPanel
+          animar={animar}
+          orden={1}
+          title="Productos más vendidos"
+          icon={<Trophy size={16} aria-hidden />}
+          hint={
+            productMetric === "units"
+              ? "Unidades netas de devoluciones."
+              : "Ventas netas de cada producto y su parte del total."
+          }
+          action={
+            <ReportSegmented
+              label="Ordenar productos por"
+              value={productMetric}
+              options={[
+                { id: "units", label: "Unidades" },
+                { id: "amount", label: "Facturación" },
+              ]}
+              onChange={setProductMetric}
+            />
+          }
+        >
+          {charts.topProducts.length ? (
+            <ReportPanelChart
+              tipo="barras"
+              option={options.products}
+              label="Productos más vendidos"
+              height={300}
+            />
+          ) : (
+            <ReportEmptyState title="Sin productos vendidos en el período" />
+          )}
+        </ReportPanel>
+      </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
-            <ReportPanel
-              animar={animar}
-              orden={0}
-              title="¿Cuánto se gasta por compra?"
-              icon={<Wallet size={16} aria-hidden />}
-              hint="Cantidad de tickets por importe. Sirve para armar combos y ofertas que suban el ticket."
-            >
-              <ReportPanelChart
-                tipo="barras"
-                option={options.ticketSizes}
-                label="Tickets por importe"
-              />
-            </ReportPanel>
-            <ReportPanel
-              animar={animar}
-              orden={1}
-              title="Venta promedio por día de la semana"
-              icon={<CalendarDays size={16} aria-hidden />}
-              hint="Lo facturado cada día dividido las veces que ese día cayó en el período. Para organizar turnos y pedidos."
-            >
-              <ReportPanelChart
-                tipo="barras"
-                option={options.weekdays}
-                label="Venta promedio por día de la semana"
-              />
-            </ReportPanel>
+      <ReportPanel
+        animar={animar}
+        title="¿Cuándo se vende?"
+        icon={<CalendarDays size={16} aria-hidden />}
+        hint="Facturado por día de la semana y hora. Para armar turnos, reponer antes del pico y elegir cuándo lanzar una oferta."
+      >
+        <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
+          <ReportPanelChart
+            tipo="mapa"
+            option={options.heatmap}
+            label="Mapa de calor de ventas por día y hora"
+            height={300}
+          />
+          <div>
+            <p className="mb-1 text-xs font-semibold text-slate-700">
+              Por hora
+              {comparisonLabel ? ", contra el período comparado" : ""}
+            </p>
+            <ReportPanelChart
+              tipo="barras"
+              option={options.hours}
+              label="Ventas por hora"
+              height={280}
+            />
           </div>
+        </div>
+      </ReportPanel>
 
-          <div className="grid gap-4 xl:grid-cols-2">
-            <ReportPanel
-              animar={animar}
-              orden={0}
-              title="Categorías más vendidas"
-              icon={<Tags size={16} aria-hidden />}
-              hint={
-                categoryMetric === "units"
-                  ? "Unidades netas de devoluciones."
-                  : "Ventas netas y su parte del total."
-              }
-              action={
-                <ReportSegmented
-                  label="Ordenar categorías por"
-                  value={categoryMetric}
-                  options={[
-                    { id: "amount", label: "Importe" },
-                    { id: "units", label: "Unidades" },
-                  ]}
-                  onChange={setCategoryMetric}
-                />
-              }
-            >
-              {charts.categories.length ? (
-                <ReportPanelChart
-                  tipo="barras"
-                  option={options.categories}
-                  label="Categorías más vendidas"
-                  height={Math.max(
-                    160,
-                    Math.min(10, charts.categories.length) * 32,
-                  )}
-                />
-              ) : (
-                <ReportEmptyState title="Sin categorías con ventas" />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <ReportPanel
+          animar={animar}
+          orden={0}
+          title="¿Cuánto se gasta por compra?"
+          icon={<Wallet size={16} aria-hidden />}
+          hint="Cantidad de tickets por importe. Sirve para armar combos y ofertas que suban el ticket."
+        >
+          <ReportPanelChart
+            tipo="barras"
+            option={options.ticketSizes}
+            label="Tickets por importe"
+          />
+        </ReportPanel>
+        <ReportPanel
+          animar={animar}
+          orden={1}
+          title="Venta promedio por día de la semana"
+          icon={<CalendarDays size={16} aria-hidden />}
+          hint="Lo facturado cada día dividido las veces que ese día cayó en el período. Para organizar turnos y pedidos."
+        >
+          <ReportPanelChart
+            tipo="barras"
+            option={options.weekdays}
+            label="Venta promedio por día de la semana"
+          />
+        </ReportPanel>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <ReportPanel
+          animar={animar}
+          orden={0}
+          title="Categorías más vendidas"
+          icon={<Tags size={16} aria-hidden />}
+          hint={
+            categoryMetric === "units"
+              ? "Unidades netas de devoluciones."
+              : "Ventas netas y su parte del total."
+          }
+          action={
+            <ReportSegmented
+              label="Ordenar categorías por"
+              value={categoryMetric}
+              options={[
+                { id: "amount", label: "Importe" },
+                { id: "units", label: "Unidades" },
+              ]}
+              onChange={setCategoryMetric}
+            />
+          }
+        >
+          {charts.categories.length ? (
+            <ReportPanelChart
+              tipo="barras"
+              option={options.categories}
+              label="Categorías más vendidas"
+              height={Math.max(
+                160,
+                Math.min(10, charts.categories.length) * 32,
               )}
-            </ReportPanel>
-            <ReportPanel
-              animar={animar}
-              orden={1}
-              title="Medios de pago"
-              icon={<CreditCard size={16} aria-hidden />}
-              hint="Sobre lo facturado; los pagos mixtos se reparten y el vuelto sale del efectivo."
-            >
-              {charts.paymentMethods.length ? (
-                <>
-                  <ReportPanelChart
-                    tipo="torta"
-                    option={options.payments}
-                    label="Ventas por medio de pago"
-                    height={220}
-                  />
-                  <p className="mt-2 flex justify-between border-t border-slate-100 pt-2 text-xs tabular-nums">
-                    <span className="text-slate-500">Total facturado</span>
-                    <span className="font-semibold text-slate-900">
-                      {formatMoneyMinor(paymentsTotal)}
-                    </span>
-                  </p>
-                </>
-              ) : (
-                <ReportEmptyState title="Sin cobros en el período" />
-              )}
-            </ReportPanel>
-          </div>
+            />
+          ) : (
+            <ReportEmptyState title="Sin categorías con ventas" />
+          )}
+        </ReportPanel>
+        <ReportPanel
+          animar={animar}
+          orden={1}
+          title="Medios de pago"
+          icon={<CreditCard size={16} aria-hidden />}
+          hint="Sobre lo facturado; los pagos mixtos se reparten y el vuelto sale del efectivo."
+        >
+          {charts.paymentMethods.length ? (
+            <>
+              <ReportPanelChart
+                tipo="torta"
+                option={options.payments}
+                label="Ventas por medio de pago"
+                height={220}
+              />
+              <p className="mt-2 flex justify-between border-t border-slate-100 pt-2 text-xs tabular-nums">
+                <span className="text-slate-500">Total facturado</span>
+                <span className="font-semibold text-slate-900">
+                  {formatMoneyMinor(paymentsTotal)}
+                </span>
+              </p>
+            </>
+          ) : (
+            <ReportEmptyState title="Sin cobros en el período" />
+          )}
+        </ReportPanel>
+      </div>
 
-          {charts.laboratories?.length ? (
-            <PanelVentasPorLaboratorio
-              rows={charts.laboratories}
-              comparisonLabel={comparisonLabel}
-              animar={animar}
-            />
-          ) : null}
-          {charts.documents && charts.documentTrend ? (
-            <PanelComprobantes
-              documents={charts.documents}
-              trend={charts.documentTrend}
-              unit={charts.trendUnit}
-              animar={animar}
-            />
-          ) : null}
-          {charts.channels && charts.channelTrend ? (
-            <PanelCanales
-              channels={charts.channels}
-              trend={charts.channelTrend}
-              unit={charts.trendUnit}
-              comparisonLabel={comparisonLabel}
-              animar={animar}
-            />
-          ) : null}
-          {conMedicamentos && charts.prescription?.length ? (
-            <PanelReceta
-              rows={charts.prescription}
-              comparisonLabel={comparisonLabel}
-              animar={animar}
-            />
-          ) : null}
+      {charts.laboratories ? (
+        <PanelVentasPorLaboratorio
+          rows={charts.laboratories}
+          comparisonLabel={comparisonLabel}
+          animar={animar}
+        />
+      ) : null}
+      {charts.families ? (
+        <PanelFamilias
+          rows={charts.families}
+          comparisonLabel={comparisonLabel}
+          animar={animar}
+        />
+      ) : null}
+      {charts.variants && (charts.variants.length || !conMedicamentos) ? (
+        <PanelTallesYColores
+          groups={charts.variants}
+          comparisonLabel={comparisonLabel}
+          animar={animar}
+        />
+      ) : null}
+      {charts.documents && charts.documentTrend ? (
+        <PanelComprobantes
+          documents={charts.documents}
+          trend={charts.documentTrend}
+          unit={charts.trendUnit}
+          animar={animar}
+        />
+      ) : null}
+      {charts.channels && charts.channelTrend ? (
+        <PanelCanales
+          channels={charts.channels}
+          trend={charts.channelTrend}
+          unit={charts.trendUnit}
+          comparisonLabel={comparisonLabel}
+          animar={animar}
+        />
+      ) : null}
+      {conMedicamentos && charts.prescription?.length ? (
+        <PanelReceta
+          rows={charts.prescription}
+          comparisonLabel={comparisonLabel}
+          animar={animar}
+        />
+      ) : null}
 
-          {severalBranches ? (
-            <ReportPanel
-              animar={animar}
-              title="Detalle por sucursal"
-              icon={<Store size={16} aria-hidden />}
-              hint={
-                comparisonLabel
-                  ? `Variación contra ${comparisonLabel.toLowerCase()}.`
-                  : undefined
-              }
-            >
-              <BranchTable data={data} showChange={Boolean(comparisonLabel)} />
-            </ReportPanel>
-          ) : null}
-        </>
-      )}
+      {severalBranches ? (
+        <ReportPanel
+          animar={animar}
+          title="Detalle por sucursal"
+          icon={<Store size={16} aria-hidden />}
+          hint={
+            comparisonLabel
+              ? `Variación contra ${comparisonLabel.toLowerCase()}.`
+              : undefined
+          }
+        >
+          <BranchTable data={data} showChange={Boolean(comparisonLabel)} />
+        </ReportPanel>
+      ) : null}
 
       {tables.orders ? (
         <SeccionPedidos

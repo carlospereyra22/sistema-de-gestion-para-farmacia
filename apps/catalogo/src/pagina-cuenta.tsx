@@ -427,7 +427,7 @@ function Seccion({
       role="tab"
       aria-selected={activa}
       onClick={onClick}
-      className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm sm:px-5 font-semibold transition-colors ${
+      className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm max-[359px]:gap-1 max-[359px]:px-1.5 max-[359px]:text-xs sm:px-5 font-semibold transition-colors ${
         activa
           ? "bg-teal-50 text-teal-800 ring-1 ring-teal-600"
           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"

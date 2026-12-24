@@ -30,9 +30,9 @@ import {
 import { useReportResult } from "./lib/use-report-result";
 import {
   ReportEmptyState,
+  ReportSinVentas,
   ReportErrorState,
   ReportSkeleton,
-  reportCardClass,
 } from "./report-states";
 
 const alertText: Record<
@@ -235,99 +235,89 @@ export function ReportOverviewContent({
           una nota sobria debajo de las tarjetas que explica, no una alarma. */}
       <ReportWarnings warnings={meta.dataQuality.warnings} />
 
-      {empty ? (
-        <div className={reportCardClass}>
-          <ReportEmptyState
-            title="Sin ventas para el período"
-            description="Probá con otro rango de fechas o sucursal."
+      {empty ? <ReportSinVentas title="Sin ventas para el período" /> : null}
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+        <Panel
+          animar={animar}
+          orden={0}
+          title="Evolución de ventas"
+          icon={<TrendingUp size={16} aria-hidden />}
+          hint={`Ventas netas por ${charts.trendGranularity === "day" ? "día" : "mes"}`}
+        >
+          <Chart
+            tipo="linea"
+            option={options.trend}
+            label="Evolución de ventas netas"
           />
-        </div>
-      ) : (
-        <>
-          <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-            <Panel
-              animar={animar}
-              orden={0}
-              title="Evolución de ventas"
-              icon={<TrendingUp size={16} aria-hidden />}
-              hint={`Ventas netas por ${charts.trendGranularity === "day" ? "día" : "mes"}`}
-            >
-              <Chart
-                tipo="linea"
-                option={options.trend}
-                label="Evolución de ventas netas"
-              />
-            </Panel>
-            <Panel
-              animar={animar}
-              orden={1}
-              title="Medios de pago"
-              icon={<CreditCard size={16} aria-hidden />}
-              hint="Sobre lo facturado; el vuelto se descuenta del efectivo."
-            >
-              {charts.paymentMethods.length ? (
-                <>
-                  <Chart
-                    tipo="barras"
-                    option={options.payments}
-                    label="Ventas por medio de pago"
-                    height={Math.max(150, charts.paymentMethods.length * 44)}
-                  />
-                  <p className="mt-2 flex justify-between border-t border-slate-100 pt-2 text-xs tabular-nums">
-                    <span className="text-slate-500">Total facturado</span>
-                    <span className="font-semibold text-slate-900">
-                      {formatMoneyMinor(
-                        charts.paymentMethods
-                          .reduce((sum, item) => sum + BigInt(item.value), 0n)
-                          .toString(),
-                      )}
-                    </span>
-                  </p>
-                </>
-              ) : (
-                <ReportEmptyState title="Sin cobros en el período" />
-              )}
-            </Panel>
-          </div>
-          <div className="grid gap-4 xl:grid-cols-2">
-            <Panel
-              animar={animar}
-              orden={0}
-              title="Ventas por categoría"
-              icon={<Tags size={16} aria-hidden />}
-              hint="Ventas netas según la categoría asignada al producto."
-            >
+        </Panel>
+        <Panel
+          animar={animar}
+          orden={1}
+          title="Medios de pago"
+          icon={<CreditCard size={16} aria-hidden />}
+          hint="Sobre lo facturado; el vuelto se descuenta del efectivo."
+        >
+          {charts.paymentMethods.length ? (
+            <>
               <Chart
                 tipo="barras"
-                option={options.categories}
-                label="Ventas por categoría"
-                height={Math.max(
-                  160,
-                  Math.min(8, charts.salesByCategory.length) * 34,
-                )}
+                option={options.payments}
+                label="Ventas por medio de pago"
+                height={Math.max(150, charts.paymentMethods.length * 44)}
               />
-            </Panel>
-            <Panel
-              animar={animar}
-              orden={1}
-              title="Productos más vendidos"
-              icon={<Trophy size={16} aria-hidden />}
-              hint="Unidades netas de devoluciones."
-            >
-              {charts.topProducts.length ? (
-                <Chart
-                  tipo="barras"
-                  option={options.products}
-                  label="Productos más vendidos"
-                  height={Math.max(160, charts.topProducts.length * 30)}
-                />
-              ) : (
-                <ReportEmptyState title="Sin productos vendidos" />
-              )}
-            </Panel>
-          </div>
-        </>
-      )}
+              <p className="mt-2 flex justify-between border-t border-slate-100 pt-2 text-xs tabular-nums">
+                <span className="text-slate-500">Total facturado</span>
+                <span className="font-semibold text-slate-900">
+                  {formatMoneyMinor(
+                    charts.paymentMethods
+                      .reduce((sum, item) => sum + BigInt(item.value), 0n)
+                      .toString(),
+                  )}
+                </span>
+              </p>
+            </>
+          ) : (
+            <ReportEmptyState title="Sin cobros en el período" />
+          )}
+        </Panel>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel
+          animar={animar}
+          orden={0}
+          title="Ventas por categoría"
+          icon={<Tags size={16} aria-hidden />}
+          hint="Ventas netas según la categoría asignada al producto."
+        >
+          <Chart
+            tipo="barras"
+            option={options.categories}
+            label="Ventas por categoría"
+            height={Math.max(
+              160,
+              Math.min(8, charts.salesByCategory.length) * 34,
+            )}
+          />
+        </Panel>
+        <Panel
+          animar={animar}
+          orden={1}
+          title="Productos más vendidos"
+          icon={<Trophy size={16} aria-hidden />}
+          hint="Unidades netas de devoluciones."
+        >
+          {charts.topProducts.length ? (
+            <Chart
+              tipo="barras"
+              option={options.products}
+              label="Productos más vendidos"
+              height={Math.max(160, charts.topProducts.length * 30)}
+            />
+          ) : (
+            <ReportEmptyState title="Sin productos vendidos" />
+          )}
+        </Panel>
+      </div>
 
       <div
         className={`grid gap-4 ${showBranches ? "xl:grid-cols-[1.6fr_1fr]" : ""}`}

@@ -504,6 +504,11 @@ export type CuerpoSeccionDiseno =
       /** En grilla, como siempre, o en una fila que se desliza (SISTEMA-189). */
       modo?: "GRILLA" | "CARRUSEL";
       pasaSola?: PasaSolaDiseno;
+      /**
+       * En fila, si pasa sola en el celular, de a uno (SISTEMA-201). Sin el
+       * dato, sí: a la velocidad de la compu o, si ahí está quieta, normal.
+       */
+      pasaSolaCelular?: PasaSolaDiseno;
       avance?: AvanceDiseno;
       /** Con aire entre uno y otro, o pegados como una sola franja. */
       separacion?: "NORMAL" | "PEGADOS";

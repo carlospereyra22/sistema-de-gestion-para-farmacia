@@ -37,6 +37,7 @@ import { rankingOption } from "./lib/report-charts";
 import { formatPercent, stackedColumnsOption } from "./lib/report-charts-tabs";
 import { reportCategorical, reportStatus } from "./lib/report-chart-theme";
 import { formatMoneyMinor } from "./lib/report-format";
+import { columnasDeMargen } from "./report-columnas-margen";
 import {
   ReportDetailWindow,
   ReportPanel,
@@ -243,13 +244,15 @@ export function PanelVentasPorLaboratorio({
         "Ventas netas de devoluciones de los productos de cada laboratorio.",
       )}
     >
-      <div className="grid gap-5 xl:grid-cols-[1fr_1.4fr]">
-        <ReportPanelChart
-          tipo="barras"
-          option={option}
-          label={t("Laboratorios más vendidos")}
-          height={Math.max(180, Math.min(10, rows.length) * 34)}
-        />
+      <div className={rows.length ? "grid gap-5 xl:grid-cols-[1fr_1.4fr]" : ""}>
+        {rows.length ? (
+          <ReportPanelChart
+            tipo="barras"
+            option={option}
+            label={t("Laboratorios más vendidos")}
+            height={Math.max(180, Math.min(10, rows.length) * 34)}
+          />
+        ) : null}
         <ReportTable
           rows={rows}
           rowKey={(row) => row.id ?? "sin-laboratorio"}
@@ -367,35 +370,6 @@ export function PanelComprobantes({
 }
 
 /* ---------------------------- Rentabilidad ---------------------------- */
-
-const columnasDeMargen = <T extends ReportProfitRow>(
-  nombre: string,
-  objetivo: number,
-): ReportColumn<T>[] => [
-  { label: nombre, render: (row) => row.name },
-  {
-    label: "Ventas con costo",
-    numeric: true,
-    render: (row) => dinero(row.netSalesMinor),
-  },
-  { label: "Costo", numeric: true, render: (row) => dinero(row.costMinor) },
-  {
-    label: "Ganancia",
-    numeric: true,
-    render: (row) => dinero(row.profitMinor),
-    tone: (row) => (esNegativo(row.profitMinor) ? "text-rose-600" : ""),
-  },
-  {
-    label: "Margen",
-    numeric: true,
-    render: (row) => formatPercent(row.marginPct),
-    tone: (row) =>
-      row.marginPct !== null && row.marginPct < objetivo
-        ? "text-rose-600 font-semibold"
-        : "",
-  },
-  { label: "Unidades", numeric: true, render: (row) => numero(row.units) },
-];
 
 export function PanelMargenPorLaboratorio({
   rows,

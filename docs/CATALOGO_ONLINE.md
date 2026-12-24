@@ -1250,6 +1250,22 @@ Código: API `catalogo-diseno-tienda.ts`, `catalogo-diseno-piezas.ts`, `catalogo
 catálogo `barra-superior.tsx`, `menu-desplegable.tsx`, `pie-diseno.tsx`, `ventana-entrada.tsx`;
 gestión `catalogo-diseno-marco.tsx`, `catalogo-contactos.tsx`.
 
+**En el celular (SISTEMA-201, 24/12/2026).**
+
+- Con el logo grande, el buscador va al lado del logo; sólo si el logo es muy ancho baja al
+  renglón siguiente. La cabecera, que queda fija, ocupa la mitad.
+- Los accesos rápidos van de a tres (dos, cuatro o en tarjeta, de a dos).
+- Los banners en fila (medios de pago) **pasan solos en el celular**, de a uno y sin cortarse al
+  terminar. Es lo predeterminado, también en los diseños de antes: sin `pasaSolaCelular` toma la
+  velocidad de la compu o, si ahí está quieta, 4 segundos. La empresa lo apaga o cambia en «En el
+  celular se pasa sola»; el cliente la mueve con el dedo o la frena con el botón de pausa. En la
+  compu no cambia.
+- Los banners sin foto son más bajos y las bandas del mosaico quedan parejas.
+- En la barra de abajo cada acceso ocupa según su nombre: con siete u ocho, en columnas iguales, los
+  nombres se pisaban en pantallas de 360 px.
+- Tienda trae la barra de arriba en movimiento, en todos los rubros. Con esa barra a la vista, el
+  grupo de la franja se llama «Avisos en la barra de arriba»: no es otra cinta.
+
 ### Diseños con ejemplos (SISTEMA-194, 23/12/2026)
 
 Cada diseño de partida (Básico, Comercial, Moderno y Tienda) trae 2 o 3 banners de ejemplo y, si

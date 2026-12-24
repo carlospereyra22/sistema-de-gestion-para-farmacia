@@ -68,6 +68,7 @@ const completo = () => ({
       tipo: "BANNERS",
       proporcion: "TARJETA",
       modo: "CARRUSEL",
+      pasaSolaCelular: "NO",
       borde: true,
       boton: { texto: "Ver más", destino: categoria(1) },
       items: [{ titulo: "Efectivo", detalle: "En el local", legal: "Bases" }],

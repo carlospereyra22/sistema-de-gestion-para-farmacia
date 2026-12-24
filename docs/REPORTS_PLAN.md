@@ -550,3 +550,18 @@ campos son opcionales en el contrato.
 Filtro **Empresa** (Todas o una) para quien ve reportes en más de una, en la URL como `empresa`. Con
 "Todas" el Resumen es `report-empresas.tsx` sobre `GET reports/empresas`; con una, las pestañas de siempre
 con su `organizationId`. Desde y Hasta pasan a `SelectorFecha`. Ver `EMPRESAS.md`.
+
+## Familias, talles y colores, y reportes sin ventas (SISTEMA-201)
+
+Para todos los rubros. Consultas en `report-tienda-data.ts`, cuentas puras en `report-tienda.ts`
+(con tests) y paneles en `report-tienda.tsx`.
+
+- **Ventas por familia:** la categoría principal con sus subcategorías. «Llevan algo más» es la parte
+  de los tickets con esa familia que suma otra, y el ticket promedio es el de esos tickets enteros.
+- **Qué talles y colores se venden:** unidades por talle de pañal, talle y color. El talle de un pañal
+  sale del nombre («Pampers XG x 48») si no lo tiene cargado; si no se reconoce, no entra.
+  En una farmacia aparece sólo si vendió algo con talle o color.
+- **Margen por familia, talle y color**, en Rentabilidad, con el costo del lote.
+- **Sin ventas** (pedido del usuario, 24/12/2026): Resumen, Ventas y Rentabilidad muestran igual todos
+  los gráficos, en cero, con un aviso de una línea. Antes un cartel los tapaba y parecía que a una
+  empresa nueva le faltaban reportes.

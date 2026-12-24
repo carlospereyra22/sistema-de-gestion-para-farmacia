@@ -633,7 +633,7 @@ export function CatalogoPublicoCarrito({
                 <button
                   type="button"
                   onClick={() => setVaciando(true)}
-                  className="text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline"
+                  className="shrink-0 whitespace-nowrap text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline"
                 >
                   Vaciar carrito
                 </button>

@@ -63,7 +63,11 @@ export function BuscadorEncabezado({
       }`}
     >
       {conBoton ? (
-        <Search size={17} aria-hidden className="shrink-0 text-slate-500" />
+        <Search
+          size={17}
+          aria-hidden
+          className="shrink-0 text-slate-500 max-md:hidden"
+        />
       ) : null}
       <input
         type="search"
@@ -89,11 +93,19 @@ export function BuscadorEncabezado({
         aria-label="Buscar"
         className={
           conBoton
-            ? "flex h-full shrink-0 items-center bg-teal-700 px-3.5 text-sm font-bold text-white hover:bg-teal-800 md:px-5"
+            ? "flex h-full shrink-0 items-center bg-teal-700 px-3 text-sm font-bold text-white hover:bg-teal-800 md:px-5"
             : "flex size-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-white hover:bg-teal-800 md:size-9"
         }
       >
-        {conBoton ? "Buscar" : <Search size={16} aria-hidden />}
+        {conBoton ? (
+          // En el celular, sólo la lupa: el lugar es para lo que se escribe.
+          <>
+            <Search size={18} aria-hidden className="md:hidden" />
+            <span className="max-md:hidden">Buscar</span>
+          </>
+        ) : (
+          <Search size={16} aria-hidden />
+        )}
       </button>
     </form>
   );

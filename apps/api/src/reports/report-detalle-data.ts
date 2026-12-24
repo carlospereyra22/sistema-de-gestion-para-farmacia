@@ -26,6 +26,7 @@ import {
 } from "./report-detalle";
 import { civil, daysBetween } from "./report-tab-helpers";
 import { ReportFarmaciaData } from "./report-farmacia-data";
+import { ReportTiendaData } from "./report-tienda-data";
 
 export const ESTADOS_DE_PEDIDO: readonly {
   id: ReportOrderStatus;
@@ -60,9 +61,12 @@ type VentaDeProducto = {
 export class ReportDetalleData {
   /** Análisis propios de farmacia (SISTEMA-137). */
   readonly farmacia: ReportFarmaciaData;
+  /** Familias, talles y colores, para todos los rubros (SISTEMA-201). */
+  readonly tienda: ReportTiendaData;
 
   constructor(private readonly prisma: PrismaService) {
     this.farmacia = new ReportFarmaciaData(prisma);
+    this.tienda = new ReportTiendaData(prisma);
   }
 
   /** Nombre de cada laboratorio de la organización. */

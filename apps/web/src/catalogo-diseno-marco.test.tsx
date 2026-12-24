@@ -62,7 +62,12 @@ describe("editor del diseño: lo que rodea a la página (SISTEMA-189)", () => {
     const ver = (visible: boolean) =>
       renderToStaticMarkup(
         <GrupoBarraSuperior
-          diseno={{ ...tienda, avisos: { ...tienda.avisos, visible } }}
+          diseno={{
+            ...tienda,
+            // Quieta: en movimiento ya muestra las opciones de la cinta.
+            barraSuperior: { ...tienda.barraSuperior!, movimiento: undefined },
+            avisos: { ...tienda.avisos, visible },
+          }}
           onCambiar={nada}
           onActivar={nada}
         />,

@@ -262,12 +262,12 @@ function ComprarConCantidad({
           setCuantas(event.target.value.replace(/\D/g, "").slice(0, 3))
         }
         onBlur={() => setCuantas(String(numero))}
-        className="w-10 shrink-0 rounded-lg border border-slate-300 bg-white text-center text-sm tabular-nums outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 sm:w-12"
+        className="w-8 shrink-0 rounded-lg border border-slate-300 bg-white text-center text-sm tabular-nums outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 @min-[8rem]:w-10 sm:w-12"
       />
       <button
         type="submit"
         aria-label={`${texto} ${nombre}`}
-        className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-1.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800"
+        className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-0.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800"
       >
         {/* En una tarjeta angosta el texto entra sin cortarse: va sin ícono. */}
         <ShoppingBag
@@ -275,7 +275,7 @@ function ComprarConCantidad({
           aria-hidden
           className="hidden shrink-0 @min-[10rem]:block"
         />
-        <span className="truncate">{texto}</span>
+        <span className="truncate text-xs @min-[8rem]:text-sm">{texto}</span>
       </button>
     </form>
   );

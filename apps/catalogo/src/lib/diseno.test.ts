@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  accesosEnCelular,
   accesosEnTableta,
   accionDeDestino,
   colorDeTarjeta,
@@ -12,6 +13,7 @@ import {
   paletaDelCatalogo,
   filtrosDeOrigen,
   parrafos,
+  pasaSolaEnCelular,
   rutaConFiltros,
   rutaDePagina,
   variablesDeEstilo,
@@ -240,5 +242,22 @@ describe("accesos en la tableta (SISTEMA-194)", () => {
     expect(porFila(4, true)).toBe(2);
     expect(porFila(8, false)).toBe(4);
     expect(porFila(6, false)).toBe(3);
+  });
+});
+
+describe("mejoras para el celular (SISTEMA-201)", () => {
+  it("la fila de banners pasa sola salvo que la farmacia la frene", () => {
+    expect(pasaSolaEnCelular({})).toBe("NORMAL");
+    expect(pasaSolaEnCelular({ pasaSola: "NO" })).toBe("NORMAL");
+    expect(pasaSolaEnCelular({ pasaSola: "LENTO" })).toBe("LENTO");
+    expect(
+      pasaSolaEnCelular({ pasaSola: "RAPIDO", pasaSolaCelular: "NO" }),
+    ).toBe("NO");
+  });
+
+  it("los accesos van de a tres; dos, cuatro o en tarjeta, de a dos", () => {
+    expect(accesosEnCelular(5, false)).toContain("/3)");
+    expect(accesosEnCelular(4, false)).not.toContain("/3)");
+    expect(accesosEnCelular(5, true)).not.toContain("/3)");
   });
 });

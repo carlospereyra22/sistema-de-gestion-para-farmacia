@@ -40,6 +40,7 @@ import { argentineDate } from "./report-period";
 import { ReportDetalleData } from "./report-detalle-data";
 import { sinClave } from "./report-detalle";
 import { canalesDeVenta, ventaPorReceta } from "./report-farmacia";
+import { ventaPorFamilia, ventaPorVariante } from "./report-tienda";
 
 /** Filtros que Ventas todavía no usa: se rechazan en vez de ignorarlos. */
 const unsupported = [
@@ -179,6 +180,15 @@ export class ReportSalesService {
       trendBuckets(period, unit),
     );
     const prescription = ventaPorReceta(receta, recetaAntes);
+    const { tienda } = this.detalle;
+    const [familias, familiasAntes, productos] = await Promise.all([
+      tienda.familias(sales(period), returns(period)),
+      previous ? tienda.familias(sales(previous), returns(previous)) : null,
+      tienda.productos(
+        organizationId,
+        [...labSales, ...(labSalesBefore ?? [])].map((row) => row.productId),
+      ),
+    ]);
 
     const total = sumTotals(current.values());
     const prior = before ? sumTotals(before.values()) : null;
@@ -360,6 +370,8 @@ export class ReportSalesService {
         documentTrend: comprobantes.documentTrend,
         ...(porCanal ?? {}),
         ...(prescription ? { prescription } : {}),
+        families: ventaPorFamilia(familias, familiasAntes),
+        variants: ventaPorVariante(productos, labSales, labSalesBefore),
       },
       tables: {
         branches: branchRows,

@@ -18,6 +18,7 @@ import type {
   FondoSeccionDiseno,
   OrigenProductosDiseno,
   PaginaDiseno,
+  PasaSolaDiseno,
   TipografiaDiseno,
 } from "@gestion/contracts";
 import { ENLACES_DE_SIEMPRE_DISENO } from "@gestion/contracts";
@@ -190,6 +191,16 @@ export const ULTIMO_AL_MEDIO = {
   LG: "max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 max-lg:[&>*:last-child:nth-child(odd)]:justify-self-center max-md:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.375rem)] md:max-lg:[&>*:last-child:nth-child(odd)]:w-[calc(50%-0.5rem)]",
 } as const;
 
+/**
+ * Accesos en el celular (SISTEMA-201): de a tres, con la última fila al medio;
+ * de a dos, cinco accesos ocupaban media pantalla. Dos o cuatro quedan de a
+ * dos, y en tarjeta también: llevan el texto al costado.
+ */
+export const accesosEnCelular = (cuantos: number, enTarjeta: boolean) =>
+  enTarjeta || cuantos === 2 || cuantos === 4
+    ? ULTIMO_AL_MEDIO.SM
+    : "max-sm:flex max-sm:flex-wrap max-sm:justify-center max-sm:gap-x-2 max-sm:*:w-[calc((100%-1rem)/3)]";
+
 const ACCESOS_POR_FILA = {
   2: "sm:max-lg:*:w-[calc((100%-0.75rem)/2)]",
   3: "sm:max-lg:*:w-[calc((100%-1.5rem)/3)]",
@@ -230,6 +241,16 @@ export const MEDIO_BANNERS: Record<number, string> = {
   5: ULTIMO_AL_MEDIO.MD,
   6: ULTIMO_AL_MEDIO.MD,
 };
+
+/** A qué velocidad pasa sola una fila de banners en el celular (SISTEMA-201). */
+export const pasaSolaEnCelular = ({
+  pasaSola,
+  pasaSolaCelular,
+}: {
+  pasaSola?: PasaSolaDiseno;
+  pasaSolaCelular?: PasaSolaDiseno;
+}): PasaSolaDiseno =>
+  pasaSolaCelular ?? (!pasaSola || pasaSola === "NO" ? "NORMAL" : pasaSola);
 
 /** Columnas de una grilla de banners (en el celular, uno abajo del otro). */
 export const COLUMNAS_BANNERS: Record<number, string> = {

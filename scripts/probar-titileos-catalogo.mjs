@@ -252,7 +252,7 @@ try {
   await nav.quieto();
   for (const i of [0, 1]) {
     await nav.evaluar(
-      `[...document.querySelectorAll('main button, article button')].filter(b=>/^agregar/i.test((b.getAttribute('aria-label')||b.innerText).trim())&&!b.disabled)[${i}]?.click()`,
+      `[...document.querySelectorAll('main button, article button')].filter(b=>/^(agregar|comprar)/i.test((b.getAttribute('aria-label')||b.innerText).trim())&&!b.disabled)[${i}]?.click()`,
     );
     await dormir(400);
   }

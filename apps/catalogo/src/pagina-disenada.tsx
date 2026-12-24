@@ -54,7 +54,8 @@ import {
   FILA_BANNERS,
   MEDIO_BANNERS,
   MEDIO_MOSAICO,
-  ULTIMO_AL_MEDIO,
+  pasaSolaEnCelular,
+  accesosEnCelular,
   accesosEnTableta,
   ENCUADRE_IMAGEN,
   ESPACIO_SECCION,
@@ -277,7 +278,7 @@ function SeccionDisenada({
       return (
         <Marco seccion={seccion} estilo={estilo}>
           <ul
-            className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] lg:gap-4 ${ULTIMO_AL_MEDIO.SM} ${accesosEnTableta(seccion.items.length, seccion.estilo === "TARJETA")}`}
+            className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] lg:gap-4 ${accesosEnCelular(seccion.items.length, seccion.estilo === "TARJETA")} ${accesosEnTableta(seccion.items.length, seccion.estilo === "TARJETA")}`}
           >
             {seccion.items.map((item, i) => {
               return (
@@ -288,7 +289,7 @@ function SeccionDisenada({
                     className={`flex w-full ${
                       seccion.estilo === "TARJETA"
                         ? "items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left text-slate-900 transition-shadow hover:shadow-md md:p-4"
-                        : "flex-col items-center gap-2 p-2 text-center transition-transform hover:-translate-y-0.5"
+                        : "flex-col items-center gap-2 p-2 text-center max-sm:gap-1.5 max-sm:px-0 transition-transform hover:-translate-y-0.5"
                     }`}
                   >
                     <span
@@ -324,8 +325,14 @@ function SeccionDisenada({
                         />
                       )}
                     </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold leading-snug md:text-[15px]">
+                    <span className="min-w-0 max-w-full break-words">
+                      <span
+                        className={`block font-semibold leading-snug md:text-[15px] ${
+                          seccion.estilo === "TARJETA"
+                            ? "text-sm"
+                            : "text-xs sm:text-sm"
+                        }`}
+                      >
                         {item.titulo}
                       </span>
                       {item.texto ? (
@@ -804,7 +811,7 @@ function TarjetaMosaico({
       >
         {item.titulo ? (
           <span
-            className={`titulo-diseno flex min-h-9 w-full shrink-0 items-center justify-center px-2 py-1.5 text-center text-sm font-bold leading-tight md:min-h-11 md:text-lg ${pintura.clase}`}
+            className={`titulo-diseno flex min-h-12 w-full shrink-0 items-center justify-center px-2 py-1.5 text-center text-sm font-bold leading-tight md:min-h-[3.625rem] lg:min-h-11 md:text-lg ${pintura.clase}`}
             style={pintura.estilo}
           >
             {item.titulo}
@@ -910,7 +917,11 @@ function SeccionBanners({
             <>
               <span
                 aria-hidden
-                className={`w-full self-start [grid-area:1/1] ${PROPORCION_BANNER[seccion.proporcion]}`}
+                className={`w-full self-start [grid-area:1/1] ${
+                  // En fila y sin foto, en el celular alcanza con el texto:
+                  // con la forma de la compu era casi todo aire (SISTEMA-201).
+                  enFila ? "max-md:aspect-auto max-md:min-h-24" : ""
+                } ${PROPORCION_BANNER[seccion.proporcion]}`}
               />
               <span
                 className={`flex w-full flex-col items-center justify-center gap-0.5 py-2 [grid-area:1/1] text-center ${
@@ -955,6 +966,7 @@ function SeccionBanners({
         {enFila ? (
           <FilaDeslizable
             pasaSola={seccion.pasaSola ?? "NO"}
+            pasaSolaCelular={pasaSolaEnCelular(seccion)}
             avance={seccion.avance}
             puntos
             clase={`grid grid-flow-col ${pegados ? "gap-0 [--sep:0rem]" : "gap-(--sep) [--sep:0.5rem] md:[--sep:0.625rem]"} ${

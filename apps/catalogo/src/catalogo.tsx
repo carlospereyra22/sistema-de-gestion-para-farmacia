@@ -741,9 +741,10 @@ function CatalogoDeFarmacia() {
           // cuenta y carrito a la derecha; los enlaces van en la barra de abajo.
           <div
             className={`mx-auto flex ${anchoMarco} items-center gap-3 px-4 md:gap-6 ${altoGrande} ${alBajar} ${
-              // Con el logo grande, en el celular el buscador va abajo.
+              // Con el logo grande, en el celular el buscador va al lado si
+              // entra; con un logo ancho baja solo al renglón de abajo.
               logoGrande
-                ? "max-md:flex-wrap max-md:justify-between max-md:gap-y-2 max-md:py-2"
+                ? "max-md:flex-wrap max-md:justify-between max-md:gap-y-1.5 max-md:py-2"
                 : "h-16"
             }`}
           >
@@ -754,7 +755,7 @@ function CatalogoDeFarmacia() {
             <div
               className={`flex min-w-0 justify-center ${
                 logoGrande
-                  ? "max-md:order-last max-md:w-full md:flex-1"
+                  ? "max-md:min-w-52 max-md:flex-1 md:flex-1"
                   : "flex-1"
               }`}
             >
@@ -767,7 +768,12 @@ function CatalogoDeFarmacia() {
                 />
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div
+              className={`flex shrink-0 items-center gap-2 ${
+                // Sin sesión no hay nada acá en el celular: que no ocupe.
+                portada.user ? "" : "max-md:hidden"
+              }`}
+            >
               {cuenta}
               <NavLink
                 to={`${raiz}/carrito`}
@@ -1018,7 +1024,9 @@ function CatalogoDeFarmacia() {
           className="pie-seguro fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
         >
           <div
-            className={`grid h-16 ${COLUMNAS_ABAJO[(diseno && !conCatalogo ? 1 : 0) + (portada.productosHabilitado ? 1 : 0) + (portada.hayOfertas ? 1 : 0) + (portada.hayJuegos ? 1 : 0) + (portada.user ? 1 : 0)]}`}
+            // Cada acceso ocupa según su nombre: con siete u ocho, en columnas
+            // iguales «Productos» pisaba al de al lado (SISTEMA-201).
+            className="flex h-16 px-1 text-[11px] has-[>:nth-child(6)]:text-[10px] has-[>:nth-child(6)]:tracking-tight"
           >
             {diseno && !conCatalogo ? (
               <EnlaceAbajo to={raiz} end icono={<House size={22} />}>
@@ -1270,7 +1278,7 @@ function EnlaceAbajo({
       to={to}
       end={end}
       className={({ isActive }) =>
-        `relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+        `relative flex flex-auto flex-col items-center justify-center gap-0.5 font-medium transition-colors ${
           isActive ? "text-teal-700" : "text-slate-500"
         }`
       }
@@ -1294,20 +1302,6 @@ function EnlaceAbajo({
     </NavLink>
   );
 }
-
-/**
- * Columnas de la barra de abajo: 3 fijas, más Productos (SISTEMA-133), Ofertas,
- * Juegos y Cuenta si están, e Inicio con un diseño propio sin el catálogo en
- * el inicio (SISTEMA-139).
- */
-const COLUMNAS_ABAJO = [
-  "grid-cols-3",
-  "grid-cols-4",
-  "grid-cols-5",
-  "grid-cols-6",
-  "grid-cols-7",
-  "grid-cols-8",
-] as const;
 
 function MenuCuenta({
   inicio,
