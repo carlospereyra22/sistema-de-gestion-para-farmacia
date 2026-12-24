@@ -4,11 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import {
-  MODULOS_DE_FARMACIA,
-  type ModuloDeGestion,
-  type Rubro,
-} from "@gestion/contracts";
+import { type ModuloDeGestion, type Rubro } from "@gestion/contracts";
 import { hash } from "@node-rs/argon2";
 import { sinContador } from "../finanzas/sin-contador";
 import { ocultarEliminadosEnSucursalNueva } from "../catalog/eliminar-producto";
@@ -21,7 +17,11 @@ import {
 } from "../organizations/organization-provisioning";
 import { PrismaService } from "../prisma/prisma.service";
 import { generateBranchCode } from "../organizations/branch-code";
-import { NOMBRE_DEL_MODULO, ordenarModulos } from "../organizations/modulos";
+import {
+  existeEnElRubro,
+  NOMBRE_DEL_MODULO,
+  ordenarModulos,
+} from "../organizations/modulos";
 import { leerPaleta } from "../organizations/paleta";
 import { recordPlatformAudit } from "./platform-audit";
 import { PlatformBillingService } from "./platform-billing.service";
@@ -1000,11 +1000,10 @@ export class PlatformOrganizationsService {
       if (
         modulo &&
         prendido &&
-        MODULOS_DE_FARMACIA.includes(modulo) &&
-        (input.rubro ?? before.rubro) !== "FARMACIA"
+        !existeEnElRubro(modulo, input.rubro ?? before.rubro)
       )
         throw new BadRequestException(
-          `${NOMBRE_DEL_MODULO[modulo]} es sólo para farmacias.`,
+          `${NOMBRE_DEL_MODULO[modulo]} es sólo para ${modulo === "MASCOTAS" ? "veterinarias" : "farmacias"}.`,
         );
       const after = await tx.organization.update({
         where: { id: organizationId },

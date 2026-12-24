@@ -23,9 +23,17 @@ describe("diseños de partida por rubro (SISTEMA-194)", () => {
     expect(disenoDeBase(base, actual, nuevoId, "FARMACIA")).toEqual(antes);
   });
 
-  it.each(BASES)("%s: una pañalera no arranca con nada de farmacia", (base) => {
-    const diseno = disenoDeBase(base, actual, nuevoId, "PANALERA");
+  it.each(
+    BASES.flatMap((base) =>
+      (["PANALERA", "VETERINARIA"] as const).map((rubro) => ({ base, rubro })),
+    ),
+  )("$base: $rubro no arranca con nada de farmacia", ({ base, rubro }) => {
+    const diseno = disenoDeBase(base, actual, nuevoId, rubro);
     expect(JSON.stringify(diseno)).not.toMatch(DE_FARMACIA);
+    // Ni con lo del otro rubro.
+    expect(JSON.stringify(diseno)).not.toMatch(
+      rubro === "PANALERA" ? /mascota|perro|gato/i : /beb[eé]|pañal/i,
+    );
     // Tiene las mismas secciones, con lo suyo, y los ejemplos prendidos.
     expect(diseno.secciones.map((s) => s.tipo)).toEqual(
       disenoDeBase(base, actual, nuevoId).secciones.map((s) => s.tipo),

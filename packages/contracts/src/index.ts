@@ -197,6 +197,44 @@ export type {
   TurnoAsistenteGestion,
 } from "./asistente-gestion";
 
+// Los valores van acá y en los otros archivos sólo tipos: la API compilada carga
+// este archivo con Node, que no encuentra un "./mascotas" sin extensión.
+export type * from "./mascotas";
+export const ESPECIES = [
+  { codigo: "PERRO", nombre: "Perro" },
+  { codigo: "GATO", nombre: "Gato" },
+  { codigo: "AVE", nombre: "Ave" },
+  { codigo: "CONEJO", nombre: "Conejo" },
+  { codigo: "ROEDOR", nombre: "Roedor" },
+  { codigo: "REPTIL", nombre: "Reptil" },
+  { codigo: "EQUINO", nombre: "Equino" },
+  { codigo: "OTRA", nombre: "Otra" },
+] as const;
+
+export const SEXOS_DE_MASCOTA = ["MACHO", "HEMBRA"] as const;
+
+export const TIPOS_DE_ATENCION = [
+  { codigo: "CONSULTA", nombre: "Consulta" },
+  { codigo: "VACUNA", nombre: "Vacuna" },
+  { codigo: "DESPARASITACION", nombre: "Desparasitación" },
+  { codigo: "CIRUGIA", nombre: "Cirugía" },
+  { codigo: "ESTUDIO", nombre: "Estudio" },
+  { codigo: "PELUQUERIA", nombre: "Baño y peluquería" },
+] as const;
+
+/** Qué próximas fechas se ven: las pasadas y las que vienen hasta ese plazo. */
+/** Cómo va un turno. ATENDIDO, AUSENTE y CANCELADO ya no ocupan la agenda. */
+export const ESTADOS_DE_TURNO = [
+  { codigo: "PENDIENTE", nombre: "Sin confirmar" },
+  { codigo: "CONFIRMADO", nombre: "Confirmado" },
+  { codigo: "ESPERA", nombre: "En la sala" },
+  { codigo: "ATENDIDO", nombre: "Atendido" },
+  { codigo: "AUSENTE", nombre: "No vino" },
+  { codigo: "CANCELADO", nombre: "Cancelado" },
+] as const;
+
+export const FILTROS_DE_PROXIMOS = ["ATRASADOS", "SEMANA", "MES"] as const;
+
 // --- Diseño propio del catálogo online (SISTEMA-139) --------------------------
 import type {
   BaseDisenoCatalogo,
@@ -448,6 +486,14 @@ export const RUBROS = [
     apagados: ["MEDICAMENTOS"],
   },
   {
+    codigo: "VETERINARIA",
+    nombre: "Veterinaria",
+    detalle:
+      "Con turnos, historia clínica de cada mascota y avisos a los dueños, además de la venta.",
+    // La base y su PVP son de medicamentos para personas (SISTEMA-202).
+    apagados: ["MEDICAMENTOS", "BASE_PVP"],
+  },
+  {
     codigo: "COMERCIO",
     nombre: "Comercio general",
     detalle: "Para cualquier otro negocio, sin lo propio de medicamentos.",
@@ -473,6 +519,8 @@ export const LOTE_INTERNO = "Sin lote";
  */
 export const MODULOS_DE_GESTION = [
   "MEDICAMENTOS",
+  // Mascotas, historia clínica y próximas fechas (SISTEMA-202).
+  "MASCOTAS",
   // Buscar en la base de medicamentos y vincular productos para que tomen el
   // PVP (SISTEMA-184): una pañalera la usa sin el resto de Medicamentos.
   "BASE_PVP",
@@ -485,11 +533,16 @@ export const MODULOS_DE_GESTION = [
 export type ModuloDeGestion = (typeof MODULOS_DE_GESTION)[number];
 
 /**
- * Sólo existen en una farmacia (SISTEMA-192): en otro rubro cuentan siempre como
- * apagados, aunque estén prendidos, y no se ofrecen. Una pañalera nunca habla de
- * laboratorio, droga ni receta.
+ * Los que existen en un solo rubro (SISTEMA-192): en los demás cuentan siempre
+ * como apagados, aunque estén prendidos, y no se ofrecen. Una pañalera nunca habla
+ * de laboratorio, droga ni receta, y sólo una veterinaria tiene Mascotas
+ * (SISTEMA-202). Como se guardan sólo los apagados, un módulo propio de un rubro
+ * va siempre acá: si no, aparece prendido en todas las empresas.
  */
-export const MODULOS_DE_FARMACIA: readonly ModuloDeGestion[] = ["MEDICAMENTOS"];
+export const MODULO_SOLO_DE: Partial<Record<ModuloDeGestion, Rubro>> = {
+  MEDICAMENTOS: "FARMACIA",
+  MASCOTAS: "VETERINARIA",
+};
 
 // Las vistas previas de Finanzas no crean cuentas ni inicializan el plan.
 // null indica que no hay una vista previa utilizable.

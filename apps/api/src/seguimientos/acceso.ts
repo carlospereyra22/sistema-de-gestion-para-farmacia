@@ -49,9 +49,12 @@ const MENSAJES: Record<string, string> = {
     "No tenés permiso para configurar WhatsApp. Pedíselo al dueño de la empresa.",
 };
 
-export function exigir(alcance: Alcance, permiso: keyof typeof MENSAJES) {
-  if (!alcance.codigos.has(permiso))
-    throw new ForbiddenException(MENSAJES[permiso]);
+export function exigir(
+  alcance: Alcance,
+  permiso: keyof typeof MENSAJES,
+  mensaje = MENSAJES[permiso],
+) {
+  if (!alcance.codigos.has(permiso)) throw new ForbiddenException(mensaje);
 }
 
 /** Nombre de la farmacia para el mensaje: el del catálogo, si tiene. */

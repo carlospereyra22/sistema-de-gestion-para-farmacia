@@ -21,12 +21,17 @@ export type DisenoArmado = Omit<DisenoCatalogo, "secciones"> & {
 /** [lo que se lee, lo que se busca] */
 type Busqueda = readonly [titulo: string, texto: string];
 
-const PANALERA: {
+/** Lo que ofrece un rubro que se sabe qué vende. */
+type LoSuyo = {
+  negocio: string;
   menu: readonly (readonly [string, string, IconoDiseno])[];
   mosaico: readonly Busqueda[];
   productos: readonly Busqueda[];
   marcas: readonly string[];
-} = {
+};
+
+const PANALERA: LoSuyo = {
+  negocio: "pañalera",
   menu: [
     ["Pañales", "pañal", "bebe"],
     ["Higiene", "toallita", "brillo"],
@@ -65,6 +70,50 @@ const PANALERA: {
     "Nutrilon",
   ],
 };
+
+const VETERINARIA: LoSuyo = {
+  negocio: "veterinaria",
+  menu: [
+    ["Perros", "perro", "corazon"],
+    ["Gatos", "gato", "corazon"],
+    ["Antipulgas", "pipeta", "escudo"],
+    ["Accesorios", "collar", "etiqueta"],
+  ],
+  mosaico: [
+    ["Alimento para perros", "alimento perro"],
+    ["Alimento para gatos", "alimento gato"],
+    ["Pipetas y antipulgas", "pipeta"],
+    ["Antiparasitarios", "antiparasitario"],
+    ["Snacks y premios", "snack"],
+    ["Piedras y arena", "piedras"],
+    ["Shampoo", "shampoo"],
+    ["Collares y correas", "collar"],
+    ["Camas y cuchas", "cama"],
+    ["Juguetes", "juguete"],
+    ["Comederos", "comedero"],
+    ["Transportadoras", "transportadora"],
+    ["Alimento húmedo", "pouch"],
+    ["Aves y roedores", "semillas"],
+  ],
+  productos: [
+    ["Alimentos para tu mascota", "alimento"],
+    ["Sin pulgas ni garrapatas", "pipeta"],
+    ["Para jugar y pasear", "juguete"],
+  ],
+  marcas: [
+    "Royal Canin",
+    "Pro Plan",
+    "Eukanuba",
+    "Old Prince",
+    "Excellent",
+    "Pedigree",
+    "Whiskas",
+    "Frontline",
+  ],
+};
+
+/** Los demás rubros no están: de un comercio no se sabe qué vende. */
+const LO_SUYO: Partial<Record<Rubro, LoSuyo>> = { PANALERA, VETERINARIA };
 
 const CONSULTAS: DestinoDiseno = {
   tipo: "TEXTO",
@@ -129,14 +178,12 @@ export function disenoDelRubro(
   rubro: Rubro,
 ): DisenoArmado {
   if (rubro === "FARMACIA") return armado;
-  const diseno = sinFarmacia(
-    armado,
-    rubro === "PANALERA" ? "pañalera" : "negocio",
-  );
+  const suyo = LO_SUYO[rubro];
+  const diseno = sinFarmacia(armado, suyo?.negocio ?? "negocio");
   const { menu } = diseno.encabezado;
   const secciones = diseno.secciones.map(sinReceta);
 
-  if (rubro !== "PANALERA") {
+  if (!suyo) {
     // De un comercio no se sabe qué vende: nada de rubros ni marcas
     // inventados. En su lugar, el catálogo con sus propios productos.
     const quedan = secciones.filter(
@@ -171,10 +218,10 @@ export function disenoDelRubro(
     };
   }
 
-  const delMenu = enOrden(PANALERA.menu);
-  const delMosaico = enOrden(PANALERA.mosaico);
-  const deProductos = enOrden(PANALERA.productos);
-  const deMarcas = enOrden(PANALERA.marcas);
+  const delMenu = enOrden(suyo.menu);
+  const delMosaico = enOrden(suyo.mosaico);
+  const deProductos = enOrden(suyo.productos);
+  const deMarcas = enOrden(suyo.marcas);
   return {
     ...diseno,
     encabezado: {

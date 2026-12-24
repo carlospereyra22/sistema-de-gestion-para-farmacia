@@ -21,7 +21,12 @@ describe("módulos por rubro (SISTEMA-178)", () => {
     expect(apagadosDelRubro("PANALERA")).not.toContain("BASE_PVP");
     expect(apagadosDelRubro("COMERCIO")).toContain("BASE_PVP");
     // El seguimiento de clientes va en todos los rubros (SISTEMA-189).
-    for (const rubro of ["FARMACIA", "PANALERA", "COMERCIO"] as const)
+    for (const rubro of [
+      "FARMACIA",
+      "PANALERA",
+      "VETERINARIA",
+      "COMERCIO",
+    ] as const)
       expect(apagadosDelRubro(rubro)).not.toContain("SEGUIMIENTOS");
   });
 
@@ -37,11 +42,30 @@ describe("lo que cada rubro no lleva (SISTEMA-192)", () => {
     for (const rubro of ["PANALERA", "COMERCIO"] as const) {
       expect(modulosQueNoTiene({ rubro, modulosApagados: [] })).toEqual([
         "MEDICAMENTOS",
+        "MASCOTAS",
       ]);
       expect(
         modulosQueNoTiene({ rubro, modulosApagados: ["MEDICAMENTOS"] }),
-      ).toEqual(["MEDICAMENTOS"]);
+      ).toEqual(["MEDICAMENTOS", "MASCOTAS"]);
     }
+  });
+
+  it("Mascotas es sólo de la veterinaria (SISTEMA-202)", () => {
+    expect(
+      modulosQueNoTiene({ rubro: "VETERINARIA", modulosApagados: [] }),
+    ).toEqual(["MEDICAMENTOS"]);
+    // Se le puede apagar, como cualquier otro.
+    expect(
+      modulosQueNoTiene({
+        rubro: "VETERINARIA",
+        modulosApagados: ["MASCOTAS"],
+      }),
+    ).toContain("MASCOTAS");
+    // Las empresas de antes no lo tienen guardado como apagado.
+    for (const rubro of ["FARMACIA", "PANALERA", "COMERCIO"] as const)
+      expect(modulosQueNoTiene({ rubro, modulosApagados: [] })).toContain(
+        "MASCOTAS",
+      );
   });
 
   it("la pañalera conserva el buscador de la base con su PVP", () => {
@@ -53,10 +77,10 @@ describe("lo que cada rubro no lleva (SISTEMA-192)", () => {
   it("en una farmacia sigue mandando sólo lo que le apagaron", () => {
     expect(
       modulosQueNoTiene({ rubro: "FARMACIA", modulosApagados: [] }),
-    ).toEqual([]);
+    ).toEqual(["MASCOTAS"]);
     expect(
       modulosQueNoTiene({ rubro: "FARMACIA", modulosApagados: ["OFERTAS"] }),
-    ).toEqual(["OFERTAS"]);
+    ).toEqual(["MASCOTAS", "OFERTAS"]);
   });
 
   it("moduloApagado mira también el rubro", async () => {
@@ -91,6 +115,18 @@ describe("la IA según el rubro", () => {
     const otro = instruccionesDelRubro(texto, "PANALERA");
     expect(otro).toContain("una pañalera argentina");
     expect(otro).toContain("en nombre del local");
+    expect(otro).not.toContain("farmacia");
+  });
+});
+
+describe("la IA de una veterinaria (SISTEMA-202)", () => {
+  it("se presenta como veterinaria y no indica dosis", () => {
+    const otro = instruccionesDelRubro(
+      "Sos el asistente de X, una farmacia argentina (vende medicamentos y productos de farmacia al público).",
+      "VETERINARIA",
+    );
+    expect(otro).toContain("una veterinaria argentina");
+    expect(otro).toContain("lo decide el veterinario");
     expect(otro).not.toContain("farmacia");
   });
 });

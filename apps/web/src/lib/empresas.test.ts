@@ -84,6 +84,28 @@ describe("módulos apagados", () => {
   });
 });
 
+describe("Mascotas, sólo en una veterinaria (SISTEMA-202)", () => {
+  it("no aparece en otro rubro aunque no figure como apagado", () => {
+    // El perfil guardado en la PC antes de que el módulo existiera.
+    expect(vistaHabilitada("Mascotas", [])).toBe(false);
+    for (const rubro of ["FARMACIA", "PANALERA", "COMERCIO"] as const)
+      expect(vistaHabilitada("Mascotas", [], rubro)).toBe(false);
+    expect(vistaHabilitada("Mascotas", [], "VETERINARIA")).toBe(true);
+    expect(vistaHabilitada("Mascotas", ["MASCOTAS"], "VETERINARIA")).toBe(
+      false,
+    );
+  });
+
+  it("los ejemplos y el seguimiento son de veterinaria", () => {
+    const t = (texto: string) => textoDelRubro(texto, false, "VETERINARIA");
+    expect(t("Ej. Actron 600")).toBe("Ej. Alimento perro adulto x 15 kg");
+    expect(t("Te escribimos por tu tratamiento:")).toBe(
+      "Te escribimos por tu mascota:",
+    );
+    expect(t("Ventas por laboratorio")).toBe("Ventas por marca");
+  });
+});
+
 describe("palabras del rubro", () => {
   it("en una farmacia no cambia nada", () => {
     expect(textoDelRubro("Ventas por laboratorio", true)).toBe(

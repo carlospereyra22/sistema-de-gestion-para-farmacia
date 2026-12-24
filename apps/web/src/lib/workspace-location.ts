@@ -13,6 +13,7 @@ const pages = {
   ventas: "Ventas",
   caja: "Caja",
   clientes: "Clientes",
+  mascotas: "Mascotas",
   cuentas: "Cuentas corrientes",
   pagar: "Cuentas por pagar",
   proveedores: "Proveedores",

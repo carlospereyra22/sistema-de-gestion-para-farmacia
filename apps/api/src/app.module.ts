@@ -18,6 +18,7 @@ import { EnvironmentModule } from "./config/environment.module";
 import { validateEnvironment } from "./config/environment.validation";
 import { HealthModule } from "./health/health.module";
 import { InventoryModule } from "./inventory/inventory.module";
+import { MascotasModule } from "./mascotas/mascotas.module";
 import { OffersModule } from "./offers/offers.module";
 import { OrganizationsModule } from "./organizations/organizations.module";
 import { PartiesModule } from "./parties/parties.module";
@@ -47,6 +48,7 @@ import { UsersModule } from "./users/users.module";
     CatalogModule,
     CashModule,
     FinanzasModule,
+    MascotasModule,
     CatalogoOnlineModule,
     PreventaModule,
     PedidosModule,

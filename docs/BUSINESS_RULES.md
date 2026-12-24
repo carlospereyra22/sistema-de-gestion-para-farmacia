@@ -474,3 +474,13 @@ Pedido del usuario: que cada cosa que se puede hacer tenga su permiso y que nadi
 - Sumar una empresa a una cuenta que ya existe pide confirmación y nunca le cambia la clave.
 - Apagar un módulo impide empezar algo nuevo, deja terminar lo empezado y no borra nada. Corta la API (403 `MODULO_APAGADO`).
 - El reporte de todas las empresas suma sólo aquellas donde la persona ve reportes, y la ganancia sólo donde tiene permiso para verla. Una empresa bloqueada por falta de pago no se suma. Ver EMPRESAS.md.
+
+## Veterinaria y mascotas (24/12/2026, SISTEMA-202)
+
+- Mascotas existe sólo en el rubro Veterinaria. Cada mascota es de un cliente; se puede pasar a otro y su historia va con ella.
+- Una mascota no se borra: se archiva. Una atención tampoco: se corrige o se anula con motivo y queda a la vista, tachada.
+- La próxima fecha de una atención se da por cumplida sola cuando se carga después otra que la reemplaza, o a mano con «Ya está». Si esa otra se anula, vuelve a quedar pendiente.
+- De una mascota archivada o que falleció no se avisa nada.
+- Turnos por sucursal: no se borran, se cancelan. Dos del mismo profesional a la misma hora piden confirmación. Moverlo lo deja sin confirmar. Atenderlo lo carga en la historia y lo cierra.
+- El aviso al dueño se manda a mano por WhatsApp: el sistema arma el mensaje y anota que se avisó. No hay envíos automáticos.
+- Ver exige el permiso de ver clientes; cargar y cambiar, el de administrarlos. Ver MASCOTAS.md.

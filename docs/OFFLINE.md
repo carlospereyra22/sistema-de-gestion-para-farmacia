@@ -433,6 +433,7 @@ worker se ven en DevTools → Application.
 - La venta sin conexión las aplica con el mismo motor de la API y manda el ahorro cobrado por renglón (`expectedOfferDiscountMinor`) y las ofertas aplicadas (`appliedOffers`). El ticket provisorio muestra cada oferta y el ahorro.
 - Al sincronizar se respeta lo cobrado. Si la oferta ya no correspondía a la hora de la venta (por ejemplo, se finalizó antes), queda el aviso `OFERTA_DISTINTA`; si se pasó el stock de oferta, `TOPE_OFERTA_SUPERADO`. Ver OFFERS.md.
 - Crear y editar ofertas necesita conexión.
+- Mascotas (veterinarias, SISTEMA-202) necesita conexión: no guarda copia en la PC.
 
 ## Con la API en Docker y dos copias (SISTEMA-106)
 

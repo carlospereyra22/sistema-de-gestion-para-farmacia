@@ -154,6 +154,41 @@ const DIBUJOS: Record<EjemploDeBanner["dibujo"], () => ReactElement> = {
       />
     </>
   ),
+  // Perro sentado, comedero y huella.
+  MASCOTA: () => (
+    <>
+      <Piso />
+      <path d="M62 148c-6-44 8-66 38-66s44 22 38 66z" {...MEDIO} />
+      <path d="M136 132c22 2 30-16 24-32" strokeWidth="9" {...LINEA} />
+      <ellipse cx="82" cy="146" rx="15" ry="8" {...PLENO} />
+      <ellipse cx="118" cy="146" rx="15" ry="8" {...PLENO} />
+      <ellipse cx="100" cy="56" rx="34" ry="36" {...PLENO} />
+      <path d="M78 26C58 18 48 38 52 62c3 13 15 13 18 1z" {...MEDIO} />
+      <path d="M122 26c20-8 30 12 26 36-3 13-15 13-18 1z" {...MEDIO} />
+      <g fill="black" opacity=".6">
+        <circle cx="87" cy="50" r="4" />
+        <circle cx="113" cy="50" r="4" />
+        <ellipse cx="100" cy="66" rx="7" ry="5" />
+      </g>
+      <path
+        d="M100 70v6M91 77q4.5 5 9 0 4.5 5 9 0"
+        fill="none"
+        stroke="black"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        opacity=".6"
+      />
+      <path d="M14 122h38l7 26H7z" {...PLENO} />
+      <ellipse cx="33" cy="122" rx="19" ry="6" {...MEDIO} />
+      <g {...SUAVE}>
+        <ellipse cx="172" cy="44" rx="12" ry="10" />
+        <ellipse cx="157" cy="33" rx="4.5" ry="6.5" />
+        <ellipse cx="167" cy="25" rx="4.5" ry="6.5" />
+        <ellipse cx="178" cy="25" rx="4.5" ry="6.5" />
+        <ellipse cx="188" cy="33" rx="4.5" ry="6.5" />
+      </g>
+    </>
+  ),
   // Bolsa de compras con cajas.
   BOLSA: () => (
     <>

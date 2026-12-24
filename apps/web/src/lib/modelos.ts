@@ -1,3 +1,5 @@
+import type { Rubro } from "@gestion/contracts";
+
 import type { CatalogProduct, PropuestaDeCodigo } from "./api";
 import type { Foto } from "./fotos-del-producto";
 import { aCentavos } from "./finanzas";
@@ -23,6 +25,25 @@ export const TALLES_SUGERIDOS = [
   "6",
   "8",
 ];
+/** La ropa de una mascota va por tamaño del animal (SISTEMA-202). */
+const TALLES_DE_MASCOTA = [
+  "XXS",
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+];
+export const tallesSugeridos = (rubro?: Rubro) =>
+  rubro === "VETERINARIA" ? TALLES_DE_MASCOTA : TALLES_SUGERIDOS;
 export const COLORES_SUGERIDOS = [
   "Blanco",
   "Rosa",
@@ -133,7 +154,17 @@ export const textoDeCombinacion = ({
   color?: string | null;
 }) => [talle && `Talle ${talle}`, color].filter(Boolean).join(" · ");
 
-const ORDEN = [...TALLES_SUGERIDOS, "XS", "S", "M", "L", "XL", "XXL"];
+const ORDEN = [
+  "0",
+  ...TALLES_SUGERIDOS,
+  "XXS",
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+];
 const natural = new Intl.Collator("es", { numeric: true });
 /** De más chico a más grande: los conocidos primero y en su orden. */
 export const ordenarTalles = (talles: readonly string[]) => {

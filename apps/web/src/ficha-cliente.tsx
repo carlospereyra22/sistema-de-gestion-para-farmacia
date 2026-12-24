@@ -42,6 +42,9 @@ import { paymentLabels } from "./lib/report-charts";
 import { formatMoneyMinor } from "./lib/report-format";
 import { whatsappLink } from "./lib/whatsapp-link";
 import { Pagination } from "./pagination";
+import type { PaginaDeMascotas } from "@gestion/contracts";
+import { getMascotas } from "./lib/mascotas-api";
+import { MascotasDelCliente } from "./mascotas-del-cliente";
 import { ProductThumbnail } from "./product-image";
 import { useModulo } from "./lib/empresas";
 import { EditorDeSeguimiento, type Edicion } from "./seguimientos-cliente";
@@ -470,6 +473,7 @@ export function FichaClienteVista({
   onAviso,
   productos,
   onVerSeguimientos,
+  onVerMascota,
 }: {
   token: string;
   organizationId: string;
@@ -483,9 +487,13 @@ export function FichaClienteVista({
   productos?: CatalogProduct[];
   /** Lleva a la pestaña Seguimientos, filtrada por este cliente. */
   onVerSeguimientos?: () => void;
+  /** Con mascotas (una veterinaria, SISTEMA-202): abre la ficha de una. */
+  onVerMascota?: (id: string) => void;
 }) {
   const [ficha, setFicha] = useState<FichaCliente>();
   const [puntosLeidos, setPuntosLeidos] = useState<PuntosCliente>();
+  const [mascotas, setMascotas] = useState<PaginaDeMascotas>();
+  const conMascotas = Boolean(onVerMascota);
   const [error, setError] = useState("");
   const [historial, setHistorial] = useState(false);
   const [edicion, setEdicion] = useState<Edicion>();
@@ -511,9 +519,15 @@ export function FichaClienteVista({
             () => undefined,
           )
         : undefined,
+      conMascotas
+        ? getMascotas(token, organizationId, { cliente: cliente.id }).catch(
+            () => undefined,
+          )
+        : undefined,
     ])
-      .then(([leida, puntosDelCliente]) => {
+      .then(([leida, puntosDelCliente, susMascotas]) => {
         if (!activo) return;
+        if (susMascotas) setMascotas(susMascotas);
         if (puntosDelCliente) setPuntosLeidos(puntosDelCliente);
         setFicha(leida);
       })
@@ -526,7 +540,7 @@ export function FichaClienteVista({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, cliente.id, recarga, conPuntos]);
+  }, [token, organizationId, cliente.id, recarga, conPuntos, conMascotas]);
 
   // Esc vuelve al listado, salvo que haya un diálogo abierto encima.
   useEffect(() => {
@@ -830,6 +844,15 @@ export function FichaClienteVista({
 
           {/* La última tarjeta se estira: las dos columnas terminan parejas. */}
           <div className="flex flex-col gap-4 [&>*:last-child]:flex-1">
+            {onVerMascota ? (
+              <MascotasDelCliente
+                token={token}
+                organizationId={organizationId}
+                cliente={cliente}
+                mascotas={mascotas}
+                onVer={onVerMascota}
+              />
+            ) : null}
             {conSeguimientos && ficha.seguimientos?.activos ? (
               <button
                 type="button"
