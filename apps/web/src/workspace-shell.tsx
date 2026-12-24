@@ -372,6 +372,7 @@ import {
 } from "./product-image";
 import { updateCatalogProductImage } from "./lib/api";
 import { BranchProductDialog } from "./branch-product-dialog";
+import { complementoDeLaBase } from "./lib/complemento-de-la-base";
 import { ProductCatalogMetrics } from "./product-catalog-header";
 import {
   CellText,
@@ -4354,6 +4355,8 @@ function Products({
   const [fotosDelProducto, setFotosDelProducto] = useState<FotosElegidas>();
   const fotoPrincipal = fotosDelProducto?.lista[0]?.dataUrl;
   const externalImage = useRef<string | null>(null);
+  // Descarta el complemento de un producto que ya no es el del formulario.
+  const pedidoDeComplemento = useRef(0);
   const [imageBusy, setImageBusy] = useState(false);
   const [options, setOptions] = useState<CatalogOptions | undefined>(
     () => memoria?.opciones,
@@ -5048,6 +5051,7 @@ function Products({
   // código para empezar de cero, sin restos (foto incluida) del anterior.
   const clearForm = (keepOpen = false) => {
     if (optionCreateLock.current) return;
+    pedidoDeComplemento.current++;
     setFractionEnabled(false);
     setFractionDivisor("2");
     setSplitEnabled(false);
@@ -5231,6 +5235,7 @@ function Products({
     clearForm(true);
     setReferenceQuery(query);
     applyReference(reference, false, true);
+    void completarDesdeLaBase(reference);
   };
   // Fuera de la farmacia lo de la base también se vende por unidad: una lata,
   // un pote (SISTEMA-184).
@@ -5335,6 +5340,46 @@ function Products({
     setAlfaReferenceResults([]);
     setRetailLinkHint("");
   };
+  /**
+   * Foto, categoría y marca de la base de perfumería para un producto que ya
+   * quedó vinculado a la base con precios (SISTEMA-197). Sólo completa lo que
+   * sigue vacío, y nada si mientras tanto se eligió otro producto.
+   */
+  const completarDesdeLaBase = async (reference: MedicineReference) => {
+    const pedido = ++pedidoDeComplemento.current;
+    const vigente = () => pedido === pedidoDeComplemento.current;
+    const { foto, ficha } = await complementoDeLaBase(
+      token,
+      organizationId,
+      reference,
+    );
+    if (!vigente()) return;
+    // Nunca pisa una foto elegida, quitada o ya guardada (SISTEMA-122).
+    if (foto && !editingProduct?.image)
+      setFotosDelProducto((actual) => {
+        if (actual) return actual;
+        externalImage.current = foto;
+        return { lista: [{ dataUrl: foto }], todas: true };
+      });
+    if (!ficha) return;
+    setBrand((actual) => actual || ficha.brand || "");
+    // En la farmacia la categoría de un medicamento es Medicamentos.
+    if (conMedicamentos) return;
+    try {
+      const { categoryId: categoria } = await resolveExternalCategory(
+        token,
+        organizationId,
+        ficha,
+      );
+      if (!categoria || !vigente()) return;
+      const nuevas = await getCatalogOptions(token, organizationId);
+      if (!vigente()) return;
+      setOptions(nuevas);
+      setCategoryId((actual) => actual || categoria);
+    } catch {
+      // Sin categoría se carga igual: la elige el usuario.
+    }
+  };
   const applyRetailMedicine = (reference: RetailMedicine) => {
     setMedicationMode("medicine");
     setIsMedication(true);
@@ -5373,6 +5418,7 @@ function Products({
     );
   };
   const edit = (product: CatalogProduct) => {
+    pedidoDeComplemento.current++;
     setOpenedFromScan("");
     setSearchCode("");
     autoApplyBarcode.current = "";
@@ -7031,19 +7077,7 @@ function Products({
                         scannedMedicine.current = reference;
                         externalFilled.current = null;
                         applyReference(reference, true);
-                        // Foto de una tienda (SISTEMA-122): nunca pisa una
-                        // foto elegida, quitada o ya guardada.
-                        if (
-                          reference.foto &&
-                          !fotosDelProducto &&
-                          !editingProduct?.image
-                        ) {
-                          externalImage.current = reference.foto;
-                          setFotosDelProducto({
-                            lista: [{ dataUrl: reference.foto }],
-                            todas: true,
-                          });
-                        }
+                        void completarDesdeLaBase(reference);
                       }}
                       onRetailMedicine={applyRetailMedicine}
                       onCode={startCodeSearch}

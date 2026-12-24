@@ -7,7 +7,8 @@
 intento cortó antes de migrar, sin tocar nada: `prepare-fiscal-vault.sh` viajó con finales
 de línea de Windows. Desde SISTEMA-187 los `.sh` de `deploy/oracle` van siempre en LF
 (`.gitattributes`). Los precios automáticos quedaron pausados con
-`PRICE_REFRESH_SCHEDULER=off` en el entorno de producción hasta que se decida prenderlos.
+`PRICE_REFRESH_SCHEDULER=off` en el entorno de producción. **Prendidos el 23/12/2026** con
+autorización (v2.2.1): los corre un solo proceso, el worker, para todas las empresas.
 
 Estado relevado el 22/12/2026, antes de publicar (sólo lectura):
 
