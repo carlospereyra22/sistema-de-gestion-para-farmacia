@@ -1,15 +1,10 @@
-import type { CSSProperties } from "react";
 import type {
   AvisosDiseno,
   ColorPropioDiseno,
   FondoMenuDiseno,
 } from "@gestion/contracts";
 
-import {
-  duracionDeCinta,
-  espacioEntreAvisos,
-  repeticionesDeCinta,
-} from "./lib/avisos";
+import { CintaCorrida } from "./cinta-corrida";
 import { esColorPropio, esOscuro } from "./lib/diseno";
 
 /**
@@ -35,15 +30,6 @@ const COLOR_FRANJA: Record<FondoMenuDiseno, { clase: string; punto: string }> =
     ACENTO: { clase: "bg-oferta-600 text-white", punto: "bg-white/60" },
     OSCURO: { clase: "bg-slate-900 text-white", punto: "bg-white/60" },
   };
-
-const TAMANO_FRANJA: Record<
-  AvisosDiseno["tamano"],
-  { letra: string; alto: string }
-> = {
-  CHICO: { letra: "text-[12px]", alto: "py-1.5" },
-  NORMAL: { letra: "text-[13px]", alto: "py-2" },
-  GRANDE: { letra: "text-[15px]", alto: "py-2.5" },
-};
 
 export function FranjaAvisos({
   avisos,
@@ -74,45 +60,23 @@ export function FranjaAvisos({
   const fondoPropio = esColorPropio(color)
     ? { backgroundColor: color }
     : undefined;
-  const espacio = espacioEntreAvisos(separacion);
-  const repeticiones = repeticionesDeCinta(lista, espacio);
-  const vuelta = Array.from({ length: repeticiones }, () => lista).flat();
-  const estilo = {
-    "--duracion-cinta": `${duracionDeCinta(lista, repeticiones, espacio, velocidad)}s`,
-  } as CSSProperties;
-  const separado = { gap: `${espacio}rem`, paddingLeft: `${espacio}rem` };
   return (
     <div
       role="region"
       aria-label="Avisos del local"
       data-etiqueta={marcada ? "Franja de avisos" : undefined}
       style={fondoPropio}
-      className={`franja-avisos overflow-hidden font-semibold tracking-wide ${TAMANO_FRANJA[tamano].letra} ${pintura.clase} ${
+      className={`franja-avisos flex overflow-hidden font-semibold tracking-wide ${pintura.clase} ${
         marcada ? "seccion-marcada relative" : ""
       }`}
     >
-      {/* Para lectores de pantalla, los avisos una sola vez. */}
-      <ul className="sr-only">
-        {lista.map((aviso, indice) => (
-          <li key={indice}>{aviso}</li>
-        ))}
-      </ul>
-      <div aria-hidden className="cinta-avisos flex w-max" style={estilo}>
-        {[0, 1].map((mitad) => (
-          <div key={mitad} className="flex shrink-0">
-            {vuelta.map((aviso, indice) => (
-              <span
-                key={`${mitad}-${indice}`}
-                style={separado}
-                className={`flex items-center whitespace-nowrap ${TAMANO_FRANJA[tamano].alto}`}
-              >
-                {aviso}
-                <span className={`size-1.5 rounded-full ${pintura.punto}`} />
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
+      <CintaCorrida
+        elementos={lista.map((texto) => ({ texto }))}
+        separacion={separacion}
+        velocidad={velocidad}
+        tamano={tamano}
+        punto={pintura.punto}
+      />
     </div>
   );
 }

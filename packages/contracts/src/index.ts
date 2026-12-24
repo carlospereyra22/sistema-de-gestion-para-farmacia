@@ -210,6 +210,7 @@ export type {
   AccesoDiseno,
   BannerDiseno,
   BarraSuperiorDiseno,
+  SeparacionCinta,
   BaseDisenoCatalogo,
   EnlaceDiseno,
   EnlacePublicoDiseno,

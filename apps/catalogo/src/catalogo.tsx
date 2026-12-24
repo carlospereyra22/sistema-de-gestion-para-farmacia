@@ -681,6 +681,25 @@ function CatalogoDeFarmacia() {
   const alBajar = logoGrande
     ? "transition-transform duration-200 md:group-data-[pegado=true]/cabecera:translate-y-6"
     : "";
+  // La franja de avisos: debajo del menú o arriba de todo. Arriba, con la barra
+  // a la vista, van juntas en una sola cinta (SISTEMA-200).
+  const avisosDeLaFranja =
+    !bloqueado && (diseno?.avisos?.visible ?? true)
+      ? avisosDelCatalogo(portada, diseno?.ejemplos)
+      : [];
+  const franjaArriba = diseno?.avisos?.posicion === "ARRIBA";
+  const franjaEnLaBarra =
+    franjaArriba && Boolean(diseno?.barraSuperior?.visible);
+  const franja = (
+    <FranjaAvisos
+      avisos={avisosDeLaFranja}
+      separacion={portada.announcementSpacing}
+      color={diseno?.avisos?.color}
+      velocidad={diseno?.avisos?.velocidad}
+      tamano={diseno?.avisos?.tamano}
+      marcada={marcada === "avisos"}
+    />
+  );
   const contenido = (
     <div className="flex min-h-dvh flex-col bg-(--fondo-catalogo) text-slate-900">
       {diseno && !bloqueado ? (
@@ -688,9 +707,13 @@ function CatalogoDeFarmacia() {
           slug={slug}
           diseno={diseno}
           ancho={anchoMarco}
-          marcada={marcada === "barra"}
+          avisos={franjaEnLaBarra ? avisosDeLaFranja : undefined}
+          marcada={
+            marcada === "barra" || (franjaEnLaBarra && marcada === "avisos")
+          }
         />
       ) : null}
+      {franjaArriba && !franjaEnLaBarra ? franja : null}
       {codigoVista ? (
         <div
           aria-hidden={!cartelVista && !fallaVista}
@@ -846,17 +869,9 @@ function CatalogoDeFarmacia() {
       ) : null}
 
       {/* Franjas de aviso de la farmacia, en cinta corrida (SISTEMA-124).
-          Con diseño propio, la farmacia la apaga o le cambia el color. */}
-      {!bloqueado && (diseno?.avisos?.visible ?? true) ? (
-        <FranjaAvisos
-          avisos={avisosDelCatalogo(portada, diseno?.ejemplos)}
-          separacion={portada.announcementSpacing}
-          color={diseno?.avisos?.color}
-          velocidad={diseno?.avisos?.velocidad}
-          tamano={diseno?.avisos?.tamano}
-          marcada={marcada === "avisos"}
-        />
-      ) : null}
+          Con diseño propio, la farmacia la apaga, le cambia el color o la
+          pasa arriba de todo. */}
+      {franjaArriba ? null : franja}
 
       <main
         className={

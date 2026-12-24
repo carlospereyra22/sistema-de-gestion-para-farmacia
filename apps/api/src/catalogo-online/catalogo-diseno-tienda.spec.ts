@@ -166,6 +166,32 @@ describe("diseño de tienda (SISTEMA-189)", () => {
     expect(() => con("LUZ")).toThrow("la velocidad de la barra de arriba");
   });
 
+  it("la barra y la franja comparten las opciones de la cinta (SISTEMA-200)", () => {
+    const con = (barra: object, avisos: object) =>
+      normalizarDiseno({
+        ...completo(),
+        barraSuperior: { visible: true, promo: "Ofertas", ...barra },
+        avisos,
+      });
+    const sinElegir = con({}, {});
+    expect(sinElegir.barraSuperior).not.toHaveProperty("separacion");
+    expect(sinElegir.barraSuperior).not.toHaveProperty("tamano");
+    expect(sinElegir.avisos).not.toHaveProperty("posicion");
+    expect(con({}, { posicion: "MENU" }).avisos).not.toHaveProperty("posicion");
+
+    const publico = disenoPublico(
+      con({ separacion: "WIDE", tamano: "GRANDE" }, { posicion: "ARRIBA" }),
+      contexto,
+    );
+    expect(publico.barraSuperior).toMatchObject({
+      separacion: "WIDE",
+      tamano: "GRANDE",
+    });
+    expect(publico.avisos?.posicion).toBe("ARRIBA");
+    expect(() => con({ separacion: "ENORME" }, {})).toThrow("separación");
+    expect(() => con({}, { posicion: "ABAJO" })).toThrow("dónde va la franja");
+  });
+
   it("lo apagado no se manda", () => {
     const d = completo();
     d.pie.visible = false;

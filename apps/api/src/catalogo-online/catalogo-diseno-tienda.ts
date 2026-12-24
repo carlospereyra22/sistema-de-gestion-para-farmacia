@@ -17,6 +17,7 @@ import {
   type VentanaEntradaDiseno,
 } from "@gestion/contracts";
 
+import { SEPARACIONES_AVISO } from "./catalogo-banners";
 import {
   boton,
   COLORES_BARRA,
@@ -303,7 +304,7 @@ function barraSuperior(b: Objeto): BarraSuperiorDiseno {
     promo: texto(b.promo, L.titulo, "la promo de la barra de arriba"),
     destino: destinoDiseno(b.destino, "la promo de la barra de arriba"),
     redes: siNo(b.redes, true),
-    // Sin movimiento no se agrega: los diseños de antes quedan igual.
+    // Lo que no se eligió no se agrega: los diseños de antes quedan igual.
     ...(b.movimiento
       ? {
           movimiento: uno<NonNullable<BarraSuperiorDiseno["movimiento"]>>(
@@ -311,6 +312,26 @@ function barraSuperior(b: Objeto): BarraSuperiorDiseno {
             ["LENTA", "NORMAL", "RAPIDA"],
             "NORMAL",
             "la velocidad de la barra de arriba",
+          ),
+        }
+      : {}),
+    ...(b.separacion
+      ? {
+          separacion: uno(
+            b.separacion,
+            SEPARACIONES_AVISO,
+            "NORMAL",
+            "la separación de la barra de arriba",
+          ),
+        }
+      : {}),
+    ...(b.tamano
+      ? {
+          tamano: uno<NonNullable<BarraSuperiorDiseno["tamano"]>>(
+            b.tamano,
+            ["CHICO", "NORMAL", "GRANDE"],
+            "NORMAL",
+            "el tamaño de la letra de la barra de arriba",
           ),
         }
       : {}),

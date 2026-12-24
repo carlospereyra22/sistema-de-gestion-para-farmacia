@@ -55,6 +55,22 @@ describe("editor del diseño: lo que rodea a la página (SISTEMA-189)", () => {
     expect(ver()).toContain("En movimiento");
     expect(ver()).not.toContain("Velocidad");
     expect(ver("LENTA")).toContain("Velocidad");
+    expect(ver("LENTA")).toContain("Máxima");
+  });
+
+  it("en Tienda, al prender la franja, sus avisos van en la barra (SISTEMA-200)", () => {
+    const ver = (visible: boolean) =>
+      renderToStaticMarkup(
+        <GrupoBarraSuperior
+          diseno={{ ...tienda, avisos: { ...tienda.avisos, visible } }}
+          onCambiar={nada}
+          onActivar={nada}
+        />,
+      );
+    expect(ver(false)).toContain("En movimiento");
+    expect(ver(false)).not.toContain("Separación");
+    expect(ver(true)).toContain("Tus avisos pasan en esta misma cinta");
+    expect(ver(true)).toContain("Separación");
   });
 
   it("con Tienda muestra las partes del pie", () => {

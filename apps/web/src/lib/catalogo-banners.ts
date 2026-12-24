@@ -238,10 +238,10 @@ export function textoDestino(
 /** Separación entre los avisos de la cinta, para elegir en Vitrina. */
 export const SEPARACIONES_AVISO: { value: SeparacionAvisos; label: string }[] =
   [
-    { value: "COMPACT", label: "Juntos" },
+    { value: "COMPACT", label: "Poca" },
     { value: "NORMAL", label: "Normal" },
-    { value: "WIDE", label: "Separados" },
-    { value: "EXTRA", label: "Muy separados" },
+    { value: "WIDE", label: "Mucha" },
+    { value: "EXTRA", label: "Máxima" },
   ];
 
 /** Espacio a cada lado del punto, en rem: el mismo que usa el catálogo. */

@@ -306,6 +306,9 @@ export type RedesDiseno = {
   youtube: string;
 };
 
+/** Espacio entre los textos de una cinta: la franja de avisos y la barra. */
+export type SeparacionCinta = "COMPACT" | "NORMAL" | "WIDE" | "EXTRA";
+
 /**
  * La barra fina arriba de todo (SISTEMA-189): un texto a la izquierda, una
  * promo al centro y las redes a la derecha. Quieta, salvo que se le prenda el
@@ -324,6 +327,10 @@ export type BarraSuperiorDiseno = {
    * él, la barra está quieta.
    */
   movimiento?: "LENTA" | "NORMAL" | "RAPIDA";
+  /** Espacio entre los textos en movimiento (SISTEMA-200); sin él, normal. */
+  separacion?: SeparacionCinta;
+  /** Tamaño de la letra; sin él, normal. */
+  tamano?: "CHICO" | "NORMAL" | "GRANDE";
 };
 
 /** Una promo que sale al entrar al catálogo (SISTEMA-189). */
@@ -589,6 +596,12 @@ export type AvisosDiseno = {
   velocidad: "LENTA" | "NORMAL" | "RAPIDA";
   /** Tamaño de la letra (y alto de la franja). */
   tamano: "CHICO" | "NORMAL" | "GRANDE";
+  /**
+   * Arriba de todo (SISTEMA-200): si la barra de arriba está a la vista, van
+   * juntas en una sola cinta con el aspecto de la barra. Sin él, debajo del
+   * menú, como siempre.
+   */
+  posicion?: "ARRIBA";
 };
 
 /**
