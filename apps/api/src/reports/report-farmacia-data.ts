@@ -559,6 +559,7 @@ export class ReportFarmaciaData {
         select: {
           id: true,
           name: true,
+          active: true,
           creditLimitMinor: true,
           allowCreditWithOverdueDebt: true,
         },
@@ -586,7 +587,11 @@ export class ReportFarmaciaData {
       lista.push(venta);
       deudas.set(venta.customerId, lista);
     }
-    return clientes.map((cliente) => ({
+    // Un eliminado sin saldo ya no tiene crédito que informar (SISTEMA-200).
+    const vigentes = clientes.filter(
+      (cliente) => cliente.active || (saldo.get(cliente.id) ?? 0n) !== 0n,
+    );
+    return vigentes.map((cliente) => ({
       id: cliente.id,
       name: cliente.name,
       balance: saldo.get(cliente.id) ?? 0n,

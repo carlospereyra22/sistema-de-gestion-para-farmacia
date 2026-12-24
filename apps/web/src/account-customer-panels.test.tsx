@@ -84,7 +84,7 @@ it("no ofrece el alta mientras las cuentas siguen cargando", () => {
   expect(html).toContain("Cargando cuentas…");
   expect(html).not.toContain("Crear el primer cliente");
 });
-it("distingue a los clientes eliminados, que pueden tener deuda por cobrar", () => {
+it("distingue a un cliente eliminado al que le quedó deuda por cobrar", () => {
   const html = renderToStaticMarkup(
     <AccountCustomerList
       {...listProps}

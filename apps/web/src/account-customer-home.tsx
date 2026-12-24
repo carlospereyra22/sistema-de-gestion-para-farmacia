@@ -1,10 +1,13 @@
+import { useMemo } from "react";
+
 import { AccountCustomerList } from "./account-customer-panels";
 import { AccountSummary } from "./account-summary";
+import { cuentasALaVista } from "./lib/account-customer-selection";
 import type { CustomerAccount } from "./lib/api";
 import { useEnPantalla } from "./lib/en-pantalla";
 
 export function AccountCustomerHome({
-  accounts,
+  accounts: todas,
   disabled,
   loading,
   sinDatos,
@@ -20,6 +23,7 @@ export function AccountCustomerHome({
   onSelect: (id: string) => void;
   onCreate: (name?: string) => void;
 }) {
+  const accounts = useMemo(() => cuentasALaVista(todas), [todas]);
   const [query, setQuery] = useEnPantalla("cuentas.buscar", "");
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">

@@ -20,7 +20,7 @@ Apartados Clientes y Vencimientos. Se conserva la pantalla Clientes y su borrado
 
 ### Entrada por lista de clientes (06/11/2026)
 
-Cuentas corrientes no abre ninguna cuenta por su cuenta: el apartado Clientes empieza con los indicadores generales y la lista de clientes, de diez por página, con búsqueda por nombre, CUIT o teléfono, filtros Todos/Con deuda/Al día, filtro de cuenta corriente (Todos de forma predeterminada, Con cuenta corriente, Sin cuenta corriente) y Nuevo cliente. Los clientes eliminados siguen en la lista con su etiqueta, porque pueden tener deuda por cobrar.
+Cuentas corrientes no abre ninguna cuenta por su cuenta: el apartado Clientes empieza con los indicadores generales y la lista de clientes, de diez por página, con búsqueda por nombre, CUIT o teléfono, filtros Todos/Con deuda/Al día, filtro de cuenta corriente (Todos de forma predeterminada, Con cuenta corriente, Sin cuenta corriente) y Nuevo cliente. Los clientes eliminados no aparecen (24/12/2026, SISTEMA-200, pedido del usuario; antes seguían en la lista): sólo se puede eliminar con saldo cero. Si a uno le quedara saldo después, por ejemplo por una venta sin conexión que llegó tarde, vuelve a verse con su etiqueta. Se consultan y restauran desde Clientes, con Mostrar eliminados.
 
 Si la búsqueda no encuentra a nadie y contiene letras, ofrece crear el cliente con ese nombre; un CUIT o teléfono no se propone como nombre. El alta usa el mismo modal que Clientes, con sus permisos y validaciones. Al guardar se habilita la cuenta corriente del cliente nuevo, con tope cero, y se abre en Configurar crédito para definir el límite. Si el cliente se crea pero la habilitación falla, por ejemplo sin ACCOUNT_MANAGE, la cuenta se abre igual y un aviso pide habilitarla desde ahí.
 

@@ -64,3 +64,15 @@ it("no inventa un saldo cero y conserva el saldo al revalidar", () => {
   expect(ver([account])).toContain("8.200,00");
   expect(ver([account])).toContain(account.name);
 });
+it("no lista ni cuenta a los clientes eliminados (SISTEMA-200)", () => {
+  const html = renderToStaticMarkup(
+    <AccountCustomerHome
+      {...props}
+      accounts={[
+        { ...account, name: "Nahuel", active: false, balanceMinor: "0" },
+      ]}
+    />,
+  );
+  expect(html).not.toContain("Nahuel");
+  expect(html).not.toContain("Eliminado");
+});
