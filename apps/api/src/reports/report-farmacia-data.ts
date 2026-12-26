@@ -555,11 +555,21 @@ export class ReportFarmaciaData {
   async credito(organizationId: string) {
     const [clientes, saldos, ventas] = await Promise.all([
       this.prisma.customer.findMany({
-        where: { organizationId, creditEnabled: true },
+        where: {
+          organizationId,
+          // El resto de un trabajo de óptica también se debe, aunque el cliente
+          // no tenga la cuenta habilitada (SISTEMA-206).
+          OR: [
+            { creditEnabled: true },
+            { opticaTrabajos: { some: { saleId: { not: null } } } },
+            { opticaCubiertos: { some: { coberturaSaleId: { not: null } } } },
+          ],
+        },
         select: {
           id: true,
           name: true,
           active: true,
+          creditEnabled: true,
           creditLimitMinor: true,
           allowCreditWithOverdueDebt: true,
         },
@@ -568,7 +578,6 @@ export class ReportFarmaciaData {
         SELECT m."customerId" AS id,
           sum(CASE WHEN m.type = 'DEBIT' THEN m."amountMinor" ELSE -m."amountMinor" END)::bigint AS balance
         FROM "CustomerAccountMovement" m
-        JOIN "Customer" c ON c.id = m."customerId" AND c."creditEnabled"
         WHERE m."organizationId" = ${organizationId}::uuid GROUP BY 1`,
       this.prisma.$queryRaw<
         { customerId: string; amount: bigint; dueOn: Date | null }[]
@@ -576,7 +585,6 @@ export class ReportFarmaciaData {
         SELECT m."customerId" AS "customerId", m."amountMinor" AS amount,
           s."accountDueDate" AS "dueOn"
         FROM "CustomerAccountMovement" m
-        JOIN "Customer" c ON c.id = m."customerId" AND c."creditEnabled"
         JOIN "Sale" s ON s.id = m."saleId"
         WHERE m."organizationId" = ${organizationId}::uuid AND m.type = 'DEBIT'`,
     ]);
@@ -589,7 +597,9 @@ export class ReportFarmaciaData {
     }
     // Un eliminado sin saldo ya no tiene crédito que informar (SISTEMA-200).
     const vigentes = clientes.filter(
-      (cliente) => cliente.active || (saldo.get(cliente.id) ?? 0n) !== 0n,
+      (cliente) =>
+        (cliente.active && cliente.creditEnabled) ||
+        (saldo.get(cliente.id) ?? 0n) !== 0n,
     );
     return vigentes.map((cliente) => ({
       id: cliente.id,

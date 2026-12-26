@@ -38,6 +38,7 @@ import { PaymentMethod } from "@prisma/client";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { assertNoEsSoporte } from "../auth/soporte";
+import { OpticaEnLaVentaDto } from "../optica/optica.dto";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { SalesService } from "./sales.service";
@@ -159,6 +160,11 @@ export class CompleteSaleDto {
   @IsString()
   @Matches(/^\d{1,15}$/)
   expectedPrizeDiscountMinor?: string;
+  // Trabajos de una óptica que se cobran con esta venta (SISTEMA-206).
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OpticaEnLaVentaDto)
+  optica?: OpticaEnLaVentaDto;
 }
 /** Volver a emitir una factura rechazada, eligiendo a quién (SISTEMA-129). */
 class RequeueInvoiceDto {

@@ -100,6 +100,35 @@ export const CATEGORIAS_DE_VETERINARIA: readonly CategoriaInicial[] = [
   { name: "Juguetes", icon: "sparkles", color: "yellow" },
 ];
 
+/** Una óptica (SISTEMA-206), con el mismo criterio. */
+export const CATEGORIAS_DE_OPTICA: readonly CategoriaInicial[] = [
+  {
+    name: "Armazones",
+    icon: "glasses",
+    color: "teal",
+    subcategorias: [
+      { name: "Armazones de mujer", icon: "glasses", color: "fuchsia" },
+      { name: "Armazones de hombre", icon: "glasses", color: "blue" },
+      { name: "Armazones infantiles", icon: "glasses", color: "orange" },
+    ],
+  },
+  { name: "Anteojos de sol", icon: "sun", color: "amber" },
+  { name: "Lentes de contacto", icon: "eye", color: "cyan" },
+  { name: "Líquidos y soluciones", icon: "drops", color: "blue" },
+  { name: "Anteojos de lectura", icon: "glasses", color: "indigo" },
+  { name: "Cristales", icon: "sparkles", color: "slate" },
+  {
+    name: "Accesorios",
+    icon: "tag",
+    color: "violet",
+    subcategorias: [
+      { name: "Estuches y paños", icon: "box", color: "violet" },
+      { name: "Cadenas y cordones", icon: "tag", color: "rose" },
+      { name: "Repuestos y plaquetas", icon: "box", color: "slate" },
+    ],
+  },
+];
+
 /** Las doce sueltas con las que salieron las pañaleras antes de SISTEMA-194. */
 const PANALERA_SIN_AGRUPAR = [
   "Pañales",
@@ -156,7 +185,9 @@ export const categoriasIniciales = (
     ? CATEGORIAS_DE_PANALERA
     : rubro === "VETERINARIA"
       ? CATEGORIAS_DE_VETERINARIA
-      : CATEGORIAS_DE_FARMACIA.map((name) => ({ name }));
+      : rubro === "OPTICA"
+        ? CATEGORIAS_DE_OPTICA
+        : CATEGORIAS_DE_FARMACIA.map((name) => ({ name }));
 
 export type CategoriaExistente = {
   name: string;

@@ -65,7 +65,13 @@ import {
 import { PrismaService } from "../prisma/prisma.service";
 import { stockAvailability } from "../inventory/stock-availability";
 import { allocateSaleLots } from "./sale-lot-allocation";
-import type { ThermalTicket } from "@gestion/contracts";
+import type { OpticaEnLaVenta, ThermalTicket } from "@gestion/contracts";
+import {
+  bloquearTrabajos,
+  cobroDeLaVenta,
+  enlazarTrabajos,
+  soltarTrabajos,
+} from "../optica/cobro-de-trabajos";
 import { groupTicketItems } from "./group-ticket-items";
 import { manualConcept } from "./manual-concept";
 import { permisosQuePideLaVenta } from "./permisos-de-venta";
@@ -157,6 +163,8 @@ export type SaleInput = {
   prizeCode?: string;
   /** Descuento del premio que vio la cajera, en centavos. */
   expectedPrizeDiscountMinor?: string;
+  /** Trabajos de una óptica que se cobran con esta venta (SISTEMA-206). */
+  optica?: OpticaEnLaVenta;
 };
 
 /** Venta pedida por otro módulo: siempre comprobante interno y con clave de reintento. */
@@ -173,6 +181,7 @@ export type ModuleSaleInput = Omit<
   | "catalogOrderId"
   | "prizeCode"
   | "expectedPrizeDiscountMinor"
+  | "optica"
 > & { clientOperationId: string };
 
 export type OfflineSaleInput = SaleInput & {
@@ -180,6 +189,12 @@ export type OfflineSaleInput = SaleInput & {
   occurredAt: string;
   deviceId: string;
 };
+
+/** Lo que queda a cuenta corriente entre los pagos de una venta. */
+const aCuentaDe = (pagos: SaleInput["payments"]) =>
+  pagos
+    .filter(({ method }) => method === PaymentMethod.ACCOUNT)
+    .reduce((suma, { amountMinor }) => suma + BigInt(amountMinor), 0n);
 
 /** Corta la transacción de un ensayo: la venta era válida y no se guarda nada. */
 class EnsayoCompleto extends Error {}
@@ -1310,7 +1325,8 @@ export class SalesService {
   ) {
     await this.assert(actorId, organizationId, "SALE_MANAGE");
     // Una venta hecha sin conexión ya se cobró: no se rechaza por esto.
-    if (!offline) await this.exigirLoDeLaVenta(actorId, organizationId, input);
+    if (!offline)
+      await this.exigirLoDeLaVenta(actorId, organizationId, branchId, input);
     return this.registrarVenta(
       actorId,
       organizationId,
@@ -1332,7 +1348,7 @@ export class SalesService {
     input: SaleInput,
   ) {
     await this.assert(actorId, organizationId, "SALE_MANAGE");
-    await this.exigirLoDeLaVenta(actorId, organizationId, input);
+    await this.exigirLoDeLaVenta(actorId, organizationId, branchId, input);
     try {
       await this.registrarVenta(
         actorId,
@@ -1429,9 +1445,12 @@ export class SalesService {
   private async exigirLoDeLaVenta(
     actorId: string,
     organizationId: string,
+    branchId: string,
     input: SaleInput,
   ) {
-    const pedidos = permisosQuePideLaVenta(input);
+    const pedidos = permisosQuePideLaVenta(
+      await this.sinLoPactado(organizationId, branchId, input),
+    );
     if (!pedidos.length) return;
     const permisos = await permisosDelUsuario(
       this.prisma,
@@ -1439,6 +1458,49 @@ export class SalesService {
       organizationId,
     );
     for (const { code, que } of pedidos) exigirPermiso(permisos, code, que);
+  }
+
+  /**
+   * Lo que ya se acordó en un trabajo de óptica (SISTEMA-206) no pide permisos
+   * de nuevo: ni los cristales escritos a mano, ni el precio que quedó (se revisó
+   * al cargarlo), ni dejar el resto a cuenta. Lo que se cambie al cobrar, sí.
+   */
+  private async sinLoPactado(
+    organizationId: string,
+    branchId: string,
+    input: SaleInput,
+  ): Promise<Pick<SaleInput, "items" | "payments">> {
+    if (!input.optica) return input;
+    // Un reintento de una venta ya registrada: la devuelve `registrarVenta`.
+    if (
+      input.clientOperationId &&
+      (await this.prisma.sale.count({
+        where: { organizationId, clientOperationId: input.clientOperationId },
+      }))
+    )
+      return { items: [], payments: [] };
+    const { suyos, pactadoMinor } = await cobroDeLaVenta(
+      this.prisma,
+      { organizationId, branchId },
+      input.optica,
+      input,
+    );
+    return {
+      items: input.items.map((item, i) =>
+        suyos.get(i)?.alPrecio
+          ? {
+              productId: item.productId ?? "del-trabajo",
+              quantity: item.quantity,
+              discountMinor: item.discountMinor,
+              surchargeUnitMinor: item.surchargeUnitMinor,
+            }
+          : item,
+      ),
+      payments:
+        aCuentaDe(input.payments) <= pactadoMinor
+          ? input.payments.filter(({ method }) => method !== "ACCOUNT")
+          : input.payments,
+    };
   }
 
   private async registrarVenta(
@@ -1645,6 +1707,19 @@ export class SalesService {
                 },
               })
             : null;
+          // Trabajos de una óptica (SISTEMA-206): se bloquean y se revisan acá,
+          // así dos cajas no cobran el mismo.
+          const optica = offline ? undefined : input.optica;
+          if (optica)
+            await bloquearTrabajos(tx, { organizationId, branchId }, optica);
+          const cobroOptica =
+            optica &&
+            (await cobroDeLaVenta(
+              tx,
+              { organizationId, branchId },
+              optica,
+              input,
+            ));
           // Pedido del catálogo que se vende (SISTEMA-129): sus puntos
           // apartados se pueden usar y la venta suma por el canal Catálogo.
           let pedidoCatalogo: string | undefined;
@@ -2218,7 +2293,12 @@ export class SalesService {
               throw new BadRequestException(
                 "Seleccioná un cliente con cuenta corriente habilitada.",
               );
-            if (!currentCustomer.creditEnabled) {
+            // El resto de un trabajo de óptica no es fiado: los anteojos quedan
+            // en el local hasta que se paga. No pide cuenta habilitada ni crédito.
+            const restoDelTrabajo =
+              cobroOptica !== undefined &&
+              accountAmount <= cobroOptica.pactadoMinor;
+            if (!currentCustomer.creditEnabled && !restoDelTrabajo) {
               if (!offline)
                 throw new BadRequestException(
                   "Seleccioná un cliente con cuenta corriente habilitada.",
@@ -2236,13 +2316,14 @@ export class SalesService {
             // vencida», no se vende más a cuenta (SISTEMA-137). Mira todas las
             // sucursales: la cuenta es una sola. Sin conexión, la venta ya se
             // hizo: queda para revisar, como el límite de crédito.
-            const frena = this.accounts
-              ? await this.accounts.deudaQueFrena(
-                  tx,
-                  organizationId,
-                  currentCustomer.id,
-                )
-              : null;
+            const frena =
+              this.accounts && !restoDelTrabajo
+                ? await this.accounts.deudaQueFrena(
+                    tx,
+                    organizationId,
+                    currentCustomer.id,
+                  )
+                : null;
             if (frena) {
               if (!offline)
                 throw new BadRequestException(
@@ -2276,6 +2357,7 @@ export class SalesService {
               0n,
             );
             if (
+              !restoDelTrabajo &&
               currentCustomer.creditLimitMinor !== null &&
               balance + accountAmount > currentCustomer.creditLimitMinor
             ) {
@@ -2496,6 +2578,13 @@ export class SalesService {
               catalogOrderId: input.catalogOrderId,
               pago: pagoOnline,
             });
+          if (optica)
+            await enlazarTrabajos(
+              tx,
+              { organizationId, branchId },
+              optica,
+              sale.id,
+            );
           if (pagoMp && !opciones?.ensayo)
             await usarCobro(tx, {
               organizationId,
@@ -2693,6 +2782,14 @@ export class SalesService {
                   : {}),
               })),
               changeMinor: changeMinor.toString(),
+              ...(cobroOptica
+                ? {
+                    optica: {
+                      parte: cobroOptica.parte,
+                      trabajos: cobroOptica.trabajos.map((t) => t.numero),
+                    },
+                  }
+                : {}),
               ...(premio
                 ? {
                     prize: {
@@ -3042,6 +3139,7 @@ export class SalesService {
           where: { id: sale.id },
           data: { status: "CANCELLED", catalogOrderId: null },
         });
+        await soltarTrabajos(tx, organizationId, sale.id);
         // Una venta sin conexión anulada ya no tiene nada que revisar: sus
         // avisos abiertos se cierran solos (SISTEMA-64).
         const closedIssues = await tx.offlineSyncIssue.updateMany({

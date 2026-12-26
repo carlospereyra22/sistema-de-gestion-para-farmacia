@@ -90,6 +90,7 @@ enum Rubro {
   PANALERA
   COMERCIO
   VETERINARIA
+  OPTICA
 }
 
 model Organization {
@@ -129,7 +130,7 @@ model Organization {
   id              String             @id @default(uuid()) @db.Uuid
   name            String
   active          Boolean            @default(true)
-  /// Rubro de la empresa (SISTEMA-178): farmacia, pañalera, veterinaria o comercio general.
+  /// Rubro de la empresa (SISTEMA-178): farmacia, pañalera, veterinaria, óptica o comercio general.
   rubro                      Rubro                           @default(FARMACIA)
   /// Módulos de la gestión apagados (SISTEMA-178, MODULOS_DE_GESTION en
   /// @gestion/contracts). Vacío = tiene todos. Los cambia el panel de plataforma.
@@ -313,6 +314,7 @@ model Laboratory {
 }
 
 model Product {
+  opticaRenglones OpticaTrabajoRenglon[]
   plazosProveedor PlazoProveedor[]
   preciosParaRevisar PrecioParaRevisar[]
   purchaseAliases PurchaseProductAlias[]
@@ -1180,6 +1182,7 @@ enum SaleUnit {
 }
 
 model Supplier {
+  opticaTrabajos OpticaTrabajo[]
   /// Plazos de pago propios de algunos productos (SISTEMA-204).
   plazos PlazoProveedor[]
   phone String? @db.VarChar(60)
@@ -1469,6 +1472,9 @@ model Customer {
   juegoTickets JuegoTicketMovimiento[]
   followUps CustomerFollowUp[]
   mascotas Mascota[]
+  opticaRecetas OpticaReceta[]
+  opticaTrabajos OpticaTrabajo[] @relation("OpticaTrabajoDelCliente")
+  opticaCubiertos OpticaTrabajo[] @relation("OpticaTrabajoDeObraSocial")
 
   @@index([organizationId, name])
   @@index([priceListId])
@@ -1632,6 +1638,134 @@ model MascotaTurno {
   @@index([branchId, fecha])
   @@index([mascotaId, fecha])
   @@index([organizationId, fecha])
+}
+
+/// Receta de anteojos o de lentes de contacto de un cliente (SISTEMA-206). No se
+/// borra: se anula con su motivo.
+model OpticaReceta {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  customerId String @db.Uuid
+  fecha DateTime @db.Date
+  /// USOS_DE_RECETA en @gestion/contracts.
+  uso String @db.VarChar(16)
+  medico String? @db.VarChar(120)
+  matricula String? @db.VarChar(40)
+  /// GraduacionDeReceta en @gestion/contracts: enteros, nunca decimales.
+  graduacion Json
+  notas String? @db.VarChar(1000)
+  /// Cuándo conviene avisarle que se controle.
+  renovarEl DateTime? @db.Date
+  renovarAvisadaEn DateTime? @db.Timestamptz(6)
+  renovarDescartadaEn DateTime? @db.Timestamptz(6)
+  anuladaEn DateTime? @db.Timestamptz(6)
+  anuladaById String? @db.Uuid
+  anuladaMotivo String? @db.VarChar(300)
+  createdById String @db.Uuid
+  createdByName String @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  trabajos OpticaTrabajo[]
+
+  @@unique([id, organizationId])
+  @@index([customerId, fecha])
+  @@index([organizationId, fecha])
+  @@index([organizationId, renovarEl])
+}
+
+/// Trabajo (sobre) de una óptica (SISTEMA-206): lo que se encargó, a qué
+/// laboratorio fue y cómo va. Se cobra desde Ventas; acá queda con qué venta.
+model OpticaTrabajo {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  /// Correlativo de la sucursal: el número del sobre y del libro recetario.
+  numero Int
+  customerId String @db.Uuid
+  recetaId String? @db.Uuid
+  /// TIPOS_DE_TRABAJO en @gestion/contracts.
+  tipo String @db.VarChar(12)
+  /// ESTADOS_DE_TRABAJO en @gestion/contracts.
+  estado String @default("A_PEDIR") @db.VarChar(16)
+  prometidoPara DateTime? @db.Date
+  tipoDeCristal String? @db.VarChar(60)
+  material String? @db.VarChar(60)
+  tratamientos String[] @default([])
+  /// Calibre, puente y patilla: "52-18-140".
+  medidas String? @db.VarChar(60)
+  indicaciones String? @db.VarChar(1000)
+  notas String? @db.VarChar(1000)
+  laboratorioId String? @db.Uuid
+  costoMinor BigInt?
+  obraSocialId String? @db.Uuid
+  afiliado String? @db.VarChar(40)
+  autorizacion String? @db.VarChar(40)
+  coberturaMinor BigInt @default(0)
+  /// Venta de lo que paga el cliente y venta de lo que cubre la obra social.
+  saleId String? @db.Uuid
+  coberturaSaleId String? @db.Uuid
+  enLaboratorioEn DateTime? @db.Timestamptz(6)
+  listoEn DateTime? @db.Timestamptz(6)
+  entregadoEn DateTime? @db.Timestamptz(6)
+  /// Cuándo se le avisó que lo puede retirar.
+  avisadoEn DateTime? @db.Timestamptz(6)
+  /// Lentes de contacto: cuándo se le terminan.
+  reponerEl DateTime? @db.Date
+  reponerAvisadoEn DateTime? @db.Timestamptz(6)
+  reponerDescartadoEn DateTime? @db.Timestamptz(6)
+  anuladoEn DateTime? @db.Timestamptz(6)
+  anuladoById String? @db.Uuid
+  anuladoMotivo String? @db.VarChar(300)
+  createdById String @db.Uuid
+  createdByName String @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  customer Customer @relation("OpticaTrabajoDelCliente", fields: [customerId], references: [id], onDelete: Restrict)
+  obraSocial Customer? @relation("OpticaTrabajoDeObraSocial", fields: [obraSocialId], references: [id], onDelete: Restrict)
+  laboratorio Supplier? @relation(fields: [laboratorioId], references: [id], onDelete: Restrict)
+  receta OpticaReceta? @relation(fields: [recetaId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  sale Sale? @relation("OpticaTrabajoVenta", fields: [saleId], references: [id], onDelete: Restrict)
+  coberturaSale Sale? @relation("OpticaTrabajoCobertura", fields: [coberturaSaleId], references: [id], onDelete: Restrict)
+  renglones OpticaTrabajoRenglon[]
+
+  @@unique([id, organizationId])
+  @@unique([branchId, numero])
+  @@index([branchId, estado, prometidoPara])
+  @@index([customerId, createdAt])
+  @@index([recetaId])
+  @@index([saleId])
+  @@index([coberturaSaleId])
+  @@index([organizationId, reponerEl])
+}
+
+/// Lo que lleva un trabajo: el armazón (del stock o no), los cristales, etc.
+model OpticaTrabajoRenglon {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  trabajoId String @db.Uuid
+  orden Int
+  /// TIPOS_DE_RENGLON_DE_TRABAJO en @gestion/contracts.
+  tipo String @db.VarChar(12)
+  productId String? @db.Uuid
+  descripcion String @db.VarChar(120)
+  cantidad Int
+  precioMinor BigInt
+  trabajo OpticaTrabajo @relation(fields: [trabajoId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([trabajoId, orden])
+  @@index([productId])
+}
+
+/// Óptico técnico a cargo de cada sucursal (SISTEMA-206): firma lo que se imprime.
+model OpticaAjustes {
+  branchId String @id @db.Uuid
+  organizationId String @db.Uuid
+  tecnicoNombre String? @db.VarChar(120)
+  tecnicoMatricula String? @db.VarChar(40)
+  updatedById String @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
 }
 
 /// Sugerido que la farmacia no quiere seguir (SISTEMA-163): no vuelve a aparecer.
@@ -1939,6 +2073,8 @@ model CashMovement {
 }
 
 model Sale {
+  opticaTrabajos OpticaTrabajo[] @relation("OpticaTrabajoVenta")
+  opticaCoberturas OpticaTrabajo[] @relation("OpticaTrabajoCobertura")
   /// Cobro de Mercado Pago acreditado que paga esta venta (SISTEMA-136).
   mercadoPagoCobro MercadoPagoCobro?
   /// Premio de los juegos canjeado como descuento en esta venta (SISTEMA-132).

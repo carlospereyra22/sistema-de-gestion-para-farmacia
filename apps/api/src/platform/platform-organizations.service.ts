@@ -1003,7 +1003,7 @@ export class PlatformOrganizationsService {
         !existeEnElRubro(modulo, input.rubro ?? before.rubro)
       )
         throw new BadRequestException(
-          `${NOMBRE_DEL_MODULO[modulo]} es sólo para ${modulo === "MASCOTAS" ? "veterinarias" : "farmacias"}.`,
+          `${NOMBRE_DEL_MODULO[modulo]} es sólo para ${modulo === "MASCOTAS" ? "veterinarias" : modulo === "OPTICA" ? "ópticas" : "farmacias"}.`,
         );
       const after = await tx.organization.update({
         where: { id: organizationId },

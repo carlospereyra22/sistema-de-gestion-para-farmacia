@@ -1,10 +1,15 @@
-import { CATEGORY_COLORS, CATEGORY_ICONS } from "@gestion/contracts";
+import {
+  CATEGORY_COLORS,
+  CATEGORY_ICONS,
+  type Rubro,
+} from "@gestion/contracts";
 
 import type { PrismaService } from "../prisma/prisma.service";
 import { CatalogService } from "./catalog.service";
 import {
   CATEGORIAS_DE_FARMACIA,
   CATEGORIAS_DE_PANALERA,
+  CATEGORIAS_DE_OPTICA,
   CATEGORIAS_DE_VETERINARIA,
   categoriasIniciales,
 } from "./categorias-iniciales";
@@ -29,10 +34,7 @@ const deFarmacia = () =>
     _count: { ...sinUso },
   }));
 
-function servicio(
-  rubro: "FARMACIA" | "PANALERA" | "VETERINARIA" | "COMERCIO",
-  existentes: { name: string }[],
-) {
+function servicio(rubro: Rubro, existentes: { name: string }[]) {
   let n = 0;
   const creadas: { name: string; parentId: string | null }[] = [];
   const tx = {
@@ -123,11 +125,28 @@ describe("categorías iniciales por rubro (SISTEMA-189)", () => {
     expect(cambiada.creadas.map((c) => c.name)).toContain("Alimentos");
   });
 
+  it("la óptica arranca con las suyas (SISTEMA-206)", async () => {
+    const suyas = CATEGORIAS_DE_OPTICA.flatMap((c) => [
+      c,
+      ...(c.subcategorias ?? []),
+    ]);
+    const nombres = suyas.map((c) => c.name);
+    expect(new Set(nombres).size).toBe(nombres.length);
+    for (const { icon, color } of suyas) {
+      expect(CATEGORY_ICONS).toContain(icon);
+      expect(CATEGORY_COLORS).toContain(color);
+    }
+    const { catalogo } = servicio("OPTICA", []);
+    const { categories } = await catalogo.ensureDefaultCategories("u", "o");
+    expect(categories.map((c) => c.name)).toEqual(nombres);
+  });
+
   it("pocas principales: lo parecido va como subcategoría (SISTEMA-194)", () => {
     for (const rubro of [
       "FARMACIA",
       "PANALERA",
       "VETERINARIA",
+      "OPTICA",
       "COMERCIO",
     ] as const)
       expect(categoriasIniciales(rubro).length).toBeLessThanOrEqual(10);
