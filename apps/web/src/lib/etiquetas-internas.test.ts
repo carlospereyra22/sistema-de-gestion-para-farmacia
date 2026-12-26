@@ -89,10 +89,49 @@ describe("etiquetas de códigos internos", () => {
     expect(
       etiquetasDeLaPc(catalogo, unidades).productos.map((p) => p.conStock),
     ).toEqual([false, true]);
-    expect(etiquetasDeLaPc(catalogo, unidades, true)).toMatchObject({
+    expect(
+      etiquetasDeLaPc(catalogo, unidades, { conStock: true }),
+    ).toMatchObject({
       productos: [{ id: "2" }],
       total: 1,
     });
+  });
+
+  it("la categoría se la pide a la base", async () => {
+    vi.mocked(buscarProductos).mockResolvedValue({
+      items: [producto(1, { category: { id: "hija", name: "Hija" } } as never)],
+      stock: [],
+      total: 1,
+      pagina: 1,
+      porPagina: 100,
+    });
+    const { productos } = await etiquetasDelServidor({
+      token: "t",
+      organizationId: "o",
+      branchId: "b",
+      categoryId: "madre",
+    });
+    expect(vi.mocked(buscarProductos).mock.calls[0]![3]).toEqual({
+      codigo: "internal",
+      estado: "active",
+      categoryId: "madre",
+    });
+    expect(productos[0]!.categoriaId).toBe("hija");
+  });
+
+  it("sin conexión filtra por la categoría y las que tiene adentro", () => {
+    const { productos, total } = etiquetasDeLaPc(
+      [
+        producto(1, { category: { id: "madre", name: "Madre" } } as never),
+        producto(2, { category: { id: "hija", name: "Hija" } } as never),
+        producto(3, { category: { id: "otra", name: "Otra" } } as never),
+        producto(4, { category: null }),
+      ],
+      sinStock,
+      { categorias: new Set(["madre", "hija"]) },
+    );
+    expect(productos.map((p) => p.id)).toEqual(["1", "2"]);
+    expect(total).toBe(2);
   });
 
   it("sin conexión deja afuera los archivados y los que no tienen código", () => {

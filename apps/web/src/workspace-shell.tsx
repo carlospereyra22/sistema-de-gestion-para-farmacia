@@ -6291,16 +6291,25 @@ function Products({
         )}
         {imprimiendo && (
           <ImprimirDeProductos
-            cargarEtiquetas={(soloConStock) =>
+            ramaDeCategoria={(id) =>
+              categoryBranch(options?.categories ?? [], id)
+            }
+            cargarEtiquetas={({ conStock, categoryId }) =>
               enServidor
                 ? etiquetasDelServidor({
                     token,
                     organizationId,
                     branchId,
-                    conStock: soloConStock,
+                    conStock,
+                    categoryId,
                   })
                 : Promise.resolve(
-                    etiquetasDeLaPc(products, stockForProduct, soloConStock),
+                    etiquetasDeLaPc(products, stockForProduct, {
+                      conStock,
+                      categorias: categoryId
+                        ? categoryBranch(options?.categories ?? [], categoryId)
+                        : undefined,
+                    }),
                   )
             }
             token={token}

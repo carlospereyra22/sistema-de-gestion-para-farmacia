@@ -9,7 +9,10 @@ import { createPortal } from "react-dom";
 import { ArrowRight, Barcode, ClipboardList, Printer, X } from "lucide-react";
 import { ImprimirEtiquetasDialog } from "./imprimir-etiquetas-dialog";
 import { ImprimirProductosDialog } from "./imprimir-productos-dialog";
-import type { CargaDeEtiquetas } from "./lib/etiquetas-internas";
+import type {
+  CargaDeEtiquetas,
+  FiltroDeEtiquetas,
+} from "./lib/etiquetas-internas";
 
 /**
  * «Imprimir» de Productos (SISTEMA-184, pedido del usuario): primero se elige
@@ -17,9 +20,12 @@ import type { CargaDeEtiquetas } from "./lib/etiquetas-internas";
  */
 export function ImprimirDeProductos({
   cargarEtiquetas,
+  ramaDeCategoria,
   ...cotizacion
 }: ComponentProps<typeof ImprimirProductosDialog> & {
-  cargarEtiquetas: (soloConStock: boolean) => Promise<CargaDeEtiquetas>;
+  cargarEtiquetas: (filtro: FiltroDeEtiquetas) => Promise<CargaDeEtiquetas>;
+  /** Una categoría y las que tiene adentro. */
+  ramaDeCategoria: (id: string) => ReadonlySet<string>;
 }) {
   const [que, setQue] = useState<"cotizacion" | "etiquetas">();
   const volver = () => setQue(undefined);
@@ -29,6 +35,9 @@ export function ImprimirDeProductos({
     return (
       <ImprimirEtiquetasDialog
         cargar={cargarEtiquetas}
+        categorias={cotizacion.categorias}
+        categoriaInicial={cotizacion.filtroInicial?.categoryId}
+        ramaDeCategoria={ramaDeCategoria}
         onVolver={volver}
         onClose={cotizacion.onClose}
       />

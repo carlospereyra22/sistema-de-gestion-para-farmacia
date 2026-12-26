@@ -410,6 +410,10 @@ queda.
 - **Con stock** (SISTEMA-205): switch, apagado al abrir. Prendido, se listan, se eligen y se imprimen sólo los que
   tienen unidades en la sucursal, con el mismo criterio que el filtro Con stock de Productos. Lo elegido sin stock no
   se imprime mientras esté prendido y vuelve al apagarlo.
+- **Categoría** (SISTEMA-208, 26/12/2026, pedido del usuario): filtra los códigos internos por categoría, con las de
+  adentro, y arranca con la de la pantalla. Sólo cambia lo que se ve: lo elegido en una categoría queda al pasar a
+  otra y se imprime todo junto; el contador avisa cuántos hay elegidos de otras. Si hay más de 2.000 con código, los
+  de la categoría se piden aparte para que no falte ninguno.
 - Tamaños: Chica (80 por hoja, la que viene elegida), Mediana (44) y Grande (21). La chica es el límite: su barra
   más fina mide 0,25 mm, y más angosta muchos lectores no la leen. Hay que imprimir al 100 %.
 - Hasta 2.000 etiquetas por vez. Sin conexión usa el catálogo guardado en la PC.

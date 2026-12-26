@@ -13,6 +13,7 @@ import {
 import { A4PreviewDialog } from "./a4-preview-dialog";
 import { Boton } from "./boton";
 import { SaleStockSwitch } from "./sale-stock-switch";
+import { SearchableSaleSelect } from "./searchable-sale-select";
 import {
   etiquetasDeProductosHtml,
   MAXIMO_DE_ETIQUETAS,
@@ -23,7 +24,10 @@ import {
 import {
   filtrarEtiquetas,
   type CargaDeEtiquetas,
+  type FiltroDeEtiquetas,
+  type ProductoConEtiqueta,
 } from "./lib/etiquetas-internas";
+import type { SearchOption } from "./lib/search-options";
 
 const numero = (valor: number) => valor.toLocaleString("es-AR");
 const copiasDe = (texto: string) =>
@@ -37,21 +41,34 @@ const copiasDe = (texto: string) =>
  * (SISTEMA-184): todos los que tienen código o los que se elijan, con la
  * cantidad de cada uno. Arranca en el tamaño que más entra por hoja. Con
  * «Con stock» (SISTEMA-205) se listan, eligen e imprimen sólo los que tienen
- * unidades en la sucursal.
+ * unidades en la sucursal. La categoría (SISTEMA-208) sólo cambia lo que se
+ * ve: lo elegido en una queda al pasar a otra, y se imprime todo junto.
  */
 export function ImprimirEtiquetasDialog({
   cargar,
+  categorias = [],
+  categoriaInicial = "",
+  ramaDeCategoria,
   onVolver,
   onClose,
 }: {
-  cargar: (soloConStock: boolean) => Promise<CargaDeEtiquetas>;
+  cargar: (filtro: FiltroDeEtiquetas) => Promise<CargaDeEtiquetas>;
+  /** Categorías para filtrar, con «Todas» primero. */
+  categorias?: SearchOption[];
+  /** La que ya está filtrada en la pantalla. */
+  categoriaInicial?: string;
+  /** Una categoría y las que tiene adentro. */
+  ramaDeCategoria: (id: string) => ReadonlySet<string>;
   onVolver: () => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [todos, setTodos] = useState<CargaDeEtiquetas>();
-  const [losDeStock, setLosDeStock] = useState<CargaDeEtiquetas>();
+  // Lo ya traído, por filtro; «» son todos.
+  const [cargas, setCargas] = useState<ReadonlyMap<string, CargaDeEtiquetas>>(
+    new Map(),
+  );
   const [conStock, setConStock] = useState(false);
+  const [categoria, setCategoria] = useState(categoriaInicial);
   const [error, setError] = useState("");
   const [vuelta, setVuelta] = useState(0);
   const [texto, setTexto] = useState("");
@@ -65,20 +82,31 @@ export function ImprimirEtiquetasDialog({
   }, []);
   const cargarActual = useRef(cargar);
   cargarActual.current = cargar;
-  // Si no entraron todos, los que tienen stock se piden aparte: entre los
-  // primeros por nombre podría faltar alguno.
-  const pedirStock =
-    conStock && todos !== undefined && todos.total > todos.productos.length;
-  const carga = pedirStock ? losDeStock : todos;
-  const falta = carga ? undefined : pedirStock ? "con stock" : "todos";
+  const ramaActual = useRef(ramaDeCategoria);
+  ramaActual.current = ramaDeCategoria;
+  // Si no entraron todos, los de un filtro se piden aparte: entre los primeros
+  // por nombre podría faltar alguno.
+  const todos = cargas.get("");
+  const clave =
+    todos &&
+    todos.total > todos.productos.length &&
+    (conStock || categoria !== "")
+      ? `${conStock ? "stock" : ""}|${categoria}`
+      : "";
+  const carga = cargas.get(clave);
+  const falta = !carga;
   useEffect(() => {
     setError("");
     if (!falta) return;
     let vigente = true;
     void cargarActual
-      .current(falta === "con stock")
+      .current(
+        clave
+          ? { conStock, categoryId: categoria }
+          : { conStock: false, categoryId: "" },
+      )
       .then((datos) => {
-        if (vigente) (falta === "con stock" ? setLosDeStock : setTodos)(datos);
+        if (vigente) setCargas((antes) => new Map(antes).set(clave, datos));
       })
       .catch((causa: unknown) => {
         if (vigente)
@@ -91,18 +119,48 @@ export function ImprimirEtiquetasDialog({
     return () => {
       vigente = false;
     };
-  }, [vuelta, falta]);
+    // `clave` ya cambia con el filtro cuando hay que pedirlo aparte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vuelta, falta, clave]);
 
-  const productos = useMemo(
-    () => (carga?.productos ?? []).filter((p) => !conStock || p.conStock),
-    [carga, conStock],
-  );
+  // Mientras llega lo de un filtro nuevo queda lo anterior, con su filtro.
+  const ultima = useRef<{
+    carga: CargaDeEtiquetas;
+    conStock: boolean;
+    categoria: string;
+  }>(undefined);
+  if (carga) ultima.current = { carga, conStock, categoria };
+  const vista = ultima.current;
+  const cargaVista = vista?.carga;
+  const stockVisto = vista?.conStock ?? false;
+  const categoriaVista = vista?.categoria ?? "";
+  const productos = useMemo(() => {
+    const rama = categoriaVista ? ramaActual.current(categoriaVista) : null;
+    return (cargaVista?.productos ?? []).filter(
+      (p) =>
+        (!stockVisto || p.conStock) && (!rama || rama.has(p.categoriaId ?? "")),
+    );
+  }, [cargaVista, stockVisto, categoriaVista]);
   const visibles = useMemo(
     () => filtrarEtiquetas(productos, texto),
     [productos, texto],
   );
+  // Todo lo traído hasta ahora: lo elegido en otra categoría también se imprime.
+  const conocidos = useMemo(() => {
+    const porId = new Map<string, ProductoConEtiqueta>();
+    for (const una of cargas.values())
+      for (const p of una.productos) porId.set(p.id, p);
+    const lista = [...porId.values()];
+    return cargas.size > 1
+      ? lista.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
+      : lista;
+  }, [cargas]);
   const cantidadDe = (id: string) => copias.get(id) ?? paraTodos;
-  const aImprimir = productos.filter((p) => elegidos.has(p.id));
+  const aImprimir = conocidos.filter(
+    (p) => elegidos.has(p.id) && (!stockVisto || p.conStock),
+  );
+  const elegidosAca = productos.filter((p) => elegidos.has(p.id)).length;
+  const elegidosAfuera = aImprimir.length - elegidosAca;
   const total = aImprimir.reduce((suma, p) => suma + cantidadDe(p.id), 0);
   const hojas = Math.ceil(total / porHoja(tamano));
   const todosVisibles =
@@ -216,29 +274,44 @@ export function ImprimirEtiquetasDialog({
           </aside>
           <section className="flex min-h-0 flex-col">
             <div className="shrink-0 space-y-3 border-b border-slate-100 px-5 py-3">
-              <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 focus-within:ring-2 focus-within:ring-teal-500">
-                <Search size={16} className="shrink-0 text-teal-600" />
-                <input
-                  aria-label="Buscar entre los productos con código interno"
-                  value={texto}
-                  onChange={(e) => setTexto(e.target.value)}
-                  placeholder="Buscar por nombre, marca o código interno"
-                  className="h-full w-full min-w-0 border-0! bg-transparent p-0 text-sm! shadow-none! outline-none!"
-                />
-              </label>
+              <div className="flex flex-wrap gap-2">
+                <label className="flex h-10 min-w-0 flex-1 basis-64 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 focus-within:ring-2 focus-within:ring-teal-500">
+                  <Search size={16} className="shrink-0 text-teal-600" />
+                  <input
+                    aria-label="Buscar entre los productos con código interno"
+                    value={texto}
+                    onChange={(e) => setTexto(e.target.value)}
+                    placeholder="Buscar por nombre, marca o código interno"
+                    className="h-full w-full min-w-0 border-0! bg-transparent p-0 text-sm! shadow-none! outline-none!"
+                  />
+                </label>
+                {categorias.length > 1 && (
+                  <div className="min-w-0 flex-1 basis-52 *:mt-0! sm:max-w-64">
+                    <SearchableSaleSelect
+                      label="Categoría"
+                      floatingOptions
+                      options={categorias}
+                      value={categoria}
+                      onChange={setCategoria}
+                    />
+                  </div>
+                )}
+              </div>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <p className="flex-1 text-slate-600">
                   <strong className="font-semibold tabular-nums text-slate-800">
-                    {numero(aImprimir.length)}
+                    {numero(elegidosAca)}
                   </strong>{" "}
                   de {numero(productos.length)}{" "}
-                  {aImprimir.length === 1 ? "elegido" : "elegidos"}
+                  {elegidosAca === 1 ? "elegido" : "elegidos"}
+                  {elegidosAfuera > 0 &&
+                    ` · ${numero(elegidosAfuera)} más ${categoriaVista ? "de otras categorías" : "fuera de esta lista"}`}
                 </p>
                 <SaleStockSwitch checked={conStock} onChange={setConStock} />
                 <Boton
                   variante="suave"
                   icono={<ListChecks size={15} />}
-                  disabled={!visibles.length}
+                  disabled={!visibles.length || falta}
                   onClick={() =>
                     marcar(
                       visibles.map((p) => p.id),
@@ -248,14 +321,18 @@ export function ImprimirEtiquetasDialog({
                 >
                   {todosVisibles
                     ? "Sacar todos"
-                    : `Elegir ${texto.trim() ? "los que se ven" : "todos"} (${numero(visibles.length)})`}
+                    : `Elegir ${texto.trim() || categoriaVista ? "los que se ven" : "todos"} (${numero(visibles.length)})`}
                 </Boton>
               </div>
-              {carga && carga.total > carga.productos.length && (
+              {cargaVista && cargaVista.total > cargaVista.productos.length && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Hay {numero(carga.total)} productos con código interno
-                  {conStock && " y stock"}: se muestran los primeros{" "}
-                  {numero(carga.productos.length)} por nombre.
+                  Hay {numero(cargaVista.total)} productos con código interno
+                  {stockVisto && " y stock"}
+                  {categoriaVista && " en esta categoría"}: se muestran los
+                  primeros {numero(cargaVista.productos.length)} por nombre.
+                  {!categoriaVista &&
+                    categorias.length > 1 &&
+                    " Elegí una categoría para achicar la lista."}
                 </p>
               )}
             </div>
@@ -272,7 +349,7 @@ export function ImprimirEtiquetasDialog({
                     Reintentar
                   </Boton>
                 </div>
-              ) : !carga ? (
+              ) : !cargaVista ? (
                 <p className="aparece-si-tarda flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
                   <Loader2 size={16} className="animate-spin" /> Trayendo los
                   códigos internos…
@@ -281,9 +358,11 @@ export function ImprimirEtiquetasDialog({
                 <p className="p-10 text-center text-sm text-slate-500">
                   {productos.length
                     ? "Ningún producto con código interno coincide con la búsqueda."
-                    : conStock && todos?.productos.length
-                      ? "Ningún producto con código interno tiene stock en esta sucursal."
-                      : "Todavía no hay productos con código interno. Se genera al editar un producto, en «Código interno»."}
+                    : categoriaVista
+                      ? `Ningún producto con código interno${stockVisto ? " y stock" : ""} en esta categoría.`
+                      : stockVisto && todos?.productos.length
+                        ? "Ningún producto con código interno tiene stock en esta sucursal."
+                        : "Todavía no hay productos con código interno. Se genera al editar un producto, en «Código interno»."}
                 </p>
               ) : (
                 <ul

@@ -13,6 +13,7 @@ it("primero pregunta qué imprimir: cotización o códigos internos", () => {
       conteos={{}}
       cargar={() => Promise.resolve({ renglones: [], total: 0 })}
       buscar={() => Promise.resolve([])}
+      ramaDeCategoria={(id) => new Set([id])}
       cargarEtiquetas={() => Promise.resolve({ productos: [], total: 0 })}
       onClose={() => {}}
     />,
@@ -26,6 +27,11 @@ it("las etiquetas arrancan en el tamaño que más entra y sin nada elegido", () 
   const html = renderToStaticMarkup(
     <ImprimirEtiquetasDialog
       cargar={() => Promise.resolve({ productos: [], total: 0 })}
+      categorias={[
+        { value: "", label: "Todas las categorías" },
+        { value: "c", label: "Perfumería" },
+      ]}
+      ramaDeCategoria={(id) => new Set([id])}
       onVolver={() => {}}
       onClose={() => {}}
     />,
@@ -34,5 +40,9 @@ it("las etiquetas arrancan en el tamaño que más entra y sin nada elegido", () 
   expect(html).toContain("Elegí los productos.");
   // «Con stock» (SISTEMA-205) arranca apagado: se ven todos.
   expect(html).toMatch(/role="switch" aria-checked="false"[^>]*Con stock/);
+  // La categoría (SISTEMA-208) arranca en todas.
+  expect(html).toMatch(
+    /aria-label="Categoría"[^>]*value="Todas las categorías"/,
+  );
   expect(html).toMatch(/disabled=""[^>]*>.*?Ver e imprimir/);
 });
