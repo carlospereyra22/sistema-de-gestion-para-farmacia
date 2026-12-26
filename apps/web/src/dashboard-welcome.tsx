@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, Sun, Moon, Sunset } from "lucide-react";
 import type { Rubro } from "@gestion/contracts";
+import { DibujoOptica } from "./dibujo-optica";
 import { DibujoPanalera } from "./dibujo-panalera";
 import { DibujoVeterinaria } from "./dibujo-veterinaria";
 
@@ -39,7 +40,7 @@ export function DashboardWelcome({
   branchName: string;
   /** Sin medicamentos, el dibujo es de un comercio y no de una farmacia. */
   conMedicamentos?: boolean;
-  /** La pañalera (SISTEMA-192) y la veterinaria tienen su propio dibujo. */
+  /** La pañalera (SISTEMA-192), la veterinaria y la óptica tienen el suyo. */
   rubro?: Rubro;
 }) {
   const now = useDashboardClock();
@@ -115,6 +116,8 @@ export function DashboardWelcome({
           <DibujoPanalera />
         ) : rubro === "VETERINARIA" ? (
           <DibujoVeterinaria />
+        ) : rubro === "OPTICA" ? (
+          <DibujoOptica />
         ) : conMedicamentos ? (
           <>
             <path

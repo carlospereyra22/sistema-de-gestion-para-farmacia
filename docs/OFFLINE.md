@@ -435,6 +435,7 @@ worker se ven en DevTools → Application.
 - Al sincronizar se respeta lo cobrado. Si la oferta ya no correspondía a la hora de la venta (por ejemplo, se finalizó antes), queda el aviso `OFERTA_DISTINTA`; si se pasó el stock de oferta, `TOPE_OFERTA_SUPERADO`. Ver OFFERS.md.
 - Crear y editar ofertas necesita conexión.
 - Mascotas (veterinarias, SISTEMA-202) necesita conexión: no guarda copia en la PC.
+- Trabajos (ópticas, SISTEMA-206) también, y sin internet no se cobra un trabajo: se avisa al confirmar.
 
 ## Con la API en Docker y dos copias (SISTEMA-106)
 

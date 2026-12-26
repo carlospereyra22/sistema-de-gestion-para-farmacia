@@ -881,6 +881,7 @@ export const NOMBRE_ICONO: Record<IconoDiseno, string> = {
   etiqueta: "Etiqueta",
   estrella: "Estrella",
   jeringa: "Vacuna",
+  anteojos: "Anteojos",
   termometro: "Termómetro",
   hoja: "Natural",
   sol: "Solar",

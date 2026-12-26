@@ -9,7 +9,7 @@ import { conMedicamentos } from "./palabras";
 // aviso) propio dejan de verse. Los textos valen para cualquier negocio del
 // rubro: nada de descuentos, horarios ni envíos que no se sepa que tiene.
 
-type Rubro = "FARMACIA" | "PANALERA" | "VETERINARIA" | "COMERCIO";
+type Rubro = "FARMACIA" | "PANALERA" | "VETERINARIA" | "OPTICA" | "COMERCIO";
 export type RubroDeEjemplo = Rubro;
 
 /** Dibujo y colores de un banner de ejemplo. */
@@ -18,6 +18,7 @@ export type EjemploDeBanner = {
     | "REMEDIOS"
     | "BEBE"
     | "MASCOTA"
+    | "ANTEOJOS"
     | "BOLSA"
     | "CELULAR"
     | "OFERTAS"
@@ -35,6 +36,7 @@ type DatosDePortada = Pick<
 export const rubroDe = (portada: Pick<DatosDePortada, "rubro">): Rubro =>
   portada.rubro === "PANALERA" ||
   portada.rubro === "VETERINARIA" ||
+  portada.rubro === "OPTICA" ||
   portada.rubro === "COMERCIO"
     ? portada.rubro
     : portada.rubro === "FARMACIA" || conMedicamentos()
@@ -60,6 +62,11 @@ const PRESENTACION: Record<
     bajada: "Alimentos, antiparasitarios, higiene y accesorios",
     dibujo: "MASCOTA",
   },
+  OPTICA: {
+    titulo: "Todo para tu vista, en un solo lugar",
+    bajada: "Armazones, anteojos de sol, lentes de contacto y accesorios",
+    dibujo: "ANTEOJOS",
+  },
   COMERCIO: {
     titulo: "Todo lo que buscás, en un solo lugar",
     bajada: "Mirá los productos y armá tu pedido",
@@ -79,6 +86,10 @@ const CUIDADO: Record<Rubro, { titulo: string; bajada: string }> = {
   VETERINARIA: {
     titulo: "Cuidalo todos los días",
     bajada: "Higiene, protección y todo lo que necesita",
+  },
+  OPTICA: {
+    titulo: "Cuidá tus lentes, todos los días",
+    bajada: "Líquidos, estuches, paños y todo lo que necesitás",
   },
   COMERCIO: {
     titulo: "Lo que necesitás, todos los días",

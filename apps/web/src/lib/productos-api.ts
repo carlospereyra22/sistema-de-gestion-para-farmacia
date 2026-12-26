@@ -7,6 +7,9 @@ import type {
 } from "./api";
 
 import type { GrupoDeModelo } from "./modelos";
+import { productosDeVenta } from "./productos-de-venta";
+import { redondeadorDe } from "./redondeo";
+import { getReglasParaVentas } from "./reglas-redondeo-api";
 
 // Productos buscados, filtrados, contados y paginados en el servidor
 // (SISTEMA-177). Con 500.000 productos por farmacia la pantalla pide sólo la
@@ -367,6 +370,28 @@ export function preciosEfectivosDe(
     "No se pudieron cargar precios.",
     signal,
   );
+}
+
+/**
+ * Lo mismo, ya redondeado como en Ventas (SISTEMA-184): para encargar un trabajo
+ * al precio con el que después se cobra. Sin precio, null.
+ */
+export async function preciosParaEncargar(
+  token: string,
+  organizationId: string,
+  customerId: string,
+  productos: CatalogProduct[],
+): Promise<ReadonlyMap<string, string | null>> {
+  if (!productos.length) return new Map();
+  const [precios, reglas] = await Promise.all([
+    preciosEfectivosDe(token, organizationId, {
+      customerId,
+      priceListId: "",
+      ids: productos.map(({ id }) => id),
+    }),
+    getReglasParaVentas(token, organizationId),
+  ]);
+  return productosDeVenta(productos, precios, redondeadorDe(reglas)).importes!;
 }
 
 /**

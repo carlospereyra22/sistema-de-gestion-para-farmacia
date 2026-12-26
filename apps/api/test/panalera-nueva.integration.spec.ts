@@ -19,6 +19,7 @@ import { PreciosParaRevisarService } from "../src/catalog/precios-para-revisar.s
 import type { EnvironmentService } from "../src/config/environment.service";
 import { InventoryService } from "../src/inventory/inventory.service";
 import { MascotasController } from "../src/mascotas/mascotas.controller";
+import { OpticaController } from "../src/optica/optica.controller";
 import { ModuloInterceptor } from "../src/organizations/modulos";
 import { PlatformBillingService } from "../src/platform/platform-billing.service";
 import { PlatformOrganizationsService } from "../src/platform/platform-organizations.service";
@@ -185,7 +186,7 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
   it("la pañalera sale con todo salvo lo propio de farmacia", async () => {
     const f = await empresaNueva("PANALERA");
     // Sólo Medicamentos (receta, droga, laboratorio): la base queda prendida.
-    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "MASCOTAS"]);
+    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "MASCOTAS", "OPTICA"]);
     for (const controlador of [...DE_LA_BASE, ...DE_SEGUIMIENTO])
       expect([controlador.name, await f.entra(controlador)]).toEqual([
         controlador.name,
@@ -385,11 +386,40 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
     ]);
   }, 60_000);
 
+  it("la óptica sale con sus recetas, sus categorías y talles para los calibres (SISTEMA-206)", async () => {
+    const f = await empresaNueva("OPTICA");
+    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "MASCOTAS", "BASE_PVP"]);
+    for (const controlador of [OpticaController, ...DE_SEGUIMIENTO])
+      expect(await f.entra(controlador)).toBe(true);
+    for (const controlador of [MascotasController, ...DE_LA_BASE])
+      expect(await f.entra(controlador)).toBe(false);
+    expect(await arbol(f.id)).toEqual({
+      Accesorios: [
+        "Cadenas y cordones",
+        "Estuches y paños",
+        "Repuestos y plaquetas",
+      ],
+      "Anteojos de lectura": [],
+      "Anteojos de sol": [],
+      Armazones: [
+        "Armazones de hombre",
+        "Armazones de mujer",
+        "Armazones infantiles",
+      ],
+      Cristales: [],
+      "Lentes de contacto": [],
+      "Líquidos y soluciones": [],
+    });
+    expect((await f.crearTalles()).productos).toHaveLength(2);
+  }, 60_000);
+
   it("la farmacia sale como siempre: con todo y sin talles", async () => {
     const f = await empresaNueva("FARMACIA");
-    // Mascotas existe sólo en una veterinaria (SISTEMA-202).
-    expect(f.sinModulos).toEqual(["MASCOTAS"]);
+    // Mascotas existe sólo en una veterinaria (SISTEMA-202) y las recetas de
+    // anteojos, sólo en una óptica (SISTEMA-206).
+    expect(f.sinModulos).toEqual(["MASCOTAS", "OPTICA"]);
     expect(await f.entra(MascotasController)).toBe(false);
+    expect(await f.entra(OpticaController)).toBe(false);
     for (const controlador of [...DE_LA_BASE, ...DE_SEGUIMIENTO])
       expect(await f.entra(controlador)).toBe(true);
     expect(f.categorias).toContain("Medicamentos");
@@ -466,7 +496,12 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
 
   it("un comercio sale sin la base ni sus precios", async () => {
     const f = await empresaNueva("COMERCIO");
-    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "MASCOTAS", "BASE_PVP"]);
+    expect(f.sinModulos).toEqual([
+      "MEDICAMENTOS",
+      "MASCOTAS",
+      "OPTICA",
+      "BASE_PVP",
+    ]);
     for (const controlador of DE_LA_BASE)
       expect(await f.entra(controlador)).toBe(false);
     expect((await f.crearTalles()).productos).toHaveLength(2);
@@ -474,7 +509,7 @@ describe("una empresa recién creada, según su rubro (esquema aislado)", () => 
 
   it("la veterinaria sale con mascotas y sus categorías, sin la base de remedios (SISTEMA-202)", async () => {
     const f = await empresaNueva("VETERINARIA");
-    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "BASE_PVP"]);
+    expect(f.sinModulos).toEqual(["MEDICAMENTOS", "OPTICA", "BASE_PVP"]);
     for (const controlador of [MascotasController, ...DE_SEGUIMIENTO])
       expect(await f.entra(controlador)).toBe(true);
     for (const controlador of DE_LA_BASE)

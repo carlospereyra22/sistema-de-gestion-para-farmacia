@@ -15,6 +15,7 @@
 //   duenio@fluidez.local      farmacia con datos y varias páginas en cada listado
 //   panalera@fluidez.local    pañalera recién creada, sin nada cargado
 //   veterinaria@fluidez.local veterinaria con mascotas e historia clínica
+//   optica@fluidez.local      óptica recién creada, sin nada cargado
 //   plataforma@fluidez.local  panel de plataforma
 //   portal@fluidez.local      cliente del catálogo
 //

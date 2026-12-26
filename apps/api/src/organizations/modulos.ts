@@ -29,6 +29,7 @@ import { PrismaService } from "../prisma/prisma.service";
 export const NOMBRE_DEL_MODULO: Record<ModuloDeGestion, string> = {
   MEDICAMENTOS: "Medicamentos",
   MASCOTAS: "Mascotas",
+  OPTICA: "Recetas y trabajos",
   BASE_PVP: "Base de medicamentos y PVP",
   SEGUIMIENTOS: "Seguimientos",
   OFERTAS: "Ofertas",
@@ -182,6 +183,8 @@ const QUE_ES: Record<Exclude<Rubro, "FARMACIA">, string> = {
     "una pañalera argentina (vende pañales, higiene y artículos para bebés al público; no vende medicamentos)",
   VETERINARIA:
     "una veterinaria argentina (atiende mascotas y vende alimento, accesorios y productos veterinarios al público; por este medio no se diagnostica ni se indican medicamentos o dosis para un animal: eso lo decide el veterinario en la consulta)",
+  OPTICA:
+    "una óptica argentina (vende anteojos, armazones, lentes de contacto y líquidos al público y hace los anteojos con la receta del médico; por este medio no se diagnostica, no se gradúa ni se indican lentes: eso lo decide el oftalmólogo)",
   COMERCIO:
     "un comercio argentino (vende sus productos al público; no vende medicamentos)",
 };

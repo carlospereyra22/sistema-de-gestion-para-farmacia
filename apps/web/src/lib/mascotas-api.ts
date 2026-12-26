@@ -17,11 +17,11 @@ import { apiFetch as fetch } from "./api-fetch";
 export class TurnoSuperpuesto extends Error {}
 
 /** Mascotas de una veterinaria (SISTEMA-202). Necesita conexión. */
-async function pedir<T>(
+export async function pedir<T>(
   token: string,
   organizationId: string,
   ruta: string,
-  envio?: { method: "POST" | "PATCH"; body: unknown },
+  envio?: { method: "POST" | "PATCH" | "PUT"; body: unknown },
   base = "mascotas",
 ): Promise<T> {
   const response = await fetch(

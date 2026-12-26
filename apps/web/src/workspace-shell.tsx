@@ -449,7 +449,7 @@ import { InventorySearchSelect } from "./inventory-search-select";
 import { InventoryStockTable } from "./inventory-stock-table";
 import { InventoryLotInput } from "./inventory-lot-input";
 import { InventoryLotPicker } from "./inventory-lot-picker";
-import { LOTE_INTERNO } from "@gestion/contracts";
+import { LOTE_INTERNO, type CobroParaVentas } from "@gestion/contracts";
 import { esLoteInterno, nombreDelLote } from "./lib/lote-interno";
 import { ProductSinLoteSwitches } from "./product-sin-lote-switch";
 import { ProductStockInicial } from "./product-stock-inicial";
@@ -497,6 +497,18 @@ import { choquesConReservas, textoDelChoque } from "./lib/reservas-catalogo";
 import { StatusToast } from "./status-toast";
 import type { CompraDelAsistente } from "./lib/asistente-gestion";
 import { MascotasWorkspace } from "./mascotas-workspace";
+import { TrabajosWorkspace } from "./trabajos-workspace";
+import {
+  cargarTrabajo,
+  conLoPactado,
+  cuentaParaCobrar,
+  esDelTrabajo,
+  nombreDelCobro,
+  nombreEncargado,
+  opticaParaEnviar,
+  sigueEnLaVenta,
+  type TrabajoEnVenta,
+} from "./lib/trabajo-en-venta";
 import { OperationHistory } from "./operation-history";
 import {
   canOpenAdministrationTab,
@@ -623,6 +635,7 @@ import {
   FileDown,
   Minus,
   Package,
+  Glasses,
   PawPrint,
   Plus,
   ScanBarcode,
@@ -898,6 +911,7 @@ const views: {
   { name: "Reportes", icon: ChartNoAxesCombined },
   { name: "Clientes", icon: ContactRound },
   { name: "Mascotas", icon: PawPrint },
+  { name: "Trabajos", icon: Glasses },
   { name: "Cuentas corrientes", icon: NotebookTabs },
   { name: "Cuentas por pagar", icon: ReceiptText },
   { name: "Proveedores", icon: Truck },
@@ -1054,6 +1068,12 @@ export function WorkspaceShell({
   const [mascotaParaVer, setMascotaParaVer] = useState<string>();
   const limpiarMascotaParaVer = useCallback(
     () => setMascotaParaVer(undefined),
+    [],
+  );
+  // De la ficha del cliente a su trabajo (SISTEMA-206).
+  const [trabajoParaVer, setTrabajoParaVer] = useState<string>();
+  const limpiarTrabajoParaVer = useCallback(
+    () => setTrabajoParaVer(undefined),
     [],
   );
   const [pestanaPedidos, setPestanaPedidos] = useState<PestanaPedidos>(() =>
@@ -2497,6 +2517,11 @@ export function WorkspaceShell({
   const administrationButtonClass = (tab: "users" | "roles" | "branches") =>
     `flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm leading-5 ${administrationActive(tab) ? "border-marca-908 bg-marca-970 font-semibold text-marca-535 shadow-[0_3px_10px_color-mix(in_oklab,var(--color-marca-535)_7%,transparent)]" : "border-transparent text-slate-600 hover:border-slate-100 hover:bg-niebla-973 hover:text-slate-800"}`;
   // Ícono del título de arriba: el mismo que la sección activa del menú.
+  /** El nombre que va en las hojas de una veterinaria o una óptica. */
+  const nombreParaImprimir =
+    savedOrganizationName?.organizationId === organizationId
+      ? savedOrganizationName!.name
+      : (organizationName ?? "");
   const imagenTitulo =
     view === "Administración"
       ? ICONOS_MENU_LATERAL[
@@ -2512,7 +2537,7 @@ export function WorkspaceShell({
         <header
           ref={sidebar.header}
           data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
-          className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Mascotas" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
+          className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Mascotas" || view === "Trabajos" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
         >
           <div className="flex h-full items-center gap-3">
             {/* La marca es la parte de arriba del menú lateral: mismo ancho y
@@ -2545,6 +2570,7 @@ export function WorkspaceShell({
               view === "Pedidos" ||
               view === "Clientes" ||
               view === "Mascotas" ||
+              view === "Trabajos" ||
               view === "Proveedores" ||
               view === "Inventario" ||
               view === "Productos" ||
@@ -2583,6 +2609,8 @@ export function WorkspaceShell({
                   <ContactRound size={22} aria-hidden />
                 ) : view === "Mascotas" ? (
                   <PawPrint size={22} aria-hidden />
+                ) : view === "Trabajos" ? (
+                  <Glasses size={22} aria-hidden />
                 ) : view === "Inventario" ? (
                   <Boxes size={22} aria-hidden />
                 ) : view === "Productos" ? (
@@ -3024,6 +3052,7 @@ export function WorkspaceShell({
               view !== "Proveedores" &&
               view !== "Clientes" &&
               view !== "Mascotas" &&
+              view !== "Trabajos" &&
               view !== "Compras" &&
               view !== "Transferencias" &&
               view !== "Reportes" &&
@@ -3471,6 +3500,55 @@ export function WorkspaceShell({
                       },
                     }
                   : {})}
+                {...(puedeVer("Trabajos")
+                  ? {
+                      optica: {
+                        ...(branchId ? { branchId } : {}),
+                        empresa: nombreParaImprimir,
+                        veCostos: permissionCodes.includes("COST_READ"),
+                        onAbrirTrabajo: (id: string) => {
+                          setTrabajoParaVer(id);
+                          setPage("Trabajos");
+                        },
+                      },
+                    }
+                  : {})}
+              />
+            ) : null}
+            {ready && view === "Trabajos" ? (
+              <TrabajosWorkspace
+                key={`trabajos:${organizationId}`}
+                token={accessToken!}
+                organizationId={organizationId!}
+                {...(branchId ? { branchId } : {})}
+                sucursal={
+                  branches.find((item) => item.id === branchId)?.name ?? ""
+                }
+                empresa={nombreParaImprimir}
+                veCostos={permissionCodes.includes("COST_READ")}
+                administra={permissionCodes.includes("ORGANIZATION_MANAGE")}
+                {...(trabajoParaVer ? { trabajoInicial: trabajoParaVer } : {})}
+                onTrabajoInicialUsado={limpiarTrabajoParaVer}
+                {...(permissionCodes.includes("SALE_MANAGE") &&
+                puedeVer("Ventas")
+                  ? {
+                      onCobrar: (trabajo: CobroParaVentas) => {
+                        // Una venta a medio armar no se pisa ni se mezcla.
+                        if (pendingSale)
+                          return setMessage(
+                            "Hay una venta sin terminar en Ventas. Cobrala o vaciala y volvé a cobrar el trabajo.",
+                          );
+                        setVentaDelAsistente({
+                          clienteId: trabajo.clienteId,
+                          renglones: [],
+                          avisos: [],
+                          trabajo,
+                        });
+                        setSalesScreen("pos");
+                        setPage("Ventas");
+                      },
+                    }
+                  : {})}
               />
             ) : null}
             {ready && view === "Mascotas" ? (
@@ -3481,11 +3559,7 @@ export function WorkspaceShell({
                 branchId={branchId}
                 {...(mascotaParaVer ? { mascotaInicial: mascotaParaVer } : {})}
                 onMascotaInicialUsada={limpiarMascotaParaVer}
-                empresa={
-                  savedOrganizationName?.organizationId === organizationId
-                    ? savedOrganizationName!.name
-                    : (organizationName ?? "")
-                }
+                empresa={nombreParaImprimir}
                 {...(permissionCodes.includes("SALE_MANAGE") &&
                 puedeVer("Ventas")
                   ? {
@@ -9792,7 +9866,7 @@ function Sales({
   // que se elija otro o se limpie.
   const [ultimoEnCuadroId, setUltimoEnCuadroId] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [lines, setLines] = useState<
+  const [lineasPuestas, setLines] = useState<
     {
       productId: string;
       description?: string;
@@ -9806,6 +9880,15 @@ function Sales({
       skipOffers?: boolean;
     }[]
   >([]);
+  // Trabajo de una óptica que se está cobrando (SISTEMA-206): sus precios
+  // mandan sobre lo que haya en el renglón.
+  const [trabajoEnVenta, setTrabajoEnVenta] = useState<TrabajoEnVenta | null>(
+    null,
+  );
+  const lines = useMemo(
+    () => conLoPactado(lineasPuestas, trabajoEnVenta),
+    [lineasPuestas, trabajoEnVenta],
+  );
   const [resumeNeeded, setResumeNeeded] = useState(false);
   const posVisible = active && salesScreen === "pos";
   const wasVisible = useRef(posVisible);
@@ -9855,6 +9938,19 @@ function Sales({
   }, [customers]);
   const [customerId, setCustomerId] = useState("");
   const [salePriceListId, setSalePriceListId] = useState("");
+  useEffect(() => {
+    if (
+      !trabajoEnVenta ||
+      sigueEnLaVenta(trabajoEnVenta, lineasPuestas, customerId)
+    )
+      return;
+    // Quitaron un renglón, cambiaron el cliente o vaciaron la venta.
+    setTrabajoEnVenta(null);
+    setLines((current) =>
+      current.filter((line) => !esDelTrabajo(trabajoEnVenta, line.productId)),
+    );
+    setPayments([]);
+  }, [trabajoEnVenta, lineasPuestas, customerId]);
   const resetSaleParties = useCallback(() => {
     setCustomerId("");
     setSalePriceListId("");
@@ -10601,6 +10697,7 @@ function Sales({
   const creditAccount = creditAccounts.find(
     (account) => account.id === customerId,
   );
+  const cuentaDeLaVenta = cuentaParaCobrar(creditAccount, trabajoEnVenta);
   useEffect(() => {
     if (!active) return;
     let current = true;
@@ -11052,6 +11149,12 @@ function Sales({
     requestedQuantity: number,
     packQuantity = 0,
   ) => {
+    if (trabajoEnVenta && esDelTrabajo(trabajoEnVenta, selectedProductId)) {
+      error(
+        `Ese producto ya está en la venta por el ${nombreDelCobro(trabajoEnVenta.cobro).toLocaleLowerCase("es")}. Si lleva otro, cobralo en una venta aparte.`,
+      );
+      return false;
+    }
     if (
       !Number.isInteger(requestedQuantity) ||
       requestedQuantity < 1 ||
@@ -11116,6 +11219,23 @@ function Sales({
     void id;
     void quantity;
   });
+  // El trabajo de una óptica llega completo: se carga antes de dibujar, para que
+  // no se vea el carrito vacío (SISTEMA-206).
+  useLayoutEffect(() => {
+    if (
+      !ventaDelAsistente?.trabajo ||
+      ventaYaCargada.current === ventaDelAsistente
+    )
+      return;
+    ventaYaCargada.current = ventaDelAsistente;
+    const { trabajo, lineas } = cargarTrabajo(ventaDelAsistente.trabajo);
+    setLines(lineas);
+    setTrabajoEnVenta(trabajo);
+    setCustomerId(trabajo.cobro.clienteId);
+    setSalePriceListId("");
+    setPayments([]);
+    onVentaDelAsistenteUsada?.();
+  }, [ventaDelAsistente, onVentaDelAsistenteUsada]);
   useEffect(() => {
     if (!ventaDelAsistente || ventaYaCargada.current === ventaDelAsistente)
       return;
@@ -11244,6 +11364,14 @@ function Sales({
     nextQuantity: number,
   ) => {
     if (!Number.isSafeInteger(nextQuantity)) return;
+    if (
+      nextQuantity >= 1 &&
+      trabajoEnVenta &&
+      esDelTrabajo(trabajoEnVenta, productIdToUpdate)
+    )
+      return error(
+        "La cantidad es la del trabajo. Para cambiarla, editá el trabajo.",
+      );
     if (nextQuantity < 1) {
       setLines((current) =>
         current.filter((line) => line.productId !== productIdToUpdate),
@@ -11402,14 +11530,14 @@ function Sales({
       return reportPayment("Indicá un importe válido para el pago.");
     if (
       method === "ACCOUNT" &&
-      (!creditAccount?.creditEnabled ||
-        (creditAccount.creditLimitMinor !== null &&
+      (!cuentaDeLaVenta?.creditEnabled ||
+        (cuentaDeLaVenta.creditLimitMinor !== null &&
           amountMinor +
             payments
               .filter((payment) => payment.method === "ACCOUNT")
               .reduce((sum, payment) => sum + payment.amountMinor, 0) >
-            Number(creditAccount.creditLimitMinor) -
-              Number(creditAccount.balanceMinor)))
+            Number(cuentaDeLaVenta.creditLimitMinor) -
+              Number(cuentaDeLaVenta.balanceMinor)))
     )
       return reportPayment(
         "La cuenta no está habilitada o el importe supera el crédito disponible.",
@@ -11463,6 +11591,18 @@ function Sales({
       return error(
         "El premio cubre toda la compra: agregá productos o quitá el premio.",
       );
+    const sinStock = lines.find(
+      (line) =>
+        !line.description &&
+        esDelTrabajo(trabajoEnVenta, line.productId) &&
+        // Mientras no llegó el producto no se sabe: lo revisa la API.
+        productoPorId(products, line.productId) &&
+        line.quantity > available(line.productId),
+    );
+    if (sinStock)
+      return error(
+        `No alcanza el stock de ${productoPorId(products, sinStock.productId)?.name ?? "un producto del trabajo"}. Cargalo desde Inventario o cambiá el trabajo.`,
+      );
     setCheckoutError("");
     if (!payments.length) precargarMonto(total);
     revisarReservas();
@@ -11484,7 +11624,7 @@ function Sales({
     setCheckoutError("");
     if (nextMethod === "ACCOUNT") {
       try {
-        setPayments(prepareAccountPayment(total, next, creditAccount));
+        setPayments(prepareAccountPayment(total, next, cuentaDeLaVenta));
         setPaymentAmount("");
       } catch (cause) {
         setPayments(next);
@@ -11529,7 +11669,7 @@ function Sales({
     setCheckoutError("");
     if (value === "ACCOUNT") {
       try {
-        setPayments(prepareAccountPayment(total, payments, creditAccount));
+        setPayments(prepareAccountPayment(total, payments, cuentaDeLaVenta));
         setPaymentAmount("");
       } catch (cause) {
         reportPayment(
@@ -11982,6 +12122,7 @@ function Sales({
               expectedPrizeDiscountMinor: String(premioEnvio),
             }
           : {}),
+        ...(trabajoEnVenta ? { optica: opticaParaEnviar(trabajoEnVenta) } : {}),
       };
       const sinConexion =
         token === TOKEN_SIN_CONEXION || !conectividad().enLinea;
@@ -11995,6 +12136,12 @@ function Sales({
         setSubmitting(false);
         return reportPayment(
           "Sin conexión no se pueden canjear premios. Quitalo para cobrar.",
+        );
+      }
+      if (sinConexion && trabajoEnVenta) {
+        setSubmitting(false);
+        return reportPayment(
+          "Sin conexión no se puede cobrar un trabajo. Esperá a que vuelva internet.",
         );
       }
       // Con Mercado Pago (SISTEMA-136) primero se cobra el QR y, acreditado, se
@@ -12032,7 +12179,8 @@ function Sales({
         if (
           !(cause instanceof SinConexionError) ||
           puntosVenta > 0 ||
-          premioVenta
+          premioVenta ||
+          trabajoEnVenta
         )
           throw cause;
         await cobrarSinConexion(cuerpo, finalPayments);
@@ -12977,27 +13125,56 @@ function Sales({
           )
         }
         prize={
-          premioVenta ? (
-            <div className="flex shrink-0 items-center gap-2 border-t border-marca-908 bg-marca-970 px-5 py-2 text-sm text-marca-535">
-              <Gift size={16} className="shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-semibold">{premioVenta.premio}</span> ·
-                Premio {premioVenta.codigo}
-              </span>
-              <span className="whitespace-nowrap font-semibold tabular-nums">
-                −{money(premioDescuentoMinor)}
-              </span>
-              <button
-                type="button"
-                aria-label="Quitar el premio de la venta"
-                disabled={submitting}
-                onClick={() => setPremioVenta(null)}
-                className="grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-700"
-              >
-                <X size={15} aria-hidden />
-              </button>
-            </div>
-          ) : undefined
+          <>
+            {trabajoEnVenta ? (
+              <div className="flex shrink-0 items-center gap-2 border-t border-marca-908 bg-marca-970 px-5 py-2 text-sm text-marca-535">
+                <Glasses size={16} className="shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold">
+                    {nombreDelCobro(trabajoEnVenta.cobro)}
+                  </span>{" "}
+                  · {trabajoEnVenta.cobro.clienteNombre}
+                  <span className="block text-xs text-slate-600">
+                    {trabajoEnVenta.cobro.parte === "CLIENTE"
+                      ? "¿Deja una seña? Al cobrar cargá lo que entrega y pasá el resto a Cuenta corriente."
+                      : "Dejalo a Cuenta corriente hasta que la obra social pague."}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Quitar el trabajo de la venta"
+                  disabled={submitting}
+                  onClick={() =>
+                    updateLineQuantity(trabajoEnVenta.lineas[0]!, 0)
+                  }
+                  className="grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-700"
+                >
+                  <X size={15} aria-hidden />
+                </button>
+              </div>
+            ) : null}
+            {premioVenta ? (
+              <div className="flex shrink-0 items-center gap-2 border-t border-marca-908 bg-marca-970 px-5 py-2 text-sm text-marca-535">
+                <Gift size={16} className="shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-semibold">{premioVenta.premio}</span> ·
+                  Premio {premioVenta.codigo}
+                </span>
+                <span className="whitespace-nowrap font-semibold tabular-nums">
+                  −{money(premioDescuentoMinor)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Quitar el premio de la venta"
+                  disabled={submitting}
+                  onClick={() => setPremioVenta(null)}
+                  className="grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-700"
+                >
+                  <X size={15} aria-hidden />
+                </button>
+              </div>
+            ) : null}
+          </>
         }
         points={
           mostrarPuntos && puntosCliente ? (
@@ -13120,7 +13297,9 @@ function Sales({
                               className="sales-cart-product-name text-[15px] font-semibold"
                               title={line.description ?? product?.name}
                             >
-                              {line.description ?? product?.name}
+                              {line.description ??
+                                product?.name ??
+                                nombreEncargado(trabajoEnVenta, line.productId)}
                             </p>
                           ) : (
                             // Tocar el nombre lo vuelve a mostrar en el cuadro
@@ -13194,23 +13373,28 @@ function Sales({
                                       )}
                                     </span>
                                   ))}
-                              {!line.description && line.skipOffers && (
-                                <span className="sale-offer-chip rounded-md bg-slate-100 text-[11px] font-bold text-slate-500">
-                                  Sin oferta
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      cambiarSinOfertas(line.productId, false)
-                                    }
-                                    title="Volver a aplicar la oferta"
-                                    className="sale-offer-chip-restore"
-                                  >
-                                    <span className="text-[11px] font-semibold">
-                                      Aplicar
-                                    </span>
-                                  </button>
-                                </span>
-                              )}
+                              {!line.description &&
+                                line.skipOffers &&
+                                !esDelTrabajo(
+                                  trabajoEnVenta,
+                                  line.productId,
+                                ) && (
+                                  <span className="sale-offer-chip rounded-md bg-slate-100 text-[11px] font-bold text-slate-500">
+                                    Sin oferta
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        cambiarSinOfertas(line.productId, false)
+                                      }
+                                      title="Volver a aplicar la oferta"
+                                      className="sale-offer-chip-restore"
+                                    >
+                                      <span className="text-[11px] font-semibold">
+                                        Aplicar
+                                      </span>
+                                    </button>
+                                  </span>
+                                )}
                               {line.productId === lastAddedId && (
                                 <span className="max-w-full truncate rounded-full bg-teal-100/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
                                   Recién agregado
@@ -13234,60 +13418,69 @@ function Sales({
                             )}
                         </div>
                       </div>
-                      <div className="sale-quantity-stepper">
-                        <button
-                          type="button"
-                          aria-label="Restar unidad"
-                          onClick={() => {
-                            updateLineQuantity(
-                              line.productId,
-                              line.quantity - 1,
-                            );
-                            window.requestAnimationFrame(() =>
-                              productSearchRef.current?.focus(),
-                            );
-                          }}
-                          className="p-1.5 text-slate-600 hover:text-teal-700"
-                        >
-                          <Minus size={15} />
-                        </button>
-                        <SaleQuantityInput
-                          onInvalid={error}
-                          quantity={line.quantity}
-                          maximum={
-                            line.description
-                              ? conceptMaximumQuantity(unitPrice)
-                              : available(line.productId)
-                          }
-                          name={line.description ?? product?.name ?? "Producto"}
-                          onFinished={() =>
-                            window.requestAnimationFrame(() =>
-                              productSearchRef.current?.focus(),
-                            )
-                          }
-                          onScan={scanIntoSale}
-                          onCommit={(quantity) =>
-                            updateLineQuantity(line.productId, quantity)
-                          }
-                        />
-                        <button
-                          type="button"
-                          aria-label="Sumar unidad"
-                          onClick={() => {
-                            updateLineQuantity(
-                              line.productId,
-                              line.quantity + 1,
-                            );
-                            window.requestAnimationFrame(() =>
-                              productSearchRef.current?.focus(),
-                            );
-                          }}
-                          className="p-1.5 text-slate-600 hover:text-teal-700"
-                        >
-                          <Plus size={15} />
-                        </button>
-                      </div>
+                      {esDelTrabajo(trabajoEnVenta, line.productId) ? (
+                        <p className="text-center text-sm font-semibold tabular-nums">
+                          {line.quantity}
+                        </p>
+                      ) : (
+                        <div className="sale-quantity-stepper">
+                          <button
+                            type="button"
+                            aria-label="Restar unidad"
+                            onClick={() => {
+                              updateLineQuantity(
+                                line.productId,
+                                line.quantity - 1,
+                              );
+                              window.requestAnimationFrame(() =>
+                                productSearchRef.current?.focus(),
+                              );
+                            }}
+                            className="p-1.5 text-slate-600 hover:text-teal-700"
+                          >
+                            <Minus size={15} />
+                          </button>
+                          <SaleQuantityInput
+                            onInvalid={error}
+                            quantity={line.quantity}
+                            maximum={
+                              line.description
+                                ? conceptMaximumQuantity(unitPrice)
+                                : available(line.productId)
+                            }
+                            name={
+                              line.description ?? product?.name ?? "Producto"
+                            }
+                            onFinished={() =>
+                              window.requestAnimationFrame(() =>
+                                productSearchRef.current?.focus(),
+                              )
+                            }
+                            onScan={scanIntoSale}
+                            onCommit={(quantity) =>
+                              updateLineQuantity(line.productId, quantity)
+                            }
+                          />
+                          <button
+                            type="button"
+                            aria-label="Sumar unidad"
+                            onClick={() => {
+                              updateLineQuantity(
+                                line.productId,
+                                line.quantity + 1,
+                              );
+                              window.requestAnimationFrame(() =>
+                                productSearchRef.current?.focus(),
+                              );
+                            }}
+                            className="p-1.5 text-slate-600 hover:text-teal-700"
+                          >
+                            <Plus size={15} />
+                          </button>
+                        </div>
+                      )}
                       {line.description ||
+                      esDelTrabajo(trabajoEnVenta, line.productId) ||
                       (!permisosVenta.descuento && !permisosVenta.aumento) ? (
                         <>
                           <p className="text-right text-xs font-medium text-slate-600">
@@ -13455,7 +13648,8 @@ function Sales({
       ) : null}
       {checkoutOpen && !resumeNeeded ? (
         <SaleCheckoutDialog
-          sinCuentaCorriente={!permisosVenta.fiado}
+          // El resto de un trabajo se puede dejar a cuenta sin ese permiso.
+          sinCuentaCorriente={!permisosVenta.fiado && !trabajoEnVenta}
           mercadoPago={
             mercadoPago?.visible
               ? {
@@ -13502,7 +13696,7 @@ function Sales({
           payments={groupedPayments}
           method={method}
           accountEnabled={Boolean(
-            creditAccount?.active && creditAccount.creditEnabled,
+            cuentaDeLaVenta?.active && cuentaDeLaVenta.creditEnabled,
           )}
           amount={paymentAmount}
           receivedMinor={paymentAmountMinor}

@@ -769,7 +769,7 @@ export function RenglonParaAvisar({
   );
 }
 
-function SinActualizar({ onReintentar }: { onReintentar: () => void }) {
+export function SinActualizar({ onReintentar }: { onReintentar: () => void }) {
   return (
     <p
       role="alert"
@@ -787,7 +787,7 @@ function SinActualizar({ onReintentar }: { onReintentar: () => void }) {
   );
 }
 
-function Vacio({ children }: { children: React.ReactNode }) {
+export function Vacio({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid flex-1 place-items-center p-10 text-center text-sm text-slate-500">
       <div className="max-w-md">{children}</div>

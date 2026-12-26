@@ -42,8 +42,14 @@ const TALLES_DE_MASCOTA = [
   "5",
   "6",
 ];
+/** El calibre de un armazón: el ancho de cada cristal en milímetros. */
+const CALIBRES = ["46", "48", "50", "51", "52", "53", "54", "55", "56", "58"];
 export const tallesSugeridos = (rubro?: Rubro) =>
-  rubro === "VETERINARIA" ? TALLES_DE_MASCOTA : TALLES_SUGERIDOS;
+  rubro === "VETERINARIA"
+    ? TALLES_DE_MASCOTA
+    : rubro === "OPTICA"
+      ? CALIBRES
+      : TALLES_SUGERIDOS;
 export const COLORES_SUGERIDOS = [
   "Blanco",
   "Rosa",

@@ -34,7 +34,7 @@ Alta y edición comparten un modal con datos principales, facturación, datos ad
 
 El teléfono se carga con un selector de país (+54 por defecto, con "Otro país" para cualquier otro código) y el número aparte; se guarda en un solo campo con el código, por ejemplo `+54 9 376 412-3456`, que es lo que necesita el enlace de WhatsApp. Un número pegado con `+` elige el país solo. Los teléfonos cargados sin código se muestran como Argentina y se guardan con +54 al guardar la ficha. Lo mismo vale para Proveedores. La lógica está en `apps/web/src/lib/phone-number.ts`; no cambia la API ni la base.
 
-Se conservan los permisos PARTY_READ/PARTY_MANAGE, la prevención de documentos duplicados, la confirmación de homónimos y la baja lógica/restauración. No modifica saldos, condiciones de crédito ni datos fiscales históricos. Las notificaciones de éxito usan el aviso temporal inferior derecho.
+Se conservan los permisos PARTY_READ/PARTY_MANAGE, la prevención de documentos duplicados, la confirmación de homónimos y la baja lógica/restauración. No se elimina a quien tiene saldo ni, en una óptica, trabajos sin entregar o sin cobrar. No modifica saldos, condiciones de crédito ni datos fiscales históricos. Las notificaciones de éxito usan el aviso temporal inferior derecho.
 
 ## CUIT primero y búsqueda en ARCA (09/11/2026, SISTEMA-70)
 

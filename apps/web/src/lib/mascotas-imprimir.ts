@@ -15,7 +15,8 @@ export type QueImprimir =
   | { que: "historia" }
   | { que: "indicaciones"; atencion: AtencionDeMascota };
 
-const e = (texto: string) =>
+/** Para poner un texto de la persona adentro de una hoja. */
+export const e = (texto: string) =>
   texto.replace(
     /[&<>"']/g,
     (c) =>
@@ -24,7 +25,7 @@ const e = (texto: string) =>
       ]!,
   );
 
-const ESTILO = `*{box-sizing:border-box}body{margin:0;color:#1e293b;font:13px/1.5 ${FAMILIA_DOCUMENTOS}}
+export const ESTILO = `*{box-sizing:border-box}body{margin:0;color:#1e293b;font:13px/1.5 ${FAMILIA_DOCUMENTOS}}
 .hoja{width:794px;min-height:1123px;padding:56px 60px;background:#fff}
 header{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #0f766e;padding-bottom:14px}
 h1{margin:0;font-size:21px}h2{margin:26px 0 8px;font-size:15px}

@@ -6,6 +6,7 @@ describe("informe de crédito: clientes eliminados (SISTEMA-200)", () => {
     id,
     name: id,
     active,
+    creditEnabled: true,
     creditLimitMinor: 1000n,
     allowCreditWithOverdueDebt: false,
   });

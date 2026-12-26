@@ -66,6 +66,19 @@ export function devueltoPorRenglon(
   return devuelto;
 }
 
+/** Con esta nota ya no queda nada de la venta sin devolver. */
+export const seDevolvioTodo = (
+  vendidos: readonly Pick<RenglonVendido, "id" | "quantity">[],
+  devuelto: ReadonlyMap<string, number>,
+  renglones: readonly Pick<RenglonNota, "saleItemId" | "quantity">[],
+) =>
+  vendidos.every(
+    ({ id, quantity }) =>
+      (devuelto.get(id) ?? 0) +
+        (renglones.find((r) => r.saleItemId === id)?.quantity ?? 0) >=
+      quantity,
+  );
+
 /**
  * Renglones de la nota con su importe. El descuento de la venta (ofertas
  * incluidas) se prorratea por acumulado: el último centavo va a la última

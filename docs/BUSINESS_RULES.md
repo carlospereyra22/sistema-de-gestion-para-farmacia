@@ -510,6 +510,16 @@ Pedido del usuario: que cada cosa que se puede hacer tenga su permiso y que nadi
 - El aviso al dueño se manda a mano por WhatsApp: el sistema arma el mensaje y anota que se avisó. No hay envíos automáticos.
 - Ver exige el permiso de ver clientes; cargar y cambiar, el de administrarlos. Ver MASCOTAS.md.
 
+## Ópticas: recetas y trabajos (26/12/2026, SISTEMA-206)
+
+- Existe sólo en el rubro Óptica. La receta es de un cliente; el trabajo, de una sucursal, con su número. No se borran: se anulan con motivo.
+- El trabajo no cobra ni mueve stock: lo hace la venta con que se cobra, al precio acordado y sin ofertas. Se cobra una sola vez. Si la venta se anula, vuelve a quedar sin cobrar.
+- **Seña.** Lo que resta de un trabajo puede quedar a cuenta corriente aunque el cliente no la tenga habilitada ni con crédito, y sin permiso para fiar. El tope es el total acordado. Es la única excepción: fuera de un trabajo valen las reglas de siempre.
+- La obra social es un cliente más. Su parte va en otra venta a su nombre, que puede juntar varios trabajos.
+- Ya cobrado no cambian los precios, lo que lleva ni la obra social. Para eso se anula la venta.
+- Bajar el precio de un producto al cargar el trabajo pide el permiso de descuentos; subirlo, el de aumentar precios. El costo del laboratorio lo ve sólo quien ve costos.
+- Los avisos se mandan a mano por WhatsApp. El libro recetario depende de cada provincia: confirmarlo con el Colegio. Ver OPTICA.md.
+
 ## Plazos por producto y descripción (26/12/2026, SISTEMA-204)
 
 - **Plazo del proveedor según el producto.** El plazo habitual vale para todo; se le pueden sumar excepciones por producto, laboratorio o categoría. Manda la más puntual, en ese orden, y las subcategorías heredan la de la más cercana hacia arriba. Sin plazo habitual no se cargan excepciones.

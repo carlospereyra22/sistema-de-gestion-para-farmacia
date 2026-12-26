@@ -2,6 +2,7 @@ import {
   armarRenglonesNota,
   devueltoPorRenglon,
   repartirNota,
+  seDevolvioTodo,
   whereNotasCredito,
   type RenglonVendido,
 } from "./nota-credito";
@@ -85,6 +86,18 @@ describe("nota de crédito: renglones", () => {
 });
 
 describe("nota de crédito: lo ya devuelto", () => {
+  it("sabe cuándo ya se devolvió toda la venta", () => {
+    const vendidos = [renglon(), renglon({ id: "r2", quantity: 1 })];
+    const con = (r1: number, r2: number) =>
+      seDevolvioTodo(vendidos, new Map([["r1", 2]]), [
+        { saleItemId: "r1", quantity: r1 },
+        { saleItemId: "r2", quantity: r2 },
+      ]);
+    expect(con(1, 1)).toBe(true);
+    expect(con(0, 1)).toBe(false);
+    expect(seDevolvioTodo(vendidos, new Map(), [])).toBe(false);
+  });
+
   it("suma devoluciones y notas anteriores sin contar dos veces la liquidación", () => {
     const nota = "0f8fad5b-d9cb-469f-a165-70867728950e";
     const devuelto = devueltoPorRenglon(

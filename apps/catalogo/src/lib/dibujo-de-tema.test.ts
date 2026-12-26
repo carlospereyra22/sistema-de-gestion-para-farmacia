@@ -47,6 +47,21 @@ describe("ilustración de cada tarjeta sin foto (SISTEMA-204)", () => {
     expect(veterinaria("Camas y cuchas")).toBe("CUCHA");
   });
 
+  it("la óptica lleva los suyos (SISTEMA-206)", () => {
+    const optica = (t: string) => dibujoDeTema(t, null, "OPTICA");
+    expect(optica("Armazones infantiles")).toBe("ANTEOJOS");
+    expect(optica("Anteojos de sol")).toBe("ANTEOJOS_DE_SOL");
+    expect(optica("Para los días de sol")).toBe("ANTEOJOS_DE_SOL");
+    expect(optica("Lentes de contacto y cuidado")).toBe("CONTACTO");
+    expect(optica("Líquidos y soluciones")).toBe("CONTACTO");
+    expect(optica("Paños y limpieza")).toBe("ESTUCHE");
+    expect(optica("Protección solar")).toBe("ANTEOJOS_DE_SOL");
+    expect(optica("Lo nuevo")).toBe("ANTEOJOS");
+    // En los demás, el sol sigue siendo el protector.
+    expect(farmacia("Protección solar")).toBe("SOL");
+    expect(farmacia("Anteojos de lectura")).toBe("ANTEOJOS");
+  });
+
   it("si el título no dice nada, mira qué busca; y si no, el rubro", () => {
     expect(
       dibujoDeTema(

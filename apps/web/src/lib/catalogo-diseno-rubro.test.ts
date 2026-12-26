@@ -13,7 +13,7 @@ const actual = {
   secciones: [],
 } as DisenoCatalogo;
 const DE_FARMACIA =
-  /farmacia|medicament|receta|dermocosm|vitamin|ibuprof|médic|vichy|roche|bag[oó]|eucerin/i;
+  /farmacia|medicament|receta|dermocosm|vitamin|ibuprof|médic|vichy|roche|bag[oó]|eucerin|rutina/i;
 
 describe("diseños de partida por rubro (SISTEMA-194)", () => {
   it.each(BASES)("%s: la farmacia lo recibe como siempre", (base) => {
@@ -25,14 +25,21 @@ describe("diseños de partida por rubro (SISTEMA-194)", () => {
 
   it.each(
     BASES.flatMap((base) =>
-      (["PANALERA", "VETERINARIA"] as const).map((rubro) => ({ base, rubro })),
+      (["PANALERA", "VETERINARIA", "OPTICA"] as const).map((rubro) => ({
+        base,
+        rubro,
+      })),
     ),
   )("$base: $rubro no arranca con nada de farmacia", ({ base, rubro }) => {
     const diseno = disenoDeBase(base, actual, nuevoId, rubro);
     expect(JSON.stringify(diseno)).not.toMatch(DE_FARMACIA);
     // Ni con lo del otro rubro.
     expect(JSON.stringify(diseno)).not.toMatch(
-      rubro === "PANALERA" ? /mascota|perro|gato/i : /beb[eé]|pañal/i,
+      rubro === "PANALERA"
+        ? /mascota|perro|gato|armaz/i
+        : rubro === "OPTICA"
+          ? /mascota|perro|gato|beb[eé]|pañal/i
+          : /beb[eé]|pañal|armaz/i,
     );
     // Tiene las mismas secciones, con lo suyo, y los ejemplos prendidos.
     expect(diseno.secciones.map((s) => s.tipo)).toEqual(

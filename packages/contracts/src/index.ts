@@ -145,6 +145,7 @@ export const CATEGORY_ICONS = [
   "first-aid",
   "oral-care",
   "eye",
+  "glasses",
   "ear",
   "drops",
   "scissors",
@@ -200,6 +201,7 @@ export type {
 // Los valores van acá y en los otros archivos sólo tipos: la API compilada carga
 // este archivo con Node, que no encuentra un "./mascotas" sin extensión.
 export type * from "./mascotas";
+export type * from "./optica";
 export type * from "./transferencias";
 export const ESPECIES = [
   { codigo: "PERRO", nombre: "Perro" },
@@ -235,6 +237,58 @@ export const ESTADOS_DE_TURNO = [
 ] as const;
 
 export const FILTROS_DE_PROXIMOS = ["ATRASADOS", "SEMANA", "MES"] as const;
+
+// --- Óptica (SISTEMA-206): recetas, trabajos y avisos ------------------------
+export const USOS_DE_RECETA = [
+  { codigo: "LEJOS", nombre: "Lejos" },
+  { codigo: "CERCA", nombre: "Cerca" },
+  { codigo: "LEJOS_Y_CERCA", nombre: "Lejos y cerca" },
+  { codigo: "BIFOCAL", nombre: "Bifocal" },
+  { codigo: "MULTIFOCAL", nombre: "Multifocal" },
+  { codigo: "OCUPACIONAL", nombre: "Ocupacional" },
+  { codigo: "CONTACTO", nombre: "Lentes de contacto" },
+] as const;
+
+/** Hacia dónde va la base de un prisma. */
+export const BASES_DE_PRISMA = [
+  { codigo: "SUPERIOR", nombre: "Superior" },
+  { codigo: "INFERIOR", nombre: "Inferior" },
+  { codigo: "NASAL", nombre: "Nasal" },
+  { codigo: "TEMPORAL", nombre: "Temporal" },
+] as const;
+
+export const TIPOS_DE_TRABAJO = [
+  { codigo: "ANTEOJOS", nombre: "Anteojos" },
+  { codigo: "CONTACTO", nombre: "Lentes de contacto" },
+  { codigo: "REPARACION", nombre: "Reparación" },
+  { codigo: "OTRO", nombre: "Otro" },
+] as const;
+
+/** Cómo va un trabajo. ENTREGADO y ANULADO ya no están abiertos. */
+export const ESTADOS_DE_TRABAJO = [
+  { codigo: "A_PEDIR", nombre: "Para mandar" },
+  { codigo: "EN_LABORATORIO", nombre: "En el laboratorio" },
+  { codigo: "LISTO", nombre: "Listo para retirar" },
+  { codigo: "ENTREGADO", nombre: "Entregado" },
+  { codigo: "ANULADO", nombre: "Anulado" },
+] as const;
+
+export const TIPOS_DE_RENGLON_DE_TRABAJO = [
+  { codigo: "ARMAZON", nombre: "Armazón" },
+  { codigo: "CRISTALES", nombre: "Cristales" },
+  { codigo: "CONTACTO", nombre: "Lentes de contacto" },
+  { codigo: "OTRO", nombre: "Otro" },
+] as const;
+
+/** Quién paga cada parte de un trabajo con obra social. */
+export const PARTES_DE_COBRO = ["CLIENTE", "OBRA_SOCIAL"] as const;
+
+export const AVISOS_DE_OPTICA = [
+  "RETIRAR",
+  "ATRASADOS",
+  "RENOVAR",
+  "REPONER",
+] as const;
 
 // --- Diseño propio del catálogo online (SISTEMA-139) --------------------------
 import type {
@@ -387,6 +441,7 @@ export const ICONOS_DISENO = [
   "etiqueta",
   "estrella",
   "jeringa",
+  "anteojos",
   "termometro",
   "hoja",
   "sol",
@@ -495,6 +550,14 @@ export const RUBROS = [
     apagados: ["MEDICAMENTOS", "BASE_PVP"],
   },
   {
+    codigo: "OPTICA",
+    nombre: "Óptica",
+    detalle:
+      "Con recetas, trabajos al laboratorio, obras sociales y libro recetario, además de la venta.",
+    // La base y su PVP son de medicamentos (SISTEMA-206).
+    apagados: ["MEDICAMENTOS", "BASE_PVP"],
+  },
+  {
     codigo: "COMERCIO",
     nombre: "Comercio general",
     detalle: "Para cualquier otro negocio, sin lo propio de medicamentos.",
@@ -522,6 +585,8 @@ export const MODULOS_DE_GESTION = [
   "MEDICAMENTOS",
   // Mascotas, historia clínica y próximas fechas (SISTEMA-202).
   "MASCOTAS",
+  // Recetas, trabajos y libro recetario de una óptica (SISTEMA-206).
+  "OPTICA",
   // Buscar en la base de medicamentos y vincular productos para que tomen el
   // PVP (SISTEMA-184): una pañalera la usa sin el resto de Medicamentos.
   "BASE_PVP",
@@ -536,13 +601,14 @@ export type ModuloDeGestion = (typeof MODULOS_DE_GESTION)[number];
 /**
  * Los que existen en un solo rubro (SISTEMA-192): en los demás cuentan siempre
  * como apagados, aunque estén prendidos, y no se ofrecen. Una pañalera nunca habla
- * de laboratorio, droga ni receta, y sólo una veterinaria tiene Mascotas
- * (SISTEMA-202). Como se guardan sólo los apagados, un módulo propio de un rubro
+ * de laboratorio, droga ni receta, sólo una veterinaria tiene Mascotas
+ * (SISTEMA-202) y sólo una óptica, recetas de anteojos (SISTEMA-206). Como se guardan sólo los apagados, un módulo propio de un rubro
  * va siempre acá: si no, aparece prendido en todas las empresas.
  */
 export const MODULO_SOLO_DE: Partial<Record<ModuloDeGestion, Rubro>> = {
   MEDICAMENTOS: "FARMACIA",
   MASCOTAS: "VETERINARIA",
+  OPTICA: "OPTICA",
 };
 
 // Las vistas previas de Finanzas no crean cuentas ni inicializan el plan.

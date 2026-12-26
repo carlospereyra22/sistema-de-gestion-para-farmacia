@@ -2,6 +2,12 @@
 
 ## DECIDED
 
+- 26/12/2026 (SISTEMA-206): la óptica es un rubro más, con un módulo propio (Trabajos). El
+  trabajo se cobra con una venta común enlazada, y no con un cobro aparte: así Caja, stock,
+  factura, reportes y anulaciones no se duplican. La seña es esa misma venta con una parte a
+  cuenta corriente; por eso se permite aunque el cliente no tenga crédito, con tope en lo
+  acordado. La obra social es un cliente, con su cuenta. Ver `OPTICA.md`.
+
 - 24/12/2026 (SISTEMA-203): pasar mercadería entre empresas del mismo dueño (pedido del
   usuario) es la misma transferencia de siempre con una empresa destino, y no una venta en
   una y una compra en la otra. Pasa al costo y las dos lo anotan en su contabilidad: así no

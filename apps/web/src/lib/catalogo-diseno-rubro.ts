@@ -112,8 +112,53 @@ const VETERINARIA: LoSuyo = {
   ],
 };
 
+const OPTICA: LoSuyo = {
+  negocio: "óptica",
+  menu: [
+    ["Armazones", "armazon", "anteojos"],
+    ["Anteojos de sol", "sol", "sol"],
+    ["Lentes de contacto", "contacto", "brillo"],
+    ["Accesorios", "estuche", "etiqueta"],
+  ],
+  mosaico: [
+    ["Armazones", "armazon"],
+    ["Anteojos de sol", "sol"],
+    ["Lentes de contacto", "contacto"],
+    ["Líquidos y soluciones", "liquido"],
+    ["Anteojos de lectura", "lectura"],
+    ["Estuches", "estuche"],
+    ["Armazones infantiles", "infantil"],
+    ["Cristales", "cristal"],
+    ["Clip on", "clip"],
+    ["Paños y limpieza", "paño"],
+    ["Cadenas y cordones", "cadena"],
+    ["Polarizados", "polarizado"],
+    ["Armazones deportivos", "deportivo"],
+    ["Repuestos", "plaquetas"],
+  ],
+  productos: [
+    ["Armazones para cada estilo", "armazon"],
+    ["Para los días de sol", "sol"],
+    ["Lentes de contacto y cuidado", "contacto"],
+  ],
+  marcas: [
+    "Ray-Ban",
+    "Vulk",
+    "Rusty",
+    "Infinit",
+    "Reef",
+    "Oakley",
+    "Acuvue",
+    "Air Optix",
+  ],
+};
+
 /** Los demás rubros no están: de un comercio no se sabe qué vende. */
-const LO_SUYO: Partial<Record<Rubro, LoSuyo>> = { PANALERA, VETERINARIA };
+const LO_SUYO: Partial<Record<Rubro, LoSuyo>> = {
+  PANALERA,
+  VETERINARIA,
+  OPTICA,
+};
 
 const CONSULTAS: DestinoDiseno = {
   tipo: "TEXTO",
@@ -140,10 +185,14 @@ function enOrden<T>(lista: readonly T[]) {
 /** «Tu farmacia…», «en la farmacia»: el nombre del negocio en cada texto. */
 function sinFarmacia<T>(valor: T, negocio: string): T {
   if (typeof valor === "string")
-    return valor
-      .replace(/\bTu farmacia\b/g, `Tu ${negocio}`)
-      .replace(/\bNuestra farmacia\b/g, "Nuestro local")
-      .replace(/\b([Ee])n la farmacia\b/g, "$1n el local") as T;
+    return (
+      valor
+        .replace(/\bTu farmacia\b/g, `Tu ${negocio}`)
+        .replace(/\bNuestra farmacia\b/g, "Nuestro local")
+        .replace(/\b([Ee])n la farmacia\b/g, "$1n el local")
+        // Una rutina es de cremas: acá no se vende eso (SISTEMA-206).
+        .replace("Armá tu rutina", "Para todos los días") as T
+    );
   if (Array.isArray(valor))
     return valor.map((item: unknown) => sinFarmacia(item, negocio)) as T;
   if (valor && typeof valor === "object")

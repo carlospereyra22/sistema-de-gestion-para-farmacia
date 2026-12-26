@@ -3960,6 +3960,8 @@ export async function createSale(
     clientOperationId?: string;
     priceListId?: string;
     customerId?: string;
+    /** Trabajos de una óptica que se cobran con esta venta (SISTEMA-206). */
+    optica?: import("@gestion/contracts").OpticaEnLaVenta;
     items: {
       productId?: string;
       description?: string;

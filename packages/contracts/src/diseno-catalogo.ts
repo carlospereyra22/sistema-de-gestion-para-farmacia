@@ -136,6 +136,7 @@ export type IconoDiseno =
   | "etiqueta"
   | "estrella"
   | "jeringa"
+  | "anteojos"
   | "termometro"
   | "hoja"
   | "sol"

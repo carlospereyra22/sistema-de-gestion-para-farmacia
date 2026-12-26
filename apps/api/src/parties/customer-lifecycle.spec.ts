@@ -16,6 +16,7 @@ describe("customer soft deletion", () => {
         update: jest.fn().mockResolvedValue({}),
       },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
+      opticaTrabajo: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const transaction = jest.fn(
       async (work: (client: typeof tx) => Promise<unknown>) => work(tx),
@@ -64,6 +65,16 @@ describe("customer soft deletion", () => {
     await expect(
       service.setCustomerActive("actor", "org", "customer", false),
     ).rejects.toThrow("saldo");
+    expect(tx.customer.update).not.toHaveBeenCalled();
+  });
+  it("no elimina a quien tiene un trabajo de óptica pendiente", async () => {
+    const { service, tx } = setup();
+    tx.opticaTrabajo.findMany.mockResolvedValue([
+      { numero: 7, estado: "LISTO", coberturaMinor: 0n, renglones: [] },
+    ]);
+    await expect(
+      service.setCustomerActive("actor", "org", "customer", false),
+    ).rejects.toThrow("N° 7");
     expect(tx.customer.update).not.toHaveBeenCalled();
   });
   it("restores without changing balances or credit settings", async () => {

@@ -22,11 +22,13 @@ import { ProductionSalesService } from "../fiscal/production-sales.service";
 import { anotarDevolucion } from "../mercado-pago/cobro-en-venta";
 import { MercadoPagoDevolucionesService } from "../mercado-pago/devoluciones.service";
 import { disponibleParaDevolver } from "../mercado-pago/reglas";
+import { soltarTrabajos } from "../optica/cobro-de-trabajos";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   armarRenglonesNota,
   devueltoPorRenglon,
   repartirNota,
+  seDevolvioTodo,
   whereNotasCredito,
   type FiltroNotasCredito,
   type PedidoNota,
@@ -396,11 +398,8 @@ export class NotasCreditoService {
           throw new BadRequestException(
             "Confirmá que se emite una nota de crédito real en ARCA.",
           );
-        const renglones = armarRenglonesNota(
-          sale.items,
-          await this.devuelto(tx, org, saleId),
-          input.items,
-        );
+        const devuelto = await this.devuelto(tx, org, saleId);
+        const renglones = armarRenglonesNota(sale.items, devuelto, input.items);
 
         // Primero baja lo que se debe en cuenta corriente de esos artículos.
         const pendiente = new Map<string, bigint>();
@@ -580,6 +579,10 @@ export class NotasCreditoService {
             },
           });
         }
+
+        // Trabajo de una óptica (SISTEMA-206): devuelto entero, queda sin cobrar.
+        if (seDevolvioTodo(sale.items, devuelto, renglones))
+          await soltarTrabajos(tx, org, saleId);
 
         // Puntos (SISTEMA-129): se revierte la parte de los sumados y vuelve
         // la de los canjeados en los artículos devueltos.
