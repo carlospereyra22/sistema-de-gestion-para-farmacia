@@ -137,6 +137,8 @@ export type TrabajoDeOptica = {
   totalMinor: string;
   coberturaMinor: string;
   cobrado: boolean;
+  /** Al cobrarlo dejó una parte (o todo) a cuenta corriente. */
+  quedoACuenta: boolean;
   coberturaCobrada: boolean;
   avisadoEn: string | null;
   creadoEn: string;

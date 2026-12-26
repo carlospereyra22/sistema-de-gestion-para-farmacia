@@ -22,22 +22,24 @@ mismo dueño se puede pasar mercadería, siempre con una transferencia (ver
 | Farmacia         | (tiene todo)                             |
 | Pañalera         | Medicamentos                             |
 | Veterinaria      | Medicamentos, Base de medicamentos y PVP |
+| Óptica           | Medicamentos, Base de medicamentos y PVP |
 | Comercio general | Medicamentos, Base de medicamentos y PVP |
 
-| Módulo                     | Qué incluye                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------ |
-| Medicamentos               | Receta, droga, laboratorio y genéricos                                               |
-| Base de medicamentos y PVP | Buscar en la base (Inicio, Productos y Compras), tomar el PVP y precios para revisar |
-| Seguimientos               | Seguimientos de clientes                                                             |
-| Ofertas                    | Ofertas y promociones                                                                |
-| Compras                    | Compras, proveedores y lo que se les debe                                            |
-| Transferencias             | Mercadería entre sucursales y entre empresas del mismo dueño                         |
-| Finanzas                   | Tesorería y Contabilidad                                                             |
-| Mascotas                   | Ficha, historia clínica y avisos a los dueños (sólo veterinarias, ver `MASCOTAS.md`) |
+| Módulo                     | Qué incluye                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| Medicamentos               | Receta, droga, laboratorio y genéricos                                                   |
+| Base de medicamentos y PVP | Buscar en la base (Inicio, Productos y Compras), tomar el PVP y precios para revisar     |
+| Seguimientos               | Seguimientos de clientes                                                                 |
+| Ofertas                    | Ofertas y promociones                                                                    |
+| Compras                    | Compras, proveedores y lo que se les debe                                                |
+| Transferencias             | Mercadería entre sucursales y entre empresas del mismo dueño                             |
+| Finanzas                   | Tesorería y Contabilidad                                                                 |
+| Mascotas                   | Ficha, historia clínica y avisos a los dueños (sólo veterinarias, ver `MASCOTAS.md`)     |
+| Recetas y trabajos         | Recetas, trabajos al laboratorio, obras sociales y libro (sólo ópticas, ver `OPTICA.md`) |
 
 - El rubro decide con qué **arranca** la empresa. Después el superadmin prende o apaga cada módulo
   en el detalle de la empresa; cambiar el rubro no toca los módulos.
-- **Mascotas existe sólo en Veterinaria** (SISTEMA-202), con la misma regla que Medicamentos: qué módulo es de un
+- **Mascotas existe sólo en Veterinaria** (SISTEMA-202) **y Recetas y trabajos sólo en Óptica** (SISTEMA-206), con la misma regla que Medicamentos: qué módulo es de un
   solo rubro está en `MODULO_SOLO_DE` (`packages/contracts`).
 - **Medicamentos existe sólo en Farmacia** (SISTEMA-192). En una pañalera o un comercio
   cuenta siempre como apagado aunque la base lo tenga prendido, no se ofrece en el panel y la API rechaza

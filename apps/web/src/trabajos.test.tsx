@@ -21,6 +21,7 @@ const trabajo: TrabajoDeOptica = {
   totalMinor: "10000000",
   coberturaMinor: "3000000",
   cobrado: false,
+  quedoACuenta: false,
   coberturaCobrada: false,
   avisadoEn: null,
   creadoEn: "2026-12-10T12:00:00.000Z",
@@ -48,6 +49,9 @@ describe("Trabajos de una óptica (SISTEMA-206)", () => {
     ])
       expect(ver()).toContain(texto);
     expect(ver({ cobrado: true })).toContain("Cobrado");
+    expect(ver({ cobrado: true, quedoACuenta: true })).toContain(
+      "Dejó a cuenta",
+    );
     // Anulado, o todo a cargo de la obra social: no hay nada que cobrar.
     expect(ver({ estado: "ANULADO" })).not.toContain("Sin cobrar");
     expect(ver({ coberturaMinor: "10000000" })).not.toContain("Sin cobrar");

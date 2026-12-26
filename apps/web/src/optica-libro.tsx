@@ -224,6 +224,7 @@ export function LibroRecetarioVista({
       {abierto === "hoja" && leido ? (
         <A4PreviewDialog
           title="Libro recetario"
+          apaisada
           html={hojaDelLibro(leido, empresa, sucursal)}
           onClose={() => setAbierto(undefined)}
         />

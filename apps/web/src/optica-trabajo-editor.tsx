@@ -497,8 +497,8 @@ export function EditorDeTrabajo({
             </div>
 
             <Titulo>Obra social (opcional)</Titulo>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]">
-              <Campo titulo="Cuál: es un cliente más, con su cuenta">
+            <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]">
+              <Campo titulo="Cuál (se guarda como un cliente)">
                 <ElegirCliente
                   opcional
                   token={token}
@@ -556,7 +556,7 @@ export function EditorDeTrabajo({
 
           <Titulo>Laboratorio y fechas</Titulo>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Campo titulo="Laboratorio que lo hace: se cargan en Proveedores">
+            <Campo titulo="Laboratorio que lo hace (se cargan en Proveedores)">
               <SearchableSaleSelect
                 floatingOptions
                 label="Laboratorio que lo hace"
@@ -633,7 +633,7 @@ export function EditorDeTrabajo({
             </Campo>
           </div>
 
-          <dl className="mt-4 flex flex-wrap justify-end gap-x-6 gap-y-1 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600 tabular-nums">
+          <dl className="mt-4 flex flex-wrap items-baseline justify-end gap-x-6 gap-y-1 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600 tabular-nums">
             <Importe que="Total" minor={cuenta.total} />
             {cuenta.cobertura > 0n ? (
               <Importe que="Cubre la obra social" minor={cuenta.cobertura} />

@@ -13123,7 +13123,7 @@ function Sales({
                   · {trabajoEnVenta.cobro.clienteNombre}
                   <span className="block text-xs text-slate-600">
                     {trabajoEnVenta.cobro.parte === "CLIENTE"
-                      ? "Si deja una seña, el resto va a Cuenta corriente."
+                      ? "¿Deja una seña? Al cobrar cargá lo que entrega y pasá el resto a Cuenta corriente."
                       : "Dejalo a Cuenta corriente hasta que la obra social pague."}
                   </span>
                 </span>
@@ -13358,23 +13358,28 @@ function Sales({
                                       )}
                                     </span>
                                   ))}
-                              {!line.description && line.skipOffers && (
-                                <span className="sale-offer-chip rounded-md bg-slate-100 text-[11px] font-bold text-slate-500">
-                                  Sin oferta
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      cambiarSinOfertas(line.productId, false)
-                                    }
-                                    title="Volver a aplicar la oferta"
-                                    className="sale-offer-chip-restore"
-                                  >
-                                    <span className="text-[11px] font-semibold">
-                                      Aplicar
-                                    </span>
-                                  </button>
-                                </span>
-                              )}
+                              {!line.description &&
+                                line.skipOffers &&
+                                !esDelTrabajo(
+                                  trabajoEnVenta,
+                                  line.productId,
+                                ) && (
+                                  <span className="sale-offer-chip rounded-md bg-slate-100 text-[11px] font-bold text-slate-500">
+                                    Sin oferta
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        cambiarSinOfertas(line.productId, false)
+                                      }
+                                      title="Volver a aplicar la oferta"
+                                      className="sale-offer-chip-restore"
+                                    >
+                                      <span className="text-[11px] font-semibold">
+                                        Aplicar
+                                      </span>
+                                    </button>
+                                  </span>
+                                )}
                               {line.productId === lastAddedId && (
                                 <span className="max-w-full truncate rounded-full bg-teal-100/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
                                   Recién agregado

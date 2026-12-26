@@ -7,6 +7,8 @@ import { printA4Frame } from "./lib/a4-print";
 /** Alto de una hoja A4 a 96 ppp y separación entre hojas del documento. */
 const ALTO_HOJA = 1123;
 const ENTRE_HOJAS = 24;
+/** La misma hoja acostada. */
+const ALTO_APAISADA = 794;
 
 /**
  * Hoja A4 en tamaño real, con impresión o "Guardar como PDF" del navegador.
@@ -19,6 +21,7 @@ export function A4PreviewDialog({
   html,
   autoPrint = false,
   closeAfterAutoPrint = false,
+  apaisada = false,
   onClose,
 }: {
   title: string;
@@ -30,13 +33,16 @@ export function A4PreviewDialog({
    * vista previa (hoja de preparación, SISTEMA-124: se imprime de una).
    */
   closeAfterAutoPrint?: boolean;
+  /** Hoja acostada, para tablas anchas (libro recetario, SISTEMA-206). */
+  apaisada?: boolean;
   onClose: () => void;
 }) {
+  const altoDeHoja = apaisada ? ALTO_APAISADA : ALTO_HOJA;
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const autoPrinted = useRef(false);
   const [ready, setReady] = useState(false);
-  const [alto, setAlto] = useState(ALTO_HOJA);
+  const [alto, setAlto] = useState(altoDeHoja);
   // Hojas A4 que ocupa al imprimir (SISTEMA-124): un remito largo usa más de una.
   const [hojasA4, setHojasA4] = useState(1);
   const [message, setMessage] = useState("");
@@ -76,7 +82,7 @@ export function A4PreviewDialog({
     setHojasA4(
       hojas.reduce(
         (suma, hoja) =>
-          suma + Math.max(1, Math.ceil((hoja.offsetHeight - 4) / ALTO_HOJA)),
+          suma + Math.max(1, Math.ceil((hoja.offsetHeight - 4) / altoDeHoja)),
         0,
       ) || 1,
     );
@@ -86,8 +92,8 @@ export function A4PreviewDialog({
             suma + hoja.offsetHeight + (i < hojas.length - 1 ? ENTRE_HOJAS : 0),
           0,
         )
-      : (documento?.documentElement.scrollHeight ?? ALTO_HOJA);
-    setAlto(Math.max(ALTO_HOJA, total));
+      : (documento?.documentElement.scrollHeight ?? altoDeHoja);
+    setAlto(Math.max(altoDeHoja, total));
   };
   const content = (
     <dialog
@@ -101,7 +107,7 @@ export function A4PreviewDialog({
       onKeyDown={(event) => {
         if (event.key === "Escape") event.stopPropagation();
       }}
-      className="m-auto h-[95dvh] w-[min(96vw,880px)] max-w-none overflow-hidden rounded-2xl border border-slate-200 p-0 shadow-xl backdrop:bg-velo/40"
+      className={`m-auto h-[95dvh] ${apaisada ? "w-[min(96vw,1210px)]" : "w-[min(96vw,880px)]"} max-w-none overflow-hidden rounded-2xl border border-slate-200 p-0 shadow-xl backdrop:bg-velo/40`}
     >
       <div className="flex h-full flex-col">
         <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-100 bg-white px-5 py-3">
@@ -148,7 +154,9 @@ export function A4PreviewDialog({
             {message}
           </p>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-niebla-973 p-4">
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto ${apaisada ? "overflow-x-auto" : "overflow-x-hidden"} bg-niebla-973 p-4`}
+        >
           {/* Sin scripts: sólo mismo origen (para imprimir) y diálogos del navegador. */}
           <iframe
             ref={frame}
@@ -161,7 +169,7 @@ export function A4PreviewDialog({
               setReady(true);
             }}
             style={{ height: alto }}
-            className="mx-auto block w-[794px] max-w-none overflow-hidden border-0 bg-white shadow"
+            className={`mx-auto block ${apaisada ? "w-[1123px]" : "w-[794px]"} max-w-none overflow-hidden border-0 bg-white shadow`}
           />
         </div>
       </div>

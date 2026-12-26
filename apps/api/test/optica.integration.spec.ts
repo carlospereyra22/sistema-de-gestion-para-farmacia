@@ -329,6 +329,7 @@ describe("óptica (esquema aislado)", () => {
     expect(await o.stock()).toBe(4);
     expect(await trabajos.ficha(o.yo, o.org, id)).toMatchObject({
       cobrado: true,
+      quedoACuenta: true,
       cobro: {
         saleId: venta.id,
         totalMinor: "8000000",

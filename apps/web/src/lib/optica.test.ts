@@ -70,6 +70,7 @@ const trabajo: FichaDeTrabajo = {
   totalMinor: "10000000",
   coberturaMinor: "3000000",
   cobrado: true,
+  quedoACuenta: true,
   coberturaCobrada: false,
   avisadoEn: null,
   creadoEn: "2026-12-26T01:30:00.000Z",
@@ -220,6 +221,7 @@ describe("cómo viene un trabajo", () => {
   it("un trabajo listo no está atrasado", () => {
     expect(cuandoSeEntrega("EN_LABORATORIO", -1)?.texto).toBe("Atrasado 1 día");
     expect(cuandoSeEntrega("LISTO", -3)).toBeNull();
+    expect(cuandoSeEntrega("LISTO", 7)).toBeNull();
     expect(cuandoSeEntrega("A_PEDIR", 0)?.texto).toBe("Para hoy");
     expect(cuandoSeEntrega("ENTREGADO", -3)).toBeNull();
     expect(cuandoSeEntrega("A_PEDIR", null)).toBeNull();

@@ -13,7 +13,7 @@ export function DibujoOptica() {
   return (
     <>
       {/* Tabla para medir la vista */}
-      <g transform="translate(222 22)">
+      <g transform="translate(100 20)">
         <rect
           x="4"
           y="4"
@@ -48,7 +48,7 @@ export function DibujoOptica() {
         />
       </g>
       {/* Anteojos */}
-      <g transform="translate(103 62)">
+      <g transform="translate(166 64)">
         <ellipse
           cx="56"
           cy="49"

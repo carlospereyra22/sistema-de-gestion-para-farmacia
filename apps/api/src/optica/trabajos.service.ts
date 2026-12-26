@@ -63,6 +63,7 @@ const PARA_LISTAR = {
   customer: CLIENTE,
   laboratorio: { select: { id: true, name: true } },
   renglones: { orderBy: { orden: "asc" } },
+  sale: { select: { payments: { select: { method: true } } } },
 } as const satisfies Prisma.OpticaTrabajoInclude;
 
 type TrabajoLeido = Prisma.OpticaTrabajoGetPayload<{
@@ -94,6 +95,9 @@ function comoTrabajo(t: TrabajoLeido, hoy: string): TrabajoDeOptica {
     totalMinor: totalDelTrabajo(t.renglones).toString(),
     coberturaMinor: t.coberturaMinor.toString(),
     cobrado: Boolean(t.saleId),
+    quedoACuenta: Boolean(
+      t.sale?.payments.some(({ method }) => method === "ACCOUNT"),
+    ),
     coberturaCobrada: Boolean(t.coberturaSaleId),
     avisadoEn: instante(t.avisadoEn),
     creadoEn: t.createdAt.toISOString(),

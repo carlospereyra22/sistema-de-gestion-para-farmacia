@@ -281,14 +281,11 @@ export function cuandoSeEntrega(
   estado: EstadoDeTrabajo,
   dias: number | null,
 ): { texto: string; tono: TonoDeTrabajo } | null {
-  if (dias === null || estado === "ENTREGADO" || estado === "ANULADO")
+  // Listo, lo que falta es que lo pasen a buscar: la fecha ya no dice nada.
+  if (dias === null || (estado !== "A_PEDIR" && estado !== "EN_LABORATORIO"))
     return null;
   const cantidad = Math.abs(dias) === 1 ? "1 día" : `${Math.abs(dias)} días`;
-  // Listo, lo que falta es que lo pasen a buscar: ya no está atrasado.
-  if (dias < 0)
-    return estado === "LISTO"
-      ? null
-      : { texto: `Atrasado ${cantidad}`, tono: "rojo" };
+  if (dias < 0) return { texto: `Atrasado ${cantidad}`, tono: "rojo" };
   if (dias === 0) return { texto: "Para hoy", tono: "ambar" };
   return {
     texto: dias === 1 ? "Para mañana" : `En ${cantidad}`,

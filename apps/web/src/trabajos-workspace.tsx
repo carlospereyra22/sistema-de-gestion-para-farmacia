@@ -432,16 +432,20 @@ export function RenglonDeTrabajo({
           </span>
           {t.estado !== "ANULADO" && suyo > 0n ? (
             <span
-              className={`block text-xs ${t.cobrado ? "text-emerald-700" : "text-amber-700"}`}
+              className={`block text-xs ${t.cobrado && !t.quedoACuenta ? "text-emerald-700" : "text-amber-700"}`}
             >
-              {t.cobrado ? "Cobrado" : "Sin cobrar"}
+              {!t.cobrado
+                ? "Sin cobrar"
+                : t.quedoACuenta
+                  ? "Dejó a cuenta"
+                  : "Cobrado"}
             </span>
           ) : null}
         </span>
         <ChevronRight
           size={16}
           aria-hidden
-          className="text-slate-400 max-md:order-2"
+          className="text-slate-400 max-md:order-2 max-md:justify-self-end"
         />
       </button>
     </li>
