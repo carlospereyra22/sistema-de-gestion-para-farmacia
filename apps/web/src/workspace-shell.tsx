@@ -419,6 +419,8 @@ import {
 } from "./lib/active-cash-register";
 import { SaleCashStatus } from "./cash-register-picker";
 import { CashWorkspace } from "./cash-workspace";
+import { CrearPrimeraCaja } from "./crear-primera-caja";
+import { DescripcionDelCatalogo } from "./descripcion-del-catalogo";
 import { MoneyInput } from "./money-input";
 import { stockLevel } from "./lib/stock-level";
 import {
@@ -1489,6 +1491,30 @@ export function WorkspaceShell({
     cajaLeida?.de === `${organizationId}:${branchId}`
       ? cajaLeida.bien
       : undefined;
+  // Sin ninguna caja, crearla se ofrece sola en Caja y en Ventas (SISTEMA-204).
+  // Una vez por sucursal: si la cierran, en Caja queda el botón para abrirla.
+  const claveDeCaja = `${organizationId}:${branchId}`;
+  const [primeraCaja, setPrimeraCaja] = useState<{
+    clave: string;
+    abierta: boolean;
+  }>();
+  const enCajaOVentas = view === "Caja" || view === "Ventas";
+  const faltaCaja =
+    enCajaOVentas &&
+    Boolean(accessToken && organizationId && branchId) &&
+    accessToken !== TOKEN_SIN_CONEXION &&
+    conectividad().enLinea &&
+    permissionCodes.includes("CASH_READ") &&
+    cajaConfirmada === true &&
+    !registers.length;
+  useEffect(() => {
+    if (faltaCaja)
+      setPrimeraCaja((antes) =>
+        antes?.clave === claveDeCaja
+          ? antes
+          : { clave: claveDeCaja, abierta: true },
+      );
+  }, [faltaCaja, claveDeCaja]);
   const refreshRevision = useRef(0);
   const soltarCopia = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(soltarCopia.current), []);
@@ -3423,6 +3449,12 @@ export function WorkspaceShell({
                   leida={cajaConfirmada}
                   done={() => refreshCash().catch(cajaSinRespuesta)}
                   error={setMessage}
+                  onCrearPrimera={
+                    permissionCodes.includes("CASH_CONFIGURE")
+                      ? () =>
+                          setPrimeraCaja({ clave: claveDeCaja, abierta: true })
+                      : undefined
+                  }
                 />
               </PantallaDeFondo>
             ) : null}
@@ -3753,6 +3785,31 @@ export function WorkspaceShell({
             ) : null}
           </section>
         </div>
+        {ready &&
+        enCajaOVentas &&
+        primeraCaja?.abierta &&
+        primeraCaja.clave === claveDeCaja ? (
+          <CrearPrimeraCaja
+            key={claveDeCaja}
+            token={accessToken!}
+            organizationId={organizationId!}
+            branchId={branchId}
+            sucursal={branches.find((branch) => branch.id === branchId)?.name}
+            puedeCrear={permissionCodes.includes("CASH_CONFIGURE")}
+            onCreada={() => refreshCash().catch(cajaSinRespuesta)}
+            onIrACaja={
+              view === "Ventas" && canOpenView("Caja", permissionCodes)
+                ? () => {
+                    setPrimeraCaja({ clave: claveDeCaja, abierta: false });
+                    setPage("Caja");
+                  }
+                : undefined
+            }
+            onCerrar={() =>
+              setPrimeraCaja({ clave: claveDeCaja, abierta: false })
+            }
+          />
+        ) : null}
         {pendingSaleConfirmation ? (
           <PendingSaleConfirmDialog
             action={pendingSaleConfirmation.action}
@@ -4313,6 +4370,7 @@ function Products({
     "auto" | "medicine" | "other"
   >("auto");
   const [description, setDescription] = useState("");
+  const [descripcionCatalogo, setDescripcionCatalogo] = useState("");
   const [editingProduct, setEditingProduct] = useState<CatalogProduct>();
   // Con la base (SISTEMA-184), lo vinculado se guarda como medicamento: así toma
   // el PVP. Sin ninguna de las dos nada nuevo lo es; lo que ya lo era sigue igual, así
@@ -4714,6 +4772,7 @@ function Products({
           vatRate: ivaElegido,
           // Una prenda se vende siempre por unidad.
           saleUnit: "UNIT",
+          descripcionCatalogo: descripcionCatalogo.trim() || undefined,
           imageDataUrl: fotoPrincipal,
           branchId,
           ...(unitCostMinor === null ? {} : { unitCostMinor }),
@@ -4785,6 +4844,7 @@ function Products({
             saleUnit,
             prescriptionRequired,
             description,
+            descripcionCatalogo,
             ...(isMedication && selectedReference
               ? {
                   externalReferenceSource: selectedReference.source,
@@ -4859,6 +4919,7 @@ function Products({
             saleUnit,
             prescriptionRequired,
             description: description || undefined,
+            descripcionCatalogo: descripcionCatalogo.trim() || undefined,
             equivalentBarcodes: [
               ...(importedBarcode ? [importedBarcode] : []),
               ...pendingEquivalents,
@@ -5155,6 +5216,7 @@ function Products({
     idDeModelo.current = "";
     setMedicationMode("auto");
     setDescription("");
+    setDescripcionCatalogo("");
     cancelReferenceSearch();
     referenceBarcodeCopied.current = "";
     autoApplyBarcode.current = "";
@@ -5549,6 +5611,7 @@ function Products({
     setSaleUnit(product.saleUnit);
     setPrescriptionRequired(product.prescriptionRequired);
     setDescription(product.description ?? "");
+    setDescripcionCatalogo(product.descripcionCatalogo ?? "");
   };
   useEffect(() => {
     if (initialProduct) edit(initialProduct);
@@ -7837,6 +7900,10 @@ function Products({
                     }
                   />
                 )}
+                <DescripcionDelCatalogo
+                  valor={descripcionCatalogo}
+                  onCambiar={setDescripcionCatalogo}
+                />
                 <div className={conTalles ? "hidden" : "space-y-4"}>
                   <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
                     <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">

@@ -304,6 +304,28 @@ describe("catálogo online", () => {
     ]);
   });
 
+  it("publica la descripción del catálogo y nunca la nota interna (SISTEMA-204)", async () => {
+    const f = await farmacia(`descripcion-${randomUUID().slice(0, 8)}`);
+    const slug = (await gestion.configuracion(f.user.id, f.org.id)).slug;
+    await db.product.updateMany({
+      where: { organizationId: f.org.id, name: "Agua" },
+      data: {
+        descripcionCatalogo: "Agua mineral de 500 ml",
+        description: "NOTA INTERNA",
+      },
+    });
+    await db.product.updateMany({
+      where: { organizationId: f.org.id, name: "Antibiótico" },
+      data: { description: "NOTA INTERNA" },
+    });
+    const { items } = await publico.productos(slug, undefined, {});
+    expect(items.map((p) => [p.name, p.descripcion])).toEqual([
+      ["Agua", "Agua mineral de 500 ml"],
+      ["Antibiótico", undefined],
+    ]);
+    expect(JSON.stringify(items)).not.toContain("NOTA INTERNA");
+  });
+
   it("receta: se publica sólo con el interruptor y sin envío se retira (SISTEMA-127)", async () => {
     const f = await farmacia(`receta-${randomUUID().slice(0, 8)}`);
     const config = await gestion.configuracion(f.user.id, f.org.id);

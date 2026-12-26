@@ -47,6 +47,7 @@ import {
   unoOColor,
   UUID,
 } from "./catalogo-diseno-piezas";
+import { disenoSinOfertas } from "./catalogo-diseno-sin-ofertas";
 import {
   banner,
   bannersDeTienda,
@@ -801,20 +802,29 @@ export const origenCompleto = (origen: OrigenProductosDiseno) =>
 /**
  * El diseño como lo ve un cliente: sin las secciones ocultas ni las de otros
  * grupos, con los destinos resueltos. No se mandan las secciones a medio
- * armar (sin elementos, sin texto, productos sin origen) ni una de "todas las
- * ofertas" sin ofertas vigentes.
+ * armar (sin elementos, sin texto, productos sin origen). Sin ofertas
+ * vigentes, lo que hablaba de ellas muestra los productos (SISTEMA-204).
  */
 export function disenoPublico(
-  diseno: DisenoCatalogo,
+  guardado: DisenoCatalogo,
   contexto: ContextoPublicoDiseno,
 ): DisenoPublicoCatalogo {
   const resolver = <T extends { destino: DestinoDiseno }>(item: T) => ({
     ...item,
     destino: destinoPublico(item.destino, contexto),
   });
+  const suyo: DisenoCatalogo = {
+    ...guardado,
+    secciones: guardado.secciones.filter(
+      (s) =>
+        s.visible &&
+        leTocaAlGrupo(s.grupos, contexto.grupo) &&
+        (s.tipo !== "PRODUCTOS" || origenCompleto(s.origen)),
+    ),
+  };
+  const diseno = contexto.hayOfertas ? suyo : disenoSinOfertas(suyo);
   const secciones: SeccionPublicaDiseno[] = [];
   for (const s of diseno.secciones) {
-    if (!s.visible || !leTocaAlGrupo(s.grupos, contexto.grupo)) continue;
     // Lo que sólo sirve para editar no se manda al cliente.
     const { visible, grupos, ...resto } = s;
     void visible;
@@ -844,8 +854,6 @@ export function disenoPublico(
         });
         break;
       case "PRODUCTOS":
-        if (!origenCompleto(resto.origen)) break;
-        if (resto.origen.tipo === "ALL_OFFERS" && !contexto.hayOfertas) break;
         secciones.push({
           ...resto,
           banner: resto.banner ? resolver(resto.banner) : null,

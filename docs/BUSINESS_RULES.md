@@ -484,3 +484,11 @@ Pedido del usuario: que cada cosa que se puede hacer tenga su permiso y que nadi
 - Turnos por sucursal: no se borran, se cancelan. Dos del mismo profesional a la misma hora piden confirmación. Moverlo lo deja sin confirmar. Atenderlo lo carga en la historia y lo cierra.
 - El aviso al dueño se manda a mano por WhatsApp: el sistema arma el mensaje y anota que se avisó. No hay envíos automáticos.
 - Ver exige el permiso de ver clientes; cargar y cambiar, el de administrarlos. Ver MASCOTAS.md.
+
+## Plazos por producto, descripción y primera caja (26/12/2026, SISTEMA-204)
+
+- **Plazo del proveedor según el producto.** El plazo habitual vale para todo; se le pueden sumar excepciones por producto, laboratorio o categoría. Manda la más puntual, en ese orden, y las subcategorías heredan la de la más cercana hacia arriba. Sin plazo habitual no se cargan excepciones.
+- Al recibir una compra, la deuda se propone separada en un vencimiento por plazo. Si se corrige el total (por ejemplo, con el IVA), se reparte en la misma proporción. Se puede volver a un solo vencimiento. La suma de los vencimientos tiene que dar el total; si no, no entra ni la deuda ni la mercadería. Cambiar los plazos no toca deudas ya registradas.
+- **Descripción del catálogo.** Cada negocio escribe la suya; no la completa ninguna IA. Es pública. La nota «Indicaciones de la farmacia» es otra cosa: sigue siendo interna y nunca sale en el catálogo.
+- **Primera caja.** Sin ninguna caja en la sucursal, Caja y Ventas ofrecen crearla. Crearla no la abre ni mueve dinero.
+- **Dibujos de ejemplo.** Los lugares sin foto de los cuatro diseños muestran un dibujo del rubro hasta que el negocio sube la suya. No representan productos ni ofertas reales. Ver CATALOGO_ONLINE.md.

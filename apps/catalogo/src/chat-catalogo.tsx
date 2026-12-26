@@ -21,6 +21,7 @@ import {
   LogIn,
   MapPin,
   Paperclip,
+  Package,
   Pill,
   RotateCw,
   Search,
@@ -37,6 +38,7 @@ import { IconoMensaje } from "./icono-mensaje";
 import { IconoWhatsapp } from "./icono-whatsapp";
 import { SelectorChat, type StickerDelSelector } from "./selector-chat";
 import { esSticker, insertarEmoji } from "./lib/emojis";
+import { conMedicamentos } from "./lib/palabras";
 import {
   ACEPTA_EL_CHAT,
   esImagenDelChat,
@@ -860,7 +862,10 @@ function BotonesDelAsistente({
   return (
     <span className="mt-2 flex flex-col gap-1.5">
       {atajos.map((atajo) => {
-        const Icono = ICONO_DEL_ATAJO[atajo.tipo];
+        const Icono =
+          atajo.tipo === "producto" && !conMedicamentos()
+            ? Package
+            : ICONO_DEL_ATAJO[atajo.tipo];
         const to = rutaDelAtajo(slug, atajo, conCatalogo);
         if (atajo.tipo === "agregar")
           return (

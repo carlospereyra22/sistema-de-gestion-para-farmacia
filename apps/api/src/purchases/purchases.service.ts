@@ -797,9 +797,16 @@ export class PurchasesService {
           documentNumber: "",
           issuedOn: input.issuedOn ?? payableToday(input.occurredAt),
           amountMinor: input.debt.amountMinor,
-          dues: [
-            { dueOn: input.debt.dueOn, amountMinor: input.debt.amountMinor },
-          ],
+          // Con plazos distintos por producto, un vencimiento por plazo
+          // (SISTEMA-204). Que sumen el total lo valida Cuentas por pagar.
+          dues: input.debt.dues?.length
+            ? input.debt.dues
+            : [
+                {
+                  dueOn: input.debt.dueOn,
+                  amountMinor: input.debt.amountMinor,
+                },
+              ],
           reference: `Recepción ${receipt.id.slice(0, 8).toUpperCase()}`,
         },
         tx,

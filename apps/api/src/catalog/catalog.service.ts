@@ -138,6 +138,7 @@ const CATALOG_PRODUCT_FIELDS = {
   externalReferenceCheckedAt: true,
   saleUnit: true,
   description: true,
+  descripcionCatalogo: true,
   prescriptionRequired: true,
   active: true,
 } satisfies Prisma.ProductSelect;
@@ -1727,6 +1728,7 @@ export class CatalogService {
       externalReferencePriceMinor?: number | null;
       saleUnit?: "BOX" | "BLISTER" | "UNIT";
       description?: string;
+      descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
       manualCostMinor?: number | null;
@@ -1849,6 +1851,7 @@ export class CatalogService {
       externalReferencePriceMinor?: number | null;
       saleUnit?: "BOX" | "BLISTER" | "UNIT";
       description?: string;
+      descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
       manualCostMinor?: number | null;
@@ -1922,6 +1925,7 @@ export class CatalogService {
       externalReferencePriceMinor?: number | null;
       saleUnit?: "BOX" | "BLISTER" | "UNIT";
       description?: string;
+      descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
       manualCostMinor?: number | null;
@@ -2095,6 +2099,9 @@ export class CatalogService {
           : {}),
         ...(input.description !== undefined
           ? { description: input.description.trim() || null }
+          : {}),
+        ...(input.descripcionCatalogo !== undefined
+          ? { descripcionCatalogo: input.descripcionCatalogo.trim() || null }
           : {}),
         ...(input.prescriptionRequired !== undefined
           ? { prescriptionRequired: input.prescriptionRequired }
@@ -2791,6 +2798,7 @@ export class CatalogService {
       externalReferencePriceMinor?: number;
       saleUnit?: "BOX" | "BLISTER" | "UNIT";
       description?: string;
+      descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
       manualCostMinor?: number | null;
@@ -3042,6 +3050,7 @@ export class CatalogService {
       externalReferencePriceMinor?: number;
       saleUnit?: "BOX" | "BLISTER" | "UNIT";
       description?: string;
+      descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
       manualCostMinor?: number | null;
@@ -3123,6 +3132,7 @@ export class CatalogService {
       externalReferencePriceMinor?: number;
       saleUnit?: "BOX" | "BLISTER" | "UNIT";
       description?: string;
+      descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
       manualCostMinor?: number | null;
@@ -3214,6 +3224,7 @@ export class CatalogService {
           input.manualCostMinor == null ? null : BigInt(input.manualCostMinor),
         vatRate: input.vatRate ?? ivaPredeterminado(isMedication),
         description: input.description?.trim(),
+        descripcionCatalogo: input.descripcionCatalogo?.trim() || null,
         prescriptionRequired: input.prescriptionRequired,
       },
     });

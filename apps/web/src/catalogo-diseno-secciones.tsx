@@ -930,7 +930,14 @@ function EditorOrigen({
   const t = useTextosDelRubro();
   return (
     <div className="flex flex-col gap-2">
-      <Campo etiqueta="Qué productos muestra">
+      <Campo
+        etiqueta="Qué productos muestra"
+        ayuda={
+          origen.tipo === "ALL_OFFERS"
+            ? "Si no hay ofertas vigentes, muestra tus productos con el título «Nuestros productos»."
+            : undefined
+        }
+      >
         <ProductFilterSelect
           compact
           flotante

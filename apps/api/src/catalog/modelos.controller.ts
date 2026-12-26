@@ -72,6 +72,8 @@ class AltaDeModeloDto extends IngresoDeModeloDto {
   @IsOptional() @IsIn(["IVA_21", "IVA_10_5", "EXENTO"]) vatRate?:
     "IVA_21" | "IVA_10_5" | "EXENTO";
   @IsOptional() @IsIn(["BOX", "UNIT"]) saleUnit?: "BOX" | "UNIT";
+  /** La que ve el cliente en el catálogo online (SISTEMA-204). */
+  @IsOptional() @IsString() @MaxLength(2000) descripcionCatalogo?: string;
   @IsOptional() @IsString() @MaxLength(82000) imageDataUrl?: string;
   @IsArray()
   @ArrayMaxSize(COMBINACIONES_MAXIMAS)

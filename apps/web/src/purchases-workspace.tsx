@@ -66,6 +66,7 @@ import { PreguntaNotaCredito } from "./supplier-payables/pregunta-nota-credito";
 import {
   suggestedDebt,
   receiptDebtBody,
+  repartirPorPlazo,
   type ReceiptDebtDraft,
 } from "./supplier-payables/receipt-debt-rules";
 import { DataTableEsperando } from "./data-table";
@@ -838,6 +839,31 @@ export function PurchasesWorkspace({
     );
   }, 0n);
   const pendingEstimate = `${pendingEstimateMinor / 100n},${String(pendingEstimateMinor % 100n).padStart(2, "0")}`;
+  // La deuda, separada por el plazo de cada producto (SISTEMA-204).
+  const porPlazo = (recibido: boolean) => {
+    const costo = (i: Purchase["items"][number]) =>
+      /^\d+$/.test(i.unitCostMinor ?? "") ? BigInt(i.unitCostMinor!) : 0n;
+    const entero = (n: number) =>
+      Number.isSafeInteger(n) && n > 0 ? BigInt(n) : 0n;
+    return repartirPorPlazo(
+      draft?.debt,
+      recibido ? receiptEstimate : pendingEstimate,
+      currentItems.map((i) => ({
+        productId: i.productId,
+        minor:
+          costo(i) *
+          (recibido
+            ? (draft?.lots ?? [])
+                .filter((l) => l.itemId === i.id)
+                .reduce((suma, l) => suma + entero(Number(l.quantity)), 0n)
+            : entero(purchasePending(i))),
+      })),
+      suppliers.find(
+        (s) => s.id === (draft?.purchase?.supplierId ?? draft?.supplierId),
+      ),
+      (id) => productoPorId(products, id),
+    );
+  };
   const totalPending = currentItems.reduce(
     (sum, i) => sum + purchasePending(i),
     0,
@@ -859,7 +885,11 @@ export function PurchasesWorkspace({
             body: {
               operationId: draft.operationId,
               notes: draft.notes,
-              debt: receiptDebtBody(draft.debt, receiptEstimate),
+              debt: receiptDebtBody(
+                draft.debt,
+                receiptEstimate,
+                porPlazo(true),
+              ),
               items: prepareReceiptLines(draft.lots, currentItems, reglasDe),
             },
           };
@@ -907,7 +937,11 @@ export function PurchasesWorkspace({
                   path: "/direct",
                   body: {
                     ...body,
-                    debt: receiptDebtBody(draft.debt, receiptEstimate),
+                    debt: receiptDebtBody(
+                      draft.debt,
+                      receiptEstimate,
+                      porPlazo(true),
+                    ),
                     receipts: prepareReceiptLines(
                       draft.lots,
                       currentItems,
@@ -2357,6 +2391,7 @@ export function PurchasesWorkspace({
                       pendingEstimate={
                         selectedQuantity === 0 ? pendingEstimate : undefined
                       }
+                      reparto={porPlazo(selectedQuantity > 0)}
                       onChange={(debt) => patch({ debt })}
                     />
                   )}

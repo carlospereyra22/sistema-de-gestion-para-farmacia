@@ -24,7 +24,13 @@ import { useFichaPedida } from "./use-ficha-pedida";
 import { BarraCarrito } from "./barra-carrito";
 import { CarritoLateral } from "./carrito-lateral";
 import { CarruselBanners } from "./carrusel-banners";
-import { bannersDelCatalogo } from "./lib/ejemplos";
+import { Dibujo } from "./dibujos";
+import { dibujoDeTema, type NombreDeDibujo } from "./lib/dibujo-de-tema";
+import {
+  bannersDelCatalogo,
+  rubroDe,
+  type RubroDeEjemplo,
+} from "./lib/ejemplos";
 import { DetalleProducto } from "./detalle-producto";
 import { FilaDeslizable } from "./fila-deslizable";
 import { IconoDeAcceso } from "./icono-de-acceso";
@@ -64,6 +70,7 @@ import {
   FORMA_MOSAICO,
   PROPORCION_BANNER,
   rutaConFiltros,
+  vidrieraSinOfertas,
 } from "./lib/diseno";
 import { paramsDeFiltros, SIN_FILTROS, type Filtros } from "./lib/filtros";
 import { claveDeRecuerdo, recordado, recordar } from "./lib/recuerdo";
@@ -74,6 +81,17 @@ const Marcada = createContext<string | null>(null);
 const AbrirDestino = createContext<Abrir>(() => undefined);
 /** El catálogo que se muestra, para las imágenes de fondo de las secciones. */
 const SlugCatalogo = createContext("");
+/** El rubro, si el diseño lleva imágenes de ejemplo; si no, null. */
+const EjemplosDelRubro = createContext<RubroDeEjemplo | null>(null);
+/** La ilustración para donde falta una foto (SISTEMA-204), o null. */
+function useDibujo() {
+  const rubro = useContext(EjemplosDelRubro);
+  return (
+    titulo: string,
+    destino?: DestinoPublicoDiseno | null,
+  ): NombreDeDibujo | null =>
+    rubro ? dibujoDeTema(titulo, destino, rubro) : null;
+}
 
 /**
  * El estilo del fondo de una sección: el color y, si la farmacia subió una,
@@ -193,58 +211,62 @@ export function PaginaDisenada({
   return (
     <AbrirDestino.Provider value={abrir}>
       <SlugCatalogo.Provider value={slug}>
-        <Marcada.Provider value={marcada}>
-          <div className="flex flex-col">
-            {diseno.secciones.map((seccion) => (
-              <SeccionDisenada
-                key={seccion.id}
-                seccion={seccion}
-                estilo={diseno.estilo}
-                contexto={contexto}
-                onAmpliar={setAmpliado}
-                onFiltrar={filtrar}
-              />
-            ))}
-            {!diseno.secciones.length ? (
-              <p className="px-4 py-16 text-center text-sm text-slate-500">
-                Esta página todavía no tiene secciones.
-              </p>
-            ) : null}
-          </div>
+        <EjemplosDelRubro.Provider
+          value={contexto.ejemplos?.banners ? rubroDe(contexto.portada) : null}
+        >
+          <Marcada.Provider value={marcada}>
+            <div className="flex flex-col">
+              {diseno.secciones.map((seccion) => (
+                <SeccionDisenada
+                  key={seccion.id}
+                  seccion={seccion}
+                  diseno={diseno}
+                  contexto={contexto}
+                  onAmpliar={setAmpliado}
+                  onFiltrar={filtrar}
+                />
+              ))}
+              {!diseno.secciones.length ? (
+                <p className="px-4 py-16 text-center text-sm text-slate-500">
+                  Esta página todavía no tiene secciones.
+                </p>
+              ) : null}
+            </div>
 
-          {/* Espacio para que la tarjeta del carrito no tape el final. */}
-          {unidades ? <div className="h-[var(--barra-carrito)]" /> : null}
-          {unidades ? (
-            <BarraCarrito
-              portada={portada}
-              unidades={unidades}
-              estimado={estimado}
-              onAbrir={() => setCarritoAbierto(true)}
-            />
-          ) : null}
-          {carritoAbierto ? (
-            <CarritoLateral contexto={contexto} onCerrar={cerrarCarrito} />
-          ) : null}
-          <AvisoDeFicha aviso={ficha.aviso} onCerrar={ficha.cerrar} />
-          {ampliado ? (
-            <DetalleProducto
-              slug={slug}
-              producto={ampliado}
-              cotizacion={cotizacion}
-              cantidad={cantidadDe(ampliado.id)}
-              pedible={esPedible(ampliado)}
-              onCantidad={(cantidad) => fijarCantidad(ampliado, cantidad)}
-              onCerrar={cerrarAmpliado}
-            />
-          ) : null}
-          {ventana ? (
-            <VentanaTexto
-              titulo={ventana.titulo}
-              texto={ventana.texto}
-              onCerrar={cerrarVentana}
-            />
-          ) : null}
-        </Marcada.Provider>
+            {/* Espacio para que la tarjeta del carrito no tape el final. */}
+            {unidades ? <div className="h-[var(--barra-carrito)]" /> : null}
+            {unidades ? (
+              <BarraCarrito
+                portada={portada}
+                unidades={unidades}
+                estimado={estimado}
+                onAbrir={() => setCarritoAbierto(true)}
+              />
+            ) : null}
+            {carritoAbierto ? (
+              <CarritoLateral contexto={contexto} onCerrar={cerrarCarrito} />
+            ) : null}
+            <AvisoDeFicha aviso={ficha.aviso} onCerrar={ficha.cerrar} />
+            {ampliado ? (
+              <DetalleProducto
+                slug={slug}
+                producto={ampliado}
+                cotizacion={cotizacion}
+                cantidad={cantidadDe(ampliado.id)}
+                pedible={esPedible(ampliado)}
+                onCantidad={(cantidad) => fijarCantidad(ampliado, cantidad)}
+                onCerrar={cerrarAmpliado}
+              />
+            ) : null}
+            {ventana ? (
+              <VentanaTexto
+                titulo={ventana.titulo}
+                texto={ventana.texto}
+                onCerrar={cerrarVentana}
+              />
+            ) : null}
+          </Marcada.Provider>
+        </EjemplosDelRubro.Provider>
       </SlugCatalogo.Provider>
     </AbrirDestino.Provider>
   );
@@ -252,19 +274,21 @@ export function PaginaDisenada({
 
 function SeccionDisenada({
   seccion,
-  estilo,
+  diseno,
   contexto,
   onAmpliar,
   onFiltrar,
 }: {
   seccion: SeccionPublicaDiseno;
-  estilo: EstiloDiseno;
+  diseno: DisenoPublicoCatalogo;
   contexto: ContextoCatalogo;
   onAmpliar: (producto: ProductoCatalogo) => void;
   onFiltrar: (filtros: Filtros) => void;
 }) {
   const { slug } = contexto;
+  const { estilo } = diseno;
   const oscuro = fondoDeSeccion(seccion.fondo).oscuro;
+  const dibujoPara = useDibujo();
   switch (seccion.tipo) {
     case "CARRUSEL":
       return (
@@ -433,16 +457,20 @@ function SeccionDisenada({
         <SeccionProductos
           seccion={seccion}
           estilo={estilo}
+          sinOfertas={vidrieraSinOfertas(seccion, diseno)}
           contexto={contexto}
           onAmpliar={onAmpliar}
           onFiltrar={onFiltrar}
         />
       );
-    case "IMAGEN_TEXTO":
+    case "IMAGEN_TEXTO": {
+      const dibujo = seccion.imagen
+        ? null
+        : dibujoPara(seccion.titulo, seccion.boton?.destino);
       return (
         <Marco seccion={seccion} estilo={estilo} sinTitulo>
           <div
-            className={`grid items-center gap-6 md:gap-10 ${seccion.imagen ? "md:grid-cols-2" : ""}`}
+            className={`grid items-center gap-6 md:gap-10 ${seccion.imagen || dibujo ? "md:grid-cols-2" : ""}`}
           >
             {seccion.imagen ? (
               <img
@@ -453,6 +481,14 @@ function SeccionDisenada({
                   seccion.lado === "DERECHA" ? "md:order-last" : ""
                 }`}
               />
+            ) : dibujo ? (
+              <div
+                className={`flex aspect-[2/1] w-full items-center justify-center rounded-2xl md:aspect-[4/3] ${
+                  oscuro ? "bg-white/10 text-white" : "bg-teal-50 text-teal-700"
+                } ${seccion.lado === "DERECHA" ? "md:order-last" : ""}`}
+              >
+                <Dibujo nombre={dibujo} className="h-[72%] max-w-[80%]" />
+              </div>
             ) : null}
             <div className="flex flex-col items-start gap-3">
               {seccion.titulo ? (
@@ -484,6 +520,7 @@ function SeccionDisenada({
           </div>
         </Marco>
       );
+    }
     case "TEXTO":
       return (
         <Marco seccion={seccion} estilo={estilo}>
@@ -738,6 +775,8 @@ function TarjetaMosaico({
   textoEn: "ARRIBA" | "ABAJO" | "CENTRO" | "BANDA";
 }) {
   const encuadre = item.encuadre ?? "CENTRO";
+  const dibujoPara = useDibujo();
+  const dibujo = item.imagen ? null : dibujoPara(item.titulo, item.destino);
   const foto = item.imagen ? (
     <img
       src={imagenDeDiseno(slug, item.imagen)}
@@ -776,6 +815,12 @@ function TarjetaMosaico({
           style={colorDeTarjeta(item.color).estilo}
         >
           {imagen}
+          {dibujo ? (
+            <Dibujo
+              nombre={dibujo}
+              className="absolute inset-[18%] size-[64%] transition-transform duration-500 group-hover:scale-105"
+            />
+          ) : null}
         </span>
         <span className="text-sm font-semibold leading-snug">
           {item.titulo}
@@ -824,7 +869,14 @@ function TarjetaMosaico({
             style={pintura.estilo}
           />
           {imagen}
-          {item.imagen ? null : (
+          {item.imagen ? null : dibujo ? (
+            <span className="absolute inset-0 flex items-center justify-center text-slate-700">
+              <Dibujo
+                nombre={dibujo}
+                className="h-[78%] max-w-[80%] transition-transform duration-500 group-hover:scale-105"
+              />
+            </span>
+          ) : (
             <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-slate-700 underline-offset-4 group-hover:underline">
               Ver productos
             </span>
@@ -858,11 +910,18 @@ function TarjetaMosaico({
       ) : null}
       {item.titulo ? (
         <span
-          className={`relative flex size-full flex-col p-3 md:p-4 ${lugar} ${imagen ? "text-white" : ""}`}
+          className={`relative flex size-full flex-col p-3 md:p-4 ${lugar} ${imagen ? "text-white" : ""} ${dibujo ? "gap-2" : ""}`}
         >
-          <span className="titulo-diseno text-base font-bold leading-tight drop-shadow-sm md:text-lg">
+          {/* El dibujo ocupa lo que deja el título: nunca se pisan. */}
+          {dibujo && textoEn !== "ARRIBA" ? (
+            <Dibujo nombre={dibujo} className="min-h-0 w-full flex-1" />
+          ) : null}
+          <span className="titulo-diseno shrink-0 text-base font-bold leading-tight drop-shadow-sm md:text-lg">
             {item.titulo}
           </span>
+          {dibujo && textoEn === "ARRIBA" ? (
+            <Dibujo nombre={dibujo} className="min-h-0 w-full flex-1" />
+          ) : null}
         </span>
       ) : null}
     </ConDestino>
@@ -884,12 +943,14 @@ function SeccionBanners({
   slug: string;
 }) {
   const abrir = useContext(AbrirDestino);
+  const dibujoPara = useDibujo();
   const pegados = seccion.separacion === "PEGADOS";
   const enFila = seccion.modo === "CARRUSEL";
   // El botón va encima, al centro: se le deja lugar para no tapar el texto.
   const conBoton = Boolean(seccion.boton?.texto) && !enFila;
   const banners = seccion.items.map((item, i) => {
     const pintura = colorDeTarjeta(item.color ?? "MARCA");
+    const dibujo = item.imagen ? null : dibujoPara(item.titulo, item.destino);
     return (
       <li key={i} className="relative">
         <ConDestino
@@ -928,6 +989,14 @@ function SeccionBanners({
                   conBoton ? "px-4 sm:px-14" : "px-4"
                 } ${item.legal ? "pb-5" : ""}`}
               >
+                {dibujo ? (
+                  <Dibujo
+                    nombre={dibujo}
+                    // En el celular, el botón cae entre las dos: con el dibujo
+                    // no quedaba lugar y tapaba el texto.
+                    className={`mb-1 h-10 shrink-0 md:h-14 ${conBoton ? "max-sm:hidden" : ""}`}
+                  />
+                ) : null}
                 <span className="titulo-diseno text-lg font-extrabold leading-tight md:text-xl">
                   {item.titulo}
                 </span>
@@ -1050,12 +1119,15 @@ type RespuestaProductos = Awaited<ReturnType<typeof getProductosCatalogo>>;
 function SeccionProductos({
   seccion,
   estilo,
+  sinOfertas = null,
   contexto,
   onAmpliar,
   onFiltrar,
 }: {
   seccion: Extract<SeccionPublicaDiseno, { tipo: "PRODUCTOS" }>;
   estilo: EstiloDiseno;
+  /** Lo que se muestra en su lugar si ninguna oferta tiene productos. */
+  sinOfertas?: Extract<SeccionPublicaDiseno, { tipo: "PRODUCTOS" }> | null;
   contexto: ContextoCatalogo;
   onAmpliar: (producto: ProductoCatalogo) => void;
   onFiltrar: (filtros: Filtros) => void;
@@ -1096,9 +1168,20 @@ function SeccionProductos({
     };
   }, [slug, clave, consulta, recargar]);
   const { cantidadDe, esPedible, fijarCantidad } = compraDe(contexto);
+  const dibujoPara = useDibujo();
 
-  // Sin productos (se terminó la oferta, no hay stock): la sección no se ve.
-  if (productos && !productos.length) return null;
+  // Sin productos (se terminó la oferta, no hay stock): la sección no se ve,
+  // salvo la vidriera de ofertas, que muestra otros productos (SISTEMA-204).
+  if (productos && !productos.length)
+    return sinOfertas ? (
+      <SeccionProductos
+        seccion={sinOfertas}
+        estilo={estilo}
+        contexto={contexto}
+        onAmpliar={onAmpliar}
+        onFiltrar={onFiltrar}
+      />
+    ) : null;
   const visibles = productos?.slice(0, seccion.cantidad);
   const oscuro = fondoDeSeccion(seccion.fondo).oscuro;
   const verTodos = seccion.verTodos ? (
@@ -1131,6 +1214,8 @@ function SeccionProductos({
         <TarjetaCargando key={i} />
       ));
   const { banner } = seccion;
+  const dibujo =
+    banner && !banner.imagen ? dibujoPara(banner.titulo, banner.destino) : null;
   const lista =
     seccion.modo === "CARRUSEL" ? (
       // De a 2 en el celular, hasta 6 en pantallas grandes; se desliza.
@@ -1182,6 +1267,12 @@ function SeccionProductos({
                 />
               ) : (
                 <span className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center">
+                  {dibujo ? (
+                    <Dibujo
+                      nombre={dibujo}
+                      className="min-h-0 w-full max-w-56 shrink"
+                    />
+                  ) : null}
                   <span className="titulo-diseno text-3xl font-extrabold leading-tight xl:text-4xl">
                     {banner.titulo}
                   </span>

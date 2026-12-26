@@ -102,6 +102,8 @@ Fase 2 incorpora `Category`, `Laboratory`, `Product`, `ProductBarcode`, `PriceLi
 
 `20261224180000_veterinaria_mascotas` (SISTEMA-202): valor `VETERINARIA` en `Rubro`; `Mascota` (de un `Customer`, FK compuesta con la organización; se archiva con `active=false`) y `MascotaAtencion` (historia clínica: tipo, fecha, peso en gramos, temperatura en décimas, lote, próxima fecha y si ya se cumplió o se avisó; se anula con motivo, no se borra) y `MascotaTurno` (agenda por sucursal: fecha, hora de Argentina, duración, profesional, estado y la atención con la que se cumplió). Aditiva. Ver MASCOTAS.md.
 
+`20261226140000_plazos_por_producto_y_descripcion` (SISTEMA-204): tabla `PlazoProveedor` (plazo de un `Supplier` para un producto, un laboratorio o una categoría: exactamente uno por CHECK, `dias` de 0 a 3650, sin repetir por proveedor) y `Product.descripcionCatalogo` (hasta 2000 caracteres, nulo por defecto), el texto público del catálogo online. `Product.description` sigue siendo la nota interna. Los vencimientos de una recepción usan los `dues` que ya tenía Cuentas por pagar. Aditiva.
+
 ## Operational MVP
 
 La migración aditiva `20261027000000_product_brand_kind` incorpora `Product.brand` opcional (120 caracteres) y `Product.isMedication` booleano. Conserva como medicinales los registros previamente vinculados, con receta o categoría Medicamentos; no modifica precios ni historial. Marca se normaliza por espacios al guardar y se mantiene separada de Laboratory.

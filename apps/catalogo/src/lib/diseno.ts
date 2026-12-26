@@ -10,6 +10,7 @@ import type {
   ColoresDiseno,
   ColorPropioDiseno,
   DestinoPublicoDiseno,
+  DisenoPublicoCatalogo,
   EncabezadoDiseno,
   EncuadreDiseno,
   EnlaceFijoDiseno,
@@ -19,6 +20,7 @@ import type {
   OrigenProductosDiseno,
   PaginaDiseno,
   PasaSolaDiseno,
+  SeccionPublicaDiseno,
   TipografiaDiseno,
 } from "@gestion/contracts";
 import { ENLACES_DE_SIEMPRE_DISENO } from "@gestion/contracts";
@@ -453,6 +455,10 @@ export function accionDeDestino(
   if (!destino) return null;
   switch (destino.tipo) {
     case "PAGINA":
+      // Con el catálogo en el inicio, baja hasta él: ir a la misma página no
+      // hacía nada (SISTEMA-204).
+      if (destino.pagina === "CATALOGO" && conCatalogo)
+        return { tipo: "FILTRAR", filtros: SIN_FILTROS };
       return {
         tipo: "IR",
         ruta: rutaDePagina(slug, destino.pagina, conCatalogo),
@@ -511,6 +517,40 @@ export function filtrosDeOrigen(origen: OrigenProductosDiseno): {
         soloOfertas: false,
       };
   }
+}
+
+type SeccionDeProductos = Extract<SeccionPublicaDiseno, { tipo: "PRODUCTOS" }>;
+
+/**
+ * Hay ofertas vigentes pero ninguno de sus productos se puede mostrar (sin
+ * stock): la vidriera de ofertas pasa a mostrar los productos (SISTEMA-204).
+ * Sin ofertas vigentes ya lo resuelve la API. Null: la sección no se ve,
+ * porque los productos ya están en el inicio.
+ */
+export function vidrieraSinOfertas(
+  seccion: SeccionDeProductos,
+  diseno: Pick<DisenoPublicoCatalogo, "conCatalogo" | "secciones">,
+): SeccionDeProductos | null {
+  const primera = diseno.secciones.find(
+    (s) => s.tipo === "PRODUCTOS" && s.origen.tipo === "ALL_OFFERS",
+  );
+  if (diseno.conCatalogo || primera?.id !== seccion.id) return null;
+  if (seccion.origen.tipo !== "ALL_OFFERS") return null;
+  return {
+    ...seccion,
+    origen: { tipo: "SEARCH", texto: "" },
+    titulo: seccion.titulo ? "Nuestros productos" : "",
+    subtitulo: "",
+    etiqueta: "",
+    banner: seccion.banner
+      ? {
+          ...seccion.banner,
+          imagen: null,
+          titulo: "Conocé nuestros productos",
+          destino: { tipo: "PAGINA", pagina: "CATALOGO", etiqueta: "Catálogo" },
+        }
+      : null,
+  };
 }
 
 /** Separa un texto largo en párrafos (renglón en blanco de por medio). */

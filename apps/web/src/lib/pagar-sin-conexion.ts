@@ -235,7 +235,12 @@ function deudasDeCompras(
         operationId?: string;
         clientOperationId?: string;
         supplierId?: string;
-        debt?: { amountMinor: string; dueOn: string | null };
+        debt?: {
+          amountMinor: string;
+          dueOn: string | null;
+          /** Un vencimiento por plazo (SISTEMA-204). */
+          dues?: { dueOn: string; amountMinor: string }[];
+        };
       };
     };
     const debt = op.cuerpo.debt;
@@ -270,7 +275,9 @@ function deudasDeCompras(
           notes: null,
           createdAt: op.occurredAt,
           createdByName: item.actorName ?? "",
-          dues: [{ dueOn: debt.dueOn, amountMinor: debt.amountMinor }],
+          dues: debt.dues ?? [
+            { dueOn: debt.dueOn, amountMinor: debt.amountMinor },
+          ],
         }),
         receiptId: clave,
       },
