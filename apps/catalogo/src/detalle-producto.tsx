@@ -102,7 +102,7 @@ export function DetalleProducto({
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="ficha-producto pie-seguro flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white sm:max-w-4xl sm:overflow-hidden sm:rounded-3xl"
+        className="ficha-producto pie-seguro flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white sm:max-w-4xl sm:overflow-hidden lg:max-w-5xl sm:rounded-3xl"
       >
         {/* En el celular (SISTEMA-133): la manija de la hoja y el nombre a la
             izquierda con todo el ancho; en la compu, centrado. */}
@@ -124,7 +124,7 @@ export function DetalleProducto({
             <X size={20} aria-hidden />
           </button>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:grid sm:grid-cols-2 sm:overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:grid sm:grid-cols-2 sm:grid-rows-[minmax(0,1fr)] sm:overflow-hidden lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
           <div className="relative shrink-0 border-b border-slate-100 sm:border-b-0 sm:border-r">
             <GaleriaProducto
               slug={slug}
@@ -185,16 +185,6 @@ export function DetalleProducto({
                   : "Sin stock por ahora: todavía no se puede pedir."}
               </p>
             ) : null}
-            {producto.descripcion ? (
-              <section aria-label="Descripción">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Descripción
-                </h3>
-                <p className="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-slate-700">
-                  {producto.descripcion}
-                </p>
-              </section>
-            ) : null}
             {datos.length ? (
               <dl className="grid grid-cols-2 gap-x-5 gap-y-3">
                 {datos.map((dato) => (
@@ -242,9 +232,20 @@ export function DetalleProducto({
                 {pesos(enCarrito.discountMinor)}
               </p>
             ) : null}
-            {/* El carrito, siempre al pie de la columna de datos. En el
-                celular queda fijo abajo mientras se leen los datos (SISTEMA-133). */}
-            <div className="sticky bottom-0 -mx-5 -mb-5 mt-auto border-t border-slate-100 bg-white px-5 py-3 sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-2">
+            {producto.descripcion ? (
+              <section aria-label="Descripción">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Descripción
+                </h3>
+                <p className="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-slate-700">
+                  {producto.descripcion}
+                </p>
+              </section>
+            ) : null}
+            {/* El carrito, siempre al pie de la columna de datos: queda fijo
+                abajo mientras se leen (SISTEMA-133), también en la compu,
+                donde una descripción larga lo empujaba (SISTEMA-204). */}
+            <div className="sticky bottom-0 -mx-5 -mb-5 mt-auto border-t border-slate-100 bg-white px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:border-0 sm:px-6 sm:pb-6 sm:pt-2">
               {cantidad ? (
                 <div className="flex h-12 items-center justify-between rounded-xl bg-teal-50 ring-1 ring-teal-200">
                   <button

@@ -60,7 +60,7 @@ it("la descripción se ve sólo si el negocio la escribió (SISTEMA-204)", () =>
     id: "p1",
     name: "Protector solar",
     brand: null,
-    presentation: null,
+    presentation: "x 200 ml",
     categoryId: null,
     hasImage: false,
     imageVersion: null,
@@ -83,4 +83,10 @@ it("la descripción se ve sólo si el negocio la escribió (SISTEMA-204)", () =>
     "Resistente al agua.",
   );
   expect(ficha()).not.toContain("Descripción");
+  // Va al final, después de los datos (pedido del usuario).
+  const html = ficha("Resistente al agua.");
+  expect(html.indexOf("Presentación")).toBeGreaterThan(-1);
+  expect(html.indexOf("Descripción")).toBeGreaterThan(
+    html.indexOf("Presentación"),
+  );
 });

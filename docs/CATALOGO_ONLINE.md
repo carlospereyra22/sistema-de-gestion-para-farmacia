@@ -1294,7 +1294,8 @@ muestran un dibujo acorde al rubro y al título (por ejemplo, un pañal, un perr
   paquete.
 
 **Descripción del producto (SISTEMA-204, 26/12/2026).** Al tocar la foto, el detalle muestra la
-descripción que escribió el negocio, si cargó una. Ver `PRODUCTS.md`.
+descripción que escribió el negocio, si cargó una, después de los demás datos. El botón del carrito
+queda fijo al pie. Ver `PRODUCTS.md`.
 
 ### Sin ofertas vigentes (SISTEMA-204, 25/12/2026)
 
