@@ -161,7 +161,7 @@ export function ObrasSociales({
                   <button
                     type="button"
                     onClick={() => onAbrir(t.id)}
-                    className="min-w-0 flex-1 basis-48 text-left hover:underline"
+                    className="min-w-0 flex-1 basis-48 text-left hover:text-teal-700"
                   >
                     <span className="block truncate text-sm font-medium text-slate-900">
                       N° {t.numero} · {t.cliente}

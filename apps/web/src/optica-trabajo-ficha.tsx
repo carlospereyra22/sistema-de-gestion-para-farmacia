@@ -172,6 +172,8 @@ export function FichaDeTrabajoVista({
   const restaDeEste = aCuenta > 0n && debe > 0n;
   const entrega = cuandoSeEntrega(t.estado, t.dias);
   const vivo = t.puedeCambiar && !t.anulado;
+  // Cobrar pide el permiso de vender, no el de cargar trabajos.
+  const seCobra = onCobrar && !t.anulado;
   const { receta } = t;
 
   const cobrar = (parte: ParteDeCobro) =>
@@ -254,7 +256,7 @@ export function FichaDeTrabajoVista({
       </header>
 
       <div className="flex flex-wrap gap-2">
-        {vivo && onCobrar && faltaCobrar ? (
+        {seCobra && faltaCobrar ? (
           <Boton
             variante="suave"
             icono={<ShoppingCart size={15} />}
@@ -265,7 +267,7 @@ export function FichaDeTrabajoVista({
             Cobrar {pesos(suyo)}
           </Boton>
         ) : null}
-        {vivo && onCobrar && deLaObraSocial > 0n && !t.coberturaCobrada ? (
+        {seCobra && deLaObraSocial > 0n && !t.coberturaCobrada ? (
           <Boton
             icono={<HandCoins size={15} />}
             ayuda="Abre Ventas a nombre de la obra social. Para juntar varios trabajos, usá la pestaña Obras sociales."
@@ -501,7 +503,7 @@ export function FichaDeTrabajoVista({
           titulo={`Anular trabajo N° ${t.numero}`}
           explicacion={
             t.cobrado || t.coberturaCobrada
-              ? "El trabajo queda anulado, con el motivo, y no se borra. La venta con la que se cobró sigue: si hay que devolver la plata, anulala también desde el historial de Ventas."
+              ? "El trabajo queda anulado, con el motivo, y no se borra. La venta con la que se cobró sigue: si hay que devolver la plata, anulala o hacele la nota de crédito desde el historial de Ventas."
               : "El trabajo queda anulado, con el motivo, y no se borra."
           }
           ejemplo="Ej.: el cliente se arrepintió"
@@ -619,7 +621,7 @@ function Camino({ trabajo: t }: { trabajo: FichaDeTrabajo }) {
               className={`mb-1.5 block h-1.5 rounded-full ${hecho ? "bg-teal-600" : "bg-slate-200"}`}
             />
             <span
-              className={`block text-xs leading-tight ${i === actual ? "font-semibold text-slate-900" : hecho ? "text-slate-600" : "text-slate-400"}`}
+              className={`block text-xs leading-tight ${i === actual ? "font-semibold text-slate-900" : hecho ? "text-slate-600" : "text-slate-500"}`}
             >
               {i === 0 ? "Cargado" : nombreDeEstado(paso)}
             </span>

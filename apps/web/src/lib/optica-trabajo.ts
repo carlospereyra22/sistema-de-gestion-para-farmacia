@@ -18,6 +18,11 @@ export type RenglonEscrito = {
   precio: string;
   /** Se escribe qué es en vez de buscarlo en el stock. */
   aMano: boolean;
+  /**
+   * El precio que se puso solo. Mientras no se toque, sigue al de la lista: si
+   * cambia el cliente, cambia con él.
+   */
+  deLista?: string;
 };
 
 export type TrabajoEscrito = {
@@ -138,6 +143,10 @@ export const trabajoParaEditar = (f: FichaDeTrabajo): TrabajoEscrito => ({
 /** Otro igual: lo mismo, sin las fechas, el costo ni la orden de aquella vez. */
 export const trabajoParaRepetir = (f: FichaDeTrabajo): TrabajoEscrito => ({
   ...trabajoParaEditar(f),
+  // Lo del stock va al precio de hoy.
+  renglones: trabajoParaEditar(f).renglones.map((r) =>
+    r.productId ? { ...r, deLista: r.precio } : r,
+  ),
   recetaId: f.receta?.anulada ? "" : (f.recetaId ?? ""),
   prometidoPara: "",
   costo: "",
@@ -173,6 +182,26 @@ export const descripcionDe = (
 
 export const estaVacio = (r: RenglonEscrito) =>
   !r.productId && !r.descripcion.trim() && !r.precio.trim();
+
+/** Los productos cuyo precio puso el sistema y nadie cambió. */
+export const conPrecioDeLista = (renglones: readonly RenglonEscrito[]) =>
+  renglones.flatMap((r) =>
+    r.productId && r.deLista !== undefined && r.precio === r.deLista
+      ? [r.productId]
+      : [],
+  );
+
+/** Pone el precio de hoy en ésos; el que se escribió a mano no se pisa. */
+export const conPreciosDeHoy = (
+  renglones: RenglonEscrito[],
+  precios: ReadonlyMap<string, string | null>,
+) =>
+  renglones.map((r) => {
+    if (!conPrecioDeLista([r]).length || !precios.has(r.productId!)) return r;
+    const minor = precios.get(r.productId!);
+    const precio = minor ? aTextoDeImporte(minor) : "";
+    return { ...r, precio, deLista: precio };
+  });
 
 const cantidadDe = (r: RenglonEscrito) =>
   /^[1-9]\d{0,2}$/.test(r.cantidad.trim()) ? BigInt(r.cantidad.trim()) : null;

@@ -22,6 +22,8 @@ import {
   ordenEnTexto,
 } from "./optica-imprimir";
 import {
+  conPrecioDeLista,
+  conPreciosDeHoy,
   cuentaDe,
   datosDelTrabajo,
   renglonNuevo,
@@ -320,6 +322,44 @@ describe("formulario de un trabajo", () => {
       receta: { ...trabajo.receta!, anulada: { fecha: "x", motivo: "y" } },
     };
     expect(trabajoParaRepetir(anulada).recetaId).toBe("");
+  });
+
+  it("el precio que se puso solo sigue a la lista; el escrito a mano queda", () => {
+    const [puesto, tocado, aMano] = conPreciosDeHoy(
+      [
+        renglonNuevo("ARMAZON", {
+          productId: "p1",
+          precio: "50.000,00",
+          deLista: "50.000,00",
+        }),
+        renglonNuevo("ARMAZON", {
+          productId: "p2",
+          precio: "40.000,00",
+          deLista: "50.000,00",
+        }),
+        renglonNuevo("CRISTALES", { precio: "30.000,00" }),
+      ],
+      new Map([
+        ["p1", "4500000"],
+        ["p2", "4500000"],
+      ]),
+    );
+    expect(puesto).toMatchObject({ precio: "45.000,00", deLista: "45.000,00" });
+    expect(tocado!.precio).toBe("40.000,00");
+    expect(aMano!.precio).toBe("30.000,00");
+    // Ya no se vende: queda sin precio, no con el de antes.
+    expect(conPreciosDeHoy([puesto!], new Map([["p1", null]]))[0]!.precio).toBe(
+      "",
+    );
+    // Uno que se corrige va con lo acordado; repetido, con el de hoy.
+    const conStock = {
+      ...trabajo,
+      renglones: trabajo.renglones.map((r) => ({ ...r, productId: "p1" })),
+    };
+    expect(conPrecioDeLista(trabajoParaEditar(conStock).renglones)).toEqual([]);
+    expect(
+      conPrecioDeLista(trabajoParaRepetir(conStock).renglones),
+    ).toHaveLength(conStock.renglones.length);
   });
 });
 

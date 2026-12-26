@@ -11,8 +11,10 @@ import type { NuevoTrabajoDto } from "../src/optica/optica.dto";
 import { RecetasService } from "../src/optica/recetas.service";
 import { TrabajosService } from "../src/optica/trabajos.service";
 import { fechaArgentina } from "../src/parties/ficha-cliente";
+import { PartiesService } from "../src/parties/parties.service";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { ReportFarmaciaData } from "../src/reports/report-farmacia-data";
+import { NotasCreditoService } from "../src/sales/notas-credito.service";
 import { SalesService } from "../src/sales/sales.service";
 
 const HOY = fechaArgentina(new Date());
@@ -38,7 +40,10 @@ describe("óptica (esquema aislado)", () => {
     recetas: RecetasService,
     trabajos: TrabajosService,
     avisos: AvisosDeOpticaService,
-    ventas: SalesService;
+    ventas: SalesService,
+    cuentas: AccountsService,
+    notas: NotasCreditoService,
+    clientes: PartiesService;
   const schema = `optica_${randomUUID().replaceAll("-", "")}`;
 
   beforeAll(async () => {
@@ -67,14 +72,27 @@ describe("óptica (esquema aislado)", () => {
     trabajos = new TrabajosService(db);
     avisos = new AvisosDeOpticaService(db);
     const audit = new AuditService(db);
+    cuentas = new AccountsService(db, audit);
     ventas = new SalesService(
       db,
       audit,
       undefined,
       undefined,
       undefined,
-      new AccountsService(db, audit),
+      cuentas,
     );
+    // Ventas sin factura: lo de ARCA no se usa.
+    const sinArca = {} as never;
+    notas = new NotasCreditoService(
+      db,
+      audit,
+      ventas,
+      cuentas,
+      sinArca,
+      sinArca,
+      sinArca,
+    );
+    clientes = new PartiesService(db);
   }, 100_000);
 
   afterAll(async () => {
@@ -441,6 +459,147 @@ describe("óptica (esquema aislado)", () => {
     expect(await o.stock()).toBe(5);
     await cobrar(o, [id], { senia: 8_000_000 });
     expect(await o.stock()).toBe(4);
+  }, 60_000);
+
+  it("el resto de una seña se cobra al retirar, sin repartirlo antes a mano", async () => {
+    const o = await optica();
+    const { id } = await encargar(o);
+    await cobrar(o, [id], { senia: 2_000_000 });
+    const mostrador = await usuario(
+      o.org,
+      [o.branch],
+      [...MOSTRADOR, "ACCOUNT_READ", "ACCOUNT_COLLECT"],
+    );
+    const detalle = await cuentas.items(mostrador, o.org, o.ana);
+    expect(detalle.mixedSales).toEqual([]);
+    const debe = detalle.items.filter((i) => i.pendingMinor !== "0");
+    expect(
+      debe.reduce((suma, { pendingMinor }) => suma + Number(pendingMinor), 0),
+    ).toBe(6_000_000);
+    await cuentas.pay(
+      mostrador,
+      o.org,
+      o.branch,
+      o.ana,
+      6_000_000,
+      "TRANSFER",
+      undefined,
+      undefined,
+      randomUUID(),
+      debe.map(({ saleItemId, pendingMinor }) => ({
+        saleItemId,
+        amountMinor: Number(pendingMinor),
+      })),
+    );
+    expect((await trabajos.ficha(o.yo, o.org, id)).saldoDelClienteMinor).toBe(
+      "0",
+    );
+  }, 60_000);
+
+  it("con la nota de crédito por todo vuelve a quedar sin cobrar; por una parte, no", async () => {
+    const o = await optica();
+    const { id } = await encargar(o);
+    const venta = await cobrar(o, [id], { senia: 2_000_000 });
+    const duenio = await usuario(
+      o.org,
+      [o.branch],
+      [...MOSTRADOR, "SALE_RETURN", "ACCOUNT_READ"],
+    );
+    const vendido = await db.saleItem.findMany({ where: { saleId: venta.id } });
+    const devolver = async (deStock: boolean) =>
+      notas.crear(duenio, o.org, o.branch, venta.id, {
+        requestId: randomUUID(),
+        reason: "Se arrepintió",
+        refundMethod: "TRANSFER",
+        items: vendido
+          .filter((i) => Boolean(i.productId) === deStock)
+          .map((i) => ({
+            saleItemId: i.id,
+            quantity: i.quantity,
+            reponer: deStock,
+          })),
+      });
+    await devolver(true);
+    expect((await trabajos.ficha(o.yo, o.org, id)).cobrado).toBe(true);
+    await devolver(false);
+    expect(await trabajos.ficha(o.yo, o.org, id)).toMatchObject({
+      cobrado: false,
+      saldoDelClienteMinor: "0",
+    });
+    expect(await o.stock()).toBe(5);
+    await cobrar(o, [id], { senia: 8_000_000 });
+  }, 60_000);
+
+  it("no se elimina a quien tiene un trabajo sin entregar o sin cobrar", async () => {
+    const o = await optica();
+    const eliminar = (cliente: string) =>
+      clientes.setCustomerActive(o.yo, o.org, cliente, false);
+    const { id } = await encargar(o, {
+      obraSocialId: o.osde,
+      coberturaMinor: "1000000",
+    });
+    await expect(eliminar(o.ana)).rejects.toThrow("N° 1");
+    await expect(eliminar(o.osde)).rejects.toThrow("N° 1");
+    await trabajos.anular(o.yo, o.org, id, "Se arrepintió");
+    await eliminar(o.ana);
+    await eliminar(o.osde);
+    // Si igual quedó eliminado, se dice antes de llegar a Ventas.
+    const otra = await optica();
+    const suyo = await encargar(otra);
+    await db.customer.update({
+      where: { id: otra.ana },
+      data: { active: false },
+    });
+    await expect(cobrar(otra, [suyo.id])).rejects.toThrow("Restauralo");
+  }, 60_000);
+
+  it("acepta el precio que muestra Ventas: con la lista de respaldo y redondeado", async () => {
+    const o = await optica();
+    const lista = (name: string, fallbackPriceListId?: string) =>
+      db.priceList.create({
+        data: { organizationId: o.org, name, fallbackPriceListId },
+      });
+    const respaldo = await lista("Convenio");
+    await db.productPrice.create({
+      data: {
+        productId: o.armazon,
+        priceListId: respaldo.id,
+        amountMinor: 4_512_300n,
+      },
+    });
+    const suya = await lista("Empleados", respaldo.id);
+    await db.customer.update({
+      where: { id: o.ana },
+      data: { priceListId: suya.id },
+    });
+    const aPrecio = (precioMinor: string) =>
+      encargar(o, {
+        renglones: [
+          {
+            tipo: "ARMAZON",
+            productId: o.armazon,
+            descripcion: "Armazón Vulk",
+            cantidad: 1,
+            precioMinor,
+          },
+        ],
+      });
+    await aPrecio("4512300");
+    await db.reglaRedondeo.create({
+      data: {
+        organizationId: o.org,
+        alcance: "TODO",
+        nombre: "A mil",
+        todasLasListas: true,
+        redondea: true,
+        conPvp: "TODOS",
+        tramos: [
+          { hasta: null, paso: 100_000, terminacion: 0, modo: "CERCANO" },
+        ],
+      } as never,
+    });
+    await aPrecio("4500000");
+    await expect(aPrecio("4400000")).rejects.toThrow("descuentos");
   }, 60_000);
 
   it("la obra social paga su parte en otra venta, de varios trabajos juntos", async () => {

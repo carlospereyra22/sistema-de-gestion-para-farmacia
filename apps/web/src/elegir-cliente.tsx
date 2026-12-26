@@ -80,7 +80,8 @@ export function ElegirCliente({
   return (
     <>
       <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-0 flex-1 basis-60">
+        {/* El selector trae su margen de arriba: el título ya dejó el suyo. */}
+        <div className="-mt-1 min-w-0 flex-1 basis-60">
           <SearchableSaleSelect
             floatingOptions
             label={etiqueta}

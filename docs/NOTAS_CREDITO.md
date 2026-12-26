@@ -68,6 +68,9 @@ Una sola transacción serializable, idempotente por `requestId`:
    - Factura de prueba → `FiscalTrial` kind CREDIT_NOTE (`creditSaleId`,
      `originalId`).
 
+8. Si con esta nota ya no queda nada de la venta sin devolver y cobraba un
+   trabajo de óptica, el trabajo vuelve a quedar sin cobrar (`OPTICA.md`).
+
 Después de confirmar se envía a ARCA con el comprobante asociado
 (`CbtesAsoc`: la factura original). Si ARCA no responde o rechaza, la devolución
 ya está hecha: la nota queda en cola (la cola fiscal la reintenta) o rechazada

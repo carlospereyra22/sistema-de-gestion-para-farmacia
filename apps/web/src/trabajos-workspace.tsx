@@ -28,6 +28,7 @@ import {
 } from "./lib/optica";
 import {
   getAvisos,
+  getCoberturas,
   getRecetas,
   getTrabajo,
   getTrabajos,
@@ -133,17 +134,30 @@ export function TrabajosWorkspace({
     },
     [memoria, token, organizationId, setAbierto],
   );
-  // «Para avisar» se deja lista de fondo: al abrirla la primera vez ya está.
+  // Las otras pestañas se dejan listas de fondo: al abrirlas ya están.
   useEffect(() => {
-    const llave = JSON.stringify(["optica.avisos"]);
-    if (!memoria || !branchId || memoria.vistas?.has(llave)) return;
-    void getAvisos(token, organizationId, branchId, "RETIRAR", 1)
-      .then((leida) => {
-        memoria.vistas ??= new Map();
-        if (!memoria.vistas.has(llave))
-          memoria.vistas.set(llave, { ...leida, filtro: "RETIRAR" });
-      })
-      .catch(() => undefined);
+    if (!memoria || !branchId) return;
+    const dejar = (clave: string[], pedir: () => Promise<unknown>) => {
+      const llave = JSON.stringify(clave);
+      if (memoria.vistas?.has(llave)) return;
+      void pedir()
+        .then((leida) => {
+          memoria.vistas ??= new Map();
+          if (!memoria.vistas.has(llave)) memoria.vistas.set(llave, leida);
+        })
+        .catch(() => undefined);
+    };
+    dejar(["optica.avisos"], async () => ({
+      ...(await getAvisos(token, organizationId, branchId, "RETIRAR", 1)),
+      filtro: "RETIRAR",
+    }));
+    dejar(["recetas"], async () => ({
+      ...(await getRecetas(token, organizationId, { buscar: "", pagina: 1 })),
+      filtro: { buscar: "" },
+    }));
+    dejar(["optica.coberturas", branchId], () =>
+      getCoberturas(token, organizationId, branchId),
+    );
   }, [memoria, token, organizationId, branchId]);
   const volver = useCallback(() => {
     pedido.current++;
@@ -564,7 +578,7 @@ function Recetas(sesion: SesionDeOptica) {
                   {r.anulada ? <Marca tono="rojo">Anulada</Marca> : null}
                 </span>
                 <span
-                  className={`min-w-0 text-sm tabular-nums max-md:order-4 max-md:col-span-2 ${r.anulada ? "text-slate-400 line-through" : "text-slate-700"}`}
+                  className={`min-w-0 text-sm tabular-nums max-md:order-4 max-md:col-span-2 ${r.anulada ? "text-slate-500 line-through" : "text-slate-700"}`}
                 >
                   {graduacionEnTexto(r.graduacion)}
                 </span>

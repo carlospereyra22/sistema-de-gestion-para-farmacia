@@ -165,7 +165,7 @@ export function LibroRecetarioVista({
               {leido.asientos.map((a) => (
                 <tr
                   key={a.numero}
-                  className={`align-top ${a.anulado ? "text-slate-400" : "text-slate-700"}`}
+                  className={`align-top ${a.anulado ? "text-slate-500" : "text-slate-700"}`}
                 >
                   <td className="px-4 py-2 font-semibold">{a.numero}</td>
                   <td className="px-4 py-2 whitespace-nowrap">

@@ -481,7 +481,10 @@ export class TrabajosService {
       }),
       tx.customer.findFirst({
         where: { id: customerId, organizationId },
-        select: { priceListId: true },
+        select: {
+          priceListId: true,
+          priceList: { select: { active: true, fallbackPriceListId: true } },
+        },
       }),
       cargarReglas(tx, organizationId),
     ]);
@@ -493,8 +496,15 @@ export class TrabajosService {
       const general = activos.find(
         (p) => p.priceList.name === "Precio general",
       );
+      const deLista = (id?: string | null) =>
+        activos.find((p) => p.priceListId === id);
+      // Como en Ventas: su lista, la de respaldo de ésa o el Precio general.
       const suyo =
-        activos.find((p) => p.priceListId === cliente?.priceListId) ?? general;
+        deLista(cliente?.priceListId) ??
+        (cliente?.priceList?.active
+          ? deLista(cliente.priceList.fallbackPriceListId)
+          : undefined) ??
+        general;
       const lista =
         suyo &&
         precioRedondeado(reglas, producto, suyo.amountMinor, {
@@ -615,7 +625,7 @@ export class TrabajosService {
         });
       if (!mismoCobro && (antes.saleId || antes.coberturaSaleId))
         throw new ConflictException(
-          "Ya se cobró: no se puede cambiar el cliente, lo que lleva, los precios ni la cobertura. Anulá la venta primero.",
+          "Ya se cobró: no se puede cambiar el cliente, lo que lleva, los precios ni la cobertura. Primero anulá la venta o hacele la nota de crédito por todo.",
         );
       if (antes.estado === "ENTREGADO" && antes.recetaId !== campos.recetaId)
         throw new ConflictException(

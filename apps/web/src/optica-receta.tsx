@@ -150,7 +150,7 @@ function CamposDelOjo({
   return (
     <fieldset className="rounded-xl border border-slate-200 p-3">
       <legend className="px-1 text-sm font-semibold text-slate-800">
-        {nombre} <span className="font-normal text-slate-400">({corto})</span>
+        {nombre} <span className="font-normal text-slate-500">({corto})</span>
       </legend>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(84px,1fr))]">
         {campos.map((campo) => {

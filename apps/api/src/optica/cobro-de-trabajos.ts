@@ -6,10 +6,12 @@ import {
 import type { CobroParaVentas, OpticaEnLaVenta } from "@gestion/contracts";
 import type { Prisma } from "@prisma/client";
 
+import { repartirSaldoAFavor } from "../accounts/item-allocations";
 import {
   juntarRenglones,
   renglonesDeCobro,
   renglonesDelTrabajo,
+  totalDelTrabajo,
   totalDeRenglones,
   type RenglonDeVenta,
 } from "./reglas";
@@ -33,8 +35,8 @@ export async function armarCobro(
   const trabajos = await db.opticaTrabajo.findMany({
     where: { id: { in: trabajoIds }, organizationId, branchId },
     include: {
-      customer: { select: { id: true, name: true } },
-      obraSocial: { select: { id: true, name: true } },
+      customer: { select: { id: true, name: true, active: true } },
+      obraSocial: { select: { id: true, name: true, active: true } },
       renglones: { orderBy: { orden: "asc" } },
     },
     orderBy: { numero: "asc" },
@@ -57,6 +59,10 @@ export async function armarCobro(
   if (deLaObraSocial && trabajos.some((t) => t.obraSocialId !== aQuien.id))
     throw new BadRequestException(
       "Elegí trabajos de una sola obra social por vez.",
+    );
+  if (!aQuien.active)
+    throw new ConflictException(
+      `${aQuien.name} está en los clientes eliminados. Restauralo desde Clientes para cobrarle.`,
     );
   const renglones = juntarRenglones(
     trabajos.flatMap((t) =>
@@ -127,7 +133,78 @@ export const enlazarTrabajos = (
     data: parte === "CLIENTE" ? { saleId } : { coberturaSaleId: saleId },
   });
 
-/** Se anuló la venta: el trabajo vuelve a quedar sin cobrar. */
+/**
+ * Con seña, qué se debe de cada artículo. Queda definido con la venta: si no,
+ * antes de cobrar el resto Cuentas corrientes pide repartirlo a mano. Lo que
+ * falta se pone en lo del trabajo; lo que se llevó aparte ya lo pagó.
+ */
+export async function pendienteDeLaSenia(
+  tx: Prisma.TransactionClient,
+  saleId: string,
+  { renglones }: Pick<CobroParaVentas, "renglones">,
+  aCuentaMinor: bigint,
+) {
+  const vendidos = await tx.saleItem.findMany({
+    where: { saleId },
+    orderBy: { id: "asc" },
+  });
+  const total = (v: (typeof vendidos)[number]) =>
+    v.unitPriceMinor * BigInt(v.quantity) - v.discountMinor;
+  const suyo = (v: (typeof vendidos)[number]) =>
+    renglones.some((r) =>
+      r.productId
+        ? r.productId === v.productId
+        : !v.productId && r.descripcion === v.description,
+    );
+  if (vendidos.reduce((suma, v) => suma + total(v), 0n) <= aCuentaMinor)
+    return undefined;
+  return repartirSaldoAFavor(
+    aCuentaMinor,
+    [...vendidos.filter(suyo), ...vendidos.filter((v) => !suyo(v))].map(
+      (v) => ({ saleItemId: v.id, pendingMinor: total(v) }),
+    ),
+  );
+}
+
+/**
+ * Lo que le falta a un cliente (o a una obra social) antes de eliminarlo:
+ * trabajos sin entregar o sin cobrar.
+ */
+export async function trabajosPendientesDe(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  id: string,
+): Promise<number[]> {
+  const trabajos = await tx.opticaTrabajo.findMany({
+    where: {
+      organizationId,
+      estado: { not: "ANULADO" },
+      OR: [
+        {
+          customerId: id,
+          OR: [{ estado: { not: "ENTREGADO" } }, { saleId: null }],
+        },
+        {
+          obraSocialId: id,
+          coberturaMinor: { gt: 0 },
+          coberturaSaleId: null,
+        },
+      ],
+    },
+    include: { renglones: true },
+    orderBy: { numero: "asc" },
+  });
+  return trabajos
+    .filter(
+      (t) =>
+        t.obraSocialId === id ||
+        t.estado !== "ENTREGADO" ||
+        totalDelTrabajo(t.renglones) > t.coberturaMinor,
+    )
+    .map(({ numero }) => numero);
+}
+
+/** Se anuló o se devolvió entera la venta: vuelve a quedar sin cobrar. */
 export async function soltarTrabajos(
   tx: Prisma.TransactionClient,
   organizationId: string,

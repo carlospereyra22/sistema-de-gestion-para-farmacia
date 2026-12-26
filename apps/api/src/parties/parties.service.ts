@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { trabajosPendientesDe } from "../optica/cobro-de-trabajos";
 import { PrismaService } from "../prisma/prisma.service";
 import { Prisma } from "@prisma/client";
 import {
@@ -1131,6 +1132,14 @@ export class PartiesService {
         if (!active && balance !== 0n)
           throw new BadRequestException(
             "El cliente tiene saldo pendiente o saldo a favor. Regularizá su cuenta corriente antes de eliminarlo.",
+          );
+        // Óptica (SISTEMA-206): unos anteojos sin entregar no quedan sin dueño.
+        const trabajos = active
+          ? []
+          : await trabajosPendientesDe(tx, organizationId, customerId);
+        if (trabajos.length)
+          throw new BadRequestException(
+            `Tiene trabajos sin entregar o sin cobrar (N° ${trabajos.slice(0, 5).join(", ")}${trabajos.length > 5 ? " y más" : ""}). Terminalos o anulalos antes de eliminarlo.`,
           );
         await tx.customer.update({
           where: { id: customerId, organizationId },

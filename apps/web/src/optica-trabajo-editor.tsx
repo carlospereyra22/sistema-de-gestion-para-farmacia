@@ -26,11 +26,12 @@ import { botonTexto } from "./lib/botones";
 import { useBuscarAlEscribir } from "./lib/buscar-al-escribir";
 import { aTextoDeImporte, fechaCorta, pesos } from "./lib/finanzas";
 import { hoyEnArgentina, masPlazo, mensajeDe } from "./lib/mascotas";
-import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { graduacionEnTexto, nombreDeUso } from "./lib/optica";
 import { cambiarTrabajo, crearTrabajo, getRecetas } from "./lib/optica-api";
 import {
   CRISTALES,
+  conPrecioDeLista,
+  conPreciosDeHoy,
   cuentaDe,
   datosDelTrabajo,
   descripcionDe,
@@ -47,7 +48,7 @@ import {
 } from "./lib/optica-trabajo";
 import {
   buscarProductos,
-  productosDeLista,
+  preciosParaEncargar,
   productosPorIds,
 } from "./lib/productos-api";
 import { useUnaVez } from "./lib/una-vez";
@@ -116,7 +117,6 @@ export function EditorDeTrabajo({
   onGuardado: AlGuardar;
 }) {
   const hoy = hoyEnArgentina();
-  const memoria = useMemoriaDePantallas();
   const deQuien =
     fijo ?? conReceta?.cliente ?? repetir?.cliente ?? trabajo?.cliente;
   const [t, setT] = useState<TrabajoEscrito>(() =>
@@ -142,9 +142,7 @@ export function EditorDeTrabajo({
   );
   const cambiar = (cambio: Partial<TrabajoEscrito>) =>
     setT((antes) => ({ ...antes, ...cambio }));
-  const [cliente, setCliente] = useState<Party | undefined>(() =>
-    memoria?.clientes?.find(({ id }) => id === deQuien?.id),
-  );
+  const [cliente, setCliente] = useState<Party>();
   // La del trabajo se ve desde el principio; las demás llegan enseguida.
   const [recetas, setRecetas] = useState<RecetaDeOptica[]>(() => {
     const suya = conReceta ?? (trabajo ?? repetir)?.receta;
@@ -172,23 +170,6 @@ export function EditorDeTrabajo({
     };
   }, [token, organizationId]);
 
-  // De quién es ya se sabe, pero falta su lista de precios.
-  const deQuienId = deQuien?.id;
-  const sinFicha = !cliente;
-  useEffect(() => {
-    if (!deQuienId || !sinFicha) return;
-    let vigente = true;
-    void getParties(token, organizationId, "customers")
-      .then(
-        (leidos) =>
-          vigente && setCliente(leidos.find(({ id }) => id === deQuienId)),
-      )
-      .catch(() => undefined);
-    return () => {
-      vigente = false;
-    };
-  }, [token, organizationId, deQuienId, sinFicha]);
-
   const { clienteId } = t;
   useEffect(() => {
     if (!clienteId) return setRecetas([]);
@@ -205,65 +186,51 @@ export function EditorDeTrabajo({
     };
   }, [token, organizationId, clienteId]);
 
-  // Al repetir uno viejo, lo del stock va al precio de hoy.
-  const priceListId = cliente?.priceListId ?? undefined;
-  const viejos = useRef(
-    repetir?.renglones.flatMap((r) => r.productId ?? []) ?? [],
-  );
+  // Al repetir uno viejo o cambiar de cliente, lo del stock va al precio que le
+  // toca hoy. Lo que se escribió a mano queda.
+  const deLista = conPrecioDeLista(t.renglones).join();
   useEffect(() => {
-    if (!viejos.current.length) return;
+    if (!deLista) return;
+    const ids = deLista.split(",");
     let vigente = true;
-    void productosPorIds(token, organizationId, branchId, viejos.current)
-      .then((productos) => {
+    void productosPorIds(token, organizationId, branchId, ids)
+      .then((productos) =>
+        preciosParaEncargar(token, organizationId, clienteId, productos),
+      )
+      .then((leidos) => {
         if (!vigente) return;
+        // Lo que ya no se vende queda sin precio: hay que elegir otro.
+        const precios = new Map(ids.map((id) => [id, leidos.get(id) ?? null]));
         setT((antes) => ({
           ...antes,
-          renglones: antes.renglones.map((r) => {
-            if (!r.productId) return r;
-            const hoyVale = productos.find((p) => p.id === r.productId);
-            return {
-              ...r,
-              precio: hoyVale?.prices[0]
-                ? aTextoDeImporte(hoyVale.prices[0].amountMinor)
-                : "",
-            };
-          }),
+          renglones: conPreciosDeHoy(antes.renglones, precios),
         }));
       })
       .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [token, organizationId, branchId]);
+  }, [token, organizationId, branchId, clienteId, deLista]);
 
   const buscar = async (texto: string): Promise<Hallado[]> => {
-    const [{ items, stock }, lista] = await Promise.all([
-      buscarProductos(
-        token,
-        organizationId,
-        branchId,
-        { texto, estado: "active" },
-        1,
-        20,
-      ),
-      // Un cliente con su lista paga ese precio, como en Ventas.
-      priceListId
-        ? productosDeLista(
-            token,
-            organizationId,
-            priceListId,
-            { texto },
-            1,
-            50,
-          ).catch(() => undefined)
-        : undefined,
-    ]);
+    const { items, stock } = await buscarProductos(
+      token,
+      organizationId,
+      branchId,
+      { texto, estado: "active" },
+      1,
+      20,
+    );
+    // El mismo precio que en Ventas: el de su lista y redondeado.
+    const precios = await preciosParaEncargar(
+      token,
+      organizationId,
+      clienteId,
+      items,
+    );
     return items.map((producto) => ({
       producto,
-      precioMinor:
-        lista?.precios.find((p) => p.productId === producto.id)?.amountMinor ??
-        producto.prices[0]?.amountMinor ??
-        null,
+      precioMinor: precios.get(producto.id) ?? null,
       stock: stock.find((s) => s.productId === producto.id)?.vendible,
     }));
   };
@@ -324,16 +291,18 @@ export function EditorDeTrabajo({
       }
     });
 
-  const receta = recetas.find((r) => r.id === t.recetaId);
+  // Al cambiar de cliente, las del anterior no se ofrecen mientras llegan.
+  const suyas = recetas.filter((r) => r.cliente.id === clienteId);
+  const receta = suyas.find((r) => r.id === t.recetaId);
   const opcionesDeReceta = [
     {
       value: "",
       label:
-        !recetas.length && t.clienteId && recetasDe === t.clienteId
+        !suyas.length && t.clienteId && recetasDe === t.clienteId
           ? "No tiene cargadas"
           : "Sin receta",
     },
-    ...recetas.map((r) => ({
+    ...suyas.map((r) => ({
       value: r.id,
       label: `${fechaCorta(r.fecha)} · ${nombreDeUso(r.uso)}`,
     })),
@@ -376,7 +345,8 @@ export function EditorDeTrabajo({
           {cobrado ? (
             <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
               Ya se cobró: lo que lleva, los precios y la obra social no se
-              cambian. Para corregirlos, anulá primero la venta.
+              cambian. Para corregirlos, primero anulá la venta o hacele la nota
+              de crédito por todo.
             </p>
           ) : null}
           <div className="grid gap-3 lg:grid-cols-2">
@@ -568,15 +538,17 @@ export function EditorDeTrabajo({
           <Titulo>Laboratorio y fechas</Titulo>
           <div className="grid gap-3 sm:grid-cols-2">
             <Campo titulo="Laboratorio que lo hace (se cargan en Proveedores)">
-              <SearchableSaleSelect
-                floatingOptions
-                label="Laboratorio que lo hace"
-                placeholder="Sin elegir"
-                value={t.laboratorioId}
-                options={opcionesDeLaboratorio}
-                maxResults={30}
-                onChange={(laboratorioId) => cambiar({ laboratorioId })}
-              />
+              <div className="-mt-1">
+                <SearchableSaleSelect
+                  floatingOptions
+                  label="Laboratorio que lo hace"
+                  placeholder="Sin elegir"
+                  value={t.laboratorioId}
+                  options={opcionesDeLaboratorio}
+                  maxResults={30}
+                  onChange={(laboratorioId) => cambiar({ laboratorioId })}
+                />
+              </div>
             </Campo>
             {veCostos ? (
               <MoneyInput
@@ -954,27 +926,32 @@ function Renglon({
             className={field}
           />
         ) : (
-          <SearchableSaleSelect
-            compact
-            floatingOptions
-            label={`${nombre}: buscar en el stock`}
-            placeholder="Buscá por nombre o código, o escanealo"
-            value=""
-            options={opciones}
-            maxResults={20}
-            onQueryChange={alEscribir}
-            onChange={(productId) => {
-              const hallado = hallados.find((h) => h.producto.id === productId);
-              if (hallado)
+          <div className="-mt-1">
+            <SearchableSaleSelect
+              floatingOptions
+              label={`${nombre}: buscar en el stock`}
+              placeholder="Buscá por nombre o código, o escanealo"
+              value=""
+              options={opciones}
+              maxResults={20}
+              onQueryChange={alEscribir}
+              onChange={(productId) => {
+                const hallado = hallados.find(
+                  (h) => h.producto.id === productId,
+                );
+                if (!hallado) return;
+                const precio = hallado.precioMinor
+                  ? aTextoDeImporte(hallado.precioMinor)
+                  : "";
                 onCambiar({
                   productId,
                   descripcion: nombreDelProducto(hallado.producto),
-                  precio: hallado.precioMinor
-                    ? aTextoDeImporte(hallado.precioMinor)
-                    : "",
+                  precio,
+                  deLista: precio,
                 });
-            }}
-          />
+              }}
+            />
+          </div>
         )}
       </div>
       <label className="text-sm text-slate-500">

@@ -1,10 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Rubro, TrabajoDeOptica } from "@gestion/contracts";
+import type {
+  FichaDeTrabajo,
+  Rubro,
+  TrabajoDeOptica,
+} from "@gestion/contracts";
 import { describe, expect, it } from "vitest";
 
 import { DashboardWelcome } from "./dashboard-welcome";
+import { Contexto } from "./lib/memoria-de-pantallas";
 import { OpticaDelCliente } from "./optica-del-cliente";
 import { TablaDeGraduacion } from "./optica-receta";
+import { FichaDeTrabajoVista } from "./optica-trabajo-ficha";
 import { RenglonDeTrabajo } from "./trabajos-workspace";
 
 const nada = () => undefined;
@@ -55,6 +61,76 @@ describe("Trabajos de una óptica (SISTEMA-206)", () => {
     // Anulado, o todo a cargo de la obra social: no hay nada que cobrar.
     expect(ver({ estado: "ANULADO" })).not.toContain("Sin cobrar");
     expect(ver({ coberturaMinor: "10000000" })).not.toContain("Sin cobrar");
+  });
+
+  it("quien vende cobra el trabajo aunque no lo pueda cambiar", () => {
+    const ficha: FichaDeTrabajo = {
+      ...trabajo,
+      domicilio: null,
+      recetaId: null,
+      receta: null,
+      tipoDeCristal: null,
+      material: null,
+      tratamientos: [],
+      medidas: null,
+      indicaciones: null,
+      notas: null,
+      laboratorioId: null,
+      veCostos: false,
+      costoMinor: null,
+      obraSocialId: "os1",
+      obraSocial: { id: "os1", name: "OSDE" },
+      afiliado: null,
+      autorizacion: null,
+      renglones: [],
+      reponerEl: null,
+      cobro: null,
+      cobroDeObraSocial: null,
+      saldoDelClienteMinor: "0",
+      mensajeDeRetiro: "",
+      enLaboratorioEn: null,
+      listoEn: null,
+      entregadoEn: null,
+      anulado: null,
+      cargadoPor: "Caro",
+      tecnico: { tecnicoNombre: null, tecnicoMatricula: null },
+      puedeCambiar: false,
+    };
+    const ver = (cambios: Partial<FichaDeTrabajo>, vende: boolean) =>
+      renderToStaticMarkup(
+        <Contexto.Provider
+          value={{
+            inventario: {},
+            compras: {},
+            ofertas: {},
+            pagar: { pagina: {}, opciones: {} },
+            productos: { pagina: {}, metricas: {} },
+            vistas: new Map([
+              [JSON.stringify(["trabajo", "t1"]), { ...ficha, ...cambios }],
+            ]),
+          }}
+        >
+          <FichaDeTrabajoVista
+            token="t"
+            organizationId="o"
+            branchId="b"
+            veCostos={false}
+            id="t1"
+            empresa="Óptica"
+            {...(vende ? { onCobrar: nada } : {})}
+            onVolver={nada}
+            onAbrir={nada}
+            onAviso={nada}
+          />
+        </Contexto.Provider>,
+      );
+    const cajero = ver({}, true);
+    expect(cajero).toContain("Cobrar $");
+    expect(cajero).toContain("Cargar a OSDE");
+    expect(cajero).not.toContain(">Editar<");
+    expect(ver({}, false)).not.toContain("Cobrar $");
+    const anulado = { fecha: "2026-12-26T12:00:00.000Z", motivo: "Error" };
+    expect(ver({ estado: "ANULADO", anulado }, true)).not.toContain("Cobrar $");
   });
 
   it("la tabla muestra sólo las columnas con algo", () => {

@@ -11595,6 +11595,8 @@ function Sales({
       (line) =>
         !line.description &&
         esDelTrabajo(trabajoEnVenta, line.productId) &&
+        // Mientras no llegó el producto no se sabe: lo revisa la API.
+        productoPorId(products, line.productId) &&
         line.quantity > available(line.productId),
     );
     if (sinStock)

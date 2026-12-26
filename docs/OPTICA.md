@@ -35,9 +35,11 @@ corrientes funcionan como siempre.
 2. En el carrito, lo del trabajo va con el precio y la cantidad acordados, sin ofertas. Si se quita un renglón o se cambia
    el cliente, sale el trabajo entero. Se pueden sumar otros productos, pero no uno igual al del trabajo.
 3. **Seña**: se carga lo que entrega y el resto pasa a Cuenta corriente. Lo que falta se cobra después desde Cuentas
-   corrientes, como cualquier deuda.
+   corrientes con «Pagar todo». La venta ya deja definido qué se debe de cada artículo (`pendienteDeLaSenia`): no hay que
+   conciliarla a mano, como otras compras con pago combinado.
 4. **Obra social**: es un cliente más. Su parte va en otra venta a su nombre, a cuenta hasta que pague.
-5. Si se anula la venta, el trabajo vuelve a quedar sin cobrar.
+5. Si se anula la venta, o se le hace la nota de crédito por todo, el trabajo vuelve a quedar sin cobrar. Con una
+   devolución parcial sigue cobrado.
 
 El stock del armazón baja con la venta del cliente; si la obra social lo cubre entero, con la de ella.
 
@@ -46,13 +48,16 @@ El stock del armazón baja con la venta del cliente; si la obra social lo cubre 
 - **A cuenta sin crédito**: lo que resta de un trabajo puede quedar a cuenta aunque el cliente no tenga cuenta corriente
   habilitada y quien cobra no tenga permiso para fiar. Hasta el total acordado de ese trabajo y no más. Fuera de un trabajo
   no cambia nada.
-- Cobrar pide el permiso de vender. Los conceptos del trabajo no piden el de conceptos manuales. Bajar el precio de un
+- Los productos del stock van al precio de Ventas: el de la lista del cliente y con las reglas de redondeo. Si cambia el
+  cliente, cambia el precio que nadie tocó; el escrito a mano queda.
+- Cobrar pide el permiso de vender: un Cajero cobra trabajos aunque no los pueda cargar ni entregar. Los conceptos del trabajo no piden el de conceptos manuales. Bajar el precio de un
   producto del stock al cargar el trabajo pide el de descuentos; subirlo, el de aumentar precios.
 - Permisos: `PARTY_READ` para ver y `PARTY_MANAGE` para cargar y cambiar. Lo que cobra el laboratorio lo ve sólo quien
   tiene `COST_READ`. El óptico técnico lo cambia quien administra la organización.
 - Las recetas son de la empresa; los trabajos, de una sucursal, y se ven sólo con acceso a ella.
+- No se elimina un cliente ni una obra social con trabajos sin entregar o sin cobrar.
 - Nada se borra: recetas y trabajos se anulan con motivo. Anular un trabajo ya cobrado no devuelve la plata ni el stock: la
-  venta se anula aparte, desde el historial de Ventas. La pantalla lo avisa.
+  venta se anula aparte, o se le hace la nota de crédito, desde el historial de Ventas. La pantalla lo avisa.
 - Una vez cobrado no cambian los precios, lo que lleva ni la obra social; el resto sí.
 - La API controla que la venta lleve exactamente lo acordado. Dos cajas a la vez cobran el trabajo una sola vez, y
   reintentar no duplica nada.

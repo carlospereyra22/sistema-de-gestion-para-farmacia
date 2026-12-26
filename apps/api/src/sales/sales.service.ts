@@ -70,6 +70,7 @@ import {
   bloquearTrabajos,
   cobroDeLaVenta,
   enlazarTrabajos,
+  pendienteDeLaSenia,
   soltarTrabajos,
 } from "../optica/cobro-de-trabajos";
 import { groupTicketItems } from "./group-ticket-items";
@@ -2594,6 +2595,14 @@ export class SalesService {
               pago: pagoMp,
             });
           if (accountAmount > 0n && input.customerId) {
+            const pendiente =
+              cobroOptica &&
+              (await pendienteDeLaSenia(
+                tx,
+                sale.id,
+                cobroOptica,
+                accountAmount,
+              ));
             await tx.customerAccountMovement.create({
               data: {
                 organizationId,
@@ -2604,6 +2613,9 @@ export class SalesService {
                 amountMinor: accountAmount,
                 note: `Sale ${sale.id}`,
                 actorId,
+                ...(pendiente
+                  ? { allocations: pendiente.map((item) => ({ ...item })) }
+                  : {}),
                 ...occurred,
               },
             });
