@@ -1,3 +1,4 @@
+import type { SeccionPublicaDiseno } from "@gestion/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -17,8 +18,51 @@ import {
   rutaConFiltros,
   rutaDePagina,
   variablesDeEstilo,
+  vidrieraSinOfertas,
 } from "./diseno";
 import { SIN_FILTROS } from "./filtros";
+
+describe("vidriera de ofertas sin productos para mostrar (SISTEMA-204)", () => {
+  const vidriera = (id: string) =>
+    ({
+      id,
+      tipo: "PRODUCTOS",
+      titulo: "Ofertas de la semana",
+      origen: { tipo: "ALL_OFFERS" },
+    }) as SeccionPublicaDiseno & { tipo: "PRODUCTOS" };
+  const secciones = [vidriera("a"), vidriera("b")];
+
+  it("la primera muestra todos los productos", () => {
+    const otra = vidrieraSinOfertas(secciones[0]!, {
+      conCatalogo: false,
+      secciones,
+    });
+    expect(otra?.titulo).toBe("Nuestros productos");
+    expect(otra && filtrosDeOrigen(otra.origen)).toEqual({
+      filtros: SIN_FILTROS,
+      soloOfertas: false,
+    });
+  });
+
+  it("no se repite, ni se agrega si el catálogo está en el inicio", () => {
+    expect(
+      vidrieraSinOfertas(secciones[1]!, { conCatalogo: false, secciones }),
+    ).toBeNull();
+    expect(
+      vidrieraSinOfertas(secciones[0]!, { conCatalogo: true, secciones }),
+    ).toBeNull();
+  });
+
+  it("con el catálogo en el inicio, un enlace al catálogo baja hasta él", () => {
+    expect(
+      accionDeDestino(
+        "gio",
+        { tipo: "PAGINA", pagina: "CATALOGO", etiqueta: "Catálogo" },
+        true,
+      ),
+    ).toEqual({ tipo: "FILTRAR", filtros: SIN_FILTROS });
+  });
+});
 
 describe("diseño propio del catálogo (SISTEMA-139)", () => {
   it("el Catálogo va al inicio si lo tiene y si no a /buscar", () => {

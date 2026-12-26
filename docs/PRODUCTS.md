@@ -86,6 +86,12 @@ Actualización 24/10/2026: el popup de producto ofrece carga directa de foto den
 - `imageDataUrl` en crear y editar sigue cambiando sólo la principal.
 - Código: `fotos-producto.service.ts`, `fotos-producto.controller.ts`, `lib/fotos-del-producto.ts` y `product-image.tsx`.
 
+### Descripción para el catálogo online (26/12/2026, SISTEMA-204)
+
+- «Descripción para el catálogo online» es un texto libre de hasta 2000 caracteres que el cliente ve al tocar la foto del producto. Es opcional: vacía, no se muestra nada.
+- Se guarda en `Product.descripcionCatalogo`. En un producto con talles o colores vale para todas las combinaciones que se crean juntas.
+- No es la nota «Indicaciones de la farmacia» (`description`), que es interna y no sale en el catálogo.
+
 ## Categoría y laboratorio desde el producto
 
 Los formularios de alta/edición de Productos (incluido el editor abierto desde Listas de precios) permiten buscar categorías y laboratorios y crear una opción sin salir del borrador. El control conserva el tamaño del campo anterior. Muestra resultados acotados y una acción explícita «+ Crear “nombre”» cuando no existe un nombre equivalente entre las opciones cargadas. Enter selecciona una coincidencia o la opción recorrida con flechas, pero nunca crea ni envía el producto por accidente. Escape descarta la búsqueda; un texto pendiente sin elegir/crear bloquea la validación del formulario.

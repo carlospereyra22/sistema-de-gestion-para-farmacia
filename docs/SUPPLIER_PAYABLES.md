@@ -215,3 +215,11 @@ o diferencias de precio. Antes no existían (era la "etapa 4" de este documento)
   recepción.
 - Una compra hecha sin conexión conserva la fecha de factura cargada; si no
   tiene, usa la hora en que se hizo.
+
+## Vencimientos según el producto (26/12/2026, SISTEMA-204)
+
+- Si el proveedor tiene plazos por producto (ver `SUPPLIERS.md`), la deuda de una recepción se propone con un vencimiento por plazo: lo que se paga a 7 días por un lado, lo de 30 por otro.
+- El reparto sale del costo de lo recibido. Si se corrige el total, cada parte cambia en la misma proporción y los centavos que sobran van al último vencimiento.
+- «Usar el plazo de cada producto» se puede destildar para dejar una sola fecha.
+- La API recibe `debt.dues` (hasta 36, `{ dueOn, amountMinor }`), que tienen que sumar `debt.amountMinor`. Sin `dues` sigue como antes, con `dueOn`. También viaja en las compras hechas sin conexión.
+- Reglas en `apps/web/src/supplier-payables/receipt-debt-rules.ts` (`repartirPorPlazo`).

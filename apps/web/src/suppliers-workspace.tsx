@@ -281,6 +281,13 @@ export function SuppliersWorkspace({
           puedeEditar={puedeEditar}
           onVolver={volverAlListado}
           onEditar={() => setEditor({ supplier: selected, readOnly: false })}
+          onPlazosGuardados={() => {
+            setNotice({
+              message: "Plazos guardados. Valen para las próximas recepciones.",
+              id: ++noticeSequence.current,
+            });
+            void load();
+          }}
           {...(onCompra ? { onCompra } : {})}
           {...(onDeuda ? { onDeuda } : {})}
         />

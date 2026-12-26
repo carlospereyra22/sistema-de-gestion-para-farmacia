@@ -26,6 +26,13 @@ import {
   guardarOperacionSinConexion,
   operacionYaRegistrada,
 } from "../common/offline/registro-sin-conexion";
+import type { PlazoDeProveedor } from "@gestion/contracts";
+import {
+  COLUMNA,
+  conSubcategorias,
+  validarPlazos,
+  type PlazoCargado,
+} from "./plazos-proveedor";
 import { verificarOperacionDeOtro } from "../sales/operacion-firmada";
 import {
   KIND_PROVEEDOR,
@@ -94,7 +101,143 @@ export class PartiesService {
             where: { organizationId },
             orderBy: { name: "asc" },
           })
-          .then((proveedores) => proveedores.map(proveedorParaLaWeb));
+          .then(async (proveedores) => {
+            const plazos = await this.plazosPorProveedor(organizationId);
+            return proveedores.map((p) => ({
+              ...proveedorParaLaWeb(p),
+              plazos: plazos.get(p.id) ?? [],
+            }));
+          });
+  }
+  /** Plazos propios de algunos productos, por proveedor (SISTEMA-204). */
+  private async plazosPorProveedor(organizationId: string) {
+    const filas = await this.prisma.plazoProveedor.findMany({
+      where: { organizationId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      include: {
+        product: { select: { name: true } },
+        laboratory: { select: { name: true } },
+        category: { select: { name: true } },
+      },
+    });
+    const porProveedor = new Map<string, PlazoDeProveedor[]>();
+    for (const f of filas) {
+      const plazo: PlazoDeProveedor = f.productId
+        ? {
+            tipo: "PRODUCTO",
+            id: f.productId,
+            nombre: f.product?.name ?? "",
+            dias: f.dias,
+          }
+        : f.laboratoryId
+          ? {
+              tipo: "LABORATORIO",
+              id: f.laboratoryId,
+              nombre: f.laboratory?.name ?? "",
+              dias: f.dias,
+            }
+          : {
+              tipo: "CATEGORIA",
+              id: f.categoryId!,
+              nombre: f.category?.name ?? "",
+              dias: f.dias,
+            };
+      porProveedor.set(f.supplierId, [
+        ...(porProveedor.get(f.supplierId) ?? []),
+        plazo,
+      ]);
+    }
+    if (!filas.some((f) => f.categoryId)) return porProveedor;
+    const categorias = await this.prisma.category.findMany({
+      where: { organizationId },
+      select: { id: true, parentId: true },
+    });
+    for (const [id, plazos] of porProveedor)
+      porProveedor.set(id, conSubcategorias(plazos, categorias));
+    return porProveedor;
+  }
+  /**
+   * Reemplaza los plazos por producto de un proveedor (SISTEMA-204). Valen para
+   * las próximas recepciones: las deudas ya registradas no cambian.
+   */
+  async guardarPlazos(
+    actorId: string,
+    organizationId: string,
+    supplierId: string,
+    input: { plazos: PlazoCargado[]; expectedUpdatedAt: string },
+  ) {
+    await this.assert(actorId, organizationId, "SUPPLIER_MANAGE");
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Supplier" WHERE id=${supplierId}::uuid AND "organizationId"=${organizationId}::uuid FOR UPDATE`;
+      const proveedor = await tx.supplier.findFirst({
+        where: { id: supplierId, organizationId, active: true },
+        include: { plazos: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
+      });
+      if (!proveedor) throw new NotFoundException("Proveedor no disponible.");
+      if (input.expectedUpdatedAt !== proveedor.updatedAt.toISOString())
+        throw new ConflictException(
+          "El proveedor cambió. Actualizá antes de guardar.",
+        );
+      validarPlazos(input.plazos, proveedor);
+      const ids = (tipo: PlazoCargado["tipo"]) =>
+        input.plazos.filter((p) => p.tipo === tipo).map((p) => p.id);
+      const deLaEmpresa = (tipo: PlazoCargado["tipo"]) => ({
+        where: { organizationId, id: { in: ids(tipo) } },
+      });
+      const encontrados =
+        (await tx.product.count(deLaEmpresa("PRODUCTO"))) +
+        (await tx.laboratory.count(deLaEmpresa("LABORATORIO"))) +
+        (await tx.category.count(deLaEmpresa("CATEGORIA")));
+      if (encontrados !== input.plazos.length)
+        throw new BadRequestException(
+          "Un producto, laboratorio o categoría ya no está disponible. Actualizá y volvé a elegirlo.",
+        );
+      await tx.plazoProveedor.deleteMany({
+        where: { supplierId, organizationId },
+      });
+      // Un milisegundo entre uno y otro: quedan en el orden en que se cargaron.
+      const ahora = Date.now();
+      await tx.plazoProveedor.createMany({
+        data: input.plazos.map((p, i) => ({
+          organizationId,
+          supplierId,
+          [COLUMNA[p.tipo]]: p.id,
+          dias: p.dias,
+          createdAt: new Date(ahora + i),
+        })),
+      });
+      const { updatedAt } = await tx.supplier.update({
+        where: { id: supplierId },
+        data: { updatedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorId,
+          entityType: "SUPPLIER",
+          entityId: supplierId,
+          action: "SUPPLIER_PRODUCT_TERMS_UPDATED",
+          before: {
+            plazos: proveedor.plazos.map(
+              ({ productId, laboratoryId, categoryId, dias }) => ({
+                productId,
+                laboratoryId,
+                categoryId,
+                dias,
+              }),
+            ),
+          },
+          after: {
+            plazos: input.plazos.map(({ tipo, id, dias }) => ({
+              tipo,
+              id,
+              dias,
+            })),
+          },
+        },
+      });
+      return { updatedAt: updatedAt.toISOString() };
+    });
   }
   async create(
     actorId: string,

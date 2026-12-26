@@ -1493,6 +1493,7 @@ export class CatalogoPublicoService {
             name: true,
             brand: true,
             presentation: true,
+            descripcionCatalogo: true,
             categoryId: true,
             laboratoryId: true,
             isMedication: true,
@@ -1613,6 +1614,11 @@ export class CatalogoPublicoService {
           // Venta bajo receta (SISTEMA-127): se ve y se pide; la receta se
           // presenta al retirar o recibir.
           receta: producto.prescriptionRequired,
+          // La que se escribió para el catálogo (SISTEMA-204). `description` no:
+          // son notas internas y la fuente de los datos importados.
+          ...(producto.descripcionCatalogo
+            ? { descripcion: producto.descripcionCatalogo }
+            : {}),
           // Ficha (SISTEMA-127): lo mismo que ve la farmacia al tocar la foto,
           // sin costos ni stock exacto.
           ficha: {

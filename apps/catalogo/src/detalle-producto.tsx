@@ -185,6 +185,16 @@ export function DetalleProducto({
                   : "Sin stock por ahora: todavía no se puede pedir."}
               </p>
             ) : null}
+            {producto.descripcion ? (
+              <section aria-label="Descripción">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Descripción
+                </h3>
+                <p className="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-slate-700">
+                  {producto.descripcion}
+                </p>
+              </section>
+            ) : null}
             {datos.length ? (
               <dl className="grid grid-cols-2 gap-x-5 gap-y-3">
                 {datos.map((dato) => (

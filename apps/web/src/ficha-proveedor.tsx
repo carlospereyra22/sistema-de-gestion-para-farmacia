@@ -51,6 +51,7 @@ import {
 } from "./supplier-payables/api";
 import { PayableDialog } from "./supplier-payables/dialog";
 import { Tarjeta, TarjetaConMas } from "./tarjeta-con-mas";
+import { PlazosDeProveedor } from "./plazos-de-proveedor";
 
 const pesos = (minor: string) => formatMoneyMinor(minor);
 
@@ -399,6 +400,7 @@ export function FichaProveedorVista({
   puedeEditar,
   onVolver,
   onEditar,
+  onPlazosGuardados,
   onCompra,
   onDeuda,
 }: {
@@ -408,6 +410,8 @@ export function FichaProveedorVista({
   puedeEditar: boolean;
   onVolver: () => void;
   onEditar: () => void;
+  /** Vuelve a pedir los proveedores (SISTEMA-204). */
+  onPlazosGuardados?: () => void;
   /** Abre la compra en Compras; sin la pantalla, las filas no se abren. */
   onCompra?: (purchaseId: string) => void;
   /** Abre la deuda en Cuentas por pagar. */
@@ -417,6 +421,17 @@ export function FichaProveedorVista({
   const [error, setError] = useState("");
   const [filtro, setFiltro] = useState<FiltroDeMovimientos>("todo");
   const [historial, setHistorial] = useState(false);
+  const [plazosAbiertos, setPlazosAbiertos] = useState(false);
+  // Plazos por producto (SISTEMA-204): sobre el habitual, y sólo si lo hay.
+  const plazosPropios = proveedor.plazos?.length ?? 0;
+  const conPlazo =
+    proveedor.accountEnabled === true && proveedor.accountTermDays != null;
+  const puedePlazos =
+    puedeEditar &&
+    conPlazo &&
+    proveedor.active &&
+    !proveedor.porEnviar &&
+    proveedor.plazos !== undefined;
 
   useEffect(() => {
     let activo = true;
@@ -564,6 +579,18 @@ export function FichaProveedorVista({
     // Llena el alto que le da la pantalla (Clientes / Proveedores), sin
     // pasarse: así no estira la página más allá del menú lateral.
     <div className="flex flex-1 flex-col gap-4">
+      {plazosAbiertos ? (
+        <PlazosDeProveedor
+          token={token}
+          organizationId={organizationId}
+          proveedor={proveedor}
+          onCerrar={() => setPlazosAbiertos(false)}
+          onGuardado={() => {
+            setPlazosAbiertos(false);
+            onPlazosGuardados?.();
+          }}
+        />
+      ) : null}
       <header className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-4 p-4">
           <Boton icono={<ArrowLeft size={15} />} tecla="Esc" onClick={onVolver}>
@@ -664,6 +691,23 @@ export function FichaProveedorVista({
           <Dato icono={<CalendarDays size={16} />} titulo="Plazo habitual">
             <span className="font-medium text-slate-800">
               {plazoHabitual(proveedor)}
+              {puedePlazos ? (
+                <button
+                  type="button"
+                  onClick={() => setPlazosAbiertos(true)}
+                  className="mt-0.5 block whitespace-normal text-left text-xs font-medium text-teal-700 hover:underline"
+                >
+                  {plazosPropios
+                    ? `${plazosPropios} ${plazosPropios === 1 ? "plazo distinto" : "plazos distintos"} por producto`
+                    : "Agregar plazos por producto"}
+                </button>
+              ) : plazosPropios && conPlazo ? (
+                <span className="mt-0.5 block whitespace-normal text-xs font-normal text-slate-500">
+                  {plazosPropios}{" "}
+                  {plazosPropios === 1 ? "plazo distinto" : "plazos distintos"}{" "}
+                  por producto
+                </span>
+              ) : null}
             </span>
           </Dato>
           <Dato icono={<ShoppingBasket size={16} />} titulo="Compra mínima">

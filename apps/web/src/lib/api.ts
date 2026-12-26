@@ -797,6 +797,8 @@ export type CatalogProduct = {
   externalReferenceCheckedAt: string | null;
   saleUnit: SaleUnit;
   description: string | null;
+  /** La que ve el cliente en el catálogo online (SISTEMA-204). */
+  descripcionCatalogo?: string | null;
   prescriptionRequired: boolean;
   category: { id: string; name: string; path?: string } | null;
   laboratory: { id: string; name: string } | null;
@@ -1323,6 +1325,7 @@ async function createCatalogProductEnLinea(
     externalReferencePriceMinor?: number;
     saleUnit?: SaleUnit;
     description?: string;
+    descripcionCatalogo?: string;
     prescriptionRequired?: boolean;
     equivalentBarcodes?: string[];
     /** Unidades con las que nace (SISTEMA-183). */
@@ -1455,6 +1458,7 @@ async function updateCatalogProductEnLinea(
     externalReferencePriceMinor?: number | null;
     saleUnit: SaleUnit;
     description: string;
+    descripcionCatalogo?: string;
     prescriptionRequired: boolean;
   },
 ): Promise<void> {
@@ -1735,6 +1739,8 @@ export type Party = CustomerBilling & {
   accountTermDays?: number | null;
   /** Compra mínima del proveedor en centavos; null: no tiene (SISTEMA-164). */
   minimumPurchaseMinor?: string | null;
+  /** Plazos distintos del habitual para algunos productos (SISTEMA-204). */
+  plazos?: import("@gestion/contracts").PlazoDeProveedor[];
   updatedAt?: string;
   priceListId?: string | null;
   id: string;
@@ -2244,6 +2250,28 @@ async function updateSupplierTermsEnLinea(
       response,
       "No se pudo guardar la condición del proveedor.",
     );
+}
+
+/** Reemplaza los plazos por producto de un proveedor (SISTEMA-204). */
+export async function guardarPlazosDeProveedor(
+  token: string,
+  organizationId: string,
+  supplier: Party,
+  plazos: import("@gestion/contracts").PlazoDeProveedor[],
+): Promise<void> {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/suppliers/${supplier.id}/plazos`,
+    {
+      method: "PUT",
+      headers: authJson(token),
+      body: JSON.stringify({
+        plazos: plazos.map(({ tipo, id, dias }) => ({ tipo, id, dias })),
+        expectedUpdatedAt: supplier.updatedAt,
+      }),
+    },
+  );
+  if (!response.ok)
+    throw await responseError(response, "No se pudieron guardar los plazos.");
 }
 
 async function updateCustomerBillingEnLinea(

@@ -24,6 +24,8 @@ export type AltaDeModelo = Ingreso & {
   manualCostMinor?: number;
   vatRate?: AlicuotaIva;
   saleUnit: "BOX" | "UNIT";
+  /** La que ve el cliente en el catálogo online (SISTEMA-204). */
+  descripcionCatalogo?: string;
   imageDataUrl?: string;
   combinaciones: CombinacionNueva[];
 };

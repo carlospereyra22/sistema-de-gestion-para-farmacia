@@ -46,6 +46,7 @@ export type CuerpoAltaProducto = {
   externalReferencePriceMinor?: number;
   saleUnit?: "BOX" | "BLISTER" | "UNIT";
   description?: string;
+  descripcionCatalogo?: string;
   prescriptionRequired?: boolean;
   priceManual?: boolean;
   manualCostMinor?: number | null;
@@ -84,6 +85,7 @@ export type CuerpoEdicionProducto = {
   externalReferencePriceMinor?: number | null;
   saleUnit?: "BOX" | "BLISTER" | "UNIT";
   description?: string;
+  descripcionCatalogo?: string;
   prescriptionRequired?: boolean;
   priceManual?: boolean;
   manualCostMinor?: number | null;
@@ -222,6 +224,7 @@ export const COLUMNAS_DEL_PRODUCTO = [
   "presentation",
   "saleUnit",
   "description",
+  "descripcionCatalogo",
   "prescriptionRequired",
   "priceDivisor",
   "priceMarkupBps",

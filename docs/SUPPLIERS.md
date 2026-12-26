@@ -31,6 +31,15 @@ La API es `GET /organizations/:id/suppliers/:supplierId/ficha?pagina=` (`apps/ap
 
 Al crear o editar un proveedor se elige si tiene compra mínima y, si tiene, el importe. Se ve en la ficha, en el listado y en el CSV. Se guarda en centavos en `Supplier.minimumPurchaseMinor` (nulo: no tiene; nunca cero) con los mismos permisos, auditoría y modo sin conexión que el resto de los datos. Es informativa: no bloquea ni avisa al cargar una compra. Los proveedores de antes quedan en "No tiene" aunque el mínimo esté escrito en Observaciones: hay que cargarlo. El asistente todavía no la carga ni la cambia (la conserva).
 
+## Plazos por producto (26/12/2026, SISTEMA-204)
+
+En la ficha, debajo de Plazo habitual, «Agregar plazos por producto» abre la lista de excepciones: un producto, un laboratorio o una categoría, con sus días. Manda la más puntual (producto, laboratorio, categoría) y después el habitual, que tiene que estar cargado. Hasta 500 excepciones y 35 plazos distintos por proveedor.
+
+- `PUT /organizations/:id/suppliers/:supplierId/plazos` con `{ plazos: [{ tipo, id, dias }], expectedUpdatedAt }` reemplaza la lista entera. Pide `SUPPLIER_MANAGE`; si el proveedor cambió mientras tanto, lo rechaza. Auditoría `SUPPLIER_PRODUCT_TERMS_UPDATED`.
+- El listado de proveedores devuelve `plazos`, y cada categoría trae las subcategorías que la heredan, así la PC los aplica también sin conexión. Editarlos pide conexión.
+- Se usan al recibir una compra (ver `SUPPLIER_PAYABLES.md`). «Registrar deuda» a mano no tiene productos y sigue con el plazo habitual.
+- Código: `apps/api/src/parties/plazos-proveedor.ts` y `apps/web/src/plazos-de-proveedor.tsx`.
+
 ## Sin conexión (10/11/2026, SISTEMA-73)
 
 Alta, edición, baja y restauración funcionan sin internet: quedan en la PC con la etiqueta "Por enviar" y se registran solas al volver, con su hora real. El proveedor nuevo se usa enseguida en Compras y Cuentas por pagar. Si otra PC cambió lo mismo después, queda ese cambio y un aviso. Ver `OFFLINE.md`.

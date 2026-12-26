@@ -291,9 +291,9 @@ export function LlaveBannersDeEjemplo({
 }) {
   return (
     <Llave
-      etiqueta="Banners de ejemplo"
-      ayuda="Se ven sólo hasta que cargues el primero tuyo."
-      explica="Tres banners listos, dibujados con los colores de tu empresa, para que el catálogo luzca completo desde el principio. Apagados y sin banners propios, el carrusel no se ve."
+      etiqueta="Imágenes de ejemplo"
+      ayuda="Se ven sólo hasta que cargues las tuyas."
+      explica="Tres banners listos y un dibujo en cada tarjeta sin foto, con los colores de tu empresa, para que el catálogo luzca completo desde el principio. Apagadas y sin banners propios, el carrusel no se ve."
       valor={valor}
       onCambiar={onCambiar}
     />

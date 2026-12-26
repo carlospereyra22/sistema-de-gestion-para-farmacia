@@ -54,3 +54,33 @@ it("la ficha de una prenda muestra marca, categoría, talle, color y código", (
     "Código: SG105996244168",
   ]);
 });
+
+it("la descripción se ve sólo si el negocio la escribió (SISTEMA-204)", () => {
+  const producto: ProductoCatalogo = {
+    id: "p1",
+    name: "Protector solar",
+    brand: null,
+    presentation: null,
+    categoryId: null,
+    hasImage: false,
+    imageVersion: null,
+    priceMinor: "240000",
+    inStock: true,
+    ofertas: [],
+  };
+  const ficha = (descripcion?: string) =>
+    renderToStaticMarkup(
+      <DetalleProducto
+        slug="local"
+        producto={{ ...producto, descripcion }}
+        cotizacion={null}
+        cantidad={0}
+        onCantidad={() => undefined}
+        onCerrar={() => undefined}
+      />,
+    );
+  expect(ficha("Resistente al agua.\nNo deja la piel blanca.")).toContain(
+    "Resistente al agua.",
+  );
+  expect(ficha()).not.toContain("Descripción");
+});

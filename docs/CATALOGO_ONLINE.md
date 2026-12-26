@@ -1281,5 +1281,37 @@ usa franjas de aviso, también de ejemplo, para que se vea terminado desde el pr
 - El menú, los mosaicos y las marcas de la pañalera y del comercio son propios
   (`apps/web/src/lib/catalogo-diseno-rubro.ts`).
 
+**Dibujos donde falta una foto (SISTEMA-204, 26/12/2026).** Con «Imágenes de ejemplo» prendido, los
+mosaicos, promos, banners, «Imagen y texto» y el banner del costado de Productos que no tienen foto
+muestran un dibujo acorde al rubro y al título (por ejemplo, un pañal, un perro o un perfume).
+
+- Los 34 dibujos son SVG propios (`apps/catalogo/src/dibujos.tsx`), con los colores del negocio. No
+  se descargan, no ocupan lugar y no representan productos reales.
+- Cuál va en cada lugar lo decide `apps/catalogo/src/lib/dibujo-de-tema.ts` por el título, el
+  destino y el rubro.
+- La foto propia reemplaza al dibujo de ese lugar; los demás siguen. No se guarda nada en el diseño.
+- Un producto sin foto muestra una pastilla sólo donde se venden medicamentos; en los otros rubros, un
+  paquete.
+
+**Descripción del producto (SISTEMA-204, 26/12/2026).** Al tocar la foto, el detalle muestra la
+descripción que escribió el negocio, si cargó una. Ver `PRODUCTS.md`.
+
+### Sin ofertas vigentes (SISTEMA-204, 25/12/2026)
+
+Los cuatro diseños cuentan con que haya ofertas. Si no hay ninguna vigente, el inicio muestra
+productos; con la primera oferta vuelve solo a como se armó. Vale también para los diseños ya
+publicados y para la vista previa: el diseño guardado no se toca, se resuelve al mostrarlo
+(`apps/api/src/catalogo-online/catalogo-diseno-sin-ofertas.ts`).
+
+- La sección Productos con «Todas las ofertas» muestra los del catálogo, con el título «Nuestros
+  productos» y sin la foto del banner del costado. Si hay varias, sólo la primera. Si el inicio
+  tiene el catálogo completo no se agrega: los productos ya están.
+- Lo que llevaba a Ofertas (accesos, promos, mosaico, botones, menú, barra de arriba, pie) lleva al
+  catálogo. El texto cambia sólo si hablaba de ofertas, promos o descuentos; las fotos propias
+  quedan. En el menú y el pie, si ya hay un enlace al catálogo, el de Ofertas no sale.
+- Si hay ofertas pero ninguno de sus productos se puede mostrar (sin stock), la sección también
+  pasa a mostrar los del catálogo (lo resuelve el sitio, `vidrieraSinOfertas`).
+- Una sección con ofertas **elegidas** a mano se sigue ocultando cuando terminan.
+
 Lo que una sección necesita para verse está en la tarjeta **«Falta completar»** del editor, con el
 botón que lleva a cargarlo. Reemplaza al aviso amarillo «No se va a ver».

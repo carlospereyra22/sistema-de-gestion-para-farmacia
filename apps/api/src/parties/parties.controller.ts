@@ -6,12 +6,15 @@ import {
   Param,
   Post,
   Patch,
+  Put,
   Delete,
   ParseUUIDPipe,
   Req,
   UseGuards,
 } from "@nestjs/common";
 import {
+  ArrayMaxSize,
+  IsArray,
   IsOptional,
   IsBoolean,
   IsInt,
@@ -42,6 +45,8 @@ import {
   type OperacionClienteSinConexion,
 } from "./parties.service";
 import type { OperacionProveedorSinConexion } from "./proveedor-sin-conexion";
+import { PLAZOS_MAXIMOS, TIPOS_DE_PLAZO } from "./plazos-proveedor";
+import type { TipoDePlazo } from "@gestion/contracts";
 class CreatePartyDto {
   @IsString() @MinLength(2) name!: string;
   @IsOptional() @IsString() document?: string;
@@ -72,6 +77,20 @@ class SupplierTermsDto extends SupplierProfileDto {
   @IsBoolean() accountEnabled!: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(3650) accountTermDays?: number | null;
   @IsOptional() @IsString() expectedUpdatedAt?: string;
+}
+/** Plazo de pago de un producto, laboratorio o categoría (SISTEMA-204). */
+class PlazoDto {
+  @IsIn(TIPOS_DE_PLAZO) tipo!: TipoDePlazo;
+  @IsUUID() id!: string;
+  @IsInt() @Min(0) @Max(3650) dias!: number;
+}
+class PlazosDto {
+  @IsArray()
+  @ArrayMaxSize(PLAZOS_MAXIMOS)
+  @ValidateNested({ each: true })
+  @Type(() => PlazoDto)
+  plazos!: PlazoDto[];
+  @IsString() expectedUpdatedAt!: string;
 }
 class CreateSupplierDto extends SupplierProfileDto {
   @IsString() @MinLength(2) @MaxLength(160) declare name: string;
@@ -335,6 +354,15 @@ export class PartiesController {
       supplierId,
       body,
     );
+  }
+  /** Plazos distintos del habitual para algunos productos (SISTEMA-204). */
+  @Put("suppliers/:supplierId/plazos") guardarPlazos(
+    @Param("organizationId") id: string,
+    @Param("supplierId", ParseUUIDPipe) supplierId: string,
+    @Req() req: AuthenticatedRequest,
+    @Body() body: PlazosDto,
+  ) {
+    return this.parties.guardarPlazos(req.auth!.sub, id, supplierId, body);
   }
   @Patch("customers/:customerId/billing") updateBilling(
     @Param("organizationId") id: string,
