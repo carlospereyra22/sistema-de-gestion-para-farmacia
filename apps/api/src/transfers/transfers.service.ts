@@ -1,19 +1,22 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
-import {
-  loadLotHistories,
-  lotSupplierBreakdown,
-} from "../inventory/lot-suppliers";
+import type {
+  EleccionAlRecibir,
+  EmpresaDestino,
+  EntreEmpresas,
+} from "@gestion/contracts";
+import { Prisma } from "@prisma/client";
 import {
   esLoteInterno,
   loteInternoParaIngreso,
 } from "../inventory/lote-interno";
 import { AuditService } from "../audit/audit.service";
+import { CatalogService } from "../catalog/catalog.service";
 import {
   contextoSinConexion,
   guardarOperacionSinConexion,
@@ -21,7 +24,23 @@ import {
   type ContextoSinConexion,
 } from "../common/offline/registro-sin-conexion";
 import { PrismaService } from "../prisma/prisma.service";
+import { permisosDelUsuario } from "../roles/permisos-del-usuario";
 import { verificarOperacionDeOtro } from "../sales/operacion-firmada";
+import {
+  empresasDelDueno,
+  mismoCuit,
+  nombreDeEmpresa,
+} from "./empresas-del-dueno";
+import {
+  numeroDeLote,
+  productosDeOrigen,
+  resolverDestinos,
+} from "./producto-en-destino";
+import {
+  devolverAlOrigen,
+  entrarDeOtraEmpresa,
+  proveedoresDeLoEnviado,
+} from "./stock-entre-empresas";
 import {
   KIND_TRANSFERENCIA,
   descuentoDeDespacho,
@@ -38,11 +57,23 @@ type Alcance = {
   branchId: string;
 };
 
+type ConRenglones = Prisma.TransferGetPayload<{ include: { items: true } }>;
+/** El costo no va en la lista: es BigInt y no pide permiso de ver costos. */
+const RENGLONES_SIN_COSTO = {
+  items: { omit: { unitCostMinor: true } },
+} as const satisfies Prisma.TransferInclude;
+
+/** Una transferencia lleva muchos productos: los 5 s de siempre no alcanzan. */
+const CON_VARIOS_PRODUCTOS = { timeout: 30_000 };
+const HACE_FALTA_INTERNET =
+  "Entre empresas hace falta internet: hacelo de nuevo con conexión.";
+
 @Injectable()
 export class TransfersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly catalog: CatalogService,
   ) {}
   /**
    * Las que están en curso (preparadas o en tránsito), todas, y las últimas
@@ -52,21 +83,31 @@ export class TransfersService {
   async list(actorId: string, organizationId: string, branchId: string) {
     await this.assert(actorId, organizationId);
     const deLaSucursal = {
-      organizationId,
-      OR: [{ sourceBranchId: branchId }, { destinationBranchId: branchId }],
-    };
+      OR: [
+        {
+          organizationId,
+          OR: [{ sourceBranchId: branchId }, { destinationBranchId: branchId }],
+        },
+        // Lo que manda otra empresa se ve desde que sale (SISTEMA-203).
+        {
+          destinationOrganizationId: organizationId,
+          destinationBranchId: branchId,
+          dispatchedAt: { not: null },
+        },
+      ],
+    } satisfies Prisma.TransferWhereInput;
     const [enCurso, terminadas] = await Promise.all([
       this.prisma.transfer.findMany({
         where: {
           ...deLaSucursal,
           status: { in: ["DRAFT", "PREPARED", "IN_TRANSIT"] },
         },
-        include: { items: true },
+        include: RENGLONES_SIN_COSTO,
         orderBy: { createdAt: "desc" },
       }),
       this.prisma.transfer.findMany({
         where: { ...deLaSucursal, status: { in: ["RECEIVED", "CANCELLED"] } },
-        include: { items: true },
+        include: RENGLONES_SIN_COSTO,
         orderBy: { createdAt: "desc" },
         take: TERMINADAS_EN_LISTA,
       }),
@@ -75,29 +116,125 @@ export class TransfersService {
       (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
     );
     // El nombre de cada producto (SISTEMA-180), como en Compras: la pantalla
-    // ya no tiene el catálogo entero para buscarlo. Una consulta para todos.
+    // ya no tiene el catálogo entero para buscarlo. Una consulta para todos. Lo
+    // que ya entró de otra empresa se ve con el nombre que tiene acá.
+    const comoSeVe = (
+      t: { organizationId: string },
+      item: { productId: string; destinationProductId: string | null },
+    ) =>
+      t.organizationId === organizationId
+        ? item.productId
+        : (item.destinationProductId ?? item.productId);
     const ids = [
       ...new Set(
-        transferencias.flatMap((t) => t.items.map((i) => i.productId)),
+        transferencias.flatMap((t) => t.items.map((i) => comoSeVe(t, i))),
       ),
     ];
     const nombres = new Map(
       ids.length
         ? (
             await this.prisma.$queryRaw<{ id: string; name: string }[]>`
-              SELECT id, name FROM "Product"
-              WHERE "organizationId" = ${organizationId}::uuid
-                AND id = ANY(${ids}::uuid[])`
+              SELECT id, name FROM "Product" WHERE id = ANY(${ids}::uuid[])`
           ).map((fila) => [fila.id, fila.name])
         : [],
     );
+    // Quien despacha tiene que saber de qué lote sacar la mercadería.
+    const lotes = new Map(
+      ids.length
+        ? (
+            await this.prisma.productLot.findMany({
+              where: {
+                id: {
+                  in: transferencias.flatMap((t) =>
+                    t.items.map((i) => i.lotId),
+                  ),
+                },
+              },
+              select: { id: true, number: true },
+            })
+          ).map((lote) => [lote.id, lote.number])
+        : [],
+    );
+    const entreEmpresas = await this.entreEmpresas(transferencias);
     return transferencias.map((t) => ({
       ...t,
+      entreEmpresas: entreEmpresas.get(t.id) ?? null,
       items: t.items.map((item) => ({
         ...item,
-        productName: nombres.get(item.productId) ?? null,
+        productName: nombres.get(comoSeVe(t, item)) ?? null,
+        lotNumber: lotes.get(item.lotId),
       })),
     }));
+  }
+  /** De qué empresa sale y a cuál va cada una de las que cruzan de empresa. */
+  async entreEmpresas(
+    transferencias: readonly {
+      id: string;
+      organizationId: string;
+      destinationOrganizationId: string | null;
+      sourceBranchId: string;
+      destinationBranchId: string;
+    }[],
+  ): Promise<Map<string, EntreEmpresas>> {
+    const cruzan = transferencias.filter((t) => t.destinationOrganizationId);
+    if (!cruzan.length) return new Map();
+    const [empresas, sucursales] = await Promise.all([
+      this.prisma.organization.findMany({
+        where: {
+          id: {
+            in: [
+              ...new Set(
+                cruzan.flatMap((t) => [
+                  t.organizationId,
+                  t.destinationOrganizationId!,
+                ]),
+              ),
+            ],
+          },
+        },
+        select: {
+          id: true,
+          name: true,
+          ticketHeader: true,
+          fiscalProfile: true,
+        },
+      }),
+      this.prisma.branch.findMany({
+        where: {
+          id: {
+            in: [
+              ...new Set(
+                cruzan.flatMap((t) => [
+                  t.sourceBranchId,
+                  t.destinationBranchId,
+                ]),
+              ),
+            ],
+          },
+        },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const empresa = new Map(empresas.map((e) => [e.id, e]));
+    const sucursal = new Map(sucursales.map((s) => [s.id, s.name]));
+    const punta = (empresaId: string, branchId: string) => ({
+      empresaId,
+      empresa: nombreDeEmpresa(empresa.get(empresaId)!),
+      sucursal: sucursal.get(branchId) ?? "",
+    });
+    return new Map(
+      cruzan.map((t) => [
+        t.id,
+        {
+          origen: punta(t.organizationId, t.sourceBranchId),
+          destino: punta(t.destinationOrganizationId!, t.destinationBranchId),
+          mismoCuit: mismoCuit(
+            empresa.get(t.organizationId)!.fiscalProfile,
+            empresa.get(t.destinationOrganizationId!)!.fiscalProfile,
+          ),
+        },
+      ]),
+    );
   }
   async create(
     actorId: string,
@@ -107,15 +244,18 @@ export class TransfersService {
       destinationBranchId: string;
       items: RenglonTransferencia[];
       clientOperationId?: string;
+      confirmaReceta?: boolean;
     },
   ) {
     await this.assert(actorId, organizationId);
-    return this.prisma.$transaction((tx) =>
-      this.prepararEnTx(
-        tx,
-        { actorId, organizationId, branchId: sourceBranchId },
-        input,
-      ),
+    return this.prisma.$transaction(
+      (tx) =>
+        this.prepararEnTx(
+          tx,
+          { actorId, organizationId, branchId: sourceBranchId },
+          input,
+        ),
+      CON_VARIOS_PRODUCTOS,
     );
   }
   async dispatch(
@@ -123,6 +263,7 @@ export class TransfersService {
     organizationId: string,
     sourceBranchId: string,
     id: string,
+    comprobante?: string,
   ) {
     await this.assert(actorId, organizationId);
     return this.prisma.$transaction(async (tx) => {
@@ -135,36 +276,131 @@ export class TransfersService {
         throw new NotFoundException(
           "La transferencia preparada no está disponible.",
         );
+      // Pudo pasar un tiempo desde que se preparó.
+      if (transfer.destinationOrganizationId)
+        await this.otraEmpresa(
+          tx,
+          organizationId,
+          transfer.destinationOrganizationId,
+        );
       return this.despacharEnTx(
         tx,
         { actorId, organizationId, branchId: sourceBranchId },
         transfer,
+        undefined,
+        comprobante?.trim() || undefined,
       );
-    });
+    }, CON_VARIOS_PRODUCTOS);
   }
+  /**
+   * Recibe lo que está en camino. Si viene de otra empresa (SISTEMA-203) hay que
+   * decir a qué producto de acá entra cada uno.
+   */
   async receive(
     actorId: string,
     organizationId: string,
     destinationBranchId: string,
     id: string,
+    elecciones?: readonly EleccionAlRecibir[],
+  ) {
+    await this.assert(actorId, organizationId);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const transfer = await this.bloquear(tx, organizationId, id);
+        const alcance = {
+          actorId,
+          organizationId,
+          branchId: destinationBranchId,
+        };
+        if (
+          !transfer ||
+          transfer.destinationBranchId !== destinationBranchId ||
+          transfer.status !== "IN_TRANSIT"
+        )
+          throw new NotFoundException(
+            "La transferencia en camino no está disponible.",
+          );
+        return transfer.destinationOrganizationId
+          ? this.recibirDeOtraEnTx(tx, alcance, transfer, elecciones ?? [])
+          : this.recibirEnTx(tx, alcance, transfer);
+      }, CON_VARIOS_PRODUCTOS);
+    } catch (causa) {
+      if (
+        causa instanceof Prisma.PrismaClientKnownRequestError &&
+        causa.code === "P2002"
+      )
+        throw new ConflictException(
+          "Otra persona cargó uno de estos productos al mismo tiempo. Actualizá y volvé a recibir.",
+        );
+      throw causa;
+    }
+  }
+  /**
+   * Cancela una que no se recibió (SISTEMA-203): lo que había salido vuelve a su
+   * lote. Sólo quien la envía.
+   */
+  async cancel(
+    actorId: string,
+    organizationId: string,
+    sourceBranchId: string,
+    id: string,
+    motivo?: string,
   ) {
     await this.assert(actorId, organizationId);
     return this.prisma.$transaction(async (tx) => {
       const transfer = await this.bloquear(tx, organizationId, id);
       if (
         !transfer ||
-        transfer.destinationBranchId !== destinationBranchId ||
-        transfer.status !== "IN_TRANSIT"
+        transfer.organizationId !== organizationId ||
+        transfer.sourceBranchId !== sourceBranchId
       )
-        throw new NotFoundException(
-          "La transferencia en camino no está disponible.",
+        throw new NotFoundException("La transferencia no está disponible.");
+      // Un reintento no devuelve el stock otra vez.
+      if (transfer.status === "CANCELLED")
+        return tx.transfer.findUniqueOrThrow({ where: { id: transfer.id } });
+      if (transfer.status === "RECEIVED")
+        throw new ConflictException(
+          "Ya la recibieron: no se puede cancelar. Actualizá la lista.",
         );
-      return this.recibirEnTx(
-        tx,
-        { actorId, organizationId, branchId: destinationBranchId },
-        transfer,
-      );
-    });
+      const cancelReason = motivo?.trim() || null;
+      const enCamino = transfer.status === "IN_TRANSIT";
+      if (enCamino && (cancelReason?.length ?? 0) < 3)
+        throw new BadRequestException(
+          "Contá por qué se cancela: la mercadería ya había salido.",
+        );
+      if (enCamino)
+        await devolverAlOrigen(tx, {
+          organizationId,
+          branchId: sourceBranchId,
+          actorId,
+          transferId: transfer.id,
+        });
+      const updated = await tx.transfer.update({
+        where: { id: transfer.id },
+        data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason },
+      });
+      const cambio = {
+        entityType: "TRANSFER",
+        entityId: transfer.id,
+        actorId,
+        action: "CANCELLED",
+        before: { status: transfer.status },
+        after: { status: "CANCELLED", motivo: cancelReason },
+      };
+      await this.audit.recordInTransaction(tx, {
+        ...cambio,
+        organizationId,
+        branchId: sourceBranchId,
+      });
+      // La otra empresa ya la estaba viendo.
+      if (enCamino && transfer.destinationOrganizationId)
+        await this.audit.recordInTransaction(tx, {
+          ...cambio,
+          organizationId: transfer.destinationOrganizationId,
+          branchId: transfer.destinationBranchId,
+        });
+      return updated;
+    }, CON_VARIOS_PRODUCTOS);
   }
   /**
    * Transferencia preparada, despachada o recibida sin conexión (SISTEMA-71),
@@ -219,7 +455,7 @@ export class TransfersService {
         actorId,
         entityId,
       });
-    });
+    }, CON_VARIOS_PRODUCTOS);
   }
   /** La de otro usuario de esta PC: queda a nombre de quien la hizo. */
   async completeOfflineSigned(
@@ -278,6 +514,8 @@ export class TransfersService {
       throw new NotFoundException(
         "La transferencia no está disponible en esta sucursal.",
       );
+    if (transfer.destinationOrganizationId)
+      throw new BadRequestException(HACE_FALTA_INTERNET);
     if (tipo === "DESPACHAR") {
       if (transfer.status === "PREPARED") {
         await this.despacharEnTx(tx, alcance, transfer, contexto);
@@ -319,7 +557,10 @@ export class TransfersService {
         : "La transferencia todavía no fue despachada: no se puede recibir.",
     );
   }
-  /** Busca la transferencia por id o por su clave y la bloquea para actualizar. */
+  /**
+   * Busca la transferencia por id o por su clave y la bloquea para actualizar.
+   * También la que manda otra empresa: quien llama mira qué puede hacer con ella.
+   */
   private async bloquear(
     tx: Prisma.TransactionClient,
     organizationId: string,
@@ -327,13 +568,18 @@ export class TransfersService {
   ) {
     const encontrada = await tx.transfer.findFirst({
       where: {
-        organizationId,
-        OR: [{ id: idOClave }, { clientOperationId: idOClave }],
+        OR: [
+          {
+            organizationId,
+            OR: [{ id: idOClave }, { clientOperationId: idOClave }],
+          },
+          { destinationOrganizationId: organizationId, id: idOClave },
+        ],
       },
       select: { id: true },
     });
     if (!encontrada) return null;
-    await tx.$queryRaw`SELECT id FROM "Transfer" WHERE id = ${encontrada.id}::uuid AND "organizationId" = ${organizationId}::uuid FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "Transfer" WHERE id = ${encontrada.id}::uuid FOR UPDATE`;
     return tx.transfer.findUniqueOrThrow({
       where: { id: encontrada.id },
       include: { items: true },
@@ -350,6 +596,7 @@ export class TransfersService {
       destinationBranchId: string;
       items: RenglonTransferencia[];
       clientOperationId?: string;
+      confirmaReceta?: boolean;
     },
     contexto?: ContextoSinConexion,
   ) {
@@ -375,12 +622,21 @@ export class TransfersService {
         "La sucursal de origen y la de destino tienen que ser distintas.",
       );
     const destination = await tx.branch.findFirst({
-      where: { id: input.destinationBranchId, organizationId, active: true },
+      where: { id: input.destinationBranchId, active: true },
     });
     if (!destination)
       throw new BadRequestException(
         "La sucursal de destino no está disponible.",
       );
+    const empresa =
+      destination.organizationId === organizationId
+        ? null
+        : await this.otraEmpresa(
+            tx,
+            organizationId,
+            destination.organizationId,
+          );
+    if (empresa && contexto) throw new BadRequestException(HACE_FALTA_INTERNET);
     const lots = [];
     for (const item of input.items) {
       const lot = await tx.productLot.findFirst({
@@ -396,12 +652,12 @@ export class TransfersService {
         throw new BadRequestException(
           contexto
             ? "Un lote de la transferencia no existe en la sucursal de origen."
-            : "No hay stock suficiente para la transferencia.",
+            : "Uno de los lotes ya no está en esta sucursal. Actualizá y volvé a elegirlo.",
         );
       if (lot.quantity < item.quantity) {
         if (!contexto)
           throw new BadRequestException(
-            "No hay stock suficiente para la transferencia.",
+            await this.noAlcanza(tx, lot, item.quantity),
           );
         contexto.avisos.push({
           kind: "STOCK_FALTANTE",
@@ -423,11 +679,20 @@ export class TransfersService {
       throw new BadRequestException(
         "Cada lote puede aparecer una sola vez en la transferencia.",
       );
+    const bajoReceta = empresa
+      ? await this.avisoDeReceta(
+          tx,
+          empresa,
+          lots.map(({ lot }) => lot.productId),
+          input.confirmaReceta,
+        )
+      : [];
     const transfer = await tx.transfer.create({
       data: {
         organizationId,
         sourceBranchId,
         destinationBranchId: input.destinationBranchId,
+        destinationOrganizationId: empresa?.id,
         status: "PREPARED",
         clientOperationId: input.clientOperationId,
         ...(contexto ? { createdAt: contexto.occurredAt } : {}),
@@ -451,10 +716,56 @@ export class TransfersService {
       after: {
         destinationBranchId: input.destinationBranchId,
         items: lots.map(({ lot, quantity }) => ({ lotId: lot.id, quantity })),
+        ...(empresa ? { otraEmpresa: empresa.name } : {}),
+        // Quién aceptó mandar algo bajo receta a una que no es farmacia.
+        ...(bajoReceta.length ? { bajoRecetaAceptado: bajoReceta } : {}),
         ...this.origen(contexto),
       },
     });
     return transfer;
+  }
+  /** La otra empresa, si es del mismo dueño y ahora puede recibir. */
+  private async otraEmpresa(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    destinoId: string,
+  ): Promise<EmpresaDestino> {
+    const [empresa] = await empresasDelDueno(tx, organizationId, destinoId);
+    if (!empresa)
+      throw new BadRequestException(
+        "Sólo se puede transferir a empresas del mismo dueño.",
+      );
+    if (empresa.motivo)
+      throw new BadRequestException(
+        `${empresa.name} no puede recibir ahora. ${empresa.motivo}`,
+      );
+    return empresa;
+  }
+  /**
+   * Lo que va bajo receta a una empresa que no lleva medicamentos: se avisa y
+   * decide la persona (SISTEMA-203). Devuelve lo que aceptó.
+   */
+  private async avisoDeReceta(
+    tx: Prisma.TransactionClient,
+    empresa: EmpresaDestino,
+    productIds: string[],
+    aceptado = false,
+  ): Promise<string[]> {
+    if (empresa.llevaMedicamentos) return [];
+    const productos = (
+      await tx.product.findMany({
+        where: { id: { in: productIds }, prescriptionRequired: true },
+        select: { name: true },
+        orderBy: { name: "asc" },
+      })
+    ).map(({ name }) => name);
+    if (productos.length && !aceptado)
+      throw new ConflictException({
+        error: "CONFIRMAR_RECETA",
+        message: `${productos.join(", ")}: se ${productos.length > 1 ? "venden" : "vende"} bajo receta y ${empresa.name} no es una farmacia.`,
+        details: { empresa: empresa.name, productos },
+      });
+    return productos;
   }
   /**
    * Descuenta el stock del origen. Con conexión, si no alcanza se rechaza. Sin
@@ -464,18 +775,18 @@ export class TransfersService {
   private async despacharEnTx(
     tx: Prisma.TransactionClient,
     alcance: Alcance,
-    transfer: {
-      id: string;
-      items: {
-        lotId: string;
-        productId: string;
-        quantity: number;
-      }[];
-    },
+    transfer: ConRenglones,
     contexto?: ContextoSinConexion,
+    comprobante?: string,
   ) {
     const { actorId, organizationId, branchId } = alcance;
-    for (const item of transfer.items) {
+    // Siempre en el mismo orden: dos despachos a la vez no se traban.
+    const items = [...transfer.items].sort(
+      (a, b) =>
+        a.productId.localeCompare(b.productId) ||
+        a.lotId.localeCompare(b.lotId),
+    );
+    for (const item of items) {
       await tx.$queryRaw`SELECT id FROM "ProductLot" WHERE id = ${item.lotId}::uuid FOR UPDATE`;
       const lot = await tx.productLot.findUniqueOrThrow({
         where: { id: item.lotId },
@@ -487,7 +798,7 @@ export class TransfersService {
       if (faltan > 0) {
         if (!contexto)
           throw new BadRequestException(
-            `El lote ${lot.number} tiene ${lot.quantity} unidades y la transferencia lleva ${item.quantity}. Revisá el stock antes de despachar.`,
+            await this.noAlcanza(tx, lot, item.quantity),
           );
         contexto.avisos.push({
           kind: "STOCK_FALTANTE",
@@ -503,6 +814,12 @@ export class TransfersService {
           },
         });
       }
+      // Lo que vale entre empresas queda fijo al salir, aunque después cambie.
+      if (transfer.destinationOrganizationId)
+        await tx.transferItem.update({
+          where: { id: item.id },
+          data: { unitCostMinor: lot.unitCostMinor },
+        });
       if (descontar > 0) {
         await tx.productLot.update({
           where: { id: item.lotId },
@@ -526,7 +843,11 @@ export class TransfersService {
     }
     const updated = await tx.transfer.update({
       where: { id: transfer.id },
-      data: { status: "IN_TRANSIT" },
+      data: {
+        status: "IN_TRANSIT",
+        dispatchedAt: contexto?.occurredAt ?? new Date(),
+        comprobante,
+      },
     });
     await this.audit.recordInTransaction(tx, {
       organizationId,
@@ -536,21 +857,18 @@ export class TransfersService {
       entityId: transfer.id,
       action: "DISPATCHED",
       before: { status: "PREPARED" },
-      after: { status: "IN_TRANSIT", ...this.origen(contexto) },
+      after: {
+        status: "IN_TRANSIT",
+        ...(comprobante ? { comprobante } : {}),
+        ...this.origen(contexto),
+      },
     });
     return updated;
   }
   private async recibirEnTx(
     tx: Prisma.TransactionClient,
     alcance: Alcance,
-    transfer: {
-      id: string;
-      items: {
-        lotId: string;
-        productId: string;
-        quantity: number;
-      }[];
-    },
+    transfer: ConRenglones,
     contexto?: ContextoSinConexion,
   ) {
     const { actorId, organizationId, branchId: destinationBranchId } = alcance;
@@ -596,37 +914,37 @@ export class TransfersService {
       });
       // El lote conserva su origen: lo transferido es lo más viejo del lote,
       // así que se reparte por proveedor con ese mismo criterio.
-      const history = (await loadLotHistories(tx, [sourceLot.id])).get(
-        sourceLot.id,
-      )!;
-      const after = lotSupplierBreakdown(sourceLot.quantity, history);
-      const before = lotSupplierBreakdown(
-        sourceLot.quantity + item.quantity,
-        history,
-      );
-      for (const [supplierId, quantity] of before) {
-        const moved = quantity - (after.get(supplierId) ?? 0);
-        if (moved > 0)
-          await tx.inventoryMovement.create({
-            data: {
-              organizationId,
-              branchId: destinationBranchId,
-              productId: item.productId,
-              lotId: lot.id,
-              type: "TRANSFER_IN",
-              quantity: moved,
-              supplierId,
-              actorId,
-              referenceType: "TRANSFER",
-              referenceId: transfer.id,
-              ...(contexto ? { occurredAt: contexto.occurredAt } : {}),
-            },
-          });
-      }
+      for (const { supplierId, quantity } of await proveedoresDeLoEnviado(
+        tx,
+        sourceLot,
+        item.quantity,
+      ))
+        await tx.inventoryMovement.create({
+          data: {
+            organizationId,
+            branchId: destinationBranchId,
+            productId: item.productId,
+            lotId: lot.id,
+            type: "TRANSFER_IN",
+            quantity,
+            supplierId,
+            actorId,
+            referenceType: "TRANSFER",
+            referenceId: transfer.id,
+            ...(contexto ? { occurredAt: contexto.occurredAt } : {}),
+          },
+        });
+      await tx.transferItem.update({
+        where: { id: item.id },
+        data: { receivedQuantity: item.quantity },
+      });
     }
     const updated = await tx.transfer.update({
       where: { id: transfer.id },
-      data: { status: "RECEIVED" },
+      data: {
+        status: "RECEIVED",
+        receivedAt: contexto?.occurredAt ?? new Date(),
+      },
     });
     await this.audit.recordInTransaction(tx, {
       organizationId,
@@ -639,6 +957,124 @@ export class TransfersService {
       after: { status: "RECEIVED", ...this.origen(contexto) },
     });
     return updated;
+  }
+  /**
+   * Recibe lo que manda otra empresa (SISTEMA-203): cada producto entra al que
+   * se eligió de acá, con el lote, el vencimiento y el costo con que salió.
+   */
+  private async recibirDeOtraEnTx(
+    tx: Prisma.TransactionClient,
+    alcance: Alcance,
+    transfer: ConRenglones,
+    elecciones: readonly EleccionAlRecibir[],
+  ) {
+    const { actorId, organizationId, branchId } = alcance;
+    const porProducto = new Map(elecciones.map((e) => [e.productId, e]));
+    const llegan = new Set(transfer.items.map((i) => i.productId));
+    // Una web anterior a SISTEMA-203 no manda nada.
+    if (
+      porProducto.size !== elecciones.length ||
+      porProducto.size !== llegan.size ||
+      [...llegan].some((id) => !porProducto.has(id))
+    )
+      throw new BadRequestException(
+        "Viene de otra empresa: actualizá la página y elegí a qué producto entra cada uno.",
+      );
+    const origenes = await productosDeOrigen(tx, transfer.organizationId, [
+      ...llegan,
+    ]);
+    const destinos = await resolverDestinos(
+      tx,
+      this.catalog,
+      {
+        origenId: transfer.organizationId,
+        organizationId,
+        branchId,
+        actorId,
+        permisos: await permisosDelUsuario(tx, actorId, organizationId),
+      },
+      origenes,
+      elecciones,
+    );
+    const items = [...transfer.items].sort(
+      (a, b) =>
+        destinos.get(a.productId)!.localeCompare(destinos.get(b.productId)!) ||
+        a.id.localeCompare(b.id),
+    );
+    for (const item of items) {
+      const lote = await tx.productLot.findUniqueOrThrow({
+        where: { id: item.lotId },
+      });
+      const cargado = porProducto
+        .get(item.productId)!
+        .lotes?.find((l) => l.itemId === item.id);
+      const productId = destinos.get(item.productId)!;
+      const destino = await tx.product.findUniqueOrThrow({
+        where: { id: productId },
+        select: { name: true, sinLote: true },
+      });
+      const numero = numeroDeLote(lote.number) ?? cargado?.numero.trim();
+      if (!numero && !destino.sinLote)
+        throw new BadRequestException(
+          `Cargá el lote de «${destino.name}»: llegó sin número.`,
+        );
+      await entrarDeOtraEmpresa(tx, {
+        organizationId,
+        branchId,
+        actorId,
+        transferId: transfer.id,
+        productId,
+        nombre: destino.name,
+        numero: numero || lote.number,
+        vence:
+          lote.expiresAt ??
+          (cargado?.vence ? new Date(`${cargado.vence}T00:00:00.000Z`) : null),
+        unidades: item.quantity,
+        costoMinor: item.unitCostMinor ?? lote.unitCostMinor,
+      });
+      await tx.transferItem.update({
+        where: { id: item.id },
+        data: {
+          destinationProductId: productId,
+          receivedQuantity: item.quantity,
+        },
+      });
+    }
+    const updated = await tx.transfer.update({
+      where: { id: transfer.id },
+      data: { status: "RECEIVED", receivedAt: new Date() },
+    });
+    const cambio = {
+      actorId,
+      entityType: "TRANSFER",
+      entityId: transfer.id,
+      action: "RECEIVED",
+      before: { status: "IN_TRANSIT" },
+    };
+    // En las dos: cada empresa ve sólo su auditoría.
+    await this.audit.recordInTransaction(tx, {
+      ...cambio,
+      organizationId,
+      branchId,
+      after: { status: "RECEIVED", productos: Object.fromEntries(destinos) },
+    });
+    await this.audit.recordInTransaction(tx, {
+      ...cambio,
+      organizationId: transfer.organizationId,
+      branchId: transfer.sourceBranchId,
+      after: { status: "RECEIVED", porOtraEmpresa: true },
+    });
+    return updated;
+  }
+  /** De qué producto falta: una transferencia puede llevar muchos. */
+  private async noAlcanza(
+    tx: Prisma.TransactionClient,
+    lot: { productId: string; number: string; quantity: number },
+    pedido: number,
+  ) {
+    const nombre = await this.nombreDe(tx, lot.productId);
+    const lote = esLoteInterno(lot.number) ? "" : `, lote ${lot.number}`;
+    return `No hay stock suficiente de ${nombre}${lote}: hay ${lot.quantity} y la transferencia lleva ${pedido}.`;
   }
   private async nombreDe(tx: Prisma.TransactionClient, productId: string) {
     return (

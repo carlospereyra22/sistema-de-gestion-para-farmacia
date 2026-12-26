@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { cashMovementCategory } from "../cash/cash-movement-category";
+import { nombreDeEmpresa } from "../transfers/empresas-del-dueno";
 import {
   asientoDeAjusteDeCuenta,
   asientoDeCobro,
@@ -12,6 +13,7 @@ import {
   asientoDeOperacion,
   asientoDePagoProveedor,
   asientoDeVenta,
+  asientoEntreEmpresas,
   consolidar,
   debe,
   haber,
@@ -58,8 +60,9 @@ export function idDelMes(
 /**
  * Documentos de un período que llevan asiento (SISTEMA-151): ventas,
  * anulaciones, cobros, notas de crédito, facturas y pagos de proveedores,
- * movimientos y diferencias de caja, operaciones de Tesorería y cobros de
- * preventa. Cada uno arma sus líneas; el servicio las guarda una sola vez.
+ * mercadería que pasó entre empresas, movimientos y diferencias de caja,
+ * operaciones de Tesorería y cobros de preventa. Cada uno arma sus líneas; el
+ * servicio las guarda una sola vez.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -530,6 +533,8 @@ export async function documentosDelPeriodo(
       });
   }
 
+  documentos.push(...(await documentosEntreEmpresas(tx, org, rango)));
+
   // Ingresos y egresos manuales de las cajas. Los automáticos (vueltos,
   // cobros, devoluciones, pagos y Tesorería) van en el asiento de su documento.
   const movimientosCaja = await tx.$queryRaw<
@@ -719,6 +724,56 @@ export async function documentosDelPeriodo(
   documentos.push(...(await documentosFiscales(tx, org, rango)));
 
   return documentos.filter((documento) => documento.lineas.length >= 2);
+}
+
+/**
+ * Mercadería que pasó entre empresas del mismo dueño (SISTEMA-203), al costo
+ * con que salió. Cada una anota su punta el día en que se recibió: mientras
+ * está en camino sigue siendo de la que envía, que todavía puede cancelarla.
+ */
+async function documentosEntreEmpresas(
+  tx: Tx,
+  org: string,
+  rango: { desde: Date; hasta: Date },
+): Promise<DocumentoContable[]> {
+  const recibidas = await tx.$queryRaw<
+    {
+      id: string;
+      envia: boolean;
+      otraId: string;
+      branchId: string;
+      fecha: Date;
+      comprobante: string | null;
+      costo: bigint;
+    }[]
+  >`
+    SELECT t.id, p.envia, t."receivedAt" AS fecha, t.comprobante,
+      CASE WHEN p.envia THEN t."destinationOrganizationId" ELSE t."organizationId" END AS "otraId",
+      CASE WHEN p.envia THEN t."sourceBranchId" ELSE t."destinationBranchId" END AS "branchId",
+      sum(i.quantity * i."unitCostMinor")::bigint AS costo
+    FROM "Transfer" t JOIN "TransferItem" i ON i."transferId" = t.id
+    CROSS JOIN LATERAL (SELECT t."organizationId" = ${org}::uuid AS envia) p
+    WHERE t.status = 'RECEIVED' AND t."destinationOrganizationId" IS NOT NULL
+      AND (t."organizationId" = ${org}::uuid OR t."destinationOrganizationId" = ${org}::uuid)
+      AND t."receivedAt" >= ${rango.desde} AND t."receivedAt" < ${rango.hasta}
+    GROUP BY t.id, p.envia HAVING sum(i.quantity * i."unitCostMinor") > 0`;
+  if (!recibidas.length) return [];
+  const nombres = new Map(
+    (
+      await tx.organization.findMany({
+        where: { id: { in: [...new Set(recibidas.map((r) => r.otraId))] } },
+        select: { id: true, name: true, ticketHeader: true },
+      })
+    ).map((empresa) => [empresa.id, nombreDeEmpresa(empresa)]),
+  );
+  return recibidas.map((r) => ({
+    origenTipo: "TRANSFERENCIA_EMPRESAS",
+    origenId: r.id,
+    fecha: fechaCivilArgentina(r.fecha),
+    descripcion: `Mercadería ${r.envia ? "enviada a" : "recibida de"} ${nombres.get(r.otraId)}${r.comprobante ? ` · ${r.comprobante}` : ""}`,
+    branchId: r.branchId,
+    lineas: asientoEntreEmpresas(r.envia ? "ENVIA" : "RECIBE", r.costo),
+  }));
 }
 
 /**

@@ -110,9 +110,10 @@ export const seCalculaDesdeLaBase = (p: {
 
 /**
  * Último costo del producto en la sucursal, el mismo que muestra el editor
- * (`lot-costs.ts`): la última recepción o ajuste con costo; sin eso, el lote
- * más nuevo; sin lotes, el costo a mano. Una compra en $0 (stock de muestra
- * o inicial) no cuenta como costo: manda el costo a mano.
+ * (`lot-costs.ts`): la última recepción, ajuste o ingreso desde otra empresa
+ * con costo; sin eso, el lote más nuevo; sin lotes, el costo a mano. Una
+ * compra en $0 (stock de muestra o inicial) no cuenta como costo: manda el
+ * costo a mano.
  */
 export async function ultimoCostoEnSucursal(
   tx: Pick<Prisma.TransactionClient, "$queryRaw">,
@@ -126,7 +127,7 @@ export async function ultimoCostoEnSucursal(
           AND m."productId" = ${datos.productId}::uuid
           AND m."lotId" IS NOT NULL
           AND m."unitCostMinor" > 0
-          AND m.type IN ('PURCHASE_RECEIPT', 'ADJUSTMENT_IN')
+          AND m.type IN ('PURCHASE_RECEIPT', 'ADJUSTMENT_IN', 'TRANSFER_IN')
         ORDER BY m."occurredAt" DESC, m.id DESC LIMIT 1),
       (SELECT l."unitCostMinor" FROM "ProductLot" l
         WHERE l."organizationId" = ${datos.organizationId}::uuid

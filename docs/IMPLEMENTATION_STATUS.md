@@ -8,7 +8,7 @@ La especificación funcional/visual V2 y su documento técnico se adoptaron como
 
 ## Transferencias y auditoría
 
-Las transferencias entre sucursales ya tienen un flujo operativo: preparación desde un lote con stock disponible, despacho en la sucursal origen y recepción en la sucursal destino. Cada salida y entrada crea su respectivo movimiento de inventario. La recepción conserva número de lote, vencimiento y costo; si ese lote ya existe para el producto en destino, incrementa su cantidad sin duplicarlo.
+Las transferencias entre sucursales ya tienen un flujo operativo: preparación con uno o varios productos, cada uno desde un lote con stock disponible, despacho en la sucursal origen y recepción en la sucursal destino. Cada salida y entrada crea su respectivo movimiento de inventario. La recepción conserva número de lote, vencimiento y costo; si ese lote ya existe para el producto en destino, incrementa su cantidad sin duplicarlo. Desde SISTEMA-203 también van a otra empresa del mismo dueño y se pueden cancelar mientras no se recibieron. Ver `EMPRESAS.md`.
 
 La tabla `AuditLog` registra organización, sucursal opcional, actor, entidad, acción y valores anterior/posterior en JSON. Actualmente cubre compras, recepciones directas, ajustes, transferencias, ventas y cierres de caja. Se extenderá gradualmente a las anulaciones y devoluciones.
 

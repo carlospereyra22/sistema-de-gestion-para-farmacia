@@ -259,9 +259,15 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "pasar stock",
       "otra sucursal",
       "mandar mercaderia",
+      "otra empresa",
+      "entre empresas",
+      "cancelar transferencia",
     ],
     texto: [
-      "Transferencias (menú lateral): mandar stock de una sucursal a otra con «Nueva transferencia»; la otra sucursal la recibe con «Recibir».",
+      "Transferencias (menú lateral): mandar stock de una sucursal a otra. Con «Nueva transferencia» se arma: escaneá o buscá cada producto (van todos los que quieras), poné cuánto mandás de cada uno, elegí a dónde va y tocá «Preparar transferencia». Después «Despachar»: ahí sale del stock. La otra sucursal la recibe con «Recibir».",
+      "Si el dueño tiene más de una empresa, en «Empresa destino» se elige a cuál mandar. La mercadería pasa al costo, no es una venta. Allá, al tocar «Recibir», se elige a qué producto entra cada uno: uno que ya tienen o uno nuevo.",
+      "Quien envía puede tocar «Cancelar» mientras no la recibieron: el stock vuelve al mismo lote.",
+      "Si tenés más de una empresa, arriba está «Cuánto se pasaron»: lo que se mandó y se recibió con cada una, al costo.",
     ].join("\n"),
   },
   {

@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { AppModule } from "../src/app.module";
 import { AuditService } from "../src/audit/audit.service";
+import { CatalogService } from "../src/catalog/catalog.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { TransfersService } from "../src/transfers/transfers.service";
@@ -111,10 +112,15 @@ describe("transfers between branches (isolated schema)", () => {
         supplierId: supplier.id,
       },
     });
-    const firstService = new TransfersService(first, new AuditService(first));
+    const firstService = new TransfersService(
+      first,
+      new AuditService(first),
+      new CatalogService(first),
+    );
     const secondService = new TransfersService(
       second,
       new AuditService(second),
+      new CatalogService(second),
     );
     const transfer = await firstService.create(user.id, org.id, source.id, {
       destinationBranchId: destination.id,

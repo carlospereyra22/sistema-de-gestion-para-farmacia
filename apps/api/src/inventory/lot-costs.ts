@@ -1,3 +1,17 @@
+import type { Prisma } from "@prisma/client";
+
+/**
+ * Las entradas que dicen lo que costó un lote: la recepción de una compra o de
+ * Inventario y lo que llega de otra empresa (SISTEMA-203). Entre sucursales de la
+ * misma no hay costo nuevo: ese movimiento no lo lleva.
+ */
+export const RECEPCION_CON_COSTO = {
+  OR: [
+    { type: "PURCHASE_RECEIPT" },
+    { type: "TRANSFER_IN", unitCostMinor: { not: null } },
+  ],
+} satisfies Prisma.InventoryMovementWhereInput;
+
 type ReceiptMovement = {
   id: string;
   productId: string;
@@ -108,7 +122,9 @@ export function inventoryCosts(
     movements
       .filter(
         (movement) =>
-          movement.referenceType !== "PURCHASE" && !isAdjustment(movement),
+          movement.referenceType !== "PURCHASE" &&
+          movement.type !== "TRANSFER_IN" &&
+          !isAdjustment(movement),
       )
       .map((movement) => [movement.lotId, movement.id]),
   );
@@ -140,7 +156,7 @@ export function inventoryCosts(
     });
     receipts.set(lot.id, list);
   }
-  // Sin recepciones (por ejemplo, stock que llegó por transferencia) el dato
+  // Sin recepciones (por ejemplo, stock que llegó de otra sucursal) el dato
   // disponible es el costo del lote más nuevo.
   const newestFirst = [...lots].sort(
     (left, right) => right.createdAt.getTime() - left.createdAt.getTime(),

@@ -4,7 +4,9 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -13,6 +15,8 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
+  IsDateString,
   IsIn,
   IsInt,
   IsISO8601,
@@ -20,8 +24,11 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
   validate,
 } from "class-validator";
@@ -29,6 +36,7 @@ import type { AuthenticatedRequest } from "../auth/auth.types";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { RequiereModulo } from "../organizations/modulos";
+import { EntreEmpresasService } from "./entre-empresas.service";
 import { TransfersService } from "./transfers.service";
 import {
   AllowWhenReadOnly,
@@ -46,11 +54,67 @@ class CreateDto {
   @IsString() destinationBranchId!: string;
   @IsArray()
   @ArrayMinSize(1)
+  @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => ItemDto)
   items!: ItemDto[];
   /** Clave de la PC: si la respuesta se pierde, no se crea dos veces. */
   @IsOptional() @IsUUID() clientOperationId?: string;
+  /** Aceptó mandar algo bajo receta a una empresa que no es farmacia. */
+  @IsOptional() @IsBoolean() confirmaReceta?: boolean;
+}
+// --- Entre empresas del mismo dueño (SISTEMA-203) ---
+class DespacharDto {
+  /** Remito o factura con que viaja la mercadería. */
+  @IsOptional() @IsString() @MaxLength(60) comprobante?: string;
+}
+class CancelarDto {
+  @IsOptional() @IsString() @MaxLength(300) motivo?: string;
+}
+class ProductoNuevoDto {
+  @IsString() @MinLength(2) @MaxLength(250) name!: string;
+  @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(999999999999) priceMinor?: number;
+}
+class LoteRecibidoDto {
+  @IsUUID() itemId!: string;
+  @IsString() @MinLength(1) @MaxLength(100) numero!: string;
+  @IsOptional()
+  @IsDateString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  vence?: string;
+}
+class EleccionDto {
+  @IsUUID() productId!: string;
+  @IsOptional() @IsUUID() entraEn?: string;
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProductoNuevoDto)
+  nuevo?: ProductoNuevoDto;
+  @IsOptional() @IsBoolean() seguirPvp?: boolean;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => LoteRecibidoDto)
+  lotes?: LoteRecibidoDto[];
+}
+class RecibirDto {
+  /** Sólo si viene de otra empresa: a qué producto de acá entra cada uno. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => EleccionDto)
+  productos?: EleccionDto[];
+}
+class BuscarProductoQuery {
+  @IsUUID() productId!: string;
+  @IsString() @MaxLength(120) texto!: string;
+}
+class PeriodoQuery {
+  @IsOptional() @IsDateString() desde?: string;
+  @IsOptional() @IsDateString() hasta?: string;
 }
 // --- Transferencias sin conexión (SISTEMA-71) ---
 /** Un lote por su id, o por producto y número si se recibió sin conexión. */
@@ -118,7 +182,10 @@ async function operacionDeTransferencia(
 @Controller("organizations/:organizationId/branches/:branchId/transfers")
 @UseGuards(JwtAccessGuard, BranchAccessGuard)
 export class TransfersController {
-  constructor(private readonly transfers: TransfersService) {}
+  constructor(
+    private readonly transfers: TransfersService,
+    private readonly entreEmpresas: EntreEmpresasService,
+  ) {}
   @Get()
   list(
     @Req() req: AuthenticatedRequest,
@@ -126,6 +193,67 @@ export class TransfersController {
     @Param("branchId") branchId: string,
   ) {
     return this.transfers.list(req.auth!.sub, organizationId, branchId);
+  }
+  /** A qué otras empresas del mismo dueño se les puede mandar (SISTEMA-203). */
+  @Get("destinos")
+  destinos(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+  ) {
+    return this.entreEmpresas.destinos(req.auth!.sub, organizationId);
+  }
+  /** Para la campana: cuántas mandó otra empresa y falta recibir acá. */
+  @Get("por-recibir")
+  porRecibir(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+  ) {
+    return this.entreEmpresas.porRecibir(
+      req.auth!.sub,
+      organizationId,
+      branchId,
+    );
+  }
+  /** Lo que se pasaron con cada empresa en un período, al costo. */
+  @Get("entre-empresas")
+  resumen(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Query() query: PeriodoQuery,
+  ) {
+    return this.entreEmpresas.resumen(req.auth!.sub, organizationId, query);
+  }
+  /** Lo que llega de otra empresa y a qué producto de acá entraría. */
+  @Get(":id/recepcion")
+  recepcion(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.entreEmpresas.recepcion(
+      req.auth!.sub,
+      organizationId,
+      branchId,
+      id,
+    );
+  }
+  @Get(":id/recepcion/buscar")
+  buscar(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query() query: BuscarProductoQuery,
+  ) {
+    return this.entreEmpresas.buscar(
+      req.auth!.sub,
+      organizationId,
+      branchId,
+      id,
+      query,
+    );
   }
   @RequiereModulo("TRANSFERENCIAS")
   @Post()
@@ -184,8 +312,15 @@ export class TransfersController {
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
     @Param("id") id: string,
+    @Body() body: DespacharDto,
   ) {
-    return this.transfers.dispatch(req.auth!.sub, organizationId, branchId, id);
+    return this.transfers.dispatch(
+      req.auth!.sub,
+      organizationId,
+      branchId,
+      id,
+      body.comprobante,
+    );
   }
   @AllowWhenReadOnly()
   @Post(":id/receive")
@@ -194,7 +329,32 @@ export class TransfersController {
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
     @Param("id") id: string,
+    @Body() body: RecibirDto,
   ) {
-    return this.transfers.receive(req.auth!.sub, organizationId, branchId, id);
+    return this.transfers.receive(
+      req.auth!.sub,
+      organizationId,
+      branchId,
+      id,
+      body.productos,
+    );
+  }
+  /** Quien envía la cancela mientras no se recibió; el stock vuelve. */
+  @AllowWhenReadOnly()
+  @Post(":id/cancel")
+  cancel(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: CancelarDto,
+  ) {
+    return this.transfers.cancel(
+      req.auth!.sub,
+      organizationId,
+      branchId,
+      id,
+      body.motivo,
+    );
   }
 }

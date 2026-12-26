@@ -689,9 +689,9 @@ export class OrganizationsService {
           tx.purchase.count({ where: { organizationId, branchId } }),
           tx.productLot.count({ where: { organizationId, branchId } }),
           tx.inventoryMovement.count({ where: { organizationId, branchId } }),
+          // Sin mirar la empresa: también lo que llegó de otra (SISTEMA-203).
           tx.transfer.count({
             where: {
-              organizationId,
               OR: [
                 { sourceBranchId: branchId },
                 { destinationBranchId: branchId },

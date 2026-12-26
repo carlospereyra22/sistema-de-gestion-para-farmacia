@@ -5,6 +5,7 @@ import {
   useId,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { ChevronDown } from "lucide-react";
@@ -25,19 +26,32 @@ export function InventorySearchSelect({
   placeholder: propio,
   disabled = false,
   labelClassName = "block text-sm",
+  className = "mt-4",
+  icono,
   onQueryChange,
+  onEnterSinOpcion,
 }: {
   label: string;
   /** Para igualar las etiquetas del formulario donde se usa. */
   labelClassName?: string;
   value: string;
   options: InventoryOption[];
-  onChange: (value: string) => void;
+  /** `escrito`: lo que había en el campo al elegir (un código escaneado). */
+  onChange: (value: string, escrito?: string) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
   placeholder?: string;
   disabled?: boolean;
+  /** Dónde va el campo: por defecto, debajo de otro. */
+  className?: string;
+  /** Adentro del campo, a la izquierda. */
+  icono?: ReactNode;
   /** Lo que se escribe, para buscar en el servidor (SISTEMA-177). */
   onQueryChange?: AlEscribir;
+  /**
+   * Enter sin una opción para elegir: el lector es más rápido que el servidor.
+   * Si devuelve true lo toma quien usa el campo, que queda vacío para el próximo.
+   */
+  onEnterSinOpcion?: (texto: string) => boolean;
 }) {
   const t = useTextosDelRubro();
   const placeholder = propio ?? t("Nombre, laboratorio o código…");
@@ -89,11 +103,11 @@ export function InventorySearchSelect({
     setOpen(false);
     setQuery("");
     setActive(-1);
-    onChange(option.value);
+    onChange(option.value, query);
   }
   return (
     <div
-      className="relative mt-4"
+      className={`relative ${className}`}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           setOpen(false);
@@ -106,6 +120,11 @@ export function InventorySearchSelect({
         {label}
       </label>
       <div className="relative mt-1">
+        {icono ? (
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-teal-700">
+            {icono}
+          </span>
+        ) : null}
         <input
           id={id}
           ref={input}
@@ -167,10 +186,14 @@ export function InventorySearchSelect({
               if (open) {
                 const option = inventoryEnterOption(matches, active);
                 if (option) choose(option);
+                else if (onEnterSinOpcion?.(query.trim())) {
+                  setOpen(false);
+                  setQuery("");
+                }
               }
             }
           }}
-          className="h-10 w-full rounded-lg border bg-white pl-3 pr-8 text-sm disabled:cursor-not-allowed disabled:bg-slate-50"
+          className={`h-10 w-full rounded-lg border bg-white pr-8 text-sm disabled:cursor-not-allowed disabled:bg-slate-50 ${icono ? "pl-10" : "pl-3"}`}
         />
         <ChevronDown
           size={14}
