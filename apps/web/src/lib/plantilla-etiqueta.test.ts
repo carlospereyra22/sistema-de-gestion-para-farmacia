@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import type { PlantillaDeEtiqueta } from "@gestion/contracts";
+import {
+  barraMasFina,
+  etiquetasDeProductosHtml,
+  medidasDeEtiqueta,
+  porHoja,
+} from "./barcode-labels";
+import {
+  completarBloques,
+  DISENOS_LISTOS,
+  enLaHoja,
+  moverBloque,
+  PLANTILLA_INICIAL,
+  precioDeEtiqueta,
+  problemaDelDiseno,
+  renglonesDe,
+} from "./plantilla-etiqueta";
+
+const producto = {
+  nombre: "Ibuprofeno",
+  codigo: "SG123456789012",
+  presentacion: "x 10",
+  marca: "Marca <A>",
+  precioMinor: "198050",
+  copias: 1,
+};
+const diseno = (cambio: Partial<PlantillaDeEtiqueta>) => ({
+  ...PLANTILLA_INICIAL,
+  ...cambio,
+});
+const con = (nombre: string) =>
+  diseno(DISENOS_LISTOS.find((d) => d.nombre === nombre)!);
+const cuerpo = (html: string) => html.slice(html.indexOf("<body>"));
+
+describe("diseño de la etiqueta", () => {
+  it("sin configurar es la de siempre: nombre, barras y número", () => {
+    const html = cuerpo(etiquetasDeProductosHtml([producto], "chica"));
+    expect(html).toMatch(/Ibuprofeno.*<svg.*SG123456789012<\/div><\/article>/);
+    expect(html).not.toContain("1.980");
+    expect(html).not.toContain("Marca");
+  });
+  it("imprime lo prendido, en su orden y escapado", () => {
+    const html = cuerpo(
+      etiquetasDeProductosHtml([producto], "grande", con("Completa"), {
+        nombre: "Farmacia Sol",
+      }),
+    );
+    expect(html).toMatch(
+      /Farmacia Sol.*Ibuprofeno.*x 10.*Marca &lt;A&gt;.*<svg.*SG123456789012.*1\.980,50/,
+    );
+  });
+  it("sin precio cargado no imprime un cero", () => {
+    for (const precioMinor of [null, "0", undefined])
+      expect(
+        cuerpo(
+          etiquetasDeProductosHtml(
+            [{ ...producto, precioMinor }],
+            "grande",
+            con("Con precio"),
+          ),
+        ),
+      ).not.toContain("$");
+  });
+  it("los centavos salen si se piden o si el precio los tiene", () => {
+    expect(precioDeEtiqueta("198000", false)).toMatch(/^\$\s1\.980$/);
+    expect(precioDeEtiqueta("198000", true)).toMatch(/1\.980,00$/);
+    expect(precioDeEtiqueta("198050", false)).toMatch(/1\.980,50$/);
+  });
+  it("el logo va una sola vez aunque haya muchas etiquetas", () => {
+    const logo = "data:image/jpeg;base64,/9g=";
+    const conLogo = diseno({
+      bloques: PLANTILLA_INICIAL.bloques.map((b) => ({ ...b, visible: true })),
+    });
+    const html = etiquetasDeProductosHtml(
+      [{ ...producto, copias: 50 }],
+      "grande",
+      conLogo,
+      { logo },
+    );
+    expect(html.split(logo)).toHaveLength(2);
+    expect(html.match(/class="logo"/g)).toHaveLength(50);
+    expect(
+      etiquetasDeProductosHtml([producto], "grande", conLogo, {
+        logo: "x);} body{display:none",
+      }),
+    ).not.toContain("display:none");
+  });
+  it("dos medios seguidos comparten el renglón; uno solo lo ocupa entero", () => {
+    const [nombre, barras, codigo] = PLANTILLA_INICIAL.bloques.slice(0, 3);
+    const medio = (b: typeof nombre) => ({ ...b!, mitad: true });
+    expect(
+      renglonesDe([medio(nombre), medio(barras), medio(codigo)]).map((r) =>
+        r.map((b) => b.tipo),
+      ),
+    ).toEqual([["nombre", "barras"], ["codigo"]]);
+  });
+  it("completa los datos que falten y cambia el orden sin perder ninguno", () => {
+    const uno = completarBloques([{ ...PLANTILLA_INICIAL.bloques[1]! }]);
+    expect(uno).toHaveLength(9);
+    expect(uno.filter((b) => b.visible)).toHaveLength(1);
+    const movido = moverBloque(PLANTILLA_INICIAL.bloques, 0, 1);
+    expect(movido.slice(0, 2).map((b) => b.tipo)).toEqual(["barras", "nombre"]);
+    expect(moverBloque(movido, 0, -1)).toEqual(movido);
+  });
+  it("cuenta cuántas a medida entran en la A4", () => {
+    const medida = { ancho: 70, alto: 37, margen: 0, separacion: 0 };
+    expect(enLaHoja(medida)).toEqual({ columnas: 3, filas: 8 });
+    expect(porHoja("medida", { medida })).toBe(24);
+    expect(enLaHoja({ ancho: 48, alto: 25, margen: 8, separacion: 2 })).toEqual(
+      { columnas: 3, filas: 10 },
+    );
+    const html = etiquetasDeProductosHtml(
+      [{ ...producto, copias: 25 }],
+      "medida",
+      diseno({ medida }),
+    );
+    expect(html.match(/<section class="hoja">/g)).toHaveLength(2);
+    expect(html).toContain("repeat(3,70mm)");
+  });
+  it("no deja una etiqueta vacía ni una que no entra", () => {
+    expect(problemaDelDiseno(PLANTILLA_INICIAL)).toBe("");
+    expect(
+      problemaDelDiseno(
+        diseno({
+          medida: { ancho: 200, alto: 30, margen: 8, separacion: 0 },
+        }),
+      ),
+    ).toContain("no entra");
+    expect(problemaDelDiseno(diseno({ bloques: [] }))).toContain("al menos");
+  });
+  it("la letra a medida acompaña a la etiqueta y las barras avisan si son finas", () => {
+    const letra = (ancho: number, alto: number) =>
+      medidasDeEtiqueta("medida", {
+        medida: { ancho, alto, margen: 8, separacion: 0 },
+      }).letra.nombre;
+    expect(letra(64.6, 40)).toBeCloseTo(10, 0);
+    expect(letra(38.8, 17.5)).toBeCloseTo(6, 0);
+    expect(barraMasFina("chica", PLANTILLA_INICIAL)).toBeGreaterThan(0.245);
+    expect(barraMasFina("chica", diseno({ bloques: [] }))).toBeUndefined();
+  });
+});

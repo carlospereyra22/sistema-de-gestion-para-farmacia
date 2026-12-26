@@ -6291,6 +6291,7 @@ function Products({
         )}
         {imprimiendo && (
           <ImprimirDeProductos
+            puedeConfigurarEtiqueta={canManage}
             ramaDeCategoria={(id) =>
               categoryBranch(options?.categories ?? [], id)
             }

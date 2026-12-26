@@ -1,0 +1,49 @@
+/** Diseño de la etiqueta de códigos internos (SISTEMA-208). */
+import type {
+  ALINEACIONES_DE_ETIQUETA,
+  BLOQUES_DE_ETIQUETA,
+  BORDES_DE_ETIQUETA,
+  TAMANOS_DE_ETIQUETA_INTERNA,
+  TIPOGRAFIAS_DE_ETIQUETA,
+} from "./index";
+
+export type BloqueDeEtiqueta = (typeof BLOQUES_DE_ETIQUETA)[number];
+export type AlineacionDeEtiqueta = (typeof ALINEACIONES_DE_ETIQUETA)[number];
+export type BordeDeEtiqueta = (typeof BORDES_DE_ETIQUETA)[number];
+export type TipografiaDeEtiqueta = (typeof TIPOGRAFIAS_DE_ETIQUETA)[number];
+export type TamanoDeEtiquetaInterna =
+  (typeof TAMANOS_DE_ETIQUETA_INTERNA)[number];
+
+export type EstiloDeBloque = {
+  tipo: BloqueDeEtiqueta;
+  visible: boolean;
+  /** % sobre lo normal para ese tamaño de etiqueta; en barras y logo, el alto. */
+  letra: number;
+  negrita: boolean;
+  alinear: AlineacionDeEtiqueta;
+  /** Medio renglón: dos seguidos van uno al lado del otro. */
+  mitad: boolean;
+};
+
+/** Medida propia en milímetros, sobre una hoja A4. */
+export type MedidaDeEtiqueta = {
+  ancho: number;
+  alto: number;
+  margen: number;
+  separacion: number;
+};
+
+export type PlantillaDeEtiqueta = {
+  /** El orden de la lista es el de la etiqueta. */
+  bloques: EstiloDeBloque[];
+  texto: string;
+  /** Hasta cuántos renglones ocupa el nombre. */
+  renglones: number;
+  /** Con «,00» también en los precios redondos. */
+  centavos: boolean;
+  borde: BordeDeEtiqueta;
+  tipografia: TipografiaDeEtiqueta;
+  /** El tamaño que viene elegido al imprimir. */
+  tamano: TamanoDeEtiquetaInterna;
+  medida: MedidaDeEtiqueta;
+};

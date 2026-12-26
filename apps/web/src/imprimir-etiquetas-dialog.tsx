@@ -8,17 +8,20 @@ import {
   Printer,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { A4PreviewDialog } from "./a4-preview-dialog";
 import { Boton } from "./boton";
+import { ConfigurarEtiquetaDialog } from "./configurar-etiqueta-dialog";
 import { SaleStockSwitch } from "./sale-stock-switch";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import {
   etiquetasDeProductosHtml,
   MAXIMO_DE_ETIQUETAS,
+  medidasDeEtiqueta,
   porHoja,
-  TAMANOS_DE_ETIQUETA,
+  type NegocioDeEtiqueta,
   type TamanoDeEtiqueta,
 } from "./lib/barcode-labels";
 import {
@@ -27,8 +30,15 @@ import {
   type FiltroDeEtiquetas,
   type ProductoConEtiqueta,
 } from "./lib/etiquetas-internas";
+import { PLANTILLA_INICIAL } from "./lib/plantilla-etiqueta";
+import { useRecordado } from "./lib/recordado";
 import type { SearchOption } from "./lib/search-options";
+import {
+  TAMANOS_DE_ETIQUETA_INTERNA,
+  type PlantillaDeEtiqueta,
+} from "@gestion/contracts";
 
+const SIN_NEGOCIO: NegocioDeEtiqueta = {};
 const numero = (valor: number) => valor.toLocaleString("es-AR");
 const copiasDe = (texto: string) =>
   Math.min(
@@ -49,6 +59,10 @@ export function ImprimirEtiquetasDialog({
   categorias = [],
   categoriaInicial = "",
   ramaDeCategoria,
+  claveDelDiseno = "",
+  traerDiseno,
+  guardarDiseno,
+  negocio = SIN_NEGOCIO,
   onVolver,
   onClose,
 }: {
@@ -59,6 +73,15 @@ export function ImprimirEtiquetasDialog({
   categoriaInicial?: string;
   /** Una categoría y las que tiene adentro. */
   ramaDeCategoria: (id: string) => ReadonlySet<string>;
+  /** De qué empresa es el diseño, para recordarlo al volver a abrir. */
+  claveDelDiseno?: string;
+  /** El diseño de la etiqueta de la empresa (SISTEMA-208). */
+  traerDiseno: () => Promise<PlantillaDeEtiqueta>;
+  /** Sin permiso para cambiarlo no viene, y no se ofrece configurarla. */
+  guardarDiseno?: (
+    plantilla: PlantillaDeEtiqueta,
+  ) => Promise<PlantillaDeEtiqueta>;
+  negocio?: NegocioDeEtiqueta;
   onVolver: () => void;
   onClose: () => void;
 }) {
@@ -75,13 +98,38 @@ export function ImprimirEtiquetasDialog({
   const [elegidos, setElegidos] = useState<ReadonlySet<string>>(new Set());
   const [copias, setCopias] = useState<ReadonlyMap<string, number>>(new Map());
   const [paraTodos, setParaTodos] = useState(1);
-  const [tamano, setTamano] = useState<TamanoDeEtiqueta>("chica");
+  const [guardado, setGuardado] = useRecordado<PlantillaDeEtiqueta>(
+    "diseno-de-etiqueta",
+    claveDelDiseno,
+  );
+  const [falloElDiseno, setFalloElDiseno] = useState(false);
+  const [configurando, setConfigurando] = useState(false);
+  const plantilla = guardado ?? PLANTILLA_INICIAL;
+  const [tamanoElegido, setTamano] = useState<TamanoDeEtiqueta>();
+  const tamano = tamanoElegido ?? plantilla.tamano;
   const [vistaPrevia, setVistaPrevia] = useState<string>();
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
   const cargarActual = useRef(cargar);
   cargarActual.current = cargar;
+  const traerActual = useRef(traerDiseno);
+  traerActual.current = traerDiseno;
+  useEffect(() => {
+    let vigente = true;
+    setFalloElDiseno(false);
+    void traerActual
+      .current()
+      .then((plantilla) => {
+        if (vigente) setGuardado(plantilla);
+      })
+      .catch(() => {
+        if (vigente) setFalloElDiseno(true);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [vuelta, setGuardado]);
   const ramaActual = useRef(ramaDeCategoria);
   ramaActual.current = ramaDeCategoria;
   // Si no entraron todos, los de un filtro se piden aparte: entre los primeros
@@ -162,7 +210,12 @@ export function ImprimirEtiquetasDialog({
   const elegidosAca = productos.filter((p) => elegidos.has(p.id)).length;
   const elegidosAfuera = aImprimir.length - elegidosAca;
   const total = aImprimir.reduce((suma, p) => suma + cantidadDe(p.id), 0);
-  const hojas = Math.ceil(total / porHoja(tamano));
+  const hojas = Math.ceil(total / porHoja(tamano, plantilla));
+  const sinPrecio = plantilla.bloques.some(
+    (b) => b.tipo === "precio" && b.visible,
+  )
+    ? aImprimir.filter((p) => !Number(p.precioMinor)).length
+    : 0;
   const todosVisibles =
     visibles.length > 0 && visibles.every((p) => elegidos.has(p.id));
   const marcar = (ids: readonly string[], si: boolean) =>
@@ -180,7 +233,7 @@ export function ImprimirEtiquetasDialog({
       aria-labelledby="imprimir-etiquetas-titulo"
       onCancel={(evento) => {
         evento.preventDefault();
-        if (!vistaPrevia) onClose();
+        if (!vistaPrevia && !configurando) onClose();
       }}
       onKeyDown={(evento) => {
         if (evento.key === "Escape") evento.stopPropagation();
@@ -203,6 +256,21 @@ export function ImprimirEtiquetasDialog({
               Etiquetas de varios productos juntas, para recortar.
             </p>
           </div>
+          {guardarDiseno && (
+            <Boton
+              variante="suave"
+              icono={<SlidersHorizontal size={15} />}
+              disabled={!guardado}
+              onClick={() => setConfigurando(true)}
+              aria-label="Configurar etiqueta"
+              soloIcono={{
+                boton: "max-sm:pr-1.5",
+                texto: "max-sm:sr-only",
+              }}
+            >
+              Configurar etiqueta
+            </Boton>
+          )}
           <button
             type="button"
             aria-label="Cerrar"
@@ -236,36 +304,34 @@ export function ImprimirEtiquetasDialog({
                 Tamaño de la etiqueta
               </h3>
               <div className="mt-2 space-y-1.5">
-                {(Object.keys(TAMANOS_DE_ETIQUETA) as TamanoDeEtiqueta[]).map(
-                  (clave) => {
-                    const medida = TAMANOS_DE_ETIQUETA[clave];
-                    const activa = clave === tamano;
-                    return (
-                      <button
-                        key={clave}
-                        type="button"
-                        aria-pressed={activa}
-                        onClick={() => setTamano(clave)}
-                        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${activa ? "border-marca-908 bg-marca-970" : "border-slate-200 bg-white hover:border-teal-200 hover:bg-slate-50"}`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className={`block text-sm font-semibold ${activa ? "text-marca-535" : "text-slate-800"}`}
-                          >
-                            {medida.nombre}
-                          </span>
-                          <span className="block text-xs text-slate-500">
-                            {Math.floor(medida.ancho)} ×{" "}
-                            {Math.floor(medida.alto)} mm
-                          </span>
+                {TAMANOS_DE_ETIQUETA_INTERNA.map((clave) => {
+                  const medida = medidasDeEtiqueta(clave, plantilla);
+                  const activa = clave === tamano;
+                  return (
+                    <button
+                      key={clave}
+                      type="button"
+                      aria-pressed={activa}
+                      onClick={() => setTamano(clave)}
+                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${activa ? "border-marca-908 bg-marca-970" : "border-slate-200 bg-white hover:border-teal-200 hover:bg-slate-50"}`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={`block text-sm font-semibold ${activa ? "text-marca-535" : "text-slate-800"}`}
+                        >
+                          {medida.nombre}
                         </span>
-                        <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-600">
-                          {porHoja(clave)} por hoja
+                        <span className="block text-xs text-slate-500">
+                          {Math.floor(medida.ancho)} × {Math.floor(medida.alto)}{" "}
+                          mm
                         </span>
-                      </button>
-                    );
-                  },
-                )}
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-600">
+                        {porHoja(clave, plantilla)} por hoja
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
             <label className="block text-sm">
@@ -328,6 +394,29 @@ export function ImprimirEtiquetasDialog({
                     : `Elegir ${texto.trim() || categoriaVista ? "los que se ven" : "todos"} (${numero(visibles.length)})`}
                 </Boton>
               </div>
+              {falloElDiseno && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <p role="alert" className="min-w-0 flex-1 basis-40">
+                    No se pudo traer el diseño de la etiqueta
+                    {guardado
+                      ? ": se usa el último visto."
+                      : ": sale la de siempre."}
+                  </p>
+                  <Boton
+                    icono={<RotateCcw size={15} />}
+                    onClick={() => setVuelta((n) => n + 1)}
+                  >
+                    Reintentar
+                  </Boton>
+                </div>
+              )}
+              {sinPrecio > 0 && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  {sinPrecio === 1
+                    ? "Uno de los elegidos no tiene precio: su etiqueta sale sin él."
+                    : `${numero(sinPrecio)} de los elegidos no tienen precio: su etiqueta sale sin él.`}
+                </p>
+              )}
               {cargaVista && cargaVista.total > cargaVista.productos.length && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   Hay {numero(cargaVista.total)} productos con código interno
@@ -435,16 +524,21 @@ export function ImprimirEtiquetasDialog({
           <Boton
             variante="primario"
             icono={<Printer size={15} />}
-            disabled={!total || total > MAXIMO_DE_ETIQUETAS}
+            disabled={
+              !total ||
+              total > MAXIMO_DE_ETIQUETAS ||
+              (!guardado && !falloElDiseno)
+            }
             onClick={() =>
               setVistaPrevia(
                 etiquetasDeProductosHtml(
                   aImprimir.map((p) => ({
-                    nombre: p.nombre,
-                    codigo: p.codigo,
+                    ...p,
                     copias: cantidadDe(p.id),
                   })),
                   tamano,
+                  plantilla,
+                  negocio,
                 ),
               )
             }
@@ -453,6 +547,19 @@ export function ImprimirEtiquetasDialog({
           </Boton>
         </footer>
       </div>
+      {configurando && guardarDiseno && (
+        <ConfigurarEtiquetaDialog
+          inicial={{ ...plantilla, tamano }}
+          producto={aImprimir[0] ?? visibles[0]}
+          negocio={negocio}
+          guardar={async (nueva) => {
+            const quedo = await guardarDiseno(nueva);
+            setGuardado(quedo);
+            setTamano(quedo.tamano);
+          }}
+          onClose={() => setConfigurando(false)}
+        />
+      )}
       {vistaPrevia && (
         <A4PreviewDialog
           title="Etiquetas de códigos internos"

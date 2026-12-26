@@ -6,7 +6,6 @@ import {
   MAXIMO_DE_ETIQUETAS,
   porHoja,
   TAMANOS_DE_ETIQUETA,
-  type TamanoDeEtiqueta,
 } from "./barcode-labels";
 it("draws an actual Code 128 symbol with quiet zones", () => {
   const svg = internalBarcodeSvg("SG123456789012");
@@ -60,8 +59,9 @@ it("cada tamaño entra en la A4 y su barra más fina se puede leer", () => {
     "chica",
   );
   const modulos = Number(/viewBox="0 0 (\d+) 1"/.exec(html)![1]);
-  for (const clave of Object.keys(TAMANOS_DE_ETIQUETA) as TamanoDeEtiqueta[]) {
-    const { columnas, filas, ancho, alto } = TAMANOS_DE_ETIQUETA[clave];
+  for (const { columnas, filas, ancho, alto } of Object.values(
+    TAMANOS_DE_ETIQUETA,
+  )) {
     expect(columnas * ancho).toBeLessThanOrEqual(194.01);
     expect(filas * alto).toBeLessThanOrEqual(281);
     expect(ancho / modulos).toBeGreaterThanOrEqual(0.25);

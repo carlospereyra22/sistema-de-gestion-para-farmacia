@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -9,6 +10,13 @@ import { createPortal } from "react-dom";
 import { ArrowRight, Barcode, ClipboardList, Printer, X } from "lucide-react";
 import { ImprimirEtiquetasDialog } from "./imprimir-etiquetas-dialog";
 import { ImprimirProductosDialog } from "./imprimir-productos-dialog";
+import { getDocumentTemplate } from "./lib/document-template-api";
+import { useEmpresas } from "./lib/empresas";
+import {
+  guardarPlantillaDeEtiqueta,
+  traerPlantillaDeEtiqueta,
+} from "./lib/plantilla-etiqueta-api";
+import { useRecordado } from "./lib/recordado";
 import type {
   CargaDeEtiquetas,
   FiltroDeEtiquetas,
@@ -21,14 +29,41 @@ import type {
 export function ImprimirDeProductos({
   cargarEtiquetas,
   ramaDeCategoria,
+  puedeConfigurarEtiqueta = false,
   ...cotizacion
 }: ComponentProps<typeof ImprimirProductosDialog> & {
   cargarEtiquetas: (filtro: FiltroDeEtiquetas) => Promise<CargaDeEtiquetas>;
   /** Una categoría y las que tiene adentro. */
   ramaDeCategoria: (id: string) => ReadonlySet<string>;
+  /** Con permiso de catálogo se cambia el diseño de la etiqueta (SISTEMA-208). */
+  puedeConfigurarEtiqueta?: boolean;
 }) {
   const [que, setQue] = useState<"cotizacion" | "etiquetas">();
   const volver = () => setQue(undefined);
+  const { token, organizationId, branchName } = cotizacion;
+  const { empresas, actualId } = useEmpresas();
+  const nombre =
+    empresas.find((e) => e.id === actualId)?.nombre ??
+    empresas[0]?.nombre ??
+    branchName;
+  // El logo del Comprobante A4; sin permiso para verlo, la etiqueta sale sin él.
+  const [logo, setLogo] = useRecordado<string | null>(
+    "logo-de-etiqueta",
+    organizationId,
+  );
+  useEffect(() => {
+    if (que !== "etiquetas") return;
+    let vigente = true;
+    void getDocumentTemplate(token, organizationId)
+      .then((plantilla) => {
+        if (vigente) setLogo(plantilla.logo);
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [que, token, organizationId, setLogo]);
+  const negocio = useMemo(() => ({ nombre, logo }), [nombre, logo]);
   if (que === "cotizacion")
     return <ImprimirProductosDialog {...cotizacion} onVolver={volver} />;
   if (que === "etiquetas")
@@ -38,6 +73,15 @@ export function ImprimirDeProductos({
         categorias={cotizacion.categorias}
         categoriaInicial={cotizacion.filtroInicial?.categoryId}
         ramaDeCategoria={ramaDeCategoria}
+        claveDelDiseno={organizationId}
+        traerDiseno={() => traerPlantillaDeEtiqueta(token, organizationId)}
+        guardarDiseno={
+          puedeConfigurarEtiqueta
+            ? (plantilla) =>
+                guardarPlantillaDeEtiqueta(token, organizationId, plantilla)
+            : undefined
+        }
+        negocio={negocio}
         onVolver={volver}
         onClose={cotizacion.onClose}
       />

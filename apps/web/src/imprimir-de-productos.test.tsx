@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { ImprimirDeProductos } from "./imprimir-de-productos";
 import { ImprimirEtiquetasDialog } from "./imprimir-etiquetas-dialog";
+import { PLANTILLA_INICIAL } from "./lib/plantilla-etiqueta";
 
 it("primero pregunta qué imprimir: cotización o códigos internos", () => {
   const html = renderToStaticMarkup(
@@ -32,12 +33,16 @@ it("las etiquetas arrancan en el tamaño que más entra y sin nada elegido", () 
         { value: "c", label: "Perfumería" },
       ]}
       ramaDeCategoria={(id) => new Set([id])}
+      traerDiseno={() => Promise.resolve(PLANTILLA_INICIAL)}
+      guardarDiseno={(plantilla) => Promise.resolve(plantilla)}
       onVolver={() => {}}
       onClose={() => {}}
     />,
   );
   expect(html).toMatch(/aria-pressed="true".*?Chica.*?80 por hoja/);
   expect(html).toContain("Elegí los productos.");
+  expect(html).toContain("Configurar etiqueta");
+  expect(html).toMatch(/A medida.*?27 por hoja/);
   // «Con stock» (SISTEMA-205) arranca apagado: se ven todos.
   expect(html).toMatch(/role="switch" aria-checked="false"[^>]*Con stock/);
   // La categoría (SISTEMA-208) arranca en todas.
@@ -45,4 +50,17 @@ it("las etiquetas arrancan en el tamaño que más entra y sin nada elegido", () 
     /aria-label="Categoría"[^>]*value="Todas las categorías"/,
   );
   expect(html).toMatch(/disabled=""[^>]*>.*?Ver e imprimir/);
+});
+
+it("sin permiso de catálogo no se ofrece configurar la etiqueta", () => {
+  const html = renderToStaticMarkup(
+    <ImprimirEtiquetasDialog
+      cargar={() => Promise.resolve({ productos: [], total: 0 })}
+      ramaDeCategoria={(id) => new Set([id])}
+      traerDiseno={() => Promise.resolve(PLANTILLA_INICIAL)}
+      onVolver={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  expect(html).not.toContain("Configurar etiqueta");
 });

@@ -13,6 +13,10 @@ export type ProductoConEtiqueta = {
   /** Tiene unidades en la sucursal, como el filtro «Con stock» de Productos. */
   conStock: boolean;
   categoriaId: string | null;
+  presentacion: string;
+  marca: string;
+  /** Precio general en centavos; null si no tiene. */
+  precioMinor: string | null;
 };
 /** Lo que se achica desde la ventana. */
 export type FiltroDeEtiquetas = {
@@ -47,6 +51,9 @@ export function productoConEtiqueta(
     codigo,
     conStock: unidades > 0,
     categoriaId: producto.category?.id ?? null,
+    presentacion: producto.presentation ?? "",
+    marca: producto.laboratory?.name ?? producto.brand ?? "",
+    precioMinor: producto.prices?.[0]?.amountMinor ?? null,
   };
 }
 
