@@ -205,10 +205,10 @@ export function ConfigurarEtiquetaDialog({
             <X size={19} />
           </button>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row-reverse">
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row-reverse">
           <section
             aria-label="Cómo queda"
-            className="shrink-0 space-y-2 border-b border-slate-100 bg-niebla-996 p-3 md:w-[440px] md:space-y-3 md:border-b-0 md:border-l md:p-5"
+            className="shrink-0 space-y-2 border-b border-slate-100 bg-niebla-996 p-3 lg:w-[440px] lg:space-y-3 lg:border-b-0 lg:border-l lg:p-5"
           >
             <div className="flex items-baseline justify-between gap-2 text-xs text-slate-500">
               <h3 className="font-semibold uppercase tracking-wide">
@@ -220,7 +220,7 @@ export function ConfigurarEtiquetaDialog({
                 {porHoja(diseno.tamano, diseno)} por hoja
               </p>
             </div>
-            <div className="h-[150px] overflow-hidden rounded-xl border border-slate-200 bg-slate-100 md:h-[300px]">
+            <div className="h-[150px] overflow-hidden rounded-xl border border-slate-200 bg-slate-100 lg:h-[300px]">
               {/* En el celular se ve a la mitad: la cuenta de si entra es la misma. */}
               <iframe
                 title="Vista previa de la etiqueta"
@@ -232,7 +232,7 @@ export function ConfigurarEtiquetaDialog({
                   if (documento) setNoEntra(seSaleDeLaEtiqueta(documento));
                 }}
                 style={{ width: VISTA.ancho, height: VISTA.alto }}
-                className="relative left-1/2 origin-top-left -translate-x-1/2 border-0 max-md:scale-50 max-md:-translate-x-1/4"
+                className="relative left-1/2 origin-top-left -translate-x-1/2 border-0 max-lg:scale-50 max-lg:-translate-x-1/4"
               />
             </div>
             {avisos.map((aviso) => (
@@ -245,9 +245,9 @@ export function ConfigurarEtiquetaDialog({
               </p>
             ))}
           </section>
-          <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto p-5">
+          <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto p-3 sm:p-5">
             <Parte titulo="Empezar de un diseño">
-              <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {DISENOS_LISTOS.map((listo) => (
                   <button
                     key={listo.nombre}

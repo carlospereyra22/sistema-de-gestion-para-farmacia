@@ -23,7 +23,7 @@ export function FilaConLlave({
       aria-checked={valor}
       aria-label={texto}
       onClick={() => onCambio(!valor)}
-      className="group flex min-h-11 w-full min-w-0 items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+      className="group flex min-h-11 w-full min-w-0 items-center gap-2 py-2 sm:gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
     >
       <span
         aria-hidden

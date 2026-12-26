@@ -417,3 +417,25 @@ queda.
 - Tamaños: Chica (80 por hoja, la que viene elegida), Mediana (44) y Grande (21). La chica es el límite: su barra
   más fina mide 0,25 mm, y más angosta muchos lectores no la leen. Hay que imprimir al 100 %.
 - Hasta 2.000 etiquetas por vez. Sin conexión usa el catálogo guardado en la PC.
+
+### Configurar la etiqueta (SISTEMA-208, 26/12/2026)
+
+Pedido del usuario: que la etiqueta sea totalmente personalizable. **Configurar etiqueta**, arriba en Códigos
+internos, abre el diseño con vista previa. Es uno por empresa, igual en todas las PC y para todos los rubros.
+
+- **Qué lleva**: logo, nombre de la empresa, nombre del producto, presentación, marca, código de barras, número del
+  código, precio y un texto propio (60 letras). Cada uno se prende o apaga, se sube o baja, y lleva su tamaño de
+  letra (50 a 300 %; en barras y logo, el alto), negrita y alineación. Dos en «medio renglón» seguidos van uno al
+  lado del otro. El nombre ocupa de 1 a 4 renglones.
+- **Precio**: el general del producto al momento de imprimir. Si no tiene, la etiqueta sale sin él y la ventana avisa
+  cuántos son. Los centavos se ven si el precio los tiene; en los redondos se elige. Una etiqueta ya impresa no
+  cambia cuando cambia el precio.
+- **Medida y estilo**: Chica, Mediana, Grande o **A medida** (ancho, alto, margen y separación en mm, para planchas
+  autoadhesivas A4), borde y tipo de letra. El tamaño guardado es el que viene elegido.
+- Para empezar hay cuatro diseños: Clásica (la de siempre), Con precio, Precio grande y Completa.
+- La vista previa avisa si con un nombre largo no entra todo, si las barras quedan de menos de 0,25 mm o si no hay
+  código de barras. Son avisos: no impiden guardar. No se guarda una etiqueta vacía ni una que no entra en la A4.
+- API: `GET organizations/:organizationId/label-template` (CATALOG_READ) devuelve `{ plantilla }`, null si nadie la
+  cambió; `PATCH` (CATALOG_MANAGE) la guarda entera y audita `LABEL_TEMPLATE_UPDATED`. Tipos y límites en
+  `packages/contracts` (`etiquetas.ts`); el dibujo en `apps/web/src/lib/barcode-labels.ts`.
+- La etiqueta del popup **Código interno** de un producto (62 × 36 mm) sigue con su diseño fijo.

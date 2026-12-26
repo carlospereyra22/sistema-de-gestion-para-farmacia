@@ -22,7 +22,7 @@ const prender = (...tipos: string[]) => ({
 
 it("muestra cada dato con su interruptor y el precio arranca apagado", () => {
   const html = ventana();
-  expect(html).toMatch(/aria-checked="true" aria-label="Nombre del producto"/);
+  expect(html).toMatch(/aria-checked="true" aria-label="Nombre"/);
   expect(html).toMatch(/aria-checked="false" aria-label="Precio"/);
   expect(html).toContain("80 por hoja");
   expect(html).not.toContain("bg-amber-50");

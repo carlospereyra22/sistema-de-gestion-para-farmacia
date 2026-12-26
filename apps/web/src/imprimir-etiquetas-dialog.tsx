@@ -252,7 +252,7 @@ export function ImprimirEtiquetasDialog({
             >
               Imprimir códigos internos
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 max-sm:hidden">
               Etiquetas de varios productos juntas, para recortar.
             </p>
           </div>

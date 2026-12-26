@@ -1047,3 +1047,10 @@ misma proporción. Hasta ahora cambiar el precio lo dejaba fijo. Se guardan los 
 porcentaje: con un % de dos decimales el precio elegido no quedaba exacto. De paso se arregló que fuera de la
 farmacia lo vinculado por unidad no seguía al PVP. Antes de publicar, `scripts/consultas/precios-que-van-a-seguir-al-pvp.sql`
 (sólo lectura) lista qué precios van a cambiar. Ver [Reglas](BUSINESS_RULES.md).
+
+## El diseño de la etiqueta es uno por empresa (26/12/2026, SISTEMA-208)
+
+Se guarda en la base y no en cada PC, para que todas impriman igual, como la plantilla del Comprobante A4. La cambia
+quien administra el catálogo, el mismo permiso que genera los códigos internos. El tamaño de letra va en porcentaje y
+no en puntos: así un solo diseño sirve para las etiquetas chica, mediana, grande y a medida. Ver
+[Productos](PRODUCTS.md).

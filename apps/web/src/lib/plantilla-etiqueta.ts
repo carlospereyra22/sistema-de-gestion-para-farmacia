@@ -13,12 +13,12 @@ import {
 
 export const NOMBRE_DE_BLOQUE: Record<BloqueDeEtiqueta, string> = {
   logo: "Logo",
-  empresa: "Nombre de tu empresa",
-  nombre: "Nombre del producto",
+  empresa: "Tu empresa",
+  nombre: "Nombre",
   presentacion: "Presentación",
   marca: "Marca",
   barras: "Código de barras",
-  codigo: "Número del código",
+  codigo: "Número",
   precio: "Precio",
   texto: "Texto propio",
 };

@@ -231,3 +231,5 @@ Reglas de redondeo (22/12/2026, SISTEMA-184): la migración `20261222150000_regl
 Talles y colores (22/12/2026, SISTEMA-184): la migración `20261222170000_talles_y_colores` agrega `ProductoModelo` (nombre y `huella` del alta) y en `Product` las columnas opcionales `modeloId`, `talle` y `color`, con FK compuesta por organización. Un índice único parcial impide repetir talle y color en un modelo (sin mirar mayúsculas) y un CHECK exige talle o color cuando hay modelo, ninguno cuando no lo hay, y que no sea medicamento. Aditiva: los productos existentes quedan sin modelo. Ver `TALLES_Y_COLORES.md`.
 
 Varias fotos por producto (23/12/2026, SISTEMA-184): la migración `20261223010000_varias_fotos_por_producto` agrega `ProductoFoto` (foto JPEG y `orden`) para las que siguen a la principal, que sigue en `ProductImage`. No cambia datos existentes.
+
+`20261226210000_diseno_de_etiquetas` (SISTEMA-208): `Organization.labelTemplate` (JSONB, nullable), el diseño de la etiqueta de códigos internos (datos con su orden y estilo, texto propio, borde, letra, tamaño y medida). Null, o algo que no pasa la validación, es la etiqueta de siempre. Ver `PRODUCTS.md`. Aditiva.
