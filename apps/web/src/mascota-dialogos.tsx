@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Ban,
   MessageCircle,
   PawPrint,
-  Plus,
   Save,
   Stethoscope,
   X,
@@ -21,8 +20,7 @@ import {
 } from "@gestion/contracts";
 
 import { Boton } from "./boton";
-import { CustomerEditor } from "./customer-editor";
-import { getNombresDeListas, getParties, type Party } from "./lib/api";
+import { ElegirCliente } from "./elegir-cliente";
 import {
   anularAtencion,
   cambiarMascota,
@@ -40,11 +38,9 @@ import {
   PLAZOS,
   sugerencias,
 } from "./lib/mascotas";
-import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useUnaVez } from "./lib/una-vez";
 import { whatsappLink } from "./lib/whatsapp-link";
 import { ProductFilterSelect } from "./product-filter-select";
-import { SearchableSaleSelect } from "./searchable-sale-select";
 import { SelectorFecha } from "./selector-fecha";
 import { PayableDialog, field } from "./supplier-payables/dialog";
 
@@ -111,10 +107,6 @@ export function EditorDeMascota({
   onCerrar: () => void;
   onGuardada: AlGuardar;
 }) {
-  const memoria = useMemoriaDePantallas();
-  const [clientes, setClientes] = useState<Party[]>(memoria?.clientes ?? []);
-  const [listas, setListas] = useState<{ id: string; name: string }[]>([]);
-  const [altaDeCliente, setAltaDeCliente] = useState(false);
   const inicial = mascota?.dueno ?? dueno;
   const [cliente, setCliente] = useState(inicial?.id ?? "");
   const [nombre, setNombre] = useState(mascota?.name ?? "");
@@ -135,39 +127,6 @@ export function EditorDeMascota({
   // El mismo id en cada reintento: no se crea dos veces.
   const id = useRef(crypto.randomUUID());
   const hoy = hoyEnArgentina();
-  const elegible = !dueno;
-
-  useEffect(() => {
-    if (!elegible) return;
-    let vigente = true;
-    void getParties(token, organizationId, "customers")
-      .then((leidos) => {
-        if (!vigente) return;
-        if (memoria) memoria.clientes = leidos;
-        setClientes(leidos);
-      })
-      .catch(() => undefined);
-    void getNombresDeListas(token, organizationId)
-      .then((leidas) => vigente && setListas(leidas))
-      .catch(() => undefined);
-    return () => {
-      vigente = false;
-    };
-  }, [elegible, memoria, token, organizationId]);
-
-  const opciones = useMemo(() => {
-    const activos = clientes
-      .filter((c) => c.active)
-      .map((c) => ({
-        value: c.id,
-        label: [c.name, c.billingTaxId || c.document, c.billingPhone]
-          .filter(Boolean)
-          .join(" · "),
-      }));
-    return inicial && !activos.some((o) => o.value === inicial.id)
-      ? [{ value: inicial.id, label: inicial.name }, ...activos]
-      : activos;
-  }, [clientes, inicial]);
 
   const guardar = () =>
     unaVez(async () => {
@@ -208,213 +167,175 @@ export function EditorDeMascota({
     });
 
   return (
-    <>
-      <PayableDialog
-        title={mascota ? `Editar a ${mascota.name}` : "Nueva mascota"}
-        icono={<PawPrint size={20} />}
-        onClose={onCerrar}
+    <PayableDialog
+      title={mascota ? `Editar a ${mascota.name}` : "Nueva mascota"}
+      icono={<PawPrint size={20} />}
+      onClose={onCerrar}
+    >
+      <form
+        onSubmit={(evento) => {
+          evento.preventDefault();
+          void guardar();
+        }}
       >
-        <form
-          onSubmit={(evento) => {
-            evento.preventDefault();
-            void guardar();
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Campo titulo="Dueño" className="sm:col-span-2">
-              {dueno ? (
-                <p className="flex h-10 items-center rounded-lg bg-slate-50 px-3 font-medium text-slate-800">
-                  {dueno.name}
-                </p>
-              ) : (
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-0 flex-1 basis-60">
-                    <SearchableSaleSelect
-                      floatingOptions
-                      label="Dueño"
-                      placeholder="Buscá al cliente por nombre, documento o teléfono…"
-                      value={cliente}
-                      options={opciones}
-                      maxResults={30}
-                      onChange={setCliente}
-                    />
-                  </div>
-                  <Boton
-                    variante="suave"
-                    icono={<Plus size={15} />}
-                    onClick={() => setAltaDeCliente(true)}
-                  >
-                    Cliente nuevo
-                  </Boton>
-                </div>
-              )}
-            </Campo>
-            <Campo titulo="Nombre">
-              <input
-                aria-label="Nombre de la mascota"
-                autoFocus={Boolean(inicial)}
-                maxLength={80}
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                className={field}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Campo titulo="Dueño" className="sm:col-span-2">
+            {dueno ? (
+              <p className="flex h-10 items-center rounded-lg bg-slate-50 px-3 font-medium text-slate-800">
+                {dueno.name}
+              </p>
+            ) : (
+              <ElegirCliente
+                token={token}
+                organizationId={organizationId}
+                {...(branchId ? { branchId } : {})}
+                etiqueta="Dueño"
+                valor={cliente}
+                {...(inicial ? { inicial } : {})}
+                onElegir={setCliente}
               />
-            </Campo>
-            <Campo titulo="Especie">
-              <ProductFilterSelect
-                compact
-                label="Especie"
-                icon={null}
-                value={especie}
-                options={ESPECIES.map(({ codigo, nombre: label }) => ({
-                  value: codigo,
-                  label,
-                }))}
-                onChange={(valor) => setEspecie(valor as Especie)}
-              />
-            </Campo>
-            <Campo titulo="Raza (opcional)">
-              <input
-                aria-label="Raza"
-                maxLength={80}
-                placeholder="Ej.: caniche, mestizo…"
-                value={raza}
-                onChange={(e) => setRaza(e.target.value)}
-                className={field}
-              />
-            </Campo>
-            <Campo titulo="Fecha de nacimiento (aproximada sirve)">
+            )}
+          </Campo>
+          <Campo titulo="Nombre">
+            <input
+              aria-label="Nombre de la mascota"
+              autoFocus={Boolean(inicial)}
+              maxLength={80}
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              className={field}
+            />
+          </Campo>
+          <Campo titulo="Especie">
+            <ProductFilterSelect
+              compact
+              label="Especie"
+              icon={null}
+              value={especie}
+              options={ESPECIES.map(({ codigo, nombre: label }) => ({
+                value: codigo,
+                label,
+              }))}
+              onChange={(valor) => setEspecie(valor as Especie)}
+            />
+          </Campo>
+          <Campo titulo="Raza (opcional)">
+            <input
+              aria-label="Raza"
+              maxLength={80}
+              placeholder="Ej.: caniche, mestizo…"
+              value={raza}
+              onChange={(e) => setRaza(e.target.value)}
+              className={field}
+            />
+          </Campo>
+          <Campo titulo="Fecha de nacimiento (aproximada sirve)">
+            <SelectorFecha
+              compact
+              label="Fecha de nacimiento"
+              value={nacimiento}
+              max={hoy}
+              onChange={setNacimiento}
+            />
+          </Campo>
+          <Campo titulo="Sexo">
+            <ProductFilterSelect
+              compact
+              label="Sexo"
+              icon={null}
+              value={sexo}
+              options={[
+                { value: "", label: "Sin cargar" },
+                { value: "HEMBRA", label: "Hembra" },
+                { value: "MACHO", label: "Macho" },
+              ]}
+              onChange={(valor) => setSexo(valor as SexoDeMascota | "")}
+            />
+          </Campo>
+          <Campo titulo="Castración">
+            <ProductFilterSelect
+              compact
+              label="Castración"
+              icon={null}
+              value={castrada}
+              options={[
+                { value: "", label: "Sin cargar" },
+                { value: "si", label: "Sí" },
+                { value: "no", label: "No" },
+              ]}
+              onChange={setCastrada}
+            />
+          </Campo>
+          <Campo titulo="Color o señas (opcional)">
+            <input
+              aria-label="Color o señas"
+              maxLength={80}
+              value={color}
+              onChange={(e) => setColor(e.target.value)}
+              className={field}
+            />
+          </Campo>
+          <Campo titulo="Microchip (opcional)">
+            <input
+              aria-label="Microchip"
+              maxLength={32}
+              value={microchip}
+              onChange={(e) => setMicrochip(e.target.value)}
+              className={field}
+            />
+          </Campo>
+          <Campo
+            titulo="Alergias o cuidados (se ven siempre arriba de su ficha)"
+            className="sm:col-span-2"
+          >
+            <input
+              aria-label="Alergias o cuidados"
+              maxLength={500}
+              placeholder="Ej.: alérgica a la penicilina, muerde…"
+              value={alergias}
+              onChange={(e) => setAlergias(e.target.value)}
+              className={field}
+            />
+          </Campo>
+          <Campo titulo="Notas (opcional)" className="sm:col-span-2">
+            <textarea
+              aria-label="Notas"
+              rows={2}
+              maxLength={1000}
+              value={notas}
+              onChange={(e) => setNotas(e.target.value)}
+              className={`${field} h-auto py-2`}
+            />
+          </Campo>
+          {mascota ? (
+            <Campo titulo="Falleció (no se avisa más por ella)">
               <SelectorFecha
                 compact
-                label="Fecha de nacimiento"
-                value={nacimiento}
+                label="Fecha de fallecimiento"
+                value={fallecidaOn}
+                vacio="No"
                 max={hoy}
-                onChange={setNacimiento}
+                {...(nacimiento ? { min: nacimiento } : {})}
+                onChange={setFallecidaOn}
               />
             </Campo>
-            <Campo titulo="Sexo">
-              <ProductFilterSelect
-                compact
-                label="Sexo"
-                icon={null}
-                value={sexo}
-                options={[
-                  { value: "", label: "Sin cargar" },
-                  { value: "HEMBRA", label: "Hembra" },
-                  { value: "MACHO", label: "Macho" },
-                ]}
-                onChange={(valor) => setSexo(valor as SexoDeMascota | "")}
-              />
-            </Campo>
-            <Campo titulo="Castración">
-              <ProductFilterSelect
-                compact
-                label="Castración"
-                icon={null}
-                value={castrada}
-                options={[
-                  { value: "", label: "Sin cargar" },
-                  { value: "si", label: "Sí" },
-                  { value: "no", label: "No" },
-                ]}
-                onChange={setCastrada}
-              />
-            </Campo>
-            <Campo titulo="Color o señas (opcional)">
-              <input
-                aria-label="Color o señas"
-                maxLength={80}
-                value={color}
-                onChange={(e) => setColor(e.target.value)}
-                className={field}
-              />
-            </Campo>
-            <Campo titulo="Microchip (opcional)">
-              <input
-                aria-label="Microchip"
-                maxLength={32}
-                value={microchip}
-                onChange={(e) => setMicrochip(e.target.value)}
-                className={field}
-              />
-            </Campo>
-            <Campo
-              titulo="Alergias o cuidados (se ven siempre arriba de su ficha)"
-              className="sm:col-span-2"
-            >
-              <input
-                aria-label="Alergias o cuidados"
-                maxLength={500}
-                placeholder="Ej.: alérgica a la penicilina, muerde…"
-                value={alergias}
-                onChange={(e) => setAlergias(e.target.value)}
-                className={field}
-              />
-            </Campo>
-            <Campo titulo="Notas (opcional)" className="sm:col-span-2">
-              <textarea
-                aria-label="Notas"
-                rows={2}
-                maxLength={1000}
-                value={notas}
-                onChange={(e) => setNotas(e.target.value)}
-                className={`${field} h-auto py-2`}
-              />
-            </Campo>
-            {mascota ? (
-              <Campo titulo="Falleció (no se avisa más por ella)">
-                <SelectorFecha
-                  compact
-                  label="Fecha de fallecimiento"
-                  value={fallecidaOn}
-                  vacio="No"
-                  max={hoy}
-                  {...(nacimiento ? { min: nacimiento } : {})}
-                  onChange={setFallecidaOn}
-                />
-              </Campo>
-            ) : null}
-          </div>
-          <Pie error={error}>
-            <Boton icono={<X size={15} />} tecla="Esc" onClick={onCerrar}>
-              Cancelar
-            </Boton>
-            <Boton
-              type="submit"
-              variante="primario"
-              icono={<Save size={15} />}
-              disabled={enviando}
-            >
-              Guardar mascota
-            </Boton>
-          </Pie>
-        </form>
-      </PayableDialog>
-      {altaDeCliente ? (
-        <CustomerEditor
-          customers={clientes}
-          priceLists={listas}
-          token={token}
-          organizationId={organizationId}
-          {...(branchId ? { branchId } : {})}
-          onClose={() => setAltaDeCliente(false)}
-          onSaved={(nuevo) => {
-            // La lista nueva primero: si no, se ve un instante sin su nombre.
-            void getParties(token, organizationId, "customers")
-              .then((leidos) => {
-                if (memoria) memoria.clientes = leidos;
-                setClientes(leidos);
-                setCliente(nuevo);
-              })
-              .catch(() =>
-                setError(
-                  "El cliente se guardó, pero no se pudo actualizar la lista. Cerrá y volvé a abrir.",
-                ),
-              )
-              .finally(() => setAltaDeCliente(false));
-          }}
-        />
-      ) : null}
-    </>
+          ) : null}
+        </div>
+        <Pie error={error}>
+          <Boton icono={<X size={15} />} tecla="Esc" onClick={onCerrar}>
+            Cancelar
+          </Boton>
+          <Boton
+            type="submit"
+            variante="primario"
+            icono={<Save size={15} />}
+            disabled={enviando}
+          >
+            Guardar mascota
+          </Boton>
+        </Pie>
+      </form>
+    </PayableDialog>
   );
 }
 
@@ -884,8 +805,8 @@ export function AvisarDueno({
       {!enlace ? (
         <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
           <AlertTriangle size={16} aria-hidden className="mt-0.5 shrink-0" />
-          El dueño no tiene un teléfono con código de país. Cargalo en su ficha
-          de Clientes para poder escribirle.
+          No tiene un teléfono con código de país. Cargalo en su ficha de
+          Clientes para poder escribirle.
         </p>
       ) : null}
       <Pie error={error}>

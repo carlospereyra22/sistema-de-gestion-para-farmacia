@@ -33,6 +33,8 @@ const viewPermissions: Partial<Record<WorkspaceView, readonly string[]>> = {
   Clientes: ["PARTY_READ"],
   // Las mascotas son de los clientes (SISTEMA-202).
   Mascotas: ["PARTY_READ"],
+  // Las recetas y los trabajos de una óptica, también (SISTEMA-206).
+  Trabajos: ["PARTY_READ"],
   "Cuentas corrientes": ["ACCOUNT_READ"],
   "Cuentas por pagar": ["PAYABLE_READ"],
   Proveedores: ["PARTY_READ"],

@@ -20,6 +20,7 @@ describe("workspace navigation", () => {
     "Reportes",
     "Clientes",
     "Mascotas",
+    "Trabajos",
     "Cuentas corrientes",
     "Cuentas por pagar",
     "Proveedores",

@@ -15,6 +15,7 @@ import { StatusToast } from "./status-toast";
 import { alGuardarParte, avisarParteGuardada } from "./lib/asistente-gestion";
 import { CatalogItemDialog } from "./catalog-item-dialog";
 import { CustomerEditor } from "./customer-editor";
+import type { OpticaEnLaFicha } from "./optica-del-cliente";
 import { FichaClienteVista } from "./ficha-cliente";
 import { useModulo } from "./lib/empresas";
 import { SeguimientosWorkspace } from "./seguimientos-workspace";
@@ -56,6 +57,7 @@ export function CustomersWorkspace({
   altaDelAsistente,
   onAltaDelAsistenteUsada,
   onVerMascota,
+  optica,
 }: {
   token: string;
   organizationId: string;
@@ -75,6 +77,8 @@ export function CustomersWorkspace({
   onAltaDelAsistenteUsada?: () => void;
   /** Abre la ficha de una mascota (SISTEMA-202); sólo en una veterinaria. */
   onVerMascota?: (id: string) => void;
+  /** Con recetas y trabajos (una óptica, SISTEMA-206). */
+  optica?: OpticaEnLaFicha;
 }) {
   const memoria = useMemoriaDePantallas();
   const pedido = useRef(0);
@@ -241,6 +245,7 @@ export function CustomersWorkspace({
           onAviso={notify}
           {...(products ? { productos: products } : {})}
           {...(onVerMascota ? { onVerMascota } : {})}
+          {...(optica ? { optica } : {})}
           {...(conSeguimientos
             ? {
                 onVerSeguimientos: () => {

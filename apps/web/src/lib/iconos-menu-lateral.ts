@@ -10,6 +10,7 @@ import inicio from "../assets/iconos/menu-lateral/inicio.png";
 import inventario from "../assets/iconos/menu-lateral/inventario.png";
 import listasDePrecios from "../assets/iconos/menu-lateral/listas-de-precios.png";
 import mascotas from "../assets/iconos/menu-lateral/mascotas.png";
+import trabajos from "../assets/iconos/menu-lateral/trabajos.png";
 import ofertas from "../assets/iconos/menu-lateral/ofertas.png";
 import organizacion from "../assets/iconos/menu-lateral/organizacion.png";
 import pedidos from "../assets/iconos/menu-lateral/pedidos.png";
@@ -42,6 +43,7 @@ export const ICONOS_MENU_LATERAL = {
   Reportes: reportes,
   Clientes: clientes,
   Mascotas: mascotas,
+  Trabajos: trabajos,
   "Cuentas corrientes": cuentasCorrientes,
   "Cuentas por pagar": cuentasPorPagar,
   Proveedores: proveedores,

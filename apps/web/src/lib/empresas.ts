@@ -117,6 +117,7 @@ const MODULO_DE_LA_VISTA: Partial<Record<WorkspaceView, ModuloDeGestion>> = {
   Transferencias: "TRANSFERENCIAS",
   Proveedores: "COMPRAS",
   Mascotas: "MASCOTAS",
+  Trabajos: "OPTICA",
 };
 
 export const vistaHabilitada = (
@@ -194,6 +195,12 @@ export const useConMascotas = () => {
   return tieneModulo("MASCOTAS", modulosApagados, rubro);
 };
 
+/** Si lleva recetas y trabajos de anteojos: sólo una óptica (SISTEMA-206). */
+export const useConOptica = () => {
+  const { modulosApagados, rubro } = useContext(EmpresasContext);
+  return tieneModulo("OPTICA", modulosApagados, rubro);
+};
+
 /**
  * Las mismas palabras para otro rubro (SISTEMA-178): sin medicamentos, el
  * laboratorio de un producto es su marca y nadie busca por droga. Los datos son
@@ -269,6 +276,18 @@ const TEXTOS_DEL_RUBRO: Readonly<
     "Ej.: tratamiento de presión, receta del Dr. Gómez":
       "Ej.: bolsa de 15 kg para Luna",
     "Te escribimos por tu tratamiento:": "Te escribimos por tu mascota:",
+  },
+  OPTICA: {
+    ...TEXTOS_COMUNES,
+    "Ej.: Actron, ibuprofeno 400…": "Ej.: armazón, líquido para lentes…",
+    "Ej. Actron 400…": "Ej. Armazón de acetato…",
+    "Ej. Actron 600": "Ej. Solución para lentes x 355 ml",
+    "Ibuprofeno x20 de $6.800 se vende a $5.000.":
+      "Un líquido para lentes de $6.800 se vende a $5.000.",
+    "Cada cuántos días lo toma": "Cada cuántos días lo repone",
+    "Ej.: tratamiento de presión, receta del Dr. Gómez":
+      "Ej.: usa lentes de contacto mensuales",
+    "Te escribimos por tu tratamiento:": "Te escribimos por lo que usás:",
   },
   COMERCIO: {
     ...TEXTOS_COMUNES,

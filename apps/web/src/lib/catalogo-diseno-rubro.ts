@@ -112,8 +112,53 @@ const VETERINARIA: LoSuyo = {
   ],
 };
 
+const OPTICA: LoSuyo = {
+  negocio: "óptica",
+  menu: [
+    ["Armazones", "armazon", "anteojos"],
+    ["Anteojos de sol", "sol", "sol"],
+    ["Lentes de contacto", "contacto", "brillo"],
+    ["Accesorios", "estuche", "etiqueta"],
+  ],
+  mosaico: [
+    ["Armazones", "armazon"],
+    ["Anteojos de sol", "sol"],
+    ["Lentes de contacto", "contacto"],
+    ["Líquidos y soluciones", "liquido"],
+    ["Anteojos de lectura", "lectura"],
+    ["Estuches", "estuche"],
+    ["Armazones infantiles", "infantil"],
+    ["Cristales", "cristal"],
+    ["Clip on", "clip"],
+    ["Paños y limpieza", "paño"],
+    ["Cadenas y cordones", "cadena"],
+    ["Polarizados", "polarizado"],
+    ["Armazones deportivos", "deportivo"],
+    ["Repuestos", "plaquetas"],
+  ],
+  productos: [
+    ["Armazones para cada estilo", "armazon"],
+    ["Para los días de sol", "sol"],
+    ["Lentes de contacto y cuidado", "contacto"],
+  ],
+  marcas: [
+    "Ray-Ban",
+    "Vulk",
+    "Rusty",
+    "Infinit",
+    "Reef",
+    "Oakley",
+    "Acuvue",
+    "Air Optix",
+  ],
+};
+
 /** Los demás rubros no están: de un comercio no se sabe qué vende. */
-const LO_SUYO: Partial<Record<Rubro, LoSuyo>> = { PANALERA, VETERINARIA };
+const LO_SUYO: Partial<Record<Rubro, LoSuyo>> = {
+  PANALERA,
+  VETERINARIA,
+  OPTICA,
+};
 
 const CONSULTAS: DestinoDiseno = {
   tipo: "TEXTO",

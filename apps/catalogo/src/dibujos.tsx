@@ -83,6 +83,98 @@ const DIBUJOS: Record<NombreDeDibujo, () => ReactElement> = {
       />
     </>
   ),
+  // Anteojos de receta con brillo en los cristales y su estuche.
+  ANTEOJOS: () => (
+    <>
+      <Piso />
+      <path
+        d="M26 128h148a8 8 0 0 1 8 8c0 7-6 12-14 12H32c-8 0-14-5-14-12a8 8 0 0 1 8-8z"
+        {...MEDIO}
+      />
+      <path d="M22 74 34 44M178 74l-12-30" strokeWidth="8" {...LINEA} />
+      <rect x="16" y="58" width="74" height="56" rx="24" {...PLENO} />
+      <rect x="110" y="58" width="74" height="56" rx="24" {...PLENO} />
+      <path d="M88 78c6-8 18-8 24 0" strokeWidth="8" {...LINEA} />
+      <g fill={DETALLE}>
+        <rect x="25" y="67" width="56" height="38" rx="17" />
+        <rect x="119" y="67" width="56" height="38" rx="17" />
+      </g>
+      <path
+        d="M38 94l16-18M50 98l12-14M132 94l16-18M144 98l12-14"
+        strokeWidth="4"
+        {...LINEA}
+      />
+    </>
+  ),
+  // Anteojos oscuros debajo del sol.
+  ANTEOJOS_DE_SOL: () => (
+    <>
+      <Piso />
+      <circle cx="150" cy="42" r="17" {...MEDIO} />
+      <path
+        d="M150 12v6M150 66v6M120 42h6M174 42h6M129 21l4 4M167 59l4 4M171 21l-4 4M133 59l-4 4"
+        strokeWidth="5"
+        {...LINEA}
+      />
+      <path d="M14 82h172" strokeWidth="9" {...LINEA} />
+      <path d="M18 84h68v20c0 20-14 32-32 32s-36-12-36-32z" {...PLENO} />
+      <path d="M114 84h68v20c0 20-18 32-36 32s-32-12-32-32z" {...PLENO} />
+      <path
+        d="M32 98l14-8M34 112l24-14M130 98l14-8M132 112l24-14"
+        stroke={DETALLE}
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  // Estuche de lentes de contacto y frasco de solución.
+  CONTACTO: () => (
+    <>
+      <Piso />
+      <path
+        d="M136 52h32c8 6 12 12 12 22v62a12 12 0 0 1-12 12h-32a12 12 0 0 1-12-12V74c0-10 4-16 12-22z"
+        {...MEDIO}
+      />
+      <path d="M144 26h16l4 24h-24z" {...PLENO} />
+      <rect x="124" y="84" width="56" height="38" {...PLENO} />
+      <path
+        d="M152 91c7 8 10 12 10 17a10 10 0 0 1-20 0c0-5 3-9 10-17z"
+        fill={DETALLE}
+      />
+      <rect x="52" y="108" width="24" height="16" {...MEDIO} />
+      <circle cx="38" cy="116" r="30" {...PLENO} />
+      <circle cx="90" cy="116" r="30" {...PLENO} />
+      <circle cx="38" cy="116" r="19" fill={DETALLE} />
+      <circle cx="90" cy="116" r="19" fill={DETALLE} />
+      <path
+        d="M28 116a10 10 0 0 1 10-10M80 116a10 10 0 0 1 10-10"
+        strokeWidth="4"
+        {...LINEA}
+      />
+      <path d="M42 58c8 10 36 10 44 0" strokeWidth="6" {...LINEA} />
+    </>
+  ),
+  // Estuche abierto con los anteojos adentro y el paño.
+  ESTUCHE: () => (
+    <>
+      <Piso />
+      <path d="M34 92c0-32 24-50 66-50s66 18 66 50z" {...MEDIO} />
+      <path
+        d="M24 92h152v26c0 18-12 30-30 30H54c-18 0-30-12-30-30z"
+        {...PLENO}
+      />
+      <g transform="translate(58 66)">
+        <circle cx="18" cy="16" r="15" {...PLENO} />
+        <circle cx="66" cy="16" r="15" {...PLENO} />
+        <path d="M32 14c4-5 16-5 20 0" strokeWidth="5" {...LINEA} />
+        <circle cx="18" cy="16" r="9" fill={DETALLE} />
+        <circle cx="66" cy="16" r="9" fill={DETALLE} />
+      </g>
+      <rect x="24" y="92" width="152" height="10" {...PLENO} />
+      <rect x="88" y="98" width="24" height="12" rx="4" fill={DETALLE} />
+      <path d="M150 120l34 6-8 24-32-4z" fill={DETALLE} opacity="0.85" />
+    </>
+  ),
   // Perro sentado, comedero y huella.
   MASCOTA: () => (
     <>

@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  CobroParaVentas,
   BorradorAsistenteGestion,
   ColaDeInventarioAsistente,
   EleccionAsistenteGestion,
@@ -98,6 +99,8 @@ export type VentaDelAsistente = {
   clienteId: string | null;
   renglones: { productId: string; quantity: number }[];
   avisos: string[];
+  /** Trabajos de una óptica que se cobran (SISTEMA-206): van en una venta nueva. */
+  trabajo?: CobroParaVentas;
 };
 
 export type OfertaDelAsistente = Extract<

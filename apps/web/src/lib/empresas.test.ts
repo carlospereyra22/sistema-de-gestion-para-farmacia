@@ -106,6 +106,26 @@ describe("Mascotas, sólo en una veterinaria (SISTEMA-202)", () => {
   });
 });
 
+describe("Trabajos, sólo en una óptica (SISTEMA-206)", () => {
+  it("no aparece en otro rubro aunque no figure como apagado", () => {
+    expect(vistaHabilitada("Trabajos", [])).toBe(false);
+    for (const rubro of ["PANALERA", "VETERINARIA", "COMERCIO"] as const)
+      expect(vistaHabilitada("Trabajos", [], rubro)).toBe(false);
+    expect(vistaHabilitada("Trabajos", [], "OPTICA")).toBe(true);
+    expect(vistaHabilitada("Mascotas", [], "OPTICA")).toBe(false);
+    expect(vistaHabilitada("Trabajos", ["OPTICA"], "OPTICA")).toBe(false);
+  });
+
+  it("los ejemplos y el seguimiento son de óptica", () => {
+    const t = (texto: string) => textoDelRubro(texto, false, "OPTICA");
+    expect(t("Ej. Actron 600")).toBe("Ej. Solución para lentes x 355 ml");
+    expect(t("Te escribimos por tu tratamiento:")).toBe(
+      "Te escribimos por lo que usás:",
+    );
+    expect(t("Ventas por laboratorio")).toBe("Ventas por marca");
+  });
+});
+
 describe("palabras del rubro", () => {
   it("en una farmacia no cambia nada", () => {
     expect(textoDelRubro("Ventas por laboratorio", true)).toBe(

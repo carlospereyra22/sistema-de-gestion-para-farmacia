@@ -34,6 +34,10 @@ export const NOMBRES_DE_DIBUJO = [
   "COLLAR",
   "CUCHA",
   "HUESO",
+  "ANTEOJOS",
+  "ANTEOJOS_DE_SOL",
+  "CONTACTO",
+  "ESTUCHE",
   "ENVIO",
   "LOCAL",
   "TARJETA",
@@ -69,6 +73,14 @@ const TEMAS: readonly (readonly [RegExp, NombreDeDibujo])[] = [
   [/pipeta|pulga|antiparasit|\bperr/, "MASCOTA"],
   [/collar|correa/, "COLLAR"],
   [/\bcama|cucha|transportadora/, "CUCHA"],
+  // Una óptica, antes que «solar» o «cuidado» a secas.
+  [/lentes? de contacto|soluciones|para lentes/, "CONTACTO"],
+  [/(anteojos|lentes|gafas|dias) de sol|polarizado|clip on/, "ANTEOJOS_DE_SOL"],
+  [
+    /estuche|panos y limpieza|cadenas y cordones|plaqueta|^repuestos$/,
+    "ESTUCHE",
+  ],
+  [/armazon|anteojo|cristales|\blectura\b/, "ANTEOJOS"],
   // Bebés.
   [/panal/, "PANAL"],
   [/toallita/, "TOALLITAS"],
@@ -99,13 +111,15 @@ const DEL_RUBRO: Record<RubroDeEjemplo, NombreDeDibujo> = {
   FARMACIA: "REMEDIOS",
   PANALERA: "BEBE",
   VETERINARIA: "MASCOTA",
+  OPTICA: "ANTEOJOS",
   COMERCIO: "BOLSA",
 };
-/** En una veterinaria, lo que en otro rubro sería de bebés o de personas. */
-const EN_VETERINARIA: Partial<Record<NombreDeDibujo, NombreDeDibujo>> = {
-  JUGUETES: "HUESO",
-  BEBE: "MASCOTA",
-  REMEDIOS: "MASCOTA",
+/** Lo que en otro rubro sería de bebés, de la piel o de remedios. */
+const EN_EL_RUBRO: Partial<
+  Record<RubroDeEjemplo, Partial<Record<NombreDeDibujo, NombreDeDibujo>>>
+> = {
+  VETERINARIA: { JUGUETES: "HUESO", BEBE: "MASCOTA", REMEDIOS: "MASCOTA" },
+  OPTICA: { SOL: "ANTEOJOS_DE_SOL", REMEDIOS: "ANTEOJOS", CUIDADO: "CONTACTO" },
 };
 
 const normal = (texto: string) =>
@@ -128,5 +142,5 @@ export function dibujoDeTema(
 ): NombreDeDibujo {
   const tema = temaDe(titulo) ?? temaDe(loQueBusca(destino));
   if (!tema) return DEL_RUBRO[rubro];
-  return (rubro === "VETERINARIA" ? EN_VETERINARIA[tema] : undefined) ?? tema;
+  return EN_EL_RUBRO[rubro]?.[tema] ?? tema;
 }

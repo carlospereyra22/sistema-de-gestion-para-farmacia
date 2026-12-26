@@ -169,7 +169,10 @@ export const PLAZOS = [
 ] as const;
 
 /** La fecha más ese plazo; el 31 de un mes corto queda en su último día. */
-export function masPlazo(fecha: string, plazo: (typeof PLAZOS)[number]) {
+export function masPlazo(
+  fecha: string,
+  plazo: { dias: number } | { meses: number },
+) {
   const d = new Date(`${fecha}T00:00:00Z`);
   if ("dias" in plazo) d.setUTCDate(d.getUTCDate() + plazo.dias);
   else {

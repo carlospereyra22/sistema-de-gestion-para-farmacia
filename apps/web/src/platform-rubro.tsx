@@ -1,6 +1,7 @@
 import {
   Baby,
   Check,
+  Glasses,
   PawPrint,
   Pill,
   ShoppingBag,
@@ -13,6 +14,7 @@ const ICONO_DEL_RUBRO: Record<Rubro, LucideIcon> = {
   FARMACIA: Pill,
   PANALERA: Baby,
   VETERINARIA: PawPrint,
+  OPTICA: Glasses,
   COMERCIO: ShoppingBag,
 };
 
@@ -41,7 +43,7 @@ export function ElegirRubro({
       <div
         role="radiogroup"
         aria-label="Rubro"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
       >
         {RUBROS.map(({ codigo, nombre, detalle }) => {
           const Icono = ICONO_DEL_RUBRO[codigo];

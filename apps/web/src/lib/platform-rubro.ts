@@ -20,6 +20,11 @@ export const TEXTO_DEL_MODULO: Record<
     detalle:
       "Turnos, ficha de cada mascota, historia clínica, vacunas y avisos a los dueños.",
   },
+  OPTICA: {
+    nombre: "Recetas y trabajos",
+    detalle:
+      "Recetas, anteojos encargados al laboratorio, obras sociales, avisos y libro recetario.",
+  },
   BASE_PVP: {
     nombre: "Base de medicamentos y PVP",
     detalle:

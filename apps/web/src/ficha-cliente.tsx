@@ -42,9 +42,15 @@ import { paymentLabels } from "./lib/report-charts";
 import { formatMoneyMinor } from "./lib/report-format";
 import { whatsappLink } from "./lib/whatsapp-link";
 import { Pagination } from "./pagination";
-import type { PaginaDeMascotas } from "@gestion/contracts";
+import type {
+  PaginaDeMascotas,
+  PaginaDeRecetas,
+  PaginaDeTrabajos,
+} from "@gestion/contracts";
 import { getMascotas } from "./lib/mascotas-api";
 import { MascotasDelCliente } from "./mascotas-del-cliente";
+import { getRecetas, getTrabajos } from "./lib/optica-api";
+import { OpticaDelCliente, type OpticaEnLaFicha } from "./optica-del-cliente";
 import { ProductThumbnail } from "./product-image";
 import { useModulo } from "./lib/empresas";
 import { EditorDeSeguimiento, type Edicion } from "./seguimientos-cliente";
@@ -474,6 +480,7 @@ export function FichaClienteVista({
   productos,
   onVerSeguimientos,
   onVerMascota,
+  optica,
 }: {
   token: string;
   organizationId: string;
@@ -489,11 +496,17 @@ export function FichaClienteVista({
   onVerSeguimientos?: () => void;
   /** Con mascotas (una veterinaria, SISTEMA-202): abre la ficha de una. */
   onVerMascota?: (id: string) => void;
+  /** Con recetas y trabajos (una óptica, SISTEMA-206). */
+  optica?: OpticaEnLaFicha;
 }) {
   const [ficha, setFicha] = useState<FichaCliente>();
   const [puntosLeidos, setPuntosLeidos] = useState<PuntosCliente>();
   const [mascotas, setMascotas] = useState<PaginaDeMascotas>();
   const conMascotas = Boolean(onVerMascota);
+  const [recetas, setRecetas] = useState<PaginaDeRecetas>();
+  const [trabajos, setTrabajos] = useState<PaginaDeTrabajos>();
+  const conOptica = Boolean(optica);
+  const sucursalDeOptica = optica?.branchId;
   const [error, setError] = useState("");
   const [historial, setHistorial] = useState(false);
   const [edicion, setEdicion] = useState<Edicion>();
@@ -524,9 +537,23 @@ export function FichaClienteVista({
             () => undefined,
           )
         : undefined,
+      conOptica
+        ? getRecetas(token, organizationId, { cliente: cliente.id }).catch(
+            () => undefined,
+          )
+        : undefined,
+      sucursalDeOptica
+        ? getTrabajos(token, organizationId, {
+            branchId: sucursalDeOptica,
+            cliente: cliente.id,
+            estado: "TODOS",
+          }).catch(() => undefined)
+        : undefined,
     ])
-      .then(([leida, puntosDelCliente, susMascotas]) => {
+      .then(([leida, puntosDelCliente, susMascotas, susRecetas, suyos]) => {
         if (!activo) return;
+        if (susRecetas) setRecetas(susRecetas);
+        if (suyos) setTrabajos(suyos);
         if (susMascotas) setMascotas(susMascotas);
         if (puntosDelCliente) setPuntosLeidos(puntosDelCliente);
         setFicha(leida);
@@ -540,7 +567,16 @@ export function FichaClienteVista({
     return () => {
       activo = false;
     };
-  }, [token, organizationId, cliente.id, recarga, conPuntos, conMascotas]);
+  }, [
+    token,
+    organizationId,
+    cliente.id,
+    recarga,
+    conPuntos,
+    conMascotas,
+    conOptica,
+    sucursalDeOptica,
+  ]);
 
   // Esc vuelve al listado, salvo que haya un diálogo abierto encima.
   useEffect(() => {
@@ -851,6 +887,20 @@ export function FichaClienteVista({
                 cliente={cliente}
                 mascotas={mascotas}
                 onVer={onVerMascota}
+              />
+            ) : null}
+            {optica ? (
+              <OpticaDelCliente
+                token={token}
+                organizationId={organizationId}
+                cliente={cliente}
+                optica={optica}
+                recetas={recetas}
+                trabajos={trabajos}
+                onCambio={(mensaje) => {
+                  setRecarga((n) => n + 1);
+                  onAviso(mensaje);
+                }}
               />
             ) : null}
             {conSeguimientos && ficha.seguimientos?.activos ? (
