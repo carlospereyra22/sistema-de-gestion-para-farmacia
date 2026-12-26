@@ -214,6 +214,23 @@ export function ImprimirEtiquetasDialog({
         </header>
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[320px_minmax(0,1fr)] md:overflow-hidden">
           <aside className="space-y-5 border-slate-100 p-5 md:overflow-y-auto md:border-r">
+            {categorias.length > 1 && (
+              <section className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Filtrar
+                </h3>
+                <div className="text-sm text-slate-600">
+                  <p>Categoría</p>
+                  <SearchableSaleSelect
+                    label="Categoría"
+                    floatingOptions
+                    options={categorias}
+                    value={categoria}
+                    onChange={setCategoria}
+                  />
+                </div>
+              </section>
+            )}
             <section>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Tamaño de la etiqueta
@@ -274,29 +291,16 @@ export function ImprimirEtiquetasDialog({
           </aside>
           <section className="flex min-h-0 flex-col">
             <div className="shrink-0 space-y-3 border-b border-slate-100 px-5 py-3">
-              <div className="flex flex-wrap gap-2">
-                <label className="flex h-10 min-w-0 flex-1 basis-64 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 focus-within:ring-2 focus-within:ring-teal-500">
-                  <Search size={16} className="shrink-0 text-teal-600" />
-                  <input
-                    aria-label="Buscar entre los productos con código interno"
-                    value={texto}
-                    onChange={(e) => setTexto(e.target.value)}
-                    placeholder="Buscar por nombre, marca o código interno"
-                    className="h-full w-full min-w-0 border-0! bg-transparent p-0 text-sm! shadow-none! outline-none!"
-                  />
-                </label>
-                {categorias.length > 1 && (
-                  <div className="min-w-0 flex-1 basis-52 *:mt-0! sm:max-w-64">
-                    <SearchableSaleSelect
-                      label="Categoría"
-                      floatingOptions
-                      options={categorias}
-                      value={categoria}
-                      onChange={setCategoria}
-                    />
-                  </div>
-                )}
-              </div>
+              <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 focus-within:ring-2 focus-within:ring-teal-500">
+                <Search size={16} className="shrink-0 text-teal-600" />
+                <input
+                  aria-label="Buscar entre los productos con código interno"
+                  value={texto}
+                  onChange={(e) => setTexto(e.target.value)}
+                  placeholder="Buscar por nombre, marca o código interno"
+                  className="h-full w-full min-w-0 border-0! bg-transparent p-0 text-sm! shadow-none! outline-none!"
+                />
+              </label>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <p className="flex-1 text-slate-600">
                   <strong className="font-semibold tabular-nums text-slate-800">
