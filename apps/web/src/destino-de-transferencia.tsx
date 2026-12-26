@@ -37,9 +37,11 @@ export function DestinoDeTransferencia({
   const { otra, sucursales, sucursal } = destino;
   const sinEmpresa = !otra && !propias.length && variasEmpresas;
   return (
-    <>
+    <div
+      className={`mt-3 grid gap-x-4 gap-y-3 ${variasEmpresas ? "@lg:grid-cols-2" : ""}`}
+    >
       {variasEmpresas ? (
-        <div className="mt-4">
+        <div className="min-w-0">
           <p className={`mb-1 ${etiqueta}`}>Empresa destino</p>
           <ProductFilterSelect
             compact
@@ -70,8 +72,8 @@ export function DestinoDeTransferencia({
           ) : null}
         </div>
       ) : null}
-      <div className="mt-4">
-        <label className={etiqueta}>Sucursal destino</label>
+      <div className="min-w-0">
+        <p className={etiqueta}>Sucursal destino</p>
         <SearchableSaleSelect
           label="Sucursal destino"
           value={sucursal?.id ?? ""}
@@ -92,7 +94,7 @@ export function DestinoDeTransferencia({
           </p>
         ) : otra ? (
           <p className={`${detalle} text-slate-500`}>
-            Es otra empresa: entra a su stock cuando la reciban allá.
+            Entra a su stock cuando la reciban allá.
           </p>
         ) : propias.find(({ id }) => id === sucursal?.id)?.canAccess ===
           false ? (
@@ -102,6 +104,6 @@ export function DestinoDeTransferencia({
           </p>
         ) : null}
       </div>
-    </>
+    </div>
   );
 }

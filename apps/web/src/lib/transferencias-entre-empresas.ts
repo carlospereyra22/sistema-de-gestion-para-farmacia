@@ -30,27 +30,22 @@ export function puntas(
 }
 
 /**
- * La otra punta: a quién se le manda o quién la manda. La sucursal en la que se
- * trabaja ya se sabe cuál es.
+ * Lo mismo, visto desde una sucursal. De este lado alcanza con el nombre de la
+ * sucursal: en qué empresa se está trabajando ya se sabe.
  */
-export function conQuien(
-  transfer: Pick<
-    Transfer,
-    "sourceBranchId" | "destinationBranchId" | "entreEmpresas"
-  >,
+export function recorrido(
+  transfer: Parameters<typeof puntas>[0],
   branchId: string,
   nombreDeSucursal: (id: string) => string | undefined,
-): { sale: boolean; nombre: string; sucursal: string } {
-  const { entreEmpresas, sourceBranchId, destinationBranchId } = transfer;
-  const sale = sourceBranchId === branchId;
-  if (entreEmpresas) {
-    const { empresa, sucursal } = sale
-      ? entreEmpresas.destino
-      : entreEmpresas.origen;
-    return { sale, nombre: empresa, sucursal };
-  }
-  const otra = nombreDeSucursal(sale ? destinationBranchId : sourceBranchId);
-  return { sale, nombre: otra ?? "Otra sucursal", sucursal: "" };
+): { sale: boolean; origen: string; destino: string } {
+  const sale = transfer.sourceBranchId === branchId;
+  const { origen, destino } = puntas(transfer, nombreDeSucursal);
+  const { entreEmpresas: otras } = transfer;
+  return {
+    sale,
+    origen: (sale && otras?.origen.sucursal) || origen,
+    destino: (!sale && otras?.destino.sucursal) || destino,
+  };
 }
 
 /** Qué falta para terminarla, dicho para quien la mira. */

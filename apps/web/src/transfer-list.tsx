@@ -1,16 +1,17 @@
 import {
-  ArrowDownLeft,
   ArrowLeftRight,
-  ArrowUpRight,
+  Ban,
   ChevronDown,
-  PackageCheck,
+  CircleCheck,
+  Clock3,
+  Package,
   Plus,
   Truck,
+  type LucideIcon,
 } from "lucide-react";
-import { Fragment, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 
 import { Boton } from "./boton";
-import { StatusLabel, type StatusTone } from "./data-table";
 import { Espera } from "./espera";
 import type { BranchListItem, CatalogProduct, Transfer } from "./lib/api";
 import { botonTexto } from "./lib/botones";
@@ -18,13 +19,11 @@ import { useEnPantalla } from "./lib/en-pantalla";
 import { fechaYHora } from "./lib/finanzas";
 import {
   accionesDe,
-  conQuien,
   enOrden,
-  enUnidades,
-  sinTerminar,
   loQueFalta,
   productosDistintos,
   productoYLote,
+  recorrido,
   sinTerminarPrimero,
   unidadesEnviadas,
 } from "./lib/transferencias-entre-empresas";
@@ -35,20 +34,29 @@ import { SinRespuesta } from "./sin-respuesta";
 /** Transferencias por página: cada una es una fila compacta. */
 export const TRANSFERENCIAS_POR_PAGINA = 8;
 
+const gris = "bg-slate-100 text-slate-600 ring-slate-200";
 const ESTADOS: Record<
   Transfer["status"],
-  { nombre: string; tono: StatusTone }
+  { nombre: string; icono: LucideIcon; color: string }
 > = {
-  DRAFT: { nombre: "Borrador", tono: "muted" },
-  PREPARED: { nombre: "Preparada", tono: "warning" },
-  IN_TRANSIT: { nombre: "En tránsito", tono: "info" },
-  RECEIVED: { nombre: "Recibida", tono: "ok" },
-  CANCELLED: { nombre: "Cancelada", tono: "muted" },
+  DRAFT: { nombre: "Borrador", icono: Clock3, color: gris },
+  PREPARED: {
+    nombre: "Preparada",
+    icono: Package,
+    color: "bg-amber-50 text-amber-700 ring-amber-200",
+  },
+  IN_TRANSIT: {
+    nombre: "En tránsito",
+    icono: Truck,
+    color: "bg-sky-50 text-sky-700 ring-sky-200",
+  },
+  RECEIVED: {
+    nombre: "Recibida",
+    icono: CircleCheck,
+    color: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  },
+  CANCELLED: { nombre: "Cancelada", icono: Ban, color: gris },
 };
-
-/** Con lugar, columnas; si no, cada transferencia es una tarjeta. */
-const COLUMNAS =
-  "@4xl:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1.4fr)_10.5rem_13rem_2rem] @4xl:gap-x-5";
 
 export function TransferList({
   transfers,
@@ -61,7 +69,6 @@ export function TransferList({
   onAdvance,
   onCancel,
   onNueva,
-  enArmado = 0,
 }: {
   transfers: Transfer[];
   /** Sin respuesta todavía (o con un error) no se dice que no hay. */
@@ -75,10 +82,8 @@ export function TransferList({
   onAdvance: (transfer: Transfer) => void;
   /** Quien envía la cancela mientras no se recibió (SISTEMA-203). */
   onCancel?: (transfer: Transfer) => void;
-  /** Sin él no se arman nuevas (el módulo está apagado). */
+  /** En el celular el formulario va debajo: lleva hasta ahí. */
   onNueva?: () => void;
-  /** Productos de la que quedó a medio armar. */
-  enArmado?: number;
 }) {
   const branchNames = new Map(
     branches.map((branch) => [branch.id, branch.name]),
@@ -128,201 +133,164 @@ export function TransferList({
     item.productName ??
     productNames.get(item.productId) ??
     "Producto del catálogo";
-  // Los títulos sólo separan: sin nada pendiente, la lista va sola.
-  const conTitulos = ordenadas.some(sinTerminar);
 
   return (
     <section
       ref={lista}
-      className="@container flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+      className="@container flex min-h-[260px] min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
     >
-      <header className="flex flex-wrap items-center gap-3 px-5 py-4 max-sm:px-4">
+      <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4 max-sm:px-4">
         <div className="min-w-0 flex-1 basis-40">
           <h2 className="text-base font-semibold text-slate-800">
-            Envíos y recepciones
+            Transferencias
           </h2>
           <p className="mt-0.5 text-sm text-slate-500">
-            Tocá una para ver todo lo que lleva.
+            Envíos y recepciones de esta sucursal
           </p>
         </div>
         {onNueva ? (
           <Boton
-            variante="primario"
+            variante="suave"
             icono={<Plus size={15} />}
             onClick={onNueva}
-            className="max-sm:w-full"
+            className="lg:hidden"
           >
-            {enArmado
-              ? `Seguir armando · ${enArmado} ${enArmado === 1 ? "producto" : "productos"}`
-              : "Nueva transferencia"}
+            Nueva transferencia
           </Boton>
         ) : null}
       </header>
       {transfers.length ? (
-        <>
-          <div
-            aria-hidden
-            className={`hidden border-y border-slate-200 bg-niebla-973 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 @4xl:grid ${COLUMNAS}`}
-          >
-            <span>Fecha</span>
-            <span>Con quién</span>
-            <span>Qué lleva</span>
-            <span>Estado</span>
-          </div>
-          <div className="divide-y divide-slate-100 border-t border-slate-100 @4xl:border-t-0">
-            {visible.map((transfer, indice) => {
-              const { nombre, tono } = ESTADOS[transfer.status];
-              const acciones = accionesDe(transfer, branchId);
-              const action = acciones.avanzar;
-              const cancelar = acciones.cancelar && onCancel;
-              const { sale, ...otra } = conQuien(transfer, branchId, (id) =>
-                branchNames.get(id),
-              );
-              const falta = loQueFalta(transfer, sale);
-              const abierta = abiertas.includes(transfer.id);
-              const pendiente = sinTerminar(transfer);
-              const primera = visible[indice - 1];
-              const [primero] = enOrden(transfer, nombreDelProducto);
-              const otros = productosDistintos(transfer) - 1;
-              return (
-                <Fragment key={transfer.id}>
-                  {conTitulos &&
-                  (!primera || sinTerminar(primera) !== pendiente) ? (
-                    <h3 className="bg-slate-50 px-5 py-2 text-sm font-semibold text-slate-600 max-sm:px-4">
-                      {pendiente ? "Sin terminar" : "Terminadas"}
-                    </h3>
-                  ) : null}
-                  <article className="px-5 py-3 transition-colors hover:bg-slate-50/70 max-sm:px-4">
-                    {/* Clic en cualquier parte de la fila despliega los
-                        productos; con teclado, la flecha hace lo mismo. */}
-                    <div
-                      onClick={() => alternar(transfer.id)}
-                      className={`grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 text-sm ${COLUMNAS}`}
-                    >
+        <div className="divide-y divide-slate-100">
+          {visible.map((transfer) => {
+            const { nombre, icono: Icono, color } = ESTADOS[transfer.status];
+            const { avanzar, cancelar } = accionesDe(transfer, branchId);
+            const { sale, origen, destino } = recorrido(
+              transfer,
+              branchId,
+              (id) => branchNames.get(id),
+            );
+            const otra = sale ? `para ${destino}` : `de ${origen}`;
+            // Con el botón al lado ya se sabe qué falta.
+            const falta =
+              transfer.porEnviar || avanzar ? "" : loQueFalta(transfer, sale);
+            const abierta = abiertas.includes(transfer.id);
+            const [primero] = enOrden(transfer, nombreDelProducto);
+            const otros = productosDistintos(transfer) - 1;
+            return (
+              <article
+                key={transfer.id}
+                className="px-5 py-3 text-sm transition-colors hover:bg-slate-50/70 max-sm:px-4"
+              >
+                {/* Clic en cualquier parte de la fila despliega los productos;
+                      con teclado, el resumen de la derecha hace lo mismo. */}
+                <div
+                  onClick={() => alternar(transfer.id)}
+                  className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-2"
+                >
+                  <span
+                    className={`grid size-9 shrink-0 place-items-center rounded-lg ${color}`}
+                  >
+                    <Icono size={17} aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1 basis-48">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${color}`}
+                      >
+                        {nombre}
+                      </span>
+                      {transfer.porEnviar ? (
+                        <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                          Por enviar
+                        </span>
+                      ) : null}
                       <time
                         dateTime={transfer.createdAt}
-                        className="order-5 text-right tabular-nums text-slate-500 @4xl:order-none @4xl:text-left"
+                        className="text-slate-500"
                       >
                         {new Date(transfer.createdAt).toLocaleDateString(
                           "es-AR",
-                          { day: "2-digit", month: "2-digit", year: "numeric" },
                         )}
                       </time>
-                      <div className="order-1 flex min-w-0 items-center gap-3 @4xl:order-none">
-                        <span
-                          className={`grid size-9 shrink-0 place-items-center rounded-lg ${sale ? "bg-slate-100 text-slate-600" : "bg-marca-970 text-marca-535"}`}
-                        >
-                          {sale ? (
-                            <ArrowUpRight size={18} aria-hidden />
-                          ) : (
-                            <ArrowDownLeft size={18} aria-hidden />
-                          )}
-                        </span>
-                        <p className="min-w-0 break-words">
-                          <span className="text-slate-500">
-                            {sale ? "Para " : "De "}
-                          </span>
-                          <span className="font-semibold text-slate-800">
-                            {otra.nombre}
-                          </span>
-                          {otra.sucursal ? (
-                            <span className="block text-slate-500">
-                              {otra.sucursal}
-                            </span>
-                          ) : null}
-                        </p>
-                      </div>
-                      <p className="order-3 col-span-2 min-w-0 @4xl:order-none @4xl:col-span-1">
-                        <span className="block truncate text-slate-700">
-                          {primero
-                            ? nombreDelProducto(primero)
-                            : "Sin productos"}
-                        </span>
-                        <span className="block text-slate-500">
-                          {otros > 0 ? `y ${otros} más · ` : ""}
-                          {enUnidades(unidadesEnviadas(transfer))}
-                        </span>
-                      </p>
-                      <div className="order-4 min-w-0 @4xl:order-none">
-                        <StatusLabel tone={tono} large>
-                          {nombre}
-                        </StatusLabel>
-                        {transfer.porEnviar ? (
-                          <span className="block text-amber-700">
-                            Por enviar
-                          </span>
-                        ) : falta ? (
-                          <span className="block text-slate-500">{falta}</span>
-                        ) : null}
-                      </div>
-                      <div
-                        className={`order-6 col-span-2 flex items-center gap-2 @4xl:order-none @4xl:col-span-1 @4xl:justify-end ${action || cancelar ? "" : "@max-4xl:hidden"}`}
-                      >
-                        {cancelar ? (
-                          <button
-                            type="button"
-                            disabled={busyId !== null}
-                            aria-label={`Cancelar la transferencia a ${otra.nombre}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              cancelar(transfer);
-                            }}
-                            className={`${botonTexto} h-10 hover:bg-rose-50 hover:text-rose-700`}
-                          >
-                            <span className="text-sm">Cancelar</span>
-                          </button>
-                        ) : null}
-                        {action ? (
-                          <Boton
-                            variante="suave"
-                            icono={
-                              action === "Recibir" ? (
-                                <PackageCheck size={15} />
-                              ) : (
-                                <Truck size={15} />
-                              )
-                            }
-                            disabled={busyId !== null}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onAdvance(transfer);
-                            }}
-                            className="@max-4xl:order-first @max-4xl:flex-1"
-                          >
-                            {busyId === transfer.id ? "Procesando…" : action}
-                          </Boton>
-                        ) : null}
-                      </div>
-                      <button
-                        type="button"
-                        aria-expanded={abierta}
-                        aria-controls={`productos-${transfer.id}`}
-                        aria-label={`${abierta ? "Ocultar" : "Ver"} los productos de la transferencia ${sale ? "para" : "de"} ${otra.nombre}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          alternar(transfer.id);
-                        }}
-                        className="order-2 grid size-8 place-items-center justify-self-end rounded-lg text-slate-400 hover:bg-slate-100 hover:text-teal-700 @4xl:order-none"
-                      >
-                        <ChevronDown
-                          size={17}
-                          aria-hidden
-                          className={`transition-transform ${abierta ? "rotate-180" : ""}`}
-                        />
-                      </button>
+                      {falta ? (
+                        <span className="text-slate-500">· {falta}</span>
+                      ) : null}
                     </div>
-                    {abierta && (
-                      <DetalleDeTransferencia
-                        transfer={transfer}
-                        nombreDelProducto={nombreDelProducto}
+                    <p className="mt-1 break-words font-medium text-slate-800">
+                      {origen}
+                      <ArrowLeftRight
+                        size={14}
+                        aria-label="a"
+                        className="mx-1.5 inline align-[-2px] text-teal-600"
                       />
-                    )}
-                  </article>
-                </Fragment>
-              );
-            })}
-          </div>
-        </>
+                      {destino}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={abierta}
+                    aria-controls={`productos-${transfer.id}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      alternar(transfer.id);
+                    }}
+                    className="flex min-w-0 items-center justify-end gap-1.5 rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-teal-700 @max-2xl:order-1 @max-2xl:w-full @max-2xl:justify-between @max-2xl:bg-slate-50 @max-2xl:py-1.5 @2xl:max-w-[38%]"
+                  >
+                    <span className="min-w-0 truncate">
+                      {primero ? nombreDelProducto(primero) : "Sin productos"}
+                    </span>
+                    <span className="shrink-0 @max-2xl:mr-auto">
+                      {otros > 0 ? `y ${otros} más ` : ""}·{" "}
+                      {unidadesEnviadas(transfer).toLocaleString("es-AR")} un.
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      aria-hidden
+                      className={`shrink-0 transition-transform ${abierta ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  {avanzar || (cancelar && onCancel) ? (
+                    <div className="flex shrink-0 items-center justify-end gap-1 @max-md:order-2 @max-md:w-full">
+                      {cancelar && onCancel ? (
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          aria-label={`Cancelar la transferencia ${otra}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onCancel(transfer);
+                          }}
+                          className={`${botonTexto} h-10 hover:bg-rose-50 hover:text-rose-700`}
+                        >
+                          <span className="text-sm">Cancelar</span>
+                        </button>
+                      ) : null}
+                      {avanzar ? (
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onAdvance(transfer);
+                          }}
+                          className="h-9 shrink-0 rounded-lg border border-teal-200 bg-white px-3 text-sm font-semibold text-teal-700 shadow-sm transition hover:border-teal-300 hover:bg-teal-50 disabled:cursor-wait disabled:opacity-50 @max-md:order-first @max-md:h-10 @max-md:flex-1"
+                        >
+                          {busyId === transfer.id ? "Procesando…" : avanzar}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+                {abierta && (
+                  <DetalleDeTransferencia
+                    transfer={transfer}
+                    nombreDelProducto={nombreDelProducto}
+                  />
+                )}
+              </article>
+            );
+          })}
+        </div>
       ) : estado !== "leidas" ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center text-sm text-slate-500">
           {estado === "falla" ? (
@@ -384,7 +352,7 @@ function DetalleDeTransferencia({
     transfer.cancelReason ? `Motivo: ${transfer.cancelReason}` : "",
   ].filter(Boolean);
   return (
-    <div id={`productos-${transfer.id}`} className="mt-3 @4xl:pl-30">
+    <div id={`productos-${transfer.id}`} className="mt-3">
       <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
         {enOrden(transfer, nombreDelProducto).map((item) => (
           <li

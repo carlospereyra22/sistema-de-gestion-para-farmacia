@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Transfer } from "./api";
 import {
   accionesDe,
-  conQuien,
   enUnidades,
   estaPendiente,
   loQueFalta,
@@ -11,6 +10,7 @@ import {
   productosDistintos,
   productoYLote,
   puntas,
+  recorrido,
   sinTerminarPrimero,
   unidadesEnviadas,
 } from "./transferencias-entre-empresas";
@@ -94,30 +94,23 @@ describe("cómo se lee en la lista", () => {
     mismoCuit: true,
   };
 
-  it("nombra a la otra punta: a quién se manda o quién la manda", () => {
-    expect(conQuien(transfer, "s1", nombre)).toEqual({
+  it("de este lado alcanza con la sucursal; del otro, también la empresa", () => {
+    const entre = { ...transfer, entreEmpresas };
+    expect(recorrido(entre, "s1", nombre)).toEqual({
       sale: true,
-      nombre: "Norte",
-      sucursal: "",
+      origen: "Central",
+      destino: "Luna · Norte",
     });
-    expect(conQuien(transfer, "s2", nombre)).toEqual({
+    expect(recorrido(entre, "s2", nombre)).toEqual({
       sale: false,
-      nombre: "Central",
-      sucursal: "",
+      origen: "Sol · Central",
+      destino: "Norte",
     });
-    expect(conQuien({ ...transfer, entreEmpresas }, "s1", nombre)).toEqual({
-      sale: true,
-      nombre: "Luna",
-      sucursal: "Norte",
-    });
-    expect(conQuien({ ...transfer, entreEmpresas }, "s2", nombre)).toEqual({
+    expect(recorrido(transfer, "s2", nombre)).toEqual({
       sale: false,
-      nombre: "Sol",
-      sucursal: "Central",
+      origen: "Central",
+      destino: "Norte",
     });
-    expect(conQuien(transfer, "s1", () => undefined).nombre).toBe(
-      "Otra sucursal",
-    );
   });
 
   it("dice qué falta según de qué lado se mira", () => {

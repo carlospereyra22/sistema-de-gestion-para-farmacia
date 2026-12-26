@@ -112,25 +112,27 @@ monitor. No se aplica `zoom` ni se bloquea la ampliación del navegador.
   los campos no exceden sus contenedores y las tablas con desplazamiento lo
   conservan dentro de su panel. Esto incluye Inicio, Categorías y laboratorios,
   Caja y Reportes, además de Productos, Ventas y Listas.
-- Inventario, Compras, Clientes, Proveedores, Usuarios, Roles y Organización
+- Inventario, Compras, Transferencias, Clientes, Proveedores, Usuarios, Roles y Organización
   comparten `workspace-split`: listado flexible y formulario lateral de al menos
   280 px desde 1024 px; en escritorio amplio el lateral ocupa 360 px. Por debajo
-  se apilan sin ocultar controles. Transferencias lo usa sólo al armar una.
-- **Transferencias** (rehecha en SISTEMA-203, pedido del usuario: varios productos
-  en una y que se entienda):
-  - **La lista** va a todo el ancho, con columnas tituladas: fecha, con quién, qué
-    lleva y estado. Dice sólo la otra punta («Para…» o «De…»), porque la sucursal
-    en la que se trabaja ya se sabe, y lo que falta con palabras («Falta
-    despacharla», «Lista para recibir»). Lo que no se terminó va primero. Al tocar
-    una se ven todos los productos, su lote y qué le fue pasando. Sin lugar para
-    las columnas, cada una es una tarjeta.
-  - **«Nueva transferencia»** abre la pantalla para armarla. A la izquierda, un
-    solo buscador para escanear o buscar por nombre, y un renglón por producto con
-    lote, cuánto hay, cuánto se manda y cuánto queda. A la derecha, a dónde va y
-    los totales. Escanear otra vez suma uno; el lote que se propone es el que vence
-    antes, y un producto se puede repartir en varios lotes. Hasta 200 renglones.
-  - Lo que se está armando queda al ir a otra pantalla: la lista dice «Seguir
-    armando · 4 productos». «Descartar» pide confirmación.
+  se apilan sin ocultar controles.
+- **Transferencias** (SISTEMA-203, pedido del usuario): la lista ancha a la izquierda y
+  «Nueva transferencia» en el panel angosto de la derecha, los dos **del mismo alto**. En
+  el celular, uno debajo del otro, con un botón arriba que lleva al formulario.
+  - **La lista** muestra estado, fecha, de dónde sale y a dónde va, qué lleva y su botón;
+    si no hay nada para hacer acá, qué falta («Falta que la reciban»). De este lado dice sólo la
+    sucursal; del otro, también la empresa si es otra. Lo que no se terminó va primero.
+    Al tocar una se ven todos los productos, su lote y qué le fue pasando.
+  - **El formulario** tiene destino, código de barras, nombre del producto, lote de
+    origen y cantidad. Al escanear o elegir uno ya queda en la lista de abajo; el
+    lote y la cantidad son los del elegido, y tocando otro de la lista se cambia ése.
+    Escanear otra vez suma uno. El lector anda con el cursor en el código, en el nombre
+    o en la cantidad. Se propone el lote que vence antes, y con «Sumar otro lote» un
+    producto se reparte en varios. Hasta 200 renglones.
+  - Vacío se ve como siempre: los campos, un espacio y el botón al pie. En ese espacio
+    aparecen el resumen del lote (en el lote, enviás, te queda) y los productos cargados.
+    La lista crece hasta unos cuatro y después se recorre adentro de su recuadro.
+  - Lo que se está armando queda al ir a otra pantalla. «Descartar» pide confirmación.
   - Despachar a otra empresa y cancelar confirman con un resumen. «Recibir» lo que
     manda otra empresa abre una ventana donde se elige a qué producto entra cada uno:
     resumidos, y abiertos sólo los que piden una decisión.

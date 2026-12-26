@@ -172,7 +172,7 @@ aparece sola como destino.
 
 ### Los pasos
 
-1. **Preparar.** «Nueva transferencia» abre la pantalla para armarla, con todos los productos que se mandan juntos.
+1. **Preparar.** En «Nueva transferencia» se cargan todos los productos que se mandan juntos.
    Muestra **Empresa destino** sólo si el dueño tiene más de una; por defecto queda la actual. Si va algo bajo receta a una que no es farmacia, avisa y se acepta o se cancela.
 2. **Despachar.** Un resumen para confirmar, con lugar para anotar el remito o la factura. Baja el stock de quien
    envía y queda fijo el costo con que salió.

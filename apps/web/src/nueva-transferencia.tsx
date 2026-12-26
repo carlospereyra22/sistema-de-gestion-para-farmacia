@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft,
-  ArrowLeftRight,
-  ArrowRight,
-  Plus,
-  ScanBarcode,
-  Trash2,
-} from "lucide-react";
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import { ArrowLeftRight, ScanBarcode, Trash2 } from "lucide-react";
 import type { EmpresaDestino } from "@gestion/contracts";
 
-import { Boton } from "./boton";
 import { DestinoDeTransferencia } from "./destino-de-transferencia";
 import { Espera } from "./espera";
 import { Aviso } from "./finanzas/piezas";
@@ -59,18 +60,18 @@ import { lotesParaTransferir } from "./lib/transferencias-sin-conexion";
 import { useUnaVez } from "./lib/una-vez";
 import { useCatalogoDeTrabajo } from "./lib/use-catalogo-de-trabajo";
 import { OperationConfirmDialog } from "./operation-confirm-dialog";
-import { ProductFilterSelect } from "./product-filter-select";
+import { SearchableSaleSelect } from "./searchable-sale-select";
+import { TransferStockSummary } from "./transfer-stock-summary";
 import { AvisoDeReceta } from "./transferencia-dialogos";
 
 /** Un código de barras o interno, no un nombre a medio escribir. */
 const pareceCodigo = (texto: string) =>
   /^(?=.*\d)[0-9a-z-]{8,}$/i.test(texto.trim());
 
-const unidades = (n: number) => n.toLocaleString("es-AR");
-
 /**
  * Armar una transferencia (SISTEMA-203): todos los productos que se mandan
- * juntos, a otra sucursal o a otra empresa del mismo dueño.
+ * juntos, a otra sucursal o a otra empresa del mismo dueño. Al elegir uno ya
+ * queda en la lista; el lote y la cantidad de arriba son los del elegido.
  */
 export function NuevaTransferencia({
   sucursal,
@@ -83,7 +84,7 @@ export function NuevaTransferencia({
   renglones,
   onRenglones,
   onPreparada,
-  onVolver,
+  formulario,
 }: {
   sucursal: SucursalEnUso;
   branches: BranchListItem[];
@@ -101,7 +102,8 @@ export function NuevaTransferencia({
   onRenglones: (renglones: Renglon[]) => void;
   /** Se vuelve a la lista recién cuando ya la tiene. */
   onPreparada: (donde: DondeQuedo) => Promise<void>;
-  onVolver: () => void;
+  /** Para llegar desde la lista cuando va debajo (celular). */
+  formulario: RefObject<HTMLElement | null>;
 }) {
   const t = useTextosDelRubro();
   const { token, organizationId, branchId } = sucursal;
@@ -203,11 +205,21 @@ export function NuevaTransferencia({
     [porTandas, local, conStock, disponibles],
   );
 
-  const buscador = useRef<HTMLInputElement>(null);
+  const idDelTitulo = useId();
+  const campoDeCodigo = useRef<HTMLInputElement>(null);
+  const campoDeNombre = useRef<HTMLInputElement>(null);
   const [aviso, setAviso] = useState("");
+  // El renglón al que se le cambia el lote y la cantidad, por su lote.
+  const [activo, setActivo] = useEnPantalla("transferencia.activo", "");
+  // Un código que tienen varios productos: se elige entre ésos.
+  const [delCodigo, setDelCodigo] = useState<string[]>([]);
   // Al elegir por nombre se sigue por la cantidad; al escanear, con el próximo.
-  const [enfocar, setEnfocar] = useState("");
-  const enfocado = useCallback(() => setEnfocar(""), []);
+  const [enfocar, setEnfocar] = useState(false);
+  const enfocado = useCallback(() => setEnfocar(false), []);
+  const editar = (lotId: string) => {
+    setActivo(lotId);
+    setEnfocar(true);
+  };
   const poner = (nuevos: Renglon[]) => {
     onRenglones(nuevos);
     setError("");
@@ -226,9 +238,10 @@ export function NuevaTransferencia({
     const opcion = opciones.find(({ value }) => value === productId);
     if (!opcion) return;
     setAviso("");
+    setDelCodigo([]);
     const escaneado = conCodigo(escrito).some(({ id }) => id === productId);
     const yaEsta = desde.find((r) => r.productId === productId);
-    if (yaEsta && !escaneado) return setEnfocar(yaEsta.lotId);
+    if (yaEsta && !escaneado) return editar(yaEsta.lotId);
     const resultado = sumarProducto(
       desde,
       { id: productId, nombre: opcion.label, detalle: opcion.detail },
@@ -237,21 +250,23 @@ export function NuevaTransferencia({
     if ("motivo" in resultado)
       return setAviso(loQueNoEntro(resultado, opcion.label));
     poner(resultado.renglones);
-    if (!escaneado) setEnfocar(resultado.lotId);
+    if (escaneado) setActivo(resultado.lotId);
+    else editar(resultado.lotId);
   };
 
   // Escaneados que se buscaron en el servidor: entran cuando llegan sus lotes.
   const [porEntrar, setPorEntrar] = useState<CatalogProduct[]>([]);
   const { porCodigo } = trabajo;
   const escanear = (texto: string, desde = renglones): boolean => {
-    if (!pareceCodigo(texto)) return false;
     const codigo = texto.trim();
-    const [unico, otro] = conCodigo(codigo);
+    const suyos = conCodigo(codigo);
+    const [unico, otro] = suyos;
+    setDelCodigo([]);
     if (otro) {
       setAviso("Ese código lo tienen varios productos. Elegí el correcto.");
-      return false;
-    }
-    if (unico) elegir(unico.id, codigo, desde);
+      setDelCodigo(suyos.map(({ id }) => id));
+      campoDeNombre.current?.focus();
+    } else if (unico) elegir(unico.id, codigo, desde);
     else if (!enLinea)
       setAviso(`No hay stock de un producto con el código ${codigo}.`);
     else {
@@ -283,7 +298,10 @@ export function NuevaTransferencia({
         lotesDe.get(value) ?? [],
       );
       if ("motivo" in resultado) noEntro = loQueNoEntro(resultado, label);
-      else suma = resultado.renglones;
+      else {
+        suma = resultado.renglones;
+        setActivo(resultado.lotId);
+      }
     }
     if (suma !== renglones) poner(suma);
     setAviso(noEntro);
@@ -307,7 +325,7 @@ export function NuevaTransferencia({
     empresas: deOtrasEmpresas.empresas ?? [],
   });
 
-  const filas = renglones.map((renglon) => {
+  const filas = renglones.map((renglon): Fila => {
     const lotes = lotesDe.get(renglon.productId) ?? [];
     const lote = lotes.find(({ id }) => id === renglon.lotId);
     const leido = delServidor ? trabajo.listo(renglon.productId) : !preparando;
@@ -319,6 +337,7 @@ export function NuevaTransferencia({
       problema: problemaDe(renglon, lote, leido),
     };
   });
+  const actual = filas.find(({ renglon }) => renglon.lotId === activo);
   const totales = totalesDe(renglones);
   const falta = !renglones.length
     ? "Sumá al menos un producto."
@@ -344,6 +363,7 @@ export function NuevaTransferencia({
         }).then(() => "SERVIDOR" as const)
       : await createTransfer(token, organizationId, branchId, datos);
     await onPreparada(donde);
+    setReceta(undefined);
   };
   const confirmar = () =>
     unaVez(async () => {
@@ -362,7 +382,11 @@ export function NuevaTransferencia({
     });
 
   return (
-    <div className="workspace-split grid flex-1 items-start gap-5">
+    <section
+      ref={formulario}
+      aria-labelledby={idDelTitulo}
+      className="@container flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm max-sm:p-4"
+    >
       {receta ? (
         <AvisoDeReceta
           aviso={receta}
@@ -376,350 +400,455 @@ export function NuevaTransferencia({
           description={`Se quitan ${totales.productos === 1 ? "el producto que cargaste" : `los ${totales.productos} productos que cargaste`}. El stock no cambia.`}
           onClose={() => setDescartando(false)}
           onConfirm={async () => {
-            onRenglones([]);
-            onVolver();
+            poner([]);
+            setAviso("");
+            setDescartando(false);
           }}
         />
       ) : null}
-      <section className="@container flex min-h-[360px] flex-col self-stretch rounded-xl border border-slate-200 bg-white shadow-sm">
-        <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4 max-sm:px-4">
-          <div className="min-w-0 flex-1 basis-40">
-            <h2 className="text-base font-semibold text-slate-800">
-              Nueva transferencia
-            </h2>
-            <p className="mt-0.5 text-sm text-slate-500">
-              Sumá todos los productos que vas a mandar juntos.
-            </p>
-          </div>
-          <Boton icono={<ArrowLeft size={15} />} onClick={onVolver}>
-            Volver
-          </Boton>
-        </header>
-        <div className="px-5 pt-4 pb-5 max-sm:px-4">
-          <InventorySearchSelect
-            label="Producto"
-            labelClassName="block text-sm font-medium text-slate-600"
-            className=""
-            icono={<ScanBarcode size={18} aria-hidden />}
-            inputRef={buscador}
-            value=""
-            onChange={(id, escrito) => elegir(id, escrito)}
-            onEnterSinOpcion={(texto) => escanear(texto)}
-            onQueryChange={buscarAlEscribir}
-            disabled={preparando}
-            placeholder={
-              preparando
-                ? "Preparando productos…"
-                : t("Escaneá el código o buscá por nombre o laboratorio…")
-            }
-            options={opciones}
-          />
-          {aviso ? (
-            <p role="status" className="mt-2 text-sm text-amber-700">
-              {aviso}
-            </p>
-          ) : porEntrar.length ? (
-            <p className="mt-2 text-sm text-slate-500">
-              <Espera>Buscando {porEntrar[0]!.name}…</Espera>
-            </p>
-          ) : null}
-        </div>
-        {filas.length ? (
-          <>
-            <div
-              aria-hidden
-              className={`hidden border-y border-slate-200 bg-niebla-973 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 @3xl:grid ${COLUMNAS}`}
-            >
-              <span>Producto y lote</span>
-              <span className="text-right">Hay</span>
-              <span className="text-right">Mandás</span>
-              <span className="text-right">Quedan</span>
-            </div>
-            <ul className="divide-y divide-slate-100 border-t border-slate-100 @3xl:border-t-0">
-              {filas.map(({ renglon, lotes, lote, libre, problema }) => (
-                <FilaDeRenglon
-                  key={renglon.lotId}
-                  renglon={renglon}
-                  lotes={lotes.filter(
-                    ({ id }) =>
-                      id === renglon.lotId ||
-                      !renglones.some(({ lotId }) => lotId === id),
-                  )}
-                  lote={lote}
-                  problema={problema}
-                  enfocar={enfocar === renglon.lotId}
-                  onEnfocado={enfocado}
-                  onCantidad={(escrito) =>
-                    poner(cambiarCantidad(renglones, renglon.lotId, escrito))
-                  }
-                  onLote={(id) => {
-                    const nuevo = lotes.find((l) => l.id === id);
-                    if (nuevo)
-                      poner(cambiarLote(renglones, renglon.lotId, nuevo));
-                  }}
-                  onOtroLote={
-                    libre
-                      ? () => {
-                          poner(sumarOtroLote(renglones, renglon, libre));
-                          setEnfocar(libre.id);
-                        }
-                      : undefined
-                  }
-                  onEscaneo={(codigo, cantidad) => {
-                    const antes = cambiarCantidad(
-                      renglones,
-                      renglon.lotId,
-                      cantidad,
-                    );
-                    poner(antes);
-                    escanear(codigo, antes);
-                    buscador.current?.focus();
-                  }}
-                  onSeguir={() => buscador.current?.focus()}
-                  onQuitar={() =>
-                    poner(
-                      renglones.filter(({ lotId }) => lotId !== renglon.lotId),
-                    )
-                  }
-                />
-              ))}
-            </ul>
-          </>
-        ) : (
-          <div className="flex flex-1 flex-col items-center justify-center border-t border-slate-100 px-6 py-12 text-center">
-            <span className="grid size-12 place-items-center rounded-xl bg-teal-50 text-teal-700">
-              <ArrowLeftRight size={22} aria-hidden />
-            </span>
-            <p className="mt-4 text-sm font-semibold text-slate-800">
-              Todavía no sumaste productos
-            </p>
-            <p className="mt-1 max-w-xs text-sm leading-5 text-slate-500">
-              Escaneá o buscá el primero. Podés sumar todos los que quieras.
-            </p>
-          </div>
-        )}
-      </section>
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-4 max-sm:p-4">
-        <h2 className="text-base font-semibold text-slate-800">¿A dónde va?</h2>
-        <DestinoDeTransferencia
-          empresas={deOtrasEmpresas.empresas}
-          fallo={deOtrasEmpresas.fallo}
-          onReintentar={deOtrasEmpresas.reintentar}
-          propias={propias}
-          destino={destino}
-          onChange={(empresa, sucursalElegida) => {
-            setEmpresaId(empresa);
-            setDestinationBranchId(sucursalElegida);
-            setError("");
-          }}
-        />
-        <dl className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-sm">
-          <div className="flex justify-between gap-3">
-            <dt className="text-slate-500">Productos</dt>
-            <dd className="font-semibold tabular-nums text-slate-800">
-              {unidades(totales.productos)}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-slate-500">Unidades</dt>
-            <dd className="font-semibold tabular-nums text-slate-800">
-              {unidades(totales.unidades)}
-            </dd>
-          </div>
-        </dl>
-        {error ? (
-          <div className="mt-4">
-            <Aviso tono="error">{error}</Aviso>
-          </div>
-        ) : null}
-        <Boton
-          variante="primario"
-          icono={<ArrowRight size={15} />}
-          disabled={enviando || Boolean(destino.otra?.motivo)}
-          onClick={() => void confirmar()}
-          className="mt-4 w-full"
-        >
-          Preparar transferencia
-        </Boton>
-        <p className="mt-3 text-sm leading-5 text-slate-500">
-          Queda lista para despachar. El stock baja recién cuando la despachás.
-        </p>
-        {renglones.length ? (
-          <button
-            type="button"
-            onClick={() => setDescartando(true)}
-            className={`${botonTexto} mt-2 -ml-2`}
+      <header className="flex items-center gap-3 border-b border-slate-100 pb-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700">
+          <ArrowLeftRight size={19} aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h2
+            id={idDelTitulo}
+            className="text-base font-semibold text-slate-800"
           >
-            <Trash2 size={14} aria-hidden />
-            <span className="text-sm">Descartar</span>
-          </button>
-        ) : null}
-      </section>
-    </div>
-  );
-}
-
-/** Con lugar, columnas; si no, una tarjeta por producto. */
-const COLUMNAS =
-  "@3xl:grid-cols-[minmax(0,1fr)_4rem_9.5rem_4rem_2.25rem] @3xl:gap-x-5";
-
-function FilaDeRenglon({
-  renglon,
-  lotes,
-  lote,
-  problema,
-  enfocar,
-  onEnfocado,
-  onCantidad,
-  onLote,
-  onOtroLote,
-  onEscaneo,
-  onSeguir,
-  onQuitar,
-}: {
-  renglon: Renglon;
-  /** El suyo y los que todavía no están en la transferencia. */
-  lotes: StockLot[];
-  lote: StockLot | undefined;
-  problema: string | undefined;
-  enfocar: boolean;
-  onEnfocado: () => void;
-  onCantidad: (escrito: string) => void;
-  onLote: (lotId: string) => void;
-  /** Hay más de este producto en un lote que no se está mandando. */
-  onOtroLote: (() => void) | undefined;
-  /** Con la cantidad que había antes de que el lector escribiera encima. */
-  onEscaneo: (codigo: string, cantidad: string) => void;
-  onSeguir: () => void;
-  onQuitar: () => void;
-}) {
-  const { nombre, detalle, cantidad } = renglon;
-  const campo = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!enfocar) return;
-    campo.current?.focus();
-    campo.current?.select();
-    onEnfocado();
-  }, [enfocar, onEnfocado]);
-  // El lector con el cursor acá: es el próximo producto, no la cantidad.
-  const rafaga = useRef({ text: "", start: 0, last: 0, antes: "" });
-  const quedan = lote ? lote.quantity - Number(cantidad || 0) : undefined;
-  return (
-    <li
-      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-5 py-3 text-sm max-sm:px-4 ${COLUMNAS}`}
-    >
-      <div className="col-span-2 col-start-1 row-start-1 min-w-0 @3xl:col-span-1 @3xl:col-start-auto @3xl:row-start-auto">
-        <p className="break-words font-medium text-slate-800 @max-3xl:pr-11">
-          {nombre}
-        </p>
-        {detalle ? (
-          <p className="break-words text-slate-500 @max-3xl:pr-11">{detalle}</p>
-        ) : null}
-        {lotes.length > 1 ? (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <div className="w-full max-w-72">
-              <ProductFilterSelect
-                compact
-                label={`Lote de ${nombre}`}
-                icon={null}
-                value={renglon.lotId}
-                options={lotes.map((opcion) => ({
-                  value: opcion.id,
-                  label: `${textoDelLote(opcion)} · hay ${unidades(opcion.quantity)}`,
-                }))}
-                onChange={onLote}
-              />
-            </div>
-            {onOtroLote ? (
+            Nueva transferencia
+          </h2>
+          <p className="text-sm text-slate-500">
+            Destino y productos que vas a enviar
+          </p>
+        </div>
+      </header>
+      <DestinoDeTransferencia
+        empresas={deOtrasEmpresas.empresas}
+        fallo={deOtrasEmpresas.fallo}
+        onReintentar={deOtrasEmpresas.reintentar}
+        propias={propias}
+        destino={destino}
+        onChange={(empresa, sucursalElegida) => {
+          setEmpresaId(empresa);
+          setDestinationBranchId(sucursalElegida);
+          setError("");
+        }}
+      />
+      <div className="mt-3 grid gap-x-4 gap-y-3 @lg:grid-cols-2">
+        <CampoDeCodigo
+          campo={campoDeCodigo}
+          disabled={preparando}
+          onCodigo={escanear}
+        />
+        <InventorySearchSelect
+          label="Nombre del producto"
+          labelClassName={etiqueta}
+          // Debajo flota su laboratorio y presentación.
+          className="mb-2"
+          inputRef={campoDeNombre}
+          value={actual?.renglon.productId ?? ""}
+          onChange={(id, escrito) => (id ? elegir(id, escrito) : setActivo(""))}
+          // Si lo tienen varios, quedan a la vista para elegir.
+          onEnterSinOpcion={(texto) =>
+            pareceCodigo(texto) &&
+            conCodigo(texto).length < 2 &&
+            escanear(texto)
+          }
+          onQueryChange={(texto) => {
+            setDelCodigo([]);
+            return buscarAlEscribir?.(texto);
+          }}
+          disabled={preparando}
+          placeholder={
+            preparando
+              ? "Preparando productos…"
+              : t("Nombre, laboratorio o código…")
+          }
+          options={
+            delCodigo.length
+              ? opciones.filter(({ value }) => delCodigo.includes(value))
+              : opciones
+          }
+        />
+        <div className="min-w-0">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className={etiqueta}>Lote de origen</p>
+            {actual?.libre ? (
               <button
                 type="button"
-                onClick={onOtroLote}
-                className={`${botonTexto} h-9 @max-3xl:-ml-2`}
+                onClick={() => {
+                  poner(
+                    sumarOtroLote(renglones, actual.renglon, actual.libre!),
+                  );
+                  editar(actual.libre!.id);
+                }}
+                className="h-5 shrink-0 text-sm/5! font-medium text-teal-700 hover:underline"
               >
-                <Plus size={14} aria-hidden />
-                <span className="text-sm">Sumar otro lote</span>
+                Sumar otro lote
               </button>
             ) : null}
           </div>
-        ) : (
-          <p
-            className={`break-words ${lote?.expiryStatus === "EXPIRED" ? "font-medium text-amber-700" : "text-slate-500"}`}
-          >
-            {renglon.lote}
-          </p>
-        )}
+          <SearchableSaleSelect
+            label="Lote de origen"
+            value={actual?.renglon.lotId ?? ""}
+            onChange={(id) => {
+              const nuevo = actual?.lotes.find((lote) => lote.id === id);
+              if (!actual || !nuevo) return;
+              poner(cambiarLote(renglones, actual.renglon.lotId, nuevo));
+              setActivo(id);
+            }}
+            placeholder={actual ? "Elegir lote…" : "Primero elegí un producto"}
+            floatingOptions
+            disabled={!actual}
+            options={
+              actual?.lotes
+                // Los que ya van en otro renglón no se eligen dos veces.
+                .filter(
+                  ({ id }) =>
+                    id === activo ||
+                    !renglones.some(({ lotId }) => lotId === id),
+                )
+                .map((lote) => ({
+                  value: lote.id,
+                  label: textoDelLote(lote),
+                })) ?? []
+            }
+          />
+        </div>
+        <CampoDeCantidad
+          fila={actual}
+          enfocar={enfocar}
+          onEnfocado={enfocado}
+          onCantidad={(escrito) =>
+            poner(cambiarCantidad(renglones, activo, escrito))
+          }
+          onEscaneo={(codigo, cantidad) => {
+            const antes = cambiarCantidad(renglones, activo, cantidad);
+            poner(antes);
+            escanear(codigo, antes);
+            campoDeCodigo.current?.focus();
+          }}
+          onSeguir={() => campoDeCodigo.current?.focus()}
+        />
       </div>
-      <p className="hidden text-right tabular-nums text-slate-600 @3xl:block">
-        {lote ? unidades(lote.quantity) : "—"}
-      </p>
-      <div className="col-span-2 flex flex-wrap items-center gap-2 @3xl:col-span-1 @3xl:justify-end">
+      {/* El lugar está desde el principio: al cargar no se corre el botón. */}
+      <div className="mt-4 flex flex-1 flex-col lg:min-h-44">
+        {renglones.length ? (
+          <>
+            <TransferStockSummary
+              available={actual?.lote?.quantity}
+              sending={Number(actual?.renglon.cantidad) || 0}
+            />
+            <div className="mt-1 flex min-h-9 items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-800">
+                {`${totales.productos} ${totales.productos === 1 ? "producto" : "productos"} · ${totales.unidades.toLocaleString("es-AR")} un.`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDescartando(true)}
+                className={`${botonTexto} -mr-2 shrink-0`}
+              >
+                <Trash2 size={14} aria-hidden />
+                <span className="text-sm">Descartar</span>
+              </button>
+            </div>
+          </>
+        ) : null}
+        {aviso ? (
+          <p role="status" className="mb-1.5 text-sm text-amber-700">
+            {aviso}
+          </p>
+        ) : porEntrar.length ? (
+          <p className="mb-1.5 text-sm text-slate-500">
+            <Espera>Buscando {porEntrar[0]!.name}…</Espera>
+          </p>
+        ) : null}
+        {renglones.length ? (
+          <ProductosAEnviar
+            filas={filas}
+            activo={activo}
+            onElegir={editar}
+            onQuitar={(id) => {
+              poner(renglones.filter(({ lotId }) => lotId !== id));
+              if (id === activo) setActivo("");
+            }}
+          />
+        ) : null}
+        {error ? (
+          <div className="mt-auto pt-3">
+            <Aviso tono="error">{error}</Aviso>
+          </div>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        disabled={enviando || Boolean(destino.otra?.motivo)}
+        onClick={() => void confirmar()}
+        className="mt-3 h-10 w-full shrink-0 rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Preparar transferencia
+      </button>
+    </section>
+  );
+}
+
+const etiqueta = "block text-sm font-medium text-slate-600";
+
+/** Un producto cargado, con lo que se sabe ahora de su lote. */
+type Fila = {
+  renglon: Renglon;
+  lotes: StockLot[];
+  lote: StockLot | undefined;
+  /** Otro lote del mismo producto que todavía no va. */
+  libre: StockLot | undefined;
+  problema: string | undefined;
+};
+
+/**
+ * Las teclas del lector: llegan en milisegundos, no como las de una persona.
+ * `antes` es lo que había en el campo cuando empezó.
+ */
+function useTeclasDelLector() {
+  const teclas = useRef({ text: "", start: 0, last: 0, antes: "" });
+  return useMemo(
+    () => ({
+      anotar(
+        { key, ctrlKey, metaKey, timeStamp }: KeyboardEvent<HTMLInputElement>,
+        antes: string,
+      ) {
+        if (key.length !== 1 || ctrlKey || metaKey) return;
+        const { text, start, last, antes: previo } = teclas.current;
+        teclas.current =
+          text && timeStamp - last < 80
+            ? { text: text + key, start, last: timeStamp, antes: previo }
+            : { text: key, start: timeStamp, last: timeStamp, antes };
+      },
+      /** El código que leyó; undefined si lo escribió una persona. */
+      leer(ahora = teclas.current.last) {
+        const leido = teclas.current;
+        teclas.current = { text: "", start: 0, last: 0, antes: "" };
+        return isQuantityScannerBurst(leido, ahora) ? leido : undefined;
+      },
+    }),
+    [],
+  );
+}
+
+/** El lector suma solo, con o sin Enter al final; a mano, con Enter. */
+function CampoDeCodigo({
+  campo,
+  disabled,
+  onCodigo,
+}: {
+  campo: RefObject<HTMLInputElement | null>;
+  disabled: boolean;
+  onCodigo: (codigo: string) => void;
+}) {
+  const [codigo, setCodigo] = useState("");
+  const lector = useTeclasDelLector();
+  const espera = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(espera.current), []);
+  const tomar = (texto: string) => {
+    window.clearTimeout(espera.current);
+    setCodigo("");
+    if (texto.trim()) onCodigo(texto.trim());
+  };
+  return (
+    <label className="block min-w-0">
+      <span className={etiqueta}>Código de barras</span>
+      <span className="mt-1 flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:border-teal-500">
+        <ScanBarcode size={18} aria-hidden className="shrink-0 text-teal-700" />
         <input
+          ref={campo}
+          type="text"
+          value={codigo}
+          disabled={disabled}
+          autoComplete="off"
+          placeholder="Escaneá el código"
+          onKeyDown={(evento) => {
+            if (evento.key === "Enter") {
+              evento.preventDefault();
+              lector.leer();
+              tomar(codigo);
+            } else lector.anotar(evento, codigo);
+          }}
+          onChange={(evento) => {
+            const escrito = evento.target.value;
+            setCodigo(escrito);
+            window.clearTimeout(espera.current);
+            espera.current = window.setTimeout(() => {
+              if (lector.leer()) tomar(escrito);
+            }, 120);
+          }}
+          className="h-full min-w-0 flex-1 bg-transparent text-sm font-normal text-slate-700 outline-none placeholder:text-slate-400"
+        />
+      </span>
+    </label>
+  );
+}
+
+function CampoDeCantidad({
+  fila,
+  enfocar,
+  onEnfocado,
+  onCantidad,
+  onEscaneo,
+  onSeguir,
+}: {
+  /** El producto elegido; sin él no hay qué escribir. */
+  fila: Fila | undefined;
+  enfocar: boolean;
+  onEnfocado: () => void;
+  onCantidad: (escrito: string) => void;
+  /** Con la cantidad que había antes de que el lector escribiera encima. */
+  onEscaneo: (codigo: string, cantidad: string) => void;
+  onSeguir: () => void;
+}) {
+  const id = useId();
+  const campo = useRef<HTMLInputElement>(null);
+  const lector = useTeclasDelLector();
+  const cantidad = fila?.renglon.cantidad;
+  const { lote, problema } = fila ?? {};
+  useEffect(() => {
+    if (!enfocar || !fila) return;
+    campo.current?.focus();
+    campo.current?.select();
+    onEnfocado();
+  }, [enfocar, fila, onEnfocado]);
+  return (
+    <div className="relative min-w-0">
+      <label htmlFor={id} className={etiqueta}>
+        Cantidad a enviar
+      </label>
+      <div className="mt-1 flex gap-2">
+        <input
+          id={id}
           ref={campo}
           inputMode="numeric"
           autoComplete="off"
-          aria-label={`Cantidad de ${nombre}, ${renglon.lote}`}
+          disabled={!fila}
+          value={cantidad ?? "1"}
           aria-invalid={Boolean(problema)}
-          value={cantidad}
+          aria-describedby={problema ? `${id}-problema` : undefined}
           onFocus={(evento) => evento.currentTarget.select()}
           onChange={(evento) => onCantidad(evento.target.value)}
           onKeyDown={(evento) => {
-            const ahora = evento.timeStamp;
-            const { text, start, last, antes } = rafaga.current;
-            if (evento.key.length === 1 && !evento.ctrlKey && !evento.metaKey) {
-              const sigue = text && ahora - last < 80;
-              rafaga.current = sigue
-                ? { text: text + evento.key, start, last: ahora, antes }
-                : {
-                    text: evento.key,
-                    start: ahora,
-                    last: ahora,
-                    antes: cantidad,
-                  };
-            }
-            if (evento.key !== "Enter") return;
+            if (evento.key !== "Enter")
+              return lector.anotar(evento, cantidad ?? "");
             evento.preventDefault();
-            if (isQuantityScannerBurst(rafaga.current, ahora))
-              onEscaneo(text, antes);
+            // El lector con el cursor acá: es el próximo producto.
+            const leido = lector.leer(evento.timeStamp);
+            if (leido) onEscaneo(leido.text, leido.antes);
             else onSeguir();
-            rafaga.current = { text: "", start: 0, last: 0, antes: "" };
           }}
-          className={`h-10 w-20 rounded-lg border bg-white px-3 text-right text-sm tabular-nums text-slate-800 outline-none focus:border-teal-500 ${problema ? "border-rose-300" : "border-slate-200"}`}
+          className={`h-10 min-w-0 flex-1 rounded-lg border bg-white px-3 text-sm tabular-nums text-slate-800 outline-none focus:border-teal-500 disabled:bg-slate-50 disabled:text-slate-400 ${problema ? "border-rose-300" : "border-slate-200"}`}
         />
         <button
           type="button"
-          disabled={!lote || quedan === 0}
+          disabled={!lote}
           onClick={() => lote && onCantidad(String(lote.quantity))}
-          aria-label={`Mandar todo el lote de ${nombre}`}
-          className={`${botonTexto} h-10 @3xl:order-first`}
+          aria-label="Enviar todo el lote"
+          className="h-10 shrink-0 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-teal-700 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-white"
         >
-          <span className="text-sm">Todo</span>
+          Todo
         </button>
-        {lote ? (
-          <span className="text-slate-500 @3xl:hidden">
-            Hay {unidades(lote.quantity)}
-            {!problema ? ` · quedan ${unidades(quedan!)}` : ""}
-          </span>
-        ) : null}
       </div>
-      <p className="hidden text-right tabular-nums text-slate-600 @3xl:block">
-        {lote && !problema ? unidades(quedan!) : "—"}
-      </p>
-      <button
-        type="button"
-        onClick={onQuitar}
-        aria-label={`Quitar ${nombre}`}
-        className="col-start-2 row-start-1 grid size-9 place-items-center self-start justify-self-end @3xl:self-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 @3xl:col-start-auto @3xl:row-start-auto"
-      >
-        <Trash2 size={17} aria-hidden />
-      </button>
       {problema ? (
         <p
+          id={`${id}-problema`}
           role="alert"
-          className="col-span-2 text-rose-700 @3xl:col-span-5 @3xl:text-right"
+          className="absolute inset-x-0 top-full truncate text-xs leading-4 text-rose-700"
         >
           {problema}
         </p>
       ) : null}
-    </li>
+    </div>
+  );
+}
+
+/**
+ * Lo que va en la transferencia. En la PC ocupa lo que queda del panel, crece
+ * hasta unos cuatro productos y después se recorre acá adentro.
+ */
+function ProductosAEnviar({
+  filas,
+  activo,
+  onElegir,
+  onQuitar,
+}: {
+  filas: readonly Fila[];
+  activo: string;
+  /** Para cambiarle el lote o la cantidad arriba. */
+  onElegir: (lotId: string) => void;
+  onQuitar: (lotId: string) => void;
+}) {
+  const lista = useRef<HTMLUListElement>(null);
+  // El que se está cargando queda a la vista, sin mover el resto de la página.
+  useEffect(() => {
+    const ul = lista.current;
+    const fila = ul?.querySelector<HTMLElement>("[aria-current=true]");
+    if (!ul || !fila) return;
+    const { offsetTop: arriba, offsetHeight: alto } = fila;
+    if (arriba < ul.scrollTop) ul.scrollTop = arriba;
+    else if (arriba + alto > ul.scrollTop + ul.clientHeight)
+      ul.scrollTop = arriba + alto - ul.clientHeight;
+  }, [activo, filas.length]);
+  return (
+    <div
+      style={{ minHeight: `${Math.min(filas.length, 4) * 3.25}rem` }}
+      className="relative flex-1 rounded-xl border border-slate-200"
+    >
+      <ul
+        ref={lista}
+        aria-label="Productos a enviar"
+        className="relative divide-y divide-slate-100 overflow-hidden rounded-xl lg:absolute lg:inset-0 lg:overflow-y-auto"
+      >
+        {filas.map(({ renglon, lote, problema }) => {
+          const { lotId, nombre, cantidad } = renglon;
+          const elegido = lotId === activo;
+          return (
+            <li
+              key={lotId}
+              aria-current={elegido}
+              className={`flex items-center gap-1 pr-1 text-sm ${elegido ? "bg-teal-50" : "hover:bg-slate-50"}`}
+            >
+              <button
+                type="button"
+                onClick={() => onElegir(lotId)}
+                aria-label={`Cambiar ${nombre}, ${renglon.lote}`}
+                className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg py-1.5 pl-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-600"
+              >
+                <span className="min-w-0">
+                  <span className="block break-words font-medium text-slate-800">
+                    {nombre}
+                  </span>
+                  <span
+                    className={`block break-words ${lote?.expiryStatus === "EXPIRED" ? "font-medium text-amber-700" : "text-slate-500"}`}
+                  >
+                    {renglon.lote}
+                  </span>
+                  {problema ? (
+                    <span className="block text-rose-700">{problema}</span>
+                  ) : null}
+                </span>
+                <span
+                  className={`shrink-0 font-semibold tabular-nums ${problema ? "text-rose-700" : "text-slate-800"}`}
+                >
+                  {Number(cantidad || 0).toLocaleString("es-AR")} un.
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onQuitar(lotId)}
+                aria-label={`Quitar ${nombre}, ${renglon.lote}`}
+                className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              >
+                <Trash2 size={17} aria-hidden />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

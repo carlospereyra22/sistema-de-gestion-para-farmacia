@@ -63,16 +63,13 @@ describe("TransferList", () => {
 
   it("dice con quién es, qué lleva y qué falta, visto de cada lado", () => {
     const destino = dibujar({}, "destination");
-    expect(destino).toContain("De </span>");
     expect(destino).toContain("Casa Central");
+    expect(destino).toContain("Prueba");
     expect(destino).toContain("ACTRON 400 x20 RÁPIDA ACCIÓN");
     expect(destino).toContain("En tránsito");
-    expect(destino).toContain("Lista para recibir");
     expect(destino).toContain("Recibir");
 
     const origen = dibujar();
-    expect(origen).toContain("Para </span>");
-    expect(origen).toContain("Prueba");
     expect(origen).toContain("Falta que la reciban");
     expect(origen).not.toContain("Recibir");
   });
@@ -88,8 +85,7 @@ describe("TransferList", () => {
       })),
     });
     expect(html).toContain("Producto 1");
-    expect(html).toContain("y 2 más · ");
-    expect(html).toContain("10 unidades");
+    expect(html).toContain("y 2 más · 10 un.");
     // El resto, al desplegarla.
     expect(html).not.toContain("Producto 2");
   });
@@ -104,35 +100,23 @@ describe("TransferList", () => {
     expect(html).not.toContain("Recibir");
   });
 
-  it("pone primero lo que falta terminar, con su título", () => {
+  it("pone primero lo que falta terminar", () => {
     const html = lista([
       { ...transfer, id: "a", status: "RECEIVED" },
       { ...transfer, id: "b", status: "PREPARED" },
     ]);
-    const orden = ["Sin terminar", "Preparada", "Terminadas", "Recibida"];
-    const lugares = orden.map((texto) => html.indexOf(`>${texto}<`));
-    expect(lugares).not.toContain(-1);
-    expect(lugares).toEqual([...lugares].sort((a, b) => a - b));
-    // Sin nada pendiente no hace falta separar.
-    expect(dibujar({ status: "RECEIVED" })).not.toContain("Terminadas");
+    expect(html).toContain(">Recibida<");
+    expect(html.indexOf(">Preparada<")).toBeLessThan(
+      html.indexOf(">Recibida<"),
+    );
   });
 });
 
-describe("Nueva transferencia", () => {
-  it("se arma desde la lista y avisa si quedó una a medio armar", () => {
-    const onNueva = () => undefined;
-    expect(lista([], { onNueva })).toContain("Nueva transferencia");
-    expect(lista([], { onNueva, enArmado: 1 })).toContain(
-      "Seguir armando · 1 producto<",
-    );
-    expect(lista([], { onNueva, enArmado: 3 })).toContain(
-      "Seguir armando · 3 productos<",
-    );
-  });
-
-  it("con el módulo apagado no se ofrece", () => {
-    expect(lista([])).not.toContain("Nueva transferencia");
-  });
+it("en el celular lleva al formulario, y con el módulo apagado no se ofrece", () => {
+  expect(lista([], { onNueva: () => undefined })).toContain(
+    "Nueva transferencia",
+  );
+  expect(lista([])).not.toContain("Nueva transferencia");
 });
 
 describe("TransferList entre empresas (SISTEMA-203)", () => {
@@ -144,11 +128,11 @@ describe("TransferList entre empresas (SISTEMA-203)", () => {
 
   it("nombra la otra empresa y su sucursal, no la propia", () => {
     const sale = dibujar({ entreEmpresas });
-    expect(sale).toContain("Pañalera Luna");
-    expect(sale).toContain("Norte");
+    expect(sale).toContain("Pañalera Luna · Norte");
+    expect(sale).toContain("Central");
     expect(sale).not.toContain("Farmacia Sol");
     const llega = dibujar({ entreEmpresas }, "destination");
-    expect(llega).toContain("Farmacia Sol");
+    expect(llega).toContain("Farmacia Sol · Central");
     expect(llega).not.toContain("Pañalera Luna");
   });
 
