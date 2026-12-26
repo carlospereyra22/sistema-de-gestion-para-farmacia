@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { ContabilidadService } from "./contabilidad.service";
-import { PLAN_INICIAL, esImputable } from "./plan-de-cuentas";
+import { PLAN_INICIAL, codigoLibre, esImputable } from "./plan-de-cuentas";
 
 type Cuenta = {
   id: string;
@@ -43,13 +43,16 @@ function planEnMemoria(inicial: Cuenta[]) {
 }
 
 describe("Plan de cuentas de una farmacia que ya lo tenía", () => {
-  // El plan de antes de agregar amortizaciones, préstamos y retiros.
+  // El plan de antes de agregar amortizaciones, préstamos, retiros y lo que
+  // pasa entre empresas.
   const NUEVAS = new Set([
+    "1.1.02.04",
     "1.1.05",
     "1.1.05.01",
     "1.2.01.03",
     "1.2.01.04",
     "1.2.01.90",
+    "2.1.01.02",
     "2.1.04",
     "2.1.04.01",
     "2.1.04.02",
@@ -107,5 +110,35 @@ describe("Plan de cuentas de una farmacia que ya lo tenía", () => {
     await ContabilidadService.asegurarPlan(otra.tx, "org");
     expect(otra.creadas).not.toContain("2.2");
     expect(otra.creadas).not.toContain("2.2.01");
+  });
+
+  it("si el código ya es de una cuenta propia, la del sistema va al siguiente libre", async () => {
+    // El alta de cuentas sugiere justo el número que después usó el sistema.
+    const propias: Cuenta[] = [
+      { id: "cheques", codigo: "1.1.02.04", sistema: null, imputable: true },
+      { id: "convenios", codigo: "1.1.02.05", sistema: null, imputable: false },
+    ];
+    const { tx, cuentas } = planEnMemoria([...anterior(), ...propias]);
+    // La segunda vez no la repite.
+    for (let vez = 0; vez < 2; vez += 1) {
+      await ContabilidadService.asegurarPlan(tx, "org");
+      expect(cuentas).toEqual(expect.arrayContaining(propias));
+      const codigos = (sistema: string) =>
+        cuentas
+          .filter((cuenta) => cuenta.sistema === sistema)
+          .map((cuenta) => cuenta.codigo);
+      expect(codigos("CREDITOS_EMPRESAS")).toEqual(["1.1.02.06"]);
+      expect(codigos("DEUDAS_EMPRESAS")).toEqual(["2.1.01.02"]);
+    }
+  });
+});
+
+describe("codigoLibre", () => {
+  it("busca entre las hermanas, con el mismo ancho", () => {
+    const ocupados = new Set(["1.1.02.04", "1.1.02.09", "1.1.02.10", "3.99"]);
+    expect(codigoLibre("1.1.02.03", ocupados)).toBe("1.1.02.03");
+    expect(codigoLibre("1.1.02.04", ocupados)).toBe("1.1.02.05");
+    expect(codigoLibre("1.1.02.09", ocupados)).toBe("1.1.02.11");
+    expect(codigoLibre("3.99", ocupados)).toBe("3.100");
   });
 });

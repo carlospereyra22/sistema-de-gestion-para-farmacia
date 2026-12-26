@@ -3,7 +3,6 @@ import type { CatalogProduct, StockLot } from "./api";
 import {
   prepararTransferenciaLocal,
   findTransferProductsByBarcode,
-  singleAvailableTransferLotId,
 } from "./transfer-product-lookup";
 
 const products = [
@@ -36,24 +35,6 @@ describe("findTransferProductsByBarcode", () => {
     expect(findTransferProductsByBarcode(products, stock, "7791234")).toEqual(
       [],
     );
-  });
-});
-
-describe("singleAvailableTransferLotId", () => {
-  const lots = [
-    { id: "a-1", productId: "a", quantity: 26 },
-    { id: "a-empty", productId: "a", quantity: 0 },
-    { id: "b-1", productId: "b", quantity: 5 },
-    { id: "b-2", productId: "b", quantity: 8 },
-  ] as StockLot[];
-
-  it("elige el único lote con unidades disponibles", () => {
-    expect(singleAvailableTransferLotId(lots, "a")).toBe("a-1");
-  });
-
-  it("deja elegir cuando hay varios lotes o ninguno", () => {
-    expect(singleAvailableTransferLotId(lots, "b")).toBe("");
-    expect(singleAvailableTransferLotId(lots, "c")).toBe("");
   });
 });
 

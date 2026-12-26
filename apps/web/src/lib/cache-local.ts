@@ -51,6 +51,9 @@ const RUTAS_NO_GUARDADAS = [
   /\/catalog\/price-lists\/[^/]+\/(productos|exportar)$/,
   // La ficha de venta tiene su propio almacén (`ficha-local.ts`).
   /\/catalog\/ficha\//,
+  // Recibir de otra empresa necesita internet: a qué producto entra y con qué
+  // precio sólo vale recién consultado (SISTEMA-203).
+  /\/transfers\/[^/]+\/recepcion(\/buscar)?$/,
 ];
 
 // Nombres y cantidades de listas se guardan para selectores. Una página

@@ -3,55 +3,55 @@ import { ArrowRight } from "lucide-react";
 /**
  * Cuánto hay en el lote, cuánto se envía y cuánto queda después de la
  * transferencia (SISTEMA-71). El stock es el que ve esta PC, también sin
- * conexión.
+ * conexión. Sin un lote elegido queda en blanco: al elegirlo no se corre nada.
  */
 export function TransferStockSummary({
   available,
   sending,
 }: {
-  available: number;
+  available: number | undefined;
   sending: number;
 }) {
-  const enviadas = Math.min(Math.max(0, sending), available);
-  const queda = available - enviadas;
+  const enviadas =
+    available === undefined
+      ? undefined
+      : Math.min(Math.max(0, sending), available);
+  const queda = available === undefined ? undefined : available - enviadas!;
+  const cifra = (n: number | undefined) =>
+    n === undefined ? "—" : n.toLocaleString("es-AR");
+  const color = (con: string) =>
+    available === undefined ? "text-slate-300" : con;
   return (
     <div
       aria-label="Stock del lote"
-      className="mt-3 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center rounded-xl border border-slate-200 bg-slate-50 px-2 py-3 text-center"
+      className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center rounded-xl border border-slate-200 bg-slate-50 px-2 py-1 text-center"
     >
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          En el lote
-        </p>
-        <p className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-800">
-          {available}
-        </p>
-      </div>
-      <ArrowRight size={16} aria-hidden className="text-slate-300" />
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-teal-700">
-          Enviás
-        </p>
-        <p className="mt-0.5 text-2xl font-semibold tabular-nums text-teal-700">
-          {enviadas}
-        </p>
-      </div>
-      <ArrowRight size={16} aria-hidden className="text-slate-300" />
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          Te queda
-        </p>
+        <p className="text-sm text-slate-500">En el lote</p>
         <p
-          className={`mt-0.5 text-2xl font-semibold tabular-nums ${queda === 0 ? "text-amber-600" : "text-slate-800"}`}
+          className={`text-lg/6 font-semibold tabular-nums ${color("text-slate-800")}`}
         >
-          {queda}
+          {cifra(available)}
         </p>
       </div>
-      {queda === 0 && (
-        <p className="col-span-5 mt-2 text-xs font-medium text-amber-700">
-          El lote queda vacío en esta sucursal.
+      <ArrowRight size={16} aria-hidden className="text-slate-300" />
+      <div>
+        <p className="text-sm text-teal-700">Enviás</p>
+        <p
+          className={`text-lg/6 font-semibold tabular-nums ${color("text-teal-700")}`}
+        >
+          {cifra(enviadas)}
         </p>
-      )}
+      </div>
+      <ArrowRight size={16} aria-hidden className="text-slate-300" />
+      <div>
+        <p className="text-sm text-slate-500">Te queda</p>
+        <p
+          className={`text-lg/6 font-semibold tabular-nums ${color(queda === 0 ? "text-amber-600" : "text-slate-800")}`}
+        >
+          {cifra(queda)}
+        </p>
+      </div>
     </div>
   );
 }

@@ -2,6 +2,15 @@
 
 ## DECIDED
 
+- 24/12/2026 (SISTEMA-203): pasar mercadería entre empresas del mismo dueño (pedido del
+  usuario) es la misma transferencia de siempre con una empresa destino, y no una venta en
+  una y una compra en la otra. Pasa al costo y las dos lo anotan en su contabilidad: así no
+  se cuenta dos veces en los reportes ni deja una ganancia que no existió. Quiénes son «del
+  mismo dueño» sale del rol Dueño, sin una lista de empresas. El PVP viaja con el producto,
+  aunque la empresa no use la base (decisión del usuario), y lo que va bajo receta a una que
+  no es farmacia sólo avisa (decisión del usuario). La factura entre CUIT distintos no se
+  emite desde la transferencia hasta que lo confirme el contador. Ver `EMPRESAS.md`.
+
 - 24/12/2026 (SISTEMA-202): la veterinaria es un rubro más del mismo sistema, con un
   módulo propio (Mascotas) y no un sistema aparte. La mascota cuelga de un cliente y usa
   los permisos de Clientes. Una vacuna, un control y un baño son el mismo registro

@@ -22,17 +22,6 @@ export function findTransferProductsByBarcode(
   );
 }
 
-export function singleAvailableTransferLotId(
-  stock: StockLot[],
-  productId: string,
-): string {
-  if (!productId) return "";
-  const matches = stock.filter(
-    (lot) => lot.productId === productId && lot.quantity > 0,
-  );
-  return matches.length === 1 ? matches[0].id : "";
-}
-
 /** El catálogo local puede ser mucho mayor que el stock. Preparar sólo los
  * productos que tienen unidades, sin bloquear el primer dibujo ni cada lectura. */
 export async function prepararTransferenciaLocal(

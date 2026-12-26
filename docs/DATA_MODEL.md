@@ -104,6 +104,8 @@ Fase 2 incorpora `Category`, `Laboratory`, `Product`, `ProductBarcode`, `PriceLi
 
 `20261226140000_plazos_por_producto_y_descripcion` (SISTEMA-204): tabla `PlazoProveedor` (plazo de un `Supplier` para un producto, un laboratorio o una categoría: exactamente uno por CHECK, `dias` de 0 a 3650, sin repetir por proveedor) y `Product.descripcionCatalogo` (hasta 2000 caracteres, nulo por defecto), el texto público del catálogo online. `Product.description` sigue siendo la nota interna. Los vencimientos de una recepción usan los `dues` que ya tenía Cuentas por pagar. Aditiva.
 
+`20261226150000_transferencias_entre_empresas` (24/12/2026, SISTEMA-203): `Transfer` suma `destinationOrganizationId` (la empresa que recibe si no es la misma; vacía dentro de una empresa, y un CHECK impide que repita la de origen), `comprobante` (remito o factura que anota quien envía), `dispatchedAt`, `receivedAt`, `cancelledAt` y `cancelReason`. `TransferItem` suma `unitCostMinor` (costo por unidad al despachar, CHECK no negativo: con él entra allá y se anota la plata) y `destinationProductId` (el producto al que entró). Índices para listar lo que llega y para recordar a qué producto entró antes. Las que ya existían no cambian: sus fechas quedan vacías porque la hora está en `AuditLog`. Aditiva. Ver EMPRESAS.md.
+
 ## Operational MVP
 
 La migración aditiva `20261027000000_product_brand_kind` incorpora `Product.brand` opcional (120 caracteres) y `Product.isMedication` booleano. Conserva como medicinales los registros previamente vinculados, con receta o categoría Medicamentos; no modifica precios ni historial. Marca se normaliza por espacios al guardar y se mantiene separada de Laboratory.

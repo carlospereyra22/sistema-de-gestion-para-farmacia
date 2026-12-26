@@ -1042,6 +1042,22 @@ export default function GuiaContabilidad({
                     ],
                   },
                   {
+                    clave: "empresas-envia",
+                    celdas: [
+                      "Mercadería que mandaste a otra empresa tuya",
+                      "Créditos con otras empresas del dueño",
+                      "Mercaderías",
+                    ],
+                  },
+                  {
+                    clave: "empresas-recibe",
+                    celdas: [
+                      "Mercadería que recibiste de otra empresa tuya",
+                      "Mercaderías",
+                      "Deudas con otras empresas del dueño",
+                    ],
+                  },
+                  {
                     clave: "mp",
                     celdas: [
                       "Descuentos de Mercado Pago",
@@ -1237,6 +1253,30 @@ export default function GuiaContabilidad({
                       Porque todavía la tenés: cambiaste plata por mercadería.
                       Pasa a ser un costo cuando la vendés.
                     </p>
+                  ),
+                },
+                {
+                  pregunta:
+                    "Le mandé mercadería a otra empresa mía. ¿Es una venta?",
+                  respuesta: (
+                    <>
+                      <p>
+                        No. Pasa a lo que costó, sin ganancia: en una queda
+                        anotado que le deben esa mercadería y en la otra, que la
+                        debe. Se anota cuando la recibe.
+                      </p>
+                      <p>
+                        Si después la pagan, registralo en Tesorería de las dos.
+                        En la que mandó, un ingreso con la cuenta contable
+                        «Créditos con otras empresas del dueño». En la que
+                        recibió, un egreso con «Deudas con otras empresas del
+                        dueño».
+                      </p>
+                      <p>
+                        Si tienen distinto CUIT, preguntale a tu contador cómo
+                        se factura.
+                      </p>
+                    </>
                   ),
                 },
                 {

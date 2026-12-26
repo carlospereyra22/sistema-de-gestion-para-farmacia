@@ -41,7 +41,8 @@ export const TEXTO_DEL_MODULO: Record<
   },
   TRANSFERENCIAS: {
     nombre: "Transferencias",
-    detalle: "Pasar mercadería de una sucursal a otra.",
+    detalle:
+      "Pasar mercadería a otra sucursal o a otra empresa del mismo dueño.",
   },
   FINANZAS: {
     nombre: "Finanzas",

@@ -216,6 +216,7 @@ export const ORIGENES_ASIENTO = [
   { value: "IIBB", label: "Ingresos brutos" },
   { value: "MONOTRIBUTO", label: "Monotributo" },
   { value: "LIQUIDACION_MP", label: "Liquidación de Mercado Pago" },
+  { value: "TRANSFERENCIA_EMPRESAS", label: "Transferencia entre empresas" },
 ] as const;
 
 /** "5.3" de "5.3.08"; null en una cuenta de primer nivel. */
