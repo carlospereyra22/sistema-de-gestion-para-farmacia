@@ -76,7 +76,10 @@ export function CashWorkspace({
   cierreLocal,
   done,
   error,
+  onCrearPrimera,
 }: {
+  /** Abre la ventana para crear la primera caja (SISTEMA-204). */
+  onCrearPrimera?: () => void;
   active: boolean;
   branchName?: string;
   toolbarTarget: HTMLDivElement | null;
@@ -530,7 +533,12 @@ export function CashWorkspace({
           ) : gestionVisible.canManage ? (
             <button
               type="button"
-              onClick={() => setPedirCaja((n) => n + 1)}
+              onClick={() =>
+                // Con cajas dadas de baja se puede restaurar una: va a la lista.
+                onCrearPrimera && !gestionVisible.registers.length
+                  ? onCrearPrimera()
+                  : setPedirCaja((n) => n + 1)
+              }
               className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800"
             >
               <CashRegisterIcon size={18} />

@@ -1026,3 +1026,10 @@ Al dejar Medicamentos sólo para Farmacia, la pañalera perdía dos cosas que de
 farmacia: buscar en la base al cargar una factura en Compras y el aviso de precios para revisar. Pasan a pedir
 Medicamentos **o** la base con PVP. Los ajustes de un rubro valen para toda empresa nueva: hay una prueba que crea
 una pañalera desde cero y los controla. Ver [Empresas](EMPRESAS.md).
+
+## Dibujos propios donde falta una foto del catálogo (26/12/2026, SISTEMA-204)
+
+Pedido del usuario: que los cuatro diseños se vean terminados, con imágenes acordes al rubro, antes de que el
+negocio suba las suyas. Se hicieron con dibujos SVG propios y no con fotos generadas: no hay un servicio de
+imágenes contratado, se adaptan a la paleta de cada negocio, no pesan y no pueden confundirse con un producto en
+venta. La foto propia los reemplaza de a uno. Ver [Catálogo online](CATALOGO_ONLINE.md).

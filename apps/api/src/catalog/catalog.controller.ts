@@ -122,6 +122,8 @@ export class CreateProductDto {
   @IsOptional() @IsInt() @Min(0) externalReferencePriceMinor?: number;
   @IsOptional() @IsIn(["BOX", "BLISTER", "UNIT"]) saleUnit?: SaleUnitValue;
   @IsOptional() @IsString() description?: string;
+  /** La que ve el cliente en el catálogo online (SISTEMA-204). */
+  @IsOptional() @IsString() @MaxLength(2000) descripcionCatalogo?: string;
   @IsOptional() @IsBoolean() prescriptionRequired?: boolean;
   @IsOptional() @IsBoolean() priceManual?: boolean;
   /** Costo a mano mientras el producto no tiene compras (SISTEMA-132, de DRO-17). */
@@ -323,6 +325,8 @@ export class UpdateProductDto {
   @IsOptional() @IsInt() @Min(0) externalReferencePriceMinor?: number | null;
   @IsOptional() @IsIn(["BOX", "BLISTER", "UNIT"]) saleUnit?: SaleUnitValue;
   @IsOptional() @IsString() description?: string;
+  /** La que ve el cliente en el catálogo online (SISTEMA-204). */
+  @IsOptional() @IsString() @MaxLength(2000) descripcionCatalogo?: string;
   @IsOptional() @IsBoolean() prescriptionRequired?: boolean;
   @IsOptional() @IsBoolean() priceManual?: boolean;
   /** Costo a mano mientras el producto no tiene compras (SISTEMA-132, de DRO-17). */

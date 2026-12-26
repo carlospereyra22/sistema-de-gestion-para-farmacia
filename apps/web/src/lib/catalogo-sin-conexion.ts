@@ -47,6 +47,7 @@ export type AltaDeProducto = {
   externalReferencePriceMinor?: number;
   saleUnit?: "BOX" | "BLISTER" | "UNIT";
   description?: string;
+  descripcionCatalogo?: string;
   prescriptionRequired?: boolean;
   equivalentBarcodes?: string[];
 };
@@ -85,6 +86,7 @@ export type EdicionDeProducto = {
   externalReferencePriceMinor?: number | null;
   saleUnit?: "BOX" | "BLISTER" | "UNIT";
   description?: string;
+  descripcionCatalogo?: string;
   prescriptionRequired?: boolean;
 };
 
@@ -245,6 +247,7 @@ export function camposCambiadosDelProducto(
     presentation: antes.presentation,
     saleUnit: antes.saleUnit,
     description: antes.description,
+    descripcionCatalogo: antes.descripcionCatalogo ?? null,
     prescriptionRequired: antes.prescriptionRequired,
     externalReferenceSource: antes.externalReferenceSource,
     externalReferenceName: antes.externalReferenceName,
@@ -579,6 +582,7 @@ export function productosConPendientes(
           externalReferenceCheckedAt: null,
           saleUnit: c.saleUnit ?? "BOX",
           description: texto(c.description),
+          descripcionCatalogo: texto(c.descripcionCatalogo),
           prescriptionRequired: c.prescriptionRequired ?? false,
           category: opcion(categorias, c.categoryId),
           laboratory: laboratorio,

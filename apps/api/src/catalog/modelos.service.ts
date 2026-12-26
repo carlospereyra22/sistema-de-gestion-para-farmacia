@@ -41,6 +41,7 @@ export type AltaDeModelo = IngresoDeModelo & {
   manualCostMinor?: number | null;
   vatRate?: "IVA_21" | "IVA_10_5" | "EXENTO" | null;
   saleUnit?: "BOX" | "BLISTER" | "UNIT";
+  descripcionCatalogo?: string;
   imageDataUrl?: string;
   combinaciones: CombinacionNueva[];
 };
@@ -204,6 +205,7 @@ export class ModelosService {
       manualCostMinor: input.manualCostMinor,
       vatRate: input.vatRate,
       saleUnit: input.saleUnit ?? "UNIT",
+      descripcionCatalogo: input.descripcionCatalogo,
       imageDataUrl: input.imageDataUrl,
     };
     const { imageContent } = await this.catalog.prepararAlta(
@@ -461,6 +463,7 @@ export class ModelosService {
       vatRate: base.vatRate,
       saleUnit: base.saleUnit,
       description: base.description ?? undefined,
+      descripcionCatalogo: base.descripcionCatalogo ?? undefined,
     };
     return (color: string | null) => {
       const foto =

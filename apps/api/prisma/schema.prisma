@@ -267,6 +267,7 @@ model AuditLog {
 }
 
 model Category {
+  plazosProveedor PlazoProveedor[]
   matchingTerms  String[]     @default([])
   matchingEnabled Boolean    @default(false)
   id             String       @id @default(uuid()) @db.Uuid
@@ -292,6 +293,7 @@ model Category {
 }
 
 model Laboratory {
+  plazosProveedor PlazoProveedor[]
   id             String       @id @default(uuid()) @db.Uuid
   organizationId String       @db.Uuid
   name           String
@@ -311,6 +313,7 @@ model Laboratory {
 }
 
 model Product {
+  plazosProveedor PlazoProveedor[]
   preciosParaRevisar PrecioParaRevisar[]
   purchaseAliases PurchaseProductAlias[]
   preventaOrderItems PreventaOrderItem[]
@@ -334,7 +337,10 @@ model Product {
   categoryId     String?         @db.Uuid
   laboratoryId   String?         @db.Uuid
   name           String
+  /// Notas internas y fuente de los datos importados: no se publica.
   description    String?
+  /// La que ve el cliente en el catálogo online (SISTEMA-204).
+  descripcionCatalogo String? @db.VarChar(2000)
   activeIngredient String?
   pharmaceuticalForm String?
   concentration  String?
@@ -1170,6 +1176,8 @@ enum SaleUnit {
 }
 
 model Supplier {
+  /// Plazos de pago propios de algunos productos (SISTEMA-204).
+  plazos PlazoProveedor[]
   phone String? @db.VarChar(60)
   email String? @db.VarChar(160)
   contactName String? @db.VarChar(160)
@@ -4398,4 +4406,29 @@ model ReglaRedondeoDestino {
   @@unique([organizationId, laboratoryId])
   @@unique([organizationId, productId])
   @@index([reglaId])
+}
+
+/// Plazo de pago de un proveedor para un producto, un laboratorio o una
+/// categoría, distinto de su plazo habitual (SISTEMA-204). Es configuración, no
+/// historial: se puede borrar. Manda la más puntual. Que haya un solo destino lo
+/// controla un CHECK de la migración.
+model PlazoProveedor {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  supplierId     String      @db.Uuid
+  productId      String?     @db.Uuid
+  laboratoryId   String?     @db.Uuid
+  categoryId     String?     @db.Uuid
+  /// Días corridos desde la fecha de la factura o de la recepción.
+  dias           Int
+  createdAt      DateTime    @default(now()) @db.Timestamptz(6)
+  supplier       Supplier    @relation(fields: [supplierId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+  product        Product?    @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+  laboratory     Laboratory? @relation(fields: [laboratoryId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+  category       Category?   @relation(fields: [categoryId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([supplierId, productId])
+  @@unique([supplierId, laboratoryId])
+  @@unique([supplierId, categoryId])
+  @@index([organizationId])
 }

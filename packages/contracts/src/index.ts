@@ -557,3 +557,16 @@ export type PaginaDeInventario<TProducto, TLote> = {
   lotes: TLote[];
   total: number;
 };
+
+// --- Plazos de pago por producto de un proveedor (SISTEMA-204) ---------------
+export type TipoDePlazo = "PRODUCTO" | "LABORATORIO" | "CATEGORIA";
+export type PlazoDeProveedor = {
+  tipo: TipoDePlazo;
+  /** El producto, el laboratorio o la categoría. */
+  id: string;
+  nombre: string;
+  /** Días corridos desde la factura o la recepción. */
+  dias: number;
+  /** De una categoría: las subcategorías que toman este plazo. */
+  subcategorias?: string[];
+};

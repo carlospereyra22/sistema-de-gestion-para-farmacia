@@ -10,6 +10,7 @@ import { conMedicamentos } from "./palabras";
 // rubro: nada de descuentos, horarios ni envíos que no se sepa que tiene.
 
 type Rubro = "FARMACIA" | "PANALERA" | "VETERINARIA" | "COMERCIO";
+export type RubroDeEjemplo = Rubro;
 
 /** Dibujo y colores de un banner de ejemplo. */
 export type EjemploDeBanner = {
@@ -31,7 +32,7 @@ type DatosDePortada = Pick<
   "rubro" | "hayOfertas" | "pickupEnabled" | "deliveryEnabled"
 >;
 
-const rubroDe = (portada: DatosDePortada): Rubro =>
+export const rubroDe = (portada: Pick<DatosDePortada, "rubro">): Rubro =>
   portada.rubro === "PANALERA" ||
   portada.rubro === "VETERINARIA" ||
   portada.rubro === "COMERCIO"

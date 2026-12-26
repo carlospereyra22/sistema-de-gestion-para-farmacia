@@ -1,18 +1,25 @@
 import { CheckCircle2, WalletCards, ChevronDown } from "lucide-react";
 import { field } from "./dialog";
 import { ars, inputMinor, dateLabel } from "./api";
-import type { ReceiptDebtDraft } from "./receipt-debt-rules";
+import type {
+  ReceiptDebtDraft,
+  VencimientoPorPlazo,
+} from "./receipt-debt-rules";
+import { SelectorFecha } from "../selector-fecha";
 export function ReceiptDebtFields({
   value,
   estimated,
   pendingEstimate,
   registered,
+  reparto,
   onChange,
 }: {
   value: ReceiptDebtDraft;
   estimated: string;
   pendingEstimate?: string;
   registered?: boolean;
+  /** Un vencimiento por plazo de los productos (SISTEMA-204). */
+  reparto?: VencimientoPorPlazo[];
   onChange: (value: ReceiptDebtDraft) => void;
 }) {
   if (registered)
@@ -22,6 +29,7 @@ export function ReceiptDebtFields({
         Deuda ya registrada · Esta recepción no generará otra.
       </p>
     );
+  const vence = reparto?.[0]?.dueOn ?? value.dueOn;
   let amount: string | undefined;
   const provisional = pendingEstimate !== undefined;
   const suggested = pendingEstimate ?? estimated;
@@ -52,9 +60,11 @@ export function ReceiptDebtFields({
                   ? " estimados"
                   : ""}{" "}
                 ·{" "}
-                {value.dueOn
-                  ? `Vence ${dateLabel(value.dueOn)}`
-                  : "Sin vencimiento"}
+                {reparto && reparto.length > 1
+                  ? `Vence en ${reparto.length} fechas`
+                  : vence
+                    ? `Vence ${dateLabel(vence)}`
+                    : "Sin vencimiento"}
               </>
             ) : (
               "Se calcula al indicar las cantidades recibidas"
@@ -62,6 +72,22 @@ export function ReceiptDebtFields({
           </span>
         )}
       </div>
+      {value.enabled && reparto && reparto.length > 1 && (
+        <ul
+          aria-label="Vencimientos según el plazo de cada producto"
+          className="mt-2 flex flex-wrap gap-2 text-xs text-slate-600"
+        >
+          {reparto.map((v) => (
+            <li
+              key={v.dueOn}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 tabular-nums"
+            >
+              <strong className="text-slate-800">{ars(v.amountMinor)}</strong>{" "}
+              vence {dateLabel(v.dueOn)}
+            </li>
+          ))}
+        </ul>
+      )}
       {value.enabled && (
         <details className="mt-2 text-xs">
           <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-teal-700">
@@ -79,15 +105,33 @@ export function ReceiptDebtFields({
                 onChange={(e) => onChange({ ...value, amount: e.target.value })}
               />
             </label>
-            <label className="text-slate-500">
-              Vencimiento (opcional)
-              <input
-                className={`${field} mt-1`}
-                type="date"
-                value={value.dueOn}
-                onChange={(e) => onChange({ ...value, dueOn: e.target.value })}
-              />
-            </label>
+            {value.desde && (
+              <label className="flex cursor-pointer items-center gap-2 text-slate-600 sm:order-first sm:col-span-2">
+                <input
+                  type="checkbox"
+                  className="accent-teal-600"
+                  checked={!value.unaFecha}
+                  onChange={(e) =>
+                    onChange({ ...value, unaFecha: !e.target.checked })
+                  }
+                />
+                Usar el plazo de cada producto
+              </label>
+            )}
+            {(!value.desde || value.unaFecha) && (
+              <div className="text-slate-500">
+                Vencimiento (opcional)
+                <div className="mt-1">
+                  <SelectorFecha
+                    compact
+                    label="Vencimiento de la deuda"
+                    vacio="Sin vencimiento"
+                    value={value.dueOn}
+                    onChange={(dueOn) => onChange({ ...value, dueOn })}
+                  />
+                </div>
+              </div>
+            )}
             <p className="text-[11px] text-slate-400 sm:col-span-2">
               {provisional &&
                 value.amount === undefined &&

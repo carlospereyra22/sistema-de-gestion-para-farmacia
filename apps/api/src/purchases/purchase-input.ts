@@ -21,7 +21,12 @@ export type ReceiptLineInput = {
   openBoxes?: number;
 };
 export type ReceiptInput = {
-  debt?: { amountMinor: string; dueOn: string | null };
+  /** `dues`: un vencimiento por plazo (SISTEMA-204); suman `amountMinor`. */
+  debt?: {
+    amountMinor: string;
+    dueOn: string | null;
+    dues?: { dueOn: string; amountMinor: string }[];
+  };
   operationId: string;
   notes?: string;
   items: ReceiptLineInput[];

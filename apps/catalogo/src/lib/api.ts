@@ -371,6 +371,8 @@ export type ProductoCatalogo = {
   disponible?: number | null;
   /** Venta bajo receta (SISTEMA-127): se pide igual y se presenta al retirar. */
   receta?: boolean;
+  /** Lo que escribió el negocio sobre el producto (SISTEMA-204). */
+  descripcion?: string;
   /** Ficha del producto al ampliarlo (SISTEMA-127); sólo los datos cargados. */
   ficha?: {
     marca: string | null;
