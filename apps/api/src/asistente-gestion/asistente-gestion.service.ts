@@ -3063,8 +3063,8 @@ export class AsistenteGestionService {
   /**
    * Cambiar un precio (SISTEMA-135, reglas de farmacia):
    * - Un medicamento vinculado al padrón vende al PVP, que se actualiza solo
-   *   a las 9 y a las 17: desde el chat no se toca (en Productos, cambiarlo
-   *   lo deja fijo a mano, «Precio manual: no se actualiza solo»).
+   *   a las 9 y a las 17: desde el chat no se toca (en Productos se le pone
+   *   un aumento sobre el PVP o se lo deja fijo).
    * - Un producto fraccionado calcula su precio: se cambia en Productos.
    * - Los demás tienen precio de venta manual: el Precio general se cambia
    *   como en el editor de Productos, y una lista personalizada como en
@@ -3136,7 +3136,7 @@ export class AsistenteGestionService {
         : "";
       return {
         texto: delPadron
-          ? `${producto.uno.nombre} vende al PVP del padrón${actual !== undefined ? ` (${pesos(actual.toString())})` : ""}, que se actualiza solo a las 9 y a las 17: no lo cambio desde acá. Si lo cambiás en Productos, queda fijo a mano y deja de actualizarse.${otras}`
+          ? `${producto.uno.nombre} vende al PVP del padrón${actual !== undefined ? ` (${pesos(actual.toString())})` : ""}, que se actualiza solo a las 9 y a las 17: no lo cambio desde acá. En Productos podés ponerle un aumento sobre el PVP o dejarlo fijo.${otras}`
           : `${producto.uno.nombre} es fraccionado: su precio sale del precio base. Cambialo en Productos.${otras}`,
         irA: "Productos",
       };

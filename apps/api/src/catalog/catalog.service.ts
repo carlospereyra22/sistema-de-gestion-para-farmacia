@@ -32,7 +32,9 @@ import {
   classifyCategoryEvidence,
   type CategoryEvidence,
 } from "./category-classification";
+import { resolverAumento, SIN_AUMENTO } from "./aumento-sobre-pvp";
 import { expectedSalePrice, fractionalPrice } from "./fractional-price";
+import { moduloApagado } from "../organizations/modulos";
 import { assertSplitLink } from "./split-link";
 import { withProductBarcode } from "./product-barcode";
 import { cambiosDelProducto } from "./producto-sin-conexion";
@@ -132,6 +134,8 @@ const CATALOG_PRODUCT_FIELDS = {
   splitTargetProductId: true,
   splitFactor: true,
   priceManual: true,
+  aumentoPrecioMinor: true,
+  aumentoPvpMinor: true,
   manualCostMinor: true,
   vatRate: true,
   externalReferenceUpdatedAt: true,
@@ -1731,6 +1735,7 @@ export class CatalogService {
       descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      aumentoPvpMinor?: number | null;
       manualCostMinor?: number | null;
       vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
@@ -1854,6 +1859,7 @@ export class CatalogService {
       descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      aumentoPvpMinor?: number | null;
       manualCostMinor?: number | null;
       vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
@@ -1928,6 +1934,7 @@ export class CatalogService {
       descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      aumentoPvpMinor?: number | null;
       manualCostMinor?: number | null;
       vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
@@ -2000,9 +2007,11 @@ export class CatalogService {
       actorId,
       imageContent,
     );
-    const updatedProduct = await tx.product.update({
+    let updatedProduct = await tx.product.update({
       where: { id: productId },
       data: {
+        // Se vuelve a resolver abajo, con la ficha ya cambiada.
+        ...SIN_AUMENTO,
         isMedication,
         // Sólo un medicamento es genérico: al dejar de serlo se apaga.
         isGeneric: isMedication
@@ -2174,6 +2183,24 @@ export class CatalogService {
           },
         },
       });
+    const aumento = resolverAumento({
+      antes: beforeProduct,
+      despues: updatedProduct,
+      pedido: input.aumentoPvpMinor,
+      precio: input.priceMinor,
+      precioActual: precioAntes === null ? null : BigInt(precioAntes),
+      unidadEsElEnvase:
+        updatedProduct.saleUnit === "UNIT" &&
+        (await moduloApagado(tx, organizationId, "MEDICAMENTOS")),
+    });
+    if (aumento.aumentoPvpMinor !== null)
+      updatedProduct = await tx.product.update({
+        where: { id: productId },
+        data: aumento,
+      });
+    const cambioElAumento =
+      aumento.aumentoPrecioMinor !== beforeProduct.aumentoPrecioMinor ||
+      aumento.aumentoPvpMinor !== beforeProduct.aumentoPvpMinor;
     const pricingChanged =
       input.priceMinor !== undefined ||
       input.priceDivisor !== undefined ||
@@ -2202,6 +2229,17 @@ export class CatalogService {
     const salePrice =
       (updatedProduct.priceManual && input.priceMinor !== undefined
         ? BigInt(input.priceMinor)
+        : undefined) ??
+      // Con su aumento, o al sacárselo, el precio sale siempre del PVP.
+      (linked &&
+      !divided &&
+      !updatedProduct.priceManual &&
+      updatedProduct.externalReferencePriceMinor !== null &&
+      (cambioElAumento || (aumento.aumentoPvpMinor !== null && pricingChanged))
+        ? (expectedSalePrice(
+            updatedProduct.externalReferencePriceMinor,
+            updatedProduct,
+          ) ?? undefined)
         : undefined) ??
       (backToAutomatic && updatedProduct.externalReferencePriceMinor != null
         ? (expectedSalePrice(
@@ -2251,6 +2289,8 @@ export class CatalogService {
         !divided &&
         !updatedProduct.priceManual &&
         !backToAutomatic &&
+        !cambioElAumento &&
+        aumento.aumentoPvpMinor === null &&
         input.priceDivisor !== null
       ) {
         const existingPrice = await tx.productPrice.findUnique({
@@ -2801,6 +2841,7 @@ export class CatalogService {
       descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      aumentoPvpMinor?: number | null;
       manualCostMinor?: number | null;
       vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
@@ -3053,6 +3094,7 @@ export class CatalogService {
       descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      aumentoPvpMinor?: number | null;
       manualCostMinor?: number | null;
       vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
@@ -3135,6 +3177,7 @@ export class CatalogService {
       descripcionCatalogo?: string;
       prescriptionRequired?: boolean;
       priceManual?: boolean;
+      aumentoPvpMinor?: number | null;
       manualCostMinor?: number | null;
       vatRate?: AlicuotaIva | null;
       splitTargetProductId?: string | null;
@@ -3179,8 +3222,35 @@ export class CatalogService {
       update: {},
       create: { organizationId, name: "Precio general" },
     });
+    const priceManual = input.priceManual ?? false;
+    const saleUnit = input.saleUnit ?? "BOX";
+    const pvp =
+      input.externalReferencePriceMinor === undefined
+        ? null
+        : BigInt(input.externalReferencePriceMinor);
+    const aumento = resolverAumento({
+      antes: null,
+      despues: {
+        externalReferenceSource: input.externalReferenceSource ?? null,
+        externalReferenceName: input.externalReferenceName?.trim() || null,
+        externalReferencePresentation:
+          input.externalReferencePresentation?.trim() ?? null,
+        externalReferencePriceMinor: pvp,
+        priceManual,
+        priceDivisor: input.priceDivisor ?? null,
+        saleUnit,
+      },
+      pedido: input.aumentoPvpMinor,
+      precio: input.priceMinor,
+      precioActual: null,
+      unidadEsElEnvase:
+        saleUnit === "UNIT" &&
+        Boolean(input.externalReferenceSource) &&
+        (await moduloApagado(tx, organizationId, "MEDICAMENTOS")),
+    });
     const product = await tx.product.create({
       data: {
+        ...aumento,
         // Sin conexión, el id es la clave de la PC (SISTEMA-79).
         ...(id ? { id } : {}),
         ...combinacion,
@@ -3219,7 +3289,7 @@ export class CatalogService {
           ? new Date()
           : undefined,
         saleUnit: input.saleUnit,
-        priceManual: input.priceManual ?? false,
+        priceManual,
         manualCostMinor:
           input.manualCostMinor == null ? null : BigInt(input.manualCostMinor),
         vatRate: input.vatRate ?? ivaPredeterminado(isMedication),
@@ -3253,7 +3323,9 @@ export class CatalogService {
             input.priceDivisor,
             input.priceMarkupBps ?? 0,
           )
-        : BigInt(input.priceMinor);
+        : aumento.aumentoPvpMinor !== null && pvp !== null
+          ? expectedSalePrice(pvp, product)!
+          : BigInt(input.priceMinor);
     await tx.productPrice.create({
       data: {
         productId: product.id,

@@ -775,6 +775,9 @@ export type CatalogProduct = {
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
   priceManual?: boolean;
+  /** Aumento sobre el PVP (SISTEMA-205): el precio elegido y el PVP de ese día. */
+  aumentoPrecioMinor?: string | null;
+  aumentoPvpMinor?: string | null;
   /** Costo cargado a mano, para productos sin compras (SISTEMA-132). */
   manualCostMinor?: string | null;
   /** IVA del producto (SISTEMA-132). Farmacia factura C: no cambia la factura. */
@@ -1304,6 +1307,7 @@ async function createCatalogProductEnLinea(
     splitTargetProductId?: string | null;
     splitFactor?: number | null;
     priceManual?: boolean;
+    aumentoPvpMinor?: number | null;
     manualCostMinor?: number | null;
     vatRate?: AlicuotaIva;
     imageDataUrl?: string;
@@ -1438,6 +1442,7 @@ async function updateCatalogProductEnLinea(
     splitTargetProductId?: string | null;
     splitFactor?: number | null;
     priceManual?: boolean;
+    aumentoPvpMinor?: number | null;
     manualCostMinor?: number | null;
     vatRate?: AlicuotaIva;
     imageDataUrl?: string | null;

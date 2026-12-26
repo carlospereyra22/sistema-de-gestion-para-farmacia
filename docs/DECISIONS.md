@@ -1033,3 +1033,11 @@ Pedido del usuario: que los cuatro diseños se vean terminados, con imágenes ac
 negocio suba las suyas. Se hicieron con dibujos SVG propios y no con fotos generadas: no hay un servicio de
 imágenes contratado, se adaptan a la paleta de cada negocio, no pesan y no pueden confundirse con un producto en
 venta. La foto propia los reemplaza de a uno. Ver [Catálogo online](CATALOGO_ONLINE.md).
+
+## El precio acompaña al PVP con su aumento (26/12/2026, SISTEMA-205)
+
+Pedido del usuario: si el PVP es $ 2.352 y se vende a $ 2.500, cuando el PVP sube el precio tiene que subir en la
+misma proporción. Hasta ahora cambiar el precio lo dejaba fijo. Se guardan los dos importes en lugar del
+porcentaje: con un % de dos decimales el precio elegido no quedaba exacto. De paso se arregló que fuera de la
+farmacia lo vinculado por unidad no seguía al PVP. Antes de publicar, `scripts/consultas/precios-que-van-a-seguir-al-pvp.sql`
+(sólo lectura) lista qué precios van a cambiar. Ver [Reglas](BUSINESS_RULES.md).

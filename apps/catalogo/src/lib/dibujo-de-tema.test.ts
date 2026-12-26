@@ -11,6 +11,8 @@ describe("ilustración de cada tarjeta sin foto (SISTEMA-204)", () => {
   it("sale de lo que dice el título, con acentos y en mayúsculas", () => {
     expect(farmacia("Protección solar")).toBe("SOL");
     expect(farmacia("DERMOCOSMÉTICA")).toBe("CUIDADO");
+    expect(farmacia("Cuidado de la piel")).toBe("CREMA");
+    expect(farmacia("Cuidado personal")).toBe("CABELLO");
     expect(farmacia("Mamá y bebé")).toBe("BEBE");
     expect(farmacia("Cuidado del cabello")).toBe("CABELLO");
     expect(farmacia("Rutina de noche")).toBe("NOCHE");
@@ -22,6 +24,8 @@ describe("ilustración de cada tarjeta sin foto (SISTEMA-204)", () => {
   it("los datos del negocio tienen el suyo", () => {
     expect(farmacia("Medios de pago")).toBe("TARJETA");
     expect(farmacia("Efectivo")).toBe("EFECTIVO");
+    expect(farmacia("Transferencia")).toBe("BANCO");
+    expect(farmacia("Débito")).toBe("TARJETA");
     expect(farmacia("Código QR")).toBe("QR");
     expect(farmacia("Envíos a domicilio")).toBe("ENVIO");
     expect(farmacia("Pedidos con receta")).toBe("RECETA");
@@ -34,6 +38,7 @@ describe("ilustración de cada tarjeta sin foto (SISTEMA-204)", () => {
     const panalera = (t: string) => dibujoDeTema(t, null, "PANALERA");
     expect(panalera("Pañales")).toBe("PANAL");
     expect(panalera("Mamaderas y chupetes")).toBe("MAMADERA");
+    expect(panalera("Leches y papillas")).toBe("LECHE");
     expect(panalera("Juguetes")).toBe("JUGUETES");
     const veterinaria = (t: string) => dibujoDeTema(t, null, "VETERINARIA");
     expect(veterinaria("Alimento para gatos")).toBe("ALIMENTO");

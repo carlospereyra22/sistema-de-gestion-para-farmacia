@@ -20,6 +20,7 @@ type ProductoConPrecio = {
   externalReferenceName: string | null;
   priceManual: boolean;
   priceDivisor: number | null;
+  aumentoPvpMinor: bigint | null;
   saleUnit: string;
 };
 
@@ -35,7 +36,9 @@ export function precioAutomatico(p: ProductoConPrecio) {
     Boolean(p.externalReferenceSource && p.externalReferenceName) &&
     p.externalReferenceSource !== FUENTE_SIN_ACTUALIZACION &&
     !p.priceManual &&
-    (p.priceDivisor != null || p.saleUnit === "BOX")
+    (p.priceDivisor != null ||
+      p.aumentoPvpMinor !== null ||
+      p.saleUnit === "BOX")
   );
 }
 
@@ -48,7 +51,11 @@ export const sinPrecioAutomatico: Prisma.ProductWhereInput = {
     ],
     externalReferenceName: { not: null },
     priceManual: false,
-    OR: [{ priceDivisor: { not: null } }, { saleUnit: "BOX" }],
+    OR: [
+      { priceDivisor: { not: null } },
+      { aumentoPvpMinor: { not: null } },
+      { saleUnit: "BOX" },
+    ],
   },
 };
 
@@ -166,6 +173,7 @@ export async function anotarCosto(
       externalReferenceName: true,
       priceManual: true,
       priceDivisor: true,
+      aumentoPvpMinor: true,
       saleUnit: true,
     },
   });

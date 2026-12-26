@@ -242,9 +242,7 @@ async function prepararBase(productos, clientes) {
               join(raiz, "scripts/fluidez/datos-visuales.sql"),
               "utf8",
             )
-          : // Sin ninguna caja, Ventas ofrece crear la primera (SISTEMA-204) y
-            // esa ventana tapa el buscador que se mide.
-            `\nINSERT INTO "CashRegister"(id,"branchId",name) VALUES(gen_random_uuid(),:'sucursal','Caja 1');\n`),
+          : ""),
     },
   );
 }

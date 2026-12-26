@@ -55,7 +55,7 @@ Abre un popup con las pestañas Cajas, Reglas operativas y Cierres y arqueos. Cr
 
 Sin cajas (SISTEMA-160): en Sesión no se muestra el hueco de los indicadores ni «Abrir caja», que no tiene qué abrir. En su lugar, un recuadro dice «Todavía no hay cajas en esta sucursal» (o «No hay cajas habilitadas» si sólo hay eliminadas), con el botón «Crear caja» que abre este popup en Cajas. Sin permiso para configurar, pide que la cree quien administra. En el popup, la lista vacía ocupa lo mismo que el formulario y señala dónde crearla.
 
-Primera caja (SISTEMA-204, 26/12/2026): si la sucursal nunca tuvo una caja, al entrar a Caja o a Ventas el fondo se difumina y aparece «Crear nueva caja», con el nombre «Caja 1» ya escrito. «Ahora no» lo cierra y no vuelve a salir solo en esa sucursal hasta recargar; en Caja queda el botón. Sin permiso para configurar, indica a quién pedírselo. Desde Ventas, al crearla ofrece ir a abrirla. Sin conexión no aparece. Código: `crear-primera-caja.tsx`.
+Primera caja (26/12/2026): la ventana «Crear nueva caja» de SISTEMA-204, que salía sola en Caja y en Ventas, se quitó en SISTEMA-205 a pedido del usuario. Alcanza con el recuadro de arriba y su botón «Crear caja».
 
 Editar y Eliminar caja abren su confirmación (`MaintenanceDialog`). Hasta SISTEMA-160, en modo desarrollo, el `close` del desmontaje doble de React llegaba cuando el popup ya se había vuelto a abrir y lo quitaba al instante: los botones parecían no hacer nada. Ahora el aviso de cierre sólo cuenta si el popup quedó cerrado.
 

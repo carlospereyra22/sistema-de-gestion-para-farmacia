@@ -25,6 +25,26 @@ it("cerrada sólo muestra el título", () => {
   expect(html(false)).not.toContain("Cantidad");
 });
 
+it("al editar uno sin stock se llama Cargar stock (SISTEMA-205)", () => {
+  const editando = renderToStaticMarkup(
+    <ProductStockInicial
+      token="t"
+      organizationId="o"
+      sucursal="Casa Central"
+      valor={STOCK_INICIAL_VACIO}
+      onChange={() => {}}
+      reglas={{}}
+      pideCosto={false}
+      costo={null}
+      titulo="Cargar stock"
+      ayuda="Sin stock en Casa Central"
+    />,
+  );
+  expect(editando).toContain("Cargar stock");
+  expect(editando).toContain("Sin stock en Casa Central");
+  expect(editando).not.toContain("Stock inicial");
+});
+
 it("abierta pide sólo lo que el producto lleva", () => {
   const todo = html(true);
   expect(todo).toContain("Número de lote");

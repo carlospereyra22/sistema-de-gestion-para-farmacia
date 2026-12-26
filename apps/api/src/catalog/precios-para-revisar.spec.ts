@@ -11,6 +11,7 @@ const vinculado = {
   externalReferenceName: "IBUPROFENO",
   priceManual: false,
   priceDivisor: null,
+  aumentoPvpMinor: null,
   saleUnit: "BOX",
 };
 const sinVinculo = {
@@ -18,6 +19,7 @@ const sinVinculo = {
   externalReferenceName: null,
   priceManual: false,
   priceDivisor: null,
+  aumentoPvpMinor: null,
   saleUnit: "UNIT",
 };
 
@@ -26,6 +28,14 @@ describe("precios para revisar (SISTEMA-161)", () => {
     expect(precioAutomatico(vinculado)).toBe(true);
     expect(
       precioAutomatico({ ...vinculado, saleUnit: "BLISTER", priceDivisor: 10 }),
+    ).toBe(true);
+    // Por unidad, con su aumento sobre el PVP (SISTEMA-205).
+    expect(
+      precioAutomatico({
+        ...vinculado,
+        saleUnit: "UNIT",
+        aumentoPvpMinor: 1n,
+      }),
     ).toBe(true);
   });
 

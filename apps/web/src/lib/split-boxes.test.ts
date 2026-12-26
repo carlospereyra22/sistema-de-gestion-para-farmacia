@@ -141,6 +141,21 @@ describe("presentación nueva al abrir desde Ventas (SISTEMA-137)", () => {
       800000n,
     );
     expect(origenDelPrecio(caja("x 20")).base).toBe(800000n);
+    // Con aumento sobre el PVP (SISTEMA-205), como la API.
+    expect(
+      origenDelPrecio({
+        ...conReferencia,
+        aumentoPrecioMinor: "110000",
+        aumentoPvpMinor: "100000",
+      }),
+    ).toMatchObject({ conReferencia: true, base: 860900n, markupBps: 1000 });
+    expect(
+      origenDelPrecio({
+        ...conReferencia,
+        aumentoPrecioMinor: "90000",
+        aumentoPvpMinor: "100000",
+      }),
+    ).toMatchObject({ conReferencia: false, base: 800000n, markupBps: 0 });
   });
   it("un blíster fraccionado se abre en unidades sobre la misma base", () => {
     const blister = {

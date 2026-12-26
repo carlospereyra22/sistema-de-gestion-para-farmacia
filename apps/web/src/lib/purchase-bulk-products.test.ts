@@ -237,6 +237,7 @@ describe("fuera de la farmacia (SISTEMA-193)", () => {
 describe("blísteres de la factura (SISTEMA-157)", () => {
   const fabamox = {
     ...reference,
+    source: "official" as const,
     name: "FABAMOX",
     presentation: "500 mg comp.x 80",
     priceMinor: 10141900,
@@ -312,12 +313,25 @@ describe("blísteres de la factura (SISTEMA-157)", () => {
     expect(blister).not.toHaveProperty("priceBaseMinor");
   });
 
-  it("con precio a mano, la caja queda a mano y el blíster parte de ese precio", () => {
+  it("más caro que el PVP, la caja y el blíster lo acompañan con ese aumento (SISTEMA-205)", () => {
+    expect(
+      bulkProductInput("7798032936659", fabamox, opciones, "", 11156090),
+    ).toMatchObject({ priceMinor: 11156090, aumentoPvpMinor: 10141900 });
+    expect(
+      blisterInput(fabamox, diezDeOcho, opciones, 11156090, 500),
+    ).toMatchObject({
+      externalReferencePriceMinor: 10141900,
+      priceDivisor: 10,
+      priceMarkupBps: 1550,
+    });
+  });
+
+  it("más barato que el PVP, el blíster parte del precio de la caja", () => {
     expect(
       bulkProductInput("7798032936659", fabamox, opciones, "", 9000000),
     ).toMatchObject({
       priceMinor: 9000000,
-      priceManual: true,
+      aumentoPvpMinor: 10141900,
       externalReferencePriceMinor: 10141900,
     });
     const blister = blisterInput(fabamox, diezDeOcho, opciones, 9000000);

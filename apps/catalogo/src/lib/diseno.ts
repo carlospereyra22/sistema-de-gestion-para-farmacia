@@ -100,6 +100,59 @@ export const colorDeTarjeta = (
         oscuro: !["MARCA_CLARO", "ACENTO_CLARO", "BLANCO"].includes(color),
       };
 
+/** Los detalles de un dibujo en blanco, del color que tiene atrás. */
+export const DIBUJO_EN_BLANCO: Record<ColorDiseno, string> = {
+  MARCA: "dibujo-en-marca",
+  MARCA_CLARO: "",
+  DEGRADE: "dibujo-en-marca",
+  ACENTO: "dibujo-en-acento",
+  ACENTO_CLARO: "",
+  OSCURO: "dibujo-en-oscuro",
+  BLANCO: "",
+};
+
+/** El mismo color, pleno y oscuro: "#dd9bc6" → un magenta. Null si es un gris. */
+export function tonoIntenso(hex: string): string | null {
+  const [r, g, b] = [1, 3, 5].map(
+    (i) => parseInt(hex.slice(i, i + 2), 16) / 255,
+  ) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const croma = max - Math.min(r, g, b);
+  if (croma < 0.06) return null;
+  const tono =
+    max === r
+      ? ((g - b) / croma + 6) % 6
+      : max === g
+        ? (b - r) / croma + 2
+        : (r - g) / croma + 4;
+  return `hsl(${Math.round(tono * 60)} 55% 38%)`;
+}
+
+/**
+ * Con qué color se dibuja donde falta una foto (SISTEMA-205, pedido del
+ * usuario): sobre un fondo claro, el de la tarjeta bien pleno o el de la marca,
+ * nunca el casi negro del texto; los detalles, en blanco. Sobre uno oscuro va
+ * en blanco, como el texto, con los detalles del color de la tarjeta. `sobreClaro`: el dibujo va sobre un tinte
+ * claro del color aunque el color sea oscuro.
+ */
+export function colorDelDibujo(
+  color: ColorDiseno | ColorPropioDiseno,
+  sobreClaro = false,
+): { clase: string; estilo?: CSSProperties } {
+  if (!sobreClaro && colorDeTarjeta(color).oscuro)
+    return esColorPropio(color)
+      ? {
+          clase: "",
+          estilo: { "--detalle-del-dibujo": color } as CSSProperties,
+        }
+      : { clase: DIBUJO_EN_BLANCO[color] };
+  const intenso = esColorPropio(color) ? tonoIntenso(color) : null;
+  if (intenso) return { clase: "dibujo-en-color", estilo: { color: intenso } };
+  return {
+    clase: `dibujo-en-color ${color.startsWith("ACENTO") ? "text-oferta-700" : "text-teal-700"}`,
+  };
+}
+
 /** El color de la barra del menú. */
 export const fondoDeMenu = (
   fondo: FondoMenuDiseno | ColorPropioDiseno,

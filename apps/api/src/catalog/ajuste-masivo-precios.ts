@@ -18,6 +18,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
+import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
 import { Prisma } from "@prisma/client";
 import { condicionesDeTexto, palabrasDeBusqueda } from "./busqueda-productos";
 import { PrismaService } from "../prisma/prisma.service";
@@ -136,10 +137,22 @@ export function huellaDelAjuste(input: AplicarAjusteDto) {
   return createHash("sha256").update(JSON.stringify(ordenado)).digest("hex");
 }
 
+/** Lo mismo que `puedeLlevarAumento` (aumento-sobre-pvp.ts), en la base. */
+const llevaAumento = (alias: "p" | "x", nuevo: Prisma.Sql) => {
+  const de = (columna: string) => Prisma.raw(`${alias}."${columna}"`);
+  return Prisma.sql`(NOT ${de("priceManual")} AND ${de("priceDivisor")} IS NULL
+    AND coalesce(${de("externalReferenceSource")}, '') NOT IN ('', ${FUENTE_SIN_ACTUALIZACION})
+    AND coalesce(${de("externalReferenceName")}, '') <> ''
+    AND coalesce(${de("externalReferencePriceMinor")}, 0) > 0 AND (${nuevo}) > 0
+    AND (${de("saleUnit")}::text = 'BOX' OR ${de("aumentoPvpMinor")} IS NOT NULL))`;
+};
+
 type Resumen = {
   cantidad: number;
   cambian: number;
   pasanAMano: number;
+  /** Con PVP: lo siguen con el % que les queda (SISTEMA-205). */
+  siguenAlPvp: number;
   fueraDeRango: number;
 };
 
@@ -175,24 +188,31 @@ export class AjusteMasivoPrecios {
     const donde = condicionesDelAlcance(organizationId, priceListId, input);
     const aMano = general
       ? Prisma.sql`count(*) FILTER (WHERE x.nuevo <> x.antes AND NOT x."priceManual"
+          AND NOT ${llevaAumento("x", Prisma.sql`x.nuevo`)}
           AND ((coalesce(x."externalReferenceSource", '') <> '' AND coalesce(x."externalReferenceName", '') <> '')
             OR x."priceDivisor" IS NOT NULL))`
+      : Prisma.sql`0`;
+    const siguen = general
+      ? Prisma.sql`count(*) FILTER (WHERE x.nuevo <> x.antes AND ${llevaAumento("x", Prisma.sql`x.nuevo`)})`
       : Prisma.sql`0`;
     const [fila] = await cliente.$queryRaw<
       {
         cantidad: bigint;
         cambian: bigint;
         pasan_a_mano: bigint;
+        siguen_al_pvp: bigint;
         fuera: bigint;
       }[]
     >`
       SELECT count(*) AS cantidad,
         count(*) FILTER (WHERE x.nuevo <> x.antes) AS cambian,
         ${aMano} AS pasan_a_mano,
+        ${siguen} AS siguen_al_pvp,
         count(*) FILTER (WHERE x.nuevo < 0 OR x.nuevo > ${PRECIO_MAXIMO.toString()}::numeric) AS fuera
       FROM (
         SELECT pp."amountMinor"::numeric AS antes, ${nuevo} AS nuevo,
-          p."priceManual", p."priceDivisor",
+          p."priceManual", p."priceDivisor", p."saleUnit",
+          p."aumentoPvpMinor", p."externalReferencePriceMinor",
           p."externalReferenceSource", p."externalReferenceName"
         FROM "ProductPrice" pp
         JOIN "Product" p ON p.id = pp."productId"
@@ -202,6 +222,7 @@ export class AjusteMasivoPrecios {
       cantidad: Number(fila?.cantidad ?? 0),
       cambian: Number(fila?.cambian ?? 0),
       pasanAMano: Number(fila?.pasan_a_mano ?? 0),
+      siguenAlPvp: Number(fila?.siguen_al_pvp ?? 0),
       fueraDeRango: Number(fila?.fuera ?? 0),
     };
   }
@@ -330,7 +351,11 @@ export class AjusteMasivoPrecios {
         await tx.$executeRaw`
           CREATE TEMP TABLE ajuste_masivo ON COMMIT DROP AS
           SELECT p.id AS "productId", pp."amountMinor" AS antes, (${nuevo})::bigint AS nuevo,
-            (NOT p."priceManual" AND ((coalesce(p."externalReferenceSource", '') <> '' AND coalesce(p."externalReferenceName", '') <> '')
+            ${llevaAumento("p", nuevo)} AS con_aumento,
+            p."aumentoPrecioMinor" AS aumento_precio, p."aumentoPvpMinor" AS aumento_pvp,
+            p."externalReferencePriceMinor" AS pvp,
+            (p."saleUnit"::text = 'BOX' AND (${nuevo})::bigint = p."externalReferencePriceMinor") AS igual_al_pvp,
+            (NOT p."priceManual" AND NOT ${llevaAumento("p", nuevo)} AND ((coalesce(p."externalReferenceSource", '') <> '' AND coalesce(p."externalReferenceName", '') <> '')
               OR p."priceDivisor" IS NOT NULL)) AS a_mano
           FROM "ProductPrice" pp
           JOIN "Product" p ON p.id = pp."productId"
@@ -345,9 +370,17 @@ export class AjusteMasivoPrecios {
           // Como al cambiarlo en el editor (SISTEMA-161): si el precio salía
           // del PVP o de la caja, queda a mano.
           pasaronAMano = await tx.$executeRaw`
-            UPDATE "Product" p SET "priceManual" = true, "updatedAt" = now()
+            UPDATE "Product" p SET "priceManual" = true, "updatedAt" = now(),
+              "aumentoPrecioMinor" = NULL, "aumentoPvpMinor" = NULL
             FROM ajuste_masivo a
             WHERE a.a_mano AND p.id = a."productId" AND p."organizationId" = ${organizationId}::uuid`;
+          // Con PVP lo sigue con el % que le quedó (SISTEMA-205).
+          await tx.$executeRaw`
+            UPDATE "Product" p SET "updatedAt" = now(),
+              "aumentoPrecioMinor" = CASE WHEN a.igual_al_pvp THEN NULL ELSE a.nuevo END,
+              "aumentoPvpMinor" = CASE WHEN a.igual_al_pvp THEN NULL ELSE a.pvp END
+            FROM ajuste_masivo a
+            WHERE a.con_aumento AND p.id = a."productId" AND p."organizationId" = ${organizationId}::uuid`;
           // Un registro por producto, como el editor: así una edición sin
           // conexión posterior no pisa el precio nuevo (camposPisados).
           await tx.$executeRaw`
@@ -355,9 +388,16 @@ export class AjusteMasivoPrecios {
             SELECT gen_random_uuid(), ${organizationId}::uuid, ${actorId}::uuid, 'PRODUCT', a."productId", 'PRODUCT_UPDATED',
               CASE WHEN a.a_mano
                 THEN jsonb_build_object('priceMinor', a.antes::text, 'priceManual', false)
+                WHEN a.con_aumento
+                THEN jsonb_build_object('priceMinor', a.antes::text,
+                  'aumentoPrecioMinor', a.aumento_precio::text, 'aumentoPvpMinor', a.aumento_pvp::text)
                 ELSE jsonb_build_object('priceMinor', a.antes::text) END,
               CASE WHEN a.a_mano
                 THEN jsonb_build_object('priceMinor', a.nuevo::text, 'priceManual', true, 'origen', 'LISTA_PRECIO_GENERAL')
+                WHEN a.con_aumento
+                THEN jsonb_build_object('priceMinor', a.nuevo::text, 'origen', 'LISTA_PRECIO_GENERAL',
+                  'aumentoPrecioMinor', CASE WHEN a.igual_al_pvp THEN NULL ELSE a.nuevo::text END,
+                  'aumentoPvpMinor', CASE WHEN a.igual_al_pvp THEN NULL ELSE a.pvp::text END)
                 ELSE jsonb_build_object('priceMinor', a.nuevo::text, 'origen', 'LISTA_PRECIO_GENERAL') END,
               now()
             FROM ajuste_masivo a`;

@@ -11,6 +11,8 @@ function setup() {
     externalReferenceName: "Crema",
     externalReferencePriceMinor: 5000n,
     priceDivisor: null,
+    aumentoPrecioMinor: null,
+    aumentoPvpMinor: null,
     saleUnit: "BOX",
     prescriptionRequired: false,
   };

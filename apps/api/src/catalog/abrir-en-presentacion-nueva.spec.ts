@@ -50,6 +50,35 @@ describe("abrir cajas en una presentación nueva (SISTEMA-137)", () => {
 });
 
 describe("de qué sale el precio de lo que se abre (SISTEMA-137)", () => {
+  it("una caja con aumento sobre el PVP lo pasa a lo que se abre (SISTEMA-205)", () => {
+    const caja = {
+      priceManual: false,
+      externalReferenceSource: "official",
+      externalReferenceName: "X",
+      externalReferencePriceMinor: 100_000n,
+      priceDivisor: null,
+      priceMarkupBps: 0,
+      priceBaseMinor: null,
+      aumentoPrecioMinor: 110_000n,
+      aumentoPvpMinor: 100_000n,
+    };
+    expect(precioDeOrigen(caja, 110_000n)).toEqual({
+      conReferencia: true,
+      base: 100_000n,
+      divisor: 1,
+      markupBps: 1000,
+    });
+    // Más barata que el PVP: se reparte el precio de hoy.
+    expect(
+      precioDeOrigen({ ...caja, aumentoPrecioMinor: 90_000n }, 90_000n),
+    ).toEqual({
+      conReferencia: false,
+      base: 90_000n,
+      divisor: 1,
+      markupBps: 0,
+    });
+  });
+
   const sinNada = {
     priceManual: false,
     externalReferenceSource: null,
@@ -58,6 +87,8 @@ describe("de qué sale el precio de lo que se abre (SISTEMA-137)", () => {
     priceDivisor: null,
     priceMarkupBps: 0,
     priceBaseMinor: null,
+    aumentoPrecioMinor: null,
+    aumentoPvpMinor: null,
   };
   const caja = {
     ...sinNada,

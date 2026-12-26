@@ -126,6 +126,12 @@ export class CreateProductDto {
   @IsOptional() @IsString() @MaxLength(2000) descripcionCatalogo?: string;
   @IsOptional() @IsBoolean() prescriptionRequired?: boolean;
   @IsOptional() @IsBoolean() priceManual?: boolean;
+  /**
+   * PVP con el que se puso `priceMinor` (SISTEMA-205): el precio lo sigue en esa
+   * proporción. null: igual al PVP.
+   */
+  @IsOptional() @IsInt() @Min(1) @Max(999999999999) aumentoPvpMinor?:
+    number | null;
   /** Costo a mano mientras el producto no tiene compras (SISTEMA-132, de DRO-17). */
   @IsOptional() @IsInt() @Min(0) @Max(999999999999) manualCostMinor?:
     number | null;
@@ -329,6 +335,12 @@ export class UpdateProductDto {
   @IsOptional() @IsString() @MaxLength(2000) descripcionCatalogo?: string;
   @IsOptional() @IsBoolean() prescriptionRequired?: boolean;
   @IsOptional() @IsBoolean() priceManual?: boolean;
+  /**
+   * PVP con el que se puso `priceMinor` (SISTEMA-205): el precio lo sigue en esa
+   * proporción. null: igual al PVP.
+   */
+  @IsOptional() @IsInt() @Min(1) @Max(999999999999) aumentoPvpMinor?:
+    number | null;
   /** Costo a mano mientras el producto no tiene compras (SISTEMA-132, de DRO-17). */
   @IsOptional() @IsInt() @Min(0) @Max(999999999999) manualCostMinor?:
     number | null;

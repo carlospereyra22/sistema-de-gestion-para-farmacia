@@ -22,6 +22,7 @@ import {
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CatalogService } from "./catalog.service";
+import { puedeLlevarAumento, SIN_AUMENTO } from "./aumento-sobre-pvp";
 import { precioQueQuedaAMano } from "./precio-general-a-mano";
 
 export class PriceChangeDto {
@@ -402,13 +403,31 @@ async function precioGeneralCambiado(
       priceManual: true,
       priceDivisor: true,
       saleUnit: true,
+      externalReferencePriceMinor: true,
+      aumentoPrecioMinor: true,
+      aumentoPvpMinor: true,
     },
   });
-  const aMano = precioQueQuedaAMano(producto);
+  const pvp = producto.externalReferencePriceMinor;
+  const precio = BigInt(datos.despues);
+  // Con PVP lo sigue en la misma proporción (SISTEMA-205); lo fraccionado o sin
+  // actualización queda a mano.
+  const sigue = puedeLlevarAumento(producto, precio);
+  const aumento = sigue
+    ? producto.saleUnit === "BOX" && precio === pvp
+      ? SIN_AUMENTO
+      : { aumentoPrecioMinor: precio, aumentoPvpMinor: pvp }
+    : null;
+  const aMano = !sigue && precioQueQuedaAMano(producto);
   if (aMano)
     await tx.product.update({
       where: { id: datos.productId },
-      data: { priceManual: true },
+      data: { priceManual: true, ...SIN_AUMENTO },
+    });
+  else if (aumento)
+    await tx.product.update({
+      where: { id: datos.productId },
+      data: aumento,
     });
   await tx.auditLog.create({
     data: {
@@ -420,10 +439,24 @@ async function precioGeneralCambiado(
       before: {
         priceMinor: datos.antes,
         ...(aMano ? { priceManual: false } : {}),
+        ...(aumento
+          ? {
+              aumentoPrecioMinor:
+                producto.aumentoPrecioMinor?.toString() ?? null,
+              aumentoPvpMinor: producto.aumentoPvpMinor?.toString() ?? null,
+            }
+          : {}),
       },
       after: {
         priceMinor: datos.despues,
         ...(aMano ? { priceManual: true } : {}),
+        ...(aumento
+          ? {
+              aumentoPrecioMinor:
+                aumento.aumentoPrecioMinor?.toString() ?? null,
+              aumentoPvpMinor: aumento.aumentoPvpMinor?.toString() ?? null,
+            }
+          : {}),
         origen: "LISTA_PRECIO_GENERAL",
       },
     },

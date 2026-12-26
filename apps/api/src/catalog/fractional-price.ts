@@ -1,4 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
+import { precioConAumento, type Aumento } from "./aumento-sobre-pvp";
 
 export function fractionalPrice(
   base: bigint | null,
@@ -33,7 +34,7 @@ export function expectedSalePrice(
     saleUnit: string;
     priceDivisor: number | null;
     priceMarkupBps: number;
-  },
+  } & Aumento,
 ): bigint | null {
   if (product.priceDivisor != null)
     return fractionalPrice(
@@ -41,5 +42,8 @@ export function expectedSalePrice(
       product.priceDivisor,
       product.priceMarkupBps,
     );
-  return product.saleUnit === "BOX" ? amount : null;
+  return (
+    precioConAumento(amount, product) ??
+    (product.saleUnit === "BOX" ? amount : null)
+  );
 }

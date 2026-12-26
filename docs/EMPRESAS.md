@@ -110,7 +110,7 @@ comercio nuevo arranca apagado. Con él:
   como medicamento (la API lo exige) y toma el PVP de las 09:00 y las 17:00, con las reglas de siempre: lleva
   lote. En el formulario el interruptor se llama «Con PVP de la base»; apagarlo quita el vínculo.
 - Fuera de la farmacia lo vinculado no pasa a la categoría Medicamentos y se vende por unidad salvo que se
-  cambie.
+  cambie. Por unidad también sigue al PVP, con el aumento que le ponga el negocio (SISTEMA-205).
 - Compras también usa la base (SISTEMA-193): reconoce los renglones de una factura, sugiere el producto con su
   PVP y sabe cuántas unidades trae la caja. Lo que se crea desde ahí queda por unidad y sin la categoría
   Medicamentos, como en Nuevo producto.
@@ -209,7 +209,8 @@ alcanza con copiarlo: ese producto sigue el PVP aunque la empresa no tenga la ba
 | Sin PVP, nuevo                      | Entra con el precio de quien envía, que se puede cambiar             |
 | Sin PVP, ya existe                  | Su precio no cambia                                                  |
 
-Como en la farmacia, sigue el PVP lo que se vende por caja o fraccionado.
+Sigue el PVP lo que se vende por caja, fraccionado o, si quien envía lo vende así, por unidad. Lleva el aumento
+sobre el PVP de quien envía (SISTEMA-205).
 
 ### La plata
 

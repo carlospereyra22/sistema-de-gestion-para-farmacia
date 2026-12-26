@@ -89,8 +89,8 @@ final: el cliente de una venta es opcional y no se pregunta.
 vende al **PVP**, que se actualiza solo a las 9 y a las 17; los productos sin PVP
 tienen costo y un **precio de venta manual**. Por eso:
 
-- Con PVP del padrón: el asistente no lo cambia; explica que en Productos quedaría fijo
-  a mano y lleva a Productos.
+- Con PVP del padrón: el asistente no lo cambia; explica que en Productos se le pone un
+  aumento sobre el PVP y lleva a Productos.
 - Fraccionado: su precio sale del precio base; se cambia en Productos.
 - Precio manual: el Precio general se cambia como en el editor de Productos
   (`PATCH …/catalog/products/:id/details` con `priceMinor`).

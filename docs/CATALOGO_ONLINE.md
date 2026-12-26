@@ -1285,7 +1285,9 @@ usa franjas de aviso, también de ejemplo, para que se vea terminado desde el pr
 mosaicos, promos, banners, «Imagen y texto» y el banner del costado de Productos que no tienen foto
 muestran un dibujo acorde al rubro y al título (por ejemplo, un pañal, un perro o un perfume).
 
-- Los 34 dibujos son SVG propios (`apps/catalogo/src/dibujos.tsx`), con los colores del negocio. No
+- Los 37 dibujos son SVG propios (`apps/catalogo/src/dibujos.tsx`), con los colores del negocio. Sobre fondo claro
+  van en el color de la marca o en un tono pleno del color de la tarjeta, con los detalles en blanco, nunca en el
+  casi negro del texto (`colorDelDibujo`, SISTEMA-205). No
   se descargan, no ocupan lugar y no representan productos reales.
 - Cuál va en cada lugar lo decide `apps/catalogo/src/lib/dibujo-de-tema.ts` por el título, el
   destino y el rubro.

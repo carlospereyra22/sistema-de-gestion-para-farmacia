@@ -19,7 +19,7 @@ export function ImprimirDeProductos({
   cargarEtiquetas,
   ...cotizacion
 }: ComponentProps<typeof ImprimirProductosDialog> & {
-  cargarEtiquetas: () => Promise<CargaDeEtiquetas>;
+  cargarEtiquetas: (soloConStock: boolean) => Promise<CargaDeEtiquetas>;
 }) {
   const [que, setQue] = useState<"cotizacion" | "etiquetas">();
   const volver = () => setQue(undefined);

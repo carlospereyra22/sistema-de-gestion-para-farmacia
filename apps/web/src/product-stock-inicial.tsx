@@ -19,7 +19,8 @@ const campo =
 
 /**
  * "Stock inicial" de un producto nuevo (SISTEMA-183): cerrada, la vista queda
- * igual. Pide sólo lo que el producto lleva y se guarda junto con él.
+ * igual. Pide sólo lo que el producto lleva y se guarda junto con él. Al editar
+ * uno sin stock es «Cargar stock» (SISTEMA-205).
  */
 export function ProductStockInicial({
   token,
@@ -30,6 +31,8 @@ export function ProductStockInicial({
   reglas,
   pideCosto,
   costo,
+  titulo = "Stock inicial",
+  ayuda = "Opcional",
   abiertaAlEmpezar = false,
 }: {
   token: string;
@@ -42,6 +45,9 @@ export function ProductStockInicial({
   pideCosto: boolean;
   /** Costo del producto ya con formato; null si falta. */
   costo: string | null;
+  titulo?: string;
+  /** Al lado del título mientras no se escribió una cantidad. */
+  ayuda?: string;
   abiertaAlEmpezar?: boolean;
 }): ReactElement {
   const [abierta, setAbierta] = useState(abiertaAlEmpezar);
@@ -74,11 +80,9 @@ export function ProductStockInicial({
         className="flex w-full items-center gap-2.5 rounded-xl px-4 py-4 text-left text-sm sm:px-5"
       >
         <Boxes size={17} className="shrink-0 text-teal-700" aria-hidden />
-        <span className="text-sm font-semibold text-slate-700">
-          Stock inicial
-        </span>
+        <span className="text-sm font-semibold text-slate-700">{titulo}</span>
         <span className="min-w-0 flex-1 text-sm text-slate-500">
-          {!abierta && valor.cantidad ? `${valor.cantidad} un.` : "Opcional"}
+          {!abierta && valor.cantidad ? `${valor.cantidad} un.` : ayuda}
         </span>
         <ChevronDown
           size={18}

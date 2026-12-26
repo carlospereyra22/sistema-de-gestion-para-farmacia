@@ -58,6 +58,7 @@ import {
   type AlcanceDelAjuste,
   type VistaPreviaDelAjuste,
 } from "./lib/ajuste-masivo";
+import { textoQuedanAMano, textoSiguenAlPvp } from "./lib/aumento-pvp";
 import {
   EVENTO_ABRIR_PARA_REVISAR,
   getCantidadParaRevisar,
@@ -630,12 +631,24 @@ export function PriceListsWorkspace({
             ),
     [included, busqueda, category, laboratory, tipoPrecio, enServidor],
   );
-  const aManoAlGuardar = changes.filter((c) => {
+  // Con PVP lo siguen con su % nuevo; fraccionados y los de una fuente que no
+  // se actualiza quedan a mano (SISTEMA-205, igual que la API).
+  const conPvpAlGuardar = changes.flatMap((c) => {
     const producto = productoConocido(c.productId);
-    return (
-      producto && conPvp(producto) && !producto.priceManual && c.amountMinor
-    );
-  }).length;
+    return producto &&
+      conPvp(producto) &&
+      !producto.priceManual &&
+      c.amountMinor
+      ? [producto]
+      : [];
+  });
+  const siguenAlGuardar = conPvpAlGuardar.filter(
+    (p) =>
+      p.priceDivisor == null &&
+      p.externalReferenceSource !== "preciosderemedios" &&
+      (p.saleUnit === "BOX" || p.aumentoPvpMinor != null),
+  ).length;
+  const aManoAlGuardar = conPvpAlGuardar.length - siguenAlGuardar;
   // Con conexión: la página del servidor, sin lo que se quita en el borrador
   // y, arriba de la primera, lo que se agrega y todavía no se guardó.
   const agregados = enServidor
@@ -1322,9 +1335,12 @@ export function PriceListsWorkspace({
           <p className="text-sm text-slate-500">
             {esGeneral && aManoAlGuardar > 0 && (
               <span className="mb-2 block font-medium text-amber-700">
-                {aManoAlGuardar === 1
-                  ? "1 medicamento con PVP queda con precio a mano: deja de actualizarse solo."
-                  : `${aManoAlGuardar} medicamentos con PVP quedan con precio a mano: dejan de actualizarse solos.`}
+                {textoQuedanAMano(aManoAlGuardar)}
+              </span>
+            )}
+            {esGeneral && siguenAlGuardar > 0 && (
+              <span className="mb-2 block">
+                {textoSiguenAlPvp(siguenAlGuardar)}
               </span>
             )}
             Los cambios se aplican solo a {selected?.name}. Los productos no
@@ -1657,9 +1673,12 @@ export function PriceListsWorkspace({
               )}
               {esGeneral && preview && preview.pasanAMano > 0 && (
                 <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                  {preview.pasanAMano === 1
-                    ? "1 producto con PVP o fraccionado queda con precio a mano: deja de actualizarse solo."
-                    : `${preview.pasanAMano.toLocaleString("es-AR")} productos con PVP o fraccionados quedan con precio a mano: dejan de actualizarse solos.`}
+                  {textoQuedanAMano(preview.pasanAMano)}
+                </p>
+              )}
+              {esGeneral && (preview?.siguenAlPvp ?? 0) > 0 && (
+                <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                  {textoSiguenAlPvp(preview!.siguenAlPvp!)}
                 </p>
               )}
               <div

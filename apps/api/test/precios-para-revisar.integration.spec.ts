@@ -113,6 +113,7 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
         isMedication: true,
         externalReferenceSource: "official",
         externalReferenceName: "IBUPROFENO",
+        externalReferencePriceMinor: 500000n,
       },
     });
     await db.productPrice.createMany({
@@ -262,7 +263,7 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
     });
   }, 60000);
 
-  it("en el Precio general se baja un vinculado y queda a mano", async () => {
+  it("en el Precio general se baja un vinculado y sigue al PVP con su proporción", async () => {
     const f = await fixture();
     const listas = new PriceListUpdates(f.db, new CatalogService(f.db));
     await listas.save(f.dueño, f.org, f.general, {
@@ -287,8 +288,13 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
         f.db.product.findUniqueOrThrow({ where: { id } }),
       ),
     );
-    // El vinculado deja de seguir al PVP; el de margen no cambia de tipo.
-    expect(vinculado!.priceManual).toBe(true);
+    // El vinculado sigue al PVP con su proporción (SISTEMA-205); el de margen
+    // no cambia de tipo.
+    expect(vinculado!.priceManual).toBe(false);
+    expect(vinculado!.aumentoPrecioMinor).toBe(450000n);
+    expect(vinculado!.aumentoPvpMinor).toBe(
+      vinculado!.externalReferencePriceMinor,
+    );
     expect(shampoo!.priceManual).toBe(false);
   }, 60000);
 
