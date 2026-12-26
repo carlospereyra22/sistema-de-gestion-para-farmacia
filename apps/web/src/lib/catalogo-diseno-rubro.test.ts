@@ -13,7 +13,7 @@ const actual = {
   secciones: [],
 } as DisenoCatalogo;
 const DE_FARMACIA =
-  /farmacia|medicament|receta|dermocosm|vitamin|ibuprof|médic|vichy|roche|bag[oó]|eucerin/i;
+  /farmacia|medicament|receta|dermocosm|vitamin|ibuprof|médic|vichy|roche|bag[oó]|eucerin|rutina/i;
 
 describe("diseños de partida por rubro (SISTEMA-194)", () => {
   it.each(BASES)("%s: la farmacia lo recibe como siempre", (base) => {

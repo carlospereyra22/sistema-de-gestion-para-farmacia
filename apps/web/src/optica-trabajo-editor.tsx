@@ -145,9 +145,13 @@ export function EditorDeTrabajo({
   const [cliente, setCliente] = useState<Party | undefined>(() =>
     memoria?.clientes?.find(({ id }) => id === deQuien?.id),
   );
-  const [recetas, setRecetas] = useState<RecetaDeOptica[]>(
-    conReceta ? [conReceta] : [],
-  );
+  // La del trabajo se ve desde el principio; las demás llegan enseguida.
+  const [recetas, setRecetas] = useState<RecetaDeOptica[]>(() => {
+    const suya = conReceta ?? (trabajo ?? repetir)?.receta;
+    return suya && !suya.anulada ? [suya] : [];
+  });
+  // De quién son las que ya llegaron: antes no se dice que no tiene.
+  const [recetasDe, setRecetasDe] = useState("");
   const [laboratorios, setLaboratorios] = useState<Party[]>([]);
   const [altaDeReceta, setAltaDeReceta] = useState(false);
   const [error, setError] = useState("");
@@ -190,10 +194,11 @@ export function EditorDeTrabajo({
     if (!clienteId) return setRecetas([]);
     let vigente = true;
     void getRecetas(token, organizationId, { cliente: clienteId })
-      .then(
-        ({ items }) =>
-          vigente && setRecetas(items.filter(({ anulada }) => !anulada)),
-      )
+      .then(({ items }) => {
+        if (!vigente) return;
+        setRecetas(items.filter(({ anulada }) => !anulada));
+        setRecetasDe(clienteId);
+      })
       .catch(() => undefined);
     return () => {
       vigente = false;
@@ -321,7 +326,13 @@ export function EditorDeTrabajo({
 
   const receta = recetas.find((r) => r.id === t.recetaId);
   const opcionesDeReceta = [
-    { value: "", label: recetas.length ? "Sin receta" : "No tiene cargadas" },
+    {
+      value: "",
+      label:
+        !recetas.length && t.clienteId && recetasDe === t.clienteId
+          ? "No tiene cargadas"
+          : "Sin receta",
+    },
     ...recetas.map((r) => ({
       value: r.id,
       label: `${fechaCorta(r.fecha)} · ${nombreDeUso(r.uso)}`,

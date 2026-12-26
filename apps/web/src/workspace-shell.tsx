@@ -504,6 +504,7 @@ import {
   cuentaParaCobrar,
   esDelTrabajo,
   nombreDelCobro,
+  nombreEncargado,
   opticaParaEnviar,
   sigueEnLaVenta,
   type TrabajoEnVenta,
@@ -11218,18 +11219,28 @@ function Sales({
     void id;
     void quantity;
   });
+  // El trabajo de una óptica llega completo: se carga antes de dibujar, para que
+  // no se vea el carrito vacío (SISTEMA-206).
+  useLayoutEffect(() => {
+    if (
+      !ventaDelAsistente?.trabajo ||
+      ventaYaCargada.current === ventaDelAsistente
+    )
+      return;
+    ventaYaCargada.current = ventaDelAsistente;
+    const { trabajo, lineas } = cargarTrabajo(ventaDelAsistente.trabajo);
+    setLines(lineas);
+    setTrabajoEnVenta(trabajo);
+    setCustomerId(trabajo.cobro.clienteId);
+    setSalePriceListId("");
+    setPayments([]);
+    onVentaDelAsistenteUsada?.();
+  }, [ventaDelAsistente, onVentaDelAsistenteUsada]);
   useEffect(() => {
     if (!ventaDelAsistente || ventaYaCargada.current === ventaDelAsistente)
       return;
     // En desarrollo React repite el efecto al abrir Ventas: sin esto, doble.
     ventaYaCargada.current = ventaDelAsistente;
-    if (ventaDelAsistente.trabajo) {
-      const { trabajo, lineas } = cargarTrabajo(ventaDelAsistente.trabajo);
-      setLines(lineas);
-      setTrabajoEnVenta(trabajo);
-      setSalePriceListId("");
-      setPayments([]);
-    }
     for (const renglon of ventaDelAsistente.renglones)
       if (conCatalogoRef.current) {
         // Lo que armó el asistente se pide y se agrega cuando llega.
@@ -13284,7 +13295,9 @@ function Sales({
                               className="sales-cart-product-name text-[15px] font-semibold"
                               title={line.description ?? product?.name}
                             >
-                              {line.description ?? product?.name}
+                              {line.description ??
+                                product?.name ??
+                                nombreEncargado(trabajoEnVenta, line.productId)}
                             </p>
                           ) : (
                             // Tocar el nombre lo vuelve a mostrar en el cuadro

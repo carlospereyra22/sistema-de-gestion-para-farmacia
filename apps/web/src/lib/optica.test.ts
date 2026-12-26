@@ -184,6 +184,9 @@ describe("graduación (SISTEMA-206)", () => {
     ).toEqual({
       error: "Revisá cilindro del ojo izquierdo: va, por ejemplo, -0,75.",
     });
+    expect(
+      graduacionEscrita(graduacionParaEscribir(undefined), "LEJOS"),
+    ).toEqual({ error: "Cargá la graduación de al menos un ojo." });
     // Pasó a lentes de contacto: la distancia pupilar ya no va.
     const deContacto = graduacionEscrita(
       { ...g, od: { ...g.od, curvaBase: "8,6" }, distanciaTotal: "63" },

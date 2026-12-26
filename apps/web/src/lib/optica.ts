@@ -227,6 +227,12 @@ export function graduacionEscrita(
     uso === "CONTACTO" ? null : leerMedida(g.distanciaTotal, 10);
   if (distanciaTotal === undefined)
     return { error: "Revisá la distancia entre pupilas: por ejemplo, 63." };
+  if (
+    ![ojos.od!, ojos.oi!].some((ojo) =>
+      CAMPOS.some((campo) => ojo[campo] !== null),
+    )
+  )
+    return { error: "Cargá la graduación de al menos un ojo." };
   return {
     graduacion: {
       od: ojos.od!,

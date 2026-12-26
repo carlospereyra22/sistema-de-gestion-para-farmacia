@@ -6,6 +6,7 @@ import {
   conLoPactado,
   cuentaParaCobrar,
   esDelTrabajo,
+  nombreEncargado,
   nombreDelCobro,
   opticaParaEnviar,
   sigueEnLaVenta,
@@ -78,6 +79,8 @@ describe("cobrar un trabajo en Ventas (SISTEMA-206)", () => {
     expect(sigueEnLaVenta(trabajo, [], "c1")).toBe(false);
     expect(esDelTrabajo(trabajo, "p1")).toBe(true);
     expect(esDelTrabajo(trabajo, "otro")).toBe(false);
+    expect(nombreEncargado(trabajo, "p1")).toBe("Armazón Vulk");
+    expect(nombreEncargado(trabajo, "otro")).toBeUndefined();
     expect(esDelTrabajo(null, "p1")).toBe(false);
   });
 

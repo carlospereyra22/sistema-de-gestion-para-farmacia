@@ -219,6 +219,14 @@ export function FichaDeTrabajoVista({
           </div>
           {vivo ? (
             <>
+              {t.estado === "LISTO" ? (
+                <Boton
+                  icono={<MessageCircle size={15} />}
+                  onClick={() => setAbierto({ que: "avisar" })}
+                >
+                  {t.avisadoEn ? "Avisar de nuevo" : "Avisar que está listo"}
+                </Boton>
+              ) : null}
               {PASOS[t.estado].map(({ estado, texto }, i) => (
                 <Boton
                   key={estado}
@@ -267,14 +275,6 @@ export function FichaDeTrabajoVista({
             Cargar a {t.obraSocial?.name ?? "la obra social"}
           </Boton>
         ) : null}
-        {vivo && t.estado === "LISTO" ? (
-          <Boton
-            icono={<MessageCircle size={15} />}
-            onClick={() => setAbierto({ que: "avisar" })}
-          >
-            {t.avisadoEn ? "Avisar de nuevo" : "Avisar que está listo"}
-          </Boton>
-        ) : null}
         <Boton
           icono={<Printer size={15} />}
           onClick={() => setAbierto({ que: "imprimir", hoja: "orden" })}
@@ -314,24 +314,6 @@ export function FichaDeTrabajoVista({
             onClick={() => setAbierto({ que: "repetir" })}
           >
             Hacer otro igual
-          </Boton>
-        ) : null}
-        {vivo && atras ? (
-          <Boton
-            icono={<Undo2 size={15} />}
-            disabled={enviando}
-            onClick={() => pasar(atras)}
-          >
-            Volver a «{nombreDeEstado(atras)}»
-          </Boton>
-        ) : null}
-        {vivo && t.estado !== "ENTREGADO" ? (
-          <Boton
-            variante="peligro"
-            icono={<Ban size={15} />}
-            onClick={() => setAbierto({ que: "anular" })}
-          >
-            Anular
           </Boton>
         ) : null}
       </div>
@@ -475,6 +457,28 @@ export function FichaDeTrabajoVista({
             </Texto>
           ) : null}
           {t.notas ? <Texto titulo="Notas internas">{t.notas}</Texto> : null}
+          {vivo && (atras || t.estado !== "ENTREGADO") ? (
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+              {atras ? (
+                <Boton
+                  icono={<Undo2 size={15} />}
+                  disabled={enviando}
+                  onClick={() => pasar(atras)}
+                >
+                  Volver a «{nombreDeEstado(atras)}»
+                </Boton>
+              ) : null}
+              {t.estado !== "ENTREGADO" ? (
+                <Boton
+                  variante="peligro"
+                  icono={<Ban size={15} />}
+                  onClick={() => setAbierto({ que: "anular" })}
+                >
+                  Anular
+                </Boton>
+              ) : null}
+            </div>
+          ) : null}
         </Tarjeta>
       </div>
 

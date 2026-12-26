@@ -151,7 +151,6 @@ const DIBUJOS: Record<NombreDeDibujo, () => ReactElement> = {
         strokeWidth="4"
         {...LINEA}
       />
-      <path d="M42 58c8 10 36 10 44 0" strokeWidth="6" {...LINEA} />
     </>
   ),
   // Estuche abierto con los anteojos adentro y el paño.

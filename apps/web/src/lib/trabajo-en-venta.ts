@@ -46,6 +46,13 @@ export const esDelTrabajo = (
   productId: string,
 ) => Boolean(trabajo?.lineas.includes(productId));
 
+/** El nombre con que se encargó, mientras llega el producto. */
+export const nombreEncargado = (
+  trabajo: TrabajoEnVenta | null,
+  productId: string,
+) =>
+  trabajo?.cobro.renglones.find((r) => r.productId === productId)?.descripcion;
+
 /**
  * Lo del stock va al precio del trabajo y sin ofertas, aunque Ventas vuelva a
  * pedir los precios al cambiar de cliente. Sin trabajo, el mismo arreglo.
