@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   armarStockInicial,
+  avisoYaTieneStock,
   STOCK_INICIAL_VACIO,
   textoDeGuardar,
+  unidadesDeLotes,
 } from "./stock-inicial";
 
 const datos = { branchId: "s1", costoMinor: 5000, reglas: {} };
@@ -72,5 +74,20 @@ describe("stock inicial de un producto nuevo (SISTEMA-183)", () => {
     expect(textoDeGuardar("")).toBe("Guardar producto");
     expect(textoDeGuardar("1")).toBe("Guardar con 1 unidad");
     expect(textoDeGuardar("50")).toBe("Guardar con 50 unidades");
+  });
+
+  it("al editar uno sin stock (SISTEMA-205)", () => {
+    expect(textoDeGuardar("", "Guardar cambios")).toBe("Guardar cambios");
+    expect(textoDeGuardar("3", "Guardar cambios")).toBe(
+      "Guardar con 3 unidades",
+    );
+    expect(() =>
+      armarStockInicial({ ...lleno, lote: "" }, datos, "Cargar stock"),
+    ).toThrow("Cargar stock: falta el número de lote.");
+    expect(unidadesDeLotes([])).toBe(0);
+    expect(unidadesDeLotes([{ quantity: 2 }, { quantity: 5 }])).toBe(7);
+    expect(avisoYaTieneStock(1, "Centro")).toContain(
+      "ya tiene 1 unidad en Centro",
+    );
   });
 });

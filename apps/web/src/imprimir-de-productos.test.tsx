@@ -32,5 +32,7 @@ it("las etiquetas arrancan en el tamaño que más entra y sin nada elegido", () 
   );
   expect(html).toMatch(/aria-pressed="true".*?Chica.*?80 por hoja/);
   expect(html).toContain("Elegí los productos.");
+  // «Con stock» (SISTEMA-205) arranca apagado: se ven todos.
+  expect(html).toMatch(/role="switch" aria-checked="false"[^>]*Con stock/);
   expect(html).toMatch(/disabled=""[^>]*>.*?Ver e imprimir/);
 });

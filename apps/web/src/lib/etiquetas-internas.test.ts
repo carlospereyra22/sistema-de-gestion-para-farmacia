@@ -23,6 +23,8 @@ const producto = (n: number, extra: Partial<CatalogProduct> = {}) =>
     ...extra,
   }) as unknown as CatalogProduct;
 
+const sinStock = () => 0;
+
 describe("etiquetas de códigos internos", () => {
   beforeEach(() => vi.resetAllMocks());
 
@@ -32,7 +34,10 @@ describe("etiquetas de códigos internos", () => {
         items: Array.from({ length: pagina === 1 ? 100 : 20 }, (_, i) =>
           producto((pagina - 1) * 100 + i),
         ),
-        stock: [],
+        // Sólo el primero de cada página tiene unidades.
+        stock: [
+          { productId: String((pagina - 1) * 100), fisico: 3, vendible: 0 },
+        ],
         total: 120,
         pagina,
         porPagina: 100,
@@ -51,23 +56,63 @@ describe("etiquetas de códigos internos", () => {
       estado: "active",
     });
     expect(buscarProductos).toHaveBeenCalledTimes(2);
+    expect(productos.filter((p) => p.conStock).map((p) => p.id)).toEqual([
+      "0",
+      "100",
+    ]);
+  });
+
+  it("«Con stock» se lo pide a la base", async () => {
+    vi.mocked(buscarProductos).mockResolvedValue({
+      items: [producto(1)],
+      stock: [{ productId: "1", fisico: 1, vendible: 1 }],
+      total: 1,
+      pagina: 1,
+      porPagina: 100,
+    });
+    await etiquetasDelServidor({
+      token: "t",
+      organizationId: "o",
+      branchId: "b",
+      conStock: true,
+    });
+    expect(vi.mocked(buscarProductos).mock.calls[0]![3]).toEqual({
+      codigo: "internal",
+      estado: "active",
+      stock: "available",
+    });
+  });
+
+  it("sin conexión sabe cuáles tienen stock", () => {
+    const catalogo = [producto(1), producto(2)];
+    const unidades = (id: string) => (id === "2" ? 4 : 0);
+    expect(
+      etiquetasDeLaPc(catalogo, unidades).productos.map((p) => p.conStock),
+    ).toEqual([false, true]);
+    expect(etiquetasDeLaPc(catalogo, unidades, true)).toMatchObject({
+      productos: [{ id: "2" }],
+      total: 1,
+    });
   });
 
   it("sin conexión deja afuera los archivados y los que no tienen código", () => {
-    const { productos } = etiquetasDeLaPc([
-      producto(2),
-      producto(1),
-      producto(3, { active: false }),
-      producto(4, { barcodes: [{ code: "779" }] }),
-    ]);
+    const { productos } = etiquetasDeLaPc(
+      [
+        producto(2),
+        producto(1),
+        producto(3, { active: false }),
+        producto(4, { barcodes: [{ code: "779" }] }),
+      ],
+      sinStock,
+    );
     expect(productos.map((p) => p.id)).toEqual(["1", "2"]);
   });
 
   it("filtra por palabras sin tildes, marca o código", () => {
-    const { productos } = etiquetasDeLaPc([
-      producto(1, { name: "Óleo calcáreo" }),
-      producto(2),
-    ]);
+    const { productos } = etiquetasDeLaPc(
+      [producto(1, { name: "Óleo calcáreo" }), producto(2)],
+      sinStock,
+    );
     expect(filtrarEtiquetas(productos, "calcareo oleo")).toHaveLength(1);
     expect(filtrarEtiquetas(productos, "pampers")).toHaveLength(2);
     expect(filtrarEtiquetas(productos, "sg000000000002")).toHaveLength(1);

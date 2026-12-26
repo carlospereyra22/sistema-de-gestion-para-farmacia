@@ -10,6 +10,8 @@ export type ProductoConEtiqueta = {
   nombre: string;
   detalle: string;
   codigo: string;
+  /** Tiene unidades en la sucursal, como el filtro «Con stock» de Productos. */
+  conStock: boolean;
 };
 export type CargaDeEtiquetas = {
   productos: ProductoConEtiqueta[];
@@ -23,6 +25,7 @@ const POR_PAGINA = 100;
 
 export function productoConEtiqueta(
   producto: CatalogProduct,
+  unidades: number,
 ): ProductoConEtiqueta | undefined {
   const codigo = producto.barcodes.find(
     ({ kind, code }) => kind === "INTERNAL" && /^SG\d{12}$/.test(code),
@@ -35,28 +38,41 @@ export function productoConEtiqueta(
       .filter(Boolean)
       .join(" · "),
     codigo,
+    conStock: unidades > 0,
   };
 }
 
-const conEtiqueta = (productos: readonly CatalogProduct[]) =>
-  productos.flatMap((producto) => productoConEtiqueta(producto) ?? []);
+const conEtiqueta = (
+  productos: readonly CatalogProduct[],
+  unidadesDe: (id: string) => number,
+) =>
+  productos.flatMap(
+    (producto) => productoConEtiqueta(producto, unidadesDe(producto.id)) ?? [],
+  );
 
 export async function etiquetasDelServidor(opciones: {
   token: string;
   organizationId: string;
   branchId: string;
+  /** Sólo los que tienen stock: los filtra la base. */
+  conStock?: boolean;
 }): Promise<CargaDeEtiquetas> {
   const productos: ProductoConEtiqueta[] = [];
   for (let pagina = 1; ; pagina++) {
-    const { items, total } = await buscarProductos(
+    const { items, stock, total } = await buscarProductos(
       opciones.token,
       opciones.organizationId,
       opciones.branchId,
-      { codigo: "internal", estado: "active" },
+      {
+        codigo: "internal",
+        estado: "active",
+        ...(opciones.conStock ? { stock: "available" as const } : {}),
+      },
       pagina,
       POR_PAGINA,
     );
-    productos.push(...conEtiqueta(items));
+    const fisico = new Map(stock.map((s) => [s.productId, s.fisico]));
+    productos.push(...conEtiqueta(items, (id) => fisico.get(id) ?? 0));
     const pedidos = pagina * POR_PAGINA;
     if (
       items.length < POR_PAGINA ||
@@ -69,10 +85,15 @@ export async function etiquetasDelServidor(opciones: {
 
 export function etiquetasDeLaPc(
   catalogo: readonly CatalogProduct[],
+  unidadesDe: (id: string) => number,
+  conStock = false,
 ): CargaDeEtiquetas {
-  const todos = conEtiqueta(catalogo.filter(({ active }) => active)).sort(
-    (a, b) => a.nombre.localeCompare(b.nombre, "es"),
-  );
+  const todos = conEtiqueta(
+    catalogo.filter(({ active }) => active),
+    unidadesDe,
+  )
+    .filter((p) => !conStock || p.conStock)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   return {
     productos: todos.slice(0, MAXIMO_DE_PRODUCTOS),
     total: todos.length,

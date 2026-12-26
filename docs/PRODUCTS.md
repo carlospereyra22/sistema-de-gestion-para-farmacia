@@ -10,7 +10,9 @@ Genérico (29/11/2026, SISTEMA-127): con Es medicamento prendido, el switch "Gen
 
 Sin lote y Sin vencimiento (22/12/2026, SISTEMA-183): si no es medicamento, a la derecha de Marca aparecen estos dos switches, uno abajo del otro. Son independientes y arrancan apagados. Cada uno evita que se pida ese dato al recibir mercadería. Ver `BUSINESS_RULES.md`.
 
-Stock inicial (22/12/2026, SISTEMA-183): sección plegable debajo de Precio y venta, cerrada por defecto y sólo en Nuevo producto. Pide cantidad, proveedor y lo que el producto lleve (lote, vencimiento); usa el Costo del formulario, y quien no ve costos lo carga ahí. El botón pasa a «Guardar con N unidades». No aparece al editar, ni al crear desde Compras (la compra ya carga esas unidades), ni sin permiso de Inventario. Código: `product-stock-inicial.tsx` y `lib/stock-inicial.ts`.
+Stock inicial (22/12/2026, SISTEMA-183): sección plegable debajo de Precio y venta, cerrada por defecto y sólo en Nuevo producto. Pide cantidad, proveedor y lo que el producto lleve (lote, vencimiento); usa el Costo del formulario, y quien no ve costos lo carga ahí. El botón pasa a «Guardar con N unidades». No aparece al crear desde Compras (la compra ya carga esas unidades), ni sin permiso de Inventario. Código: `product-stock-inicial.tsx` y `lib/stock-inicial.ts`.
+
+Cargar stock al editar (26/12/2026, SISTEMA-205): si al crear el producto se olvidó el stock, la misma sección aparece al editarlo en Productos, cerrada y con el nombre «Cargar stock», mientras no tenga unidades en la sucursal. No aparece en un producto archivado, ni al asociar un envase importado, ni en el editor que se abre desde Listas de precios. Si ya tuvo compras, el costo se pone en la sección y viene con el de la última. Primero se guardan los cambios y después entran las unidades; si eso último falla, el aviso lo dice y se puede reintentar.
 
 Documento consolidado; conserva las decisiones de implementación de cada apartado. El catálogo externo y sus imágenes se documentan en [EXTERNAL_PRODUCT_CATALOG.md](EXTERNAL_PRODUCT_CATALOG.md).
 
@@ -405,6 +407,9 @@ queda.
 - **Códigos internos**: etiquetas de varios productos juntas en hojas A4. Lista los productos activos que ya
   tienen código interno (`products/buscar?codigo=internal`); se eligen todos o algunos, y cuántas etiquetas de
   cada uno. No genera códigos nuevos.
+- **Con stock** (SISTEMA-205): switch, apagado al abrir. Prendido, se listan, se eligen y se imprimen sólo los que
+  tienen unidades en la sucursal, con el mismo criterio que el filtro Con stock de Productos. Lo elegido sin stock no
+  se imprime mientras esté prendido y vuelve al apagarlo.
 - Tamaños: Chica (80 por hoja, la que viene elegida), Mediana (44) y Grande (21). La chica es el límite: su barra
   más fina mide 0,25 mm, y más angosta muchos lectores no la leen. Hay que imprimir al 100 %.
 - Hasta 2.000 etiquetas por vez. Sin conexión usa el catálogo guardado en la PC.

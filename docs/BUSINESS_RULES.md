@@ -264,6 +264,7 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
   - Prenderlos no toca el stock con lote que ya había: conserva su número y vencimiento. Al apagarlos, el próximo ingreso vuelve a pedir el dato.
 
 - Stock inicial al crear un producto (22/12/2026, SISTEMA-183, pedido del usuario): es un ingreso como el de Recibir, en la sucursal abierta y con las mismas reglas de lote, vencimiento, proveedor y costo. Pide permiso de catálogo y de Inventario. El producto y su stock se guardan en una sola transacción: si el ingreso no se puede hacer, tampoco se crea el producto.
+- Cargar stock al editar un producto (26/12/2026, SISTEMA-205, pedido del usuario): se ofrece sólo mientras el producto no tenga ninguna unidad en la sucursal abierta (las vencidas cuentan como stock) y con permiso de Inventario. Es el mismo ingreso que Recibir. Antes de guardar se vuelve a mirar el stock: si ya entró, no se carga de nuevo. Con stock, se suma desde Inventario.
 
 - Abrir cajas (11/11/2026, SISTEMA-103):
   - Una caja (ej. Buscapina x100) se vincula a otro producto del catálogo (blíster x10) con unidades por caja (2 a 1000). Guardar el vínculo no toca el stock.
@@ -485,10 +486,9 @@ Pedido del usuario: que cada cosa que se puede hacer tenga su permiso y que nadi
 - El aviso al dueño se manda a mano por WhatsApp: el sistema arma el mensaje y anota que se avisó. No hay envíos automáticos.
 - Ver exige el permiso de ver clientes; cargar y cambiar, el de administrarlos. Ver MASCOTAS.md.
 
-## Plazos por producto, descripción y primera caja (26/12/2026, SISTEMA-204)
+## Plazos por producto y descripción (26/12/2026, SISTEMA-204)
 
 - **Plazo del proveedor según el producto.** El plazo habitual vale para todo; se le pueden sumar excepciones por producto, laboratorio o categoría. Manda la más puntual, en ese orden, y las subcategorías heredan la de la más cercana hacia arriba. Sin plazo habitual no se cargan excepciones.
 - Al recibir una compra, la deuda se propone separada en un vencimiento por plazo. Si se corrige el total (por ejemplo, con el IVA), se reparte en la misma proporción. Se puede volver a un solo vencimiento. La suma de los vencimientos tiene que dar el total; si no, no entra ni la deuda ni la mercadería. Cambiar los plazos no toca deudas ya registradas.
 - **Descripción del catálogo.** Cada negocio escribe la suya; no la completa ninguna IA. Es pública. La nota «Indicaciones de la farmacia» es otra cosa: sigue siendo interna y nunca sale en el catálogo.
-- **Primera caja.** Sin ninguna caja en la sucursal, Caja y Ventas ofrecen crearla. Crearla no la abre ni mueve dinero.
 - **Dibujos de ejemplo.** Los lugares sin foto de los cuatro diseños muestran un dibujo del rubro hasta que el negocio sube la suya. No representan productos ni ofertas reales. Ver CATALOGO_ONLINE.md.

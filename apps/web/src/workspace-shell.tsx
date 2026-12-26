@@ -10,6 +10,7 @@ import {
   costosDeProductos,
   metricasDeProductos,
   productoPorCodigo,
+  stockDeProductos,
   type FiltrosDeProductos,
 } from "./lib/productos-api";
 import { ImprimirDeProductos } from "./imprimir-de-productos";
@@ -419,7 +420,6 @@ import {
 } from "./lib/active-cash-register";
 import { SaleCashStatus } from "./cash-register-picker";
 import { CashWorkspace } from "./cash-workspace";
-import { CrearPrimeraCaja } from "./crear-primera-caja";
 import { DescripcionDelCatalogo } from "./descripcion-del-catalogo";
 import { MoneyInput } from "./money-input";
 import { stockLevel } from "./lib/stock-level";
@@ -463,8 +463,11 @@ import { ProductSinLoteSwitches } from "./product-sin-lote-switch";
 import { ProductStockInicial } from "./product-stock-inicial";
 import {
   armarStockInicial,
+  avisoYaTieneStock,
+  FALTARON_LAS_UNIDADES,
   STOCK_INICIAL_VACIO,
   textoDeGuardar,
+  unidadesDeLotes,
 } from "./lib/stock-inicial";
 import { InventoryToolbar } from "./inventory-toolbar";
 import {
@@ -1491,30 +1494,6 @@ export function WorkspaceShell({
     cajaLeida?.de === `${organizationId}:${branchId}`
       ? cajaLeida.bien
       : undefined;
-  // Sin ninguna caja, crearla se ofrece sola en Caja y en Ventas (SISTEMA-204).
-  // Una vez por sucursal: si la cierran, en Caja queda el botón para abrirla.
-  const claveDeCaja = `${organizationId}:${branchId}`;
-  const [primeraCaja, setPrimeraCaja] = useState<{
-    clave: string;
-    abierta: boolean;
-  }>();
-  const enCajaOVentas = view === "Caja" || view === "Ventas";
-  const faltaCaja =
-    enCajaOVentas &&
-    Boolean(accessToken && organizationId && branchId) &&
-    accessToken !== TOKEN_SIN_CONEXION &&
-    conectividad().enLinea &&
-    permissionCodes.includes("CASH_READ") &&
-    cajaConfirmada === true &&
-    !registers.length;
-  useEffect(() => {
-    if (faltaCaja)
-      setPrimeraCaja((antes) =>
-        antes?.clave === claveDeCaja
-          ? antes
-          : { clave: claveDeCaja, abierta: true },
-      );
-  }, [faltaCaja, claveDeCaja]);
   const refreshRevision = useRef(0);
   const soltarCopia = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(soltarCopia.current), []);
@@ -3449,12 +3428,6 @@ export function WorkspaceShell({
                   leida={cajaConfirmada}
                   done={() => refreshCash().catch(cajaSinRespuesta)}
                   error={setMessage}
-                  onCrearPrimera={
-                    permissionCodes.includes("CASH_CONFIGURE")
-                      ? () =>
-                          setPrimeraCaja({ clave: claveDeCaja, abierta: true })
-                      : undefined
-                  }
                 />
               </PantallaDeFondo>
             ) : null}
@@ -3785,31 +3758,6 @@ export function WorkspaceShell({
             ) : null}
           </section>
         </div>
-        {ready &&
-        enCajaOVentas &&
-        primeraCaja?.abierta &&
-        primeraCaja.clave === claveDeCaja ? (
-          <CrearPrimeraCaja
-            key={claveDeCaja}
-            token={accessToken!}
-            organizationId={organizationId!}
-            branchId={branchId}
-            sucursal={branches.find((branch) => branch.id === branchId)?.name}
-            puedeCrear={permissionCodes.includes("CASH_CONFIGURE")}
-            onCreada={() => refreshCash().catch(cajaSinRespuesta)}
-            onIrACaja={
-              view === "Ventas" && canOpenView("Caja", permissionCodes)
-                ? () => {
-                    setPrimeraCaja({ clave: claveDeCaja, abierta: false });
-                    setPage("Caja");
-                  }
-                : undefined
-            }
-            onCerrar={() =>
-              setPrimeraCaja({ clave: claveDeCaja, abierta: false })
-            }
-          />
-        ) : null}
         {pendingSaleConfirmation ? (
           <PendingSaleConfirmDialog
             action={pendingSaleConfirmation.action}
@@ -4378,13 +4326,26 @@ function Products({
   const isMedication =
     marcadoMedicamento &&
     (conMedicamentos || conBase || Boolean(editingProduct?.isMedication));
-  // Sólo al crear: el que ya existe se carga en Inventario, y desde Compras el
-  // stock entra con la compra.
+  // Al crear, y al editar mientras no tenga stock en la sucursal
+  // (SISTEMA-205); con stock se suma en Inventario. Desde Compras las unidades
+  // entran con la compra.
+  const [stockDeLaFicha, setStockDeLaFicha] = useState<{
+    id: string;
+    unidades: number;
+  }>();
+  const fichaPedida = useRef("");
+  // EAN de un envase importado que se asocia al medicamento nacional elegido.
+  const [importedBarcode, setImportedBarcode] = useState("");
   const conStockInicial =
     puedeCargarStock &&
-    !editingProduct &&
     !initialProduct &&
-    !initialNewProduct;
+    !initialNewProduct &&
+    (!editingProduct ||
+      (editingProduct.active &&
+        // Asociando un envase importado se guarda sólo ese código.
+        !importedBarcode &&
+        stockDeLaFicha?.id === editingProduct.id &&
+        stockDeLaFicha.unidades <= 0));
   // Talles y colores (SISTEMA-184): se cargan todos juntos. Desde Compras no,
   // porque el renglón espera un solo producto.
   const [tieneTalles, setTieneTalles] = useState(false);
@@ -4633,8 +4594,7 @@ function Products({
   const referenceTypingTimer = useRef<number | undefined>(undefined);
   // Código de barras que se copió desde la referencia elegida (no del envase).
   const referenceBarcodeCopied = useRef("");
-  // EAN de un envase importado que se asocia al medicamento nacional elegido.
-  const [importedBarcode, setImportedBarcode] = useState("");
+  // El producto al que se asocia ese envase importado.
   const [importTarget, setImportTarget] = useState<CatalogProduct>();
   // Códigos equivalentes cargados en un producto nuevo: se envían con el alta.
   const [pendingEquivalents, setPendingEquivalents] = useState<string[]>([]);
@@ -4797,6 +4757,37 @@ function Products({
             branchId,
           );
         savedId = editingProduct.id;
+        const ingreso = conStockInicial
+          ? armarStockInicial(
+              stockInicial,
+              {
+                branchId,
+                costoMinor: pideCostoDelStock
+                  ? stockInicial.costo.trim()
+                    ? Number(typedCostMinor(stockInicial.costo))
+                    : null
+                  : manualCostMinor,
+                reglas: reglasDelNuevo,
+              },
+              "Cargar stock",
+            )
+          : undefined;
+        if (ingreso && origen.delServidor) {
+          const hay = await stockDeProductos(token, organizationId, branchId, [
+            editingProduct.id,
+          ])
+            .then(unidadesDeLotes)
+            .catch((causa: unknown) => {
+              // Sin conexión las unidades quedan en la PC, como en Inventario.
+              if (causa instanceof SinConexionError) return 0;
+              throw causa;
+            });
+          if (hay > 0) {
+            setStockDeLaFicha({ id: editingProduct.id, unidades: hay });
+            setStockInicial(STOCK_INICIAL_VACIO);
+            throw new Error(avisoYaTieneStock(hay, branchName));
+          }
+        }
         await updateCatalogProduct(
           token,
           organizationId,
@@ -4865,6 +4856,17 @@ function Products({
             editingProduct.id,
             fotosDelProducto.lista,
           );
+        if (ingreso) {
+          const { branchId: sucursal, ...unidades } = ingreso;
+          await receiveStock(token, organizationId, sucursal, {
+            ...unidades,
+            productId: editingProduct.id,
+          }).catch((causa: unknown) => {
+            throw new Error(
+              `${FALTARON_LAS_UNIDADES} ${causa instanceof Error ? causa.message : "Probá otra vez."}`,
+            );
+          });
+        }
       } else {
         const inicial = conStockInicial
           ? armarStockInicial(stockInicial, {
@@ -5612,10 +5614,39 @@ function Products({
     setPrescriptionRequired(product.prescriptionRequired);
     setDescription(product.description ?? "");
     setDescripcionCatalogo(product.descripcionCatalogo ?? "");
+    averiguarStock(product.id);
+  };
+  // ¿Tiene stock en la sucursal? Lo de la página ya se sabe; el que se abrió
+  // con un código se pregunta. Si no se pudo saber, no se ofrece cargarlo.
+  const averiguarStock = (id: string) => {
+    fichaPedida.current = id;
+    const ultimoCosto = lastCosts.get(id);
+    setStockInicial({
+      ...STOCK_INICIAL_VACIO,
+      costo:
+        canSeeCosts && ultimoCosto !== undefined
+          ? aTextoDeImporte(ultimoCosto)
+          : "",
+    });
+    setStockDeLaFicha(undefined);
+    if (!puedeCargarStock || initialProduct || initialNewProduct) return;
+    if (!enServidor || servidor.pagina?.items.some((p) => p.id === id)) {
+      setStockDeLaFicha({
+        id,
+        unidades: totalesDeLasFilas.physical.get(id) ?? 0,
+      });
+      return;
+    }
+    void stockDeProductos(token, organizationId, branchId, [id])
+      .then((lotes) => {
+        if (fichaPedida.current === id)
+          setStockDeLaFicha({ id, unidades: unidadesDeLotes(lotes) });
+      })
+      .catch(() => undefined);
   };
   useEffect(() => {
     if (initialProduct) edit(initialProduct);
-  }, [initialProduct]);
+  }, [initialProduct]); // eslint-disable-line react-hooks/exhaustive-deps
   // Desde Compras: igual que escanear el código en Nuevo producto (busca la
   // referencia y, si el código ya es de otro producto, abre ése), con el
   // nombre de la factura mientras no llegue el del padrón.
@@ -5850,6 +5881,10 @@ function Products({
       ),
     [costs],
   );
+  // Con compras, el Costo de arriba es el de la última y no se escribe: el de
+  // estas unidades se pone en la sección, ya con ése puesto (SISTEMA-205).
+  const pideCostoDelStock =
+    !canSeeCosts || Boolean(editingProduct && lastCosts.has(editingProduct.id));
   const lotCosts = useMemo(
     () => new Map(costs?.lots.map((item) => [item.lotId, item.receipts])),
     [costs],
@@ -6120,10 +6155,17 @@ function Products({
         )}
         {imprimiendo && (
           <ImprimirDeProductos
-            cargarEtiquetas={() =>
+            cargarEtiquetas={(soloConStock) =>
               enServidor
-                ? etiquetasDelServidor({ token, organizationId, branchId })
-                : Promise.resolve(etiquetasDeLaPc(products))
+                ? etiquetasDelServidor({
+                    token,
+                    organizationId,
+                    branchId,
+                    conStock: soloConStock,
+                  })
+                : Promise.resolve(
+                    etiquetasDeLaPc(products, stockForProduct, soloConStock),
+                  )
             }
             token={token}
             organizationId={organizationId}
@@ -6733,6 +6775,11 @@ function Products({
         {productSaveError && (
           <ProductSaveErrorDialog
             message={productSaveError}
+            title={
+              productSaveError.startsWith(FALTARON_LAS_UNIDADES)
+                ? "Faltó cargar el stock"
+                : undefined
+            }
             onClose={() => setProductSaveError("")}
           />
         )}
@@ -7885,14 +7932,20 @@ function Products({
                 )}
                 {conStockInicial && !conTalles && (
                   <ProductStockInicial
-                    key={newFormRevision}
+                    key={editingProduct?.id ?? newFormRevision}
+                    {...(editingProduct
+                      ? {
+                          titulo: "Cargar stock",
+                          ayuda: `Sin stock en ${branchName}`,
+                        }
+                      : {})}
                     token={token}
                     organizationId={organizationId}
                     sucursal={branchName}
                     valor={stockInicial}
                     onChange={setStockInicial}
                     reglas={reglasDelNuevo}
-                    pideCosto={!canSeeCosts}
+                    pideCosto={pideCostoDelStock}
                     costo={
                       importeACentavos(manualCost) === null
                         ? null
@@ -8017,7 +8070,10 @@ function Products({
                   {editingProduct && importLinkTarget
                     ? "Guardar y asociar código"
                     : editingProduct
-                      ? "Guardar cambios"
+                      ? textoDeGuardar(
+                          conStockInicial ? stockInicial.cantidad : "",
+                          "Guardar cambios",
+                        )
                       : textoDeGuardar(
                           conTalles
                             ? String(

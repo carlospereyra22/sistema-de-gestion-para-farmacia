@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { A4PreviewDialog } from "./a4-preview-dialog";
 import { Boton } from "./boton";
+import { SaleStockSwitch } from "./sale-stock-switch";
 import {
   etiquetasDeProductosHtml,
   MAXIMO_DE_ETIQUETAS,
@@ -34,19 +35,23 @@ const copiasDe = (texto: string) =>
 /**
  * Etiquetas de códigos internos de varios productos en la misma hoja A4
  * (SISTEMA-184): todos los que tienen código o los que se elijan, con la
- * cantidad de cada uno. Arranca en el tamaño que más entra por hoja.
+ * cantidad de cada uno. Arranca en el tamaño que más entra por hoja. Con
+ * «Con stock» (SISTEMA-205) se listan, eligen e imprimen sólo los que tienen
+ * unidades en la sucursal.
  */
 export function ImprimirEtiquetasDialog({
   cargar,
   onVolver,
   onClose,
 }: {
-  cargar: () => Promise<CargaDeEtiquetas>;
+  cargar: (soloConStock: boolean) => Promise<CargaDeEtiquetas>;
   onVolver: () => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [carga, setCarga] = useState<CargaDeEtiquetas>();
+  const [todos, setTodos] = useState<CargaDeEtiquetas>();
+  const [losDeStock, setLosDeStock] = useState<CargaDeEtiquetas>();
+  const [conStock, setConStock] = useState(false);
   const [error, setError] = useState("");
   const [vuelta, setVuelta] = useState(0);
   const [texto, setTexto] = useState("");
@@ -60,13 +65,20 @@ export function ImprimirEtiquetasDialog({
   }, []);
   const cargarActual = useRef(cargar);
   cargarActual.current = cargar;
+  // Si no entraron todos, los que tienen stock se piden aparte: entre los
+  // primeros por nombre podría faltar alguno.
+  const pedirStock =
+    conStock && todos !== undefined && todos.total > todos.productos.length;
+  const carga = pedirStock ? losDeStock : todos;
+  const falta = carga ? undefined : pedirStock ? "con stock" : "todos";
   useEffect(() => {
-    let vigente = true;
     setError("");
+    if (!falta) return;
+    let vigente = true;
     void cargarActual
-      .current()
+      .current(falta === "con stock")
       .then((datos) => {
-        if (vigente) setCarga(datos);
+        if (vigente) (falta === "con stock" ? setLosDeStock : setTodos)(datos);
       })
       .catch((causa: unknown) => {
         if (vigente)
@@ -79,9 +91,12 @@ export function ImprimirEtiquetasDialog({
     return () => {
       vigente = false;
     };
-  }, [vuelta]);
+  }, [vuelta, falta]);
 
-  const productos = useMemo(() => carga?.productos ?? [], [carga]);
+  const productos = useMemo(
+    () => (carga?.productos ?? []).filter((p) => !conStock || p.conStock),
+    [carga, conStock],
+  );
   const visibles = useMemo(
     () => filtrarEtiquetas(productos, texto),
     [productos, texto],
@@ -219,6 +234,7 @@ export function ImprimirEtiquetasDialog({
                   de {numero(productos.length)}{" "}
                   {aImprimir.length === 1 ? "elegido" : "elegidos"}
                 </p>
+                <SaleStockSwitch checked={conStock} onChange={setConStock} />
                 <Boton
                   variante="suave"
                   icono={<ListChecks size={15} />}
@@ -235,10 +251,11 @@ export function ImprimirEtiquetasDialog({
                     : `Elegir ${texto.trim() ? "los que se ven" : "todos"} (${numero(visibles.length)})`}
                 </Boton>
               </div>
-              {carga && carga.total > productos.length && (
+              {carga && carga.total > carga.productos.length && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Hay {numero(carga.total)} productos con código interno: se
-                  muestran los primeros {numero(productos.length)} por nombre.
+                  Hay {numero(carga.total)} productos con código interno
+                  {conStock && " y stock"}: se muestran los primeros{" "}
+                  {numero(carga.productos.length)} por nombre.
                 </p>
               )}
             </div>
@@ -264,7 +281,9 @@ export function ImprimirEtiquetasDialog({
                 <p className="p-10 text-center text-sm text-slate-500">
                   {productos.length
                     ? "Ningún producto con código interno coincide con la búsqueda."
-                    : "Todavía no hay productos con código interno. Se genera al editar un producto, en «Código interno»."}
+                    : conStock && todos?.productos.length
+                      ? "Ningún producto con código interno tiene stock en esta sucursal."
+                      : "Todavía no hay productos con código interno. Se genera al editar un producto, en «Código interno»."}
                 </p>
               ) : (
                 <ul
