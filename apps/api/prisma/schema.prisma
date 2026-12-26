@@ -360,6 +360,10 @@ model Product {
   // Precio editado a mano en un medicamento vinculado (SISTEMA-103): la
   // actualización automática ya no cambia su precio de venta.
   priceManual Boolean @default(false)
+  // Aumento propio sobre el PVP (SISTEMA-205): el precio elegido y el PVP de ese
+  // momento. Van juntos; el precio se mueve con el PVP en esa proporción.
+  aumentoPrecioMinor BigInt?
+  aumentoPvpMinor BigInt?
   // Costo cargado a mano (SISTEMA-132, de DRO-17 de la droguería), sólo para
   // productos sin compras: en cuanto entra una compra manda la última compra.
   manualCostMinor BigInt?

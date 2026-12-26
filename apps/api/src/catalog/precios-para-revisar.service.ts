@@ -161,7 +161,13 @@ export class PreciosParaRevisarService {
       externalReferenceName: { not: null },
       priceManual: false,
       AND: [
-        { OR: [{ priceDivisor: { not: null } }, { saleUnit: "BOX" }] },
+        {
+          OR: [
+            { priceDivisor: { not: null } },
+            { aumentoPvpMinor: { not: null } },
+            { saleUnit: "BOX" },
+          ],
+        },
         {
           OR: [
             { externalReferenceSource: FUENTE_SIN_ACTUALIZACION },

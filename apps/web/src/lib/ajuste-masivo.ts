@@ -22,6 +22,8 @@ export type VistaPreviaDelAjuste = {
   cantidad: number;
   cambian: number;
   pasanAMano: number;
+  /** Con PVP: lo siguen con el % que les queda. Una API anterior no lo manda. */
+  siguenAlPvp?: number;
   fueraDeRango: number;
   problema: string | null;
   listaActualizada: string;

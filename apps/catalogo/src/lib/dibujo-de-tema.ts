@@ -13,8 +13,10 @@ export const NOMBRES_DE_DIBUJO = [
   "CELULAR",
   "OFERTAS",
   "CUIDADO",
+  "CREMA",
   "PANAL",
   "MAMADERA",
+  "LECHE",
   "TOALLITAS",
   "ROPA",
   "JUGUETES",
@@ -35,6 +37,7 @@ export const NOMBRES_DE_DIBUJO = [
   "ENVIO",
   "LOCAL",
   "TARJETA",
+  "BANCO",
   "EFECTIVO",
   "QR",
   "RECETA",
@@ -48,7 +51,8 @@ const TEMAS: readonly (readonly [RegExp, NombreDeDibujo])[] = [
   // Del negocio.
   [/codigo qr|\bqr\b/, "QR"],
   [/efectivo/, "EFECTIVO"],
-  [/transferencia|debito|credito|tarjeta|\bpag(o|a|os|ar)\b/, "TARJETA"],
+  [/transferencia/, "BANCO"],
+  [/debito|credito|tarjeta|\bpag(o|a|os|ar)\b/, "TARJETA"],
   [/receta/, "RECETA"],
   [/envio|domicilio|a tu casa/, "ENVIO"],
   [/desde tu casa|tu pedido|pedidos?\b.*online/, "CELULAR"],
@@ -68,10 +72,8 @@ const TEMAS: readonly (readonly [RegExp, NombreDeDibujo])[] = [
   // Bebés.
   [/panal/, "PANAL"],
   [/toallita/, "TOALLITAS"],
-  [
-    /mamadera|chupete|leche|papilla|lactancia|mamario|babero|vajilla/,
-    "MAMADERA",
-  ],
+  [/leche|papilla/, "LECHE"],
+  [/mamadera|chupete|lactancia|mamario|babero|vajilla/, "MAMADERA"],
   [/ropa|\bbody\b|paseo|bolso/, "ROPA"],
   [/juguete/, "JUGUETES"],
   [/bebe|mama|maternidad/, "BEBE"],
@@ -80,16 +82,16 @@ const TEMAS: readonly (readonly [RegExp, NombreDeDibujo])[] = [
   [/perfume|fragancia|colonia/, "PERFUME"],
   [/maquillaje|labial/, "MAQUILLAJE"],
   [/noche/, "NOCHE"],
-  [/cabello|shampoo|capilar/, "CABELLO"],
+  [/cabello|shampoo|capilar|cuidado personal|higiene personal/, "CABELLO"],
   [/vitamina|defensa|nutricion/, "VITAMINAS"],
   [/deporte|fitness|proteina/, "DEPORTE"],
   [/insumo|botiquin|adulto|primeros auxilios/, "BOTIQUIN"],
   [/electro|tensiometro|presion|termometro|cuidado de la salud/, "SALUD"],
   [/dolor|fiebre|ibuprofeno|medicament|remedio/, "REMEDIOS"],
-  [
-    /dermo|piel|facial|crema|cuidado|higiene|desodorante|oleo|rutina|bienestar/,
-    "CUIDADO",
-  ],
+  // Dermocosmética lleva el dosificador: así no se repite al lado de la piel.
+  [/dermo/, "CUIDADO"],
+  [/piel|facial|crema/, "CREMA"],
+  [/cuidado|higiene|desodorante|oleo|rutina|bienestar/, "CUIDADO"],
   [/salud/, "SALUD"],
 ];
 

@@ -181,6 +181,41 @@ describe("actualización de PVP (esquema aislado)", () => {
     expect((await estado(inactivo.id)).referencia).toBe(500_000n);
   });
 
+  it("con aumento propio, el precio se mueve en la misma proporción que el PVP (SISTEMA-205)", async () => {
+    referencias = [referencia(1, { priceMinor: 550_000 })];
+    // PVP 5.000 vendido a 5.314,80; por unidad (pañalera) y al mismo PVP.
+    const caja = await producto(
+      farmacias[0]!,
+      1,
+      { aumentoPrecioMinor: 531_480n, aumentoPvpMinor: 500_000n },
+      531_480n,
+    );
+    const unidad = await producto(farmacias[1]!, 1, {
+      saleUnit: "UNIT",
+      aumentoPrecioMinor: 500_000n,
+      aumentoPvpMinor: 500_000n,
+    });
+    const masBarato = await producto(
+      farmacias[2]!,
+      1,
+      { aumentoPrecioMinor: 450_000n, aumentoPvpMinor: 500_000n },
+      450_000n,
+    );
+    await correr();
+    expect((await estado(caja.id)).venta).toBe(584_628n);
+    expect((await estado(unidad.id)).venta).toBe(550_000n);
+    expect((await estado(masBarato.id)).venta).toBe(495_000n);
+    // Vuelve el PVP de antes: vuelve el precio de antes, exacto.
+    referencias = [referencia(1, { priceMinor: 500_000 })];
+    await correr();
+    expect((await estado(caja.id)).venta).toBe(531_480n);
+    // El aumento no convive con un precio fijo ni con uno fraccionado.
+    for (const data of [{ priceManual: true }, { priceDivisor: 2 }])
+      await expect(
+        db.product.update({ where: { id: caja.id }, data }),
+      ).rejects.toThrow();
+  });
+
   it("audita y registra cada cambio para poder deshacerlo", async () => {
     referencias = [referencia(1, { priceMinor: 1_100_000 })];
     const p = await producto(farmacias[0]!, 1);
@@ -197,6 +232,8 @@ describe("actualización de PVP (esquema aislado)", () => {
           amountMinor: "1100000",
           divisor: null,
           markupBps: 0,
+          aumentoPrecioMinor: null,
+          aumentoPvpMinor: null,
           referencePriceMinor: "1100000",
           priceListId: listas.get(farmacias[0]!),
           source: "official",
@@ -353,14 +390,22 @@ describe("actualización de PVP (esquema aislado)", () => {
 
   it("calcula igual que la regla de precios del sistema", async () => {
     const casos = [];
-    for (let n = 1; n <= 400; n++)
+    for (let n = 1; n <= 400; n++) {
+      const conAumento = n % 4 === 0 && n % 8 === 0;
       casos.push({
+        aumentoPrecioMinor: conAumento
+          ? BigInt(1 + Math.floor(Math.random() * 90_000_000))
+          : null,
+        aumentoPvpMinor: conAumento
+          ? BigInt(100_000 + Math.floor(Math.random() * 900_000))
+          : null,
         n,
         monto: 1 + Math.floor(Math.random() * 90_000_000),
         saleUnit: ["BOX", "BLISTER", "UNIT"][n % 3]! as "BOX",
         priceDivisor: n % 4 ? 1 + Math.floor(Math.random() * 120) : null,
         priceMarkupBps: n % 5 ? Math.floor(Math.random() * 9000) : 0,
       });
+    }
     referencias = casos.map((c) => referencia(c.n, { priceMinor: c.monto }));
     await db.product.createMany({
       data: casos.map((c) => ({
@@ -372,6 +417,8 @@ describe("actualización de PVP (esquema aislado)", () => {
         saleUnit: c.saleUnit,
         priceDivisor: c.priceDivisor,
         priceMarkupBps: c.priceMarkupBps,
+        aumentoPrecioMinor: c.aumentoPrecioMinor,
+        aumentoPvpMinor: c.aumentoPvpMinor,
       })),
     });
     await correr();

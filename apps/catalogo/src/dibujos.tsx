@@ -1,17 +1,18 @@
-import type { ReactElement } from "react";
+import type { CSSProperties, ReactElement } from "react";
 
 import type { NombreDeDibujo } from "./lib/dibujo-de-tema";
 
 // Ilustraciones de los diseños del catálogo (SISTEMA-194 y 204): van donde
-// todavía no hay una foto del negocio. Son del color del texto que las rodea,
-// así sirven sobre cualquier tarjeta y con la paleta de cada empresa.
+// todavía no hay una foto del negocio. Son del color que las rodea, así sirven
+// sobre cualquier tarjeta y con la paleta de cada empresa (`colorDelDibujo`).
 
 /** Rellenos sobre `currentColor`: pleno, medio y suave, sin colores sueltos. */
 const MEDIO = { fill: "currentColor", opacity: 0.55 } as const;
 const SUAVE = { fill: "currentColor", opacity: 0.25 } as const;
 const PLENO = { fill: "currentColor" } as const;
-/** Detalles sobre el pleno: se distinguen con el dibujo en blanco o en oscuro. */
-const DETALLE = "darkgray";
+/** Detalles sobre el pleno: blancos con `dibujo-en-color`; si no, se distinguen
+ * con el dibujo en blanco o en oscuro. */
+const DETALLE = "var(--detalle-del-dibujo, darkgray)";
 const LINEA = {
   fill: "none",
   stroke: "currentColor",
@@ -202,6 +203,28 @@ const DIBUJOS: Record<NombreDeDibujo, () => ReactElement> = {
       <path d="M18 104c14 8 24 20 32 40" strokeWidth="3.5" {...LINEA} />
     </>
   ),
+  // Pote de crema abierto, pomo y gotas.
+  CREMA: () => (
+    <>
+      <Piso />
+      <path d="M28 94c0-18 22-14 28-32 10 16 38 10 38 32z" {...MEDIO} />
+      <rect x="14" y="92" width="96" height="16" rx="6" {...PLENO} />
+      <path
+        d="M20 108h84v26a14 14 0 0 1-14 14H34a14 14 0 0 1-14-14z"
+        {...PLENO}
+      />
+      <rect x="38" y="120" width="48" height="8" rx="4" fill={DETALLE} />
+      <path d="M124 22h54l-6 98h-42z" {...MEDIO} />
+      <path d="M126 54h50l-2 34h-46z" {...PLENO} />
+      <circle cx="151" cy="71" r="9" fill={DETALLE} />
+      <rect x="131" y="122" width="40" height="26" rx="6" {...PLENO} />
+      <path
+        d="M84 18c10 12 14 18 14 25a14 14 0 0 1-28 0c0-7 4-13 14-25z"
+        {...PLENO}
+      />
+      <path d="M40 30c6 8 9 12 9 17a9 9 0 0 1-18 0c0-5 3-9 9-17z" {...MEDIO} />
+    </>
+  ),
   // Pañal con cintas y paquete.
   PANAL: () => (
     <>
@@ -245,6 +268,25 @@ const DIBUJOS: Record<NombreDeDibujo, () => ReactElement> = {
         {...MEDIO}
       />
       <circle cx="172" cy="106" r="13" strokeWidth="6" {...LINEA} />
+    </>
+  ),
+  // Lata de leche en polvo con su cuchara.
+  LECHE: () => (
+    <>
+      <Piso />
+      <rect x="28" y="18" width="92" height="18" rx="7" {...PLENO} />
+      <path
+        d="M32 40h84v98a10 10 0 0 1-10 10H42a10 10 0 0 1-10-10z"
+        {...MEDIO}
+      />
+      <rect x="32" y="58" width="84" height="62" {...PLENO} />
+      <path
+        d="M74 66c11 13 16 20 16 28a16 16 0 0 1-32 0c0-8 5-15 16-28z"
+        fill={DETALLE}
+      />
+      <path d="M134 112h52c0 22-10 36-26 36s-26-14-26-36z" {...PLENO} />
+      <path d="M136 108c6-18 42-18 48 0z" {...SUAVE} />
+      <path d="M180 108l10-44" strokeWidth="8" {...LINEA} />
     </>
   ),
   // Paquete de toallitas con una afuera.
@@ -610,6 +652,28 @@ const DIBUJOS: Record<NombreDeDibujo, () => ReactElement> = {
       />
     </>
   ),
+  // Frente de un banco y las dos flechas de una transferencia.
+  BANCO: () => (
+    <>
+      <Piso />
+      <path d="M78 14l66 34v12H12V48z" {...PLENO} />
+      <circle cx="78" cy="40" r="8" fill={DETALLE} />
+      <rect x="20" y="60" width="116" height="66" {...SUAVE} />
+      {[26, 56, 86, 116].map((x) => (
+        <rect key={x} x={x} y="66" width="14" height="54" rx="3" {...MEDIO} />
+      ))}
+      <rect x="12" y="126" width="132" height="20" rx="5" {...PLENO} />
+      <circle cx="154" cy="98" r="36" {...PLENO} />
+      <path
+        d="M136 88h34l-9-9M172 108h-34l9 9"
+        strokeWidth="7"
+        fill="none"
+        stroke={DETALLE}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
   // Billetes y monedas.
   EFECTIVO: () => (
     <>
@@ -618,7 +682,7 @@ const DIBUJOS: Record<NombreDeDibujo, () => ReactElement> = {
       <rect x="16" y="52" width="150" height="76" rx="8" {...PLENO} />
       <circle cx="91" cy="90" r="22" fill={DETALLE} />
       <path
-        d="M91 76v28M99 82q-8-6-15 0 0 6 8 8 8 2 7 9-8 6-16 0"
+        d="M91 74v32M99 82q-8-6-15 0 0 6 8 8 8 2 7 9-8 6-16 0"
         strokeWidth="4"
         {...LINEA}
       />
@@ -699,13 +763,15 @@ const DIBUJOS: Record<NombreDeDibujo, () => ReactElement> = {
 export function Dibujo({
   nombre,
   className,
+  style,
 }: {
   nombre: NombreDeDibujo;
   className?: string;
+  style?: CSSProperties;
 }) {
   const Trazos = DIBUJOS[nombre];
   return (
-    <svg viewBox="0 0 200 160" aria-hidden className={className}>
+    <svg viewBox="0 0 200 160" aria-hidden className={className} style={style}>
       <Trazos />
     </svg>
   );

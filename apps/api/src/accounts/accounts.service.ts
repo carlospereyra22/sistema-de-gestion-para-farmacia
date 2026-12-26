@@ -1,5 +1,6 @@
 import { rangoDeHistorial } from "../common/db/rango-historial";
 import { lockCashSession } from "../cash/lock-cash-session";
+import { precioConAumento } from "../catalog/aumento-sobre-pvp";
 import { recordPendingCollection } from "../cash/pending-collection";
 import { assertCollectionSession } from "../cash/cash-settings";
 import {
@@ -1551,6 +1552,8 @@ export class AccountsService {
         externalReferenceSource: true,
         externalReferenceCheckedAt: true,
         priceDivisor: true,
+        aumentoPrecioMinor: true,
+        aumentoPvpMinor: true,
         saleUnit: true,
       },
     });
@@ -1653,7 +1656,12 @@ export class AccountsService {
         const settled = paid.get(item.id) ?? 0n;
         const pending = owed > settled ? owed - settled : 0n;
         const product = products.find((entry) => entry.id === item.productId);
-        const reference = product?.externalReferencePriceMinor ?? null;
+        // Con aumento sobre el PVP (SISTEMA-205), el precio de hoy lo lleva.
+        const pvp = product?.externalReferencePriceMinor ?? null;
+        const reference =
+          product && pvp !== null
+            ? (precioConAumento(pvp, product) ?? pvp)
+            : null;
         const unassigned = movements.some(
           (entry) =>
             entry.type === "CREDIT" &&

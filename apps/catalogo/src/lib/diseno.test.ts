@@ -5,7 +5,9 @@ import {
   accesosEnCelular,
   accesosEnTableta,
   accionDeDestino,
+  colorDelDibujo,
   colorDeTarjeta,
+  tonoIntenso,
   COLUMNAS_PRODUCTOS,
   ENCUADRE_IMAGEN,
   enlacesOcultos,
@@ -234,6 +236,20 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
       clase: "bg-teal-700 text-white",
       oscuro: true,
     });
+    // El dibujo sobre claro toma el color de la tarjeta o el de la marca, nunca
+    // el casi negro del texto (SISTEMA-205).
+    expect(tonoIntenso("#dd9bc6")).toBe("hsl(321 55% 38%)");
+    expect(tonoIntenso("#f1f1f1")).toBeNull();
+    expect(colorDelDibujo("#dd9bc6").estilo).toEqual({
+      color: "hsl(321 55% 38%)",
+    });
+    expect(colorDelDibujo("BLANCO").clase).toContain("text-teal-700");
+    // Sobre un color pleno va en blanco, con los detalles de ese color.
+    expect(colorDelDibujo("MARCA")).toEqual({ clase: "dibujo-en-marca" });
+    expect(colorDelDibujo("#7e22ce").estilo).toEqual({
+      "--detalle-del-dibujo": "#7e22ce",
+    });
+    expect(colorDelDibujo("MARCA", true).clase).toContain("text-teal-700");
     expect(colorDeTarjeta("MARCA_CLARO").oscuro).toBe(false);
     expect(colorDeTarjeta("#7e22ce")).toMatchObject({ oscuro: true });
     expect(fondoDeMenu("#ffffff")).toMatchObject({

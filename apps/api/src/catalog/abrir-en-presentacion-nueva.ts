@@ -1,3 +1,4 @@
+import { aumentoEnBps, type Aumento } from "./aumento-sobre-pvp";
 import { BadRequestException } from "@nestjs/common";
 import { createHash } from "node:crypto";
 
@@ -81,10 +82,14 @@ export function precioDeOrigen(
     priceDivisor: number | null;
     priceMarkupBps: number;
     priceBaseMinor: bigint | null;
-  },
+  } & Aumento,
   precioActual: bigint | null,
 ) {
+  // Con aumento sobre el PVP, lo que se abre lo lleva también. Una caja más
+  // barata que el PVP se reparte por su precio de hoy: el recargo no baja de 0.
+  const aumentoBps = aumentoEnBps(origen);
   const conReferencia =
+    aumentoBps >= 0 &&
     !origen.priceManual &&
     !!origen.externalReferenceSource &&
     !!origen.externalReferenceName &&
@@ -101,7 +106,11 @@ export function precioDeOrigen(
     conReferencia,
     base,
     divisor: sigueLaBase ? origen.priceDivisor! : 1,
-    markupBps: sigueLaBase ? origen.priceMarkupBps : 0,
+    markupBps: sigueLaBase
+      ? origen.priceMarkupBps
+      : conReferencia
+        ? aumentoBps
+        : 0,
   };
 }
 

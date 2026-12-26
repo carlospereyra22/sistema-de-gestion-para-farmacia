@@ -49,6 +49,7 @@ export type CuerpoAltaProducto = {
   descripcionCatalogo?: string;
   prescriptionRequired?: boolean;
   priceManual?: boolean;
+  aumentoPvpMinor?: number | null;
   manualCostMinor?: number | null;
   vatRate?: AlicuotaIva | null;
   splitTargetProductId?: string | null;
@@ -88,6 +89,7 @@ export type CuerpoEdicionProducto = {
   descripcionCatalogo?: string;
   prescriptionRequired?: boolean;
   priceManual?: boolean;
+  aumentoPvpMinor?: number | null;
   manualCostMinor?: number | null;
   vatRate?: AlicuotaIva | null;
   splitTargetProductId?: string | null;
@@ -232,6 +234,8 @@ export const COLUMNAS_DEL_PRODUCTO = [
   "splitTargetProductId",
   "splitFactor",
   "priceManual",
+  "aumentoPrecioMinor",
+  "aumentoPvpMinor",
   "manualCostMinor",
   "vatRate",
   "externalReferenceSource",

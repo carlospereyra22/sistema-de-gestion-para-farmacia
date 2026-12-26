@@ -77,6 +77,8 @@ const CAMPOS_DE_ORIGEN = {
   externalReferencePriceMinor: true,
   priceDivisor: true,
   priceMarkupBps: true,
+  aumentoPrecioMinor: true,
+  aumentoPvpMinor: true,
   saleUnit: true,
   vatRate: true,
   prescriptionRequired: true,
@@ -104,6 +106,7 @@ const camposDeDestino = (branchId: string) =>
     externalReferencePresentation: true,
     priceManual: true,
     priceDivisor: true,
+    aumentoPvpMinor: true,
     saleUnit: true,
     laboratory: { select: { name: true } },
     barcodes: CODIGOS_DEL_ENVASE,
@@ -136,6 +139,8 @@ export function precioDelPvp(
     | "saleUnit"
     | "priceDivisor"
     | "priceMarkupBps"
+    | "aumentoPrecioMinor"
+    | "aumentoPvpMinor"
   >,
 ): bigint | null {
   return estaVinculado(p) && p.externalReferencePriceMinor !== null
@@ -166,6 +171,7 @@ export function pvpAlEntrar(
     | "externalReferencePresentation"
     | "priceManual"
     | "priceDivisor"
+    | "aumentoPvpMinor"
     | "saleUnit"
     | "modeloId"
     | "barcodes"
@@ -605,6 +611,12 @@ const vinculoConElPvp = (p: ProductoDeOrigen) => ({
   saleUnit: p.saleUnit,
 });
 
+/** El % sobre el PVP que tiene quien envía viaja como el recargo de una fracción. */
+const conSuAumento = (p: ProductoDeOrigen) =>
+  p.aumentoPvpMinor === null
+    ? {}
+    : { aumentoPvpMinor: Number(p.externalReferencePriceMinor) };
+
 const opcional = (texto: string | null) => texto ?? undefined;
 
 /**
@@ -689,6 +701,7 @@ async function crearDesdeOrigen(
             priceMinor: Number(pvp),
             priceDivisor: origen.priceDivisor ?? undefined,
             priceMarkupBps: origen.priceMarkupBps,
+            ...conSuAumento(origen),
           }
         : { priceMinor: nuevo.priceMinor ?? Number(precioDe(origen) ?? 0n) }),
     },
@@ -775,6 +788,7 @@ export async function resolverDestinos(
           priceMarkupBps: origen.priceMarkupBps,
           priceManual: false,
           priceMinor: Number(precioDelPvp(origen)!),
+          ...conSuAumento(origen),
         },
         undefined,
         { origen: "TRANSFERENCIA" },

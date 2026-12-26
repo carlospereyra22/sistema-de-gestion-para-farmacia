@@ -126,9 +126,18 @@ export function origenDelPrecio(
     | "priceMarkupBps"
     | "priceBaseMinor"
     | "prices"
+    | "aumentoPrecioMinor"
+    | "aumentoPvpMinor"
   >,
 ) {
+  // Con aumento sobre el PVP, lo que se abre lo lleva también (SISTEMA-205).
+  // Más barata que el PVP, se reparte el precio de hoy: no hay recargo negativo.
+  const pvp = Number(origen.aumentoPvpMinor ?? 0);
+  const aumentoBps = pvp
+    ? Math.round(((Number(origen.aumentoPrecioMinor) - pvp) / pvp) * 10000)
+    : 0;
   const conReferencia = Boolean(
+    aumentoBps >= 0 &&
     !origen.priceManual &&
     origen.externalReferenceSource &&
     origen.externalReferenceName &&
@@ -148,7 +157,11 @@ export function origenDelPrecio(
     conReferencia,
     base,
     divisor: sigueLaBase ? origen.priceDivisor! : 1,
-    markupBps: sigueLaBase ? (origen.priceMarkupBps ?? 0) : 0,
+    markupBps: sigueLaBase
+      ? (origen.priceMarkupBps ?? 0)
+      : conReferencia
+        ? aumentoBps
+        : 0,
     /** El precio de venta de hoy, para mostrar la cuenta. */
     actual: BigInt(origen.prices[0]?.amountMinor ?? 0),
   };

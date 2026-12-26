@@ -54,6 +54,7 @@ import {
   ALTO_ESPACIO,
   ANCHO_CONTENIDO,
   MARGEN_LATERAL,
+  colorDelDibujo,
   colorDeTarjeta,
   COLUMNAS_BANNERS,
   COLUMNAS_MOSAICO,
@@ -484,7 +485,9 @@ function SeccionDisenada({
             ) : dibujo ? (
               <div
                 className={`flex aspect-[2/1] w-full items-center justify-center rounded-2xl md:aspect-[4/3] ${
-                  oscuro ? "bg-white/10 text-white" : "bg-teal-50 text-teal-700"
+                  oscuro
+                    ? "dibujo-en-marca bg-white/10 text-white"
+                    : "dibujo-en-color bg-teal-50 text-teal-700"
                 } ${seccion.lado === "DERECHA" ? "md:order-last" : ""}`}
               >
                 <Dibujo nombre={dibujo} className="h-[72%] max-w-[80%]" />
@@ -777,6 +780,7 @@ function TarjetaMosaico({
   const encuadre = item.encuadre ?? "CENTRO";
   const dibujoPara = useDibujo();
   const dibujo = item.imagen ? null : dibujoPara(item.titulo, item.destino);
+  const tinta = colorDelDibujo(item.color, textoEn === "BANDA");
   const foto = item.imagen ? (
     <img
       src={imagenDeDiseno(slug, item.imagen)}
@@ -818,7 +822,8 @@ function TarjetaMosaico({
           {dibujo ? (
             <Dibujo
               nombre={dibujo}
-              className="absolute inset-[18%] size-[64%] transition-transform duration-500 group-hover:scale-105"
+              className={`absolute inset-[18%] size-[64%] transition-transform duration-500 group-hover:scale-105 ${tinta.clase}`}
+              style={tinta.estilo}
             />
           ) : null}
         </span>
@@ -870,10 +875,11 @@ function TarjetaMosaico({
           />
           {imagen}
           {item.imagen ? null : dibujo ? (
-            <span className="absolute inset-0 flex items-center justify-center text-slate-700">
+            <span className="absolute inset-0 flex items-center justify-center">
               <Dibujo
                 nombre={dibujo}
-                className="h-[78%] max-w-[80%] transition-transform duration-500 group-hover:scale-105"
+                className={`h-[78%] max-w-[80%] transition-transform duration-500 group-hover:scale-105 ${tinta.clase}`}
+                style={tinta.estilo}
               />
             </span>
           ) : (
@@ -914,13 +920,21 @@ function TarjetaMosaico({
         >
           {/* El dibujo ocupa lo que deja el título: nunca se pisan. */}
           {dibujo && textoEn !== "ARRIBA" ? (
-            <Dibujo nombre={dibujo} className="min-h-0 w-full flex-1" />
+            <Dibujo
+              nombre={dibujo}
+              className={`min-h-0 w-full flex-1 ${tinta.clase}`}
+              style={tinta.estilo}
+            />
           ) : null}
           <span className="titulo-diseno shrink-0 text-base font-bold leading-tight drop-shadow-sm md:text-lg">
             {item.titulo}
           </span>
           {dibujo && textoEn === "ARRIBA" ? (
-            <Dibujo nombre={dibujo} className="min-h-0 w-full flex-1" />
+            <Dibujo
+              nombre={dibujo}
+              className={`min-h-0 w-full flex-1 ${tinta.clase}`}
+              style={tinta.estilo}
+            />
           ) : null}
         </span>
       ) : null}
@@ -950,6 +964,7 @@ function SeccionBanners({
   const conBoton = Boolean(seccion.boton?.texto) && !enFila;
   const banners = seccion.items.map((item, i) => {
     const pintura = colorDeTarjeta(item.color ?? "MARCA");
+    const tinta = colorDelDibujo(item.color ?? "MARCA");
     const dibujo = item.imagen ? null : dibujoPara(item.titulo, item.destino);
     return (
       <li key={i} className="relative">
@@ -994,7 +1009,8 @@ function SeccionBanners({
                     nombre={dibujo}
                     // En el celular, el botón cae entre las dos: con el dibujo
                     // no quedaba lugar y tapaba el texto.
-                    className={`mb-1 h-10 shrink-0 md:h-14 ${conBoton ? "max-sm:hidden" : ""}`}
+                    className={`mb-1 h-10 shrink-0 md:h-14 ${conBoton ? "max-sm:hidden" : ""} ${tinta.clase}`}
+                    style={tinta.estilo}
                   />
                 ) : null}
                 <span className="titulo-diseno text-lg font-extrabold leading-tight md:text-xl">
@@ -1270,7 +1286,7 @@ function SeccionProductos({
                   {dibujo ? (
                     <Dibujo
                       nombre={dibujo}
-                      className="min-h-0 w-full max-w-56 shrink"
+                      className="dibujo-en-marca min-h-0 w-full max-w-56 shrink"
                     />
                   ) : null}
                   <span className="titulo-diseno text-3xl font-extrabold leading-tight xl:text-4xl">

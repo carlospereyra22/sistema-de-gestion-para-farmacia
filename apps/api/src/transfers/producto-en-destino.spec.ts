@@ -15,6 +15,8 @@ const conPvp = {
   saleUnit: "BOX" as const,
   priceDivisor: null,
   priceMarkupBps: 0,
+  aumentoPrecioMinor: null as bigint | null,
+  aumentoPvpMinor: null as bigint | null,
 };
 const sinPvp = {
   ...conPvp,
@@ -31,6 +33,7 @@ const deAca = (cambios: Partial<Destino> = {}): Destino => ({
   externalReferencePresentation: null,
   priceManual: false,
   priceDivisor: null,
+  aumentoPvpMinor: null,
   saleUnit: "UNIT",
   modeloId: null,
   barcodes: [],
@@ -48,6 +51,17 @@ describe("el PVP al entrar en otra empresa (SISTEMA-203)", () => {
         priceMarkupBps: 1000,
       }),
     ).toBe(550_000n);
+  });
+
+  it("lleva el aumento sobre el PVP de quien envía, también por unidad (SISTEMA-205)", () => {
+    expect(
+      precioDelPvp({
+        ...conPvp,
+        saleUnit: "UNIT",
+        aumentoPrecioMinor: 1_100_000n,
+        aumentoPvpMinor: 1_000_000n,
+      }),
+    ).toBe(1_100_000n);
   });
 
   it("no da precio por unidad sin fraccionar, sin vínculo ni de una fuente que no se actualiza", () => {

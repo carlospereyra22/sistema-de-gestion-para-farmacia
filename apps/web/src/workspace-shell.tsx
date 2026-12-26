@@ -4565,11 +4565,15 @@ function Products({
   const [retailLinkSearchRevision, setRetailLinkSearchRevision] = useState(0);
   const [retailLinkHint, setRetailLinkHint] = useState("");
   const scannedMedicine = useRef<MedicineReference | null>(null);
-  // Precio que sigue al padrón. Se puede editar igual: queda manual y la
-  // actualización automática ya no lo cambia (SISTEMA-103).
+  // Precio que sigue al PVP: por caja, fraccionado o, fuera de la farmacia, por
+  // unidad, que ahí es el envase entero (SISTEMA-205). Cambiarlo no lo deja
+  // fijo: queda con su aumento y se mueve en la misma proporción.
   const priceSynced =
     isMedication &&
-    (saleUnit === "BOX" || fractionEnabled) &&
+    (saleUnit === "BOX" ||
+      fractionEnabled ||
+      (saleUnit === "UNIT" &&
+        (!conMedicamentos || editingProduct?.aumentoPvpMinor != null))) &&
     Boolean(
       (selectedReference && selectedReference.priceMinor !== null) ||
       (editingProduct?.externalReferenceSource &&
@@ -4581,10 +4585,26 @@ function Products({
   const priceFrozen =
     (selectedReference?.source ?? editingProduct?.externalReferenceSource) ===
     "preciosderemedios";
+  // De una fuente que no se actualiza, cambiar el precio lo deja a mano.
+  const cambiarPrecio = (value: string) => {
+    setPrice(value);
+    if (priceLocked && priceFrozen) setPriceManual(true);
+  };
   const referencePriceMinor =
     selectedReference?.priceMinor ??
     editingProduct?.externalReferencePriceMinor ??
     null;
+  const conPvpALaVista =
+    priceSynced && !fractionEnabled && Number(referencePriceMinor ?? 0) > 0;
+  // Volver a poner el precio del PVP es volver a seguirlo (SISTEMA-205).
+  const quedaFijo =
+    priceManual &&
+    !(
+      conPvpALaVista &&
+      importeACentavos(price) === BigInt(referencePriceMinor!) &&
+      editingProduct?.prices[0]?.amountMinor !== String(referencePriceMinor)
+    );
+  const precioAcompaña = conPvpALaVista && !quedaFijo && !priceFrozen;
   const fractionLinked =
     isMedication &&
     Boolean(
@@ -4824,8 +4844,8 @@ function Products({
             sinVencimiento: !isMedication && sinVencimiento,
             ...fractionInput,
             ...splitInput,
-            ...(priceManual !== (editingProduct.priceManual ?? false)
-              ? { priceManual }
+            ...(quedaFijo !== (editingProduct.priceManual ?? false)
+              ? { priceManual: quedaFijo }
               : {}),
             ...(canSeeCosts &&
             !lastCosts.has(editingProduct.id) &&
@@ -4844,10 +4864,21 @@ function Products({
             name,
             // Desde Listas de precios también se cambia el Precio general
             // (SISTEMA-161), como en Productos.
-            priceMinor:
-              !fractionEnabled && (selectedReference || !priceLocked)
-                ? Math.round(Number(price) * 100)
-                : undefined,
+            ...(fractionEnabled
+              ? {}
+              : precioAcompaña
+                ? precioQueSigueAlPvp({
+                    precioMinor: importeACentavos(price),
+                    pvpMinor: BigInt(referencePriceMinor!),
+                    antes: editingProduct,
+                    cambioLaReferencia:
+                      selectedReference !== undefined ||
+                      saleUnit !== editingProduct.saleUnit ||
+                      editingProduct.priceDivisor != null,
+                  })
+                : selectedReference || !priceLocked
+                  ? { priceMinor: Math.round(Number(price) * 100) }
+                  : {}),
             barcode,
             categoryId: categoryId || null,
             laboratoryId: laboratoryId || null,
@@ -4920,7 +4951,7 @@ function Products({
               : {}),
             ...fractionInput,
             ...splitInput,
-            ...(priceManual ? { priceManual: true } : {}),
+            ...(quedaFijo ? { priceManual: true } : {}),
             ...(canSeeCosts && manualCostMinor !== null
               ? { manualCostMinor }
               : {}),
@@ -4930,6 +4961,14 @@ function Products({
             priceMinor: fractionEnabled
               ? Number(fractionResult)
               : Math.round(Number(price) * 100),
+            ...(precioAcompaña
+              ? precioQueSigueAlPvp({
+                  precioMinor: importeACentavos(price),
+                  pvpMinor: BigInt(referencePriceMinor!),
+                  antes: null,
+                  cambioLaReferencia: true,
+                })
+              : {}),
             barcode: barcode || undefined,
             categoryId: categoryId || undefined,
             laboratoryId: laboratoryId || undefined,
@@ -7763,7 +7802,16 @@ function Products({
                       );
                     })()}
                     <div className="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                      <div>
+                      {conPvpALaVista ? (
+                        <PrecioConPvp
+                          pvpMinor={BigInt(referencePriceMinor!)}
+                          precio={price}
+                          onPrecio={cambiarPrecio}
+                          fijo={priceManual}
+                          onFijo={setPriceManual}
+                          sinActualizacion={priceFrozen}
+                        />
+                      ) : (
                         <Input
                           label="Precio de venta"
                           prefix="$"
@@ -7776,44 +7824,12 @@ function Products({
                                 : (Number(fractionResult) / 100).toFixed(2)
                               : price
                           }
-                          onChange={(value) => {
-                            setPrice(value);
-                            // Cambiarlo en un vinculado lo deja fijo a mano.
-                            if (priceLocked) setPriceManual(true);
-                          }}
+                          onChange={cambiarPrecio}
                           placeholder="Ej. 9900"
                           labelClassName="mt-0 text-xs font-semibold text-slate-600"
                           className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
                         />
-                        {priceSynced && !fractionEnabled && (
-                          <p className="mt-1 text-xs text-slate-500">
-                            {priceFrozen ? (
-                              "No se actualiza solo: no está en el padrón oficial. Cargá el precio cuando cambie."
-                            ) : priceManual ? (
-                              <>
-                                Precio manual: no se actualiza solo.{" "}
-                                <button
-                                  type="button"
-                                  className="font-medium text-teal-700 underline-offset-2 hover:underline"
-                                  onClick={() => {
-                                    setPriceManual(false);
-                                    if (referencePriceMinor != null)
-                                      setPrice(
-                                        String(
-                                          Number(referencePriceMinor) / 100,
-                                        ),
-                                      );
-                                  }}
-                                >
-                                  Volver al automático
-                                </button>
-                              </>
-                            ) : (
-                              "Se actualiza solo con el padrón. Si lo cambiás, queda fijo."
-                            )}
-                          </p>
-                        )}
-                      </div>
+                      )}
                       {canSeeCosts && (
                         <ProductoCosto
                           precioMinor={
@@ -7830,11 +7846,7 @@ function Products({
                           }
                           costoManual={manualCost}
                           onCostoManual={setManualCost}
-                          onPrecio={(value) => {
-                            setPrice(value);
-                            // Como escribir el precio: en un vinculado queda fijo.
-                            if (priceLocked) setPriceManual(true);
-                          }}
+                          onPrecio={cambiarPrecio}
                           margenEditable={!fractionEnabled}
                         />
                       )}
@@ -8235,10 +8247,9 @@ function Products({
         <Input
           label="Precio de venta"
           prefix="$"
-          disabled={priceLocked}
           type="number"
           value={price}
-          onChange={setPrice}
+          onChange={cambiarPrecio}
         />
         <button className="mt-5 w-full bg-teal-700 py-2 text-sm text-white">
           {editingProduct ? "Guardar cambios" : "Guardar"}
@@ -14892,6 +14903,8 @@ import {
   reglasRecordadas,
 } from "./lib/reglas-redondeo-api";
 import { ProductoCosto, ProductoIva } from "./producto-costo-iva";
+import { PrecioConPvp } from "./producto-precio-pvp";
+import { precioQueSigueAlPvp } from "./lib/aumento-pvp";
 import {
   costoManualParaRecibir,
   importeACentavos,

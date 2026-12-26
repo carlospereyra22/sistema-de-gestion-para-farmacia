@@ -78,6 +78,11 @@ const precioDeVenta = Prisma.sql`
         ELSE (r.monto * (10000 + p."priceMarkupBps") + p."priceDivisor"::bigint * 10000 / 2)
           / (p."priceDivisor"::bigint * 10000)
       END
+    WHEN p."aumentoPvpMinor" IS NOT NULL THEN
+      CASE
+        WHEN round(r.monto::numeric * p."aumentoPrecioMinor" / p."aumentoPvpMinor") > ${MAXIMO_MINOR}::bigint THEN -1
+        ELSE round(r.monto::numeric * p."aumentoPrecioMinor" / p."aumentoPvpMinor")::bigint
+      END
     WHEN p."saleUnit"::text = 'BOX' THEN r.monto
   END`;
 
@@ -156,7 +161,8 @@ export async function aplicarTanda(
         WHERE EXISTS (
           SELECT 1 FROM "Product"
           WHERE id = ANY(${ids}::uuid[]) AND NOT "priceManual"
-            AND ("priceDivisor" IS NOT NULL OR "saleUnit"::text = 'BOX'))
+            AND ("priceDivisor" IS NOT NULL OR "aumentoPvpMinor" IS NOT NULL
+              OR "saleUnit"::text = 'BOX'))
         ON CONFLICT ("organizationId", name) DO UPDATE SET name = EXCLUDED.name
         RETURNING id`;
       const listaId = lista?.id ?? null;
@@ -168,6 +174,7 @@ export async function aplicarTanda(
           SELECT p.id, r.monto, r.fecha, r.fuente_precio, r.presentacion_precio,
             p."priceDivisor" AS divisor, p."priceMarkupBps" AS recargo,
             p."externalReferencePriceMinor" AS referencia_antes,
+            p."aumentoPrecioMinor" AS aumento_precio, p."aumentoPvpMinor" AS aumento_pvp,
             pp."amountMinor" AS venta_antes,
             ${precioDeVenta} AS venta
           FROM r JOIN "Product" p ON p.id = r.id AND ${mismoVinculo}
@@ -206,6 +213,8 @@ export async function aplicarTanda(
               'amountMinor', venta::text,
               'divisor', divisor,
               'markupBps', recargo,
+              'aumentoPrecioMinor', aumento_precio::text,
+              'aumentoPvpMinor', aumento_pvp::text,
               'referencePriceMinor', monto::text,
               'priceListId', ${listaId}::text,
               'source', fuente_precio,

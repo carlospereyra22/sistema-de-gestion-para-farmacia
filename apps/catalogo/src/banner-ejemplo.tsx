@@ -12,20 +12,20 @@ const COLORES = {
     fondo:
       "bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white",
     bajada: "text-white/90",
-    dibujo: "text-white",
+    dibujo: "dibujo-en-marca text-white",
     forma: "bg-white/10",
   },
   SUAVE: {
     fondo: "bg-gradient-to-br from-white via-teal-50 to-teal-100 text-teal-950",
     bajada: "text-teal-900/80",
-    dibujo: "text-teal-700",
+    dibujo: "dibujo-en-color text-teal-700",
     forma: "bg-teal-600/10",
   },
   OFERTA: {
     fondo:
       "bg-gradient-to-br from-oferta-600 via-oferta-700 to-oferta-800 text-white",
     bajada: "text-white/90",
-    dibujo: "text-white",
+    dibujo: "dibujo-en-acento text-white",
     forma: "bg-white/10",
   },
 } as const;

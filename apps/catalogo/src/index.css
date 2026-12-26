@@ -361,3 +361,17 @@ html[data-tarjetas="PLANA"] .tarjeta-catalogo:not(.ring-1) {
     animation: none;
   }
 }
+
+/* Dibujos de los diseños con color propio: sus detalles van en blanco. */
+.dibujo-en-color {
+  --detalle-del-dibujo: var(--color-white);
+}
+.dibujo-en-marca {
+  --detalle-del-dibujo: var(--color-teal-700);
+}
+.dibujo-en-acento {
+  --detalle-del-dibujo: var(--color-oferta-600);
+}
+.dibujo-en-oscuro {
+  --detalle-del-dibujo: var(--color-slate-700);
+}

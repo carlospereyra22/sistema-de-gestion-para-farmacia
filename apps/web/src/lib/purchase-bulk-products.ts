@@ -8,7 +8,7 @@ import { importeACentavos } from "./costo-producto";
 import { externalGtin } from "./external-product";
 import { opcionesDelRubro } from "./opciones-del-rubro";
 import { findMedicationCategory } from "./medication-category";
-import { precioFraccionado } from "./split-boxes";
+import { precioFraccionado, recargoCombinado } from "./split-boxes";
 
 export type BulkProductRow = Pick<ImportRow, "rowNumber" | "code" | "name"> &
   Partial<Pick<ImportRow, "cost">> & {
@@ -212,10 +212,10 @@ export function bulkProductInput(
   options: BulkOptions,
   /** Costo unitario del renglón ("10830.00"): queda como costo a mano. */
   cost = "",
-  /** Precio de venta distinto del PVP: queda como precio a mano. */
+  /** Precio distinto del PVP: lo acompaña con ese aumento (SISTEMA-205). */
   precioMinor?: number,
 ) {
-  const aMano =
+  const distinto =
     precioMinor !== undefined && precioMinor !== reference.priceMinor;
   const costo = cost ? importeACentavos(cost) : null;
   const key = reference.laboratory.trim().toLocaleLowerCase("es-AR");
@@ -227,8 +227,12 @@ export function bulkProductInput(
     barcode: code,
     isMedication: true,
     saleUnit: "BOX" as const,
-    priceMinor: aMano ? precioMinor : reference.priceMinor,
-    ...(aMano ? { priceManual: true } : {}),
+    priceMinor: distinto ? precioMinor : reference.priceMinor,
+    ...(!distinto
+      ? {}
+      : reference.source === "preciosderemedios"
+        ? { priceManual: true }
+        : { aumentoPvpMinor: reference.priceMinor }),
     ...(costo && costo > 0n ? { manualCostMinor: Number(costo) } : {}),
     categoryId: findMedicationCategory(options.categories)?.id,
     laboratoryId: laboratory?.id,
@@ -250,7 +254,9 @@ export function bulkProductInput(
  * El blíster de una caja (SISTEMA-157), como lo crea «Abrir caja para vender
  * suelto»: mismo medicamento, precio de la caja ÷ blísteres. Con el PVP de la
  * base copia la referencia, así la actualización de las 9 y las 17 le cambia
- * el precio junto con la caja; con precio a mano, la base es ese precio.
+ * el precio junto con la caja. Si la caja lleva aumento sobre el PVP, el
+ * blíster también (SISTEMA-205); más barata que el PVP o de una fuente que no
+ * se actualiza, la base es el precio de la caja.
  */
 export function blisterInput(
   reference: MedicineReference & { priceMinor: number },
@@ -261,8 +267,12 @@ export function blisterInput(
   recargoBps = 0,
 ) {
   const caja = bulkProductInput("", reference, options, "", precioMinor);
-  const aMano =
-    precioMinor !== undefined && precioMinor !== reference.priceMinor;
+  const elegido = precioMinor ?? reference.priceMinor;
+  const aumento =
+    reference.source === "preciosderemedios" || elegido < reference.priceMinor
+      ? null
+      : Math.round((elegido / reference.priceMinor) * 10000) - 10000;
+  const aMano = elegido !== reference.priceMinor && aumento === null;
   return {
     name: caja.name,
     isMedication: true,
@@ -271,7 +281,9 @@ export function blisterInput(
     // El servidor calcula el precio con la base y el divisor.
     priceMinor: 0,
     priceDivisor: armado.blisteres,
-    priceMarkupBps: recargoBps,
+    priceMarkupBps: aMano
+      ? recargoBps
+      : recargoCombinado(aumento ?? 0, recargoBps),
     ...(aMano
       ? { priceBaseMinor: precioMinor }
       : {

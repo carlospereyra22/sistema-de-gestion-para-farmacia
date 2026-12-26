@@ -107,6 +107,75 @@ describe("precio manual de un medicamento vinculado (base local, rollback)", () 
             priceManual: false,
           });
           expect(await precio()).toBe(1_127_800n);
+
+          // Aumento sobre el PVP (SISTEMA-205): precio exacto y sigue solo.
+          const ficha = () => tx.product.findUniqueOrThrow({ where: { id } });
+          await catalog.updateProduct(user.id, org.id, id, {
+            priceMinor: 1_200_000,
+            aumentoPvpMinor: 1_127_800,
+          });
+          expect(await precio()).toBe(1_200_000n);
+          expect(await ficha()).toMatchObject({
+            priceManual: false,
+            aumentoPrecioMinor: 1_200_000n,
+            aumentoPvpMinor: 1_127_800n,
+          });
+          // Editar otra cosa, con el precio de siempre, no lo toca.
+          await catalog.updateProduct(user.id, org.id, id, {
+            brand: "Boehringer",
+            priceMinor: 1_200_000,
+            priceDivisor: null,
+          });
+          expect(await precio()).toBe(1_200_000n);
+          expect((await ficha()).aumentoPvpMinor).toBe(1_127_800n);
+          // Cargado sin conexión con un PVP viejo: vale la proporción.
+          await catalog.updateProduct(user.id, org.id, id, {
+            priceMinor: 600_000,
+            aumentoPvpMinor: 563_900,
+          });
+          expect(await precio()).toBe(1_200_000n);
+          // Fijo, y de vuelta al PVP.
+          await catalog.updateProduct(user.id, org.id, id, {
+            priceMinor: 1_300_000,
+            priceManual: true,
+          });
+          expect(await ficha()).toMatchObject({
+            priceManual: true,
+            aumentoPvpMinor: null,
+          });
+          await catalog.updateProduct(user.id, org.id, id, {
+            priceManual: false,
+            aumentoPvpMinor: null,
+          });
+          expect(await precio()).toBe(1_127_800n);
+          expect((await ficha()).aumentoPvpMinor).toBeNull();
+
+          // Pañalera: lo vinculado se vende por unidad y también sigue al PVP.
+          await tx.organization.update({
+            where: { id: org.id },
+            data: { rubro: "PANALERA" },
+          });
+          const lata = await catalog.create(user.id, org.id, {
+            name: "SANCOR BEBE 1",
+            isMedication: true,
+            priceMinor: 250_000,
+            saleUnit: "UNIT",
+            externalReferenceSource: "official",
+            externalReferenceName: "SANCOR BEBE 1",
+            externalReferencePresentation: "lata x 800 g",
+            externalReferencePriceMinor: 235_200,
+            aumentoPvpMinor: 235_200,
+          });
+          expect(
+            await tx.product.findUniqueOrThrow({
+              where: { id: lata.id },
+              include: { prices: true },
+            }),
+          ).toMatchObject({
+            aumentoPrecioMinor: 250_000n,
+            aumentoPvpMinor: 235_200n,
+            prices: [{ amountMinor: 250_000n }],
+          });
           throw rollback;
         },
         { timeout: 60_000 },

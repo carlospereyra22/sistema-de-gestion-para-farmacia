@@ -24,6 +24,7 @@ export type AltaDeProducto = {
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
   priceManual?: boolean;
+  aumentoPvpMinor?: number | null;
   manualCostMinor?: number | null;
   vatRate?: AlicuotaIva;
   priceMarkupBps?: number;
@@ -64,6 +65,7 @@ export type EdicionDeProducto = {
   splitTargetProductId?: string | null;
   splitFactor?: number | null;
   priceManual?: boolean;
+  aumentoPvpMinor?: number | null;
   manualCostMinor?: number | null;
   vatRate?: AlicuotaIva;
   priceMarkupBps?: number;
@@ -281,6 +283,12 @@ export function camposCambiadosDelProducto(
       : (a ?? null) === (b ?? null);
   for (const [campo, valor] of Object.entries(despues)) {
     if (valor === undefined) continue;
+    // El PVP que se vio viaja siempre con su precio (SISTEMA-205).
+    if (campo === "aumentoPvpMinor") {
+      cambios[campo] = valor;
+      cambios.priceMinor = despues.priceMinor;
+      continue;
+    }
     if (campo === "imageDataUrl" || campo === "generateInternalBarcode") {
       if (valor !== false) cambios[campo] = valor;
       continue;
@@ -290,6 +298,19 @@ export function camposCambiadosDelProducto(
   }
   return cambios as EdicionDeProducto;
 }
+
+/** El aumento sobre el PVP como lo va a guardar la API (SISTEMA-205). */
+const aumentoLocal = (c: {
+  priceManual?: boolean;
+  priceMinor?: number;
+  aumentoPvpMinor?: number | null;
+}) =>
+  c.priceManual || c.aumentoPvpMinor == null || c.priceMinor === undefined
+    ? { aumentoPrecioMinor: null, aumentoPvpMinor: null }
+    : {
+        aumentoPrecioMinor: String(c.priceMinor),
+        aumentoPvpMinor: String(c.aumentoPvpMinor),
+      };
 
 /** Categorías y laboratorios con los creados en la PC que todavía no llegaron. */
 export function opcionesConPendientes(
@@ -560,6 +581,7 @@ export function productosConPendientes(
           splitTargetProductId: c.splitTargetProductId ?? null,
           splitFactor: c.splitFactor ?? null,
           priceManual: c.priceManual ?? false,
+          ...aumentoLocal(c),
           manualCostMinor:
             c.manualCostMinor == null ? null : String(c.manualCostMinor),
           vatRate: c.vatRate ?? null,
@@ -661,6 +683,8 @@ export function productosConPendientes(
           p.category = opcion(categorias, c.categoryId);
         if (c.laboratoryId !== undefined)
           p.laboratory = opcion(laboratorios, c.laboratoryId);
+        if (c.aumentoPvpMinor !== undefined || c.priceManual)
+          Object.assign(p, aumentoLocal(c));
         if (c.priceMinor !== undefined)
           p.prices = [{ amountMinor: String(c.priceMinor) }];
         if (c.barcode !== undefined) {

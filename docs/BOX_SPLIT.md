@@ -114,6 +114,8 @@ unidad («Crear otra presentación» en el diálogo de siempre):
   - Caja con referencia y precio automático: la presentación copia la referencia
     (fuente, nombre, presentación, código y precio). La actualización de las 9 y
     las 17 le cambia el precio junto con la caja (pedido del usuario, SISTEMA-137).
+    Si la caja lleva un aumento sobre el PVP, pasa al recargo (SISTEMA-205); si es más
+    barata que el PVP, la base es su precio de hoy.
   - Caja con precio a mano o sin referencia: la base es el precio de la caja de
     hoy (precio base manual); si cambia el de la caja, se revisa en Productos.
 - `POST organizations/:org/catalog/branches/:branch/aperturas-nuevas` (pide
