@@ -268,3 +268,5 @@ Facturas A y B (27/12/2026, SISTEMA-207): migración `20261227170000_facturas_a_
 Aditiva. Ver `FISCAL_BILLING.md`.
 
 `20261227150000_precios_para_revisar_vistos` (SISTEMA-209): `PreciosRevisarVistos` (clave organización + usuario, FK a `Organization` y `User`): `seenUntil`, hasta cuándo vio el usuario Para revisar, y `sinActualizarVistos`, cuántos sin actualización automática había. Lo que falta ver es el numerito de Listas de precios. Una fila por usuario, no crece. Aditiva.
+
+Notas de débito (27/12/2026, SISTEMA-207): la migración `20261227210000_notas_debito` suma `Sale.debitNoteOfId`, la venta a la que se le agrega el importe (misma organización; una venta no puede apuntarse a sí misma). `FiscalDocument.kind` admite `DEBIT_NOTE` con los tipos 2, 7, 12 y 52, que como las de crédito exigen `originalId`. `FiscalDocument_one_invoice` cuenta la factura y la nota de débito: cada venta tiene un solo comprobante propio. `20261227220000_nota_debito_interna` permite que la nota sea interna (sin factura) y `20261227223000_nota_debito_enviada_despues`, que una interna se mande a ARCA después (`deferredReason` = COMPROBANTE_INTERNO). Aditivas. Ver `NOTAS_DEBITO.md`.

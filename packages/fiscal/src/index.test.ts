@@ -7,8 +7,11 @@ import {
   leerDesglose,
   letraDelTipo,
   leyendasDelComprobante,
+  admiteNotaDeCredito,
+  nombreCortoDelTipo,
   nombreDelTipo,
   notaDeCreditoDe,
+  notaDeDebitoDe,
   renglonImpresoSegunLetra,
   tipoDeFactura,
   tiposQueEmite,
@@ -61,6 +64,21 @@ describe("qué factura corresponde", () => {
     ]);
     expect(nombreDelTipo(8)).toBe("Nota de crédito B");
     expect(nombreDelTipo(51)).toBe("Factura A");
+  });
+  it("la nota de débito va un código después, y se corrige con una de crédito", () => {
+    const debito = ([1, 6, 11, 51] as const).map(notaDeDebitoDe);
+    expect(debito).toEqual([2, 7, 12, 52]);
+    expect(debito.map(letraDelTipo)).toEqual(["A", "B", "C", "A"]);
+    expect(debito.map(notaDeCreditoDe)).toEqual([3, 8, 13, 53]);
+    expect(debito.every(admiteNotaDeCredito)).toBe(true);
+    // Una nota de crédito no se corrige con otra.
+    expect([3, 8, 13, 53].some(admiteNotaDeCredito)).toBe(false);
+    expect(nombreDelTipo(7)).toBe("Nota de débito B");
+    expect([1, 7, 13].map(nombreCortoDelTipo)).toEqual([
+      "Fact. A",
+      "ND B",
+      "NC C",
+    ]);
   });
   it("la leyenda del crédito fiscal va sólo en la A a un monotributista", () => {
     expect(leyendasDelComprobante(1, 6)).toEqual([LEYENDA_A_MONOTRIBUTISTA]);

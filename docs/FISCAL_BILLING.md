@@ -1,6 +1,6 @@
-# Facturación electrónica: A, B, C y notas de crédito
+# Facturación electrónica: A, B, C y sus notas
 
-Emite facturas A, B y C y sus notas de crédito, con CAE y QR (A y B: SISTEMA-207, 27/12/2026). Esto NO significa que estén publicados o activados. Ver PRODUCTION_FISCAL_CHECKLIST.md. La activación permanece bloqueada por defecto.
+Emite facturas A, B y C y sus notas de débito (`NOTAS_DEBITO.md`) y de crédito (`NOTAS_CREDITO.md`), con CAE y QR (A y B: SISTEMA-207, 27/12/2026). Esto NO significa que estén publicados o activados. Ver PRODUCTION_FISCAL_CHECKLIST.md. La activación permanece bloqueada por defecto.
 
 ## Un solo motor para pruebas y facturas reales (SISTEMA-207)
 
@@ -28,12 +28,12 @@ Todo comprobante que nace de una venta va en `FiscalDocument`, con su ambiente (
 
 La letra la decide el sistema; quien cobra no la elige. Las reglas están en `packages/fiscal` y las usan la API, la web y el catálogo.
 
-| Quién vende               | A quién                                                         | Factura | Nota de crédito |
-| ------------------------- | --------------------------------------------------------------- | ------- | --------------- |
-| Monotributista o exenta   | Cualquiera                                                      | C (11)  | 13              |
-| Responsable inscripta     | Responsable inscripto o monotributista (receptor 1, 6, 13 y 16) | A (1)   | 3               |
-| Responsable inscripta     | Consumidor final, exento, no alcanzado                          | B (6)   | 8               |
-| Inscripta «con retención» | Los de la A                                                     | A (51)  | 53              |
+| Quién vende               | A quién                                                         | Factura | Nota de débito | Nota de crédito |
+| ------------------------- | --------------------------------------------------------------- | ------- | -------------- | --------------- |
+| Monotributista o exenta   | Cualquiera                                                      | C (11)  | 12             | 13              |
+| Responsable inscripta     | Responsable inscripto o monotributista (receptor 1, 6, 13 y 16) | A (1)   | 2              | 3               |
+| Responsable inscripta     | Consumidor final, exento, no alcanzado                          | B (6)   | 7              | 8               |
+| Inscripta «con retención» | Los de la A                                                     | A (51)  | 52             | 53              |
 
 - **La A pide CUIT.** Si el cliente elegido tiene CUIT y no es consumidor final, la inscripta propone facturar a su nombre; se puede cambiar.
 - **Quien cobra ve qué va a salir** antes de confirmar («Factura A a Comercio SRL, punto 00003»). La web manda ese tipo (`voucherType`): si el servidor calcula otro, porque alguien cambió el cliente o la empresa, contesta `CAMBIO_LA_LETRA` y no registra nada. La pantalla muestra la letra nueva para confirmar de nuevo.

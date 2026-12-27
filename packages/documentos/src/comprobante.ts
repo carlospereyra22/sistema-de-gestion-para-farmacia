@@ -16,12 +16,12 @@ import type { Plantilla } from "./plantilla";
 import { qrDeArcaSvg, qrDeArcaValido } from "./qr";
 
 /**
- * Factura, nota de crédito, comprobante interno o recibo (SISTEMA-124): los mismos
+ * Factura, nota de débito o de crédito, comprobante interno o recibo (SISTEMA-124): los mismos
  * datos que guarda Ventas, con la hoja común. Sirve para ARCA (con CAE y QR)
  * y para lo que no es fiscal.
  */
 export type ComprobanteParaImprimir = {
-  clase: "FACTURA" | "NOTA_CREDITO" | "INTERNO" | "RECIBO";
+  clase: "FACTURA" | "NOTA_DEBITO" | "NOTA_CREDITO" | "INTERNO" | "RECIBO";
   letra: string;
   /** Código de ARCA ("001"); sólo en los fiscales. */
   codigo?: string | null;
@@ -84,6 +84,7 @@ export type ComprobanteParaImprimir = {
 
 const TIPOS: Record<ComprobanteParaImprimir["clase"], string> = {
   FACTURA: "Factura",
+  NOTA_DEBITO: "Nota de débito",
   NOTA_CREDITO: "Nota de crédito",
   INTERNO: "Comprobante",
   RECIBO: "Recibo",

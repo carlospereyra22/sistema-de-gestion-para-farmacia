@@ -98,6 +98,36 @@ const impresa = (trial: FiscalTrial) => {
   ] as const;
 };
 
+describe("la nota de débito impresa", () => {
+  const b = factura(6, 5);
+  it.each(
+    impresa({
+      ...b,
+      kind: "DEBIT_NOTE",
+      voucherType: 7,
+      number: 1,
+      saleSnapshot: { ...b.saleSnapshot!, originalNumber: "00003-00000127" },
+    }),
+  )("dice qué es y a qué factura se suma, en %s", (_formato, texto) => {
+    expect(texto).toMatch(/Nota de débito/i);
+    expect(texto).toMatch(/00003-00000001/);
+    expect(texto).toMatch(
+      /(Factura|Comprobante) asociad[ao]:? 00003-00000127/i,
+    );
+    // La B informa el IVA que contiene, también acá.
+    expect(texto).toMatch(/Transparencia Fiscal al Consumidor/i);
+    expect(texto).not.toMatch(/nota de crédito|gracias por tu compra/i);
+  });
+  it("lleva el código de ARCA en el A4", () => {
+    const [, [, texto]] = impresa({
+      ...factura(1, 1),
+      kind: "DEBIT_NOTE",
+      voucherType: 2,
+    });
+    expect(texto).toContain("Cód. 002");
+  });
+});
+
 describe("la factura impresa", () => {
   it.each(impresa(factura(1, 1)))(
     "la A separa el neto y el IVA, en %s",

@@ -28,12 +28,15 @@ import type {
   RespuestaAsistenteGestion,
   TurnoAsistenteGestion,
 } from "@gestion/contracts";
-import { letraDelTipo } from "@gestion/fiscal";
 
 import { accountToday } from "../accounts/account-due-date";
 import { AccountsService } from "../accounts/accounts.service";
 import { PuntosService } from "../accounts/puntos.service";
 import { CashService } from "../cash/cash.service";
+import {
+  COMPROBANTE_DE_LA_VENTA,
+  numeroDelComprobante,
+} from "../fiscal/factura-de-la-venta";
 import { MedicineCatalogService } from "../catalog/medicine-catalog.service";
 import { readCashSettings } from "../cash/cash-settings";
 import { InventoryService } from "../inventory/inventory.service";
@@ -1763,7 +1766,7 @@ export class AsistenteGestionService {
       const encontradas = await this.prisma.fiscalDocument.findMany({
         where: {
           organizationId: c.organizationId,
-          kind: "INVOICE",
+          kind: COMPROBANTE_DE_LA_VENTA,
           point: Number(factura[1]),
           number: Number(factura[2]),
         },
@@ -1854,13 +1857,14 @@ export class AsistenteGestionService {
       this.prisma.fiscalDocument.findMany({
         where: {
           organizationId: c.organizationId,
-          kind: "INVOICE",
+          kind: COMPROBANTE_DE_LA_VENTA,
           status: "AUTHORIZED",
           sourceSaleId: { in: saleIds },
           number: { not: null },
         },
         select: {
           sourceSaleId: true,
+          status: true,
           voucherType: true,
           point: true,
           number: true,
@@ -1893,12 +1897,8 @@ export class AsistenteGestionService {
     const renglones = ventas.map((v) => {
       const f = facturaDe.get(v.id);
       const comprobante =
-        f && f.number !== null
-          ? `Fact. ${letraDelTipo(f.voucherType)} ${String(f.point).padStart(5, "0")}-${String(f.number).padStart(8, "0")}`.replace(
-              "  ",
-              " ",
-            )
-          : `Compr. interno ${v.id.slice(0, 8).toUpperCase()}`;
+        (f && numeroDelComprobante(f)) ||
+        `Compr. interno ${v.id.slice(0, 8).toUpperCase()}`;
       const fecha = fechaYHora(v.completedAt ?? v.createdAt);
       const origen = v.catalogOrderId
         ? `Catálogo online (pedido #${pedidoDe.get(v.catalogOrderId) ?? "?"})`

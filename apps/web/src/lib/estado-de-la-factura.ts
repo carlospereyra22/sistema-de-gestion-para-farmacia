@@ -1,3 +1,4 @@
+import { esNotaDeDebito } from "@gestion/fiscal";
 import type { FiscalTrial } from "./api";
 
 // Qué se le dice a quien cobró mientras la factura no está autorizada. El cobro
@@ -20,8 +21,14 @@ const RECEPTOR = /\b(10013|10015|10069|10242|10243|10246)\b/;
 export function avisoDeLaFactura({
   status,
   detail,
-}: Pick<FiscalTrial, "status" | "detail">): AvisoDeLaFactura | null {
+  voucherType = 0,
+}: Pick<FiscalTrial, "status" | "detail"> & {
+  /** Para nombrar bien una nota de débito, que es otro cobro (SISTEMA-207). */
+  voucherType?: number;
+}): AvisoDeLaFactura | null {
   const detalle = detail?.trim() || undefined;
+  const nota = esNotaDeDebito(voucherType);
+  const comprobante = nota ? "nota de débito" : "factura";
   switch (status) {
     case "AUTHORIZED":
       return null;
@@ -35,10 +42,12 @@ export function avisoDeLaFactura({
     case "REJECTED":
       return {
         tono: "problema",
-        titulo: "ARCA rechazó la factura",
-        texto: RECEPTOR.test(detalle ?? "")
-          ? "ARCA rechazó los datos del receptor. Revisá la condición frente al IVA y el CUIT del cliente. La venta y el cobro siguen registrados."
-          : "La venta y el cobro siguen registrados: no la repitas. Se puede volver a emitir para esta misma venta.",
+        titulo: `ARCA rechazó la ${comprobante}`,
+        texto: nota
+          ? "El cobro sigue registrado: no lo repitas. Se puede volver a emitir o, si no corresponde, anularla desde el historial."
+          : RECEPTOR.test(detalle ?? "")
+            ? "ARCA rechazó los datos del receptor. Revisá la condición frente al IVA y el CUIT del cliente. La venta y el cobro siguen registrados."
+            : "La venta y el cobro siguen registrados: no la repitas. Se puede volver a emitir para esta misma venta.",
         detalle,
       };
     case "REVIEW":
@@ -56,8 +65,8 @@ export function avisoDeLaFactura({
           status === "QUEUED" ? "Falta enviarla a ARCA" : "Esperando a ARCA",
         texto:
           status === "QUEUED"
-            ? "El cobro quedó registrado. La factura se envía sola en unos minutos. No vuelvas a cobrar."
-            : "El cobro quedó registrado. Estamos verificando si ARCA autorizó la factura. No vuelvas a cobrar.",
+            ? `El cobro quedó registrado. La ${comprobante} se envía sola en unos minutos. No vuelvas a cobrar.`
+            : `El cobro quedó registrado. Estamos verificando si ARCA autorizó la ${comprobante}. No vuelvas a cobrar.`,
         detalle,
       };
   }

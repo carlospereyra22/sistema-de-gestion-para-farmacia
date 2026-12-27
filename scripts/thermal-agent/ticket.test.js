@@ -160,3 +160,16 @@ test("puntos (SISTEMA-129): el canje aparte del descuento y lo que sumó", () =>
     validateTicket({ ...conPuntos, pointsDiscountMinor: "-1" }),
   );
 });
+test("una nota de débito interna no se imprime como una compra", () => {
+  const nota = {
+    ...ticket,
+    debitNote: true,
+    note: "NOTA DE DÉBITO DE LA VENTA #10F20575",
+  };
+  validateTicket(nota);
+  const impreso = buildTicketV2(nota).toString("latin1");
+  for (const texto of ["NOTA DE DEBITO", "#10F20575"])
+    assert.ok(impreso.includes(texto), texto);
+  assert.ok(!impreso.includes("GRACIAS"));
+  assert.ok(buildTicketV2(ticket).toString("latin1").includes("GRACIAS"));
+});

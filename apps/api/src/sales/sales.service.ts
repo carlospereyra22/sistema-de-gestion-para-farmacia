@@ -110,8 +110,10 @@ import { organizationTicketStore } from "../organizations/ticket-header";
 import { ConfiguracionFiscalService } from "../fiscal/configuracion-fiscal.service";
 import { EmisionFiscalService } from "../fiscal/emision-fiscal.service";
 import {
+  COMPROBANTE_DE_LA_VENTA,
   facturaEnLista,
   facturaPorAmbiente,
+  numeroDelComprobante,
 } from "../fiscal/factura-de-la-venta";
 import { alicuotaDe } from "../fiscal/importes-del-comprobante";
 import { productionIssuanceAvailable } from "../fiscal/production-issuance";
@@ -415,6 +417,11 @@ export class SalesService {
             where: { creditKind: { not: null } },
             select: { id: true },
           },
+          // Y las que tienen notas de débito, o son una (SISTEMA-207).
+          debitNotes: { where: { status: "COMPLETED" }, select: { id: true } },
+          debitNoteOf: {
+            select: { id: true, fiscalDocuments: facturaEnLista },
+          },
         },
       }),
     ]);
@@ -561,30 +568,37 @@ export class SalesService {
             ? { tipo: "SIN_CONEXION" as const, numero: null }
             : { tipo: "MOSTRADOR" as const, numero: null };
     return {
-      items: sales.map(({ customerReturns, ...sale }) => ({
-        ...this.conFactura(sale),
-        origen: origen(sale),
-        items: this.serialize(sale).items.map((item) => ({
-          ...item,
-          productName: item.productId
-            ? (nombre.get(item.productId) ?? null)
-            : null,
-          productCode: item.productId
-            ? (codigo.get(item.productId) ?? null)
-            : null,
-        })),
-        notasCredito: customerReturns.length,
-        detallePago: detallePago.get(sale.id) ?? null,
-        offers: sale.offers.map((offer) => ({
-          ...offer,
-          discountMinor: offer.discountMinor.toString(),
-          items: offer.items.map((item) => ({
+      items: sales.map(
+        ({ customerReturns, debitNotes, debitNoteOf, ...sale }) => ({
+          ...this.conFactura(sale),
+          origen: origen(sale),
+          items: this.serialize(sale).items.map((item) => ({
             ...item,
-            grossMinor: item.grossMinor.toString(),
-            discountMinor: item.discountMinor.toString(),
+            productName: item.productId
+              ? (nombre.get(item.productId) ?? null)
+              : null,
+            productCode: item.productId
+              ? (codigo.get(item.productId) ?? null)
+              : null,
           })),
-        })),
-      })),
+          notasCredito: customerReturns.length,
+          notasDebito: debitNotes.length,
+          notaDeDebitoDe: debitNoteOf && {
+            saleId: debitNoteOf.id,
+            factura: debitNoteOf.fiscalDocuments.map(numeroDelComprobante)[0],
+          },
+          detallePago: detallePago.get(sale.id) ?? null,
+          offers: sale.offers.map((offer) => ({
+            ...offer,
+            discountMinor: offer.discountMinor.toString(),
+            items: offer.items.map((item) => ({
+              ...item,
+              grossMinor: item.grossMinor.toString(),
+              discountMinor: item.discountMinor.toString(),
+            })),
+          })),
+        }),
+      ),
       total,
       page,
       pageSize,
@@ -609,7 +623,7 @@ export class SalesService {
         sourceSaleId: saleId,
         organizationId,
         branchId,
-        kind: "INVOICE",
+        kind: COMPROBANTE_DE_LA_VENTA,
       },
     });
     if (!document || !this.emision)
@@ -714,6 +728,22 @@ export class SalesService {
         const plazo = fueraDePlazo(sale.completedAt, new Date());
         if (plazo) throw new BadRequestException(plazo);
         if (
+          sale.debitNoteOfId &&
+          !(await tx.fiscalDocument.findFirst({
+            where: {
+              organizationId,
+              sourceSaleId: sale.debitNoteOfId,
+              environment: ambiente,
+              kind: "INVOICE",
+              status: "AUTHORIZED",
+            },
+            select: { id: true },
+          }))
+        )
+          throw new BadRequestException(
+            "Primero enviá a ARCA la venta original: la nota de débito se suma a su factura.",
+          );
+        if (
           !isProduction &&
           (await tx.fiscalProductionConfiguration.findFirst({
             where: { organizationId, branchId, enabled: true },
@@ -768,15 +798,33 @@ export class SalesService {
           where: { saleId },
           orderBy: { createdAt: "asc" },
         });
-        await emision.enqueue(tx, actorId, organizationId, branchId, ambiente, {
-          saleId,
-          customerId: cliente?.id,
-          totalMinor: sale.totalMinor,
-          items,
-          fecha: sale.completedAt,
-          opciones: fiscalOptions,
-          diferida,
-        });
+        if (sale.debitNoteOfId)
+          // Sale a nombre de quien dice la factura a la que se suma.
+          await emision.enqueueDebit(tx, actorId, organizationId, branchId, {
+            saleId,
+            originalSaleId: sale.debitNoteOfId,
+            ambiente,
+            totalMinor: sale.totalMinor,
+            items,
+            diferida,
+          });
+        else
+          await emision.enqueue(
+            tx,
+            actorId,
+            organizationId,
+            branchId,
+            ambiente,
+            {
+              saleId,
+              customerId: cliente?.id,
+              totalMinor: sale.totalMinor,
+              items,
+              fecha: sale.completedAt,
+              opciones: fiscalOptions,
+              diferida,
+            },
+          );
         await tx.sale.update({
           where: { id: saleId },
           data: { documentType: "INVOICE" },
@@ -852,7 +900,7 @@ export class SalesService {
               sourceSaleId: saleId,
               organizationId,
               branchId,
-              kind: "INVOICE",
+              kind: COMPROBANTE_DE_LA_VENTA,
             },
           })
         : null;
@@ -974,6 +1022,7 @@ export class SalesService {
       estado: factura?.status,
       motivo: factura?.deferredReason,
       venta: sale.completedAt,
+      notaDeDebitoDe: sale.debitNoteOfId?.slice(0, 8).toUpperCase(),
     });
     return {
       kind: "sale",
@@ -996,6 +1045,7 @@ export class SalesService {
         "Público general",
       cashier: str(snapshot.cashier) || cashier?.displayName || undefined,
       cancelled: sale.status === "CANCELLED",
+      ...(sale.debitNoteOfId && !invoice ? { debitNote: true } : {}),
       items: snapshotItems.length
         ? snapshotItems.map((item) => ({
             name: str(item.name),
@@ -1400,6 +1450,30 @@ export class SalesService {
     );
   }
 
+  /**
+   * Un cargo que se suma a una venta ya hecha (SISTEMA-207): se cobra o va a la
+   * cuenta como cualquier otra, sin productos. Si la original tiene factura, a
+   * ARCA va como su nota de débito; si no, queda interna. Los permisos y la
+   * factura los revisa quien la pide.
+   */
+  async completeDebitNote(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    originalSaleId: string,
+    input: SaleInput,
+  ) {
+    return this.registrarVenta(
+      actorId,
+      organizationId,
+      branchId,
+      input,
+      undefined,
+      // Un interés o un recargo no es una compra: no suma puntos ni tickets.
+      { notaDeDebitoDe: originalSaleId, sinPuntos: true },
+    );
+  }
+
   /** Descuentos, precios cambiados, conceptos manuales y fiado (SISTEMA-152). */
   private async exigirLoDeLaVenta(
     actorId: string,
@@ -1474,6 +1548,8 @@ export class SalesService {
       ensayo?: boolean;
       /** El precio viene de un pedido: no es una rebaja de la cajera. */
       precioAcordado?: boolean;
+      /** Es una nota de débito de esa venta. */
+      notaDeDebitoDe?: string;
     },
   ) {
     const pagoMp = pagoMercadoPago(input.payments, {
@@ -1576,7 +1652,14 @@ export class SalesService {
         ? huellaDeVenta(input)
         : null;
     const yaRegistrada = (db: Prisma.TransactionClient) =>
-      this.ventaYaRegistrada(db, organizationId, branchId, input, huella);
+      this.ventaYaRegistrada(
+        db,
+        organizationId,
+        branchId,
+        input,
+        huella,
+        opciones?.notaDeDebitoDe,
+      );
     try {
       const result = await this.prisma.$transaction(
         async (tx) => {
@@ -1604,6 +1687,24 @@ export class SalesService {
           }
           const repetida = await yaRegistrada(tx);
           if (repetida) return repetida;
+          // Una nota interna, sólo mientras su venta siga vigente y sin factura.
+          if (
+            opciones?.notaDeDebitoDe &&
+            input.documentType !== "INVOICE" &&
+            !(await tx.sale.findFirst({
+              where: {
+                id: opciones.notaDeDebitoDe,
+                organizationId,
+                branchId,
+                status: "COMPLETED",
+                documentType: "INTERNAL",
+              },
+              select: { id: true },
+            }))
+          )
+            throw new ConflictException(
+              "La venta cambió mientras hacías la nota de débito. Volvé a abrirla en el historial.",
+            );
           const selectedPriceList = await tx.priceList.findFirst({
             where: { id: priceListId, organizationId, active: true },
           });
@@ -2412,9 +2513,24 @@ export class SalesService {
               pointsRedeemed: puntosACanjear,
               pointsDiscountMinor: descuentoPuntosMinor,
               catalogOrderId: pedidoCatalogo,
+              debitNoteOfId: opciones?.notaDeDebitoDe,
             },
           });
-          if (documentType === "INVOICE") {
+          if (opciones?.notaDeDebitoDe && documentType === "INVOICE")
+            await this.emision!.enqueueDebit(
+              tx,
+              actorId,
+              organizationId,
+              branchId,
+              {
+                saleId: sale.id,
+                originalSaleId: opciones.notaDeDebitoDe,
+                ambiente: isProduction ? "PRODUCTION" : "HOMOLOGATION",
+                totalMinor: total,
+                items,
+              },
+            );
+          else if (documentType === "INVOICE") {
             // Con la caja cerrada el cobro queda pendiente y la factura espera
             // a que se incorpore a una caja: no va a ARCA antes (SISTEMA-65).
             const diferida: FacturaDiferida | undefined =
@@ -2846,6 +2962,7 @@ export class SalesService {
     branchId: string,
     input: SaleInput,
     huella: string | null,
+    notaDeDebitoDe?: string,
   ) {
     if (!input.clientOperationId) return null;
     const registrada = await db.sale.findFirst({
@@ -2868,7 +2985,8 @@ export class SalesService {
       );
     if (
       existing.branchId !== branchId ||
-      existing.documentType !== (input.documentType ?? "INTERNAL")
+      existing.documentType !== (input.documentType ?? "INTERNAL") ||
+      existing.debitNoteOfId !== (notaDeDebitoDe ?? null)
     )
       throw new BadRequestException(
         "Esta operación ya pertenece a otra sucursal o tipo de comprobante.",
@@ -2892,14 +3010,26 @@ export class SalesService {
         await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId}::uuid AND "organizationId" = ${organizationId}::uuid AND "branchId" = ${branchId}::uuid FOR UPDATE`;
         const sale = await tx.sale.findFirst({
           where: { id: saleId, organizationId, branchId, status: "COMPLETED" },
-          include: { items: true, payments: true, customerReturns: true },
+          include: {
+            items: true,
+            payments: true,
+            customerReturns: true,
+            debitNotes: {
+              where: { status: "COMPLETED" },
+              select: { id: true },
+            },
+          },
         });
         if (!sale)
           throw new NotFoundException("No encontramos esa venta completada.");
         if (sale.documentType === "INVOICE") {
           // Los dos ambientes: la regla es la misma.
           const factura = await tx.fiscalDocument.findFirst({
-            where: { sourceSaleId: saleId, organizationId, kind: "INVOICE" },
+            where: {
+              sourceSaleId: saleId,
+              organizationId,
+              kind: COMPROBANTE_DE_LA_VENTA,
+            },
             select: { status: true },
           });
           // En cola, rechazada o en espera de caja: no hay nada emitido en ARCA.
@@ -2914,6 +3044,11 @@ export class SalesService {
         if (sale.customerReturns.length)
           throw new BadRequestException(
             "No se puede anular una venta que ya tiene devoluciones.",
+          );
+        // Quedaría cobrado un cargo de una venta que ya no existe.
+        if (sale.debitNotes.length)
+          throw new BadRequestException(
+            "La venta tiene una nota de débito. Anulá primero la nota.",
           );
         const cashSessionIds = sale.payments
           .map((payment) => payment.cashSessionId)

@@ -2245,6 +2245,12 @@ model Sale {
   pointsDiscountMinor BigInt @default(0)
   /// Pedido del catálogo que se vendió con esta venta (sus puntos reservados).
   catalogOrderId      String?                   @unique @db.Uuid
+  /// Es una nota de débito de esa venta (SISTEMA-207): un cargo que se suma
+  /// después, sin productos ni stock. Lleva su propio comprobante de ARCA si
+  /// la venta tiene factura; si no, es interna como ella.
+  debitNoteOfId String? @db.Uuid
+  debitNoteOf Sale? @relation("NotaDeDebito", fields: [debitNoteOfId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  debitNotes Sale[] @relation("NotaDeDebito")
   items SaleItem[]
   payments SalePayment[]
   customerReturns CustomerReturn[]
@@ -2255,6 +2261,7 @@ model Sale {
   @@index([organizationId, branchId, createdAt])
   /// "Todos mis movimientos" del catálogo (SISTEMA-139): las compras de un cliente.
   @@index([organizationId, customerId, completedAt])
+  @@index([debitNoteOfId])
 }
 
 model FiscalProductionConfiguration {
@@ -2290,7 +2297,10 @@ model FiscalDocument {
   requestId String @db.Uuid
   /// HOMOLOGATION (prueba) o PRODUCTION. Sin valor por defecto a propósito.
   environment String @db.VarChar(20)
+  /// INVOICE, DEBIT_NOTE o CREDIT_NOTE. La venta tiene uno solo de los dos
+  /// primeros; las notas de crédito son aparte.
   kind String @db.VarChar(20)
+  /// La factura que corrige una nota (o la nota de débito, si es de crédito).
   originalId String? @db.Uuid
   status String @default("QUEUED") @db.VarChar(20)
   issuerCuit String @db.VarChar(11)
@@ -2339,6 +2349,7 @@ model FiscalDocument {
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
   sourceSale Sale @relation(fields: [sourceSaleId, organizationId], references: [id, organizationId], onDelete: Restrict)
   original FiscalDocument? @relation("CreditOriginal", fields: [originalId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// Sus notas, de crédito y de débito.
   credits FiscalDocument[] @relation("CreditOriginal")
   attempts FiscalAttempt[]
 

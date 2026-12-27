@@ -255,10 +255,12 @@ import { NotasCreditoHistorial } from "./notas-credito-historial";
 import { Transferencias } from "./transferencias";
 import { SelectorFecha } from "./selector-fecha";
 import { opcionesClientes } from "./lib/nota-credito";
+import { aQueSeSuma } from "./lib/nota-debito";
 import {
-  ConNotaDeCredito,
   EstadoDeFila,
   ICONO_NOTA_DE_CREDITO,
+  ICONO_NOTA_DE_DEBITO,
+  NotasDeLaFila,
 } from "./estado-de-fila";
 import { DetalleDeVenta } from "./venta-detalle";
 import { AhorroDeVentaDetalle } from "./sale-detail-offers";
@@ -8227,6 +8229,11 @@ function Sales({
         <SalesHistory
           puedeAnular={permisosVenta.anular}
           puedeDevolver={permisosVenta.devolver}
+          puedeDebitar={permisosVenta.concepto}
+          puedeFiar={permisosVenta.fiado}
+          onVerComprobante={(saleId, interna) =>
+            interna ? setTicketSaleId(saleId) : setInvoiceSaleId(saleId)
+          }
           token={token}
           organizationId={organizationId}
           branchId={branchId}
@@ -9724,10 +9731,17 @@ function SalesHistory({
   actualizacion,
   puedeAnular = true,
   puedeDevolver = true,
+  puedeDebitar = true,
+  puedeFiar = true,
+  onVerComprobante,
 }: {
   /** Anular y devolver, cada uno con su permiso (SISTEMA-152). */
   puedeAnular?: boolean;
   puedeDevolver?: boolean;
+  /** Hacer notas de débito, y a cuenta corriente (SISTEMA-207). */
+  puedeDebitar?: boolean;
+  puedeFiar?: boolean;
+  onVerComprobante: (saleId: string, interna: boolean) => void;
   token: string;
   organizationId: string;
   branchId: string;
@@ -10039,6 +10053,7 @@ function SalesHistory({
                   { value: "", label: "Todos" },
                   { value: "INTERNAL", label: "Compr. interno" },
                   { value: "INVOICE", label: "Factura" },
+                  { value: "NOTA_DEBITO", label: "Nota de débito" },
                 ]}
                 onChange={(value) =>
                   cambiarFiltro({
@@ -10155,7 +10170,9 @@ function SalesHistory({
                             {numero.texto === numero.interno ? (
                               <>
                                 <span className="font-semibold text-slate-700">
-                                  Compr. interno
+                                  {sale.notaDeDebitoDe
+                                    ? "Nota de débito"
+                                    : "Compr. interno"}
                                 </span>
                                 <span className="mt-0.5 block font-mono text-[11px] text-slate-400">
                                   {numero.interno}
@@ -10175,6 +10192,11 @@ function SalesHistory({
                             {numero.despues ? (
                               <span className="mt-0.5 block text-[11px] font-medium text-amber-700">
                                 Facturada después
+                              </span>
+                            ) : null}
+                            {sale.notaDeDebitoDe ? (
+                              <span className="mt-0.5 block text-[11px] text-slate-500">
+                                De la {aQueSeSuma(sale.notaDeDebitoDe)}
                               </span>
                             ) : null}
                           </button>
@@ -10257,18 +10279,24 @@ function SalesHistory({
                             tono={
                               sale.status !== "COMPLETED"
                                 ? "rojo"
-                                : sale.porEnviar || sale.notasCredito
+                                : sale.porEnviar ||
+                                    sale.notasCredito ||
+                                    sale.notasDebito
                                   ? "ambar"
                                   : "verde"
                             }
                             icono={
-                              sale.status === "COMPLETED" && sale.notasCredito
-                                ? ICONO_NOTA_DE_CREDITO
-                                : undefined
+                              sale.status !== "COMPLETED"
+                                ? undefined
+                                : sale.notasCredito
+                                  ? ICONO_NOTA_DE_CREDITO
+                                  : sale.notasDebito || sale.notaDeDebitoDe
+                                    ? ICONO_NOTA_DE_DEBITO
+                                    : undefined
                             }
                             detalle={
-                              sale.notasCredito ? (
-                                <ConNotaDeCredito cuantas={sale.notasCredito} />
+                              sale.notasCredito || sale.notasDebito ? (
+                                <NotasDeLaFila {...sale} />
                               ) : undefined
                             }
                           >
@@ -10342,6 +10370,9 @@ function SalesHistory({
           capabilities={fiscalCapabilities}
           puedeAnular={puedeAnular}
           puedeDevolver={puedeDevolver}
+          puedeDebitar={puedeDebitar}
+          puedeFiar={puedeFiar}
+          onVerComprobante={onVerComprobante}
           onAnular={(motivo, devolver) =>
             onCancel(selectedSale, motivo, devolver)
           }

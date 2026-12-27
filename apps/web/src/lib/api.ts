@@ -3,7 +3,10 @@ import { tokenVigente } from "./token-vigente";
 import { idDeEstaPc } from "./venta-sin-conexion";
 import type { PurchasePack } from "./purchase-pack";
 import type { EntreEmpresas, HealthResponse, Rubro } from "@gestion/contracts";
-import type { FacturacionDelPedido } from "@gestion/contracts";
+import type {
+  FacturacionDelPedido,
+  NotasDebitoVenta,
+} from "@gestion/contracts";
 import type { AlicuotaIva } from "@gestion/fiscal";
 import { categoryPath } from "./category-tree";
 import type {
@@ -3271,7 +3274,7 @@ export type FiscalCredentialStatus = {
 };
 export type FiscalTrial = {
   environment?: "HOMOLOGATION" | "PRODUCTION";
-  kind?: "INVOICE" | "CREDIT_NOTE";
+  kind?: "INVOICE" | "DEBIT_NOTE" | "CREDIT_NOTE";
   qrUrl?: string | null;
   settledAt?: string | null;
   reason?: string | null;
@@ -3537,6 +3540,10 @@ export type Sale = {
   detallePago?: { forma: string; cuenta: string } | null;
   /** Cuántas notas de crédito tiene (historial, SISTEMA-110). */
   notasCredito?: number;
+  /** Cuántas notas de débito vigentes tiene (historial, SISTEMA-207). */
+  notasDebito?: number;
+  /** Es una nota de débito: la venta a la que se suma y, si tiene, su factura. */
+  notaDeDebitoDe?: { saleId: string; factura?: string } | null;
   documentType?: "INTERNAL" | "INVOICE";
   fiscalTrial?: FiscalTrial | null;
   /** Factura de producción que devuelve la venta recién confirmada. */
@@ -3653,7 +3660,8 @@ export async function invoiceInternalSale(
   saleId: string,
   input: {
     fiscalEnvironment: "HOMOLOGATION" | "PRODUCTION";
-    fiscalOptions: SaleFiscalOptions;
+    /** Una nota de débito no los lleva: son los de su factura. */
+    fiscalOptions?: SaleFiscalOptions;
   },
 ): Promise<FiscalTrial> {
   const production = input.fiscalEnvironment === "PRODUCTION";
@@ -3915,7 +3923,7 @@ export type FiltroHistorialVentas = {
   from?: string;
   to?: string;
   status?: Sale["status"];
-  documentType?: "INTERNAL" | "INVOICE";
+  documentType?: "INTERNAL" | "INVOICE" | "NOTA_DEBITO";
   method?: Sale["payments"][number]["method"];
   /** Comienzo del código interno. */
   q?: string;
@@ -4213,16 +4221,32 @@ export type NotaCreditoPedido = {
   cashSessionId?: string;
   confirmProduction?: boolean;
 };
-async function notasCreditoFetch<T>(
+const notasCreditoFetch = <T>(
   token: string,
   organizationId: string,
   branchId: string,
   saleId: string,
   sufijo: string,
   body?: object,
+) =>
+  notasDeLaVentaFetch<T>(
+    token,
+    organizationId,
+    branchId,
+    saleId,
+    `notas-credito${sufijo}`,
+    body,
+  );
+async function notasDeLaVentaFetch<T>(
+  token: string,
+  organizationId: string,
+  branchId: string,
+  saleId: string,
+  ruta: string,
+  body?: object,
 ): Promise<T> {
   const response = await fetch(
-    `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/sales/${saleId}/notas-credito${sufijo}`,
+    `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/sales/${saleId}/${ruta}`,
     {
       method: body ? "POST" : "GET",
       headers: authJson(token),
@@ -4232,10 +4256,47 @@ async function notasCreditoFetch<T>(
   if (!response.ok)
     throw await responseError(
       response,
-      "No se pudo completar la nota de crédito.",
+      `No se pudo completar la nota de ${ruta === "notas-debito" ? "débito" : "crédito"}.`,
     );
   return (await response.json()) as T;
 }
+/** Las notas de débito de una venta (SISTEMA-207) y si se le puede hacer otra. */
+export const notasDebitoVenta = (
+  token: string,
+  organizationId: string,
+  branchId: string,
+  saleId: string,
+) =>
+  notasDeLaVentaFetch<NotasDebitoVenta>(
+    token,
+    organizationId,
+    branchId,
+    saleId,
+    "notas-debito",
+  );
+export const crearNotaDebito = (
+  token: string,
+  organizationId: string,
+  branchId: string,
+  saleId: string,
+  pedido: {
+    requestId: string;
+    reason: string;
+    amountMinor: number;
+    vatRate?: AlicuotaIva;
+    method: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT";
+    cashSessionId?: string;
+    confirmProduction?: boolean;
+  },
+) =>
+  notasDeLaVentaFetch<NotasDebitoVenta & { notaId: string }>(
+    token,
+    organizationId,
+    branchId,
+    saleId,
+    "notas-debito",
+    pedido,
+  );
 export const notasCreditoVenta = (
   token: string,
   organizationId: string,

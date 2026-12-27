@@ -41,7 +41,7 @@ export function ConexionConArca(contexto: ContextoFiscal) {
   const { token, organizationId, vinculo, poner, tarea } = contexto;
   const { autorizacion, certificadoPropio, modalidad, proveedor } = vinculo;
   const [elegido, setElegido] = useEnPantalla<CaminoDeConexion | undefined>(
-    "facturacion.camino",
+    "facturacion.cambio-de-conexion",
     undefined,
   );
   if (modalidad === "DELEGATED")

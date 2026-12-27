@@ -146,6 +146,7 @@ function barcode(value: string): string {
 export interface ThermalFiscalDetails {
   qrUrl?: string;
   creditNote?: boolean;
+  debitNote?: boolean;
   originalNumber?: string;
   recipientVatCondition?: string;
   letter: "A" | "B" | "C";
@@ -204,7 +205,11 @@ export function thermalTicketHtml(
     throw new Error(
       "El comprobante fiscal requiere autorización y QR para imprimir.",
     );
-  const fiscalTitle = fiscal?.creditNote ? "NOTA DE CRÉDITO " : "FACTURA ";
+  const fiscalTitle = fiscal?.creditNote
+    ? "NOTA DE CRÉDITO "
+    : fiscal?.debitNote
+      ? "NOTA DE DÉBITO "
+      : "FACTURA ";
   const fiscalHeader = fiscal
     ? `<p>${fiscalTitle}${fiscal.letter}${fiscal.demo ? " · PRUEBA</p><p>SIN VALIDEZ FISCAL" : ""}</p>${row("Razón social", fiscal.legalName)}${row("CUIT", conGuiones(fiscal.cuit))}${row("Domicilio fiscal", fiscal.address)}${row("IVA", fiscal.vatCondition)}${fiscal.grossIncomeId ? row("IIBB", fiscal.grossIncomeId) : ""}${row("Inicio de actividades", fiscal.activityStart)}${fiscal.serviceDate ? row("Fecha del servicio", fiscal.serviceDate) : ""}${fiscal.recipientVatCondition === "Consumidor final" ? "<p>A CONSUMIDOR FINAL</p>" : fiscal.recipientVatCondition ? row("IVA receptor", fiscal.recipientVatCondition) : ""}${fiscal.originalNumber ? row("Factura asociada", fiscal.originalNumber) : ""}`
     : "";
@@ -238,13 +243,17 @@ export function thermalTicketHtml(
   const rule = `<div class="rule" aria-hidden="true">${"-".repeat(48)}</div>`;
   // Nota de crédito interna (SISTEMA-110): devuelve, no cobra.
   const credit = ticket.kind === "credit";
+  // Un cargo que se suma a otra venta (SISTEMA-207): no es una compra.
+  const debit = Boolean(fiscal?.debitNote || ticket.debitNote);
   const title = fiscal
     ? fiscalTitle + fiscal.letter
     : credit
       ? "NOTA DE CRÉDITO"
-      : ticket.kind === "account"
-        ? "RECIBO"
-        : "TICKET";
+      : debit
+        ? "NOTA DE DÉBITO"
+        : ticket.kind === "account"
+          ? "RECIBO"
+          : "TICKET";
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
   *{box-sizing:border-box}html,body{margin:0;padding:0;background:white;color:#000}.ticket{width:80mm;margin:0 auto;padding:0 4mm 15mm;background:white;font:700 2.5mm/3.75mm "Courier New",Courier,monospace;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}header,footer{text-align:center}header{margin-bottom:3.75mm}h1{font:800 5mm/6mm Arial,sans-serif;margin:3.75mm 0}p{margin:0}.logo{display:block;height:19mm;width:18mm;object-fit:contain;margin:0 auto 3.75mm;image-rendering:pixelated}.logo.custom{width:16mm;height:16mm}.store-name{display:block;width:64mm;height:5.5mm;margin:0 auto 3.75mm;image-rendering:pixelated}.rule{white-space:pre;line-height:3.75mm;margin:0;break-inside:avoid}.row{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:start;gap:1.5mm;break-inside:avoid}.row>span:last-child{text-align:right;min-width:0}.row.amount{grid-template-columns:minmax(0,1fr) max-content}.row.amount>span:last-child{white-space:nowrap}.item{margin:3.75mm 0;break-inside:avoid}.name{text-transform:uppercase}.columns{margin:3.75mm 0}.total{font-size:5mm;line-height:7.5mm}.payment-title{text-align:center}.savings{text-align:center;margin-top:3.75mm;font-size:3.2mm}.total .row{gap:0}.reference{margin-top:3.75mm} @page{size:auto;margin:0}@media print{html,body{width:80mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}.ticket{margin:0}.logo{filter:grayscale(1)}}
   </style></head><body><main class="ticket"><header><img class="logo${ticket.store.logoRaster ? " custom" : ""}" src="${escape(ticket.store.logoRaster ? logoPreview(ticket.store.logoRaster) : v24Logo)}" alt="">${usesV24StoreName(ticket.store.name) ? `<img class="store-name" src="${escape(v24StoreName)}" alt="${escape(ticket.store.name)}">` : `<h1>${escape(ticket.store.name)}</h1>`}${ticket.store.address ? `<p>${escape(ticket.store.address)}</p>` : ""}${ticket.store.contact ? `<p>${escape(ticket.store.contact)}</p>` : ""}</header>${rule}
@@ -253,5 +262,5 @@ export function thermalTicketHtml(
   ${renglonesDeLaA || ticket.items.map((item) => `<div class="item"><div class="name">${escape(item.name)}</div><div class="row"><span>${item.quantity == null ? "Pagado" : `${item.quantity} x ${money(item.unitPriceMinor!)}`}</span><span>${money(item.amountMinor)}</span></div></div>`).join("")}${!ticket.items.length && ticket.kind === "account" ? "<p>Pago a cuenta corriente</p>" : ""}${rule}
   ${ivaDeLaA ?? `${ticket.subtotalMinor != null ? monetary("SUBTOTAL", ticket.subtotalMinor) : ""}${(ticket.offers ?? []).map((offer) => deduction(`Oferta ${offer.label} ${offer.name}`, offer.amountMinor)).join("")}${BigInt(ticket.discountMinor ?? "0") - BigInt(ticket.offerDiscountMinor ?? "0") - BigInt(ticket.pointsDiscountMinor ?? "0") > 0n ? deduction("DESCUENTO", (BigInt(ticket.discountMinor ?? "0") - BigInt(ticket.offerDiscountMinor ?? "0") - BigInt(ticket.pointsDiscountMinor ?? "0")).toString()) : ""}${BigInt(ticket.pointsDiscountMinor ?? "0") > 0n ? deduction(`PUNTOS CANJEADOS${ticket.points?.redeemed ? ` (${ticket.points.redeemed.toLocaleString("es-AR")})` : ""}`, ticket.pointsDiscountMinor!) : ""}`}${rule}<div class="total">${monetary(ticket.kind === "account" ? "RECIBIDO" : credit ? "TOTAL ACREDITADO" : "TOTAL", ticket.totalMinor)}</div>${rule}<p class="payment-title">${credit ? "DEVOLUCIÓN" : "FORMA DE PAGO"}</p>
   ${ticket.payments.map((p) => monetary(paymentName(p.method), p.amountMinor)).join("")}${ticket.receivedMinor != null ? monetary("Recibido efectivo", ticket.receivedMinor) : ""}${ticket.changeMinor != null ? monetary("Vuelto", ticket.changeMinor) : ""}${BigInt(ticket.savingsMinor ?? "0") > 0n ? `<p class="savings">${escape("USTED AHORRÓ")} ${money(ticket.savingsMinor!)}</p>` : ""}${ticket.balanceAfterMinor != null ? monetary("Saldo pendiente al cobrar", ticket.balanceAfterMinor) : ""}${lineaPuntos(ticket.points) ? `<p class="savings">${escape(lineaPuntos(ticket.points))}</p>` : ""}${ticket.note ? `<p>${escape(ticket.note)}</p>` : ""}${transparencia || leyendas ? `${rule}${leyendas}${transparencia}` : ""}${rule}
-  <footer>${fiscalFooter}${credit ? "" : `<p>¡GRACIAS POR TU ${ticket.kind === "account" ? "PAGO" : "COMPRA"}!</p>`}<p>Conservá este comprobante.</p>${barcode(ticket.number)}<p class="reference">#${escape(ticket.number)}</p></footer></main></body></html>`;
+  <footer>${fiscalFooter}${credit || debit ? "" : `<p>¡GRACIAS POR TU ${ticket.kind === "account" ? "PAGO" : "COMPRA"}!</p>`}<p>Conservá este comprobante.</p>${barcode(ticket.number)}<p class="reference">#${escape(ticket.number)}</p></footer></main></body></html>`;
 }

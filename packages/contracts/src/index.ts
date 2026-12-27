@@ -4,6 +4,7 @@ import type {
   ReportTab,
 } from "./reports";
 
+export type { NotaDebito, NotasDebitoVenta } from "./notas-debito";
 export type { ThermalTicket } from "./thermal-ticket";
 export type {
   MoneyMinor,

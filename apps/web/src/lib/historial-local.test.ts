@@ -4,11 +4,17 @@ import { diaArgentino, filtrarHistorialLocal } from "./historial-local";
 const venta = (
   id: string,
   completedAt: string,
-  extra: Partial<{ status: string; documentType: string; method: string }> = {},
+  extra: Partial<{
+    status: string;
+    documentType: string;
+    method: string;
+    notaDeDebitoDe: { saleId: string };
+  }> = {},
 ) => ({
   id,
   status: extra.status ?? "COMPLETED",
   documentType: extra.documentType,
+  notaDeDebitoDe: extra.notaDeDebitoDe,
   completedAt,
   payments: [{ method: extra.method ?? "CASH" }],
 });
@@ -18,6 +24,20 @@ describe("historial filtrado en la PC (SISTEMA-104)", () => {
     expect(diaArgentino("2026-10-17T23:14:35.428Z")).toBe("2026-10-17");
     expect(diaArgentino("2026-10-18T02:59:59.000Z")).toBe("2026-10-17");
     expect(diaArgentino("2026-10-18T03:00:00.000Z")).toBe("2026-10-18");
+  });
+
+  it("una nota de débito no se mezcla con las facturas", () => {
+    const ventas = [
+      venta("a", "2026-12-27T15:00:00Z", { documentType: "INVOICE" }),
+      venta("b", "2026-12-27T16:00:00Z", {
+        documentType: "INVOICE",
+        notaDeDebitoDe: { saleId: "a" },
+      }),
+    ];
+    const ids = (documentType: "INVOICE" | "NOTA_DEBITO") =>
+      filtrarHistorialLocal(ventas, { documentType }).map(({ id }) => id);
+    expect(ids("INVOICE")).toEqual(["a"]);
+    expect(ids("NOTA_DEBITO")).toEqual(["b"]);
   });
 
   it("filtra por fechas, estado, comprobante, medio y código, de la más nueva a la más vieja", () => {

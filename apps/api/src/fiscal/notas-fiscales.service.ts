@@ -12,9 +12,10 @@ import {
   importesSegunLetra,
 } from "./importes-del-comprobante";
 import { obj, list, str } from "./arca-soap";
+import { COMPROBANTE_DE_LA_VENTA } from "./factura-de-la-venta";
 import { AccountsService } from "../accounts/accounts.service";
 import {
-  esTipoDeFactura,
+  admiteNotaDeCredito,
   llevaIva,
   notaDeCreditoDe,
   type AlicuotaIva,
@@ -306,7 +307,7 @@ export class NotasFiscalesService {
         sourceSaleId: saleId,
         organizationId: org,
         branchId: branch,
-        kind: "INVOICE",
+        kind: COMPROBANTE_DE_LA_VENTA,
       },
     });
     if (!original || original.status !== "AUTHORIZED")
@@ -319,6 +320,8 @@ export class NotasFiscalesService {
     const anteriores = await tx.fiscalDocument.findMany({
       where: {
         environment,
+        // Una nota de débito también apunta a la factura, y no le descuenta.
+        kind: "CREDIT_NOTE",
         originalId: original.id,
         status: { not: "REJECTED" },
       },
@@ -333,7 +336,7 @@ export class NotasFiscalesService {
         "La nota de crédito supera lo que queda de la factura.",
       );
     const snapshot = obj(original.saleSnapshot);
-    if (!esTipoDeFactura(original.voucherType))
+    if (!admiteNotaDeCredito(original.voucherType))
       throw new BadRequestException(
         "La factura de la venta no admite una nota de crédito.",
       );

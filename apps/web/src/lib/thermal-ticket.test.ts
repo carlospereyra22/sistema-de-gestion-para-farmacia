@@ -138,6 +138,15 @@ describe("ofertas en el ticket (SISTEMA-103)", () => {
   });
 });
 
+describe("nota de débito interna (SISTEMA-207)", () => {
+  it("se titula como tal y no agradece una compra", () => {
+    const html = thermalTicketHtml({ ...ticket, debitNote: true }, "");
+    expect(html).toContain("<span>NOTA DE DÉBITO</span><span>#ABC12345</span>");
+    expect(html).not.toContain("GRACIAS");
+    expect(thermalTicketHtml(ticket, "")).toContain("<span>TICKET</span>");
+  });
+});
+
 describe("puntos en el ticket (SISTEMA-129)", () => {
   it("separa el canje del descuento y muestra lo que sumó", () => {
     const html = thermalTicketHtml(

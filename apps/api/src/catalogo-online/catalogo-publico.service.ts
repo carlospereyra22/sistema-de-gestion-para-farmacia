@@ -102,6 +102,7 @@ import {
   type CuentaDelPortal,
 } from "./cuenta-portal";
 import { facturaParaElPortal } from "./comprobante-portal";
+import { COMPROBANTE_DE_LA_VENTA } from "../fiscal/factura-de-la-venta";
 import type {
   ComprobanteParaElAsistente,
   RenglonDelComprobante,
@@ -2643,7 +2644,7 @@ export class CatalogoPublicoService {
     const facturas = await this.prisma.fiscalDocument.findMany({
       where: {
         organizationId,
-        kind: "INVOICE",
+        kind: COMPROBANTE_DE_LA_VENTA,
         status: "AUTHORIZED",
         sourceSaleId: { in: ventas.map((v) => v.id) },
       },
@@ -3510,6 +3511,7 @@ export class CatalogoPublicoService {
       accountDueDate: true,
       totalMinor: true,
       catalogOrderId: true,
+      debitNoteOfId: true,
       payments: { select: { method: true, amountMinor: true } },
     } as const;
     const [ventas, comprasTotales, notas, conCuenta] = await Promise.all([
@@ -3580,7 +3582,7 @@ export class CatalogoPublicoService {
       this.prisma.fiscalDocument.findMany({
         where: {
           organizationId,
-          kind: "INVOICE",
+          kind: COMPROBANTE_DE_LA_VENTA,
           status: "AUTHORIZED",
           sourceSaleId: { in: saleIds },
           number: { not: null },
@@ -3614,7 +3616,7 @@ export class CatalogoPublicoService {
           f.customerReturnId,
           // "NC C 00001-…", como en Comprobantes de la gestión.
           nombreDeFactura(f.voucherType, f.point, f.number).replace(
-            /^Factura/,
+            /^Nota de crédito/,
             "NC",
           ),
         );
@@ -3635,6 +3637,7 @@ export class CatalogoPublicoService {
         pedidoId:
           pedido?.portalUserId === sesion.portalUserId ? pedido.id : null,
         factura: facturaDe.get(v.id) ?? null,
+        notaDeDebito: v.debitNoteOfId !== null,
         fecha: v.completedAt ?? v.createdAt,
         totalMinor: v.totalMinor,
         pagos: v.payments,
@@ -3754,7 +3757,7 @@ export class CatalogoPublicoService {
         ];
         const factura = {
           organizationId,
-          kind: "INVOICE",
+          kind: COMPROBANTE_DE_LA_VENTA,
           status: "AUTHORIZED",
           sourceSaleId: { in: saleIds },
         };
@@ -3767,7 +3770,12 @@ export class CatalogoPublicoService {
         const [ventas, facturas] = await Promise.all([
           tx.sale.findMany({
             where: { id: { in: saleIds }, organizationId, customerId },
-            select: { id: true, completedAt: true, accountDueDate: true },
+            select: {
+              id: true,
+              completedAt: true,
+              accountDueDate: true,
+              debitNoteOfId: true,
+            },
           }),
           // Los dos ambientes: la farmacia que prueba en homologación ve las suyas.
           tx.fiscalDocument.findMany({
@@ -3796,6 +3804,7 @@ export class CatalogoPublicoService {
             pedidoNumero: null,
             pedidoId: null,
             factura: facturaDe.get(v.id) ?? null,
+            notaDeDebito: v.debitNoteOfId !== null,
           })),
           hoy: hoyEnArgentina(),
           limiteMinor: cliente.creditLimitMinor,
@@ -3834,7 +3843,7 @@ export class CatalogoPublicoService {
     const cuantos = 20;
     const factura = {
       organizationId,
-      kind: "INVOICE",
+      kind: COMPROBANTE_DE_LA_VENTA,
       status: "AUTHORIZED",
     } as const;
     let saleIds: string[];
@@ -4050,7 +4059,7 @@ export class CatalogoPublicoService {
         where: {
           organizationId,
           sourceSaleId: venta.id,
-          kind: "INVOICE",
+          kind: COMPROBANTE_DE_LA_VENTA,
           status: "AUTHORIZED",
         },
         select: datosDeFactura,
@@ -4255,7 +4264,10 @@ export class CatalogoPublicoService {
       OTHER: "Otro",
     };
     return {
-      clase: "INTERNO" as const,
+      // Un cargo sumado a una venta sin factura (SISTEMA-207).
+      clase: venta.debitNoteOfId
+        ? ("NOTA_DEBITO" as const)
+        : ("INTERNO" as const),
       letra: "X",
       numero: venta.id.slice(0, 8).toUpperCase(),
       fecha: (venta.completedAt ?? venta.createdAt).toISOString(),
@@ -4265,7 +4277,17 @@ export class CatalogoPublicoService {
         documento: cliente?.billingTaxId || cliente?.document || null,
         condicionIva: cliente?.billingVatCondition ?? null,
       },
-      operacion: [["Sucursal", sucursal?.name ?? ""]] as [string, string][],
+      operacion: [
+        ["Sucursal", sucursal?.name ?? ""],
+        ...(venta.debitNoteOfId
+          ? [
+              [
+                "Se suma a la venta",
+                venta.debitNoteOfId.slice(0, 8).toUpperCase(),
+              ],
+            ]
+          : []),
+      ] as [string, string][],
       renglones: [...renglones.values()].map((r) => ({
         descripcion: r.descripcion,
         cantidad: r.cantidad,

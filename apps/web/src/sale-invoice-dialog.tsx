@@ -119,7 +119,7 @@ export function SaleInvoiceDialog({
     setError("");
     void printTicketFrame(frame.current).catch((cause) =>
       setError(
-        `${trial?.status === "AUTHORIZED" ? "Factura autorizada. " : ""}No se pudo imprimir: ${cause instanceof Error ? cause.message : "la impresora no respondió."}`,
+        `${trial?.status === "AUTHORIZED" ? `${titulo} autorizada. ` : ""}No se pudo imprimir: ${cause instanceof Error ? cause.message : "la impresora no respondió."}`,
       ),
     );
   };
@@ -183,7 +183,9 @@ export function SaleInvoiceDialog({
             trial.ticket &&
             trial.status !== "REJECTED" && (
               <p>
-                Facturada después: la venta es del{" "}
+                {trial.kind === "DEBIT_NOTE"
+                  ? "Enviada a ARCA después: la nota es del "
+                  : "Facturada después: la venta es del "}
                 {fechaVenta(trial.ticket.date)}.
               </p>
             )}
@@ -197,7 +199,7 @@ export function SaleInvoiceDialog({
           )}
           {confirmRequeue && (
             <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 leading-6">
-              Se pide un número nuevo a ARCA para esta misma venta. No se
+              Se pide un número nuevo a ARCA para este mismo comprobante. No se
               registra otra venta ni otro cobro.
             </p>
           )}

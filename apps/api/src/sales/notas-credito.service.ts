@@ -15,6 +15,10 @@ import { reopenForHistoricStock } from "../catalog/branch-product-lifecycle";
 import { obj, list, str } from "../fiscal/arca-soap";
 import { EmisionFiscalService } from "../fiscal/emision-fiscal.service";
 import {
+  COMPROBANTE_DE_LA_VENTA,
+  porQueNoAdmiteNota,
+} from "../fiscal/factura-de-la-venta";
+import {
   NotasFiscalesService,
   type NotaFiscal,
 } from "../fiscal/notas-fiscales.service";
@@ -88,20 +92,17 @@ export class NotasCreditoService {
     if (sale.documentType !== "INVOICE") return { tipo: "INTERNA" };
     // Los dos ambientes: la nota sale en el mismo que la factura.
     const factura = await db.fiscalDocument.findFirst({
-      where: { organizationId: org, sourceSaleId: sale.id, kind: "INVOICE" },
+      where: {
+        organizationId: org,
+        sourceSaleId: sale.id,
+        kind: COMPROBANTE_DE_LA_VENTA,
+      },
       select: { status: true, environment: true },
     });
     if (!factura)
       return { tipo: null, motivo: "La venta no tiene factura registrada." };
     if (factura.status !== "AUTHORIZED")
-      return {
-        tipo: null,
-        motivo: ["QUEUED", "REJECTED", "HELD"].includes(factura.status)
-          ? "La factura todavía no llegó a ARCA. Si querés deshacer la venta, anulala."
-          : factura.status === "REVIEW"
-            ? "La factura está en revisión. El encargado tiene que resolverla antes de hacer la nota."
-            : "La factura está esperando la respuesta de ARCA. Probá de nuevo en unos minutos.",
-      };
+      return { tipo: null, motivo: porQueNoAdmiteNota(factura.status) };
     return {
       tipo: factura.environment === "PRODUCTION" ? "FACTURA" : "FACTURA_PRUEBA",
     };

@@ -34,7 +34,7 @@ export function facturaParaImprimir(
 ): ComprobanteParaImprimir {
   const foto = datos.remito?.foto;
   return {
-    clase: "FACTURA",
+    clase: f.clase ?? "FACTURA",
     letra: f.letra,
     codigo: f.codigo,
     numero: f.numero,
@@ -82,6 +82,7 @@ export function facturaParaImprimir(
       vencimientoCae: f.vencimientoCae,
       qrUrl: f.qrUrl,
       prueba: f.prueba,
+      asociado: f.asociado,
     },
   };
 }

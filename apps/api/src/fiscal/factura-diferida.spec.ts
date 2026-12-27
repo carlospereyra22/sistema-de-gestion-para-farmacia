@@ -21,6 +21,25 @@ describe("factura diferida", () => {
     ).toContain("más de 30 días");
   });
 
+  it("una nota de débito dice de qué venta es, y la enviada después, su fecha", () => {
+    const nota = { venta, notaDeDebitoDe: "10F20575" };
+    expect(leyendaComprobante({ ...nota, factura: false })).toBe(
+      "NOTA DE DÉBITO DE LA VENTA #10F20575 · COMPROBANTE INTERNO · NO VÁLIDO COMO FACTURA",
+    );
+    expect(
+      leyendaComprobante({
+        ...nota,
+        factura: true,
+        estado: "AUTHORIZED",
+        motivo: "COMPROBANTE_INTERNO",
+      }),
+    ).toContain("Enviada a ARCA después · nota del");
+    // La hecha junto con el cobro no lleva leyenda.
+    expect(
+      leyendaComprobante({ ...nota, factura: true, estado: "AUTHORIZED" }),
+    ).toBeUndefined();
+  });
+
   it("el comprobante interno aclara que no es factura", () => {
     expect(leyendaComprobante({ factura: false, venta })).toBe(
       "COMPROBANTE INTERNO · NO VÁLIDO COMO FACTURA",

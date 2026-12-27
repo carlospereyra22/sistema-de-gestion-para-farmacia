@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import {
   ALICUOTAS_IVA,
+  esNotaDeDebito,
   leerDesglose,
   letraDelTipo,
   leyendasDelComprobante,
@@ -136,6 +137,9 @@ export function facturaParaElPortal(f: FacturaGuardada) {
       f.voucherType,
       typeof receptor.vatId === "number" ? receptor.vatId : 0,
     ),
+    clase: esNotaDeDebito(f.voucherType)
+      ? ("NOTA_DEBITO" as const)
+      : ("FACTURA" as const),
     codigo: String(f.voucherType).padStart(3, "0"),
     numero: `${String(f.point).padStart(5, "0")}-${String(f.number).padStart(8, "0")}`,
     fecha: fechaFiscal(f.date),
@@ -168,6 +172,8 @@ export function facturaParaElPortal(f: FacturaGuardada) {
     cae: f.cae,
     vencimientoCae: fechaFiscal(f.caeExpires),
     qrUrl,
+    /** Nota de débito: el número de la factura a la que se suma. */
+    asociado: texto(foto.originalNumber) || null,
   };
 }
 

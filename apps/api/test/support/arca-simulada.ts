@@ -57,11 +57,40 @@ function controlDeImportes(tipo: number, body: string): string | null {
   )
     return "10051";
   // La A es siempre a un CUIT.
-  if ([1, 3, 51, 53].includes(tipo) && valor(body, "DocTipo") !== "80")
+  if ([1, 2, 3, 51, 52, 53].includes(tipo) && valor(body, "DocTipo") !== "80")
     return "10013";
   if (valor(body, "Concepto") !== "1" && !valor(body, "FchServDesde"))
     return "10049";
   return null;
+}
+
+/** Qué comprobantes puede corregir cada nota (código 10040 del manual). */
+const ASOCIADOS: Record<number, number[]> = {
+  2: [1, 2, 3],
+  3: [1, 2, 3],
+  7: [6, 7, 8],
+  8: [6, 7, 8],
+  12: [11, 12, 13],
+  13: [11, 12, 13],
+  52: [51, 52, 53],
+  53: [51, 52, 53],
+};
+
+/** Una nota nombra a un comprobante de su letra que ARCA ya autorizó. */
+function controlDeAsociado(
+  tipo: number,
+  body: string,
+  registrados: Map<number, Map<number, string>>,
+): string | null {
+  const admitidos = ASOCIADOS[tipo];
+  const asociado = /<CbteAsoc>(.*?)<\/CbteAsoc>/.exec(body)?.[1];
+  if (!admitidos) return asociado ? "10040" : null;
+  if (!asociado) return "10197";
+  const corregido = Number(valor(asociado, "Tipo"));
+  if (!admitidos.includes(corregido)) return "10040";
+  return registrados.get(corregido)?.has(Number(valor(asociado, "Nro")))
+    ? null
+    : "10041";
 }
 
 /**
@@ -99,7 +128,9 @@ export function arcaSimulada(cuit: string, point: number) {
             Err: { Code: "600", Msg: "ValidacionDeToken: no validaron" },
           },
         };
-      const control = controlDeImportes(type, body);
+      const control =
+        controlDeImportes(type, body) ??
+        controlDeAsociado(type, body, registrados);
       const rechaza = estado.envio === "rechaza" || control !== null;
       if (!rechaza) {
         estado.emisiones++;
@@ -225,7 +256,11 @@ export const dentroDeLaTransaccion = (tx: Prisma.TransactionClient) =>
   new Proxy(tx, {
     get(target, key) {
       return key === "$transaction"
-        ? (fn: (client: Prisma.TransactionClient) => Promise<unknown>) => fn(tx)
+        ? (
+            pasos:
+              | Promise<unknown>[]
+              | ((client: Prisma.TransactionClient) => Promise<unknown>),
+          ) => (Array.isArray(pasos) ? Promise.all(pasos) : pasos(tx))
         : Reflect.get(target, key);
     },
   }) as unknown as PrismaService;

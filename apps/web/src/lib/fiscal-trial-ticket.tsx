@@ -74,9 +74,11 @@ export function trialTicketData(trial: FiscalTrial): {
         : undefined
       : trial.kind === "CREDIT_NOTE"
         ? `NOTA DE CRÉDITO DE PRUEBA · ${trial.reason ?? ""}`
-        : trial.sourceSaleId
-          ? "VENTA DE PRUEBA · STOCK Y COBROS REGISTRADOS"
-          : "PRUEBA · SIN MOVIMIENTOS DE STOCK NI CAJA",
+        : trial.kind === "DEBIT_NOTE"
+          ? "NOTA DE DÉBITO DE PRUEBA · COBRO REGISTRADO"
+          : trial.sourceSaleId
+            ? "VENTA DE PRUEBA · STOCK Y COBROS REGISTRADOS"
+            : "PRUEBA · SIN MOVIMIENTOS DE STOCK NI CAJA",
   };
   const document = trial.saleSnapshot?.recipient.docNumber;
   const letra = letraDelTipo(trial.voucherType);
@@ -120,6 +122,7 @@ export function trialTicketData(trial: FiscalTrial): {
     demo: !production,
     qrUrl: trial.qrUrl ?? undefined,
     creditNote: trial.kind === "CREDIT_NOTE",
+    debitNote: trial.kind === "DEBIT_NOTE",
     originalNumber: trial.saleSnapshot?.originalNumber,
     recipientVatCondition: condicionDelReceptor(receptor),
   };

@@ -47,6 +47,17 @@ describe("número de venta", () => {
     });
   });
 
+  it("una nota de débito se nombra como tal (SISTEMA-207)", () => {
+    const nota = (status: string, number: number | null) =>
+      numeroDeVenta({
+        id,
+        documentType: "INVOICE",
+        fiscalDocuments: [{ status, point: 3, number, voucherType: 7 }],
+      }).texto;
+    expect(nota("AUTHORIZED", 4)).toBe("ND B 00003-00000004");
+    expect(nota("REJECTED", null)).toBe("ND B · rechazada");
+  });
+
   it("una factura de prueba se marca como tal", () => {
     const numero = numeroDeVenta({
       id,

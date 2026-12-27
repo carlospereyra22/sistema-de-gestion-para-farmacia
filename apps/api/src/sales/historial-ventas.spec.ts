@@ -61,6 +61,18 @@ describe("historial de ventas paginado (SISTEMA-104)", () => {
     });
   });
 
+  it("las notas de débito se buscan aparte de las facturas", () => {
+    expect(
+      whereHistorialVentas("org", "suc", { documentType: "NOTA_DEBITO" }),
+    ).toMatchObject({ debitNoteOfId: { not: null } });
+    expect(
+      whereHistorialVentas("org", "suc", { documentType: "INVOICE" }),
+    ).toMatchObject({ debitNoteOfId: null });
+    expect(whereHistorialVentas("org", "suc", {})).not.toHaveProperty(
+      "debitNoteOfId",
+    );
+  });
+
   it("cliente: uno puntual o el público general", () => {
     expect(
       whereHistorialVentas("org", "suc", { customerId: "c1" }).customerId,

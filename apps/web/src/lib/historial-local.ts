@@ -9,6 +9,7 @@ type VentaFiltrable = {
   id: string;
   status: string;
   documentType?: string;
+  notaDeDebitoDe?: unknown;
   completedAt: string | null;
   customerId?: string | null;
   payments: { method: string }[];
@@ -20,6 +21,10 @@ export function diaArgentino(instante: string): string {
     .toISOString()
     .slice(0, 10);
 }
+
+/** Una nota de débito se registra como una venta con factura (SISTEMA-207). */
+const comprobanteDe = (venta: VentaFiltrable) =>
+  venta.notaDeDebitoDe ? "NOTA_DEBITO" : (venta.documentType ?? "INTERNAL");
 
 export function filtrarHistorialLocal<T extends VentaFiltrable>(
   ventas: readonly T[],
@@ -34,7 +39,7 @@ export function filtrarHistorialLocal<T extends VentaFiltrable>(
         (!filtro.to || (dia !== "" && dia <= filtro.to)) &&
         (!filtro.status || venta.status === filtro.status) &&
         (!filtro.documentType ||
-          (venta.documentType ?? "INTERNAL") === filtro.documentType) &&
+          comprobanteDe(venta) === filtro.documentType) &&
         (!filtro.method ||
           venta.payments.some((pago) => pago.method === filtro.method)) &&
         (!filtro.customerId ||

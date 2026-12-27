@@ -3,11 +3,13 @@ import { BadRequestException } from "@nestjs/common";
 import type { FiscalDocument } from "@prisma/client";
 import {
   CODIGO_DE_ALICUOTA,
+  admiteNotaDeCredito,
   esTipoDeFactura,
   leerDesglose,
   letraDelTipo,
   llevaIva,
   notaDeCreditoDe,
+  notaDeDebitoDe,
   totalDelDesglose,
 } from "@gestion/fiscal";
 import { obj, str, list } from "./arca-soap";
@@ -52,7 +54,7 @@ export type ContenidoFiscal = {
   tributos: string;
   iva: string;
   moneda: string;
-  /** La factura que corrige una nota. */
+  /** El comprobante que corrige una nota. */
   asociado: {
     tipo: number;
     punto: number;
@@ -93,6 +95,33 @@ function importesConIva(doc: FiscalDocument) {
 }
 
 /**
+ * La nota corresponde a ese comprobante: autorizado, del mismo emisor y
+ * receptor. La de crédito no puede superarlo y es de la misma venta; la de
+ * débito es un cargo aparte, con su propia venta.
+ */
+function corrigeA(doc: FiscalDocument, original?: FiscalDocument | null) {
+  if (
+    !original?.number ||
+    original.status !== "AUTHORIZED" ||
+    original.environment !== doc.environment ||
+    original.id !== doc.originalId ||
+    original.organizationId !== doc.organizationId ||
+    original.issuerCuit !== doc.issuerCuit ||
+    original.docType !== doc.docType ||
+    original.docNumber !== doc.docNumber
+  )
+    return false;
+  return doc.kind === "DEBIT_NOTE"
+    ? original.sourceSaleId !== doc.sourceSaleId &&
+        esTipoDeFactura(original.voucherType) &&
+        doc.voucherType === notaDeDebitoDe(original.voucherType)
+    : original.sourceSaleId === doc.sourceSaleId &&
+        original.totalMinor >= doc.totalMinor &&
+        admiteNotaDeCredito(original.voucherType) &&
+        doc.voucherType === notaDeCreditoDe(original.voucherType);
+}
+
+/**
  * Datos fiscales de un comprobante, revisados. No llevan el número: recién se
  * sabe al enviar, y sin él la misma factura da siempre la misma huella.
  */
@@ -102,9 +131,9 @@ export function contenidoFiscal(
 ): ContenidoFiscal {
   const ambiente = doc.environment;
   assertFiscalEnvironment(ambiente);
-  const esNota = doc.kind === "CREDIT_NOTE";
+  const esNota = doc.kind !== "INVOICE";
   if (
-    !["INVOICE", "CREDIT_NOTE"].includes(doc.kind) ||
+    !["INVOICE", "DEBIT_NOTE", "CREDIT_NOTE"].includes(doc.kind) ||
     // El tipo de una nota se revisa abajo, contra su factura.
     (!esNota && !esTipoDeFactura(doc.voucherType)) ||
     !esPuntoValido(doc.point) ||
@@ -126,24 +155,9 @@ export function contenidoFiscal(
     throw new BadRequestException(
       "El comprobante tiene datos que ARCA no admite. No se envió nada.",
     );
-  if (
-    esNota &&
-    (!original ||
-      original.status !== "AUTHORIZED" ||
-      original.environment !== ambiente ||
-      original.id !== doc.originalId ||
-      original.organizationId !== doc.organizationId ||
-      original.sourceSaleId !== doc.sourceSaleId ||
-      original.issuerCuit !== doc.issuerCuit ||
-      original.totalMinor < doc.totalMinor ||
-      original.docType !== doc.docType ||
-      original.docNumber !== doc.docNumber ||
-      !esTipoDeFactura(original.voucherType) ||
-      doc.voucherType !== notaDeCreditoDe(original.voucherType) ||
-      !original.number)
-  )
+  if (esNota && !corrigeA(doc, original))
     throw new BadRequestException(
-      "La nota de crédito requiere la factura original autorizada del mismo emisor y receptor.",
+      `La nota de ${doc.kind === "DEBIT_NOTE" ? "débito" : "crédito"} requiere la factura original autorizada del mismo emisor y receptor.`,
     );
   const total = doc.totalMinor.toString();
   const { alicuotas, ...conIva } = llevaIva(doc.voucherType)

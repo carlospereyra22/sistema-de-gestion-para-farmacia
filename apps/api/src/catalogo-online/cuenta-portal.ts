@@ -1,5 +1,5 @@
 import type { PaymentMethod, Prisma } from "@prisma/client";
-import { letraDelTipo } from "@gestion/fiscal";
+import { nombreDelTipo } from "@gestion/fiscal";
 
 import { esSaldoAFavor, readAllocations } from "../accounts/item-allocations";
 import { readReceiptPayments } from "../accounts/receipt-payments";
@@ -56,6 +56,8 @@ export type ComprobanteDeVenta = {
   pedidoId: string | null;
   /** "Factura A 00003-00000012", si se facturó en ARCA. */
   factura: string | null;
+  /** No es una compra: es un cargo sumado a una factura (SISTEMA-207). */
+  notaDeDebito?: boolean;
 };
 
 export type EstadoComprobante = "VENCIDO" | "VENCE_PRONTO" | "AL_DIA";
@@ -78,13 +80,13 @@ export const hoyEnArgentina = (ahora = new Date()) =>
     day: "2-digit",
   }).format(ahora);
 
-/** "Factura A 00003-00000012", como en Comprobantes de la gestión. */
+/** "Factura A 00003-00000012" o "Nota de débito B 00003-00000001". */
 export function nombreDeFactura(
   voucherType: number,
   punto: number,
   numero: number,
 ) {
-  return `Factura ${letraDelTipo(voucherType)} ${String(punto).padStart(5, "0")}-${String(numero).padStart(8, "0")}`;
+  return `${nombreDelTipo(voucherType)} ${String(punto).padStart(5, "0")}-${String(numero).padStart(8, "0")}`;
 }
 
 export const medio = (metodo: string | null) =>
@@ -130,6 +132,8 @@ export function nombreDelComprobante(c: ComprobanteDeVenta | undefined) {
   if (!c) return "Comprobante";
   if (c.remito)
     return `Remito ${c.remito}${c.remitoAnulado ? " (anulado)" : ""}`;
+  if (c.notaDeDebito)
+    return c.factura ?? `Nota de débito ${c.saleId.slice(0, 8).toUpperCase()}`;
   // Facturada: la venta y su factura (SISTEMA-129); el enlace abre la factura.
   if (c.factura)
     return `Venta ${c.saleId.slice(0, 8).toUpperCase()} · ${c.factura}`;
@@ -193,7 +197,10 @@ export function cuentaDelPortal(entrada: {
       id: m.id,
       fecha: m.createdAt.toISOString(),
       tipo,
-      concepto: CONCEPTOS[tipo],
+      concepto:
+        tipo === "VENTA" && comprobante?.notaDeDebito
+          ? "Nota de débito"
+          : CONCEPTOS[tipo],
       comprobante:
         tipo === "COBRO"
           ? "Recibo"

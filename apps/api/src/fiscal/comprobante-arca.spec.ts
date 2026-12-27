@@ -282,6 +282,69 @@ describe("armado del pedido", () => {
     });
   });
 
+  describe("nota de débito", () => {
+    const factura = { ...doc, status: "AUTHORIZED" };
+    const nota: FiscalDocument = {
+      ...doc,
+      id: "debito",
+      // Es otra venta: el cargo se registra aparte.
+      sourceSaleId: "venta-del-debito",
+      requestId: "venta-del-debito",
+      number: null,
+      kind: "DEBIT_NOTE",
+      voucherType: 12,
+      originalId: doc.id,
+      totalMinor: 500_000n,
+    };
+
+    it("nombra a su factura y puede ser por más que ella", () => {
+      expect(contenidoFiscal(nota, factura)).toMatchObject({
+        tipo: 12,
+        total: "500000",
+        asociado: { tipo: 11, punto: 3, numero: 7 },
+      });
+    });
+
+    it("una de crédito la puede corregir, hasta su total", () => {
+      const autorizada = { ...nota, status: "AUTHORIZED", number: 4 };
+      const credito = {
+        ...nota,
+        id: "credito",
+        kind: "CREDIT_NOTE",
+        voucherType: 13,
+        originalId: nota.id,
+      };
+      expect(contenidoFiscal(credito, autorizada).asociado).toMatchObject({
+        tipo: 12,
+        numero: 4,
+      });
+      expect(() =>
+        contenidoFiscal({ ...credito, totalMinor: 500_001n }, autorizada),
+      ).toThrow("nota de crédito");
+    });
+
+    it("no sale sin su factura, con otra letra, otro CUIT ni otro cliente", () => {
+      expect(() => contenidoFiscal(nota)).toThrow("nota de débito");
+      for (const [cambioNota, cambioFactura] of [
+        [{}, { status: "UNCERTAIN" }],
+        [{}, { environment: "HOMOLOGATION" }],
+        [{}, { issuerCuit: "30999999995" }],
+        [{}, { docType: 80, docNumber: "30999999995" }],
+        [{ voucherType: 7 }, {}],
+        [{ voucherType: 13 }, {}],
+        // Sobre otra nota de débito, no: siempre desde la factura.
+        [{ voucherType: 13 }, { voucherType: 12 }],
+        [{ sourceSaleId: doc.sourceSaleId }, {}],
+      ])
+        expect(() =>
+          contenidoFiscal(
+            { ...nota, ...cambioNota },
+            { ...factura, ...cambioFactura },
+          ),
+        ).toThrow("nota de débito");
+    });
+  });
+
   it("no pierde centavos con importes que no entran en 32 bits", () => {
     const grande = contenidoFiscal({ ...doc, totalMinor: 123_456_789_012n });
     expect(pedidoDeCae(grande, 7)).toContain(

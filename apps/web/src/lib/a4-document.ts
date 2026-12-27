@@ -22,7 +22,9 @@ export type A4Template = {
 function codigoDeArca(fiscal: ThermalFiscalDetails) {
   if (fiscal.voucherType) return String(fiscal.voucherType).padStart(3, "0");
   const base = { A: 1, B: 6, C: 11 }[fiscal.letter];
-  return String(base + (fiscal.creditNote ? 2 : 0)).padStart(3, "0");
+  return String(
+    base + (fiscal.creditNote ? 2 : fiscal.debitNote ? 1 : 0),
+  ).padStart(3, "0");
 }
 
 /** Los datos del ticket (y su parte fiscal) en el modelo del documento único. */
@@ -37,12 +39,16 @@ export function comprobanteDeTicket(
   const clase: ComprobanteParaImprimir["clase"] = fiscal
     ? fiscal.creditNote
       ? "NOTA_CREDITO"
-      : "FACTURA"
+      : fiscal.debitNote
+        ? "NOTA_DEBITO"
+        : "FACTURA"
     : ticket.kind === "account"
       ? "RECIBO"
       : ticket.kind === "credit"
         ? "NOTA_CREDITO"
-        : "INTERNO";
+        : ticket.debitNote
+          ? "NOTA_DEBITO"
+          : "INTERNO";
   return {
     clase,
     letra: fiscal?.letter ?? "X",

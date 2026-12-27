@@ -30,4 +30,18 @@ describe("qué se dice de la factura que no salió", () => {
       "Cobros pendientes",
     );
   });
+
+  it("una nota de débito se nombra como tal y no manda a corregir el cliente", () => {
+    const aviso = avisoDeLaFactura({
+      status: "REJECTED",
+      detail: "10015: documento",
+      voucherType: 12,
+    })!;
+    expect(aviso.titulo).toBe("ARCA rechazó la nota de débito");
+    expect(aviso.texto).toContain("no lo repitas");
+    expect(
+      avisoDeLaFactura({ status: "QUEUED", detail: null, voucherType: 7 })!
+        .texto,
+    ).toContain("La nota de débito se envía sola");
+  });
 });

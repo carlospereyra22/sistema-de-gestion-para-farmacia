@@ -19,7 +19,10 @@ export const usaElIvaDeHoy = (
 
 /** Por qué no se puede enviar la venta a ARCA, o null si se puede. */
 export function motivoParaNoEnviarAArca(
-  sale: Pick<Sale, "status" | "documentType" | "completedAt">,
+  sale: Pick<
+    Sale,
+    "status" | "documentType" | "completedAt" | "notaDeDebitoDe"
+  >,
   capabilities: SaleFiscalCapabilities | null | undefined,
   ahora: number,
 ): string | null {
@@ -35,5 +38,7 @@ export function motivoParaNoEnviarAArca(
       capabilities?.reason ||
       "Configurá la facturación para enviar ventas a ARCA."
     );
+  if (sale.notaDeDebitoDe && !sale.notaDeDebitoDe.factura)
+    return "Primero enviá a ARCA la venta original: la nota de débito se suma a su factura.";
   return null;
 }

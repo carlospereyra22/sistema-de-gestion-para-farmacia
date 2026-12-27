@@ -7,7 +7,13 @@ import {
 } from "@nestjs/common";
 import { Prisma, type FiscalDocument } from "@prisma/client";
 import type { SaleFiscalOptions } from "@gestion/contracts";
-import { tipoDeFactura, type AlicuotaIva } from "@gestion/fiscal";
+import {
+  esTipoDeFactura,
+  llevaIva,
+  notaDeDebitoDe,
+  tipoDeFactura,
+  type AlicuotaIva,
+} from "@gestion/fiscal";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   emisorDelPerfil,
@@ -45,6 +51,7 @@ import {
 } from "./comprobante-arca";
 import { ConfiguracionFiscalService } from "./configuracion-fiscal.service";
 import { destinatarioParaReintento } from "./destinatario-reintento";
+import { COMPROBANTE_DE_LA_VENTA } from "./factura-de-la-venta";
 import { estadoInicial, type FacturaDiferida } from "./factura-diferida";
 import {
   type FiscalEnvironment,
@@ -104,6 +111,18 @@ export type VentaAFacturar = {
   diferida?: FacturaDiferida;
 };
 
+/** La venta que registró una nota de débito y la que corrige. */
+export type NotaDeDebito = {
+  saleId: string;
+  /** La venta de la factura a la que se suma. */
+  originalSaleId: string;
+  ambiente: FiscalEnvironment;
+  totalMinor: bigint;
+  items: RenglonVendido[];
+  /** Se hizo interna y se manda a ARCA después (SISTEMA-65). */
+  diferida?: FacturaDiferida;
+};
+
 type Envio = { doc: FiscalDocument; contenido: ContenidoFiscal };
 type Final = {
   estado: "AUTHORIZED" | "REJECTED" | "UNCERTAIN" | "REVIEW";
@@ -114,6 +133,13 @@ type Final = {
   noEmitido?: boolean;
   /** Resuelto por una persona: su motivo queda en la auditoría. */
   motivo?: string;
+};
+
+/** Cómo se nombra cada comprobante en los avisos. */
+const EL_COMPROBANTE: Record<string, string> = {
+  INVOICE: "la factura",
+  DEBIT_NOTE: "la nota de débito",
+  CREDIT_NOTE: "la nota de crédito",
 };
 
 const numeroImpreso = (point: number, number: number) =>
@@ -238,6 +264,109 @@ export class EmisionFiscalService {
           saleId,
           environment: ambiente,
           point,
+          voucherType,
+          totalMinor: String(totalMinor),
+          ...(diferida ? { deferredReason: diferida.motivo } : {}),
+        },
+      },
+    });
+  }
+
+  /**
+   * Deja en cola una nota de débito: un cargo que se suma a una factura ya
+   * autorizada. Sale en su mismo ambiente, con su punto y su receptor.
+   */
+  async enqueueDebit(
+    tx: Prisma.TransactionClient,
+    actor: string,
+    org: string,
+    branch: string,
+    nota: NotaDeDebito,
+  ) {
+    const { saleId, originalSaleId, ambiente, totalMinor, items, diferida } =
+      nota;
+    const original = await tx.fiscalDocument.findFirst({
+      where: {
+        organizationId: org,
+        branchId: branch,
+        sourceSaleId: originalSaleId,
+        environment: ambiente,
+        kind: "INVOICE",
+        status: "AUTHORIZED",
+      },
+    });
+    if (!original?.number || !esTipoDeFactura(original.voucherType))
+      throw new BadRequestException(
+        "La nota de débito necesita una factura autorizada por ARCA.",
+      );
+    if (ambiente === "PRODUCTION")
+      await this.configuracion.validate(tx, org, branch);
+    if (totalMinor <= 0n || totalMinor > TOPE_COMPROBANTE_MINOR)
+      throw new BadRequestException(
+        "El importe no entra en un comprobante de ARCA. Revisalo.",
+      );
+    if (totalMinor >= IDENTIFICAR_DESDE_MINOR && original.docType === 99)
+      throw new BadRequestException(
+        "La factura salió a consumidor final sin identificar: la nota de débito tiene que ser menor a $10.000.000.",
+      );
+    const voucherType = notaDeDebitoDe(original.voucherType);
+    if (llevaIva(voucherType) && items.some((item) => !item.vatRate))
+      throw new BadRequestException("Elegí el IVA de la nota de débito.");
+    const renglones = await this.renglones(tx, org, items);
+    const { columnas, netos } = importesSegunLetra(voucherType, renglones);
+    const cajero = await tx.userOrganization.findUnique({
+      where: {
+        userId_organizationId: {
+          userId: diferida?.cajeroId ?? actor,
+          organizationId: org,
+        },
+      },
+      select: { displayName: true },
+    });
+    const document = await tx.fiscalDocument.create({
+      data: {
+        organizationId: org,
+        branchId: branch,
+        sourceSaleId: saleId,
+        requestId: saleId,
+        kind: "DEBIT_NOTE",
+        originalId: original.id,
+        environment: ambiente,
+        status: estadoInicial(diferida),
+        deferredReason: diferida?.motivo ?? null,
+        issuerCuit: original.issuerCuit,
+        point: original.point,
+        voucherType,
+        date: argentinaDate(),
+        totalMinor,
+        ...columnas,
+        ...conceptoDe(items, original.serviceDate ?? original.date),
+        docType: original.docType,
+        docNumber: original.docNumber,
+        recipientVatId: original.recipientVatId,
+        issuer: original.issuer as Prisma.InputJsonValue,
+        saleSnapshot: {
+          ...(original.saleSnapshot as Prisma.InputJsonObject),
+          cashier: cajero?.displayName ?? "",
+          items: conNetos(renglones, netos),
+          originalNumber: numeroImpreso(original.point, original.number),
+        },
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        organizationId: org,
+        branchId: branch,
+        actorId: actor,
+        entityType: "FISCAL_DOCUMENT",
+        entityId: document.id,
+        action: "DEBIT_QUEUED",
+        after: {
+          saleId,
+          originalSaleId,
+          originalId: original.id,
+          environment: ambiente,
+          point: original.point,
           voucherType,
           totalMinor: String(totalMinor),
           ...(diferida ? { deferredReason: diferida.motivo } : {}),
@@ -374,7 +503,7 @@ export class EmisionFiscalService {
   /**
    * Hace avanzar un comprobante de la venta: si está en cola lo envía; si se
    * envió y no hay respuesta segura, le pregunta a ARCA. Sin `documentId` es la
-   * factura.
+   * factura, o la nota de débito si la venta es una.
    */
   async process(
     actor: FiscalActor,
@@ -391,7 +520,9 @@ export class EmisionFiscalService {
         organizationId: org,
         branchId: branch,
         sourceSaleId: saleId,
-        ...(documentId ? { id: documentId } : { kind: "INVOICE" }),
+        ...(documentId
+          ? { id: documentId }
+          : { kind: COMPROBANTE_DE_LA_VENTA }),
       },
     });
     if (!doc) throw new BadRequestException("Comprobante no encontrado.");
@@ -866,10 +997,7 @@ export class EmisionFiscalService {
     return {
       estado: "REJECTED",
       noEmitido: true,
-      detalle:
-        doc.kind === "INVOICE"
-          ? `No llegó a ARCA: el número ${numero} no se usó. Podés volver a emitir la factura.`
-          : `No llegó a ARCA: el número ${numero} no se usó. Podés volver a emitir la nota de crédito.`,
+      detalle: `No llegó a ARCA: el número ${numero} no se usó. Podés volver a emitir ${EL_COMPROBANTE[doc.kind]}.`,
     };
   }
 
@@ -960,18 +1088,20 @@ export class EmisionFiscalService {
           sourceSaleId: saleId,
           ...(creditId
             ? { id: creditId, kind: "CREDIT_NOTE" }
-            : { kind: "INVOICE" }),
+            : { kind: COMPROBANTE_DE_LA_VENTA }),
         },
       });
       if (!doc) throw new BadRequestException("Comprobante no encontrado.");
+      // Una nota sale siempre con los datos del comprobante que corrige.
+      const esNota = doc.kind !== "INVOICE";
       if (doc.status !== "REJECTED")
         throw new ConflictException(
-          creditId
+          esNota
             ? "Sólo se puede volver a emitir una nota rechazada o que no llegó a ARCA."
             : "Sólo se puede volver a emitir una factura rechazada o que no llegó a ARCA.",
         );
       // La factura toma los datos fiscales de hoy del cliente (SISTEMA-129).
-      const destinatario = creditId
+      const destinatario = esNota
         ? null
         : await destinatarioParaReintento(
             tx,
@@ -980,7 +1110,7 @@ export class EmisionFiscalService {
             doc.saleSnapshot,
             opciones,
           );
-      const { cambios, items } = creditId
+      const { cambios, items } = esNota
         ? { cambios: {}, items: undefined }
         : await this.cambiosAlReintentar(
             tx,

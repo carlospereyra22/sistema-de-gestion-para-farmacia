@@ -62,7 +62,7 @@ la web (`localhost:5173`). Los datos de la PC son los de esa base, no los de
 
 - Reglas y decisiones: `BUSINESS_RULES.md`, `DECISIONS.md`, `ARCHITECTURE.md`,
   `DATA_MODEL.md`, `ROADMAP.md`, `IMPLEMENTATION_STATUS.md`.
-- Ventas: `SALE_UNIT_PRICE.md`, `SALE_MANUAL_CONCEPTS.md`, `NOTAS_CREDITO.md` (notas de crédito y devoluciones),
+- Ventas: `SALE_UNIT_PRICE.md`, `SALE_MANUAL_CONCEPTS.md`, `NOTAS_CREDITO.md` (notas de crédito y devoluciones), `NOTAS_DEBITO.md`,
   `SALES_*.md`.
 - Caja: `CASH_SIMPLE_IMPLEMENTATION.md`, `CASH_WORKSPACE.md`, `CASH_IMPROVEMENTS_PLAN.md`.
 - Cuentas corrientes: `ACCOUNT_*.md`, `CUSTOMERS.md`, `CUSTOMER_BILLING.md`.

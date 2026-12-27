@@ -79,8 +79,18 @@ export const tiposQueEmite = (emisor: Emisor): TipoDeFactura[] => [
   ...new Set([tipoDeFactura(emisor), tipoDeFactura(emisor, 1)]),
 ];
 
-/** La nota de crédito va siempre dos códigos después de su factura. */
-export const notaDeCreditoDe = (factura: TipoDeFactura) => factura + 2;
+/** La nota de débito va siempre un código después de su factura. */
+export const notaDeDebitoDe = (factura: TipoDeFactura) => factura + 1;
+
+export const esNotaDeDebito = (tipo: number) => [2, 7, 12, 52].includes(tipo);
+
+/** Lo que puede corregir una nota de crédito: una factura o una nota de débito. */
+export const admiteNotaDeCredito = (tipo: number) =>
+  esTipoDeFactura(tipo) || esNotaDeDebito(tipo);
+
+/** La nota de crédito, con la misma letra que el comprobante que corrige. */
+export const notaDeCreditoDe = (tipo: number) =>
+  tipo + (esNotaDeDebito(tipo) ? 1 : 2);
 
 export function letraDelTipo(tipo: number): "A" | "B" | "C" | "" {
   if ([1, 2, 3, 51, 52, 53].includes(tipo)) return "A";
@@ -91,9 +101,21 @@ export function letraDelTipo(tipo: number): "A" | "B" | "C" | "" {
 
 const esNotaDeCredito = (tipo: number) => [3, 8, 13, 53].includes(tipo);
 
-/** «Factura A», «Nota de crédito B». */
+/** «Factura A», «Nota de débito B», «Nota de crédito C». */
 export const nombreDelTipo = (tipo: number) =>
-  `${esNotaDeCredito(tipo) ? "Nota de crédito" : "Factura"} ${letraDelTipo(tipo)}`.trim();
+  `${
+    esNotaDeCredito(tipo)
+      ? "Nota de crédito"
+      : esNotaDeDebito(tipo)
+        ? "Nota de débito"
+        : "Factura"
+  } ${letraDelTipo(tipo)}`.trim();
+
+/** «Fact. A», «ND B», «NC C»: para listas y tablas. */
+export const nombreCortoDelTipo = (tipo: number) =>
+  `${
+    esNotaDeCredito(tipo) ? "NC" : esNotaDeDebito(tipo) ? "ND" : "Fact."
+  } ${letraDelTipo(tipo)}`.trim();
 
 /** La C nunca informa IVA; la A y la B, siempre. */
 export const llevaIva = (tipo: number) =>

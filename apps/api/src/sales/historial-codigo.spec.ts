@@ -43,6 +43,8 @@ describe("historial de ventas con nombre y código del producto", () => {
               { environment: "HOMOLOGATION", status: "AUTHORIZED", number: 7 },
             ],
             customerReturns: [],
+            debitNotes: [],
+            debitNoteOf: null,
           },
         ]),
       },

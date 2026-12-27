@@ -44,6 +44,7 @@ import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { SalesService } from "./sales.service";
 import { NotasCreditoService } from "./notas-credito.service";
+import { NotasDebitoService } from "./notas-debito.service";
 import { SaleFiscalOptionsDto } from "../fiscal/sale-fiscal-options";
 import { EmisionFiscalService } from "../fiscal/emision-fiscal.service";
 import { NotasFiscalesService } from "../fiscal/notas-fiscales.service";
@@ -242,6 +243,18 @@ class NotaCreditoDto {
   @IsOptional() @IsUUID() cashSessionId?: string;
   @IsOptional() @IsBoolean() confirmProduction?: boolean;
 }
+/** Nota de débito: un importe que se suma a una factura (SISTEMA-207). */
+class NotaDebitoDto {
+  @IsUUID() requestId!: string;
+  // Sale impreso como el concepto de la nota.
+  @IsString() @MinLength(3) @MaxLength(160) reason!: string;
+  @Type(() => Number) @IsInt() @Min(1) amountMinor!: number;
+  @IsOptional() @IsIn(ALICUOTAS_IVA) vatRate?: AlicuotaIva;
+  @IsIn(["CASH", "CARD", "TRANSFER", "ACCOUNT"])
+  method!: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT";
+  @IsOptional() @IsUUID() cashSessionId?: string;
+  @IsOptional() @IsBoolean() confirmProduction?: boolean;
+}
 class SettleCreditDto {
   @IsInt() @Min(0) expectedAccountMinor!: number;
   @IsInt() @Min(0) expectedRefundMinor!: number;
@@ -286,8 +299,8 @@ class SalesHistoryQueryDto {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
   @IsOptional() @IsIn(["COMPLETED", "CANCELLED"]) status?:
     "COMPLETED" | "CANCELLED";
-  @IsOptional() @IsIn(["INTERNAL", "INVOICE"]) documentType?:
-    "INTERNAL" | "INVOICE";
+  @IsOptional() @IsIn(["INTERNAL", "INVOICE", "NOTA_DEBITO"]) documentType?:
+    "INTERNAL" | "INVOICE" | "NOTA_DEBITO";
   @IsOptional()
   @IsIn(["CASH", "CARD", "TRANSFER", "ACCOUNT", "OTHER"])
   method?: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER";
@@ -307,7 +320,30 @@ export class SalesController {
     private readonly notasFiscales: NotasFiscalesService,
     private readonly emision: EmisionFiscalService,
     private readonly notas: NotasCreditoService,
+    private readonly notasDebito: NotasDebitoService,
   ) {}
+  /** Una vez hecha es una venta: se imprime, reenvía y anula como cualquiera. */
+  @AllowOwnerWhenBlocked()
+  @Get(":saleId/notas-debito")
+  verNotasDebito(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") org: string,
+    @Param("branchId") branch: string,
+    @Param("saleId", ParseUUIDPipe) saleId: string,
+  ) {
+    return this.notasDebito.detalle(req.auth!.sub, org, branch, saleId);
+  }
+  @Post(":saleId/notas-debito")
+  crearNotaDebito(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId") org: string,
+    @Param("branchId") branch: string,
+    @Param("saleId", ParseUUIDPipe) saleId: string,
+    @Body() input: NotaDebitoDto,
+  ) {
+    assertNoEsSoporte(req);
+    return this.notasDebito.crear(req.auth!.sub, org, branch, saleId, input);
+  }
   @AllowOwnerWhenBlocked()
   @Get(":saleId/notas-credito")
   notasCredito(

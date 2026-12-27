@@ -103,6 +103,28 @@ describe("factura en Mi cuenta (SISTEMA-124)", () => {
     expect(JSON.stringify(factura)).not.toMatch(/Cajera|Depósito/);
   });
 
+  it("una nota de débito dice qué es y a qué factura se suma (SISTEMA-207)", () => {
+    expect(facturaParaElPortal(autorizada())).toMatchObject({
+      clase: "FACTURA",
+      asociado: null,
+    });
+    const nota = autorizada({ voucherType: 2 });
+    expect(
+      facturaParaElPortal({
+        ...nota,
+        saleSnapshot: {
+          ...(nota.saleSnapshot as object),
+          originalNumber: "00003-00000011",
+        },
+      }),
+    ).toMatchObject({
+      clase: "NOTA_DEBITO",
+      letra: "A",
+      codigo: "002",
+      asociado: "00003-00000011",
+    });
+  });
+
   it("la B y la C muestran el precio final", () => {
     for (const [voucherType, letra] of [
       [6, "B"],

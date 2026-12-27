@@ -16,6 +16,12 @@ export interface ThermalTicket {
   cashier?: string;
   customer: string;
   cancelled?: boolean;
+  /**
+   * Nota de débito interna (SISTEMA-207). A qué venta se suma va en `note`, que
+   * también imprimen los agentes ya instalados. La de una factura se imprime
+   * con los datos de ARCA.
+   */
+  debitNote?: boolean;
   items: {
     name: string;
     quantity?: number;

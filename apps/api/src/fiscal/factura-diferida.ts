@@ -58,10 +58,17 @@ export function leyendaComprobante(datos: {
   estado?: string | null;
   motivo?: string | null;
   venta: Date;
+  /** Nota de débito: el código de la venta a la que se suma. */
+  notaDeDebitoDe?: string;
 }): string | undefined {
-  if (!datos.factura) return NO_VALIDO_COMO_FACTURA;
+  if (!datos.factura)
+    return datos.notaDeDebitoDe
+      ? `NOTA DE DÉBITO DE LA VENTA #${datos.notaDeDebitoDe} · ${NO_VALIDO_COMO_FACTURA}`
+      : NO_VALIDO_COMO_FACTURA;
   if (datos.estado === "HELD")
     return `${NO_VALIDO_COMO_FACTURA} · La factura se emite cuando el cobro entre a una caja.`;
+  if (datos.motivo && datos.notaDeDebitoDe)
+    return `Enviada a ARCA después · nota del ${fechaYHora(datos.venta)}`;
   if (datos.motivo)
     return `Facturada después · venta del ${fechaYHora(datos.venta)}`;
   return undefined;
