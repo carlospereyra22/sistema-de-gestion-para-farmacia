@@ -16,18 +16,43 @@ import { TallesYColores } from "./talles-y-colores";
 
 const nada = () => {};
 
+it("la grilla crea sólo las que tienen stock (SISTEMA-209)", () => {
+  let b = conColor(conColor(conTalle(MODELO_VACIO, "1"), "Rosa"), "Blanco");
+  b = { ...b, soloConStock: true };
+  const dibujar = (valor: typeof b) =>
+    renderToStaticMarkup(
+      <TallesYColores valor={valor} onChange={nada} sucursal="Centro" />,
+    );
+  const vacia = dibujar(b);
+  expect(vacia).toContain("0 combinaciones");
+  expect(vacia).toContain("Escribí cuántas tenés de cada una");
+  expect(vacia).not.toContain("Código de barras de");
+  const html = dibujar(
+    conCelda(b, { talle: "1", color: "Rosa" }, { cantidad: "5" }),
+  );
+  expect(html).toContain("1 combinación · 5 unidades");
+  expect(html).toContain("Código de barras de Talle 1 · Rosa");
+  expect(html).not.toContain("Código de barras de Talle 1 · Blanco");
+  // La vacía sigue a mano para escribir; la cruz se ve sólo donde hay algo.
+  expect(html).toContain('aria-label="Unidades de Talle 1 · Blanco"');
+  const cruz = (cual: string) =>
+    html.split(`aria-label="Quitar ${cual}"`)[1]!.split(">")[0];
+  expect(cruz("Talle 1 · Rosa")).not.toContain("invisible");
+  expect(cruz("Talle 1 · Blanco")).toContain("invisible");
+});
+
 it("la grilla pide unidades de cada combinación y cuenta lo que se crea", () => {
   let b = conColor(conColor(conTalle(MODELO_VACIO, "1"), "Rosa"), "Blanco");
   b = conCelda(b, { talle: "1", color: "Rosa" }, { cantidad: "5" });
-  const dibujar = (valor: typeof b, pideUnidades = true) =>
+  b = conCelda(b, { talle: "1", color: "Blanco" }, { cantidad: "1" });
+  const dibujar = (valor: typeof b, soloConStock = true) =>
     renderToStaticMarkup(
       <TallesYColores
-        valor={valor}
+        valor={{ ...valor, soloConStock }}
         onChange={nada}
         iva="IVA_21"
         onIva={nada}
         conCosto
-        pideUnidades={pideUnidades}
         sucursal="Centro"
         costo="Cargá el costo"
       />,
@@ -35,10 +60,14 @@ it("la grilla pide unidades de cada combinación y cuenta lo que se crea", () =>
   const html = dibujar(b);
   expect(html).toContain("Stock inicial en Centro");
   expect(html).toContain('aria-label="Unidades de Talle 1 · Rosa"');
-  expect(html).toContain("2 combinaciones · 5 unidades");
+  expect(html).toContain("2 combinaciones · 6 unidades");
   expect(html).toContain("Cargá el costo");
   expect(html).toContain('aria-label="Código de barras de Talle 1 · Blanco"');
-  const sinBlanco = dibujar(alternarFuera(b, { talle: "1", color: "Blanco" }));
+  // Sin permiso de Inventario no hay unidades: se crean las marcadas.
+  const sinBlanco = dibujar(
+    alternarFuera(b, { talle: "1", color: "Blanco" }),
+    false,
+  );
   expect(sinBlanco).toContain("1 combinación ·");
   expect(sinBlanco).toContain('aria-label="Agregar Talle 1 · Blanco"');
   expect(dibujar(b, false)).not.toContain("Unidades de Talle");
@@ -96,11 +125,17 @@ it("lo ya cargado se ve con su stock y no se vuelve a pedir", () => {
   };
   const html = renderToStaticMarkup(
     <TallesYColores
-      valor={conTalle(borradorDeModelo(modelo), "2")}
+      valor={{
+        ...conCelda(
+          conTalle(borradorDeModelo(modelo), "2"),
+          { talle: "2", color: "Rosa" },
+          { cantidad: "3" },
+        ),
+        soloConStock: true,
+      }}
       onChange={nada}
       guardadas={guardadas}
       precioMinor={950000n}
-      pideUnidades
       sucursal="Centro"
     />,
   );

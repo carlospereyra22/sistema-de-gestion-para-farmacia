@@ -117,8 +117,71 @@ export class PreciosParaRevisarService {
     return {
       cantidad,
       sinActualizar,
+      sinVer: await this.sinVer(
+        actorId,
+        organizationId,
+        cantidad,
+        sinActualizar,
+      ),
       padronAtrasadoDesde: await this.padronAtrasadoDesde(),
     };
+  }
+
+  /**
+   * Lo que este usuario todavía no vio (SISTEMA-209): el numerito del menú.
+   * Quien nunca abrió la pestaña no vio nada. Otra compra más cara de algo ya
+   * visto vuelve a contar.
+   */
+  private async sinVer(
+    userId: string,
+    organizationId: string,
+    cantidad: number,
+    sinActualizar: number,
+  ) {
+    const clave = { organizationId, userId };
+    const visto = await this.prisma.preciosRevisarVistos.findUnique({
+      where: { organizationId_userId: clave },
+    });
+    if (!visto) return cantidad + sinActualizar;
+    // Si bajaron, se cuenta desde ahí: el próximo que aparezca es nuevo.
+    if (sinActualizar < visto.sinActualizarVistos)
+      await this.prisma.preciosRevisarVistos.updateMany({
+        where: { ...clave, sinActualizarVistos: { gt: sinActualizar } },
+        data: { sinActualizarVistos: sinActualizar },
+      });
+    const nuevos = cantidad
+      ? await this.prisma.precioParaRevisar.count({
+          where: {
+            ...this.abiertos(organizationId),
+            updatedAt: { gt: visto.seenUntil },
+          },
+        })
+      : 0;
+    return nuevos + Math.max(0, sinActualizar - visto.sinActualizarVistos);
+  }
+
+  /** Abrir Para revisar marca como visto lo que hay (SISTEMA-209). */
+  async marcarVistos(actorId: string, organizationId: string) {
+    await this.catalog.assertPermission(
+      actorId,
+      organizationId,
+      "CATALOG_PRICE",
+    );
+    const seenUntil = new Date();
+    const sinActualizarVistos = await this.prisma.product.count({
+      where: await this.sinActualizacion(organizationId),
+    });
+    await this.prisma.preciosRevisarVistos.upsert({
+      where: { organizationId_userId: { organizationId, userId: actorId } },
+      create: {
+        organizationId,
+        userId: actorId,
+        seenUntil,
+        sinActualizarVistos,
+      },
+      update: { seenUntil, sinActualizarVistos },
+    });
+    return { ok: true };
   }
 
   /**

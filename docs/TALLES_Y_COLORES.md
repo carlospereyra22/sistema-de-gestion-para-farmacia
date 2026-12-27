@@ -20,7 +20,10 @@ agrupa sus **combinaciones** de talle y color.
 **Productos › Nuevo producto › «Tiene talles o colores».** Nombre, categoría, marca y foto se cargan una vez. Se
 tocan los talles y colores y aparecen:
 
-- **Stock inicial**: una grilla con las unidades de cada combinación. La que no se trabaja se saca con la cruz.
+- **Stock inicial**: una grilla con las unidades de cada combinación. **Se crean sólo las que tienen stock** (27/12/2026,
+  SISTEMA-209, pedido del usuario: antes se creaban todas salvo las que se sacaban, y la cruz pasaba desapercibida). La
+  cruz borra la cantidad. Las que entren después se suman desde «Talles y colores». Vale también al sumar talles o
+  colores a un modelo. Quien no tiene permiso de Inventario no carga unidades: se crean las marcadas y la cruz las saca.
 - **Precio, fotos y códigos**: un renglón por combinación con su código interno, su código de barras, costo, margen y
   precio. La fila **«Todas»** completa a las demás (se ven en gris); la que cuesta o vale distinto se escribe en su
   renglón y, si se borra, vuelve a la de todas. Escribir el margen calcula el precio. El IVA es uno para el modelo.

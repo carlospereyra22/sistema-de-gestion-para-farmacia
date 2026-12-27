@@ -41,6 +41,15 @@ export class PreciosParaRevisarController {
     return this.revisar.cantidad(request.auth!.sub, organizationId);
   }
 
+  /** Abrir Para revisar los marca como vistos (SISTEMA-209). */
+  @Post("vistos")
+  marcarVistos(
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.revisar.marcarVistos(request.auth!.sub, organizationId);
+  }
+
   @Get("sin-actualizar")
   sinActualizar(
     @Param("organizationId", ParseUUIDPipe) organizationId: string,

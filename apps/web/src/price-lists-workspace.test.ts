@@ -11,8 +11,18 @@ it("usa el selector del sistema, sin select nativo", () => {
   expect(source).not.toContain("<select");
 });
 
-it("la lista de un selector abre hacia donde entra dentro del diálogo", () => {
-  expect(source).toContain("data-product-editor-body");
+it("las ventanas y los botones son los del sistema (SISTEMA-209)", () => {
+  // `Dialogo` ya abre las listas de los selectores hacia donde entran.
+  expect(source).toContain("<Dialogo");
+  expect(source).not.toMatch(/<dialog\b/);
+  expect(source).toContain("<Boton");
+  expect(source).not.toContain("bg-teal-700 px-4");
+});
+
+it("los cambios sin guardar siguen a la vista al bajar (SISTEMA-209)", () => {
+  const barra = source.split('aria-label="Cambios de la lista"')[1]!;
+  expect(barra.slice(0, 200)).toContain("sticky");
+  expect(barra).toContain("void save()");
 });
 
 it("pagina con la versión integrada de la tarjeta", () => {
@@ -21,9 +31,8 @@ it("pagina con la versión integrada de la tarjeta", () => {
 
 it("la vista previa del ajuste no se vacía con cada tecla", () => {
   const alCalcular = source
-    .split("if (valorDelAjuste === null || valorDelAjuste === 0) {")[1]!
-    .split("vistaPreviaDelAjuste(")[0]!
-    .split("return;")[1]!;
+    .split('if (!active || modal !== "increase" || !alcance) return;')[1]!
+    .split("vistaPreviaDelAjuste(")[0]!;
   expect(alCalcular).toContain("setPreviewLoading(true)");
   expect(alCalcular).not.toContain("setPreview(null)");
   // Con la cuenta anterior a la vista, guardar espera a la nueva.

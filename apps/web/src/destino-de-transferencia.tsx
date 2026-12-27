@@ -38,7 +38,7 @@ export function DestinoDeTransferencia({
   const sinEmpresa = !otra && !propias.length && variasEmpresas;
   return (
     <div
-      className={`mt-3 grid gap-x-4 gap-y-3 ${variasEmpresas ? "@lg:grid-cols-2" : ""}`}
+      className={`mt-3 grid gap-x-4 gap-y-3 ${variasEmpresas ? "@lg:grid-cols-2" : "max-w-xl"}`}
     >
       {variasEmpresas ? (
         <div className="min-w-0">

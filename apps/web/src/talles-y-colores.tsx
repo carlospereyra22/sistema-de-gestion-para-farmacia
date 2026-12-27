@@ -48,7 +48,9 @@ const AYUDA = {
   colores:
     "El mismo modelo en otro color va acá. Si cambia el diseño, la tela o la estampa, cargalo como otro producto.",
   unidades:
-    "Cuántas tenés de cada una. Si la dejás vacía, se crea sin stock. Si una no la trabajás, sacala con la cruz.",
+    "Cuántas tenés de cada una. Se crean sólo las que tienen stock: las vacías no. Si después te entra otra, la sumás desde «Talles y colores» del producto.",
+  combinaciones:
+    "Se crean las marcadas. Si una no la trabajás, sacala con la cruz.",
   codigos:
     "Si la prenda ya trae código de barras, escribilo o pasalo por el lector. Si no, usá el interno.",
   fotos:
@@ -189,7 +191,6 @@ export function TallesYColores({
   onIva,
   conCosto = false,
   fotosComunes = [],
-  pideUnidades,
   sucursal,
   costo,
   pedirCodigos,
@@ -208,8 +209,6 @@ export function TallesYColores({
   conCosto?: boolean;
   /** «Fotos del producto»: las de las que no tienen propias. */
   fotosComunes?: readonly Foto[];
-  /** Con permiso de Inventario se cargan las unidades que ya hay. */
-  pideUnidades: boolean;
   sucursal: string;
   /** Aviso o campo del costo, cuando hay unidades. */
   costo?: ReactNode;
@@ -227,6 +226,8 @@ export function TallesYColores({
     ]),
   );
   const claves = new Set(yaCargadas.keys());
+  // Con permiso de Inventario se cargan las unidades que ya hay.
+  const pideUnidades = valor.soloConStock;
   const { talles, colores } = ejesDe(valor);
   const nuevas = combinacionesNuevas(valor, claves);
   const unidades = unidadesDe(nuevas, valor);
@@ -292,7 +293,10 @@ export function TallesYColores({
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <h4 className="text-sm font-medium text-slate-700">
-              <ConAyuda titulo="Stock inicial" ayuda={AYUDA.unidades}>
+              <ConAyuda
+                titulo={pideUnidades ? "Stock inicial" : "Combinaciones"}
+                ayuda={pideUnidades ? AYUDA.unidades : AYUDA.combinaciones}
+              >
                 {pideUnidades
                   ? `Stock inicial en ${sucursal}`
                   : "Combinaciones"}
@@ -353,7 +357,7 @@ export function TallesYColores({
                           </td>
                         );
                       if (!cual) return <td key={color} />;
-                      if (valor.fuera.includes(clave))
+                      if (!pideUnidades && valor.fuera.includes(clave))
                         return (
                           <td key={color} className="px-2 py-2 text-center">
                             <button
@@ -367,26 +371,29 @@ export function TallesYColores({
                             </button>
                           </td>
                         );
+                      const { cantidad } = celdaDe(valor, c);
                       return (
                         <td key={color} className="px-2 py-2">
-                          <span className="mx-auto flex max-w-36 items-center justify-center gap-1">
+                          <span className="mx-auto flex max-w-40 items-center justify-center gap-1.5">
                             {pideUnidades ? (
                               <input
                                 type="text"
                                 inputMode="numeric"
                                 aria-label={`Unidades de ${cual}`}
-                                value={celdaDe(valor, c).cantidad}
+                                value={cantidad}
                                 placeholder="0"
                                 onChange={(e) =>
                                   onChange(
                                     conCelda(valor, c, {
                                       cantidad: e.target.value
                                         .replace(/\D/g, "")
+                                        // Cero es no tenerla: queda vacía.
+                                        .replace(/^0+/, "")
                                         .slice(0, 6),
                                     }),
                                   )
                                 }
-                                className="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-2 text-center text-sm font-semibold tabular-nums text-teal-800 placeholder:font-normal placeholder:text-slate-400 [&:not(:placeholder-shown)]:border-marca-908 [&:not(:placeholder-shown)]:bg-marca-970"
+                                className="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-2 text-center text-sm font-semibold tabular-nums text-teal-800 placeholder:font-normal placeholder:text-slate-400 placeholder-shown:border-dashed [&:not(:placeholder-shown)]:border-marca-908 [&:not(:placeholder-shown)]:bg-marca-970"
                               />
                             ) : (
                               <Check
@@ -397,12 +404,24 @@ export function TallesYColores({
                             )}
                             <button
                               type="button"
-                              aria-label={`No trabajo ${cual}`}
-                              title="No la trabajo"
-                              onClick={() => onChange(alternarFuera(valor, c))}
-                              className="shrink-0 rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:text-rose-600"
+                              aria-label={`Quitar ${cual}`}
+                              title="Quitar: no se crea"
+                              onClick={(e) => {
+                                if (!pideUnidades) {
+                                  onChange(alternarFuera(valor, c));
+                                  return;
+                                }
+                                // El botón se va: sigue en su casillero.
+                                e.currentTarget.parentElement
+                                  ?.querySelector("input")
+                                  ?.focus();
+                                onChange(conCelda(valor, c, { cantidad: "" }));
+                              }}
+                              // Vacía no hay qué quitar, pero guarda el lugar
+                              // para que el casillero no se mueva al escribir.
+                              className={`grid size-8 shrink-0 place-items-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 transition-colors hover:border-rose-300 hover:bg-rose-100 ${pideUnidades && !cantidad ? "invisible" : ""}`}
                             >
-                              <X size={14} />
+                              <X size={16} strokeWidth={2.5} aria-hidden />
                             </button>
                           </span>
                         </td>
@@ -413,6 +432,13 @@ export function TallesYColores({
               </tbody>
             </table>
           </div>
+          {pideUnidades && (
+            <p className="mt-2 text-sm text-slate-500">
+              {nuevas.length
+                ? "Se crean sólo las que tienen stock. Las vacías no."
+                : "Escribí cuántas tenés de cada una: se crean sólo las que tienen stock."}
+            </p>
+          )}
           {unidades > 0 && costo}
         </div>
       )}

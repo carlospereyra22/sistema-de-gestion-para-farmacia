@@ -130,7 +130,8 @@ Medido en la PC con Docker, Farmacia Juncos con 60.909 productos:
 | Campanita con miles de avisos           | trababa el navegador                               | se agrupan de a tipo (más de 20) y se dibujan hasta 50                          |
 
 **Ajuste masivo** (`catalog/ajuste-masivo-precios.ts`): la pantalla manda el
-alcance (filtros de la lista: texto, categoría, laboratorio, con o sin PVP; y si
+alcance (filtros: texto, categoría con sus subcategorías, laboratorio, con o sin
+PVP y sólo genéricos, que se eligen en la misma ventana desde SISTEMA-209; y si
 se eligieron productos sueltos, `soloIds` o `excluirIds`, hasta 5.000) y el
 ajuste. `POST price-lists/:id/ajuste/vista-previa` devuelve cuántos son, cuántos
 cambian, cuántos quedan a mano, si alguno se pasa del rango y 50 ejemplos.

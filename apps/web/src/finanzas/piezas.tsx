@@ -24,6 +24,17 @@ import { ContenidoAviso } from "../contenido-aviso";
 
 /** Piezas comunes de Tesorería y Contabilidad (SISTEMA-151). */
 
+type OpcionDePestana = {
+  label: string;
+  icono: ReactNode;
+  ayuda?: string;
+  /**
+   * Numerito al lado del nombre (SISTEMA-209). `nuevo` es lo que falta ver, en
+   * ámbar como en el menú; si no, es sólo cuántos hay.
+   */
+  contador?: { texto: string; nuevo: boolean } | null;
+};
+
 export function Pestanas<T extends string>({
   etiqueta,
   valor,
@@ -32,7 +43,7 @@ export function Pestanas<T extends string>({
 }: {
   etiqueta: string;
   valor: T;
-  opciones: { id: T; label: string; icono: ReactNode; ayuda?: string }[];
+  opciones: ({ id: T } & OpcionDePestana)[];
   onChange: (valor: T) => void;
 }) {
   const activa = opciones.find((opcion) => opcion.id === valor);
@@ -94,7 +105,7 @@ function Pestana({
   activa,
   onElegir,
 }: {
-  opcion: { label: string; icono: ReactNode; ayuda?: string };
+  opcion: OpcionDePestana;
   activa: boolean;
   onElegir: () => void;
 }) {
@@ -121,6 +132,20 @@ function Pestana({
           {opcion.icono}
         </span>
         <span className="text-sm font-semibold">{opcion.label}</span>
+        {opcion.contador && (
+          <span
+            className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+              opcion.contador.nuevo
+                ? "bg-amber-100 text-amber-800"
+                : activa
+                  ? "bg-white/20"
+                  : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {opcion.contador.texto}
+            {opcion.contador.nuevo && <span className="sr-only"> sin ver</span>}
+          </span>
+        )}
       </button>
       {opcion.ayuda &&
         aviso(
@@ -141,7 +166,8 @@ export function Dialogo({
 }: {
   titulo: string;
   icono: ReactNode;
-  ancho?: "sm" | "md" | "lg";
+  /** `xl`: alto fijo; el pie queda siempre a la vista y se recorre lo del medio. */
+  ancho?: "sm" | "md" | "lg" | "xl";
   onClose: () => void;
   children: ReactNode;
   pie?: ReactNode;
@@ -157,7 +183,9 @@ export function Dialogo({
     sm: "w-[min(440px,calc(100vw-2rem))]",
     md: "w-[min(600px,calc(100vw-2rem))]",
     lg: "w-[min(900px,calc(100vw-2rem))]",
+    xl: "w-[min(1200px,calc(100vw-2rem))] max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none",
   };
+  const grande = ancho === "xl";
   return (
     <dialog
       ref={ref}
@@ -167,9 +195,9 @@ export function Dialogo({
         evento.preventDefault();
         onClose();
       }}
-      className={`m-auto ${anchos[ancho]} max-h-[90dvh] overflow-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl backdrop:bg-velo/40`}
+      className={`m-auto ${anchos[ancho]} ${grande ? "h-[min(860px,92dvh)] flex-col overflow-hidden open:flex" : "max-h-[90dvh] overflow-auto"} rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl backdrop:bg-velo/40`}
     >
-      <header className="mb-4 flex items-center justify-between gap-3">
+      <header className="mb-4 flex shrink-0 items-center justify-between gap-3">
         <h2 id={tituloId} className="flex items-center gap-2 font-semibold">
           <span className="grid size-9 place-items-center rounded-xl bg-marca-970 text-teal-700">
             {icono}
@@ -185,9 +213,11 @@ export function Dialogo({
           <X size={18} />
         </button>
       </header>
-      {children}
+      {grande ? <div className="min-h-0 flex-1">{children}</div> : children}
       {pie ? (
-        <footer className="mt-5 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+        <footer
+          className={`${grande ? "mt-4 shrink-0" : "mt-5"} flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4`}
+        >
           {pie}
         </footer>
       ) : null}

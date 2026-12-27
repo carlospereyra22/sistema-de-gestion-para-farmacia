@@ -43,6 +43,19 @@ describe("grilla de talles y colores", () => {
     expect(combinacionesNuevas(MODELO_VACIO)).toEqual([]);
   });
 
+  it("cargando stock, se crean sólo las que tienen (SISTEMA-209)", () => {
+    const rosa = { talle: "1", color: "Rosa" };
+    const blanco = { talle: "1", color: "Blanco" };
+    let b = { ...con(["1", "2"], ["Rosa", "Blanco"]), soloConStock: true };
+    expect(armarCombinaciones(b)).toEqual([]);
+    b = conCelda(b, rosa, { cantidad: "2" });
+    b = conCelda(b, blanco, { cantidad: "0", precio: "100" });
+    expect(armarCombinaciones(b)).toEqual([{ ...rosa, quantity: 2 }]);
+    // En un modelo guardado lo que no había también se carga por su stock.
+    b = alternarFuera(conCelda(b, blanco, { cantidad: "3" }), blanco);
+    expect(armarCombinaciones(b).map((c) => c.quantity)).toEqual([2, 3]);
+  });
+
   it("la foto de un color vale para sus otros talles, salvo que tengan una", () => {
     let b = con(["1", "2"], ["Rosa", "Blanco"]);
     const rosa = [{ dataUrl: "rosa" }];

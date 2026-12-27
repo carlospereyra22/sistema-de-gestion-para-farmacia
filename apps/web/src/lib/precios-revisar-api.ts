@@ -35,6 +35,8 @@ export type CantidadParaRevisar = {
   cantidad: number;
   /** Medicamentos sin actualización automática (SISTEMA-165). */
   sinActualizar?: number;
+  /** Los que este usuario todavía no vio (SISTEMA-209). */
+  sinVer?: number;
   /** Última vez que se aplicó el padrón, sólo si está atrasado. */
   padronAtrasadoDesde?: string | null;
 };
@@ -97,6 +99,10 @@ export const getPreciosParaRevisar = (token: string, organizationId: string) =>
 export const getCantidadParaRevisar = (token: string, organizationId: string) =>
   pedir<CantidadParaRevisar>(token, organizationId, "/cantidad");
 
+/** Los que hay ahora quedan vistos por este usuario (SISTEMA-209). */
+export const marcarPreciosVistos = (token: string, organizationId: string) =>
+  pedir<{ ok: boolean }>(token, organizationId, "/vistos", {});
+
 /** Vinculados a una fuente que ya no se puede consultar (SISTEMA-165). */
 export const getSinActualizar = (token: string, organizationId: string) =>
   pedir<SinActualizar>(token, organizationId, "/sin-actualizar");
@@ -115,5 +121,5 @@ export const resolverRevisiones = (
 
 /** La campanita abre la pestaña Para revisar de Listas de precios. */
 export const EVENTO_ABRIR_PARA_REVISAR = "farmacia:abrir-para-revisar";
-/** Después de revisar, la campanita vuelve a contar. */
+/** Después de verlos o revisarlos, la campanita y el menú vuelven a contar. */
 export const EVENTO_PRECIOS_REVISADOS = "farmacia:precios-revisados";

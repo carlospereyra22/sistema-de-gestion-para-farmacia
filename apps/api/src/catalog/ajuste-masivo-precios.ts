@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -40,10 +41,13 @@ export const EJEMPLOS_DE_VISTA_PREVIA = 50;
 export class AlcanceAjusteDto {
   /** Busca en el nombre y los códigos de barras, como la pantalla. */
   @IsOptional() @IsString() @MaxLength(200) q?: string;
+  /** La categoría entera: con todas sus subcategorías (SISTEMA-209). */
   @IsOptional() @IsUUID() categoryId?: string;
   @IsOptional() @IsUUID() laboratoryId?: string;
   @IsOptional() @IsIn(["CON_PVP", "SIN_PVP"]) tipoPrecio?:
     "CON_PVP" | "SIN_PVP";
+  /** Sólo medicamentos genéricos (SISTEMA-209). */
+  @IsOptional() @IsBoolean() generico?: boolean;
   /** Sólo estos productos (dentro del filtro). */
   @IsOptional()
   @IsArray()
@@ -111,10 +115,22 @@ export function condicionesDelAlcance(
   // nombre, marca, laboratorio, droga, concentración, presentación o códigos,
   // con el índice de trigramas. Así "los filtrados" son los mismos que se ven.
   partes.push(...condicionesDeTexto(palabrasDeBusqueda(alcance.q)));
+  // Con sus subcategorías, igual que el filtro de la pantalla
+  // (`ramaDeCategoria`): antes tomaba sólo la categoría exacta y el ajuste
+  // dejaba afuera productos que se veían en la lista (SISTEMA-209).
   if (alcance.categoryId)
-    partes.push(Prisma.sql`p."categoryId" = ${alcance.categoryId}::uuid`);
+    partes.push(Prisma.sql`p."categoryId" IN (
+      WITH RECURSIVE rama AS (
+        SELECT id FROM "Category"
+        WHERE id = ${alcance.categoryId}::uuid AND "organizationId" = ${organizationId}::uuid
+        UNION
+        SELECT c.id FROM "Category" c JOIN rama r ON c."parentId" = r.id
+        WHERE c."organizationId" = ${organizationId}::uuid
+      )
+      SELECT id FROM rama)`);
   if (alcance.laboratoryId)
     partes.push(Prisma.sql`p."laboratoryId" = ${alcance.laboratoryId}::uuid`);
+  if (alcance.generico) partes.push(Prisma.sql`p."isGeneric"`);
   const conPvp = Prisma.sql`(coalesce(p."externalReferenceSource", '') <> '' AND coalesce(p."externalReferenceName", '') <> '')`;
   if (alcance.tipoPrecio === "CON_PVP") partes.push(conPvp);
   if (alcance.tipoPrecio === "SIN_PVP") partes.push(Prisma.sql`NOT ${conPvp}`);
@@ -234,7 +250,11 @@ export class AjusteMasivoPrecios {
       : `El ajuste dejaría ${resumen.fueraDeRango.toLocaleString("es-AR")} precios por encima del máximo permitido.`;
   }
 
-  /** Cuántos precios cambian y unos ejemplos, sin tocar nada. */
+  /**
+   * Cuántos precios cambian y unos ejemplos, sin tocar nada. Con ajuste cero
+   * muestra los productos elegidos con su precio actual, para verlos mientras se
+   * filtra (SISTEMA-209); aplicarlo se sigue rechazando.
+   */
   async vistaPrevia(
     actorId: string,
     organizationId: string,
@@ -246,7 +266,7 @@ export class AjusteMasivoPrecios {
       organizationId,
       "CATALOG_PRICE",
     );
-    this.validar(input);
+    if (input.value !== 0) this.validar(input);
     // El ajuste masivo también vale en el Precio general (SISTEMA-161).
     const lista = await this.lista(organizationId, id);
     const general = lista.name === "Precio general";

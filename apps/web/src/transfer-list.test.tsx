@@ -112,11 +112,14 @@ describe("TransferList", () => {
   });
 });
 
-it("en el celular lleva al formulario, y con el módulo apagado no se ofrece", () => {
+it("ofrece armar una nueva o seguir la que quedó, y con el módulo apagado no", () => {
+  expect(lista([], { onNueva: () => undefined, sinTerminar: 2 })).toContain(
+    "Seguir la que dejaste (2)",
+  );
   expect(lista([], { onNueva: () => undefined })).toContain(
     "Nueva transferencia",
   );
-  expect(lista([])).not.toContain("Nueva transferencia");
+  expect(lista([])).not.toContain("<button");
 });
 
 describe("TransferList entre empresas (SISTEMA-203)", () => {

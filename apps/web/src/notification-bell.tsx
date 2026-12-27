@@ -22,6 +22,7 @@ import {
   EVENTO_ABRIR_PARA_REVISAR,
   EVENTO_PRECIOS_REVISADOS,
   getCantidadParaRevisar,
+  type CantidadParaRevisar,
 } from "./lib/precios-revisar-api";
 import {
   EVENTO_MERCADERIA_RECIBIDA,
@@ -70,6 +71,7 @@ export function NotificationBell({
   onVerMensajes,
   pendientesMp = 0,
   puedeRevisarPrecios = false,
+  onPreciosParaRevisar,
   puedeRecibir = false,
 }: {
   token: string;
@@ -92,6 +94,8 @@ export function NotificationBell({
   pendientesMp?: number;
   /** Cambia precios (CATALOG_PRICE): ve los precios para revisar (SISTEMA-161). */
   puedeRevisarPrecios?: boolean;
+  /** Lo que contó, para el menú y la pestaña: una sola consulta (SISTEMA-209). */
+  onPreciosParaRevisar?: (cantidad: CantidadParaRevisar) => void;
   /** Mueve inventario: ve lo que mandó otra empresa y falta recibir (SISTEMA-203). */
   puedeRecibir?: boolean;
 }) {
@@ -161,10 +165,20 @@ export function NotificationBell({
   const trigger = useRef<HTMLButtonElement>(null);
   const mounted = useRef(false);
   const pending = useRef(false);
+  // Si llega un aviso mientras se consulta, se vuelve a consultar al terminar.
+  const repetir = useRef(false);
+  const contaronPrecios = useRef(onPreciosParaRevisar);
+  useEffect(() => {
+    contaronPrecios.current = onPreciosParaRevisar;
+  }, [onPreciosParaRevisar]);
   const panelId = useId();
   const refresh = useCallback(async () => {
-    if (pending.current) return;
+    if (pending.current) {
+      repetir.current = true;
+      return;
+    }
     pending.current = true;
+    repetir.current = false;
     setLoading(true);
     try {
       const [due, offlineIssues, paraRevisar, llegan] =
@@ -184,6 +198,7 @@ export function NotificationBell({
       if (paraRevisar.status === "fulfilled") {
         setPreciosParaRevisar(paraRevisar.value.cantidad);
         setPadronAtrasado(paraRevisar.value.padronAtrasadoDesde ?? null);
+        contaronPrecios.current?.(paraRevisar.value);
       }
       // Sin conexión o sin permiso se conserva el último número conocido.
       if (llegan.status === "fulfilled") setPorRecibir(llegan.value);
@@ -203,7 +218,12 @@ export function NotificationBell({
       pending.current = false;
       if (mounted.current) setLoading(false);
     }
+    if (repetir.current && mounted.current) void refrescar.current();
   }, [token, organizationId, branchId, puedeRevisarPrecios, puedeRecibir]);
+  const refrescar = useRef(refresh);
+  useEffect(() => {
+    refrescar.current = refresh;
+  }, [refresh]);
   useEffect(() => {
     // Revisados en Listas de precios o recibida en Transferencias: el número se
     // actualiza enseguida.

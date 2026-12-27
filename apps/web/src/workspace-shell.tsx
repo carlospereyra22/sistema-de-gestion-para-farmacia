@@ -1118,6 +1118,17 @@ export function WorkspaceShell({
     organizationId,
     Boolean(catalogoHabilitado) && permissionCodes.includes("SALE_READ"),
   );
+  // Precios para revisar (SISTEMA-209): los cuenta la campanita; el menú y la
+  // pestaña muestran ese mismo número. Con la clave, al cambiar de empresa no
+  // queda el de la anterior.
+  const [preciosContados, setPreciosContados] = useState({
+    clave: "",
+    total: 0,
+    sinVer: 0,
+  });
+  const claveDePrecios = `${email}:${organizationId}`;
+  const preciosParaRevisar =
+    preciosContados.clave === claveDePrecios ? preciosContados : SIN_REVISAR;
   const menuDePedidosCatalogo: View = pedidosJuntos
     ? "Pedidos"
     : "Catálogo online";
@@ -2803,6 +2814,13 @@ export function WorkspaceShell({
                 onNavigate={setPage}
                 pendientesMp={mercadoPago.pendientes}
                 puedeRecibir={permissionCodes.includes("INVENTORY_MANAGE")}
+                onPreciosParaRevisar={(contados) =>
+                  setPreciosContados({
+                    clave: claveDePrecios,
+                    total: contados.cantidad + (contados.sinActualizar ?? 0),
+                    sinVer: contados.sinVer ?? 0,
+                  })
+                }
                 puedeRevisarPrecios={
                   (conMedicamentos || conBase) &&
                   permissionCodes.includes("CATALOG_PRICE")
@@ -2891,14 +2909,18 @@ export function WorkspaceShell({
                       ? textoDelContador(
                           pedidosCatalogo.cantidad + mensajesSinLeer.chats,
                         )
-                      : null;
+                      : name === "Listas de precios"
+                        ? textoDelContador(preciosParaRevisar.sinVer)
+                        : null;
                   return (
                     <button
                       key={name}
                       aria-label={
-                        contador
-                          ? `${name}, ${pedidosCatalogo.cantidad === 1 ? "1 pedido nuevo" : `${pedidosCatalogo.cantidad} pedidos nuevos`}${mensajesSinLeer.chats ? `, ${mensajesSinLeer.chats === 1 ? "1 conversación sin leer" : `${mensajesSinLeer.chats} conversaciones sin leer`}` : ""}`
-                          : nombreDeVista(name)
+                        contador && name === "Listas de precios"
+                          ? `${name}, ${preciosParaRevisar.sinVer === 1 ? "1 precio nuevo para revisar" : `${preciosParaRevisar.sinVer} precios nuevos para revisar`}`
+                          : contador
+                            ? `${name}, ${pedidosCatalogo.cantidad === 1 ? "1 pedido nuevo" : `${pedidosCatalogo.cantidad} pedidos nuevos`}${mensajesSinLeer.chats ? `, ${mensajesSinLeer.chats === 1 ? "1 conversación sin leer" : `${mensajesSinLeer.chats} conversaciones sin leer`}` : ""}`
+                            : nombreDeVista(name)
                       }
                       onPointerEnter={() => anticipar(name)}
                       onPointerLeave={() => cancelarAnticipo.current?.()}
@@ -3325,6 +3347,7 @@ export function WorkspaceShell({
                 branchId={branchId}
                 onError={setMessage}
                 onEditProduct={setListEditingProduct}
+                paraRevisar={preciosParaRevisar}
                 puedeRevisarPrecios={
                   (conMedicamentos || conBase) &&
                   permissionCodes.includes("CATALOG_PRICE")
@@ -4446,7 +4469,9 @@ function Products({
   // Talles y colores (SISTEMA-184): se cargan todos juntos. Desde Compras no,
   // porque el renglón espera un solo producto.
   const [tieneTalles, setTieneTalles] = useState(false);
-  const [tallesNuevos, setTallesNuevos] = useState(MODELO_VACIO);
+  const [tallesEscritos, setTallesNuevos] = useState(MODELO_VACIO);
+  // Con permiso para cargar stock se crean sólo las que tienen (SISTEMA-209).
+  const tallesNuevos = { ...tallesEscritos, soloConStock: puedeCargarStock };
   const [costoDeTalles, setCostoDeTalles] = useState("");
   // Uno por formulario: reintentar el mismo guardado no carga dos veces.
   const idDeModelo = useRef("");
@@ -4814,7 +4839,12 @@ function Products({
       if (conTalles) {
         const combinaciones = armarCombinaciones(tallesNuevos);
         if (!combinaciones.length)
-          throw new Error("Elegí los talles o los colores del producto.");
+          throw new Error(
+            puedeCargarStock &&
+              (tallesNuevos.talles.length || tallesNuevos.colores.length)
+              ? "Cargá el stock de al menos un talle o color: se crean sólo los que tienen."
+              : "Elegí los talles o los colores del producto.",
+          );
         // El de «Todas»; si cada una tiene el suyo, no hace falta.
         const precioMinor =
           precioEscrito(tallesNuevos.comun.precio, "«Todas»") ??
@@ -8057,7 +8087,6 @@ function Products({
                       onIva={setVatRate}
                       conCosto={canSeeCosts}
                       fotosComunes={fotosDelProducto?.lista}
-                      pideUnidades={puedeCargarStock}
                       sucursal={branchName}
                       costo={
                         !canSeeCosts && (
@@ -15091,6 +15120,7 @@ function Input({
   );
 }
 import { NotificationBell } from "./notification-bell";
+const SIN_REVISAR = { total: 0, sinVer: 0 };
 import { AvisoPedidoNuevo } from "./aviso-pedido-nuevo";
 import {
   EVENTO_VER_PEDIDOS,

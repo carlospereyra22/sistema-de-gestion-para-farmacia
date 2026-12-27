@@ -87,7 +87,12 @@ export type BorradorDeModelo = {
   talles: string[];
   colores: string[];
   celdas: Record<string, Celda>;
-  /** Combinaciones que no hay: no se crean. */
+  /**
+   * Con permiso para cargar stock se crean sólo las que tienen unidades
+   * (SISTEMA-209): antes se creaban todas y había que sacar una por una.
+   */
+  soloConStock: boolean;
+  /** Sin ese permiso, las que se sacaron con la cruz: no se crean. */
   fuera: string[];
   generarCodigos: boolean;
   /** Costo y precio de la fila «Todas»: los de las que no tienen uno propio. */
@@ -100,6 +105,7 @@ export const MODELO_VACIO: BorradorDeModelo = {
   talles: [],
   colores: [],
   celdas: {},
+  soloConStock: false,
   fuera: [],
   generarCodigos: true,
   comun: { costo: "", precio: "" },
@@ -204,6 +210,9 @@ export const ejesDe = (b: Pick<BorradorDeModelo, "talles" | "colores">) => ({
   colores: b.colores.length ? b.colores : [""],
 });
 
+const tieneStock = (b: BorradorDeModelo, c: Combinacion) =>
+  Number(celdaDe(b, c).cantidad) > 0;
+
 /** Las combinaciones que se van a crear, sin las que no hay ni las ya cargadas. */
 export function combinacionesNuevas(
   b: BorradorDeModelo,
@@ -216,7 +225,7 @@ export function combinacionesNuevas(
       .filter(
         (c) =>
           (c.talle || c.color) &&
-          !b.fuera.includes(claveDe(c)) &&
+          (b.soloConStock ? tieneStock(b, c) : !b.fuera.includes(claveDe(c))) &&
           !yaCargadas.has(claveDe(c)),
       ),
   );

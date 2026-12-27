@@ -11,6 +11,8 @@ export type FiltrosDeLaLista = {
   categoryId?: string;
   laboratoryId?: string;
   tipoPrecio?: "CON_PVP" | "SIN_PVP";
+  /** Sólo genéricos (SISTEMA-209): se elige en la ventana del ajuste. */
+  generico?: boolean;
 };
 
 export type AlcanceDelAjuste = FiltrosDeLaLista & {
@@ -49,6 +51,45 @@ export function filtrosDeLaLista(filtros: {
     ...(filtros.laboratoryId ? { laboratoryId: filtros.laboratoryId } : {}),
     ...(filtros.tipoPrecio ? { tipoPrecio: filtros.tipoPrecio } : {}),
   };
+}
+
+/** El alcance con lo que se eligió; lo vacío o apagado no se manda. */
+export function conAlcance(
+  alcance: AlcanceDelAjuste,
+  cambios: {
+    q?: string;
+    categoryId?: string;
+    laboratoryId?: string;
+    tipoPrecio?: string;
+    generico?: boolean;
+  },
+): AlcanceDelAjuste {
+  return Object.fromEntries(
+    Object.entries({ ...alcance, ...cambios }).filter(([, valor]) => valor),
+  );
+}
+
+/** Productos sueltos (tildados o el de una fila): no se elige por categoría. */
+export const sonSueltos = (alcance: AlcanceDelAjuste) =>
+  Boolean(alcance.soloIds?.length || alcance.excluirIds?.length);
+
+/**
+ * Filtros de la lista que no están en la ventana del ajuste pero también
+ * cuentan: se muestran para que nadie crea que ajustó una categoría entera
+ * cuando había una búsqueda escrita (SISTEMA-209).
+ */
+export function filtrosQueSiguen(alcance: AlcanceDelAjuste) {
+  return [
+    ...(alcance.q ? [{ clave: "q" as const, texto: `«${alcance.q}»` }] : []),
+    ...(alcance.tipoPrecio
+      ? [
+          {
+            clave: "tipoPrecio" as const,
+            texto: alcance.tipoPrecio === "CON_PVP" ? "Con PVP" : "Sin PVP",
+          },
+        ]
+      : []),
+  ];
 }
 
 /**

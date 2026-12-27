@@ -204,13 +204,16 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "listas",
       "ajuste masivo",
       "aumento",
+      "aumentar una categoria",
+      "aumentar un laboratorio",
       "exportar",
       "precio de lista",
     ],
     texto: [
       "Listas de precios (menú lateral): precios distintos para algunos clientes.",
-      "El Precio general es el de venta y no se edita acá (es el PVP o el precio manual de Productos).",
-      "Otra lista: «Crear lista». En una lista, cargá el «Nuevo precio» de cada producto o usá «Ajuste masivo», y tocá «Guardar cambios». «Exportar PDF» la baja.",
+      "El Precio general es el de venta. También se cambia acá; un producto con PVP lo sigue con su aumento.",
+      "Otra lista: «Nueva lista». Para cambiar un precio, cargá el «Nuevo precio» y tocá «Guardar cambios». «Exportar PDF» la baja.",
+      "«Ajuste masivo» sube o baja muchos precios juntos, por porcentaje o monto. En «¿A qué productos?» elegís una categoría entera (con sus subcategorías), un laboratorio o marca y, en farmacia, «Sólo genéricos»; sin elegir nada, van todos. Muestra una vista previa antes de «Guardar ajuste».",
     ].join("\n"),
   },
   {
@@ -264,7 +267,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "cancelar transferencia",
     ],
     texto: [
-      "Transferencias (menú lateral): mandar stock de una sucursal a otra. Con «Nueva transferencia» se arma: escaneá o buscá cada producto (van todos los que quieras), poné cuánto mandás de cada uno, elegí a dónde va y tocá «Preparar transferencia». Después «Despachar»: ahí sale del stock. La otra sucursal la recibe con «Recibir».",
+      "Transferencias (menú lateral): mandar stock de una sucursal a otra. Con «Nueva transferencia» se abre una ventana: elegí a dónde va, tocá «Cargar» en cada producto o escanealo (van todos los que quieras), poné cuánto mandás de cada uno y tocá «Preparar transferencia». Si la cerrás, queda para seguirla. Después «Despachar»: ahí sale del stock. La otra sucursal la recibe con «Recibir».",
       "Si el dueño tiene más de una empresa, en «Empresa destino» se elige a cuál mandar. La mercadería pasa al costo, no es una venta. Allá, al tocar «Recibir», se elige a qué producto entra cada uno: uno que ya tienen o uno nuevo.",
       "Quien envía puede tocar «Cancelar» mientras no la recibieron: el stock vuelve al mismo lote.",
       "Si tenés más de una empresa, arriba está «Cuánto se pasaron»: lo que se mandó y se recibió con cada una, al costo.",

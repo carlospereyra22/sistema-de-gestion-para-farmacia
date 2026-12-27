@@ -106,33 +106,34 @@ monitor. No se aplica `zoom` ni se bloquea la ampliación del navegador.
     buscador a todo el ancho y debajo el resto.
   - En Ventas el asistente con IA es un botón de la barra de arriba y su
     ventanita termina por encima del pie de cobro.
-- Los cuatro filtros de Productos y el resumen lateral de Listas de precios
-  se disponen en columnas desde 1024 px.
+- Los cuatro filtros de Productos se disponen en columnas desde 1024 px.
 - La adaptación es transversal: los hijos de cuadrículas pueden contraerse,
   los campos no exceden sus contenedores y las tablas con desplazamiento lo
   conservan dentro de su panel. Esto incluye Inicio, Categorías y laboratorios,
   Caja y Reportes, además de Productos, Ventas y Listas.
-- Inventario, Compras, Transferencias, Clientes, Proveedores, Usuarios, Roles y Organización
+- Inventario, Compras, Clientes, Proveedores, Usuarios, Roles y Organización
   comparten `workspace-split`: listado flexible y formulario lateral de al menos
   280 px desde 1024 px; en escritorio amplio el lateral ocupa 360 px. Por debajo
   se apilan sin ocultar controles.
-- **Transferencias** (SISTEMA-203, pedido del usuario): la lista ancha a la izquierda y
-  «Nueva transferencia» en el panel angosto de la derecha, los dos **del mismo alto**. En
-  el celular, uno debajo del otro, con un botón arriba que lleva al formulario.
+- **Transferencias** (SISTEMA-203 y 209, pedidos del usuario): la lista ocupa todo el ancho
+  y arriba está siempre **«Nueva transferencia»**, que abre una ventana amplia. Antes se
+  armaba en un panel angosto al costado y quedaba todo apretado.
   - **La lista** muestra estado, fecha, de dónde sale y a dónde va, qué lleva y su botón;
     si no hay nada para hacer acá, qué falta («Falta que la reciban»). De este lado dice sólo la
     sucursal; del otro, también la empresa si es otra. Lo que no se terminó va primero.
     Al tocar una se ven todos los productos, su lote y qué le fue pasando.
-  - **El formulario** tiene destino, código de barras, nombre del producto, lote de
-    origen y cantidad. Al escanear o elegir uno ya queda en la lista de abajo; el
-    lote y la cantidad son los del elegido, y tocando otro de la lista se cambia ése.
-    Escanear otra vez suma uno. El lector anda con el cursor en el código, en el nombre
-    o en la cantidad. Se propone el lote que vence antes, y con «Sumar otro lote» un
-    producto se reparte en varios. Hasta 200 renglones.
-  - Vacío se ve como siempre: los campos, un espacio y el botón al pie. En ese espacio
-    aparecen el resumen del lote (en el lote, enviás, te queda) y los productos cargados.
-    La lista crece hasta unos cuatro y después se recorre adentro de su recuadro.
-  - Lo que se está armando queda al ir a otra pantalla. «Descartar» pide confirmación.
+  - **La ventana**: arriba a dónde va; a la izquierda los productos con stock, cada uno con
+    foto, cuánto hay y su botón **«Cargar»**; a la derecha «Productos que vas a enviar», con el lote, la
+    cantidad (−, +, escrita o «Todo») y cuánto te queda en el renglón de cada uno. El que ya
+    está dice «Cargado» y al tocarlo lleva a su cantidad. En el celular ocupa toda la
+    pantalla, una parte debajo de la otra, y «Preparar» queda siempre a la vista.
+  - Un solo campo busca por nombre, laboratorio o código y recibe el lector, que carga solo;
+    escanear otra vez suma uno, también con el cursor en una cantidad. Se ven hasta 40
+    productos: para otro se escribe.
+  - Se propone el lote que vence antes, y con «Sumar otro lote» un producto se reparte en
+    varios. Hasta 200 renglones.
+  - Lo que se está armando queda al cerrar la ventana o ir a otra pantalla: el botón pasa a
+    decir «Seguir la que dejaste (2)». «Descartar» pide confirmación.
   - Despachar a otra empresa y cancelar confirman con un resumen. «Recibir» lo que
     manda otra empresa abre una ventana donde se elige a qué producto entra cada uno:
     resumidos, y abiertos sólo los que piden una decisión.
@@ -212,7 +213,16 @@ Prueba: `node scripts/probar-titileos.mjs --modo anchos` (1920 a 360 px) y
 
 ## Legibilidad de Listas de precios (06/11/2026)
 
-Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pagar: tabla en texto base, encabezados y datos secundarios en texto chico. Los selectores de lista, Categoría y Laboratorio usan `ProductFilterSelect` completo, con buscador y botones de la misma altura; los de Editar lista y Ajuste de precios usan la versión `compact`. No cambian reglas ni precios.
+Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pagar: tabla en texto base, encabezados y datos secundarios en texto chico. Los selectores de lista, Categoría y Laboratorio usan `ProductFilterSelect` completo, con buscador y botones de la misma altura; los de Editar lista y Ajuste de precios usan la versión `compact`, y Categoría y Laboratorio del Ajuste (listas largas) son `SearchableSaleSelect`, que busca al escribir. No cambian reglas ni precios.
+
+### Diseño (27/12/2026, SISTEMA-209)
+
+- **Encabezado**: pestañas Listas y Para revisar con Exportar PDF, Ajuste masivo y Nueva lista en la misma fila (`BarraDeSeccion`). No hay panel lateral: los datos de la lista van en la tarjeta de arriba, con los filtros.
+- **Tabla** (`lista-de-precios-tabla.tsx`): sobre `DataTable`, con foto y la columna **Cambio**, que muestra cuánto sube o baja cada precio antes de guardar. Con menos lugar, categoría y laboratorio (o marca) pasan debajo del nombre.
+- **Cambios de la lista**: la barra está siempre, para que la tabla no salte, y queda fija al bajar sólo si hay productos elegidos o cambios sin guardar.
+- **Ajuste masivo**: la vista previa muestra los productos y su precio actual apenas se abre y mientras se filtra; el precio nuevo aparece al poner cuánto ajustar.
+- **Para revisar**: numerito de lo que falta ver, también en el menú (ámbar; ya visto, gris con lo pendiente), un producto por renglón y «Ajustar otras listas» con interruptor y su explicación en el «?».
+- Las ventanas usan `Dialogo`.
 
 La paginación común muestra su resumen en texto chico (14 px) en todas las pantallas y agranda las flechas. Dentro de una tarjeta de listado va con `integrated`.
 

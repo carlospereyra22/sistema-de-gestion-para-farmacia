@@ -262,16 +262,15 @@ export function ListaSinActualizar({
           })}
       </ul>
       {productos.length > POR_PAGINA && (
-        <div className="border-t border-slate-100 p-3">
-          <Pagination
-            total={productos.length}
-            currentPage={currentPage}
-            totalPages={pages}
-            noun={t("medicamentos")}
-            label={t("Páginas de medicamentos sin actualización automática")}
-            onChange={onPage}
-          />
-        </div>
+        <Pagination
+          integrated
+          total={productos.length}
+          currentPage={currentPage}
+          totalPages={pages}
+          noun={t("medicamentos")}
+          label={t("Páginas de medicamentos sin actualización automática")}
+          onChange={onPage}
+        />
       )}
     </section>
   );

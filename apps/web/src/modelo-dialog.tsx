@@ -81,7 +81,9 @@ export function ModeloDialog({
   const [marca, setMarca] = useState("");
   const [filas, setFilas] = useState<Record<string, Fila>>({});
   const [paraTodas, setParaTodas] = useState("");
-  const [borrador, setBorrador] = useState<BorradorDeModelo>();
+  const [escrito, setBorrador] = useState<BorradorDeModelo>();
+  // Con permiso para cargar stock se suman sólo las que tienen (SISTEMA-209).
+  const borrador = escrito && { ...escrito, soloConStock: puedeCargarStock };
   const [costo, setCosto] = useState("");
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -365,7 +367,6 @@ export function ModeloDialog({
                   ? BigInt(modelo.combinaciones[0].priceMinor)
                   : null
               }
-              pideUnidades={puedeCargarStock}
               sucursal={sucursal}
               costo={
                 unidadesDe(combinacionesNuevas(borrador), borrador) > 0 && (

@@ -1,8 +1,20 @@
 import { useMemo, useEffect, useRef, useState } from "react";
 import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
-import { Check, RotateCcw, Search, TrendingUp, Undo2 } from "lucide-react";
+import {
+  Check,
+  ClipboardCheck,
+  Layers,
+  RotateCcw,
+  Search,
+  SearchX,
+  TrendingUp,
+  Undo2,
+} from "lucide-react";
+import { Ayuda } from "./ayuda";
 import { Boton } from "./boton";
+import { FilaConLlave } from "./fila-con-llave";
+import { Aviso } from "./finanzas/piezas";
 import { ListPriceInput } from "./list-price-input";
 import { Pagination } from "./pagination";
 import { SinActualizarPanel } from "./sin-actualizar-panel";
@@ -10,6 +22,7 @@ import { StatusToast } from "./status-toast";
 import {
   EVENTO_PRECIOS_REVISADOS,
   getPreciosParaRevisar,
+  marcarPreciosVistos,
   resolverRevisiones,
   type PrecioParaRevisar,
   type Revision,
@@ -21,6 +34,7 @@ import {
   sinPrecioNuevo,
   textoAumento,
 } from "./lib/revision-precios";
+import { Vacio } from "./preventa-ui";
 import { Espera } from "./espera";
 import { SinRespuesta } from "./sin-respuesta";
 
@@ -90,6 +104,10 @@ export function PreciosRevisarPanel({
     try {
       setFilas(await getPreciosParaRevisar(token, organizationId));
       setError("");
+      // Recién ahora se vieron: el numerito del menú se apaga (SISTEMA-209).
+      void marcarPreciosVistos(token, organizationId)
+        .catch(() => {})
+        .then(() => window.dispatchEvent(new Event(EVENTO_PRECIOS_REVISADOS)));
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -144,7 +162,6 @@ export function PreciosRevisarPanel({
         return siguiente;
       });
       await cargar();
-      window.dispatchEvent(new Event(EVENTO_PRECIOS_REVISADOS));
       onCambio();
     } catch (cause) {
       setToast({
@@ -176,18 +193,17 @@ export function PreciosRevisarPanel({
     void enviar(revisionesDe(filas, ids, "DEJAR", montos));
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="relative block min-w-64 flex-1">
-          <span className="sr-only">Buscar producto para revisar</span>
-          <Search
-            size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-          />
+    <div className="space-y-4">
+      <section
+        aria-label="Buscar y opciones"
+        className="flex flex-wrap items-stretch gap-3 rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 p-4 shadow-sm"
+      >
+        <label className="flex h-12 min-w-0 flex-[1_1_100%] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500 md:flex-[2_1_280px]">
+          <Search size={17} className="shrink-0 text-teal-600" />
           <input
             aria-label="Buscar producto para revisar"
-            className="h-12 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-sm"
-            placeholder="Buscar producto"
+            className="h-full min-h-0! w-full min-w-0 border-0! bg-transparent! p-0! text-sm! shadow-none! outline-none!"
+            placeholder="Buscar producto…"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -195,15 +211,23 @@ export function PreciosRevisarPanel({
             }}
           />
         </label>
-        <label className="flex h-12 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            checked={otrasListas}
-            disabled={busy}
-            onChange={(e) => setOtrasListas(e.target.checked)}
+        <fieldset
+          disabled={busy}
+          className="flex min-h-12 min-w-0 grow items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm disabled:opacity-60 md:grow-0"
+        >
+          <FilaConLlave
+            icono={<Layers size={17} />}
+            texto="Ajustar otras listas"
+            valor={otrasListas}
+            onCambio={setOtrasListas}
           />
-          Mover también las otras listas que tienen el producto
-        </label>
+          <Ayuda titulo="Ajustar otras listas">
+            Al cambiar un precio acá, también cambia en las otras listas que
+            tienen ese producto (por ejemplo, Mayorista), en la misma
+            proporción: si sube 10 %, en las otras sube 10 %. Apagado, cambia
+            sólo el Precio general.
+          </Ayuda>
+        </fieldset>
         <Boton
           alto="h-12"
           icono={
@@ -217,16 +241,17 @@ export function PreciosRevisarPanel({
         >
           Actualizar
         </Boton>
-      </div>
+      </section>
       {visibles.length > 0 && (
         <div
           role="region"
           aria-label="Acciones con los elegidos"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700"
+          className="flex min-h-14 flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700 shadow-sm"
         >
-          <label className="flex items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-3 font-semibold tabular-nums">
             <input
               type="checkbox"
+              className="size-4 accent-teal-700"
               aria-label="Elegir los precios filtrados"
               checked={visibles.every((f) => enSeleccion.has(f.id))}
               onChange={(e) =>
@@ -258,27 +283,28 @@ export function PreciosRevisarPanel({
           )}
         </div>
       )}
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
-        >
-          {error}
-        </p>
-      )}
-      {!rows.length && (
-        <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          {cargando && !leidas ? (
-            <Espera>Consultando precios para revisar…</Espera>
-          ) : !leidas ? (
-            <SinRespuesta onReintentar={() => void cargar()} />
-          ) : filas.length ? (
-            "No hay precios para revisar con esta búsqueda."
-          ) : (
-            "No hay precios para revisar. Cuando una compra traiga un costo más alto de un producto que no toma el PVP, aparece acá."
-          )}
-        </p>
-      )}
+      {error && <Aviso tono="atencion">{error}</Aviso>}
+      {!rows.length &&
+        (!leidas ? (
+          <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+            {cargando ? (
+              <Espera>Consultando precios para revisar…</Espera>
+            ) : (
+              <SinRespuesta onReintentar={() => void cargar()} />
+            )}
+          </p>
+        ) : filas.length ? (
+          <Vacio
+            icono={<SearchX size={22} />}
+            titulo="No hay precios para revisar con esta búsqueda."
+          />
+        ) : (
+          <Vacio
+            icono={<ClipboardCheck size={22} />}
+            titulo="No hay precios para revisar."
+            detalle="Cuando una compra traiga un costo más alto de un producto que no toma el PVP, aparece acá para que decidas su precio."
+          />
+        ))}
       <ul className="space-y-3">
         {rows.map((f) => {
           const nuevo = precioNuevo(f, montos);
@@ -292,11 +318,13 @@ export function PreciosRevisarPanel({
               key={f.id}
               className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
             >
-              <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-                <label className="flex min-w-0 flex-[1_1_320px] items-start gap-3">
+              {/* En la PC, un producto por renglón: qué subió, cuánto vale, cuánto
+                  valdría y qué hacer. Con menos lugar baja de a partes. */}
+              <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+                <label className="flex min-w-0 flex-[1_1_300px] cursor-pointer items-start gap-3">
                   <input
                     type="checkbox"
-                    className="mt-1.5"
+                    className="mt-0.5 size-4 accent-teal-700"
                     aria-label={`Elegir ${f.nombre}`}
                     checked={enSeleccion.has(f.id)}
                     onChange={(e) =>
@@ -308,7 +336,7 @@ export function PreciosRevisarPanel({
                     }
                   />
                   <span className="min-w-0">
-                    <span className="block text-base font-semibold text-slate-800">
+                    <span className="block text-sm font-semibold text-slate-800">
                       {f.nombre}
                       {f.presentacion && (
                         <span className="font-normal text-slate-500">
@@ -317,28 +345,22 @@ export function PreciosRevisarPanel({
                         </span>
                       )}
                     </span>
-                    <span className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-slate-600">
-                      <TrendingUp
-                        size={15}
-                        className="shrink-0 text-amber-600"
-                      />
-                      <span>
-                        Subió el costo{" "}
-                        <strong className="font-semibold text-amber-700">
-                          {textoAumento(f.aumentoBps)}
-                        </strong>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
+                        <TrendingUp size={13} aria-hidden />
+                        Subió el costo {textoAumento(f.aumentoBps)}
                       </span>
                       {f.anteriorMinor !== null && f.nuevoMinor !== null && (
                         <span className="whitespace-nowrap tabular-nums">
                           {money(f.anteriorMinor)} → {money(f.nuevoMinor)}
                         </span>
                       )}
-                      <span className="text-slate-400">
+                      <span className="text-xs text-slate-500">
                         {fecha(f.updatedAt)}
                       </span>
                     </span>
                     {margen.hoy !== null && (
-                      <span className="mt-0.5 block text-sm text-slate-600">
+                      <span className="mt-1 block text-xs text-slate-500">
                         Margen hoy {margen.hoy} %
                         {margen.siDeja !== null &&
                           ` · con el costo nuevo ${margen.siDeja} %`}
@@ -346,51 +368,56 @@ export function PreciosRevisarPanel({
                     )}
                   </span>
                 </label>
-                <div className="text-right">
-                  <span className="block text-sm text-slate-500">
-                    Precio de venta
-                  </span>
-                  <span className="whitespace-nowrap text-base font-semibold tabular-nums text-slate-800">
-                    {money(f.precioGeneralMinor)}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-4">
-                <div className="text-sm text-slate-600">
-                  <span className="block">
-                    {f.fraccionado ? "Precio nuevo" : "Precio nuevo (o a mano)"}
-                  </span>
-                  <div className="mt-1">
-                    {f.fraccionado ? (
-                      <span className="inline-flex h-10 items-center whitespace-nowrap rounded-lg border border-teal-200 bg-teal-50 px-3 font-medium tabular-nums text-teal-800">
-                        {money(nuevo)}
-                      </span>
-                    ) : (
-                      <ListPriceInput
-                        name={f.nombre}
-                        amount={nuevo}
-                        disabled={busy}
-                        onChange={(monto) =>
-                          setMontos((actual) => ({ ...actual, [f.id]: monto }))
-                        }
-                      />
-                    )}
+                <div className="flex items-start gap-6 max-sm:w-full max-sm:justify-between">
+                  <div className="text-sm">
+                    <span className="block text-xs text-slate-500">
+                      Precio de venta
+                    </span>
+                    <span className="mt-1 flex h-10 items-center whitespace-nowrap font-semibold tabular-nums text-slate-800">
+                      {money(f.precioGeneralMinor)}
+                    </span>
+                  </div>
+                  <div className="w-52 text-sm">
+                    <span className="block text-xs text-slate-500">
+                      {f.fraccionado
+                        ? "Precio nuevo"
+                        : "Precio nuevo (o a mano)"}
+                    </span>
+                    <div className="mt-1">
+                      {f.fraccionado ? (
+                        <span className="inline-flex h-10 items-center whitespace-nowrap rounded-lg border border-teal-200 bg-teal-50 px-3 font-medium tabular-nums text-teal-800">
+                          {money(nuevo)}
+                        </span>
+                      ) : (
+                        <ListPriceInput
+                          name={f.nombre}
+                          amount={nuevo}
+                          disabled={busy}
+                          onChange={(monto) =>
+                            setMontos((actual) => ({
+                              ...actual,
+                              [f.id]: monto,
+                            }))
+                          }
+                        />
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {f.fraccionado
+                        ? "Fraccionado: se mueve el precio de la caja y se recalcula."
+                        : aMano
+                          ? margen.nuevo !== null
+                            ? `A mano · margen ${margen.nuevo} %`
+                            : "A mano"
+                          : nuevo === null
+                            ? "No tiene precio de venta: cargalo a mano."
+                            : margen.nuevo !== null
+                              ? `Mantiene el margen ${margen.nuevo} %`
+                              : `Sube ${textoAumento(f.aumentoBps)}, igual que el costo`}
+                    </p>
                   </div>
                 </div>
-                <p className="mb-2 min-w-0 flex-1 text-sm text-slate-500">
-                  {f.fraccionado
-                    ? "Fraccionado: se mueve el precio de la caja y se recalcula."
-                    : aMano
-                      ? margen.nuevo !== null
-                        ? `A mano · margen ${margen.nuevo} %`
-                        : "A mano"
-                      : nuevo === null
-                        ? "No tiene precio de venta: cargalo a mano."
-                        : margen.nuevo !== null
-                          ? `Mantiene el margen ${margen.nuevo} %`
-                          : `Sube ${textoAumento(f.aumentoBps)}, igual que el costo`}
-                </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 max-xl:w-full max-xl:justify-end xl:w-72 xl:flex-col">
                   <Boton
                     variante="suave"
                     icono={<Check size={15} />}
