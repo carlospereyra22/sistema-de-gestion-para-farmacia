@@ -433,10 +433,17 @@ internos, abre el diseño con vista previa. Es uno por empresa, igual en todas l
 - **Medida y estilo**: Chica, Mediana, Grande o **A medida** (ancho, alto, margen y separación en mm, para planchas
   autoadhesivas A4), borde y tipo de letra. El tamaño guardado es el que viene elegido.
 - El **logo** es el del Comprobante A4 y, si no tiene uno propio, el de los tickets y la cabecera.
-- Para empezar hay cuatro diseños: Clásica (la de siempre), Con precio, Precio grande y Completa.
+- **Diseños listos**: doce, dibujados en chico con el producto y el color de la empresa. Hay rectos (Clásica, la de
+  siempre; Con precio; Completa), con puntas redondeadas (Encabezado, Góndola) y con otra forma (Hoja, Cápsula,
+  Cupón, Colgante, Óvalo, Redonda, Sello). Después se cambia lo que se quiera.
+- **Forma y color**: ocho formas. Si con la forma elegida las barras quedarían muy finas, toma la medida de esa forma.
+  El color va en lo destacado y en la línea; la letra de encima sale blanca o negra, la que se lea.
+- **Destacar** un dato: letra de color, franja de lado a lado o pastilla. Las barras van siempre en negro sobre blanco.
+- El **precio y el número nunca se cortan**: si no entran, se achica su letra (cortado, un precio se lee como otro).
 - La vista previa avisa si con un nombre largo no entra todo, si las barras quedan de menos de 0,25 mm o si no hay
   código de barras. Son avisos: no impiden guardar. No se guarda una etiqueta vacía ni una que no entra en la A4.
 - API: `GET organizations/:organizationId/label-template` (CATALOG_READ) devuelve `{ plantilla }`, null si nadie la
   cambió; `PATCH` (CATALOG_MANAGE) la guarda entera y audita `LABEL_TEMPLATE_UPDATED`. Tipos y límites en
-  `packages/contracts` (`etiquetas.ts`); el dibujo en `apps/web/src/lib/barcode-labels.ts`.
+  `packages/contracts` (`etiquetas.ts`); el dibujo en `apps/web/src/lib/barcode-labels.ts` y las formas en
+  `formas-de-etiqueta.ts`.
 - La etiqueta del popup **Código interno** de un producto (62 × 36 mm) sigue con su diseño fijo.

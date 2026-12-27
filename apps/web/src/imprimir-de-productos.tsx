@@ -46,24 +46,28 @@ export function ImprimirDeProductos({
     empresas.find((e) => e.id === actualId)?.nombre ??
     empresas[0]?.nombre ??
     branchName;
-  // El logo del Comprobante A4; sin permiso para verlo, la etiqueta sale sin él.
-  const [logo, setLogo] = useRecordado<string | null>(
-    "logo-de-etiqueta",
-    organizationId,
-  );
+  // Logo y color de los documentos; sin permiso para verlos, sale sin ellos.
+  const [documentos, setDocumentos] = useRecordado<{
+    logo: string | null;
+    color: string;
+  }>("documentos-para-etiqueta", organizationId);
   useEffect(() => {
     if (que !== "etiquetas") return;
     let vigente = true;
     void getDocumentTemplate(token, organizationId)
       .then((plantilla) => {
-        if (vigente) setLogo(plantilla.logo);
+        if (vigente)
+          setDocumentos({ logo: plantilla.logo, color: plantilla.accentColor });
       })
       .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [que, token, organizationId, setLogo]);
-  const negocio = useMemo(() => ({ nombre, logo }), [nombre, logo]);
+  }, [que, token, organizationId, setDocumentos]);
+  const negocio = useMemo(
+    () => ({ nombre, ...documentos }),
+    [nombre, documentos],
+  );
   if (que === "cotizacion")
     return <ImprimirProductosDialog {...cotizacion} onVolver={volver} />;
   if (que === "etiquetas")

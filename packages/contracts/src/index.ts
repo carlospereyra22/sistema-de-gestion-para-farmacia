@@ -657,11 +657,23 @@ export const ALINEACIONES_DE_ETIQUETA = [
   "centro",
   "derecha",
 ] as const;
-export const BORDES_DE_ETIQUETA = [
-  "corte",
-  "linea",
-  "redondeado",
-  "ninguno",
+export const BORDES_DE_ETIQUETA = ["corte", "linea", "ninguno"] as const;
+export const FORMAS_DE_ETIQUETA = [
+  "rectangulo",
+  "redondeada",
+  "hoja",
+  "capsula",
+  "cupon",
+  "colgante",
+  "redonda",
+  "sello",
+] as const;
+/** Cómo resalta un dato: letra de color, franja de lado a lado o pastilla. */
+export const DESTAQUES_DE_ETIQUETA = [
+  "no",
+  "color",
+  "franja",
+  "pastilla",
 ] as const;
 export const TIPOGRAFIAS_DE_ETIQUETA = [
   "normal",
@@ -690,6 +702,8 @@ export type {
   AlineacionDeEtiqueta,
   BloqueDeEtiqueta,
   BordeDeEtiqueta,
+  DestaqueDeEtiqueta,
+  FormaDeEtiqueta,
   EstiloDeBloque,
   MedidaDeEtiqueta,
   PlantillaDeEtiqueta,

@@ -47,3 +47,10 @@ it("avisa lo que no se puede leer o imprimir", () => {
   expect(vacia).toContain("Prendé al menos un dato");
   expect(vacia).toMatch(/disabled=""[^>]*>(?:(?!<button).)*Guardar/);
 });
+it("ofrece diseños con distintas formas, la forma suelta y el color", () => {
+  const html = ventana();
+  for (const nombre of ["Hoja", "Cupón", "Colgante", "Redonda", "Sello"])
+    expect(html).toContain(`aria-label="Diseño ${nombre}"`);
+  expect(html).toMatch(/aria-pressed="true" aria-label="Forma Recta"/);
+  expect(html).toContain('aria-label="Color Negro"');
+});

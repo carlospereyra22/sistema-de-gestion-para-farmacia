@@ -24,10 +24,12 @@ import {
   X,
 } from "lucide-react";
 import {
+  FORMAS_DE_ETIQUETA,
   LIMITES_DE_ETIQUETA as LIMITES,
   type AlineacionDeEtiqueta,
   type BloqueDeEtiqueta,
   type EstiloDeBloque,
+  type FormaDeEtiqueta,
   type MedidaDeEtiqueta,
   type PlantillaDeEtiqueta,
 } from "@gestion/contracts";
@@ -45,6 +47,13 @@ import {
   type ProductoDeEtiqueta,
 } from "./lib/barcode-labels";
 import {
+  agujeroDeForma,
+  contornoDeForma,
+  MEDIDA_DE_FORMA,
+  NOMBRE_DE_FORMA,
+} from "./lib/formas-de-etiqueta";
+import {
+  aplicarDiseno,
   DISENOS_LISTOS,
   lugarDelPrecio,
   LUGARES_DEL_PRECIO,
@@ -90,7 +99,11 @@ const EJEMPLO: ProductoDeEtiqueta = {
 };
 /** Lugar de la vista previa, en píxeles. */
 const VISTA = { ancho: 400, alto: 300 };
+/** Lugar de cada diseño de la galería, en píxeles. */
+const MINIATURA = { ancho: 150, alto: 92 };
 const PX_POR_MM = 96 / 25.4;
+/** Milímetros de la barra más fina que se leen sin problema (0,25 con margen). */
+const BARRA_MINIMA = 0.245;
 
 /**
  * Configurar la etiqueta de códigos internos (SISTEMA-208, pedido del usuario):
@@ -158,12 +171,12 @@ export function ConfigurarEtiquetaDialog({
     noEntra &&
       "Con un nombre largo no entra todo: achicá la letra, apagá un dato o usá una etiqueta más grande.",
     fina !== undefined &&
-      fina < 0.245 &&
+      fina < BARRA_MINIMA &&
       "Las barras quedan muy finas y muchos lectores no las leen: usá una etiqueta más ancha o dejalas en un renglón entero.",
     !visible("barras") && "Sin el código de barras no se puede escanear.",
     visible("logo") &&
       negocio.logo === null &&
-      "Tu empresa no tiene logo cargado: subilo en Organización, en Logo del ticket.",
+      "Tu empresa no tiene logo cargado: subilo en Organización, en Logo de la organización.",
     visible("texto") &&
       !diseno.texto.trim() &&
       "Falta escribir el texto propio.",
@@ -250,25 +263,38 @@ export function ConfigurarEtiquetaDialog({
             ))}
           </section>
           <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto p-3 sm:p-5">
-            <Parte titulo="Empezar de un diseño">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {DISENOS_LISTOS.map((listo) => (
-                  <button
-                    key={listo.nombre}
-                    type="button"
-                    onClick={() =>
-                      cambiar({
-                        bloques: listo.bloques,
-                        renglones: listo.renglones,
-                      })
-                    }
-                    className="h-10 rounded-xl border border-slate-200 bg-white px-2 hover:border-marca-908 hover:bg-marca-970"
-                  >
-                    <span className="block truncate text-sm font-medium text-slate-700">
-                      {listo.nombre}
-                    </span>
-                  </button>
-                ))}
+            <Parte
+              titulo="Diseños listos"
+              ayuda="Elegí uno y después cambiale lo que quieras."
+            >
+              <Galeria
+                diseno={diseno}
+                producto={producto ?? EJEMPLO}
+                negocio={negocio}
+                onElegir={setDiseno}
+              />
+            </Parte>
+            <Parte titulo="Forma y color">
+              <div className="space-y-4">
+                <Formas
+                  elegida={diseno.forma}
+                  onElegir={(forma) => cambiar(conForma(diseno, forma))}
+                />
+                <Colores
+                  color={diseno.color}
+                  deLaEmpresa={negocio.color}
+                  onCambio={(color) => cambiar({ color })}
+                />
+                <Segmentos
+                  etiqueta="Borde"
+                  valor={diseno.borde}
+                  opciones={[
+                    { value: "corte", label: "Para recortar" },
+                    { value: "linea", label: "Línea" },
+                    { value: "ninguno", label: "Sin borde" },
+                  ]}
+                  onCambiar={(borde) => cambiar({ borde })}
+                />
               </div>
             </Parte>
             <Parte titulo="Qué lleva" ayuda="Con las flechas cambiás el orden.">
@@ -326,7 +352,7 @@ export function ConfigurarEtiquetaDialog({
                 ))}
               </ul>
             </Parte>
-            <Parte titulo="Medida y estilo">
+            <Parte titulo="Medida y letra">
               <div className="space-y-4">
                 <Segmentos
                   etiqueta="Tamaño que viene elegido"
@@ -345,17 +371,6 @@ export function ConfigurarEtiquetaDialog({
                     onCambio={(medida) => cambiar({ medida })}
                   />
                 )}
-                <Segmentos
-                  etiqueta="Borde"
-                  valor={diseno.borde}
-                  opciones={[
-                    { value: "corte", label: "Para recortar" },
-                    { value: "linea", label: "Línea" },
-                    { value: "redondeado", label: "Redondeado" },
-                    { value: "ninguno", label: "Sin borde" },
-                  ]}
-                  onCambiar={(borde) => cambiar({ borde })}
-                />
                 <Segmentos
                   etiqueta="Tipo de letra"
                   valor={diseno.tipografia}
@@ -423,6 +438,219 @@ export function ConfigurarEtiquetaDialog({
   return typeof document === "undefined"
     ? contenido
     : createPortal(contenido, document.body);
+}
+
+/** Con otra forma puede no quedar ancho para las barras: ahí toma su medida. */
+function conForma(
+  diseno: PlantillaDeEtiqueta,
+  forma: FormaDeEtiqueta,
+): Partial<PlantillaDeEtiqueta> {
+  const redondas = forma === "redonda" || forma === "sello";
+  const { ancho, alto } = medidasDeEtiqueta(diseno.tamano, diseno);
+  const fina = barraMasFina(diseno.tamano, { ...diseno, forma });
+  return (fina !== undefined && fina < BARRA_MINIMA) ||
+    redondas !== (ancho === alto)
+    ? { forma, tamano: "medida", medida: MEDIDA_DE_FORMA[forma] }
+    : { forma };
+}
+
+/** Los diseños en chico, con el producto y el color de la empresa. */
+function Galeria({
+  diseno,
+  producto,
+  negocio,
+  onElegir,
+}: {
+  diseno: PlantillaDeEtiqueta;
+  producto: ProductoDeEtiqueta;
+  negocio: NegocioDeEtiqueta;
+  onElegir: (diseno: PlantillaDeEtiqueta) => void;
+}) {
+  const color = diseno.color === "#000000" ? negocio.color : diseno.color;
+  const { texto, centavos } = diseno;
+  const listos = useMemo(
+    () =>
+      DISENOS_LISTOS.map((listo) => {
+        const puesto = aplicarDiseno(
+          { ...PLANTILLA_INICIAL, texto, centavos },
+          listo,
+          color,
+        );
+        const { ancho, alto } = medidasDeEtiqueta(puesto.tamano, puesto);
+        const aumento = Math.min(
+          (MINIATURA.ancho - 8) / (ancho * PX_POR_MM),
+          (MINIATURA.alto - 8) / (alto * PX_POR_MM),
+        );
+        return {
+          listo,
+          html: muestraDeEtiquetaHtml(
+            producto,
+            puesto.tamano,
+            puesto,
+            negocio,
+            aumento,
+          ),
+        };
+      }),
+    [producto, negocio, color, texto, centavos],
+  );
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {listos.map(({ listo, html }) => {
+        const puesto =
+          diseno.forma === listo.forma &&
+          diseno.tamano === listo.tamano &&
+          JSON.stringify(diseno.bloques) === JSON.stringify(listo.bloques);
+        return (
+          <button
+            key={listo.nombre}
+            type="button"
+            aria-label={`Diseño ${listo.nombre}`}
+            aria-pressed={puesto}
+            onClick={() => onElegir(aplicarDiseno(diseno, listo, color))}
+            className={`min-w-0 overflow-hidden rounded-xl border bg-white transition-colors ${puesto ? "border-marca-535 ring-2 ring-marca-908" : "border-slate-200 hover:border-marca-908"}`}
+          >
+            <span className="grid h-24 place-items-center overflow-hidden bg-white">
+              <iframe
+                title={`Diseño ${listo.nombre}`}
+                aria-hidden
+                tabIndex={-1}
+                sandbox=""
+                srcDoc={html}
+                scrolling="no"
+                style={{ width: MINIATURA.ancho, height: MINIATURA.alto }}
+                className="pointer-events-none border-0"
+              />
+            </span>
+            <span
+              className={`block truncate border-t border-slate-100 px-2 py-1.5 text-xs font-semibold ${puesto ? "bg-marca-970 text-marca-535" : "text-slate-700"}`}
+            >
+              {listo.nombre}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Formas({
+  elegida,
+  onElegir,
+}: {
+  elegida: FormaDeEtiqueta;
+  onElegir: (forma: FormaDeEtiqueta) => void;
+}) {
+  return (
+    <div className="text-sm font-medium text-slate-700">
+      Forma
+      <div className="mt-1 grid grid-cols-4 gap-2">
+        {FORMAS_DE_ETIQUETA.map((forma) => {
+          const redonda = forma === "redonda" || forma === "sello";
+          const [ancho, alto] = redonda ? [30, 30] : [48, 28];
+          const agujero = agujeroDeForma(forma, ancho, alto);
+          const activa = forma === elegida;
+          return (
+            <button
+              key={forma}
+              type="button"
+              aria-pressed={activa}
+              aria-label={`Forma ${NOMBRE_DE_FORMA[forma]}`}
+              onClick={() => onElegir(forma)}
+              className={`grid min-w-0 justify-items-center gap-1 rounded-xl border px-1 py-2 transition-colors ${activa ? "border-marca-908 bg-marca-970 text-marca-535" : "border-slate-200 bg-white text-slate-500 hover:border-marca-908"}`}
+            >
+              <svg
+                aria-hidden
+                viewBox={`-1 -1 ${ancho + 2} ${alto + 2}`}
+                className="h-7 w-full"
+              >
+                <path
+                  d={contornoDeForma(forma, ancho, alto)}
+                  fill="currentColor"
+                  fillOpacity={0.12}
+                  stroke="currentColor"
+                  strokeWidth={1.4}
+                />
+                {agujero && (
+                  <circle
+                    cx={agujero.x}
+                    cy={agujero.y}
+                    r={agujero.radio}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.2}
+                  />
+                )}
+              </svg>
+              <span className="block max-w-full truncate text-[11px] font-semibold">
+                {NOMBRE_DE_FORMA[forma]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const COLORES = [
+  { color: "#000000", nombre: "Negro" },
+  { color: "#b91c1c", nombre: "Rojo" },
+  { color: "#c2410c", nombre: "Naranja" },
+  { color: "#facc15", nombre: "Amarillo" },
+  { color: "#15803d", nombre: "Verde" },
+  { color: "#1d4ed8", nombre: "Azul" },
+  { color: "#7e22ce", nombre: "Violeta" },
+  { color: "#be185d", nombre: "Rosa" },
+];
+
+function Colores({
+  color,
+  deLaEmpresa,
+  onCambio,
+}: {
+  color: string;
+  deLaEmpresa?: string;
+  onCambio: (color: string) => void;
+}) {
+  const opciones = [
+    ...(deLaEmpresa
+      ? [{ color: deLaEmpresa, nombre: "El de tu empresa" }]
+      : []),
+    ...COLORES.filter((c) => c.color !== deLaEmpresa),
+  ];
+  return (
+    <div className="text-sm font-medium text-slate-700">
+      Color de lo destacado
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        {opciones.map((c) => (
+          <button
+            key={c.color}
+            type="button"
+            aria-label={`Color ${c.nombre}`}
+            title={c.nombre}
+            aria-pressed={c.color === color}
+            onClick={() => onCambio(c.color)}
+            style={{ backgroundColor: c.color }}
+            className={`size-8 rounded-full border-2 border-white shadow-sm ${c.color === color ? "ring-2 ring-slate-700" : "ring-1 ring-slate-200"}`}
+          />
+        ))}
+        <label className="inline-flex items-center gap-2 text-xs font-normal text-slate-600">
+          Otro
+          <input
+            type="color"
+            aria-label="Elegir otro color"
+            value={color}
+            onChange={(e) => onCambio(e.target.value.toLowerCase())}
+            className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white"
+          />
+        </label>
+      </div>
+      <p className="mt-1.5 text-xs font-normal text-slate-500">
+        En una impresora blanco y negro sale en gris: ahí conviene el negro.
+      </p>
+    </div>
+  );
 }
 
 function Parte({
@@ -552,6 +780,19 @@ function AjustesDeBloque({
           </Marca>
         </div>
       </div>
+      {conLetra && (
+        <Segmentos
+          etiqueta="Destacar"
+          valor={bloque.destacar}
+          opciones={[
+            { value: "no", label: "No" },
+            { value: "color", label: "Color" },
+            { value: "franja", label: "Franja" },
+            { value: "pastilla", label: "Pastilla" },
+          ]}
+          onCambiar={(destacar) => onBloque({ destacar })}
+        />
+      )}
       {tipo === "nombre" && (
         <Segmentos
           etiqueta="Hasta cuántos renglones"

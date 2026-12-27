@@ -20,12 +20,16 @@ import {
   ALINEACIONES_DE_ETIQUETA,
   BLOQUES_DE_ETIQUETA,
   BORDES_DE_ETIQUETA,
+  DESTAQUES_DE_ETIQUETA,
+  FORMAS_DE_ETIQUETA,
   LIMITES_DE_ETIQUETA as LIMITES,
   TAMANOS_DE_ETIQUETA_INTERNA,
   TIPOGRAFIAS_DE_ETIQUETA,
   type AlineacionDeEtiqueta,
   type BloqueDeEtiqueta,
   type BordeDeEtiqueta,
+  type DestaqueDeEtiqueta,
+  type FormaDeEtiqueta,
   type PlantillaDeEtiqueta,
   type TamanoDeEtiquetaInterna,
   type TipografiaDeEtiqueta,
@@ -40,6 +44,7 @@ export class BloqueDeEtiquetaDto {
   @IsBoolean() negrita!: boolean;
   @IsIn(ALINEACIONES_DE_ETIQUETA) alinear!: AlineacionDeEtiqueta;
   @IsBoolean() mitad!: boolean;
+  @IsIn(DESTAQUES_DE_ETIQUETA) destacar!: DestaqueDeEtiqueta;
 }
 
 const milimetros = { maxDecimalPlaces: 1 };
@@ -81,6 +86,8 @@ export class LabelTemplateDto implements PlantillaDeEtiqueta {
   @Max(LIMITES.renglones.max)
   renglones!: number;
   @IsBoolean() centavos!: boolean;
+  @IsIn(FORMAS_DE_ETIQUETA) forma!: FormaDeEtiqueta;
+  @IsString() @Matches(/^#[0-9a-f]{6}$/) color!: string;
   @IsIn(BORDES_DE_ETIQUETA) borde!: BordeDeEtiqueta;
   @IsIn(TIPOGRAFIAS_DE_ETIQUETA) tipografia!: TipografiaDeEtiqueta;
   @IsIn(TAMANOS_DE_ETIQUETA_INTERNA) tamano!: TamanoDeEtiquetaInterna;

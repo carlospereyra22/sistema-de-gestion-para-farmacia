@@ -1,7 +1,7 @@
 import type { PlantillaDeEtiqueta } from "@gestion/contracts";
 import { apiFetch as fetch } from "./api-fetch";
 import { apiBaseUrl } from "./api";
-import { completarBloques, PLANTILLA_INICIAL } from "./plantilla-etiqueta";
+import { completarPlantilla, PLANTILLA_INICIAL } from "./plantilla-etiqueta";
 
 // Diseño de la etiqueta de la empresa (SISTEMA-208): el mismo en todas las PC.
 async function pedir(
@@ -31,9 +31,7 @@ async function pedir(
         : (datos.message ?? falla),
     );
   const guardada = datos.plantilla;
-  return guardada
-    ? { ...guardada, bloques: completarBloques(guardada.bloques) }
-    : PLANTILLA_INICIAL;
+  return guardada ? completarPlantilla(guardada) : PLANTILLA_INICIAL;
 }
 
 /** Sin configurar, la etiqueta de siempre. */

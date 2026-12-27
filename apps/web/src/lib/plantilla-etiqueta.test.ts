@@ -7,7 +7,9 @@ import {
   porHoja,
 } from "./barcode-labels";
 import {
+  aplicarDiseno,
   completarBloques,
+  completarPlantilla,
   DISENOS_LISTOS,
   enLaHoja,
   LUGARES_DEL_PRECIO,
@@ -33,7 +35,10 @@ const diseno = (cambio: Partial<PlantillaDeEtiqueta>) => ({
   ...cambio,
 });
 const con = (nombre: string) =>
-  diseno(DISENOS_LISTOS.find((d) => d.nombre === nombre)!);
+  aplicarDiseno(
+    PLANTILLA_INICIAL,
+    DISENOS_LISTOS.find((d) => d.nombre === nombre)!,
+  );
 const orden = (bloques: PlantillaDeEtiqueta["bloques"]) =>
   renglonesDe(bloques).map((r) => r.map((b) => b.tipo).join("+"));
 const cuerpo = (html: string) => html.slice(html.indexOf("<body>"));
@@ -41,7 +46,9 @@ const cuerpo = (html: string) => html.slice(html.indexOf("<body>"));
 describe("diseño de la etiqueta", () => {
   it("sin configurar es la de siempre: nombre, barras y número", () => {
     const html = cuerpo(etiquetasDeProductosHtml([producto], "chica"));
-    expect(html).toMatch(/Ibuprofeno.*<svg.*SG123456789012<\/div><\/article>/);
+    expect(html).toMatch(
+      /Ibuprofeno.*<svg.*SG123456789012<\/div><svg class="forma"/,
+    );
     expect(html).not.toContain("1.980");
     expect(html).not.toContain("Marca");
   });
@@ -178,5 +185,49 @@ describe("diseño de la etiqueta", () => {
     expect(letra(38.8, 17.5)).toBeCloseTo(6, 0);
     expect(barraMasFina("chica", PLANTILLA_INICIAL)).toBeGreaterThan(0.245);
     expect(barraMasFina("chica", diseno({ bloques: [] }))).toBeUndefined();
+  });
+  it("todos los diseños listos tienen forma, entran en la hoja y se leen", () => {
+    for (const listo of DISENOS_LISTOS) {
+      const puesto = con(listo.nombre);
+      expect(problemaDelDiseno(puesto), listo.nombre).toBe("");
+      expect(barraMasFina(puesto.tamano, puesto), listo.nombre).toBeGreaterThan(
+        0.25,
+      );
+    }
+    expect(new Set(DISENOS_LISTOS.map((d) => d.forma)).size).toBe(8);
+  });
+  it("un precio largo se achica para salir entero, y uno corto no se toca", () => {
+    const precio = (precioMinor: string) =>
+      etiquetasDeProductosHtml(
+        [{ ...producto, precioMinor }],
+        "medida",
+        con("Sello"),
+      )
+        .replaceAll("\u00a0", " ")
+        .match(/<div class="dato precio"([^>]*)>([^<]*)</)!;
+    expect(precio("198000").slice(1)).toEqual(["", "$ 1.980"]);
+    const [, estilo, texto] = precio("125999950");
+    expect(texto).toBe("$ 1.259.999,50");
+    expect(estilo).toMatch(/font-size:[\d.]+pt/);
+  });
+  it("la franja toma el color, con letra que se lea, y nunca tapa las barras", () => {
+    const html = (color: string) =>
+      etiquetasDeProductosHtml([producto], "chica", {
+        ...diseno({ color }),
+        bloques: PLANTILLA_INICIAL.bloques.map((b) => ({
+          ...b,
+          destacar:
+            b.tipo === "nombre" || b.tipo === "barras" ? "franja" : "no",
+        })),
+      });
+    expect(html("#1d4ed8")).toContain("background:#1d4ed8;color:#ffffff");
+    expect(html("#facc15")).toContain("background:#facc15;color:#000000");
+    expect(html("#1d4ed8")).not.toMatch(/class="franja[^>]*><svg/);
+  });
+  it("una guardada antes de tener forma y color sale como salía", () => {
+    const vieja: Partial<PlantillaDeEtiqueta> = { ...PLANTILLA_INICIAL };
+    delete vieja.forma;
+    delete vieja.color;
+    expect(completarPlantilla(vieja)).toEqual(PLANTILLA_INICIAL);
   });
 });

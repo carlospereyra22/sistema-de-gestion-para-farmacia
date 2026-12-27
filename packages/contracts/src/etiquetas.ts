@@ -3,6 +3,8 @@ import type {
   ALINEACIONES_DE_ETIQUETA,
   BLOQUES_DE_ETIQUETA,
   BORDES_DE_ETIQUETA,
+  DESTAQUES_DE_ETIQUETA,
+  FORMAS_DE_ETIQUETA,
   TAMANOS_DE_ETIQUETA_INTERNA,
   TIPOGRAFIAS_DE_ETIQUETA,
 } from "./index";
@@ -10,6 +12,8 @@ import type {
 export type BloqueDeEtiqueta = (typeof BLOQUES_DE_ETIQUETA)[number];
 export type AlineacionDeEtiqueta = (typeof ALINEACIONES_DE_ETIQUETA)[number];
 export type BordeDeEtiqueta = (typeof BORDES_DE_ETIQUETA)[number];
+export type FormaDeEtiqueta = (typeof FORMAS_DE_ETIQUETA)[number];
+export type DestaqueDeEtiqueta = (typeof DESTAQUES_DE_ETIQUETA)[number];
 export type TipografiaDeEtiqueta = (typeof TIPOGRAFIAS_DE_ETIQUETA)[number];
 export type TamanoDeEtiquetaInterna =
   (typeof TAMANOS_DE_ETIQUETA_INTERNA)[number];
@@ -23,6 +27,7 @@ export type EstiloDeBloque = {
   alinear: AlineacionDeEtiqueta;
   /** Medio renglón: dos seguidos van uno al lado del otro. */
   mitad: boolean;
+  destacar: DestaqueDeEtiqueta;
 };
 
 /** Medida propia en milímetros, sobre una hoja A4. */
@@ -41,7 +46,10 @@ export type PlantillaDeEtiqueta = {
   renglones: number;
   /** Con «,00» también en los precios redondos. */
   centavos: boolean;
+  forma: FormaDeEtiqueta;
   borde: BordeDeEtiqueta;
+  /** "#rrggbb" de lo destacado y de la línea del borde. */
+  color: string;
   tipografia: TipografiaDeEtiqueta;
   /** El tamaño que viene elegido al imprimir. */
   tamano: TamanoDeEtiquetaInterna;

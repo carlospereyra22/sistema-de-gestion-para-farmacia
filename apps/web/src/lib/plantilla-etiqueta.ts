@@ -1,3 +1,4 @@
+import { MEDIDA_DE_FORMA } from "./formas-de-etiqueta";
 import {
   BLOQUES_DE_ETIQUETA,
   LIMITES_DE_ETIQUETA as LIMITES,
@@ -33,6 +34,7 @@ const bloque = (
   negrita: false,
   alinear: "centro",
   mitad: false,
+  destacar: "no",
   ...extra,
 });
 
@@ -56,52 +58,187 @@ export const PLANTILLA_INICIAL: PlantillaDeEtiqueta = {
   texto: "",
   renglones: 2,
   centavos: false,
+  forma: "rectangulo",
+  color: "#000000",
   borde: "corte",
   tipografia: "normal",
   tamano: "chica",
-  medida: { ancho: 50, alto: 30, margen: 8, separacion: 0 },
+  medida: MEDIDA_DE_FORMA.rectangulo,
 };
 
-/** Para empezar de algo hecho: cambian qué lleva, no la medida ni el texto. */
-export const DISENOS_LISTOS: {
-  nombre: string;
-  bloques: EstiloDeBloque[];
-  renglones: number;
-}[] = [
-  { nombre: "Clásica", bloques: PLANTILLA_INICIAL.bloques, renglones: 2 },
-  {
-    nombre: "Con precio",
-    renglones: 1,
-    bloques: completarBloques([
-      bloque("precio", { negrita: true }),
-      bloque("nombre"),
-      bloque("barras", { letra: 85 }),
+/** Una guardada antes de que existiera algún dato lo toma del original. */
+export const completarPlantilla = (
+  guardada: Partial<PlantillaDeEtiqueta>,
+): PlantillaDeEtiqueta => ({
+  ...PLANTILLA_INICIAL,
+  ...guardada,
+  bloques: completarBloques(
+    (guardada.bloques ?? PLANTILLA_INICIAL.bloques).map((b) =>
+      bloque(b.tipo, b),
+    ),
+  ),
+});
+
+type DisenoListo = { nombre: string } & Pick<
+  PlantillaDeEtiqueta,
+  "bloques" | "renglones" | "forma" | "borde" | "tamano"
+> &
+  Partial<Pick<PlantillaDeEtiqueta, "medida" | "tipografia">>;
+const listo = (
+  nombre: string,
+  forma: PlantillaDeEtiqueta["forma"],
+  tamano: PlantillaDeEtiqueta["tamano"],
+  bloques: EstiloDeBloque[],
+  extra: Partial<DisenoListo> = {},
+): DisenoListo => ({
+  nombre,
+  forma,
+  tamano,
+  bloques: completarBloques(bloques),
+  renglones: 1,
+  borde: forma === "rectangulo" ? "corte" : "linea",
+  ...(tamano === "medida" && { medida: MEDIDA_DE_FORMA[forma] }),
+  ...extra,
+});
+
+/** Para empezar de algo hecho. El color es el de la empresa; el texto queda. */
+export const DISENOS_LISTOS: readonly DisenoListo[] = [
+  listo("Clásica", "rectangulo", "chica", PLANTILLA_INICIAL.bloques, {
+    renglones: 2,
+  }),
+  listo("Con precio", "rectangulo", "chica", [
+    bloque("precio", { negrita: true }),
+    bloque("nombre"),
+    bloque("barras", { letra: 85 }),
+    bloque("codigo", { letra: 90 }),
+  ]),
+  listo("Encabezado", "redondeada", "mediana", [
+    bloque("nombre", { negrita: true, destacar: "franja" }),
+    bloque("precio", { negrita: true, letra: 140 }),
+    bloque("barras", { letra: 60 }),
+    bloque("codigo", { letra: 80 }),
+  ]),
+  listo(
+    "Góndola",
+    "redondeada",
+    "grande",
+    [
+      bloque("nombre", { negrita: true, letra: 110, alinear: "izquierda" }),
+      bloque("presentacion", { alinear: "izquierda" }),
+      bloque("precio", { negrita: true, letra: 200, destacar: "franja" }),
+      bloque("barras", { letra: 45 }),
+      bloque("codigo", { letra: 75 }),
+    ],
+    { renglones: 1 },
+  ),
+  listo("Hoja", "hoja", "medida", [
+    bloque("nombre", { negrita: true }),
+    bloque("barras", { letra: 65 }),
+    bloque("codigo", { letra: 80 }),
+    bloque("precio", { negrita: true, letra: 130, destacar: "franja" }),
+  ]),
+  listo("Cápsula", "capsula", "medida", [
+    bloque("nombre", { negrita: true }),
+    bloque("barras", { letra: 60 }),
+    bloque("codigo", { letra: 80, mitad: true }),
+    bloque("precio", {
+      negrita: true,
+      mitad: true,
+      destacar: "pastilla",
+    }),
+  ]),
+  listo("Cupón", "cupon", "medida", [
+    bloque("empresa", { negrita: true, letra: 90, destacar: "franja" }),
+    bloque("nombre"),
+    bloque("precio", { negrita: true, letra: 150, destacar: "color" }),
+    bloque("barras", { letra: 55 }),
+    bloque("codigo", { letra: 75 }),
+  ]),
+  listo(
+    "Colgante",
+    "colgante",
+    "medida",
+    [
+      bloque("nombre", { negrita: true }),
+      bloque("precio", { negrita: true, letra: 140, destacar: "pastilla" }),
+      bloque("barras", { letra: 60 }),
+      bloque("codigo", { letra: 80 }),
+    ],
+    { renglones: 2 },
+  ),
+  listo(
+    "Óvalo",
+    "redonda",
+    "medida",
+    [
+      bloque("nombre", { negrita: true }),
+      bloque("precio", { negrita: true, letra: 160, destacar: "color" }),
+      bloque("barras", { letra: 60 }),
+      bloque("codigo", { letra: 80 }),
+    ],
+    { medida: { ancho: 70, alto: 42, margen: 8, separacion: 2 } },
+  ),
+  listo(
+    "Redonda",
+    "redonda",
+    "medida",
+    [
+      bloque("empresa", { negrita: true, letra: 110, destacar: "franja" }),
+      bloque("nombre", { negrita: true, letra: 110 }),
+      bloque("precio", { negrita: true, letra: 170, destacar: "color" }),
+      bloque("barras", { letra: 75 }),
       bloque("codigo", { letra: 90 }),
-    ]),
-  },
-  {
-    nombre: "Precio grande",
-    renglones: 1,
-    bloques: completarBloques([
-      bloque("nombre"),
-      bloque("precio", { negrita: true, letra: 150 }),
-      bloque("barras", { letra: 65 }),
-    ]),
-  },
-  {
-    nombre: "Completa",
-    renglones: 1,
-    bloques: completarBloques([
-      bloque("empresa", { negrita: true, letra: 80 }),
-      bloque("nombre"),
-      bloque("presentacion", { mitad: true, letra: 85 }),
-      bloque("marca", { mitad: true, letra: 85 }),
+    ],
+    { renglones: 2 },
+  ),
+  listo(
+    "Sello",
+    "sello",
+    "medida",
+    [
+      bloque("nombre", { negrita: true, letra: 120 }),
+      bloque("precio", { negrita: true, letra: 210, destacar: "franja" }),
+      bloque("barras", { letra: 75 }),
+      bloque("codigo", { letra: 90 }),
+    ],
+    { renglones: 2 },
+  ),
+  listo(
+    "Completa",
+    "rectangulo",
+    "grande",
+    [
+      bloque("empresa", { negrita: true, letra: 90, destacar: "franja" }),
+      bloque("nombre", { negrita: true }),
+      bloque("presentacion", { mitad: true }),
+      bloque("marca", { mitad: true }),
       bloque("barras", { letra: 60 }),
       bloque("codigo", { mitad: true, letra: 85 }),
-      bloque("precio", { mitad: true, negrita: true, letra: 85 }),
-    ]),
-  },
+      bloque("precio", { mitad: true, negrita: true }),
+    ],
+    { renglones: 2 },
+  ),
 ];
+
+/** El diseño que hay con uno de los listos puesto. */
+export function aplicarDiseno(
+  actual: PlantillaDeEtiqueta,
+  listo: DisenoListo,
+  color = actual.color,
+): PlantillaDeEtiqueta {
+  const { bloques, renglones, forma, borde, tamano } = listo;
+  return {
+    ...actual,
+    bloques,
+    renglones,
+    forma,
+    borde,
+    tamano,
+    color,
+    medida: listo.medida ?? actual.medida,
+    tipografia: listo.tipografia ?? "normal",
+  };
+}
 
 const veces = (hoja: number, lado: number, medida: MedidaDeEtiqueta) =>
   Math.max(

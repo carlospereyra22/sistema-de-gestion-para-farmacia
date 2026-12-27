@@ -183,7 +183,7 @@ export function OrganizationDocumentTemplate({
                   <img
                     src={logo}
                     alt="Logo del comprobante A4"
-                    className="max-h-full max-w-full object-contain"
+                    className="size-full min-h-0 object-contain"
                   />
                 ) : (
                   <ImageOff size={22} className="text-slate-300" />

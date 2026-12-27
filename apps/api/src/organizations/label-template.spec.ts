@@ -12,6 +12,7 @@ const bloque = (tipo: string, extra: object = {}) => ({
   negrita: false,
   alinear: "centro",
   mitad: false,
+  destacar: "no",
   ...extra,
 });
 const plantilla = (extra: object = {}) => ({
@@ -19,6 +20,8 @@ const plantilla = (extra: object = {}) => ({
   texto: "Gracias",
   renglones: 2,
   centavos: false,
+  forma: "sello",
+  color: "#0f9b8e",
   borde: "corte",
   tipografia: "normal",
   tamano: "mediana",
@@ -46,6 +49,9 @@ describe("diseño de la etiqueta", () => {
     { texto: "a\u0000b" },
     { renglones: 0 },
     { borde: "doble" },
+    { forma: "estrella" },
+    { color: "red;}" },
+    { bloques: [bloque("nombre", { destacar: "neon" })] },
     { tamano: "gigante" },
     { medida: { ancho: 5, alto: 30, margen: 8, separacion: 0 } },
     { medida: undefined },
