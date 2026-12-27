@@ -17,7 +17,7 @@ it("bounds the dialog independently of workspace overflow styles", () => {
   expect(html).toContain("width:min(560px, calc(100vw - 32px))");
   expect(html).not.toContain("max-w-3xl");
 });
-it("muestra el código generado y deja imprimirlo antes de guardar", () => {
+it("muestra el código generado antes de guardar", () => {
   const html = renderToStaticMarkup(
     <ProductInternalBarcode
       token="test"
@@ -29,11 +29,11 @@ it("muestra el código generado y deja imprimirlo antes de guardar", () => {
       onPendingChange={() => {}}
     />,
   );
-  // En el botón del formulario y en la etiqueta.
-  expect(html.match(/>SG123456789012</g)).toHaveLength(2);
-  expect(html).toContain("Código de barras SG123456789012");
+  // En el botón del formulario; la etiqueta espera el diseño de la empresa.
+  expect(html.match(/>SG123456789012</g)).toHaveLength(1);
+  expect(html).toContain("Trayendo el diseño de la etiqueta");
+  expect(html).not.toContain("Imprimir");
   expect(html).toContain("Alcohol en gel");
-  expect(html).toContain("Imprimir");
   expect(html).toContain("Descartar código");
   expect(html).toContain("se descarta y las etiquetas impresas no sirven");
 });

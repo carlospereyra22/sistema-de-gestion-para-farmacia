@@ -1,13 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { Barcode, Printer, X } from "lucide-react";
+import { Barcode, X } from "lucide-react";
+import { EtiquetaDelProducto } from "./etiqueta-del-producto";
 import {
   productInternalBarcode,
   proponerCodigoInterno,
   type PropuestaDeCodigo,
 } from "./lib/api";
 import { SinConexionError } from "./lib/api-fetch";
-import { barcodeLabelsHtml, internalBarcodeSvg } from "./lib/barcode-labels";
-import { printTicketFrame } from "./lib/browser-ticket-print";
+import type { ProductoDeEtiqueta } from "./lib/barcode-labels";
+import {
+  useDisenoDeEtiqueta,
+  useNegocioDeEtiqueta,
+} from "./lib/use-etiqueta-de-la-empresa";
+
+type DatosDeEtiqueta = Pick<
+  ProductoDeEtiqueta,
+  "presentacion" | "marca" | "precioMinor"
+>;
+
+/** Lo que ocupan la vista previa, la franja y la cantidad. */
+const ALTO_DE_LA_ETIQUETA = "min-h-[30.5rem]";
 
 export function ProductInternalBarcode({
   token,
@@ -15,6 +27,9 @@ export function ProductInternalBarcode({
   productId,
   draftName,
   draftSaleUnit,
+  datosGuardados,
+  datosDelFormulario,
+  tieneCodigo = false,
   pending,
   propuesta,
   onPendingChange,
@@ -24,6 +39,12 @@ export function ProductInternalBarcode({
   productId?: string;
   draftName: string;
   draftSaleUnit: "BOX" | "BLISTER" | "UNIT";
+  /** Lo demás que puede llevar la etiqueta, como está guardado. */
+  datosGuardados?: DatosDeEtiqueta;
+  /** Lo mismo, como está escrito: vale mientras el código no se guardó. */
+  datosDelFormulario?: DatosDeEtiqueta;
+  /** Ya se sabe que tiene código: se reserva el lugar de la etiqueta. */
+  tieneCodigo?: boolean;
   pending: boolean;
   /** El código ya generado y todavía sin guardar. */
   propuesta?: PropuestaDeCodigo;
@@ -34,10 +55,9 @@ export function ProductInternalBarcode({
     useState<Awaited<ReturnType<typeof productInternalBarcode>>>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [copies, setCopies] = useState(21);
-  const [loaded, setLoaded] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const diseno = useDisenoDeEtiqueta(token, organizationId, open);
+  const negocio = useNegocioDeEtiqueta(token, organizationId, open);
   const lock = useRef(false);
   const generation = useRef(0);
   useEffect(() => {
@@ -69,7 +89,6 @@ export function ProductInternalBarcode({
       );
       if (current !== generation.current) return;
       setData(result);
-      setLoaded(false);
     } catch (error) {
       if (current === generation.current)
         setError(
@@ -97,7 +116,6 @@ export function ProductInternalBarcode({
         productId,
       );
       if (current !== generation.current) return;
-      setLoaded(false);
       onPendingChange(true, nueva);
     } catch (error) {
       if (current !== generation.current) return;
@@ -120,11 +138,7 @@ export function ProductInternalBarcode({
   const saleUnit = guardado ? data!.saleUnit : draftSaleUnit;
   const unit =
     saleUnit === "BLISTER" ? "Blíster" : saleUnit === "BOX" ? "Caja" : "Unidad";
-  const validCopies = Number.isInteger(copies) && copies >= 1 && copies <= 210;
-  const html =
-    open && code && validCopies
-      ? barcodeLabelsHtml(nombre, unit, code, copies)
-      : "";
+  const datos = guardado ? datosGuardados : datosDelFormulario;
   return (
     <>
       <button
@@ -132,7 +146,6 @@ export function ProductInternalBarcode({
         onClick={() => {
           setOpen(true);
           setData(undefined);
-          setLoaded(false);
           void load();
         }}
         className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-teal-700 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
@@ -199,7 +212,9 @@ export function ProductInternalBarcode({
           <p
             role="status"
             className={
-              data ? "sr-only" : "aparece-si-tarda min-h-[14.125rem] text-sm"
+              data
+                ? "sr-only"
+                : `aparece-si-tarda text-sm ${tieneCodigo ? ALTO_DE_LA_ETIQUETA : "min-h-[14.125rem]"}`
             }
           >
             Preparando código…
@@ -253,94 +268,52 @@ export function ProductInternalBarcode({
                 </button>
               </div>
             )}
-            <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <p className="mb-3 text-xs font-medium uppercase tracking-wide text-slate-500">
-                Vista previa de una etiqueta
-              </p>
-              <div className="mx-auto max-w-72 rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center">
-                <p className="text-sm font-semibold text-slate-800">
-                  {nombre || "Sin nombre"}
-                </p>
-                <p className="mb-2 text-xs text-slate-500">
-                  {unit} · Código interno
-                </p>
-                <img
-                  alt={`Código de barras ${code}`}
-                  src={`data:image/svg+xml,${encodeURIComponent(internalBarcodeSvg(code))}`}
-                  className="mx-auto h-14 w-full"
-                />
-                <p className="mt-2 font-mono text-sm">{code}</p>
-              </div>
-            </div>
-            <div className="mb-4 flex flex-wrap items-end gap-3">
-              <label className="text-sm">
-                Cantidad de etiquetas
-                <input
-                  type="number"
-                  min={1}
-                  max={210}
-                  step={1}
-                  value={copies}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.preventDefault();
-                  }}
-                  onChange={(event) => {
-                    setCopies(Number(event.target.value));
-                    setLoaded(false);
-                  }}
-                  className="mt-1 block h-10 w-24 rounded-lg border px-3"
-                />
-              </label>
-              <div className="text-xs">
-                <p className="text-slate-500">
-                  A4 · 21 por hoja · 62 × 36 mm · {unit}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busy || !loaded || !html}
-                onClick={() => {
-                  if (frame.current)
-                    void printTicketFrame(frame.current).catch((error) =>
-                      setError(
-                        error instanceof Error
-                          ? error.message
-                          : "No se pudo imprimir.",
-                      ),
-                    );
-                }}
-                className="ml-auto inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-40"
+            {diseno.fallo && (
+              <p
+                role="alert"
+                className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
               >
-                <Printer size={17} />
-                Imprimir
-              </button>
-            </div>
-            {!validCopies && (
-              <p role="alert" className="text-sm text-rose-700">
-                Elegí de 1 a 210 etiquetas.
+                No se pudo traer el diseño de la etiqueta
+                {diseno.esElUltimoVisto
+                  ? ": se usa el último visto."
+                  : ": sale la de siempre."}
+                <button
+                  type="button"
+                  onClick={diseno.reintentar}
+                  className="ml-2 underline"
+                >
+                  Reintentar
+                </button>
               </p>
             )}
-            <p className="mb-3 text-xs text-slate-500">
-              Papel A4 común para recortar. Imprimí al 100%, sin ajustar a
-              página ni encabezados. Probá una etiqueta antes de imprimir
-              muchas.
-            </p>
-            {html && (
-              <iframe
-                ref={frame}
-                title="Documento de impresión de etiquetas A4"
-                aria-hidden="true"
-                tabIndex={-1}
-                srcDoc={html}
-                onLoad={() => setLoaded(true)}
-                className="pointer-events-none fixed h-px w-px opacity-0"
+            {diseno.listo ? (
+              <EtiquetaDelProducto
+                producto={{
+                  nombre,
+                  codigo: code,
+                  marca: datos?.marca,
+                  precioMinor: datos?.precioMinor,
+                  // Sin presentación cargada, al menos dice caja, blíster o unidad.
+                  presentacion: datos?.presentacion?.trim() || unit,
+                }}
+                plantilla={diseno.plantilla}
+                negocio={negocio}
+                ocupado={busy}
+                onError={setError}
               />
+            ) : (
+              <p
+                role="status"
+                className={`aparece-si-tarda text-sm ${ALTO_DE_LA_ETIQUETA}`}
+              >
+                Trayendo el diseño de la etiqueta…
+              </p>
             )}
           </>
         )}
         <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-400">
           {guardado
-            ? "Se usan los datos guardados. Si cambiaste el nombre o la unidad, guardá el producto antes de imprimir."
+            ? "Se usan los datos guardados. Si cambiaste el nombre, el precio u otro dato, guardá el producto antes de imprimir."
             : "Podés cerrar esta ventana: el código queda en el formulario hasta que guardes o canceles el producto."}
         </p>
       </dialog>

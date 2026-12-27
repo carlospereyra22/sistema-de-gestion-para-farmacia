@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -10,14 +9,11 @@ import { createPortal } from "react-dom";
 import { ArrowRight, Barcode, ClipboardList, Printer, X } from "lucide-react";
 import { ImprimirEtiquetasDialog } from "./imprimir-etiquetas-dialog";
 import { ImprimirProductosDialog } from "./imprimir-productos-dialog";
-import { getDocumentTemplate } from "./lib/document-template-api";
-import { useEmpresas } from "./lib/empresas";
 import {
   guardarPlantillaDeEtiqueta,
   traerPlantillaDeEtiqueta,
 } from "./lib/plantilla-etiqueta-api";
-import { logoSinFondo } from "./lib/logo-sin-fondo";
-import { useRecordado } from "./lib/recordado";
+import { useNegocioDeEtiqueta } from "./lib/use-etiqueta-de-la-empresa";
 import type {
   CargaDeEtiquetas,
   FiltroDeEtiquetas,
@@ -42,33 +38,11 @@ export function ImprimirDeProductos({
   const [que, setQue] = useState<"cotizacion" | "etiquetas">();
   const volver = () => setQue(undefined);
   const { token, organizationId, branchName } = cotizacion;
-  const { empresas, actualId } = useEmpresas();
-  const nombre =
-    empresas.find((e) => e.id === actualId)?.nombre ??
-    empresas[0]?.nombre ??
-    branchName;
-  // Logo y color de los documentos; sin permiso para verlos, sale sin ellos.
-  const [documentos, setDocumentos] = useRecordado<{
-    logo: string | null;
-    logoMacizo: boolean;
-    color: string;
-  }>("documentos-para-etiqueta", organizationId);
-  useEffect(() => {
-    if (que !== "etiquetas") return;
-    let vigente = true;
-    void getDocumentTemplate(token, organizationId)
-      .then(async (plantilla) => {
-        const logo = await logoSinFondo(plantilla.logo);
-        if (vigente) setDocumentos({ ...logo, color: plantilla.accentColor });
-      })
-      .catch(() => undefined);
-    return () => {
-      vigente = false;
-    };
-  }, [que, token, organizationId, setDocumentos]);
-  const negocio = useMemo(
-    () => ({ nombre, ...documentos }),
-    [nombre, documentos],
+  const negocio = useNegocioDeEtiqueta(
+    token,
+    organizationId,
+    que === "etiquetas",
+    branchName,
   );
   if (que === "cotizacion")
     return <ImprimirProductosDialog {...cotizacion} onVolver={volver} />;

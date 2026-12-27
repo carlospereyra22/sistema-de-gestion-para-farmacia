@@ -221,7 +221,7 @@ Las droguerías a veces entregan un medicamento importado idéntico al nacional 
 - API: `POST organizations/:organizationId/catalog/products/:productId/equivalent-barcodes` (`{ code }`) y `DELETE .../equivalent-barcodes/:code`; el alta acepta `equivalentBarcodes` (hasta 10). Requiere CATALOG_MANAGE, bloquea el producto, valida GTIN y audita PRODUCT_EQUIVALENT_BARCODE_ADDED/REMOVED. Quitar sólo afecta equivalentes, nunca el principal ni el SG.
 - Un código identifica un solo producto dentro de la organización (otra organización puede usarlo). Un GTIN cuenta igual con o sin ceros a la izquierda. Si el código ya pertenece a otro producto se rechaza indicando cuál.
 
-JsBarcode genera Code 128 localmente sin servicios externos. Vista previa e impresión HTML/SVG aislada en iframe, textos escapados, de 1 a 210 copias. A4 vertical, margen 10 mm, etiquetas recortables de 62 × 36 mm, tres columnas y siete filas (21 por hoja). No corresponde a una plantilla comercial de papel autoadhesivo. Incluye nombre, unidad guardada y código legible, sin precio. El código no es EAN/GTIN ni reemplaza identificación sanitaria.
+JsBarcode genera Code 128 localmente sin servicios externos. Vista previa e impresión HTML/SVG aislada en iframe, textos escapados, de 1 a 210 copias. Tamaño, datos y forma salen del diseño de la empresa (ver «Configurar la etiqueta»); arranca con una hoja completa. No corresponde a una plantilla comercial de papel autoadhesivo. El código no es EAN/GTIN ni reemplaza identificación sanitaria.
 
 Imprimir al 100%, sin ajustar escala y sin encabezados/pies del navegador. Probar primero una etiqueta con el lector real. Las pruebas automáticas verifican generación estable, reutilización, permisos, aislamiento, colisión, escape HTML, Code 128 y paginado. La impresión física y lectura óptica requieren validación en el equipo del usuario. No se despliega producción automáticamente.
 
@@ -455,4 +455,6 @@ internos, abre el diseño con vista previa. Es uno por empresa, igual en todas l
   cambió; `PATCH` (CATALOG_MANAGE) la guarda entera y audita `LABEL_TEMPLATE_UPDATED`. Tipos y límites en
   `packages/contracts` (`etiquetas.ts`); el dibujo en `apps/web/src/lib/barcode-labels.ts` y las formas en
   `formas-de-etiqueta.ts`.
-- La etiqueta del popup **Código interno** de un producto (62 × 36 mm) sigue con su diseño fijo.
+- El popup **Código interno** de la ficha de un producto usa este mismo diseño (pedido del usuario del 26/12/2026),
+  con su interruptor de franja de oferta. Con el código ya guardado salen el precio y los datos guardados; antes de
+  guardar, los del formulario. Hasta tener el diseño no deja imprimir.
