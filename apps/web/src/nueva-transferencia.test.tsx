@@ -66,7 +66,7 @@ describe("NuevaTransferencia", () => {
     expect(html).toContain('aria-label="Cargar Actrón 400"');
     expect(html).toContain('aria-label="Cargar Bayaspirina"');
     // Los dos lotes juntos.
-    expect(html).toContain("Hay 10");
+    expect(html).toContain("10 en stock");
     expect(html).not.toContain("Sin nada en stock");
     expect(html).toContain("Todavía no cargaste nada");
     expect(html).not.toContain("Descartar");
@@ -88,9 +88,9 @@ describe("NuevaTransferencia", () => {
     expect(html).toContain("Actrón 400 ya está cargado");
     expect(html).not.toContain('aria-label="Cargar Actrón 400"');
     expect(html).toContain('aria-label="Cantidad a enviar de Actrón 400');
-    expect(html).toContain("Hay 6 · te quedan 4");
+    expect(html).toContain("Te quedan 4 de 6 en este lote");
     expect(html).toContain("Sumar otro lote");
-    expect(html).toContain("1 producto · 2 un.");
+    expect(html).toContain("1 producto · 2 unidades");
   });
 
   it("marca el que lleva más de lo que hay en su lote", () => {

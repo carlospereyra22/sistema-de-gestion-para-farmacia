@@ -123,7 +123,7 @@ monitor. No se aplica `zoom` ni se bloquea la ampliación del navegador.
     sucursal; del otro, también la empresa si es otra. Lo que no se terminó va primero.
     Al tocar una se ven todos los productos, su lote y qué le fue pasando.
   - **La ventana**: arriba a dónde va; a la izquierda los productos con stock, cada uno con
-    foto, cuánto hay y su botón **«Cargar»**; a la derecha «Lo que enviás», con el lote, la
+    foto, cuánto hay y su botón **«Cargar»**; a la derecha «Productos que vas a enviar», con el lote, la
     cantidad (−, +, escrita o «Todo») y cuánto te queda en el renglón de cada uno. El que ya
     está dice «Cargado» y al tocarlo lleva a su cantidad. En el celular ocupa toda la
     pantalla, una parte debajo de la otra, y «Preparar» queda siempre a la vista.

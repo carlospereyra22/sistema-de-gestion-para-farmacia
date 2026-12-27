@@ -33,7 +33,6 @@ import {
   type StockLot,
 } from "./lib/api";
 import { useBandejaVentas } from "./lib/bandeja-ventas";
-import { botonTexto } from "./lib/botones";
 import {
   useBuscarAlEscribir,
   useEstadoDeBusqueda,
@@ -286,7 +285,7 @@ export function NuevaTransferencia({
     if ("motivo" in resultado)
       return setAviso(loQueNoEntro(resultado, opcion.label));
     poner(resultado.renglones);
-    // En el celular «Lo que enviás» va debajo: ir a la cantidad obligaría a subir
+    // En el celular lo que se envía va debajo: ir a la cantidad obligaría a subir
     // de nuevo por cada producto. Ahí se cambia tocando «Cargado».
     if (escaneado || !conMouse()) setActivo(resultado.lotId);
     else editar(resultado.lotId);
@@ -376,6 +375,7 @@ export function NuevaTransferencia({
     };
   });
   const totales = totalesDe(renglones);
+  const cuantoVa = `${totales.productos} ${totales.productos === 1 ? "producto" : "productos"} · ${totales.unidades.toLocaleString("es-AR")} ${totales.unidades === 1 ? "unidad" : "unidades"}`;
   const falta = !renglones.length
     ? "Sumá al menos un producto."
     : filas.some(({ problema }) => problema)
@@ -490,21 +490,20 @@ export function NuevaTransferencia({
           <div className="mr-auto flex min-h-10 items-center gap-2 max-sm:w-full max-sm:justify-between">
             <p
               role="status"
-              className="text-sm font-semibold tabular-nums text-slate-800"
+              // En la PC ya está a la vista, arriba de los productos.
+              className="text-sm font-semibold tabular-nums text-slate-800 lg:sr-only"
             >
-              {renglones.length
-                ? `${totales.productos} ${totales.productos === 1 ? "producto" : "productos"} · ${totales.unidades.toLocaleString("es-AR")} un.`
-                : "Sin productos cargados"}
+              {renglones.length ? cuantoVa : "Sin productos cargados"}
             </p>
             {renglones.length ? (
-              <button
-                type="button"
+              <Boton
+                variante="peligro"
+                icono={<Trash2 size={15} />}
+                disabled={enviando}
                 onClick={() => setDescartando(true)}
-                className={botonTexto}
               >
-                <Trash2 size={14} aria-hidden />
-                <span className="text-sm">Descartar</span>
-              </button>
+                Descartar
+              </Boton>
             ) : null}
           </div>
           <Boton
@@ -648,12 +647,18 @@ export function NuevaTransferencia({
             </div>
           </section>
           <section
-            aria-label="Lo que enviás"
+            aria-label="Productos que vas a enviar"
             className="flex min-h-0 min-w-0 flex-col"
           >
-            <h3 className="flex h-12 shrink-0 items-center text-sm font-semibold text-slate-800">
-              Lo que enviás
-            </h3>
+            <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2.5 rounded-xl border border-marca-908 bg-marca-970 px-3.5 py-2 text-marca-535">
+              <PackageCheck size={19} aria-hidden className="shrink-0" />
+              <h3 className="font-semibold">Productos que vas a enviar</h3>
+              {renglones.length ? (
+                <p className="ml-auto text-sm font-semibold tabular-nums max-lg:hidden">
+                  {cuantoVa}
+                </p>
+              ) : null}
+            </div>
             <ProductosAEnviar
               filas={filas}
               usados={renglones}
@@ -875,7 +880,7 @@ function ProductoParaCargar({
         </p>
         <p className="mt-0.5 text-xs text-slate-500">
           <span className="font-semibold tabular-nums text-slate-700">
-            Hay {hay.toLocaleString("es-AR")}
+            {hay.toLocaleString("es-AR")} en stock
           </span>
           {cargado ? (
             <span className="font-semibold tabular-nums text-teal-700">
@@ -945,7 +950,7 @@ function ProductosAEnviar({
   }, [activo, filas.length]);
   if (!filas.length)
     return (
-      <div className="flex min-h-40 flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 px-6 py-8 text-center lg:mt-3">
+      <div className="flex min-h-40 flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 mt-3 px-6 py-8 text-center">
         <span className="grid size-12 place-items-center rounded-xl bg-teal-50 text-teal-700">
           <ArrowLeftRight size={22} aria-hidden />
         </span>
@@ -961,7 +966,7 @@ function ProductosAEnviar({
     <ul
       ref={lista}
       aria-label="Productos a enviar"
-      className="relative min-h-0 flex-1 divide-y divide-slate-100 rounded-xl border border-slate-200 lg:mt-3 lg:overflow-y-auto"
+      className="relative min-h-0 flex-1 divide-y divide-slate-100 mt-3 rounded-xl border border-slate-200 lg:overflow-y-auto"
     >
       {filas.map((fila) => {
         const { lotId } = fila.renglon;
@@ -989,7 +994,7 @@ function ProductosAEnviar({
 }
 
 const paso =
-  "grid size-10 shrink-0 place-items-center text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-white";
+  "grid size-9 shrink-0 place-items-center text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-white";
 
 function RenglonAEnviar({
   fila: { renglon, lotes, lote, libre, problema },
@@ -1024,6 +1029,7 @@ function RenglonAEnviar({
   const { nombre, detalle, cantidad } = renglon;
   const cual = `${nombre}, ${renglon.lote}`;
   const van = Number(cantidad) || 0;
+  const queda = lote ? lote.quantity - van : 0;
   useEffect(() => {
     if (!enfocar) return;
     campo.current?.focus();
@@ -1034,61 +1040,60 @@ function RenglonAEnviar({
     <li
       aria-current={elegido}
       onFocus={onActivo}
-      className={`px-3 py-3 text-sm ${elegido ? "bg-teal-50/60" : ""}`}
+      className={`flex gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm max-sm:flex-col sm:items-center ${elegido ? "bg-teal-50/60" : ""}`}
     >
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="break-words font-medium text-slate-800">{nombre}</p>
-          <p className="break-words text-xs text-slate-500">
-            <DetalleDelProducto texto={detalle} />
+      <div className="min-w-0 sm:flex-1">
+        <p className="break-words font-medium leading-snug text-slate-800">
+          {nombre}
+        </p>
+        <p className="break-words text-xs text-slate-500">
+          <DetalleDelProducto texto={detalle} />
+        </p>
+        {lotes.length > 1 ? (
+          <div className="max-w-64">
+            <SearchableSaleSelect
+              label={`Lote de ${nombre}`}
+              value={renglon.lotId}
+              onChange={(elegidoId) => {
+                const nuevo = lotes.find((otro) => otro.id === elegidoId);
+                if (nuevo) onLote(nuevo);
+              }}
+              floatingOptions
+              compact
+              options={lotes
+                // Los que ya van en otro renglón no se eligen dos veces.
+                .filter(
+                  (otro) =>
+                    otro.id === renglon.lotId ||
+                    !usados.some(({ lotId }) => lotId === otro.id),
+                )
+                .map((otro) => ({
+                  value: otro.id,
+                  label: textoDelLote(otro),
+                }))}
+            />
+          </div>
+        ) : (
+          <p
+            className={`break-words text-xs ${lote?.expiryStatus === "EXPIRED" ? "font-medium text-amber-700" : "text-slate-500"}`}
+          >
+            {renglon.lote}
           </p>
-        </div>
-        <button
-          type="button"
-          onClick={onQuitar}
-          aria-label={`Quitar ${cual}`}
-          title="Quitar"
-          className="-mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-        >
-          <Trash2 size={17} aria-hidden />
-        </button>
+        )}
+        {libre ? (
+          <button
+            type="button"
+            onClick={() => onOtroLote(libre)}
+            className="mt-1 font-medium text-teal-700 hover:underline"
+          >
+            <span className="text-xs">Sumar otro lote</span>
+          </button>
+        ) : null}
       </div>
-      <div className="mt-2 flex flex-wrap items-start gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1 basis-48">
-          {lotes.length > 1 ? (
-            <div className="-mt-1">
-              <SearchableSaleSelect
-                label={`Lote de ${nombre}`}
-                value={renglon.lotId}
-                onChange={(elegidoId) => {
-                  const nuevo = lotes.find((otro) => otro.id === elegidoId);
-                  if (nuevo) onLote(nuevo);
-                }}
-                floatingOptions
-                options={lotes
-                  // Los que ya van en otro renglón no se eligen dos veces.
-                  .filter(
-                    (otro) =>
-                      otro.id === renglon.lotId ||
-                      !usados.some(({ lotId }) => lotId === otro.id),
-                  )
-                  .map((otro) => ({
-                    value: otro.id,
-                    label: textoDelLote(otro),
-                  }))}
-              />
-            </div>
-          ) : (
-            <p
-              className={`flex min-h-10 items-center break-words ${lote?.expiryStatus === "EXPIRED" ? "font-medium text-amber-700" : "text-slate-600"}`}
-            >
-              {renglon.lote}
-            </p>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-x-3 gap-y-1.5 max-sm:flex-row-reverse max-sm:justify-between sm:flex-col sm:items-end">
+        <div className="flex items-center gap-1.5">
           <span
-            className={`inventory-scan-field flex h-10 items-center divide-x divide-slate-200 overflow-hidden rounded-xl border shadow-sm ${problema ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-white"}`}
+            className={`inventory-scan-field flex h-9 items-center divide-x divide-slate-200 overflow-hidden rounded-xl border shadow-sm ${problema ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-white"}`}
           >
             <button
               type="button"
@@ -1118,7 +1123,7 @@ function RenglonAEnviar({
                 if (leido) onEscaneo(leido.text, leido.antes);
                 else onSeguir();
               }}
-              className="h-full w-14 bg-transparent text-center text-sm font-semibold tabular-nums text-slate-800 outline-none"
+              className="h-full w-12 bg-transparent text-center text-sm font-semibold tabular-nums text-slate-800 outline-none"
             />
             <button
               type="button"
@@ -1135,31 +1140,37 @@ function RenglonAEnviar({
             disabled={!lote}
             onClick={() => lote && onCantidad(String(lote.quantity))}
             aria-label={`Enviar todo el lote de ${cual}`}
-            className="h-10 rounded-lg border border-slate-200 bg-white px-3 font-semibold text-teal-700 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:text-slate-400"
+            className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 font-semibold text-teal-700 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:text-slate-400"
           >
             <span className="text-sm">Todo</span>
           </button>
+          <button
+            type="button"
+            onClick={onQuitar}
+            aria-label={`Quitar ${cual}`}
+            title="Quitar"
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <Trash2 size={17} aria-hidden />
+          </button>
         </div>
-      </div>
-      <div className="mt-1.5 flex min-h-5 flex-wrap items-center justify-between gap-x-3 text-xs">
-        <p id={`${id}-stock`} className="tabular-nums text-slate-500">
+        <p
+          id={`${id}-stock`}
+          className="text-xs font-semibold tabular-nums sm:text-right sm:text-sm"
+        >
           {problema ? (
-            <span role="alert" className="font-medium text-rose-700">
+            <span role="alert" className="text-rose-700">
               {problema}
             </span>
           ) : lote ? (
-            `Hay ${lote.quantity.toLocaleString("es-AR")} · te ${lote.quantity - van === 1 ? "queda" : "quedan"} ${(lote.quantity - van).toLocaleString("es-AR")}`
+            <span className={queda ? "text-slate-700" : "text-amber-700"}>
+              {queda
+                ? `Te ${queda === 1 ? "queda" : "quedan"} ${queda.toLocaleString("es-AR")} de ${lote.quantity.toLocaleString("es-AR")}`
+                : "No te queda ninguno"}
+              {lotes.length > 1 ? " en este lote" : ""}
+            </span>
           ) : null}
         </p>
-        {libre ? (
-          <button
-            type="button"
-            onClick={() => onOtroLote(libre)}
-            className="font-medium text-teal-700 hover:underline"
-          >
-            <span className="text-xs">Sumar otro lote</span>
-          </button>
-        ) : null}
       </div>
     </li>
   );
