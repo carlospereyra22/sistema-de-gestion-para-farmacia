@@ -12,7 +12,10 @@ export type DocumentTemplateSettings = {
   // y el que se usa al vender.
   branchFormat: PrintFormat | null;
   effectiveFormat: PrintFormat;
+  /** El propio o, si no tiene, el de los tickets y la cabecera (SISTEMA-208). */
   logo: string | null;
+  /** false: `logo` es el de los tickets. */
+  logoPropio?: boolean;
   logoUpdatedAt: string | null;
 };
 export type BranchPrintFormat = {

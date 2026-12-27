@@ -73,10 +73,10 @@ export const DISENOS_LISTOS: {
     nombre: "Con precio",
     renglones: 1,
     bloques: completarBloques([
+      bloque("precio", { negrita: true }),
       bloque("nombre"),
       bloque("barras", { letra: 85 }),
-      bloque("codigo", { mitad: true, letra: 90 }),
-      bloque("precio", { mitad: true, negrita: true, letra: 90 }),
+      bloque("codigo", { letra: 90 }),
     ]),
   },
   {
@@ -144,17 +144,92 @@ export function renglonesDe(bloques: readonly EstiloDeBloque[]) {
   return renglones;
 }
 
-/** El mismo diseño con un dato un lugar más arriba o más abajo. */
+const sueltos = (renglon: readonly EstiloDeBloque[]) =>
+  renglon.map((b) => ({ ...b, mitad: false }));
+
+/**
+ * El mismo diseño con un dato un renglón más arriba o más abajo; los apagados
+ * no cuentan. Si comparte renglón, primero cambia de lado y después pasa a uno
+ * propio. Sin adónde ir devuelve undefined.
+ */
 export function moverBloque(
   bloques: readonly EstiloDeBloque[],
-  indice: number,
+  tipo: BloqueDeEtiqueta,
   paso: -1 | 1,
-) {
-  const destino = indice + paso;
-  const lista = [...bloques];
-  if (!lista[indice] || !lista[destino]) return lista;
-  [lista[indice], lista[destino]] = [lista[destino], lista[indice]];
-  return lista;
+): EstiloDeBloque[] | undefined {
+  const renglones = renglonesDe(bloques);
+  const r = renglones.findIndex((fila) => fila.some((b) => b.tipo === tipo));
+  const fila = renglones[r];
+  if (!fila) return undefined;
+  const lugar = fila.findIndex((b) => b.tipo === tipo);
+  if (fila.length > 1)
+    renglones[r] = fila[lugar + paso] ? [...fila].reverse() : sueltos(fila);
+  else {
+    const otra = renglones[r + paso];
+    if (!otra) return undefined;
+    renglones[r] = otra;
+    renglones[r + paso] = fila;
+  }
+  return [...renglones.flat(), ...bloques.filter((b) => !b.visible)];
+}
+
+/** Los lugares del precio que se eligen con un clic (SISTEMA-208). */
+export const LUGARES_DEL_PRECIO = [
+  { value: "arriba", label: "Arriba" },
+  { value: "nombre", label: "Bajo el nombre" },
+  { value: "numero", label: "Con el número" },
+  { value: "abajo", label: "Abajo" },
+] as const;
+export type LugarDelPrecio = (typeof LUGARES_DEL_PRECIO)[number]["value"];
+
+/** Dónde está ahora; vacío si quedó en otro lado con las flechas. */
+export function lugarDelPrecio(
+  bloques: readonly EstiloDeBloque[],
+): LugarDelPrecio | "" {
+  const renglones = renglonesDe(bloques);
+  const r = renglones.findIndex((f) => f.some((b) => b.tipo === "precio"));
+  const fila = renglones[r];
+  if (!fila) return "";
+  if (fila.length > 1)
+    return fila.some((b) => b.tipo === "codigo") ? "numero" : "";
+  if (r === 0) return "arriba";
+  if (r === renglones.length - 1) return "abajo";
+  return renglones[r - 1]!.some((b) => b.tipo === "nombre") ? "nombre" : "";
+}
+
+/** Lleva el precio a ese lugar; lo que tenía al lado recupera su renglón. */
+export function ubicarPrecio(
+  bloques: readonly EstiloDeBloque[],
+  lugar: LugarDelPrecio,
+): EstiloDeBloque[] {
+  const precio = bloques.find((b) => b.tipo === "precio");
+  if (!precio) return [...bloques];
+  const junto = lugar === "numero";
+  const renglones = renglonesDe(bloques).flatMap((fila) => {
+    if (!fila.some((b) => b.tipo === "precio")) return [fila];
+    const resto = sueltos(fila.filter((b) => b.tipo !== "precio"));
+    return resto.length ? [resto] : [];
+  });
+  const suyo = { ...precio, visible: true, mitad: junto };
+  const detras = renglones.findIndex((fila) =>
+    fila.some((b) => b.tipo === (junto ? "codigo" : "nombre")),
+  );
+  if (junto && detras >= 0) {
+    const fila = renglones[detras]!;
+    renglones.splice(
+      detras,
+      1,
+      ...fila.filter((b) => b.tipo !== "codigo").map((b) => sueltos([b])),
+      [{ ...fila.find((b) => b.tipo === "codigo")!, mitad: true }, suyo],
+    );
+  } else if (lugar === "arriba") renglones.unshift([suyo]);
+  else if (lugar === "nombre" && detras >= 0)
+    renglones.splice(detras + 1, 0, [suyo]);
+  else renglones.push([{ ...suyo, mitad: false }]);
+  return [
+    ...renglones.flat(),
+    ...bloques.filter((b) => !b.visible && b.tipo !== "precio"),
+  ];
 }
 
 /** Precio como se imprime: los centavos sólo si se piden o si los tiene. */

@@ -92,3 +92,10 @@ pasar a la hoja común con el mismo encabezado.
 
 El ticket fiscal marcaba "B" las facturas A (`trialTicketData` sólo distinguía C
 de B). Ahora toma la letra del tipo de comprobante (1/3 = A).
+
+## Un solo logo si no se carga otro (26/12/2026, SISTEMA-208)
+
+Pedido del usuario: el logo cargado en Organización → Logo del ticket (el de la cabecera) sale también en el
+Comprobante A4, la cotización, los comprobantes del catálogo online y las etiquetas, sin volver a subirlo. El que se
+carga en Comprobante A4 → Logo a color le gana, y «Usar el del ticket» lo saca. Lo resuelve la API en
+`organizations/logo-de-documentos.ts`; `document-template` devuelve `logo` y `logoPropio`. No cambia lo guardado.

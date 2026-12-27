@@ -10,11 +10,14 @@ import {
   completarBloques,
   DISENOS_LISTOS,
   enLaHoja,
+  LUGARES_DEL_PRECIO,
+  lugarDelPrecio,
   moverBloque,
   PLANTILLA_INICIAL,
   precioDeEtiqueta,
   problemaDelDiseno,
   renglonesDe,
+  ubicarPrecio,
 } from "./plantilla-etiqueta";
 
 const producto = {
@@ -31,6 +34,8 @@ const diseno = (cambio: Partial<PlantillaDeEtiqueta>) => ({
 });
 const con = (nombre: string) =>
   diseno(DISENOS_LISTOS.find((d) => d.nombre === nombre)!);
+const orden = (bloques: PlantillaDeEtiqueta["bloques"]) =>
+  renglonesDe(bloques).map((r) => r.map((b) => b.tipo).join("+"));
 const cuerpo = (html: string) => html.slice(html.indexOf("<body>"));
 
 describe("diseño de la etiqueta", () => {
@@ -99,9 +104,44 @@ describe("diseño de la etiqueta", () => {
     const uno = completarBloques([{ ...PLANTILLA_INICIAL.bloques[1]! }]);
     expect(uno).toHaveLength(9);
     expect(uno.filter((b) => b.visible)).toHaveLength(1);
-    const movido = moverBloque(PLANTILLA_INICIAL.bloques, 0, 1);
-    expect(movido.slice(0, 2).map((b) => b.tipo)).toEqual(["barras", "nombre"]);
-    expect(moverBloque(movido, 0, -1)).toEqual(movido);
+    const movido = moverBloque(PLANTILLA_INICIAL.bloques, "nombre", 1)!;
+    expect(movido).toHaveLength(9);
+    expect(orden(movido)).toEqual(["barras", "nombre", "codigo"]);
+    expect(moverBloque(movido, "barras", -1)).toBeUndefined();
+    expect(moverBloque(movido, "logo", -1)).toBeUndefined();
+  });
+  it("las flechas saltan los apagados y separan a los que comparten renglón", () => {
+    const junto = ubicarPrecio(PLANTILLA_INICIAL.bloques, "numero");
+    expect(orden(junto)).toEqual(["nombre", "barras", "codigo+precio"]);
+    const alReves = moverBloque(junto, "precio", -1)!;
+    expect(orden(alReves)).toEqual(["nombre", "barras", "precio+codigo"]);
+    const solo = moverBloque(alReves, "precio", -1)!;
+    expect(orden(solo)).toEqual(["nombre", "barras", "precio", "codigo"]);
+    expect(orden(moverBloque(solo, "precio", -1)!)).toEqual([
+      "nombre",
+      "precio",
+      "barras",
+      "codigo",
+    ]);
+  });
+  it("el precio va donde se elige, desde cualquier lugar y sin perder datos", () => {
+    const esperado = {
+      arriba: ["precio", "nombre", "barras", "codigo"],
+      nombre: ["nombre", "precio", "barras", "codigo"],
+      numero: ["nombre", "barras", "codigo+precio"],
+      abajo: ["nombre", "barras", "codigo", "precio"],
+    };
+    for (const { value: desde } of LUGARES_DEL_PRECIO)
+      for (const { value: hasta } of LUGARES_DEL_PRECIO) {
+        const quedo = ubicarPrecio(
+          ubicarPrecio(PLANTILLA_INICIAL.bloques, desde),
+          hasta,
+        );
+        expect(orden(quedo)).toEqual(esperado[hasta]);
+        expect(lugarDelPrecio(quedo)).toBe(hasta);
+        expect(quedo).toHaveLength(9);
+      }
+    expect(lugarDelPrecio(con("Con precio").bloques)).toBe("arriba");
   });
   it("cuenta cuántas a medida entran en la A4", () => {
     const medida = { ancho: 70, alto: 37, margen: 0, separacion: 0 };

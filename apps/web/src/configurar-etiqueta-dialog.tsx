@@ -46,10 +46,14 @@ import {
 } from "./lib/barcode-labels";
 import {
   DISENOS_LISTOS,
+  lugarDelPrecio,
+  LUGARES_DEL_PRECIO,
   moverBloque,
   NOMBRE_DE_BLOQUE,
   PLANTILLA_INICIAL,
   problemaDelDiseno,
+  ubicarPrecio,
+  type LugarDelPrecio,
 } from "./lib/plantilla-etiqueta";
 import { useUnaVez } from "./lib/una-vez";
 
@@ -158,8 +162,8 @@ export function ConfigurarEtiquetaDialog({
       "Las barras quedan muy finas y muchos lectores no las leen: usá una etiqueta más ancha o dejalas en un renglón entero.",
     !visible("barras") && "Sin el código de barras no se puede escanear.",
     visible("logo") &&
-      !negocio.logo &&
-      "Tu empresa no tiene logo cargado: se carga en Mi empresa, en el Comprobante A4.",
+      negocio.logo === null &&
+      "Tu empresa no tiene logo cargado: subilo en Organización, en Logo del ticket.",
     visible("texto") &&
       !diseno.texto.trim() &&
       "Falta escribir el texto propio.",
@@ -269,7 +273,7 @@ export function ConfigurarEtiquetaDialog({
             </Parte>
             <Parte titulo="Qué lleva" ayuda="Con las flechas cambiás el orden.">
               <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3">
-                {diseno.bloques.map((bloque, indice) => (
+                {diseno.bloques.map((bloque) => (
                   <li key={bloque.tipo} className="py-1">
                     <div className="flex items-center gap-1">
                       <div className="min-w-0 flex-1">
@@ -282,28 +286,31 @@ export function ConfigurarEtiquetaDialog({
                           }
                         />
                       </div>
-                      <BotonChico
-                        etiqueta={`Subir ${NOMBRE_DE_BLOQUE[bloque.tipo]}`}
-                        disabled={indice === 0}
-                        onClick={() =>
-                          cambiar({
-                            bloques: moverBloque(diseno.bloques, indice, -1),
-                          })
-                        }
-                      >
-                        <ArrowUp size={15} />
-                      </BotonChico>
-                      <BotonChico
-                        etiqueta={`Bajar ${NOMBRE_DE_BLOQUE[bloque.tipo]}`}
-                        disabled={indice === diseno.bloques.length - 1}
-                        onClick={() =>
-                          cambiar({
-                            bloques: moverBloque(diseno.bloques, indice, 1),
-                          })
-                        }
-                      >
-                        <ArrowDown size={15} />
-                      </BotonChico>
+                      {/* Apagado no tiene lugar: las flechas aparecen al prenderlo. */}
+                      {bloque.visible &&
+                        ([-1, 1] as const).map((paso) => {
+                          const movidos = moverBloque(
+                            diseno.bloques,
+                            bloque.tipo,
+                            paso,
+                          );
+                          return (
+                            <BotonChico
+                              key={paso}
+                              etiqueta={`${paso < 0 ? "Subir" : "Bajar"} ${NOMBRE_DE_BLOQUE[bloque.tipo]}`}
+                              disabled={!movidos}
+                              onClick={() =>
+                                movidos && cambiar({ bloques: movidos })
+                              }
+                            >
+                              {paso < 0 ? (
+                                <ArrowUp size={15} />
+                              ) : (
+                                <ArrowDown size={15} />
+                              )}
+                            </BotonChico>
+                          );
+                        })}
                     </div>
                     {bloque.visible && (
                       <AjustesDeBloque
@@ -551,6 +558,24 @@ function AjustesDeBloque({
           valor={diseno.renglones}
           opciones={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))}
           onCambiar={(renglones) => onDiseno({ renglones })}
+        />
+      )}
+      {tipo === "precio" && (
+        <Segmentos<LugarDelPrecio | "">
+          etiqueta="Dónde va"
+          valor={lugarDelPrecio(diseno.bloques)}
+          opciones={LUGARES_DEL_PRECIO.filter(
+            ({ value }) =>
+              (value !== "nombre" && value !== "numero") ||
+              diseno.bloques.some(
+                (b) =>
+                  b.visible &&
+                  b.tipo === (value === "nombre" ? "nombre" : "codigo"),
+              ),
+          )}
+          onCambiar={(lugar) =>
+            lugar && onDiseno({ bloques: ubicarPrecio(diseno.bloques, lugar) })
+          }
         />
       )}
       {tipo === "precio" && (

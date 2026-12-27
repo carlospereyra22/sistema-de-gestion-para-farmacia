@@ -62,6 +62,11 @@ export function OrganizationDocumentTemplate({
     "plantilla-a4.comercio",
     { name: "" },
   );
+  // Sin uno propio, el comprobante sale con el de los tickets y la cabecera.
+  const [logoDelTicket, setLogoDelTicket] = useEnPantalla<string | null>(
+    "plantilla-a4.logo-del-ticket",
+    null,
+  );
   const [message, setMessage] = useState("");
   const [intento, setIntento] = useState(0);
   const [guardado, setGuardado] = useState("");
@@ -79,11 +84,12 @@ export function OrganizationDocumentTemplate({
         if (!active) return;
         // El A4 toma nombre y datos del encabezado del ticket.
         setStore(comercioDelEncabezado(header));
+        setLogoDelTicket(header.logoImage ?? null);
         if (!dirty.current)
           setDraft({
             accentColor: template.accentColor,
             footerText: template.footerText,
-            logo: template.logo,
+            logo: template.logoPropio === false ? null : template.logo,
             logoChanged: false,
           });
       })
@@ -96,7 +102,15 @@ export function OrganizationDocumentTemplate({
     return () => {
       active = false;
     };
-  }, [token, organizationId, intento, dirty, setDraft, setStore]);
+  }, [
+    token,
+    organizationId,
+    intento,
+    dirty,
+    setDraft,
+    setStore,
+    setLogoDelTicket,
+  ]);
   const change = (next: Partial<Draft>) => {
     dirty.current = true;
     setMessage("");
@@ -128,8 +142,9 @@ export function OrganizationDocumentTemplate({
       setBusy(false);
     }
   };
+  const logo = draft?.logo ?? logoDelTicket;
   const muestra = draft
-    ? a4DocumentHtml(comprobanteDeEjemplo(store, fecha), draft)
+    ? a4DocumentHtml(comprobanteDeEjemplo(store, fecha), { ...draft, logo })
     : "";
   return (
     // Mientras llega se guarda su lugar, como en los tickets (SISTEMA-194).
@@ -164,9 +179,9 @@ export function OrganizationDocumentTemplate({
           >
             <div className="flex flex-wrap items-center gap-4 rounded-xl border border-dashed border-teal-200 bg-teal-50/30 p-4 text-sm">
               <span className="grid h-16 w-28 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-2">
-                {draft.logo ? (
+                {logo ? (
                   <img
-                    src={draft.logo}
+                    src={logo}
                     alt="Logo del comprobante A4"
                     className="max-h-full max-w-full object-contain"
                   />
@@ -179,14 +194,15 @@ export function OrganizationDocumentTemplate({
                   Logo a color
                 </span>
                 <span className="mt-1 block text-xs leading-5 text-slate-500">
-                  PNG, JPG o WebP · Se optimiza para la hoja. Sin logo se
-                  muestra solo el nombre del comercio.
+                  {logo && !draft.logo
+                    ? "Es el mismo de tus tickets y la cabecera. Si querés, subí otro sólo para la hoja."
+                    : "PNG, JPG o WebP · Se optimiza para la hoja. Sin logo se muestra solo el nombre del comercio."}
                 </span>
               </span>
               <span className="flex flex-wrap gap-2">
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm font-medium text-teal-700 focus-within:ring-2 focus-within:ring-teal-600">
                   <Upload size={15} />
-                  {draft.logo ? "Cambiar logo" : "Subir logo"}
+                  {logo ? "Cambiar logo" : "Subir logo"}
                   <input
                     aria-label="Logo a color del comprobante A4"
                     type="file"
@@ -222,7 +238,8 @@ export function OrganizationDocumentTemplate({
                     onClick={() => change({ logo: null, logoChanged: true })}
                     className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:border-rose-200 hover:text-rose-700"
                   >
-                    <Trash2 size={15} /> Quitar
+                    <Trash2 size={15} />{" "}
+                    {logoDelTicket ? "Usar el del ticket" : "Quitar"}
                   </button>
                 )}
               </span>

@@ -108,7 +108,40 @@ describe("document template service", () => {
       branchFormat: null,
       effectiveFormat: "TICKET",
       logo: "data:image/jpeg;base64,/9g=",
+      logoPropio: true,
       logoUpdatedAt: new Date("2026-11-02T00:00:00Z"),
+    });
+  });
+
+  it("sin logo propio usa el de los tickets y la cabecera (SISTEMA-208)", async () => {
+    const deLosTickets = "data:image/png;base64,iVBORw0KGgo=";
+    const leer = (documentLogo: Uint8Array | null, logoImage?: string) =>
+      new OrganizationsService({
+        userOrganization: {
+          findUnique: jest.fn().mockResolvedValue(membership(["SALE_READ"])),
+        },
+        organization: {
+          findUniqueOrThrow: jest.fn().mockResolvedValue({
+            documentTemplate: null,
+            documentLogo,
+            documentLogoUpdatedAt: null,
+            ticketHeader: { name: "Sol", logoImage },
+          }),
+        },
+      } as unknown as PrismaService).documentTemplate("actor", "org");
+    await expect(leer(null, deLosTickets)).resolves.toMatchObject({
+      logo: deLosTickets,
+      logoPropio: false,
+    });
+    await expect(
+      leer(new Uint8Array([0xff, 0xd8]), deLosTickets),
+    ).resolves.toMatchObject({
+      logo: "data:image/jpeg;base64,/9g=",
+      logoPropio: true,
+    });
+    await expect(leer(null)).resolves.toMatchObject({
+      logo: null,
+      logoPropio: false,
     });
   });
 

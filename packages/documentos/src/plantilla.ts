@@ -6,7 +6,7 @@
 export type Plantilla = {
   /** "#rrggbb". */
   accentColor?: string | null;
-  /** JPEG en data URL. */
+  /** JPEG, PNG o WebP en data URL. */
   logo?: string | null;
   /** Texto libre al pie de cada hoja. */
   footerText?: string | null;
@@ -20,7 +20,8 @@ export const acentoSeguro = (valor?: string | null) =>
     : ACENTO_PREDETERMINADO;
 
 export const logoSeguro = (valor?: string | null) =>
-  valor && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(valor)
+  valor &&
+  /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(valor)
     ? valor
     : null;
 

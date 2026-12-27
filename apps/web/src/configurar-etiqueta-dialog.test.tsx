@@ -8,7 +8,7 @@ const ventana = (cambio: Partial<PlantillaDeEtiqueta> = {}) =>
   renderToStaticMarkup(
     <ConfigurarEtiquetaDialog
       inicial={{ ...PLANTILLA_INICIAL, ...cambio }}
-      negocio={{ nombre: "Farmacia Sol" }}
+      negocio={{ nombre: "Farmacia Sol", logo: null }}
       guardar={() => Promise.resolve()}
       onClose={() => {}}
     />,
@@ -32,6 +32,9 @@ it("los ajustes aparecen con el dato prendido", () => {
   const html = ventana(prender("precio", "texto"));
   expect(html).toContain("Precios redondos");
   expect(html).toContain("Negrita: Precio");
+  // Sin nombre ni número a la vista, no se ofrece ponerlo al lado.
+  expect(html).toContain("Dónde va");
+  expect(html).not.toContain("Con el número");
   expect(html).toContain("Qué dice");
   expect(html).toContain("Falta escribir el texto propio.");
   expect(html).toContain("Sin el código de barras no se puede escanear.");

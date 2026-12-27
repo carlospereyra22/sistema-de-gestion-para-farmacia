@@ -132,7 +132,7 @@ export type ProductoDeEtiqueta = {
   /** En centavos; sin precio, ese dato no sale. */
   precioMinor?: string | null;
 };
-/** Lo que es de la empresa y no del producto. */
+/** Lo que es de la empresa y no del producto. Logo null: no tiene. */
 export type NegocioDeEtiqueta = { nombre?: string; logo?: string | null };
 
 /** Letra normal de cada dato, contra la del nombre. */

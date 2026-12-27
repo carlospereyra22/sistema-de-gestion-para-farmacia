@@ -428,10 +428,11 @@ internos, abre el diseño con vista previa. Es uno por empresa, igual en todas l
   letra (50 a 300 %; en barras y logo, el alto), negrita y alineación. Dos en «medio renglón» seguidos van uno al
   lado del otro. El nombre ocupa de 1 a 4 renglones.
 - **Precio**: el general del producto al momento de imprimir. Si no tiene, la etiqueta sale sin él y la ventana avisa
-  cuántos son. Los centavos se ven si el precio los tiene; en los redondos se elige. Una etiqueta ya impresa no
+  cuántos son. **Dónde va** lo pone de un clic arriba, bajo el nombre, junto al número o abajo. Los centavos se ven si el precio los tiene; en los redondos se elige. Una etiqueta ya impresa no
   cambia cuando cambia el precio.
 - **Medida y estilo**: Chica, Mediana, Grande o **A medida** (ancho, alto, margen y separación en mm, para planchas
   autoadhesivas A4), borde y tipo de letra. El tamaño guardado es el que viene elegido.
+- El **logo** es el del Comprobante A4 y, si no tiene uno propio, el de los tickets y la cabecera.
 - Para empezar hay cuatro diseños: Clásica (la de siempre), Con precio, Precio grande y Completa.
 - La vista previa avisa si con un nombre largo no entra todo, si las barras quedan de menos de 0,25 mm o si no hay
   código de barras. Son avisos: no impiden guardar. No se guarda una etiqueta vacía ni una que no entra en la A4.

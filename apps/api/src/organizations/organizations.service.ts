@@ -20,6 +20,7 @@ import {
   type PrintFormat,
 } from "./document-template";
 import { acentoDeDocumentos } from "./paleta";
+import { logoDeDocumentos } from "./logo-de-documentos";
 import {
   problemaDeLaPlantilla,
   readLabelTemplate,
@@ -350,6 +351,7 @@ export class OrganizationsService {
           documentTemplate: true,
           documentLogo: true,
           documentLogoUpdatedAt: true,
+          ticketHeader: true,
           paleta: true,
         },
       }),
@@ -373,9 +375,9 @@ export class OrganizationsService {
       ...template,
       branchFormat,
       effectiveFormat: branchFormat ?? template.defaultFormat,
-      logo: organization.documentLogo
-        ? `data:image/jpeg;base64,${Buffer.from(organization.documentLogo).toString("base64")}`
-        : null,
+      logo: logoDeDocumentos(organization),
+      // false: es el de los tickets y la cabecera, o no hay ninguno.
+      logoPropio: Boolean(organization.documentLogo),
       logoUpdatedAt: organization.documentLogoUpdatedAt,
     };
   }
